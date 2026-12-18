@@ -33,6 +33,8 @@ func ParseCertsFromPEMPartial(r io.Reader) ([]*x509.Certificate, int, error) {
 	}
 
 	certs := []*x509.Certificate{}
+	markers := countCertificateMarkers(data)
+	decoded := 0
 	blocks := 0
 	skipped := 0
 
@@ -42,8 +44,12 @@ func ParseCertsFromPEMPartial(r io.Reader) ([]*x509.Certificate, int, error) {
 		if block == nil {
 			break
 		}
+		if block.Type != CertificateBlockType {
+			continue
+		}
+		decoded++
 		// only PEM blocks without headers hold a DER certificate
-		if block.Type != CertificateBlockType || len(block.Headers) != 0 {
+		if len(block.Headers) != 0 {
 			continue
 		}
 
@@ -56,14 +62,34 @@ func ParseCertsFromPEMPartial(r io.Reader) ([]*x509.Certificate, int, error) {
 		certs = append(certs, cert)
 	}
 
+	// pem.Decode passes over a block it cannot decode (a body that is not
+	// base64, a missing END line) as if it were not there, so those blocks
+	// never reach the loop above. Count them from the BEGIN lines instead.
+	if markers > decoded {
+		skipped += markers - decoded
+	}
+
 	if len(certs) == 0 {
-		if blocks == 0 {
+		if blocks == 0 && skipped == 0 {
 			return nil, skipped, errors.New("data does not contain any certificate")
 		}
 		return nil, skipped, fmt.Errorf("data does not contain any parsable certificate, %d block(s) failed to parse", skipped)
 	}
 
 	return certs, skipped, nil
+}
+
+// countCertificateMarkers counts the BEGIN CERTIFICATE lines in data, matched
+// the way pem.Decode matches them: at the start of a line, with trailing
+// spaces, tabs and a carriage return ignored.
+func countCertificateMarkers(data []byte) int {
+	n := 0
+	for line := range bytes.Lines(data) {
+		if string(bytes.TrimRight(line, " \t\r\n")) == certificateBeginLine {
+			n++
+		}
+	}
+	return n
 }
 
 func EncodeCertAsPEM(cert *x509.Certificate) ([]byte, error) {
@@ -77,4 +103,6 @@ func EncodeCertAsPEM(cert *x509.Certificate) ([]byte, error) {
 const (
 	// CertificateBlockType is a possible value for pem.Block.Type.
 	CertificateBlockType = "CERTIFICATE"
+
+	certificateBeginLine = "-----BEGIN " + CertificateBlockType + "-----"
 )

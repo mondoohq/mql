@@ -70,8 +70,8 @@ func (r *mqlAlicloudAcr) instances() ([]any, error) {
 		firstPage := true
 		for {
 			resp, err := client.ListInstance(&crclient.ListInstanceRequest{
-				PageNo:   tea.Int32(pageNo),
-				PageSize: tea.Int32(pageSize),
+				PageNo:   new(pageNo),
+				PageSize: new(pageSize),
 			})
 			if err != nil {
 				// A first-page error means the region has no Container Registry
@@ -192,8 +192,8 @@ func initAlicloudAcrInstance(runtime *plugin.Runtime, args map[string]*llx.RawDa
 	pageSize := int32(100)
 	for {
 		resp, err := client.ListInstance(&crclient.ListInstanceRequest{
-			PageNo:   tea.Int32(pageNo),
-			PageSize: tea.Int32(pageSize),
+			PageNo:   new(pageNo),
+			PageSize: new(pageSize),
 		})
 		if err != nil {
 			return nil, nil, err
@@ -250,8 +250,8 @@ func (r *mqlAlicloudAcrInstance) internetEndpointDetail() (*crclient.GetInstance
 		return nil, err
 	}
 	resp, err := client.GetInstanceEndpoint(&crclient.GetInstanceEndpointRequest{
-		InstanceId:   tea.String(r.InstanceId.Data),
-		EndpointType: tea.String("internet"),
+		InstanceId:   new(r.InstanceId.Data),
+		EndpointType: new("internet"),
 	})
 	if err != nil {
 		return nil, err
@@ -309,6 +309,34 @@ func (r *mqlAlicloudAcrInstance) internetEndpointDomains() ([]any, error) {
 	return res, nil
 }
 
+// acrInternetReachable decides whether an instance's internet endpoint
+// accepts connections from the internet: the endpoint is enabled, and either
+// no access control list gates it or the list admits the internet.
+func acrInternetReachable(d *crclient.GetInstanceEndpointResponseBody) bool {
+	if d == nil || !tea.BoolValue(d.Enable) {
+		return false
+	}
+	if !tea.BoolValue(d.AclEnable) {
+		return true
+	}
+	entries := []string{}
+	for _, e := range d.AclEntries {
+		if e == nil || tea.StringValue(e.Entry) == "" {
+			continue
+		}
+		entries = append(entries, tea.StringValue(e.Entry))
+	}
+	return whitelistAdmitsInternet(entries)
+}
+
+func (r *mqlAlicloudAcrInstance) internetReachable() (bool, error) {
+	d, err := r.internetEndpointDetail()
+	if err != nil {
+		return false, err
+	}
+	return acrInternetReachable(d), nil
+}
+
 func (r *mqlAlicloudAcrInstance) namespaces() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
 	client, err := conn.CrClient(r.region)
@@ -321,9 +349,9 @@ func (r *mqlAlicloudAcrInstance) namespaces() ([]any, error) {
 	pageSize := int32(100)
 	for {
 		resp, err := client.ListNamespace(&crclient.ListNamespaceRequest{
-			InstanceId: tea.String(r.InstanceId.Data),
-			PageNo:     tea.Int32(pageNo),
-			PageSize:   tea.Int32(pageSize),
+			InstanceId: new(r.InstanceId.Data),
+			PageNo:     new(pageNo),
+			PageSize:   new(pageSize),
 		})
 		if err != nil {
 			return nil, err
@@ -438,12 +466,12 @@ func listAcrRepositories(runtime *plugin.Runtime, instance *mqlAlicloudAcrInstan
 	pageSize := int32(100)
 	for {
 		req := &crclient.ListRepositoryRequest{
-			InstanceId: tea.String(instance.InstanceId.Data),
-			PageNo:     tea.Int32(pageNo),
-			PageSize:   tea.Int32(pageSize),
+			InstanceId: new(instance.InstanceId.Data),
+			PageNo:     new(pageNo),
+			PageSize:   new(pageSize),
 		}
 		if namespaceName != "" {
-			req.RepoNamespaceName = tea.String(namespaceName)
+			req.RepoNamespaceName = new(namespaceName)
 		}
 		resp, err := client.ListRepository(req)
 		if err != nil {
@@ -578,9 +606,9 @@ func (r *mqlAlicloudAcrInstance) syncRules() ([]any, error) {
 	pageSize := int32(100)
 	for {
 		resp, err := client.ListRepoSyncRule(&crclient.ListRepoSyncRuleRequest{
-			InstanceId: tea.String(r.InstanceId.Data),
-			PageNo:     tea.Int32(pageNo),
-			PageSize:   tea.Int32(pageSize),
+			InstanceId: new(r.InstanceId.Data),
+			PageNo:     new(pageNo),
+			PageSize:   new(pageSize),
 		})
 		if err != nil {
 			return nil, err
@@ -647,9 +675,9 @@ func (r *mqlAlicloudAcrInstance) scanRules() ([]any, error) {
 	pageSize := int32(100)
 	for {
 		resp, err := client.ListScanRule(&crclient.ListScanRuleRequest{
-			InstanceId: tea.String(r.InstanceId.Data),
-			PageNo:     tea.Int32(pageNo),
-			PageSize:   tea.Int32(pageSize),
+			InstanceId: new(r.InstanceId.Data),
+			PageNo:     new(pageNo),
+			PageSize:   new(pageSize),
 		})
 		if err != nil {
 			return nil, err

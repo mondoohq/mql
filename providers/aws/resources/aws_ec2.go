@@ -7,7 +7,9 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -29,11 +31,25 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/util/jobpool"
 	"go.mondoo.com/mql/providers/aws/connection"
 	"go.mondoo.com/mql/types"
+	"go.mondoo.com/mql/utils/netx"
 )
 
 // imdsSupport returns a human-readable IMDS support value. The AWS API only
 // returns a value ("v2.0") when IMDSv2 is explicitly configured on the AMI.
 // For all other images the field is empty, so we default to "none".
+// imageOwnerOrganizationPaths returns the organization paths stamped on an
+// image, skipping entries without a path. Empty when nothing was stamped.
+func imageOwnerOrganizationPaths(paths []ec2types.OwnerOrganizationPath) []any {
+	res := make([]any, 0, len(paths))
+	for _, p := range paths {
+		if p.Path == nil || *p.Path == "" {
+			continue
+		}
+		res = append(res, *p.Path)
+	}
+	return res
+}
+
 func imdsSupport(v ec2types.ImdsSupportValues) string {
 	if v == "" {
 		return "none"
@@ -46,6 +62,81 @@ func bootMode(v string) string {
 		return "undefined"
 	}
 	return v
+}
+
+// imageScanResultArgs maps the Amazon Inspector results DescribeImages reports
+// for an AMI. Every field is null on an image Inspector has not scanned, and the
+// severity is null on a scanned image without findings.
+func imageScanResultArgs(sr *ec2types.ScanResults) map[string]*llx.RawData {
+	if sr == nil {
+		sr = &ec2types.ScanResults{}
+	}
+	severity := llx.NilData
+	if sr.HighestFindingSeverityLabel != "" {
+		severity = llx.StringData(string(sr.HighestFindingSeverityLabel))
+	}
+	return map[string]*llx.RawData{
+		"inspectorScannedAt":                      llx.TimeDataPtr(sr.FindingScanDate),
+		"inspectorHighestSeverity":                severity,
+		"inspectorCriticalFixAvailableSince":      llx.TimeDataPtr(sr.CriticalFixAvailableSince),
+		"inspectorHighFixAvailableSince":          llx.TimeDataPtr(sr.HighFixAvailableSince),
+		"inspectorMediumFixAvailableSince":        llx.TimeDataPtr(sr.MediumFixAvailableSince),
+		"inspectorLowFixAvailableSince":           llx.TimeDataPtr(sr.LowFixAvailableSince),
+		"inspectorInformationalFixAvailableSince": llx.TimeDataPtr(sr.InformationalFixAvailableSince),
+	}
+}
+
+// imageFindingId identifies an Amazon Inspector finding of an AMI. A finding
+// carries no id of its own, so the key is built from what distinguishes two
+// findings of one image: the snapshot it was detected in, its title, and the
+// affected paths (sorted, since the API does not promise an order). The
+// caller disambiguates exact repeats.
+func imageFindingId(imageKey string, f ec2types.ImageFinding) string {
+	paths := slices.Clone(f.Paths)
+	sort.Strings(paths)
+	return imageKey + "/inspectorFinding/" + convert.ToValue(f.SnapshotId) + "|" +
+		convert.ToValue(f.Title) + "|" + strings.Join(paths, ",")
+}
+
+// imageFindingArgs maps one Amazon Inspector finding of an AMI. Absent values
+// stay null rather than reading as a zero score or a missing fix.
+func imageFindingArgs(id string, f ec2types.ImageFinding) map[string]*llx.RawData {
+	severity := llx.NilData
+	if f.SeverityLabel != "" {
+		severity = llx.StringData(string(f.SeverityLabel))
+	}
+	paths := make([]any, 0, len(f.Paths))
+	for _, p := range f.Paths {
+		paths = append(paths, p)
+	}
+	return map[string]*llx.RawData{
+		"__id":            llx.StringData(id),
+		"title":           llx.StringDataPtr(f.Title),
+		"severity":        severity,
+		"score":           llx.FloatDataPtr(f.Score),
+		"fixAvailable":    llx.BoolDataPtr(f.FixAvailable),
+		"paths":           llx.ArrayData(paths, types.String),
+		"snapshotId":      llx.StringDataPtr(f.SnapshotId),
+		"firstObservedAt": llx.TimeDataPtr(f.FirstObservedAt),
+		"updatedAt":       llx.TimeDataPtr(f.UpdatedAt),
+	}
+}
+
+// imageFindingsArgs maps every finding of an AMI and keeps their ids distinct:
+// an exact repeat of an earlier finding gets a counter suffix instead of
+// being collapsed onto the first one by the resource cache.
+func imageFindingsArgs(imageKey string, findings []ec2types.ImageFinding) []map[string]*llx.RawData {
+	seen := make(map[string]int, len(findings))
+	res := make([]map[string]*llx.RawData, 0, len(findings))
+	for _, f := range findings {
+		id := imageFindingId(imageKey, f)
+		seen[id]++
+		if n := seen[id]; n > 1 {
+			id = fmt.Sprintf("%s#%d", id, n)
+		}
+		res = append(res, imageFindingArgs(id, f))
+	}
+	return res
 }
 
 func (e *mqlAwsEc2) id() (string, error) {
@@ -288,32 +379,7 @@ func (a *mqlAwsEc2) getNetworkACLs(conn *connection.AwsConnection) []*jobpool.Jo
 						log.Debug().Interface("acl", acl.NetworkAclId).Msg("excluding network acl due to filters")
 						continue
 					}
-					assoc := []any{}
-					for _, association := range acl.Associations {
-						mqlNetworkAclAssoc, err := CreateResource(a.MqlRuntime, ResourceAwsEc2NetworkaclAssociation,
-							map[string]*llx.RawData{
-								"__id":          llx.StringData("aws.ec2.networkacl.association/" + convert.ToValue(association.NetworkAclAssociationId)),
-								"associationId": llx.StringDataPtr(association.NetworkAclAssociationId),
-								"networkAclId":  llx.StringDataPtr(association.NetworkAclId),
-							})
-						if err == nil {
-							assocRes := mqlNetworkAclAssoc.(*mqlAwsEc2NetworkaclAssociation)
-							assocRes.cacheSubnetId = association.SubnetId
-							assocRes.region = region
-							assocRes.accountID = conn.AccountId()
-							assoc = append(assoc, mqlNetworkAclAssoc)
-						}
-					}
-
-					mqlNetworkAcl, err := CreateResource(a.MqlRuntime, ResourceAwsEc2Networkacl,
-						map[string]*llx.RawData{
-							"arn":          llx.StringData(fmt.Sprintf(networkAclArnPattern, region, conn.AccountId(), convert.ToValue(acl.NetworkAclId))),
-							"id":           llx.StringDataPtr(acl.NetworkAclId),
-							"region":       llx.StringData(region),
-							"isDefault":    llx.BoolDataPtr(acl.IsDefault),
-							"tags":         llx.MapData(toInterfaceMap(ec2TagsToMap(acl.Tags)), types.String),
-							"associations": llx.ArrayData(assoc, types.Type(ResourceAwsEc2NetworkaclAssociation)),
-						})
+					mqlNetworkAcl, err := buildNetworkAclResource(a.MqlRuntime, region, conn.AccountId(), acl)
 					if err != nil {
 						return nil, err
 					}
@@ -332,16 +398,58 @@ func (a *mqlAwsEc2NetworkaclEntry) id() (string, error) {
 	return a.Id.Data, nil
 }
 
-// cidrEntryIsPublic reports whether a network ACL entry opens traffic to the
-// entire internet, matching every IPv4 address (0.0.0.0/0) or every IPv6
-// address (::/0).
-func cidrEntryIsPublic(cidrBlock, ipv6CidrBlock string) bool {
-	return cidrIsPublic(cidrBlock) || cidrIsPublic(ipv6CidrBlock)
+// openToInternet reports whether the entry's source admits the internet.
+func (a *mqlAwsEc2NetworkaclEntry) openToInternet() (bool, error) {
+	return cidrEntryIsPublic(a.CidrBlock.Data, a.Ipv6CidrBlock.Data), nil
 }
 
-// isPublic reports whether the entry opens traffic to the entire internet.
+// isPublic is the deprecated name of openToInternet.
 func (a *mqlAwsEc2NetworkaclEntry) isPublic() (bool, error) {
-	return cidrEntryIsPublic(a.CidrBlock.Data, a.Ipv6CidrBlock.Data), nil
+	return a.openToInternet()
+}
+
+// networkAclRegionAndId returns the region and the ID of a network ACL's ARN.
+func networkAclRegionAndId(arnVal string) (string, string, bool) {
+	parsed, err := arn.Parse(arnVal)
+	if err != nil || parsed.Region == "" || !strings.HasPrefix(parsed.Resource, "network-acl/") {
+		return "", "", false
+	}
+	return parsed.Region, strings.TrimPrefix(parsed.Resource, "network-acl/"), true
+}
+
+// buildNetworkAclResource makes the aws.ec2.networkacl resource of a network
+// ACL that DescribeNetworkAcls returned.
+func buildNetworkAclResource(runtime *plugin.Runtime, region, accountId string, acl ec2types.NetworkAcl) (*mqlAwsEc2Networkacl, error) {
+	assoc := []any{}
+	for _, association := range acl.Associations {
+		mqlNetworkAclAssoc, err := CreateResource(runtime, ResourceAwsEc2NetworkaclAssociation,
+			map[string]*llx.RawData{
+				"__id":          llx.StringData("aws.ec2.networkacl.association/" + convert.ToValue(association.NetworkAclAssociationId)),
+				"associationId": llx.StringDataPtr(association.NetworkAclAssociationId),
+				"networkAclId":  llx.StringDataPtr(association.NetworkAclId),
+			})
+		if err == nil {
+			assocRes := mqlNetworkAclAssoc.(*mqlAwsEc2NetworkaclAssociation)
+			assocRes.cacheSubnetId = association.SubnetId
+			assocRes.region = region
+			assocRes.accountID = accountId
+			assoc = append(assoc, mqlNetworkAclAssoc)
+		}
+	}
+
+	mqlNetworkAcl, err := CreateResource(runtime, ResourceAwsEc2Networkacl,
+		map[string]*llx.RawData{
+			"arn":          llx.StringData(fmt.Sprintf(networkAclArnPattern, region, accountId, convert.ToValue(acl.NetworkAclId))),
+			"id":           llx.StringDataPtr(acl.NetworkAclId),
+			"region":       llx.StringData(region),
+			"isDefault":    llx.BoolDataPtr(acl.IsDefault),
+			"tags":         llx.MapData(toInterfaceMap(ec2TagsToMap(acl.Tags)), types.String),
+			"associations": llx.ArrayData(assoc, types.Type(ResourceAwsEc2NetworkaclAssociation)),
+		})
+	if err != nil {
+		return nil, err
+	}
+	return mqlNetworkAcl.(*mqlAwsEc2Networkacl), nil
 }
 
 func initAwsEc2Networkacl(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -351,6 +459,27 @@ func initAwsEc2Networkacl(runtime *plugin.Runtime, args map[string]*llx.RawData)
 
 	if args["arn"] == nil && args["id"] == nil {
 		return nil, nil, errors.New("arn or id required to fetch aws network acl")
+	}
+
+	// With the region and the ID in the ARN, describe that one network ACL.
+	// It need not carry the discovery's tag filters: a subnet's or a VPC's
+	// network ACL is found through the subnet or the VPC, which do.
+	if args["arn"] != nil {
+		if region, aclId, ok := networkAclRegionAndId(args["arn"].Value.(string)); ok {
+			conn := runtime.Connection.(*connection.AwsConnection)
+			resp, err := conn.Ec2(region).DescribeNetworkAcls(context.Background(), &ec2.DescribeNetworkAclsInput{NetworkAclIds: []string{aclId}})
+			if err != nil {
+				return nil, nil, err
+			}
+			if len(resp.NetworkAcls) == 0 {
+				return nil, nil, errors.New("network acl not found")
+			}
+			acl, err := buildNetworkAclResource(runtime, region, conn.AccountId(), resp.NetworkAcls[0])
+			if err != nil {
+				return nil, nil, err
+			}
+			return args, acl, nil
+		}
 	}
 
 	// load all network acls
@@ -1030,40 +1159,42 @@ func (a *mqlAwsEc2) getImagesJob(conn *connection.AwsConnection) []*jobpool.Job 
 					if err != nil {
 						return nil, err
 					}
-					mqlImage, err := CreateResource(a.MqlRuntime, ResourceAwsEc2Image,
-						map[string]*llx.RawData{
-							"id":                       llx.StringDataPtr(image.ImageId),
-							"name":                     llx.StringDataPtr(image.Name),
-							"architecture":             llx.StringData(string(image.Architecture)),
-							"ownerId":                  llx.StringDataPtr(image.OwnerId),
-							"ownerAlias":               llx.StringDataPtr(image.ImageOwnerAlias),
-							"createdAt":                llx.TimeDataPtr(createdAt),
-							"deprecatedAt":             llx.TimeDataPtr(deprecatedAt),
-							"enaSupport":               llx.BoolDataPtr(image.EnaSupport),
-							"tpmSupport":               llx.StringData(string(image.TpmSupport)),
-							"imdsSupport":              llx.StringData(imdsSupport(image.ImdsSupport)),
-							"state":                    llx.StringData(string(image.State)),
-							"public":                   llx.BoolDataPtr(image.Public),
-							"rootDeviceType":           llx.StringData(string(image.RootDeviceType)),
-							"virtualizationType":       llx.StringData(string(image.VirtualizationType)),
-							"blockDeviceMappings":      llx.ArrayData(blockDeviceMappings, types.Resource(ResourceAwsEc2ImageBlockDeviceMapping)),
-							"tags":                     llx.MapData(toInterfaceMap(ec2TagsToMap(image.Tags)), types.String),
-							"region":                   llx.StringData(region),
-							"description":              llx.StringDataPtr(image.Description),
-							"imageType":                llx.StringData(string(image.ImageType)),
-							"freeTierEligible":         llx.BoolDataPtr(image.FreeTierEligible),
-							"imageAllowed":             llx.BoolDataPtr(image.ImageAllowed),
-							"deregistrationProtection": llx.StringDataPtr(image.DeregistrationProtection),
-							"lastLaunchedAt":           llx.TimeDataPtr(lastLaunchedAt),
-							"platformDetails":          llx.StringDataPtr(image.PlatformDetails),
-							"bootMode":                 llx.StringData(bootMode(string(image.BootMode))),
-							"rootDeviceName":           llx.StringDataPtr(image.RootDeviceName),
-							"sourceImageId":            llx.StringDataPtr(image.SourceImageId),
-							"sourceImageRegion":        llx.StringDataPtr(image.SourceImageRegion),
-							"sourceInstanceId":         llx.StringDataPtr(image.SourceInstanceId),
-							"productCodes":             llx.ArrayData(imageProductCodes, types.Dict),
-							"watermarks":               llx.ArrayData(watermarks, types.Resource(ResourceAwsEc2ImageWatermark)),
-						})
+					imageArgs := map[string]*llx.RawData{
+						"id":                       llx.StringDataPtr(image.ImageId),
+						"name":                     llx.StringDataPtr(image.Name),
+						"architecture":             llx.StringData(string(image.Architecture)),
+						"ownerId":                  llx.StringDataPtr(image.OwnerId),
+						"ownerAlias":               llx.StringDataPtr(image.ImageOwnerAlias),
+						"createdAt":                llx.TimeDataPtr(createdAt),
+						"deprecatedAt":             llx.TimeDataPtr(deprecatedAt),
+						"enaSupport":               llx.BoolDataPtr(image.EnaSupport),
+						"tpmSupport":               llx.StringData(string(image.TpmSupport)),
+						"imdsSupport":              llx.StringData(imdsSupport(image.ImdsSupport)),
+						"state":                    llx.StringData(string(image.State)),
+						"public":                   llx.BoolDataPtr(image.Public),
+						"rootDeviceType":           llx.StringData(string(image.RootDeviceType)),
+						"virtualizationType":       llx.StringData(string(image.VirtualizationType)),
+						"blockDeviceMappings":      llx.ArrayData(blockDeviceMappings, types.Resource(ResourceAwsEc2ImageBlockDeviceMapping)),
+						"tags":                     llx.MapData(toInterfaceMap(ec2TagsToMap(image.Tags)), types.String),
+						"region":                   llx.StringData(region),
+						"description":              llx.StringDataPtr(image.Description),
+						"imageType":                llx.StringData(string(image.ImageType)),
+						"freeTierEligible":         llx.BoolDataPtr(image.FreeTierEligible),
+						"imageAllowed":             llx.BoolDataPtr(image.ImageAllowed),
+						"deregistrationProtection": llx.StringDataPtr(image.DeregistrationProtection),
+						"lastLaunchedAt":           llx.TimeDataPtr(lastLaunchedAt),
+						"platformDetails":          llx.StringDataPtr(image.PlatformDetails),
+						"bootMode":                 llx.StringData(bootMode(string(image.BootMode))),
+						"rootDeviceName":           llx.StringDataPtr(image.RootDeviceName),
+						"sourceImageId":            llx.StringDataPtr(image.SourceImageId),
+						"sourceImageRegion":        llx.StringDataPtr(image.SourceImageRegion),
+						"sourceInstanceId":         llx.StringDataPtr(image.SourceInstanceId),
+						"productCodes":             llx.ArrayData(imageProductCodes, types.Dict),
+						"watermarks":               llx.ArrayData(watermarks, types.Resource(ResourceAwsEc2ImageWatermark)),
+						"ownerOrganizationPaths":   llx.ArrayData(imageOwnerOrganizationPaths(image.OwnerOrganizationPaths), types.String),
+					}
+					maps.Copy(imageArgs, imageScanResultArgs(image.ScanResults))
+					mqlImage, err := CreateResource(a.MqlRuntime, ResourceAwsEc2Image, imageArgs)
 					if err != nil {
 						return nil, err
 					}
@@ -1372,6 +1503,9 @@ func (a *mqlAwsEc2) gatherInstanceInfo(instances []ec2types.Instance, regionVal 
 	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
 	res := []any{}
 	for _, instance := range instances {
+		// Register the type so the first instanceTypeDetails lookup in this
+		// region describes every type in use with one batched call.
+		a.instanceTypes.note(regionVal, string(instance.InstanceType))
 		mqlDevices := []any{}
 		for _, device := range instance.BlockDeviceMappings {
 			if device.Ebs == nil {
@@ -1550,8 +1684,7 @@ func (i *mqlAwsEc2Instance) networkInterfaces() ([]any, error) {
 	conn := i.MqlRuntime.Connection.(*connection.AwsConnection)
 	svc := conn.Ec2(i.Region.Data)
 	ctx := context.Background()
-	filters := conn.Filters.General.ToServerSideEc2Filters()
-	filters = append(filters, ec2types.Filter{Name: aws.String("attachment.instance-id"), Values: []string{i.InstanceId.Data}})
+	filters := []ec2types.Filter{{Name: aws.String("attachment.instance-id"), Values: []string{i.InstanceId.Data}}}
 	params := &ec2.DescribeNetworkInterfacesInput{Filters: filters}
 	res := []any{}
 	paginator := ec2.NewDescribeNetworkInterfacesPaginator(svc, params)
@@ -1561,10 +1694,6 @@ func (i *mqlAwsEc2Instance) networkInterfaces() ([]any, error) {
 			return nil, err
 		}
 		for _, networkingInterface := range nis.NetworkInterfaces {
-			if conn.Filters.General.MatchesExcludeTags(ec2TagsToMap(networkingInterface.TagSet)) {
-				log.Debug().Interface("networkInterface", networkingInterface.NetworkInterfaceId).Msg("excluding network interface due to filters")
-				continue
-			}
 			_, mqlEni, err := buildNetworkInterfaceResource(i.MqlRuntime, i.Region.Data, networkingInterface)
 			if err != nil {
 				return nil, err
@@ -1575,48 +1704,20 @@ func (i *mqlAwsEc2Instance) networkInterfaces() ([]any, error) {
 	return res, nil
 }
 
-// instanceTypeHypervisorCache memoizes the mapping from EC2 instance type to its
-// hypervisor (nitro or xen). DescribeInstanceTypes is the only API that reports
-// it, and the value is an immutable, region-independent property of the instance
-// type, so we cache it process-wide to avoid an API call per instance (many
-// instances share a type).
-var instanceTypeHypervisorCache sync.Map // map[string]string
-
 func (i *mqlAwsEc2Instance) instanceTypeHypervisor() (string, error) {
-	instanceType := i.InstanceType.Data
-	if instanceType == "" {
-		return "", nil
-	}
-	if v, ok := instanceTypeHypervisorCache.Load(instanceType); ok {
-		return v.(string), nil
-	}
-
-	conn := i.MqlRuntime.Connection.(*connection.AwsConnection)
-	svc := conn.Ec2(i.Region.Data)
-	resp, err := svc.DescribeInstanceTypes(context.Background(), &ec2.DescribeInstanceTypesInput{
-		InstanceTypes: []ec2types.InstanceType{ec2types.InstanceType(instanceType)},
-	})
+	info, err := lookupInstanceTypeInfo(i.MqlRuntime, i.Region.Data, i.InstanceType.Data)
 	if err != nil {
-		if Is400AccessDeniedError(err) {
-			// Don't mask the missing permission behind an empty "not Nitro"
-			// answer; surface it so it can be granted.
-			log.Warn().Str("instanceType", instanceType).Str("instance", i.InstanceId.Data).
+		if !plugin.StructuredErrors() && Is400AccessDeniedError(err) {
+			log.Warn().Str("instanceType", i.InstanceType.Data).Str("instance", i.InstanceId.Data).
 				Msg("no permission for ec2:DescribeInstanceTypes; cannot determine instance-type hypervisor")
 			return "", nil
 		}
-		return "", err
+		return "", classifyInstanceTypeError(err)
 	}
-
-	// A running instance's type always exists in its own region, so an empty
-	// result is unexpected. Don't cache it, or we'd poison the process-wide
-	// cache for regions where the type does exist.
-	if len(resp.InstanceTypes) == 0 {
+	if info == nil {
 		return "", nil
 	}
-
-	hypervisor := string(resp.InstanceTypes[0].Hypervisor)
-	instanceTypeHypervisorCache.Store(instanceType, hypervisor)
-	return hypervisor, nil
+	return string(info.Hypervisor), nil
 }
 
 type mqlAwsEc2NetworkinterfaceInternal struct {
@@ -1973,6 +2074,91 @@ func (i *mqlAwsEc2Image) launchPermissions() ([]any, error) {
 	return permissions, nil
 }
 
+type mqlAwsEc2ImageInspectorFindingInternal struct {
+	cacheRegion  string
+	cacheOwnerId string
+}
+
+// inspectorFindings lists the Amazon Inspector findings of the AMI. An image
+// Inspector has not scanned has no findings, and GetImageFindings answers an
+// empty list for it, so the call is skipped.
+func (i *mqlAwsEc2Image) inspectorFindings() ([]any, error) {
+	if i.InspectorScannedAt.Data == nil {
+		return []any{}, nil
+	}
+	conn := i.MqlRuntime.Connection.(*connection.AwsConnection)
+	svc := conn.Ec2(i.Region.Data)
+	ctx := context.Background()
+
+	var findings []ec2types.ImageFinding
+	paginator := ec2.NewGetImageFindingsPaginator(svc, &ec2.GetImageFindingsInput{
+		ImageId: aws.String(i.Id.Data),
+	})
+	for paginator.HasMorePages() {
+		page, err := paginator.NextPage(ctx)
+		if err != nil {
+			if Is400AccessDeniedError(err) {
+				if !plugin.StructuredErrors() {
+					return nil, nil
+				}
+				// No permission is named: AWS has not published an IAM
+				// action for GetImageFindings yet.
+				return nil, llx.Forbidden(err)
+			}
+			return nil, err
+		}
+		findings = append(findings, page.ImageFindings...)
+	}
+
+	imageKey := i.Region.Data + "/" + i.Id.Data
+	res := make([]any, 0, len(findings))
+	for _, args := range imageFindingsArgs(imageKey, findings) {
+		mqlFinding, err := CreateResource(i.MqlRuntime, ResourceAwsEc2ImageInspectorFinding, args)
+		if err != nil {
+			return nil, err
+		}
+		f := mqlFinding.(*mqlAwsEc2ImageInspectorFinding)
+		f.cacheRegion = i.Region.Data
+		f.cacheOwnerId = i.OwnerId.Data
+		res = append(res, f)
+	}
+	return res, nil
+}
+
+// snapshot resolves the EBS snapshot the finding was detected in. The snapshot
+// of a shared or public AMI belongs to the image owner and is usually not
+// visible to this account; the reference is then null and snapshotId still
+// names it.
+func (a *mqlAwsEc2ImageInspectorFinding) snapshot() (*mqlAwsEc2Snapshot, error) {
+	if a.SnapshotId.Data == "" || a.cacheRegion == "" {
+		a.Snapshot.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	ownerId := a.cacheOwnerId
+	if ownerId == "" {
+		ownerId = a.MqlRuntime.Connection.(*connection.AwsConnection).AccountId()
+	}
+	mqlSnap, err := NewResource(a.MqlRuntime, ResourceAwsEc2Snapshot, map[string]*llx.RawData{
+		"arn": llx.StringData(fmt.Sprintf(snapshotArnPattern, a.cacheRegion, ownerId, a.SnapshotId.Data)),
+	})
+	if err != nil {
+		if isSnapshotNotVisible(err) {
+			a.Snapshot.State = plugin.StateIsSet | plugin.StateIsNull
+			return nil, nil
+		}
+		return nil, err
+	}
+	return mqlSnap.(*mqlAwsEc2Snapshot), nil
+}
+
+// isSnapshotNotVisible reports whether resolving a snapshot failed because
+// this account cannot see it: EC2 answers InvalidSnapshot.NotFound for a
+// snapshot that does not exist or is owned by another account and not shared.
+func isSnapshotNotVisible(err error) bool {
+	var ae smithy.APIError
+	return errors.As(err, &ae) && ae.ErrorCode() == "InvalidSnapshot.NotFound"
+}
+
 func (a *mqlAwsEc2ImageEbsBlockDevice) kmsKey() (*mqlAwsKmsKey, error) {
 	if a.cacheKmsKeyId == "" {
 		a.KmsKey.State = plugin.StateIsNull | plugin.StateIsSet
@@ -2098,6 +2284,8 @@ func initAwsEc2Image(runtime *plugin.Runtime, args map[string]*llx.RawData) (map
 		args["sourceInstanceId"] = llx.NilData
 		args["productCodes"] = llx.NilData
 		args["watermarks"] = llx.NilData
+		args["ownerOrganizationPaths"] = llx.NilData
+		maps.Copy(args, imageScanResultArgs(nil))
 		return args, nil, nil
 	}
 
@@ -2149,6 +2337,8 @@ func initAwsEc2Image(runtime *plugin.Runtime, args map[string]*llx.RawData) (map
 		}
 		args["productCodes"] = llx.ArrayData(imageProductCodes, types.Dict)
 		args["watermarks"] = llx.ArrayData(watermarks, types.Resource(ResourceAwsEc2ImageWatermark))
+		args["ownerOrganizationPaths"] = llx.ArrayData(imageOwnerOrganizationPaths(image.OwnerOrganizationPaths), types.String)
+		maps.Copy(args, imageScanResultArgs(image.ScanResults))
 		if image.CreationDate == nil {
 			args["createdAt"] = llx.NilData
 		} else {
@@ -2324,29 +2514,35 @@ func (a *mqlAwsEc2SecuritygroupIppermission) id() (string, error) {
 	return a.Id.Data, nil
 }
 
-// includesPublicSource reports whether the rule allows traffic from the entire
-// internet — an IPv4 range of 0.0.0.0/0 or an IPv6 range of ::/0.
-func (a *mqlAwsEc2SecuritygroupIppermission) includesPublicSource() (bool, error) {
-	ipv4 := a.GetIpRanges()
-	if ipv4.Error != nil {
-		return false, ipv4.Error
+// openToInternet reports whether the rule's ranges admit the internet: its
+// IPv4 ranges, its IPv6 ranges and the entries of the managed prefix lists it
+// references, taken together, as netx judges them.
+func (a *mqlAwsEc2SecuritygroupIppermission) openToInternet() (bool, error) {
+	ranges, err := securityGroupRuleRanges(a)
+	if err != nil {
+		return false, err
 	}
-	if anyCidrPublic(ipv4.Data) {
-		return true, nil
-	}
-	ipv6 := a.GetIpv6Ranges()
-	if ipv6.Error != nil {
-		return false, ipv6.Error
-	}
-	if anyCidrPublic(ipv6.Data) {
-		return true, nil
-	}
+	return netx.CoversInternet(ranges...), nil
+}
 
-	// A referenced managed prefix list can itself contain public ranges, so a
-	// rule that names only a prefix list can still be internet-facing.
-	prefixLists := a.GetPrefixLists()
+// includesPublicSource is the deprecated name of openToInternet.
+func (a *mqlAwsEc2SecuritygroupIppermission) includesPublicSource() (bool, error) {
+	return a.openToInternet()
+}
+
+// securityGroupRuleRanges returns every address range one security group rule
+// names: its IPv4 and IPv6 ranges and the entries of the managed prefix lists it
+// references. A referenced prefix list can itself contain public ranges, so a
+// rule that names only a prefix list can still be internet-facing. Security
+// group references are not address ranges and are skipped.
+func securityGroupRuleRanges(perm *mqlAwsEc2SecuritygroupIppermission) ([]string, error) {
+	cidrs, err := securityGroupRuleSources(perm)
+	if err != nil {
+		return nil, err
+	}
+	prefixLists := perm.GetPrefixLists()
 	if prefixLists.Error != nil {
-		return false, prefixLists.Error
+		return nil, prefixLists.Error
 	}
 	for _, pl := range prefixLists.Data {
 		mpl, ok := pl.(*mqlAwsEc2ManagedPrefixList)
@@ -2355,16 +2551,44 @@ func (a *mqlAwsEc2SecuritygroupIppermission) includesPublicSource() (bool, error
 		}
 		entries := mpl.GetEntries()
 		if entries.Error != nil {
-			return false, entries.Error
+			return nil, entries.Error
 		}
 		for _, e := range entries.Data {
-			entry, ok := e.(*mqlAwsEc2ManagedPrefixListEntry)
-			if ok && cidrIsPublic(entry.Cidr.Data) {
-				return true, nil
+			if entry, ok := e.(*mqlAwsEc2ManagedPrefixListEntry); ok && entry.Cidr.Data != "" {
+				cidrs = append(cidrs, entry.Cidr.Data)
 			}
 		}
 	}
-	return false, nil
+	return cidrs, nil
+}
+
+// tcpUdpPorts returns the TCP and UDP ports the rule admits, with ok false for
+// a protocol that carries no ports.
+func (a *mqlAwsEc2SecuritygroupIppermission) tcpUdpPorts() (portRange, bool) {
+	return securityGroupRulePorts(a.IpProtocol.Data, a.FromPort.Data, a.ToPort.Data)
+}
+
+func (a *mqlAwsEc2SecuritygroupIppermission) allPorts() (bool, error) {
+	r, ok := a.tcpUdpPorts()
+	return ok && r.from == 0 && r.to == maxPort, nil
+}
+
+func (a *mqlAwsEc2SecuritygroupIppermission) portRangeStart() (int64, error) {
+	r, ok := a.tcpUdpPorts()
+	if !ok {
+		a.PortRangeStart.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return r.from, nil
+}
+
+func (a *mqlAwsEc2SecuritygroupIppermission) portRangeEnd() (int64, error) {
+	r, ok := a.tcpUdpPorts()
+	if !ok {
+		a.PortRangeEnd.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return r.to, nil
 }
 
 // anyStringEquals reports whether any element of the slice equals target.
@@ -2457,6 +2681,23 @@ func (a *mqlAwsEc2Instance) ssm() (any, error) {
 		return nil, err
 	}
 	return res, nil
+}
+
+// ssmInstance is the Systems Manager managed node for the instance, null when
+// the instance is not registered with Systems Manager.
+func (a *mqlAwsEc2Instance) ssmInstance() (*mqlAwsSsmInstance, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	arnVal := ssmInstanceArn(conn.AccountId(), a.Region.Data, a.InstanceId.Data)
+	res, err := NewResource(a.MqlRuntime, "aws.ssm.instance",
+		map[string]*llx.RawData{"arn": llx.StringData(arnVal)})
+	if errors.Is(err, errSsmInstanceNotFound) {
+		a.SsmInstance.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsSsmInstance), nil
 }
 
 func (a *mqlAwsEc2Instance) patchState() (any, error) {
@@ -2687,23 +2928,27 @@ func buildVolumeResource(runtime *plugin.Runtime, region, accountID string, vol 
 	}
 	mqlVol, err := CreateResource(runtime, ResourceAwsEc2Volume,
 		map[string]*llx.RawData{
-			"arn":                llx.StringData(fmt.Sprintf(volumeArnPattern, region, accountID, convert.ToValue(vol.VolumeId))),
-			"attachments":        llx.ArrayData(jsonAttachments, types.Any),
-			"availabilityZone":   llx.StringDataPtr(vol.AvailabilityZone),
-			"createTime":         llx.TimeDataPtr(vol.CreateTime),
-			"encrypted":          llx.BoolDataPtr(vol.Encrypted),
-			"id":                 llx.StringDataPtr(vol.VolumeId),
-			"iops":               llx.IntDataDefault(vol.Iops, 0),
-			"multiAttachEnabled": llx.BoolDataPtr(vol.MultiAttachEnabled),
-			"region":             llx.StringData(region),
-			"size":               llx.IntDataDefault(vol.Size, 0),
-			"state":              llx.StringData(string(vol.State)),
-			"tags":               llx.MapData(toInterfaceMap(ec2TagsToMap(vol.Tags)), types.String),
-			"throughput":         llx.IntDataDefault(vol.Throughput, 0),
-			"volumeType":         llx.StringData(string(vol.VolumeType)),
-			"sseType":            llx.StringData(deriveVolumeSseType(vol)),
-			"fastRestored":       llx.BoolDataPtr(vol.FastRestored),
-			"snapshotId":         llx.StringDataPtr(vol.SnapshotId),
+			"arn":                             llx.StringData(fmt.Sprintf(volumeArnPattern, region, accountID, convert.ToValue(vol.VolumeId))),
+			"attachments":                     llx.ArrayData(jsonAttachments, types.Any),
+			"availabilityZone":                llx.StringDataPtr(vol.AvailabilityZone),
+			"createTime":                      llx.TimeDataPtr(vol.CreateTime),
+			"encrypted":                       llx.BoolDataPtr(vol.Encrypted),
+			"id":                              llx.StringDataPtr(vol.VolumeId),
+			"iops":                            llx.IntDataDefault(vol.Iops, 0),
+			"multiAttachEnabled":              llx.BoolDataPtr(vol.MultiAttachEnabled),
+			"region":                          llx.StringData(region),
+			"size":                            llx.IntDataDefault(vol.Size, 0),
+			"state":                           llx.StringData(string(vol.State)),
+			"tags":                            llx.MapData(toInterfaceMap(ec2TagsToMap(vol.Tags)), types.String),
+			"throughput":                      llx.IntDataDefault(vol.Throughput, 0),
+			"volumeType":                      llx.StringData(string(vol.VolumeType)),
+			"sseType":                         llx.StringData(deriveVolumeSseType(vol)),
+			"fastRestored":                    llx.BoolDataPtr(vol.FastRestored),
+			"snapshotId":                      llx.StringDataPtr(vol.SnapshotId),
+			"trimOnAttach":                    volumeTrimOnAttach(vol.TrimOnAttach),
+			"multiAzConfigurationType":        llx.StringDataPtr(volumeMultiAzConfigurationType(vol.MultiAvailabilityZoneConfiguration)),
+			"multiAzStandbyAvailabilityZones": volumeMultiAzStandbyZones(vol.MultiAvailabilityZoneConfiguration),
+			"placementPartitionNumber":        volumePlacementPartitionNumber(vol.VolumePlacement),
 		})
 	if err != nil {
 		return nil, err
@@ -2711,12 +2956,116 @@ func buildVolumeResource(runtime *plugin.Runtime, region, accountID string, vol 
 	v := mqlVol.(*mqlAwsEc2Volume)
 	v.cacheKmsKeyId = vol.KmsKeyId
 	v.cacheSourceVolumeId = vol.SourceVolumeId
+	v.cacheInstanceIds = volumeAttachedInstanceIds(vol.Attachments)
+	if vol.VolumePlacement != nil {
+		v.cachePlacementGroupId = convert.ToValue(vol.VolumePlacement.GroupId)
+	}
 	return v, nil
+}
+
+// volumeTrimOnAttach maps the two-state TrimOnAttach enum to a bool, null when
+// EBS doesn't report it.
+func volumeTrimOnAttach(v ec2types.TrimOnAttach) *llx.RawData {
+	switch v {
+	case ec2types.TrimOnAttachEnabled:
+		return llx.BoolData(true)
+	case ec2types.TrimOnAttachDisabled:
+		return llx.BoolData(false)
+	default:
+		return llx.NilData
+	}
+}
+
+// volumeMultiAzConfigurationType returns the Multi-AZ configuration type, nil
+// for a volume that is not a Multi-AZ volume.
+func volumeMultiAzConfigurationType(cfg *ec2types.MultiAvailabilityZoneVolumeConfiguration) *string {
+	if cfg == nil {
+		return nil
+	}
+	return nonEmptyEnum(cfg.ConfigurationType)
+}
+
+// volumeMultiAzStandbyZones returns the standby Availability Zone names of a
+// Multi-AZ volume, null for a volume that is not a Multi-AZ volume.
+func volumeMultiAzStandbyZones(cfg *ec2types.MultiAvailabilityZoneVolumeConfiguration) *llx.RawData {
+	if cfg == nil {
+		return llx.NilData
+	}
+	zones := make([]any, 0, len(cfg.StandbyAvailabilityZones))
+	for _, z := range cfg.StandbyAvailabilityZones {
+		if z.AvailabilityZone != nil && *z.AvailabilityZone != "" {
+			zones = append(zones, *z.AvailabilityZone)
+		}
+	}
+	return llx.ArrayData(zones, types.String)
 }
 
 type mqlAwsEc2VolumeInternal struct {
 	cacheKmsKeyId       *string
 	cacheSourceVolumeId *string
+	cacheInstanceIds    []string
+
+	cachePlacementGroupId string
+}
+
+// volumePlacementPartitionNumber returns the placement group partition of a
+// volume, null when the volume reports none.
+func volumePlacementPartitionNumber(p *ec2types.VolumePlacementResponse) *llx.RawData {
+	if p == nil || p.PartitionNumber == nil {
+		return llx.NilData
+	}
+	return llx.IntData(int64(*p.PartitionNumber))
+}
+
+func (a *mqlAwsEc2Volume) placementGroup() (*mqlAwsEc2PlacementGroup, error) {
+	if a.cachePlacementGroupId == "" {
+		a.PlacementGroup.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	pg, err := placementGroupByID(a.MqlRuntime, a.Region.Data, a.cachePlacementGroupId)
+	if err != nil {
+		return nil, err
+	}
+	if pg == nil {
+		a.PlacementGroup.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return pg, nil
+}
+
+// volumeAttachedInstanceIds returns the ids of the instances a volume is
+// attached to, each once. A Multi-Attach volume lists one attachment per
+// instance; an attachment managed by an AWS service may carry no instance id.
+func volumeAttachedInstanceIds(attachments []ec2types.VolumeAttachment) []string {
+	ids := []string{}
+	seen := map[string]struct{}{}
+	for _, att := range attachments {
+		id := convert.ToValue(att.InstanceId)
+		if id == "" {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		ids = append(ids, id)
+	}
+	return ids
+}
+
+func (a *mqlAwsEc2Volume) instances() ([]any, error) {
+	res := []any{}
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	for _, id := range a.cacheInstanceIds {
+		inst, err := NewResource(a.MqlRuntime, ResourceAwsEc2Instance,
+			map[string]*llx.RawData{"arn": llx.StringData(fmt.Sprintf(ec2InstanceArnPattern, a.Region.Data, conn.AccountId(), id))})
+		if err != nil {
+			log.Warn().Err(err).Str("instance", id).Msg("cannot resolve instance attached to volume, skipping it")
+			continue
+		}
+		res = append(res, inst)
+	}
+	return res, nil
 }
 
 // snapshot resolves the source snapshot when it is still present in this
@@ -2788,6 +3137,10 @@ func initAwsEc2Instance(runtime *plugin.Runtime, args map[string]*llx.RawData) (
 		return nil, nil, errors.New("arn required to fetch ec2 instance")
 	}
 	arnVal := args["arn"].Value.(string)
+
+	if cached := cachedByArn(runtime, ResourceAwsEc2Instance, arnVal); cached != nil {
+		return args, cached, nil
+	}
 
 	// Parse the ARN to extract region + instance id and target a single
 	// DescribeInstances call. Fall back to the cross-region list path only
@@ -2870,6 +3223,7 @@ func buildSnapshotResource(runtime *plugin.Runtime, region, accountID string, sn
 	}
 	s := mqlSnap.(*mqlAwsEc2Snapshot)
 	s.cacheKmsKeyId = snapshot.KmsKeyId
+	s.cacheAssociatedKmsKeyIds = associatedKmsKeyArns(snapshot.AssociatedKmsKeys)
 	return s, nil
 }
 
@@ -2910,7 +3264,13 @@ func initAwsEc2Snapshot(runtime *plugin.Runtime, args map[string]*llx.RawData) (
 				return nil, nil, err
 			}
 			if len(resp.Snapshots) > 0 {
-				mqlSnap, err := buildSnapshotResource(runtime, parsed.Region, conn.AccountId(), resp.Snapshots[0])
+				// A public or shared snapshot belongs to another account, and
+				// its arn names the owner.
+				ownerId := convert.ToValue(resp.Snapshots[0].OwnerId)
+				if ownerId == "" {
+					ownerId = conn.AccountId()
+				}
+				mqlSnap, err := buildSnapshotResource(runtime, parsed.Region, ownerId, resp.Snapshots[0])
 				if err != nil {
 					return nil, nil, err
 				}
@@ -3086,7 +3446,9 @@ func (a *mqlAwsEc2) getSnapshots(conn *connection.AwsConnection) []*jobpool.Job 
 }
 
 type mqlAwsEc2SnapshotInternal struct {
-	cacheKmsKeyId *string
+	cacheKmsKeyId            *string
+	cacheAssociatedKmsKeyIds []string
+	snapshotLock             snapshotLockState
 
 	cvpOnce   sync.Once
 	cvp       []ec2types.CreateVolumePermission
@@ -3155,6 +3517,32 @@ func (a *mqlAwsEc2Snapshot) kmsKey() (*mqlAwsKmsKey, error) {
 		return nil, err
 	}
 	return mqlKey.(*mqlAwsKmsKey), nil
+}
+
+// associatedKmsKeyArns lists the ARNs of a snapshot's additional KMS keys,
+// skipping entries AWS returns without one.
+func associatedKmsKeyArns(keys []ec2types.AssociatedKmsKey) []string {
+	res := make([]string, 0, len(keys))
+	for _, k := range keys {
+		if k.KmsKeyId == nil || *k.KmsKeyId == "" {
+			continue
+		}
+		res = append(res, *k.KmsKeyId)
+	}
+	return res
+}
+
+func (a *mqlAwsEc2Snapshot) associatedKmsKeys() ([]any, error) {
+	res := make([]any, 0, len(a.cacheAssociatedKmsKeyIds))
+	for _, keyArn := range a.cacheAssociatedKmsKeyIds {
+		mqlKey, err := NewResource(a.MqlRuntime, ResourceAwsKmsKey,
+			map[string]*llx.RawData{"arn": llx.StringData(keyArn)})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, mqlKey)
+	}
+	return res, nil
 }
 
 func (a *mqlAwsEc2Snapshot) isPublic() (bool, error) {
@@ -3678,6 +4066,32 @@ func dhGroupNumbersToInts[T any](values []T, get func(T) *int32) []any {
 	return result
 }
 
+// newMqlVpnAdditionalKeyExchanges builds the additional key exchange rounds
+// of one IKE phase of a VPN tunnel. Round numbers are unique within a phase,
+// so they key each round; the slice index is the fallback for a round AWS
+// reports without a number.
+func newMqlVpnAdditionalKeyExchanges(runtime *plugin.Runtime, phaseId string, rounds []ec2types.VpnAdditionalKeyExchange) ([]any, error) {
+	res := make([]any, 0, len(rounds))
+	for i, r := range rounds {
+		key := fmt.Sprintf("index-%d", i)
+		if r.AdditionalKeyExchangeRound != nil {
+			key = fmt.Sprintf("round-%d", *r.AdditionalKeyExchangeRound)
+		}
+		mqlRound, err := CreateResource(runtime, ResourceAwsEc2VpnconnectionTunnelOptionAdditionalKeyExchange,
+			map[string]*llx.RawData{
+				"__id":               llx.StringData(phaseId + "/additionalKeyExchange/" + key),
+				"round":              llx.IntDataPtr(r.AdditionalKeyExchangeRound),
+				"keyExchangeMethods": llx.ArrayData(dhGroupNumbersToInts(r.KeyExchangeMethods, func(v ec2types.AdditionalKeyExchangeMethodsListValue) *int32 { return v.Value }), types.Int),
+				"requirement":        llx.StringData(string(r.Requirement)),
+			})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, mqlRound)
+	}
+	return res, nil
+}
+
 // VPN connection enhancement (#3)
 
 type mqlAwsEc2VpnconnectionInternal struct {
@@ -3727,19 +4141,30 @@ func newMqlVpnConnection(runtime *plugin.Runtime, region string, accountID strin
 
 		for i, tun := range opts.TunnelOptions {
 			outsideIP := convert.ToValue(tun.OutsideIpAddress)
+			// index disambiguates tunnels whose outside IP is still empty during provisioning
+			tunnelId := fmt.Sprintf("%s/tunnelOption/%d/%s", connID, i, outsideIP)
+			phase1Akx, err := newMqlVpnAdditionalKeyExchanges(runtime, tunnelId+"/phase1", tun.Phase1AdditionalKeyExchanges)
+			if err != nil {
+				return nil, err
+			}
+			phase2Akx, err := newMqlVpnAdditionalKeyExchanges(runtime, tunnelId+"/phase2", tun.Phase2AdditionalKeyExchanges)
+			if err != nil {
+				return nil, err
+			}
 			mqlTunnelOpt, err := CreateResource(runtime, ResourceAwsEc2VpnconnectionTunnelOption,
 				map[string]*llx.RawData{
-					// index disambiguates tunnels whose outside IP is still empty during provisioning
-					"__id":                       llx.StringData(fmt.Sprintf("%s/tunnelOption/%d/%s", connID, i, outsideIP)),
-					"outsideIpAddress":           llx.StringData(outsideIP),
-					"tunnelInsideCidr":           llx.StringData(convert.ToValue(tun.TunnelInsideCidr)),
-					"ikeVersions":                llx.ArrayData(listValuesToStrings(tun.IkeVersions, func(v ec2types.IKEVersionsListValue) *string { return v.Value }), types.String),
-					"phase1EncryptionAlgorithms": llx.ArrayData(listValuesToStrings(tun.Phase1EncryptionAlgorithms, func(v ec2types.Phase1EncryptionAlgorithmsListValue) *string { return v.Value }), types.String),
-					"phase2EncryptionAlgorithms": llx.ArrayData(listValuesToStrings(tun.Phase2EncryptionAlgorithms, func(v ec2types.Phase2EncryptionAlgorithmsListValue) *string { return v.Value }), types.String),
-					"phase1IntegrityAlgorithms":  llx.ArrayData(listValuesToStrings(tun.Phase1IntegrityAlgorithms, func(v ec2types.Phase1IntegrityAlgorithmsListValue) *string { return v.Value }), types.String),
-					"phase2IntegrityAlgorithms":  llx.ArrayData(listValuesToStrings(tun.Phase2IntegrityAlgorithms, func(v ec2types.Phase2IntegrityAlgorithmsListValue) *string { return v.Value }), types.String),
-					"phase1DHGroupNumbers":       llx.ArrayData(dhGroupNumbersToInts(tun.Phase1DHGroupNumbers, func(v ec2types.Phase1DHGroupNumbersListValue) *int32 { return v.Value }), types.Int),
-					"phase2DHGroupNumbers":       llx.ArrayData(dhGroupNumbersToInts(tun.Phase2DHGroupNumbers, func(v ec2types.Phase2DHGroupNumbersListValue) *int32 { return v.Value }), types.Int),
+					"__id":                         llx.StringData(tunnelId),
+					"phase1AdditionalKeyExchanges": llx.ArrayData(phase1Akx, types.Resource(ResourceAwsEc2VpnconnectionTunnelOptionAdditionalKeyExchange)),
+					"phase2AdditionalKeyExchanges": llx.ArrayData(phase2Akx, types.Resource(ResourceAwsEc2VpnconnectionTunnelOptionAdditionalKeyExchange)),
+					"outsideIpAddress":             llx.StringData(outsideIP),
+					"tunnelInsideCidr":             llx.StringData(convert.ToValue(tun.TunnelInsideCidr)),
+					"ikeVersions":                  llx.ArrayData(listValuesToStrings(tun.IkeVersions, func(v ec2types.IKEVersionsListValue) *string { return v.Value }), types.String),
+					"phase1EncryptionAlgorithms":   llx.ArrayData(listValuesToStrings(tun.Phase1EncryptionAlgorithms, func(v ec2types.Phase1EncryptionAlgorithmsListValue) *string { return v.Value }), types.String),
+					"phase2EncryptionAlgorithms":   llx.ArrayData(listValuesToStrings(tun.Phase2EncryptionAlgorithms, func(v ec2types.Phase2EncryptionAlgorithmsListValue) *string { return v.Value }), types.String),
+					"phase1IntegrityAlgorithms":    llx.ArrayData(listValuesToStrings(tun.Phase1IntegrityAlgorithms, func(v ec2types.Phase1IntegrityAlgorithmsListValue) *string { return v.Value }), types.String),
+					"phase2IntegrityAlgorithms":    llx.ArrayData(listValuesToStrings(tun.Phase2IntegrityAlgorithms, func(v ec2types.Phase2IntegrityAlgorithmsListValue) *string { return v.Value }), types.String),
+					"phase1DHGroupNumbers":         llx.ArrayData(dhGroupNumbersToInts(tun.Phase1DHGroupNumbers, func(v ec2types.Phase1DHGroupNumbersListValue) *int32 { return v.Value }), types.Int),
+					"phase2DHGroupNumbers":         llx.ArrayData(dhGroupNumbersToInts(tun.Phase2DHGroupNumbers, func(v ec2types.Phase2DHGroupNumbersListValue) *int32 { return v.Value }), types.Int),
 				})
 			if err != nil {
 				return nil, err
@@ -4200,7 +4625,7 @@ func (a *mqlAwsEc2) getLaunchTemplates(conn *connection.AwsConnection) []*jobpoo
 			ctx := context.Background()
 			res := []any{}
 
-			paginator := ec2.NewDescribeLaunchTemplatesPaginator(svc, &ec2.DescribeLaunchTemplatesInput{})
+			paginator := ec2.NewDescribeLaunchTemplatesPaginator(svc, describeLaunchTemplatesInput(conn.Filters.General))
 			for paginator.HasMorePages() {
 				page, err := paginator.NextPage(ctx)
 				if err != nil {
@@ -4211,6 +4636,10 @@ func (a *mqlAwsEc2) getLaunchTemplates(conn *connection.AwsConnection) []*jobpoo
 					return nil, err
 				}
 				for _, lt := range page.LaunchTemplates {
+					if conn.Filters.General.MatchesExcludeTags(ec2TagsToMap(lt.Tags)) {
+						log.Debug().Interface("launchtemplate", lt.LaunchTemplateId).Msg("excluding launch template due to filters")
+						continue
+					}
 					mqlLtRes, err := buildLaunchTemplateResource(a.MqlRuntime, region, conn.AccountId(), lt)
 					if err != nil {
 						return nil, err
@@ -4223,6 +4652,12 @@ func (a *mqlAwsEc2) getLaunchTemplates(conn *connection.AwsConnection) []*jobpoo
 		tasks = append(tasks, jobpool.NewJob(f))
 	}
 	return tasks
+}
+
+// describeLaunchTemplatesInput lists only the launch templates that carry the
+// discovery's tag filters, as the other EC2 lists do.
+func describeLaunchTemplatesInput(f connection.GeneralDiscoveryFilters) *ec2.DescribeLaunchTemplatesInput {
+	return &ec2.DescribeLaunchTemplatesInput{Filters: f.ToServerSideEc2Filters()}
 }
 
 type mqlAwsEc2LaunchtemplateInternal struct {
@@ -4449,12 +4884,13 @@ func (a *mqlAwsEc2Launchtemplate) imageId() (string, error) {
 // a single server-side EC2 filter and returns them as typed
 // aws.ec2.networkinterface resources. It backs the security-group and subnet
 // backreferences, which both reduce to "which ENIs reference me".
+// Like the other lookups under one parent, it does not take the discovery tag
+// filters (see vpcFilter).
 func networkInterfacesByFilter(runtime *plugin.Runtime, region, filterName, filterValue string) ([]any, error) {
 	conn := runtime.Connection.(*connection.AwsConnection)
 	svc := conn.Ec2(region)
 	ctx := context.Background()
-	filters := conn.Filters.General.ToServerSideEc2Filters()
-	filters = append(filters, ec2types.Filter{Name: aws.String(filterName), Values: []string{filterValue}})
+	filters := []ec2types.Filter{{Name: aws.String(filterName), Values: []string{filterValue}}}
 	params := &ec2.DescribeNetworkInterfacesInput{Filters: filters}
 	res := []any{}
 	paginator := ec2.NewDescribeNetworkInterfacesPaginator(svc, params)
@@ -4468,10 +4904,6 @@ func networkInterfacesByFilter(runtime *plugin.Runtime, region, filterName, filt
 			return nil, err
 		}
 		for _, ni := range nis.NetworkInterfaces {
-			if conn.Filters.General.MatchesExcludeTags(ec2TagsToMap(ni.TagSet)) {
-				log.Debug().Interface("networkInterface", ni.NetworkInterfaceId).Msg("excluding network interface due to filters")
-				continue
-			}
 			_, mqlEni, err := buildNetworkInterfaceResource(runtime, region, ni)
 			if err != nil {
 				return nil, err
@@ -4527,7 +4959,8 @@ func (a *mqlAwsEc2Securitygroup) instances() ([]any, error) {
 }
 
 // securityGroupsAllowPublicIngress reports whether any of the given security
-// groups permits inbound traffic from 0.0.0.0/0 or ::/0. It shares the traversal
+// groups has an ingress rule whose ranges admit the internet
+// (openToInternet). It shares the traversal
 // with openIngressRulesFromSecurityGroups so the two cannot diverge.
 func securityGroupsAllowPublicIngress(sgs *plugin.TValue[[]any]) (bool, error) {
 	rules, err := openIngressRulesFromSecurityGroups(sgs)
@@ -4555,95 +4988,382 @@ func (i *mqlAwsEc2Instance) subnet() (*mqlAwsVpcSubnet, error) {
 	return res.(*mqlAwsVpcSubnet), nil
 }
 
-// instanceInPublicSubnet reports whether the instance's subnet routes to an
-// internet gateway (the defining property of a public subnet).
-func instanceInPublicSubnet(i *mqlAwsEc2Instance) (bool, error) {
+// instanceSubnetInternetIngress reports whether the instance's subnet is a
+// public subnet, by the same rule as aws.vpc.subnet.isPublic: an active
+// default route (or both halves of a split default) to an internet gateway,
+// with the gateway's block mode not stopping ingress. A route to a narrower
+// prefix through an internet gateway, or a blackholed default route, does not
+// make the subnet public. The result is unknown when the instance has no
+// subnet or the subnet's route table could not be resolved.
+func instanceSubnetInternetIngress(i *mqlAwsEc2Instance) (tribool, error) {
 	subnet := i.GetSubnet()
 	if subnet.Error != nil {
-		return false, subnet.Error
+		return triFalse, subnet.Error
 	}
 	if subnet.Data == nil {
-		return false, nil
+		return triUnknown, nil
 	}
-	rt := subnet.Data.GetRouteTable()
-	if rt.Error != nil {
-		return false, rt.Error
+	ipv4, ipv6, err := subnetInternetIngress(subnet.Data)
+	if err != nil {
+		return triFalse, err
 	}
-	if rt.Data == nil {
-		return false, nil
-	}
-	entries := rt.Data.GetRouteEntries()
-	if entries.Error != nil {
-		return false, entries.Error
-	}
-	for _, e := range entries.Data {
-		route, ok := e.(*mqlAwsVpcRoutetableRoute)
-		if !ok {
-			continue
-		}
-		gw := route.GetGatewayId()
-		if gw.Error == nil && strings.HasPrefix(gw.Data, "igw-") {
-			return true, nil
-		}
-	}
-	return false, nil
+	return ipv4.or(ipv6), nil
 }
 
 // instanceSubnetNaclAllowsPublicIngress reports whether the instance's subnet
-// network ACL permits inbound internet traffic. Missing subnet/NACL data does
-// not block (it defaults to allow), so it never overrides the other positive
-// signals on its own.
-func instanceSubnetNaclAllowsPublicIngress(i *mqlAwsEc2Instance) (bool, error) {
+// network ACL permits inbound internet traffic on any port. The result is
+// unknown when the instance has no subnet or the subnet has no network ACL
+// association that could be read.
+func instanceSubnetNaclAllowsPublicIngress(i *mqlAwsEc2Instance) (tribool, error) {
 	subnet := i.GetSubnet()
 	if subnet.Error != nil {
-		return false, subnet.Error
+		return triFalse, subnet.Error
 	}
 	if subnet.Data == nil {
-		return true, nil
+		return triUnknown, nil
 	}
 	nacl := subnet.Data.GetNetworkAcl()
 	if nacl.Error != nil {
-		return false, nacl.Error
+		return triFalse, nacl.Error
 	}
 	if nacl.Data == nil {
-		return true, nil
+		return triUnknown, nil
 	}
-	return networkAclAllowsPublicIngress(nacl.Data)
+	allows, err := networkAclAllowsPublicIngress(nacl.Data)
+	if err != nil {
+		return triFalse, err
+	}
+	return triFromBool(allows), nil
+}
+
+// instanceInterface is one network interface of an instance as the
+// DescribeInstances record lists it: everything internet reachability needs
+// from the interface, without a DescribeNetworkInterfaces call.
+type instanceInterface struct {
+	id               string
+	subnetId         string
+	securityGroupIds []string
+	// publicIpv4 is true when the interface has a public IPv4 address
+	// association (an auto-assigned public IP or an Elastic IP).
+	publicIpv4 bool
+	// hasIpv6 is true when the interface has an IPv6 address. IPv6 addresses
+	// in a VPC are globally routable.
+	hasIpv6 bool
+}
+
+// instanceFallbackInterfaceId names the single interface built from the
+// instance-level fields when the record lists no network interfaces.
+const instanceFallbackInterfaceId = "instance"
+
+// instanceInterfaces returns the network interfaces of an instance record. When
+// the record lists none, the instance-level subnet, security groups and
+// addresses are used as one interface. Nil pointers in the SDK slices are
+// skipped.
+func instanceInterfaces(inst ec2types.Instance) []instanceInterface {
+	res := make([]instanceInterface, 0, len(inst.NetworkInterfaces))
+	for _, ni := range inst.NetworkInterfaces {
+		iface := instanceInterface{
+			id:       convert.ToValue(ni.NetworkInterfaceId),
+			subnetId: convert.ToValue(ni.SubnetId),
+		}
+		for _, g := range ni.Groups {
+			if id := convert.ToValue(g.GroupId); id != "" {
+				iface.securityGroupIds = append(iface.securityGroupIds, id)
+			}
+		}
+		if ni.Association != nil && convert.ToValue(ni.Association.PublicIp) != "" {
+			iface.publicIpv4 = true
+		}
+		for _, addr := range ni.Ipv6Addresses {
+			if convert.ToValue(addr.Ipv6Address) != "" {
+				iface.hasIpv6 = true
+				break
+			}
+		}
+		res = append(res, iface)
+	}
+	if len(res) > 0 {
+		return res
+	}
+
+	iface := instanceInterface{
+		id:         instanceFallbackInterfaceId,
+		subnetId:   convert.ToValue(inst.SubnetId),
+		publicIpv4: convert.ToValue(inst.PublicIpAddress) != "",
+		hasIpv6:    convert.ToValue(inst.Ipv6Address) != "",
+	}
+	for _, g := range inst.SecurityGroups {
+		if id := convert.ToValue(g.GroupId); id != "" {
+			iface.securityGroupIds = append(iface.securityGroupIds, id)
+		}
+	}
+	return []instanceInterface{iface}
+}
+
+// ingressRule is one security group ingress rule narrowed to one source range.
+type ingressRule struct {
+	protocol string
+	fromPort int64
+	toPort   int64
+	source   string
+	// ref identifies the security group rule the entry came from, for the
+	// caller to resolve back to its resources.
+	ref int
+}
+
+// ingressCandidate is one network interface with everything that decides
+// whether internet traffic reaches it: its addresses, its subnet's routes, its
+// subnet's network ACL, and the security group rules attached to it.
+type ingressCandidate struct {
+	interfaceId string
+	publicIpv4  bool
+	hasIpv6     bool
+	// routesIpv4 and routesIpv6 report whether the subnet sends unmatched
+	// traffic of that family to an internet gateway.
+	routesIpv4 tribool
+	routesIpv6 tribool
+	// naclRead is false when the subnet's network ACL could not be read.
+	naclRead bool
+	// naclRules are the network ACL's inbound entries, ordered by rule number.
+	naclRules []naclIngressRule
+	rules     []ingressRule
+}
+
+// ingressPairing is the verdict on one security group rule and source of one
+// interface.
+type ingressPairing struct {
+	candidate int
+	rule      int
+	verdict   string
+	// naclIndex is the index of the deciding network ACL entry, -1 when none
+	// matched or the network ACL was not read.
+	naclIndex int
+	reachable tribool
+}
+
+// ec2InternetReachable decides whether internet traffic reaches an instance.
+//
+// Every internet source of a security group rule, as pairedSources selects
+// them from the interface's rules judged together per port, is paired with the
+// network ACL
+// of the interface's subnet on that rule's protocol, ports and source, so a
+// security group opening one port and a network ACL allowing another does not
+// combine into reachable. A pairing is reachable when the interface has an
+// address of the source's family, the subnet routes that family to an internet
+// gateway, and the network ACL verdict is allow or partial.
+//
+// The verdict is three-valued. It is true when one pairing is reachable, false
+// when every pairing is denied by a fact that was read (or there is no pairing
+// at all), and unknown otherwise: a subnet route table or network ACL that
+// could not be read never decides it.
+func ec2InternetReachable(candidates []ingressCandidate) (tribool, []ingressPairing) {
+	verdict := triFalse
+	pairings := []ingressPairing{}
+
+	for ci, c := range candidates {
+		for ri, r := range c.rules {
+			network, ok := parseCidr(r.source)
+			if !ok {
+				continue
+			}
+
+			reachable := triFromBool(c.hasIpv6).and(c.routesIpv6)
+			if isIPv4Network(network) {
+				reachable = triFromBool(c.publicIpv4).and(c.routesIpv4)
+			}
+
+			pairing := ingressPairing{candidate: ci, rule: ri, verdict: naclVerdictUnknown, naclIndex: -1}
+			if c.naclRead {
+				pairing.verdict, pairing.naclIndex = evaluateNaclIngressRules(c.naclRules,
+					trafficRule(r.protocol, r.source, newPortRange(r.fromPort, r.toPort)))
+			}
+			switch pairing.verdict {
+			case naclVerdictAllow, naclVerdictPartial:
+				// reachable as far as the network ACL is concerned
+			case naclVerdictDeny:
+				reachable = triFalse
+			default:
+				reachable = reachable.and(triUnknown)
+			}
+			pairing.reachable = reachable
+
+			verdict = verdict.or(reachable)
+			pairings = append(pairings, pairing)
+		}
+	}
+	return verdict, pairings
+}
+
+// ingressRuleRef is the security group rule behind an ingressRule.
+type ingressRuleRef struct {
+	sg   *mqlAwsEc2Securitygroup
+	perm *mqlAwsEc2SecuritygroupIppermission
+}
+
+// subnetNaclIngressRules returns a subnet's network ACL inbound entries ordered
+// by rule number, with ok false when the subnet has no network ACL that could
+// be read.
+func subnetNaclIngressRules(subnet *mqlAwsVpcSubnet) ([]*mqlAwsEc2NetworkaclEntry, []naclIngressRule, bool, error) {
+	nacl := subnet.GetNetworkAcl()
+	if nacl.Error != nil {
+		return nil, nil, false, nacl.Error
+	}
+	if nacl.Data == nil {
+		return nil, nil, false, nil
+	}
+	entries, err := orderedNaclEntries(nacl.Data, false)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	rules := make([]naclIngressRule, 0, len(entries))
+	for _, entry := range entries {
+		rules = append(rules, naclEntryRule(entry))
+	}
+	return entries, rules, true, nil
+}
+
+// instanceSubnetById returns the subnet resource for a subnet id of the
+// instance, or nil for an empty id.
+func instanceSubnetById(i *mqlAwsEc2Instance, subnetId string) (*mqlAwsVpcSubnet, error) {
+	if subnetId == "" {
+		return nil, nil
+	}
+	if subnetId == convert.ToValue(i.instanceCache.SubnetId) {
+		subnet := i.GetSubnet()
+		return subnet.Data, subnet.Error
+	}
+	conn := i.MqlRuntime.Connection.(*connection.AwsConnection)
+	arn := fmt.Sprintf(subnetArnPattern, i.Region.Data, conn.AccountId(), subnetId)
+	res, err := NewResource(i.MqlRuntime, ResourceAwsVpcSubnet, map[string]*llx.RawData{"arn": llx.StringData(arn)})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsVpcSubnet), nil
+}
+
+// instanceIngress builds the ingress candidates of an instance from its
+// DescribeInstances record and resolves the reachable pairings back to
+// aws.network.effectiveIngress resources. Security groups, subnets, route
+// tables and network ACLs are the same cached resources the other exposure
+// fields read; no network interface is described.
+func instanceIngress(i *mqlAwsEc2Instance, arn string) (tribool, []any, error) {
+	conn := i.MqlRuntime.Connection.(*connection.AwsConnection)
+
+	type subnetState struct {
+		ipv4, ipv6 tribool
+		entries    []*mqlAwsEc2NetworkaclEntry
+		rules      []naclIngressRule
+		naclRead   bool
+	}
+	subnets := map[string]*subnetState{}
+	refs := []ingressRuleRef{}
+	candidates := []ingressCandidate{}
+	naclEntries := [][]*mqlAwsEc2NetworkaclEntry{}
+
+	for _, iface := range instanceInterfaces(i.instanceCache) {
+		state, ok := subnets[iface.subnetId]
+		if !ok {
+			state = &subnetState{ipv4: triUnknown, ipv6: triUnknown}
+			subnet, err := instanceSubnetById(i, iface.subnetId)
+			if err != nil {
+				return triFalse, nil, err
+			}
+			if subnet != nil {
+				state.ipv4, state.ipv6, err = subnetInternetIngress(subnet)
+				if err != nil {
+					return triFalse, nil, err
+				}
+				state.entries, state.rules, state.naclRead, err = subnetNaclIngressRules(subnet)
+				if err != nil {
+					return triFalse, nil, err
+				}
+			}
+			subnets[iface.subnetId] = state
+		}
+
+		c := ingressCandidate{
+			interfaceId: iface.id,
+			publicIpv4:  iface.publicIpv4,
+			hasIpv6:     iface.hasIpv6,
+			routesIpv4:  state.ipv4,
+			routesIpv6:  state.ipv6,
+			naclRead:    state.naclRead,
+			naclRules:   state.rules,
+		}
+		var ifaceRefs []ingressRuleRef
+		var ifacePerms []*mqlAwsEc2SecuritygroupIppermission
+		for _, groupId := range iface.securityGroupIds {
+			res, err := NewResource(i.MqlRuntime, ResourceAwsEc2Securitygroup,
+				map[string]*llx.RawData{"arn": llx.StringData(fmt.Sprintf(securityGroupArnPattern, i.Region.Data, conn.AccountId(), groupId))})
+			if err != nil {
+				return triFalse, nil, err
+			}
+			sg := res.(*mqlAwsEc2Securitygroup)
+			perms := sg.GetIpPermissions()
+			if perms.Error != nil {
+				return triFalse, nil, perms.Error
+			}
+			for _, perm := range ippermissions(perms.Data) {
+				ifaceRefs = append(ifaceRefs, ingressRuleRef{sg: sg, perm: perm})
+				ifacePerms = append(ifacePerms, perm)
+			}
+		}
+		// The interface's groups apply together, so their rules are judged
+		// together per protocol and port before each source is paired with the
+		// network ACL.
+		portRules, err := permissionPortRules(ifacePerms)
+		if err != nil {
+			return triFalse, nil, err
+		}
+		for ri, sources := range pairedSources(portRules) {
+			if len(sources) == 0 {
+				continue
+			}
+			perm := ifacePerms[ri]
+			refs = append(refs, ifaceRefs[ri])
+			for _, source := range sources {
+				c.rules = append(c.rules, ingressRule{
+					protocol: perm.IpProtocol.Data,
+					fromPort: perm.FromPort.Data,
+					toPort:   perm.ToPort.Data,
+					source:   source,
+					ref:      len(refs) - 1,
+				})
+			}
+		}
+		candidates = append(candidates, c)
+		naclEntries = append(naclEntries, state.entries)
+	}
+
+	verdict, pairings := ec2InternetReachable(candidates)
+
+	reachable := []any{}
+	for _, p := range pairings {
+		if p.reachable != triTrue {
+			continue
+		}
+		c := candidates[p.candidate]
+		r := c.rules[p.rule]
+		ref := refs[r.ref]
+		var matched *mqlAwsEc2NetworkaclEntry
+		if p.naclIndex >= 0 {
+			matched = naclEntries[p.candidate][p.naclIndex]
+		}
+		idPrefix := arn + "/exposure/" + c.interfaceId
+		entry, err := newEffectiveIngress(i.MqlRuntime, idPrefix, ref.sg, ref.perm, r.source, r.protocol, r.fromPort, r.toPort, p.verdict, matched)
+		if err != nil {
+			return triFalse, nil, err
+		}
+		reachable = append(reachable, entry)
+	}
+	return verdict, reachable, nil
 }
 
 // instanceOpenIngressRules returns the security group ingress rules across the
 // instance's attached security groups that permit inbound traffic from the
 // internet.
 func instanceOpenIngressRules(i *mqlAwsEc2Instance) ([]any, error) {
-	rules := []any{}
-	sgs := i.GetSecurityGroups()
-	if sgs.Error != nil {
-		return nil, sgs.Error
-	}
-	for _, s := range sgs.Data {
-		sg, ok := s.(*mqlAwsEc2Securitygroup)
-		if !ok {
-			continue
-		}
-		perms := sg.GetIpPermissions()
-		if perms.Error != nil {
-			return nil, perms.Error
-		}
-		for _, p := range perms.Data {
-			perm, ok := p.(*mqlAwsEc2SecuritygroupIppermission)
-			if !ok {
-				continue
-			}
-			public := perm.GetIncludesPublicSource()
-			if public.Error != nil {
-				return nil, public.Error
-			}
-			if public.Data {
-				rules = append(rules, perm)
-			}
-		}
-	}
-	return rules, nil
+	return openIngressRulesFromSecurityGroups(i.GetSecurityGroups())
 }
 
 // instanceInternetFacingLoadBalancers returns the load balancers that route to
@@ -4682,7 +5402,7 @@ func (i *mqlAwsEc2Instance) exposure() (*mqlAwsEc2InstanceExposure, error) {
 	}
 	hasPublicIp := publicIp.Data != ""
 
-	inPublicSubnet, err := instanceInPublicSubnet(i)
+	inPublicSubnet, err := instanceSubnetInternetIngress(i)
 	if err != nil {
 		return nil, err
 	}
@@ -4703,17 +5423,21 @@ func (i *mqlAwsEc2Instance) exposure() (*mqlAwsEc2InstanceExposure, error) {
 		return nil, err
 	}
 
-	internetReachable := hasPublicIp && inPublicSubnet && sgAllows && naclAllows
+	internetReachable, reachableIngress, err := instanceIngress(i, arn.Data)
+	if err != nil {
+		return nil, err
+	}
 
 	res, err := CreateResource(i.MqlRuntime, "aws.ec2.instance.exposure", map[string]*llx.RawData{
 		"__id":                        llx.StringData(arn.Data + "/exposure"),
-		"internetReachable":           llx.BoolData(internetReachable),
+		"internetReachable":           internetReachable.rawData(),
 		"hasPublicIp":                 llx.BoolData(hasPublicIp),
-		"inPublicSubnet":              llx.BoolData(inPublicSubnet),
+		"inPublicSubnet":              inPublicSubnet.rawData(),
 		"securityGroupAllowsIngress":  llx.BoolData(sgAllows),
-		"networkAclAllowsIngress":     llx.BoolData(naclAllows),
+		"networkAclAllowsIngress":     naclAllows.rawData(),
 		"openIngressRules":            llx.ArrayData(openRules, types.Resource("aws.ec2.securitygroup.ippermission")),
 		"internetFacingLoadBalancers": llx.ArrayData(internetFacingLBs, types.Resource("aws.elb.loadbalancer")),
+		"reachableIngress":            llx.ArrayData(reachableIngress, types.Resource(ResourceAwsNetworkEffectiveIngress)),
 	})
 	if err != nil {
 		return nil, err
@@ -4728,7 +5452,7 @@ func (i *mqlAwsEc2Instance) exposure() (*mqlAwsEc2InstanceExposure, error) {
 type naclIngressRule struct {
 	ruleNumber int
 	allow      bool
-	public     bool   // source is 0.0.0.0/0 or ::/0
+	public     bool   // source admits the internet (cidrEntryIsPublic)
 	protocol   string // "-1" means all protocols
 	// cidr is the rule's source range. An empty value means the source was not
 	// recorded and the rule is treated as matching any source.

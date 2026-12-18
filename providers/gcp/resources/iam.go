@@ -792,7 +792,27 @@ func (g *mqlGcpProjectIamService) denyPolicies() ([]any, error) {
 	}
 	projectId := g.ProjectId.Data
 
-	conn := g.MqlRuntime.Connection.(*connection.GcpConnection)
+	return listDenyPolicies(g.MqlRuntime, "projects/"+projectId)
+}
+
+// denyPolicyParent returns the IAM v2 ListPolicies parent for the deny
+// policies attached to a Cloud Resource Manager node.
+//
+// IAM v2 wants the URL-encoded resource path of the policy's attachment point,
+// with its path separators percent-encoded as %2F. For "projects/my-project"
+// this yields
+// "policies/cloudresourcemanager.googleapis.com%2Fprojects%2Fmy-project/denypolicies".
+func denyPolicyParent(attachmentPoint string) string {
+	encoded := strings.ReplaceAll("cloudresourcemanager.googleapis.com/"+attachmentPoint, "/", "%2F")
+	return "policies/" + encoded + "/denypolicies"
+}
+
+// listDenyPolicies lists the deny policies attached to a Cloud Resource
+// Manager node: "projects/{id}", "folders/{id}", or "organizations/{id}".
+// The policy names embed the attachment point, so policies attached to two
+// nodes never share a cache id.
+func listDenyPolicies(runtime *plugin.Runtime, attachmentPoint string) ([]any, error) {
+	conn := runtime.Connection.(*connection.GcpConnection)
 	creds, err := conn.Credentials(iamv2.DefaultAuthScopes()...)
 	if err != nil {
 		return nil, err
@@ -805,12 +825,7 @@ func (g *mqlGcpProjectIamService) denyPolicies() ([]any, error) {
 	}
 	defer client.Close()
 
-	// IAM v2 ListPolicies wants the URL-encoded resource path of the policy's
-	// attachment point. For a project that point is the Cloud Resource Manager
-	// project resource, whose path separators must be percent-encoded as %2F.
-	// The %% in the format string emits a literal %, so for project "my-project"
-	// this yields: "policies/cloudresourcemanager.googleapis.com%2Fprojects%2Fmy-project/denypolicies".
-	parent := fmt.Sprintf("policies/cloudresourcemanager.googleapis.com%%2Fprojects%%2F%s/denypolicies", projectId)
+	parent := denyPolicyParent(attachmentPoint)
 
 	var policies []any
 	it := client.ListPolicies(ctx, &iamv2pb.ListPoliciesRequest{Parent: parent})
@@ -822,7 +837,6 @@ func (g *mqlGcpProjectIamService) denyPolicies() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
-
 		rules := make([]any, 0, len(p.Rules))
 		for _, r := range p.Rules {
 			rule := map[string]any{"description": r.Description}
@@ -847,12 +861,12 @@ func (g *mqlGcpProjectIamService) denyPolicies() ([]any, error) {
 			rules = append(rules, ruleDict)
 		}
 
-		denyRules, err := newMqlIamDenyRules(g.MqlRuntime, p.Name, p.Rules)
+		denyRules, err := newMqlIamDenyRules(runtime, p.Name, p.Rules)
 		if err != nil {
 			return nil, err
 		}
 
-		mqlPolicy, err := CreateResource(g.MqlRuntime, "gcp.project.iamService.denyPolicy", map[string]*llx.RawData{
+		mqlPolicy, err := CreateResource(runtime, "gcp.project.iamService.denyPolicy", map[string]*llx.RawData{
 			"name":        llx.StringData(p.Name),
 			"uid":         llx.StringData(p.Uid),
 			"displayName": llx.StringData(p.DisplayName),
@@ -869,6 +883,42 @@ func (g *mqlGcpProjectIamService) denyPolicies() ([]any, error) {
 		policies = append(policies, mqlPolicy)
 	}
 	return policies, nil
+}
+
+// denyPolicies on an organization or folder reads the same deny policy type
+// as a project. A refusal there is classified rather than failing the query
+// with an unattributed error.
+func (g *mqlGcpOrganization) denyPolicies() ([]any, error) {
+	if g.Id.Error != nil {
+		return nil, g.Id.Error
+	}
+	attachment := organizationResourceName(g.Id.Data)
+	res, err := listDenyPolicies(g.MqlRuntime, attachment)
+	if err != nil {
+		return listRefusal(err, "could not list organization deny policies", "iam.denypolicies.list")
+	}
+	return res, nil
+}
+
+func (g *mqlGcpFolder) denyPolicies() ([]any, error) {
+	if g.Id.Error != nil {
+		return nil, g.Id.Error
+	}
+	res, err := listDenyPolicies(g.MqlRuntime, folderResourceName(g.Id.Data))
+	if err != nil {
+		return listRefusal(err, "could not list folder deny policies", "iam.denypolicies.list")
+	}
+	return res, nil
+}
+
+// organizationResourceName returns "organizations/{id}" for an organization
+// id given with or without the prefix. gcp.organization carries the prefixed
+// form, but a bare number must not be double-prefixed or left bare.
+func organizationResourceName(id string) string {
+	if strings.HasPrefix(id, "organizations/") {
+		return id
+	}
+	return "organizations/" + id
 }
 
 func (g *mqlGcpProjectIamServiceServiceAccount) iamPolicy() ([]any, error) {
@@ -943,6 +993,106 @@ func (g *mqlGcpProjectIamServiceServiceAccount) canBeImpersonated() (bool, error
 	return false, nil
 }
 
+// projectBindings filters the enclosing project's IAM policy, which
+// gcp.project caches, down to the bindings that name this service account.
+func (g *mqlGcpProjectIamServiceServiceAccount) projectBindings() ([]any, error) {
+	if g.Email.Error != nil {
+		return nil, g.Email.Error
+	}
+	res := []any{}
+	if g.Email.Data == "" {
+		return res, nil
+	}
+	proj := g.GetProject()
+	if proj.Error != nil {
+		return nil, proj.Error
+	}
+	if proj.Data == nil {
+		return res, nil
+	}
+	bindings := proj.Data.GetIamPolicy()
+	if bindings.Error != nil {
+		return nil, bindings.Error
+	}
+	member := "serviceAccount:" + g.Email.Data
+	for _, raw := range bindings.Data {
+		b, ok := raw.(*mqlGcpResourcemanagerBinding)
+		if !ok || b == nil {
+			continue
+		}
+		members := b.GetMembers()
+		if members.Error != nil {
+			return nil, members.Error
+		}
+		if bindingMembersInclude(members.Data, member) {
+			res = append(res, b)
+		}
+	}
+	return res, nil
+}
+
+func (g *mqlGcpProjectIamServiceServiceAccount) projectRoles() ([]any, error) {
+	bindings := g.GetProjectBindings()
+	if bindings.Error != nil {
+		return nil, bindings.Error
+	}
+	res := []any{}
+	seen := map[string]bool{}
+	for _, raw := range bindings.Data {
+		b, ok := raw.(*mqlGcpResourcemanagerBinding)
+		if !ok || b == nil {
+			continue
+		}
+		role := b.GetRole()
+		if role.Error != nil {
+			return nil, role.Error
+		}
+		if role.Data == "" || seen[role.Data] {
+			continue
+		}
+		seen[role.Data] = true
+		res = append(res, role.Data)
+	}
+	return res, nil
+}
+
+func (g *mqlGcpProjectIamServiceServiceAccount) hasAdminRole() (bool, error) {
+	roles := g.GetProjectRoles()
+	if roles.Error != nil {
+		return false, roles.Error
+	}
+	for _, r := range roles.Data {
+		if s, ok := r.(string); ok && isAdminRole(s) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// bindingMembersInclude reports whether an IAM binding's members contain the
+// given principal. Emails in IAM members are case-insensitive. A deleted
+// principal (deleted:serviceAccount:...?uid=...) never matches.
+func bindingMembersInclude(members []any, member string) bool {
+	for _, m := range members {
+		if s, ok := m.(string); ok && strings.EqualFold(s, member) {
+			return true
+		}
+	}
+	return false
+}
+
+// isAdminRole reports whether a role grants administrative access by name:
+// the owner and editor primitive roles, or any role whose name contains
+// "admin" (roles/compute.admin, roles/iam.serviceAccountAdmin, custom roles
+// that follow the naming).
+func isAdminRole(role string) bool {
+	switch role {
+	case "roles/owner", "roles/editor":
+		return true
+	}
+	return strings.Contains(strings.ToLower(role), "admin")
+}
+
 // isEnabled reports whether the API is enabled on this project.
 func (g *mqlGcpProjectIamService) isEnabled() (bool, error) {
 	return g.resolveEnabled(g.MqlRuntime, g.ProjectId, service_iam)
@@ -990,6 +1140,212 @@ func newMqlIamDenyRules(runtime *plugin.Runtime, policyName string, rules []*iam
 			return nil, err
 		}
 		res = append(res, mqlRule)
+	}
+	return res, nil
+}
+
+// serviceAccountEmailMatches compares the service account a workload is
+// configured with to an account's email. GKE writes "default", or nothing, for
+// the Compute Engine default service account, so those match the default
+// account only.
+func serviceAccountEmailMatches(configured, email string, isDefaultComputeSA, emptyIsDefault bool) bool {
+	if email == "" {
+		return false
+	}
+	if configured == "" {
+		return emptyIsDefault && isDefaultComputeSA
+	}
+	if configured == "default" {
+		return isDefaultComputeSA
+	}
+	return strings.EqualFold(configured, email)
+}
+
+// isDefaultComputeServiceAccount reports whether email is a project's Compute
+// Engine default service account, <number>-compute@developer.gserviceaccount.com.
+func isDefaultComputeServiceAccount(email string) bool {
+	local, domain, ok := strings.Cut(email, "@")
+	if !ok || domain != "developer.gserviceaccount.com" {
+		return false
+	}
+	num, ok := strings.CutSuffix(local, "-compute")
+	return ok && num != "" && strings.Trim(num, "0123456789") == ""
+}
+
+func (g *mqlGcpProjectIamServiceServiceAccount) instances() ([]any, error) {
+	if g.ProjectId.Error != nil {
+		return nil, g.ProjectId.Error
+	}
+	if g.Email.Error != nil {
+		return nil, g.Email.Error
+	}
+	instances, err := projectComputeInstances(g.MqlRuntime, g.ProjectId.Data)
+	if err != nil {
+		return nil, err
+	}
+	res := []any{}
+	for _, i := range instances {
+		inst, ok := i.(*mqlGcpProjectComputeServiceInstance)
+		if !ok {
+			continue
+		}
+		for _, e := range inst.cacheServiceAccountEmails {
+			if serviceAccountEmailMatches(e, g.Email.Data, false, false) {
+				res = append(res, inst)
+				break
+			}
+		}
+	}
+	return res, nil
+}
+
+func (g *mqlGcpProjectIamServiceServiceAccount) cloudRunServices() ([]any, error) {
+	if g.ProjectId.Error != nil {
+		return nil, g.ProjectId.Error
+	}
+	if g.Email.Error != nil {
+		return nil, g.Email.Error
+	}
+	obj, err := CreateResource(g.MqlRuntime, "gcp.project.cloudRunService", map[string]*llx.RawData{
+		"projectId": llx.StringData(g.ProjectId.Data),
+	})
+	if err != nil {
+		return nil, err
+	}
+	services := obj.(*mqlGcpProjectCloudRunService).GetServices()
+	if services.Error != nil {
+		return nil, services.Error
+	}
+	res := []any{}
+	for _, s := range services.Data {
+		svc, ok := s.(*mqlGcpProjectCloudRunServiceService)
+		if !ok {
+			continue
+		}
+		tpl := svc.GetTemplate()
+		if tpl.Error != nil {
+			return nil, tpl.Error
+		}
+		if tpl.Data == nil {
+			continue
+		}
+		if serviceAccountEmailMatches(tpl.Data.ServiceAccountEmail.Data, g.Email.Data, false, false) {
+			res = append(res, svc)
+		}
+	}
+	return res, nil
+}
+
+func (g *mqlGcpProjectIamServiceServiceAccount) projectResource() (*mqlGcpProject, error) {
+	obj, err := NewResource(g.MqlRuntime, "gcp.project", map[string]*llx.RawData{
+		"id": llx.StringData(g.ProjectId.Data),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return obj.(*mqlGcpProject), nil
+}
+
+func (g *mqlGcpProjectIamServiceServiceAccount) cloudFunctions() ([]any, error) {
+	if g.ProjectId.Error != nil {
+		return nil, g.ProjectId.Error
+	}
+	if g.Email.Error != nil {
+		return nil, g.Email.Error
+	}
+	project, err := g.projectResource()
+	if err != nil {
+		return nil, err
+	}
+	fns := project.GetCloudFunctions()
+	if fns.Error != nil {
+		return nil, fns.Error
+	}
+	res := []any{}
+	for _, f := range fns.Data {
+		fn, ok := f.(*mqlGcpProjectCloudFunction)
+		if !ok {
+			continue
+		}
+		if serviceAccountEmailMatches(fn.ServiceAccountEmail.Data, g.Email.Data, false, false) {
+			res = append(res, fn)
+		}
+	}
+	return res, nil
+}
+
+func (g *mqlGcpProjectIamServiceServiceAccount) cloudFunctionsV2() ([]any, error) {
+	if g.ProjectId.Error != nil {
+		return nil, g.ProjectId.Error
+	}
+	if g.Email.Error != nil {
+		return nil, g.Email.Error
+	}
+	project, err := g.projectResource()
+	if err != nil {
+		return nil, err
+	}
+	fns := project.GetCloudFunctionsV2()
+	if fns.Error != nil {
+		return nil, fns.Error
+	}
+	res := []any{}
+	for _, f := range fns.Data {
+		fn, ok := f.(*mqlGcpProjectCloudFunctionV2)
+		if !ok {
+			continue
+		}
+		sc := fn.GetServiceConfig()
+		if sc.Error != nil {
+			return nil, sc.Error
+		}
+		if sc.Data == nil {
+			continue
+		}
+		if serviceAccountEmailMatches(sc.Data.cacheServiceAccountEmail, g.Email.Data, false, false) {
+			res = append(res, fn)
+		}
+	}
+	return res, nil
+}
+
+func (g *mqlGcpProjectIamServiceServiceAccount) gkeNodePools() ([]any, error) {
+	if g.ProjectId.Error != nil {
+		return nil, g.ProjectId.Error
+	}
+	if g.Email.Error != nil {
+		return nil, g.Email.Error
+	}
+	obj, err := CreateResource(g.MqlRuntime, "gcp.project.gkeService", map[string]*llx.RawData{
+		"projectId": llx.StringData(g.ProjectId.Data),
+	})
+	if err != nil {
+		return nil, err
+	}
+	clusters := obj.(*mqlGcpProjectGkeService).GetClusters()
+	if clusters.Error != nil {
+		return nil, clusters.Error
+	}
+	isDefault := isDefaultComputeServiceAccount(g.Email.Data)
+	res := []any{}
+	for _, c := range clusters.Data {
+		cluster, ok := c.(*mqlGcpProjectGkeServiceCluster)
+		if !ok {
+			continue
+		}
+		pools := cluster.GetNodePools()
+		if pools.Error != nil {
+			return nil, pools.Error
+		}
+		for _, p := range pools.Data {
+			np, ok := p.(*mqlGcpProjectGkeServiceClusterNodepool)
+			if !ok {
+				continue
+			}
+			if serviceAccountEmailMatches(np.cacheServiceAccount, g.Email.Data, isDefault, true) {
+				res = append(res, np)
+			}
+		}
 	}
 	return res, nil
 }

@@ -29,7 +29,7 @@ $organization = '%s'
 $tenantId = '%s'
 $outlookToken = '%s'
 
-Install-Module -Name ExchangeOnlineManagement -Scope CurrentUser -Force
+if (-not (Get-Module -ListAvailable -Name ExchangeOnlineManagement)) { Install-Module -Name ExchangeOnlineManagement -Scope CurrentUser -Force }
 Import-Module ExchangeOnlineManagement
 Connect-ExchangeOnline -AccessToken $outlookToken -AppID $appId -Organization $organization -ShowBanner:$false -ShowProgress:$false
 

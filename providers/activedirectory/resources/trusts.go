@@ -11,7 +11,7 @@ import (
 	"go.mondoo.com/mql/providers/activedirectory/connection"
 )
 
-func (a *mqlActivedirectory) trusts() ([]interface{}, error) {
+func (a *mqlActivedirectory) trusts() ([]any, error) {
 	conn := a.MqlRuntime.Connection.(*connection.ActiveDirectoryConnection)
 	baseDN := conn.BaseDN()
 	searchBase := "CN=System," + baseDN
@@ -24,6 +24,7 @@ func (a *mqlActivedirectory) trusts() ([]interface{}, error) {
 		"trustAttributes",
 		"securityIdentifier",
 		"whenCreated",
+		"msDS-SupportedEncryptionTypes",
 	}
 
 	entries, err := connection.PagedSearch(conn.LDAPConn(), ldap.NewSearchRequest(
@@ -39,13 +40,14 @@ func (a *mqlActivedirectory) trusts() ([]interface{}, error) {
 	}
 
 	sourceDomain := dnToDomain(baseDN)
-	res := make([]interface{}, 0, len(entries))
+	res := make([]any, 0, len(entries))
 
 	for _, entry := range entries {
 		targetDomain := connection.GetStringAttr(entry, "trustPartner")
 		trustTypeRaw := parseInt64Attr(connection.GetStringAttr(entry, "trustType"))
 		trustDirRaw := parseInt64Attr(connection.GetStringAttr(entry, "trustDirection"))
 		trustAttrs := parseInt64Attr(connection.GetStringAttr(entry, "trustAttributes"))
+		supportedEncTypes := parseInt64Attr(connection.GetStringAttr(entry, "msDS-SupportedEncryptionTypes"))
 		whenCreated := parseADGeneralizedTime(connection.GetStringAttr(entry, "whenCreated"))
 
 		trustTypeStr := parseTrustType(sourceDomain, targetDomain, trustTypeRaw, trustAttrs)
@@ -57,8 +59,8 @@ func (a *mqlActivedirectory) trusts() ([]interface{}, error) {
 		tgtDelegation := trustAllowsTGTDelegation(trustAttrs)
 		isAzureADTrust := trustTypeRaw == trustTypeAAD
 		sidHistoryEnabled := trustHasSIDHistoryEnabled(trustAttrs)
-		aesEncryption := trustUsesAES(trustAttrs)
-		rc4Encryption := trustUsesRC4(trustTypeRaw, trustAttrs)
+		aesEncryption := trustUsesAES(trustAttrs, supportedEncTypes)
+		rc4Encryption := trustUsesRC4(trustTypeRaw, trustAttrs, supportedEncTypes)
 
 		resource, err := CreateResource(a.MqlRuntime, "activedirectory.trust",
 			map[string]*llx.RawData{

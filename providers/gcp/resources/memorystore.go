@@ -67,6 +67,46 @@ func (g *mqlGcpProjectMemorystoreServiceInstance) id() (string, error) {
 type mqlGcpProjectMemorystoreServiceInstanceInternal struct {
 	cacheKmsKey           string
 	cacheBackupCollection string
+	cacheNetworks         []string
+}
+
+// memorystoreEndpointNetworks returns the distinct consumer networks of the
+// Private Service Connect connections on an instance's endpoints, in the order
+// first seen. Both automatically and user-created connections name a network.
+func memorystoreEndpointNetworks(inst *memorystorepb.Instance) []string {
+	seen := map[string]struct{}{}
+	var res []string
+	for _, ep := range inst.GetEndpoints() {
+		for _, c := range ep.GetConnections() {
+			network := c.GetPscAutoConnection().GetNetwork()
+			if network == "" {
+				network = c.GetPscConnection().GetNetwork()
+			}
+			if network == "" {
+				continue
+			}
+			if _, ok := seen[network]; ok {
+				continue
+			}
+			seen[network] = struct{}{}
+			res = append(res, network)
+		}
+	}
+	return res
+}
+
+func (g *mqlGcpProjectMemorystoreServiceInstance) networks() ([]any, error) {
+	res := make([]any, 0, len(g.cacheNetworks))
+	for _, url := range g.cacheNetworks {
+		network, err := getNetworkByUrl(url, g.MqlRuntime)
+		if err != nil {
+			return nil, err
+		}
+		if network != nil {
+			res = append(res, network)
+		}
+	}
+	return res, nil
 }
 
 func (g *mqlGcpProjectMemorystoreServiceInstance) managedBy() (string, error) {
@@ -233,6 +273,7 @@ func mqlMemorystoreInstanceFromProto(runtime *plugin.Runtime, projectId string, 
 	res, err := CreateResource(runtime, "gcp.project.memorystoreService.instance", map[string]*llx.RawData{
 		"projectId":                      llx.StringData(projectId),
 		"name":                           llx.StringData(inst.Name),
+		"location":                       llx.StringData(locationFromResourceName(inst.Name)),
 		"uid":                            llx.StringData(inst.Uid),
 		"labels":                         llx.MapData(convert.MapToInterfaceMap(inst.Labels), types.String),
 		"state":                          llx.StringData(inst.State.String()),
@@ -272,6 +313,7 @@ func mqlMemorystoreInstanceFromProto(runtime *plugin.Runtime, projectId string, 
 	mqlInst := res.(*mqlGcpProjectMemorystoreServiceInstance)
 	mqlInst.cacheKmsKey = kmsKey
 	mqlInst.cacheBackupCollection = backupCollection
+	mqlInst.cacheNetworks = memorystoreEndpointNetworks(inst)
 	return mqlInst, nil
 }
 
@@ -835,4 +877,87 @@ func buildMemorystoreBackupFiles(runtime *plugin.Runtime, projectId, backupName 
 		res = append(res, mqlFile)
 	}
 	return res, nil
+}
+
+func (g *mqlGcpProjectMemorystoreServiceInstance) caPool() (*mqlGcpProjectCertificateAuthorityServiceCaPool, error) {
+	if g.ServerCaPool.Error != nil {
+		return nil, g.ServerCaPool.Error
+	}
+	pool, err := getCaPoolByName(g.MqlRuntime, g.ServerCaPool.Data, g.ProjectId.Data)
+	if err != nil {
+		return nil, err
+	}
+	if pool == nil {
+		g.CaPool.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return pool, nil
+}
+
+func (g *mqlGcpProjectMemorystoreServiceInstance) serverCaCertificates() ([]any, error) {
+	if g.Name.Error != nil {
+		return nil, g.Name.Error
+	}
+	if g.ServerCaMode.Error != nil {
+		return nil, g.ServerCaMode.Error
+	}
+	source := memorystoreCaSourceOf(g.ServerCaMode.Data)
+	if source == memorystoreCaCustomerPool {
+		return []any{}, nil
+	}
+
+	conn, ok := g.MqlRuntime.Connection.(*connection.GcpConnection)
+	if !ok {
+		return nil, errors.New("invalid connection provided, it is not a GCP connection")
+	}
+	creds, err := conn.Credentials(memorystore.DefaultAuthScopes()...)
+	if err != nil {
+		return nil, err
+	}
+	ctx := context.Background()
+	client, err := memorystore.NewRESTClient(ctx, option.WithCredentials(creds), connection.GRPCClientTraceOption())
+	if err != nil {
+		return nil, err
+	}
+	defer client.Close()
+
+	var pems []string
+	if source == memorystoreCaSharedRegional {
+		name := sharedRegionalCaName(g.Name.Data)
+		if name == "" {
+			return nil, fmt.Errorf("cannot derive the region of Memorystore instance %q", g.Name.Data)
+		}
+		ca, err := client.GetSharedRegionalCertificateAuthority(ctx, &memorystorepb.GetSharedRegionalCertificateAuthorityRequest{Name: name})
+		if err != nil {
+			if rerr := classifyRefusal(err, "memorystore.locations.get"); rerr != nil {
+				return nil, rerr
+			}
+			return nil, err
+		}
+		for _, chain := range ca.GetManagedServerCa().GetCaCerts() {
+			pems = append(pems, chain.GetCertificates()...)
+		}
+	} else {
+		ca, err := client.GetCertificateAuthority(ctx, memorystoreCertificateAuthorityRequest(g.Name.Data))
+		if err != nil {
+			if rerr := classifyRefusal(err, "memorystore.instances.get"); rerr != nil {
+				return nil, rerr
+			}
+			return nil, err
+		}
+		for _, chain := range ca.GetManagedServerCa().GetCaCerts() {
+			pems = append(pems, chain.GetCertificates()...)
+		}
+	}
+	return certificatesFromPem(g.MqlRuntime, pems...)
+}
+
+// memorystoreCertificateAuthorityRequest asks for the per-instance CA of a
+// Memorystore instance. Name is the instance itself: the REST route is
+// /v1/{name=projects/*/locations/*/instances/*}/certificateAuthority and
+// appends the suffix on its own, so a name that already ends in
+// /certificateAuthority (as the proto field comment suggests) is sent as
+// .../certificateAuthority/certificateAuthority and answered with a 404.
+func memorystoreCertificateAuthorityRequest(instanceName string) *memorystorepb.GetCertificateAuthorityRequest {
+	return &memorystorepb.GetCertificateAuthorityRequest{Name: instanceName}
 }

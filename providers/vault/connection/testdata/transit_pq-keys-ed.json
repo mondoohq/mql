@@ -1,0 +1,41 @@
+{
+  "request_id": "40be1f0d-444f-bc1a-1f8a-830a82688dea",
+  "lease_id": "",
+  "renewable": false,
+  "lease_duration": 0,
+  "data": {
+    "allow_plaintext_backup": false,
+    "auto_rotate_period": 0,
+    "deletion_allowed": false,
+    "derived": false,
+    "exportable": false,
+    "imported_key": false,
+    "key_usages": [
+      "digital-signature"
+    ],
+    "keys": {
+      "1": {
+        "certificate_chain": "",
+        "creation_time": "2026-12-09T23:09:01.975284041Z",
+        "hybrid_public_key": "",
+        "name": "ed25519",
+        "public_key": "UgfW8UdBvYAPMGXPeqdHb3GMLxPC91/K3WNCGgE3oXQ="
+      }
+    },
+    "latest_version": 1,
+    "latest_version_type": "ed25519",
+    "min_available_version": 0,
+    "min_decryption_version": 1,
+    "min_encryption_version": 0,
+    "name": "ed",
+    "supports_decryption": false,
+    "supports_derivation": true,
+    "supports_encryption": false,
+    "supports_signing": true,
+    "type": "ed25519"
+  },
+  "wrap_info": null,
+  "warnings": null,
+  "auth": null,
+  "mount_type": "transit"
+}

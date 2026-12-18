@@ -4,10 +4,13 @@
 package resources
 
 import (
+	"net/url"
 	"strings"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
+	"go.mondoo.com/mql/providers/azure/connection"
 )
 
 // keyVaultKeyURI builds the canonical Key Vault key identifier from the parts
@@ -78,4 +81,100 @@ func newKeyVaultSecretResource(runtime *plugin.Runtime, secretURI string) (*mqlA
 		return nil, err
 	}
 	return mqlSecret.(*mqlAzureSubscriptionKeyVaultServiceSecret), nil
+}
+
+// newKeyVaultVaultResource resolves a typed azure.subscription.keyVaultService.vault
+// reference from the vault's ARM resource ID through the subscription's vault
+// list. An empty ID sets field to null.
+func newKeyVaultVaultResource(runtime *plugin.Runtime, vaultID string, field *plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceVault]) (*mqlAzureSubscriptionKeyVaultServiceVault, error) {
+	if vaultID == "" {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := NewResource(runtime, "azure.subscription.keyVaultService.vault",
+		map[string]*llx.RawData{"id": llx.StringData(vaultID)})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAzureSubscriptionKeyVaultServiceVault), nil
+}
+
+// keyVaultNameFromKeyURL returns the vault name of a Key Vault key URL such as
+// https://myvault.vault.azure.net/keys/mykey/<version>, or "" when the URL
+// does not point at a key vault.
+func keyVaultNameFromKeyURL(keyURL string) string {
+	u, err := url.Parse(keyURL)
+	if err != nil || u.Scheme != "https" {
+		return ""
+	}
+	name, rest, found := strings.Cut(u.Hostname(), ".")
+	if !found || !strings.HasPrefix(rest, "vault.") || !strings.HasPrefix(u.Path, "/keys/") {
+		return ""
+	}
+	return name
+}
+
+// keyVaultByName finds a vault of the subscription by name in the vault list.
+// A vault in another subscription is not in that list and resolves to null.
+func keyVaultByName(runtime *plugin.Runtime, name string, field *plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceVault]) (*mqlAzureSubscriptionKeyVaultServiceVault, error) {
+	if name != "" {
+		conn := runtime.Connection.(*connection.AzureConnection)
+		res, err := NewResource(runtime, "azure.subscription.keyVaultService", map[string]*llx.RawData{
+			"subscriptionId": llx.StringData(conn.SubId()),
+		})
+		if err != nil {
+			return nil, err
+		}
+		vaults := res.(*mqlAzureSubscriptionKeyVaultService).GetVaults()
+		if vaults.Error != nil {
+			return nil, vaults.Error
+		}
+		for _, v := range vaults.Data {
+			vault := v.(*mqlAzureSubscriptionKeyVaultServiceVault)
+			if strings.EqualFold(vault.VaultName.Data, name) {
+				return vault, nil
+			}
+		}
+	}
+	field.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
+// keyVaultKeyURIs builds the key identifiers of a list of customer-managed
+// key references, skipping the ones without a vault URI or key name.
+func keyVaultKeyURIs[T any](refs []*T, parts func(*T) (vaultURI, keyName, keyVersion *string)) []string {
+	res := []string{}
+	for _, ref := range refs {
+		if ref == nil {
+			continue
+		}
+		vaultURI, keyName, keyVersion := parts(ref)
+		if uri := keyVaultKeyURI(convert.ToValue(vaultURI), convert.ToValue(keyName), convert.ToValue(keyVersion)); uri != "" {
+			res = append(res, uri)
+		}
+	}
+	return res
+}
+
+// keyVaultKeyResources resolves a list of key identifiers to typed keys.
+func keyVaultKeyResources(runtime *plugin.Runtime, keyURIs []string) ([]any, error) {
+	res := make([]any, 0, len(keyURIs))
+	for _, uri := range keyURIs {
+		key, err := newKeyVaultKeyResource(runtime, uri)
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, key)
+	}
+	return res, nil
+}
+
+// keyVaultKeyField resolves a singular key accessor from a key identifier. An
+// empty identifier sets field to null.
+func keyVaultKeyField(runtime *plugin.Runtime, keyURI string, field *plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceKey]) (*mqlAzureSubscriptionKeyVaultServiceKey, error) {
+	if keyURI == "" {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return newKeyVaultKeyResource(runtime, keyURI)
 }

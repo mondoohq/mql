@@ -6,10 +6,11 @@ package resources
 import (
 	"fmt"
 	"sync"
-	"time"
 
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/proxmox/connection"
+	"go.mondoo.com/mql/types"
 )
 
 type mqlProxmoxNodeInternal struct {
@@ -137,28 +138,19 @@ func (r *mqlProxmoxNode) cpuFlags() (string, error) {
 	return r.nodeStatus.CPUInfo.Flags, nil
 }
 
+// bootKernel and pendingReboot report null. /nodes/<n>/status carries the
+// running kernel and the boot mode, but nothing names the kernel the node
+// boots next, so there is no second value to compare. Reading a key the API
+// never sends left these as an empty string and a confident false, which an
+// audit for pending reboots passed on every node.
 func (r *mqlProxmoxNode) bootKernel() (string, error) {
-	r.ensureStatus()
-	if r.statusErr != nil {
-		return "", r.statusErr
-	}
-	return r.nodeStatus.BootInfo.BootKernel, nil
+	r.BootKernel.State = plugin.StateIsSet | plugin.StateIsNull
+	return "", nil
 }
 
-// pendingReboot returns true only when both kernels are known and
-// they disagree — older PVE versions don't populate boot-info at all
-// and we don't want them to false-positive every node.
 func (r *mqlProxmoxNode) pendingReboot() (bool, error) {
-	r.ensureStatus()
-	if r.statusErr != nil {
-		return false, r.statusErr
-	}
-	cur := r.nodeStatus.BootInfo.CurrentKernel
-	boot := r.nodeStatus.BootInfo.BootKernel
-	if cur == "" || boot == "" {
-		return false, nil
-	}
-	return cur != boot, nil
+	r.PendingReboot.State = plugin.StateIsSet | plugin.StateIsNull
+	return false, nil
 }
 
 func (r *mqlProxmoxNode) secureBoot() (bool, error) {
@@ -166,7 +158,7 @@ func (r *mqlProxmoxNode) secureBoot() (bool, error) {
 	if r.statusErr != nil {
 		return false, r.statusErr
 	}
-	return r.nodeStatus.BootInfo.SecureBoot == 1, nil
+	return r.nodeStatus.BootInfo.SecureBoot.Bool(), nil
 }
 
 func (r *mqlProxmoxNode) networks() ([]any, error) {
@@ -256,7 +248,7 @@ func (r *mqlProxmoxNode) storages() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return storageInfoToResources(r.MqlRuntime, storages)
+	return storageInfoToResources(r.MqlRuntime, storages, r.Name.Data)
 }
 
 func (r *mqlProxmoxNode) certificates() ([]any, error) {
@@ -267,22 +259,7 @@ func (r *mqlProxmoxNode) certificates() ([]any, error) {
 	}
 	list := make([]any, len(certs))
 	for i, c := range certs {
-		var san []any
-		for _, s := range c.San {
-			san = append(san, s)
-		}
-		res, err := CreateResource(r.MqlRuntime, "proxmox.certificate", map[string]*llx.RawData{
-			"__id":          llx.StringData("proxmox.certificate/" + r.Name.Data + "/" + c.Fingerprint),
-			"filename":      llx.StringData(c.Filename),
-			"fingerprint":   llx.StringData(c.Fingerprint),
-			"issuer":        llx.StringData(c.Issuer),
-			"notAfter":      llx.TimeData(time.Unix(c.NotAfter, 0).UTC()),
-			"notBefore":     llx.TimeData(time.Unix(c.NotBefore, 0).UTC()),
-			"publicKeyBits": llx.IntData(int64(c.PublicKeyBits)),
-			"publicKeyType": llx.StringData(c.PublicKeyType),
-			"san":           llx.ArrayData(san, "\x02"),
-			"subject":       llx.StringData(c.Subject),
-		})
+		res, err := CreateResource(r.MqlRuntime, "proxmox.certificate", certificateArgs(r.Name.Data, c))
 		if err != nil {
 			return nil, err
 		}
@@ -329,9 +306,9 @@ func (r *mqlProxmoxNode) repositories() ([]any, error) {
 			if name == "" && len(repo.URIs) > 0 {
 				name = repo.URIs[0]
 			}
-			var types, uris, suites, components []any
+			var repoTypes, uris, suites, components []any
 			for _, t := range repo.Types {
-				types = append(types, t)
+				repoTypes = append(repoTypes, t)
 			}
 			for _, u := range repo.URIs {
 				uris = append(uris, u)
@@ -356,10 +333,10 @@ func (r *mqlProxmoxNode) repositories() ([]any, error) {
 				"id":         llx.StringData(repoID),
 				"name":       llx.StringData(name),
 				"enabled":    llx.BoolData(repo.Enabled),
-				"types":      llx.ArrayData(types, "\x02"),
-				"uris":       llx.ArrayData(uris, "\x02"),
-				"suites":     llx.ArrayData(suites, "\x02"),
-				"components": llx.ArrayData(components, "\x02"),
+				"types":      llx.ArrayData(repoTypes, types.String),
+				"uris":       llx.ArrayData(uris, types.String),
+				"suites":     llx.ArrayData(suites, types.String),
+				"components": llx.ArrayData(components, types.String),
 				"fileType":   llx.StringData(file.FileType),
 				"signedBy":   llx.StringData(signedBy),
 			})

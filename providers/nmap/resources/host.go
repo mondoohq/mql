@@ -5,10 +5,14 @@ package resources
 
 import (
 	"context"
-	"github.com/rs/zerolog/log"
+	"encoding/pem"
+	"encoding/xml"
+	"fmt"
 	"strconv"
 	"sync"
 	"time"
+
+	"github.com/rs/zerolog/log"
 
 	"github.com/Ullaakut/nmap/v3"
 	"github.com/cockroachdb/errors"
@@ -20,6 +24,13 @@ import (
 
 type mqlNmapHostInternal struct {
 	lock sync.Mutex
+}
+
+type mqlNmapPortInternal struct {
+	// certificatePEM is the server certificate the ssl-cert script read
+	certificatePEM string
+	// certificateErr is set when the script output could not be read
+	certificateErr error
 }
 
 func initNmapHost(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -115,11 +126,12 @@ func (r *mqlNmapHost) scan() error {
 
 	log.Info().Str("host", r.Name.Data).Str("id", r.MqlID()).Msg("Scanning host")
 
-	// nmap -sT -sV  -n --min-parallelism 100 -T4 [-p ports] <target>
+	// nmap -sT -sV -n --script ssl-cert --min-parallelism 100 -T4 [-p ports] <target>
 	scanOpts := []nmap.Option{
 		nmap.WithConnectScan(),           // -sT
 		nmap.WithServiceInfo(),           // -sV
 		nmap.WithDisabledDNSResolution(), // -n
+		nmap.WithScripts("ssl-cert"),     // --script ssl-cert, only runs on TLS ports
 		nmap.WithMinParallelism(100),
 		nmap.WithTimingTemplate(nmap.TimingAggressive),
 		nmap.WithTargets(r.Name.Data),
@@ -251,6 +263,75 @@ func newMqlNmapPort(runtime *plugin.Runtime, id string, port nmap.Port) (*mqlNma
 		"product":  llx.StringData(port.Service.Product),
 		"version":  llx.StringData(port.Service.Version),
 		"state":    llx.StringData(port.State.State),
+		"tunnel":   llx.StringData(port.Service.Tunnel),
 	})
-	return mqlPort.(*mqlNmapPort), err
+	if err != nil {
+		return nil, err
+	}
+	p := mqlPort.(*mqlNmapPort)
+	p.certificatePEM, p.certificateErr = sslCertPEM(port.Scripts)
+	return p, nil
+}
+
+// sslCertPEM returns the PEM certificate that the ssl-cert script reported
+// for a port, or an empty string when the script did not run or found no
+// certificate. The SDK keeps script elements as raw inner XML, so the value
+// still carries XML character references (`&#45;`, `&#xa;`) that are
+// decoded here.
+func sslCertPEM(scripts []nmap.Script) (string, error) {
+	for _, script := range scripts {
+		if script.ID != "ssl-cert" {
+			continue
+		}
+		for _, elem := range script.Elements {
+			if elem.Key != "pem" {
+				continue
+			}
+			var text struct {
+				Value string `xml:",chardata"`
+			}
+			if err := xml.Unmarshal([]byte("<pem>"+elem.Value+"</pem>"), &text); err != nil {
+				return "", fmt.Errorf("unable to read the ssl-cert script output: %w", err)
+			}
+			return text.Value, nil
+		}
+	}
+	return "", nil
+}
+
+func (r *mqlNmapPort) certificate() (plugin.Resource, error) {
+	if r.certificateErr != nil {
+		return nil, llx.MalformedData(r.certificateErr)
+	}
+	if r.certificatePEM == "" {
+		r.Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	if block, _ := pem.Decode([]byte(r.certificatePEM)); block == nil {
+		return nil, llx.MalformedData(errors.New("the ssl-cert script reported a certificate that is not PEM"))
+	}
+
+	certs, err := r.MqlRuntime.CreateSharedResource("certificates", map[string]*llx.RawData{
+		"pem": llx.StringData(r.certificatePEM),
+	})
+	if err != nil {
+		return nil, err
+	}
+	list, err := r.MqlRuntime.GetSharedData("certificates", certs.MqlID(), "list")
+	if err != nil {
+		return nil, err
+	}
+	items, ok := list.Value.([]any)
+	if !ok {
+		return nil, errors.New("unexpected certificate list type")
+	}
+	if len(items) == 0 {
+		r.Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	cert, ok := items[0].(plugin.Resource)
+	if !ok {
+		return nil, errors.New("unexpected certificate resource type")
+	}
+	return cert, nil
 }

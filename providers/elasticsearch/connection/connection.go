@@ -8,6 +8,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -143,6 +144,19 @@ func (c *ElasticsearchConnection) transport() (*http.Transport, error) {
 	return &http.Transport{TLSClientConfig: cfg}, nil
 }
 
+// retryOnError decides whether the transport retries a failed request. The
+// connection has a single address, so retrying a failed dial reaches the same
+// unreachable host again: with the default three retries a blackholed host
+// took four 30 s dial timeouts (2 minutes) to fail. Errors after the
+// connection was made are still retried.
+func retryOnError(_ *http.Request, err error) bool {
+	var opErr *net.OpError
+	if errors.As(err, &opErr) && opErr.Op == "dial" {
+		return false
+	}
+	return true
+}
+
 // Client returns the shared Elasticsearch client, dialing on first use.
 func (c *ElasticsearchConnection) Client() (*elasticsearch.Client, error) {
 	c.clientOnce.Do(func() {
@@ -161,6 +175,7 @@ func (c *ElasticsearchConnection) Client() (*elasticsearch.Client, error) {
 		if tr != nil {
 			opts = append(opts, elasticsearch.WithTransportOptions(elastictransport.WithTransport(tr)))
 		}
+		opts = append(opts, elasticsearch.WithTransportOptions(elastictransport.WithRetryOnError(retryOnError)))
 		client, err := elasticsearch.New(opts...)
 		if err != nil {
 			c.clientErr = err
@@ -192,7 +207,8 @@ func (c *ElasticsearchConnection) Get(path string, out any) error {
 	defer res.Body.Close()
 
 	if res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden {
-		return &PermissionError{Path: path, StatusCode: res.StatusCode}
+		body, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
+		return &PermissionError{Path: path, StatusCode: res.StatusCode, Reason: errorReason(body)}
 	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		body, _ := io.ReadAll(io.LimitReader(res.Body, 2048))
@@ -209,14 +225,36 @@ func (c *ElasticsearchConnection) Get(path string, out any) error {
 type PermissionError struct {
 	Path       string
 	StatusCode int
+	// Reason is the cluster's own explanation, which for a 403 names the
+	// privileges that would grant the action.
+	Reason string
 }
 
 func (e *PermissionError) Error() string {
+	if e.Reason != "" {
+		return fmt.Sprintf("elasticsearch GET %s: not authorized (status %d): %s", e.Path, e.StatusCode, e.Reason)
+	}
 	return fmt.Sprintf("elasticsearch GET %s: not authorized (status %d)", e.Path, e.StatusCode)
 }
 
 // IsPermissionError reports whether err is an authorization failure.
 func IsPermissionError(err error) bool {
-	_, ok := err.(*PermissionError)
-	return ok
+	var pe *PermissionError
+	return errors.As(err, &pe)
+}
+
+// errorReason extracts error.reason from an Elasticsearch error body, for
+// example "action [cluster:admin/xpack/security/user/get] is unauthorized for
+// user [monuser] ..., this action is granted by the cluster privileges
+// [read_security,manage_security,all]". It returns "" for any other body.
+func errorReason(body []byte) string {
+	var e struct {
+		Error struct {
+			Reason string `json:"reason"`
+		} `json:"error"`
+	}
+	if json.Unmarshal(body, &e) != nil {
+		return ""
+	}
+	return e.Error.Reason
 }

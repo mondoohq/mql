@@ -8,7 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	polardb "github.com/alibabacloud-go/polardb-20170801/v9/client"
+	polardb "github.com/alibabacloud-go/polardb-20170801/v10/client"
 	tea "github.com/alibabacloud-go/tea/tea"
 	"github.com/rs/zerolog/log"
 
@@ -48,7 +48,7 @@ func (r *mqlAlicloudPolardbApplication) applicationAttribute() (*polardb.Describ
 		return nil, err
 	}
 	resp, err := client.DescribeApplicationAttribute(&polardb.DescribeApplicationAttributeRequest{
-		ApplicationId: tea.String(r.applicationId),
+		ApplicationId: new(r.applicationId),
 	})
 	if err != nil {
 		return nil, err

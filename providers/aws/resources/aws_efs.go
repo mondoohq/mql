@@ -183,6 +183,10 @@ func initAwsEfsFilesystem(runtime *plugin.Runtime, args map[string]*llx.RawData)
 		fsId = strings.TrimPrefix(parsed.Resource, "file-system/")
 	}
 
+	if cached := cachedByArn(runtime, ResourceAwsEfsFilesystem, arnVal); cached != nil {
+		return args, cached, nil
+	}
+
 	if region != "" && fsId != "" {
 		conn := runtime.Connection.(*connection.AwsConnection)
 		svc := conn.Efs(region)
@@ -505,6 +509,7 @@ func (a *mqlAwsEfsFilesystem) mountTargets() ([]any, error) {
 				"availabilityZone": llx.StringDataPtr(mt.AvailabilityZoneName),
 				"ipAddress":        llx.StringDataPtr(mt.IpAddress),
 				"lifecycleState":   llx.StringData(string(mt.LifeCycleState)),
+				"statusMessage":    llx.StringDataPtr(mt.StatusMessage),
 				"region":           llx.StringData(region),
 			}
 
@@ -640,8 +645,7 @@ func efsPolicyNotFound(err error) bool {
 	if err == nil {
 		return false
 	}
-	var respErr *http.ResponseError
-	if errors.As(err, &respErr) {
+	if respErr, ok := errors.AsType[*http.ResponseError](err); ok {
 		return respErr.HTTPStatusCode() == 404
 	}
 	return false

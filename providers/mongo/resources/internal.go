@@ -3,6 +3,12 @@
 
 package resources
 
+import (
+	"sync"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
+)
+
 // roleRef is a role grant (role name + the database it is defined in).
 type roleRef struct {
 	role string
@@ -10,7 +16,20 @@ type roleRef struct {
 }
 
 // mqlMongoUserInternal caches the user's role grants (gathered in the bulk
-// usersInfo call) so the roles() accessor builds them without a re-query.
+// usersInfo call) so the roles() accessor builds them without a re-query, plus
+// the inheritance-expanded set behind effectiveRoles() and isPrivileged.
 type mqlMongoUserInternal struct {
 	cacheRoleRefs []roleRef
+
+	cacheEffectiveRefs []roleRef
+	effectiveResolved  bool
+}
+
+// mqlMongoInstanceInternal caches the getParameter '*' answer shared by
+// parameters() and the typed parameter fields.
+type mqlMongoInstanceInternal struct {
+	paramsLock    sync.Mutex
+	paramsFetched bool
+	params        bson.M
+	paramsErr     error
 }

@@ -172,12 +172,22 @@ func (p *exprParser) findOperandEnd(from int) int {
 func (p *exprParser) findTopLevelWithin(target byte, from, end int) int {
 	st := scanState{}
 	for i := from; i < end; {
-		if st.inStr == 0 && !st.inMulti && st.totalDepth() == 0 && p.src[i] == target {
+		if st.inStr == 0 && !st.inMulti && st.totalDepth() == 0 && p.src[i] == target &&
+			(target != '?' || !isNullSafeMark(p.src, i)) {
 			return i
 		}
 		i = st.stepAt(p.src, i)
 	}
 	return -1
+}
+
+// isNullSafeMark reports whether the `?` at i belongs to a null-safe accessor
+// (`a.?b`, `a[?0]`) or the `??` coalescing operator rather than a ternary.
+func isNullSafeMark(s string, i int) bool {
+	if i > 0 && (s[i-1] == '.' || s[i-1] == '[' || s[i-1] == '?') {
+		return true
+	}
+	return i+1 < len(s) && s[i+1] == '?'
 }
 
 // parseSubExpression parses a standalone sub-expression (a ternary branch or
@@ -190,45 +200,73 @@ func parseSubExpression(raw string, depth int) *exprNode {
 // parsePostfix parses a primary expression followed by any chain of member
 // (`.foo`), index (`[...]`), or call (`(...)`) accessors.
 func (p *exprParser) parsePostfix() *exprNode {
+	p.skipSpace()
+	start := p.pos
 	node := p.parsePrimary()
 	if node == nil {
 		return nil
 	}
 
+	// lastMember is true when the most recent accessor was a `.name` member,
+	// which is the only form a following `(` can call as a method.
+	lastMember := false
 	for {
 		p.skipSpace()
 		c := p.peek()
 		switch {
 		case c == '.':
 			p.pos++
+			// `.?` is the null-safe member accessor; the path is the same.
+			if p.peek() == '?' {
+				p.pos++
+			}
 			name := p.readIdentifier()
 			if name == "" {
 				return nil
 			}
 			node = appendAccess(node, name)
+			lastMember = true
 		case c == '[':
 			idx, ok := p.readIndex()
 			if !ok {
 				return nil
 			}
 			node = appendAccess(node, idx)
+			lastMember = false
 		case c == '(':
-			// A call applies only to a bare identifier (function name).
-			if node.kind != exprKindSymbolicRef {
-				return nil
-			}
 			args, ok := p.readArgs()
 			if !ok {
 				return nil
 			}
-			node = &exprNode{
-				kind:         exprKindFunctionCall,
-				functionName: node.target,
-				args:         args,
+			switch {
+			case node.kind == exprKindSymbolicRef:
+				node = &exprNode{
+					kind:         exprKindFunctionCall,
+					functionName: node.target,
+					args:         args,
+				}
+			case node.kind == exprKindPropertyAccess && node.target != "" && lastMember:
+				// A call on a receiver: a resource method such as
+				// `sa.listKeys()` or a namespaced function such as
+				// `az.resourceGroup()`. The method is the last member; the
+				// receiver's root and any accessors before the method stay in
+				// target and path.
+				last := len(node.path) - 1
+				node = &exprNode{
+					kind:         exprKindFunctionCall,
+					functionName: node.path[last],
+					target:       node.target,
+					path:         node.path[:last:last],
+					args:         args,
+				}
+			default:
+				return nil
 			}
+			lastMember = false
 		default:
 			return node
 		}
+		node.raw = strings.TrimSpace(p.src[start:p.pos])
 	}
 }
 
@@ -543,8 +581,9 @@ func isSingleQuotedLiteral(s string) bool {
 	st := scanState{}
 	i := st.stepAt(s, 0) // consume the opening quote -> inStr set
 	for i < len(s) {
-		// The string closing before the final byte means s is not a lone literal.
-		if st.inStr == 0 && !st.inMulti && i < len(s)-1 {
+		// The string closing before the final byte means s is not a lone
+		// literal. Inside a `${...}` hole the string is still open.
+		if st.inStr == 0 && !st.inMulti && !st.inInterp() && i < len(s)-1 {
 			return false
 		}
 		i = st.stepAt(s, i)

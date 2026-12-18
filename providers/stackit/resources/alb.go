@@ -28,7 +28,7 @@ func (r *mqlStackit) albLoadBalancers() ([]any, error) {
 		resp, err := req.Execute()
 		if err != nil {
 			if isAccessDenied(err) {
-				return []any{}, nil
+				return deniedList(err)
 			}
 			return nil, err
 		}
@@ -60,10 +60,23 @@ type mqlStackitAlbLoadBalancerInternal struct {
 
 	cacheLoadBalancerSecurityGroupId string
 	cacheTargetSecurityGroupId       string
+
+	// cacheNetworkIds are the networks named in the balancer's networks
+	// list, resolved by attachedNetworks().
+	cacheNetworkIds []string
+}
+
+// attachedNetworks resolves the networks the balancer is attached to. A
+// network that no longer exists is skipped.
+func (c *mqlStackitAlbLoadBalancer) attachedNetworks() ([]any, error) {
+	return refsByID(c.MqlRuntime, "stackit.network", c.cacheNetworkIds)
 }
 
 func initStackitAlbLoadBalancer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	name, ok := idArg(args, "name")
+	if !ok {
+		name, ok = conn(runtime).AssetObjectID("alb")
+	}
 	if !ok {
 		return args, nil, nil
 	}
@@ -111,6 +124,7 @@ func buildAlbLoadBalancer(runtime *plugin.Runtime, lb *alb.LoadBalancer, region 
 	mlb := res.(*mqlStackitAlbLoadBalancer)
 	mlb.rawListeners = lb.GetListeners()
 	mlb.rawTargetPools = lb.GetTargetPools()
+	mlb.cacheNetworkIds = lbNetworkIDs(lb.GetNetworks())
 	if sg, ok := lb.GetLoadBalancerSecurityGroupOk(); ok && sg != nil {
 		mlb.cacheLoadBalancerSecurityGroupId = sg.GetId()
 	}

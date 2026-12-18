@@ -15,7 +15,7 @@ var Config = plugin.Provider{
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root:    "bicep",
 	ID:      "go.mondoo.com/mql/providers/bicep",
-	Version: "13.4.12",
+	Version: "14.2.0",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
@@ -23,6 +23,12 @@ var Config = plugin.Provider{
 	Maturity:        resources.MaturityExperimental,
 	ConnectionTypes: []string{provider.DefaultConnectionType},
 	Platforms:       provider.Platforms,
+	Targets: []plugin.TargetOptIn{
+		{
+			Target: "iac", Discovery: "bicep", ConnType: provider.DefaultConnectionType, Auto: true,
+			Match: []plugin.Matcher{{Glob: "*.bicep"}, {Glob: "*.bicepparam"}},
+		},
+	},
 	Connectors: []plugin.Connector{
 		{
 			Name:  "bicep",

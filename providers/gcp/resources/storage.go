@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
@@ -21,7 +22,6 @@ import (
 	"go.mondoo.com/mql/providers/gcp/connection"
 	"go.mondoo.com/mql/types"
 	"google.golang.org/api/cloudresourcemanager/v3"
-	"google.golang.org/api/googleapi"
 	"google.golang.org/api/iam/v1"
 	"google.golang.org/api/option"
 	"google.golang.org/api/storage/v1"
@@ -164,6 +164,17 @@ func bucketSoftDeleteRetentionSeconds(sdp *storage.BucketSoftDeletePolicy) int64
 	return sdp.RetentionDurationSeconds
 }
 
+// bucketHardDeletePause returns whether hard deletion of soft-deleted objects
+// is paused and the time the pause became effective. An absent soft-delete
+// policy or pause block means hard deletes are not paused; the time is nil
+// when absent or unparseable.
+func bucketHardDeletePause(sdp *storage.BucketSoftDeletePolicy) (bool, *time.Time) {
+	if sdp == nil || sdp.HardDeletePause == nil {
+		return false, nil
+	}
+	return sdp.HardDeletePause.Enabled, parseTime(sdp.HardDeletePause.EffectiveTime)
+}
+
 // mqlBucketFromAPI converts a *storage.Bucket into a fully-populated mql
 // resource. Used by buckets() during a list and by init when resolving a
 // single bucket by name.
@@ -227,6 +238,7 @@ func mqlBucketFromAPI(runtime *plugin.Runtime, projectId string, bucket *storage
 	}
 
 	softDeleteTime := parseTime(bucket.SoftDeleteTime)
+	hardDeletePauseEnabled, hardDeletePauseEffectiveTime := bucketHardDeletePause(bucket.SoftDeletePolicy)
 
 	ipFilterConfig, err := newMqlBucketIpFilterConfig(runtime, "gcp.project.storageService.bucket/"+bucket.Id, bucket.IpFilter)
 	if err != nil {
@@ -254,28 +266,30 @@ func mqlBucketFromAPI(runtime *plugin.Runtime, projectId string, bucket *storage
 			storageLifecycleRulesToArrayInterface(runtime, bucket.Id, bucket.Lifecycle),
 			types.Resource("gcp.project.storageService.bucket.lifecycleRule"),
 		),
-		"defaultEventBasedHold":       llx.BoolData(bucket.DefaultEventBasedHold),
-		"rpo":                         llx.StringData(bucket.Rpo),
-		"satisfiesPZS":                llx.BoolData(bucket.SatisfiesPZS),
-		"satisfiesPZI":                llx.BoolData(bucket.SatisfiesPZI),
-		"versioningEnabled":           llx.BoolData(bucket.Versioning != nil && bucket.Versioning.Enabled),
-		"publicAccessPrevention":      llx.StringData(publicAccessPrevention),
-		"metageneration":              llx.IntData(bucket.Metageneration),
-		"uniformBucketLevelAccess":    llx.DictData(uniformBucketLevelAccess),
-		"softDeletePolicy":            llx.DictData(softDeletePolicy),
-		"softDeleteRetentionDuration": llx.IntData(bucketSoftDeleteRetentionSeconds(bucket.SoftDeletePolicy)),
-		"softDeleteTime":              llx.TimeDataPtr(softDeleteTime),
-		"objectRetentionMode":         llx.StringData(objectRetentionMode),
-		"autoclass":                   llx.DictData(autoclass),
-		"ipFilter":                    llx.DictData(ipFilter),
-		"ipFilterConfig":              ipFilterConfig,
-		"hierarchicalNamespace":       llx.DictData(hierarchicalNamespace),
-		"customPlacementConfig":       llx.DictData(customPlacementConfig),
-		"logging":                     llx.DictData(logging),
-		"cors":                        llx.ArrayData(cors, types.Dict),
-		"website":                     llx.DictData(website),
-		"billing":                     llx.DictData(billing),
-		"owner":                       llx.DictData(owner),
+		"defaultEventBasedHold":        llx.BoolData(bucket.DefaultEventBasedHold),
+		"rpo":                          llx.StringData(bucket.Rpo),
+		"satisfiesPZS":                 llx.BoolData(bucket.SatisfiesPZS),
+		"satisfiesPZI":                 llx.BoolData(bucket.SatisfiesPZI),
+		"versioningEnabled":            llx.BoolData(bucket.Versioning != nil && bucket.Versioning.Enabled),
+		"publicAccessPrevention":       llx.StringData(publicAccessPrevention),
+		"metageneration":               llx.IntData(bucket.Metageneration),
+		"uniformBucketLevelAccess":     llx.DictData(uniformBucketLevelAccess),
+		"softDeletePolicy":             llx.DictData(softDeletePolicy),
+		"softDeleteRetentionDuration":  llx.IntData(bucketSoftDeleteRetentionSeconds(bucket.SoftDeletePolicy)),
+		"softDeleteTime":               llx.TimeDataPtr(softDeleteTime),
+		"hardDeletePauseEnabled":       llx.BoolData(hardDeletePauseEnabled),
+		"hardDeletePauseEffectiveTime": llx.TimeDataPtr(hardDeletePauseEffectiveTime),
+		"objectRetentionMode":          llx.StringData(objectRetentionMode),
+		"autoclass":                    llx.DictData(autoclass),
+		"ipFilter":                     llx.DictData(ipFilter),
+		"ipFilterConfig":               ipFilterConfig,
+		"hierarchicalNamespace":        llx.DictData(hierarchicalNamespace),
+		"customPlacementConfig":        llx.DictData(customPlacementConfig),
+		"logging":                      llx.DictData(logging),
+		"cors":                         llx.ArrayData(cors, types.Dict),
+		"website":                      llx.DictData(website),
+		"billing":                      llx.DictData(billing),
+		"owner":                        llx.DictData(owner),
 	})
 	if err != nil {
 		return nil, err
@@ -337,7 +351,7 @@ func (g *mqlGcpProjectStorageServiceBucket) managedBy() (string, error) {
 	return managedByFromLabels(&g.Labels)
 }
 
-func (g *mqlGcpProjectStorageServiceBucket) tags() (map[string]interface{}, error) {
+func (g *mqlGcpProjectStorageServiceBucket) tags() (map[string]any, error) {
 	if g.Name.Error != nil {
 		return nil, g.Name.Error
 	}
@@ -352,6 +366,9 @@ func (g *mqlGcpProjectStorageServiceBucket) tags() (map[string]interface{}, erro
 		return nil, g.Location.Error
 	}
 	location := strings.ToLower(g.Location.Data)
+	if err := checkEndpointLocation("Cloud Storage bucket", location); err != nil {
+		return nil, err
+	}
 
 	conn := g.MqlRuntime.Connection.(*connection.GcpConnection)
 	client, err := conn.Client(cloudresourcemanager.CloudPlatformReadOnlyScope)
@@ -380,21 +397,36 @@ func (g *mqlGcpProjectStorageServiceBucket) tags() (map[string]interface{}, erro
 	name := fmt.Sprintf("locations/%s/effectiveTagBindingCollections/%s", location, encodedResource)
 
 	resp, err := svc.Locations.EffectiveTagBindingCollections.Get(name).Context(ctx).Do()
+	return bucketEffectiveTags(bucketName, resp, err)
+}
+
+// bucketEffectiveTags turns the effective tag bindings of a bucket into its
+// tags. A refused read is an error under structured errors; v13 read a 403 or
+// 404 as no tags and keeps doing so without them.
+func bucketEffectiveTags(bucketName string, resp *cloudresourcemanager.EffectiveTagBindingCollection, err error) (map[string]any, error) {
 	if err != nil {
-		if gerr, ok := err.(*googleapi.Error); ok && (gerr.Code == 403 || gerr.Code == 404) {
-			return map[string]interface{}{}, nil
+		if !plugin.StructuredErrors() {
+			if gerr, ok := googleAPIError(err); ok && (gerr.Code == 403 || gerr.Code == 404) {
+				log.Warn().Err(err).Str("bucket", bucketName).Msg("cannot read gcp storage bucket tags")
+				return map[string]any{}, nil
+			}
+		}
+		if rerr := classifyRefusal(err, "storage.buckets.listEffectiveTags"); rerr != nil {
+			return nil, rerr
 		}
 		return nil, err
 	}
-
+	if resp == nil {
+		return map[string]any{}, nil
+	}
 	return effectiveTagsToInterface(resp.EffectiveTags), nil
 }
 
 // effectiveTagsToInterface converts the EffectiveTags map from the
 // cloudresourcemanager API (map[string]string) to map[string]interface{}
 // as required by MQL. Unexported; tested directly in storage_test.go.
-func effectiveTagsToInterface(in map[string]string) map[string]interface{} {
-	out := make(map[string]interface{}, len(in))
+func effectiveTagsToInterface(in map[string]string) map[string]any {
+	out := make(map[string]any, len(in))
 	for k, v := range in {
 		out[k] = v
 	}

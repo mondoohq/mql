@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"path"
 	"strings"
 	"text/scanner"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/alecthomas/participle"
 	"github.com/alecthomas/participle/lexer"
+	"go.mondoo.com/mql/providers-sdk/v1/resources"
 	"go.mondoo.com/mql/types"
 )
 
@@ -336,12 +338,72 @@ func extractTitleAndDescription(raw []CommentToken) (string, string) {
 	if len(rest) > 0 && rest[0].Text == "" {
 		rest = rest[1:]
 	}
-	parts := make([]string, len(rest))
+	lines := make([]string, len(rest))
 	for i, c := range rest {
-		parts[i] = c.Text
+		lines[i] = c.Text
 	}
-	desc := strings.Join(parts, " ")
-	return title, desc
+	return title, reflowDescription(lines)
+}
+
+// reflowDescription joins description comment lines into markdown. Lines
+// wrapped to fit the source are prose and join with a space, since renderers
+// may show a bare newline as a line break. Blank lines stay paragraph breaks,
+// and markdown block lines (table rows, list items, headings, fenced code)
+// keep their own line.
+func reflowDescription(lines []string) string {
+	var sb strings.Builder
+	inFence := false
+	prevBlock, prevItem := false, false
+	for i, line := range lines {
+		fence := strings.HasPrefix(line, "```")
+		item := !inFence && isMarkdownListItem(line, i == 0 || lines[i-1] == "" || prevItem)
+		block := inFence || fence || item || isMarkdownTableOrHeading(line)
+		switch {
+		case i == 0:
+		case inFence || fence:
+			sb.WriteString("\n")
+		case line == "" || lines[i-1] == "":
+			sb.WriteString("\n")
+		case block || (prevBlock && !prevItem):
+			sb.WriteString("\n")
+		default:
+			// Prose, including the wrapped continuation of a list item.
+			sb.WriteString(" ")
+		}
+		sb.WriteString(line)
+		if fence {
+			inFence = !inFence
+		}
+		prevBlock = block
+		// A list item's wrapped continuation lines still belong to it.
+		prevItem = item || (prevItem && line != "" && !block)
+	}
+	return sb.String()
+}
+
+// isMarkdownTableOrHeading reports whether a line is a table row or a heading,
+// which keep their own line.
+func isMarkdownTableOrHeading(line string) bool {
+	return strings.HasPrefix(line, "|") ||
+		(strings.HasPrefix(line, "#") && strings.HasPrefix(strings.TrimLeft(line, "#"), " "))
+}
+
+// isMarkdownListItem reports whether a line is a bullet or numbered list item.
+// As in CommonMark, a numbered item only interrupts prose when numbered 1, so
+// a sentence wrapped before "256. 0 when" stays prose. inList is set after a
+// blank line or another list item, where any number starts an item.
+func isMarkdownListItem(line string, inList bool) bool {
+	if strings.HasPrefix(line, "- ") || strings.HasPrefix(line, "* ") || strings.HasPrefix(line, "+ ") {
+		return true
+	}
+	digits := 0
+	for digits < len(line) && line[digits] >= '0' && line[digits] <= '9' {
+		digits++
+	}
+	if digits == 0 || !strings.HasPrefix(line[digits:], ". ") {
+		return false
+	}
+	return inList || line[:digits] == "1"
 }
 
 // MaxTitleLength caps the rune count of a doc-comment title line. Titles
@@ -472,6 +534,9 @@ func validateDocCommentStructure(comments []CommentToken, context string) error 
 
 // Parse the input leise string to an AST
 func Parse(input string) (*LR, error) {
+	// A checkout with CRLF line endings (git on Windows) would otherwise leave a
+	// "\r" in every comment, so a blank `//` line no longer reads as blank.
+	input = strings.ReplaceAll(input, "\r\n", "\n")
 	res := &LR{}
 
 	var lexer lrLexer
@@ -582,6 +647,7 @@ func Parse(input string) (*LR, error) {
 	validationErrs = append(validationErrs, res.validateAliases()...)
 	validationErrs = append(validationErrs, res.validateEmbedAmbiguity()...)
 	validationErrs = append(validationErrs, res.validateRootMembers()...)
+	validationErrs = append(validationErrs, res.validateFieldShadowing()...)
 
 	if len(validationErrs) > 0 {
 		return res, errors.Join(append([]error{err}, validationErrs...)...)
@@ -668,6 +734,126 @@ func (lr *LR) validateAliases() []error {
 				"the alias silently replaces it"))
 		}
 	}
+	return errs
+}
+
+// typeName is the declared type of a field as written, with a list unwrapped so
+// `[]x.y` and `x.y` both report `x.y`. Map and anonymous types report "".
+func (t *Type) typeName() string {
+	switch {
+	case t == nil:
+		return ""
+	case t.SimpleType != nil:
+		return t.SimpleType.Type
+	case t.ListType != nil:
+		return t.ListType.Type.typeName()
+	default:
+		return ""
+	}
+}
+
+// validateFieldShadowing rejects a resource or alias whose name occupies the
+// path of a field declared on its parent, which makes that field unreachable.
+//
+// mqlc resolves a dotted path by taking the longest matching resource name, and
+// that match wins unconditionally over a field on a shorter one
+// (compileResource). So declaring `x.y.z` as a resource while `x.y` declares a
+// field `z` means `x.y.z` builds the bare resource and the field read never
+// happens. There is no resolution rule that could serve both readings: whichever
+// one wins, the other is unreachable by that path. The ambiguity is created in
+// the schema, so the schema is where it has to be refused.
+//
+// Nothing downstream reports it. The field survives into the schema intact
+// (buildResourceChain only synthesizes an implicit field when none is declared),
+// the path compiles, and a comparison against the bare resource runs and
+// answers. A policy author gets a confident wrong verdict with no signal at
+// author time, lint time or scan time. For a deprecated field it is worse still:
+// `@replaced_by` promises the old path keeps working until removal, and naming
+// the replacement after the path it replaces revokes that promise in the same
+// release that made it.
+//
+// The one shape that is not a collision is a field whose own type IS what the
+// name denotes - `ssh() vsphere.host.ssh` beside `private vsphere.host.ssh`.
+// Both readings mean the same thing, so nothing is unreachable, and for a
+// private target mqlc.prefersFieldOverResource routes the path through the
+// accessor so the fields are actually filled. That is the dominant idiom in the
+// tree (~490 uses) and stays allowed; goBuilder.checkOwnerFilledResourcesArePrivate
+// is what keeps the public half of it honest.
+//
+// Aliases count. `alias x.y.z = t` puts `x.y.z` into the same resource map a
+// declaration would, so it shadows a field `z` on `x.y` exactly as a resource
+// does. validateAliases only compares an alias against other aliases and
+// against resources, so nothing else would catch it, and the day someone adds
+// an alias next to a field of that name the defect this check exists for comes
+// straight back.
+//
+// Scope is one file, which is what Parse sees. A field and a resource
+// contributed to the same path by two different providers slip through; that
+// needs the merged schema, and no provider can be pointed at as the one at
+// fault.
+func (lr *LR) validateFieldShadowing() []error {
+	// What each name in the resource namespace denotes. A resource denotes
+	// itself; an alias denotes the resource it points at. Both land in the
+	// schema's resource map (see Alias), so both win a dotted path over a field
+	// of the same name, and both have to be checked.
+	type declaredName struct {
+		kind    string // "resource" or "alias", for the message
+		denotes string // the resource the name resolves to
+	}
+	declared := map[string]declaredName{}
+	for _, r := range lr.Resources {
+		if r != nil {
+			declared[r.ID] = declaredName{kind: "resource", denotes: r.ID}
+		}
+	}
+	for _, a := range lr.Aliases {
+		name := a.Definition.Type
+		if _, ok := declared[name]; ok {
+			continue // validateAliases reports this one; do not double-report
+		}
+		declared[name] = declaredName{kind: "alias", denotes: a.Type.Type}
+	}
+
+	var errs []error
+	for _, r := range lr.Resources {
+		if r == nil || r.Body == nil {
+			continue
+		}
+		for _, f := range r.Body.Fields {
+			if f.BasicField == nil {
+				continue
+			}
+			path := r.ID + "." + f.BasicField.ID
+			target, ok := declared[path]
+			if !ok {
+				continue
+			}
+			// The accessor shape: the field's own type is what the name
+			// denotes, so both readings mean the same thing and nothing becomes
+			// unreachable. An alias is written by its target, the field may
+			// name either.
+			typeName := f.BasicField.Type.typeName()
+			if typeName == path || typeName == target.denotes {
+				continue
+			}
+
+			remedy := "Declare one or the other: drop the field if the resource " +
+				"supersedes it, or name the resource after the accessor that returns it"
+			if target.kind == "alias" {
+				remedy = "Rename the alias, or drop the field it hides"
+			}
+			msg := target.kind + " " + path + " has the same name as the field " +
+				f.BasicField.ID + " on " + r.ID + "; a dotted path resolves to the " +
+				"longest matching resource, so the " + target.kind + " wins " + path +
+				" and the field cannot be read through its own path. " + remedy
+			if f.BasicField.Maturity == resources.MaturityDeprecated {
+				msg += ". The field is deprecated, so this also revokes the " +
+					"deprecation window @replaced_by promises"
+			}
+			errs = append(errs, errors.New(msg))
+		}
+	}
+
 	return errs
 }
 
@@ -853,9 +1039,7 @@ func (lr *LR) exposedMembers(byID map[string]*Resource, id string, depth int) ma
 			continue
 		}
 		if f.BasicField.isEmbedded && f.BasicField.Type.SimpleType != nil {
-			for name, m := range lr.exposedMembers(byID, f.BasicField.Type.SimpleType.Type, depth+1) {
-				res[name] = m
-			}
+			maps.Copy(res, lr.exposedMembers(byID, f.BasicField.Type.SimpleType.Type, depth+1))
 			continue
 		}
 		res[f.BasicField.ID] = exposedMember{

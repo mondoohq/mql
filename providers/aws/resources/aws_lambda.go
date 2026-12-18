@@ -266,6 +266,17 @@ func newLambdaFunctionResource(runtime *plugin.Runtime, region string, accountID
 		"masterArn":                   llx.StringDataPtr(function.MasterArn),
 	}
 
+	args["customerManagedRuntimeArn"] = llx.NilData
+	args["customerManagedRuntimeAlias"] = llx.NilData
+	if function.RuntimeConfig != nil {
+		args["customerManagedRuntimeArn"] = llx.StringDataPtr(function.RuntimeConfig.RuntimeArn)
+		args["customerManagedRuntimeAlias"] = llx.StringDataPtr(function.RuntimeConfig.RuntimeAlias)
+	}
+	args["acceleratorMemorySize"] = llx.NilData
+	if function.AcceleratorConfig != nil && function.AcceleratorConfig.AcceleratorMemorySize > 0 {
+		args["acceleratorMemorySize"] = llx.IntData(int64(function.AcceleratorConfig.AcceleratorMemorySize))
+	}
+
 	if function.DurableConfig != nil {
 		args["durableExecutionTimeout"] = llx.IntDataPtr(function.DurableConfig.ExecutionTimeout)
 		args["durableExecutionRetentionDays"] = llx.IntDataPtr(function.DurableConfig.RetentionPeriodInDays)
@@ -349,6 +360,10 @@ func initAwsLambdaFunction(runtime *plugin.Runtime, args map[string]*llx.RawData
 		}
 	} else {
 		arnVal = args["arn"].Value.(string)
+	}
+
+	if cached := cachedByArn(runtime, ResourceAwsLambdaFunction, arnVal); cached != nil {
+		return args, cached, nil
 	}
 
 	// Targeted lookup: derive the region + function name from the ARN and fetch
@@ -1169,6 +1184,7 @@ func (a *mqlAwsLambda) getLayers(conn *connection.AwsConnection) []*jobpool.Job 
 							"compatibleArchitectures": llx.ArrayData(compatibleArchitectures, types.String),
 							"createdDate":             llx.TimeDataPtr(createdDate),
 							"licenseInfo":             llx.StringData(licenseInfo),
+							"state":                   llx.StringDataPtr(nonEmptyEnum(layer.State)),
 						})
 					if err != nil {
 						return nil, err
@@ -1249,7 +1265,8 @@ func (a *mqlAwsLambda) getEventSourceMappings(conn *connection.AwsConnection) []
 // createEventSourceMappingResource creates an aws.lambda.eventSourceMapping resource from SDK data.
 // Shared between top-level listing and per-function listing to ensure cache reuse via UUID-based __id.
 func createEventSourceMappingResource(runtime *plugin.Runtime, esm lambdatypes.EventSourceMappingConfiguration, region string) (*mqlAwsLambdaEventSourceMapping, error) {
-	args, err := eventSourceMappingArgs(esm, region)
+	access := parseSourceAccessConfigurations(esm.SourceAccessConfigurations)
+	args, err := eventSourceMappingArgs(esm, region, access)
 	if err != nil {
 		return nil, err
 	}
@@ -1261,7 +1278,104 @@ func createEventSourceMappingResource(runtime *plugin.Runtime, esm lambdatypes.E
 	mqlEsm := res.(*mqlAwsLambdaEventSourceMapping)
 	mqlEsm.cacheFunctionArn = convert.ToValue(esm.FunctionArn)
 	mqlEsm.cacheArn = convert.ToValue(esm.EventSourceMappingArn)
+	mqlEsm.cacheSecretArns = access.secretArns
+	mqlEsm.cacheSubnetIds = access.subnetIds
+	mqlEsm.cacheSecurityGroupIds = access.securityGroupIds
 	return mqlEsm, nil
+}
+
+// esmSecretAccessTypes are the source access configuration types whose URI is
+// the ARN of a Secrets Manager secret. The OAUTHBEARER_SCOPE, _AUDIENCE,
+// _LOGICAL_CLUSTER and _IDENTITY_POOL types carry plain values, and IAM_AUTH
+// and IAM_OAUTHBEARER_AUTH carry no URI at all.
+var esmSecretAccessTypes = map[lambdatypes.SourceAccessType]bool{
+	lambdatypes.SourceAccessTypeBasicAuth:                true,
+	lambdatypes.SourceAccessTypeSaslScram256Auth:         true,
+	lambdatypes.SourceAccessTypeSaslScram512Auth:         true,
+	lambdatypes.SourceAccessTypeClientCertificateTlsAuth: true,
+	lambdatypes.SourceAccessTypeServerRootCaCertificate:  true,
+	lambdatypes.SourceAccessTypeOauthbearerAuth:          true,
+}
+
+// esmSourceAccess is an event source mapping's source access configuration
+// list, split by what each URI names.
+type esmSourceAccess struct {
+	types            []any
+	secretArns       []string
+	subnetIds        []string
+	securityGroupIds []string
+}
+
+// parseSourceAccessConfigurations splits the source access configurations
+// into their types and the secrets, subnets and security groups the URIs
+// name. Every type is kept, including ones this provider does not know yet;
+// a URI is only treated as a reference for a type known to carry one.
+func parseSourceAccessConfigurations(cfgs []lambdatypes.SourceAccessConfiguration) esmSourceAccess {
+	res := esmSourceAccess{types: []any{}}
+	seen := map[string]bool{}
+	add := func(list *[]string, kind string, uri string) {
+		key := kind + "\x00" + uri
+		if seen[key] {
+			return
+		}
+		seen[key] = true
+		*list = append(*list, uri)
+	}
+	for _, cfg := range cfgs {
+		if cfg.Type != "" {
+			res.types = append(res.types, string(cfg.Type))
+		}
+		uri := convert.ToValue(cfg.URI)
+		if uri == "" {
+			continue
+		}
+		switch {
+		case cfg.Type == lambdatypes.SourceAccessTypeVpcSubnet:
+			add(&res.subnetIds, "subnet", uri)
+		case cfg.Type == lambdatypes.SourceAccessTypeVpcSecurityGroup:
+			add(&res.securityGroupIds, "sg", uri)
+		case esmSecretAccessTypes[cfg.Type]:
+			add(&res.secretArns, "secret", uri)
+		}
+	}
+	return res
+}
+
+// selfManagedKafkaBootstrapServers reports the broker addresses of a
+// self-managed Kafka source, or null when the source is not one.
+func selfManagedKafkaBootstrapServers(src *lambdatypes.SelfManagedEventSource) *llx.RawData {
+	if src == nil {
+		return llx.NilData
+	}
+	servers := src.Endpoints[string(lambdatypes.EndPointTypeKafkaBootstrapServers)]
+	return llx.ArrayData(toInterfaceArr(servers), types.String)
+}
+
+// kafkaConsumerGroupId reports the consumer group from whichever Kafka
+// configuration the mapping carries.
+func kafkaConsumerGroupId(esm lambdatypes.EventSourceMappingConfiguration) *string {
+	if esm.SelfManagedKafkaEventSourceConfig != nil && esm.SelfManagedKafkaEventSourceConfig.ConsumerGroupId != nil {
+		return esm.SelfManagedKafkaEventSourceConfig.ConsumerGroupId
+	}
+	if esm.AmazonManagedKafkaEventSourceConfig != nil && esm.AmazonManagedKafkaEventSourceConfig.ConsumerGroupId != nil {
+		return esm.AmazonManagedKafkaEventSourceConfig.ConsumerGroupId
+	}
+	return nil
+}
+
+// selfManagedKafkaConsumptionMode reports how a self-managed Kafka mapping
+// consumes records, or null when the source is not self-managed Kafka. The API
+// reports Stream for a mapping created without a mode. A response that leaves
+// the mode out still describes a Stream mapping, since that is the documented
+// default, so it reports Stream rather than empty.
+func selfManagedKafkaConsumptionMode(esm lambdatypes.EventSourceMappingConfiguration) *llx.RawData {
+	if esm.SelfManagedEventSource == nil && esm.SelfManagedKafkaEventSourceConfig == nil {
+		return llx.NilData
+	}
+	if esm.SelfManagedKafkaEventSourceConfig != nil && esm.SelfManagedKafkaEventSourceConfig.ConsumptionMode != "" {
+		return llx.StringData(string(esm.SelfManagedKafkaEventSourceConfig.ConsumptionMode))
+	}
+	return llx.StringData(string(lambdatypes.KafkaEventSourceMappingConsumptionModeStream))
 }
 
 // eventSourceMappingArgs maps an SDK event source mapping into resource
@@ -1270,7 +1384,7 @@ func createEventSourceMappingResource(runtime *plugin.Runtime, esm lambdatypes.E
 // (2-1000), so reporting it would name a value that cannot exist. The -1
 // fallbacks on maximumRetryAttempts and maximumRecordAgeInSeconds are the
 // documented "retry forever" and "no maximum age" sentinels, not stand-ins.
-func eventSourceMappingArgs(esm lambdatypes.EventSourceMappingConfiguration, region string) (map[string]*llx.RawData, error) {
+func eventSourceMappingArgs(esm lambdatypes.EventSourceMappingConfiguration, region string, access esmSourceAccess) (map[string]*llx.RawData, error) {
 	var onFailureDestinationArn *string
 	if esm.DestinationConfig != nil && esm.DestinationConfig.OnFailure != nil {
 		onFailureDestinationArn = esm.DestinationConfig.OnFailure.Destination
@@ -1294,27 +1408,31 @@ func eventSourceMappingArgs(esm lambdatypes.EventSourceMappingConfiguration, reg
 	}
 
 	return map[string]*llx.RawData{
-		"__id":                           llx.StringDataPtr(esm.UUID),
-		"uuid":                           llx.StringDataPtr(esm.UUID),
-		"eventSourceArn":                 llx.StringDataPtr(esm.EventSourceArn),
-		"region":                         llx.StringData(region),
-		"state":                          llx.StringDataPtr(esm.State),
-		"stateTransitionReason":          llx.StringDataPtr(esm.StateTransitionReason),
-		"batchSize":                      llx.IntDataDefault(esm.BatchSize, 0),
-		"maximumBatchingWindowInSeconds": llx.IntDataDefault(esm.MaximumBatchingWindowInSeconds, 0),
-		"parallelizationFactor":          llx.IntDataPtr(esm.ParallelizationFactor),
-		"maximumRetryAttempts":           llx.IntDataDefault(esm.MaximumRetryAttempts, -1),
-		"maximumRecordAgeInSeconds":      llx.IntDataDefault(esm.MaximumRecordAgeInSeconds, -1),
-		"bisectBatchOnFunctionError":     llx.BoolDataPtr(esm.BisectBatchOnFunctionError),
-		"lastModified":                   llx.TimeDataPtr(esm.LastModified),
-		"lastProcessingResult":           llx.StringDataPtr(esm.LastProcessingResult),
-		"topics":                         llx.ArrayData(toInterfaceArr(esm.Topics), types.String),
-		"queues":                         llx.ArrayData(toInterfaceArr(esm.Queues), types.String),
-		"tumblingWindowInSeconds":        llx.IntDataPtr(esm.TumblingWindowInSeconds),
-		"startingPosition":               startingPosition,
-		"onFailureDestinationArn":        llx.StringDataPtr(onFailureDestinationArn),
-		"filterCriteria":                 llx.DictData(filterCriteria),
-		"maximumConcurrency":             llx.IntDataPtr(maximumConcurrency),
+		"__id":                             llx.StringDataPtr(esm.UUID),
+		"uuid":                             llx.StringDataPtr(esm.UUID),
+		"eventSourceArn":                   llx.StringDataPtr(esm.EventSourceArn),
+		"region":                           llx.StringData(region),
+		"state":                            llx.StringDataPtr(esm.State),
+		"stateTransitionReason":            llx.StringDataPtr(esm.StateTransitionReason),
+		"batchSize":                        llx.IntDataDefault(esm.BatchSize, 0),
+		"maximumBatchingWindowInSeconds":   llx.IntDataDefault(esm.MaximumBatchingWindowInSeconds, 0),
+		"parallelizationFactor":            llx.IntDataPtr(esm.ParallelizationFactor),
+		"maximumRetryAttempts":             llx.IntDataDefault(esm.MaximumRetryAttempts, -1),
+		"maximumRecordAgeInSeconds":        llx.IntDataDefault(esm.MaximumRecordAgeInSeconds, -1),
+		"bisectBatchOnFunctionError":       llx.BoolDataPtr(esm.BisectBatchOnFunctionError),
+		"lastModified":                     llx.TimeDataPtr(esm.LastModified),
+		"lastProcessingResult":             llx.StringDataPtr(esm.LastProcessingResult),
+		"topics":                           llx.ArrayData(toInterfaceArr(esm.Topics), types.String),
+		"queues":                           llx.ArrayData(toInterfaceArr(esm.Queues), types.String),
+		"tumblingWindowInSeconds":          llx.IntDataPtr(esm.TumblingWindowInSeconds),
+		"startingPosition":                 startingPosition,
+		"onFailureDestinationArn":          llx.StringDataPtr(onFailureDestinationArn),
+		"filterCriteria":                   llx.DictData(filterCriteria),
+		"maximumConcurrency":               llx.IntDataPtr(maximumConcurrency),
+		"sourceAccessTypes":                llx.ArrayData(access.types, types.String),
+		"selfManagedKafkaBootstrapServers": selfManagedKafkaBootstrapServers(esm.SelfManagedEventSource),
+		"kafkaConsumerGroupId":             llx.StringDataPtr(kafkaConsumerGroupId(esm)),
+		"selfManagedKafkaConsumptionMode":  selfManagedKafkaConsumptionMode(esm),
 	}, nil
 }
 
@@ -1355,6 +1473,51 @@ func (a *mqlAwsLambdaEventSourceMapping) function() (*mqlAwsLambdaFunction, erro
 		return nil, err
 	}
 	return res.(*mqlAwsLambdaFunction), nil
+}
+
+func (a *mqlAwsLambdaEventSourceMapping) secrets() ([]any, error) {
+	res := make([]any, 0, len(a.cacheSecretArns))
+	for _, secretArn := range a.cacheSecretArns {
+		mqlSecret, err := NewResource(a.MqlRuntime, ResourceAwsSecretsmanagerSecret,
+			map[string]*llx.RawData{"arn": llx.StringData(secretArn)})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, mqlSecret)
+	}
+	return res, nil
+}
+
+func (a *mqlAwsLambdaEventSourceMapping) subnets() ([]any, error) {
+	if len(a.cacheSubnetIds) == 0 {
+		return []any{}, nil
+	}
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	res := make([]any, 0, len(a.cacheSubnetIds))
+	for _, subnetId := range a.cacheSubnetIds {
+		subnetArn := fmt.Sprintf(subnetArnPattern, a.Region.Data, conn.AccountId(), subnetId)
+		mqlSubnet, err := NewResource(a.MqlRuntime, ResourceAwsVpcSubnet,
+			map[string]*llx.RawData{"arn": llx.StringData(subnetArn)})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, mqlSubnet)
+	}
+	return res, nil
+}
+
+func (a *mqlAwsLambdaEventSourceMapping) securityGroups() ([]any, error) {
+	if len(a.cacheSecurityGroupIds) == 0 {
+		return []any{}, nil
+	}
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	arns := make([]string, 0, len(a.cacheSecurityGroupIds))
+	for _, sgId := range a.cacheSecurityGroupIds {
+		arns = append(arns, fmt.Sprintf(securityGroupArnPattern, a.Region.Data, conn.AccountId(), sgId))
+	}
+	handler := securityGroupIdHandler{}
+	handler.setSecurityGroupArns(arns)
+	return handler.newSecurityGroupResources(a.MqlRuntime)
 }
 
 // ==================== Per-Function Event Source Mappings ====================
@@ -1562,6 +1725,50 @@ func (a *mqlAwsLambdaFunction) codeSigningConfig() (*mqlAwsLambdaCodeSigningConf
 
 func (a *mqlAwsLambdaCodeSigningConfig) id() (string, error) {
 	return a.Arn.Data, nil
+}
+
+type mqlAwsLambdaCodeSigningConfigInternal struct {
+	lazyTags
+}
+
+func (a *mqlAwsLambdaCodeSigningConfig) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		// The resource carries no region field; the ARN names it.
+		parsed, err := arn.Parse(a.Arn.Data)
+		if err != nil {
+			return nil, err
+		}
+		return lambdaTagsForArn(a.MqlRuntime, parsed.Region, a.Arn.Data)
+	})
+}
+
+func (a *mqlAwsLambdaEventSourceMapping) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		mappingArn, err := a.arn()
+		if err != nil {
+			return nil, err
+		}
+		return lambdaTagsForArn(a.MqlRuntime, a.Region.Data, mappingArn)
+	})
+}
+
+// lambdaTagsForArn reads the tags of a Lambda event source mapping or code
+// signing configuration. Lambda's ListTags returns them as a map, so no
+// key/value accessors are needed.
+func lambdaTagsForArn(runtime *plugin.Runtime, region, resourceArn string) (map[string]any, error) {
+	conn := runtime.Connection.(*connection.AwsConnection)
+	svc := conn.Lambda(region)
+	resp, err := svc.ListTags(context.Background(), &lambda.ListTagsInput{Resource: &resourceArn})
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			if plugin.StructuredErrors() {
+				return nil, llx.Forbidden(err, llx.WithPermissions("lambda:ListTags"))
+			}
+			return nil, errTagsUnreadable
+		}
+		return nil, err
+	}
+	return toInterfaceMap(resp.Tags), nil
 }
 
 func (a *mqlAwsLambdaFunction) eventInvokeConfig() (any, error) {
@@ -1874,6 +2081,79 @@ func (a *mqlAwsLambdaLayerVersion) id() (string, error) {
 }
 
 type mqlAwsLambdaEventSourceMappingInternal struct {
-	cacheFunctionArn string
-	cacheArn         string
+	lazyTags
+	cacheFunctionArn      string
+	cacheArn              string
+	cacheSecretArns       []string
+	cacheSubnetIds        []string
+	cacheSecurityGroupIds []string
+}
+
+// lambdaDeadLetterService returns the service a dead-letter target ARN
+// belongs to ("sqs" or "sns"), or "" for an empty or unparseable ARN.
+func lambdaDeadLetterService(targetArn string) string {
+	if targetArn == "" {
+		return ""
+	}
+	parsed, err := arn.Parse(targetArn)
+	if err != nil {
+		return ""
+	}
+	switch parsed.Service {
+	case "sqs", "sns":
+		return parsed.Service
+	}
+	return ""
+}
+
+func (a *mqlAwsLambdaFunction) deadLetterQueue() (*mqlAwsSqsQueue, error) {
+	target := a.DlqTargetArn.Data
+	if lambdaDeadLetterService(target) != "sqs" {
+		a.DeadLetterQueue.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	res, err := NewResource(a.MqlRuntime, ResourceAwsSqsQueue,
+		map[string]*llx.RawData{"arn": llx.StringData(target)})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsSqsQueue), nil
+}
+
+func (a *mqlAwsLambdaFunction) deadLetterTopic() (*mqlAwsSnsTopic, error) {
+	target := a.DlqTargetArn.Data
+	if lambdaDeadLetterService(target) != "sns" {
+		a.DeadLetterTopic.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	res, err := NewResource(a.MqlRuntime, ResourceAwsSnsTopic,
+		map[string]*llx.RawData{"arn": llx.StringData(target)})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsSnsTopic), nil
+}
+
+func (a *mqlAwsLambdaFunction) signingProfile() (*mqlAwsSignerSigningProfile, error) {
+	versionArn := a.SigningProfileVersionArn.Data
+	if versionArn == "" {
+		a.SigningProfile.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	obj, err := CreateResource(a.MqlRuntime, ResourceAwsSigner, map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	profiles := obj.(*mqlAwsSigner).GetSigningProfiles()
+	if profiles.Error != nil {
+		return nil, profiles.Error
+	}
+	for _, raw := range profiles.Data {
+		p, ok := raw.(*mqlAwsSignerSigningProfile)
+		if ok && p.ProfileVersionArn.Data == versionArn {
+			return p, nil
+		}
+	}
+	a.SigningProfile.State = plugin.StateIsNull | plugin.StateIsSet
+	return nil, nil
 }

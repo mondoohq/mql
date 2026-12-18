@@ -179,7 +179,8 @@ func TestParseIncludes(t *testing.T) {
 func TestParseComments(t *testing.T) {
 	content := `
 # This is a comment
-ServerName example.com # inline comment
+ServerName example.com
+	# An indented comment
 # Another comment
 Timeout 30
 `
@@ -253,6 +254,62 @@ ServerSignature Off
 	assert.Equal(t, "all -SSLv3", cfg.Params["SSLProtocol"])
 	assert.Equal(t, "Prod", cfg.Params["ServerTokens"])
 	assert.Equal(t, "Off", cfg.Params["ServerSignature"])
+}
+
+// Synthetic: Debian's layout, the root apache2.conf including sites-enabled,
+// one site wrapped in <IfModule> and declared after a nested Include. Each
+// virtual host names the file it is written in, not the file that included
+// it. Fails if expandInclude does not restore the includer's file once the
+// nested include is done, which would attribute the second site to the
+// snippet.
+func TestParseWithGlobRecordsVirtualHostFile(t *testing.T) {
+	files := map[string]string{
+		"/etc/apache2/apache2.conf": `
+<VirtualHost *:8080>
+    ServerName root.example.com
+</VirtualHost>
+IncludeOptional sites-enabled/*.conf
+`,
+		"/etc/apache2/sites-enabled/site.conf": `
+<VirtualHost *:80>
+    ServerName www.example.com
+</VirtualHost>
+Include snippets/empty.conf
+<IfModule ssl_module>
+<VirtualHost *:443>
+    ServerName www.example.com
+    SSLEngine on
+</VirtualHost>
+</IfModule>
+`,
+		"/etc/apache2/snippets/empty.conf": `ServerTokens Prod`,
+	}
+
+	fileContent := func(path string) (string, error) {
+		if c, ok := files[path]; ok {
+			return c, nil
+		}
+		return "", &fileNotFoundError{path: path}
+	}
+	globExpand := func(pattern string) ([]string, error) {
+		switch pattern {
+		case "sites-enabled/*.conf":
+			return []string{"/etc/apache2/sites-enabled/site.conf"}, nil
+		case "snippets/empty.conf":
+			return []string{"/etc/apache2/snippets/empty.conf"}, nil
+		}
+		return nil, nil
+	}
+
+	cfg, err := ParseWithGlobOptions("/etc/apache2/apache2.conf", fileContent, globExpand, nil,
+		ParseOptions{StaticModules: []string{"mod_ssl.c"}})
+	require.NoError(t, err)
+
+	require.Len(t, cfg.VHosts, 3)
+	assert.Equal(t, "/etc/apache2/apache2.conf", cfg.VHosts[0].File)
+	assert.Equal(t, "/etc/apache2/sites-enabled/site.conf", cfg.VHosts[1].File)
+	assert.Equal(t, "/etc/apache2/sites-enabled/site.conf", cfg.VHosts[2].File)
+	assert.True(t, cfg.VHosts[2].SSL)
 }
 
 func TestParseWithGlobIncludeCycle(t *testing.T) {
@@ -532,4 +589,124 @@ func TestParseHeaderAlwaysSet(t *testing.T) {
 			assert.Equal(t, tc.wantValue, val)
 		})
 	}
+}
+
+// mod_version's <IfVersion [[!]operator] version>, against httpd 2.4.62 (RHEL 9).
+func TestIfVersionHolds(t *testing.T) {
+	for _, tt := range []struct {
+		arg  string
+		want bool
+	}{
+		{"< 2.0", false},
+		{">= 2.4", true},
+		{"> 2.4", true}, // 2.4 reads as 2.4.0
+		{"> 2.4.62", false},
+		{">= 2.4.62", true},
+		{"<= 2.4.61", false},
+		{"2.4.62", true},
+		{"= 2.4.62", true},
+		{"== 2.4", false},
+		{"!= 2.4.62", false},
+		{"!< 2.0", true},
+		{"!>= 2.4", false},
+		{"= /^2\\.4\\./", true},
+		{"/^2\\.2\\./", false},
+		{"~ ^2\\.4", true},
+		{"!~ ^2\\.4", false},
+		{"2", false}, // 2 reads as 2.0.0
+		{"> 2", true},
+	} {
+		st := newParseState(nil, nil, nil, ParseOptions{Version: "2.4.62"})
+		assert.Equalf(t, tt.want, st.holds("IfVersion", tt.arg), "<IfVersion %s>", tt.arg)
+	}
+
+	t.Run("without a known version the contents apply", func(t *testing.T) {
+		st := newParseState(nil, nil, nil, ParseOptions{})
+		assert.True(t, st.holds("IfVersion", "< 2.0"))
+	})
+
+	t.Run("an argument httpd would reject applies", func(t *testing.T) {
+		st := newParseState(nil, nil, nil, ParseOptions{Version: "2.4.62"})
+		assert.True(t, st.holds("IfVersion", "< 2.x"))
+	})
+}
+
+func TestIfFileHolds(t *testing.T) {
+	var asked []string
+	exists := func(p string) bool {
+		asked = append(asked, p)
+		return p == "/etc/httpd/conf.d/ssl.conf" || p == "conf/httpd.conf"
+	}
+	st := newParseState(nil, nil, nil, ParseOptions{FileExists: exists})
+	assert.False(t, st.holds("IfFile", "/nonexistent-sweep"))
+	assert.True(t, st.holds("IfFile", "!/nonexistent-sweep"))
+	assert.True(t, st.holds("IfFile", `"/etc/httpd/conf.d/ssl.conf"`))
+	assert.False(t, st.holds("IfFile", "!/etc/httpd/conf.d/ssl.conf"))
+	// a relative path is resolved by the caller against ServerRoot
+	assert.True(t, st.holds("IfFile", "conf/httpd.conf"))
+	assert.Equal(t, []string{"/nonexistent-sweep", "/nonexistent-sweep", "/etc/httpd/conf.d/ssl.conf", "/etc/httpd/conf.d/ssl.conf", "conf/httpd.conf"}, asked)
+
+	t.Run("without a filesystem the contents apply", func(t *testing.T) {
+		st := newParseState(nil, nil, nil, ParseOptions{})
+		assert.True(t, st.holds("IfFile", "/nonexistent-sweep"))
+	})
+}
+
+// The sweep's A14 fixture: ServerTokens set only inside a false <IfVersion>
+// and a false <IfFile>; the server sends its full banner.
+func TestParseIfVersionIfFile(t *testing.T) {
+	files := map[string]string{
+		"/etc/httpd/conf/httpd.conf": "ServerRoot \"/etc/httpd\"\nIncludeOptional conf.d/*.conf\n",
+		"/etc/httpd/conf.d/zz-sweep-flip.conf": "<IfVersion < 2.0>\n  ServerTokens Prod\n</IfVersion>\n" +
+			"<IfFile /nonexistent-sweep>\n  TraceEnable Off\n</IfFile>\n" +
+			"<IfVersion >= 2.4>\n  ServerSignature On\n</IfVersion>\n",
+	}
+	fileContent := func(p string) (string, error) { return files[p], nil }
+	glob := func(p string) ([]string, error) {
+		if p == "conf.d/*.conf" {
+			return []string{"/etc/httpd/conf.d/zz-sweep-flip.conf"}, nil
+		}
+		return []string{p}, nil
+	}
+	cfg, err := ParseWithGlobOptions("/etc/httpd/conf/httpd.conf", fileContent, glob, nil, ParseOptions{
+		Version:    "2.4.62",
+		FileExists: func(string) bool { return false },
+	})
+	require.NoError(t, err)
+	assert.NotContains(t, cfg.Params, "ServerTokens")
+	assert.NotContains(t, cfg.Params, "TraceEnable")
+	assert.Equal(t, "On", cfg.Params["ServerSignature"])
+}
+
+// Fails if SSLOpenSSLConfCmd lines are not collected in order at server level
+// (including inside <IfModule> and after a <VirtualHost>) and per virtual
+// host, or if a quoted name or value keeps its quotes.
+func TestParseSSLOpenSSLConfCmd(t *testing.T) {
+	// Synthetic: quoting, case and <IfModule> variants; no target showed
+	// these. A server-level command written after a <VirtualHost> still
+	// applies to it (measured: httpd:latest 2.4.71, 2026-12-03).
+	cfg := Parse(`
+LoadModule ssl_module modules/mod_ssl.so
+<IfModule ssl_module>
+  SSLOpenSSLConfCmd Groups X25519MLKEM768:X25519
+</IfModule>
+<VirtualHost *:443>
+  ServerName a.test
+  SSLOpenSSLConfCmd "Options" "ServerPreference"
+  sslopensslconfcmd   curves	secp384r1
+  SSLOpenSSLConfCmd MissingValue
+</VirtualHost>
+SSLOpenSSLConfCmd MinProtocol TLSv1.3
+`)
+	assert.Equal(t, []SSLConfCmd{
+		{Name: "Groups", Value: "X25519MLKEM768:X25519"},
+		{Name: "MinProtocol", Value: "TLSv1.3"},
+	}, cfg.SSLOpenSSLConfCmds)
+	assert.Equal(t, "Groups X25519MLKEM768:X25519,MinProtocol TLSv1.3", cfg.Params["SSLOpenSSLConfCmd"])
+
+	require.Len(t, cfg.VHosts, 1)
+	assert.Equal(t, []SSLConfCmd{
+		{Name: "Options", Value: "ServerPreference"},
+		{Name: "curves", Value: "secp384r1"},
+	}, cfg.VHosts[0].SSLOpenSSLConfCmds)
 }

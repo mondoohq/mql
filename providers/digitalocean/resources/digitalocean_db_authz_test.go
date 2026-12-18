@@ -4,10 +4,12 @@
 package resources
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/digitalocean/godo"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestDatabaseUserAuthPlugin(t *testing.T) {
@@ -113,4 +115,43 @@ func TestProjectResourceType(t *testing.T) {
 	for _, c := range cases {
 		assert.Equal(t, c.want, projectResourceType(c.urn), "projectResourceType(%q)", c.urn)
 	}
+}
+
+func TestDatabaseUserKafkaGrantArgs(t *testing.T) {
+	// Synthetic: a Kafka user with two grants on one topic, decoded from the
+	// API shape; the live account has no Kafka cluster.
+	raw := `{"name":"app","settings":{"acl":[{"id":"acl-1","topic":"events","permission":"produce_consume"},{"topic":"audit","permission":"consume"}]}}`
+	var u godo.DatabaseUser
+	require.NoError(t, json.Unmarshal([]byte(raw), &u))
+	require.Len(t, u.Settings.ACL, 2)
+
+	args, err := databaseUserKafkaGrantArgs("db-1", "app", 0, u.Settings.ACL[0])
+	require.NoError(t, err)
+	assert.Equal(t, "digitalocean.database.user.kafkaAcl/db-1/app/acl-1", args["__id"].Value)
+	assert.Equal(t, "acl-1", args["id"].Value)
+	assert.Equal(t, "events", args["topic"].Value)
+	assert.Equal(t, "produce_consume", args["permission"].Value)
+
+	// A grant without an id is keyed by position and reports a null id.
+	args, err = databaseUserKafkaGrantArgs("db-1", "app", 1, u.Settings.ACL[1])
+	require.NoError(t, err)
+	assert.Equal(t, "digitalocean.database.user.kafkaAcl/db-1/app/#1", args["__id"].Value)
+	assert.Nil(t, args["id"].Value)
+	assert.Equal(t, "audit", args["topic"].Value)
+	assert.Equal(t, "consume", args["permission"].Value)
+}
+
+func TestDatabaseUserOpenSearchGrantArgs(t *testing.T) {
+	// Synthetic: an OpenSearch user with one index grant; the live account
+	// has no OpenSearch cluster.
+	raw := `{"name":"reader","settings":{"opensearch_acl":[{"index":"logs-*","permission":"read"}]}}`
+	var u godo.DatabaseUser
+	require.NoError(t, json.Unmarshal([]byte(raw), &u))
+	require.Len(t, u.Settings.OpenSearchACL, 1)
+
+	args, err := databaseUserOpenSearchGrantArgs("db-1", "reader", 0, u.Settings.OpenSearchACL[0])
+	require.NoError(t, err)
+	assert.Equal(t, "digitalocean.database.user.opensearchAcl/db-1/reader/0", args["__id"].Value)
+	assert.Equal(t, "logs-*", args["index"].Value)
+	assert.Equal(t, "read", args["permission"].Value)
 }

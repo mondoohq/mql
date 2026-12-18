@@ -65,9 +65,9 @@ func (r *mqlAlicloudCs) clusters() ([]any, error) {
 		pageSize := int64(50)
 		for {
 			resp, err := client.DescribeClustersV1(&csclient.DescribeClustersV1Request{
-				RegionId:   tea.String(region),
-				PageNumber: tea.Int64(pageNumber),
-				PageSize:   tea.Int64(pageSize),
+				RegionId:   new(region),
+				PageNumber: new(pageNumber),
+				PageSize:   new(pageSize),
 			})
 			if err != nil {
 				// A region may not have ACK enabled or the credential may lack
@@ -114,6 +114,9 @@ type mqlAlicloudCsClusterInternal struct {
 	cacheVswitchIds      []string
 	cacheSecurityGroupId string
 	cacheWorkerRamRole   string
+	// cacheMaintenanceWindow is the window from DescribeClustersV1, kept for
+	// the maintenance exclusions; nil when the cluster has no window.
+	cacheMaintenanceWindow *csclient.MaintenanceWindow
 
 	detailLock    sync.Mutex
 	detailFetched atomic.Bool
@@ -122,6 +125,10 @@ type mqlAlicloudCsClusterInternal struct {
 	logLock    sync.Mutex
 	logFetched atomic.Bool
 	logBody    *csclient.CheckControlPlaneLogEnableResponseBody
+
+	auditLock    sync.Mutex
+	auditFetched atomic.Bool
+	auditBody    *csclient.GetClusterAuditProjectResponseBody
 }
 
 // newCsCluster builds a fully populated alicloud.cs.cluster from a
@@ -137,7 +144,7 @@ func newCsCluster(runtime *plugin.Runtime, region string, c *csclient.DescribeCl
 
 	vswitchIds := strPtrsToStrings(c.VswitchIds)
 	if len(vswitchIds) == 0 && tea.StringValue(c.VswitchId) != "" {
-		for _, v := range strings.Split(*c.VswitchId, ",") {
+		for v := range strings.SplitSeq(*c.VswitchId, ",") {
 			if v = strings.TrimSpace(v); v != "" {
 				vswitchIds = append(vswitchIds, v)
 			}
@@ -164,37 +171,38 @@ func newCsCluster(runtime *plugin.Runtime, region string, c *csclient.DescribeCl
 	}
 
 	resource, err := CreateResource(runtime, "alicloud.cs.cluster", map[string]*llx.RawData{
-		"__id":                      llx.StringData(region + "/" + clusterID),
-		"regionId":                  llx.StringData(region),
-		"clusterId":                 llx.StringData(clusterID),
-		"name":                      llx.StringDataPtr(c.Name),
-		"clusterType":               llx.StringDataPtr(c.ClusterType),
-		"profile":                   llx.StringDataPtr(c.Profile),
-		"clusterSpec":               llx.StringDataPtr(c.ClusterSpec),
-		"state":                     llx.StringDataPtr(c.State),
-		"currentVersion":            llx.StringDataPtr(c.CurrentVersion),
-		"initVersion":               llx.StringDataPtr(c.InitVersion),
-		"nextVersion":               llx.StringDataPtr(c.NextVersion),
-		"containerCidr":             llx.StringDataPtr(c.ContainerCidr),
-		"serviceCidr":               llx.StringDataPtr(c.ServiceCidr),
-		"subnetCidr":                llx.StringDataPtr(c.SubnetCidr),
-		"ipStack":                   llx.StringDataPtr(c.IpStack),
-		"proxyMode":                 llx.StringDataPtr(c.ProxyMode),
-		"networkMode":               llx.StringDataPtr(c.NetworkMode),
-		"clusterDomain":             llx.StringDataPtr(c.ClusterDomain),
-		"privateZone":               llx.BoolDataPtr(c.PrivateZone),
-		"deletionProtection":        llx.BoolDataPtr(c.DeletionProtection),
-		"size":                      llx.IntData(tea.Int64Value(c.Size)),
-		"resourceGroupId":           llx.StringDataPtr(c.ResourceGroupId),
-		"zoneId":                    llx.StringDataPtr(c.ZoneId),
-		"timezone":                  llx.StringDataPtr(c.Timezone),
-		"apiServerPublicEndpoint":   llx.StringData(public),
-		"apiServerIntranetEndpoint": llx.StringData(intranet),
-		"apiServerInternetExposed":  llx.BoolData(public != ""),
-		"created":                   llx.TimeDataPtr(alicloudParseTime(c.Created)),
-		"updated":                   llx.TimeDataPtr(alicloudParseTime(c.Updated)),
-		"tags":                      llx.MapData(tags, types.String),
-		"maintenanceWindow":         llx.DictData(maintenanceWindow),
+		"__id":                         llx.StringData(region + "/" + clusterID),
+		"regionId":                     llx.StringData(region),
+		"clusterId":                    llx.StringData(clusterID),
+		"name":                         llx.StringDataPtr(c.Name),
+		"clusterType":                  llx.StringDataPtr(c.ClusterType),
+		"profile":                      llx.StringDataPtr(c.Profile),
+		"clusterSpec":                  llx.StringDataPtr(c.ClusterSpec),
+		"state":                        llx.StringDataPtr(c.State),
+		"currentVersion":               llx.StringDataPtr(c.CurrentVersion),
+		"initVersion":                  llx.StringDataPtr(c.InitVersion),
+		"nextVersion":                  llx.StringDataPtr(c.NextVersion),
+		"containerCidr":                llx.StringDataPtr(c.ContainerCidr),
+		"serviceCidr":                  llx.StringDataPtr(c.ServiceCidr),
+		"subnetCidr":                   llx.StringDataPtr(c.SubnetCidr),
+		"ipStack":                      llx.StringDataPtr(c.IpStack),
+		"proxyMode":                    llx.StringDataPtr(c.ProxyMode),
+		"networkMode":                  llx.StringDataPtr(c.NetworkMode),
+		"clusterDomain":                llx.StringDataPtr(c.ClusterDomain),
+		"privateZone":                  llx.BoolDataPtr(c.PrivateZone),
+		"deletionProtection":           llx.BoolDataPtr(c.DeletionProtection),
+		"size":                         llx.IntData(tea.Int64Value(c.Size)),
+		"resourceGroupId":              llx.StringDataPtr(c.ResourceGroupId),
+		"zoneId":                       llx.StringDataPtr(c.ZoneId),
+		"timezone":                     llx.StringDataPtr(c.Timezone),
+		"apiServerPublicEndpoint":      llx.StringData(public),
+		"apiServerIntranetEndpoint":    llx.StringData(intranet),
+		"apiServerInternetExposed":     llx.BoolData(public != ""),
+		"apiServerPublicNetworkAccess": llx.BoolData(public != ""),
+		"created":                      llx.TimeDataPtr(alicloudParseTime(c.Created)),
+		"updated":                      llx.TimeDataPtr(alicloudParseTime(c.Updated)),
+		"tags":                         llx.MapData(tags, types.String),
+		"maintenanceWindow":            llx.DictData(maintenanceWindow),
 	})
 	if err != nil {
 		return nil, err
@@ -206,6 +214,7 @@ func newCsCluster(runtime *plugin.Runtime, region string, c *csclient.DescribeCl
 	mqlCluster.cacheVswitchIds = vswitchIds
 	mqlCluster.cacheSecurityGroupId = tea.StringValue(c.SecurityGroupId)
 	mqlCluster.cacheWorkerRamRole = tea.StringValue(c.WorkerRamRoleName)
+	mqlCluster.cacheMaintenanceWindow = c.MaintenanceWindow
 	return mqlCluster, nil
 }
 
@@ -237,8 +246,8 @@ func initAlicloudCsCluster(runtime *plugin.Runtime, args map[string]*llx.RawData
 		return nil, nil, err
 	}
 	resp, err := client.DescribeClustersV1(&csclient.DescribeClustersV1Request{
-		RegionId:  tea.String(region),
-		ClusterId: tea.String(clusterID),
+		RegionId:  new(region),
+		ClusterId: new(clusterID),
 	})
 	if err != nil {
 		return nil, nil, err
@@ -283,7 +292,7 @@ func (r *mqlAlicloudCsCluster) clusterDetail() (*csclient.DescribeClusterDetailR
 	if err != nil {
 		return nil, err
 	}
-	resp, err := client.DescribeClusterDetail(tea.String(r.clusterId))
+	resp, err := client.DescribeClusterDetail(new(r.clusterId))
 	if err != nil {
 		return nil, err
 	}
@@ -311,7 +320,7 @@ func (r *mqlAlicloudCsCluster) controlPlaneLog() (*csclient.CheckControlPlaneLog
 	if err != nil {
 		return nil, err
 	}
-	resp, err := client.CheckControlPlaneLogEnable(tea.String(r.clusterId))
+	resp, err := client.CheckControlPlaneLogEnable(new(r.clusterId))
 	if err != nil {
 		return nil, err
 	}
@@ -338,17 +347,106 @@ func (r *mqlAlicloudCsCluster) oidcIssuerUrl() (string, error) {
 	return tea.StringValue(d.RrsaConfig.Issuer), nil
 }
 
-func (r *mqlAlicloudCsCluster) auditLogEnabled() (bool, error) {
-	lb, err := r.controlPlaneLog()
-	if err != nil || lb == nil {
-		return false, err
+// clusterAuditProject lazily fetches and caches GetClusterAuditProject, the
+// cluster auditing configuration that carries the API server audit setting. A
+// transient error is not cached and is returned.
+func (r *mqlAlicloudCsCluster) clusterAuditProject() (*csclient.GetClusterAuditProjectResponseBody, error) {
+	if r.auditFetched.Load() {
+		return r.auditBody, nil
 	}
-	for _, c := range lb.Components {
-		if strings.EqualFold(tea.StringValue(c), "audit") {
-			return true, nil
+	r.auditLock.Lock()
+	defer r.auditLock.Unlock()
+	if r.auditFetched.Load() {
+		return r.auditBody, nil
+	}
+
+	conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
+	client, err := conn.CsClient(r.region)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.GetClusterAuditProject(new(r.clusterId))
+	if err != nil {
+		return nil, err
+	}
+	if resp != nil {
+		r.auditBody = resp.Body
+	}
+	r.auditFetched.Store(true)
+	return r.auditBody, nil
+}
+
+// csControlPlaneLogComponentEnabled reports whether the control plane log
+// configuration collects the named component. CheckControlPlaneLogEnable lists
+// only the components it collects, so an absent response and an empty list both
+// mean the component is not collected.
+func csControlPlaneLogComponentEnabled(body *csclient.CheckControlPlaneLogEnableResponseBody, component string) bool {
+	if body == nil {
+		return false
+	}
+	for _, c := range body.Components {
+		if strings.EqualFold(strings.TrimSpace(tea.StringValue(c)), component) {
+			return true
 		}
 	}
-	return false, nil
+	return false
+}
+
+// csClusterAuditEnabled reads the API server audit setting out of the cluster
+// auditing configuration. The second return value is false when the
+// configuration does not carry the setting, which is a null field rather than a
+// measured false.
+func csClusterAuditEnabled(body *csclient.GetClusterAuditProjectResponseBody) (bool, bool) {
+	if body == nil || body.AuditEnabled == nil {
+		return false, false
+	}
+	return *body.AuditEnabled, true
+}
+
+// csClusterAuditProjectName reads the Log Service project holding the API
+// server audit logs, empty when cluster auditing is not configured.
+func csClusterAuditProjectName(body *csclient.GetClusterAuditProjectResponseBody) string {
+	if body == nil {
+		return ""
+	}
+	return strings.TrimSpace(tea.StringValue(body.SlsProjectName))
+}
+
+func (r *mqlAlicloudCsCluster) auditLogEnabled() (bool, error) {
+	lb, err := r.controlPlaneLog()
+	if err != nil {
+		return false, err
+	}
+	return csControlPlaneLogComponentEnabled(lb, "audit"), nil
+}
+
+// apiServerAuditEnabled reports the cluster auditing setting. A configuration
+// that does not carry the setting resolves to null: not knowing whether audit
+// logs are collected is not the same as knowing they are not.
+func (r *mqlAlicloudCsCluster) apiServerAuditEnabled() (bool, error) {
+	ab, err := r.clusterAuditProject()
+	if err != nil {
+		return false, err
+	}
+	enabled, known := csClusterAuditEnabled(ab)
+	if !known {
+		r.ApiServerAuditEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return enabled, nil
+}
+
+func (r *mqlAlicloudCsCluster) apiServerAuditLogProject() (*mqlAlicloudLogProject, error) {
+	ab, err := r.clusterAuditProject()
+	if err != nil {
+		return nil, err
+	}
+	project := csClusterAuditProjectName(ab)
+	if project == "" {
+		r.ApiServerAuditLogProject.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return resolveLogProject(r.MqlRuntime, r.region, project)
 }
 
 func (r *mqlAlicloudCsCluster) controlPlaneLogComponents() ([]any, error) {
@@ -431,7 +529,7 @@ func (r *mqlAlicloudCsCluster) addons() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	resp, err := client.ListClusterAddonInstances(tea.String(r.clusterId))
+	resp, err := client.ListClusterAddonInstances(new(r.clusterId))
 	if err != nil || resp == nil || resp.Body == nil {
 		return []any{}, nil
 	}
@@ -455,7 +553,7 @@ func (r *mqlAlicloudCsCluster) nodePools() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	resp, err := client.DescribeClusterNodePools(tea.String(r.clusterId), &csclient.DescribeClusterNodePoolsRequest{})
+	resp, err := client.DescribeClusterNodePools(new(r.clusterId), &csclient.DescribeClusterNodePoolsRequest{})
 	if err != nil || resp == nil || resp.Body == nil {
 		return []any{}, nil
 	}
@@ -764,4 +862,43 @@ func (r *mqlAlicloudCsNodePool) ramRole() (*mqlAlicloudRamRole, error) {
 		return nil, nil
 	}
 	return resolveRamRole(r.MqlRuntime, r.cacheRamRoleName)
+}
+
+// csMaintenanceExclusionID builds the cache key for a maintenance exclusion.
+// Exclusion names are unique within a cluster's window; an unnamed exclusion
+// falls back to its position so two of them cannot share a key.
+func csMaintenanceExclusionID(clusterID, name string, index int) string {
+	if name == "" {
+		return clusterID + "/maintenanceExclusion/#" + strconv.Itoa(index)
+	}
+	return clusterID + "/maintenanceExclusion/" + name
+}
+
+// maintenanceExclusions builds the blackout periods of the cluster's
+// maintenance window from the cluster list response, so it costs no API call.
+func (r *mqlAlicloudCsCluster) maintenanceExclusions() ([]any, error) {
+	if r.cacheMaintenanceWindow == nil {
+		r.MaintenanceExclusions.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res := []any{}
+	for i, ex := range r.cacheMaintenanceWindow.Exclusions {
+		if ex == nil {
+			continue
+		}
+		name := tea.StringValue(ex.Name)
+		resource, err := CreateResource(r.MqlRuntime, "alicloud.cs.cluster.maintenanceExclusion", map[string]*llx.RawData{
+			"__id":        llx.StringData(csMaintenanceExclusionID(r.clusterId, name, i)),
+			"name":        llx.StringData(name),
+			"description": llx.StringDataPtr(ex.Description),
+			"scope":       llx.StringDataPtr(ex.Scope),
+			"startTime":   llx.TimeDataPtr(csParseTime(ex.StartTime)),
+			"endTime":     llx.TimeDataPtr(csParseTime(ex.EndTime)),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, resource)
+	}
+	return res, nil
 }

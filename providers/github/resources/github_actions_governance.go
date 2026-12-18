@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/google/go-github/v91/github"
+	"github.com/google/go-github/v93/github"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -23,6 +23,7 @@ import (
 // too late for the cache key: see runnerGroupID.
 type mqlGithubOrganizationRunnerGroupInternal struct {
 	cacheOrgLogin string
+	cacheOrg      *mqlGithubOrganization
 }
 
 // runnerGroupID keys a runner group by the organization that defines it.
@@ -46,7 +47,7 @@ func (g *mqlGithubOrganization) runnerGroups() ([]any, error) {
 	orgLogin := g.Login.Data
 
 	listOpts := &github.ListOrgRunnerGroupOptions{
-		ListOptions: github.ListOptions{PerPage: paginationPerPage},
+		PerPage: paginationPerPage,
 	}
 	var allGroups []*github.RunnerGroup
 	for {
@@ -85,6 +86,7 @@ func (g *mqlGithubOrganization) runnerGroups() ([]any, error) {
 			return nil, err
 		}
 		r.(*mqlGithubOrganizationRunnerGroup).cacheOrgLogin = orgLogin
+		r.(*mqlGithubOrganizationRunnerGroup).cacheOrg = g
 		res = append(res, r)
 	}
 

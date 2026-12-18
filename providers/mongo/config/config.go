@@ -14,10 +14,12 @@ var Config = plugin.Provider{
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root:    "mongo",
 	ID:      "go.mondoo.com/mql/providers/mongo",
-	Version: "13.1.0",
+	Version: "14.1.3",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
+		// The server's TLS certificates are handed to the shared certificate resources.
+		{ID: "go.mondoo.com/mql/providers/network", Name: "network", MinVersion: "13.0.0"},
 	},
 	ConnectionTypes: []string{provider.DefaultConnectionType},
 	Platforms:       connection.Platforms,
@@ -39,6 +41,9 @@ Examples:
   cnspec shell mongo db.contoso.com --user admin --ask-pass
   cnspec scan mongo mongodb://admin@db.contoso.com:27017 --ask-pass
 `,
+			// The positional host; without MaxArgs the CLI rejects it as an
+			// unknown command.
+			MaxArgs: 1,
 			Discovery: []string{
 				connection.DiscoveryAuto,
 				connection.DiscoveryAll,
@@ -86,7 +91,7 @@ Examples:
 					Long:    "auth-db",
 					Type:    plugin.FlagType_String,
 					Default: "admin",
-					Desc:    "Authentication database (default admin)",
+					Desc:    "Authentication database",
 				},
 				{
 					Long:    "tls",

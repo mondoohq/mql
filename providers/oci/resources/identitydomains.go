@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -99,18 +100,17 @@ func (o *mqlOciIdentity) domains() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Narrowed by the compartment filters, like every other compartment
+	// fan-out: a scan of one compartment must not report the others' domains.
+	compartmentIDs := conn.Filters.SelectCompartments(compartments)
 
-	jobs := make([]*jobpool.Job, 0, len(compartments))
-	for i := range compartments {
-		compartmentID := stringValue(compartments[i].Id)
-		if compartmentID == "" {
-			continue
-		}
+	jobs := make([]*jobpool.Job, 0, len(compartmentIDs))
+	for _, compartmentID := range compartmentIDs {
 
 		jobs = append(jobs, jobpool.NewJob(func() (jobpool.JobResult, error) {
 			summaries, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]identity.DomainSummary, *string, error) {
 				response, err := client.ListDomains(ctx, identity.ListDomainsRequest{
-					CompartmentId: common.String(compartmentID),
+					CompartmentId: new(compartmentID),
 					Page:          page,
 				})
 				if err != nil {
@@ -201,6 +201,14 @@ type mqlOciIdentityDomainInternal struct {
 	// The domain's keep-me-signed-in settings, read once and shared by the six
 	// fields that report parts of them.
 	kmsi ociRetryLazy[*identitydomains.KmsiSetting]
+
+	// The domain's settings record, read once and shared by the fields that
+	// report parts of it.
+	settings ociRetryLazy[*identitydomains.Setting]
+
+	// The identity and account recovery settings, read once each.
+	identitySetting ociRetryLazy[*identitydomains.IdentitySetting]
+	recovery        ociRetryLazy[*identitydomains.AccountRecoverySetting]
 }
 
 func (o *mqlOciIdentityDomain) id() (string, error) {
@@ -246,8 +254,8 @@ func (o *mqlOciIdentityDomain) users() ([]any, error) {
 	ctx := context.Background()
 	users, err := ociScimPaginate(ctx, func(ctx context.Context, startIndex int) ([]identitydomains.User, *int, error) {
 		response, err := client.ListUsers(ctx, identitydomains.ListUsersRequest{
-			StartIndex:    common.Int(startIndex),
-			Count:         common.Int(ociScimPageSize),
+			StartIndex:    new(startIndex),
+			Count:         new(ociScimPageSize),
 			AttributeSets: ociScimAttributeSets,
 		})
 		if err != nil {
@@ -447,8 +455,8 @@ func (o *mqlOciIdentityDomain) groups() ([]any, error) {
 	ctx := context.Background()
 	groups, err := ociScimPaginate(ctx, func(ctx context.Context, startIndex int) ([]identitydomains.Group, *int, error) {
 		response, err := client.ListGroups(ctx, identitydomains.ListGroupsRequest{
-			StartIndex:    common.Int(startIndex),
-			Count:         common.Int(ociScimPageSize),
+			StartIndex:    new(startIndex),
+			Count:         new(ociScimPageSize),
 			AttributeSets: ociScimAttributeSets,
 		})
 		if err != nil {
@@ -497,8 +505,8 @@ func (o *mqlOciIdentityDomain) passwordPolicies() ([]any, error) {
 	ctx := context.Background()
 	policies, err := ociScimPaginate(ctx, func(ctx context.Context, startIndex int) ([]identitydomains.PasswordPolicy, *int, error) {
 		response, err := client.ListPasswordPolicies(ctx, identitydomains.ListPasswordPoliciesRequest{
-			StartIndex:    common.Int(startIndex),
-			Count:         common.Int(ociScimPageSize),
+			StartIndex:    new(startIndex),
+			Count:         new(ociScimPageSize),
 			AttributeSets: ociScimAttributeSets,
 		})
 		if err != nil {
@@ -669,8 +677,8 @@ func (o *mqlOciIdentityDomain) apps() ([]any, error) {
 	ctx := context.Background()
 	apps, err := ociScimPaginate(ctx, func(ctx context.Context, startIndex int) ([]identitydomains.App, *int, error) {
 		response, err := client.ListApps(ctx, identitydomains.ListAppsRequest{
-			StartIndex:    common.Int(startIndex),
-			Count:         common.Int(ociScimPageSize),
+			StartIndex:    new(startIndex),
+			Count:         new(ociScimPageSize),
 			AttributeSets: ociScimAttributeSets,
 		})
 		if err != nil {
@@ -686,7 +694,7 @@ func (o *mqlOciIdentityDomain) apps() ([]any, error) {
 	for i := range apps {
 		app := apps[i]
 
-		mqlApp, err := CreateResource(o.MqlRuntime, "oci.identity.domain.app", map[string]*llx.RawData{
+		args := map[string]*llx.RawData{
 			"__id":            llx.StringData(o.Id.Data + "/app/" + stringValue(app.Id)),
 			"id":              llx.StringDataPtr(app.Id),
 			"name":            llx.StringDataPtr(app.Name),
@@ -699,11 +707,19 @@ func (o *mqlOciIdentityDomain) apps() ([]any, error) {
 			"allowedGrants":   llx.ArrayData(stringsToAny(app.AllowedGrants), types.String),
 			"landingPageUrl":  llx.StringDataPtr(app.LandingPageUrl),
 			"isWebTierPolicy": llx.BoolData(boolValue(app.IsWebTierPolicy)),
-		})
+		}
+		maps.Copy(args, ociAppCryptoArgs(&app))
+		mqlApp, err := CreateResource(o.MqlRuntime, "oci.identity.domain.app", args)
 		if err != nil {
 			return nil, err
 		}
-		res = append(res, mqlApp)
+		a := mqlApp.(*mqlOciIdentityDomainApp)
+		a.cacheCertificates = ociAppCertificateValues(app.Certificates)
+		if saml := app.UrnIetfParamsScimSchemasOracleIdcsExtensionSamlServiceProviderApp; saml != nil {
+			a.cacheSamlSigningCertificate = stringValue(saml.SigningCertificate)
+			a.cacheSamlEncryptionCertificate = stringValue(saml.EncryptionCertificate)
+		}
+		res = append(res, a)
 	}
 
 	return res, nil
@@ -785,4 +801,60 @@ func ociGroupDescription(group identitydomains.Group) string {
 		return stringValue(ext.Description)
 	}
 	return ""
+}
+
+type mqlOciIdentityDomainAppInternal struct {
+	cacheCertificates              []string
+	cacheSamlSigningCertificate    string
+	cacheSamlEncryptionCertificate string
+}
+
+// ociAppCryptoArgs maps the encryption settings of an app. The SAML values
+// come from the SAML service provider extension, which only SAML apps carry;
+// the others leave all three SAML fields null, as an app without OIDC token
+// encryption leaves idTokenEncryptionAlgorithm null.
+func ociAppCryptoArgs(app *identitydomains.App) map[string]*llx.RawData {
+	args := map[string]*llx.RawData{
+		"idTokenEncryptionAlgorithm": llx.StringDataPtr(app.IdTokenEncAlgo),
+		"samlEncryptAssertion":       llx.BoolDataPtr(nil),
+		"samlEncryptionAlgorithm":    llx.StringDataPtr(nil),
+		"samlKeyEncryptionAlgorithm": llx.StringDataPtr(nil),
+	}
+	if saml := app.UrnIetfParamsScimSchemasOracleIdcsExtensionSamlServiceProviderApp; saml != nil {
+		encAlg, keyAlg := string(saml.EncryptionAlgorithm), string(saml.KeyEncryptionAlgorithm)
+		args["samlEncryptAssertion"] = llx.BoolDataPtr(saml.EncryptAssertion)
+		args["samlEncryptionAlgorithm"] = llx.StringDataPtr(nonEmpty(&encAlg))
+		args["samlKeyEncryptionAlgorithm"] = llx.StringDataPtr(nonEmpty(&keyAlg))
+	}
+	return args
+}
+
+// ociAppCertificateValues collects the base64 certificates an app registered
+// as an OAuth client. The SDK types the value as an interface, since the
+// SCIM schema calls it binary; the service sends a string.
+func ociAppCertificateValues(certs []identitydomains.AppCertificates) []string {
+	out := make([]string, 0, len(certs))
+	for _, c := range certs {
+		if c.X509Base64Certificate == nil {
+			continue
+		}
+		if s, ok := (*c.X509Base64Certificate).(string); ok && s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func (o *mqlOciIdentityDomainApp) certificates() ([]any, error) {
+	return ociNetworkCertificates(o.MqlRuntime, ociCertificateBundle(o.cacheCertificates...))
+}
+
+func (o *mqlOciIdentityDomainApp) samlSigningCertificate() (plugin.Resource, error) {
+	return ociNetworkCertificate(o.MqlRuntime, o.cacheSamlSigningCertificate,
+		"SAML signing certificate of app "+o.Name.Data, &o.SamlSigningCertificate)
+}
+
+func (o *mqlOciIdentityDomainApp) samlEncryptionCertificate() (plugin.Resource, error) {
+	return ociNetworkCertificate(o.MqlRuntime, o.cacheSamlEncryptionCertificate,
+		"SAML encryption certificate of app "+o.Name.Data, &o.SamlEncryptionCertificate)
 }

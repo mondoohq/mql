@@ -149,6 +149,7 @@ func (g *mqlGcpOrganizationWorkforcePool) providers() ([]any, error) {
 						"attributeCondition":   llx.StringData(p.AttributeCondition),
 						"detailedAuditLogging": llx.BoolData(p.DetailedAuditLogging),
 						"scimUsage":            llx.StringData(p.ScimUsage),
+						"vendorType":           llx.StringData(p.VendorType),
 						"providerType":         llx.StringData(cfg.providerType),
 						"oidcIssuerUri":        llx.StringData(cfg.oidcIssuer),
 						"oidcClientId":         llx.StringData(cfg.oidcClientId),
@@ -176,6 +177,13 @@ func (g *mqlGcpOrganizationWorkforcePool) providers() ([]any, error) {
 
 func (g *mqlGcpOrganizationWorkforcePoolProvider) id() (string, error) {
 	return g.Name.Data, g.Name.Error
+}
+
+func (g *mqlGcpOrganizationWorkforcePoolProvider) samlSigningCertificates() ([]any, error) {
+	if g.SamlIdpMetadataXml.Error != nil {
+		return nil, g.SamlIdpMetadataXml.Error
+	}
+	return samlSigningCertificates(g.MqlRuntime, g.Name.Data, g.SamlIdpMetadataXml.Data)
 }
 
 // workforceProviderConfig is the flattened per-protocol trust configuration of

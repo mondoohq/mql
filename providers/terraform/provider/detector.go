@@ -13,14 +13,14 @@ import (
 	"strings"
 
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/terraform/connection"
 	"go.mondoo.com/mql/utils/urlx"
 )
 
 func (s *Service) detect(asset *inventory.Asset, conn *connection.Connection) error {
-	// The dialect selects between the terraform-* and opentofu-* platforms. For
-	// HCL it was detected from the files on disk; for state and plan files it
-	// comes from the connector the user invoked.
+	// The dialect selects between the terraform-* and opentofu-* platforms. The
+	// connector chose it, or the connection detected it from the files.
 	dialect := connection.DialectTerraform
 	if conn != nil {
 		dialect = conn.Dialect()
@@ -48,6 +48,7 @@ func (s *Service) detect(asset *inventory.Asset, conn *connection.Connection) er
 
 	p := &inventory.Platform{TechnologyUrlSegments: techSegments}
 	PlatformByName(name).Apply(p)
+	p.Version = writerVersion(conn, kind)
 	asset.MergePlatform(p)
 
 	// we always prefer the git url since it is more reliable
@@ -66,7 +67,17 @@ func (s *Service) detect(asset *inventory.Asset, conn *connection.Connection) er
 			asset.PlatformIds = []string{platformID}
 		}
 		asset.Connections[0].PlatformId = asset.PlatformIds[0]
-		asset.Name = p.Title + " " + org + "/" + repo
+		if conn != nil && conn.CloneRoot() != "" {
+			if gc, found := plugin.ReadGitCheckout(conn.CloneRoot()); found {
+				gc.SetLabels(asset)
+			}
+		}
+		// Only name an asset that has no name. A caller who passed --asset-name
+		// has already named this asset, and detection running afterwards must
+		// not take that back; the platform ID above guards for the same reason.
+		if asset.Name == "" {
+			asset.Name = p.Title + " " + org + "/" + repo
+		}
 		return nil
 	}
 
@@ -77,15 +88,48 @@ func (s *Service) detect(asset *inventory.Asset, conn *connection.Connection) er
 		h.Write([]byte(absPath))
 		hash := hex.EncodeToString(h.Sum(nil))
 		platformID := "//platformid.api.mondoo.app/runtime/terraform/hash/" + hash
+		name := parseNameFromPath(projectPath)
+		// A path inside a git checkout is identified by the repository it
+		// belongs to, not by where the checkout happens to sit on disk. The
+		// path hash alone made every repository a CI job checks out into the
+		// same workspace folder the same asset, each run overwriting the
+		// last project's findings.
+		if gc, found := plugin.ReadGitCheckout(absPath); found {
+			if gc.HasRepository() {
+				platformID, name = gc.PlatformID("terraform"), gc.Name()
+			}
+			gc.SetLabels(asset)
+		}
 		if len(asset.PlatformIds) == 0 {
 			asset.PlatformIds = []string{platformID}
 		}
 		asset.Connections[0].PlatformId = asset.PlatformIds[0]
-		asset.Name = p.Title + " " + parseNameFromPath(projectPath)
+		if asset.Name == "" {
+			asset.Name = p.Title + " " + name
+		}
 		return nil
 	}
 
 	return errors.New("could not determine platform id for Terraform asset")
+}
+
+// writerVersion is the version of Terraform or OpenTofu that wrote a plan or
+// state file, as the file records it. HCL has no such version.
+func writerVersion(conn *connection.Connection, kind string) string {
+	if conn == nil {
+		return ""
+	}
+	switch kind {
+	case "plan":
+		if plan, _ := conn.Plan(); plan != nil {
+			return plan.TerraformVersion
+		}
+	case "state":
+		if state, _ := conn.State(); state != nil {
+			return state.TerraformVersion
+		}
+	}
+	return ""
 }
 
 func parseNameFromPath(file string) string {

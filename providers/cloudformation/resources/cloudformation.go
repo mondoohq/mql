@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"strconv"
+	"strings"
 
 	"github.com/rs/zerolog/log"
 
@@ -50,8 +51,158 @@ func scalarValue(n *yaml.Node) string {
 	return n.Value
 }
 
-func gatherMapValue(n *yaml.Node, key string) (*yaml.Node, *yaml.Node, error) {
+// renderIntrinsic returns the text of a string-valued template attribute that
+// may be written either as a literal or as an intrinsic function. The parser
+// turns the short forms (`!Sub`, `!Join`, `!Ref`, ...) into single-key
+// mappings, so reading only scalars reports "" for a value that is set, such as
+// the common `Export: { Name: !Sub "${AWS::StackName}-VpcId" }`.
+//
+// One rule covers every shape, the substitution text CloudFormation itself
+// would accept in `Fn::Sub`:
+//   - a scalar is returned as written
+//   - `Fn::Sub` gives its template string (the first entry of the list form)
+//   - `Ref: X` gives `${X}`, `Fn::GetAtt` gives `${Resource.Attribute}`
+//   - `Fn::Join` joins its rendered parts with the delimiter
+//   - anything else is its compact JSON, e.g. `{"Fn::ImportValue":"Shared"}`
+//
+// Only a missing node or an empty mapping or sequence renders as "".
+func renderIntrinsic(n *yaml.Node) string {
+	b := &renderBudget{}
+	return truncateRender(b.render(n, 0))
+}
+
+// Limits for renderIntrinsic. The walk follows aliases by hand, so yaml.v3's
+// alias-expansion guard does not apply to it: a `Fn::Join` whose parts are
+// aliases of further joins (billion-laughs style) would otherwise grow the
+// output and the time spent exponentially with the nesting.
+const (
+	maxRenderDepth = 32
+	maxRenderSteps = 10000
+	maxRenderLen   = 64 * 1024
+)
+
+// renderBudget bounds one renderIntrinsic call. Every visited node (an alias
+// resolution included) costs a step. Once a limit is hit the walk stops
+// expanding and the text rendered so far is returned, cut at maxRenderLen.
+// That is preferred over a JSON fallback because the fallback would decode
+// the same aliased tree again; a template that reaches the limit is not one
+// CloudFormation accepts as a name or policy anyway.
+type renderBudget struct {
+	steps    int
+	exceeded bool
+}
+
+func (b *renderBudget) step(depth int) bool {
+	b.steps++
+	if depth > maxRenderDepth || b.steps > maxRenderSteps {
+		b.exceeded = true
+	}
+	return !b.exceeded
+}
+
+func truncateRender(s string) string {
+	if len(s) > maxRenderLen {
+		return s[:maxRenderLen]
+	}
+	return s
+}
+
+func (b *renderBudget) render(n *yaml.Node, depth int) string {
+	if !b.step(depth) {
+		return ""
+	}
 	n = resolveAlias(n)
+	if n == nil {
+		return ""
+	}
+	if n.Kind == yaml.ScalarNode {
+		return n.Value
+	}
+	if n.Kind == yaml.MappingNode && len(n.Content) == 2 {
+		fn := n.Content[0].Value
+		arg := resolveAlias(n.Content[1])
+		switch fn {
+		case "Fn::Sub":
+			if arg != nil && arg.Kind == yaml.SequenceNode && len(arg.Content) > 0 {
+				if s := resolveAlias(arg.Content[0]); s != nil && s.Kind == yaml.ScalarNode {
+					return s.Value
+				}
+			}
+			if arg != nil && arg.Kind == yaml.ScalarNode {
+				return arg.Value
+			}
+		case "Ref":
+			if arg != nil && arg.Kind == yaml.ScalarNode && arg.Value != "" {
+				return "${" + arg.Value + "}"
+			}
+		case "Fn::GetAtt":
+			if arg != nil && arg.Kind == yaml.ScalarNode && arg.Value != "" {
+				return "${" + arg.Value + "}"
+			}
+			if arg != nil && arg.Kind == yaml.SequenceNode && len(arg.Content) == 2 {
+				res, attr := scalarValue(arg.Content[0]), scalarValue(arg.Content[1])
+				if res != "" && attr != "" {
+					return "${" + res + "." + attr + "}"
+				}
+			}
+		case "Fn::Join":
+			if arg != nil && arg.Kind == yaml.SequenceNode && len(arg.Content) == 2 {
+				delim := resolveAlias(arg.Content[0])
+				parts := resolveAlias(arg.Content[1])
+				if delim != nil && delim.Kind == yaml.ScalarNode && parts != nil && parts.Kind == yaml.SequenceNode {
+					var sb strings.Builder
+					for i, part := range parts.Content {
+						if i > 0 {
+							sb.WriteString(delim.Value)
+						}
+						sb.WriteString(b.render(part, depth+1))
+						if sb.Len() > maxRenderLen {
+							b.exceeded = true
+						}
+						if b.exceeded {
+							break
+						}
+					}
+					return truncateRender(sb.String())
+				}
+			}
+		}
+	}
+	if len(n.Content) == 0 {
+		return ""
+	}
+	// Decode applies yaml.v3's alias-expansion limits to this subtree.
+	v, err := convertYamlNodeToValue(n)
+	if err != nil {
+		return ""
+	}
+	out, err := json.Marshal(v)
+	if err != nil {
+		return ""
+	}
+	if len(out) > maxRenderLen {
+		b.exceeded = true
+	}
+	return truncateRender(string(out))
+}
+
+func gatherMapValue(n *yaml.Node, key string) (*yaml.Node, *yaml.Node, error) {
+	return gatherMapValueOnce(n, key, map[*yaml.Node]struct{}{})
+}
+
+// gatherMapValueOnce searches each mapping at most once per lookup. Merge
+// sources are aliases, so a merge sequence that repeats an alias whose target
+// holds another such sequence would otherwise be searched exponentially often
+// for a key that is absent. A mapping already searched without a match cannot
+// match the second time, so skipping it does not change the result.
+func gatherMapValueOnce(n *yaml.Node, key string, searched map[*yaml.Node]struct{}) (*yaml.Node, *yaml.Node, error) {
+	n = resolveAlias(n)
+	if n != nil {
+		if _, ok := searched[n]; ok {
+			return nil, nil, status.Error(codes.NotFound, fmt.Sprintf("key %s not found", key))
+		}
+		searched[n] = struct{}{}
+	}
 	if n == nil {
 		return nil, nil, status.Error(codes.InvalidArgument, "node is nil for key "+key)
 	}
@@ -92,13 +243,13 @@ func gatherMapValue(n *yaml.Node, key string) (*yaml.Node, *yaml.Node, error) {
 		}
 		if source.Kind == yaml.SequenceNode {
 			for _, item := range source.Content {
-				if k, v, err := gatherMapValue(item, key); err == nil {
+				if k, v, err := gatherMapValueOnce(item, key, searched); err == nil {
 					return k, v, nil
 				}
 			}
 			continue
 		}
-		if k, v, err := gatherMapValue(source, key); err == nil {
+		if k, v, err := gatherMapValueOnce(source, key, searched); err == nil {
 			return k, v, nil
 		}
 	}
@@ -229,11 +380,13 @@ func nodeToDictList(parent *yaml.Node, key string) ([]any, error) {
 // primitive (ints become float64, nested maps become map[string]any). Decoding
 // the node rather than re-parsing its serialized form resolves anchors,
 // aliases, and merge keys, whose definitions live elsewhere in the document
-// and are therefore absent from the serialized subtree.
+// and are therefore absent from the serialized subtree. Plain scalars are read
+// the way CloudFormation reads them, as YAML 1.1 (see yaml11Copy).
 func convertYamlNodeToValue(n *yaml.Node) (any, error) {
 	if n == nil {
 		return nil, nil
 	}
+	n = yaml11Copy(n, map[*yaml.Node]*yaml.Node{}, false)
 	var v any
 	if err := n.Decode(&v); err != nil {
 		return nil, err
@@ -313,4 +466,71 @@ func optionalDictList(parent *yaml.Node, key, owner string) []any {
 		return nil
 	}
 	return v
+}
+
+// yaml11Bools are the YAML 1.1 boolean spellings yaml.v3 (YAML 1.2) reads as
+// strings. CloudFormation parses templates as YAML 1.1, so `Enabled: yes` is
+// the boolean true there, while `'yes'` stays the string. YAML 1.1 also lists
+// `y` and `n`; the YAML 1.1 parsers in common use do not resolve those, and
+// neither does this.
+var yaml11Bools = map[string]string{
+	"yes": "true", "Yes": "true", "YES": "true",
+	"on": "true", "On": "true", "ON": "true",
+	"no": "false", "No": "false", "NO": "false",
+	"off": "false", "Off": "false", "OFF": "false",
+}
+
+// yaml11Copy returns a copy of n whose plain (unquoted, untagged) scalar
+// values carry the type CloudFormation gives them:
+//   - a YAML 1.1 boolean spelling (yes, no, on, off) is a boolean
+//   - a float that starts with 0 (`0.5`) is a float. rain's parser turns
+//     those into strings to keep version-like values intact, but
+//     CloudFormation reads `Ratio: 0.5` as the number 0.5.
+//
+// Mapping keys are left as they are. The template is shared by every
+// resource, so it is copied rather than changed; aliases in the copy point at
+// copies of their anchors, memoized so each node is copied once.
+func yaml11Copy(n *yaml.Node, memo map[*yaml.Node]*yaml.Node, isKey bool) *yaml.Node {
+	if n == nil {
+		return nil
+	}
+	if c, ok := memo[n]; ok {
+		return c
+	}
+	c := *n
+	memo[n] = &c
+	switch n.Kind {
+	case yaml.AliasNode:
+		c.Alias = yaml11Copy(n.Alias, memo, false)
+	case yaml.ScalarNode:
+		if !isKey && n.Style == 0 && n.Tag == "!!str" {
+			if b, ok := yaml11Bools[n.Value]; ok {
+				c.Tag, c.Value = "!!bool", b
+			} else if isZeroLeadingFloat(n.Value) {
+				c.Tag = "!!float"
+			}
+		}
+	default:
+		if len(n.Content) > 0 {
+			c.Content = make([]*yaml.Node, len(n.Content))
+			for i, child := range n.Content {
+				c.Content[i] = yaml11Copy(child, memo, n.Kind == yaml.MappingNode && i%2 == 0)
+			}
+		}
+	}
+	return &c
+}
+
+// isZeroLeadingFloat reports whether a plain scalar is one the YAML parser
+// resolves as a float and that starts with 0, the only floats rain rewrites
+// to strings.
+func isZeroLeadingFloat(s string) bool {
+	if s == "" || s[0] != '0' {
+		return false
+	}
+	var probe yaml.Node
+	if err := yaml.Unmarshal([]byte(s), &probe); err != nil || len(probe.Content) != 1 {
+		return false
+	}
+	return probe.Content[0].Kind == yaml.ScalarNode && probe.Content[0].ShortTag() == "!!float"
 }

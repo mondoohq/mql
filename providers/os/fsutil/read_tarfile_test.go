@@ -6,6 +6,7 @@ package fsutil
 import (
 	"archive/tar"
 	"bytes"
+	"io"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -96,4 +97,45 @@ func BenchmarkReadFileFromTarStream1MB(b *testing.B) {
 
 func BenchmarkReadFileFromTarStream8MB(b *testing.B) {
 	benchmarkReadFileFromTarStream(b, 8<<20)
+}
+
+func tarOf(t *testing.T, entries ...*tar.Header) io.Reader {
+	t.Helper()
+	var buf bytes.Buffer
+	tw := tar.NewWriter(&buf)
+	for _, h := range entries {
+		require.NoError(t, tw.WriteHeader(h))
+		if h.Typeflag == tar.TypeReg {
+			_, err := tw.Write(bytes.Repeat([]byte("a"), int(h.Size)))
+			require.NoError(t, err)
+		}
+	}
+	require.NoError(t, tw.Close())
+	return &buf
+}
+
+// The header returned describes the content returned: one regular file is
+// read with its header, and a link, a directory or a second entry is an
+// error, so an owner check on the header cannot vouch for other bytes.
+func TestReadRegularFileFromTarStream(t *testing.T) {
+	data, hdr, err := ReadRegularFileFromTarStream(tarOf(t,
+		&tar.Header{Name: "java.security", Typeflag: tar.TypeReg, Mode: 0o644, Size: 3, Uid: 1000}))
+	require.NoError(t, err)
+	assert.Equal(t, "aaa", string(data))
+	assert.Equal(t, 1000, hdr.Uid)
+
+	for name, entries := range map[string][]*tar.Header{
+		"a symlink":   {{Name: "java.security", Typeflag: tar.TypeSymlink, Linkname: "/etc/shadow"}},
+		"a hard link": {{Name: "java.security", Typeflag: tar.TypeLink, Linkname: "etc/shadow"}},
+		"a directory": {{Name: "security/", Typeflag: tar.TypeDir, Mode: 0o755}},
+		"a FIFO":      {{Name: "java.security", Typeflag: tar.TypeFifo}},
+		"two entries": {
+			{Name: "java.security", Typeflag: tar.TypeReg, Mode: 0o644, Size: 3},
+			{Name: "other", Typeflag: tar.TypeReg, Mode: 0o644, Size: 2, Uid: 1000},
+		},
+		"no entry": {},
+	} {
+		_, _, err := ReadRegularFileFromTarStream(tarOf(t, entries...))
+		assert.Error(t, err, name)
+	}
 }

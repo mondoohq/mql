@@ -5,6 +5,7 @@ package resources
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
 
 	"go.mondoo.com/mql/llx"
@@ -456,10 +457,84 @@ func convertHostedOutboundSpamFilterPolicies(r *mqlMs365Exchangeonline, raw any)
 // --- DKIM signing configurations ---
 
 type ExchangeDkimSigningConfig struct {
-	Identity string `json:"Identity"`
-	Domain   string `json:"Domain"`
-	Enabled  bool   `json:"Enabled"`
-	Status   string `json:"Status"`
+	Identity                   string       `json:"Identity"`
+	Domain                     string       `json:"Domain"`
+	Enabled                    bool         `json:"Enabled"`
+	Status                     string       `json:"Status"`
+	Selector1KeySize           exchangeInt  `json:"Selector1KeySize"`
+	Selector2KeySize           exchangeInt  `json:"Selector2KeySize"`
+	Selector1CNAME             exchangeText `json:"Selector1CNAME"`
+	Selector2CNAME             exchangeText `json:"Selector2CNAME"`
+	Algorithm                  exchangeText `json:"Algorithm"`
+	BodyCanonicalization       exchangeText `json:"BodyCanonicalization"`
+	HeaderCanonicalization     exchangeText `json:"HeaderCanonicalization"`
+	KeyCreationTime            exchangeText `json:"KeyCreationTime"`
+	RotateOnDate               exchangeText `json:"RotateOnDate"`
+	SelectorBeforeRotateOnDate exchangeText `json:"SelectorBeforeRotateOnDate"`
+	SelectorAfterRotateOnDate  exchangeText `json:"SelectorAfterRotateOnDate"`
+	LastChecked                exchangeText `json:"LastChecked"`
+}
+
+// exchangeText decodes an optional string property. A property that is
+// absent, null, or not a string (an enum serialized as its number) stays
+// unset, so it reads as null rather than failing the whole record.
+type exchangeText struct {
+	value *string
+}
+
+func (t *exchangeText) UnmarshalJSON(data []byte) error {
+	var s string
+	if err := json.Unmarshal(data, &s); err != nil {
+		t.value = nil
+		return nil
+	}
+	t.value = &s
+	return nil
+}
+
+// data returns the string, or null when it is unset or empty.
+func (t exchangeText) data() *llx.RawData {
+	if t.value == nil || *t.value == "" {
+		return llx.NilData
+	}
+	return llx.StringData(*t.value)
+}
+
+// timeData parses the string as a timestamp, or returns null.
+func (t exchangeText) timeData() *llx.RawData {
+	if t.value == nil {
+		return llx.NilData
+	}
+	return llx.TimeDataPtr(parseExchangeTime(*t.value))
+}
+
+// exchangeInt decodes an optional integer property that may arrive as a JSON
+// number or a numeric string. Anything else stays unset and reads as null.
+type exchangeInt struct {
+	value *int64
+}
+
+func (n *exchangeInt) UnmarshalJSON(data []byte) error {
+	n.value = nil
+	var raw any
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return nil
+	}
+	switch v := raw.(type) {
+	case float64:
+		i := int64(v)
+		n.value = &i
+	case string:
+		if i, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64); err == nil {
+			n.value = &i
+		}
+	}
+	return nil
+}
+
+// data returns the integer, or null when it is unset.
+func (n exchangeInt) data() *llx.RawData {
+	return llx.IntDataPtr(n.value)
 }
 
 func convertDkimSigningConfigs(r *mqlMs365Exchangeonline, raw any) ([]any, error) {
@@ -472,20 +547,37 @@ func convertDkimSigningConfigs(r *mqlMs365Exchangeonline, raw any) ([]any, error
 		if c == nil {
 			continue
 		}
-		mql, err := CreateResource(r.MqlRuntime, "ms365.exchangeonline.dkimSigningConfigEntry",
-			map[string]*llx.RawData{
-				"__id":     llx.StringData("dkimSigningConfig-" + c.Identity),
-				"identity": llx.StringData(c.Identity),
-				"domain":   llx.StringData(c.Domain),
-				"enabled":  llx.BoolData(c.Enabled),
-				"status":   llx.StringData(c.Status),
-			})
+		mql, err := CreateResource(r.MqlRuntime, "ms365.exchangeonline.dkimSigningConfigEntry", dkimSigningConfigArgs(c))
 		if err != nil {
 			return nil, err
 		}
 		result = append(result, mql)
 	}
 	return result, nil
+}
+
+// dkimSigningConfigArgs maps one Get-DkimSigningConfig record onto the
+// arguments of the DKIM signing configuration resource.
+func dkimSigningConfigArgs(c *ExchangeDkimSigningConfig) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":                       llx.StringData("dkimSigningConfig-" + c.Identity),
+		"identity":                   llx.StringData(c.Identity),
+		"domain":                     llx.StringData(c.Domain),
+		"enabled":                    llx.BoolData(c.Enabled),
+		"status":                     llx.StringData(c.Status),
+		"selector1KeySize":           c.Selector1KeySize.data(),
+		"selector2KeySize":           c.Selector2KeySize.data(),
+		"selector1Cname":             c.Selector1CNAME.data(),
+		"selector2Cname":             c.Selector2CNAME.data(),
+		"algorithm":                  c.Algorithm.data(),
+		"bodyCanonicalization":       c.BodyCanonicalization.data(),
+		"headerCanonicalization":     c.HeaderCanonicalization.data(),
+		"keyCreationTime":            c.KeyCreationTime.timeData(),
+		"rotateOnDate":               c.RotateOnDate.timeData(),
+		"selectorBeforeRotateOnDate": c.SelectorBeforeRotateOnDate.data(),
+		"selectorAfterRotateOnDate":  c.SelectorAfterRotateOnDate.data(),
+		"lastChecked":                c.LastChecked.timeData(),
+	}
 }
 
 // --- Authentication policies ---
@@ -706,10 +798,96 @@ func convertRemoteDomains(r *mqlMs365Exchangeonline, raw any) ([]any, error) {
 // --- Quarantine policies ---
 
 type ExchangeQuarantinePolicy struct {
-	Identity                          string `json:"Identity"`
-	Name                              string `json:"Name"`
-	EndUserQuarantinePermissionsValue int64  `json:"EndUserQuarantinePermissionsValue"`
-	ESNEnabled                        bool   `json:"ESNEnabled"`
+	Identity string `json:"Identity"`
+	Name     string `json:"Name"`
+	// EndUserQuarantinePermissionsValue is no longer returned by
+	// Get-QuarantinePolicy; EndUserQuarantinePermissions carries the same data.
+	EndUserQuarantinePermissionsValue *int64 `json:"EndUserQuarantinePermissionsValue"`
+	// EndUserQuarantinePermissions is a string such as
+	// "[PermissionToBlockSender: False\r\nPermissionToDelete: True\r\n...]".
+	EndUserQuarantinePermissions string `json:"EndUserQuarantinePermissions"`
+	ESNEnabled                   bool   `json:"ESNEnabled"`
+}
+
+// quarantinePermissionBits maps each end-user quarantine permission to its bit
+// in EndUserQuarantinePermissionsValue, as documented for
+// New-QuarantinePolicy -EndUserQuarantinePermissionsValue.
+var quarantinePermissionBits = []struct {
+	name  string // permission name in EndUserQuarantinePermissions
+	field string // MQL field
+	bit   int64
+}{
+	{"PermissionToViewHeader", "permissionToViewHeader", 128},
+	{"PermissionToDownload", "permissionToDownload", 64},
+	{"PermissionToAllowSender", "permissionToAllowSender", 32},
+	{"PermissionToBlockSender", "permissionToBlockSender", 16},
+	{"PermissionToRequestRelease", "permissionToRequestRelease", 8},
+	{"PermissionToRelease", "permissionToRelease", 4},
+	{"PermissionToPreview", "permissionToPreview", 2},
+	{"PermissionToDelete", "permissionToDelete", 1},
+}
+
+// parseQuarantinePermissions parses the EndUserQuarantinePermissions string
+// into permission name -> granted. Unknown or malformed lines are skipped.
+func parseQuarantinePermissions(s string) map[string]bool {
+	s = strings.TrimSpace(s)
+	s = strings.TrimPrefix(s, "[")
+	s = strings.TrimSuffix(s, "]")
+	out := map[string]bool{}
+	for _, line := range strings.FieldsFunc(s, func(r rune) bool { return r == '\r' || r == '\n' || r == ',' || r == ';' }) {
+		key, val, ok := strings.Cut(line, ":")
+		if !ok {
+			continue
+		}
+		b, err := strconv.ParseBool(strings.TrimSpace(val))
+		if err != nil {
+			continue
+		}
+		out[strings.TrimSpace(key)] = b
+	}
+	return out
+}
+
+// quarantinePolicyPermissions returns the bitmask and per-permission flags of a
+// quarantine policy. The bitmask comes from EndUserQuarantinePermissionsValue
+// when present, otherwise it is computed from EndUserQuarantinePermissions.
+// Each flag comes from EndUserQuarantinePermissions when it names the
+// permission, otherwise from the bitmask. With neither source, the bitmask
+// and flags are null.
+func quarantinePolicyPermissions(p *ExchangeQuarantinePolicy) (*int64, map[string]*bool) {
+	parsed := parseQuarantinePermissions(p.EndUserQuarantinePermissions)
+	flags := make(map[string]*bool, len(quarantinePermissionBits))
+
+	mask := p.EndUserQuarantinePermissionsValue
+	if mask == nil {
+		var computed int64
+		known := false
+		for _, perm := range quarantinePermissionBits {
+			granted, ok := parsed[perm.name]
+			if !ok {
+				continue
+			}
+			known = true
+			if granted {
+				computed |= perm.bit
+			}
+		}
+		if known {
+			mask = &computed
+		}
+	}
+
+	for _, perm := range quarantinePermissionBits {
+		if granted, ok := parsed[perm.name]; ok {
+			flags[perm.field] = &granted
+		} else if mask != nil {
+			granted := *mask&perm.bit != 0
+			flags[perm.field] = &granted
+		} else {
+			flags[perm.field] = nil
+		}
+	}
+	return mask, flags
 }
 
 func convertQuarantinePolicies(r *mqlMs365Exchangeonline, raw any) ([]any, error) {
@@ -722,14 +900,18 @@ func convertQuarantinePolicies(r *mqlMs365Exchangeonline, raw any) ([]any, error
 		if p == nil {
 			continue
 		}
-		mql, err := CreateResource(r.MqlRuntime, "ms365.exchangeonline.quarantinePolicyEntry",
-			map[string]*llx.RawData{
-				"__id":                              llx.StringData("quarantinePolicy-" + p.Identity),
-				"identity":                          llx.StringData(p.Identity),
-				"name":                              llx.StringData(p.Name),
-				"endUserQuarantinePermissionsValue": llx.IntData(p.EndUserQuarantinePermissionsValue),
-				"esnEnabled":                        llx.BoolData(p.ESNEnabled),
-			})
+		mask, flags := quarantinePolicyPermissions(p)
+		args := map[string]*llx.RawData{
+			"__id":                              llx.StringData("quarantinePolicy-" + p.Identity),
+			"identity":                          llx.StringData(p.Identity),
+			"name":                              llx.StringData(p.Name),
+			"endUserQuarantinePermissionsValue": llx.IntDataPtr(mask),
+			"esnEnabled":                        llx.BoolData(p.ESNEnabled),
+		}
+		for field, v := range flags {
+			args[field] = llx.BoolDataPtr(v)
+		}
+		mql, err := CreateResource(r.MqlRuntime, "ms365.exchangeonline.quarantinePolicyEntry", args)
 		if err != nil {
 			return nil, err
 		}

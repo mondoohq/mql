@@ -4,6 +4,7 @@
 package provider
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"testing"
@@ -26,9 +27,7 @@ func connectToDir(t *testing.T, files map[string]string, options map[string]stri
 	}
 
 	opts := map[string]string{"path": dir}
-	for k, v := range options {
-		opts[k] = v
-	}
+	maps.Copy(opts, options)
 
 	srv := &Service{Service: plugin.NewService()}
 	res, err := srv.Connect(&plugin.ConnectReq{
@@ -104,9 +103,7 @@ func TestDetectPlatformByDialect(t *testing.T) {
 		srv := &Service{Service: plugin.NewService()}
 		connect := func(opts map[string]string) string {
 			o := map[string]string{"path": dir}
-			for k, v := range opts {
-				o[k] = v
-			}
+			maps.Copy(o, opts)
 			res, err := srv.Connect(&plugin.ConnectReq{
 				Asset: &inventory.Asset{
 					Connections: []*inventory.Config{{Type: HclConnectionType, Options: o}},
@@ -151,6 +148,11 @@ func TestParseCLIDialect(t *testing.T) {
 		// alias produces; accepting it here keeps a direct caller working too.
 		conf := parse("tofu")
 		assert.Equal(t, "opentofu", conf.Options[connection.OptionDialect])
+	})
+
+	t.Run("the tf alias arrives as terraform", func(t *testing.T) {
+		conf := parse("tf")
+		assert.Equal(t, "terraform", conf.Options[connection.OptionDialect])
 	})
 
 	t.Run("a caller naming no connector records no dialect", func(t *testing.T) {

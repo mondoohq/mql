@@ -5,6 +5,7 @@ package filesfind
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -18,6 +19,94 @@ var findTypes = map[string]string{
 	"link":      "l",
 }
 
+// TypeBrokenLink is the files.find type of a symlink whose target does not
+// exist. Under `find -L` only such a link is still of type l.
+const TypeBrokenLink = "brokenLink"
+
+// FileTests are the files.find tests on a file's owner, group and extended
+// attributes.
+type FileTests struct {
+	NoUser  bool
+	NoGroup bool
+	Xattr   bool
+	// KnownUIDs and KnownGIDs are the IDs of the target's user and group
+	// accounts. They are only read for a find without -nouser and -nogroup
+	// (FindFlavor.NoOwnerTests), which then excludes every known ID with
+	// -user and -group instead.
+	KnownUIDs []int64
+	KnownGIDs []int64
+}
+
+// expr returns the find expression of the tests, with a leading space.
+func (t FileTests) expr(noOwnerTests bool) string {
+	var b strings.Builder
+	if t.NoUser {
+		if noOwnerTests {
+			b.WriteString(excludeIDs("-user", t.KnownUIDs))
+		} else {
+			b.WriteString(" -nouser")
+		}
+	}
+	if t.NoGroup {
+		if noOwnerTests {
+			b.WriteString(excludeIDs("-group", t.KnownGIDs))
+		} else {
+			b.WriteString(" -nogroup")
+		}
+	}
+	if t.Xattr {
+		b.WriteString(" -xattr")
+	}
+	return b.String()
+}
+
+// excludeIDs returns the find expression that is true for a file whose ID is
+// none of ids: ! \( -user 0 -o -user 1 \). Without a known ID, every file
+// passes, so there is nothing to test.
+func excludeIDs(test string, ids []int64) string {
+	if len(ids) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString(" ! \\(")
+	for i, id := range ids {
+		if i > 0 {
+			b.WriteString(" -o")
+		}
+		b.WriteString(" " + test + " " + strconv.FormatInt(id, 10))
+	}
+	b.WriteString(" \\)")
+	return b.String()
+}
+
+// ParseAccountIDs returns the numeric IDs of an /etc/passwd or /etc/group
+// file, the third field of each entry, sorted and without duplicates. Comments,
+// NIS compat entries (+ and -) and lines without a numeric ID are skipped.
+func ParseAccountIDs(content string) []int64 {
+	seen := map[int64]struct{}{}
+	for line := range strings.SplitSeq(content, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || line[0] == '#' || line[0] == '+' || line[0] == '-' {
+			continue
+		}
+		fields := strings.Split(line, ":")
+		if len(fields) < 3 {
+			continue
+		}
+		id, err := strconv.ParseInt(strings.TrimSpace(fields[2]), 10, 64)
+		if err != nil || id < 0 {
+			continue
+		}
+		seen[id] = struct{}{}
+	}
+	ids := make([]int64, 0, len(seen))
+	for id := range seen {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	return ids
+}
+
 func Octal2string(o int64) string {
 	return fmt.Sprintf("%o", o)
 }
@@ -29,47 +118,101 @@ func shellSingleQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
-func BuildFilesFindCmd(from string, xdev bool, fileType string, regex string, permission int64, search string, depth *int64, hasGNUFind bool) string {
-	var call strings.Builder
-
-	isLinkSearch := false
-	if fileType != "" {
-		if t, ok := findTypes[fileType]; ok && t == "l" {
-			isLinkSearch = true
+// globEscape escapes the characters find's -path treats as a pattern, so
+// the start path matches only itself.
+func globEscape(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch r {
+		case '\\', '*', '?', '[':
+			b.WriteRune('\\')
 		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+// FindFlavor says what the target's find supports.
+type FindFlavor struct {
+	// GNU is GNU findutils, which has -xtype.
+	GNU bool
+	// NoMaxDepth is a find without -maxdepth (AIX, Solaris), which rejects the option
+	// and prints nothing; the depth is then kept by pruning every path below
+	// it, which POSIX find supports.
+	NoMaxDepth bool
+	// NoOwnerTests is a find without -nouser and -nogroup (BusyBox), which
+	// rejects them and prints nothing.
+	NoOwnerTests bool
+}
+
+// BuildFilesFindCmd builds the find command of a files.find search. The paths
+// in prune are neither reported nor entered; files.find's localOnly passes the
+// mount points of remote and pseudo filesystems. They are absolute paths below
+// from, which must then be a clean path so that find prints them unchanged.
+func BuildFilesFindCmd(from string, xdev bool, fileType string, regex string, permission int64, search string, depth *int64, flavor FindFlavor, prune []string) string {
+	return BuildFilesFindCmdWithTests(from, xdev, fileType, regex, permission, search, depth, flavor, prune, FileTests{})
+}
+
+// BuildFilesFindCmdWithTests is BuildFilesFindCmd with the tests on owner,
+// group and extended attributes.
+func BuildFilesFindCmdWithTests(from string, xdev bool, fileType string, regex string, permission int64, search string, depth *int64, flavor FindFlavor, prune []string, fileTests FileTests) string {
+	hasGNUFind, noMaxDepth := flavor.GNU, flavor.NoMaxDepth
+	var call strings.Builder
+	// find has no "--": a start path with a leading dash would be read as an
+	// option. Absolute paths never have one; a relative one is anchored.
+	if strings.HasPrefix(from, "-") {
+		from = "./" + from
 	}
 
-	// -L makes find stat() (not lstat()) every entry and follow symlinked
-	// directories, which is only needed to resolve link targets for a
-	// type: "link" search. Emitting it unconditionally forces every other
-	// search to pay for symlink resolution it doesn't need, and lets the
-	// walk hang on a symlink pointing at a stale/unresponsive mount.
+	// Symlinks are matched by their target, like the native walk in fsutil and
+	// like `find -L`: a symlink to a regular file is a "file", and -type and
+	// -perm test the target, not the link (a symlink's own mode is always
+	// 0777). authselect's /etc/pam.d/system-auth is such a symlink; without -L,
+	// pam.conf never parsed it (mql#8467). A link search matches every
+	// symlink. The walk never descends through a link below the start path,
+	// so a search stays below from: plain -L walks into every symlinked
+	// directory, which is slow, can hang on a stale mount, and with a link to
+	// an ancestor turns a scoped search into a walk of the whole filesystem.
 	//
-	// GNU find: -L -xtype l follows all symlinks AND finds symlinks.
-	// BSD find: -xtype is absent; fall back to -H -type l which
-	// follows only the start path but still detects symlinks.
-	// hasGNUFind is approximated via platform family ("linux"). This
-	// misses FreeBSD with GNU findutils and BusyBox find on Linux,
-	// but both are rare in mql's target environments; the -H fallback
-	// still finds symlinks, just without following symlink-dirs.
-	switch {
-	case isLinkSearch && hasGNUFind:
-		call.WriteString("find -L ")
-	case isLinkSearch && !hasGNUFind:
-		call.WriteString("find -H ")
-	default:
-		call.WriteString("find ")
+	// Under -L, `-xtype l` is still true for a symlink, so GNU find prunes on
+	// it: the tests see the target, but the walk never descends through a
+	// link. -prune suppresses the implicit -print, so the command ends with
+	// one. The start path is exempt from the prune: on a usr-merged host /bin,
+	// /sbin and /lib are themselves symlinks, and pruning them found nothing.
+	//
+	// BSD and BusyBox find have no -xtype, and no other test that tells a
+	// link apart under -L. They walk with -H, which follows only the start
+	// path; see buildPOSIXFindCmd.
+	if !hasGNUFind {
+		return buildPOSIXFindCmd(from, xdev, fileType, regex, permission, search, depth, noMaxDepth, prune, fileTests.expr(flavor.NoOwnerTests))
 	}
-	call.WriteString(strconv.Quote(from))
+
+	call.WriteString("find -L ")
+	call.WriteString(shellSingleQuote(from))
 
 	if !xdev {
 		call.WriteString(" -xdev")
 	}
 
-	if fileType != "" {
+	call.WriteString(" \\( -path ")
+	call.WriteString(shellSingleQuote(globEscape(from)))
+	call.WriteString(" -o -xtype l -prune -o -true \\)")
+	call.WriteString(prunePaths(prune))
+
+	pruneDepth := depth != nil && noMaxDepth
+	if pruneDepth {
+		call.WriteString(" -path ")
+		call.WriteString(shellSingleQuote(depthPrunePattern(from, *depth)))
+		call.WriteString(" -prune -o")
+	}
+
+	if fileType == TypeBrokenLink {
+		// under -L, only a link that cannot be followed is of type l
+		call.WriteString(" -type l")
+	} else if fileType != "" {
 		t, ok := findTypes[fileType]
 		if ok {
-			if t == "l" && hasGNUFind {
+			if t == "l" {
 				call.WriteString(" -xtype " + t)
 			} else {
 				call.WriteString(" -type " + t)
@@ -87,6 +230,8 @@ func BuildFilesFindCmd(from string, xdev bool, fileType string, regex string, pe
 		call.WriteString(Octal2string(permission))
 	}
 
+	call.WriteString(fileTests.expr(flavor.NoOwnerTests))
+
 	if search != "" {
 		call.WriteString(" -name ")
 		// Single-quote the pattern so the shell passes it to find verbatim,
@@ -94,10 +239,131 @@ func BuildFilesFindCmd(from string, xdev bool, fileType string, regex string, pe
 		call.WriteString(shellSingleQuote(search))
 	}
 
-	if depth != nil {
+	if depth != nil && !noMaxDepth {
 		call.WriteString(" -maxdepth ")
 		// -maxdepth takes a decimal level count, not an octal value.
 		call.WriteString(strconv.FormatInt(*depth, 10))
 	}
+
+	// -prune suppresses find's implicit -print.
+	call.WriteString(" -print")
 	return call.String()
+}
+
+// buildPOSIXFindCmd builds the search for a find without -xtype (BusyBox,
+// BSD, AIX, Solaris), with the semantics of the GNU command: a symlink is
+// tested by its target and never descended into, except the start path.
+//
+// The walk uses -H, so it follows only the start path. Everything that is not
+// a symlink is tested where it is found. When the type or permission filter
+// depends on what a symlink points at, a second walk hands the symlinks that
+// passed the path tests to `find -L <links> -prune`, which tests each target
+// without descending into it; `-exec ... {} +` runs it once per batch of
+// links, not once per link. The two walks run one after the other, so their
+// output lines never interleave.
+//
+// A brokenLink search tests only the symlinks, in the second walk: under -L,
+// a link that cannot be followed is still of type l.
+func buildPOSIXFindCmd(from string, xdev bool, fileType string, regex string, permission int64, search string, depth *int64, noMaxDepth bool, prune []string, fileTests string) string {
+	typ := ""
+	if fileType != "" {
+		typ = findTypes[fileType]
+	}
+	brokenLink := fileType == TypeBrokenLink
+
+	// the tests on the path, which are the same for a link and its target
+	var walk strings.Builder
+	walk.WriteString("find -H ")
+	walk.WriteString(shellSingleQuote(from))
+	if !xdev {
+		walk.WriteString(" -xdev")
+	}
+	walk.WriteString(prunePaths(prune))
+	if depth != nil && noMaxDepth {
+		walk.WriteString(" -path ")
+		walk.WriteString(shellSingleQuote(depthPrunePattern(from, *depth)))
+		walk.WriteString(" -prune -o")
+	}
+	if regex != "" {
+		walk.WriteString(" -regex ")
+		walk.WriteString(shellSingleQuote(regex))
+	}
+	if search != "" {
+		walk.WriteString(" -name ")
+		// Single-quote the pattern so the shell passes it to find verbatim,
+		// with no glob, variable, or command-substitution expansion.
+		walk.WriteString(shellSingleQuote(search))
+	}
+	if depth != nil && !noMaxDepth {
+		walk.WriteString(" -maxdepth ")
+		// -maxdepth takes a decimal level count, not an octal value.
+		walk.WriteString(strconv.FormatInt(*depth, 10))
+	}
+
+	// the tests on the file itself
+	var tests strings.Builder
+	if typ != "" {
+		tests.WriteString(" -type " + typ)
+	}
+	if permission != 0o777 {
+		tests.WriteString(" -perm -")
+		tests.WriteString(Octal2string(permission))
+	}
+	tests.WriteString(fileTests)
+
+	if brokenLink {
+		return walk.String() + " -type l -exec sh -c 'find -L \"$@\" -prune -type l" + tests.String() + " -print' sh {} +"
+	}
+
+	// A link search tests the links themselves. Without a type, permission,
+	// owner or attribute filter, a link matches whatever it points at.
+	testsTarget := typ != "l" && (typ != "" || (permission != 0o777 && permission != 0) || fileTests != "")
+	if !testsTarget {
+		// -prune suppresses find's implicit -print.
+		return walk.String() + tests.String() + " -print"
+	}
+
+	return walk.String() + " ! -type l" + tests.String() + " -print; " +
+		walk.String() + " -type l -exec sh -c 'find -L \"$@\" -prune" + tests.String() + " -print' sh {} +"
+}
+
+// prunePaths returns the find expression that skips the given paths: neither
+// printed nor descended into. -path matches a glob, so each path is escaped to
+// match only itself. The parentheses are a single shell word each, which
+// every find supports.
+func prunePaths(paths []string) string {
+	if len(paths) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString(" \\(")
+	for i, p := range paths {
+		if i > 0 {
+			b.WriteString(" -o")
+		}
+		b.WriteString(" -path ")
+		b.WriteString(shellSingleQuote(globEscape(p)))
+	}
+	b.WriteString(" \\) -prune -o")
+	return b.String()
+}
+
+// depthPrunePattern returns the -path pattern of the paths more than depth
+// levels below from: from/?*/?* for depth 1. Glob characters in from are
+// escaped, so they match themselves.
+func depthPrunePattern(from string, depth int64) string {
+	base := strings.TrimRight(from, "/")
+	var escaped strings.Builder
+	for _, r := range base {
+		if strings.ContainsRune(`*?[]\`, r) {
+			escaped.WriteRune('\\')
+		}
+		escaped.WriteRune(r)
+	}
+	if depth < 0 {
+		depth = 0
+	}
+	// ?* rather than *: a component is never empty, and /* would match the
+	// root itself
+	return escaped.String() + strings.Repeat("/?*", int(depth)+1)
 }

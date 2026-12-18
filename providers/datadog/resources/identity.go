@@ -16,6 +16,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/datadog/connection"
+	"go.mondoo.com/mql/types"
 )
 
 // datadogRoot returns the cached datadog singleton. It owns the once-fetched
@@ -302,7 +303,22 @@ func teamArgs(t datadogV2.Team) map[string]*llx.RawData {
 		"userCount":   llx.IntData(int64(attrs.GetUserCount())),
 		"createdAt":   llx.TimeDataPtr(timePtr(attrs.GetCreatedAt())),
 		"modifiedAt":  llx.TimeDataPtr(timePtr(attrs.GetModifiedAt())),
+		// Each is null when the team reports no value, rather than a
+		// fabricated false or empty list.
+		"openMembership": llx.BoolDataPtr(attrs.IsOpenMembership),
+		"managed":        llx.BoolDataPtr(attrs.IsManaged),
+		"provisionedBy":  llx.StringDataPtr(attrs.ProvisionedBy),
+		"handles":        stringListOrNull(attrs.Handles.Get()),
 	}
+}
+
+// stringListOrNull reports a list the API may leave out as null when it is
+// absent, so an absent list is not read as an empty one.
+func stringListOrNull(list *[]string) *llx.RawData {
+	if list == nil {
+		return llx.NilData
+	}
+	return llx.ArrayData(toAnyStrings(*list), types.String)
 }
 
 func dashboardArgs(d datadogV1.DashboardSummaryDefinition) map[string]*llx.RawData {
@@ -520,7 +536,7 @@ func (r *mqlDatadog) org() (*mqlDatadogOrganization, error) {
 		"samlIdpEndpoint":              llx.StringData(settings.GetSamlIdpEndpoint()),
 		"samlLoginUrl":                 llx.StringData(settings.GetSamlLoginUrl()),
 		"samlAutocreateUsersEnabled":   llx.BoolData(autocreate.GetEnabled()),
-		"samlAutocreateUsersDomains":   llx.ArrayData(toAnyStrings(autocreate.GetDomains()), "\x02"),
+		"samlAutocreateUsersDomains":   llx.ArrayData(toAnyStrings(autocreate.GetDomains()), types.String),
 		"samlAutocreateAccessRole":     llx.StringData(string(settings.GetSamlAutocreateAccessRole())),
 		"privateWidgetShare":           llx.BoolData(settings.GetPrivateWidgetShare()),
 	})
@@ -573,7 +589,7 @@ func (r *mqlDatadogOrganization) domainAllowlistEnabled() (bool, error) {
 	return attrs.GetEnabled(), nil
 }
 
-func (r *mqlDatadogOrganization) domainAllowlistDomains() ([]interface{}, error) {
+func (r *mqlDatadogOrganization) domainAllowlistDomains() ([]any, error) {
 	attrs, err := r.fetchDomainAllowlist()
 	if err != nil {
 		return nil, err
@@ -598,7 +614,7 @@ func parseDatadogTime(s string) *time.Time {
 
 // --- Permissions ---
 
-func (r *mqlDatadog) permissions() ([]interface{}, error) {
+func (r *mqlDatadog) permissions() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DatadogConnection)
 	api := datadogV2.NewRolesApi(conn.ApiClient())
 
@@ -611,7 +627,7 @@ func (r *mqlDatadog) permissions() ([]interface{}, error) {
 		return nil, err
 	}
 
-	var all []interface{}
+	var all []any
 	for _, p := range resp.GetData() {
 		res, err := CreateResource(r.MqlRuntime, "datadog.permission", permissionArgs(p))
 		if err != nil {
@@ -628,7 +644,7 @@ func (r *mqlDatadogPermission) id() (string, error) {
 
 // --- Role edges ---
 
-func (r *mqlDatadogRole) permissions() ([]interface{}, error) {
+func (r *mqlDatadogRole) permissions() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DatadogConnection)
 	api := datadogV2.NewRolesApi(conn.ApiClient())
 
@@ -641,7 +657,7 @@ func (r *mqlDatadogRole) permissions() ([]interface{}, error) {
 		return nil, err
 	}
 
-	var all []interface{}
+	var all []any
 	for _, p := range resp.GetData() {
 		res, err := CreateResource(r.MqlRuntime, "datadog.permission", permissionArgs(p))
 		if err != nil {
@@ -652,11 +668,11 @@ func (r *mqlDatadogRole) permissions() ([]interface{}, error) {
 	return all, nil
 }
 
-func (r *mqlDatadogRole) users() ([]interface{}, error) {
+func (r *mqlDatadogRole) users() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DatadogConnection)
 	api := datadogV2.NewRolesApi(conn.ApiClient())
 
-	var all []interface{}
+	var all []any
 	pageSize := int64(100)
 	page := int64(0)
 
@@ -690,7 +706,7 @@ func (r *mqlDatadogRole) users() ([]interface{}, error) {
 
 // --- User edges ---
 
-func (r *mqlDatadogUser) roles() ([]interface{}, error) {
+func (r *mqlDatadogUser) roles() ([]any, error) {
 	root, err := datadogRoot(r.MqlRuntime)
 	if err != nil {
 		return nil, err
@@ -707,7 +723,7 @@ func (r *mqlDatadogUser) roles() ([]interface{}, error) {
 
 	roleIds := userRoleIds(u)
 	if len(roleIds) == 0 {
-		return []interface{}{}, nil
+		return []any{}, nil
 	}
 
 	rolesList, err := root.fetchRoles()
@@ -719,7 +735,7 @@ func (r *mqlDatadogUser) roles() ([]interface{}, error) {
 		byId[role.GetId()] = role
 	}
 
-	all := []interface{}{}
+	all := []any{}
 	for _, id := range roleIds {
 		role, ok := byId[id]
 		if !ok {
@@ -757,7 +773,7 @@ func userRoleIds(u datadogV2.User) []string {
 	return ids
 }
 
-func (r *mqlDatadogUser) teams() ([]interface{}, error) {
+func (r *mqlDatadogUser) teams() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DatadogConnection)
 	api := datadogV2.NewTeamsApi(conn.ApiClient())
 
@@ -770,7 +786,7 @@ func (r *mqlDatadogUser) teams() ([]interface{}, error) {
 		return nil, err
 	}
 
-	all := []interface{}{}
+	all := []any{}
 	for _, membership := range resp.GetData() {
 		teamId := userTeamId(membership)
 		if teamId == "" {
@@ -806,7 +822,7 @@ func userTeamId(membership datadogV2.UserTeam) string {
 
 // --- Team edges ---
 
-func (r *mqlDatadogTeam) members() ([]interface{}, error) {
+func (r *mqlDatadogTeam) members() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DatadogConnection)
 	api := datadogV2.NewTeamsApi(conn.ApiClient())
 
@@ -819,7 +835,7 @@ func (r *mqlDatadogTeam) members() ([]interface{}, error) {
 		return nil, err
 	}
 
-	all := []interface{}{}
+	all := []any{}
 	pageSize := int64(100)
 	page := int64(0)
 
@@ -983,6 +999,33 @@ type mqlDatadogMonitorInternal struct {
 
 type mqlDatadogDashboardInternal struct {
 	cacheAuthorHandle string
+}
+
+// archivedAt reads the archive date, which only the full dashboard carries:
+// the listing reports a summary without it. The detail call runs only when
+// the field is queried, once per dashboard.
+func (r *mqlDatadogDashboard) archivedAt() (*time.Time, error) {
+	conn := r.MqlRuntime.Connection.(*connection.DatadogConnection)
+	api := datadogV1.NewDashboardsApi(conn.ApiClient())
+
+	dashboard, httpResp, err := api.GetDashboard(conn.AuthCtx(), r.Id.Data)
+	if err != nil {
+		if isForbidden(httpResp) {
+			return nil, llx.Forbidden(err)
+		}
+		return nil, err
+	}
+	archived := dashboardArchivedAt(dashboard)
+	if archived == nil {
+		r.ArchivedAt.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return archived, nil
+}
+
+// dashboardArchivedAt returns nil for a dashboard that is not archived, so the
+// field reads null rather than the zero time.
+func dashboardArchivedAt(d datadogV1.Dashboard) *time.Time {
+	return d.ArchivedAt.Get()
 }
 
 type mqlDatadogSloInternal struct {

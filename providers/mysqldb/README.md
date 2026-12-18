@@ -15,14 +15,29 @@ Arguments:
 - `--user` (`-u`) - the user to authenticate as.
 - `--password` (`-p`) - the password, or `--ask-pass` to be prompted.
 - `--database` - an optional default schema for the connection.
-- `--tls-mode` - `false`, `skip-verify`, `preferred` (default), or `true`.
+- `--tls-mode`:
+  - `false` - plaintext, even when certificate flags are given.
+  - `preferred` (default) - TLS when the server offers it, plaintext otherwise. The server is verified against `--tls-ca` when one is given. A server that offers TLS but fails the handshake (for example a YaSSL-built server limited to TLSv1.0) is an error; use `false` for such a server.
+  - `skip-verify` - TLS required, server certificate not verified.
+  - `true` - TLS required, server certificate verified against `--tls-ca` (or the system roots).
 - `--tls-ca`, `--tls-cert`, `--tls-key` - paths to CA and client-certificate material for verified or mutual TLS.
+- `--tls-server-name` - the name to verify in the server certificate when it differs from the host, for example when connecting by IP address.
+
+The provider gives up on an unreachable server after 15 seconds and on an unresponsive one after 5 minutes per read.
 
 ```shell
 mql shell mysqldb db.contoso.com --user root --ask-pass
 ```
 
-> Prefer a least-privileged account for auditing. Read access to `mysql.user`, `information_schema`, and `performance_schema` is enough for the resources below; without it those collections return empty rather than failing the scan.
+> Prefer a least-privileged account for auditing. A read-only auditing account needs:
+>
+> ```sql
+> GRANT SELECT, SHOW DATABASES, PROCESS, REPLICATION CLIENT ON *.* TO 'auditor'@'%';
+> ```
+>
+> `SELECT` on `*.*` lets the account read `mysql.user`, the role and component tables, and `performance_schema`, and makes `information_schema` list every account's privileges and every schema, table, and routine. MySQL and MariaDB filter those `information_schema` views to the caller's own objects without raising an error, so a narrower account sees only part of the server.
+>
+> In mql 14, a collection the account cannot read comes back empty, so a check over it can pass on a server the scanner could not read. With the `StructuredErrors` feature enabled (the default from mql 15), it errors and names the missing privilege instead: `users` (`SELECT ON mysql.user`), `grantedRoles`, `components`, `replicationChannels`, `auditLogFilters`, `auditLogUsers`, account, schema, and table `privileges` (`SELECT ON mysql.*`), and `schemas`, `tables`, and `routines` when `information_schema` would list only part of them. Table `columns` always needs `SELECT ON *.*` and errors without it, whatever the feature says, since it is new in mql 14.
 
 ## Usage
 
@@ -40,19 +55,20 @@ mql shell mysqldb db.contoso.com --user auditor --ask-pass --tls-mode true --tls
 
 ## Discovery
 
-By default the provider discovers each schema (database) on the server as its own `mysqldb-database` asset, alongside the server asset. The `--discover` targets control which child assets are emitted:
+By default the provider returns the server alone, the asset the benchmarks apply to. The `--discover` targets control whether each schema (database) is also emitted as its own `mysqldb-database` asset:
 
-- `auto` (default) - also emit one asset per schema. Same as `all`.
-- `all` - also emit one asset per schema.
-- `databases` - also emit one asset per schema.
-- `none` - the server only, without per-schema assets.
+- `auto` (default) - the server only.
+- `instance` - the server only.
+- `none` - the server only.
+- `all` - the server plus one asset per schema.
+- `databases` - the server plus one asset per schema.
 
 ```shell
-# Scan the server and every schema
+# Scan the server
 cnspec scan mysqldb db.contoso.com --user auditor --ask-pass
 
-# Scan the server only
-cnspec scan mysqldb db.contoso.com --user auditor --ask-pass --discover none
+# Scan the server and every schema
+cnspec scan mysqldb db.contoso.com --user auditor --ask-pass --discover all
 ```
 
 ## Examples
@@ -138,4 +154,4 @@ Confirm the connection and permissions with a single query:
 mql shell mysqldb db.contoso.com --user root --ask-pass -c "mysqldb.instance { version flavor }"
 ```
 
-If `mysqldb.instance.users` comes back empty, the connecting account cannot read `mysql.user`; grant it read access (or use a more privileged auditing account) and retry.
+If `mysqldb.instance.users` comes back empty, or errors with a forbidden error, the connecting account cannot read `mysql.user`; grant it the privileges above (or use a more privileged auditing account) and retry.

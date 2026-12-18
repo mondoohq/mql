@@ -33,7 +33,7 @@ const (
 	// status: new
 	MQLAssetContext Feature = 5
 
-	// Errors are treated as failures, see https://www.notion.so/mondoo/Errors-and-Scoring-5dc554348aad4118a1dbf35123368329
+	// Errors are treated as failures, see https://app.notion.com/p/mondoo/Errors-and-Scoring-5dc554348aad4118a1dbf35123368329
 	// start:  v8.x
 	// end: v9.0
 	// status: sunset, we never really used this
@@ -128,9 +128,39 @@ const (
 	// status: new
 	RootedNamespace Feature = 23
 
+	// Providers return a refusal (access denied, service not enabled, ...) as a classified error instead of the null or empty value they returned in v13 (ADR 046). Checks that could not read what they assert about stop passing silently and error instead. Partial results and their coverage gaps are not behind this flag. This is the v15 behavior, available early so it can be tried against real accounts before it becomes the default.
+	// start:  v14.x
+	// status: new
+	StructuredErrors Feature = 24
+
+	// On a local scan of Windows (the agent, cnspec scan local), read Windows data through Windows APIs instead of starting PowerShell: users and groups, services, security and audit policy, optional features, computerInfo, network interfaces, neighbors and ports, memory, the CPU, the uptime, the time zone, the pending reboot, the hypervisor and the Windows Update results (windows.update.config). Remote scans (SSH, WinRM) keep PowerShell. Off by default until each native path has shown the same results as PowerShell; MONDOO_WINDOWS_NATIVE turns it on locally too.
+	// start:  v14.x
+	// status: new
+	WindowsNative Feature = 25
+
+	// The client retries an upstream call that the server refuses with ResourceExhausted, waiting the server's RetryInfo delay. A server may only refuse calls from clients that advertise this feature.
+	// start:  v14.x
+	// status: new
+	RateLimitRetry Feature = 26
+
+	// When an assessment (.all, .any, .none, .one) fails, record for each failing item only the fields its predicate compares, not the default fields of every resource the predicate passes through. For example, users.all(authMethods.registrationDetails != empty) no longer records authMethods' default fields, which can cost a provider call per item. The failing items' own default fields are still recorded. Changes the compiled code, and so the code IDs, of assessments whose predicate goes through a resource-typed field.
+	// start:  v14.x
+	// status: new
+	AssessmentLeafFields Feature = 27
+
+	// A scan gets its asset filters from GetPolicyFiltersV2 instead of GetPolicyFilters. The response also names the filters that depend on a group filter, and the scan evaluates such a filter only when a filter of its group matched. So an asset no longer evaluates, or starts providers for, the filters of checks and queries in groups that do not apply to it. The resolved policy is the same. Off by default until a server implements the method.
+	// start:  v14.x
+	// status: new
+	PolicyFiltersV2 Feature = 28
+
+	// Run compiled MQL on the vm (exec/vm) instead of the classic executor, for every query the vm takes; what it refuses runs on the classic executor as before. Same results by design, so this is for comparing the two on real scans before the vm becomes the default. MQL_EXEC=vm turns it on locally too.
+	// start:  v14.x
+	// status: new
+	VMExecutor Feature = 29
+
 	// Placeholder to indicate how many feature flags exist. This number
 	// is changing with every new feature and cannot be used as a featureflag itself.
-	MAX_FEATURES byte = 24
+	MAX_FEATURES byte = 30
 )
 
 var FeaturesValue = map[string]Feature{
@@ -157,6 +187,12 @@ var FeaturesValue = map[string]Feature{
 	"ScanContentModeNoCompare":     ScanContentModeNoCompare,
 	"UploadResourcesData":          UploadResourcesData,
 	"RootedNamespace":              RootedNamespace,
+	"StructuredErrors":             StructuredErrors,
+	"WindowsNative":                WindowsNative,
+	"RateLimitRetry":               RateLimitRetry,
+	"AssessmentLeafFields":         AssessmentLeafFields,
+	"PolicyFiltersV2":              PolicyFiltersV2,
+	"VMExecutor":                   VMExecutor,
 }
 
 // DefaultFeatures are a set of default flags that are active
@@ -180,4 +216,10 @@ var AvailableFeatures = Features{
 	byte(ScanContentModeNoCompare),
 	byte(UploadResourcesData),
 	byte(RootedNamespace),
+	byte(StructuredErrors),
+	byte(WindowsNative),
+	byte(RateLimitRetry),
+	byte(AssessmentLeafFields),
+	byte(PolicyFiltersV2),
+	byte(VMExecutor),
 }

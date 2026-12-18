@@ -1,0 +1,27 @@
+{
+  "request_id": "3dd2d469-082a-6a69-06b0-2530bc9b2112",
+  "lease_id": "",
+  "renewable": false,
+  "lease_duration": 0,
+  "data": {
+    "bound_issuer": "https://accounts.google.com",
+    "default_role": "",
+    "jwks_ca_pem": "",
+    "jwks_pairs": [],
+    "jwks_url": "https://www.googleapis.com/oauth2/v3/certs",
+    "jwt_supported_algs": [],
+    "jwt_validation_pubkeys": [],
+    "namespace_in_state": true,
+    "oidc_client_id": "",
+    "oidc_discovery_ca_pem": "",
+    "oidc_discovery_url": "",
+    "oidc_response_mode": "",
+    "oidc_response_types": [],
+    "provider_config": {},
+    "unsupported_critical_cert_extensions": []
+  },
+  "wrap_info": null,
+  "warnings": null,
+  "auth": null,
+  "mount_type": "jwt"
+}

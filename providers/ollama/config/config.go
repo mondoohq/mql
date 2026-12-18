@@ -14,10 +14,11 @@ var Config = plugin.Provider{
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root:    "ollama",
 	ID:      "go.mondoo.com/mql/providers/ollama",
-	Version: "13.1.3",
+	Version: "14.4.1",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
+		{ID: "go.mondoo.com/mql/providers/network", Name: "network", MinVersion: "13.0.0"},
 	},
 	ConnectionTypes: []string{provider.DefaultConnectionType},
 	Platforms:       provider.Platforms,
@@ -35,7 +36,9 @@ Examples:
 
 Notes:
   Without the host flag, Ollama is queried at http://localhost:11434. You can also set
-  the OLLAMA_HOST environment variable. Use the token flag, or OLLAMA_API_TOKEN, to
+  the OLLAMA_HOST environment variable. Both accept the same forms Ollama does: a URL,
+  a host, or host:port, with port 11434 when none is given. A bind address such as
+  0.0.0.0 is queried over loopback. Use the token flag, or OLLAMA_API_TOKEN, to
   authenticate against a cloud-hosted Ollama instance.
 `,
 			Discovery: []string{},
@@ -49,6 +52,11 @@ Notes:
 					Long: "token",
 					Type: plugin.FlagType_String,
 					Desc: "Ollama API token for cloud authentication (or set OLLAMA_API_TOKEN env var)",
+				},
+				{
+					Long: "insecure",
+					Type: plugin.FlagType_Bool,
+					Desc: "Disable TLS certificate verification",
 				},
 			},
 		},

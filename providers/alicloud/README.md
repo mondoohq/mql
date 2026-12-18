@@ -55,6 +55,8 @@ Some services answer only in the region or partition that owns them. WAF, Cloud 
 
 RAM, ActionTrail, Resource Management, and Cloud Enterprise Network are global and carry no region in their endpoint at all.
 
+Platform for AI (`alicloud.pai`) runs in a subset of regions. Its resources are read only in the scanned regions that offer PAI, and need the `paiworkspace:List*`, `eas:List*`/`eas:Describe*`, and `paidsw:ListInstances` actions. Model Studio (`alicloud.modelStudio`) is read in cn-beijing, cn-hongkong, ap-southeast-1, us-east-1, and eu-central-1, and needs `modelstudio:ListWorkspaces` and `modelstudio:ListApiKeys`.
+
 ## Regions
 
 By default every region enabled on the account is scanned. Narrow it with either flag:
@@ -118,9 +120,9 @@ Tag lookups that cost a separate API call (OSS buckets, RDS instances) are only 
 ## Examples
 
 ```coffee
-# ECS instances reachable from the internet whose metadata service
+# ECS instances with a public address whose metadata service
 # hands out role credentials without requiring a token
-alicloud.ecs.instances.where(internetExposed && metadataHttpTokens != "required") {
+alicloud.ecs.instances.where(publicNetworkAccess && metadataHttpTokens != "required") {
   instanceName ramRole { roleName }
 }
 
@@ -142,16 +144,16 @@ alicloud.ecs.prefixLists.where(cidrBlocks.contains("0.0.0.0/0")) {
   prefixListName associationCount
 }
 
-# what an internet-facing load balancer actually forwards to
-alicloud.alb.loadBalancers.where(internetFacing) { loadBalancerName }
+# what a load balancer with a public address actually forwards to
+alicloud.alb.loadBalancers.where(publicNetworkAccess) { loadBalancerName }
 alicloud.alb.serverGroups {
   name
-  servers { serverType port ecsInstance { instanceName internetExposed } }
+  servers { serverType port ecsInstance { instanceName publicNetworkAccess } }
 }
 
 # the same for a classic load balancer, both directly attached backends and
 # those reached through a vServer group
-alicloud.slb.loadBalancers.where(internetFacing) {
+alicloud.slb.loadBalancers.where(publicNetworkAccess) {
   loadBalancerName
   backends { serverId ecsInstance { instanceName } }
   vServerGroups { vServerGroupName backends { serverId port } }
@@ -217,8 +219,8 @@ alicloud.acr.instances {
   }
 }
 
-# Elasticsearch clusters on the internet, and what is allowed to reach them
-alicloud.es.instances.where(internetExposed) {
+# Elasticsearch clusters with a public endpoint, and what is allowed to reach them
+alicloud.es.instances.where(publicNetworkAccess) {
   description esVersion protocol
   publicIpWhitelist kibanaPublicNetworkEnabled kibanaIpWhitelist
 }
@@ -242,7 +244,7 @@ alicloud.actiontrail.trails.where(status != "Enable") { name ossBucket { name } 
 
 # machines Security Center lists but is not actually protecting
 alicloud.sas.machines.where(clientStatus != "Online") {
-  instanceName ecsInstance { internetExposed }
+  instanceName ecsInstance { publicNetworkAccess }
 }
 
 # VPC reachability that security groups alone do not explain:

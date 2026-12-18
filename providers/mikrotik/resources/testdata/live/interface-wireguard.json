@@ -1,0 +1,23 @@
+[
+  {
+    ".id": "*3",
+    "comment": "site-vpn",
+    "disabled": "false",
+    "listen-port": "51820",
+    "mtu": "1420",
+    "name": "wg0",
+    "private-key": "REDACTED",
+    "public-key": "soRT9VmxlMg5D3MM0VfISJ5bYy9+Ge/d18sd4GNYpyY=",
+    "running": "true"
+  },
+  {
+    ".id": "*4",
+    "disabled": "true",
+    "listen-port": "44909",
+    "mtu": "1420",
+    "name": "wg1",
+    "private-key": "REDACTED",
+    "public-key": "RHYX5GrGvKc4/52m8SXJug705CM/voOpScaOUhOrnz0=",
+    "running": "false"
+  }
+]

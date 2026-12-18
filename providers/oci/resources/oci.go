@@ -6,10 +6,10 @@ package resources
 import (
 	"context"
 	"errors"
+	"maps"
 	"time"
 
 	"github.com/oracle/oci-go-sdk/v65/audit"
-	"github.com/oracle/oci-go-sdk/v65/common"
 	"github.com/oracle/oci-go-sdk/v65/identity"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
@@ -96,6 +96,8 @@ func ociCompartmentArgs(compartment identity.Compartment) map[string]*llx.RawDat
 		"description": llx.StringDataPtr(compartment.Description),
 		"created":     llx.TimeDataPtr(created),
 		"state":       llx.StringData(string(compartment.LifecycleState)),
+		// Set only while the compartment is INACTIVE.
+		"inactiveStatus": llx.IntDataPtr(compartment.InactiveStatus),
 		// Absent means the record was never asked the question, which is the
 		// case for the tenancy root: it is read with GetCompartment rather
 		// than as part of the subtree listing. A default false there would
@@ -189,7 +191,7 @@ func (o *mqlOciCompartment) parentCompartmentID() (string, error) {
 		return "", err
 	}
 	resp, err := client.GetCompartment(context.Background(), identity.GetCompartmentRequest{
-		CompartmentId: common.String(id),
+		CompartmentId: new(id),
 	})
 	if err != nil {
 		if ociCompartmentInaccessible(err) {
@@ -283,7 +285,7 @@ func initOciCompartment(runtime *plugin.Runtime, args map[string]*llx.RawData) (
 		return nil, nil, err
 	}
 	resp, err := client.GetCompartment(context.Background(), identity.GetCompartmentRequest{
-		CompartmentId: common.String(id),
+		CompartmentId: new(id),
 	})
 	if err != nil {
 		// Keep the resource identifiable by id when the caller can't read its
@@ -295,9 +297,7 @@ func initOciCompartment(runtime *plugin.Runtime, args map[string]*llx.RawData) (
 		return args, nil, nil
 	}
 
-	for name, value := range ociCompartmentArgs(resp.Compartment) {
-		args[name] = value
-	}
+	maps.Copy(args, ociCompartmentArgs(resp.Compartment))
 	return args, nil, nil
 }
 
@@ -355,4 +355,53 @@ func (o *mqlOciTenancy) retentionPeriod() (*time.Time, error) {
 
 	ts := llx.DurationToTime(int64(days.Seconds()))
 	return &ts, nil
+}
+
+// homeRegion resolves the region the tenancy was created in.
+func (o *mqlOciTenancy) homeRegion() (*mqlOciRegion, error) {
+	conn := o.MqlRuntime.Connection.(*connection.OciConnection)
+	tenancy, err := conn.Tenant(context.Background())
+	if err != nil {
+		return nil, err
+	}
+	return resolveOciRegionByKey(o.MqlRuntime, stringValue(tenancy.HomeRegionKey), &o.HomeRegion)
+}
+
+// rootCompartment resolves the compartment whose OCID is the tenancy OCID.
+func (o *mqlOciTenancy) rootCompartment() (*mqlOciCompartment, error) {
+	if o.Id.Data == "" {
+		o.RootCompartment.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := NewResource(o.MqlRuntime, "oci.compartment", map[string]*llx.RawData{
+		"id": llx.StringData(o.Id.Data),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlOciCompartment), nil
+}
+
+// created reads the root compartment's creation time. The tenancy record has
+// no timestamp of its own, and OCI creates the root compartment with the
+// tenancy. The compartment is read directly rather than through
+// rootCompartment so that a refused read surfaces as an error instead of a
+// null.
+func (o *mqlOciTenancy) created() (*time.Time, error) {
+	conn := o.MqlRuntime.Connection.(*connection.OciConnection)
+	client, err := conn.IdentityClient()
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.GetCompartment(context.Background(), identity.GetCompartmentRequest{
+		CompartmentId: new(o.Id.Data),
+	})
+	if err != nil {
+		return nil, err
+	}
+	if resp.TimeCreated == nil {
+		o.Created.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return &resp.TimeCreated.Time, nil
 }

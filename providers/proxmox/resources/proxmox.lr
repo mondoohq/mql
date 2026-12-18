@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/proxmox"
 option go_package = "go.mondoo.com/mql/providers/proxmox/resources"
@@ -395,7 +396,10 @@ proxmox.acme.plugin @defaults("plugin type api") {
 // vote count and ring addresses, so a cluster whose members all reach
 // each other over a single link has no redundancy against that link
 // failing. The `qdevice` field reports an external tie-breaker when one
-// is configured, and `totem` holds the raw transport settings.
+// is configured, and `totem` holds the raw transport settings. The
+// `transport`, `cryptoCipher`, `cryptoHash`, `cryptoModel`, and
+// `secureAuthentication` fields report how traffic between nodes is
+// encrypted and authenticated, as written in corosync.conf.
 //
 // A standalone node has no corosync configuration; `nodes` is empty
 // there.
@@ -410,6 +414,37 @@ proxmox.corosync @defaults("preferredNode") {
   // `config_version`, `transport`, `secauth`, `crypto_cipher`, and
   // `crypto_hash`.
   totem() dict
+  // Corosync transport
+  //
+  // The `transport` totem option: `knet`, `udp`, or `udpu`. Only `knet`
+  // encrypts and authenticates cluster traffic; `udp` and `udpu` carry it
+  // in the clear whatever the crypto settings say. Null when the option is
+  // unset, in which case corosync 3 uses `knet`.
+  transport() string
+  // Whether the deprecated `secauth` totem option is set to `on`
+  //
+  // Null when the option is unset. On corosync 3, `secauth: on` without
+  // `cryptoCipher` and `cryptoHash` selects `aes256` and `sha256`, and
+  // `secauth: off` selects no encryption and no authentication.
+  secureAuthentication() bool
+  // Cipher that encrypts corosync traffic between nodes
+  //
+  // The `crypto_cipher` totem option: `none`, `aes128`, `aes192`, or
+  // `aes256`. Null when the option is unset, in which case corosync
+  // derives the cipher from `secureAuthentication` or its build default.
+  cryptoCipher() string
+  // Hash that authenticates corosync traffic between nodes
+  //
+  // The `crypto_hash` totem option: `none`, `md5`, `sha1`, `sha256`,
+  // `sha384`, or `sha512`. Null when the option is unset, in which case
+  // corosync derives the hash from `secureAuthentication` or its build
+  // default.
+  cryptoHash() string
+  // Cryptographic library corosync uses for traffic protection
+  //
+  // The `crypto_model` totem option, `nss` or `openssl`. Null when the
+  // option is unset, in which case corosync uses `nss`.
+  cryptoModel() string
   // Digest of the corosync configuration
   configDigest() string
   // External quorum device configuration
@@ -672,13 +707,13 @@ proxmox.node @defaults("name status") {
   // --- Hardware ---
 
   // CPU model name
-  cpuModel string
+  cpuModel() string
   // Number of CPU sockets
-  cpuSockets int
+  cpuSockets() int
   // Number of CPU cores
-  cpuCores int
+  cpuCores() int
   // Current CPU usage (fraction 0.0-1.0)
-  cpuUsage float
+  cpuUsage() float
   // CPU feature flags reported by /proc/cpuinfo
   //
   // Space-separated when set, empty on older PVE versions that don't
@@ -687,34 +722,32 @@ proxmox.node @defaults("name status") {
   // `md_clear`, `pti`, etc.
   cpuFlags() string
   // Total memory in bytes
-  memTotal int
+  memTotal() int
   // Used memory in bytes
-  memUsed int
+  memUsed() int
   // Free memory in bytes
-  memFree int
+  memFree() int
   // Total swap in bytes
-  swapTotal int
+  swapTotal() int
   // Used swap in bytes
-  swapUsed int
+  swapUsed() int
 
   // --- System ---
 
   // Running kernel version
-  kernelVersion string
+  kernelVersion() string
   // PVE manager version
-  pveVersion string
+  pveVersion() string
   // Uptime in seconds
-  uptime int
+  uptime() int
   // Kernel image that would boot on next reboot
   //
-  // When this differs from `kernelVersion` a kernel package has been
-  // installed but the host hasn't been rebooted to pick it up. Empty
-  // on older PVE versions that don't report `boot-info`.
+  // Always null: the Proxmox API reports the running kernel and the boot
+  // mode, but not which kernel the node boots next.
   bootKernel() string
   // Whether a kernel upgrade is pending a reboot
   //
-  // True when `kernelVersion` and `bootKernel` disagree. False when
-  // either value is empty so older PVE versions don't false-positive.
+  // Always null, since the kernel the node boots next is not reported.
   pendingReboot() bool
   // UEFI Secure Boot status: true when enforcing, false when disabled or on BIOS-only platforms
   secureBoot() bool
@@ -734,7 +767,7 @@ proxmox.node @defaults("name status") {
   // --- Time ---
 
   // Configured timezone
-  timezone string
+  timezone() string
 
   // --- Storage ---
 
@@ -1078,7 +1111,7 @@ proxmox.vm @defaults("id name status") {
   // Network interfaces attached to the VM
   networks() []proxmox.vm.network
   // Disk devices attached to the VM
-  disks() []proxmox.vm.disk
+  disks() []proxmox.vm.virtualDisk
 
   // --- Snapshots ---
 
@@ -1138,20 +1171,20 @@ proxmox.vm.network @defaults("id model bridge") {
   firewall bool
 }
 
-// Proxmox VE VM disk
+// Proxmox VE virtual disk
 //
-// Disk device attached to a virtual machine, keyed by the controller
+// Virtual disk attached to a virtual machine, keyed by the controller
 // slot `id` (e.g. `scsi0`, `virtio0`, `ide0`). Covers the `storage`
 // pool name, disk `size` in bytes, `format` (qcow2, raw, vmdk), `cache`
 // mode, and whether `iothread` and `backup` are enabled for this disk.
-proxmox.vm.disk @defaults("id storage size") {
+proxmox.vm.virtualDisk @defaults("id storage size") {
   // Disk ID (scsi0, virtio0, ide0, ...)
   id string
   // Storage pool name
   //
   // Deprecated in favor of `storageRef`, which resolves the same pool
   // as a storage resource.
-  storage @maturity("deprecated") @replaced_by("proxmox.vm.disk.storageRef") string
+  storage @maturity("deprecated") @replaced_by("proxmox.vm.virtualDisk.storageRef") string
   // Disk size in bytes
   size int
   // Disk format (qcow2, raw, vmdk)
@@ -1448,12 +1481,26 @@ proxmox.certificate @defaults("subject notAfter") {
   notBefore time
   // Public key size in bits
   publicKeyBits int
-  // Public key type (rsa, ec)
+  // Public key algorithm
+  //
+  // OpenSSL short name of the key algorithm, for example `rsaEncryption`,
+  // `id-ecPublicKey`, `ED25519` or `ED448`. Null when the node cannot load
+  // the public key.
   publicKeyType string
   // Subject Alternative Names
   san []string
   // Certificate subject
   subject string
+  // Certificate in PEM format
+  //
+  // The certificate as the node reports it, without its private key.
+  pem string
+  // Parsed X.509 certificate
+  //
+  // The certificate in the pem field, with its signature algorithm, public
+  // key algorithm, curve and size, issuer and validity. Null when the node
+  // reports no certificate, an error when the pem value holds none that parses.
+  x509Certificate() network.certificate
   // Days remaining until `notAfter`
   //
   // Computed as `notAfter` minus the time the value is read. Negative
@@ -1568,8 +1615,9 @@ proxmox.firewall.rule @defaults("pos action") {
   //
   // True when the rule is enabled, an inbound (`type == "in"`) ACCEPT
   // rule, and its `source` is unrestricted: empty (Proxmox treats an
-  // empty source as "any"), `0.0.0.0/0`, `::/0`, or an equivalent
-  // all-addresses match. Such a rule opens the guarded VM, container,
+  // empty source as "any"), or addresses, networks and ranges that together
+  // hold every IPv4 or every IPv6 address, such as `0.0.0.0/0`, `::/0`, or
+  // `0.0.0.0/1,128.0.0.0/1`. Such a rule opens the guarded VM, container,
   // node, or cluster to every network the host can reach, including the
   // internet when the bridge is routed publicly. False for outbound
   // rules, DROP/REJECT rules, disabled rules, and rules restricted to a
@@ -1881,7 +1929,10 @@ proxmox.container @defaults("id name status unprivileged") {
 
   // Current CPU usage (fraction)
   cpu float
-  // Number of configured vCPUs
+  // Number of CPUs the container may use
+  //
+  // Taken from `cores`, or from `cpulimit` rounded up when only a
+  // fractional CPU limit is set.
   maxcpu int
   // Current memory usage in bytes
   mem int
@@ -2139,9 +2190,11 @@ proxmox.backup.job @defaults("id schedule storage enabled") {
   targetStorage() proxmox.storage
   // VMs this job targets
   //
-  // Resolved from `vmids` and `all` against the current cluster
-  // inventory. When `all` is true this returns every VM and `vmids`
-  // is ignored. Pool-scoped jobs (`pool` set, `vmids` empty) return
+  // Resolved from `vmids`, `all`, `exclude`, and `node` against the
+  // current cluster inventory. When `all` is true this returns every VM
+  // not listed in `exclude`, and `vmids` is ignored. When `node` is set
+  // only guests placed on that node are returned, since the job runs
+  // nowhere else. Pool-scoped jobs (`pool` set, `vmids` empty) return
   // an empty list. Query `pool` for those instead.
   targetVms() []proxmox.vm
   // Containers this job targets, resolved the same way as `targetVms`
@@ -2358,6 +2411,8 @@ proxmox.replication.job @defaults("id schedule source target disabled") {
   // Job comment
   comment string
   // Bandwidth cap in MB/s; 0 = unlimited
+  //
+  // A fractional cap is rounded up to the next whole MB/s.
   rate int
   // Whether the job is currently disabled
   disabled bool

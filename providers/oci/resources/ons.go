@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/oracle/oci-go-sdk/v65/common"
 	"github.com/oracle/oci-go-sdk/v65/ons"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
@@ -78,7 +77,7 @@ func (o *mqlOciOns) topics() ([]any, error) {
 func (o *mqlOciOns) getTopicsForRegion(ctx context.Context, client *ons.NotificationControlPlaneClient, compartmentID string) ([]ons.NotificationTopicSummary, error) {
 	topics, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]ons.NotificationTopicSummary, *string, error) {
 		request := ons.ListTopicsRequest{
-			CompartmentId: common.String(compartmentID),
+			CompartmentId: new(compartmentID),
 			Page:          page,
 		}
 
@@ -155,10 +154,17 @@ func (o *mqlOciOnsTopic) subscriptions() ([]any, error) {
 	topicId := o.Id.Data
 	ctx := context.Background()
 
+	// Subscriptions are listed in the topic's compartment, not the tenancy
+	// root, which held none for a topic created in a child compartment.
+	compartmentID := o.cacheCompartmentID
+	if compartmentID == "" {
+		compartmentID = conn.TenantID()
+	}
+
 	subs, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]ons.SubscriptionSummary, *string, error) {
 		request := ons.ListSubscriptionsRequest{
-			CompartmentId: common.String(conn.TenantID()),
-			TopicId:       common.String(topicId),
+			CompartmentId: new(compartmentID),
+			TopicId:       new(topicId),
 			Page:          page,
 		}
 

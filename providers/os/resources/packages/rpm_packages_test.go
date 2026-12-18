@@ -106,7 +106,7 @@ func TestRedhat8Parser(t *testing.T) {
 		Epoch:       "1",
 		Arch:        "x86_64",
 		Description: "A general purpose cryptography library with TLS implementation",
-		PUrl:        "pkg:rpm/redhat/openssl-libs@1:1.1.1g-15.el8_3?arch=x86_64&distro=rhel-8.4&epoch=1",
+		PUrl:        "pkg:rpm/redhat/openssl-libs@1.1.1g-15.el8_3?arch=x86_64&distro=rhel-8.4&epoch=1",
 		CPEs: []string{
 			"cpe:2.3:a:red_hat\\,_inc.:openssl-libs:1.1.1g-15.el8_3:1:*:*:*:*:x86_64:*",
 			"cpe:2.3:a:red_hat\\,_inc.:openssl-libs:1.1.1g-15.el8_3:*:*:*:*:*:x86_64:*",
@@ -126,7 +126,7 @@ func TestRedhat8Parser(t *testing.T) {
 		Epoch:       "1",
 		Arch:        "x86_64",
 		Description: "Libraries for accessing D-BUS",
-		PUrl:        "pkg:rpm/redhat/dbus-libs@1:1.12.8-12.el8_4.2?arch=x86_64&distro=rhel-8.4&epoch=1",
+		PUrl:        "pkg:rpm/redhat/dbus-libs@1.12.8-12.el8_4.2?arch=x86_64&distro=rhel-8.4&epoch=1",
 		CPEs: []string{
 			"cpe:2.3:a:red_hat\\,_inc.:dbus-libs:1.12.8-12.el8_4.2:1:*:*:*:*:x86_64:*",
 			"cpe:2.3:a:red_hat\\,_inc.:dbus-libs:1.12.8-12.el8_4.2:*:*:*:*:*:x86_64:*",
@@ -137,18 +137,19 @@ func TestRedhat8Parser(t *testing.T) {
 	}
 	assert.Equal(t, p, findPkg(m, p.Name), p.Name)
 
-	// Package with (none) vendor and arch
+	// Package with (none) vendor and arch. rpm prints "(none)" for a missing
+	// Vendor tag; that is no vendor, as go-rpmdb reports it on the rpmdb path.
 	p = Package{
 		Name:           "gpg-pubkey",
 		Version:        "d4082792-5b32db75",
-		Vendor:         "(none)",
+		Vendor:         "",
 		Description:    "gpg(Red Hat, Inc. (auxiliary key) <security@redhat.com>)",
 		Format:         RpmPkgFormat,
 		FilesAvailable: PkgFilesAsync,
 		PUrl:           "pkg:rpm/redhat/gpg-pubkey@d4082792-5b32db75?distro=rhel-8.4",
 		CPEs: []string{
-			"cpe:2.3:a:\\(none\\):gpg-pubkey:d4082792-5b32db75:*:*:*:*:*:*:*",
-			"cpe:2.3:a:\\(none\\):gpg-pubkey:d4082792-5b32db75:*:*:*:*:*:*:*",
+			"cpe:2.3:a:*:gpg-pubkey:d4082792-5b32db75:*:*:*:*:*:*:*",
+			"cpe:2.3:a:*:gpg-pubkey:d4082792-5b32db75:*:*:*:*:*:*:*",
 		},
 	}
 	assert.Equal(t, p, findPkg(m, p.Name), p.Name)
@@ -228,7 +229,7 @@ func TestRpmFilesResolvesDBPathOnce(t *testing.T) {
 	mgr := &RpmPkgManager{conn: conn, platform: pf}
 
 	const pkgCount = 500
-	for i := 0; i < pkgCount; i++ {
+	for range pkgCount {
 		files, err := mgr.Files("which", "2.21-12.el8", "x86_64")
 		require.NoError(t, err)
 		require.Equal(t, []FileRecord{{Path: "/var/lib/rpm/rpmdb.sqlite"}}, files)
@@ -560,8 +561,8 @@ func TestRedHatModularParser(t *testing.T) {
 // nothing at all to stdout, and still exited 0 - so `packages` came back as an
 // empty list, with no error, on a host with a fully populated rpm database.
 func TestModularitySupportedByPlatform(t *testing.T) {
-	// every distro name the modularity switch knows about
-	modularDistros := []string{"oraclelinux", "almalinux", "redhat", "centos", "rocky"}
+	// the platform names the detector emits for these distros
+	modularDistros := []string{"oraclelinux", "almalinux", "redhat", "centos", "centos-stream", "rockylinux"}
 
 	versions := []struct {
 		version string
@@ -666,7 +667,7 @@ func TestRpmQueryFormatRoundTrip(t *testing.T) {
 		"RELEASE":         "100.el8",
 		"ARCH":            "x86_64",
 		"VENDOR":          "Red Hat, Inc.",
-		"SUMMARY":         "The GNU libc libraries",
+		"SUMMARY":         "The GNU libc __ libraries", // "__" was the old field separator
 		"LICENSE":         "LGPLv2+",
 		"INSTALLTIME":     "1700000000",
 		"MODULARITYLABEL": "(none)", // rpm emits "(none)" for non-modular packages
@@ -699,8 +700,25 @@ func TestRpmQueryFormatRoundTrip(t *testing.T) {
 			assert.Equal(t, "2.34-100.el8", p.Version)
 			assert.Equal(t, "x86_64", p.Arch)
 			assert.Equal(t, "Red Hat, Inc.", p.Vendor)
-			assert.Equal(t, "The GNU libc libraries", p.Description)
+			assert.Equal(t, "The GNU libc __ libraries", p.Description)
 			assert.Equal(t, "LGPLv2+", p.License)
+		})
+	}
+}
+
+// TestRpmQueryFormatCentosStream pins CentOS Stream to the same rpm query
+// format CentOS Linux gets. queryFormat() picks %{EPOCHNUM} over %{EPOCH} by
+// platform name, and Stream only ever existed at 8 and above, so a name the
+// guard does not list drops every Stream host to %{EPOCH} - which rpm renders
+// as "(none)" for the packages that carry no epoch, where %{EPOCHNUM} renders
+// "0". Splitting Stream out of the "centos" name is exactly what would do that.
+func TestRpmQueryFormatCentosStream(t *testing.T) {
+	for _, version := range []string{"8", "9", "10"} {
+		t.Run(version, func(t *testing.T) {
+			mgr := &RpmPkgManager{platform: &inventory.Platform{
+				Name: "centos-stream", Version: version, Arch: "x86_64",
+			}}
+			assert.Contains(t, mgr.queryFormat(), "%{EPOCHNUM}")
 		})
 	}
 }
@@ -756,6 +774,9 @@ func TestRpmEpochParityAcrossCollectionPaths(t *testing.T) {
 		name            string
 		pkg             *rpmdb.PackageInfo
 		expectedVersion string
+		// the purl spec for rpm carries the epoch in the epoch qualifier
+		// only, never in the version
+		expectedPurl string
 	}{
 		{
 			name: "no epoch",
@@ -765,6 +786,7 @@ func TestRpmEpochParityAcrossCollectionPaths(t *testing.T) {
 				Summary: "Python 3 interpreter",
 			},
 			expectedVersion: "3.9.25-7.el9_8.2",
+			expectedPurl:    "pkg:rpm/redhat/python3@3.9.25-7.el9_8.2?arch=aarch64&distro=rhel-9",
 		},
 		{
 			// Epoch is a nil pointer when rpm never recorded one at all;
@@ -776,6 +798,7 @@ func TestRpmEpochParityAcrossCollectionPaths(t *testing.T) {
 				Summary: "The GNU libc libraries",
 			},
 			expectedVersion: "2.34-274.el9_8",
+			expectedPurl:    "pkg:rpm/redhat/glibc@2.34-274.el9_8?arch=aarch64&distro=rhel-9",
 		},
 		{
 			// A real epoch belongs in the version, and both paths already agreed here.
@@ -786,6 +809,7 @@ func TestRpmEpochParityAcrossCollectionPaths(t *testing.T) {
 				Summary: "A GNU arbitrary precision library",
 			},
 			expectedVersion: "1:6.1.2-11.el8",
+			expectedPurl:    "pkg:rpm/redhat/gmp@6.1.2-11.el8?arch=aarch64&distro=rhel-9&epoch=1",
 		},
 	}
 
@@ -805,6 +829,7 @@ func TestRpmEpochParityAcrossCollectionPaths(t *testing.T) {
 			assert.Equal(t, test.expectedVersion, fromDB.Version, "rpmdb path version")
 			assert.Equal(t, test.expectedVersion, fromCmd[0].Version, "command path version")
 			assert.Equal(t, fromCmd[0].Version, fromDB.Version, "versions must agree across paths")
+			assert.Equal(t, test.expectedPurl, fromDB.PUrl, "rpmdb path purl")
 			assert.Equal(t, fromCmd[0].PUrl, fromDB.PUrl, "purls must agree across paths")
 			assert.Equal(t, fromCmd[0].Epoch, fromDB.Epoch, "epochs must agree across paths")
 			assert.Equal(t, fromCmd[0].CPEs, fromDB.CPEs, "cpes must agree across paths")
@@ -814,4 +839,197 @@ func TestRpmEpochParityAcrossCollectionPaths(t *testing.T) {
 			assert.Equal(t, []FileRecord{{Path: "/var/lib/rpm/rpmdb.sqlite"}}, fromDB.Files)
 		})
 	}
+}
+
+func TestRpmPurlVersion(t *testing.T) {
+	tests := []struct {
+		name    string
+		version string
+		epoch   string
+		want    string
+	}{
+		{
+			// Synthetic: a package rpm recorded without an epoch.
+			name:    "no epoch",
+			version: "3.9.25-7.el9_8.2",
+			epoch:   "",
+			want:    "3.9.25-7.el9_8.2",
+		},
+		{
+			// Synthetic: the version as both collection paths build it for an epoch-1 package.
+			name:    "epoch prefix is dropped",
+			version: "1:6.1.2-11.el8",
+			epoch:   "1",
+			want:    "6.1.2-11.el8",
+		},
+		{
+			// Synthetic: a version whose leading digits equal the epoch but carry no "epoch:" prefix.
+			name:    "version starting with the epoch digits is kept",
+			version: "12.0-1.el9",
+			epoch:   "1",
+			want:    "12.0-1.el9",
+		},
+		{
+			// Synthetic: a multi-digit epoch.
+			name:    "multi-digit epoch",
+			version: "32:9.18.33-3.el9",
+			epoch:   "32",
+			want:    "9.18.33-3.el9",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, rpmPurlVersion(tc.version, tc.epoch))
+		})
+	}
+}
+
+func TestRpmPythonMetadataOwners_Command(t *testing.T) {
+	// Measured: the amazonlinux:2023 output ends with the exit status line.
+	out := readFixture(t, "rpm-python-owners-amazonlinux2023.txt")
+	newPM := func(conn *ownerConn) *RpmPkgManager {
+		return &RpmPkgManager{conn: conn, staticChecked: true, static: false}
+	}
+
+	conn := newOwnerConn(t)
+	conn.out = out
+	idx, err := newPM(conn).PythonMetadataOwners(nil)
+	require.NoError(t, err)
+	assert.Equal(t, OwnershipComplete, idx.Completeness())
+	assert.Equal(t, []string{rpmPythonOwnersCmd}, conn.ran)
+
+	// Measured: no owned Python metadata prints only the status line (grep
+	// matches it, so it exits 0).
+	conn = newOwnerConn(t)
+	conn.out = "__mql_rpm_rc=0\n"
+	idx, err = newPM(conn).PythonMetadataOwners(nil)
+	require.NoError(t, err)
+	assert.Equal(t, OwnershipComplete, idx.Completeness())
+
+	// Synthetic: rpm killed or failed. The pipe hides its exit status; the
+	// status line is the only evidence, and the partial output is dropped.
+	for name, outp := range map[string]string{
+		"status line missing": "python3-x\t/usr/lib/x.dist-info\n",
+		"rpm failed":          "python3-x\t/usr/lib/x.dist-info\n__mql_rpm_rc=1\n",
+		"rpm killed":          "python3-x\t/usr/lib/x.dist-info\n__mql_rpm_rc=137\n",
+		"empty output":        "",
+	} {
+		conn = newOwnerConn(t)
+		conn.out = outp
+		idx, err = newPM(conn).PythonMetadataOwners(nil)
+		require.Error(t, err, name)
+		assert.Equal(t, OwnershipUnavailable, idx.Completeness(), name)
+	}
+
+	// Synthetic: rpm's own failure also shows on stderr, here the message
+	// rpm 4.14+ prints without %{=NAME}, with a success status line. Empty
+	// stdout plus a warning is no answer either.
+	for _, outp := range []string{"python3-x\t/usr/lib/x.dist-info\n__mql_rpm_rc=0\n", "__mql_rpm_rc=0\n"} {
+		conn = newOwnerConn(t)
+		conn.out = outp
+		conn.stderr = "array iterator used with different sized arrays\n"
+		idx, err = newPM(conn).PythonMetadataOwners(nil)
+		require.Error(t, err)
+		assert.Equal(t, OwnershipUnavailable, idx.Completeness())
+	}
+}
+
+func TestRpmPythonMetadataOwners_Static(t *testing.T) {
+	// Synthetic rpmdb header tables in the shape go-rpmdb decodes: the
+	// directory table, one directory index and one base name per file.
+	owners := NewPythonOwnership(OwnershipComplete)
+	addRpmDBPythonOwners(owners, &rpmdb.PackageInfo{
+		Name:       "python3-jwt",
+		DirNames:   []string{"/usr/lib/python3.9/site-packages/", "/usr/lib/python3.9/site-packages/PyJWT-2.4.0.dist-info/", "/usr/share/doc/python3-jwt/"},
+		BaseNames:  []string{"PyJWT-2.4.0.dist-info", "METADATA", "RECORD", "README.rst", "jwt"},
+		DirIndexes: []int32{0, 1, 1, 2, 0},
+	})
+	addRpmDBPythonOwners(owners, &rpmdb.PackageInfo{
+		Name:       "python3-six",
+		DirNames:   []string{"/usr/lib/python3.9/site-packages/"},
+		BaseNames:  []string{"six-1.16.0-py3.9.egg-info", "six.py"},
+		DirIndexes: []int32{0, 0},
+	})
+	// Synthetic: malformed headers must not panic or add anything, and each
+	// reports itself so the caller can downgrade the index.
+	assert.False(t, addRpmDBPythonOwners(owners, &rpmdb.PackageInfo{Name: "broken", DirNames: []string{"/a/"}, BaseNames: []string{"x.dist-info"}, DirIndexes: nil}))
+	assert.False(t, addRpmDBPythonOwners(owners, &rpmdb.PackageInfo{Name: "neg", DirNames: []string{"/a/"}, BaseNames: []string{"x.dist-info"}, DirIndexes: []int32{-1}}))
+	assert.False(t, addRpmDBPythonOwners(owners, &rpmdb.PackageInfo{Name: "range", DirNames: []string{"/a/"}, BaseNames: []string{"x.dist-info"}, DirIndexes: []int32{5}}))
+	assert.True(t, addRpmDBPythonOwners(owners, &rpmdb.PackageInfo{Name: "nofiles"}), "a package without files is not malformed")
+
+	assert.Equal(t, 4, owners.Len())
+	owner, state := owners.Lookup("/usr/lib/python3.9/site-packages/PyJWT-2.4.0.dist-info/METADATA")
+	assert.Equal(t, OwnerFound, state)
+	assert.Equal(t, "python3-jwt", owner)
+	_, state = owners.Lookup("/usr/lib/python3.9/site-packages/six-1.16.0-py3.9.egg-info")
+	assert.Equal(t, OwnerFound, state)
+
+	// static analysis answers from what the rpmdb read kept; without a read
+	// it is unavailable
+	conn := newOwnerConn(t)
+	conn.noCommands = true
+	pm := &RpmPkgManager{conn: conn, staticChecked: true, static: true}
+	idx, err := pm.PythonMetadataOwners(nil)
+	require.NoError(t, err)
+	assert.Equal(t, OwnershipUnavailable, idx.Completeness())
+	pm.staticOwners = owners
+	idx, err = pm.PythonMetadataOwners(nil)
+	require.NoError(t, err)
+	assert.Equal(t, OwnershipComplete, idx.Completeness())
+	assert.Empty(t, conn.ran)
+}
+
+// Measured: registry.opensuse.org/opensuse/leap-micro/6.1/toolbox, rpm 4.18.0,
+// 2026-12-05. `rpm -q --qf` printed this line under LC_ALL=C.UTF-8 and
+// "Lempel?Ziv?Markov" under the container's default C locale.
+func TestRpmRuntimeListUsesUTF8Locale(t *testing.T) {
+	pf := &inventory.Platform{
+		Name:    "suse-microos",
+		Version: "6.1",
+		Arch:    "aarch64",
+		Family:  []string{"suse", "linux", "unix", "os"},
+	}
+	mgr := &RpmPkgManager{platform: pf}
+	command := "LC_ALL=C.UTF-8 rpm -qa --queryformat '" + mgr.queryFormat() + "'"
+	line := "liblzma5 (none):5.4.3-slfo.1.1_1.4 aarch64" + rpmFieldSep + "SUSE LLC <https://www.suse.com/>" + rpmFieldSep +
+		"Lempel–Ziv–Markov chain algorithm compression library" + rpmFieldSep + "SUSE-Public-Domain" + rpmFieldSep +
+		"1727384556" + rpmFieldSep + rpmSourceTag + "xz-5.4.3-slfo.1.1_1.4.src.rpm\n"
+	conn, err := mock.New(0, &inventory.Asset{}, mock.WithData(&mock.TomlData{
+		Commands: map[string]*mock.Command{command: {Stdout: line}},
+	}))
+	require.NoError(t, err)
+	mgr.conn = conn
+
+	pkgs, err := mgr.runtimeList()
+	require.NoError(t, err)
+	require.Len(t, pkgs, 1)
+	assert.Equal(t, "liblzma5", pkgs[0].Name)
+	assert.Equal(t, "Lempel–Ziv–Markov chain algorithm compression library", pkgs[0].Description)
+}
+
+// Measured: AIX 7.3 TL4 SP2 (7300-04-02) with the AIX Toolbox, 2026-12-05.
+// dnf is /opt/freeware/bin/dnf, which is not on root's PATH for a non-login
+// command, so the bare check-update exited 127 and no rpm update was read.
+// With /opt/freeware/bin appended, `dnf -q check-update` exits 100 and
+// prints these lines (first three of 60).
+func TestRpmRuntimeAvailableAix(t *testing.T) {
+	const stdout = "bzip2.ppc                            1.0.8-3                  AIX_Toolbox       \n" +
+		"cloud-init.noarch                    22.1-10                  AIX_Toolbox_noarch\n" +
+		"dnf.ppc                              4.23.0-64_50             AIX_Toolbox_73    \n"
+	aix := &inventory.Platform{Name: "aix", Version: "7.3", Arch: "powerpc", Family: []string{"unix", "os"}}
+	conn, err := mock.New(0, &inventory.Asset{Platform: aix}, mock.WithData(&mock.TomlData{Commands: map[string]*mock.Command{
+		"PATH=\"$PATH:/opt/freeware/bin\"; export PATH; " + rpmCheckUpdateCommand: {Stdout: stdout, ExitStatus: 100},
+	}}))
+	require.NoError(t, err)
+	rpm := &RpmPkgManager{conn: conn, platform: aix}
+
+	m, err := rpm.runtimeAvailable()
+	require.NoError(t, err)
+	assert.Equal(t, "4.23.0-64_50", m["dnf.ppc"].Available)
+	assert.Equal(t, "22.1-10", m["cloud-init.noarch"].Available)
+	assert.Len(t, m, 3)
+
+	// Synthetic: other platforms keep the plain command.
+	rhel := &RpmPkgManager{platform: &inventory.Platform{Name: "redhat", Version: "9"}}
+	assert.Equal(t, rpmCheckUpdateCommand, rhel.checkUpdateCommand())
 }

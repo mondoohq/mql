@@ -4,9 +4,21 @@
 package resources
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"google.golang.org/api/cloudresourcemanager/v3"
+	"google.golang.org/api/option"
 	"google.golang.org/api/storage/v1"
 )
 
@@ -122,31 +134,85 @@ func TestBucketRetentionHelpers(t *testing.T) {
 	})
 }
 
+func TestBucketHardDeletePause(t *testing.T) {
+	t.Run("absent soft-delete policy is not paused", func(t *testing.T) {
+		enabled, effective := bucketHardDeletePause(nil)
+		assert.False(t, enabled)
+		assert.Nil(t, effective)
+	})
+	t.Run("absent pause block is not paused", func(t *testing.T) {
+		enabled, effective := bucketHardDeletePause(&storage.BucketSoftDeletePolicy{RetentionDurationSeconds: 604800})
+		assert.False(t, enabled)
+		assert.Nil(t, effective)
+	})
+	t.Run("enabled pause with effective time", func(t *testing.T) {
+		enabled, effective := bucketHardDeletePause(&storage.BucketSoftDeletePolicy{
+			HardDeletePause: &storage.BucketSoftDeletePolicyHardDeletePause{
+				Enabled:       true,
+				EffectiveTime: "2026-09-01T12:30:00.123Z",
+			},
+		})
+		assert.True(t, enabled)
+		if assert.NotNil(t, effective) {
+			assert.Equal(t, time.Date(2026, 9, 1, 12, 30, 0, 123000000, time.UTC), effective.UTC())
+		}
+	})
+	t.Run("disabled pause keeps its effective time", func(t *testing.T) {
+		enabled, effective := bucketHardDeletePause(&storage.BucketSoftDeletePolicy{
+			HardDeletePause: &storage.BucketSoftDeletePolicyHardDeletePause{
+				Enabled:       false,
+				EffectiveTime: "2026-09-01T12:30:00Z",
+			},
+		})
+		assert.False(t, enabled)
+		if assert.NotNil(t, effective) {
+			assert.Equal(t, time.Date(2026, 9, 1, 12, 30, 0, 0, time.UTC), effective.UTC())
+		}
+	})
+	t.Run("empty or unparseable effective time is nil, not year 1", func(t *testing.T) {
+		for _, ts := range []string{"", "not-a-time"} {
+			enabled, effective := bucketHardDeletePause(&storage.BucketSoftDeletePolicy{
+				HardDeletePause: &storage.BucketSoftDeletePolicyHardDeletePause{Enabled: true, EffectiveTime: ts},
+			})
+			assert.True(t, enabled)
+			assert.Nil(t, effective, ts)
+		}
+	})
+	t.Run("decodes the API JSON shape", func(t *testing.T) {
+		var sdp storage.BucketSoftDeletePolicy
+		err := json.Unmarshal([]byte(`{"retentionDurationSeconds":"604800","hardDeletePause":{"enabled":true,"effectiveTime":"2026-09-01T12:30:00Z"}}`), &sdp)
+		assert.NoError(t, err)
+		enabled, effective := bucketHardDeletePause(&sdp)
+		assert.True(t, enabled)
+		assert.NotNil(t, effective)
+	})
+}
+
 func TestEffectiveTagsToInterface(t *testing.T) {
 	tests := []struct {
 		name string
 		in   map[string]string
-		want map[string]interface{}
+		want map[string]any
 	}{
 		{
 			name: "nil input returns empty map",
 			in:   nil,
-			want: map[string]interface{}{},
+			want: map[string]any{},
 		},
 		{
 			name: "empty input returns empty map",
 			in:   map[string]string{},
-			want: map[string]interface{}{},
+			want: map[string]any{},
 		},
 		{
 			name: "project-scoped tag key",
 			in:   map[string]string{"123456789012/env": "production"},
-			want: map[string]interface{}{"123456789012/env": "production"},
+			want: map[string]any{"123456789012/env": "production"},
 		},
 		{
 			name: "org-scoped tag key is preserved as-is",
 			in:   map[string]string{"815471563813/glz-resource-optout": "true"},
-			want: map[string]interface{}{"815471563813/glz-resource-optout": "true"},
+			want: map[string]any{"815471563813/glz-resource-optout": "true"},
 		},
 		{
 			name: "multiple tags are all converted",
@@ -155,7 +221,7 @@ func TestEffectiveTagsToInterface(t *testing.T) {
 				"815471563813/dtit:sec:infosecclass": "internal",
 				"123456789012/env":                   "production",
 			},
-			want: map[string]interface{}{
+			want: map[string]any{
 				"815471563813/glz-resource-optout":   "true",
 				"815471563813/dtit:sec:infosecclass": "internal",
 				"123456789012/env":                   "production",
@@ -164,7 +230,7 @@ func TestEffectiveTagsToInterface(t *testing.T) {
 		{
 			name: "tag with empty value is preserved",
 			in:   map[string]string{"815471563813/cost-center": ""},
-			want: map[string]interface{}{"815471563813/cost-center": ""},
+			want: map[string]any{"815471563813/cost-center": ""},
 		},
 	}
 
@@ -182,31 +248,31 @@ func TestBucketTagKeyMatching(t *testing.T) {
 	// a suffix match (contains) is needed rather than exact equality.
 	tests := []struct {
 		name       string
-		tags       map[string]interface{}
+		tags       map[string]any
 		searchKey  string
 		wantExists bool
 	}{
 		{
 			name:       "exact match on namespaced key",
-			tags:       map[string]interface{}{"815471563813/glz-resource-optout": "true"},
+			tags:       map[string]any{"815471563813/glz-resource-optout": "true"},
 			searchKey:  "815471563813/glz-resource-optout",
 			wantExists: true,
 		},
 		{
 			name:       "suffix match (MQL regex pattern) finds namespaced key",
-			tags:       map[string]interface{}{"815471563813/glz-resource-optout": "true"},
+			tags:       map[string]any{"815471563813/glz-resource-optout": "true"},
 			searchKey:  "glz-resource-optout",
 			wantExists: true,
 		},
 		{
 			name:       "key not present",
-			tags:       map[string]interface{}{"815471563813/env": "production"},
+			tags:       map[string]any{"815471563813/env": "production"},
 			searchKey:  "glz-resource-optout",
 			wantExists: false,
 		},
 		{
 			name:       "empty tags map",
-			tags:       map[string]interface{}{},
+			tags:       map[string]any{},
 			searchKey:  "glz-resource-optout",
 			wantExists: false,
 		},
@@ -224,5 +290,68 @@ func TestBucketTagKeyMatching(t *testing.T) {
 			}
 			assert.Equal(t, tc.wantExists, found)
 		})
+	}
+}
+
+func TestBucketEffectiveTags(t *testing.T) {
+	t.Cleanup(func() { plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)})) })
+
+	get := func(t *testing.T, status int, body string) (map[string]any, error) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			assert.Contains(t, r.URL.EscapedPath(), "/v3/locations/us-east1/effectiveTagBindingCollections/")
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(body))
+		}))
+		t.Cleanup(srv.Close)
+		svc, err := cloudresourcemanager.NewService(context.Background(),
+			option.WithEndpoint(srv.URL+"/"),
+			option.WithHTTPClient(srv.Client()))
+		require.NoError(t, err)
+		resp, err := svc.Locations.EffectiveTagBindingCollections.Get("locations/us-east1/effectiveTagBindingCollections/b").Context(context.Background()).Do()
+		return bucketEffectiveTags("b", resp, err)
+	}
+
+	// Measured: GCP project bucket with one tag binding, 2026-10-30 (project id
+	// replaced). effectiveTagBindingCollections.Get answered with this body.
+	ok := `{"name":"locations/us-east1/effectiveTagBindingCollections/x","effectiveTags":{"example-project/mqlv1030-env":"dev"}}`
+	// Synthetic: a principal without storage.buckets.listEffectiveTags. The
+	// 403 PERMISSION_DENIED status was seen live via REST on a public bucket,
+	// 2026-10-30; the message text is invented.
+	denied := `{"error":{"code":403,"message":"The caller does not have permission","status":"PERMISSION_DENIED"}}`
+	// Synthetic: the bucket is gone; no target showed this.
+	notFound := `{"error":{"code":404,"message":"not found","status":"NOT_FOUND"}}`
+
+	for _, structured := range []bool{false, true} {
+		if structured {
+			plugin.ReadFeatures([]byte(mql.Features{byte(mql.StructuredErrors)}))
+		} else {
+			plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)}))
+		}
+
+		tags, err := get(t, http.StatusOK, ok)
+		require.NoError(t, err)
+		assert.Equal(t, map[string]any{"example-project/mqlv1030-env": "dev"}, tags)
+
+		tags, err = get(t, http.StatusForbidden, denied)
+		if structured {
+			require.Error(t, err)
+			assert.True(t, errors.Is(err, llx.ErrForbidden))
+			assert.Nil(t, tags)
+		} else {
+			// v13 behavior: a refusal reads as no tags.
+			require.NoError(t, err)
+			assert.Equal(t, map[string]any{}, tags)
+		}
+
+		tags, err = get(t, http.StatusNotFound, notFound)
+		if structured {
+			require.Error(t, err)
+			assert.False(t, errors.Is(err, llx.ErrForbidden))
+			assert.Nil(t, tags)
+		} else {
+			require.NoError(t, err)
+			assert.Equal(t, map[string]any{}, tags)
+		}
 	}
 }

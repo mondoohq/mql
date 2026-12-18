@@ -7,6 +7,10 @@ on:
         description: 'Only report new issues (requires pull-requests: read permission at caller workflow level)'
         type: boolean
         default: false
+      all-providers:
+        description: 'Lint all providers, including when the explicit list is empty.'
+        type: boolean
+        default: true
       providers:
         description: 'Space-separated provider names (under providers/) to lint. Empty means all providers.'
         type: string
@@ -17,25 +21,37 @@ permissions:
 
 jobs:
   lint:
+    if: ${{ inputs.all-providers || inputs.providers != '' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          fetch-depth: ${{ inputs.only-new-issues && '0' || '1' }}
 
       - name: Import environment variables from file
-        run: cat ".github/env" >> $GITHUB_ENV
+        run: cat ".github/env" >> "$GITHUB_ENV"
 
       - name: Install Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "${{ env.golang-version }}"
-          check-latest: true
-          cache: false
+          cache: true
+          cache-dependency-path: |
+            go.sum
+            providers/*/go.sum
 
       - name: Install golangci-lint
-        run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@5d1e709b7be35cb2025444e19de266b056b7b7ee    #v2.10.1
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.14.0
+          install-only: true
+          # Install once for the loop below. The action restores analysis
+          # results before installation and saves them after the loop finishes.
+          # Give provider analysis its own cache namespace, separate from the
+          # root lint jobs. There is deliberately no providers/go.mod: the
+          # analysis cache validates its entries against each module's content.
+          working-directory: providers
 
       - name: Run golangci-lint on providers
         env:
@@ -44,10 +60,10 @@ jobs:
           PROVIDERS_FILTER: ${{ inputs.providers }}
         run: |
           failed=""
-          extra_args=""
+          extra_args=()
           if [ "$ONLY_NEW_ISSUES" = "true" ] && [ -n "${BASE_SHA}" ]; then
             git fetch origin "${BASE_SHA}" --depth=1
-            extra_args="--new-from-rev=${BASE_SHA}"
+            extra_args+=("--new-from-rev=${BASE_SHA}")
           fi
 
           if [ -n "${PROVIDERS_FILTER}" ]; then
@@ -92,7 +108,7 @@ jobs:
               failed="$failed $name"
               continue
             }
-            if ! (cd "$provider" && golangci-lint run --timeout=30m $extra_args); then
+            if ! (cd "$provider" && golangci-lint run --timeout=30m "${extra_args[@]}"); then
               failed="$failed $name"
             fi
           done

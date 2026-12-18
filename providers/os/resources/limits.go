@@ -6,6 +6,8 @@ package resources
 import (
 	"errors"
 	"fmt"
+	"path"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -52,10 +54,12 @@ func (l *mqlLimits) files() ([]any, error) {
 		fs = conn.FileSystem()
 	}
 
-	// Add main limits file. On distributions that ship packaged defaults under
-	// /usr/etc (openSUSE Leap 16, SLE 16) this is where the file actually is.
+	// Add main limits file. Where Linux-PAM was built with a vendor directory
+	// (/usr/etc on openSUSE Leap 16 and SLE 16, /usr/share/pam on Alpine 3.25),
+	// pam_limits reads the one there when /etc has none.
+	vendorDirs := pamVendorDirs(fs)
 	mainFile, err := CreateResource(l.MqlRuntime, "file", map[string]*llx.RawData{
-		"path": llx.StringData(resolveVendorConfigPath(fs, defaultLimitsFile)),
+		"path": llx.StringData(resolveVendorPathIn(fs, defaultLimitsFile, vendorDirs)),
 	})
 	if err != nil {
 		return nil, err
@@ -71,11 +75,15 @@ func (l *mqlLimits) files() ([]any, error) {
 	}
 
 	// Drop-ins merge across both trees, with /etc shadowing a same-named file
-	// in /usr/etc.
-	for _, dir := range vendorConfigDirs(fs, defaultLimitsDir) {
+	// in the vendor directory.
+	var dropIns []*mqlFile
+	for _, dir := range vendorDirsIn(fs, defaultLimitsDir, vendorDirs) {
+		// pam_limits globs limits.d/*.conf, which does not descend into
+		// subdirectories
 		files, err := CreateResource(l.MqlRuntime, "files.find", map[string]*llx.RawData{
-			"from": llx.StringData(dir),
-			"type": llx.StringData("file"),
+			"from":  llx.StringData(dir),
+			"type":  llx.StringData("file"),
+			"depth": llx.IntData(1),
 		})
 		if err != nil {
 			return nil, err
@@ -95,18 +103,40 @@ func (l *mqlLimits) files() ([]any, error) {
 				continue
 			}
 
-			// Only include .conf files
-			if !strings.HasSuffix(basename.Data, ".conf") {
+			if !isLimitsDropIn(basename.Data) {
 				continue
 			}
-			if vendorConfigShadowed(fs, file.Path.Data) {
+			if vendorShadowedIn(fs, file.Path.Data, vendorDirs) {
 				continue
 			}
-			allFiles = append(allFiles, file)
+			dropIns = append(dropIns, file)
 		}
 	}
 
+	sortLimitsDropIns(dropIns)
+	for _, file := range dropIns {
+		allFiles = append(allFiles, file)
+	}
+
 	return allFiles, nil
+}
+
+// isLimitsDropIn reports whether pam_limits' limits.d/*.conf glob matches a
+// file name. Like any glob `*`, it does not match a leading dot.
+func isLimitsDropIn(name string) bool {
+	return strings.HasSuffix(name, ".conf") && !strings.HasPrefix(name, ".")
+}
+
+// sortLimitsDropIns puts limits.d files in the order pam_limits reads them:
+// sorted by file name with strcmp, whichever of /etc and the vendor directory
+// they come from (read_limits_dir in pam_limits.c). files.find returns them in
+// directory order, so on Debian 13 60-local.conf came before
+// 10-coredump-debian.conf. Order matters: for the same kind of domain, an
+// entry read later replaces an earlier one.
+func sortLimitsDropIns(files []*mqlFile) {
+	sort.SliceStable(files, func(i, j int) bool {
+		return path.Base(files[i].Path.Data) < path.Base(files[j].Path.Data)
+	})
 }
 
 // entries parses all limits files and returns structured entries

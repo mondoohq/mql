@@ -16,6 +16,13 @@ type SmBiosInfo struct {
 	SysInfo       SysInfo
 	BaseBoardInfo BaseBoardInfo
 	ChassisInfo   ChassisInfo
+	// SharedSerial is set when SysInfo.SerialNumber belongs to the physical
+	// host the system runs on as a partition, so other partitions share it.
+	SharedSerial bool
+	// ReadErrors holds why an attribute that exists could not be read, keyed
+	// by its name under /sys/class/dmi/id (product_serial). The field it
+	// fills keeps its zero value. Only the Linux manager sets it.
+	ReadErrors map[string]error
 }
 
 type BiosInfo struct {
@@ -81,13 +88,18 @@ func ResolveManager(conn shared.Connection, pf *inventory.Platform) (SmBiosManag
 
 	var biosM SmBiosManager
 
-	// check darwin before unix since darwin is also a unix
-	if pf.IsFamily("darwin") {
+	// check darwin before unix since darwin is also a unix.
+	if pf.Name == "solaris" {
+		biosM = &SolarisSmbiosManager{provider: conn}
+	} else if pf.IsFamily("darwin") {
 		biosM = &OSXSmbiosManager{provider: conn, platform: pf}
 	} else if pf.IsFamily(inventory.FAMILY_UNIX) {
-		if pf.Name == "aix" {
+		switch pf.Name {
+		case "aix":
 			biosM = &AIXSmbiosManager{provider: conn}
-		} else {
+		case "freebsd":
+			biosM = &FreeBSDSmbiosManager{provider: conn}
+		default:
 			biosM = &LinuxSmbiosManager{provider: conn}
 		}
 	} else if pf.IsFamily("windows") {
@@ -98,6 +110,8 @@ func ResolveManager(conn shared.Connection, pf *inventory.Platform) (SmBiosManag
 		return nil, errors.New("could not detect suitable smbios manager for platform: " + pf.Name)
 	}
 
-	mgr, _ := managerCache.LoadOrStore(connID, biosM)
+	// Wrap in the memo here rather than in each platform manager, so that every
+	// platform gets it and none can be added without it.
+	mgr, _ := managerCache.LoadOrStore(connID, &cachingManager{inner: biosM})
 	return mgr.(SmBiosManager), nil
 }

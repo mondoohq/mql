@@ -242,13 +242,13 @@ func TestManagerWindows(t *testing.T) {
 		BIOS: BiosInfo{
 			Vendor:      "VMware, Inc.",
 			Version:     "VMW71.00V.16722896.B64.2008100651",
-			ReleaseDate: "20200810000000.000000+000",
+			ReleaseDate: "2020-08-10T00:00:00Z",
 		},
 		SysInfo: SysInfo{
 			Vendor:       "VMware, Inc.",
 			Model:        "VMware7,1",
 			Version:      "None",
-			SerialNumber: "",
+			SerialNumber: "VMware-56 4d bd 16 98 6b f9 23-49 3c f6 b1 4e 7c fc 0b",
 			UUID:         "16BD4D56-6B98-23F9-493C-F6B14E7CFC0B",
 			Family:       "",
 			SKU:          "",
@@ -265,7 +265,7 @@ func TestManagerWindows(t *testing.T) {
 			Model:        "",
 			Version:      "N/A",
 			SerialNumber: "None",
-			AssetTag:     "",
+			AssetTag:     "No Asset Tag",
 			Type:         "1",
 		},
 	}, biosInfo)
@@ -288,6 +288,7 @@ func TestManagerAIX(t *testing.T) {
 			Model:        "IBM,9009-22A",
 			Version:      "IBM,FW950.D0 (VL950_175)",
 			SerialNumber: "7835450",
+			UUID:         "7f94d9b8-6b90-4f11-a8a3-f670122d7e83",
 			Family:       "IBM Power Systems",
 		},
 		BaseBoardInfo: BaseBoardInfo{
@@ -296,5 +297,30 @@ func TestManagerAIX(t *testing.T) {
 			Version:      "IBM,FW950.D0 (VL950_175)",
 			SerialNumber: "7835450",
 		},
+		SharedSerial: true,
 	}, biosInfo)
+}
+
+func TestManagerAIXFullSystem(t *testing.T) {
+	t.Cleanup(resetManagerCache)
+	conn, err := mock.New(0, &inventory.Asset{}, mock.WithPath("./testdata/aix-full-system.toml"))
+	require.NoError(t, err)
+	platform, ok := detector.DetectOS(conn)
+	require.True(t, ok)
+
+	mm, err := ResolveManager(conn, platform)
+	require.NoError(t, err)
+	biosInfo, err := mm.Info()
+	require.NoError(t, err)
+	assert.Equal(t, "10ABCDE", biosInfo.SysInfo.SerialNumber)
+	assert.Empty(t, biosInfo.SysInfo.UUID)
+	assert.False(t, biosInfo.SharedSerial)
+}
+
+func TestIsLparNumber(t *testing.T) {
+	assert.True(t, isLparNumber("41 aix-lpar1"))
+	assert.True(t, isLparNumber("1 NULL"))
+	assert.False(t, isLparNumber("-1 NULL"))
+	assert.False(t, isLparNumber(""))
+	assert.False(t, isLparNumber("NULL"))
 }

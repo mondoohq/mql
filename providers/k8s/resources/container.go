@@ -5,6 +5,7 @@ package resources
 
 import (
 	"fmt"
+	"maps"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -40,6 +41,9 @@ func containerSecurityContextArgs(sc *corev1.SecurityContext) map[string]*llx.Ra
 	procMount := ""
 	seLinuxType := ""
 	seLinuxLevel := ""
+	seccompOciReference := ""
+	seccompOciBaseType := ""
+	cgroupMountMode := ""
 
 	var (
 		privileged, allowPrivEsc, runAsNonRoot, readOnlyRoot *bool
@@ -63,6 +67,15 @@ func containerSecurityContextArgs(sc *corev1.SecurityContext) map[string]*llx.Ra
 		}
 		if sc.SeccompProfile != nil {
 			seccompType = string(sc.SeccompProfile.Type)
+			if oci := sc.SeccompProfile.OCI; oci != nil {
+				seccompOciReference = oci.Ref
+				if oci.BaseProfile != nil {
+					seccompOciBaseType = string(oci.BaseProfile.Type)
+				}
+			}
+		}
+		if sc.CgroupOptions != nil && sc.CgroupOptions.MountMode != nil {
+			cgroupMountMode = string(*sc.CgroupOptions.MountMode)
 		}
 		if sc.AppArmorProfile != nil {
 			appArmorType = string(sc.AppArmorProfile.Type)
@@ -77,19 +90,22 @@ func containerSecurityContextArgs(sc *corev1.SecurityContext) map[string]*llx.Ra
 	}
 
 	return map[string]*llx.RawData{
-		"privileged":               llx.BoolDataPtr(privileged),
-		"allowPrivilegeEscalation": llx.BoolDataPtr(allowPrivEsc),
-		"runAsNonRoot":             llx.BoolDataPtr(runAsNonRoot),
-		"runAsUser":                llx.IntDataPtr(runAsUser),
-		"runAsGroup":               llx.IntDataPtr(runAsGroup),
-		"readOnlyRootFilesystem":   llx.BoolDataPtr(readOnlyRoot),
-		"addedCapabilities":        llx.ArrayData(added, types.String),
-		"droppedCapabilities":      llx.ArrayData(dropped, types.String),
-		"seccompProfileType":       llx.StringData(seccompType),
-		"appArmorProfileType":      llx.StringData(appArmorType),
-		"procMount":                llx.StringData(procMount),
-		"seLinuxType":              llx.StringData(seLinuxType),
-		"seLinuxLevel":             llx.StringData(seLinuxLevel),
+		"privileged":                       llx.BoolDataPtr(privileged),
+		"allowPrivilegeEscalation":         llx.BoolDataPtr(allowPrivEsc),
+		"runAsNonRoot":                     llx.BoolDataPtr(runAsNonRoot),
+		"runAsUser":                        llx.IntDataPtr(runAsUser),
+		"runAsGroup":                       llx.IntDataPtr(runAsGroup),
+		"readOnlyRootFilesystem":           llx.BoolDataPtr(readOnlyRoot),
+		"addedCapabilities":                llx.ArrayData(added, types.String),
+		"droppedCapabilities":              llx.ArrayData(dropped, types.String),
+		"seccompProfileType":               llx.StringData(seccompType),
+		"seccompProfileOciReference":       llx.StringData(seccompOciReference),
+		"seccompProfileOciBaseProfileType": llx.StringData(seccompOciBaseType),
+		"cgroupMountMode":                  llx.StringData(cgroupMountMode),
+		"appArmorProfileType":              llx.StringData(appArmorType),
+		"procMount":                        llx.StringData(procMount),
+		"seLinuxType":                      llx.StringData(seLinuxType),
+		"seLinuxLevel":                     llx.StringData(seLinuxLevel),
 	}
 }
 
@@ -175,13 +191,12 @@ func getContainers(
 			"ports":                    llx.ArrayData(ports, types.Dict),
 			"terminationMessagePath":   llx.StringData(c.TerminationMessagePath),
 			"terminationMessagePolicy": llx.StringData(string(c.TerminationMessagePolicy)),
+			"hostCgroupNamespace":      llx.BoolDataPtr(c.HostCgroupNamespace),
 		}
 
 		// flatten the common security-context fields so policies can read them
 		// without digging through the raw securityContext dict
-		for k, v := range containerSecurityContextArgs(c.SecurityContext) {
-			args[k] = v
-		}
+		maps.Copy(args, containerSecurityContextArgs(c.SecurityContext))
 
 		if containerType != EphemeralContainerType {
 			resources, err := convert.JsonToDict(c.Resources)
@@ -189,7 +204,7 @@ func getContainers(
 				return nil, err
 			}
 
-			lifecycle, err := convert.JsonToDict(c.Lifecycle)
+			lifecycle, err := dictOrNil(c.Lifecycle)
 			if err != nil {
 				return nil, err
 			}
@@ -205,30 +220,30 @@ func getContainers(
 			}
 
 			args["resources"] = llx.DictData(resources)
-			args["lifecycle"] = llx.DictData(lifecycle)
+			args["lifecycle"] = dictDataOrNil(lifecycle)
 			args["resizePolicy"] = llx.ArrayData(resizePolicy, types.Dict)
 			args["restartPolicy"] = llx.StringData(restartPolicy)
 		}
 
 		if containerType == ContainerContainerType || containerType == InitContainerType {
-			livenessProbe, err := convert.JsonToDict(c.LivenessProbe)
+			livenessProbe, err := dictOrNil(c.LivenessProbe)
 			if err != nil {
 				return nil, err
 			}
 
-			readinessProbe, err := convert.JsonToDict(c.ReadinessProbe)
+			readinessProbe, err := dictOrNil(c.ReadinessProbe)
 			if err != nil {
 				return nil, err
 			}
 
-			startupProbe, err := convert.JsonToDict(c.StartupProbe)
+			startupProbe, err := dictOrNil(c.StartupProbe)
 			if err != nil {
 				return nil, err
 			}
 
-			args["livenessProbe"] = llx.DictData(livenessProbe)
-			args["readinessProbe"] = llx.DictData(readinessProbe)
-			args["startupProbe"] = llx.DictData(startupProbe)
+			args["livenessProbe"] = dictDataOrNil(livenessProbe)
+			args["readinessProbe"] = dictDataOrNil(readinessProbe)
+			args["startupProbe"] = dictDataOrNil(startupProbe)
 		}
 
 		mqlContainer, err := CreateResource(pluginRuntime, resourceType, args)
@@ -295,4 +310,22 @@ func (k *mqlK8sContainer) containerImage() (plugin.Resource, error) {
 	}
 
 	return c, nil
+}
+
+// dictOrNil converts p to a dict, or returns nil when p is a nil pointer, so an
+// undeclared probe or lifecycle stays null rather than reading as {}.
+// convert.JsonToDict starts from a non-nil map, so it turns nil into {}.
+func dictOrNil[T any](p *T) (map[string]any, error) {
+	if p == nil {
+		return nil, nil
+	}
+	return convert.JsonToDict(p)
+}
+
+// dictDataOrNil wraps a dict for CreateResource, preserving a nil map as null.
+func dictDataOrNil(d map[string]any) *llx.RawData {
+	if d == nil {
+		return llx.NilData
+	}
+	return llx.DictData(d)
 }

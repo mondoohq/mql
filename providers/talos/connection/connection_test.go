@@ -1,0 +1,114 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+package connection
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+
+	clientconfig "github.com/siderolabs/talos/pkg/machinery/client/config"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+)
+
+func TestWrapRefusal(t *testing.T) {
+	denied := status.Error(codes.PermissionDenied, "not authorized")
+	if err := wrap(denied); !errors.Is(err, ErrNeedsAdmin) {
+		t.Errorf("wrap(PermissionDenied) = %v, want ErrNeedsAdmin", err)
+	}
+	// The status code survives the wrapping, for callers that read it.
+	if err := wrap(denied); status.Code(err) != codes.PermissionDenied {
+		t.Errorf("wrap(PermissionDenied) lost the status: %v", err)
+	}
+	if err := wrap(fmt.Errorf("stream: %w", denied)); !errors.Is(err, ErrNeedsAdmin) {
+		t.Errorf("wrap(wrapped PermissionDenied) = %v, want ErrNeedsAdmin", err)
+	}
+}
+
+// A transport error is never a refusal, even when its message says so.
+func TestWrapTransportError(t *testing.T) {
+	for _, err := range []error{
+		status.Error(codes.Unavailable, "connection error: PermissionDenied by proxy"),
+		errors.New("dial tcp 10.5.0.2:50000: PermissionDenied"),
+	} {
+		if got := wrap(err); errors.Is(got, ErrNeedsAdmin) {
+			t.Errorf("wrap(%v) = ErrNeedsAdmin, want a plain error", err)
+		}
+	}
+}
+
+func TestIsNotFound(t *testing.T) {
+	if !IsNotFound(status.Error(codes.NotFound, "resource doesn't exist")) {
+		t.Error("IsNotFound(NotFound status) = false")
+	}
+	if !IsNotFound(fmt.Errorf("get: %w", status.Error(codes.NotFound, "x"))) {
+		t.Error("IsNotFound(wrapped NotFound status) = false")
+	}
+	for _, err := range []error{
+		nil,
+		errors.New("NotFound in the message only"),
+		status.Error(codes.Unavailable, "resource doesn't exist"),
+	} {
+		if IsNotFound(err) {
+			t.Errorf("IsNotFound(%v) = true", err)
+		}
+	}
+}
+
+func TestEndpointHost(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		// Synthetic: endpoint forms talosctl accepts; no target showed these.
+		{"127.0.0.1:55952", "127.0.0.1"},
+		{"10.5.0.2", "10.5.0.2"},
+		{"talos.example.com:50000", "talos.example.com"},
+		{"talos.example.com", "talos.example.com"},
+		{"[fd00::2]:50000", "fd00::2"},
+		{"[fd00::2]", "fd00::2"},
+		{"fd00::2", "fd00::2"},
+	} {
+		if got := endpointHost(tc.in); got != tc.want {
+			t.Errorf("endpointHost(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestCheckContext(t *testing.T) {
+	// Synthetic: talosconfig shapes; no target showed these.
+	cfg := &clientconfig.Config{
+		Context: "dev",
+		Contexts: map[string]*clientconfig.Context{
+			"dev":   {Endpoints: []string{"10.5.0.2"}},
+			"stage": {Endpoints: []string{"10.6.0.2"}},
+		},
+	}
+	if err := checkContext(cfg, "", false); err != nil {
+		t.Errorf("current context: %v", err)
+	}
+	if err := checkContext(cfg, "stage", false); err != nil {
+		t.Errorf("named context: %v", err)
+	}
+
+	err := checkContext(cfg, "prod", false)
+	if err == nil || !strings.Contains(err.Error(), `context "prod" not found`) || !strings.Contains(err.Error(), "dev, stage") {
+		t.Errorf("missing named context: %v", err)
+	}
+	// Endpoints never stand in for a context the user named.
+	if err := checkContext(cfg, "prod", true); err == nil {
+		t.Error("missing named context with endpoints: no error")
+	}
+
+	stale := &clientconfig.Config{Context: "old", Contexts: cfg.Contexts}
+	if err := checkContext(stale, "", false); err == nil || !strings.Contains(err.Error(), `current context "old"`) {
+		t.Errorf("missing current context: %v", err)
+	}
+	if err := checkContext(stale, "", true); err != nil {
+		t.Errorf("missing current context with endpoints: %v", err)
+	}
+
+	if err := checkContext(&clientconfig.Config{}, "", false); err == nil || !strings.Contains(err.Error(), "no contexts") {
+		t.Errorf("empty talosconfig: %v", err)
+	}
+}

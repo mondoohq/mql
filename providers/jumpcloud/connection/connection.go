@@ -6,6 +6,7 @@ package connection
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -56,10 +57,12 @@ func NewJumpcloudConnection(id uint32, asset *inventory.Asset, conf *inventory.C
 	}
 
 	orgID := ""
-	baseURL := ""
 	if conf.Options != nil {
 		orgID = conf.Options["org-id"]
-		baseURL = conf.Options["url"]
+	}
+	baseURL, err := baseURLFromOptions(conf.Options)
+	if err != nil {
+		return nil, err
 	}
 
 	conn := &JumpcloudConnection{
@@ -71,6 +74,16 @@ func NewJumpcloudConnection(id uint32, asset *inventory.Asset, conf *inventory.C
 	}
 
 	return conn, nil
+}
+
+// baseURLFromOptions picks the API root for a connection: an explicit "url"
+// option wins, otherwise the "region" option selects it, and neither means the
+// US region.
+func baseURLFromOptions(opts map[string]string) (string, error) {
+	if raw := opts["url"]; strings.TrimSpace(raw) != "" {
+		return NormalizeBaseURL(raw)
+	}
+	return BaseURLForRegion(opts["region"])
 }
 
 func (c *JumpcloudConnection) Name() string {
@@ -151,7 +164,7 @@ func (c *JumpcloudConnection) SystemGroups(ctx context.Context) ([]*Group, map[s
 func (c *JumpcloudConnection) Applications(ctx context.Context) ([]*Application, map[string]*Application, error) {
 	return c.applications.load(
 		func() ([]*Application, error) { return c.client.Applications(ctx) },
-		func(a *Application) string { return a.ID },
+		func(a *Application) string { return a.EffectiveID() },
 	)
 }
 

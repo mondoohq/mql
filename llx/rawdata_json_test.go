@@ -7,7 +7,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"math"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -68,11 +70,26 @@ func TestRawDataJson_duration(t *testing.T) {
 	require.True(t, json.Valid(res.Bytes()))
 }
 
+func TestRawDataJson_epochTime(t *testing.T) {
+	// Measured: ubuntu:tenacious (Ubuntu 27.04 daily, 2026-12-10) records its
+	// image config "created" as 1970-01-01T00:00:00Z, and docker.image
+	// createdAt exported "719528 days".
+	epoch := time.Unix(0, 0).UTC()
+	var res bytes.Buffer
+	require.NoError(t, rawDataJSON(types.Time, &epoch, "", &CodeBundle{}, &res))
+	require.Equal(t, "\"1970-01-01T00:00:00Z\"", res.String())
+}
+
 func TestRawDataJson_Umlauts(t *testing.T) {
 	var res bytes.Buffer
 	require.NoError(t, rawDataJSON(types.String, "Systemintegrit\x84t", "blfbjef", &CodeBundle{}, &res))
-	require.Equal(t, res.String(), "\"Systemintegrit\\ufffdt\"")
 	require.True(t, json.Valid(res.Bytes()))
+	// The invalid byte becomes U+FFFD. Go 1.27's encoding/json writes it as the
+	// raw character where earlier releases escaped it as �; both decode to
+	// the same string, which is what consumers of the output see.
+	var decoded string
+	require.NoError(t, json.Unmarshal(res.Bytes(), &decoded))
+	require.Equal(t, "Systemintegrit�t", decoded)
 }
 
 // Two block entries can resolve to the same human-readable label (e.g.
@@ -231,4 +248,63 @@ func TestRawDataJson_errorValuesCarryNoRawControlBytes(t *testing.T) {
 		require.Greater(t, b, byte(0x1f),
 			"raw control byte %#x at offset %d in %q", b, i, buf.String())
 	}
+}
+
+// MQL represents an unbounded int as math.MaxInt64 / math.MinInt64 and an
+// unbounded float as ±Inf. JSON has no infinity token, so these are exported
+// as strings, the same way an infinite time exports as "Never". Every other
+// number stays a bare JSON number.
+func TestRawDataJson_numbers(t *testing.T) {
+	tests := []struct {
+		name string
+		typ  types.Type
+		data any
+		want string
+	}{
+		{"int", types.Int, int64(99999), "99999"},
+		{"negative int", types.Int, int64(-1), "-1"},
+		{"zero int", types.Int, int64(0), "0"},
+		{"int max-1", types.Int, int64(math.MaxInt64 - 1), "9223372036854775806"},
+		{"int infinity", types.Int, int64(math.MaxInt64), `"Infinity"`},
+		{"int negative infinity", types.Int, int64(math.MinInt64), `"-Infinity"`},
+		{"float", types.Float, 1.5, "1.5"},
+		{"float infinity", types.Float, math.Inf(1), `"Infinity"`},
+		{"float negative infinity", types.Float, math.Inf(-1), `"-Infinity"`},
+		{"float NaN", types.Float, math.NaN(), `"NaN"`},
+		{"dict int", types.Dict, int64(7), "7"},
+		{"dict int infinity", types.Dict, int64(math.MaxInt64), `"Infinity"`},
+		{"dict float infinity", types.Dict, math.Inf(-1), `"-Infinity"`},
+		{"dict float NaN", types.Dict, math.NaN(), `"NaN"`},
+		{"dict nested infinity", types.Dict, map[string]any{"a": int64(math.MaxInt64), "b": []any{math.Inf(1), 2.5}}, `{"a":"Infinity","b":["Infinity",2.5]}`},
+		{"int array with infinity", types.Array(types.Int), []any{int64(1), int64(math.MaxInt64)}, `[1,"Infinity"]`},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var res bytes.Buffer
+			require.NoError(t, rawDataJSON(tc.typ, tc.data, "", &CodeBundle{}, &res))
+			assert.Equal(t, tc.want, res.String())
+			assert.True(t, json.Valid(res.Bytes()), "not valid JSON: %s", res.String())
+		})
+	}
+}
+
+// shadow.list { user maxdays inactivedays } on Debian 12, where root's
+// /etc/shadow line is `root:...:20719:0:99999:7:::` (inactive field empty).
+func TestRawDataJson_shadowEntryBlock(t *testing.T) {
+	bundle := &CodeBundle{Labels: &Labels{Labels: map[string]string{
+		"u": "user", "m": "maxdays", "i": "inactivedays",
+	}}}
+	data := map[string]any{
+		"u": StringData("root"),
+		"m": IntData(99999),
+		"i": IntData(math.MaxInt64),
+	}
+	var res bytes.Buffer
+	require.NoError(t, refMapJSON(types.Block, data, "", bundle, &res))
+	assert.True(t, json.Valid(res.Bytes()), "not valid JSON: %s", res.String())
+
+	var got map[string]any
+	require.NoError(t, json.Unmarshal(res.Bytes(), &got))
+	assert.Equal(t, map[string]any{"user": "root", "maxdays": float64(99999), "inactivedays": "Infinity"}, got)
 }

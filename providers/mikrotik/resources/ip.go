@@ -154,18 +154,47 @@ func initMikrotikIpPool(runtime *plugin.Runtime, args map[string]*llx.RawData) (
 
 // --- ip.service ---
 
+// serviceAddress returns the source restriction of an /ip/service row.
+// RouterOS 7.25.1 reports it as `available-from`; 7.23.2 and earlier call
+// it `address`. A row that carries neither, such as the dynamic `btest` and
+// `discover` entries, yields an empty string.
+func serviceAddress(row map[string]string) string {
+	if v, ok := row["available-from"]; ok {
+		return v
+	}
+	return row["address"]
+}
+
+// serviceRows drops the session rows from an /ip/service reply. RouterOS lists
+// each open management session, the scanner's own API login included, as a
+// dynamic row flagged `connection` that repeats the service name with the
+// session's local and remote address and no source restriction. It is a
+// session, not a listener, so it would list the service twice, the second
+// time without its restriction.
+func serviceRows(rows []map[string]string) []map[string]string {
+	out := make([]map[string]string, 0, len(rows))
+	for _, row := range rows {
+		if row["connection"] == "true" {
+			continue
+		}
+		out = append(out, row)
+	}
+	return out
+}
+
 func newMikrotikService(runtime *plugin.Runtime, row map[string]string) (plugin.Resource, error) {
 	res, err := CreateResource(runtime, "mikrotik.ip.service", map[string]*llx.RawData{
-		"__id":        llx.StringData("mikrotik.ip.service/" + row["name"]),
+		"__id":        llx.StringData(rowID("mikrotik.ip.service/", row, row["name"], row["port"], row["proto"])),
 		"name":        llx.StringData(row["name"]),
 		"port":        intField(row, "port"),
-		"address":     llx.StringData(row["address"]),
+		"address":     llx.StringData(serviceAddress(row)),
 		"certificate": llx.StringData(row["certificate"]),
 		"tlsVersion":  llx.StringData(row["tls-version"]),
 		"vrf":         llx.StringData(row["vrf"]),
 		"maxSessions": intField(row, "max-sessions"),
 		"disabled":    boolField(row, "disabled"),
 		"invalid":     boolField(row, "invalid"),
+		"dynamic":     boolField(row, "dynamic"),
 	})
 	if err != nil {
 		return nil, err
@@ -179,6 +208,7 @@ func newMikrotikService(runtime *plugin.Runtime, row map[string]string) (plugin.
 func newMikrotikFirewallFilter(runtime *plugin.Runtime, row map[string]string) (plugin.Resource, error) {
 	args := firewallRuleArgs("mikrotik.ip.firewall.filter/", row)
 	args["connectionState"] = llx.StringData(row["connection-state"])
+	args["matchers"] = firewallMatchers(row)
 	return CreateResource(runtime, "mikrotik.ip.firewall.filter", args)
 }
 
@@ -383,16 +413,22 @@ type mqlMikrotikUserInternal struct {
 	cacheGroup string
 }
 
+func userArgs(row map[string]string) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":              llx.StringData("mikrotik.user/" + row["name"]),
+		"name":              llx.StringData(row["name"]),
+		"group":             llx.StringData(row["group"]),
+		"address":           llx.StringData(row["address"]),
+		"lastLoggedIn":      llx.StringData(row["last-logged-in"]),
+		"disabled":          boolField(row, "disabled"),
+		"comment":           llx.StringData(row["comment"]),
+		"inactivityPolicy":  stringField(row, "inactivity-policy"),
+		"inactivityTimeout": stringField(row, "inactivity-timeout"),
+	}
+}
+
 func newMikrotikUser(runtime *plugin.Runtime, row map[string]string) (plugin.Resource, error) {
-	res, err := CreateResource(runtime, "mikrotik.user", map[string]*llx.RawData{
-		"__id":         llx.StringData("mikrotik.user/" + row["name"]),
-		"name":         llx.StringData(row["name"]),
-		"group":        llx.StringData(row["group"]),
-		"address":      llx.StringData(row["address"]),
-		"lastLoggedIn": llx.StringData(row["last-logged-in"]),
-		"disabled":     boolField(row, "disabled"),
-		"comment":      llx.StringData(row["comment"]),
-	})
+	res, err := CreateResource(runtime, "mikrotik.user", userArgs(row))
 	if err != nil {
 		return nil, err
 	}
@@ -405,7 +441,7 @@ func (r *mqlMikrotikUser) userGroup() (*mqlMikrotikUserGroup, error) {
 		r.UserGroup.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
-	res, err := NewResource(r.MqlRuntime, "mikrotik.user.group", map[string]*llx.RawData{
+	res, err := NewResource(r.MqlRuntime, "mikrotik.userGroup", map[string]*llx.RawData{
 		"name": llx.StringData(r.cacheGroup),
 	})
 	if err != nil {
@@ -414,11 +450,90 @@ func (r *mqlMikrotikUser) userGroup() (*mqlMikrotikUserGroup, error) {
 	return res.(*mqlMikrotikUserGroup), nil
 }
 
+// --- user.sshKey ---
+
+type mqlMikrotikUserSshKeyInternal struct {
+	cacheUser string
+}
+
+// userSshKeyArgs maps a `/user/ssh-keys` row. RouterOS 7.24 reports the key's
+// comment as `info`; earlier releases call the same column `key-owner`.
+func userSshKeyArgs(row map[string]string) map[string]*llx.RawData {
+	owner, ok := row["info"]
+	if !ok {
+		owner = row["key-owner"]
+	}
+	return map[string]*llx.RawData{
+		"__id":        llx.StringData(rowID("mikrotik.user.sshKey/", row, row["user"], row["fingerprint"], row["bits"], owner)),
+		"keyType":     stringField(row, "key-type"),
+		"bits":        intField(row, "bits"),
+		"keyOwner":    llx.StringData(owner),
+		"fingerprint": stringField(row, "fingerprint"),
+	}
+}
+
+func newMikrotikUserSshKey(runtime *plugin.Runtime, row map[string]string) (plugin.Resource, error) {
+	res, err := CreateResource(runtime, "mikrotik.user.sshKey", userSshKeyArgs(row))
+	if err != nil {
+		return nil, err
+	}
+	res.(*mqlMikrotikUserSshKey).cacheUser = row["user"]
+	return res, nil
+}
+
+// userSshKeyRows returns the `/user/ssh-keys` rows that belong to user.
+func userSshKeyRows(rows []map[string]string, user string) []map[string]string {
+	out := []map[string]string{}
+	for _, row := range rows {
+		if row["user"] == user {
+			out = append(out, row)
+		}
+	}
+	return out
+}
+
+func (r *mqlMikrotik) userSshKeys() ([]any, error) {
+	rows, err := mikrotikConn(r.MqlRuntime).Print("/user/ssh-keys")
+	if err != nil {
+		return nil, err
+	}
+	return buildList(r.MqlRuntime, rows, newMikrotikUserSshKey)
+}
+
+func (r *mqlMikrotikUser) sshKeys() ([]any, error) {
+	rows, err := mikrotikConn(r.MqlRuntime).Print("/user/ssh-keys")
+	if err != nil {
+		return nil, err
+	}
+	return buildList(r.MqlRuntime, userSshKeyRows(rows, r.Name.Data), newMikrotikUserSshKey)
+}
+
+// user resolves the key's owner in the cached `/user` list.
+func (r *mqlMikrotikUserSshKey) user() (*mqlMikrotikUser, error) {
+	if r.cacheUser != "" {
+		rows, err := mikrotikConn(r.MqlRuntime).Print("/user")
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			if row["name"] == r.cacheUser {
+				res, err := newMikrotikUser(r.MqlRuntime, row)
+				if err != nil {
+					return nil, err
+				}
+				return res.(*mqlMikrotikUser), nil
+			}
+		}
+	}
+	r.User.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
 // --- user.group ---
 
 func userGroupArgs(row map[string]string) map[string]*llx.RawData {
 	return map[string]*llx.RawData{
-		"__id":    llx.StringData("mikrotik.user.group/" + row["name"]),
+		"__id":    llx.StringData("mikrotik.userGroup/" + row["name"]),
 		"name":    llx.StringData(row["name"]),
 		"policy":  listField(row, "policy"),
 		"skin":    llx.StringData(row["skin"]),
@@ -427,7 +542,7 @@ func userGroupArgs(row map[string]string) map[string]*llx.RawData {
 }
 
 func newMikrotikUserGroup(runtime *plugin.Runtime, row map[string]string) (plugin.Resource, error) {
-	return CreateResource(runtime, "mikrotik.user.group", userGroupArgs(row))
+	return CreateResource(runtime, "mikrotik.userGroup", userGroupArgs(row))
 }
 
 func initMikrotikUserGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -447,5 +562,5 @@ func initMikrotikUserGroup(runtime *plugin.Runtime, args map[string]*llx.RawData
 			return userGroupArgs(row), nil, nil
 		}
 	}
-	return nil, nil, fmt.Errorf("mikrotik.user.group %q not found", name)
+	return nil, nil, fmt.Errorf("mikrotik.userGroup %q not found", name)
 }

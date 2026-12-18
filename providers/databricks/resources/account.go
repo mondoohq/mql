@@ -18,6 +18,7 @@ type mqlDatabricksWorkspaceInternal struct {
 	cachePrivateAccessSettingsId      string
 	cacheManagedServicesCustomerKeyId string
 	cacheStorageCustomerKeyId         string
+	cacheWorkspace                    provisioning.Workspace
 }
 
 func (r *mqlDatabricks) workspaces() ([]any, error) {
@@ -65,6 +66,7 @@ func newMqlDatabricksWorkspace(runtime *plugin.Runtime, ws provisioning.Workspac
 	mqlWorkspace.cachePrivateAccessSettingsId = ws.PrivateAccessSettingsId
 	mqlWorkspace.cacheManagedServicesCustomerKeyId = ws.ManagedServicesCustomerManagedKeyId
 	mqlWorkspace.cacheStorageCustomerKeyId = ws.StorageCustomerManagedKeyId
+	mqlWorkspace.cacheWorkspace = ws
 	return mqlWorkspace, nil
 }
 

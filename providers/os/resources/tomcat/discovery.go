@@ -107,7 +107,7 @@ func PathsFromCommand(cmd string) (home string, base string) {
 // PathsFromEnviron extracts CATALINA_HOME and CATALINA_BASE from the raw,
 // NUL-separated contents of a process's environment.
 func PathsFromEnviron(environ string) (home string, base string) {
-	for _, entry := range strings.Split(environ, "\x00") {
+	for entry := range strings.SplitSeq(environ, "\x00") {
 		key, value, found := strings.Cut(entry, "=")
 		if !found {
 			continue
@@ -124,7 +124,7 @@ func PathsFromEnviron(environ string) (home string, base string) {
 
 // IsCatalinaUnit reports whether a systemd unit file starts Tomcat.
 func IsCatalinaUnit(content string) bool {
-	for _, line := range strings.Split(content, "\n") {
+	for line := range strings.SplitSeq(content, "\n") {
 		line = strings.TrimSpace(line)
 		if !strings.HasPrefix(line, "ExecStart") && !strings.HasPrefix(line, "Environment") {
 			continue
@@ -143,7 +143,7 @@ func IsCatalinaUnit(content string) bool {
 func PathsFromUnit(content string) (home string, base string, envFiles []string) {
 	envFiles = []string{}
 
-	for _, line := range strings.Split(content, "\n") {
+	for line := range strings.SplitSeq(content, "\n") {
 		line = strings.TrimSpace(line)
 		key, value, found := strings.Cut(line, "=")
 		if !found {
@@ -187,7 +187,7 @@ func PathsFromUnit(content string) (home string, base string, envFiles []string)
 // environment file — a unit's EnvironmentFile= target, /etc/tomcat/tomcat.conf,
 // /etc/sysconfig/tomcat, or an instance's bin/setenv.sh.
 func PathsFromEnvFile(content string) (home string, base string) {
-	for _, line := range strings.Split(content, "\n") {
+	for line := range strings.SplitSeq(content, "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
@@ -210,7 +210,29 @@ func PathsFromEnvFile(content string) (home string, base string) {
 // PathsFromSystemd scans the systemd unit directories for a unit that starts
 // Tomcat and reads CATALINA_HOME / CATALINA_BASE out of it.
 func PathsFromSystemd(fs afero.Fs) (string, string) {
+	for _, unit := range catalinaUnits(fs) {
+		if unit.Home != "" || unit.Base != "" {
+			return unit.Home, unit.Base
+		}
+	}
+	return "", ""
+}
+
+// CatalinaUnit is a systemd unit that starts Tomcat, with the paths it
+// declares directly or through its EnvironmentFile= targets.
+type CatalinaUnit struct {
+	Path     string
+	Content  string
+	Home     string
+	Base     string
+	EnvFiles []string
+}
+
+// catalinaUnits returns every systemd unit that starts Tomcat, in the order
+// the unit directories are scanned.
+func catalinaUnits(fs afero.Fs) []CatalinaUnit {
 	afs := &afero.Afero{Fs: fs}
+	res := []CatalinaUnit{}
 
 	for _, dir := range SystemdUnitDirs {
 		entries, err := afs.ReadDir(dir)
@@ -229,7 +251,8 @@ func PathsFromSystemd(fs afero.Fs) (string, string) {
 				continue
 			}
 
-			content, err := afs.ReadFile(path.Join(dir, name))
+			unitPath := path.Join(dir, name)
+			content, err := afs.ReadFile(unitPath)
 			if err != nil || !IsCatalinaUnit(string(content)) {
 				continue
 			}
@@ -252,13 +275,17 @@ func PathsFromSystemd(fs afero.Fs) (string, string) {
 				}
 			}
 
-			if home != "" || base != "" {
-				return home, base
-			}
+			res = append(res, CatalinaUnit{
+				Path:     unitPath,
+				Content:  string(content),
+				Home:     home,
+				Base:     base,
+				EnvFiles: envFiles,
+			})
 		}
 	}
 
-	return "", ""
+	return res
 }
 
 // PathsFromEnvConfigs reads the distribution-specific environment files that

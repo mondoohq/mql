@@ -8,7 +8,6 @@ import (
 	"errors"
 	"time"
 
-	"github.com/oracle/oci-go-sdk/v65/common"
 	"github.com/oracle/oci-go-sdk/v65/waf"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
@@ -35,7 +34,7 @@ func (o *mqlOciWaf) firewalls() ([]any, error) {
 
 			items, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]waf.WebAppFirewallSummary, *string, error) {
 				response, err := svc.ListWebAppFirewalls(ctx, waf.ListWebAppFirewallsRequest{
-					CompartmentId: common.String(compartmentID),
+					CompartmentId: new(compartmentID),
 					Page:          page,
 				})
 				if err != nil {
@@ -139,7 +138,7 @@ func (o *mqlOciWaf) policies() ([]any, error) {
 
 			items, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]waf.WebAppFirewallPolicySummary, *string, error) {
 				response, err := svc.ListWebAppFirewallPolicies(ctx, waf.ListWebAppFirewallPoliciesRequest{
-					CompartmentId: common.String(compartmentID),
+					CompartmentId: new(compartmentID),
 					Page:          page,
 				})
 				if err != nil {
@@ -177,7 +176,9 @@ func (o *mqlOciWaf) policies() ([]any, error) {
 				if err != nil {
 					return nil, err
 				}
-				res = append(res, mqlInstance)
+				mqlPolicy := mqlInstance.(*mqlOciWafPolicy)
+				mqlPolicy.cacheRegion = region
+				res = append(res, mqlPolicy)
 			}
 
 			return res, nil
@@ -221,4 +222,27 @@ func (o *mqlOciWafPolicy) id() (string, error) {
 
 type mqlOciWafPolicyInternal struct {
 	ociCompartmentRef
+	// WAF policies are regional, so the detail fetch has to go back to the
+	// region the policy was listed in.
+	cacheRegion string
+	detail      ociLazy[*waf.WebAppFirewallPolicy]
+}
+
+// webAppFirewalls lists the web application firewalls attached to the load
+// balancer, read from the firewall listing.
+func (o *mqlOciLoadBalancerLoadBalancer) webAppFirewalls() ([]any, error) {
+	items, err := ociServiceCollection(o.MqlRuntime, "oci.waf", func(r plugin.Resource) *plugin.TValue[[]any] {
+		return r.(*mqlOciWaf).GetFirewalls()
+	})
+	if err != nil {
+		return nil, err
+	}
+	res := []any{}
+	for _, raw := range items {
+		fw, ok := raw.(*mqlOciWafFirewall)
+		if ok && fw.cacheLoadBalancerID != "" && fw.cacheLoadBalancerID == o.Id.Data {
+			res = append(res, fw)
+		}
+	}
+	return res, nil
 }

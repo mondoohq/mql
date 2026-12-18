@@ -95,8 +95,8 @@ func (r *mqlAlicloudEs) instances() ([]any, error) {
 		firstPage := true
 		for {
 			resp, err := client.ListInstance(&esclient.ListInstanceRequest{
-				Page: tea.Int32(page),
-				Size: tea.Int32(size),
+				Page: new(page),
+				Size: new(size),
 			})
 			if err != nil {
 				// A first-page error means the region has no Elasticsearch or the
@@ -156,6 +156,10 @@ type mqlAlicloudEsInstanceInternal struct {
 	detailLock    sync.Mutex
 	detailFetched atomic.Bool
 	detail        *esclient.DescribeInstanceResponseBodyResult
+
+	snapshotLock    sync.Mutex
+	snapshotFetched atomic.Bool
+	snapshot        *esclient.DescribeSnapshotSettingResponseBodyResult
 }
 
 // newEsInstance builds an alicloud.es.instance from a ListInstance item. The
@@ -189,27 +193,37 @@ func newEsInstance(runtime *plugin.Runtime, region string, inst *esclient.ListIn
 		}
 	}
 
+	indexNodes, searchNodes := esNodeTiers(inst)
+
 	resource, err := CreateResource(runtime, "alicloud.es.instance", map[string]*llx.RawData{
 		// region-qualified so two clusters can never share a cache key, matching
 		// the RDS and PolarDB keys; instanceId stays the user-facing field
-		"__id":            llx.StringData(region + "/" + tea.StringValue(inst.InstanceId)),
-		"instanceId":      llx.StringDataPtr(inst.InstanceId),
-		"description":     llx.StringDataPtr(inst.Description),
-		"esVersion":       llx.StringDataPtr(inst.EsVersion),
-		"status":          llx.StringDataPtr(inst.Status),
-		"regionId":        llx.StringData(region),
-		"paymentType":     llx.StringDataPtr(inst.PaymentType),
-		"nodeAmount":      llx.IntData(int64(tea.Int32Value(inst.NodeAmount))),
-		"zoneCount":       llx.IntData(int64(tea.Int32Value(inst.ZoneCount))),
-		"dedicatedMaster": llx.BoolData(tea.BoolValue(inst.DedicateMaster)),
-		"protocol":        llx.StringDataPtr(inst.Protocol),
-		"domain":          llx.StringDataPtr(inst.Domain),
-		"port":            llx.IntData(port),
-		"diskEncrypted":   llx.BoolData(diskEncrypted),
-		"resourceGroupId": llx.StringDataPtr(inst.ResourceGroupId),
-		"tags":            llx.MapData(tags, types.String),
-		"createdAt":       llx.TimeDataPtr(esParseTime(inst.CreatedAt)),
-		"updatedAt":       llx.TimeDataPtr(esParseTime(inst.UpdatedAt)),
+		"__id":               llx.StringData(region + "/" + tea.StringValue(inst.InstanceId)),
+		"instanceId":         llx.StringDataPtr(inst.InstanceId),
+		"description":        llx.StringDataPtr(inst.Description),
+		"esVersion":          llx.StringDataPtr(inst.EsVersion),
+		"status":             llx.StringDataPtr(inst.Status),
+		"regionId":           llx.StringData(region),
+		"paymentType":        llx.StringDataPtr(inst.PaymentType),
+		"nodeAmount":         llx.IntData(int64(tea.Int32Value(inst.NodeAmount))),
+		"zoneCount":          llx.IntData(int64(tea.Int32Value(inst.ZoneCount))),
+		"dedicatedMaster":    llx.BoolData(tea.BoolValue(inst.DedicateMaster)),
+		"protocol":           llx.StringDataPtr(inst.Protocol),
+		"domain":             llx.StringDataPtr(inst.Domain),
+		"port":               llx.IntData(port),
+		"diskEncrypted":      llx.BoolData(diskEncrypted),
+		"indexNodeSpec":      llx.StringDataPtr(indexNodes.spec),
+		"indexNodeAmount":    llx.IntDataPtr(indexNodes.amount),
+		"indexNodeDiskSize":  llx.IntDataPtr(indexNodes.disk),
+		"indexNodeDiskType":  llx.StringDataPtr(indexNodes.diskType),
+		"searchNodeSpec":     llx.StringDataPtr(searchNodes.spec),
+		"searchNodeAmount":   llx.IntDataPtr(searchNodes.amount),
+		"searchNodeDiskSize": llx.IntDataPtr(searchNodes.disk),
+		"searchNodeDiskType": llx.StringDataPtr(searchNodes.diskType),
+		"resourceGroupId":    llx.StringDataPtr(inst.ResourceGroupId),
+		"tags":               llx.MapData(tags, types.String),
+		"createdAt":          llx.TimeDataPtr(esParseTime(inst.CreatedAt)),
+		"updatedAt":          llx.TimeDataPtr(esParseTime(inst.UpdatedAt)),
 	})
 	if err != nil {
 		return nil, err
@@ -252,7 +266,7 @@ func initAlicloudEsInstance(runtime *plugin.Runtime, args map[string]*llx.RawDat
 		return nil, nil, err
 	}
 	resp, err := client.ListInstance(&esclient.ListInstanceRequest{
-		InstanceId: tea.String(instanceID),
+		InstanceId: new(instanceID),
 		Page:       tea.Int32(1),
 		Size:       tea.Int32(100),
 	})
@@ -322,7 +336,7 @@ func (r *mqlAlicloudEsInstance) detailFor() (*esclient.DescribeInstanceResponseB
 	if err != nil {
 		return nil, err
 	}
-	resp, err := client.DescribeInstance(tea.String(r.InstanceId.Data))
+	resp, err := client.DescribeInstance(new(r.InstanceId.Data))
 	if err != nil {
 		return nil, err
 	}
@@ -422,4 +436,118 @@ func (r *mqlAlicloudEsInstance) internetExposed() (bool, error) {
 		return false, err
 	}
 	return esInternetExposed(tea.BoolValue(d.EnablePublic), tea.BoolValue(d.EnableKibanaPublicNetwork)), nil
+}
+
+// esClassifyError maps a refused Elasticsearch API call to its ADR 046 kind,
+// naming the permission the call needs. An error the target did not refuse,
+// such as a transport failure or a server fault, is returned unchanged.
+func esClassifyError(err error, permission string) error {
+	var sdkErr *tea.SDKError
+	if !errors.As(err, &sdkErr) || sdkErr.StatusCode == nil {
+		return err
+	}
+	switch *sdkErr.StatusCode {
+	case http.StatusUnauthorized:
+		return llx.Unauthenticated(err)
+	case http.StatusForbidden:
+		return llx.Forbidden(err, llx.WithPermissions(permission))
+	}
+	return err
+}
+
+// snapshotSettingFor loads and memoizes the automatic snapshot setting, so the
+// snapshot accessors share one DescribeSnapshotSetting call. An error is not
+// cached, so a later access retries.
+func (r *mqlAlicloudEsInstance) snapshotSettingFor() (*esclient.DescribeSnapshotSettingResponseBodyResult, error) {
+	if r.snapshotFetched.Load() {
+		return r.snapshot, nil
+	}
+	r.snapshotLock.Lock()
+	defer r.snapshotLock.Unlock()
+	if r.snapshotFetched.Load() {
+		return r.snapshot, nil
+	}
+
+	conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
+	client, err := conn.ElasticsearchClient(r.region)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.DescribeSnapshotSetting(new(r.InstanceId.Data))
+	if err != nil {
+		return nil, esClassifyError(err, "elasticsearch:DescribeSnapshotSetting")
+	}
+	if resp != nil && resp.Body != nil {
+		r.snapshot = resp.Body.Result
+	}
+	r.snapshotFetched.Store(true)
+	return r.snapshot, nil
+}
+
+// esSnapshotIndices flattens the index list of a snapshot setting. A setting
+// that carries no list at all yields nil, so the field reads null rather than
+// an empty list that would claim no index is covered.
+func esSnapshotIndices(s *esclient.DescribeSnapshotSettingResponseBodyResult) []any {
+	if s == nil || s.Indices == nil {
+		return nil
+	}
+	return esStrings(s.Indices)
+}
+
+func (r *mqlAlicloudEsInstance) autoSnapshotEnabled() (bool, error) {
+	s, err := r.snapshotSettingFor()
+	if err != nil {
+		return false, err
+	}
+	if s == nil || s.Enable == nil {
+		r.AutoSnapshotEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *s.Enable, nil
+}
+
+func (r *mqlAlicloudEsInstance) autoSnapshotSchedule() (string, error) {
+	s, err := r.snapshotSettingFor()
+	if err != nil {
+		return "", err
+	}
+	if s == nil || s.QuartzRegex == nil {
+		r.AutoSnapshotSchedule.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *s.QuartzRegex, nil
+}
+
+func (r *mqlAlicloudEsInstance) snapshotIndices() ([]any, error) {
+	s, err := r.snapshotSettingFor()
+	if err != nil {
+		return nil, err
+	}
+	indices := esSnapshotIndices(s)
+	if indices == nil {
+		r.SnapshotIndices.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return indices, nil
+}
+
+// esNodeTierConfig holds the settings of an index or search node tier, which
+// the SDK models as two distinct types with the same fields.
+type esNodeTierConfig struct {
+	spec     *string
+	amount   *int32
+	disk     *int32
+	diskType *string
+}
+
+// esNodeTiers reads the index and search node tiers of a cluster. A cluster
+// without separate index or search nodes leaves a tier unset, so its fields
+// stay null rather than reporting a tier of zero nodes.
+func esNodeTiers(inst *esclient.ListInstanceResponseBodyResult) (index, search esNodeTierConfig) {
+	if c := inst.IndexNodeConfiguration; c != nil {
+		index = esNodeTierConfig{spec: c.Spec, amount: c.Amount, disk: c.Disk, diskType: c.DiskType}
+	}
+	if c := inst.SearchNodeConfiguration; c != nil {
+		search = esNodeTierConfig{spec: c.Spec, amount: c.Amount, disk: c.Disk, diskType: c.DiskType}
+	}
+	return index, search
 }

@@ -5,6 +5,7 @@ package lrcore
 
 import (
 	"bytes"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -204,6 +205,16 @@ name {
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "resource name")
 		assert.Contains(t, err.Error(), "missing the required blank `//` separator")
+	})
+
+	t.Run("accepts a blank separator with CRLF line endings", func(t *testing.T) {
+		src := "option provider = \"test\"\r\n\r\n" +
+			"// Resource title\r\n//\r\n// The longer description.\r\n" +
+			"name {\r\n\t// Field title\r\n\t//\r\n\t// The field description.\r\n\tfield string\r\n}\r\n"
+		ast, err := Parse(src)
+		require.NoError(t, err)
+		_, err = Schema(ast)
+		require.NoError(t, err)
 	})
 
 	t.Run("rejects multi-line field comment without blank separator", func(t *testing.T) {
@@ -494,6 +505,54 @@ name {
 		require.NotNil(t, f)
 		assert.Equal(t, "Budget type", f.Title)
 		assert.Equal(t, "One of COST, USAGE, RI_UTILIZATION, RI_COVERAGE.", f.Desc)
+	})
+
+	t.Run("keeps description line breaks for markdown", func(t *testing.T) {
+		res := parse(t, `
+option provider = "test"
+
+// Resource title
+//
+// Wrapped prose
+// continues here.
+//
+// | id | name |
+// |---|---|
+// | a | A |
+name {
+	val type
+}
+`)
+		require.Len(t, res.Resources, 1)
+		assert.Equal(t, "Resource title", res.Resources[0].title)
+		assert.Equal(t, "Wrapped prose continues here.\n\n| id | name |\n|---|---|\n| a | A |", res.Resources[0].desc)
+	})
+
+	t.Run("reflows wrapped prose and keeps markdown blocks", func(t *testing.T) {
+		tests := []struct {
+			name  string
+			lines []string
+			want  string
+		}{
+			{"single line", []string{"One line."}, "One line."},
+			{"wrapped prose", []string{"A sentence wrapped", "over two lines."}, "A sentence wrapped over two lines."},
+			{"paragraphs", []string{"First.", "", "Second", "wrapped."}, "First.\n\nSecond wrapped."},
+			{"prose after table", []string{"| a |", "|---|", "Trailing."}, "| a |\n|---|\nTrailing."},
+			{"list with wrapped item", []string{"Kinds:", "- one, which", "wraps", "- two", "1. three"}, "Kinds:\n- one, which wraps\n- two\n1. three"},
+			{"heading", []string{"# Head", "Body text", "wraps."}, "# Head\nBody text wraps."},
+			{"fenced code keeps lines and blanks", []string{"```", "a", "", "b", "```", "After."}, "```\na\n\nb\n```\nAfter."},
+			{"number without list marker", []string{"Retained for", "30 days."}, "Retained for 30 days."},
+			{"wrapped sentence starting with a number", []string{"Key size, for example", "256. 0 when unknown."}, "Key size, for example 256. 0 when unknown."},
+			{"numbered list after a blank line", []string{"Steps:", "", "2. two", "3. three"}, "Steps:\n\n2. two\n3. three"},
+			{"numbered list starting at 1", []string{"Steps:", "1. one", "2. two", "3. three"}, "Steps:\n1. one\n2. two\n3. three"},
+			{"wrapped line starting with >", []string{"Settings", "> Sharing on Ventura."}, "Settings > Sharing on Ventura."},
+			{"wrapped line starting with a hash", []string{"Issue", "#42 tracks it."}, "Issue #42 tracks it."},
+		}
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				assert.Equal(t, tt.want, reflowDescription(tt.lines))
+			})
+		}
 	})
 
 	t.Run("resource with a list type", func(t *testing.T) {
@@ -831,9 +890,7 @@ os.host {
 }
 `
 			local := map[string]string{"providers/os/resources/os.lr": src}
-			for k, v := range files {
-				local[k] = v
-			}
+			maps.Copy(local, files)
 
 			res, err := Resolve("providers/os/resources/os.lr", func(path string) ([]byte, error) {
 				raw, ok := local[path]
@@ -1419,4 +1476,137 @@ demo.any {
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "which the compiler answers itself")
 	})
+}
+
+func TestValidateFieldShadowing(t *testing.T) {
+	t.Run("rejects a resource named after a live field", func(t *testing.T) {
+		// The silent half: this compiles, lints clean, and answers with the
+		// resource instead of the string.
+		_, err := Parse(`
+option provider = "test"
+
+user.account {
+	email string
+	emails() []user.account.email
+}
+
+private user.account.email {
+	address string
+}
+`)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "resource user.account.email has the same name as the field email on user.account")
+		assert.Contains(t, err.Error(), "name the resource after the accessor that returns it")
+	})
+
+	t.Run("rejects a resource named after the deprecated field it replaces", func(t *testing.T) {
+		_, err := Parse(`
+option provider = "test"
+
+cache.instance {
+	config @maturity("deprecated") @replaced_by("cache.instance.settings") dict
+	settings cache.instance.config
+}
+
+private cache.instance.config {
+	enabled bool
+}
+`)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "resource cache.instance.config")
+		assert.Contains(t, err.Error(), "revokes the deprecation window")
+	})
+
+	t.Run("rejects a public resource shadowing a field too", func(t *testing.T) {
+		// prefersFieldOverResource declines outright on a public target, so
+		// there is not even the private case's redirect to fall back on.
+		_, err := Parse(`
+option provider = "test"
+
+device.user {
+	group string
+	userGroup() device.user.group
+}
+
+device.user.group {
+	name string
+}
+`)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "resource device.user.group has the same name as the field group")
+	})
+
+	t.Run("allows a field whose own type is that resource", func(t *testing.T) {
+		// The ordinary accessor shape: both readings denote the same thing, and
+		// mqlc's prefersFieldOverResource routes the path back to the field.
+		_, err := Parse(`
+option provider = "test"
+
+http.header {
+	setCookie() @maturity("deprecated") http.header.setCookie
+	setCookies() []http.header.setCookie
+}
+
+private http.header.setCookie {
+	name string
+}
+`)
+		require.NoError(t, err)
+	})
+
+	t.Run("rejects an alias that occupies a field's path", func(t *testing.T) {
+		// An alias lands in the same resource map a declaration does, so it
+		// wins the path the same way. Nothing else checks it against fields.
+		_, err := Parse(`
+option provider = "test"
+
+alias cloud.compute = cloud.project.computeService
+
+cloud {
+	compute string
+}
+
+cloud.project.computeService {
+	region string
+}
+`)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "alias cloud.compute has the same name as the field compute on cloud")
+		assert.Contains(t, err.Error(), "Rename the alias, or drop the field it hides")
+	})
+
+	t.Run("allows an alias beside a field typed as its target", func(t *testing.T) {
+		// Same accessor shape as a resource: both readings denote the target,
+		// so nothing becomes unreachable.
+		_, err := Parse(`
+option provider = "test"
+
+alias cloud.compute = cloud.project.computeService
+
+cloud {
+	compute() cloud.project.computeService
+}
+
+cloud.project.computeService {
+	region string
+}
+`)
+		require.NoError(t, err)
+	})
+
+	t.Run("allows a list field whose element type is that resource", func(t *testing.T) {
+		_, err := Parse(`
+option provider = "test"
+
+pool.owner {
+	members @maturity("deprecated") []pool.owner.members
+}
+
+private pool.owner.members {
+	name string
+}
+`)
+		require.NoError(t, err)
+	})
+
 }

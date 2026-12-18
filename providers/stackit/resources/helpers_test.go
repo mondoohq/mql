@@ -5,12 +5,17 @@ package resources
 
 import (
 	"errors"
+	"net/http"
 	"reflect"
 	"testing"
 	"time"
 
 	"github.com/stackitcloud/stackit-sdk-go/core/oapierror"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 func TestTimeOrNil(t *testing.T) {
@@ -191,8 +196,8 @@ func TestLabelData(t *testing.T) {
 		{"nil", nil, wantEmpty},
 		{"empty string map", map[string]string{}, wantEmpty},
 		{"string map", map[string]string{"env": "prod", "tier": "frontend"}, wantOne},
-		{"any map (string values)", map[string]interface{}{"env": "prod", "tier": "frontend"}, wantOne},
-		{"any map drops non-strings", map[string]interface{}{"env": "prod", "n": 7}, map[string]any{"env": "prod"}},
+		{"any map (string values)", map[string]any{"env": "prod", "tier": "frontend"}, wantOne},
+		{"any map drops non-strings", map[string]any{"env": "prod", "n": 7}, map[string]any{"env": "prod"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -214,10 +219,10 @@ func TestLabelData(t *testing.T) {
 }
 
 func TestDictAny(t *testing.T) {
-	in := map[string]interface{}{
+	in := map[string]any{
 		"a": "x",
-		"b": []interface{}{"y", 1.0},
-		"c": map[string]interface{}{"d": true},
+		"b": []any{"y", 1.0},
+		"c": map[string]any{"d": true},
 	}
 	out := dictAny(in)
 	m, ok := out.(map[string]any)
@@ -365,4 +370,21 @@ func TestStrOrNil(t *testing.T) {
 			t.Fatalf("strOrNil(\"\", true) = %q, want %q", *got, "")
 		}
 	})
+}
+
+func TestDeniedList(t *testing.T) {
+	denied := &oapierror.GenericOpenAPIError{StatusCode: http.StatusForbidden}
+
+	// Structured errors off: the v13 answer, an empty list and no error.
+	list, err := deniedList(denied)
+	require.NoError(t, err)
+	assert.Equal(t, []any{}, list)
+
+	// Structured errors on: the refusal is the answer, classified, so a
+	// missing permission does not read as an empty project.
+	plugin.ReadFeatures([]byte(mql.Features{byte(mql.StructuredErrors)}))
+	t.Cleanup(func() { plugin.ReadFeatures(nil) })
+	list, err = deniedList(denied)
+	assert.Nil(t, list)
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(err))
 }

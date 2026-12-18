@@ -1,0 +1,10 @@
+#
+# Copyright (c) 1999, 2013, Oracle and/or its affiliates. All rights reserved.
+#
+# The system provided entries are stored in different files
+# under "/etc/user_attr.d".  They should not be copied to this file.
+#
+# Only local changes should be stored in this file.
+#
+root::::type=role
+opc::::lock_after_retries=no;profiles=System Administrator;roles=root;clearance=ADMIN_HIGH;min_label=ADMIN_LOW

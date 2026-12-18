@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	crclient "github.com/alibabacloud-go/cr-20181201/v3/client"
 	tea "github.com/alibabacloud-go/tea/tea"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -39,11 +40,11 @@ func TestAcrEpochMillisString(t *testing.T) {
 		want *time.Time
 	}{
 		{"nil stays nil", nil, nil},
-		{"empty stays nil", tea.String(""), nil},
-		{"zero stays nil", tea.String("0"), nil},
-		{"not a number stays nil", tea.String("2019-07-11T12:54:39Z"), nil},
-		{"whitespace is tolerated", tea.String(" 1562849679000 "), timePtr(time.Date(2019, 7, 11, 12, 54, 39, 0, time.UTC))},
-		{"a real timestamp converts", tea.String("1562849679000"), timePtr(time.Date(2019, 7, 11, 12, 54, 39, 0, time.UTC))},
+		{"empty stays nil", new(""), nil},
+		{"zero stays nil", new("0"), nil},
+		{"not a number stays nil", new("2019-07-11T12:54:39Z"), nil},
+		{"whitespace is tolerated", new(" 1562849679000 "), new(time.Date(2019, 7, 11, 12, 54, 39, 0, time.UTC))},
+		{"a real timestamp converts", new("1562849679000"), new(time.Date(2019, 7, 11, 12, 54, 39, 0, time.UTC))},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -58,7 +59,8 @@ func TestAcrEpochMillisString(t *testing.T) {
 	}
 }
 
-func timePtr(t time.Time) *time.Time { return &t }
+//go:fix inline
+func timePtr(t time.Time) *time.Time { return new(t) }
 
 // TestAcrRepoIsPublic covers the two-factor public verdict. PUBLIC visibility
 // alone is not reachability: a public repository inside an instance whose
@@ -85,4 +87,28 @@ func TestAcrRepoIsPublic(t *testing.T) {
 			assert.Equal(t, tt.want, acrRepoIsPublic(tt.repoType, tt.internetEnabled))
 		})
 	}
+}
+
+// TestAcrInternetReachable covers the predicate behind internetReachable.
+func TestAcrInternetReachable(t *testing.T) {
+	entry := func(cidr string) *crclient.GetInstanceEndpointResponseBodyAclEntries {
+		return &crclient.GetInstanceEndpointResponseBodyAclEntries{Entry: tea.String(cidr)}
+	}
+	// Synthetic: endpoint states as GetInstanceEndpoint reports them; no target
+	// showed this.
+	assert.False(t, acrInternetReachable(nil), "no endpoint detail")
+	assert.False(t, acrInternetReachable(&crclient.GetInstanceEndpointResponseBody{Enable: tea.Bool(false)}),
+		"disabled internet endpoint")
+	assert.True(t, acrInternetReachable(&crclient.GetInstanceEndpointResponseBody{Enable: tea.Bool(true), AclEnable: tea.Bool(false)}),
+		"enabled endpoint with no address list admits everyone")
+	assert.False(t, acrInternetReachable(&crclient.GetInstanceEndpointResponseBody{Enable: tea.Bool(true), AclEnable: tea.Bool(true)}),
+		"enforced empty list admits no one")
+	assert.False(t, acrInternetReachable(&crclient.GetInstanceEndpointResponseBody{
+		Enable: tea.Bool(true), AclEnable: tea.Bool(true),
+		AclEntries: []*crclient.GetInstanceEndpointResponseBodyAclEntries{entry("203.0.113.0/24"), nil},
+	}), "narrow list")
+	assert.True(t, acrInternetReachable(&crclient.GetInstanceEndpointResponseBody{
+		Enable: tea.Bool(true), AclEnable: tea.Bool(true),
+		AclEntries: []*crclient.GetInstanceEndpointResponseBodyAclEntries{entry("203.0.113.0/24"), entry("0.0.0.0/0")},
+	}), "list admitting every address")
 }

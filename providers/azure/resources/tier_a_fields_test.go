@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	compute "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/compute/armcompute/v8"
+	compute "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/compute/armcompute/v9"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -258,8 +258,8 @@ func TestDiskNilPropertiesReportsNullNotUnset(t *testing.T) {
 	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
 
 	res, err := diskToMql(runtime, compute.Disk{
-		ID:   strp("/subscriptions/sub-1/resourceGroups/rg/providers/Microsoft.Compute/disks/d1"),
-		Name: strp("d1"),
+		ID:   new("/subscriptions/sub-1/resourceGroups/rg/providers/Microsoft.Compute/disks/d1"),
+		Name: new("d1"),
 	})
 	require.NoError(t, err)
 	require.NotNil(t, res)

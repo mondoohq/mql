@@ -11,10 +11,11 @@ import (
 	"reflect"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	gitlab "gitlab.com/gitlab-org/api/client-go/v2"
+	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 	"go.mondoo.com/mql/llx"
 )
 
@@ -220,8 +221,117 @@ func TestSetInstanceSettingsPolicyArgsCoversEveryDecodedSetting(t *testing.T) {
 	args := map[string]*llx.RawData{}
 	setInstanceSettingsPolicyArgs(args, &instanceSettingsPolicy{})
 
-	assert.Equal(t, reflect.TypeOf(instanceSettingsPolicy{}).NumField(), len(args),
+	assert.Equal(t, reflect.TypeFor[instanceSettingsPolicy]().NumField(), len(args),
 		"every setting decoded from the response has to reach the resource, or it is dead schema")
+}
+
+func TestInstanceSettingsPolicyDecodesRateLimits(t *testing.T) {
+	// Every group gets distinct numbers and alternating enabled flags, so a tag
+	// pointing at a neighbouring throttle fails instead of matching by accident.
+	payload := []byte(`{
+		"throttle_unauthenticated_api_enabled": true,
+		"throttle_unauthenticated_api_requests_per_period": 1000,
+		"throttle_unauthenticated_api_period_in_seconds": 60,
+		"throttle_authenticated_api_enabled": false,
+		"throttle_authenticated_api_requests_per_period": 1001,
+		"throttle_authenticated_api_period_in_seconds": 61,
+		"throttle_unauthenticated_web_enabled": true,
+		"throttle_unauthenticated_web_requests_per_period": 1002,
+		"throttle_unauthenticated_web_period_in_seconds": 62,
+		"throttle_authenticated_web_enabled": false,
+		"throttle_authenticated_web_requests_per_period": 1003,
+		"throttle_authenticated_web_period_in_seconds": 63,
+		"throttle_unauthenticated_git_http_enabled": true,
+		"throttle_unauthenticated_git_http_requests_per_period": 1004,
+		"throttle_unauthenticated_git_http_period_in_seconds": 64,
+		"throttle_authenticated_git_http_enabled": false,
+		"throttle_authenticated_git_http_requests_per_period": 1005,
+		"throttle_authenticated_git_http_period_in_seconds": 65,
+		"throttle_authenticated_mcp_enabled": true,
+		"throttle_authenticated_mcp_requests_per_period": 1006,
+		"throttle_authenticated_mcp_period_in_seconds": 66,
+		"throttle_protected_paths_enabled": false,
+		"throttle_protected_paths_requests_per_period": 1007,
+		"throttle_protected_paths_period_in_seconds": 67,
+		"raw_blob_request_limit": 300,
+		"raw_blob_request_limit_unauthenticated": 800,
+		"audit_events_api_limit": 200
+	}`)
+
+	policy := &instanceSettingsPolicy{}
+	require.NoError(t, json.Unmarshal(payload, policy))
+
+	require.NotNil(t, policy.ThrottleUnauthenticatedAPIEnabled)
+	assert.Equal(t, true, *policy.ThrottleUnauthenticatedAPIEnabled)
+	require.NotNil(t, policy.ThrottleUnauthenticatedAPIRequestsPerPeriod)
+	assert.EqualValues(t, 1000, *policy.ThrottleUnauthenticatedAPIRequestsPerPeriod)
+	require.NotNil(t, policy.ThrottleUnauthenticatedAPIPeriodInSeconds)
+	assert.EqualValues(t, 60, *policy.ThrottleUnauthenticatedAPIPeriodInSeconds)
+	require.NotNil(t, policy.ThrottleAuthenticatedAPIEnabled)
+	assert.Equal(t, false, *policy.ThrottleAuthenticatedAPIEnabled)
+	require.NotNil(t, policy.ThrottleAuthenticatedAPIRequestsPerPeriod)
+	assert.EqualValues(t, 1001, *policy.ThrottleAuthenticatedAPIRequestsPerPeriod)
+	require.NotNil(t, policy.ThrottleAuthenticatedAPIPeriodInSeconds)
+	assert.EqualValues(t, 61, *policy.ThrottleAuthenticatedAPIPeriodInSeconds)
+	require.NotNil(t, policy.ThrottleUnauthenticatedWebEnabled)
+	assert.Equal(t, true, *policy.ThrottleUnauthenticatedWebEnabled)
+	require.NotNil(t, policy.ThrottleUnauthenticatedWebRequestsPerPeriod)
+	assert.EqualValues(t, 1002, *policy.ThrottleUnauthenticatedWebRequestsPerPeriod)
+	require.NotNil(t, policy.ThrottleUnauthenticatedWebPeriodInSeconds)
+	assert.EqualValues(t, 62, *policy.ThrottleUnauthenticatedWebPeriodInSeconds)
+	require.NotNil(t, policy.ThrottleAuthenticatedWebEnabled)
+	assert.Equal(t, false, *policy.ThrottleAuthenticatedWebEnabled)
+	require.NotNil(t, policy.ThrottleAuthenticatedWebRequestsPerPeriod)
+	assert.EqualValues(t, 1003, *policy.ThrottleAuthenticatedWebRequestsPerPeriod)
+	require.NotNil(t, policy.ThrottleAuthenticatedWebPeriodInSeconds)
+	assert.EqualValues(t, 63, *policy.ThrottleAuthenticatedWebPeriodInSeconds)
+	require.NotNil(t, policy.ThrottleUnauthenticatedGitHTTPEnabled)
+	assert.Equal(t, true, *policy.ThrottleUnauthenticatedGitHTTPEnabled)
+	require.NotNil(t, policy.ThrottleUnauthenticatedGitHTTPRequestsPerPeriod)
+	assert.EqualValues(t, 1004, *policy.ThrottleUnauthenticatedGitHTTPRequestsPerPeriod)
+	require.NotNil(t, policy.ThrottleUnauthenticatedGitHTTPPeriodInSeconds)
+	assert.EqualValues(t, 64, *policy.ThrottleUnauthenticatedGitHTTPPeriodInSeconds)
+	require.NotNil(t, policy.ThrottleAuthenticatedGitHTTPEnabled)
+	assert.Equal(t, false, *policy.ThrottleAuthenticatedGitHTTPEnabled)
+	require.NotNil(t, policy.ThrottleAuthenticatedGitHTTPRequestsPerPeriod)
+	assert.EqualValues(t, 1005, *policy.ThrottleAuthenticatedGitHTTPRequestsPerPeriod)
+	require.NotNil(t, policy.ThrottleAuthenticatedGitHTTPPeriodInSeconds)
+	assert.EqualValues(t, 65, *policy.ThrottleAuthenticatedGitHTTPPeriodInSeconds)
+	require.NotNil(t, policy.ThrottleAuthenticatedMCPEnabled)
+	assert.Equal(t, true, *policy.ThrottleAuthenticatedMCPEnabled)
+	require.NotNil(t, policy.ThrottleAuthenticatedMCPRequestsPerPeriod)
+	assert.EqualValues(t, 1006, *policy.ThrottleAuthenticatedMCPRequestsPerPeriod)
+	require.NotNil(t, policy.ThrottleAuthenticatedMCPPeriodInSeconds)
+	assert.EqualValues(t, 66, *policy.ThrottleAuthenticatedMCPPeriodInSeconds)
+	require.NotNil(t, policy.ThrottleProtectedPathsEnabled)
+	assert.Equal(t, false, *policy.ThrottleProtectedPathsEnabled)
+	require.NotNil(t, policy.ThrottleProtectedPathsRequestsPerPeriod)
+	assert.EqualValues(t, 1007, *policy.ThrottleProtectedPathsRequestsPerPeriod)
+	require.NotNil(t, policy.ThrottleProtectedPathsPeriodInSeconds)
+	assert.EqualValues(t, 67, *policy.ThrottleProtectedPathsPeriodInSeconds)
+	require.NotNil(t, policy.RawBlobRequestLimit)
+	assert.EqualValues(t, 300, *policy.RawBlobRequestLimit)
+	require.NotNil(t, policy.RawBlobRequestLimitUnauthenticated)
+	assert.EqualValues(t, 800, *policy.RawBlobRequestLimitUnauthenticated)
+	require.NotNil(t, policy.AuditEventsAPILimit)
+	assert.EqualValues(t, 200, *policy.AuditEventsAPILimit)
+}
+
+func TestInstanceSettingsPolicyKeepsUnreportedRateLimitsNull(t *testing.T) {
+	// The Git HTTP throttles arrived in GitLab 17.0 and 18.1 and the MCP
+	// throttle in 19.5. An older instance omits them, and that must not read as
+	// "throttle switched off" or "limit 0".
+	policy := &instanceSettingsPolicy{}
+	require.NoError(t, json.Unmarshal([]byte(`{"id":1,"throttle_unauthenticated_api_enabled":false}`), policy))
+
+	require.NotNil(t, policy.ThrottleUnauthenticatedAPIEnabled)
+	assert.False(t, *policy.ThrottleUnauthenticatedAPIEnabled)
+	assert.Nil(t, policy.ThrottleAuthenticatedMCPEnabled)
+	assert.Nil(t, policy.ThrottleAuthenticatedMCPRequestsPerPeriod)
+	assert.Nil(t, policy.ThrottleUnauthenticatedGitHTTPEnabled)
+	assert.Nil(t, policy.ThrottleAuthenticatedGitHTTPPeriodInSeconds)
+	assert.Nil(t, policy.RawBlobRequestLimitUnauthenticated)
+	assert.Nil(t, policy.AuditEventsAPILimit)
 }
 
 func TestSetInstanceSettingsPolicyArgsCarriesReportedValues(t *testing.T) {
@@ -239,6 +349,18 @@ func TestSetInstanceSettingsPolicyArgsCarriesReportedValues(t *testing.T) {
 	assert.Equal(t, false, args["enforceCiInboundJobTokenScopeEnabled"].Value)
 	assert.Equal(t, int64(30), args["maxPersonalAccessTokenLifetime"].Value)
 	assert.Nil(t, args["adminMode"].Value, "a neighbouring unreported setting stays null")
+
+	requests, period := int64(600), int64(60)
+	args = map[string]*llx.RawData{}
+	setInstanceSettingsPolicyArgs(args, &instanceSettingsPolicy{
+		ThrottleAuthenticatedMCPEnabled:           &enabled,
+		ThrottleAuthenticatedMCPRequestsPerPeriod: &requests,
+		ThrottleAuthenticatedMCPPeriodInSeconds:   &period,
+	})
+	assert.Equal(t, true, args["throttleAuthenticatedMcpEnabled"].Value)
+	assert.Equal(t, int64(600), args["throttleAuthenticatedMcpRequestsPerPeriod"].Value)
+	assert.Equal(t, int64(60), args["throttleAuthenticatedMcpPeriodInSeconds"].Value)
+	assert.Nil(t, args["throttleAuthenticatedApiEnabled"].Value, "a neighbouring unreported throttle stays null")
 }
 
 //
@@ -328,6 +450,60 @@ func TestDecodeHooksKeepsUnreportedRepositoryUpdateEventsNull(t *testing.T) {
 		"a hook tier that does not carry the attribute must read null, not 'trigger switched off'")
 }
 
+func TestDecodeHooksKeepsUnreportedSigningTokenPresenceNull(t *testing.T) {
+	raw := []json.RawMessage{
+		json.RawMessage(`{"id":1,"signing_token_present":true}`),
+		json.RawMessage(`{"id":2,"signing_token_present":false}`),
+		json.RawMessage(`{"id":3}`),
+	}
+
+	_, presence, err := decodeHooks[gitlab.Hook](raw)
+	require.NoError(t, err)
+	require.Len(t, presence, 3)
+
+	require.NotNil(t, presence[0].SigningTokenPresent)
+	assert.True(t, *presence[0].SigningTokenPresent)
+	require.NotNil(t, presence[1].SigningTokenPresent)
+	assert.False(t, *presence[1].SigningTokenPresent, "a hook with no signing token must read false, not null")
+	assert.Nil(t, presence[2].SigningTokenPresent,
+		"an instance that does not report signing_token_present must read null, not 'payloads unsigned'")
+}
+
+func TestDecodeSystemHookDeliveryHealthAndFilters(t *testing.T) {
+	raw := []json.RawMessage{
+		json.RawMessage(`{
+			"id": 4,
+			"alert_status": "temporarily_disabled",
+			"disabled_until": "2026-09-28T12:00:00Z",
+			"branch_filter_strategy": "wildcard",
+			"push_events_branch_filter": "release/*",
+			"custom_webhook_template": "{\"event\":\"{{object_kind}}\"}",
+			"custom_headers": [{"key": "X-Audit-Source", "value": "gitlab"}]
+		}`),
+		json.RawMessage(`{"id": 5, "alert_status": "executable"}`),
+	}
+
+	hooks, _, err := decodeHooks[gitlab.Hook](raw)
+	require.NoError(t, err)
+	require.Len(t, hooks, 2)
+
+	paused := hooks[0]
+	assert.Equal(t, "temporarily_disabled", paused.AlertStatus)
+	require.NotNil(t, paused.DisabledUntil)
+	assert.Equal(t, time.Date(2026, 9, 28, 12, 0, 0, 0, time.UTC), paused.DisabledUntil.UTC())
+	assert.Equal(t, "wildcard", paused.BranchFilterStrategy)
+	assert.Equal(t, "release/*", paused.PushEventsBranchFilter)
+	assert.Equal(t, `{"event":"{{object_kind}}"}`, paused.CustomWebhookTemplate)
+	require.Len(t, paused.CustomHeaders, 1)
+	assert.Equal(t, "X-Audit-Source", paused.CustomHeaders[0].Key)
+	assert.Equal(t, "gitlab", paused.CustomHeaders[0].Value)
+
+	healthy := hooks[1]
+	assert.Equal(t, "executable", healthy.AlertStatus)
+	assert.Nil(t, healthy.DisabledUntil, "a hook that is not paused must have a null disabledUntil, not year 1")
+	assert.Empty(t, healthy.CustomHeaders)
+}
+
 func TestDecodeHooksWorksForEveryHookTier(t *testing.T) {
 	raw := []json.RawMessage{json.RawMessage(`{"id":9,"url":"https://hook.example.com","token_present":true}`)}
 
@@ -381,29 +557,6 @@ func TestSplitRedirectURIs(t *testing.T) {
 			assert.Equal(t, tc.expected, splitRedirectURIs(tc.callback))
 		})
 	}
-}
-
-//
-// Not-available versus failed classifier
-//
-
-func TestIsTierOrPermissionGated(t *testing.T) {
-	statusResponse := func(code int) *gitlab.Response {
-		return &gitlab.Response{Response: &http.Response{StatusCode: code}}
-	}
-
-	for _, code := range []int{401, 403, 404} {
-		assert.True(t, isTierOrPermissionGated(statusResponse(code)),
-			"%d means the caller cannot see the data, which is not a scan failure", code)
-	}
-
-	for _, code := range []int{200, 400, 409, 429, 500, 502, 503} {
-		assert.False(t, isTierOrPermissionGated(statusResponse(code)),
-			"%d is a real failure and must not degrade to an empty or null result", code)
-	}
-
-	assert.False(t, isTierOrPermissionGated(nil),
-		"a transport error carries no response and must never be read as 'not permitted'")
 }
 
 //
@@ -467,5 +620,133 @@ func TestListRawPagesSurfacesTheResponseOnError(t *testing.T) {
 	require.Error(t, err)
 	assert.Nil(t, raw)
 	require.NotNil(t, resp)
-	assert.True(t, isTierOrPermissionGated(resp))
+	assert.Equal(t, http.StatusForbidden, resp.StatusCode)
+}
+
+func TestInstanceSettingsPolicyDecodesAccessAndLifecycleSettings(t *testing.T) {
+	// Synthetic: attribute names from the GitLab application settings API. The
+	// booleans alternate and the numbers differ so a tag on the wrong field
+	// fails. No target showed these values.
+	payload := []byte(`{
+		"restricted_visibility_levels": ["public"],
+		"disable_personal_access_tokens": true,
+		"max_ssh_key_lifetime": 365,
+		"prevent_merge_requests_author_approval": false,
+		"prevent_merge_requests_committers_approval": true,
+		"email_confirmation_setting": "hard",
+		"user_default_external": false,
+		"delete_unconfirmed_users": true,
+		"unconfirmed_users_delete_after_days": 7,
+		"lock_memberships_to_ldap": false,
+		"lock_memberships_to_saml": true,
+		"allow_group_owners_to_manage_ldap": false,
+		"valid_runner_registrars": ["group"],
+		"dns_rebinding_protection_enabled": true,
+		"outbound_local_requests_whitelist": ["10.0.0.5", "internal.example.com"],
+		"enforce_terms": false,
+		"disable_admin_oauth_scopes": true,
+		"user_oauth_applications": false,
+		"inactive_resource_access_tokens_delete_after_days": 30,
+		"default_project_deletion_protection": true,
+		"allow_project_creation_for_guest_and_below": false,
+		"project_export_enabled": true,
+		"bulk_import_enabled": false,
+		"silent_admin_exports_enabled": true,
+		"secret_push_protection_available": false,
+		"disable_feed_token": true,
+		"globally_allowed_ips": "10.0.0.0/8, 192.168.1.1",
+		"allow_all_integrations": false,
+		"allowed_integrations": ["jira", "slack"],
+		"default_branch_protection_defaults": {
+			"allowed_to_push": [{"access_level": 40}],
+			"allow_force_push": false,
+			"allowed_to_merge": [{"access_level": 30}],
+			"developer_can_initial_push": true
+		}
+	}`)
+
+	policy := &instanceSettingsPolicy{}
+	require.NoError(t, json.Unmarshal(payload, policy))
+	args := map[string]*llx.RawData{}
+	setInstanceSettingsPolicyArgs(args, policy)
+
+	expected := map[string]any{
+		"restrictedVisibilityLevels":                  []any{"public"},
+		"disablePersonalAccessTokens":                 true,
+		"maxSshKeyLifetime":                           int64(365),
+		"preventMergeRequestsAuthorApproval":          false,
+		"preventMergeRequestsCommittersApproval":      true,
+		"emailConfirmationSetting":                    "hard",
+		"userDefaultExternal":                         false,
+		"deleteUnconfirmedUsers":                      true,
+		"unconfirmedUsersDeleteAfterDays":             int64(7),
+		"lockMembershipsToLdap":                       false,
+		"lockMembershipsToSaml":                       true,
+		"allowGroupOwnersToManageLdap":                false,
+		"validRunnerRegistrars":                       []any{"group"},
+		"dnsRebindingProtectionEnabled":               true,
+		"outboundLocalRequestsAllowlist":              []any{"10.0.0.5", "internal.example.com"},
+		"enforceTerms":                                false,
+		"disableAdminOauthScopes":                     true,
+		"userOauthApplications":                       false,
+		"inactiveResourceAccessTokensDeleteAfterDays": int64(30),
+		"defaultProjectDeletionProtection":            true,
+		"allowProjectCreationForGuestAndBelow":        false,
+		"projectExportEnabled":                        true,
+		"bulkImportEnabled":                           false,
+		"silentAdminExportsEnabled":                   true,
+		"secretPushProtectionAvailable":               false,
+		"disableFeedToken":                            true,
+		"globallyAllowedIps":                          []any{"10.0.0.0/8", "192.168.1.1"},
+		"allowAllIntegrations":                        false,
+		"allowedIntegrations":                         []any{"jira", "slack"},
+		"defaultBranchProtection": map[string]any{
+			"allowForcePush":            false,
+			"developerCanInitialPush":   true,
+			"codeOwnerApprovalRequired": false,
+			"allowedToPush":             []any{int64(40)},
+			"allowedToMerge":            []any{int64(30)},
+		},
+	}
+	for key, want := range expected {
+		require.Contains(t, args, key)
+		assert.Equal(t, want, args[key].Value, key)
+	}
+}
+
+func TestInstanceSettingsPolicyKeepsUnreportedListsNull(t *testing.T) {
+	// Synthetic: an older release that sends none of the newer settings, and
+	// one that sends empty lists.
+	args := map[string]*llx.RawData{}
+	setInstanceSettingsPolicyArgs(args, &instanceSettingsPolicy{})
+	for _, key := range []string{"restrictedVisibilityLevels", "validRunnerRegistrars", "outboundLocalRequestsAllowlist", "globallyAllowedIps", "allowedIntegrations", "defaultBranchProtection"} {
+		assert.Nil(t, args[key].Value, "%s must be null when the instance did not report it", key)
+	}
+
+	policy := &instanceSettingsPolicy{}
+	require.NoError(t, json.Unmarshal([]byte(`{"restricted_visibility_levels": [], "globally_allowed_ips": ""}`), policy))
+	args = map[string]*llx.RawData{}
+	setInstanceSettingsPolicyArgs(args, policy)
+	assert.Equal(t, []any{}, args["restrictedVisibilityLevels"].Value, "a reported empty list means no level is restricted")
+	assert.Equal(t, []any{}, args["globallyAllowedIps"].Value)
+}
+
+func TestDecodeHooksKeepsUnreportedDeployTokenEventsNull(t *testing.T) {
+	// Synthetic: project hooks from a release with and without the attribute.
+	raw := []json.RawMessage{
+		json.RawMessage(`{"id":1,"resource_deploy_token_events":true}`),
+		json.RawMessage(`{"id":2,"resource_deploy_token_events":false}`),
+		json.RawMessage(`{"id":3}`),
+	}
+
+	_, presence, err := decodeHooks[gitlab.ProjectHook](raw)
+	require.NoError(t, err)
+	require.Len(t, presence, 3)
+
+	require.NotNil(t, presence[0].ResourceDeployTokenEvents)
+	assert.True(t, *presence[0].ResourceDeployTokenEvents)
+	require.NotNil(t, presence[1].ResourceDeployTokenEvents)
+	assert.False(t, *presence[1].ResourceDeployTokenEvents)
+	assert.Nil(t, presence[2].ResourceDeployTokenEvents,
+		"a release that does not carry the attribute must read null, not 'trigger switched off'")
 }

@@ -1,0 +1,19 @@
+Subsystem         Group            PID          Status
+ inetd            tcpip            3539156      active
+
+Debug         Not active
+
+Signal        Purpose
+ SIGALRM      Establishes socket connections for failed services
+ SIGHUP       Rereads configuration database and reconfigures services
+
+ SIGCHLD      Restarts the service in case the service ends abnormally
+
+Service       Command                  Description              Status
+ cmsd         /usr/dt/bin/rpc.cmsd     cmsd 100068 2-5          active
+ ttdbserver   /usr/dt/bin/rpc.ttdbserver rpc.ttdbserver 100083 1 active
+ time         internal                                          active
+ time         internal                                          active
+ exec         /usr/sbin/rexecd         rexecd                   active
+ telnet       /usr/sbin/telnetd        telnetd -a               active
+ ftp          /usr/sbin/ftpd           ftpd                     inactive

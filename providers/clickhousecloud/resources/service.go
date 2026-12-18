@@ -4,10 +4,13 @@
 package resources
 
 import (
+	"maps"
 	"strconv"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers/clickhousecloud/connection"
+	"go.mondoo.com/mql/types"
+	"go.mondoo.com/mql/utils/netx"
 )
 
 type apiIPAccess struct {
@@ -39,6 +42,47 @@ type apiService struct {
 	IdleScaling                  bool          `json:"idleScaling"`
 	IdleTimeoutMinutes           int           `json:"idleTimeoutMinutes"`
 	ReleaseChannel               string        `json:"releaseChannel"`
+
+	TransparentDataEncryptionKeyID    string                                `json:"transparentDataEncryptionKeyId"`
+	EncryptionRoleID                  string                                `json:"encryptionRoleId"`
+	EncryptionKey                     string                                `json:"encryptionKey"`
+	EncryptionAssumedRoleIdentifier   string                                `json:"encryptionAssumedRoleIdentifier"`
+	TransparentDataEncryptionAzureKey *apiTransparentDataEncryptionAzureKey `json:"transparentDataEncryptionAzureKey"`
+}
+
+// apiTransparentDataEncryptionAzureKey is the customer key in Azure Key Vault
+// that a service on Azure encrypts its data at rest with.
+type apiTransparentDataEncryptionAzureKey struct {
+	KeyVaultURI string `json:"keyVaultUri"`
+	KeyName     string `json:"keyName"`
+	KeyTenantID string `json:"keyTenantId"`
+}
+
+// encryptionAtRestData returns the service's encryption key references as MQL
+// values. The API omits a reference that is not configured, and may send it as
+// an empty string, so both read as null.
+func encryptionAtRestData(svc apiService) map[string]*llx.RawData {
+	var azure apiTransparentDataEncryptionAzureKey
+	if svc.TransparentDataEncryptionAzureKey != nil {
+		azure = *svc.TransparentDataEncryptionAzureKey
+	}
+	return map[string]*llx.RawData{
+		"transparentDataEncryptionKeyId":            optionalString(svc.TransparentDataEncryptionKeyID),
+		"encryptionRoleId":                          optionalString(svc.EncryptionRoleID),
+		"encryptionKey":                             optionalString(svc.EncryptionKey),
+		"encryptionAssumedRoleIdentifier":           optionalString(svc.EncryptionAssumedRoleIdentifier),
+		"transparentDataEncryptionAzureKeyVaultUri": optionalString(azure.KeyVaultURI),
+		"transparentDataEncryptionAzureKeyName":     optionalString(azure.KeyName),
+		"transparentDataEncryptionAzureKeyTenantId": optionalString(azure.KeyTenantID),
+	}
+}
+
+// optionalString is null for an empty string.
+func optionalString(s string) *llx.RawData {
+	if s == "" {
+		return llx.NilData
+	}
+	return llx.StringData(s)
 }
 
 func (r *mqlClickhousecloudOrganization) services() ([]any, error) {
@@ -68,7 +112,7 @@ func (r *mqlClickhousecloudOrganization) services() ([]any, error) {
 			return nil, err
 		}
 
-		res, err := CreateResource(r.MqlRuntime, "clickhousecloud.service", map[string]*llx.RawData{
+		args := map[string]*llx.RawData{
 			"__id":                         llx.StringData(orgID + "/service/" + svc.ID),
 			"id":                           llx.StringData(svc.ID),
 			"name":                         llx.StringData(svc.Name),
@@ -77,11 +121,11 @@ func (r *mqlClickhousecloudOrganization) services() ([]any, error) {
 			"state":                        llx.StringData(svc.State),
 			"tier":                         llx.StringData(svc.Tier),
 			"openToAllIps":                 llx.BoolData(openToAll),
-			"ipAccessList":                 llx.ArrayData(ipList, "clickhousecloud.service.ipAccess"),
-			"endpoints":                    llx.ArrayData(endpoints, "clickhousecloud.service.endpoint"),
+			"ipAccessList":                 llx.ArrayData(ipList, types.Resource("clickhousecloud.service.ipAccess")),
+			"endpoints":                    llx.ArrayData(endpoints, types.Resource("clickhousecloud.service.endpoint")),
 			"hasTransparentDataEncryption": llx.BoolData(svc.HasTransparentDataEncryption),
 			"hasPrivateEndpoints":          llx.BoolData(len(svc.PrivateEndpointIds) > 0),
-			"privateEndpointIds":           llx.ArrayData(toAnySlice(svc.PrivateEndpointIds), "string"),
+			"privateEndpointIds":           llx.ArrayData(toAnySlice(svc.PrivateEndpointIds), types.String),
 			"isReadonly":                   llx.BoolData(svc.IsReadonly),
 			"minReplicaMemoryGb":           llx.IntData(int64(svc.MinReplicaMemoryGb)),
 			"maxReplicaMemoryGb":           llx.IntData(int64(svc.MaxReplicaMemoryGb)),
@@ -89,24 +133,43 @@ func (r *mqlClickhousecloudOrganization) services() ([]any, error) {
 			"idleScaling":                  llx.BoolData(svc.IdleScaling),
 			"idleTimeoutMinutes":           llx.IntData(int64(svc.IdleTimeoutMinutes)),
 			"releaseChannel":               llx.StringData(svc.ReleaseChannel),
-		})
+		}
+		maps.Copy(args, encryptionAtRestData(svc))
+		res, err := CreateResource(r.MqlRuntime, "clickhousecloud.service", args)
 		if err != nil {
 			return nil, err
 		}
+		serviceWithOrg(res, r)
 		list = append(list, res)
 	}
 	return list, nil
 }
 
-// buildIPAccessList builds the typed ipAccess rows and reports whether any entry
-// opens the service to all IPs.
+// mqlClickhousecloudServiceInternal carries the organization the service was
+// listed under.
+type mqlClickhousecloudServiceInternal struct {
+	cacheOrg *mqlClickhousecloudOrganization
+}
+
+// ipAccessOpenToAllIps reports whether the allow-list's sources, taken
+// together, permit every address of IPv4 or of IPv6. The entries are judged as
+// a union, so 0.0.0.0/1 plus 128.0.0.0/1 permits every IPv4 address just as
+// 0.0.0.0/0 does. An empty list permits nothing.
+func ipAccessOpenToAllIps(list []apiIPAccess) bool {
+	sources := make([]string, 0, len(list))
+	for _, ip := range list {
+		sources = append(sources, ip.Source)
+	}
+	set, _ := netx.ParseAddressSet(sources, netx.ParseOptions{})
+	return set.ContainsAllAddresses()
+}
+
+// buildIPAccessList builds the typed ipAccess rows and reports whether the
+// entries together open the service to all IPs.
 func (r *mqlClickhousecloudOrganization) buildIPAccessList(orgID string, svc apiService) ([]any, bool, error) {
 	out := []any{}
-	openToAll := false
+	openToAll := ipAccessOpenToAllIps(svc.IPAccessList)
 	for i, ip := range svc.IPAccessList {
-		if ip.Source == "0.0.0.0/0" || ip.Source == "::/0" {
-			openToAll = true
-		}
 		// The index keeps the key unique even if the API ever returns duplicate
 		// sources.
 		res, err := CreateResource(r.MqlRuntime, "clickhousecloud.service.ipAccess", map[string]*llx.RawData{

@@ -51,12 +51,16 @@ func TestInitsReportAMissingID(t *testing.T) {
 		{"azure.subscription.networkService.firewall", initAzureSubscriptionNetworkServiceFirewall},
 		{"azure.subscription.networkService.applicationGateway", initAzureSubscriptionNetworkServiceApplicationGateway},
 		{"azure.subscription.containerAppService.containerApp", initAzureSubscriptionContainerAppServiceContainerApp},
+		{"azure.subscription.containerAppService.sandboxGroup", initAzureSubscriptionContainerAppServiceSandboxGroup},
 		{"azure.subscription.functionsService.functionApp", initAzureSubscriptionFunctionsServiceFunctionApp},
 		{"azure.subscription.computeService.vm", initAzureSubscriptionComputeServiceVm},
 		{"azure.subscription.keyVaultService.vault", initAzureSubscriptionKeyVaultServiceVault},
 		{"azure.subscription.cosmosDbService.account", initAzureSubscriptionCosmosDbServiceAccount},
 		{"azure.subscription.cacheService.redisInstance", initAzureSubscriptionCacheServiceRedisInstance},
 		{"azure.subscription.cognitiveServicesService.account", initAzureSubscriptionCognitiveServicesServiceAccount},
+		{"azure.subscription.machineLearningService.workspace", initAzureSubscriptionMachineLearningServiceWorkspace},
+		{"azure.subscription.computeService.hybridMachine", initAzureSubscriptionComputeServiceHybridMachine},
+		{"azure.subscription.aksService.cluster", initAzureSubscriptionAksServiceCluster},
 	}
 
 	subscriptionAsset := []string{"//platformid.api.mondoo.app/runtime/azure/subscriptions/sub-1"}

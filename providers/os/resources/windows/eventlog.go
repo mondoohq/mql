@@ -108,6 +108,19 @@ type EventLogChannel struct {
 	LogMode string `json:"LogMode"`
 }
 
+// eventLogMode names the retention flags of a channel the way LogMode of
+// Get-WinEvent -ListLog does: archiving the full log wins over retaining it.
+func eventLogMode(retention, autoBackup bool) string {
+	switch {
+	case autoBackup:
+		return "AutoBackup"
+	case retention:
+		return "Retain"
+	default:
+		return "Circular"
+	}
+}
+
 // ExpandedLogFilePath is the full path of the backing .evtx file, with the
 // environment variables it is stored with resolved against the target's own
 // system root.

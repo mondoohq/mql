@@ -1,0 +1,80 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+package resources
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	notebooksv2 "google.golang.org/api/notebooks/v2"
+)
+
+func TestWorkbenchBindingsToIampb(t *testing.T) {
+	// Synthetic: a plain binding, a conditional binding and a nil entry.
+	got := workbenchBindingsToIampb([]*notebooksv2.Binding{
+		{Role: "roles/notebooks.runner", Members: []string{"user:a@example.com", "allUsers"}},
+		nil,
+		{Role: "roles/notebooks.admin", Members: []string{"group:ml@example.com"}, Condition: &notebooksv2.Expr{
+			Title: "until 2027", Expression: `request.time < timestamp("2027-01-01T00:00:00Z")`, Description: "temporary",
+		}},
+	})
+	require.Len(t, got, 2)
+	assert.Equal(t, "roles/notebooks.runner", got[0].Role)
+	assert.Equal(t, []string{"user:a@example.com", "allUsers"}, got[0].Members)
+	assert.Nil(t, got[0].Condition)
+	assert.Equal(t, "roles/notebooks.admin", got[1].Role)
+	require.NotNil(t, got[1].Condition)
+	assert.Equal(t, "until 2027", got[1].Condition.Title)
+	assert.Equal(t, `request.time < timestamp("2027-01-01T00:00:00Z")`, got[1].Condition.Expression)
+	assert.Equal(t, "temporary", got[1].Condition.Description)
+
+	assert.Empty(t, workbenchBindingsToIampb(nil))
+}
+
+func TestWorkbenchDisablePublicIp(t *testing.T) {
+	// Synthetic: an instance without a GCE setup says nothing about public IPs.
+	assert.Nil(t, workbenchDisablePublicIp(nil))
+
+	// Synthetic: the setting is read as given, false included.
+	v := workbenchDisablePublicIp(&notebooksv2.GceSetup{DisablePublicIp: true})
+	require.NotNil(t, v)
+	assert.True(t, *v)
+
+	v = workbenchDisablePublicIp(&notebooksv2.GceSetup{})
+	require.NotNil(t, v)
+	assert.False(t, *v)
+}
+
+func TestWorkbenchGceRefs(t *testing.T) {
+	t.Run("nil setup", func(t *testing.T) {
+		// Synthetic: an instance whose API record carries no gceSetup.
+		sas, nets, subnets := workbenchGceRefs(nil)
+		assert.Nil(t, sas)
+		assert.Nil(t, nets)
+		assert.Nil(t, subnets)
+	})
+
+	t.Run("dedupes and skips empty values", func(t *testing.T) {
+		// Synthetic: two NICs on the same network, one with no subnet, plus nil
+		// entries; no target showed this.
+		sas, nets, subnets := workbenchGceRefs(&notebooksv2.GceSetup{
+			ServiceAccounts: []*notebooksv2.ServiceAccount{
+				{Email: "nb@p1.iam.gserviceaccount.com"},
+				nil,
+				{Email: ""},
+				{Email: "nb@p1.iam.gserviceaccount.com"},
+			},
+			NetworkInterfaces: []*notebooksv2.NetworkInterface{
+				{Network: "projects/p1/global/networks/default", Subnet: "projects/p1/regions/us-central1/subnetworks/default"},
+				nil,
+				{Network: "projects/p1/global/networks/default"},
+				{Network: "projects/host/global/networks/shared", Subnet: "projects/host/regions/us-central1/subnetworks/ml"},
+			},
+		})
+		assert.Equal(t, []string{"nb@p1.iam.gserviceaccount.com"}, sas)
+		assert.Equal(t, []string{"projects/p1/global/networks/default", "projects/host/global/networks/shared"}, nets)
+		assert.Equal(t, []string{"projects/p1/regions/us-central1/subnetworks/default", "projects/host/regions/us-central1/subnetworks/ml"}, subnets)
+	})
+}

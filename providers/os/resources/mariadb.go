@@ -84,11 +84,12 @@ func initMariadbConf(runtime *plugin.Runtime, args map[string]*llx.RawData) (map
 }
 
 func (s *mqlMariadbConf) id() (string, error) {
+	// A refusal to read the option files is reported on the fields, where
+	// its error keeps its kind. Failing here would fail the resource's
+	// creation, and that error reaches the caller as an unclassified RPC
+	// error.
 	file := s.GetFile()
-	if file.Error != nil {
-		return "", file.Error
-	}
-	if file.Data == nil {
+	if file.Error != nil || file.Data == nil {
 		return "mariadb.conf", nil
 	}
 	return file.Data.Path.Data, nil
@@ -98,6 +99,7 @@ func (s *mqlMariadbConf) file() (*mqlFile, error) {
 	if err := s.resolve(s.MqlRuntime, mycnf.FlavorMariaDB, mariadbConfPaths, ""); err != nil {
 		return nil, err
 	}
+	s.markUnreadFieldsNull()
 	f := s.rootFile()
 	if f == nil {
 		// No MariaDB option file on this host, either because MariaDB is not
@@ -109,7 +111,24 @@ func (s *mqlMariadbConf) file() (*mqlFile, error) {
 }
 
 func (s *mqlMariadbConf) ensure(file *mqlFile) error {
-	return s.ensureFrom(s.MqlRuntime, mycnf.FlavorMariaDB, mariadbConfPaths, file)
+	err := s.ensureFrom(s.MqlRuntime, mycnf.FlavorMariaDB, mariadbConfPaths, file)
+	s.markUnreadFieldsNull()
+	return err
+}
+
+// markUnreadFieldsNull marks every field that comes from the option files
+// null when none could be read: the scan was refused them (see
+// mycnfState.refuse), or an explicitly named file does not exist. userFiles
+// reads the per-user files on its own and stays. When MariaDB is not on the
+// target at all, every field is null, userFiles included, so a host without
+// MariaDB does not read as a server running on its defaults.
+func (s *mqlMariadbConf) markUnreadFieldsNull() {
+	switch {
+	case s.absent:
+		markUnsetFieldsNull(s)
+	case s.refused || s.missing:
+		markUnsetFieldsNull(s, "UserFiles")
+	}
 }
 
 func (s *mqlMariadbConf) files(file *mqlFile) ([]any, error) {
@@ -130,7 +149,8 @@ func (s *mqlMariadbConf) serverOptions(file *mqlFile) (map[string]any, error) {
 	if err := s.ensure(file); err != nil {
 		return nil, err
 	}
-	return s.optionMap(mycnf.ServerGroups(mycnf.FlavorMariaDB)...), nil
+	version := installedServerVersion(s.MqlRuntime, "mariadb")
+	return s.serverOptionMap(mycnf.ServerGroups(mycnf.FlavorMariaDB, version)), nil
 }
 
 func (s *mqlMariadbConf) clientOptions(file *mqlFile) (map[string]any, error) {
@@ -147,7 +167,15 @@ func (s *mqlMariadbConf) galeraOptions(file *mqlFile) (map[string]any, error) {
 	return s.optionMap("galera"), nil
 }
 
+// userFiles lists the per-user option files, which both products read, so
+// it is null when MariaDB is not on the target. An error resolving the
+// option files does not hide them: the server is there to read them.
 func (s *mqlMariadbConf) userFiles() ([]any, error) {
+	_ = s.ensure(s.File.Data)
+	if s.absent {
+		s.UserFiles.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
 	return userOptionFiles(s.MqlRuntime, "mariadb.conf.userOptionFile")
 }
 
@@ -162,7 +190,12 @@ func (s *mqlMariadbConf) bindAddress(serverOptions map[string]any) ([]any, error
 }
 
 func (s *mqlMariadbConf) socket(serverOptions map[string]any) (string, error) {
-	return optionString(serverOptions, "socket"), nil
+	v, ok := optionStringIfSet(serverOptions, "socket")
+	if !ok {
+		s.Socket.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return v, nil
 }
 
 func (s *mqlMariadbConf) skipNetworking(serverOptions map[string]any) (bool, error) {
@@ -300,7 +333,12 @@ func (s *mqlMariadbConf) runAsUser() (*mqlUser, error) {
 }
 
 func (s *mqlMariadbConf) datadir(serverOptions map[string]any) (string, error) {
-	return optionString(serverOptions, "datadir"), nil
+	v, ok := optionStringIfSet(serverOptions, "datadir")
+	if !ok {
+		s.Datadir.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return v, nil
 }
 
 func (s *mqlMariadbConf) basedir(serverOptions map[string]any) (string, error) {
@@ -316,11 +354,21 @@ func (s *mqlMariadbConf) secureFilePriv(serverOptions map[string]any) (string, e
 }
 
 func (s *mqlMariadbConf) localInfile(serverOptions map[string]any) (bool, error) {
-	return optionBool(serverOptions, "local_infile"), nil
+	v, ok := optionBoolIfSet(serverOptions, "local_infile")
+	if !ok {
+		s.LocalInfile.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return v, nil
 }
 
 func (s *mqlMariadbConf) symbolicLinks(serverOptions map[string]any) (bool, error) {
-	return optionBool(serverOptions, "symbolic_links"), nil
+	v, ok := optionBoolIfSet(serverOptions, "symbolic_links")
+	if !ok {
+		s.SymbolicLinks.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return v, nil
 }
 
 func (s *mqlMariadbConf) allowSuspiciousUdfs(serverOptions map[string]any) (bool, error) {
@@ -332,7 +380,12 @@ func (s *mqlMariadbConf) chroot(serverOptions map[string]any) (string, error) {
 }
 
 func (s *mqlMariadbConf) pidFile(serverOptions map[string]any) (string, error) {
-	return optionString(serverOptions, "pid_file"), nil
+	v, ok := optionStringIfSet(serverOptions, "pid_file")
+	if !ok {
+		s.PidFile.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return v, nil
 }
 
 func (s *mqlMariadbConf) skipShowDatabase(serverOptions map[string]any) (bool, error) {
@@ -340,7 +393,12 @@ func (s *mqlMariadbConf) skipShowDatabase(serverOptions map[string]any) (bool, e
 }
 
 func (s *mqlMariadbConf) automaticSpPrivileges(serverOptions map[string]any) (bool, error) {
-	return optionBool(serverOptions, "automatic_sp_privileges"), nil
+	v, ok := optionBoolIfSet(serverOptions, "automatic_sp_privileges")
+	if !ok {
+		s.AutomaticSpPrivileges.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return v, nil
 }
 
 func (s *mqlMariadbConf) logBinTrustFunctionCreators(serverOptions map[string]any) (bool, error) {

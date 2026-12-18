@@ -18,7 +18,9 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/resources/haproxy"
 	"go.mondoo.com/mql/providers/os/resources/squid"
+	"go.mondoo.com/mql/providers/os/resources/systemd"
 	"go.mondoo.com/mql/types"
 )
 
@@ -35,6 +37,8 @@ var squidVersionBinaries = []string{
 	"/usr/local/sbin/squid",
 	"/usr/local/squid/sbin/squid",
 	"/opt/squid/sbin/squid",
+	// Homebrew on Apple Silicon; on Intel it links /usr/local/sbin/squid.
+	"/opt/homebrew/sbin/squid",
 }
 
 // squidVersionCommands are tried as a fallback when the binary cannot be read.
@@ -91,7 +95,7 @@ func scanBinaryForSquidVersion(fs *afero.Afero, path string) string {
 	defer f.Close()
 
 	tag := squidVersionTag
-	return scanReaderForTag(f, tag, len(tag)+32, isSquidVersionByte)
+	return scanReaderForTag(f, tag, len(tag)+32, isSquidVersionByte, nil)
 }
 
 // isSquidVersionByte reports whether b belongs to a Squid version literal,
@@ -131,6 +135,11 @@ var squidConfByFamily = map[string]string{
 const defaultSquidConf = "/etc/squid/squid.conf"
 
 func squidConfPath(conn shared.Connection) string {
+	// macOS belongs to the bsd family, but Homebrew's squid
+	// (--sysconfdir=<prefix>/etc) is not laid out like FreeBSD's port.
+	if p, ok := homebrewConf(conn, "squid.conf"); ok {
+		return p
+	}
 	asset := conn.Asset()
 	if asset != nil && asset.Platform != nil {
 		if p, ok := squidConfByFamily[asset.Platform.Name]; ok {
@@ -179,6 +188,25 @@ func (s *mqlSquidConf) id() (string, error) {
 func (s *mqlSquidConf) file() (*mqlFile, error) {
 	conn := s.MqlRuntime.Connection.(shared.Connection)
 
+	afs := &afero.Afero{Fs: conn.FileSystem()}
+
+	// The -f squid is started with replaces its compiled-in default. A file
+	// it names that does not exist would keep squid from starting, so it
+	// says nothing about the server and the defaults are probed instead;
+	// one this user cannot stat is still the right file, and reading it
+	// reports the refusal.
+	if p := squidLaunchConfig(s.MqlRuntime, afs); p != "" {
+		if _, err := afs.Stat(p); err == nil || !errors.Is(err, os.ErrNotExist) {
+			f, err := CreateResource(s.MqlRuntime, "file", map[string]*llx.RawData{
+				"path": llx.StringData(p),
+			})
+			if err != nil {
+				return nil, err
+			}
+			return f.(*mqlFile), nil
+		}
+	}
+
 	preferred := squidConfPath(conn)
 	seen := map[string]bool{preferred: true}
 	candidates := []string{preferred}
@@ -189,7 +217,6 @@ func (s *mqlSquidConf) file() (*mqlFile, error) {
 		}
 	}
 
-	afs := &afero.Afero{Fs: conn.FileSystem()}
 	for _, path := range candidates {
 		if ok, _ := afs.Exists(path); ok {
 			f, err := CreateResource(s.MqlRuntime, "file", map[string]*llx.RawData{
@@ -206,6 +233,38 @@ func (s *mqlSquidConf) file() (*mqlFile, error) {
 	// return empty data instead of cascading file-not-found errors.
 	s.File.State = plugin.StateIsSet | plugin.StateIsNull
 	return nil, nil
+}
+
+// squidLaunch recognizes squid's master process. Its kids rename their
+// command line to "(squid-1)", "(squid-coord-3)" and so on.
+var squidLaunch = serverLaunchSpec{Names: []string{"squid"}}
+
+// squidUnit starts squid on systemd hosts. RHEL's runs
+// `squid --foreground $SQUID_OPTS -f ${SQUID_CONF}` with both from
+// /etc/sysconfig/squid; Debian's and SUSE's pass no -f.
+const squidUnit = "squid.service"
+
+// squidLaunchConfig returns the configuration file squid is started with: the
+// -f of the running master, or of the squid a scanned image starts, or else
+// of the systemd unit's ExecStart= with its environment expanded. A relative
+// path resolves against the server's working directory. It returns "" when
+// squid reads its compiled-in default.
+func squidLaunchConfig(runtime *plugin.Runtime, afs *afero.Afero) string {
+	if launches := findServerLaunches(runtime, squidLaunch); len(launches) > 0 {
+		// a running squid without -f reads its default, whatever the unit
+		// says about the next start
+		l := launches[0]
+		return l.resolve(squid.ConfigFromArgs(l.Argv[1:]))
+	}
+	env, ok := systemd.ResolveUnitEnv(afs, squidUnit)
+	if !ok || env.ExecStart == "" {
+		return ""
+	}
+	argv := haproxy.ExpandSystemdCommand(env.ExecStart, env.Vars)
+	if len(argv) == 0 || filepath.Base(argv[0]) != "squid" {
+		return ""
+	}
+	return serverLaunch{}.resolve(squid.ConfigFromArgs(argv[1:]))
 }
 
 var reSquidGlob = regexp.MustCompile(`[*?\[]`)
@@ -309,9 +368,14 @@ func (s *mqlSquidConf) parse(file *mqlFile) error {
 		s.setEmpty()
 		return nil
 	}
-	if exists := file.GetExists(); exists.Error != nil || !exists.Data {
+	// file() only picks a default location that exists, so a file that does
+	// not is one named with squid.conf(path), which must exist as with
+	// snmpd.config and nginx.conf
+	if exists := file.GetExists(); exists.Error != nil {
 		s.setEmpty()
 		return nil
+	} else if !exists.Data {
+		return fmt.Errorf("could not read %q: no such file", file.Path.Data)
 	}
 
 	filesIdx := map[string]*mqlFile{
@@ -540,16 +604,17 @@ func squidParamScalar(params map[string]any, name string) string {
 	if !ok {
 		return ""
 	}
-	if comma := strings.IndexByte(str, ','); comma >= 0 {
-		return strings.TrimSpace(str[:comma])
+	if before, _, ok := strings.Cut(str, ","); ok {
+		return strings.TrimSpace(before)
 	}
 	return str
 }
 
 // certificates aggregates the X.509 certificates referenced by every
 // http_port / https_port entry that carries a cert= or tls-cert= path.
-// Files that are unreadable contribute zero certs (matching the apache
-// and nginx behavior) so a misconfigured path doesn't blow up the audit.
+// A file that does not exist contributes no certificates. A file that
+// cannot be read or parsed is an error, as for apache2 and nginx, see
+// readCertificatesFromPath.
 func (s *mqlSquidConf) certificates() ([]any, error) {
 	if err := s.parse(s.GetFile().Data); err != nil {
 		return nil, err
@@ -574,7 +639,7 @@ func (s *mqlSquidConf) certificates() ([]any, error) {
 	for _, p := range paths {
 		certs, err := readCertificatesFromPath(s.MqlRuntime, p)
 		if err != nil {
-			continue
+			return nil, err
 		}
 		out = append(out, certs...)
 	}

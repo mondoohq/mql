@@ -44,12 +44,27 @@ var (
 
 	polkitLocalAuthorityConfDir = "/etc/polkit-1/localauthority.conf.d"
 
-	// polkitBinaries are checked so a system carrying polkit but shipping no
-	// action files is still reported as having it installed.
+	// polkitRootIdentity is the administrator polkit falls back to when no
+	// administrator rule names a usable identity.
+	polkitRootIdentity = "unix-user:0"
+
+	// polkitBinaries are the files only a polkit installation provides: the
+	// daemon and its command-line tools. Action and rule directories are not
+	// evidence, since systemd, NetworkManager, and other packages ship .policy
+	// and .rules files into them whether or not polkit is installed.
 	polkitBinaries = []string{
-		"/usr/bin/pkexec",
+		"/usr/lib/polkit-1/polkitd",
+		"/usr/libexec/polkit-1/polkitd",
+		"/usr/libexec/polkitd",
+		"/usr/lib/policykit-1/polkitd",
+		"/usr/local/lib/polkit-1/polkitd",
+		"/usr/local/libexec/polkit-1/polkitd",
 		"/usr/bin/pkaction",
+		"/usr/bin/pkexec",
+		"/bin/pkaction",
 		"/bin/pkexec",
+		"/usr/local/bin/pkaction",
+		"/usr/local/bin/pkexec",
 	}
 )
 
@@ -71,12 +86,7 @@ func (p *mqlPolkit) installed() (bool, error) {
 		return false, err
 	}
 
-	candidates := make([]string, 0, len(polkitActionDirs)+len(polkitRuleDirs)+len(polkitBinaries))
-	candidates = append(candidates, polkitActionDirs...)
-	candidates = append(candidates, polkitRuleDirs...)
-	candidates = append(candidates, polkitBinaries...)
-
-	for _, candidate := range candidates {
+	for _, candidate := range polkitBinaries {
 		exists, err := afero.Exists(fs, candidate)
 		if err != nil {
 			log.Debug().Err(err).Str("path", candidate).Msg("polkit> cannot check path")
@@ -198,20 +208,64 @@ func (p *mqlPolkit) actions() ([]any, error) {
 	return res, nil
 }
 
+// polkitRuleFiles lists the *.rules files of every rules directory, one sorted
+// slice per directory in precedence order.
+func polkitRuleFiles(fs afero.Fs) ([][]string, error) {
+	dirFiles := make([][]string, 0, len(polkitRuleDirs))
+	for _, dir := range polkitRuleDirs {
+		matches, err := globDir(fs, dir, "*.rules", false)
+		if err != nil {
+			// v13 skipped a rules directory it could not list
+			if !plugin.StructuredErrors() {
+				log.Debug().Err(err).Str("dir", dir).Msg("polkit> cannot list rules directory")
+				continue
+			}
+			return nil, err
+		}
+		dirFiles = append(dirFiles, matches)
+	}
+	return dirFiles, nil
+}
+
+// polkitPklaFiles lists the .pkla files in the numbered subdirectories of
+// every local-authority root, sorted.
+func polkitPklaFiles(fs afero.Fs) ([]string, error) {
+	paths := []string{}
+	for _, root := range polkitLocalAuthorityDirs {
+		subdirs, err := globDir(fs, root, "*", true)
+		if err != nil {
+			// v13 skipped a local-authority tree it could not list
+			if !plugin.StructuredErrors() {
+				log.Debug().Err(err).Str("dir", root).Msg("polkit> cannot list local authority directory")
+				continue
+			}
+			return nil, err
+		}
+		for _, dir := range subdirs {
+			matches, err := globDir(fs, dir, "*.pkla", false)
+			if err != nil {
+				if !plugin.StructuredErrors() {
+					log.Debug().Err(err).Str("dir", dir).Msg("polkit> cannot list local authority directory")
+					continue
+				}
+				return nil, err
+			}
+			paths = append(paths, matches...)
+		}
+	}
+	sort.Strings(paths)
+	return paths, nil
+}
+
 func (p *mqlPolkit) rules() ([]any, error) {
 	fs, err := p.fs()
 	if err != nil {
 		return nil, err
 	}
 
-	dirFiles := make([][]string, 0, len(polkitRuleDirs))
-	for _, dir := range polkitRuleDirs {
-		matches, err := afero.Glob(fs, path.Join(dir, "*.rules"))
-		if err != nil {
-			return nil, err
-		}
-		sort.Strings(matches)
-		dirFiles = append(dirFiles, matches)
+	dirFiles, err := polkitRuleFiles(fs)
+	if err != nil {
+		return nil, err
 	}
 
 	res := []any{}
@@ -251,15 +305,10 @@ func (p *mqlPolkit) localAuthorityRules() ([]any, error) {
 		return nil, err
 	}
 
-	paths := []string{}
-	for _, dir := range polkitLocalAuthorityDirs {
-		matches, err := afero.Glob(fs, path.Join(dir, "*", "*.pkla"))
-		if err != nil {
-			return nil, err
-		}
-		paths = append(paths, matches...)
+	paths, err := polkitPklaFiles(fs)
+	if err != nil {
+		return nil, err
 	}
-	sort.Strings(paths)
 
 	res := []any{}
 	for _, pklaPath := range paths {
@@ -304,7 +353,108 @@ func (p *mqlPolkit) localAuthorityRules() ([]any, error) {
 	return res, nil
 }
 
+// adminIdentities reports the identities polkit asks for when an action
+// requires administrator authentication. Polkit 0.105 and earlier read them
+// from localauthority.conf.d. Later releases run the addAdminRule callbacks of
+// the JavaScript rules, which are read here without being run: when a
+// callback's result depends on running it, the field is null.
 func (p *mqlPolkit) adminIdentities() ([]any, error) {
+	version := p.GetVersion()
+	if version.Error != nil {
+		return nil, version.Error
+	}
+
+	legacy, ok := polkitUsesLocalAuthorityConf(version.Data)
+	if !ok {
+		p.AdminIdentities.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	if legacy {
+		identities, err := p.localAuthorityAdminIdentities()
+		if err != nil {
+			return nil, err
+		}
+		return convert.SliceAnyToInterface(identities), nil
+	}
+
+	rules := p.GetRules()
+	if rules.Error != nil {
+		return nil, rules.Error
+	}
+
+	adminRules := []polkitAdminRule{}
+	for _, raw := range rules.Data {
+		rule := raw.(*mqlPolkitRule)
+		if !rule.GetAdminRule().Data {
+			continue
+		}
+		file := rule.GetFile()
+		if file.Error != nil {
+			return nil, file.Error
+		}
+		content, err := fileContentOrEmpty(file.Data)
+		if err != nil {
+			return nil, err
+		}
+		adminRules = append(adminRules, parsePolkitAdminRules(content)...)
+	}
+
+	var pklaIdentities []string
+	for _, rule := range adminRules {
+		if rule.PklaCompat {
+			identities, err := p.localAuthorityAdminIdentities()
+			if err != nil {
+				return nil, err
+			}
+			pklaIdentities = identities
+			break
+		}
+	}
+
+	identities, ok := resolvePolkitAdminIdentities(adminRules, pklaIdentities)
+	if !ok {
+		p.AdminIdentities.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return convert.SliceAnyToInterface(identities), nil
+}
+
+// resolvePolkitAdminIdentities runs the administrator rules in evaluation order
+// the way polkit does, on their statically known results. The first callback
+// returning a list wins; a callback returning null hands over to the next.
+// Polkit drops identities it cannot parse and falls back to root when no
+// callback returns any, so an empty list or no administrator rule at all
+// yields unix-user:0. ok is false when a callback that could decide the
+// result is not static.
+//
+// pklaIdentities are the localauthority.conf.d identities, which the
+// polkit-pkla-compat callback returns, or null when there are none.
+func resolvePolkitAdminIdentities(rules []polkitAdminRule, pklaIdentities []string) ([]string, bool) {
+	for _, rule := range rules {
+		switch {
+		case rule.PklaCompat:
+			identities := validPolkitIdentities(pklaIdentities)
+			if len(identities) == 0 {
+				continue
+			}
+			return identities, true
+		case !rule.Static:
+			return nil, false
+		case !rule.Returns:
+			continue
+		default:
+			if identities := validPolkitIdentities(rule.Identities); len(identities) > 0 {
+				return identities, true
+			}
+			return []string{polkitRootIdentity}, true
+		}
+	}
+	return []string{polkitRootIdentity}, true
+}
+
+// localAuthorityAdminIdentities reads AdminIdentities from
+// localauthority.conf.d, where a later file overrides an earlier one.
+func (p *mqlPolkit) localAuthorityAdminIdentities() ([]string, error) {
 	fs, err := p.fs()
 	if err != nil {
 		return nil, err
@@ -334,5 +484,5 @@ func (p *mqlPolkit) adminIdentities() ([]any, error) {
 		}
 	}
 
-	return convert.SliceAnyToInterface(identities), nil
+	return identities, nil
 }

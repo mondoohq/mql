@@ -125,6 +125,7 @@ func (r *mqlAlicloudCloudsso) directories() ([]any, error) {
 // memoizes the sign-in preferences that back two separate fields.
 type mqlAlicloudCloudssoDirectoryInternal struct {
 	cloudssoSamlState
+	cloudssoServiceProviderState
 	serviceRegion string
 
 	loginPreferenceOnce sync.Once
@@ -206,6 +207,60 @@ func (r *mqlAlicloudCloudssoUser) id() (string, error) {
 // from a listing can make its own calls without re-resolving the directory.
 type mqlAlicloudCloudssoUserInternal struct {
 	serviceRegion string
+
+	securityInfoOnce sync.Once
+	securityInfoData *cloudssoclient.GetSecurityInfoResponseBodySecurityEmail
+	securityInfoErr  error
+}
+
+func (r *mqlAlicloudCloudssoUser) securityEmail() (string, error) {
+	email, err := r.securityInfo()
+	if err != nil {
+		return "", err
+	}
+	if email == nil || email.Email == nil {
+		r.SecurityEmail.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *email.Email, nil
+}
+
+func (r *mqlAlicloudCloudssoUser) securityEmailStatus() (string, error) {
+	email, err := r.securityInfo()
+	if err != nil {
+		return "", err
+	}
+	if email == nil || email.Status == nil {
+		r.SecurityEmailStatus.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *email.Status, nil
+}
+
+// securityInfo reads the user's security email once; both security email
+// fields come from this one GetSecurityInfo response. The API omits
+// SecurityEmail when the user has none, which is returned as nil.
+func (r *mqlAlicloudCloudssoUser) securityInfo() (*cloudssoclient.GetSecurityInfoResponseBodySecurityEmail, error) {
+	r.securityInfoOnce.Do(func() {
+		conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
+		client, err := conn.CloudSsoClient(r.serviceRegion)
+		if err != nil {
+			r.securityInfoErr = err
+			return
+		}
+		resp, err := client.GetSecurityInfo(&cloudssoclient.GetSecurityInfoRequest{
+			DirectoryId: new(r.DirectoryId.Data),
+			UserId:      new(r.UserId.Data),
+		})
+		if err != nil {
+			r.securityInfoErr = err
+			return
+		}
+		if resp != nil && resp.Body != nil {
+			r.securityInfoData = resp.Body.SecurityEmail
+		}
+	})
+	return r.securityInfoData, r.securityInfoErr
 }
 
 func (r *mqlAlicloudCloudssoDirectory) users() ([]any, error) {
@@ -216,8 +271,8 @@ func (r *mqlAlicloudCloudssoDirectory) users() ([]any, error) {
 
 	res := []any{}
 	req := &cloudssoclient.ListUsersRequest{
-		DirectoryId: tea.String(directoryID),
-		MaxResults:  tea.Int32(cloudssoPageSize),
+		DirectoryId: new(directoryID),
+		MaxResults:  new(cloudssoPageSize),
 	}
 	for {
 		resp, err := client.ListUsers(req)
@@ -309,8 +364,8 @@ func initAlicloudCloudssoUser(runtime *plugin.Runtime, args map[string]*llx.RawD
 	}
 
 	resp, err := client.GetUser(&cloudssoclient.GetUserRequest{
-		DirectoryId: tea.String(directoryID),
-		UserId:      tea.String(userID),
+		DirectoryId: new(directoryID),
+		UserId:      new(userID),
 	})
 	if err != nil {
 		return nil, nil, err
@@ -337,8 +392,8 @@ func (r *mqlAlicloudCloudssoUser) mfaDevices() ([]any, error) {
 	}
 
 	resp, err := client.ListMFADevicesForUser(&cloudssoclient.ListMFADevicesForUserRequest{
-		DirectoryId: tea.String(r.DirectoryId.Data),
-		UserId:      tea.String(r.UserId.Data),
+		DirectoryId: new(r.DirectoryId.Data),
+		UserId:      new(r.UserId.Data),
 	})
 	if err != nil {
 		return nil, err
@@ -380,9 +435,9 @@ func (r *mqlAlicloudCloudssoUser) groups() ([]any, error) {
 	directoryID := r.DirectoryId.Data
 	res := []any{}
 	req := &cloudssoclient.ListJoinedGroupsForUserRequest{
-		DirectoryId: tea.String(directoryID),
-		UserId:      tea.String(r.UserId.Data),
-		MaxResults:  tea.Int32(cloudssoPageSize),
+		DirectoryId: new(directoryID),
+		UserId:      new(r.UserId.Data),
+		MaxResults:  new(cloudssoPageSize),
 	}
 	for {
 		resp, err := client.ListJoinedGroupsForUser(req)
@@ -435,8 +490,8 @@ func (r *mqlAlicloudCloudssoDirectory) groups() ([]any, error) {
 
 	res := []any{}
 	req := &cloudssoclient.ListGroupsRequest{
-		DirectoryId: tea.String(directoryID),
-		MaxResults:  tea.Int32(cloudssoPageSize),
+		DirectoryId: new(directoryID),
+		MaxResults:  new(cloudssoPageSize),
 	}
 	for {
 		resp, err := client.ListGroups(req)
@@ -516,8 +571,8 @@ func initAlicloudCloudssoGroup(runtime *plugin.Runtime, args map[string]*llx.Raw
 	}
 
 	resp, err := client.GetGroup(&cloudssoclient.GetGroupRequest{
-		DirectoryId: tea.String(directoryID),
-		GroupId:     tea.String(groupID),
+		DirectoryId: new(directoryID),
+		GroupId:     new(groupID),
 	})
 	if err != nil {
 		return nil, nil, err
@@ -545,9 +600,9 @@ func (r *mqlAlicloudCloudssoGroup) members() ([]any, error) {
 	directoryID := r.DirectoryId.Data
 	res := []any{}
 	req := &cloudssoclient.ListGroupMembersRequest{
-		DirectoryId: tea.String(directoryID),
-		GroupId:     tea.String(r.GroupId.Data),
-		MaxResults:  tea.Int32(cloudssoPageSize),
+		DirectoryId: new(directoryID),
+		GroupId:     new(r.GroupId.Data),
+		MaxResults:  new(cloudssoPageSize),
 	}
 	for {
 		resp, err := client.ListGroupMembers(req)
@@ -602,7 +657,7 @@ func (r *mqlAlicloudCloudssoDirectory) passwordPolicy() (*mqlAlicloudCloudssoPas
 	}
 
 	resp, err := client.GetPasswordPolicy(&cloudssoclient.GetPasswordPolicyRequest{
-		DirectoryId: tea.String(directoryID),
+		DirectoryId: new(directoryID),
 	})
 	if err != nil {
 		return nil, err
@@ -640,7 +695,7 @@ func (r *mqlAlicloudCloudssoDirectory) mfaAuthenticationStatus() (string, error)
 		return "", err
 	}
 	resp, err := client.GetMFAAuthenticationStatus(&cloudssoclient.GetMFAAuthenticationStatusRequest{
-		DirectoryId: tea.String(directoryID),
+		DirectoryId: new(directoryID),
 	})
 	if err != nil {
 		return "", err
@@ -657,6 +712,29 @@ func (r *mqlAlicloudCloudssoDirectory) allowUserToGetCredentials() (bool, error)
 		return false, err
 	}
 	return tea.BoolValue(pref.AllowUserToGetCredentials), nil
+}
+
+func (r *mqlAlicloudCloudssoDirectory) allowUserManageSecurityEmail() (bool, error) {
+	client, directoryID, err := r.cloudssoClient()
+	if err != nil {
+		return false, err
+	}
+	resp, err := client.GetSecurityInfoPreference(&cloudssoclient.GetSecurityInfoPreferenceRequest{
+		DirectoryId: new(directoryID),
+	})
+	if err != nil {
+		return false, err
+	}
+	return securityEmailSelfService(resp), nil
+}
+
+// securityEmailSelfService reads AllowUserManageSecurityEmail, which the API
+// documents as false when unset.
+func securityEmailSelfService(resp *cloudssoclient.GetSecurityInfoPreferenceResponse) bool {
+	if resp == nil || resp.Body == nil || resp.Body.SecurityInfoPreference == nil {
+		return false
+	}
+	return tea.BoolValue(resp.Body.SecurityInfoPreference.AllowUserManageSecurityEmail)
 }
 
 func (r *mqlAlicloudCloudssoDirectory) loginNetworkMasks() (string, error) {
@@ -678,7 +756,7 @@ func (r *mqlAlicloudCloudssoDirectory) loginPreference() (*cloudssoclient.GetLog
 			return
 		}
 		resp, err := client.GetLoginPreference(&cloudssoclient.GetLoginPreferenceRequest{
-			DirectoryId: tea.String(directoryID),
+			DirectoryId: new(directoryID),
 		})
 		if err != nil {
 			r.loginPreferenceErr = err
@@ -698,7 +776,7 @@ func (r *mqlAlicloudCloudssoDirectory) scimSynchronizationEnabled() (bool, error
 		return false, err
 	}
 	resp, err := client.GetSCIMSynchronizationStatus(&cloudssoclient.GetSCIMSynchronizationStatusRequest{
-		DirectoryId: tea.String(directoryID),
+		DirectoryId: new(directoryID),
 	})
 	if err != nil {
 		return false, err
@@ -732,8 +810,8 @@ func (r *mqlAlicloudCloudssoDirectory) accessConfigurations() ([]any, error) {
 
 	res := []any{}
 	req := &cloudssoclient.ListAccessConfigurationsRequest{
-		DirectoryId: tea.String(directoryID),
-		MaxResults:  tea.Int32(cloudssoPageSize),
+		DirectoryId: new(directoryID),
+		MaxResults:  new(cloudssoPageSize),
 	}
 	for {
 		resp, err := client.ListAccessConfigurations(req)
@@ -816,8 +894,8 @@ func initAlicloudCloudssoAccessConfiguration(runtime *plugin.Runtime, args map[s
 	}
 
 	resp, err := client.GetAccessConfiguration(&cloudssoclient.GetAccessConfigurationRequest{
-		DirectoryId:           tea.String(directoryID),
-		AccessConfigurationId: tea.String(acID),
+		DirectoryId:           new(directoryID),
+		AccessConfigurationId: new(acID),
 	})
 	if err != nil {
 		return nil, nil, err
@@ -846,8 +924,8 @@ func (r *mqlAlicloudCloudssoAccessConfiguration) permissionPolicies() ([]any, er
 	directoryID := r.DirectoryId.Data
 	acID := r.AccessConfigurationId.Data
 	resp, err := client.ListPermissionPoliciesInAccessConfiguration(&cloudssoclient.ListPermissionPoliciesInAccessConfigurationRequest{
-		DirectoryId:           tea.String(directoryID),
-		AccessConfigurationId: tea.String(acID),
+		DirectoryId:           new(directoryID),
+		AccessConfigurationId: new(acID),
 	})
 	if err != nil {
 		return nil, err
@@ -914,8 +992,8 @@ func (r *mqlAlicloudCloudssoDirectory) accessAssignments() ([]any, error) {
 
 	res := []any{}
 	req := &cloudssoclient.ListAccessAssignmentsRequest{
-		DirectoryId: tea.String(directoryID),
-		MaxResults:  tea.Int32(cloudssoPageSize),
+		DirectoryId: new(directoryID),
+		MaxResults:  new(cloudssoPageSize),
 	}
 	for {
 		resp, err := client.ListAccessAssignments(req)

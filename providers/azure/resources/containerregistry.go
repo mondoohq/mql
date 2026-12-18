@@ -178,9 +178,9 @@ func createRegistryResource(runtime *plugin.Runtime, reg *armcontainerregistry.R
 		skuName = string(*reg.SKU.Name)
 	}
 
-	var publicNetworkAccess string
+	var publicNetworkAccess *string
 	if props.PublicNetworkAccess != nil {
-		publicNetworkAccess = string(*props.PublicNetworkAccess)
+		publicNetworkAccess = enumStringPtr(props.PublicNetworkAccess)
 	}
 
 	var networkRuleBypassOptions string
@@ -224,7 +224,7 @@ func createRegistryResource(runtime *plugin.Runtime, reg *armcontainerregistry.R
 			"anonymousPullEnabled":             llx.BoolDataPtr(props.AnonymousPullEnabled),
 			"networkRuleBypassAllowedForTasks": llx.BoolDataPtr(props.NetworkRuleBypassAllowedForTasks),
 			"roleAssignmentMode":               llx.StringData(roleAssignmentMode),
-			"publicNetworkAccess":              llx.StringData(publicNetworkAccess),
+			"publicNetworkAccess":              llx.StringDataPtr(publicNetworkAccess),
 			"networkRuleBypassOptions":         llx.StringData(networkRuleBypassOptions),
 			"zoneRedundancy":                   llx.StringData(zoneRedundancy),
 			"dataEndpointEnabled":              llx.BoolDataPtr(props.DataEndpointEnabled),
@@ -1444,4 +1444,9 @@ func (a *mqlAzureSubscriptionContainerRegistryServiceRegistryConnectedRegistry) 
 
 func (a *mqlAzureSubscriptionContainerRegistryServiceRegistryConnectedRegistry) systemMetadata() (*mqlAzureSubscriptionSystemData, error) {
 	return systemMetadataFromRaw(a.MqlRuntime, a.Id.Data, a.cacheSystemData, &a.SystemMetadata)
+}
+
+func (a *mqlAzureSubscriptionContainerRegistryServiceRegistry) diagnosticSettings() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
+	return getDiagnosticSettings(a.Id.Data, a.MqlRuntime, conn)
 }

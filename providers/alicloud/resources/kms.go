@@ -6,6 +6,8 @@ package resources
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
+	"strings"
 	"time"
 
 	kmsclient "github.com/alibabacloud-go/kms-20160120/v4/client"
@@ -31,6 +33,33 @@ func alicloudParseTime(s *string) *time.Time {
 		}
 	}
 	return nil
+}
+
+// parseRotationIntervalSeconds converts a KMS rotation interval, a decimal
+// number of seconds carrying an optional "s" suffix such as 31536000s, into
+// seconds. It reports false when the input is empty or is not a whole,
+// non-negative number of seconds, so the caller can leave the field null
+// instead of claiming a measured interval of zero.
+func parseRotationIntervalSeconds(v string) (int64, bool) {
+	digits := strings.TrimSuffix(strings.TrimSpace(v), "s")
+	if digits == "" {
+		return 0, false
+	}
+	seconds, err := strconv.ParseInt(digits, 10, 64)
+	if err != nil || seconds < 0 {
+		return 0, false
+	}
+	return seconds, true
+}
+
+// kmsRotationIntervalSeconds returns the rotation interval in seconds, or nil
+// when KMS reported no interval, which keeps the MQL field null.
+func kmsRotationIntervalSeconds(v string) *int64 {
+	seconds, ok := parseRotationIntervalSeconds(v)
+	if !ok {
+		return nil
+	}
+	return &seconds
 }
 
 func (r *mqlAlicloudKms) id() (string, error) {
@@ -71,8 +100,8 @@ func (r *mqlAlicloudKms) keys() ([]any, error) {
 		firstPage := true
 		for {
 			resp, err := client.ListKeys(&kmsclient.ListKeysRequest{
-				PageNumber: tea.Int32(pageNumber),
-				PageSize:   tea.Int32(pageSize),
+				PageNumber: new(pageNumber),
+				PageSize:   new(pageSize),
 			})
 			if err != nil {
 				// A first-page error means the region has no KMS or the
@@ -132,7 +161,7 @@ func describeKmsKey(conn *connection.AlicloudConnection, region, keyID string) (
 	if err != nil {
 		return nil, err
 	}
-	resp, err := client.DescribeKey(&kmsclient.DescribeKeyRequest{KeyId: tea.String(keyID)})
+	resp, err := client.DescribeKey(&kmsclient.DescribeKeyRequest{KeyId: new(keyID)})
 	if err != nil {
 		return nil, err
 	}
@@ -158,7 +187,7 @@ func newKmsKey(runtime *plugin.Runtime, region string, meta *kmsclient.DescribeK
 		"origin":             llx.StringDataPtr(meta.Origin),
 		"protectionLevel":    llx.StringDataPtr(meta.ProtectionLevel),
 		"automaticRotation":  llx.StringDataPtr(meta.AutomaticRotation),
-		"rotationInterval":   llx.StringDataPtr(meta.RotationInterval),
+		"rotationInterval":   llx.IntDataPtr(kmsRotationIntervalSeconds(tea.StringValue(meta.RotationInterval))),
 		"creationDate":       llx.TimeDataPtr(alicloudParseTime(meta.CreationDate)),
 		"deleteDate":         llx.TimeDataPtr(alicloudParseTime(meta.DeleteDate)),
 		"lastRotationDate":   llx.TimeDataPtr(alicloudParseTime(meta.LastRotationDate)),
@@ -250,9 +279,9 @@ func (r *mqlAlicloudKmsKey) aliases() ([]any, error) {
 	pageSize := int32(100)
 	for {
 		resp, err := client.ListAliasesByKeyId(&kmsclient.ListAliasesByKeyIdRequest{
-			KeyId:      tea.String(r.keyId),
-			PageNumber: tea.Int32(pageNumber),
-			PageSize:   tea.Int32(pageSize),
+			KeyId:      new(r.keyId),
+			PageNumber: new(pageNumber),
+			PageSize:   new(pageSize),
 		})
 		if err != nil || resp == nil || resp.Body == nil || resp.Body.Aliases == nil {
 			break
@@ -292,8 +321,8 @@ func (r *mqlAlicloudKms) secrets() ([]any, error) {
 		firstPage := true
 		for {
 			resp, err := client.ListSecrets(&kmsclient.ListSecretsRequest{
-				PageNumber: tea.Int32(pageNumber),
-				PageSize:   tea.Int32(pageSize),
+				PageNumber: new(pageNumber),
+				PageSize:   new(pageSize),
 			})
 			if err != nil {
 				// First-page error = region has no KMS / no access (skip);
@@ -339,8 +368,8 @@ func newKmsSecret(runtime *plugin.Runtime, conn *connection.AlicloudConnection, 
 	var detail *kmsclient.DescribeSecretResponseBody
 	if client, err := conn.KmsClient(region); err == nil {
 		if resp, err := client.DescribeSecret(&kmsclient.DescribeSecretRequest{
-			SecretName: tea.String(secretName),
-			FetchTags:  tea.String("true"),
+			SecretName: new(secretName),
+			FetchTags:  new("true"),
 		}); err == nil && resp != nil {
 			detail = resp.Body
 		}
@@ -358,7 +387,7 @@ func newKmsSecret(runtime *plugin.Runtime, conn *connection.AlicloudConnection, 
 		"updateTime":        llx.TimeDataPtr(alicloudParseTime(s.UpdateTime)),
 		"arn":               llx.StringData(secretDetailString(detail, func(d *kmsclient.DescribeSecretResponseBody) *string { return d.Arn })),
 		"automaticRotation": llx.StringData(secretDetailString(detail, func(d *kmsclient.DescribeSecretResponseBody) *string { return d.AutomaticRotation })),
-		"rotationInterval":  llx.StringData(secretDetailString(detail, func(d *kmsclient.DescribeSecretResponseBody) *string { return d.RotationInterval })),
+		"rotationInterval":  llx.IntDataPtr(kmsRotationIntervalSeconds(secretDetailString(detail, func(d *kmsclient.DescribeSecretResponseBody) *string { return d.RotationInterval }))),
 		"description":       llx.StringData(secretDetailString(detail, func(d *kmsclient.DescribeSecretResponseBody) *string { return d.Description })),
 		"dkmsInstanceId":    llx.StringData(secretDetailString(detail, func(d *kmsclient.DescribeSecretResponseBody) *string { return d.DKMSInstanceId })),
 		"lastRotationDate":  llx.TimeDataPtr(secretDetailTime(detail, func(d *kmsclient.DescribeSecretResponseBody) *string { return d.LastRotationDate })),

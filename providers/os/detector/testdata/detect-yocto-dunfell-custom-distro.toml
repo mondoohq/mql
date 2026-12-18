@@ -1,0 +1,19 @@
+[commands."uname -s"]
+stdout = "Linux"
+
+[commands."uname -m"]
+stdout = "aarch64"
+
+# Synthetic: a product's custom DISTRO built on Yocto 3.1 (dunfell). The fields
+# are the ones poky's dunfell os-release.bb writes, ID ID_LIKE NAME VERSION
+# VERSION_ID PRETTY_NAME DISTRO_CODENAME, filled in its templates: no
+# VERSION_CODENAME, which poky only writes from scarthgap on.
+[files."/etc/os-release"]
+content = """
+ID=acme-medical
+NAME="acme.OS"
+VERSION="1.0.3-20250717 (dunfell)"
+VERSION_ID=1.0.3-20250717
+PRETTY_NAME="acme.OS 1.0.3-20250717 (dunfell)"
+DISTRO_CODENAME="dunfell"
+"""

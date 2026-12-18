@@ -14,10 +14,11 @@ var Config = plugin.Provider{
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root:    "mssql",
 	ID:      "go.mondoo.com/mql/providers/mssql",
-	Version: "13.1.0",
+	Version: "14.1.2",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
+		{ID: "go.mondoo.com/mql/providers/network", Name: "network", MinVersion: "13.0.0"},
 	},
 	ConnectionTypes: []string{provider.DefaultConnectionType},
 	Platforms:       connection.Platforms,
@@ -33,8 +34,8 @@ catalog queries (sys.* and msdb.*) to inventory server principals, databases,
 permissions, credentials, linked servers, audit settings, and encryption keys.
 
 Authentication supports SQL logins, Windows (NTLM) integrated auth, and
-Microsoft Entra ID (Azure AD) access tokens. By default the provider discovers
-every online database on the instance as its own asset.
+Microsoft Entra ID (Azure AD) access tokens. By default the provider scans the
+instance alone; --discover all adds every online database as its own asset.
 
 Examples:
   cnspec shell mssql sql.contoso.com --user sa --ask-pass
@@ -48,6 +49,8 @@ Examples:
 				connection.DiscoveryDatabases,
 				connection.DiscoveryNone,
 			},
+			// The host may be given as the positional argument instead of --host.
+			MaxArgs: 1,
 			Flags: []plugin.Flag{
 				{
 					Long:    "host",
@@ -108,7 +111,7 @@ Examples:
 					Long:    "auth",
 					Type:    plugin.FlagType_String,
 					Default: "sql",
-					Desc:    "Authentication mode: sql, windows, kerberos, or azure",
+					Desc:    "Authentication mode: sql, windows, or azure",
 					// Not persisted to the CLI config: cnquery's own config
 					// reserves the top-level `auth` key for an authentication
 					// map, and binding a string flag onto it makes every

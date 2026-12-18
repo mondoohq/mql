@@ -8,8 +8,13 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/mock"
+	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/resources/powershell"
+	"go.mondoo.com/mql/utils/syncx"
 )
 
 func TestGetCpuInfoLinuxX64(t *testing.T) {
@@ -23,6 +28,53 @@ func TestGetCpuInfoLinuxX64(t *testing.T) {
 	assert.Equal(t, "Intel(R) Core(TM) i7-6700K CPU @ 4.00GHz", info.Model)
 	assert.Equal(t, int64(2), info.ProcessorCount)
 	assert.Equal(t, int64(2), info.Cores)
+	// no cpufreq in the fixture, and "cpu MHz" is the current speed, not the maximum
+	assert.Equal(t, int64(0), info.MaxClockSpeed)
+}
+
+func TestGetCpuInfoLinuxMaxClockSpeed(t *testing.T) {
+	conn, err := mock.New(0, &inventory.Asset{}, mock.WithData(&mock.TomlData{
+		Files: map[string]*mock.MockFileData{
+			"/proc/cpuinfo": {
+				Content: "processor\t: 0\n" +
+					"vendor_id\t: GenuineIntel\n" +
+					"model name\t: Intel(R) Core(TM) i7-6700K CPU @ 4.00GHz\n" +
+					"cpu MHz\t\t: 800.000\n" +
+					"physical id\t: 0\n" +
+					"core id\t\t: 0\n" +
+					"cpu cores\t: 1\n",
+			},
+			"/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq": {
+				Content: "4200000\n",
+			},
+		},
+	}))
+	require.NoError(t, err)
+
+	info, err := getCpuInfoLinux(conn)
+	require.NoError(t, err)
+
+	assert.Equal(t, int64(4200), info.MaxClockSpeed)
+}
+
+func TestGetCpuInfoWindows(t *testing.T) {
+	conn, err := mock.New(0, &inventory.Asset{}, mock.WithData(&mock.TomlData{
+		Commands: map[string]*mock.Command{
+			powershell.Encode(cpuWindowsScript): {
+				Stdout: `{"Name":"Intel(R) Core(TM) i7-8700 CPU @ 3.20GHz  ","Manufacturer":"GenuineIntel","NumberOfCores":6,"ProcessorCount":1,"MaxClockSpeed":3192}`,
+			},
+		},
+	}))
+	require.NoError(t, err)
+
+	info, err := getCpuInfoWindows(conn)
+	require.NoError(t, err)
+
+	assert.Equal(t, "Intel", info.Manufacturer)
+	assert.Equal(t, "Intel(R) Core(TM) i7-8700 CPU @ 3.20GHz", info.Model)
+	assert.Equal(t, int64(1), info.ProcessorCount)
+	assert.Equal(t, int64(6), info.Cores)
+	assert.Equal(t, int64(3192), info.MaxClockSpeed)
 }
 
 func TestGetCpuInfoMacosAppleSilicon(t *testing.T) {
@@ -131,6 +183,7 @@ func TestGetCpuInfoAIX(t *testing.T) {
 	assert.Equal(t, int64(1), info.ProcessorCount)
 	// 12 physical cores from lsdev, not 48 logical from prtconf
 	assert.Equal(t, int64(12), info.Cores)
+	assert.Equal(t, int64(3800), info.MaxClockSpeed)
 }
 
 func TestGetCpuInfoSolaris(t *testing.T) {
@@ -180,6 +233,7 @@ func TestGetCpuInfoSolaris114TwoCore(t *testing.T) {
 	assert.Equal(t, "AMD EPYC 9J14 96-Core Processor", info.Model)
 	assert.Equal(t, int64(1), info.ProcessorCount)
 	assert.Equal(t, int64(2), info.Cores)
+	assert.Equal(t, int64(2600), info.MaxClockSpeed)
 }
 
 // Verbatim psrinfo -pv from a 1 OCPU Oracle Solaris 11.4.86 instance. psrinfo
@@ -248,6 +302,26 @@ func TestGetCpuInfoSolarisMixedSockets(t *testing.T) {
 
 	assert.Equal(t, int64(2), info.ProcessorCount)
 	assert.Equal(t, int64(5), info.Cores)
+	assert.Equal(t, int64(2000), info.MaxClockSpeed)
+}
+
+// SPARC puts the clock inside the chip line rather than an x86 line.
+func TestGetCpuInfoSolarisSparcClock(t *testing.T) {
+	conn, err := mock.New(0, &inventory.Asset{}, mock.WithData(&mock.TomlData{
+		Commands: map[string]*mock.Command{
+			"psrinfo -pv": {
+				Stdout: "The physical processor has 16 cores and 128 virtual processors (0-127)\n" +
+					"  The core has 8 virtual processors (0-7)\n" +
+					"    SPARC-T5 (chipid 0, clock 3600 MHz)\n",
+			},
+		},
+	}))
+	require.NoError(t, err)
+
+	info, err := getCpuInfoSolaris(conn)
+	require.NoError(t, err)
+	assert.Equal(t, int64(3600), info.MaxClockSpeed)
+	assert.Equal(t, int64(16), info.Cores)
 }
 
 func TestGetCpuInfoSolarisCommandFailure(t *testing.T) {
@@ -349,4 +423,38 @@ func TestGetCpuInfoLinuxArmNoLscpu(t *testing.T) {
 	assert.Equal(t, int64(1), info.ProcessorCount)
 	// ARM: no CPUCores info, falls back to processor count for cores
 	assert.Equal(t, int64(2), info.Cores)
+}
+
+// commandCounter counts the commands a connection runs.
+type commandCounter struct {
+	shared.Connection
+	runs int
+}
+
+func (c *commandCounter) RunCommand(command string) (*shared.Command, error) {
+	c.runs++
+	return c.Connection.RunCommand(command)
+}
+
+// machine.cpu's init runs for every query that reads the resource, so without
+// reuse machine.cpu.coreCount and machine.cpu.processorCount each read the CPU.
+func TestMachineCpuIsReadOnce(t *testing.T) {
+	// Synthetic: a minimal answer of cpuWindowsScript; no target showed this.
+	mockConn, err := mock.New(0, &inventory.Asset{Platform: windowsPlatform}, mock.WithData(&mock.TomlData{
+		Commands: map[string]*mock.Command{
+			powershell.Encode(cpuWindowsScript): {
+				Stdout: `{"Name":"cpu","Manufacturer":"GenuineIntel","MaxClockSpeed":2400,"NumberOfCores":4,"ProcessorCount":1}`,
+			},
+		},
+	}))
+	require.NoError(t, err)
+	conn := &commandCounter{Connection: mockConn}
+	runtime := &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}
+
+	for range 2 {
+		res, err := NewResource(runtime, "machine.cpu", map[string]*llx.RawData{})
+		require.NoError(t, err)
+		assert.Equal(t, int64(4), res.(*mqlMachineCpu).GetCoreCount().Data)
+	}
+	assert.Equal(t, 1, conn.runs)
 }

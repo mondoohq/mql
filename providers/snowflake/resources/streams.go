@@ -19,11 +19,11 @@ type mqlSnowflakeStreamInternal struct {
 }
 
 func (r *mqlSnowflakeAccount) streams() ([]any, error) {
-	return listSnowflakeStreams(r.MqlRuntime, sdk.ExtendedIn{In: sdk.In{Account: sdk.Bool(true)}})
+	return listSnowflakeStreams(r.MqlRuntime, sdk.ExtendedIn{Account: new(true)})
 }
 
 func (r *mqlSnowflakeDatabase) streams() ([]any, error) {
-	return listSnowflakeStreams(r.MqlRuntime, sdk.ExtendedIn{In: sdk.In{Database: sdk.NewAccountObjectIdentifier(r.Name.Data)}})
+	return listSnowflakeStreams(r.MqlRuntime, sdk.ExtendedIn{Database: sdk.NewAccountObjectIdentifier(r.Name.Data)})
 }
 
 // listSnowflakeStreams fetches streams within the given scope (account-wide or
@@ -84,9 +84,12 @@ func newMqlSnowflakeStream(runtime *plugin.Runtime, stream sdk.Stream) (*mqlSnow
 		mqlStream.cacheOwner = *stream.Owner
 	}
 	if stream.TableName != nil {
-		mqlStream.cacheTable = *stream.TableName
+		mqlStream.cacheTable = stream.TableName.FullyQualifiedName()
 	}
-	mqlStream.cacheBaseTables = stream.BaseTables
+	mqlStream.cacheBaseTables = make([]string, 0, len(stream.BaseTables))
+	for _, id := range stream.BaseTables {
+		mqlStream.cacheBaseTables = append(mqlStream.cacheBaseTables, id.FullyQualifiedName())
+	}
 	return mqlStream, nil
 }
 

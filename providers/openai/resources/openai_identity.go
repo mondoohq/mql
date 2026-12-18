@@ -7,9 +7,10 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v4"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/types"
 )
 
 // roleArgs builds the resource args for an openai.role. The organization role
@@ -22,7 +23,7 @@ func roleArgs(id, name, description, resourceType string, permissions []string, 
 		"id":           llx.StringData(id),
 		"name":         llx.StringData(name),
 		"description":  llx.StringData(description),
-		"permissions":  llx.ArrayData(convertStringSlice(permissions), "string"),
+		"permissions":  llx.ArrayData(convertStringSlice(permissions), types.String),
 		"isPredefined": llx.BoolData(predefined),
 		"resourceType": llx.StringData(resourceType),
 	}
@@ -59,10 +60,10 @@ func (r *mqlOpenai) roles() ([]any, error) {
 		res = append(res, mqlRole)
 	}
 	if err := iter.Err(); err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list roles: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list roles: %w", err))
 	}
 	return res, nil
 }
@@ -90,10 +91,10 @@ func (r *mqlOpenaiOrganizationUser) roles() ([]any, error) {
 		res = append(res, mqlRole)
 	}
 	if err := iter.Err(); err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list roles for user %s: %w", r.Id.Data, err)
+		return nil, classifyError(fmt.Errorf("failed to list roles for user %s: %w", r.Id.Data, err))
 	}
 	return res, nil
 }
@@ -131,10 +132,10 @@ func (r *mqlOpenai) groups() ([]any, error) {
 		res = append(res, mqlGroup)
 	}
 	if err := iter.Err(); err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list groups: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list groups: %w", err))
 	}
 	return res, nil
 }
@@ -278,10 +279,10 @@ func (r *mqlOpenaiGroup) members() ([]any, error) {
 		res = append(res, user)
 	}
 	if err := iter.Err(); err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list members of group %s: %w", r.Id.Data, err)
+		return nil, classifyError(fmt.Errorf("failed to list members of group %s: %w", r.Id.Data, err))
 	}
 	return res, nil
 }
@@ -309,10 +310,10 @@ func (r *mqlOpenaiGroup) roles() ([]any, error) {
 		res = append(res, mqlRole)
 	}
 	if err := iter.Err(); err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list roles for group %s: %w", r.Id.Data, err)
+		return nil, classifyError(fmt.Errorf("failed to list roles for group %s: %w", r.Id.Data, err))
 	}
 	return res, nil
 }
@@ -356,10 +357,10 @@ func (r *mqlOpenai) adminApiKeys() ([]any, error) {
 		res = append(res, mqlKey)
 	}
 	if err := iter.Err(); err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list admin API keys: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list admin API keys: %w", err))
 	}
 	return res, nil
 }
@@ -453,10 +454,10 @@ func (r *mqlOpenaiOrganizationUser) roleAssignments() ([]any, error) {
 			return nil
 		})
 	if err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list role assignments for user %s: %w", r.Id.Data, err)
+		return nil, classifyError(fmt.Errorf("failed to list role assignments for user %s: %w", r.Id.Data, err))
 	}
 	return res, nil
 }

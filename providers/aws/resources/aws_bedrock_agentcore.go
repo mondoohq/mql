@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -65,7 +66,6 @@ func (a *mqlAwsBedrockAgentCore) agentCoreRegionTasks(conn *connection.AwsConnec
 		return []*jobpool.Job{{Err: err}}
 	}
 	for _, region := range regions {
-		region := region
 		f := func() (jobpool.JobResult, error) {
 			ctx := context.Background()
 			res, err := fn(ctx, region)
@@ -85,6 +85,21 @@ func (a *mqlAwsBedrockAgentCore) agentCoreRegionTasks(conn *connection.AwsConnec
 		tasks = append(tasks, jobpool.NewJob(f))
 	}
 	return tasks
+}
+
+// agentCoreListError decides what a per-resource sub-list returns when its
+// list call fails. A nil result means the call was refused and structured
+// errors are off: the caller returns the items read so far, as in v13. Any
+// other result is the error to return. Region fan-out loops don't use this,
+// a refused region there is skipped (ADR 046 §8).
+func agentCoreListError(err error, permission string) error {
+	if Is400AccessDeniedError(err) {
+		if !plugin.StructuredErrors() {
+			return nil
+		}
+		return llx.Forbidden(err, llx.WithPermissions(permission))
+	}
+	return err
 }
 
 // --- Gateways ---
@@ -122,11 +137,79 @@ func (a *mqlAwsBedrockAgentCore) gateways() ([]any, error) {
 				res = append(res, mqlGwRes)
 			}
 		}
-		return res, nil
+		return filterByTags(ctx, conn.Filters.General, res, func(item any) (map[string]any, error) {
+			return item.(*mqlAwsBedrockAgentCoreGateway).tags()
+		}), nil
 	}))
 }
 
+// initAwsBedrockAgentCoreGateway resolves a single gateway from its ARN, which
+// is how a discovered aws-bedrock-agentcore-gateway asset is scanned. It reads
+// the gateway with one GetGateway call and keeps that response as the
+// gateway's detail, so the fields it backs need no second call.
+func initAwsBedrockAgentCoreGateway(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if len(args) > 2 {
+		return args, nil, nil
+	}
+	if len(args) == 0 {
+		if assetArn := getAssetIdentifier(runtime, connection.PlatformBedrockAgentcoreGateway); assetArn != "" {
+			args["arn"] = llx.StringData(assetArn)
+		}
+	}
+	if args["arn"] == nil {
+		return nil, nil, errors.New("arn required to fetch aws.bedrock.agentCore.gateway")
+	}
+	arnVal, ok := args["arn"].Value.(string)
+	if !ok {
+		return nil, nil, errors.New("wrong type for 'arn' in aws.bedrock.agentCore.gateway initialization, it must be a string")
+	}
+	region, gatewayId, err := regionAndIdFromArn(arnVal, "bedrock-agentcore", "gateway")
+	if err != nil {
+		return nil, nil, err
+	}
+
+	conn := runtime.Connection.(*connection.AwsConnection)
+	svc := conn.BedrockAgentCoreControl(region)
+	detail, err := svc.GetGateway(context.Background(), &bedrockagentcorecontrol.GetGatewayInput{GatewayIdentifier: &gatewayId})
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			return nil, nil, llx.Forbidden(err, llx.WithPermissions("bedrock-agentcore:GetGateway"))
+		}
+		return nil, nil, err
+	}
+
+	resource, err := CreateResource(runtime, ResourceAwsBedrockAgentCoreGateway, map[string]*llx.RawData{
+		"__id":           llx.StringData(region + "/" + gatewayId),
+		"name":           llx.StringDataPtr(detail.Name),
+		"region":         llx.StringData(region),
+		"status":         llx.StringData(string(detail.Status)),
+		"description":    llx.StringDataPtr(detail.Description),
+		"protocolType":   llx.StringData(string(detail.ProtocolType)),
+		"authorizerType": llx.StringData(string(detail.AuthorizerType)),
+		"createdAt":      llx.TimeDataPtr(detail.CreatedAt),
+		"updatedAt":      llx.TimeDataPtr(detail.UpdatedAt),
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+
+	mqlGw := resource.(*mqlAwsBedrockAgentCoreGateway)
+	// CreateResource hands back the cached gateway when a list already built
+	// it; keep whatever detail that one fetched.
+	mqlGw.fetchLock.Lock()
+	defer mqlGw.fetchLock.Unlock()
+	if !mqlGw.fetched {
+		mqlGw.cacheRegion = region
+		mqlGw.cacheGatewayId = gatewayId
+		mqlGw.detail = detail
+		mqlGw.fetched = true
+	}
+	return nil, mqlGw, nil
+}
+
 type mqlAwsBedrockAgentCoreGatewayInternal struct {
+	lazyTags
+	agentCorePolicyCache
 	cacheRegion    string
 	cacheGatewayId string
 	fetchLock      sync.Mutex
@@ -153,6 +236,9 @@ func (a *mqlAwsBedrockAgentCoreGateway) fetchDetail() (*bedrockagentcorecontrol.
 	gatewayId := a.cacheGatewayId
 	detail, err := svc.GetGateway(ctx, &bedrockagentcorecontrol.GetGatewayInput{GatewayIdentifier: &gatewayId})
 	if err != nil {
+		if Is400AccessDeniedError(err) {
+			return nil, llx.Forbidden(err, llx.WithPermissions("bedrock-agentcore:GetGateway"))
+		}
 		return nil, err
 	}
 	a.detail = detail
@@ -238,6 +324,25 @@ func (a *mqlAwsBedrockAgentCoreGateway) workloadIdentityArn() (string, error) {
 	return convert.ToValue(detail.WorkloadIdentityDetails.WorkloadIdentityArn), nil
 }
 
+func (a *mqlAwsBedrockAgentCoreGateway) workloadIdentityTemplate() (*mqlAwsIamWorkloadIdentityTemplate, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	var templateArn *string
+	if detail != nil {
+		templateArn = detail.WorkloadIdentityTemplateArn
+	}
+	res, err := workloadIdentityTemplateByArn(a.MqlRuntime, templateArn)
+	if err != nil {
+		return nil, err
+	}
+	if res == nil {
+		a.WorkloadIdentityTemplate.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return res, nil
+}
+
 func (a *mqlAwsBedrockAgentCoreGateway) workloadIdentity() (*mqlAwsBedrockAgentCoreWorkloadIdentity, error) {
 	detail, err := a.fetchDetail()
 	if err != nil {
@@ -268,10 +373,10 @@ func (a *mqlAwsBedrockAgentCoreGateway) targets() ([]any, error) {
 	for paginator.HasMorePages() {
 		page, err := paginator.NextPage(ctx)
 		if err != nil {
-			if Is400AccessDeniedError(err) {
-				return res, nil
+			if cerr := agentCoreListError(err, "bedrock-agentcore:ListGatewayTargets"); cerr != nil {
+				return nil, cerr
 			}
-			return nil, err
+			return res, nil
 		}
 		for _, t := range page.Items {
 			mqlTarget, err := CreateResource(a.MqlRuntime, "aws.bedrock.agentCore.gatewayTarget", map[string]*llx.RawData{
@@ -325,10 +430,10 @@ func (a *mqlAwsBedrockAgentCoreGateway) rateLimits() ([]any, error) {
 	for paginator.HasMorePages() {
 		page, err := paginator.NextPage(ctx)
 		if err != nil {
-			if Is400AccessDeniedError(err) {
-				return res, nil
+			if cerr := agentCoreListError(err, "bedrock-agentcore:ListGatewayRateLimits"); cerr != nil {
+				return nil, cerr
 			}
-			return nil, err
+			return res, nil
 		}
 		for _, rl := range page.RateLimits {
 			dimensionKeys := make([]any, 0, len(rl.DimensionKeys))
@@ -408,6 +513,7 @@ func (a *mqlAwsBedrockAgentCore) capacityProviders() ([]any, error) {
 }
 
 type mqlAwsBedrockAgentCoreCapacityProviderInternal struct {
+	lazyTags
 	cacheRegion string
 	fetchLock   sync.Mutex
 	fetched     atomic.Bool
@@ -702,11 +808,11 @@ func (a *mqlAwsBedrockAgentCoreCapacityProvider) volumes() ([]any, error) {
 // capacityProviderIdFromArn pulls the capacity provider id out of an ARN of the
 // form arn:aws:bedrock-agentcore:<region>:<account>:capacity-provider/<id>.
 func capacityProviderIdFromArn(capacityProviderArn string) (string, error) {
-	idx := strings.LastIndex(capacityProviderArn, "/")
-	if idx < 0 || idx == len(capacityProviderArn)-1 {
+	_, after, ok := strings.CutLast(capacityProviderArn, "/")
+	if !ok || after == "" {
 		return "", fmt.Errorf("cannot derive capacity provider id from arn %q", capacityProviderArn)
 	}
-	return capacityProviderArn[idx+1:], nil
+	return after, nil
 }
 
 // initAwsBedrockAgentCoreCapacityProvider resolves a capacity provider from its
@@ -845,6 +951,9 @@ func (a *mqlAwsBedrockAgentCoreGatewayTarget) fetchDetail() (*bedrockagentcoreco
 		TargetId:          &targetId,
 	})
 	if err != nil {
+		if Is400AccessDeniedError(err) {
+			return nil, llx.Forbidden(err, llx.WithPermissions("bedrock-agentcore:GetGatewayTarget"))
+		}
 		return nil, err
 	}
 	a.detail = detail
@@ -907,11 +1016,78 @@ func (a *mqlAwsBedrockAgentCore) runtimes() ([]any, error) {
 				res = append(res, mqlRtRes)
 			}
 		}
-		return res, nil
+		return filterByTags(ctx, conn.Filters.General, res, func(item any) (map[string]any, error) {
+			return item.(*mqlAwsBedrockAgentCoreRuntime).tags()
+		}), nil
 	}))
 }
 
+// initAwsBedrockAgentCoreRuntime resolves a single agent runtime from its ARN,
+// which is how a discovered aws-bedrock-agentcore-runtime asset is scanned. It
+// reads the runtime with one GetAgentRuntime call and keeps that response as
+// the runtime's detail, so the fields it backs need no second call.
+func initAwsBedrockAgentCoreRuntime(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if len(args) > 2 {
+		return args, nil, nil
+	}
+	if len(args) == 0 {
+		if assetArn := getAssetIdentifier(runtime, connection.PlatformBedrockAgentcoreRuntime); assetArn != "" {
+			args["arn"] = llx.StringData(assetArn)
+		}
+	}
+	if args["arn"] == nil {
+		return nil, nil, errors.New("arn required to fetch aws.bedrock.agentCore.runtime")
+	}
+	arnVal, ok := args["arn"].Value.(string)
+	if !ok {
+		return nil, nil, errors.New("wrong type for 'arn' in aws.bedrock.agentCore.runtime initialization, it must be a string")
+	}
+	region, runtimeId, err := regionAndIdFromArn(arnVal, "bedrock-agentcore", "runtime")
+	if err != nil {
+		return nil, nil, err
+	}
+
+	conn := runtime.Connection.(*connection.AwsConnection)
+	svc := conn.BedrockAgentCoreControl(region)
+	detail, err := svc.GetAgentRuntime(context.Background(), &bedrockagentcorecontrol.GetAgentRuntimeInput{AgentRuntimeId: &runtimeId})
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			return nil, nil, llx.Forbidden(err, llx.WithPermissions("bedrock-agentcore:GetAgentRuntime"))
+		}
+		return nil, nil, err
+	}
+
+	resource, err := CreateResource(runtime, ResourceAwsBedrockAgentCoreRuntime, map[string]*llx.RawData{
+		"__id":        llx.StringDataPtr(detail.AgentRuntimeArn),
+		"id":          llx.StringDataPtr(detail.AgentRuntimeId),
+		"arn":         llx.StringDataPtr(detail.AgentRuntimeArn),
+		"name":        llx.StringDataPtr(detail.AgentRuntimeName),
+		"region":      llx.StringData(region),
+		"version":     llx.StringDataPtr(detail.AgentRuntimeVersion),
+		"status":      llx.StringData(string(detail.Status)),
+		"description": llx.StringDataPtr(detail.Description),
+		"updatedAt":   llx.TimeDataPtr(detail.LastUpdatedAt),
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+
+	mqlRt := resource.(*mqlAwsBedrockAgentCoreRuntime)
+	// CreateResource hands back the cached runtime when a list already built
+	// it; keep whatever detail that one fetched.
+	mqlRt.fetchLock.Lock()
+	defer mqlRt.fetchLock.Unlock()
+	if !mqlRt.fetched {
+		mqlRt.cacheRegion = region
+		mqlRt.detail = detail
+		mqlRt.fetched = true
+	}
+	return nil, mqlRt, nil
+}
+
 type mqlAwsBedrockAgentCoreRuntimeInternal struct {
+	lazyTags
+	agentCorePolicyCache
 	cacheRegion string
 	fetchLock   sync.Mutex
 	fetched     bool
@@ -937,6 +1113,9 @@ func (a *mqlAwsBedrockAgentCoreRuntime) fetchDetail() (*bedrockagentcorecontrol.
 	runtimeId := a.Id.Data
 	detail, err := svc.GetAgentRuntime(ctx, &bedrockagentcorecontrol.GetAgentRuntimeInput{AgentRuntimeId: &runtimeId})
 	if err != nil {
+		if Is400AccessDeniedError(err) {
+			return nil, llx.Forbidden(err, llx.WithPermissions("bedrock-agentcore:GetAgentRuntime"))
+		}
 		return nil, err
 	}
 	a.detail = detail
@@ -999,6 +1178,51 @@ func (a *mqlAwsBedrockAgentCoreRuntime) authorizerType() (string, error) {
 	return "", nil
 }
 
+func (a *mqlAwsBedrockAgentCoreRuntime) platformVersion() (string, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return "", err
+	}
+	v := agentRuntimePlatformVersion(detail)
+	if v == nil {
+		a.PlatformVersion.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *v, nil
+}
+
+func (a *mqlAwsBedrockAgentCoreRuntime) cpuArchitectures() ([]any, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	return agentRuntimeCpuArchitectures(detail), nil
+}
+
+// agentRuntimeCpuArchitectures lists the CPU architectures GetAgentRuntime
+// reports, empty when the response or its CPU configurations are absent.
+func agentRuntimeCpuArchitectures(detail *bedrockagentcorecontrol.GetAgentRuntimeOutput) []any {
+	res := []any{}
+	if detail == nil {
+		return res
+	}
+	for _, c := range detail.CpuConfigurations {
+		if c.Architecture != "" {
+			res = append(res, string(c.Architecture))
+		}
+	}
+	return res
+}
+
+// agentRuntimePlatformVersion returns the runtime platform version reported by
+// GetAgentRuntime, or nil when the response or the value is absent.
+func agentRuntimePlatformVersion(detail *bedrockagentcorecontrol.GetAgentRuntimeOutput) *string {
+	if detail == nil || detail.PlatformVersion == nil || *detail.PlatformVersion == "" {
+		return nil
+	}
+	return detail.PlatformVersion
+}
+
 func (a *mqlAwsBedrockAgentCoreRuntime) environmentVariables() (map[string]any, error) {
 	detail, err := a.fetchDetail()
 	if err != nil {
@@ -1023,10 +1247,10 @@ func (a *mqlAwsBedrockAgentCoreRuntime) endpoints() ([]any, error) {
 	for paginator.HasMorePages() {
 		page, err := paginator.NextPage(ctx)
 		if err != nil {
-			if Is400AccessDeniedError(err) {
-				return res, nil
+			if cerr := agentCoreListError(err, "bedrock-agentcore:ListAgentRuntimeEndpoints"); cerr != nil {
+				return nil, cerr
 			}
-			return nil, err
+			return res, nil
 		}
 		for _, ep := range page.RuntimeEndpoints {
 			mqlEp, err := CreateResource(a.MqlRuntime, "aws.bedrock.agentCore.runtimeEndpoint", map[string]*llx.RawData{
@@ -1046,6 +1270,7 @@ func (a *mqlAwsBedrockAgentCoreRuntime) endpoints() ([]any, error) {
 			if err != nil {
 				return nil, err
 			}
+			mqlEp.(*mqlAwsBedrockAgentCoreRuntimeEndpoint).parent = a
 			res = append(res, mqlEp)
 		}
 	}
@@ -1054,6 +1279,381 @@ func (a *mqlAwsBedrockAgentCoreRuntime) endpoints() ([]any, error) {
 
 func (a *mqlAwsBedrockAgentCoreRuntimeEndpoint) id() (string, error) {
 	return a.Arn.Data, nil
+}
+
+func (a *mqlAwsBedrockAgentCoreRuntimeEndpoint) agentRuntime() (*mqlAwsBedrockAgentCoreRuntime, error) {
+	if a.parent == nil {
+		a.AgentRuntime.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return a.parent, nil
+}
+
+func (a *mqlAwsBedrockAgentCoreRuntime) environmentVariableNames() ([]any, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	if detail == nil {
+		return []any{}, nil
+	}
+	return agentRuntimeEnvironmentVariableNames(detail.EnvironmentVariables), nil
+}
+
+// agentRuntimeEnvironmentVariableNames returns the sorted variable names and
+// drops the values, which may hold plaintext secrets.
+func agentRuntimeEnvironmentVariableNames(env map[string]string) []any {
+	names := make([]string, 0, len(env))
+	for k := range env {
+		names = append(names, k)
+	}
+	sort.Strings(names)
+	res := make([]any, len(names))
+	for i, n := range names {
+		res[i] = n
+	}
+	return res
+}
+
+func (a *mqlAwsBedrockAgentCoreRuntime) createdAt() (*time.Time, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	if detail == nil || detail.CreatedAt == nil {
+		a.CreatedAt.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return detail.CreatedAt, nil
+}
+
+func (a *mqlAwsBedrockAgentCoreRuntime) failureReason() (string, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return "", err
+	}
+	if detail == nil || detail.FailureReason == nil || *detail.FailureReason == "" {
+		a.FailureReason.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *detail.FailureReason, nil
+}
+
+// agentRuntimePortRange is one entry of a runtime's allowed ports. A single
+// port is reported as a range whose bounds are equal.
+type agentRuntimePortRange struct {
+	from int64
+	to   int64
+}
+
+// agentRuntimeAllowedPortRanges flattens the port / port-range union into
+// inclusive ranges. Ranges missing a bound and union members this SDK version
+// does not model are skipped.
+func agentRuntimeAllowedPortRanges(ports []bacctypes.AllowedPort) []agentRuntimePortRange {
+	res := []agentRuntimePortRange{}
+	for _, p := range ports {
+		switch v := p.(type) {
+		case *bacctypes.AllowedPortMemberPort:
+			res = append(res, agentRuntimePortRange{from: int64(v.Value), to: int64(v.Value)})
+		case *bacctypes.AllowedPortMemberPortRange:
+			if v.Value.From == nil || v.Value.To == nil {
+				continue
+			}
+			res = append(res, agentRuntimePortRange{from: int64(*v.Value.From), to: int64(*v.Value.To)})
+		}
+	}
+	return res
+}
+
+func (a *mqlAwsBedrockAgentCoreRuntime) allowedPorts() ([]any, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	if detail == nil {
+		return []any{}, nil
+	}
+	res := []any{}
+	for _, pr := range agentRuntimeAllowedPortRanges(detail.AllowedPorts) {
+		mqlPort, err := CreateResource(a.MqlRuntime, ResourceAwsBedrockAgentCoreRuntimeAllowedPort, map[string]*llx.RawData{
+			"__id":     llx.StringData(fmt.Sprintf("%s/allowedPorts/%d-%d", a.Arn.Data, pr.from, pr.to)),
+			"fromPort": llx.IntData(pr.from),
+			"toPort":   llx.IntData(pr.to),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, mqlPort)
+	}
+	return res, nil
+}
+
+func (a *mqlAwsBedrockAgentCoreRuntime) protocolConfig() (*bacctypes.ProtocolConfiguration, error) {
+	detail, err := a.fetchDetail()
+	if err != nil || detail == nil {
+		return nil, err
+	}
+	return detail.ProtocolConfiguration, nil
+}
+
+func (a *mqlAwsBedrockAgentCoreRuntime) serverProtocol() (string, error) {
+	pc, err := a.protocolConfig()
+	if err != nil {
+		return "", err
+	}
+	if pc == nil || pc.ServerProtocol == "" {
+		a.ServerProtocol.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return string(pc.ServerProtocol), nil
+}
+
+func (a *mqlAwsBedrockAgentCoreRuntime) protocolPort() (int64, error) {
+	pc, err := a.protocolConfig()
+	if err != nil {
+		return 0, err
+	}
+	if pc == nil || pc.Port == nil {
+		a.ProtocolPort.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return int64(*pc.Port), nil
+}
+
+func (a *mqlAwsBedrockAgentCoreRuntime) protocolPath() (string, error) {
+	pc, err := a.protocolConfig()
+	if err != nil {
+		return "", err
+	}
+	if pc == nil || pc.Path == nil || *pc.Path == "" {
+		a.ProtocolPath.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *pc.Path, nil
+}
+
+func (a *mqlAwsBedrockAgentCoreRuntime) idleSessionTimeout() (int64, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return 0, err
+	}
+	if detail == nil || detail.LifecycleConfiguration == nil || detail.LifecycleConfiguration.IdleRuntimeSessionTimeout == nil {
+		a.IdleSessionTimeout.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return int64(*detail.LifecycleConfiguration.IdleRuntimeSessionTimeout), nil
+}
+
+func (a *mqlAwsBedrockAgentCoreRuntime) maxLifetime() (int64, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return 0, err
+	}
+	if detail == nil || detail.LifecycleConfiguration == nil || detail.LifecycleConfiguration.MaxLifetime == nil {
+		a.MaxLifetime.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return int64(*detail.LifecycleConfiguration.MaxLifetime), nil
+}
+
+// agentRuntimeArtifactInfo is the container-or-code-package union of a
+// runtime's artifact. Members that do not apply stay nil.
+type agentRuntimeArtifactInfo struct {
+	containerUri   *string
+	codeRuntime    *string
+	codeEntryPoint []string
+	codeBucket     *string
+	codeS3Prefix   *string
+}
+
+func agentRuntimeArtifactOf(artifact bacctypes.AgentRuntimeArtifact) agentRuntimeArtifactInfo {
+	info := agentRuntimeArtifactInfo{}
+	switch v := artifact.(type) {
+	case *bacctypes.AgentRuntimeArtifactMemberContainerConfiguration:
+		if v.Value.ContainerUri != nil && *v.Value.ContainerUri != "" {
+			info.containerUri = v.Value.ContainerUri
+		}
+	case *bacctypes.AgentRuntimeArtifactMemberCodeConfiguration:
+		if v.Value.Runtime != "" {
+			rt := string(v.Value.Runtime)
+			info.codeRuntime = &rt
+		}
+		info.codeEntryPoint = v.Value.EntryPoint
+		if s3, ok := v.Value.Code.(*bacctypes.CodeMemberS3); ok {
+			if s3.Value.Bucket != nil && *s3.Value.Bucket != "" {
+				info.codeBucket = s3.Value.Bucket
+			}
+			if s3.Value.Prefix != nil && *s3.Value.Prefix != "" {
+				info.codeS3Prefix = s3.Value.Prefix
+			}
+		}
+	}
+	return info
+}
+
+func (a *mqlAwsBedrockAgentCoreRuntime) artifact() (agentRuntimeArtifactInfo, error) {
+	detail, err := a.fetchDetail()
+	if err != nil || detail == nil {
+		return agentRuntimeArtifactInfo{}, err
+	}
+	return agentRuntimeArtifactOf(detail.AgentRuntimeArtifact), nil
+}
+
+func (a *mqlAwsBedrockAgentCoreRuntime) containerUri() (string, error) {
+	info, err := a.artifact()
+	if err != nil {
+		return "", err
+	}
+	if info.containerUri == nil {
+		a.ContainerUri.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *info.containerUri, nil
+}
+
+func (a *mqlAwsBedrockAgentCoreRuntime) codeRuntime() (string, error) {
+	info, err := a.artifact()
+	if err != nil {
+		return "", err
+	}
+	if info.codeRuntime == nil {
+		a.CodeRuntime.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *info.codeRuntime, nil
+}
+
+func (a *mqlAwsBedrockAgentCoreRuntime) codeEntryPoint() ([]any, error) {
+	info, err := a.artifact()
+	if err != nil {
+		return nil, err
+	}
+	return convert.SliceAnyToInterface(info.codeEntryPoint), nil
+}
+
+func (a *mqlAwsBedrockAgentCoreRuntime) codeBucket() (*mqlAwsS3Bucket, error) {
+	info, err := a.artifact()
+	if err != nil {
+		return nil, err
+	}
+	if info.codeBucket == nil {
+		a.CodeBucket.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := NewResource(a.MqlRuntime, ResourceAwsS3Bucket, map[string]*llx.RawData{
+		"name": llx.StringDataPtr(info.codeBucket),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsS3Bucket), nil
+}
+
+func (a *mqlAwsBedrockAgentCoreRuntime) codeS3Prefix() (string, error) {
+	info, err := a.artifact()
+	if err != nil {
+		return "", err
+	}
+	if info.codeS3Prefix == nil {
+		a.CodeS3Prefix.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *info.codeS3Prefix, nil
+}
+
+func (a *mqlAwsBedrockAgentCoreRuntime) requiresMmdsV2() (bool, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return false, err
+	}
+	if detail == nil || detail.MetadataConfiguration == nil || detail.MetadataConfiguration.RequireMMDSV2 == nil {
+		a.RequiresMmdsV2.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *detail.MetadataConfiguration.RequireMMDSV2, nil
+}
+
+func (a *mqlAwsBedrockAgentCoreRuntime) workloadIdentity() (*mqlAwsBedrockAgentCoreWorkloadIdentity, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	if detail == nil || detail.WorkloadIdentityDetails == nil || detail.WorkloadIdentityDetails.WorkloadIdentityArn == nil || *detail.WorkloadIdentityDetails.WorkloadIdentityArn == "" {
+		a.WorkloadIdentity.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := NewResource(a.MqlRuntime, "aws.bedrock.agentCore.workloadIdentity",
+		map[string]*llx.RawData{"arn": llx.StringDataPtr(detail.WorkloadIdentityDetails.WorkloadIdentityArn)})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsBedrockAgentCoreWorkloadIdentity), nil
+}
+
+func (a *mqlAwsBedrockAgentCoreRuntime) workloadIdentityTemplate() (*mqlAwsIamWorkloadIdentityTemplate, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	var templateArn *string
+	if detail != nil {
+		templateArn = detail.WorkloadIdentityTemplateArn
+	}
+	res, err := workloadIdentityTemplateByArn(a.MqlRuntime, templateArn)
+	if err != nil {
+		return nil, err
+	}
+	if res == nil {
+		a.WorkloadIdentityTemplate.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return res, nil
+}
+
+func (a *mqlAwsBedrockAgentCoreRuntime) quarantineStatus() (string, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return "", err
+	}
+	if detail == nil || detail.QuarantineStatus == "" {
+		a.QuarantineStatus.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return string(detail.QuarantineStatus), nil
+}
+
+func (a *mqlAwsBedrockAgentCoreRuntime) versions() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	svc := conn.BedrockAgentCoreControl(a.cacheRegion)
+	ctx := context.Background()
+	runtimeId := a.Id.Data
+	res := []any{}
+	paginator := bedrockagentcorecontrol.NewListAgentRuntimeVersionsPaginator(svc, &bedrockagentcorecontrol.ListAgentRuntimeVersionsInput{
+		AgentRuntimeId: &runtimeId,
+	})
+	for paginator.HasMorePages() {
+		page, err := paginator.NextPage(ctx)
+		if err != nil {
+			if Is400AccessDeniedError(err) {
+				return nil, llx.Forbidden(err, llx.WithPermissions("bedrock-agentcore:ListAgentRuntimeVersions"))
+			}
+			return nil, err
+		}
+		for _, v := range page.AgentRuntimes {
+			version := convert.ToValue(v.AgentRuntimeVersion)
+			mqlV, err := CreateResource(a.MqlRuntime, ResourceAwsBedrockAgentCoreRuntimeVersion, map[string]*llx.RawData{
+				"__id":        llx.StringData(a.Arn.Data + "/versions/" + version),
+				"version":     llx.StringData(version),
+				"status":      llx.StringData(string(v.Status)),
+				"description": llx.StringDataPtr(v.Description),
+				"updatedAt":   llx.TimeDataPtr(v.LastUpdatedAt),
+			})
+			if err != nil {
+				return nil, err
+			}
+			res = append(res, mqlV)
+		}
+	}
+	return res, nil
 }
 
 // --- Memory ---
@@ -1091,6 +1691,7 @@ func (a *mqlAwsBedrockAgentCore) memories() ([]any, error) {
 }
 
 type mqlAwsBedrockAgentCoreMemoryInternal struct {
+	lazyTags
 	cacheRegion string
 	fetchLock   sync.Mutex
 	fetched     atomic.Bool
@@ -1122,6 +1723,9 @@ func (a *mqlAwsBedrockAgentCoreMemory) fetchDetail() (*bedrockagentcorecontrol.G
 		MemoryId: &memoryId,
 	})
 	if err != nil {
+		if Is400AccessDeniedError(err) {
+			return nil, llx.Forbidden(err, llx.WithPermissions("bedrock-agentcore:GetMemory"))
+		}
 		return nil, err
 	}
 	a.detail = detail
@@ -1173,6 +1777,89 @@ func (a *mqlAwsBedrockAgentCoreMemory) namespaceKeys() ([]any, error) {
 	return res, nil
 }
 
+func (a *mqlAwsBedrockAgentCoreMemory) kmsKey() (*mqlAwsKmsKey, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	if detail == nil || detail.Memory == nil || convert.ToValue(detail.Memory.EncryptionKeyArn) == "" {
+		a.KmsKey.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := NewResource(a.MqlRuntime, "aws.kms.key", map[string]*llx.RawData{
+		"arn": llx.StringDataPtr(detail.Memory.EncryptionKeyArn),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsKmsKey), nil
+}
+
+func (a *mqlAwsBedrockAgentCoreMemory) iamRole() (*mqlAwsIamRole, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	var roleArn *string
+	if detail != nil && detail.Memory != nil {
+		roleArn = detail.Memory.MemoryExecutionRoleArn
+	}
+	return agentCoreRole(a.MqlRuntime, roleArn, &a.IamRole)
+}
+
+func (a *mqlAwsBedrockAgentCoreMemory) eventExpiryDuration() (int64, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return 0, err
+	}
+	if detail == nil || detail.Memory == nil || detail.Memory.EventExpiryDuration == nil {
+		a.EventExpiryDuration.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return int64(*detail.Memory.EventExpiryDuration), nil
+}
+
+func (a *mqlAwsBedrockAgentCoreMemory) deliveryStreams() ([]any, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	res := []any{}
+	if detail == nil || detail.Memory == nil {
+		return res, nil
+	}
+	for _, streamArn := range memoryDeliveryStreamArns(detail.Memory.StreamDeliveryResources) {
+		mqlStream, err := NewResource(a.MqlRuntime, "aws.kinesis.stream", map[string]*llx.RawData{
+			"arn": llx.StringData(streamArn),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, mqlStream)
+	}
+	return res, nil
+}
+
+// memoryDeliveryStreamArns returns the Kinesis data stream ARNs a memory store
+// delivers its records to, skipping destination kinds other than Kinesis and
+// entries without an ARN.
+func memoryDeliveryStreamArns(resources *bacctypes.StreamDeliveryResources) []string {
+	arns := []string{}
+	if resources == nil {
+		return arns
+	}
+	for _, r := range resources.Resources {
+		kinesis, ok := r.(*bacctypes.StreamDeliveryResourceMemberKinesis)
+		if !ok {
+			continue
+		}
+		if streamArn := convert.ToValue(kinesis.Value.DataStreamArn); streamArn != "" {
+			arns = append(arns, streamArn)
+		}
+	}
+	return arns
+}
+
 // --- Browsers ---
 
 func (a *mqlAwsBedrockAgentCore) browsers() ([]any, error) {
@@ -1209,6 +1896,7 @@ func (a *mqlAwsBedrockAgentCore) browsers() ([]any, error) {
 }
 
 type mqlAwsBedrockAgentCoreBrowserInternal struct {
+	lazyTags
 	fetchLock sync.Mutex
 	fetched   atomic.Bool
 	detail    *bedrockagentcorecontrol.GetBrowserOutput
@@ -1238,6 +1926,9 @@ func (a *mqlAwsBedrockAgentCoreBrowser) fetchDetail() (*bedrockagentcorecontrol.
 	browserId := a.Id.Data
 	detail, err := svc.GetBrowser(context.Background(), &bedrockagentcorecontrol.GetBrowserInput{BrowserId: &browserId})
 	if err != nil {
+		if Is400AccessDeniedError(err) {
+			return nil, llx.Forbidden(err, llx.WithPermissions("bedrock-agentcore:GetBrowser"))
+		}
 		return nil, err
 	}
 	a.detail = detail
@@ -1350,6 +2041,7 @@ func (a *mqlAwsBedrockAgentCore) codeInterpreters() ([]any, error) {
 }
 
 type mqlAwsBedrockAgentCoreCodeInterpreterInternal struct {
+	lazyTags
 	fetchLock sync.Mutex
 	fetched   atomic.Bool
 	detail    *bedrockagentcorecontrol.GetCodeInterpreterOutput
@@ -1381,6 +2073,9 @@ func (a *mqlAwsBedrockAgentCoreCodeInterpreter) fetchDetail() (*bedrockagentcore
 		CodeInterpreterId: &codeInterpreterId,
 	})
 	if err != nil {
+		if Is400AccessDeniedError(err) {
+			return nil, llx.Forbidden(err, llx.WithPermissions("bedrock-agentcore:GetCodeInterpreter"))
+		}
 		return nil, err
 	}
 	a.detail = detail
@@ -1527,8 +2222,8 @@ func initAwsBedrockAgentCoreWorkloadIdentity(runtime *plugin.Runtime, args map[s
 		}
 	}
 	if args["name"] == nil {
-		if idx := strings.LastIndex(arnVal, "/"); idx >= 0 && idx < len(arnVal)-1 {
-			args["name"] = llx.StringData(arnVal[idx+1:])
+		if _, name, ok := strings.CutLast(arnVal, "/"); ok && name != "" {
+			args["name"] = llx.StringData(name)
 		}
 	}
 	return args, nil, nil
@@ -1536,4 +2231,109 @@ func initAwsBedrockAgentCoreWorkloadIdentity(runtime *plugin.Runtime, args map[s
 
 func (a *mqlAwsBedrockAgentCoreWorkloadIdentity) id() (string, error) {
 	return a.Arn.Data, nil
+}
+
+type mqlAwsBedrockAgentCoreRuntimeEndpointInternal struct {
+	lazyTags
+	agentCorePolicyCache
+	// parent is the runtime whose endpoints() listed this endpoint.
+	parent *mqlAwsBedrockAgentCoreRuntime
+}
+
+type mqlAwsBedrockAgentCoreOauth2CredentialProviderInternal struct {
+	lazyTags
+}
+
+type mqlAwsBedrockAgentCoreApiKeyCredentialProviderInternal struct {
+	lazyTags
+}
+
+type mqlAwsBedrockAgentCoreWorkloadIdentityInternal struct {
+	lazyTags
+}
+
+func (a *mqlAwsBedrockAgentCoreGateway) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		arn := a.GetArn()
+		if arn.Error != nil {
+			return nil, arn.Error
+		}
+		return agentCoreTags(a.MqlRuntime, a.Region.Data, arn.Data)
+	})
+}
+
+func (a *mqlAwsBedrockAgentCoreCapacityProvider) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		return agentCoreTags(a.MqlRuntime, a.Region.Data, a.Arn.Data)
+	})
+}
+
+func (a *mqlAwsBedrockAgentCoreRuntime) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		return agentCoreTags(a.MqlRuntime, a.Region.Data, a.Arn.Data)
+	})
+}
+
+func (a *mqlAwsBedrockAgentCoreRuntimeEndpoint) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		return agentCoreTags(a.MqlRuntime, a.Region.Data, a.Arn.Data)
+	})
+}
+
+func (a *mqlAwsBedrockAgentCoreMemory) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		return agentCoreTags(a.MqlRuntime, a.Region.Data, a.Arn.Data)
+	})
+}
+
+func (a *mqlAwsBedrockAgentCoreBrowser) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		return agentCoreTags(a.MqlRuntime, a.Region.Data, a.Arn.Data)
+	})
+}
+
+func (a *mqlAwsBedrockAgentCoreCodeInterpreter) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		return agentCoreTags(a.MqlRuntime, a.Region.Data, a.Arn.Data)
+	})
+}
+
+func (a *mqlAwsBedrockAgentCoreOauth2CredentialProvider) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		return agentCoreTags(a.MqlRuntime, a.Region.Data, a.Arn.Data)
+	})
+}
+
+func (a *mqlAwsBedrockAgentCoreApiKeyCredentialProvider) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		return agentCoreTags(a.MqlRuntime, a.Region.Data, a.Arn.Data)
+	})
+}
+
+func (a *mqlAwsBedrockAgentCoreWorkloadIdentity) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		return agentCoreTags(a.MqlRuntime, a.Region.Data, a.Arn.Data)
+	})
+}
+
+// agentCoreTags reads the tags of an AgentCore control-plane resource. The Get*
+// responses declare a Tags member that the service leaves empty, so tags come
+// from ListTagsForResource.
+func agentCoreTags(runtime *plugin.Runtime, region, resourceArn string) (map[string]any, error) {
+	if resourceArn == "" {
+		return nil, errTagsUnreadable
+	}
+	conn := runtime.Connection.(*connection.AwsConnection)
+	svc := conn.BedrockAgentCoreControl(region)
+	resp, err := svc.ListTagsForResource(context.Background(), &bedrockagentcorecontrol.ListTagsForResourceInput{ResourceArn: &resourceArn})
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			if plugin.StructuredErrors() {
+				return nil, llx.Forbidden(err, llx.WithPermissions("bedrock-agentcore:ListTagsForResource"))
+			}
+			return nil, errTagsUnreadable
+		}
+		return nil, err
+	}
+	return toInterfaceMap(resp.Tags), nil
 }

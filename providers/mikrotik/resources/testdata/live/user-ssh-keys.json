@@ -1,0 +1,26 @@
+[
+  {
+    ".id": "*1",
+    "bits": "2048",
+    "fingerprint": "SHA256:ofCY4DXPR8ZRXg9zLo/ldTHbsgvWpWIbxf4rMqvF7g0=",
+    "info": "ops@laptop",
+    "key-type": "rsa",
+    "user": "ops"
+  },
+  {
+    ".id": "*2",
+    "bits": "256",
+    "fingerprint": "SHA256:Yh8aJMYqPxXxnaLqYgxTwlmslRbWxkw3O/S1M+fOpak=",
+    "info": "admin-ed",
+    "key-type": "ed25519",
+    "user": "ops"
+  },
+  {
+    ".id": "*3",
+    "bits": "4096",
+    "fingerprint": "SHA256:Cfw1JdpJURhgP37uDsihZJ1TKdplXgc+Rf0oMrdpIo8=",
+    "info": "",
+    "key-type": "rsa",
+    "user": "auditor"
+  }
+]

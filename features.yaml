@@ -35,7 +35,7 @@ Features:
   idx: 5
   start: v7.0
   status: new
-- desc: Errors are treated as failures, see https://www.notion.so/mondoo/Errors-and-Scoring-5dc554348aad4118a1dbf35123368329
+- desc: Errors are treated as failures, see https://app.notion.com/p/mondoo/Errors-and-Scoring-5dc554348aad4118a1dbf35123368329
   end: v9.0
   id: ErrorsAsFailures
   idx: 6
@@ -127,5 +127,35 @@ Features:
 - id: RootedNamespace
   desc: "Compile queries against the asset root instead of the global namespace (ADR 031). A bare identifier resolves as a member of the connected asset's root, the global namespace is reachable only through resources marked @global, and a compile without a root is an error. This is the v15 model, available early so content and providers can be moved onto it before it becomes the default."
   idx: 23
+  start: v14.x
+  status: new
+- id: StructuredErrors
+  desc: "Providers return a refusal (access denied, service not enabled, ...) as a classified error instead of the null or empty value they returned in v13 (ADR 046). Checks that could not read what they assert about stop passing silently and error instead. Partial results and their coverage gaps are not behind this flag. This is the v15 behavior, available early so it can be tried against real accounts before it becomes the default."
+  idx: 24
+  start: v14.x
+  status: new
+- id: WindowsNative
+  desc: "On a local scan of Windows (the agent, cnspec scan local), read Windows data through Windows APIs instead of starting PowerShell: users and groups, services, security and audit policy, optional features, computerInfo, network interfaces, neighbors and ports, memory, the CPU, the uptime, the time zone, the pending reboot, the hypervisor and the Windows Update results (windows.update.config). Remote scans (SSH, WinRM) keep PowerShell. Off by default until each native path has shown the same results as PowerShell; MONDOO_WINDOWS_NATIVE turns it on locally too."
+  idx: 25
+  start: v14.x
+  status: new
+- id: RateLimitRetry
+  desc: "The client retries an upstream call that the server refuses with ResourceExhausted, waiting the server's RetryInfo delay. A server may only refuse calls from clients that advertise this feature."
+  idx: 26
+  start: v14.x
+  status: new
+- id: AssessmentLeafFields
+  desc: "When an assessment (.all, .any, .none, .one) fails, record for each failing item only the fields its predicate compares, not the default fields of every resource the predicate passes through. For example, users.all(authMethods.registrationDetails != empty) no longer records authMethods' default fields, which can cost a provider call per item. The failing items' own default fields are still recorded. Changes the compiled code, and so the code IDs, of assessments whose predicate goes through a resource-typed field."
+  idx: 27
+  start: v14.x
+  status: new
+- id: PolicyFiltersV2
+  desc: "A scan gets its asset filters from GetPolicyFiltersV2 instead of GetPolicyFilters. The response also names the filters that depend on a group filter, and the scan evaluates such a filter only when a filter of its group matched. So an asset no longer evaluates, or starts providers for, the filters of checks and queries in groups that do not apply to it. The resolved policy is the same. Off by default until a server implements the method."
+  idx: 28
+  start: v14.x
+  status: new
+- id: VMExecutor
+  desc: "Run compiled MQL on the vm (exec/vm) instead of the classic executor, for every query the vm takes; what it refuses runs on the classic executor as before. Same results by design, so this is for comparing the two on real scans before the vm becomes the default. MQL_EXEC=vm turns it on locally too."
+  idx: 29
   start: v14.x
   status: new

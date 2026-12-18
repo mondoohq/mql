@@ -58,6 +58,55 @@ func initAzureSubscriptionCloudDefenderService(runtime *plugin.Runtime, args map
 	return args, nil, nil
 }
 
+// A query written for the dict fields this service used to have, such as
+// azure.subscription.cloudDefender.defenderForServers.enabled, still compiles:
+// the dict fields are gone, and these typed resources carry the same names, so
+// the path now creates the resource by its type name with no arguments. Without
+// an init that left every field unset, so each read came back null with an empty
+// id and the check evaluated against nothing. These inits resolve the bare
+// resource through the subscription's service, so the old path returns the same
+// object forServers() and forContainers() do.
+
+func initAzureSubscriptionCloudDefenderServiceDefenderForServers(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if len(args) > 0 {
+		return args, nil, nil
+	}
+	svc, err := cloudDefenderServiceFor(runtime)
+	if err != nil {
+		return nil, nil, err
+	}
+	servers := svc.GetForServers()
+	if servers.Error != nil {
+		return nil, nil, servers.Error
+	}
+	return args, servers.Data, nil
+}
+
+func initAzureSubscriptionCloudDefenderServiceDefenderForContainers(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if len(args) > 0 {
+		return args, nil, nil
+	}
+	svc, err := cloudDefenderServiceFor(runtime)
+	if err != nil {
+		return nil, nil, err
+	}
+	containers := svc.GetForContainers()
+	if containers.Error != nil {
+		return nil, nil, containers.Error
+	}
+	return args, containers.Data, nil
+}
+
+// cloudDefenderServiceFor returns the connection subscription's
+// cloudDefenderService, the one the runtime already holds if it was built.
+func cloudDefenderServiceFor(runtime *plugin.Runtime) (*mqlAzureSubscriptionCloudDefenderService, error) {
+	res, err := NewResource(runtime, "azure.subscription.cloudDefenderService", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAzureSubscriptionCloudDefenderService), nil
+}
+
 func (a *mqlAzureSubscriptionCloudDefenderServiceSecurityContact) id() (string, error) {
 	return a.Id.Data, nil
 }
@@ -377,6 +426,95 @@ func (a *mqlAzureSubscriptionCloudDefenderService) forKeyVaults() (*mqlAzureSubs
 		return nil, err
 	}
 	return resource.(*mqlAzureSubscriptionCloudDefenderServiceDefenderForKeyVaults), nil
+}
+
+// forAIServices reads the subscription's Defender for AI services plan. "AI" is
+// the pricing name Defender for Cloud uses for this plan.
+func (a *mqlAzureSubscriptionCloudDefenderService) forAIServices() (*mqlAzureSubscriptionCloudDefenderServiceDefenderForAIServices, error) {
+	props, err := getDefenderPricingProperties(a.MqlRuntime, a.SubscriptionId.Data, defenderForAIPricingName)
+	if err != nil {
+		return nil, err
+	}
+	return defenderForAIServicesFromPricing(a.MqlRuntime, a.SubscriptionId.Data, props)
+}
+
+// defenderForAIPricingName is the pricing name Defender for Cloud uses for the
+// AI services plan.
+const defenderForAIPricingName = "AI"
+
+// defenderForAIServicesFromPricing builds the plan resource and primes its
+// extensions from the pricing response it was built from, so extensions()
+// does not read the same pricing again.
+func defenderForAIServicesFromPricing(runtime *plugin.Runtime, subId string, props *security.PricingProperties) (*mqlAzureSubscriptionCloudDefenderServiceDefenderForAIServices, error) {
+	args := commonPricingArgs(props, ResourceAzureSubscriptionCloudDefenderServiceDefenderForAIServices, subId)
+	resource, err := CreateResource(runtime, ResourceAzureSubscriptionCloudDefenderServiceDefenderForAIServices, args)
+	if err != nil {
+		return nil, err
+	}
+	mqlAI := resource.(*mqlAzureSubscriptionCloudDefenderServiceDefenderForAIServices)
+	var rawExtensions []*security.Extension
+	if props != nil {
+		rawExtensions = props.Extensions
+	}
+	mqlAI.rawExtensionsOnce.Do(func() {
+		mqlAI.rawExtensions = rawExtensions
+	})
+	return mqlAI, nil
+}
+
+// getDefenderPricingProperties reads one Defender for Cloud plan's pricing at
+// subscription scope.
+func getDefenderPricingProperties(runtime *plugin.Runtime, subId, azurePricingName string) (*security.PricingProperties, error) {
+	conn := runtime.Connection.(*connection.AzureConnection)
+	clientFactory, err := armsecurity.NewClientFactory(subId, conn.Token(), &arm.ClientOptions{
+		ClientOptions: conn.ClientOptions(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	resp, err := clientFactory.NewPricingsClient().Get(context.Background(),
+		fmt.Sprintf("subscriptions/%s", subId), azurePricingName, &security.PricingsClientGetOptions{})
+	if err != nil {
+		return nil, err
+	}
+	return resp.Properties, nil
+}
+
+type mqlAzureSubscriptionCloudDefenderServiceDefenderForAIServicesInternal struct {
+	rawExtensionsOnce sync.Once
+	rawExtensions     []*security.Extension
+	rawExtensionsErr  error
+}
+
+// fetchRawExtensions returns the extension list of the AI services plan,
+// resolved once. forAIServices() primes it; reaching the resource by its own
+// type name falls back to the API.
+func (a *mqlAzureSubscriptionCloudDefenderServiceDefenderForAIServices) fetchRawExtensions() ([]*security.Extension, error) {
+	a.rawExtensionsOnce.Do(func() {
+		props, err := getDefenderPricingProperties(a.MqlRuntime, a.SubscriptionId.Data, defenderForAIPricingName)
+		if err != nil {
+			a.rawExtensionsErr = err
+			return
+		}
+		if props != nil {
+			a.rawExtensions = props.Extensions
+		}
+	})
+	return a.rawExtensions, a.rawExtensionsErr
+}
+
+func (a *mqlAzureSubscriptionCloudDefenderServiceDefenderForAIServices) extensions() ([]any, error) {
+	exts, err := a.fetchRawExtensions()
+	if err != nil {
+		return nil, err
+	}
+	return buildExtensionResources(a.MqlRuntime, exts,
+		ResourceAzureSubscriptionCloudDefenderServiceDefenderForAIServicesExtension,
+		ResourceAzureSubscriptionCloudDefenderServiceDefenderForAIServices+"/"+a.SubscriptionId.Data)
+}
+
+func (a *mqlAzureSubscriptionCloudDefenderServiceDefenderForAIServicesExtension) id() (string, error) {
+	return a.__id, nil
 }
 
 func (a *mqlAzureSubscriptionCloudDefenderService) forResourceManager() (*mqlAzureSubscriptionCloudDefenderServiceDefenderForResourceManager, error) {
@@ -899,7 +1037,7 @@ func splitSecurityContactEmails(emails *string) []any {
 	if emails == nil {
 		return out
 	}
-	for _, e := range strings.Split(*emails, ";") {
+	for e := range strings.SplitSeq(*emails, ";") {
 		if e = strings.TrimSpace(e); e != "" {
 			out = append(out, e)
 		}
@@ -1028,6 +1166,10 @@ func (a *mqlAzureSubscriptionCloudDefenderServiceDefenderForStorageAccounts) id(
 }
 
 func (a *mqlAzureSubscriptionCloudDefenderServiceDefenderForKeyVaults) id() (string, error) {
+	return a.__id, nil
+}
+
+func (a *mqlAzureSubscriptionCloudDefenderServiceDefenderForAIServices) id() (string, error) {
 	return a.__id, nil
 }
 
@@ -1625,7 +1767,7 @@ func (a *mqlAzureSubscriptionCloudDefenderService) assessments() ([]any, error) 
 			if item.ID != nil {
 				id = *item.ID
 			}
-			resourceId := strings.SplitN(id, "/providers/Microsoft.Security/assessments/", 2)[0]
+			resourceId, _, _ := strings.Cut(id, "/providers/Microsoft.Security/assessments/")
 
 			// The catalogue lookup can miss because metadata was never fetched
 			// (the list call was denied or throttled) as well as because the

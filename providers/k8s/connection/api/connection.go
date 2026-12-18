@@ -6,20 +6,26 @@ package api
 import (
 	"context"
 	"fmt"
+	"net"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 
 	"github.com/pkg/errors"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/k8s/connection/shared"
+	"go.mondoo.com/mql/providers/k8s/connection/shared/distro"
 	"go.mondoo.com/mql/providers/k8s/connection/shared/resources"
 	admissionv1 "k8s.io/api/admission/v1"
 	authorizationv1 "k8s.io/api/authorization/v1"
 	v1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/version"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
@@ -34,8 +40,13 @@ type Connection struct {
 	d                  *resources.Discovery
 	config             *rest.Config
 	namespace          string
+	nsFilter           shared.NamespaceFilter
 	clientset          *kubernetes.Clientset
 	currentClusterName string
+	// kubeconfig is what the kubeconfig says about the cluster, nil in the
+	// cluster
+	kubeconfig *distro.Kubeconfig
+	inCluster  bool
 }
 
 func NewConnection(id uint32, asset *inventory.Asset, discoveryCache *resources.DiscoveryCache) (shared.Connection, error) {
@@ -58,7 +69,15 @@ func NewConnection(id uint32, asset *inventory.Asset, discoveryCache *resources.
 		}
 	}
 
-	config, err := buildConfigFromFlags("", kubeconfigPath, "")
+	// The requested context selects which cluster in the kubeconfig to talk to.
+	// Without it every scan targets whatever current-context happens to be, while
+	// still being reported under the requested name.
+	contextName := ""
+	if len(asset.Connections) > 0 {
+		contextName = asset.Connections[0].Options[shared.OPTION_CONTEXT]
+	}
+
+	config, inCluster, err := buildConfigFromFlags("", kubeconfigPath, contextName)
 	if err != nil {
 		return nil, err
 	}
@@ -67,6 +86,21 @@ func NewConnection(id uint32, asset *inventory.Asset, discoveryCache *resources.
 	if err != nil {
 		return nil, err
 	}
+
+	// read the kubeconfig's cluster entry and credential plugin for the
+	// distribution detection before the helpers below replace the plugin
+	var kubeconfig *distro.Kubeconfig
+	kubelogin := false
+	if len(asset.Connections) > 0 {
+		kubelogin, _ = strconv.ParseBool(asset.Connections[0].Options[shared.OPTION_KUBELOGIN])
+	}
+	if !inCluster {
+		kubeconfig = kubeconfigInfo(kubeConfig, contextName, config, kubelogin)
+	}
+
+	// Identify the cluster and credential before the helpers below replace a
+	// credential plugin with minted tokens, which differ on every mint.
+	cacheKey := resources.CredentialKey(config, "kubelogin="+strconv.FormatBool(kubelogin))
 
 	err = attemptKubeloginAuthFlow(asset, config)
 	if err != nil {
@@ -89,7 +123,7 @@ func NewConnection(id uint32, asset *inventory.Asset, discoveryCache *resources.
 	config.Burst = 1000
 
 	// initialize api
-	d, err := discoveryCache.Get(config)
+	d, err := discoveryCache.Get(cacheKey, config)
 	if err != nil {
 		return nil, err
 	}
@@ -101,7 +135,11 @@ func NewConnection(id uint32, asset *inventory.Asset, discoveryCache *resources.
 	}
 
 	currentClusterName := ""
-	if ctx, ok := kubeConfig.Contexts[kubeConfig.CurrentContext]; ok {
+	selectedContext := kubeConfig.CurrentContext
+	if contextName != "" {
+		selectedContext = contextName
+	}
+	if ctx, ok := kubeConfig.Contexts[selectedContext]; ok {
 		currentClusterName = ctx.Cluster
 	} else {
 		// right now we use the name of the first node to identify the cluster
@@ -121,8 +159,24 @@ func NewConnection(id uint32, asset *inventory.Asset, discoveryCache *resources.
 		d:                  d,
 		config:             config,
 		clientset:          clientset,
-		namespace:          asset.Connections[0].Options[shared.OPTION_NAMESPACE],
 		currentClusterName: currentClusterName,
+		kubeconfig:         kubeconfig,
+		inCluster:          inCluster,
+	}
+
+	// --namespaces accepts a comma-separated list of globs, and
+	// --namespaces-exclude removes namespaces. Only a filter naming exactly one
+	// namespace can be pushed down to the API server as a scoped list request;
+	// anything else has to list across namespaces and filter the result.
+	res.nsFilter, err = shared.NewNamespaceFilter(
+		asset.Connections[0].Options[shared.OPTION_NAMESPACE],
+		asset.Connections[0].Options[shared.OPTION_NAMESPACE_EXCLUDE],
+	)
+	if err != nil {
+		return nil, err
+	}
+	if ns, ok := res.nsFilter.SingleNamespace(); ok {
+		res.namespace = ns
 	}
 
 	return &res, nil
@@ -130,16 +184,21 @@ func NewConnection(id uint32, asset *inventory.Asset, discoveryCache *resources.
 
 // buildConfigFromFlags we rebuild clientcmd.BuildConfigFromFlags to make sure we do not log warnings for every
 // scan.
-func buildConfigFromFlags(masterUrl, kubeconfigPath string, context string) (*rest.Config, error) {
-	if kubeconfigPath == "" && masterUrl == "" {
+// It also reports whether the config is the in-cluster one.
+func buildConfigFromFlags(masterUrl, kubeconfigPath string, context string) (*rest.Config, bool, error) {
+	// An in-cluster config has no contexts to choose from, so falling back to it
+	// would quietly ignore the requested one. Let the kubeconfig loader run and
+	// report that the context is missing instead.
+	if kubeconfigPath == "" && masterUrl == "" && context == "" {
 		kubeconfig, err := rest.InClusterConfig()
 		if err == nil {
-			return kubeconfig, nil
+			return kubeconfig, true, nil
 		}
 	}
-	return clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
+	config, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
 		&clientcmd.ClientConfigLoadingRules{ExplicitPath: kubeconfigPath},
 		&clientcmd.ConfigOverrides{ClusterInfo: clientcmdapi.Cluster{Server: masterUrl}, CurrentContext: context}).ClientConfig()
+	return config, false, err
 }
 
 func (c *Connection) Runtime() string {
@@ -212,7 +271,9 @@ func (c *Connection) SupportedResourceTypes() (*resources.ApiResourceIndex, erro
 
 func (c *Connection) Platform() *inventory.Platform {
 	v := c.ServerVersion()
+	d := c.Distro()
 	return &inventory.Platform{
+		Metadata:              d.PlatformMetadata(),
 		Name:                  "k8s-cluster",
 		Build:                 v.BuildDate,
 		Version:               v.GitVersion,
@@ -293,6 +354,28 @@ func (c *Connection) resources(kind string, name string, namespace string) (*sha
 		return nil, err
 	}
 
+	// A multi-namespace or glob filter cannot be pushed into the list request,
+	// so it is applied here. Cluster-scoped kinds have no namespace to match and
+	// stay in scope, and a filter naming exactly one namespace was already
+	// pushed down to the API server, so re-checking it would be redundant.
+	if resType.Resource.Namespaced && !c.nsFilter.IsEmpty() && c.namespace == "" {
+		filtered := make([]runtime.Object, 0, len(objs))
+		for i := range objs {
+			obj, err := meta.Accessor(objs[i])
+			if err != nil {
+				// dropping it silently would look identical to the filter
+				// simply not matching, which is the bug this block fixes
+				log.Warn().Err(err).Str("kind", kind).
+					Msg("skipping object: cannot read metadata to match the namespace filter")
+				continue
+			}
+			if c.nsFilter.Matches(obj.GetNamespace()) {
+				filtered = append(filtered, objs[i])
+			}
+		}
+		objs = filtered
+	}
+
 	return &shared.ResourceResult{
 		Name:         name,
 		Kind:         kind,
@@ -303,6 +386,34 @@ func (c *Connection) resources(kind string, name string, namespace string) (*sha
 	}, err
 }
 
+// NamespaceScoped reports whether Resources leaves out some namespaces.
+func (c *Connection) NamespaceScoped() bool {
+	return c.namespace != "" || !c.nsFilter.IsEmpty()
+}
+
+// AllNamespacesResources lists the objects of the kind in every namespace,
+// ignoring the namespace scope. Namespace-scoped RBAC refuses such a list.
+func (c *Connection) AllNamespacesResources(kind string) (*shared.ResourceResult, error) {
+	resTypes, err := c.d.SupportedResourceTypes()
+	if err != nil {
+		return nil, err
+	}
+	resType, err := resTypes.Lookup(kind)
+	if err != nil {
+		return nil, err
+	}
+	objs, err := c.d.GetKindResources(context.Background(), *resType, "", true)
+	if err != nil {
+		return nil, err
+	}
+	return &shared.ResourceResult{
+		Kind:         kind,
+		ResourceType: resType,
+		Resources:    objs,
+		AllNs:        true,
+	}, nil
+}
+
 func (c *Connection) AdmissionReviews() ([]admissionv1.AdmissionReview, error) {
 	return []admissionv1.AdmissionReview{}, nil
 }
@@ -311,17 +422,23 @@ func (c *Connection) AdmissionReviews() ([]admissionv1.AdmissionReview, error) {
 // subject may perform verb on the (group, resource, name) in namespace. It
 // returns the decision and the authorizer's reason. This folds in aggregated
 // ClusterRoles, group bindings, and built-in roles that a static rule analysis
-// cannot reconstruct.
-func (c *Connection) SubjectAccessAllowed(ctx context.Context, subject, namespace, verb, group, resource, name string) (bool, string, error) {
-	return subjectAccessAllowed(ctx, c.clientset, subject, namespace, verb, group, resource, name)
+// cannot reconstruct. subjectKind is "User", "Group" or "ServiceAccount"; empty
+// infers it from the subject (see SubjectAccessIdentity).
+func (c *Connection) SubjectAccessAllowed(ctx context.Context, subject, subjectKind, namespace, verb, group, resource, name string) (bool, string, error) {
+	return subjectAccessAllowed(ctx, c.clientset, subject, subjectKind, namespace, verb, group, resource, name)
 }
 
 // subjectAccessAllowed runs a SubjectAccessReview against the given client. It is
 // split out from the connection method so it can be tested with a fake clientset.
-func subjectAccessAllowed(ctx context.Context, client kubernetes.Interface, subject, namespace, verb, group, resource, name string) (bool, string, error) {
+func subjectAccessAllowed(ctx context.Context, client kubernetes.Interface, subject, subjectKind, namespace, verb, group, resource, name string) (bool, string, error) {
+	user, groups, err := SubjectAccessIdentity(subject, subjectKind)
+	if err != nil {
+		return false, "", err
+	}
 	sar := &authorizationv1.SubjectAccessReview{
 		Spec: authorizationv1.SubjectAccessReviewSpec{
-			User: subject,
+			User:   user,
+			Groups: groups,
 			ResourceAttributes: &authorizationv1.ResourceAttributes{
 				Namespace: namespace,
 				Verb:      verb,
@@ -338,13 +455,104 @@ func subjectAccessAllowed(ctx context.Context, client kubernetes.Interface, subj
 	return res.Status.Allowed, res.Status.Reason, nil
 }
 
+const (
+	groupAuthenticated   = "system:authenticated"
+	groupUnauthenticated = "system:unauthenticated"
+	groupServiceAccounts = "system:serviceaccounts"
+	groupNodes           = "system:nodes"
+	userAnonymous        = "system:anonymous"
+	saUserPrefix         = "system:serviceaccount:"
+	saGroupPrefix        = "system:serviceaccounts:"
+	nodeUserPrefix       = "system:node:"
+	bootstrapGroupPrefix = "system:bootstrappers:"
+)
+
+// builtinGroups are group names Kubernetes itself assigns or binds and that are
+// never usernames. A subject given without a kind that matches one is reviewed
+// as a group.
+var builtinGroups = map[string]struct{}{
+	"system:masters":       {},
+	"system:monitoring":    {},
+	"system:bootstrappers": {},
+	groupAuthenticated:     {},
+	groupUnauthenticated:   {},
+	groupServiceAccounts:   {},
+	groupNodes:             {},
+}
+
+// SubjectAccessIdentity maps a subject to the user and groups of a
+// SubjectAccessReview. The authorizer evaluates exactly the identity in the
+// request and adds nothing, so a request without groups describes a user in no
+// group, and every grant through a group binding reads as denied. The groups
+// returned are the ones the API server's authenticators attach to that
+// identity: system:authenticated for every authenticated user, the
+// system:serviceaccounts groups for a service account, system:nodes for a node,
+// and system:unauthenticated for system:anonymous.
+//
+// kind is the RBAC subject kind ("User", "Group" or "ServiceAccount"). Empty
+// infers it: "system:serviceaccount:<ns>:<name>" is a service account, a
+// built-in group name (system:masters, system:serviceaccounts:<ns>, ...) is a
+// group, and anything else is a user. A custom group, such as one from an OIDC
+// claim, cannot be told apart from a username and needs kind "Group". A
+// ServiceAccount subject is the full username or "<ns>:<name>".
+func SubjectAccessIdentity(subject, kind string) (string, []string, error) {
+	if subject == "" {
+		return "", nil, errors.New("subject is required")
+	}
+	switch kind {
+	case "":
+		if strings.HasPrefix(subject, saUserPrefix) {
+			return serviceAccountIdentity(strings.TrimPrefix(subject, saUserPrefix))
+		}
+		if isBuiltinGroup(subject) {
+			return "", []string{subject}, nil
+		}
+		return subject, userGroups(subject), nil
+	case "User":
+		return subject, userGroups(subject), nil
+	case "Group":
+		return "", []string{subject}, nil
+	case "ServiceAccount":
+		return serviceAccountIdentity(strings.TrimPrefix(subject, saUserPrefix))
+	default:
+		return "", nil, fmt.Errorf("unsupported subject kind %q, expected User, Group or ServiceAccount", kind)
+	}
+}
+
+func isBuiltinGroup(name string) bool {
+	if _, ok := builtinGroups[name]; ok {
+		return true
+	}
+	return strings.HasPrefix(name, saGroupPrefix) || strings.HasPrefix(name, bootstrapGroupPrefix)
+}
+
+func userGroups(user string) []string {
+	switch {
+	case user == userAnonymous:
+		return []string{groupUnauthenticated}
+	case strings.HasPrefix(user, nodeUserPrefix):
+		return []string{groupNodes, groupAuthenticated}
+	default:
+		return []string{groupAuthenticated}
+	}
+}
+
+// serviceAccountIdentity takes "<namespace>:<name>".
+func serviceAccountIdentity(nsName string) (string, []string, error) {
+	ns, name, ok := strings.Cut(nsName, ":")
+	if !ok || ns == "" || name == "" || strings.Contains(name, ":") {
+		return "", nil, fmt.Errorf("service account subject must be system:serviceaccount:<namespace>:<name> or <namespace>:<name>, got %q", nsName)
+	}
+	return saUserPrefix + nsName, []string{groupServiceAccounts, saGroupPrefix + ns, groupAuthenticated}, nil
+}
+
 func (c *Connection) Namespace(name string) (*v1.Namespace, error) {
 	ctx := context.Background()
 	ns, err := c.clientset.CoreV1().Namespaces().Get(ctx, name, metav1.GetOptions{})
 	if err != nil {
 		return nil, err
 	}
-	// needed because of https://github.com/kubernetes/client-go/issues/861
+	// needed because of https://web.archive.org/web/20201009041002/https://github.com/kubernetes/client-go/issues/861
 	ns.SetGroupVersionKind(v1.SchemeGroupVersion.WithKind("Namespace"))
 	return ns, err
 }
@@ -355,9 +563,46 @@ func (c *Connection) Namespaces() ([]v1.Namespace, error) {
 	if err != nil {
 		return nil, err
 	}
-	// needed because of https://github.com/kubernetes/client-go/issues/861
+	// needed because of https://web.archive.org/web/20201009041002/https://github.com/kubernetes/client-go/issues/861
 	for i := range list.Items {
 		list.Items[i].SetGroupVersionKind(v1.SchemeGroupVersion.WithKind("Namespace"))
 	}
 	return list.Items, err
+}
+
+// APIServerEndpoint returns the TLS endpoint of the API server.
+func (c *Connection) APIServerEndpoint() (shared.APIServerEndpoint, bool) {
+	return apiServerEndpoint(c.config.Host, c.config.ServerName)
+}
+
+// apiServerEndpoint reads the TLS endpoint from a rest.Config host, which is
+// a URL or a bare host[:port], and the configured TLS server name. A bare host
+// is https, as client-go treats it; https without a port is 443. A plain http
+// host has no TLS endpoint.
+func apiServerEndpoint(host, serverName string) (shared.APIServerEndpoint, bool) {
+	if !strings.Contains(host, "://") {
+		host = "https://" + host
+	}
+	u, err := url.Parse(host)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" {
+		return shared.APIServerEndpoint{}, false
+	}
+	port := int64(443)
+	if p := u.Port(); p != "" {
+		n, err := strconv.ParseUint(p, 10, 16)
+		if err != nil {
+			return shared.APIServerEndpoint{}, false
+		}
+		port = int64(n)
+	}
+	if serverName == "" && net.ParseIP(u.Hostname()) == nil {
+		serverName = u.Hostname()
+	}
+	return shared.APIServerEndpoint{Host: u.Hostname(), Port: port, ServerName: serverName}, true
+}
+
+// GetRaw reads a path of the API server that is not an API resource, the way
+// `kubectl get --raw` does.
+func (c *Connection) GetRaw(ctx context.Context, path string) ([]byte, error) {
+	return c.clientset.Discovery().RESTClient().Get().AbsPath(path).DoRaw(ctx)
 }

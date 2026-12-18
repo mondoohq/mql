@@ -1,0 +1,25 @@
+#
+# Copyright (c) 1992, 2021, Oracle and/or its affiliates.
+#
+#
+# This file is for administrator customisation.
+# The system provided entries are stored in the file
+# "/etc/security/audit_class.system".  They should not be
+# copied to this file.
+#
+# Only local changes should be stored in this file.
+#
+# Classes matching 0xff00000000000000 are reserved for local site use.
+#
+# File Format:
+#
+#       mask:class name:class description
+#
+# Length limits: class name up to 8, class description up to 72 and
+# the entire configuration line up to 256 single byte characters.
+#
+# System Adminstrators: For changes to this file to be effective
+# immediately, refresh the auditset service. Ref: svcadm(8).
+# e.g: svcadm refresh svc:/system/auditset:default
+#
+

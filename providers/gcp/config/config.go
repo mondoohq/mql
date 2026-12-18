@@ -15,7 +15,13 @@ import (
 var Config = plugin.Provider{
 	Name:    "gcp",
 	ID:      "go.mondoo.com/mql/providers/gcp",
-	Version: "13.37.0",
+	Version: "14.20.2",
+	Requires: []plugin.ProviderDep{
+		// Queries read `asset`, which core owns (ADR 042).
+		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
+		// Certificates are handed to the shared certificate resources.
+		{ID: "go.mondoo.com/mql/providers/network", Name: "network", MinVersion: "13.0.0"},
+	},
 	ConnectionTypes: []string{
 		provider.ConnectionType,
 		string(gcpinstancesnapshot.SnapshotConnectionType),
@@ -86,6 +92,13 @@ Example for Google Container Registry:
 				resources.DiscoverVertexAIEndpoints,
 				resources.DiscoverVertexAIPipelineJobs,
 				resources.DiscoverVertexAINotebookRuntimeTemplates,
+				resources.DiscoverVertexAINotebookRuntimes,
+				resources.DiscoverVertexAIReasoningEngines,
+				resources.DiscoverVertexAIIndexEndpoints,
+				resources.DiscoverWorkbenchInstances,
+				resources.DiscoverDiscoveryEngineDataStores,
+				resources.DiscoverDiscoveryEngineEngines,
+				resources.DiscoverDiscoveryEngineDataConnectors,
 				resources.DiscoverModelArmorTemplates,
 				resources.DiscoverDatastreamProfiles,
 			},

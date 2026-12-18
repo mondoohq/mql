@@ -13,9 +13,12 @@ package resources_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -102,6 +105,37 @@ func TestOS_Vars(t *testing.T) {
 			Code:        "p = file('/dummy.json'); parse.json(file: p).params.length",
 			Expectation: int64(15),
 		},
+	})
+}
+
+// A variable that holds a resource is not a result of its own, so it is
+// neither reported nor scored with the resource's default fields.
+func TestOS_ResourceVars(t *testing.T) {
+	t.Run("an empty file", func(t *testing.T) {
+		res := x.TestQuery(t, "f = file('/empty')\nf.exists")
+		// the result of f.exists and the query's score
+		require.Len(t, res, 2)
+		assert.Equal(t, true, res[0].Data.Value)
+		assert.Equal(t, true, res[1].Data.Value)
+	})
+
+	t.Run("a list of resources", func(t *testing.T) {
+		res := x.TestQuery(t, "u = users.list\nu.length > 0")
+		// the datapoint u.length, the result of the comparison, and the score
+		require.Len(t, res, 3)
+		assert.Equal(t, true, res[1].Data.Value)
+		assert.Equal(t, true, res[2].Data.Value)
+	})
+
+	t.Run("an assessment reports the failing items", func(t *testing.T) {
+		res := x.TestQuery(t, "a = users.all(uid < 0)\na")
+		// the result of a, the failing users with their default fields, and the score
+		require.Len(t, res, 3)
+		assert.Equal(t, false, res[0].Data.Value)
+		failing, ok := res[1].Data.Value.([]any)
+		require.True(t, ok, "%T", res[1].Data.Value)
+		assert.NotEmpty(t, failing)
+		assert.Equal(t, false, res[2].Data.Value)
 	})
 }
 
@@ -269,6 +303,59 @@ func TestListResource_Assertions(t *testing.T) {
 	})
 }
 
+// Mapping a list of resources that turns out to be empty gives an empty list
+// of what the block gives, as mapping a full one does: its first element is a
+// null of that type, and what the type has can be asked of it.
+func TestResource_MapOfAnEmptyListKeepsItsType(t *testing.T) {
+	none := "users.where(uid > 99999)"
+	x := testutils.InitTester(testutils.LinuxMock())
+	x.TestSimple(t, []testutils.SimpleTest{
+		{Code: none + ".map(name)", ResultIndex: 0, Expectation: []any{}},
+		{Code: none + ".map(name).unique", ResultIndex: 0, Expectation: []any{}},
+		{Code: none + ".map(name).first == null", ResultIndex: 1, Expectation: true},
+		{Code: none + ".map(name).first != null", ResultIndex: 1, Expectation: false},
+		{Code: none + `.map(name).first == "root"`, ResultIndex: 1, Expectation: false},
+		{Code: none + `.map(name).last == ""`, ResultIndex: 1, Expectation: false},
+		{Code: none + ".map(uid).first > 0", ResultIndex: 1, Expectation: false},
+		{Code: none + ".map(uid).unique.length == 0", ResultIndex: 1, Expectation: true},
+		// and one that is not empty is what it was
+		{Code: "users.where(uid == 0).map(name).first == \"root\"", ResultIndex: 1, Expectation: true},
+		{Code: "users.where(uid == 0).map(name).unique", ResultIndex: 0, Expectation: []any{"root"}},
+	})
+}
+
+// duplicates(field) returns every user that shares its uid or gid with another
+// user, for every duplicated value: the recording has two users with UID 0
+// (root, toor) and two with UID 4251, and gid groups 0, 1001 and 4251 (alice
+// only, so no group).
+func TestResource_duplicateFieldsAllGroups(t *testing.T) {
+	abs, err := filepath.Abs("testdata/users_duplicates.json")
+	require.NoError(t, err)
+	tr := testutils.InitTester(testutils.RecordingMock(abs))
+	tr.TestSimple(t, []testutils.SimpleTest{
+		{
+			Code:        "users.list.duplicates(uid).map(name)",
+			Expectation: []any{"root", "toor", "alice", "bob"},
+		},
+		{
+			Code:        "users.list.duplicates(uid).where(uid != 0).map(name)",
+			Expectation: []any{"alice", "bob"},
+		},
+		{
+			Code:        "users.list.duplicates(gid).map(name)",
+			Expectation: []any{"root", "toor", "carol", "dave"},
+		},
+		{
+			Code:        "users.list.duplicates(name).map(name)",
+			Expectation: []any{},
+		},
+		{
+			Code:        "users.list.map(uid).duplicates()",
+			Expectation: []any{int64(0), int64(4251)},
+		},
+	})
+}
+
 func TestResource_duplicateFields(t *testing.T) {
 	x := testutils.InitTester(testutils.LinuxMock())
 	x.TestSimple(t, []testutils.SimpleTest{
@@ -346,6 +433,106 @@ func TestDict_Methods_NotIn(t *testing.T) {
 	})
 }
 
+// TestDict_Ordering holds <, <=, > and >= to the plain meaning of the
+// operators wherever one side is a value from a dict, such as a value read
+// from JSON: with a dict on either side of an int, a float, a string, or
+// another dict.
+func TestDict_Ordering(t *testing.T) {
+	p := "parse.json('/dummy.json').params"
+	type operand struct {
+		code   string
+		dict   bool
+		number float64
+		text   string
+		isText bool
+	}
+	operands := []operand{
+		{code: "1", number: 1},
+		{code: "3", number: 3},
+		{code: "5", number: 5},
+		{code: "0.5", number: 0.5},
+		{code: "3.0", number: 3},
+		{code: p + "['1']", dict: true, number: 1},
+		{code: p + "['dict']['ee']", dict: true, number: 3},
+		{code: p + "['dict']['ek']", dict: true, number: 5},
+		{code: "'1'", isText: true, text: "1"},
+		{code: "'hello'", isText: true, text: "hello"},
+		{code: p + "['eins']", dict: true, isText: true, text: "1"},
+		{code: p + "['hello']", dict: true, isText: true, text: "hello"},
+	}
+
+	x := testutils.InitTester(testutils.LinuxMock())
+	for _, a := range operands {
+		for _, b := range operands {
+			if !a.dict && !b.dict || a.isText != b.isText {
+				continue
+			}
+			var cmp int
+			if a.isText {
+				cmp = strings.Compare(a.text, b.text)
+			} else if a.number < b.number {
+				cmp = -1
+			} else if a.number > b.number {
+				cmp = 1
+			}
+			for op, want := range map[string]bool{"<": cmp < 0, "<=": cmp <= 0, ">": cmp > 0, ">=": cmp >= 0} {
+				code := a.code + " " + op + " " + b.code
+				t.Run(code, func(t *testing.T) {
+					// The operands are reported next to the answer; the
+					// answer is the one boolean.
+					answered := false
+					for _, res := range x.TestQuery(t, code) {
+						if res.Data.Type == types.Bool {
+							require.NoError(t, res.Data.Error)
+							assert.Equal(t, want, res.Data.Value)
+							answered = true
+						}
+					}
+					assert.True(t, answered, "no answer")
+				})
+			}
+		}
+	}
+}
+
+// A null that comes out of + - * / has the type of the operation, so that
+// what follows it is found: a comparison of a null string is false, it is not
+// an error about a time.
+func TestNullResultsHaveTheTypeOfTheOperation(t *testing.T) {
+	doc := `parse.json(content: '{"n": 1}').params`
+	x := testutils.InitTester(testutils.LinuxMock())
+	for _, query := range []string{
+		// a string that is not there: the shell of root in this recording
+		`user(uid: 0).shell + "x" == "x"`,
+		`"x" + user(uid: 0).shell == "x"`,
+		`(user(uid: 0).shell + "x").length == 1`,
+		doc + `["missing"] + "x" == "x"`,
+		// numbers out of a dict that are not there
+		doc + `["missing"] + 1 == 1`,
+		doc + `["missing"] - 1 < 1`,
+		doc + `["missing"] * 2 == 2`,
+		doc + `["missing"] / 2 == 2`,
+		doc + `["missing"] + 1.5 == 1.5`,
+		`1 + ` + doc + `["missing"] == 1`,
+		`1 - ` + doc + `["missing"] > 1`,
+		`2 * ` + doc + `["missing"] == 2`,
+		`1.5 + ` + doc + `["missing"] == 1.5`,
+		`1.5 / ` + doc + `["missing"] == 1.5`,
+	} {
+		t.Run(query, func(t *testing.T) {
+			answered := false
+			for _, res := range x.TestQuery(t, query) {
+				require.NoError(t, res.Data.Error)
+				if res.Data.Type == types.Bool {
+					assert.Equal(t, false, res.Data.Value)
+					answered = true
+				}
+			}
+			assert.True(t, answered, "no answer")
+		})
+	}
+}
+
 func TestDict_Methods_InRange(t *testing.T) {
 	p := "parse.json('/dummy.json')."
 
@@ -377,27 +564,110 @@ func TestDict_Methods_Contains(t *testing.T) {
 	x.TestSimple(t, []testutils.SimpleTest{
 		{
 			Code:        p + "params['hello'].contains('ll')",
-			ResultIndex: 2,
+			ResultIndex: 1,
 			Expectation: true,
 		},
 		{
 			Code:        p + "params['hello'].contains('lloo')",
-			ResultIndex: 2,
+			ResultIndex: 1,
 			Expectation: false,
 		},
 		{
 			Code:        p + "params['hello'].contains(['xx','he'])",
-			ResultIndex: 2,
+			ResultIndex: 1,
 			Expectation: true,
 		},
 		{
 			Code:        p + "params['hello'].contains(['xx'])",
-			ResultIndex: 2,
+			ResultIndex: 1,
+			Expectation: false,
+		},
+		// a single `_ == x` searches the string; any other block compares the
+		// whole value as a one-element list
+		{
+			Code:        p + "params['hello'].where(_ == 'll')",
+			Expectation: "ll",
+		},
+		{
+			Code:        p + "params['hello'].any(_ == 'hello' || _ == 'x')",
+			ResultIndex: 1,
+			Expectation: true,
+		},
+		{
+			Code:        p + "params['hello'].none(_ == 'x' || _ == 'y')",
+			ResultIndex: 1,
+			Expectation: true,
+		},
+		{
+			Code:        p + "params['hello'].contains(_ == 'll' || _ == 'zz')",
+			ResultIndex: 1,
+			Expectation: false,
+		},
+		{
+			Code:        p + "params['hello'].where(_ == 'hello' || _ == 'x')",
+			Expectation: []any{"hello"},
+		},
+		{
+			Code:        p + "params['hello'].where(_ != 'x')",
+			Expectation: []any{"hello"},
+		},
+		{
+			Code:        p + "params['hello'].where(_.downcase == 'hello')",
+			Expectation: []any{"hello"},
+		},
+		{
+			Code:        p + "params['hello'].where(_ == /el/)",
+			Expectation: []any{"hello"},
+		},
+		{
+			Code:        p + "params['hello'].where(_ == empty)",
+			Expectation: []any{},
+		},
+		// any, all, none and one compare the whole string as a one-element
+		// list, also for a single `_ == x`: no substring match
+		{
+			Code:        p + "params['hello'].any(_ == 'hello')",
+			ResultIndex: 1,
+			Expectation: true,
+		},
+		{
+			Code:        p + "params['hello'].any(_ == 'll')",
+			ResultIndex: 1,
+			Expectation: false,
+		},
+		{
+			Code:        p + "params['hello'].none(_ == 'hello')",
+			ResultIndex: 1,
+			Expectation: false,
+		},
+		{
+			Code:        p + "params['hello'].none(_ == 'll')",
+			ResultIndex: 1,
+			Expectation: true,
+		},
+		{
+			Code:        p + "params['hello'].all(_ == 'hello')",
+			ResultIndex: 1,
+			Expectation: true,
+		},
+		{
+			Code:        p + "params['hello'].all(_ == 'll')",
+			ResultIndex: 1,
+			Expectation: false,
+		},
+		{
+			Code:        p + "params['hello'].one(_ == 'hello')",
+			ResultIndex: 1,
+			Expectation: true,
+		},
+		{
+			Code:        p + "params['hello'].one(_ == 'll')",
+			ResultIndex: 1,
 			Expectation: false,
 		},
 		{
 			Code:        p + "params['string-array'].contains('a')",
-			ResultIndex: 2,
+			ResultIndex: 1,
 			Expectation: true,
 		},
 		{
@@ -441,7 +711,7 @@ func TestDict_Methods_Contains(t *testing.T) {
 		},
 		{
 			Code:        p + "params['string-array'].contains(_ == 'a')",
-			ResultIndex: 2,
+			ResultIndex: 1,
 			Expectation: true,
 		},
 		{
@@ -451,7 +721,7 @@ func TestDict_Methods_Contains(t *testing.T) {
 		},
 		{
 			Code:        p + "params['string-array'].contains(value == 'a')",
-			ResultIndex: 2,
+			ResultIndex: 1,
 			Expectation: true,
 		},
 		{
@@ -460,6 +730,87 @@ func TestDict_Methods_Contains(t *testing.T) {
 			Expectation: false,
 		},
 	})
+}
+
+// A JSON field that holds either a string or a list of strings, like the
+// Action and Resource of an IAM policy statement, must answer any, all and
+// none the same way for "a" as for ["a"].
+func TestDict_Methods_StringOrList(t *testing.T) {
+	const doc = `parse.json(content: '{"Statement": [` +
+		`{"Effect": "Allow", "Action": "kms:Decrypt", "Resource": "*"},` +
+		`{"Effect": "Allow", "Action": ["kms:Decrypt"], "Resource": ["*"]},` +
+		`{"Effect": "Allow", "Action": "s3:*", "Resource": "arn:aws:s3:::b/*"},` +
+		`{"Effect": "Allow", "Action": ["s3:*"], "Resource": ["arn:aws:s3:::b/*"]}` +
+		`]}').params["Statement"]`
+
+	x := testutils.InitTester(testutils.LinuxMock())
+	for i, shape := range []string{"string", "list"} {
+		kms := fmt.Sprintf("%s[%d]", doc, i)
+		s3 := fmt.Sprintf("%s[%d]", doc, i+2)
+		t.Run(shape, func(t *testing.T) {
+			x.TestSimple(t, []testutils.SimpleTest{
+				{Code: kms + `["Action"].any(_ == "kms:Decrypt")`, ResultIndex: 1, Expectation: true},
+				{Code: kms + `["Action"].none(_ == "kms:Decrypt")`, ResultIndex: 1, Expectation: false},
+				{Code: kms + `["Action"].all(_ == "kms:Decrypt")`, ResultIndex: 1, Expectation: true},
+				{Code: kms + `["Action"].any(_ == "kms")`, ResultIndex: 1, Expectation: false},
+				{Code: kms + `["Action"].any(_ == "kms:*" || _ == "kms:Decrypt")`, ResultIndex: 1, Expectation: true},
+				{Code: kms + `["Resource"].any(_ == "*")`, ResultIndex: 1, Expectation: true},
+				// "s3:*" contains "*" but is not "*"
+				{Code: s3 + `["Action"].any(_ == "*")`, ResultIndex: 1, Expectation: false},
+				{Code: s3 + `["Resource"].none(_ == "*")`, ResultIndex: 1, Expectation: true},
+			})
+		})
+	}
+
+	x.TestSimple(t, []testutils.SimpleTest{
+		{
+			Code:        doc + `.where(_["Action"].any(_ == "kms:Decrypt")).length`,
+			Expectation: int64(2),
+		},
+		{
+			Code:        doc + `.none(_["Effect"] == "Allow" && _["Action"].any(_ == "kms:Decrypt") && _["Resource"].any(_ == "*"))`,
+			ResultIndex: 1, Expectation: false,
+		},
+	})
+}
+
+// A short-circuit guard has to hold inside a block. Statements in a block used
+// to be exempt from datapoint collection; once v14 made them collect, the
+// operands of `||` and `&&` became datapoints, and a datapoint runs whether or
+// not the guard decided the result. `x == null || x.find(...)` then called find
+// on a null and reported the error the guard was written to prevent, even though
+// the statement's own value was still true (issue 10723).
+func TestBlock_ShortCircuitGuardHolds(t *testing.T) {
+	x := testutils.InitTester(testutils.LinuxMock())
+	const j = `parse.json(content: '{"present": "AKIAIOSFODNN7EXAMPLE"}')`
+	const find = `.find(/AKIA[A-Z0-9]{16}/) != empty`
+
+	// The right side does not support `find` on the null that `absent` reads as,
+	// so it errors when it runs. That is what makes it a test and not a formality.
+	res := x.TestQuery(t, j+`.params["absent"]`+find)
+	require.Error(t, res[len(res)-1].Data.Error)
+
+	guarded := []struct {
+		code      string
+		statement any
+	}{
+		// the guard decides the result, so the right side must not run
+		{j + ` { params["absent"] == null || params["absent"]` + find + ` }`, true},
+		{j + ` { params["absent"] != null && params["absent"]` + find + ` }`, false},
+		// and where it does not decide, the right side must still run and answer
+		{j + ` { params["present"] == null || params["present"]` + find + ` }`, true},
+		{j + ` { params["present"] != null && params["present"]` + find + ` }`, true},
+	}
+
+	for _, cur := range guarded {
+		t.Run(cur.code, func(t *testing.T) {
+			res := x.TestQuery(t, cur.code)
+			for i := range res {
+				assert.NoError(t, res[i].Data.Error)
+			}
+			assert.Equal(t, cur.statement, res[len(res)-1].Data.Value)
+		})
+	}
 }
 
 func TestDict_Methods_Map(t *testing.T) {
@@ -608,6 +959,22 @@ func TestDict_Methods_Map(t *testing.T) {
 	})
 }
 
+// A map has no order of its own. What `keys` and `values` give is in the
+// order of the keys, the same on every run, and the two go together.
+func TestDict_KeysAndValuesComeInTheOrderOfTheKeys(t *testing.T) {
+	doc := `parse.json(content: '{"m": {"d": 4, "b": 2, "e": 5, "a": 1, "c": 3}}').params["m"]`
+	x := testutils.InitTester(testutils.LinuxMock())
+	for range 20 {
+		x.TestSimple(t, []testutils.SimpleTest{
+			{Code: doc + ".keys", ResultIndex: 0, Expectation: []any{"a", "b", "c", "d", "e"}},
+			{Code: doc + ".values", ResultIndex: 0, Expectation: []any{float64(1), float64(2), float64(3), float64(4), float64(5)}},
+			{Code: doc + ".keys.first", ResultIndex: 0, Expectation: "a"},
+			{Code: doc + ".values.last", ResultIndex: 0, Expectation: float64(5)},
+			{Code: "sshd.config.params.keys.first", ResultIndex: 0, Expectation: "AddressFamily"},
+		})
+	}
+}
+
 func TestDict_Methods_Array(t *testing.T) {
 	p := "parse.json('/dummy.array.json')."
 
@@ -641,6 +1008,23 @@ func TestDict_Methods_Array(t *testing.T) {
 			Code:        p + "params.where(-1).last",
 			Expectation: nil,
 		},
+	})
+}
+
+// What `flat` gives for a list out of a dict is a list like any other: it can
+// be filtered, mapped, counted and put next to other values.
+func TestDict_FlatGivesAList(t *testing.T) {
+	doc := `parse.json(content: '{"l": [1, 2, 3], "n": [[1, 2], [3], []], "s": ["a", "b"]}').params`
+	x := testutils.InitTester(testutils.LinuxMock())
+	x.TestSimple(t, []testutils.SimpleTest{
+		{Code: doc + `["n"].flat`, ResultIndex: 0, Expectation: []any{float64(1), float64(2), float64(3)}},
+		{Code: doc + `["n"].flat.length`, ResultIndex: 0, Expectation: int64(3)},
+		{Code: doc + `["l"].flat.any(_ == 1.0)`, ResultIndex: 1, Expectation: true},
+		{Code: doc + `["l"].flat.all(_ > 0)`, ResultIndex: 1, Expectation: true},
+		{Code: doc + `["n"].flat.where(_ > 1)`, ResultIndex: 0, Expectation: []any{float64(2), float64(3)}},
+		{Code: doc + `["n"].flat.map(_ == 3)`, ResultIndex: 0, Expectation: []any{false, false, true}},
+		{Code: doc + `["s"].flat.contains("b")`, ResultIndex: 1, Expectation: true},
+		{Code: doc + `["s"].flat.first`, ResultIndex: 0, Expectation: "a"},
 	})
 }
 
@@ -883,6 +1267,13 @@ func TestResource_Auditpol(t *testing.T) {
 		{"Security State Change", true, false},      // "Success"
 		{"Security System Extension", false, false}, // "No Auditing"
 	}
+	t.Run("setting is the English setting", func(t *testing.T) {
+		res := testWindowsQuery(t, "auditpol.where(subcategory == 'System Integrity')[0].setting")
+		require.NotEmpty(t, res)
+		assert.Empty(t, res[0].Result().Error)
+		assert.Equal(t, "Success and Failure", res[0].Data.Value)
+	})
+
 	for _, tc := range successFailureCases {
 		t.Run("success for "+tc.subcategory, func(t *testing.T) {
 			res := testWindowsQuery(t, "auditpol.where(subcategory == '"+tc.subcategory+"')[0].success")
@@ -932,6 +1323,27 @@ func TestResource_AuditpolGerman(t *testing.T) {
 			require.NotEmpty(t, res)
 			assert.Empty(t, res[0].Result().Error)
 			assert.Equal(t, tc.failure, res[0].Data.Value, "failure")
+		})
+	}
+
+	// setting is the same in every language; inclusionsetting stays localized
+	settingCases := []struct{ guid, setting, inclusion string }{
+		{"0CCE9239-69AE-11D9-BED3-505054503030", "Success and Failure", "Erfolg und Fehler"},
+		{"0CCE922F-69AE-11D9-BED3-505054503030", "Success", "Erfolg"},
+		{"0CCE9234-69AE-11D9-BED3-505054503030", "Failure", "Fehler"},
+		{"0CCE9211-69AE-11D9-BED3-505054503030", "No Auditing", "Keine Überwachung"},
+	}
+	for _, tc := range settingCases {
+		t.Run("setting "+tc.setting, func(t *testing.T) {
+			res := de.TestQuery(t, "auditpol.where(subcategoryguid == '"+tc.guid+"')[0].setting")
+			require.NotEmpty(t, res)
+			assert.Empty(t, res[0].Result().Error)
+			assert.Equal(t, tc.setting, res[0].Data.Value)
+
+			res = de.TestQuery(t, "auditpol.where(subcategoryguid == '"+tc.guid+"')[0].inclusionsetting")
+			require.NotEmpty(t, res)
+			assert.Empty(t, res[0].Result().Error)
+			assert.Equal(t, tc.inclusion, res[0].Data.Value)
 		})
 	}
 
@@ -990,6 +1402,21 @@ bin:x:1:1::/:/usr/bin/nologin
 daemon:x:2:2::/:/usr/bin/nologin
 mail:x:8:12::/var/spool/mail:/usr/bin/nologin
 `
+
+// Synthetic: the positional and the named form create the same resource.
+func TestResource_ContainerImage(t *testing.T) {
+	for _, call := range []string{
+		`container.image("registry.suse.com/bci/bci-base:15.6")`,
+		`container.image(reference: "registry.suse.com/bci/bci-base:15.6")`,
+	} {
+		x.TestSimple(t, []testutils.SimpleTest{
+			{Code: call + ".reference", Expectation: "registry.suse.com/bci/bci-base:15.6"},
+			{Code: call + ".name", Expectation: "registry.suse.com/bci/bci-base:15.6"},
+			{Code: call + ".identifier", Expectation: "15.6"},
+			{Code: call + ".identifierType", Expectation: "tag"},
+		})
+	}
+}
 
 func TestResource_File(t *testing.T) {
 	x.TestSimple(t, []testutils.SimpleTest{
@@ -1072,7 +1499,6 @@ func TestResource_File_Permissions(t *testing.T) {
 		isFile          bool
 		isSymlink       bool
 
-		focus      bool
 		expectedID string
 	}{
 		{
@@ -1168,7 +1594,6 @@ func TestResource_File_Permissions(t *testing.T) {
 			otherExecutable: true,
 			isFile:          true,
 			sgid:            true,
-			focus:           true,
 			expectedID:      "-rwxr-sr-x",
 		},
 		{
@@ -1196,17 +1621,38 @@ func TestResource_File_Permissions(t *testing.T) {
 			otherExecutable: true,
 			isSymlink:       true,
 
-			expectedID: "lrwxr-xr-x",
+			expectedID: "lrwxr-xr-x -> ?",
+		},
+		{
+			mode:            0o755,
+			userReadable:    true,
+			userWriteable:   true,
+			userExecutable:  true,
+			groupReadable:   true,
+			groupExecutable: true,
+			otherReadable:   true,
+			otherExecutable: true,
+			isSymlink:       true,
+			isDir:           true,
+
+			expectedID: "lrwxr-xr-x -> d",
+		},
+		{
+			mode:           0o666,
+			userReadable:   true,
+			userWriteable:  true,
+			groupReadable:  true,
+			groupWriteable: true,
+			otherReadable:  true,
+			otherWriteable: true,
+
+			expectedID: "-rw-rw-rw- ?",
 		},
 	}
 
 	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
 
 	for _, tc := range testCases {
-		if !tc.focus {
-			continue
-		}
-
 		permRaw, err := resources.CreateResource(
 			runtime,
 			"file.permissions",
@@ -1234,6 +1680,196 @@ func TestResource_File_Permissions(t *testing.T) {
 	}
 }
 
+// permissionsMaskMock records one file per mode, keyed by path, so the mask
+// builtins run through the compiler and executor against a real mode.
+func permissionsMaskMock(t *testing.T, modes map[string]int64) llx.Runtime {
+	t.Helper()
+
+	recorded := []iisRecordingResource{}
+	for path, mode := range modes {
+		permID := fmt.Sprintf("%o", mode)
+		recorded = append(recorded,
+			iisRecordingResource{
+				Resource: "file",
+				ID:       path,
+				Fields: map[string]*llx.RawData{
+					"path":        llx.StringData(path),
+					"exists":      llx.BoolData(true),
+					"permissions": llx.ResourceData(&llx.MockResource{Name: "file.permissions", ID: permID}, "file.permissions"),
+				},
+			},
+			iisRecordingResource{
+				Resource: "file.permissions",
+				ID:       permID,
+				Fields: map[string]*llx.RawData{
+					"mode": llx.IntData(mode),
+				},
+			},
+		)
+	}
+
+	rec := iisRecording{
+		Assets: []iisRecordingAsset{{
+			Asset: &inventory.Asset{
+				Id:          "linux-permissions",
+				PlatformIds: []string{"linux-permissions"},
+				Name:        "linux",
+				Platform: &inventory.Platform{
+					Name:   "debian",
+					Arch:   "x86_64",
+					Family: []string{"debian", "linux", "unix", "os"},
+				},
+			},
+			Connections: []iisRecordingConnection{{Url: "local://", ProviderID: "os", Connector: "local"}},
+			Resources:   recorded,
+		}},
+	}
+
+	data, err := json.Marshal(rec)
+	require.NoError(t, err)
+	path := filepath.Join(t.TempDir(), "permissions-recording.json")
+	require.NoError(t, os.WriteFile(path, data, 0o600))
+	return testutils.RecordingMock(path)
+}
+
+func TestResource_File_Permissions_Masks(t *testing.T) {
+	tester := testutils.InitTester(permissionsMaskMock(t, map[string]int64{
+		"/etc/shadow":      0o640,
+		"/etc/other-read":  0o604,
+		"/etc/ssh/key":     0o600,
+		"/usr/bin/su":      0o4755,
+		"/usr/bin/crontab": 0o2755,
+		"/tmp":             0o1777,
+	}))
+
+	tester.TestSimple(t, []testutils.SimpleTest{
+		{Code: `file("/etc/shadow").permissions.atMost(0640)`, ResultIndex: 0, Expectation: true},
+		{Code: `file("/etc/shadow").permissions.atMost(0600)`, ResultIndex: 0, Expectation: false},
+		{Code: `file("/etc/ssh/key").permissions.atMost(0640)`, ResultIndex: 0, Expectation: true},
+		{Code: `file("/etc/shadow").permissions.atLeast(0600)`, ResultIndex: 0, Expectation: true},
+		{Code: `file("/etc/shadow").permissions.atLeast(0660)`, ResultIndex: 0, Expectation: false},
+
+		// A numeric comparison is not a subset test: 0604 is below 0640 and
+		// other-readable.
+		{Code: `file("/etc/other-read").permissions.mode <= 0640`, ResultIndex: 1, Expectation: true},
+		{Code: `file("/etc/other-read").permissions.atMost(0640)`, ResultIndex: 0, Expectation: false},
+
+		// the special bits count against atMost
+		{Code: `file("/usr/bin/su").permissions.atMost(0755)`, ResultIndex: 0, Expectation: false},
+		{Code: `file("/usr/bin/su").permissions.atMost(04755)`, ResultIndex: 0, Expectation: true},
+		{Code: `file("/usr/bin/su").permissions.atLeast(04000)`, ResultIndex: 0, Expectation: true},
+		{Code: `file("/usr/bin/crontab").permissions.atMost(0755)`, ResultIndex: 0, Expectation: false},
+		{Code: `file("/usr/bin/crontab").permissions.atLeast(04000)`, ResultIndex: 0, Expectation: false},
+		{Code: `file("/tmp").permissions.atLeast(01000)`, ResultIndex: 0, Expectation: true},
+		{Code: `file("/tmp").permissions.atMost(0777)`, ResultIndex: 0, Expectation: false},
+		{Code: `file("/etc/shadow").permissions.atLeast(01000)`, ResultIndex: 0, Expectation: false},
+
+		// the ends of the mask range
+		{Code: `file("/etc/shadow").permissions.atMost(0)`, ResultIndex: 0, Expectation: false},
+		{Code: `file("/etc/shadow").permissions.atLeast(0)`, ResultIndex: 0, Expectation: true},
+		{Code: `file("/tmp").permissions.atMost(07777)`, ResultIndex: 0, Expectation: true},
+		{Code: `file("/tmp").permissions.atLeast(07777)`, ResultIndex: 0, Expectation: false},
+		{Code: `file("/usr/bin/su").permissions.atLeast(04755)`, ResultIndex: 0, Expectation: true},
+
+		// the mask may come from a variable
+		{Code: "m = 0640\nfile(\"/etc/shadow\").permissions.atMost(m)", ResultIndex: 1, Expectation: true},
+	})
+
+	// inside a block bound to the file, as files.find(...).all(...) runs it
+	for query, want := range map[string]bool{
+		`file("/etc/other-read") { permissions.atMost(0644) }`: true,
+		`file("/etc/other-read") { permissions.atMost(0640) }`: false,
+	} {
+		res := tester.TestQuery(t, query)
+		require.NotEmpty(t, res)
+		block, ok := res[0].Data.Value.(map[string]any)
+		require.True(t, ok, query)
+		got := []any{}
+		for k, v := range block {
+			if raw, ok := v.(*llx.RawData); ok && raw.Type == types.Bool && k != "__t" && k != "__s" {
+				require.NoError(t, raw.Error, query)
+				got = append(got, raw.Value)
+			}
+		}
+		assert.Equal(t, []any{want}, got, query)
+	}
+}
+
+func TestResource_File_Permissions_MasksNotExist(t *testing.T) {
+	x.TestSimple(t, []testutils.SimpleTest{
+		{Code: "file('Nope').permissions.atMost(0640)", ResultIndex: 0, Expectation: nil},
+		{Code: "file('Nope').permissions.atLeast(01000)", ResultIndex: 0, Expectation: nil},
+	})
+}
+
+func TestResource_File_Permissions_MaskErrors(t *testing.T) {
+	for query, want := range map[string]string{
+		"file('/etc/passwd').permissions.atMost()":           "function atMost expects one argument, the octal mask (e.g. 0640)",
+		"file('/etc/passwd').permissions.atMost(0640, 0600)": "function atMost expects one argument, the octal mask (e.g. 0640)",
+		"file('/etc/passwd').permissions.atMost('0640')":     "function atMost: incorrect argument 0: expected int got string",
+		"file('/etc/passwd').permissions.atLeast(010000)":    "function atLeast: mask 010000 is outside the permission bits 0-07777",
+		"file('/etc/passwd').permissions.atMost(mask: 0640)": "function atMost does not take named arguments",
+	} {
+		_, err := x.Compile(query)
+		assert.ErrorContains(t, err, want, query)
+	}
+
+	// a mask from a variable is only known when the query runs
+	x.TestSimple(t, []testutils.SimpleTest{
+		{
+			Code:        "m = 010000\nfile('/etc/passwd').permissions.atLeast(m)",
+			ResultIndex: 1, Error: "file.permissions mask 010000 is outside the permission bits 0-07777",
+		},
+	})
+}
+
+// A symlink's permissions are "l" and its target's bits, so a symlink to a
+// directory and one to a file can print the same. They must stay two
+// resources: one shared resource answered isDirectory for both with the value
+// of whichever was read first, and a check reading /usr/sbin -> bin changed
+// its result between scans of one machine.
+func TestResource_File_Permissions_SymlinkTargets(t *testing.T) {
+	type permissions interface {
+		plugin.Resource
+		GetIsDirectory() *plugin.TValue[bool]
+		GetString() *plugin.TValue[string]
+	}
+	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
+	symlink := func(isDir bool) permissions {
+		res, err := resources.CreateResource(runtime, "file.permissions", map[string]*llx.RawData{
+			"mode":             llx.IntData(0o755),
+			"user_readable":    llx.BoolData(true),
+			"user_writeable":   llx.BoolData(true),
+			"user_executable":  llx.BoolData(true),
+			"group_readable":   llx.BoolData(true),
+			"group_writeable":  llx.BoolData(false),
+			"group_executable": llx.BoolData(true),
+			"other_readable":   llx.BoolData(true),
+			"other_writeable":  llx.BoolData(false),
+			"other_executable": llx.BoolData(true),
+			"suid":             llx.BoolData(false),
+			"sgid":             llx.BoolData(false),
+			"sticky":           llx.BoolData(false),
+			"isDirectory":      llx.BoolData(isDir),
+			"isFile":           llx.BoolData(!isDir),
+			"isSymlink":        llx.BoolData(true),
+		})
+		require.NoError(t, err)
+		return res.(permissions)
+	}
+
+	toFile := symlink(false)
+	toDir := symlink(true)
+	require.NotEqual(t, toFile.MqlID(), toDir.MqlID())
+	require.False(t, toFile.GetIsDirectory().Data)
+	require.True(t, toDir.GetIsDirectory().Data)
+	for _, p := range []permissions{toFile, toDir} {
+		s := p.GetString()
+		require.NoError(t, s.Error)
+		require.Equal(t, "lrwxr-xr-x", s.Data)
+	}
+}
+
 func TestResource_FilesFind(t *testing.T) {
 	res := x.TestQuery(t, "files.find(from: '/etc').list")
 	assert.NotEmpty(t, res)
@@ -1253,7 +1889,11 @@ func TestResource_FilesFind(t *testing.T) {
 // a copy goes stale silently: add a probe path to the resource and the file
 // still describes the old host, so the new path is never exercised. Building
 // it from PolicyFileCandidates means the fixture cannot drift from the code.
-func firefoxLinuxHost(t *testing.T, files map[string]string) firefoxHost {
+//
+// dirs names directories that exist on the host, which is how the resource
+// tells which Firefox installs are present. Files outside the distribution
+// candidate list are recorded too, so a test can place a flatpak policy file.
+func firefoxLinuxHost(t *testing.T, files map[string]string, dirs ...string) firefoxHost {
 	t.Helper()
 
 	type recordedResource struct {
@@ -1262,8 +1902,25 @@ func firefoxLinuxHost(t *testing.T, files map[string]string) firefoxHost {
 		Fields   map[string]*llx.RawData
 	}
 
+	paths := firefox.PolicyFileCandidates("linux")
+	for path := range files {
+		if !slices.Contains(paths, path) {
+			paths = append(paths, path)
+		}
+	}
+
 	resources := []recordedResource{}
-	for _, path := range firefox.PolicyFileCandidates("linux") {
+	for _, dir := range dirs {
+		resources = append(resources, recordedResource{
+			Resource: "file",
+			ID:       dir,
+			Fields: map[string]*llx.RawData{
+				"path":   llx.StringData(dir),
+				"exists": llx.BoolData(true),
+			},
+		})
+	}
+	for _, path := range paths {
 		fields := map[string]*llx.RawData{
 			"path":   llx.StringData(path),
 			"exists": llx.BoolData(false),
@@ -1473,6 +2130,40 @@ func TestResource_FirefoxPoliciesFirstMatchWins(t *testing.T) {
 // A policy file that exists but declares nothing is not a managed host, and
 // must not be reported as one. The file is still reported, so a permission or
 // ownership check can compose onto it.
+// Flathub's Firefox ignores /etc/firefox and reads its systemconfig
+// extension. On a host where it is the only Firefox, the extension's file is
+// the policy, and an /etc file next to it must not be credited.
+func TestResource_FirefoxPoliciesFlatpakOnly(t *testing.T) {
+	const flatpakPolicyPath = "/var/lib/flatpak/extension/org.mozilla.firefox.systemconfig/aarch64/stable/policies/policies.json"
+	const flatpakApp = "/var/lib/flatpak/app/org.mozilla.firefox"
+
+	t.Run("the systemconfig extension's file is the policy", func(t *testing.T) {
+		x := firefoxLinuxHost(t, map[string]string{flatpakPolicyPath: esrPolicy}, flatpakApp)
+		assert.Equal(t, flatpakPolicyPath, x.value(t, "firefox.policies.file.path").Data.Value)
+		assert.Equal(t, true, x.value(t, "firefox.policies.configured").Data.Value)
+		assert.Equal(t, "tls1.2", x.value(t, `firefox.policies.params["SSLVersionMin"]`).Data.Value)
+	})
+
+	t.Run("an /etc file does not govern a flatpak-only Firefox", func(t *testing.T) {
+		x := firefoxLinuxHost(t, map[string]string{systemPolicyPath: esrPolicy}, flatpakApp)
+		assert.Equal(t, false, x.value(t, "firefox.policies.configured").Data.Value)
+		assert.Nil(t, x.value(t, "firefox.policies.file").Data.Value)
+	})
+
+	t.Run("a distribution Firefox next to the flatpak keeps /etc", func(t *testing.T) {
+		x := firefoxLinuxHost(t, map[string]string{systemPolicyPath: esrPolicy}, flatpakApp, "/usr/lib/firefox-esr", "/usr/lib/firefox-esr/firefox-esr")
+		assert.Equal(t, systemPolicyPath, x.value(t, "firefox.policies.file.path").Data.Value)
+	})
+
+	// The prefix a removed package left behind is not a Firefox: the
+	// flatpak is the only browser there, and it does not read /etc/firefox.
+	t.Run("a leftover install prefix next to the flatpak does not credit /etc", func(t *testing.T) {
+		x := firefoxLinuxHost(t, map[string]string{systemPolicyPath: esrPolicy}, flatpakApp, "/usr/lib64/firefox")
+		assert.Equal(t, false, x.value(t, "firefox.policies.configured").Data.Value)
+		assert.Nil(t, x.value(t, "firefox.policies.file").Data.Value)
+	})
+}
+
 func TestResource_FirefoxPoliciesEmptyFile(t *testing.T) {
 	x := firefoxLinuxHost(t, map[string]string{systemPolicyPath: ""})
 
@@ -2215,7 +2906,8 @@ func TestResource_K8sKubeletAKS(t *testing.T) {
 		res := x.TestQuery(t, "kubelet.configuration[\"authentication\"][\"anonymous\"][\"enabled\"]")
 		assert.NotEmpty(t, res)
 		assert.Empty(t, res[0].Result().Error)
-		assert.Equal(t, "false", res[0].Data.Value)
+		// --anonymous-auth=false is the config's bool, not the flag's string
+		assert.Equal(t, false, res[0].Data.Value)
 	})
 
 	t.Run("kubelet flag tls-cipher-suites", func(t *testing.T) {
@@ -2239,11 +2931,11 @@ func TestResource_K8sKubeletAKS(t *testing.T) {
 		assert.Empty(t, res[0].Result().Error)
 		assert.Equal(t, "0", res[0].Data.Value)
 
-		// default is 10250
+		// default is 10250; --read-only-port=0 is the config's number
 		res = x.TestQuery(t, "kubelet.configuration[\"readOnlyPort\"]")
 		assert.NotEmpty(t, res)
 		assert.Empty(t, res[0].Result().Error)
-		assert.Equal(t, "0", res[0].Data.Value)
+		assert.Equal(t, 0.0, res[0].Data.Value)
 	})
 
 	t.Run("typed readOnlyPort coerces string flag", func(t *testing.T) {
@@ -2565,6 +3257,63 @@ func TestParsePlist(t *testing.T) {
 	})
 }
 
+// Regression for profile-managed macOS checks: a managed-preferences plist keys
+// its settings by preference domain, and the domain contains dots. Reading one
+// with dot notation used to walk "com", find nothing, and hand back null - so
+// the branch of every such CIS check that inspects the MDM evidence could never
+// evaluate true, however correctly the profile was deployed.
+func TestDictDottedKeyAccessors(t *testing.T) {
+	// Shaped like /Library/Managed Preferences/<user>/complete.plist, including
+	// the two traps it really contains: a domain that is a prefix of a sibling
+	// domain, and a domain whose own keys are dotted.
+	const doc = `{` +
+		`"com.apple.security.firewall": {"EnableFirewall": {"value": true}},` +
+		`"com.apple.MCX": {"com.apple.EnergySaver.desktop.ACPower": {"value": "on"}},` +
+		`"com.apple.MCX.FileVault2": {"Enable": {"value": "On"}},` +
+		`"plain": {"nested": {"leaf": 7}}` +
+		`}`
+	parse := "parse.json(content: '" + doc + "').params"
+
+	x.TestSimple(t, []testutils.SimpleTest{
+		{
+			Code:        parse + ".com.apple.security.firewall.EnableFirewall.value",
+			ResultIndex: 0,
+			Expectation: true,
+		},
+		{
+			// Resolves only by abandoning the shorter "com.apple.MCX" match.
+			Code:        parse + ".com.apple.MCX.FileVault2.Enable.value",
+			ResultIndex: 0,
+			Expectation: "On",
+		},
+		{
+			// A dotted key nested inside a dotted domain.
+			Code:        parse + ".com.apple.MCX.com.apple.EnergySaver.desktop.ACPower.value",
+			ResultIndex: 0,
+			Expectation: "on",
+		},
+		{
+			// Undotted keys keep resolving exactly as they did before.
+			Code:        parse + ".plain.nested.leaf",
+			ResultIndex: 0,
+			Expectation: float64(7),
+		},
+		{
+			// A setting the document does not carry is still absent.
+			Code:        parse + ".com.apple.MCX.DisableGuestAccount.value",
+			ResultIndex: 0,
+			Expectation: nil,
+		},
+		{
+			// Bracket notation, the form shipping content already uses, is
+			// unchanged.
+			Code:        parse + `["com.apple.security.firewall"]["EnableFirewall"]["value"]`,
+			ResultIndex: 0,
+			Expectation: true,
+		},
+	})
+}
+
 func TestParseJson(t *testing.T) {
 	x.TestSimple(t, []testutils.SimpleTest{
 		{
@@ -2580,27 +3329,55 @@ func TestParseJson(t *testing.T) {
 	})
 }
 
+// parse.openpgp declares init(path string) but has no path field, so a path
+// argument left in the args fails with "cannot set 'path' ... field not found".
+func TestParseOpenpgpPath(t *testing.T) {
+	x.TestSimple(t, []testutils.SimpleTest{
+		{
+			Code:        `parse.openpgp("/expires.asc").content.contains("BEGIN PGP PUBLIC KEY BLOCK")`,
+			ResultIndex: 0,
+			Expectation: true,
+		},
+		{
+			Code:        `parse.openpgp("/expires.asc").content.length`,
+			ResultIndex: 0,
+			Expectation: int64(3151),
+		},
+	})
+}
+
+// A missing file must not read as content that holds no armored data.
+func TestParseOpenpgpMissingFile(t *testing.T) {
+	x.TestSimpleErrors(t, []testutils.SimpleTest{
+		{
+			Code:        `parse.openpgp("/missing.asc").content`,
+			ResultIndex: 0,
+			Expectation: "parse.openpgp: /missing.asc does not exist",
+		},
+	})
+}
+
 func TestParseIniMissingFile(t *testing.T) {
 	x.TestSimple(t, []testutils.SimpleTest{
 		{
 			Code:        `parse.ini("/etc/security/pwquality.conf").content`,
 			ResultIndex: 0,
-			Expectation: "",
+			Expectation: nil,
 		},
 		{
 			Code:        `parse.ini("/etc/security/pwquality.conf").sections`,
 			ResultIndex: 0,
-			Expectation: map[string]any{},
+			Expectation: nil,
 		},
 		{
 			Code:        `parse.ini("/etc/security/pwquality.conf").params`,
 			ResultIndex: 0,
-			Expectation: map[string]any{},
+			Expectation: nil,
 		},
 		{
 			Code:        `parse.ini("/etc/audit/does-not-exist.conf").params`,
 			ResultIndex: 0,
-			Expectation: map[string]any{},
+			Expectation: nil,
 		},
 	})
 }
@@ -2988,7 +3765,7 @@ func TestResource_Registrykey(t *testing.T) {
 		res := testWindowsQuery(t, "registrykey('HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System').children")
 		assert.NotEmpty(t, res)
 		assert.Empty(t, res[0].Result().Error)
-		assert.Equal(t, "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System\\Audit", res[0].Data.Value.([]any)[0])
+		assert.Equal(t, []any{"Audit", "UIPI"}, res[0].Data.Value)
 	})
 
 	t.Run("non-existent registry key - props", func(t *testing.T) {
@@ -3541,6 +4318,59 @@ func TestStrict_nullValueIsNotAMissingKey(t *testing.T) {
 	assertErrors(t, runStrict(t, code, true), "the value it reads from is null", code)
 }
 
+// TestStrict_dottedKeyWalkStillReportsRealTypos is the risk the dotted-key walk
+// runs: a chain over a document keyed by preference domain has to survive the
+// nulls its intermediate segments produce, without that tolerance swallowing a
+// name the document genuinely does not contain (ADR 043).
+func TestStrict_dottedKeyWalkStillReportsRealTypos(t *testing.T) {
+	const doc = "parse.json(content: '" +
+		`{"com.apple.security.firewall": {"EnableFirewall": {"value": true}}}` +
+		"').params"
+
+	// The whole path resolves, so none of the intermediate misses may error.
+	code := doc + ".com.apple.security.firewall.EnableFirewall.value"
+	res := runStrict(t, code, true)
+	require.NoError(t, res.Data.Error, "%q should resolve", code)
+	assert.Equal(t, true, res.Data.Value)
+
+	// A segment that continues no key in the document is a claim about
+	// something absent, and still has to be reported as one.
+	code = doc + ".com.apple.security.firewallX.EnableFirewall.value"
+	assertErrors(t, runStrict(t, code, true), "cannot find key", code)
+
+	// Same once the domain itself has resolved: the walk is over, and the leaf
+	// name is simply not there.
+	code = doc + ".com.apple.security.firewall.NOPE"
+	assertErrors(t, runStrict(t, code, true), "cannot find key", code)
+}
+
+// TestStrict_dottedKeyWalkKeepsItsHandsOff checks that tolerating the nulls a
+// walk produces does not become a general licence to read through null.
+func TestStrict_dottedKeyWalkKeepsItsHandsOff(t *testing.T) {
+	// A Kubernetes label continues the text of `labels.app` but no dot chain can
+	// reach it, so "app" is simply missing and has to be reported.
+	code := "parse.json(content: '" +
+		`{"labels": {"app.kubernetes.io/name": "web"}}` +
+		"').params.labels.app"
+	assertErrors(t, runStrict(t, code, true), "cannot find key", code)
+
+	// Only a key lookup continues a walk. Anything else reading through the
+	// null an unfinished walk produced is reading through a null.
+	code = "parse.json(content: '" + `{"com.apple.x": 1}` + "').params.com.length"
+	require.Error(t, runStrict(t, code, true).Data.Error, "%q should error", code)
+
+	// A guard upstream ends the walk rather than widening itself over the rest
+	// of the chain.
+	code = "parse.json(content: '" + `{"com.apple.firewall": {"on": true}}` + "').params.com?.apple.NOPE"
+	assertNull(t, runStrict(t, code, true), code)
+
+	// And a guard downstream does not reach back over it. `a.b?` says b may be
+	// missing, not that anything in the chain may be - so the key that went
+	// missing first is still reported, in a document with no dotted keys at all.
+	code = "parse.json(content: '" + `{"server": {"port": 22}}` + "').params.PermitRootLogn.value?"
+	assertErrors(t, runStrict(t, code, true), "cannot find key", code)
+}
+
 // TestStrict_optionalWaivesBothCauses is the double duty: one mark, in one
 // position, covers both an absent key and a present-but-null value.
 func TestStrict_optionalWaivesBothCauses(t *testing.T) {
@@ -3849,6 +4679,13 @@ func TestResource_WindowsAuditPolicy(t *testing.T) {
 		}
 	})
 
+	t.Run("setting is the English setting", func(t *testing.T) {
+		res := win.TestQuery(t, "windows.auditPolicy.subcategory('Security State Change').setting")
+		require.NotEmpty(t, res)
+		assert.Empty(t, res[0].Result().Error)
+		assert.Equal(t, "Success", res[0].Data.Value)
+	})
+
 	t.Run("raw settings pass through unchanged", func(t *testing.T) {
 		res := win.TestQuery(t, "windows.auditPolicy.subcategory('Logon').inclusionSetting")
 		require.NotEmpty(t, res)
@@ -3869,6 +4706,11 @@ func TestResource_WindowsAuditPolicy(t *testing.T) {
 		assert.Equal(t, false, res[0].Data.Value)
 
 		res = win.TestQuery(t, "windows.auditPolicy.subcategory('No Such Subcategory').guid")
+		require.NotEmpty(t, res)
+		assert.Empty(t, res[0].Result().Error)
+		assert.Nil(t, res[0].Data.Value)
+
+		res = win.TestQuery(t, "windows.auditPolicy.subcategory('No Such Subcategory').setting")
 		require.NotEmpty(t, res)
 		assert.Empty(t, res[0].Result().Error)
 		assert.Nil(t, res[0].Data.Value)
@@ -3915,6 +4757,18 @@ func TestResource_WindowsAuditPolicyGerman(t *testing.T) {
 		assert.Equal(t, "Richtlinienänderungen überwachen", res[0].Data.Value)
 	})
 
+	t.Run("setting is English on a German system", func(t *testing.T) {
+		res := de.TestQuery(t, "windows.auditPolicy.subcategory('Account Lockout').setting")
+		require.NotEmpty(t, res)
+		assert.Empty(t, res[0].Result().Error)
+		assert.Equal(t, "Success and Failure", res[0].Data.Value)
+
+		res = de.TestQuery(t, "windows.auditPolicy.subcategory('Account Lockout').inclusionSetting")
+		require.NotEmpty(t, res)
+		assert.Empty(t, res[0].Result().Error)
+		assert.Equal(t, "Erfolg und Fehler", res[0].Data.Value)
+	})
+
 	t.Run("localized name resolves too", func(t *testing.T) {
 		res := de.TestQuery(t, "windows.auditPolicy.subcategory('Richtlinienänderungen überwachen').guid")
 		require.NotEmpty(t, res)
@@ -3943,5 +4797,143 @@ func TestResource_WindowsAuditPolicyGerman(t *testing.T) {
 		truthy, found := res[0].Data.IsTruthy()
 		assert.True(t, found)
 		assert.True(t, truthy)
+	})
+}
+
+// AppArmor on a host that does not have it.
+//
+// The resource used to fail every field with "AppArmor kernel interfaces
+// unavailable" on such a host, so a policy could not ask about AppArmor at all
+// without erroring on RHEL, NixOS or anything else that ships SELinux or
+// nothing. selinux answers installed=false on a host without SELinux, and
+// apparmor now answers the same way: absent is a fact it can report, while a
+// profile list that exists and cannot be read stays an error.
+func TestApparmorAbsent(t *testing.T) {
+	t.Run("installed is a measured false, not an error", func(t *testing.T) {
+		res := x.TestQuery(t, "apparmor.installed")
+		require.NotEmpty(t, res)
+		assert.Empty(t, res[0].Result().Error)
+		assert.Equal(t, false, res[0].Data.Value)
+	})
+
+	t.Run("nothing is confined", func(t *testing.T) {
+		res := x.TestQuery(t, "apparmor.profiles")
+		require.NotEmpty(t, res)
+		assert.Empty(t, res[0].Result().Error)
+		assert.Empty(t, res[0].Data.Value, "a host without AppArmor loads no profiles")
+
+		res = x.TestQuery(t, "apparmor.processes")
+		require.NotEmpty(t, res)
+		assert.Empty(t, res[0].Result().Error)
+		assert.Empty(t, res[0].Data.Value, "a host without AppArmor confines no process")
+	})
+
+	t.Run("version is null rather than an invented empty", func(t *testing.T) {
+		res := x.TestQuery(t, "apparmor.version")
+		require.NotEmpty(t, res)
+		assert.Empty(t, res[0].Result().Error)
+		assert.Nil(t, res[0].Data.Value, "there is no AppArmor version to report")
+	})
+
+	// The gate a policy is meant to use: asking whether AppArmor confines
+	// anything must not error on a host that has none.
+	t.Run("the policy gate resolves", func(t *testing.T) {
+		res := x.TestQuery(t, "apparmor.installed && apparmor.profiles.none(mode == \"complain\")")
+		require.NotEmpty(t, res)
+		assert.Empty(t, res[0].Result().Error)
+		truthy, found := res[0].Data.IsTruthy()
+		assert.True(t, found)
+		assert.False(t, truthy, "AppArmor is not installed, so the gate is false")
+	})
+}
+
+// The Linux mock records login.defs with UID_MIN 1000 and the users root (0),
+// bin (1), chris (1000) and christopher (1001), so UID_MIN itself is the first
+// account that is not a system account.
+func TestUserSystem(t *testing.T) {
+	x := testutils.InitTester(testutils.LinuxMock())
+	x.TestSimple(t, []testutils.SimpleTest{
+		{
+			Code:        "users.where(system).map(name)",
+			Expectation: []any{"root", "bin"},
+		},
+	})
+}
+
+// Where two types can never be equal, or always are, `!=` says the opposite
+// of `==`.
+func TestInequalityIsTheOppositeOfEquality(t *testing.T) {
+	x := testutils.InitTester(testutils.LinuxMock())
+	x.TestSimple(t, []testutils.SimpleTest{
+		{Code: "/a/ == true", ResultIndex: 0, Expectation: false},
+		{Code: "/a/ != true", ResultIndex: 0, Expectation: true},
+		{Code: "/a/ != false", ResultIndex: 0, Expectation: true},
+		{Code: "true != /a/", ResultIndex: 0, Expectation: true},
+		{Code: "null == empty", ResultIndex: 0, Expectation: true},
+		{Code: "null != empty", ResultIndex: 0, Expectation: false},
+	})
+}
+
+// A list or a map out of a dict equals an equal one: one from another dict,
+// and a list written out in the query, whatever its elements are.
+func TestDict_ListsAndMapsAreEqualToEqualOnes(t *testing.T) {
+	doc := `parse.json(content: '{"ints":[1,2],"same":[1,2],"other":[1,3],"short":[1],"strs":["a","b"],` +
+		`"bools":[true,false],"floats":[1.5,2.5],"map":{"k":1,"l":[1]},"samemap":{"k":1,"l":[1]},"othermap":{"k":2,"l":[1]},` +
+		`"nested":[[1],{"k":"v"}],"samenested":[[1],{"k":"v"}],"nulls":[null],"samenulls":[null],"lists":[[1],[2,3]]}').params`
+	x := testutils.InitTester(testutils.LinuxMock())
+	for _, c := range []struct {
+		left, right string
+		equal       bool
+	}{
+		// out of two dicts
+		{doc + `["ints"]`, doc + `["same"]`, true},
+		{doc + `["ints"]`, doc + `["other"]`, false},
+		{doc + `["ints"]`, doc + `["short"]`, false},
+		{doc + `["ints"]`, doc + `["strs"]`, false},
+		{doc + `["map"]`, doc + `["samemap"]`, true},
+		{doc + `["map"]`, doc + `["othermap"]`, false},
+		{doc + `["map"]`, doc + `["ints"]`, false},
+		{doc + `["nested"]`, doc + `["samenested"]`, true},
+		{doc + `["nulls"]`, doc + `["samenulls"]`, true},
+		// next to a list in the query
+		{doc + `["strs"]`, `["a", "b"]`, true},
+		{doc + `["ints"]`, `[1, 2]`, true},
+		{doc + `["ints"]`, `[1, 3]`, false},
+		{doc + `["ints"]`, `[1]`, false},
+		{doc + `["floats"]`, `[1.5, 2.5]`, true},
+		{doc + `["floats"]`, `[1.5, 2.0]`, false},
+		{doc + `["bools"]`, `[true, false]`, true},
+		{doc + `["bools"]`, `[true, true]`, false},
+		{doc + `["lists"]`, `[[1], [2, 3]]`, true},
+		{doc + `["lists"]`, `[[1], [2, 4]]`, false},
+	} {
+		for op, want := range map[string]bool{"==": c.equal, "!=": !c.equal} {
+			code := c.left + " " + op + " " + c.right
+			t.Run(code[len(doc)-len(`.params`)-1:], func(t *testing.T) {
+				answered := false
+				for _, res := range x.TestQuery(t, code) {
+					if res.Data.Type == types.Bool {
+						require.NoError(t, res.Data.Error)
+						assert.Equal(t, want, res.Data.Value)
+						answered = true
+					}
+				}
+				assert.True(t, answered, "no answer")
+			})
+		}
+	}
+}
+
+// What `map` gives for an element is the value of its block, whatever else
+// the block computes on the way.
+func TestDict_MapGivesTheValueOfItsBlock(t *testing.T) {
+	doc := `parse.json(content: '{"l": [1, 2, 3], "n": 1, "s": ["a", "b"], "t": "b"}').params`
+	x := testutils.InitTester(testutils.LinuxMock())
+	x.TestSimple(t, []testutils.SimpleTest{
+		{Code: doc + `["l"].map(_ == ` + doc + `["n"])`, ResultIndex: 0, Expectation: []any{true, false, false}},
+		{Code: doc + `["l"].map(_ != ` + doc + `["n"])`, ResultIndex: 0, Expectation: []any{false, true, true}},
+		{Code: doc + `["s"].map(_ == ` + doc + `["t"])`, ResultIndex: 0, Expectation: []any{false, true}},
+		{Code: doc + `["l"].map(_ == 1)`, ResultIndex: 0, Expectation: []any{true, false, false}},
+		{Code: doc + `["l"].map(_)`, ResultIndex: 0, Expectation: []any{float64(1), float64(2), float64(3)}},
 	})
 }

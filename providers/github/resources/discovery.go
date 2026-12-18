@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/gobwas/glob"
-	"github.com/google/go-github/v91/github"
+	"github.com/google/go-github/v93/github"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/logger"
@@ -138,7 +138,7 @@ func org(runtime *plugin.Runtime, orgName string, conn *connection.GithubConnect
 			labels[customProperty.Name.Data] = value
 		}
 		assetList = append(assetList, &inventory.Asset{
-			PlatformIds: []string{connection.NewGithubOrgIdentifier(org.Login.Data)},
+			PlatformIds: []string{conn.OrgIdentifier(org.Login.Data)},
 			Name:        org.Name.Data,
 			Platform:    connection.NewGithubOrgPlatform(org.Login.Data),
 			Labels:      labels,
@@ -155,7 +155,7 @@ func org(runtime *plugin.Runtime, orgName string, conn *connection.GithubConnect
 			cfg := conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.ID()))
 			cfg.Options["repository"] = repo.Name.Data
 			assetList = append(assetList, &inventory.Asset{
-				PlatformIds: []string{connection.NewGitHubRepoIdentifier(org.Login.Data, repo.Name.Data)},
+				PlatformIds: []string{conn.RepoIdentifier(org.Login.Data, repo.Name.Data)},
 				Name:        org.Login.Data + "/" + repo.Name.Data,
 				Platform:    connection.NewGitHubRepoPlatform(org.Login.Data, repo.Name.Data),
 				Labels:      convert.DictToTypedMap[string](repo.CustomProperties.Data),
@@ -184,7 +184,7 @@ func org(runtime *plugin.Runtime, orgName string, conn *connection.GithubConnect
 			cfg := conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.ID()))
 			cfg.Options["user"] = user.Login.Data
 			assetList = append(assetList, &inventory.Asset{
-				PlatformIds: []string{connection.NewGithubUserIdentifier(user.Login.Data)},
+				PlatformIds: []string{conn.UserIdentifier(user.Login.Data)},
 				Name:        name,
 				Platform:    connection.NewGithubUserPlatform(user.Login.Data),
 				Labels:      map[string]string{},
@@ -211,21 +211,39 @@ func repo(runtime *plugin.Runtime, repoName string, owner string, conn *connecti
 	if err != nil {
 		return nil, err
 	}
-	if discoverRepoAsset(targets) {
+	// The mondoo.yml at the repository root governs the repository asset and
+	// the terraform asset discovered from it (cnspec ADR-0006). It is read
+	// once, and only when one of them is discovered.
+	withRepoAsset := discoverRepoAsset(targets)
+	withTerraform := stringx.ContainsAnyOf(targets, connection.DiscoveryAll, connection.DiscoveryTerraform)
+	var contextConfig *inventory.ContextConfig
+	if withRepoAsset || withTerraform {
+		contextConfig = repoContextConfig(conn.Context(), conn.Client(), owner, repo)
+	}
+
+	if withRepoAsset {
 		cfg := conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.ID()))
 		cfg.Options["repository"] = repo.Name.Data
 		assetList = append(assetList, &inventory.Asset{
-			PlatformIds: []string{connection.NewGitHubRepoIdentifier(owner, repo.Name.Data)},
-			Name:        owner + "/" + repo.Name.Data,
-			Platform:    connection.NewGitHubRepoPlatform(owner, repo.Name.Data),
-			Labels:      convert.DictToTypedMap[string](repo.CustomProperties.Data),
-			Connections: []*inventory.Config{cfg},
+			PlatformIds:   []string{conn.RepoIdentifier(owner, repo.Name.Data)},
+			Name:          owner + "/" + repo.Name.Data,
+			Platform:      connection.NewGitHubRepoPlatform(owner, repo.Name.Data),
+			Labels:        convert.DictToTypedMap[string](repo.CustomProperties.Data),
+			Connections:   []*inventory.Config{cfg},
+			ContextConfig: contextConfig,
 		})
 	}
 
 	iacAssets, err := discoverRepoIac(conn, repo, targets)
 	if err != nil {
 		return nil, err
+	}
+	for _, a := range iacAssets {
+		// The terraform asset scans the whole checkout, so it sits at the
+		// config's own directory. Other IaC types are not covered yet.
+		if a.Connections[0].Type == "terraform-hcl-git" {
+			a.ContextConfig = withAssetPath(contextConfig, ".")
+		}
 	}
 	assetList = append(assetList, iacAssets...)
 
@@ -254,7 +272,7 @@ func user(runtime *plugin.Runtime, userName string, conn *connection.GithubConne
 		cfg := conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.ID()))
 		cfg.Options["user"] = user.Login.Data
 		assetList = append(assetList, &inventory.Asset{
-			PlatformIds: []string{connection.NewGithubUserIdentifier(user.Login.Data)},
+			PlatformIds: []string{conn.UserIdentifier(user.Login.Data)},
 			Name:        user.Name.Data,
 			Platform:    connection.NewGithubUserPlatform(user.Login.Data),
 			Labels:      make(map[string]string),
@@ -279,7 +297,7 @@ func user(runtime *plugin.Runtime, userName string, conn *connection.GithubConne
 			// initialize github.repository.
 			repoCfg.Options["owner"] = user.Login.Data
 			assetList = append(assetList, &inventory.Asset{
-				PlatformIds: []string{connection.NewGitHubRepoIdentifier(user.Login.Data, repo.Name.Data)},
+				PlatformIds: []string{conn.RepoIdentifier(user.Login.Data, repo.Name.Data)},
 				Name:        user.Login.Data + "/" + repo.Name.Data,
 				Platform:    connection.NewGitHubRepoPlatform(user.Login.Data, repo.Name.Data),
 				Labels:      convert.DictToTypedMap[string](repo.CustomProperties.Data),
@@ -455,7 +473,7 @@ func gitCredentials(conf *inventory.Config) []*vault.Credential {
 // isHiddenPath reports whether any path segment is hidden (starts with a dot),
 // e.g. files under .github/ or a top-level .drone.yml.
 func isHiddenPath(p string) bool {
-	for _, fragment := range strings.Split(p, "/") {
+	for fragment := range strings.SplitSeq(p, "/") {
 		if strings.HasPrefix(fragment, ".") {
 			return true
 		}
@@ -468,7 +486,7 @@ func isHiddenPath(p string) bool {
 // (30 by default), so a repo with many matching files would otherwise be
 // silently truncated to the first page.
 func searchCode(ctx context.Context, client *github.Client, query string) ([]*github.CodeResult, error) {
-	opts := &github.SearchOptions{ListOptions: github.ListOptions{PerPage: 100}}
+	opts := &github.SearchOptions{PerPage: 100}
 	var results []*github.CodeResult
 	for {
 		res, resp, err := client.Search.Code(ctx, query, opts)

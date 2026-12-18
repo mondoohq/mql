@@ -5,6 +5,7 @@ package resources
 
 import (
 	"fmt"
+	"github.com/aws/smithy-go"
 	"testing"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	ec2types "github.com/aws/aws-sdk-go-v2/service/ec2/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
@@ -732,4 +734,173 @@ func TestNatgatewayAddressKeyIsSetAtCreation(t *testing.T) {
 		addr := newAddress("nat-0ccccccccccccccccc", "", "10.0.1.10")
 		assert.Equal(t, "/10.0.1.10", addr.MqlID())
 	})
+}
+
+func TestIsVpcEndpointNotFoundError(t *testing.T) {
+	// Synthetic: the two error codes DescribeVpcEndpoints uses for an id it cannot show.
+	assert.True(t, isVpcEndpointNotFoundError(&smithy.GenericAPIError{Code: "InvalidVpcEndpointId.NotFound"}))
+	assert.True(t, isVpcEndpointNotFoundError(fmt.Errorf("operation error EC2: DescribeVpcEndpoints, %w", &smithy.GenericAPIError{Code: "InvalidVpcEndpointId.Malformed"})))
+	assert.False(t, isVpcEndpointNotFoundError(&smithy.GenericAPIError{Code: "UnauthorizedOperation"}))
+	assert.False(t, isVpcEndpointNotFoundError(fmt.Errorf("dial tcp: connection refused")))
+}
+
+// Synthetic: DescribeSubnets omits NetworkFirewallConnectivityType for a
+// subnet in a VPC without an internet gateway firewall; that reads as null.
+func TestSubnetFirewallConnectivityData(t *testing.T) {
+	assert.Same(t, llx.NilData, subnetFirewallConnectivityData(""))
+	assert.Equal(t, "outbound-only", subnetFirewallConnectivityData(ec2types.NetworkFirewallConnectivityTypeOutboundOnly).Value)
+}
+
+// Synthetic: a route that no internet gateway firewall inspects has a null
+// igwFirewall without a firewall lookup.
+func TestRouteIgwFirewallNullWhenUnset(t *testing.T) {
+	r := &mqlAwsVpcRoutetableRoute{}
+	got, err := r.igwFirewall()
+	require.NoError(t, err)
+	assert.Nil(t, got)
+	assert.True(t, r.IgwFirewall.IsSet())
+	assert.True(t, r.IgwFirewall.IsNull())
+}
+
+// Synthetic: follows the ec2 v1.350.0 Vpc.NetworkFirewallAssociations model;
+// no VPC with an internet gateway firewall was available to measure. Each
+// association keeps its mode and status, entries without an ARN are skipped,
+// and ids are distinct per firewall.
+func TestVpcNetworkFirewallAssociations(t *testing.T) {
+	runtime := cacheRuntime()
+	vpcRes, err := CreateResource(runtime, ResourceAwsVpc, map[string]*llx.RawData{
+		"arn": llx.StringData(testVpcArn),
+	})
+	require.NoError(t, err)
+	vpc := vpcRes.(*mqlAwsVpc)
+
+	got, err := vpc.networkFirewallAssociations()
+	require.NoError(t, err)
+	assert.Equal(t, []any{}, got)
+
+	vpc.cacheNetworkFirewallAssociations = []ec2types.NetworkFirewallAssociation{
+		{FirewallArn: aws.String("arn:aws:network-firewall:us-east-1:123456789012:firewall/a"), FirewallMode: ec2types.FirewallModeEnforce, FirewallOnboardingStatus: ec2types.FirewallOnboardingStatusActive},
+		{FirewallArn: nil, FirewallMode: ec2types.FirewallModeMonitor},
+		{FirewallArn: aws.String("arn:aws:network-firewall:us-east-1:123456789012:firewall/b"), FirewallMode: ec2types.FirewallModeMonitor, FirewallOnboardingStatus: ec2types.FirewallOnboardingStatusPending},
+	}
+	got, err = vpc.networkFirewallAssociations()
+	require.NoError(t, err)
+	require.Len(t, got, 2)
+	a := got[0].(*mqlAwsVpcNetworkFirewallAssociation)
+	b := got[1].(*mqlAwsVpcNetworkFirewallAssociation)
+	assert.Equal(t, "enforce", a.Mode.Data)
+	assert.Equal(t, "active", a.OnboardingStatus.Data)
+	assert.Equal(t, "arn:aws:network-firewall:us-east-1:123456789012:firewall/a", a.cacheFirewallArn)
+	assert.Equal(t, "monitor", b.Mode.Data)
+	assert.Equal(t, "pending", b.OnboardingStatus.Data)
+	assert.NotSame(t, a, b)
+}
+
+func TestSubnetRouteTable(t *testing.T) {
+	associated := &ec2types.RouteTableAssociationState{State: ec2types.RouteTableAssociationStateCodeAssociated}
+	table := func(id string, assocs ...ec2types.RouteTableAssociation) *mqlAwsVpcRoutetable {
+		rt := &mqlAwsVpcRoutetable{Id: plugin.TValue[string]{Data: id, State: plugin.StateIsSet}}
+		rt.cacheAssociations = assocs
+		return rt
+	}
+	mainAssoc := func(state *ec2types.RouteTableAssociationState) ec2types.RouteTableAssociation {
+		return ec2types.RouteTableAssociation{Main: aws.Bool(true), AssociationState: state}
+	}
+	subnetAssoc := func(subnetId string, state *ec2types.RouteTableAssociationState) ec2types.RouteTableAssociation {
+		return ec2types.RouteTableAssociation{Main: aws.Bool(false), SubnetId: aws.String(subnetId), AssociationState: state}
+	}
+
+	// Measured: us-east-1 VPC with an internet gateway, 2026-12-04. The main
+	// table routes 0.0.0.0/0 to the gateway; a second, local-only table is
+	// explicitly associated with the two subnets an RDS instance and an
+	// internet-facing ALB were placed in. describe-route-tables returned these
+	// associations.
+	measuredMain := table("rtb-03d490212d91bc881", mainAssoc(associated))
+	measuredExplicit := table("rtb-05c4aca347f55cc6f",
+		subnetAssoc("subnet-01ca2568b24aa75db", associated),
+		subnetAssoc("subnet-02277acb15d46d6d4", associated))
+	measured := []*mqlAwsVpcRoutetable{measuredMain, measuredExplicit}
+
+	tests := []struct {
+		name     string
+		tables   []*mqlAwsVpcRoutetable
+		subnetId string
+		want     string
+	}{
+		{
+			name:     "explicit association wins over the main table",
+			tables:   measured,
+			subnetId: "subnet-02277acb15d46d6d4",
+			want:     "rtb-05c4aca347f55cc6f",
+		},
+		{
+			// Measured: subnet-0cde (the third subnet of the same VPC) had no
+			// explicit association.
+			name:     "subnet without an association gets the main table",
+			tables:   measured,
+			subnetId: "subnet-0cde68b225371bae4",
+			want:     "rtb-03d490212d91bc881",
+		},
+		{
+			// Synthetic: list order must not decide; no target showed this.
+			name:     "explicit association listed before the main table",
+			tables:   []*mqlAwsVpcRoutetable{measuredExplicit, measuredMain},
+			subnetId: "subnet-01ca2568b24aa75db",
+			want:     "rtb-05c4aca347f55cc6f",
+		},
+		{
+			// Synthetic: an association on its way out no longer applies; no target showed this.
+			name: "disassociating association falls back to the main table",
+			tables: []*mqlAwsVpcRoutetable{
+				measuredMain,
+				table("rtb-0aaaaaaaaaaaaaaaa", subnetAssoc("subnet-01ca2568b24aa75db",
+					&ec2types.RouteTableAssociationState{State: ec2types.RouteTableAssociationStateCodeDisassociating})),
+			},
+			subnetId: "subnet-01ca2568b24aa75db",
+			want:     "rtb-03d490212d91bc881",
+		},
+		{
+			// Synthetic: a failed association never took effect; no target showed this.
+			name: "failed association falls back to the main table",
+			tables: []*mqlAwsVpcRoutetable{
+				measuredMain,
+				table("rtb-0aaaaaaaaaaaaaaaa", subnetAssoc("subnet-01ca2568b24aa75db",
+					&ec2types.RouteTableAssociationState{State: ec2types.RouteTableAssociationStateCodeFailed})),
+			},
+			subnetId: "subnet-01ca2568b24aa75db",
+			want:     "rtb-03d490212d91bc881",
+		},
+		{
+			// Synthetic: an association reported without a state is in effect; no target showed this.
+			name:     "association without a state applies",
+			tables:   []*mqlAwsVpcRoutetable{measuredMain, table("rtb-0bbbbbbbbbbbbbbbb", subnetAssoc("subnet-01ca2568b24aa75db", nil))},
+			subnetId: "subnet-01ca2568b24aa75db",
+			want:     "rtb-0bbbbbbbbbbbbbbbb",
+		},
+		{
+			// Synthetic: a VPC whose route tables could not all be listed has no main table; no target showed this.
+			name:     "no explicit association and no main table",
+			tables:   []*mqlAwsVpcRoutetable{measuredExplicit},
+			subnetId: "subnet-0cde68b225371bae4",
+			want:     "",
+		},
+		{
+			// Synthetic: an empty subnet ID must not match a main association, which has no subnet.
+			name:     "empty subnet id gets the main table",
+			tables:   []*mqlAwsVpcRoutetable{table("rtb-0ccccccccccccccc", ec2types.RouteTableAssociation{SubnetId: aws.String("")}), measuredMain},
+			subnetId: "",
+			want:     "rtb-03d490212d91bc881",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := subnetRouteTable(tt.tables, tt.subnetId)
+			if tt.want == "" {
+				assert.Nil(t, got)
+				return
+			}
+			require.NotNil(t, got)
+			assert.Equal(t, tt.want, got.Id.Data)
+		})
+	}
 }

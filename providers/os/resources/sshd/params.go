@@ -4,11 +4,13 @@
 package sshd
 
 import (
+	"errors"
+	"io/fs"
 	"strings"
 
-	shellquote "github.com/kballard/go-shellquote"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/resources"
 	"go.mondoo.com/mql/utils/sortx"
 )
 
@@ -26,8 +28,20 @@ type Context struct {
 	curLine int
 }
 
+// setParam records a keyword's value with sshd's first-match-wins rule, or
+// appends it for keywords sshd accumulates. Keywords are case-insensitive:
+// known ones arrive canonicalized through SSH_Keywords, and an unknown one
+// merges into an entry already stored under a different case.
 func setParam(m map[string]any, key string, value string) {
 	v, ok := m[key]
+	if !ok {
+		for k := range m {
+			if strings.EqualFold(k, key) {
+				key, v, ok = k, m[k], true
+				break
+			}
+		}
+	}
 	if !ok {
 		m[key] = value
 	} else if isMultiParam[key] {
@@ -48,25 +62,28 @@ var isMultiParam = map[string]bool{
 	"HostKey":       true,
 }
 
+// Flatten returns the global configuration: the parameters set outside any
+// Match block, which is what `sshd -T` reports without a connection spec.
+// A value set only inside a Match block applies to the connections that
+// block matches and must not appear here, or a policy such as
+// `params["PermitRootLogin"] == "no"` passes on a server whose global
+// setting still permits root logins. Match blocks are available on their own.
+//
+// The criteria of all Match blocks are joined under the informational
+// "Match" key.
 func (m MatchBlocks) Flatten() map[string]any {
 	if len(m) == 0 {
 		return nil
 	}
-	if len(m) == 1 {
-		return m[0].Params
-	}
 
-	// We are using the first block as a starting point for the size.
-	// We can't just add the sizes of params across all blocks, because keys
-	// may be used across multiple blocks. It is likely that the size will
-	// have to grow, but it's the floor and a good starting point.
-	res := make(map[string]any, len(m[0].Params))
+	res := map[string]any{}
 	matchConditions := []string{}
 	for i := range m {
 		cur := m[i]
 
 		if cur.Criteria != "" {
 			matchConditions = append(matchConditions, cur.Criteria)
+			continue
 		}
 
 		for k, v := range cur.Params {
@@ -101,9 +118,7 @@ func mergeIncludedBlocks(matchConditions map[string]*MatchBlock, blocks MatchBlo
 				existing.Params = map[string]any{}
 			}
 			for k, v := range block.Params {
-				if _, ok := existing.Params[k]; !ok {
-					existing.Params[k] = v
-				}
+				setParam(existing.Params, k, v.(string))
 			}
 			continue
 		}
@@ -125,9 +140,7 @@ func mergeIncludedBlocks(matchConditions map[string]*MatchBlock, blocks MatchBlo
 		}
 
 		for k, v := range block.Params {
-			if _, ok := existing.Params[k]; !ok {
-				existing.Params[k] = v
-			}
+			setParam(existing.Params, k, v.(string))
 		}
 	}
 }
@@ -158,7 +171,7 @@ func ParseBlocks(filePath string, content string) (MatchBlocks, error) {
 	for curLineIdx, textLine := range lines {
 		l, err := ParseLine([]rune(textLine))
 		if err != nil {
-			return nil, err
+			return nil, &lineError{err: err}
 		}
 
 		key := l.key
@@ -218,6 +231,46 @@ func ParseBlocks(filePath string, content string) (MatchBlocks, error) {
 	return res, nil
 }
 
+// isRefusal reports whether err is a classified refusal (forbidden). Such an
+// error is never skipped like a missing or malformed include: sshd reads
+// every included file, so leaving one out reports a configuration the server
+// does not run, and a denylist check over it passes vacuously.
+func isRefusal(err error) bool {
+	return errors.Is(err, llx.ErrForbidden)
+}
+
+// lineError is a line of a configuration file that could not be parsed.
+type lineError struct{ err error }
+
+func (e *lineError) Error() string { return e.err.Error() }
+func (e *lineError) Unwrap() error { return e.err }
+
+// includeErrorStops reports whether a failed Include fails the whole
+// configuration instead of being left out. sshd skips an Include that
+// matches no file, so a missing file is left out, and so is a line the
+// parser cannot read. Without structured errors a refused read is left out as
+// in v13 (ADR 046 §9); with them it arrives classified as forbidden. Any
+// other failure, such as a file transfer that broke, leaves the
+// configuration sshd runs unknown: reporting the rest as complete made a
+// check like sshd.config.ciphers.none(/cbc/) pass with the drop-in that
+// sets the ciphers left out.
+func includeErrorStops(err error) bool {
+	if isRefusal(err) {
+		return true
+	}
+	var notFound resources.NotFoundError
+	var badLine *lineError
+	switch {
+	case errors.Is(err, fs.ErrNotExist), errors.As(err, &notFound):
+		return false
+	case errors.Is(err, fs.ErrPermission):
+		return false
+	case errors.As(err, &badLine):
+		return false
+	}
+	return true
+}
+
 // ParseBlocksWithGlob parses SSH config files, expanding glob patterns in Include directives.
 // It expands globs and calls ParseBlocksWithGlobRecursive for each matched file individually,
 func ParseBlocksWithGlob(rootPath string, fileContent fileContentFunc, globExpand globExpandFunc) (MatchBlocks, error) {
@@ -247,7 +300,7 @@ func ParseBlocksWithGlob(rootPath string, fileContent fileContentFunc, globExpan
 	for i, path := range paths {
 		content, err := fileContent(path)
 		if err != nil {
-			if i == 0 && (len(paths) == 1 || path == rootPath) {
+			if includeErrorStops(err) || (i == 0 && (len(paths) == 1 || path == rootPath)) {
 				return nil, err
 			}
 			log.Warn().Err(err).Str("path", path).Msg("unable to read file")
@@ -256,6 +309,9 @@ func ParseBlocksWithGlob(rootPath string, fileContent fileContentFunc, globExpan
 
 		blocks, err := ParseBlocksWithGlobRecursive(path, content, fileContent, globExpand)
 		if err != nil {
+			if includeErrorStops(err) {
+				return nil, err
+			}
 			log.Warn().Err(err).Str("path", path).Msg("unable to parse file")
 			continue
 		}
@@ -283,8 +339,13 @@ func ParseBlocksWithGlob(rootPath string, fileContent fileContentFunc, globExpan
 //
 // Quote-aware splitting also fixes the case quoting exists for: a path that
 // contains a space is now one argument rather than two broken ones.
+//
+// The split follows OpenSSH's argv_split rather than POSIX shell rules: a
+// backslash only escapes a quote, another backslash, or an unquoted space, and
+// is kept literally before anything else. That is what keeps a Windows path
+// such as `Include C:\ProgramData\ssh\extra.conf` intact.
 func splitIncludeArgs(args string) []string {
-	if fields, err := shellquote.Split(args); err == nil {
+	if fields, ok := argvSplit(args); ok {
 		return fields
 	}
 
@@ -311,7 +372,7 @@ func ParseBlocksWithGlobRecursive(filePath string, content string, fileContent f
 	for curLineIdx, textLine := range lines {
 		l, err := ParseLine([]rune(textLine))
 		if err != nil {
-			return nil, err
+			return nil, &lineError{err: err}
 		}
 
 		key := l.key
@@ -331,6 +392,9 @@ func ParseBlocksWithGlobRecursive(filePath string, content string, fileContent f
 				// Expand glob pattern if present
 				expandedPaths, err := globExpand(includePath)
 				if err != nil {
+					if includeErrorStops(err) {
+						return nil, err
+					}
 					log.Warn().Err(err).Str("path", includePath).Msg("unable to expand Include directive")
 					continue
 				}
@@ -339,12 +403,18 @@ func ParseBlocksWithGlobRecursive(filePath string, content string, fileContent f
 				for _, expandedPath := range expandedPaths {
 					subContent, err := fileContent(expandedPath)
 					if err != nil {
+						if includeErrorStops(err) {
+							return nil, err
+						}
 						log.Warn().Err(err).Str("path", expandedPath).Msg("unable to read included file")
 						continue
 					}
 
 					subBlocks, err := ParseBlocksWithGlobRecursive(expandedPath, subContent, fileContent, globExpand)
 					if err != nil {
+						if includeErrorStops(err) {
+							return nil, err
+						}
 						log.Warn().Err(err).Str("path", expandedPath).Msg("unable to parse included file")
 						continue
 					}
@@ -413,11 +483,13 @@ var SSH_Keywords = map[string]string{
 	"banner":                          "Banner",
 	"casignaturealgorithms":           "CASignatureAlgorithms",
 	"challengeresponseauthentication": "ChallengeResponseAuthentication",
+	"channeltimeout":                  "ChannelTimeout",
 	"chrootdirectory":                 "ChrootDirectory",
 	"ciphers":                         "Ciphers",
 	"clientalivecountmax":             "ClientAliveCountMax",
 	"clientaliveinterval":             "ClientAliveInterval",
 	"compression":                     "Compression",
+	"debianbanner":                    "DebianBanner",
 	"denygroups":                      "DenyGroups",
 	"denyusers":                       "DenyUsers",
 	"disableforwarding":               "DisableForwarding",
@@ -428,6 +500,10 @@ var SSH_Keywords = map[string]string{
 	"gssapicleanupcredentials":        "GSSAPICleanupCredentials",
 	"gssapistrictacceptorcheck":       "GSSAPIStrictAcceptorCheck",
 	"gatewayports":                    "GatewayPorts",
+	"gssapikexalgorithms":             "GSSAPIKexAlgorithms",
+	"gssapikeyexchange":               "GSSAPIKeyExchange",
+	"gssapistorecredentialsonrekey":   "GSSAPIStoreCredentialsOnRekey",
+	"hostbasedacceptedalgorithms":     "HostbasedAcceptedAlgorithms",
 	"hostcertificate":                 "HostCertificate",
 	"hostkey":                         "HostKey",
 	"hostkeyagent":                    "HostKeyAgent",
@@ -448,11 +524,14 @@ var SSH_Keywords = map[string]string{
 	"listenaddress":                   "ListenAddress",
 	"loglevel":                        "LogLevel",
 	"logingracetime":                  "LoginGraceTime",
+	"logverbose":                      "LogVerbose",
 	"macs":                            "MACs",
 	"match":                           "Match",
 	"maxauthtries":                    "MaxAuthTries",
 	"maxsessions":                     "MaxSessions",
 	"maxstartups":                     "MaxStartups",
+	"modulifile":                      "ModuliFile",
+	"pamservicename":                  "PAMServiceName",
 	"passwordauthentication":          "PasswordAuthentication",
 	"permitemptypasswords":            "PermitEmptyPasswords",
 	"permitlisten":                    "PermitListen",
@@ -462,18 +541,27 @@ var SSH_Keywords = map[string]string{
 	"permittunnel":                    "PermitTunnel",
 	"permituserenvironment":           "PermitUserEnvironment",
 	"permituserrc":                    "PermitUserRC",
+	"persourcemaxstartups":            "PerSourceMaxStartups",
+	"persourcenetblocksize":           "PerSourceNetBlockSize",
+	"persourcepenalties":              "PerSourcePenalties",
+	"persourcepenaltyexemptlist":      "PerSourcePenaltyExemptList",
 	"pidfile":                         "PidFile",
 	"port":                            "Port",
 	"printlastlog":                    "PrintLastLog",
 	"printmotd":                       "PrintMotd",
+	"pubkeyacceptedalgorithms":        "PubkeyAcceptedAlgorithms",
 	"pubkeyacceptedkeytypes":          "PubkeyAcceptedKeyTypes",
 	"pubkeyauthoptions":               "PubkeyAuthOptions",
 	"pubkeyauthentication":            "PubkeyAuthentication",
 	"rdomain":                         "RDomain",
+	"refuseconnection":                "RefuseConnection",
 	"rekeylimit":                      "RekeyLimit",
+	"requiredrsasize":                 "RequiredRSASize",
 	"revokedkeys":                     "RevokedKeys",
 	"securitykeyprovider":             "SecurityKeyProvider",
 	"setenv":                          "SetEnv",
+	"sshdauthpath":                    "SshdAuthPath",
+	"sshdsessionpath":                 "SshdSessionPath",
 	"streamlocalbindmask":             "StreamLocalBindMask",
 	"streamlocalbindunlink":           "StreamLocalBindUnlink",
 	"strictmodes":                     "StrictModes",
@@ -481,6 +569,7 @@ var SSH_Keywords = map[string]string{
 	"syslogfacility":                  "SyslogFacility",
 	"tcpkeepalive":                    "TCPKeepAlive",
 	"trustedusercakeys":               "TrustedUserCAKeys",
+	"unusedconnectiontimeout":         "UnusedConnectionTimeout",
 	"usedns":                          "UseDNS",
 	"usepam":                          "UsePAM",
 	"versionaddendum":                 "VersionAddendum",
@@ -488,4 +577,51 @@ var SSH_Keywords = map[string]string{
 	"x11forwarding":                   "X11Forwarding",
 	"x11uselocalhost":                 "X11UseLocalhost",
 	"xauthlocation":                   "XAuthLocation",
+}
+
+// argvSplit is a port of argv_split from OpenSSH misc.c, which sshd uses to
+// tokenize every configuration line. It reports false for an unterminated
+// quote, which sshd rejects as an invalid format.
+func argvSplit(s string) ([]string, bool) {
+	var args []string
+	r := []rune(s)
+	for i := 0; i < len(r); i++ {
+		if r[i] == ' ' || r[i] == '\t' {
+			continue
+		}
+		var quote rune
+		var arg strings.Builder
+		for ; i < len(r); i++ {
+			c := r[i]
+			switch {
+			case c == '\\':
+				if i+1 < len(r) {
+					next := r[i+1]
+					if next == '\'' || next == '"' || next == '\\' || (quote == 0 && next == ' ') {
+						i++
+						c = next
+					}
+				}
+				arg.WriteRune(c)
+				continue
+			case quote == 0 && (c == ' ' || c == '\t'):
+				// unquoted whitespace ends the token
+			case quote == 0 && (c == '"' || c == '\''):
+				quote = c
+				continue
+			case quote != 0 && c == quote:
+				quote = 0
+				continue
+			default:
+				arg.WriteRune(c)
+				continue
+			}
+			break
+		}
+		if quote != 0 {
+			return nil, false
+		}
+		args = append(args, arg.String())
+	}
+	return args, true
 }

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/opensearch"
 option go_package = "go.mondoo.com/mql/providers/opensearch/resources"
@@ -19,9 +20,9 @@ opensearch @root {
 //
 // The connected cluster: its name, version, health, and node counts, plus the
 // security posture, internal users, roles, and role mappings reached from here.
-// Populated from the cluster info, health, and security-plugin APIs; fields the
-// connecting credential is not permitted to read are left null rather than
-// failing.
+// Populated from the cluster info, health, and security-plugin APIs. Health
+// needs the cluster_monitor permission; the security posture, users, roles,
+// and role mappings need access to the security REST API.
 opensearch.cluster @defaults("name version healthStatus") {
   // Cluster name
   name string
@@ -39,6 +40,33 @@ opensearch.cluster @defaults("name version healthStatus") {
   nodeCount int
   // Number of data nodes in the cluster
   dataNodeCount int
+  // Certificate chain the REST endpoint presented to the scan
+  //
+  // Certificates from the TLS handshake of the scan's own connection to the
+  // REST API, leaf first, with their key algorithm and size, signature
+  // algorithm, issuer, and validity. Null when the scan connects over plain
+  // HTTP.
+  serverCertificates() []network.certificate
+  // TLS protocol version of the scan's connection
+  //
+  // Version negotiated with the REST endpoint, for example "TLS 1.3". Null
+  // when the scan connects over plain HTTP.
+  negotiatedTlsVersion() string
+  // TLS cipher suite of the scan's connection
+  //
+  // IANA name of the cipher suite negotiated with the REST endpoint, for
+  // example "TLS_AES_256_GCM_SHA384". Null when the scan connects over plain
+  // HTTP.
+  negotiatedCipherSuite() string
+  // TLS key exchange group of the scan's connection
+  //
+  // IANA name of the named group negotiated with the REST endpoint, for
+  // example "X25519MLKEM768", "x25519", or "secp256r1". The scan offers the
+  // hybrid post-quantum group X25519MLKEM768 alongside the classical groups,
+  // so a classical group means the endpoint did not select the hybrid one.
+  // Null when the scan connects over plain HTTP, and for a TLS 1.2 session
+  // with RSA key exchange, which uses no named group.
+  negotiatedKeyExchangeGroup() string
   // Security posture of the cluster
   security() opensearch.security
   // Internal-database users defined on the cluster
@@ -47,6 +75,100 @@ opensearch.cluster @defaults("name version healthStatus") {
   roles() []opensearch.role
   // Role mappings that assign roles to users and backend roles
   roleMappings() []opensearch.roleMapping
+  // TLS certificates each node loaded for its REST and transport layers
+  //
+  // One entry per certificate per node and layer, from the security plugin's
+  // certificates API: the node's own certificate and the CA certificates it
+  // trusts, with subject, issuer, and expiry. Covers the node-to-node
+  // transport certificates, which a TLS scan from outside the cluster usually
+  // cannot reach. Requires OpenSearch 2.15 or later and the
+  // restapi:admin/ssl/certs/info permission (or the admin certificate); an
+  // older cluster gets a not-applicable error.
+  nodeCertificates() []opensearch.nodeCertificate
+  // Nodes in the cluster
+  //
+  // Read from the nodes info API. Requires the cluster_monitor permission.
+  nodes() []opensearch.node
+}
+
+// OpenSearch node
+//
+// One node of the cluster: its `name`, `host`, `ip`, `roles`, and `version`,
+// and the memory its indexing requests use. The indexing pressure fields
+// show how close a node is to its indexing memory limit and how many
+// indexing requests it rejected for exceeding it, for example
+// `opensearch.cluster.nodes.where(indexingPressureCoordinatingRejections > 0)`.
+// The indexing pressure fields are read from the nodes stats API.
+opensearch.node @defaults("name roles version") {
+  // Node ID
+  id string
+  // Node name
+  name string
+  // Host name of the node
+  host string
+  // IP address the node publishes
+  ip string
+  // Node roles
+  //
+  // For example cluster_manager, data, ingest, remote_cluster_client,
+  // search, or warm.
+  roles []string
+  // OpenSearch version the node runs
+  version string
+  // Memory limit for indexing requests on the node, in bytes
+  indexingPressureLimitBytes() int
+  // Memory in use by indexing requests on the node, in bytes
+  //
+  // Covers the coordinating, primary, and replica stages.
+  indexingPressureCurrentBytes() int
+  // Memory in use by indexing requests in the coordinating stage, in bytes
+  indexingPressureCurrentCoordinatingBytes() int
+  // Memory in use by indexing requests in the primary stage, in bytes
+  indexingPressureCurrentPrimaryBytes() int
+  // Memory in use by indexing requests in the replica stage, in bytes
+  indexingPressureCurrentReplicaBytes() int
+  // Indexing requests rejected in the coordinating stage since the node started
+  indexingPressureCoordinatingRejections() int
+  // Indexing requests rejected in the primary stage since the node started
+  indexingPressurePrimaryRejections() int
+  // Indexing requests rejected in the replica stage since the node started
+  indexingPressureReplicaRejections() int
+}
+
+// TLS certificate loaded by an OpenSearch node
+//
+// A certificate one node loaded for one TLS layer: "http" (the REST API),
+// "transport" (node-to-node traffic), or "transport_client" (the certificate
+// the node presents when it opens a transport connection). hasPrivateKey
+// tells the node's own certificate from the CA certificates it trusts, for
+// example
+// `opensearch.cluster.nodeCertificates.where(hasPrivateKey && notAfter < time.now + 90 * time.day)`.
+opensearch.nodeCertificate @defaults("nodeName layer subjectDn notAfter") {
+  // ID of the node that loaded the certificate
+  nodeId string
+  // Name of the node that loaded the certificate
+  nodeName string
+  // TLS layer the certificate serves: "http", "transport", or "transport_client"
+  layer string
+  // Subject distinguished name
+  subjectDn string
+  // Issuer distinguished name
+  issuerDn string
+  // Serial number, in decimal
+  serialNumber string
+  // Subject alternative names
+  //
+  // As the security plugin renders them: a list of [type, value] pairs, where
+  // type 2 is a DNS name and 7 an IP address, for example
+  // "[[2, localhost], [7, 127.0.0.1]]". Empty when the certificate has none.
+  subjectAlternativeNames string
+  // Whether the node holds the private key for this certificate
+  //
+  // True for the node's own certificate, false for a CA certificate it
+  // trusts.
+  hasPrivateKey bool
+  // Expiry time of the certificate
+  notAfter time
 }
 
 // OpenSearch security posture
@@ -61,6 +183,11 @@ opensearch.security @defaults("anonymousAccessEnabled auditLoggingEnabled") {
   // When true, unauthenticated requests are served as an anonymous user.
   anonymousAccessEnabled bool
   // Whether audit logging is enabled
+  //
+  // The enabled flag of the audit configuration. It does not show whether an
+  // audit sink is configured: plugins.security.audit.type in opensearch.yml
+  // is not readable over the API, and without it the cluster writes no audit
+  // events even when this is true.
   auditLoggingEnabled bool
   // Whether authorization failures are hidden
   //

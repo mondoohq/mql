@@ -10,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Azure/azure-sdk-for-go/sdk/azcore/to"
 	subscriptions "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/resources/armsubscriptions/v2"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
@@ -46,6 +45,8 @@ func TestAllResolvedResources(t *testing.T) {
 		DiscoveryFirewalls,
 		DiscoveryContainerApps,
 		DiscoveryCognitiveServices,
+		DiscoveryMachineLearningWorkspaces,
+		DiscoveryHybridMachines,
 		DiscoveryStorageContainers,
 	}
 	require.ElementsMatch(t, expected, All)
@@ -54,7 +55,6 @@ func TestAllResolvedResources(t *testing.T) {
 func TestAutoResolvedResources(t *testing.T) {
 	expected := []string{
 		DiscoverySubscriptions,
-		DiscoveryInstancesApi,
 		DiscoverySqlServers,
 		DiscoveryPostgresFlexibleServers,
 		DiscoveryMySqlFlexibleServers,
@@ -78,8 +78,11 @@ func TestAutoResolvedResources(t *testing.T) {
 		DiscoveryFirewalls,
 		DiscoveryContainerApps,
 		DiscoveryCognitiveServices,
+		DiscoveryMachineLearningWorkspaces,
 	}
 	require.ElementsMatch(t, expected, Auto)
+	require.NotContains(t, Auto, DiscoveryInstancesApi, "virtual machines are opt-in, not part of auto")
+	require.NotContains(t, Auto, DiscoveryHybridMachines, "Arc-enabled servers are opt-in, not part of auto")
 }
 
 func TestGetDiscoveryTargets(t *testing.T) {
@@ -323,9 +326,9 @@ func TestAssetsForSubscription(t *testing.T) {
 func TestSubToAsset_SetsSubscriptionLabel(t *testing.T) {
 	asset := subToAsset(subWithConfig{
 		sub: subscriptions.Subscription{
-			SubscriptionID: to.Ptr("sub-1"),
-			DisplayName:    to.Ptr("My Sub"),
-			TenantID:       to.Ptr("tenant-1"),
+			SubscriptionID: new("sub-1"),
+			DisplayName:    new("My Sub"),
+			TenantID:       new("tenant-1"),
 		},
 		conf: &inventory.Config{},
 	})
@@ -334,8 +337,8 @@ func TestSubToAsset_SetsSubscriptionLabel(t *testing.T) {
 
 func TestApplySubscriptionTags_Override(t *testing.T) {
 	subs := []subWithConfig{
-		{sub: subscriptions.Subscription{SubscriptionID: to.Ptr("sub-1")}},
-		{sub: subscriptions.Subscription{SubscriptionID: to.Ptr("sub-2")}},
+		{sub: subscriptions.Subscription{SubscriptionID: new("sub-1")}},
+		{sub: subscriptions.Subscription{SubscriptionID: new("sub-2")}},
 	}
 	assets := []*inventory.Asset{
 		{Name: "vm1", Labels: map[string]string{SubscriptionLabel: "sub-1"}},
@@ -356,10 +359,10 @@ func TestApplySubscriptionTags_FromListedSubscription(t *testing.T) {
 	// pager already returned, so no extra per-subscription API call is made.
 	subs := []subWithConfig{
 		{sub: subscriptions.Subscription{
-			SubscriptionID: to.Ptr("sub-1"),
-			Tags:           map[string]*string{"owner": to.Ptr("alice"), "env": to.Ptr("prod")},
+			SubscriptionID: new("sub-1"),
+			Tags:           map[string]*string{"owner": new("alice"), "env": new("prod")},
 		}},
-		{sub: subscriptions.Subscription{SubscriptionID: to.Ptr("sub-2")}}, // no tags
+		{sub: subscriptions.Subscription{SubscriptionID: new("sub-2")}}, // no tags
 	}
 	assets := []*inventory.Asset{
 		{Name: "vm1", Labels: map[string]string{SubscriptionLabel: "sub-1"}},
@@ -494,5 +497,55 @@ func TestRetiredTargetsAreNotDiscovered(t *testing.T) {
 	for _, spec := range genericDiscoverySpecs {
 		require.NotEqual(t, "Microsoft.DBforMySQL/servers", spec.armType)
 		require.NotEqual(t, "Microsoft.DBforPostgreSQL/servers", spec.armType)
+	}
+}
+
+// Every generic discovery spec must map to a platform the catalog knows, and
+// every discovery target it serves must be scanned by all. A spec whose
+// service/objectType has no getTitleFamily case drops each of its assets.
+// Whether a target is also in auto is pinned by TestAutoResolvedResources.
+func TestGenericDiscoverySpecsResolveToCatalogPlatforms(t *testing.T) {
+	for _, spec := range genericDiscoverySpecs {
+		t.Run(spec.armType+"/"+spec.discoveryTarget, func(t *testing.T) {
+			info, err := getTitleFamily(azureObject{service: spec.service, objectType: spec.objectType})
+			require.NoError(t, err)
+			pi := PlatformByName(info.platform)
+			require.NotNil(t, pi, "platform %q is not in the catalog", info.platform)
+			require.Equal(t, pi.Title, info.title)
+			require.Contains(t, All, spec.discoveryTarget)
+		})
+	}
+}
+
+func TestMatchSpecSqlServerKind(t *testing.T) {
+	candidates := []genericDiscoverySpec{}
+	for _, s := range genericDiscoverySpecs {
+		if strings.EqualFold(s.armType, "Microsoft.Sql/servers") {
+			candidates = append(candidates, s)
+		}
+	}
+	require.NotEmpty(t, candidates)
+
+	tests := []struct {
+		kind string
+		want bool
+	}{
+		// Measured: ARM resource list, regular SQL logical server, 2026-11.
+		{kind: "v12.0", want: true},
+		// Measured: ARM resource list, SQL server owned by a Synapse workspace, 2026-11.
+		{kind: "v12.0,analytics", want: false},
+		// Synthetic: ARM kind values are not case-stable across APIs.
+		{kind: "V12.0,Analytics", want: false},
+		// Synthetic: a server without a kind is still discovered.
+		{kind: "", want: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.kind, func(t *testing.T) {
+			spec, ok := matchSpec(candidates, tt.kind)
+			require.Equal(t, tt.want, ok)
+			if ok {
+				require.Equal(t, DiscoverySqlServers, spec.discoveryTarget)
+			}
+		})
 	}
 }

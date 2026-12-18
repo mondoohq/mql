@@ -6,6 +6,8 @@ package resources
 import (
 	"context"
 	"fmt"
+	"strings"
+	"sync"
 
 	databricks "github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
@@ -160,7 +162,88 @@ func initDatabricksSchema(runtime *plugin.Runtime, args map[string]*llx.RawData)
 	if err != nil {
 		return nil, nil, err
 	}
+	// The schema was read with a full GetSchema, so its detail is already
+	// known and the secret storage fields need no second call.
+	res.detailOnce.Do(func() { res.detail = s })
 	return nil, res, nil
+}
+
+// mqlDatabricksSchemaInternal caches the full GetSchema response. The schemas
+// list omits the secret storage binding, which only a full read returns.
+type mqlDatabricksSchemaInternal struct {
+	detailOnce sync.Once
+	detail     *catalog.SchemaInfo
+	detailErr  error
+}
+
+func (r *mqlDatabricksSchema) schemaDetail() (*catalog.SchemaInfo, error) {
+	r.detailOnce.Do(func() {
+		ws, err := workspaceClient(r.MqlRuntime)
+		if err != nil {
+			r.detailErr = err
+			return
+		}
+		s, err := ws.Schemas.GetByFullName(context.Background(), r.FullName.Data)
+		if err != nil {
+			r.detailErr = classifyDatabricksError(err)
+			return
+		}
+		r.detail = s
+	})
+	return r.detail, r.detailErr
+}
+
+// schemaSecretStorage reports the schema's secret storage type and the name of
+// the external secret manager connection. A schema that records no selection
+// reports empty values: its secrets stay in Databricks-managed storage.
+func schemaSecretStorage(s *catalog.SchemaInfo) (string, string) {
+	if s == nil || s.SecretStorage == nil {
+		return "", ""
+	}
+	return string(s.SecretStorage.StorageType), s.SecretStorage.ConnectionName
+}
+
+func (r *mqlDatabricksSchema) secretStorageType() (string, error) {
+	detail, err := r.schemaDetail()
+	if err != nil {
+		return "", err
+	}
+	storageType, _ := schemaSecretStorage(detail)
+	return storageType, nil
+}
+
+// findConnection returns the connection in conns whose name matches, compared
+// without case since Unity Catalog folds identifiers to lower case.
+func findConnection(conns []any, name string) *mqlDatabricksConnection {
+	for i := range conns {
+		if c, ok := conns[i].(*mqlDatabricksConnection); ok && strings.EqualFold(c.Name.Data, name) {
+			return c
+		}
+	}
+	return nil
+}
+
+// secretStorageConnection resolves the external secret manager connection
+// against the connections list the scan already holds.
+func (r *mqlDatabricksSchema) secretStorageConnection() (*mqlDatabricksConnection, error) {
+	detail, err := r.schemaDetail()
+	if err != nil {
+		return nil, err
+	}
+	_, name := schemaSecretStorage(detail)
+	if name == "" {
+		r.SecretStorageConnection.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	conns, err := rootList(r.MqlRuntime, (*mqlDatabricks).GetConnections)
+	if err != nil {
+		return nil, err
+	}
+	if c := findConnection(conns, name); c != nil {
+		return c, nil
+	}
+	r.SecretStorageConnection.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
 }
 
 // catalog resolves the parent catalog this schema belongs to, hydrated by name

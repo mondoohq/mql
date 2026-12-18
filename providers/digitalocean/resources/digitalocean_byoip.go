@@ -5,11 +5,14 @@ package resources
 
 import (
 	"context"
+	"errors"
+	"fmt"
 
 	"github.com/digitalocean/godo"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/digitalocean/connection"
+	"go.mondoo.com/mql/types"
 )
 
 // --- BYOIP prefixes ---
@@ -32,7 +35,7 @@ func byoipPrefixArgs(p *godo.BYOIPPrefix) map[string]*llx.RawData {
 	}
 }
 
-func (r *mqlDigitalocean) byoipPrefixes() ([]interface{}, error) {
+func (r *mqlDigitalocean) byoipPrefixes() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
 
@@ -41,7 +44,7 @@ func (r *mqlDigitalocean) byoipPrefixes() ([]interface{}, error) {
 		return nil, err
 	}
 
-	all := make([]interface{}, 0, len(prefixes))
+	all := make([]any, 0, len(prefixes))
 	for _, p := range prefixes {
 		if p == nil {
 			continue
@@ -61,12 +64,17 @@ func initDigitaloceanByoipPrefix(runtime *plugin.Runtime, args map[string]*llx.R
 	}
 	uuid := stringArg(args, "uuid")
 	if uuid == "" {
-		return args, nil, nil
+		return nil, nil, errors.New("digitalocean.byoipPrefix requires a uuid")
 	}
 	conn := runtime.Connection.(*connection.DigitaloceanConnection)
 	p, _, err := conn.Client().BYOIPPrefixes.Get(context.Background(), uuid)
 	if err != nil {
 		return nil, nil, err
+	}
+	// godo returns the decoded root's field directly, so a 200 whose body
+	// carries no prefix yields a nil object with a nil error.
+	if p == nil {
+		return nil, nil, fmt.Errorf("digitalocean.byoipPrefix with uuid %q not found", uuid)
 	}
 	return byoipPrefixArgs(p), nil, nil
 }
@@ -75,11 +83,11 @@ func (r *mqlDigitaloceanByoipPrefix) project() (*mqlDigitaloceanProject, error) 
 	return projectRef(r.MqlRuntime, r.ProjectId.Data, &r.Project)
 }
 
-func (r *mqlDigitaloceanByoipPrefix) resources() ([]interface{}, error) {
+func (r *mqlDigitaloceanByoipPrefix) resources() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
 
-	var all []interface{}
+	var all []any
 	opt := &godo.ListOptions{PerPage: 200}
 	for {
 		resources, resp, err := client.BYOIPPrefixes.GetResources(context.Background(), r.Uuid.Data, opt)
@@ -126,15 +134,15 @@ func (r *mqlDigitaloceanPartnerAttachment) id() (string, error) {
 // partnerAttachmentArgs maps a godo Partner Attachment to its MQL fields.
 // The BGP auth key is deliberately omitted — it is a shared secret.
 func partnerAttachmentArgs(p *godo.PartnerAttachment) map[string]*llx.RawData {
-	vpcIds := make([]interface{}, len(p.VPCIDs))
+	vpcIds := make([]any, len(p.VPCIDs))
 	for i, v := range p.VPCIDs {
 		vpcIds[i] = v
 	}
-	children := make([]interface{}, len(p.Children))
+	children := make([]any, len(p.Children))
 	for i, c := range p.Children {
 		children[i] = c
 	}
-	bgp := map[string]interface{}{
+	bgp := map[string]any{
 		"localAsn":      int64(p.BGP.LocalASN),
 		"localRouterIp": p.BGP.LocalRouterIP,
 		"peerAsn":       int64(p.BGP.PeerASN),
@@ -148,15 +156,15 @@ func partnerAttachmentArgs(p *godo.PartnerAttachment) map[string]*llx.RawData {
 		"region":                    llx.StringData(p.Region),
 		"naasProvider":              llx.StringData(p.NaaSProvider),
 		"redundancyZone":            llx.StringData(p.RedundancyZone),
-		"vpcIds":                    llx.ArrayData(vpcIds, "\x02"),
+		"vpcIds":                    llx.ArrayData(vpcIds, types.String),
 		"bgp":                       llx.DictData(bgp),
 		"parentUuid":                llx.StringData(p.ParentUuid),
-		"children":                  llx.ArrayData(children, "\x02"),
+		"children":                  llx.ArrayData(children, types.String),
 		"createdAt":                 llx.TimeData(p.CreatedAt),
 	}
 }
 
-func (r *mqlDigitalocean) partnerAttachments() ([]interface{}, error) {
+func (r *mqlDigitalocean) partnerAttachments() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
 
@@ -165,12 +173,12 @@ func (r *mqlDigitalocean) partnerAttachments() ([]interface{}, error) {
 		return nil, err
 	}
 
-	all := make([]interface{}, 0, len(attachments))
+	all := make([]any, 0, len(attachments))
 	for _, p := range attachments {
 		if p == nil {
 			continue
 		}
-		res, err := CreateResource(r.MqlRuntime, "digitalocean.partnerAttachment", partnerAttachmentArgs(p))
+		res, err := newMqlPartnerAttachment(r.MqlRuntime, p)
 		if err != nil {
 			return nil, err
 		}
@@ -185,17 +193,76 @@ func initDigitaloceanPartnerAttachment(runtime *plugin.Runtime, args map[string]
 	}
 	id := stringArg(args, "id")
 	if id == "" {
-		return args, nil, nil
+		return nil, nil, errors.New("digitalocean.partnerAttachment requires an id")
 	}
 	conn := runtime.Connection.(*connection.DigitaloceanConnection)
 	p, _, err := conn.Client().PartnerAttachment.Get(context.Background(), id)
 	if err != nil {
 		return nil, nil, err
 	}
-	return partnerAttachmentArgs(p), nil, nil
+	// godo returns the decoded root's field directly, so a 200 whose body
+	// carries no attachment yields a nil object with a nil error.
+	if p == nil {
+		return nil, nil, fmt.Errorf("digitalocean.partnerAttachment with id %q not found", id)
+	}
+	res, err := newMqlPartnerAttachment(runtime, p)
+	if err != nil {
+		return nil, nil, err
+	}
+	return nil, res, nil
 }
 
-func (r *mqlDigitaloceanPartnerAttachment) vpcs() ([]interface{}, error) {
+type mqlDigitaloceanPartnerAttachmentInternal struct {
+	cacheBGP godo.BGP
+}
+
+// newMqlPartnerAttachment builds an attachment resource. The lister and the
+// singular init both go through it, so the BGP block is cached either way.
+func newMqlPartnerAttachment(runtime *plugin.Runtime, p *godo.PartnerAttachment) (*mqlDigitaloceanPartnerAttachment, error) {
+	res, err := CreateResource(runtime, "digitalocean.partnerAttachment", partnerAttachmentArgs(p))
+	if err != nil {
+		return nil, err
+	}
+	pa := res.(*mqlDigitaloceanPartnerAttachment)
+	pa.cacheBGP = p.BGP
+	return pa, nil
+}
+
+// partnerBGPArgs maps the BGP peering of an attachment. The authentication
+// key is a shared secret and is never read.
+func partnerBGPArgs(attachmentID string, b *godo.BGP) (map[string]*llx.RawData, error) {
+	id, err := resourceID("digitalocean.partnerAttachment.bgpPeering", attachmentID)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]*llx.RawData{
+		"__id":          llx.StringData(id),
+		"localAsn":      intOrNull(int64(b.LocalASN)),
+		"localRouterIp": stringOrNull(b.LocalRouterIP),
+		"peerAsn":       intOrNull(int64(b.PeerASN)),
+		"peerRouterIp":  stringOrNull(b.PeerRouterIP),
+	}, nil
+}
+
+func (r *mqlDigitaloceanPartnerAttachment) bgpPeering() (*mqlDigitaloceanPartnerAttachmentBgpPeering, error) {
+	// The API omits the block on an attachment without BGP, which decodes to
+	// the zero value.
+	if r.cacheBGP == (godo.BGP{}) {
+		r.BgpPeering.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	args, err := partnerBGPArgs(r.Id.Data, &r.cacheBGP)
+	if err != nil {
+		return nil, err
+	}
+	res, err := CreateResource(r.MqlRuntime, "digitalocean.partnerAttachment.bgpPeering", args)
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlDigitaloceanPartnerAttachmentBgpPeering), nil
+}
+
+func (r *mqlDigitaloceanPartnerAttachment) vpcs() ([]any, error) {
 	uuids := make([]string, 0, len(r.VpcIds.Data))
 	for _, v := range r.VpcIds.Data {
 		if s, ok := v.(string); ok {

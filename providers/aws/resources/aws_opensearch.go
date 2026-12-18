@@ -124,6 +124,10 @@ func initAwsOpensearchDomain(runtime *plugin.Runtime, args map[string]*llx.RawDa
 		return nil, nil, errors.New("arn or name required to fetch opensearch domain")
 	}
 
+	if cached := cachedArgByArn(runtime, ResourceAwsOpensearchDomain, args); cached != nil {
+		return args, cached, nil
+	}
+
 	// If we have an ARN but missing region or name, extract from ARN
 	// ARN format: arn:aws:es:REGION:ACCOUNT:domain/DOMAIN_NAME
 	if args["arn"] != nil && (args["region"] == nil || args["name"] == nil) {
@@ -174,11 +178,21 @@ func initAwsOpensearchDomain(runtime *plugin.Runtime, args map[string]*llx.RawDa
 
 type mqlAwsOpensearchDomainInternal struct {
 	cacheEncryptionAtRestKmsKeyId string
+	cacheCatalogKmsKeyArn         string
 	cacheVpcId                    string
 	securityGroupIdHandler
 	region                         string
 	subnetIds                      []string
 	cacheCustomEndpointCertificate *string
+
+	cacheAuditLogGroupArn       *string
+	cacheIndexSlowLogGroupArn   *string
+	cacheSearchSlowLogGroupArn  *string
+	cacheApplicationLogGroupArn *string
+
+	cacheCognitoUserPoolId     string
+	cacheCognitoIdentityPoolId string
+	cacheCognitoRoleArn        string
 }
 
 func newMqlAwsOpensearchDomain(runtime *plugin.Runtime, region string, accountID string, domain opensearch_types.DomainStatus) (*mqlAwsOpensearchDomain, error) {
@@ -205,9 +219,11 @@ func newMqlAwsOpensearchDomain(runtime *plugin.Runtime, region string, accountID
 	// Encryption at rest options
 	var encryptionAtRestEnabled bool
 	var encryptionAtRestKmsKeyId string
+	var encryptionAtRestMode *string
 	if domain.EncryptionAtRestOptions != nil {
 		encryptionAtRestEnabled = convert.ToValue(domain.EncryptionAtRestOptions.Enabled)
 		encryptionAtRestKmsKeyId = convert.ToValue(domain.EncryptionAtRestOptions.KmsKeyId)
+		encryptionAtRestMode = nonEmptyEnum(domain.EncryptionAtRestOptions.EncryptionMode)
 	}
 
 	// Node-to-node encryption
@@ -312,8 +328,11 @@ func newMqlAwsOpensearchDomain(runtime *plugin.Runtime, region string, accountID
 		autoTuneState = string(domain.AutoTuneOptions.State)
 	}
 
-	// Audit log options
-	auditLogEnabled := parseAuditLogEnabled(domain.LogPublishingOptions)
+	// Log publishing options
+	auditLogEnabled, auditLogArn := parseLogPublishingOption(domain.LogPublishingOptions, "AUDIT_LOGS")
+	indexSlowLogEnabled, indexSlowLogArn := parseLogPublishingOption(domain.LogPublishingOptions, "INDEX_SLOW_LOGS")
+	searchSlowLogEnabled, searchSlowLogArn := parseLogPublishingOption(domain.LogPublishingOptions, "SEARCH_SLOW_LOGS")
+	applicationLogEnabled, applicationLogArn := parseLogPublishingOption(domain.LogPublishingOptions, "ES_APPLICATION_LOGS")
 
 	// Service software options
 	var serviceSoftwareCurrentVersion, serviceSoftwareNewVersion, serviceSoftwareUpdateStatus string
@@ -378,67 +397,82 @@ func newMqlAwsOpensearchDomain(runtime *plugin.Runtime, region string, accountID
 		createdAt = llx.NilData
 	}
 
+	catalog := opensearchDomainCatalog(domain.CatalogOptions)
+	catalogArgs := catalog.args()
+	aiml := opensearchDomainAIML(domain.AIMLOptions)
 	resource, err := CreateResource(runtime, ResourceAwsOpensearchDomain,
 		map[string]*llx.RawData{
-			"arn":                                llx.StringDataPtr(domain.ARN),
-			"name":                               llx.StringDataPtr(domain.DomainName),
-			"domainId":                           llx.StringDataPtr(domain.DomainId),
-			"region":                             llx.StringData(region),
-			"engineVersion":                      llx.StringDataPtr(domain.EngineVersion),
-			"endpoint":                           llx.StringData(endpoint),
-			"encryptionAtRestEnabled":            llx.BoolData(encryptionAtRestEnabled),
-			"nodeToNodeEncryptionEnabled":        llx.BoolData(nodeToNodeEncryptionEnabled),
-			"dedicatedMasterEnabled":             llx.BoolData(dedicatedMasterEnabled),
-			"dedicatedMasterType":                llx.StringData(dedicatedMasterType),
-			"dedicatedMasterCount":               llx.IntData(dedicatedMasterCount),
-			"instanceType":                       llx.StringData(instanceType),
-			"instanceCount":                      llx.IntData(instanceCount),
-			"zoneAwarenessEnabled":               llx.BoolData(zoneAwarenessEnabled),
-			"availabilityZoneCount":              llx.IntData(availabilityZoneCount),
-			"warmEnabled":                        llx.BoolData(warmEnabled),
-			"warmType":                           llx.StringData(warmType),
-			"warmCount":                          llx.IntData(warmCount),
-			"coldStorageEnabled":                 llx.BoolData(coldStorageEnabled),
-			"ebsEnabled":                         llx.BoolData(ebsEnabled),
-			"ebsVolumeType":                      llx.StringData(ebsVolumeType),
-			"ebsVolumeSize":                      llx.IntData(ebsVolumeSize),
-			"ebsIops":                            llx.IntData(ebsIops),
-			"ebsThroughput":                      llx.IntData(ebsThroughput),
-			"vpcEgressEnabled":                   llx.BoolData(vpcEgressEnabled),
-			"enforceHTTPS":                       llx.BoolData(enforceHTTPS),
-			"tlsSecurityPolicy":                  llx.StringData(tlsSecurityPolicy),
-			"accessPolicies":                     llx.StringDataPtr(domain.AccessPolicies),
-			"customEndpointEnabled":              llx.BoolData(customEndpointEnabled),
-			"customEndpoint":                     llx.StringData(customEndpoint),
-			"samlEnabled":                        llx.BoolData(samlEnabled),
-			"jwtEnabled":                         llx.BoolData(jwtEnabled),
-			"jwksUrl":                            llx.StringData(jwksUrl),
-			"anonymousAuthEnabled":               llx.BoolData(anonymousAuthEnabled),
-			"internalUserDatabaseEnabled":        llx.BoolData(internalUserDatabaseEnabled),
-			"advancedSecurityEnabled":            llx.BoolData(advancedSecurityEnabled),
-			"processing":                         llx.BoolDataPtr(domain.Processing),
-			"upgradeProcessing":                  llx.BoolDataPtr(domain.UpgradeProcessing),
-			"createdAt":                          createdAt,
-			"autoTuneState":                      llx.StringData(autoTuneState),
-			"auditLogEnabled":                    llx.BoolData(auditLogEnabled),
-			"ipAddressType":                      llx.StringData(string(domain.IPAddressType)),
-			"serviceSoftwareNewVersion":          llx.StringData(serviceSoftwareNewVersion),
-			"serviceSoftwareCurrentVersion":      llx.StringData(serviceSoftwareCurrentVersion),
-			"serviceSoftwareUpdateAvailable":     llx.BoolData(serviceSoftwareUpdateAvailable),
-			"serviceSoftwareCancellable":         llx.BoolData(serviceSoftwareCancellable),
-			"serviceSoftwareUpdateStatus":        llx.StringData(serviceSoftwareUpdateStatus),
-			"serviceSoftwareAutomatedUpdateDate": serviceSoftwareAutomatedUpdateDate,
-			"lastConfigChangeId":                 llx.StringData(lastConfigChangeId),
-			"lastConfigChangeInitiatedBy":        llx.StringData(lastConfigChangeInitiatedBy),
-			"lastConfigChangeStatus":             llx.StringData(lastConfigChangeStatus),
-			"lastConfigChangeStartedAt":          lastConfigChangeStartedAt,
-			"lastConfigChangeUpdatedAt":          lastConfigChangeUpdatedAt,
-			"autoSoftwareUpdateEnabled":          llx.BoolData(autoSoftwareUpdateEnabled),
-			"offPeakWindowEnabled":               llx.BoolData(offPeakWindowEnabled),
-			"automatedSnapshotPauseEnabled":      llx.BoolData(automatedSnapshotPauseEnabled),
-			"automatedSnapshotPauseState":        llx.StringData(automatedSnapshotPauseState),
-			"automatedSnapshotPauseStartTime":    automatedSnapshotPauseStartTime,
-			"automatedSnapshotPauseEndTime":      automatedSnapshotPauseEndTime,
+			"naturalLanguageQueryGenerationDesiredState": llx.StringDataPtr(aiml.nlqDesiredState),
+			"naturalLanguageQueryGenerationState":        llx.StringDataPtr(aiml.nlqState),
+			"s3VectorsEngineEnabled":                     llx.BoolDataPtr(aiml.s3VectorsEngineEnabled),
+			"serverlessVectorAccelerationEnabled":        llx.BoolDataPtr(aiml.vectorAccelerationEnabled),
+			"catalogEnabled":                             catalogArgs["catalogEnabled"],
+			"catalogType":                                catalogArgs["catalogType"],
+			"catalogEncryptionEnabled":                   catalogArgs["catalogEncryptionEnabled"],
+			"arn":                                        llx.StringDataPtr(domain.ARN),
+			"name":                                       llx.StringDataPtr(domain.DomainName),
+			"domainId":                                   llx.StringDataPtr(domain.DomainId),
+			"region":                                     llx.StringData(region),
+			"engineVersion":                              llx.StringDataPtr(domain.EngineVersion),
+			"endpoint":                                   llx.StringData(endpoint),
+			"encryptionAtRestEnabled":                    llx.BoolData(encryptionAtRestEnabled),
+			"encryptionAtRestMode":                       llx.StringDataPtr(encryptionAtRestMode),
+			"nodeToNodeEncryptionEnabled":                llx.BoolData(nodeToNodeEncryptionEnabled),
+			"dedicatedMasterEnabled":                     llx.BoolData(dedicatedMasterEnabled),
+			"dedicatedMasterType":                        llx.StringData(dedicatedMasterType),
+			"dedicatedMasterCount":                       llx.IntData(dedicatedMasterCount),
+			"instanceType":                               llx.StringData(instanceType),
+			"instanceCount":                              llx.IntData(instanceCount),
+			"zoneAwarenessEnabled":                       llx.BoolData(zoneAwarenessEnabled),
+			"availabilityZoneCount":                      llx.IntData(availabilityZoneCount),
+			"warmEnabled":                                llx.BoolData(warmEnabled),
+			"warmType":                                   llx.StringData(warmType),
+			"warmCount":                                  llx.IntData(warmCount),
+			"coldStorageEnabled":                         llx.BoolData(coldStorageEnabled),
+			"ebsEnabled":                                 llx.BoolData(ebsEnabled),
+			"ebsVolumeType":                              llx.StringData(ebsVolumeType),
+			"ebsVolumeSize":                              llx.IntData(ebsVolumeSize),
+			"ebsIops":                                    llx.IntData(ebsIops),
+			"ebsThroughput":                              llx.IntData(ebsThroughput),
+			"vpcEgressEnabled":                           llx.BoolData(vpcEgressEnabled),
+			"enforceHTTPS":                               llx.BoolData(enforceHTTPS),
+			"tlsSecurityPolicy":                          llx.StringData(tlsSecurityPolicy),
+			"accessPolicies":                             llx.StringDataPtr(domain.AccessPolicies),
+			"customEndpointEnabled":                      llx.BoolData(customEndpointEnabled),
+			"customEndpoint":                             llx.StringData(customEndpoint),
+			"samlEnabled":                                llx.BoolData(samlEnabled),
+			"jwtEnabled":                                 llx.BoolData(jwtEnabled),
+			"jwksUrl":                                    llx.StringData(jwksUrl),
+			"anonymousAuthEnabled":                       llx.BoolData(anonymousAuthEnabled),
+			"internalUserDatabaseEnabled":                llx.BoolData(internalUserDatabaseEnabled),
+			"advancedSecurityEnabled":                    llx.BoolData(advancedSecurityEnabled),
+			"cognitoEnabled":                             llx.BoolData(domain.CognitoOptions != nil && convert.ToValue(domain.CognitoOptions.Enabled)),
+			"processing":                                 llx.BoolDataPtr(domain.Processing),
+			"upgradeProcessing":                          llx.BoolDataPtr(domain.UpgradeProcessing),
+			"createdAt":                                  createdAt,
+			"autoTuneState":                              llx.StringData(autoTuneState),
+			"auditLogEnabled":                            llx.BoolData(auditLogEnabled),
+			"indexSlowLogEnabled":                        llx.BoolData(indexSlowLogEnabled),
+			"searchSlowLogEnabled":                       llx.BoolData(searchSlowLogEnabled),
+			"applicationLogEnabled":                      llx.BoolData(applicationLogEnabled),
+			"ipAddressType":                              llx.StringData(string(domain.IPAddressType)),
+			"serviceSoftwareNewVersion":                  llx.StringData(serviceSoftwareNewVersion),
+			"serviceSoftwareCurrentVersion":              llx.StringData(serviceSoftwareCurrentVersion),
+			"serviceSoftwareUpdateAvailable":             llx.BoolData(serviceSoftwareUpdateAvailable),
+			"serviceSoftwareCancellable":                 llx.BoolData(serviceSoftwareCancellable),
+			"serviceSoftwareUpdateStatus":                llx.StringData(serviceSoftwareUpdateStatus),
+			"serviceSoftwareAutomatedUpdateDate":         serviceSoftwareAutomatedUpdateDate,
+			"lastConfigChangeId":                         llx.StringData(lastConfigChangeId),
+			"lastConfigChangeInitiatedBy":                llx.StringData(lastConfigChangeInitiatedBy),
+			"lastConfigChangeStatus":                     llx.StringData(lastConfigChangeStatus),
+			"lastConfigChangeStartedAt":                  lastConfigChangeStartedAt,
+			"lastConfigChangeUpdatedAt":                  lastConfigChangeUpdatedAt,
+			"autoSoftwareUpdateEnabled":                  llx.BoolData(autoSoftwareUpdateEnabled),
+			"offPeakWindowEnabled":                       llx.BoolData(offPeakWindowEnabled),
+			"automatedSnapshotPauseEnabled":              llx.BoolData(automatedSnapshotPauseEnabled),
+			"automatedSnapshotPauseState":                llx.StringData(automatedSnapshotPauseState),
+			"automatedSnapshotPauseStartTime":            automatedSnapshotPauseStartTime,
+			"automatedSnapshotPauseEndTime":              automatedSnapshotPauseEndTime,
 		})
 	if err != nil {
 		return nil, err
@@ -450,7 +484,17 @@ func newMqlAwsOpensearchDomain(runtime *plugin.Runtime, region string, accountID
 	mqlDomain.region = region
 	mqlDomain.subnetIds = subnetIds
 	mqlDomain.cacheCustomEndpointCertificate = customEndpointCertArn
+	mqlDomain.cacheAuditLogGroupArn = auditLogArn
+	mqlDomain.cacheIndexSlowLogGroupArn = indexSlowLogArn
+	mqlDomain.cacheSearchSlowLogGroupArn = searchSlowLogArn
+	mqlDomain.cacheApplicationLogGroupArn = applicationLogArn
+	mqlDomain.cacheCatalogKmsKeyArn = catalog.kmsKeyArn
 	mqlDomain.setSecurityGroupArns(sgArns)
+	if domain.CognitoOptions != nil && convert.ToValue(domain.CognitoOptions.Enabled) {
+		mqlDomain.cacheCognitoUserPoolId = convert.ToValue(domain.CognitoOptions.UserPoolId)
+		mqlDomain.cacheCognitoIdentityPoolId = convert.ToValue(domain.CognitoOptions.IdentityPoolId)
+		mqlDomain.cacheCognitoRoleArn = convert.ToValue(domain.CognitoOptions.RoleArn)
+	}
 	return mqlDomain, nil
 }
 
@@ -470,7 +514,7 @@ func (a *mqlAwsOpensearchDomain) isPublic() (bool, error) {
 	if a.cacheVpcId != "" {
 		return esDomainIsPublic(true, false), nil
 	}
-	policyAllowsPublic, err := resourceIsPublic(a.GetPolicyStatements())
+	policyAllowsPublic, err := resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.IsPublic)
 	if err != nil {
 		return false, err
 	}
@@ -505,6 +549,10 @@ func (a *mqlAwsOpensearchDomain) encryptionAtRestKmsKey() (*mqlAwsKmsKey, error)
 		return nil, err
 	}
 	return mqlKey.(*mqlAwsKmsKey), nil
+}
+
+func (a *mqlAwsOpensearchDomain) catalogKmsKey() (*mqlAwsKmsKey, error) {
+	return catalogKmsKey(a.MqlRuntime, a.cacheCatalogKmsKeyArn, &a.CatalogKmsKey.State)
 }
 
 func (a *mqlAwsOpensearchDomain) vpc() (*mqlAwsVpc, error) {
@@ -573,11 +621,100 @@ func (a *mqlAwsOpensearchDomain) tags() (map[string]any, error) {
 // LogPublishingOptions. Returns false if the map is nil, missing the AUDIT_LOGS
 // key, or if the Enabled field is nil/false.
 func parseAuditLogEnabled(opts map[string]opensearch_types.LogPublishingOption) bool {
+	enabled, _ := parseLogPublishingOption(opts, "AUDIT_LOGS")
+	return enabled
+}
+
+// parseLogPublishingOption reads one log type out of a domain's
+// LogPublishingOptions, returning whether publishing is on and the ARN of the
+// CloudWatch log group receiving it. A log type the domain never configured is
+// absent from the map, which reads as disabled with no log group.
+func parseLogPublishingOption(opts map[string]opensearch_types.LogPublishingOption, logType string) (bool, *string) {
 	if opts == nil {
-		return false
+		return false, nil
 	}
-	if auditLog, ok := opts["AUDIT_LOGS"]; ok {
-		return convert.ToValue(auditLog.Enabled)
+	opt, ok := opts[logType]
+	if !ok {
+		return false, nil
 	}
-	return false
+	return convert.ToValue(opt.Enabled), opt.CloudWatchLogsLogGroupArn
+}
+
+func (a *mqlAwsOpensearchDomain) auditLogGroup() (*mqlAwsCloudwatchLoggroup, error) {
+	return esResolveLogGroup(a.MqlRuntime, a.cacheAuditLogGroupArn, &a.AuditLogGroup)
+}
+
+func (a *mqlAwsOpensearchDomain) indexSlowLogGroup() (*mqlAwsCloudwatchLoggroup, error) {
+	return esResolveLogGroup(a.MqlRuntime, a.cacheIndexSlowLogGroupArn, &a.IndexSlowLogGroup)
+}
+
+func (a *mqlAwsOpensearchDomain) searchSlowLogGroup() (*mqlAwsCloudwatchLoggroup, error) {
+	return esResolveLogGroup(a.MqlRuntime, a.cacheSearchSlowLogGroupArn, &a.SearchSlowLogGroup)
+}
+
+func (a *mqlAwsOpensearchDomain) applicationLogGroup() (*mqlAwsCloudwatchLoggroup, error) {
+	return esResolveLogGroup(a.MqlRuntime, a.cacheApplicationLogGroupArn, &a.ApplicationLogGroup)
+}
+
+func (a *mqlAwsOpensearchDomain) cognitoUserPool() (*mqlAwsCognitoUserPool, error) {
+	pool, err := resolveCognitoUserPoolById(a.MqlRuntime, a.cacheCognitoUserPoolId)
+	if err != nil {
+		return nil, err
+	}
+	if pool == nil {
+		a.CognitoUserPool.State = plugin.StateIsNull | plugin.StateIsSet
+	}
+	return pool, nil
+}
+
+func (a *mqlAwsOpensearchDomain) cognitoIdentityPool() (*mqlAwsCognitoIdentityPool, error) {
+	pool, err := resolveCognitoIdentityPool(a.MqlRuntime, a.cacheCognitoIdentityPoolId)
+	if err != nil {
+		return nil, err
+	}
+	if pool == nil {
+		a.CognitoIdentityPool.State = plugin.StateIsNull | plugin.StateIsSet
+	}
+	return pool, nil
+}
+
+func (a *mqlAwsOpensearchDomain) cognitoRole() (*mqlAwsIamRole, error) {
+	if a.cacheCognitoRoleArn == "" {
+		a.CognitoRole.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	res, err := NewResource(a.MqlRuntime, ResourceAwsIamRole,
+		map[string]*llx.RawData{"arn": llx.StringData(a.cacheCognitoRoleArn)})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsIamRole), nil
+}
+
+// domainAIML is the AI/ML configuration of an OpenSearch domain. Every member
+// is nil when the domain does not report the setting, so the fields read as
+// null rather than as a disabled feature.
+type domainAIML struct {
+	nlqDesiredState           *string
+	nlqState                  *string
+	s3VectorsEngineEnabled    *bool
+	vectorAccelerationEnabled *bool
+}
+
+func opensearchDomainAIML(o *opensearch_types.AIMLOptionsOutput) domainAIML {
+	res := domainAIML{}
+	if o == nil {
+		return res
+	}
+	if nlq := o.NaturalLanguageQueryGenerationOptions; nlq != nil {
+		res.nlqDesiredState = nonEmptyEnum(nlq.DesiredState)
+		res.nlqState = nonEmptyEnum(nlq.CurrentState)
+	}
+	if o.S3VectorsEngine != nil {
+		res.s3VectorsEngineEnabled = o.S3VectorsEngine.Enabled
+	}
+	if o.ServerlessVectorAcceleration != nil {
+		res.vectorAccelerationEnabled = o.ServerlessVectorAcceleration.Enabled
+	}
+	return res
 }

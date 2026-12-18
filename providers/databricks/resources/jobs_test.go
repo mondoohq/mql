@@ -4,13 +4,17 @@
 package resources
 
 import (
+	"encoding/json"
+	"errors"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
+	"github.com/stretchr/testify/assert"
 )
 
 func TestPrincipalOf(t *testing.T) {
@@ -153,6 +157,18 @@ func TestNotificationEmailsOf(t *testing.T) {
 		}
 	})
 
+	t.Run("includes maintenance-only recipients", func(t *testing.T) {
+		got := notificationEmailsOf(&jobs.JobEmailNotifications{
+			OnFailure:             []string{"oncall@example.com"},
+			OnMaintenanceStart:    []string{"platform@example.com", "oncall@example.com"},
+			OnMaintenanceComplete: []string{"ops@example.com"},
+		})
+		want := []string{"oncall@example.com", "platform@example.com", "ops@example.com"}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("notificationEmailsOf() = %v, want %v", got, want)
+		}
+	})
+
 	t.Run("empty notifications yield empty slice", func(t *testing.T) {
 		got := notificationEmailsOf(&jobs.JobEmailNotifications{})
 		if len(got) != 0 {
@@ -177,6 +193,70 @@ func TestWebhookNotificationIdsOf(t *testing.T) {
 		want := []string{"hook-1", "hook-2", "hook-3"}
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("webhookNotificationIdsOf() = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("includes maintenance-only destinations", func(t *testing.T) {
+		got := webhookNotificationIdsOf(&jobs.WebhookNotifications{
+			OnSuccess:             []jobs.Webhook{{Id: "hook-1"}},
+			OnMaintenanceStart:    []jobs.Webhook{{Id: "hook-2"}, {Id: "hook-1"}},
+			OnMaintenanceComplete: []jobs.Webhook{{Id: "hook-3"}, {Id: ""}},
+		})
+		want := []string{"hook-1", "hook-2", "hook-3"}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("webhookNotificationIdsOf() = %v, want %v", got, want)
+		}
+	})
+}
+
+func TestEnvironmentVariableNamesOf(t *testing.T) {
+	t.Run("nil entries yield empty slice", func(t *testing.T) {
+		got := environmentVariableNamesOf(nil)
+		if got == nil || len(got) != 0 {
+			t.Fatalf("environmentVariableNamesOf(nil) = %#v, want empty non-nil", got)
+		}
+	})
+
+	t.Run("unions names across entries, sorted, without values", func(t *testing.T) {
+		got := environmentVariableNamesOf([]jobs.JobEnvironmentVariables{
+			{EnvironmentVariablesKey: "default", Spec: &jobs.JobEnvironmentVariablesSpec{
+				Variables: map[string]string{"STAGE": "prod", "DB_PASSWORD": "hunter2", "": "x"},
+			}},
+			{EnvironmentVariablesKey: "no-spec"},
+			{EnvironmentVariablesKey: "etl", Spec: &jobs.JobEnvironmentVariablesSpec{
+				Variables: map[string]string{"STAGE": "dev", "API_TOKEN": "s3cret"},
+				Files:     []string{"/Volumes/main/env/etl.env"},
+			}},
+		})
+		want := []string{"API_TOKEN", "DB_PASSWORD", "STAGE"}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("environmentVariableNamesOf() = %v, want %v", got, want)
+		}
+	})
+}
+
+func TestEnvironmentVariableFilesOf(t *testing.T) {
+	t.Run("nil entries yield empty slice", func(t *testing.T) {
+		got := environmentVariableFilesOf(nil)
+		if got == nil || len(got) != 0 {
+			t.Fatalf("environmentVariableFilesOf(nil) = %#v, want empty non-nil", got)
+		}
+	})
+
+	t.Run("unions files across entries in order without duplicates", func(t *testing.T) {
+		got := environmentVariableFilesOf([]jobs.JobEnvironmentVariables{
+			{EnvironmentVariablesKey: "default", Spec: &jobs.JobEnvironmentVariablesSpec{
+				Files:     []string{"/Workspace/Shared/base.env", ""},
+				Variables: map[string]string{"STAGE": "prod"},
+			}},
+			{EnvironmentVariablesKey: "no-spec"},
+			{EnvironmentVariablesKey: "etl", Spec: &jobs.JobEnvironmentVariablesSpec{
+				Files: []string{"/Volumes/main/env/etl.env", "/Workspace/Shared/base.env"},
+			}},
+		})
+		want := []string{"/Workspace/Shared/base.env", "/Volumes/main/env/etl.env"}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("environmentVariableFilesOf() = %v, want %v", got, want)
 		}
 	})
 }
@@ -207,6 +287,7 @@ func TestTaskTypeOf(t *testing.T) {
 		{name: "clean rooms notebook", task: jobs.Task{CleanRoomsNotebookTask: &jobs.CleanRoomsNotebookTask{}}, want: "clean_rooms_notebook"},
 		{name: "ai runtime", task: jobs.Task{AiRuntimeTask: &jobs.AiRuntimeTask{}}, want: "ai_runtime"},
 		{name: "gen ai compute", task: jobs.Task{GenAiComputeTask: &jobs.GenAiComputeTask{}}, want: "gen_ai_compute"},
+		{name: "ai function", task: jobs.Task{AiFunctionTask: &jobs.AiFunctionTask{}}, want: "ai_function"},
 		// A task carrying no work field at all is a kind this SDK version does
 		// not model. Reporting empty is honest; guessing a type would be worse
 		// than admitting the gap.
@@ -367,4 +448,212 @@ func TestSettingsOf(t *testing.T) {
 			t.Fatalf("settingsOf() name = %q, want %q", got.Name, "from-list")
 		}
 	})
+}
+
+// The notification structs gain an event whenever the Jobs API adds one, and
+// the builders list their events by name, so a new event compiles cleanly and
+// its recipients silently drop out of the union. These walk every event field
+// through reflection and fail at SDK upgrade time instead.
+
+func TestNotificationEmailsOfCoversEverySdkEvent(t *testing.T) {
+	typ := reflect.TypeFor[jobs.JobEmailNotifications]()
+	for i := 0; i < typ.NumField(); i++ {
+		f := typ.Field(i)
+		if f.Type != reflect.TypeFor[[]string]() || !strings.HasPrefix(f.Name, "On") {
+			continue
+		}
+		t.Run(f.Name, func(t *testing.T) {
+			n := jobs.JobEmailNotifications{}
+			reflect.ValueOf(&n).Elem().Field(i).Set(reflect.ValueOf([]string{"sentinel@example.com"}))
+			if got := notificationEmailsOf(&n); !reflect.DeepEqual(got, []string{"sentinel@example.com"}) {
+				t.Fatalf("notificationEmailsOf() = %v for jobs.JobEmailNotifications.%s.\n"+
+					"The SDK models a notification event that notificationEmailsOf does not read. "+
+					"Add it to the union and to the notificationEmails doc comment.", got, f.Name)
+			}
+		})
+	}
+}
+
+func TestWebhookNotificationIdsOfCoversEverySdkEvent(t *testing.T) {
+	typ := reflect.TypeFor[jobs.WebhookNotifications]()
+	for i := 0; i < typ.NumField(); i++ {
+		f := typ.Field(i)
+		if f.Type != reflect.TypeFor[[]jobs.Webhook]() || !strings.HasPrefix(f.Name, "On") {
+			continue
+		}
+		t.Run(f.Name, func(t *testing.T) {
+			n := jobs.WebhookNotifications{}
+			reflect.ValueOf(&n).Elem().Field(i).Set(reflect.ValueOf([]jobs.Webhook{{Id: "sentinel"}}))
+			if got := webhookNotificationIdsOf(&n); !reflect.DeepEqual(got, []string{"sentinel"}) {
+				t.Fatalf("webhookNotificationIdsOf() = %v for jobs.WebhookNotifications.%s.\n"+
+					"The SDK models a notification event that webhookNotificationIdsOf does not read. "+
+					"Add it to the union and to the webhookNotificationIds doc comment.", got, f.Name)
+			}
+		})
+	}
+}
+
+func TestEnvironmentVariablesOf(t *testing.T) {
+	listed := []jobs.JobEnvironmentVariables{{
+		EnvironmentVariablesKey: "default",
+		Spec:                    &jobs.JobEnvironmentVariablesSpec{Variables: map[string]string{"STAGE": "prod"}},
+	}}
+
+	t.Run("entries in the list response are used without a detail call", func(t *testing.T) {
+		got, err := environmentVariablesOf(jobs.JobSettings{EnvironmentVariables: listed}, func() (*jobs.Job, error) {
+			t.Fatal("detail fetched although the list response carried the entries")
+			return nil, nil
+		})
+		if err != nil {
+			t.Fatalf("environmentVariablesOf() error = %v", err)
+		}
+		if !reflect.DeepEqual(got, listed) {
+			t.Fatalf("environmentVariablesOf() = %v, want %v", got, listed)
+		}
+	})
+
+	t.Run("an empty list block is confirmed against the detail", func(t *testing.T) {
+		calls := 0
+		got, err := environmentVariablesOf(jobs.JobSettings{}, func() (*jobs.Job, error) {
+			calls++
+			return &jobs.Job{Settings: &jobs.JobSettings{EnvironmentVariables: listed}}, nil
+		})
+		if err != nil {
+			t.Fatalf("environmentVariablesOf() error = %v", err)
+		}
+		if calls != 1 {
+			t.Fatalf("detail fetched %d times, want 1", calls)
+		}
+		if !reflect.DeepEqual(got, listed) {
+			t.Fatalf("environmentVariablesOf() = %v, want the detail's entries %v", got, listed)
+		}
+	})
+
+	t.Run("a job with no entries anywhere reports none", func(t *testing.T) {
+		got, err := environmentVariablesOf(jobs.JobSettings{}, func() (*jobs.Job, error) {
+			return &jobs.Job{Settings: &jobs.JobSettings{}}, nil
+		})
+		if err != nil || len(got) != 0 {
+			t.Fatalf("environmentVariablesOf() = %v, %v; want empty, nil", got, err)
+		}
+	})
+
+	t.Run("a failed detail call is an error, not an empty answer", func(t *testing.T) {
+		_, err := environmentVariablesOf(jobs.JobSettings{}, func() (*jobs.Job, error) {
+			return nil, errors.New("PERMISSION_DENIED")
+		})
+		if err == nil {
+			t.Fatal("environmentVariablesOf() error = nil, want the detail error")
+		}
+	})
+}
+
+// Synthetic: one trigger per kind the SDK models; no workspace was scanned.
+func TestTriggerTypeOf(t *testing.T) {
+	tests := []struct {
+		name    string
+		trigger jobs.TriggerConfiguration
+		want    string
+	}{
+		{name: "schedule", trigger: jobs.TriggerConfiguration{Schedule: &jobs.CronTriggerConfiguration{}}, want: "schedule"},
+		{name: "periodic", trigger: jobs.TriggerConfiguration{Periodic: &jobs.PeriodicTriggerConfiguration{}}, want: "periodic"},
+		{name: "file arrival", trigger: jobs.TriggerConfiguration{FileArrival: &jobs.FileArrivalTriggerConfiguration{}}, want: "file_arrival"},
+		{name: "table update", trigger: jobs.TriggerConfiguration{TableUpdate: &jobs.TableUpdateTriggerConfiguration{}}, want: "table_update"},
+		{name: "model", trigger: jobs.TriggerConfiguration{Model: &jobs.ModelTriggerConfiguration{}}, want: "model"},
+		{name: "continuous", trigger: jobs.TriggerConfiguration{Continuous: &jobs.ContinuousTriggerConfiguration{}}, want: "continuous"},
+		{name: "job completion", trigger: jobs.TriggerConfiguration{JobCompletion: &jobs.JobCompletionTriggerConfiguration{}}, want: "job_completion"},
+		{name: "unmodelled kind", trigger: jobs.TriggerConfiguration{}, want: "unknown"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := triggerTypeOf(tc.trigger); got != tc.want {
+				t.Fatalf("triggerTypeOf() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// Synthetic: the API default and each explicit status; no workspace was scanned.
+func TestJobCompletionIfStatusOf(t *testing.T) {
+	tests := []struct {
+		name   string
+		status jobs.JobCompletionTriggerConfigurationIfStatus
+		want   string
+	}{
+		{name: "unset defaults to success", status: "", want: "SUCCESS"},
+		{name: "success", status: jobs.JobCompletionTriggerConfigurationIfStatusSuccess, want: "SUCCESS"},
+		{name: "failed", status: jobs.JobCompletionTriggerConfigurationIfStatusFailed, want: "FAILED"},
+		{name: "done", status: jobs.JobCompletionTriggerConfigurationIfStatusDone, want: "DONE"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := jobCompletionIfStatusOf(jobs.JobCompletionTriggerConfiguration{IfStatus: tc.status})
+			if got != tc.want {
+				t.Fatalf("jobCompletionIfStatusOf() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// Synthetic: upstream jobs spread across two workspaces with a colliding job id;
+// no workspace was scanned.
+func TestUpstreamJobsPartition(t *testing.T) {
+	monitored := []jobs.JobCompletionTriggerConfigurationMonitoredJob{
+		{JobId: "11", WorkspaceId: "200"},
+		{JobId: "12", WorkspaceId: "100"},
+		// Same numeric id as the first entry, in the scanned workspace. Job ids
+		// are per workspace, so only this one may match a local job.
+		{JobId: "11", WorkspaceId: "100"},
+		{JobId: "13", WorkspaceId: "200"},
+		{JobId: "", WorkspaceId: "100"},
+	}
+
+	assert.Equal(t, []string{"12", "11"}, upstreamJobIdsIn(monitored, "100"))
+	assert.Equal(t, []string{"11", "13"}, upstreamJobIdsIn(monitored, "200"))
+	assert.Empty(t, upstreamJobIdsIn(monitored, "300"))
+	assert.Empty(t, upstreamJobIdsIn(nil, "100"))
+
+	assert.Equal(t, []string{"100", "200"}, upstreamWorkspaceIdsOf(monitored))
+	assert.Empty(t, upstreamWorkspaceIdsOf(nil))
+	assert.Empty(t, upstreamWorkspaceIdsOf([]jobs.JobCompletionTriggerConfigurationMonitoredJob{{JobId: "1"}}))
+}
+
+// Synthetic: SQL condition configurations decoded from the API's JSON shape; no
+// workspace was scanned.
+func TestSqlConditionFileOf(t *testing.T) {
+	tests := []struct {
+		name       string
+		body       string
+		wantPath   string
+		wantSource string
+	}{
+		{
+			name:       "file with explicit source",
+			body:       `{"warehouse_id":"w1","file":{"path":"/Workspace/Users/a@example.com/ready.sql","source":"WORKSPACE"}}`,
+			wantPath:   "/Workspace/Users/a@example.com/ready.sql",
+			wantSource: "WORKSPACE",
+		},
+		{
+			name:       "file without source reads as workspace",
+			body:       `{"warehouse_id":"w1","file":{"path":"/Workspace/Shared/ready.sql"}}`,
+			wantPath:   "/Workspace/Shared/ready.sql",
+			wantSource: "WORKSPACE",
+		},
+		{
+			name: "saved query has no file",
+			body: `{"warehouse_id":"w1","sql_query_id":"q1"}`,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var c jobs.SqlConditionConfiguration
+			if err := json.Unmarshal([]byte(tc.body), &c); err != nil {
+				t.Fatal(err)
+			}
+			path, source := sqlConditionFileOf(c)
+			if path != tc.wantPath || source != tc.wantSource {
+				t.Fatalf("sqlConditionFileOf() = (%q, %q), want (%q, %q)", path, source, tc.wantPath, tc.wantSource)
+			}
+		})
+	}
 }

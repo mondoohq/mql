@@ -51,6 +51,52 @@ func TestCatalogPlatforms(t *testing.T) {
 	assert.True(t, byName["azurelinux"], "azurelinux should be a catalogued platform")
 	assert.True(t, byName["mariner"], "mariner should be a catalogued platform")
 
+	// BellSoft Alpaquita and BellSoft Hardened Containers are Alpine-lineage but
+	// each is a platform of its own, with its own release line and its own
+	// advisory feed. Detection reads the name straight off os-release either
+	// way, so the catalog is what says they are known platforms rather than
+	// unrecognized systems that happened to carry an ID.
+	assert.True(t, byName["alpaquita"], "alpaquita should be a catalogued platform")
+	assert.True(t, byName["bellsoft-hardened-containers"],
+		"bellsoft-hardened-containers should be a catalogued platform")
+
+	// the centos resolver claims CentOS Stream too, under a name of its own.
+	// Stream is upstream of RHEL rather than a rebuild of it, so it needs to be
+	// distinguishable from CentOS Linux by name rather than by version alone.
+	assert.True(t, byName["centos"], "centos should be a catalogued platform")
+	assert.True(t, byName["centos-stream"], "centos-stream should be a catalogued platform")
+
+	// Chainguard OS is a platform of its own rather than Wolfi, which is what
+	// the free-tier images report. The catalog is what separates a known
+	// platform from an unrecognized system that happened to carry an ID:
+	// plugin.PlatformInfo.Apply degrades a name it cannot find here to
+	// "unknown".
+	assert.True(t, byName["chainguard"], "chainguard should be a catalogued platform")
+	assert.True(t, byName["wolfi"], "wolfi should be a catalogued platform")
+
+	// The hardened-image distributions are each a platform of their own. echo
+	// has no detection fixture: no Echo image can be pulled without an account,
+	// so nothing has confirmed its os-release, and the catalog entry is what
+	// this can honestly assert until one can be.
+	assert.True(t, byName["minimos"], "minimos should be a catalogued platform")
+	assert.True(t, byName["echo"], "echo should be a catalogued platform")
+	assert.True(t, byName["cleanstart"], "cleanstart should be a catalogued platform")
+	assert.Equal(t, []string{"os", "unix", "linux", "redhat"}, osTree["hummingbird"],
+		"Red Hat's Hummingbird images are in the redhat family")
+	assert.Equal(t, []string{"os", "unix", "linux", "redhat"}, osTree["sangoma"],
+		"Sangoma Linux, a CentOS 7 rebuild, is in the redhat family")
+
+	// Docker Hardened Images report as dhi on Debian and on Alpine. The two
+	// resolvers emit the same name, and the catalog keeps the family the bases
+	// share: a debian chain there would be wrong for the Alpine images.
+	assert.True(t, byName["dhi"], "dhi should be a catalogued platform")
+	assert.Equal(t, []string{"os", "unix", "linux"}, osTree["dhi"])
+
+	// SUSE Linux Micro 6 sets ID=sl-micro (6.0, 6.1) or ID=sles (6.2), and is
+	// reported as suse-microos, like SUSE Linux Enterprise Micro 5.
+	assert.True(t, byName["suse-microos"], "suse-microos should be a catalogued platform")
+	assert.False(t, byName["sl-micro"], "sl-micro is reported as suse-microos")
+
 	// darwin is a kernel and a family, never a platform of its own
 	assert.True(t, byName["macos"], "macos should be a catalogued platform")
 	assert.False(t, byName["darwin"], "darwin should not be a catalogued platform")
@@ -80,7 +126,7 @@ func TestEveryEmittedPlatformNameIsInTheTree(t *testing.T) {
 		}
 
 		pf, leaf, resolved := OperatingSystems.resolvePlatform(&inventory.Platform{}, conn)
-		if !resolved || leaf == nil || leaf == defaultLinux || pf.Name == "" {
+		if !resolved || leaf == nil || leaf == defaultLinux || leaf == debianLike || pf.Name == "" {
 			continue
 		}
 

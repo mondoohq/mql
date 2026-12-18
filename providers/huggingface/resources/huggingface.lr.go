@@ -16,16 +16,31 @@ import (
 
 // The MQL type names exposed as public consts for ease of reference.
 const (
-	ResourceHuggingface                  string = "huggingface"
-	ResourceHuggingfaceUser              string = "huggingface.user"
-	ResourceHuggingfaceOrganization      string = "huggingface.organization"
-	ResourceHuggingfaceAccessToken       string = "huggingface.accessToken"
-	ResourceHuggingfaceAccessTokenScope  string = "huggingface.accessToken.scope"
-	ResourceHuggingfaceModel             string = "huggingface.model"
-	ResourceHuggingfaceDataset           string = "huggingface.dataset"
-	ResourceHuggingfaceSpace             string = "huggingface.space"
-	ResourceHuggingfaceWebhook           string = "huggingface.webhook"
-	ResourceHuggingfaceInferenceEndpoint string = "huggingface.inferenceEndpoint"
+	ResourceHuggingface                                    string = "huggingface"
+	ResourceHuggingfaceUser                                string = "huggingface.user"
+	ResourceHuggingfaceOrganization                        string = "huggingface.organization"
+	ResourceHuggingfaceOrganizationMember                  string = "huggingface.organization.member"
+	ResourceHuggingfaceOrganizationMemberResourceGroup     string = "huggingface.organization.member.resourceGroup"
+	ResourceHuggingfaceOrganizationNetworkSecuritySettings string = "huggingface.organization.networkSecuritySettings"
+	ResourceHuggingfaceOrganizationContentRule             string = "huggingface.organization.contentRule"
+	ResourceHuggingfaceOrganizationMemberToken             string = "huggingface.organization.memberToken"
+	ResourceHuggingfaceAccessToken                         string = "huggingface.accessToken"
+	ResourceHuggingfaceAccessTokenScope                    string = "huggingface.accessToken.scope"
+	ResourceHuggingfaceModel                               string = "huggingface.model"
+	ResourceHuggingfaceModelInferenceProvider              string = "huggingface.model.inferenceProvider"
+	ResourceHuggingfaceDataset                             string = "huggingface.dataset"
+	ResourceHuggingfaceSpace                               string = "huggingface.space"
+	ResourceHuggingfaceSpaceSecret                         string = "huggingface.space.secret"
+	ResourceHuggingfaceTrustedPublisher                    string = "huggingface.trustedPublisher"
+	ResourceHuggingfaceAccessRequest                       string = "huggingface.accessRequest"
+	ResourceHuggingfaceSpaceRuntimeStatus                  string = "huggingface.space.runtimeStatus"
+	ResourceHuggingfaceSpaceDomain                         string = "huggingface.space.domain"
+	ResourceHuggingfaceRepositoryScan                      string = "huggingface.repositoryScan"
+	ResourceHuggingfaceRepositoryScanFile                  string = "huggingface.repositoryScan.file"
+	ResourceHuggingfaceWebhook                             string = "huggingface.webhook"
+	ResourceHuggingfaceInferenceEndpoint                   string = "huggingface.inferenceEndpoint"
+	ResourceHuggingfaceJob                                 string = "huggingface.job"
+	ResourceHuggingfaceScheduledJob                        string = "huggingface.scheduledJob"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -44,6 +59,26 @@ func init() {
 			// to override args, implement: initHuggingfaceOrganization(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createHuggingfaceOrganization,
 		},
+		"huggingface.organization.member": {
+			// to override args, implement: initHuggingfaceOrganizationMember(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createHuggingfaceOrganizationMember,
+		},
+		"huggingface.organization.member.resourceGroup": {
+			// to override args, implement: initHuggingfaceOrganizationMemberResourceGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createHuggingfaceOrganizationMemberResourceGroup,
+		},
+		"huggingface.organization.networkSecuritySettings": {
+			// to override args, implement: initHuggingfaceOrganizationNetworkSecuritySettings(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createHuggingfaceOrganizationNetworkSecuritySettings,
+		},
+		"huggingface.organization.contentRule": {
+			// to override args, implement: initHuggingfaceOrganizationContentRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createHuggingfaceOrganizationContentRule,
+		},
+		"huggingface.organization.memberToken": {
+			// to override args, implement: initHuggingfaceOrganizationMemberToken(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createHuggingfaceOrganizationMemberToken,
+		},
 		"huggingface.accessToken": {
 			// to override args, implement: initHuggingfaceAccessToken(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createHuggingfaceAccessToken,
@@ -56,6 +91,10 @@ func init() {
 			Init:   initHuggingfaceModel,
 			Create: createHuggingfaceModel,
 		},
+		"huggingface.model.inferenceProvider": {
+			// to override args, implement: initHuggingfaceModelInferenceProvider(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createHuggingfaceModelInferenceProvider,
+		},
 		"huggingface.dataset": {
 			// to override args, implement: initHuggingfaceDataset(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createHuggingfaceDataset,
@@ -64,6 +103,34 @@ func init() {
 			// to override args, implement: initHuggingfaceSpace(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createHuggingfaceSpace,
 		},
+		"huggingface.space.secret": {
+			// to override args, implement: initHuggingfaceSpaceSecret(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createHuggingfaceSpaceSecret,
+		},
+		"huggingface.trustedPublisher": {
+			// to override args, implement: initHuggingfaceTrustedPublisher(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createHuggingfaceTrustedPublisher,
+		},
+		"huggingface.accessRequest": {
+			// to override args, implement: initHuggingfaceAccessRequest(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createHuggingfaceAccessRequest,
+		},
+		"huggingface.space.runtimeStatus": {
+			// to override args, implement: initHuggingfaceSpaceRuntimeStatus(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createHuggingfaceSpaceRuntimeStatus,
+		},
+		"huggingface.space.domain": {
+			// to override args, implement: initHuggingfaceSpaceDomain(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createHuggingfaceSpaceDomain,
+		},
+		"huggingface.repositoryScan": {
+			// to override args, implement: initHuggingfaceRepositoryScan(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createHuggingfaceRepositoryScan,
+		},
+		"huggingface.repositoryScan.file": {
+			// to override args, implement: initHuggingfaceRepositoryScanFile(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createHuggingfaceRepositoryScanFile,
+		},
 		"huggingface.webhook": {
 			// to override args, implement: initHuggingfaceWebhook(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createHuggingfaceWebhook,
@@ -71,6 +138,14 @@ func init() {
 		"huggingface.inferenceEndpoint": {
 			// to override args, implement: initHuggingfaceInferenceEndpoint(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createHuggingfaceInferenceEndpoint,
+		},
+		"huggingface.job": {
+			// to override args, implement: initHuggingfaceJob(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createHuggingfaceJob,
+		},
+		"huggingface.scheduledJob": {
+			// to override args, implement: initHuggingfaceScheduledJob(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createHuggingfaceScheduledJob,
 		},
 	}
 }
@@ -164,6 +239,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"huggingface.inferenceEndpoints": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHuggingface).GetInferenceEndpoints()).ToDataRes(types.Array(types.Resource("huggingface.inferenceEndpoint")))
 	},
+	"huggingface.jobs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingface).GetJobs()).ToDataRes(types.Array(types.Resource("huggingface.job")))
+	},
+	"huggingface.scheduledJobs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingface).GetScheduledJobs()).ToDataRes(types.Array(types.Resource("huggingface.scheduledJob")))
+	},
 	"huggingface.user.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHuggingfaceUser).GetId()).ToDataRes(types.String)
 	},
@@ -209,6 +290,105 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"huggingface.organization.isEnterprise": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHuggingfaceOrganization).GetIsEnterprise()).ToDataRes(types.Bool)
 	},
+	"huggingface.organization.plan": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganization).GetPlan()).ToDataRes(types.String)
+	},
+	"huggingface.organization.securityRestrictions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganization).GetSecurityRestrictions()).ToDataRes(types.Array(types.String))
+	},
+	"huggingface.organization.members": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganization).GetMembers()).ToDataRes(types.Array(types.Resource("huggingface.organization.member")))
+	},
+	"huggingface.organization.networkSecurity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganization).GetNetworkSecurity()).ToDataRes(types.Resource("huggingface.organization.networkSecuritySettings"))
+	},
+	"huggingface.organization.memberTokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganization).GetMemberTokens()).ToDataRes(types.Array(types.Resource("huggingface.organization.memberToken")))
+	},
+	"huggingface.organization.member.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationMember).GetId()).ToDataRes(types.String)
+	},
+	"huggingface.organization.member.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationMember).GetName()).ToDataRes(types.String)
+	},
+	"huggingface.organization.member.fullname": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationMember).GetFullname()).ToDataRes(types.String)
+	},
+	"huggingface.organization.member.role": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationMember).GetRole()).ToDataRes(types.String)
+	},
+	"huggingface.organization.member.twoFaEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationMember).GetTwoFaEnabled()).ToDataRes(types.Bool)
+	},
+	"huggingface.organization.member.isExternalCollaborator": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationMember).GetIsExternalCollaborator()).ToDataRes(types.Bool)
+	},
+	"huggingface.organization.member.verifiedEmail": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationMember).GetVerifiedEmail()).ToDataRes(types.String)
+	},
+	"huggingface.organization.member.resourceGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationMember).GetResourceGroups()).ToDataRes(types.Array(types.Resource("huggingface.organization.member.resourceGroup")))
+	},
+	"huggingface.organization.member.resourceGroup.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationMemberResourceGroup).GetId()).ToDataRes(types.String)
+	},
+	"huggingface.organization.member.resourceGroup.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationMemberResourceGroup).GetName()).ToDataRes(types.String)
+	},
+	"huggingface.organization.member.resourceGroup.role": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationMemberResourceGroup).GetRole()).ToDataRes(types.String)
+	},
+	"huggingface.organization.member.resourceGroup.assignedRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationMemberResourceGroup).GetAssignedRole()).ToDataRes(types.String)
+	},
+	"huggingface.organization.networkSecuritySettings.enforceAuth": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationNetworkSecuritySettings).GetEnforceAuth()).ToDataRes(types.Bool)
+	},
+	"huggingface.organization.networkSecuritySettings.enforceIpRestriction": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationNetworkSecuritySettings).GetEnforceIpRestriction()).ToDataRes(types.Bool)
+	},
+	"huggingface.organization.networkSecuritySettings.ipRanges": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationNetworkSecuritySettings).GetIpRanges()).ToDataRes(types.Array(types.String))
+	},
+	"huggingface.organization.networkSecuritySettings.areCidrRangesApproved": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationNetworkSecuritySettings).GetAreCidrRangesApproved()).ToDataRes(types.Bool)
+	},
+	"huggingface.organization.networkSecuritySettings.blockedContents": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationNetworkSecuritySettings).GetBlockedContents()).ToDataRes(types.Array(types.Resource("huggingface.organization.contentRule")))
+	},
+	"huggingface.organization.networkSecuritySettings.allowedContents": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationNetworkSecuritySettings).GetAllowedContents()).ToDataRes(types.Array(types.Resource("huggingface.organization.contentRule")))
+	},
+	"huggingface.organization.contentRule.resource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationContentRule).GetResource()).ToDataRes(types.String)
+	},
+	"huggingface.organization.contentRule.scope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationContentRule).GetScope()).ToDataRes(types.String)
+	},
+	"huggingface.organization.memberToken.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationMemberToken).GetId()).ToDataRes(types.String)
+	},
+	"huggingface.organization.memberToken.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationMemberToken).GetDisplayName()).ToDataRes(types.String)
+	},
+	"huggingface.organization.memberToken.role": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationMemberToken).GetRole()).ToDataRes(types.String)
+	},
+	"huggingface.organization.memberToken.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationMemberToken).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"huggingface.organization.memberToken.lastUsedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationMemberToken).GetLastUsedAt()).ToDataRes(types.Time)
+	},
+	"huggingface.organization.memberToken.owner": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationMemberToken).GetOwner()).ToDataRes(types.Resource("huggingface.organization.member"))
+	},
+	"huggingface.organization.memberToken.authorizationStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationMemberToken).GetAuthorizationStatus()).ToDataRes(types.String)
+	},
+	"huggingface.organization.memberToken.scopedPermissions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationMemberToken).GetScopedPermissions()).ToDataRes(types.Array(types.Resource("huggingface.accessToken.scope")))
+	},
 	"huggingface.accessToken.displayName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHuggingfaceAccessToken).GetDisplayName()).ToDataRes(types.String)
 	},
@@ -217,6 +397,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"huggingface.accessToken.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHuggingfaceAccessToken).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"huggingface.accessToken.expiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceAccessToken).GetExpiresAt()).ToDataRes(types.Time)
 	},
 	"huggingface.accessToken.canReadGatedRepos": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHuggingfaceAccessToken).GetCanReadGatedRepos()).ToDataRes(types.Bool)
@@ -278,6 +461,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"huggingface.model.gated": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHuggingfaceModel).GetGated()).ToDataRes(types.Bool)
 	},
+	"huggingface.model.gatedMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceModel).GetGatedMode()).ToDataRes(types.String)
+	},
 	"huggingface.model.disabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHuggingfaceModel).GetDisabled()).ToDataRes(types.Bool)
 	},
@@ -295,6 +481,63 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"huggingface.model.siblings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHuggingfaceModel).GetSiblings()).ToDataRes(types.Array(types.Dict))
+	},
+	"huggingface.model.securityStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceModel).GetSecurityStatus()).ToDataRes(types.Resource("huggingface.repositoryScan"))
+	},
+	"huggingface.model.trustedPublishers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceModel).GetTrustedPublishers()).ToDataRes(types.Array(types.Resource("huggingface.trustedPublisher")))
+	},
+	"huggingface.model.accessRequests": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceModel).GetAccessRequests()).ToDataRes(types.Array(types.Resource("huggingface.accessRequest")))
+	},
+	"huggingface.model.inferenceProviders": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceModel).GetInferenceProviders()).ToDataRes(types.Array(types.Resource("huggingface.model.inferenceProvider")))
+	},
+	"huggingface.model.parameterCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceModel).GetParameterCount()).ToDataRes(types.Int)
+	},
+	"huggingface.model.parameterDtypes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceModel).GetParameterDtypes()).ToDataRes(types.Map(types.String, types.Int))
+	},
+	"huggingface.model.ggufArchitecture": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceModel).GetGgufArchitecture()).ToDataRes(types.String)
+	},
+	"huggingface.model.ggufContextLength": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceModel).GetGgufContextLength()).ToDataRes(types.Int)
+	},
+	"huggingface.model.ggufParameterCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceModel).GetGgufParameterCount()).ToDataRes(types.Int)
+	},
+	"huggingface.model.ggufFileSize": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceModel).GetGgufFileSize()).ToDataRes(types.Int)
+	},
+	"huggingface.model.baseModelRelation": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceModel).GetBaseModelRelation()).ToDataRes(types.String)
+	},
+	"huggingface.model.baseModels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceModel).GetBaseModels()).ToDataRes(types.Array(types.Resource("huggingface.model")))
+	},
+	"huggingface.model.resourceGroupId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceModel).GetResourceGroupId()).ToDataRes(types.String)
+	},
+	"huggingface.model.resourceGroupName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceModel).GetResourceGroupName()).ToDataRes(types.String)
+	},
+	"huggingface.model.usedStorage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceModel).GetUsedStorage()).ToDataRes(types.Int)
+	},
+	"huggingface.model.inferenceProvider.provider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceModelInferenceProvider).GetProvider()).ToDataRes(types.String)
+	},
+	"huggingface.model.inferenceProvider.providerModelId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceModelInferenceProvider).GetProviderModelId()).ToDataRes(types.String)
+	},
+	"huggingface.model.inferenceProvider.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceModelInferenceProvider).GetStatus()).ToDataRes(types.String)
+	},
+	"huggingface.model.inferenceProvider.task": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceModelInferenceProvider).GetTask()).ToDataRes(types.String)
 	},
 	"huggingface.dataset.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHuggingfaceDataset).GetId()).ToDataRes(types.String)
@@ -314,11 +557,53 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"huggingface.dataset.downloads": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHuggingfaceDataset).GetDownloads()).ToDataRes(types.Int)
 	},
+	"huggingface.dataset.downloadsAllTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceDataset).GetDownloadsAllTime()).ToDataRes(types.Int)
+	},
 	"huggingface.dataset.likes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHuggingfaceDataset).GetLikes()).ToDataRes(types.Int)
 	},
 	"huggingface.dataset.private": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHuggingfaceDataset).GetPrivate()).ToDataRes(types.Bool)
+	},
+	"huggingface.dataset.gated": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceDataset).GetGated()).ToDataRes(types.Bool)
+	},
+	"huggingface.dataset.gatedMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceDataset).GetGatedMode()).ToDataRes(types.String)
+	},
+	"huggingface.dataset.disabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceDataset).GetDisabled()).ToDataRes(types.Bool)
+	},
+	"huggingface.dataset.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceDataset).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"huggingface.dataset.lastModified": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceDataset).GetLastModified()).ToDataRes(types.Time)
+	},
+	"huggingface.dataset.sha": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceDataset).GetSha()).ToDataRes(types.String)
+	},
+	"huggingface.dataset.securityStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceDataset).GetSecurityStatus()).ToDataRes(types.Resource("huggingface.repositoryScan"))
+	},
+	"huggingface.dataset.trustedPublishers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceDataset).GetTrustedPublishers()).ToDataRes(types.Array(types.Resource("huggingface.trustedPublisher")))
+	},
+	"huggingface.dataset.accessRequests": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceDataset).GetAccessRequests()).ToDataRes(types.Array(types.Resource("huggingface.accessRequest")))
+	},
+	"huggingface.dataset.license": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceDataset).GetLicense()).ToDataRes(types.String)
+	},
+	"huggingface.dataset.cardData": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceDataset).GetCardData()).ToDataRes(types.Dict)
+	},
+	"huggingface.dataset.resourceGroupId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceDataset).GetResourceGroupId()).ToDataRes(types.String)
+	},
+	"huggingface.dataset.resourceGroupName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceDataset).GetResourceGroupName()).ToDataRes(types.String)
 	},
 	"huggingface.space.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHuggingfaceSpace).GetId()).ToDataRes(types.String)
@@ -341,6 +626,153 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"huggingface.space.private": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHuggingfaceSpace).GetPrivate()).ToDataRes(types.Bool)
 	},
+	"huggingface.space.sdk": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceSpace).GetSdk()).ToDataRes(types.String)
+	},
+	"huggingface.space.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceSpace).GetRegion()).ToDataRes(types.String)
+	},
+	"huggingface.space.subdomain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceSpace).GetSubdomain()).ToDataRes(types.String)
+	},
+	"huggingface.space.disabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceSpace).GetDisabled()).ToDataRes(types.Bool)
+	},
+	"huggingface.space.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceSpace).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"huggingface.space.lastModified": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceSpace).GetLastModified()).ToDataRes(types.Time)
+	},
+	"huggingface.space.sha": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceSpace).GetSha()).ToDataRes(types.String)
+	},
+	"huggingface.space.runtime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceSpace).GetRuntime()).ToDataRes(types.Resource("huggingface.space.runtimeStatus"))
+	},
+	"huggingface.space.securityStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceSpace).GetSecurityStatus()).ToDataRes(types.Resource("huggingface.repositoryScan"))
+	},
+	"huggingface.space.trustedPublishers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceSpace).GetTrustedPublishers()).ToDataRes(types.Array(types.Resource("huggingface.trustedPublisher")))
+	},
+	"huggingface.space.license": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceSpace).GetLicense()).ToDataRes(types.String)
+	},
+	"huggingface.space.cardData": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceSpace).GetCardData()).ToDataRes(types.Dict)
+	},
+	"huggingface.space.resourceGroupId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceSpace).GetResourceGroupId()).ToDataRes(types.String)
+	},
+	"huggingface.space.resourceGroupName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceSpace).GetResourceGroupName()).ToDataRes(types.String)
+	},
+	"huggingface.space.secrets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceSpace).GetSecrets()).ToDataRes(types.Array(types.Resource("huggingface.space.secret")))
+	},
+	"huggingface.space.secret.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceSpaceSecret).GetName()).ToDataRes(types.String)
+	},
+	"huggingface.space.secret.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceSpaceSecret).GetDescription()).ToDataRes(types.String)
+	},
+	"huggingface.space.secret.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceSpaceSecret).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"huggingface.trustedPublisher.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceTrustedPublisher).GetId()).ToDataRes(types.String)
+	},
+	"huggingface.trustedPublisher.issuerUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceTrustedPublisher).GetIssuerUrl()).ToDataRes(types.String)
+	},
+	"huggingface.trustedPublisher.claims": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceTrustedPublisher).GetClaims()).ToDataRes(types.Dict)
+	},
+	"huggingface.trustedPublisher.permissions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceTrustedPublisher).GetPermissions()).ToDataRes(types.Array(types.String))
+	},
+	"huggingface.trustedPublisher.capabilities": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceTrustedPublisher).GetCapabilities()).ToDataRes(types.Array(types.String))
+	},
+	"huggingface.trustedPublisher.configuredBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceTrustedPublisher).GetConfiguredBy()).ToDataRes(types.String)
+	},
+	"huggingface.trustedPublisher.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceTrustedPublisher).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"huggingface.trustedPublisher.lastUsedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceTrustedPublisher).GetLastUsedAt()).ToDataRes(types.Time)
+	},
+	"huggingface.accessRequest.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceAccessRequest).GetId()).ToDataRes(types.String)
+	},
+	"huggingface.accessRequest.user": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceAccessRequest).GetUser()).ToDataRes(types.String)
+	},
+	"huggingface.accessRequest.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceAccessRequest).GetStatus()).ToDataRes(types.String)
+	},
+	"huggingface.accessRequest.grantedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceAccessRequest).GetGrantedBy()).ToDataRes(types.String)
+	},
+	"huggingface.accessRequest.requestedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceAccessRequest).GetRequestedAt()).ToDataRes(types.Time)
+	},
+	"huggingface.accessRequest.reviewedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceAccessRequest).GetReviewedAt()).ToDataRes(types.Time)
+	},
+	"huggingface.space.runtimeStatus.stage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceSpaceRuntimeStatus).GetStage()).ToDataRes(types.String)
+	},
+	"huggingface.space.runtimeStatus.currentHardware": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceSpaceRuntimeStatus).GetCurrentHardware()).ToDataRes(types.String)
+	},
+	"huggingface.space.runtimeStatus.requestedHardware": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceSpaceRuntimeStatus).GetRequestedHardware()).ToDataRes(types.String)
+	},
+	"huggingface.space.runtimeStatus.currentReplicas": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceSpaceRuntimeStatus).GetCurrentReplicas()).ToDataRes(types.Int)
+	},
+	"huggingface.space.runtimeStatus.requestedReplicas": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceSpaceRuntimeStatus).GetRequestedReplicas()).ToDataRes(types.Int)
+	},
+	"huggingface.space.runtimeStatus.autoscaling": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceSpaceRuntimeStatus).GetAutoscaling()).ToDataRes(types.Bool)
+	},
+	"huggingface.space.runtimeStatus.gcTimeout": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceSpaceRuntimeStatus).GetGcTimeout()).ToDataRes(types.Int)
+	},
+	"huggingface.space.runtimeStatus.devMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceSpaceRuntimeStatus).GetDevMode()).ToDataRes(types.Bool)
+	},
+	"huggingface.space.runtimeStatus.domains": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceSpaceRuntimeStatus).GetDomains()).ToDataRes(types.Array(types.Resource("huggingface.space.domain")))
+	},
+	"huggingface.space.runtimeStatus.currentHardwareCostPerMinute": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceSpaceRuntimeStatus).GetCurrentHardwareCostPerMinute()).ToDataRes(types.Float)
+	},
+	"huggingface.space.runtimeStatus.requestedHardwareCostPerMinute": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceSpaceRuntimeStatus).GetRequestedHardwareCostPerMinute()).ToDataRes(types.Float)
+	},
+	"huggingface.space.domain.domain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceSpaceDomain).GetDomain()).ToDataRes(types.String)
+	},
+	"huggingface.space.domain.stage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceSpaceDomain).GetStage()).ToDataRes(types.String)
+	},
+	"huggingface.repositoryScan.scansDone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceRepositoryScan).GetScansDone()).ToDataRes(types.Bool)
+	},
+	"huggingface.repositoryScan.filesWithIssues": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceRepositoryScan).GetFilesWithIssues()).ToDataRes(types.Array(types.Resource("huggingface.repositoryScan.file")))
+	},
+	"huggingface.repositoryScan.file.path": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceRepositoryScanFile).GetPath()).ToDataRes(types.String)
+	},
+	"huggingface.repositoryScan.file.level": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceRepositoryScanFile).GetLevel()).ToDataRes(types.String)
+	},
 	"huggingface.webhook.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHuggingfaceWebhook).GetId()).ToDataRes(types.String)
 	},
@@ -355,6 +787,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"huggingface.webhook.watched": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHuggingfaceWebhook).GetWatched()).ToDataRes(types.Array(types.Dict))
+	},
+	"huggingface.webhook.hasSecret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceWebhook).GetHasSecret()).ToDataRes(types.Bool)
+	},
+	"huggingface.webhook.lastTriggerAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceWebhook).GetLastTriggerAt()).ToDataRes(types.Time)
+	},
+	"huggingface.webhook.jobDockerImage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceWebhook).GetJobDockerImage()).ToDataRes(types.String)
+	},
+	"huggingface.webhook.jobSpace": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceWebhook).GetJobSpace()).ToDataRes(types.Resource("huggingface.space"))
 	},
 	"huggingface.inferenceEndpoint.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHuggingfaceInferenceEndpoint).GetId()).ToDataRes(types.String)
@@ -379,6 +823,198 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"huggingface.inferenceEndpoint.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHuggingfaceInferenceEndpoint).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"huggingface.inferenceEndpoint.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceInferenceEndpoint).GetType()).ToDataRes(types.String)
+	},
+	"huggingface.inferenceEndpoint.deployedModel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceInferenceEndpoint).GetDeployedModel()).ToDataRes(types.Resource("huggingface.model"))
+	},
+	"huggingface.inferenceEndpoint.revision": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceInferenceEndpoint).GetRevision()).ToDataRes(types.String)
+	},
+	"huggingface.inferenceEndpoint.vendor": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceInferenceEndpoint).GetVendor()).ToDataRes(types.String)
+	},
+	"huggingface.inferenceEndpoint.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceInferenceEndpoint).GetRegion()).ToDataRes(types.String)
+	},
+	"huggingface.inferenceEndpoint.instanceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceInferenceEndpoint).GetInstanceType()).ToDataRes(types.String)
+	},
+	"huggingface.inferenceEndpoint.minReplica": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceInferenceEndpoint).GetMinReplica()).ToDataRes(types.Int)
+	},
+	"huggingface.inferenceEndpoint.maxReplica": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceInferenceEndpoint).GetMaxReplica()).ToDataRes(types.Int)
+	},
+	"huggingface.inferenceEndpoint.lastUsedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceInferenceEndpoint).GetLastUsedAt()).ToDataRes(types.Time)
+	},
+	"huggingface.inferenceEndpoint.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceInferenceEndpoint).GetCreatedBy()).ToDataRes(types.String)
+	},
+	"huggingface.inferenceEndpoint.updatedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceInferenceEndpoint).GetUpdatedBy()).ToDataRes(types.String)
+	},
+	"huggingface.inferenceEndpoint.secretNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceInferenceEndpoint).GetSecretNames()).ToDataRes(types.Array(types.String))
+	},
+	"huggingface.inferenceEndpoint.accelerator": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceInferenceEndpoint).GetAccelerator()).ToDataRes(types.String)
+	},
+	"huggingface.inferenceEndpoint.instanceSize": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceInferenceEndpoint).GetInstanceSize()).ToDataRes(types.String)
+	},
+	"huggingface.inferenceEndpoint.scaleToZeroTimeout": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceInferenceEndpoint).GetScaleToZeroTimeout()).ToDataRes(types.Int)
+	},
+	"huggingface.inferenceEndpoint.scalingMetric": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceInferenceEndpoint).GetScalingMetric()).ToDataRes(types.String)
+	},
+	"huggingface.inferenceEndpoint.scalingThreshold": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceInferenceEndpoint).GetScalingThreshold()).ToDataRes(types.Float)
+	},
+	"huggingface.inferenceEndpoint.task": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceInferenceEndpoint).GetTask()).ToDataRes(types.String)
+	},
+	"huggingface.inferenceEndpoint.imageType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceInferenceEndpoint).GetImageType()).ToDataRes(types.String)
+	},
+	"huggingface.inferenceEndpoint.imageUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceInferenceEndpoint).GetImageUrl()).ToDataRes(types.String)
+	},
+	"huggingface.inferenceEndpoint.privateServiceName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceInferenceEndpoint).GetPrivateServiceName()).ToDataRes(types.String)
+	},
+	"huggingface.inferenceEndpoint.cacheHttpResponses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceInferenceEndpoint).GetCacheHttpResponses()).ToDataRes(types.Bool)
+	},
+	"huggingface.inferenceEndpoint.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceInferenceEndpoint).GetTags()).ToDataRes(types.Array(types.String))
+	},
+	"huggingface.job.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetId()).ToDataRes(types.String)
+	},
+	"huggingface.job.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"huggingface.job.startedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetStartedAt()).ToDataRes(types.Time)
+	},
+	"huggingface.job.finishedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetFinishedAt()).ToDataRes(types.Time)
+	},
+	"huggingface.job.dockerImage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetDockerImage()).ToDataRes(types.String)
+	},
+	"huggingface.job.spaceId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetSpaceId()).ToDataRes(types.String)
+	},
+	"huggingface.job.space": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetSpace()).ToDataRes(types.Resource("huggingface.space"))
+	},
+	"huggingface.job.flavor": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetFlavor()).ToDataRes(types.String)
+	},
+	"huggingface.job.owner": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetOwner()).ToDataRes(types.String)
+	},
+	"huggingface.job.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetCreatedBy()).ToDataRes(types.String)
+	},
+	"huggingface.job.initiatorType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetInitiatorType()).ToDataRes(types.String)
+	},
+	"huggingface.job.initiatorName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetInitiatorName()).ToDataRes(types.String)
+	},
+	"huggingface.job.scheduledJob": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetScheduledJob()).ToDataRes(types.Resource("huggingface.scheduledJob"))
+	},
+	"huggingface.job.webhook": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetWebhook()).ToDataRes(types.Resource("huggingface.webhook"))
+	},
+	"huggingface.job.duplicatedFrom": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetDuplicatedFrom()).ToDataRes(types.Resource("huggingface.job"))
+	},
+	"huggingface.job.labels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetLabels()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"huggingface.job.secretNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetSecretNames()).ToDataRes(types.Array(types.String))
+	},
+	"huggingface.job.exposedPorts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetExposedPorts()).ToDataRes(types.Array(types.Int))
+	},
+	"huggingface.job.publicPorts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetPublicPorts()).ToDataRes(types.Array(types.Int))
+	},
+	"huggingface.job.sshUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetSshUrl()).ToDataRes(types.String)
+	},
+	"huggingface.job.timeout": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetTimeout()).ToDataRes(types.Int)
+	},
+	"huggingface.job.stage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetStage()).ToDataRes(types.String)
+	},
+	"huggingface.job.statusMessage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetStatusMessage()).ToDataRes(types.String)
+	},
+	"huggingface.scheduledJob.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceScheduledJob).GetId()).ToDataRes(types.String)
+	},
+	"huggingface.scheduledJob.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceScheduledJob).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"huggingface.scheduledJob.schedule": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceScheduledJob).GetSchedule()).ToDataRes(types.String)
+	},
+	"huggingface.scheduledJob.suspend": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceScheduledJob).GetSuspend()).ToDataRes(types.Bool)
+	},
+	"huggingface.scheduledJob.concurrency": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceScheduledJob).GetConcurrency()).ToDataRes(types.Bool)
+	},
+	"huggingface.scheduledJob.lastJob": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceScheduledJob).GetLastJob()).ToDataRes(types.Resource("huggingface.job"))
+	},
+	"huggingface.scheduledJob.lastJobAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceScheduledJob).GetLastJobAt()).ToDataRes(types.Time)
+	},
+	"huggingface.scheduledJob.nextJobRunAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceScheduledJob).GetNextJobRunAt()).ToDataRes(types.Time)
+	},
+	"huggingface.scheduledJob.owner": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceScheduledJob).GetOwner()).ToDataRes(types.String)
+	},
+	"huggingface.scheduledJob.dockerImage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceScheduledJob).GetDockerImage()).ToDataRes(types.String)
+	},
+	"huggingface.scheduledJob.spaceId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceScheduledJob).GetSpaceId()).ToDataRes(types.String)
+	},
+	"huggingface.scheduledJob.space": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceScheduledJob).GetSpace()).ToDataRes(types.Resource("huggingface.space"))
+	},
+	"huggingface.scheduledJob.flavor": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceScheduledJob).GetFlavor()).ToDataRes(types.String)
+	},
+	"huggingface.scheduledJob.labels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceScheduledJob).GetLabels()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"huggingface.scheduledJob.secretNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceScheduledJob).GetSecretNames()).ToDataRes(types.Array(types.String))
+	},
+	"huggingface.scheduledJob.exposedPorts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceScheduledJob).GetExposedPorts()).ToDataRes(types.Array(types.Int))
+	},
+	"huggingface.scheduledJob.publicPorts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceScheduledJob).GetPublicPorts()).ToDataRes(types.Array(types.Int))
+	},
+	"huggingface.scheduledJob.timeout": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceScheduledJob).GetTimeout()).ToDataRes(types.Int)
 	},
 }
 
@@ -422,6 +1058,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"huggingface.inferenceEndpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHuggingface).InferenceEndpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.jobs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingface).Jobs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.scheduledJobs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingface).ScheduledJobs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"huggingface.user.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -492,6 +1136,158 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlHuggingfaceOrganization).IsEnterprise, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"huggingface.organization.plan": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganization).Plan, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.securityRestrictions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganization).SecurityRestrictions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.members": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganization).Members, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.networkSecurity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganization).NetworkSecurity, ok = plugin.RawToTValue[*mqlHuggingfaceOrganizationNetworkSecuritySettings](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.memberTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganization).MemberTokens, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.member.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationMember).__id, ok = v.Value.(string)
+		return
+	},
+	"huggingface.organization.member.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationMember).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.member.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationMember).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.member.fullname": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationMember).Fullname, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.member.role": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationMember).Role, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.member.twoFaEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationMember).TwoFaEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.member.isExternalCollaborator": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationMember).IsExternalCollaborator, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.member.verifiedEmail": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationMember).VerifiedEmail, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.member.resourceGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationMember).ResourceGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.member.resourceGroup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationMemberResourceGroup).__id, ok = v.Value.(string)
+		return
+	},
+	"huggingface.organization.member.resourceGroup.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationMemberResourceGroup).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.member.resourceGroup.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationMemberResourceGroup).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.member.resourceGroup.role": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationMemberResourceGroup).Role, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.member.resourceGroup.assignedRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationMemberResourceGroup).AssignedRole, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.networkSecuritySettings.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationNetworkSecuritySettings).__id, ok = v.Value.(string)
+		return
+	},
+	"huggingface.organization.networkSecuritySettings.enforceAuth": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationNetworkSecuritySettings).EnforceAuth, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.networkSecuritySettings.enforceIpRestriction": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationNetworkSecuritySettings).EnforceIpRestriction, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.networkSecuritySettings.ipRanges": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationNetworkSecuritySettings).IpRanges, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.networkSecuritySettings.areCidrRangesApproved": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationNetworkSecuritySettings).AreCidrRangesApproved, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.networkSecuritySettings.blockedContents": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationNetworkSecuritySettings).BlockedContents, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.networkSecuritySettings.allowedContents": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationNetworkSecuritySettings).AllowedContents, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.contentRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationContentRule).__id, ok = v.Value.(string)
+		return
+	},
+	"huggingface.organization.contentRule.resource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationContentRule).Resource, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.contentRule.scope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationContentRule).Scope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.memberToken.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationMemberToken).__id, ok = v.Value.(string)
+		return
+	},
+	"huggingface.organization.memberToken.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationMemberToken).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.memberToken.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationMemberToken).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.memberToken.role": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationMemberToken).Role, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.memberToken.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationMemberToken).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.memberToken.lastUsedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationMemberToken).LastUsedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.memberToken.owner": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationMemberToken).Owner, ok = plugin.RawToTValue[*mqlHuggingfaceOrganizationMember](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.memberToken.authorizationStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationMemberToken).AuthorizationStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.memberToken.scopedPermissions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationMemberToken).ScopedPermissions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"huggingface.accessToken.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHuggingfaceAccessToken).__id, ok = v.Value.(string)
 		return
@@ -506,6 +1302,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"huggingface.accessToken.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHuggingfaceAccessToken).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"huggingface.accessToken.expiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceAccessToken).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"huggingface.accessToken.canReadGatedRepos": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -596,6 +1396,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlHuggingfaceModel).Gated, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"huggingface.model.gatedMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceModel).GatedMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"huggingface.model.disabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHuggingfaceModel).Disabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -618,6 +1422,86 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"huggingface.model.siblings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHuggingfaceModel).Siblings, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.model.securityStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceModel).SecurityStatus, ok = plugin.RawToTValue[*mqlHuggingfaceRepositoryScan](v.Value, v.Error)
+		return
+	},
+	"huggingface.model.trustedPublishers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceModel).TrustedPublishers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.model.accessRequests": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceModel).AccessRequests, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.model.inferenceProviders": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceModel).InferenceProviders, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.model.parameterCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceModel).ParameterCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"huggingface.model.parameterDtypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceModel).ParameterDtypes, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.model.ggufArchitecture": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceModel).GgufArchitecture, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.model.ggufContextLength": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceModel).GgufContextLength, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"huggingface.model.ggufParameterCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceModel).GgufParameterCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"huggingface.model.ggufFileSize": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceModel).GgufFileSize, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"huggingface.model.baseModelRelation": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceModel).BaseModelRelation, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.model.baseModels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceModel).BaseModels, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.model.resourceGroupId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceModel).ResourceGroupId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.model.resourceGroupName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceModel).ResourceGroupName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.model.usedStorage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceModel).UsedStorage, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"huggingface.model.inferenceProvider.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceModelInferenceProvider).__id, ok = v.Value.(string)
+		return
+	},
+	"huggingface.model.inferenceProvider.provider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceModelInferenceProvider).Provider, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.model.inferenceProvider.providerModelId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceModelInferenceProvider).ProviderModelId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.model.inferenceProvider.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceModelInferenceProvider).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.model.inferenceProvider.task": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceModelInferenceProvider).Task, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"huggingface.dataset.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -648,12 +1532,68 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlHuggingfaceDataset).Downloads, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
+	"huggingface.dataset.downloadsAllTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceDataset).DownloadsAllTime, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
 	"huggingface.dataset.likes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHuggingfaceDataset).Likes, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"huggingface.dataset.private": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHuggingfaceDataset).Private, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"huggingface.dataset.gated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceDataset).Gated, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"huggingface.dataset.gatedMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceDataset).GatedMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.dataset.disabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceDataset).Disabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"huggingface.dataset.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceDataset).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"huggingface.dataset.lastModified": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceDataset).LastModified, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"huggingface.dataset.sha": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceDataset).Sha, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.dataset.securityStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceDataset).SecurityStatus, ok = plugin.RawToTValue[*mqlHuggingfaceRepositoryScan](v.Value, v.Error)
+		return
+	},
+	"huggingface.dataset.trustedPublishers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceDataset).TrustedPublishers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.dataset.accessRequests": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceDataset).AccessRequests, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.dataset.license": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceDataset).License, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.dataset.cardData": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceDataset).CardData, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"huggingface.dataset.resourceGroupId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceDataset).ResourceGroupId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.dataset.resourceGroupName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceDataset).ResourceGroupName, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"huggingface.space.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -688,6 +1628,230 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlHuggingfaceSpace).Private, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"huggingface.space.sdk": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceSpace).Sdk, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.space.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceSpace).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.space.subdomain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceSpace).Subdomain, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.space.disabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceSpace).Disabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"huggingface.space.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceSpace).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"huggingface.space.lastModified": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceSpace).LastModified, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"huggingface.space.sha": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceSpace).Sha, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.space.runtime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceSpace).Runtime, ok = plugin.RawToTValue[*mqlHuggingfaceSpaceRuntimeStatus](v.Value, v.Error)
+		return
+	},
+	"huggingface.space.securityStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceSpace).SecurityStatus, ok = plugin.RawToTValue[*mqlHuggingfaceRepositoryScan](v.Value, v.Error)
+		return
+	},
+	"huggingface.space.trustedPublishers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceSpace).TrustedPublishers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.space.license": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceSpace).License, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.space.cardData": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceSpace).CardData, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"huggingface.space.resourceGroupId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceSpace).ResourceGroupId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.space.resourceGroupName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceSpace).ResourceGroupName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.space.secrets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceSpace).Secrets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.space.secret.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceSpaceSecret).__id, ok = v.Value.(string)
+		return
+	},
+	"huggingface.space.secret.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceSpaceSecret).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.space.secret.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceSpaceSecret).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.space.secret.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceSpaceSecret).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"huggingface.trustedPublisher.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceTrustedPublisher).__id, ok = v.Value.(string)
+		return
+	},
+	"huggingface.trustedPublisher.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceTrustedPublisher).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.trustedPublisher.issuerUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceTrustedPublisher).IssuerUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.trustedPublisher.claims": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceTrustedPublisher).Claims, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"huggingface.trustedPublisher.permissions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceTrustedPublisher).Permissions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.trustedPublisher.capabilities": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceTrustedPublisher).Capabilities, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.trustedPublisher.configuredBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceTrustedPublisher).ConfiguredBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.trustedPublisher.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceTrustedPublisher).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"huggingface.trustedPublisher.lastUsedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceTrustedPublisher).LastUsedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"huggingface.accessRequest.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceAccessRequest).__id, ok = v.Value.(string)
+		return
+	},
+	"huggingface.accessRequest.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceAccessRequest).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.accessRequest.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceAccessRequest).User, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.accessRequest.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceAccessRequest).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.accessRequest.grantedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceAccessRequest).GrantedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.accessRequest.requestedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceAccessRequest).RequestedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"huggingface.accessRequest.reviewedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceAccessRequest).ReviewedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"huggingface.space.runtimeStatus.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceSpaceRuntimeStatus).__id, ok = v.Value.(string)
+		return
+	},
+	"huggingface.space.runtimeStatus.stage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceSpaceRuntimeStatus).Stage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.space.runtimeStatus.currentHardware": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceSpaceRuntimeStatus).CurrentHardware, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.space.runtimeStatus.requestedHardware": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceSpaceRuntimeStatus).RequestedHardware, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.space.runtimeStatus.currentReplicas": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceSpaceRuntimeStatus).CurrentReplicas, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"huggingface.space.runtimeStatus.requestedReplicas": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceSpaceRuntimeStatus).RequestedReplicas, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"huggingface.space.runtimeStatus.autoscaling": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceSpaceRuntimeStatus).Autoscaling, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"huggingface.space.runtimeStatus.gcTimeout": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceSpaceRuntimeStatus).GcTimeout, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"huggingface.space.runtimeStatus.devMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceSpaceRuntimeStatus).DevMode, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"huggingface.space.runtimeStatus.domains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceSpaceRuntimeStatus).Domains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.space.runtimeStatus.currentHardwareCostPerMinute": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceSpaceRuntimeStatus).CurrentHardwareCostPerMinute, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"huggingface.space.runtimeStatus.requestedHardwareCostPerMinute": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceSpaceRuntimeStatus).RequestedHardwareCostPerMinute, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"huggingface.space.domain.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceSpaceDomain).__id, ok = v.Value.(string)
+		return
+	},
+	"huggingface.space.domain.domain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceSpaceDomain).Domain, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.space.domain.stage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceSpaceDomain).Stage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.repositoryScan.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceRepositoryScan).__id, ok = v.Value.(string)
+		return
+	},
+	"huggingface.repositoryScan.scansDone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceRepositoryScan).ScansDone, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"huggingface.repositoryScan.filesWithIssues": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceRepositoryScan).FilesWithIssues, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.repositoryScan.file.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceRepositoryScanFile).__id, ok = v.Value.(string)
+		return
+	},
+	"huggingface.repositoryScan.file.path": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceRepositoryScanFile).Path, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.repositoryScan.file.level": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceRepositoryScanFile).Level, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"huggingface.webhook.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHuggingfaceWebhook).__id, ok = v.Value.(string)
 		return
@@ -710,6 +1874,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"huggingface.webhook.watched": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHuggingfaceWebhook).Watched, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.webhook.hasSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceWebhook).HasSecret, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"huggingface.webhook.lastTriggerAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceWebhook).LastTriggerAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"huggingface.webhook.jobDockerImage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceWebhook).JobDockerImage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.webhook.jobSpace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceWebhook).JobSpace, ok = plugin.RawToTValue[*mqlHuggingfaceSpace](v.Value, v.Error)
 		return
 	},
 	"huggingface.inferenceEndpoint.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -748,6 +1928,270 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlHuggingfaceInferenceEndpoint).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"huggingface.inferenceEndpoint.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceInferenceEndpoint).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.inferenceEndpoint.deployedModel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceInferenceEndpoint).DeployedModel, ok = plugin.RawToTValue[*mqlHuggingfaceModel](v.Value, v.Error)
+		return
+	},
+	"huggingface.inferenceEndpoint.revision": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceInferenceEndpoint).Revision, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.inferenceEndpoint.vendor": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceInferenceEndpoint).Vendor, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.inferenceEndpoint.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceInferenceEndpoint).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.inferenceEndpoint.instanceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceInferenceEndpoint).InstanceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.inferenceEndpoint.minReplica": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceInferenceEndpoint).MinReplica, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"huggingface.inferenceEndpoint.maxReplica": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceInferenceEndpoint).MaxReplica, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"huggingface.inferenceEndpoint.lastUsedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceInferenceEndpoint).LastUsedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"huggingface.inferenceEndpoint.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceInferenceEndpoint).CreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.inferenceEndpoint.updatedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceInferenceEndpoint).UpdatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.inferenceEndpoint.secretNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceInferenceEndpoint).SecretNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.inferenceEndpoint.accelerator": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceInferenceEndpoint).Accelerator, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.inferenceEndpoint.instanceSize": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceInferenceEndpoint).InstanceSize, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.inferenceEndpoint.scaleToZeroTimeout": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceInferenceEndpoint).ScaleToZeroTimeout, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"huggingface.inferenceEndpoint.scalingMetric": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceInferenceEndpoint).ScalingMetric, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.inferenceEndpoint.scalingThreshold": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceInferenceEndpoint).ScalingThreshold, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"huggingface.inferenceEndpoint.task": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceInferenceEndpoint).Task, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.inferenceEndpoint.imageType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceInferenceEndpoint).ImageType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.inferenceEndpoint.imageUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceInferenceEndpoint).ImageUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.inferenceEndpoint.privateServiceName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceInferenceEndpoint).PrivateServiceName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.inferenceEndpoint.cacheHttpResponses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceInferenceEndpoint).CacheHttpResponses, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"huggingface.inferenceEndpoint.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceInferenceEndpoint).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).__id, ok = v.Value.(string)
+		return
+	},
+	"huggingface.job.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.startedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).StartedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.finishedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).FinishedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.dockerImage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).DockerImage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.spaceId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).SpaceId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.space": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).Space, ok = plugin.RawToTValue[*mqlHuggingfaceSpace](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.flavor": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).Flavor, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.owner": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).Owner, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).CreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.initiatorType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).InitiatorType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.initiatorName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).InitiatorName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.scheduledJob": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).ScheduledJob, ok = plugin.RawToTValue[*mqlHuggingfaceScheduledJob](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.webhook": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).Webhook, ok = plugin.RawToTValue[*mqlHuggingfaceWebhook](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.duplicatedFrom": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).DuplicatedFrom, ok = plugin.RawToTValue[*mqlHuggingfaceJob](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.secretNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).SecretNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.exposedPorts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).ExposedPorts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.publicPorts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).PublicPorts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.sshUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).SshUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.timeout": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).Timeout, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.stage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).Stage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.statusMessage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).StatusMessage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.scheduledJob.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).__id, ok = v.Value.(string)
+		return
+	},
+	"huggingface.scheduledJob.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.scheduledJob.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"huggingface.scheduledJob.schedule": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).Schedule, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.scheduledJob.suspend": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).Suspend, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"huggingface.scheduledJob.concurrency": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).Concurrency, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"huggingface.scheduledJob.lastJob": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).LastJob, ok = plugin.RawToTValue[*mqlHuggingfaceJob](v.Value, v.Error)
+		return
+	},
+	"huggingface.scheduledJob.lastJobAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).LastJobAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"huggingface.scheduledJob.nextJobRunAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).NextJobRunAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"huggingface.scheduledJob.owner": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).Owner, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.scheduledJob.dockerImage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).DockerImage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.scheduledJob.spaceId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).SpaceId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.scheduledJob.space": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).Space, ok = plugin.RawToTValue[*mqlHuggingfaceSpace](v.Value, v.Error)
+		return
+	},
+	"huggingface.scheduledJob.flavor": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).Flavor, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.scheduledJob.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.scheduledJob.secretNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).SecretNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.scheduledJob.exposedPorts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).ExposedPorts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.scheduledJob.publicPorts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).PublicPorts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.scheduledJob.timeout": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).Timeout, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
 }
 
 func SetData(resource plugin.Resource, field string, val *llx.RawData) error {
@@ -784,6 +2228,8 @@ type mqlHuggingface struct {
 	Spaces             plugin.TValue[[]any]
 	Webhooks           plugin.TValue[[]any]
 	InferenceEndpoints plugin.TValue[[]any]
+	Jobs               plugin.TValue[[]any]
+	ScheduledJobs      plugin.TValue[[]any]
 }
 
 // createHuggingface creates a new instance of this resource
@@ -935,6 +2381,38 @@ func (c *mqlHuggingface) GetInferenceEndpoints() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlHuggingface) GetJobs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Jobs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface", c.__id, "jobs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.jobs()
+	})
+}
+
+func (c *mqlHuggingface) GetScheduledJobs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ScheduledJobs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface", c.__id, "scheduledJobs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.scheduledJobs()
+	})
+}
+
 // mqlHuggingfaceUser for the huggingface.user resource
 type mqlHuggingfaceUser struct {
 	MqlRuntime *plugin.Runtime
@@ -1031,14 +2509,19 @@ type mqlHuggingfaceOrganization struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlHuggingfaceOrganizationInternal it will be used here
-	Id           plugin.TValue[string]
-	Name         plugin.TValue[string]
-	Fullname     plugin.TValue[string]
-	Email        plugin.TValue[string]
-	CanPay       plugin.TValue[bool]
-	AvatarUrl    plugin.TValue[string]
-	RoleInOrg    plugin.TValue[string]
-	IsEnterprise plugin.TValue[bool]
+	Id                   plugin.TValue[string]
+	Name                 plugin.TValue[string]
+	Fullname             plugin.TValue[string]
+	Email                plugin.TValue[string]
+	CanPay               plugin.TValue[bool]
+	AvatarUrl            plugin.TValue[string]
+	RoleInOrg            plugin.TValue[string]
+	IsEnterprise         plugin.TValue[bool]
+	Plan                 plugin.TValue[string]
+	SecurityRestrictions plugin.TValue[[]any]
+	Members              plugin.TValue[[]any]
+	NetworkSecurity      plugin.TValue[*mqlHuggingfaceOrganizationNetworkSecuritySettings]
+	MemberTokens         plugin.TValue[[]any]
 }
 
 // createHuggingfaceOrganization creates a new instance of this resource
@@ -1110,6 +2593,434 @@ func (c *mqlHuggingfaceOrganization) GetIsEnterprise() *plugin.TValue[bool] {
 	return &c.IsEnterprise
 }
 
+func (c *mqlHuggingfaceOrganization) GetPlan() *plugin.TValue[string] {
+	return &c.Plan
+}
+
+func (c *mqlHuggingfaceOrganization) GetSecurityRestrictions() *plugin.TValue[[]any] {
+	return &c.SecurityRestrictions
+}
+
+func (c *mqlHuggingfaceOrganization) GetMembers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Members, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface.organization", c.__id, "members")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.members()
+	})
+}
+
+func (c *mqlHuggingfaceOrganization) GetNetworkSecurity() *plugin.TValue[*mqlHuggingfaceOrganizationNetworkSecuritySettings] {
+	return plugin.GetOrCompute[*mqlHuggingfaceOrganizationNetworkSecuritySettings](&c.NetworkSecurity, func() (*mqlHuggingfaceOrganizationNetworkSecuritySettings, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface.organization", c.__id, "networkSecurity")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlHuggingfaceOrganizationNetworkSecuritySettings), nil
+			}
+		}
+
+		return c.networkSecurity()
+	})
+}
+
+func (c *mqlHuggingfaceOrganization) GetMemberTokens() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.MemberTokens, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface.organization", c.__id, "memberTokens")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.memberTokens()
+	})
+}
+
+// mqlHuggingfaceOrganizationMember for the huggingface.organization.member resource
+type mqlHuggingfaceOrganizationMember struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlHuggingfaceOrganizationMemberInternal it will be used here
+	Id                     plugin.TValue[string]
+	Name                   plugin.TValue[string]
+	Fullname               plugin.TValue[string]
+	Role                   plugin.TValue[string]
+	TwoFaEnabled           plugin.TValue[bool]
+	IsExternalCollaborator plugin.TValue[bool]
+	VerifiedEmail          plugin.TValue[string]
+	ResourceGroups         plugin.TValue[[]any]
+}
+
+// createHuggingfaceOrganizationMember creates a new instance of this resource
+func createHuggingfaceOrganizationMember(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlHuggingfaceOrganizationMember{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("huggingface.organization.member", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlHuggingfaceOrganizationMember) MqlName() string {
+	return "huggingface.organization.member"
+}
+
+func (c *mqlHuggingfaceOrganizationMember) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlHuggingfaceOrganizationMember) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlHuggingfaceOrganizationMember) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlHuggingfaceOrganizationMember) GetFullname() *plugin.TValue[string] {
+	return &c.Fullname
+}
+
+func (c *mqlHuggingfaceOrganizationMember) GetRole() *plugin.TValue[string] {
+	return &c.Role
+}
+
+func (c *mqlHuggingfaceOrganizationMember) GetTwoFaEnabled() *plugin.TValue[bool] {
+	return &c.TwoFaEnabled
+}
+
+func (c *mqlHuggingfaceOrganizationMember) GetIsExternalCollaborator() *plugin.TValue[bool] {
+	return &c.IsExternalCollaborator
+}
+
+func (c *mqlHuggingfaceOrganizationMember) GetVerifiedEmail() *plugin.TValue[string] {
+	return &c.VerifiedEmail
+}
+
+func (c *mqlHuggingfaceOrganizationMember) GetResourceGroups() *plugin.TValue[[]any] {
+	return &c.ResourceGroups
+}
+
+// mqlHuggingfaceOrganizationMemberResourceGroup for the huggingface.organization.member.resourceGroup resource
+type mqlHuggingfaceOrganizationMemberResourceGroup struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlHuggingfaceOrganizationMemberResourceGroupInternal it will be used here
+	Id           plugin.TValue[string]
+	Name         plugin.TValue[string]
+	Role         plugin.TValue[string]
+	AssignedRole plugin.TValue[string]
+}
+
+// createHuggingfaceOrganizationMemberResourceGroup creates a new instance of this resource
+func createHuggingfaceOrganizationMemberResourceGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlHuggingfaceOrganizationMemberResourceGroup{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("huggingface.organization.member.resourceGroup", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlHuggingfaceOrganizationMemberResourceGroup) MqlName() string {
+	return "huggingface.organization.member.resourceGroup"
+}
+
+func (c *mqlHuggingfaceOrganizationMemberResourceGroup) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlHuggingfaceOrganizationMemberResourceGroup) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlHuggingfaceOrganizationMemberResourceGroup) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlHuggingfaceOrganizationMemberResourceGroup) GetRole() *plugin.TValue[string] {
+	return &c.Role
+}
+
+func (c *mqlHuggingfaceOrganizationMemberResourceGroup) GetAssignedRole() *plugin.TValue[string] {
+	return &c.AssignedRole
+}
+
+// mqlHuggingfaceOrganizationNetworkSecuritySettings for the huggingface.organization.networkSecuritySettings resource
+type mqlHuggingfaceOrganizationNetworkSecuritySettings struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlHuggingfaceOrganizationNetworkSecuritySettingsInternal it will be used here
+	EnforceAuth           plugin.TValue[bool]
+	EnforceIpRestriction  plugin.TValue[bool]
+	IpRanges              plugin.TValue[[]any]
+	AreCidrRangesApproved plugin.TValue[bool]
+	BlockedContents       plugin.TValue[[]any]
+	AllowedContents       plugin.TValue[[]any]
+}
+
+// createHuggingfaceOrganizationNetworkSecuritySettings creates a new instance of this resource
+func createHuggingfaceOrganizationNetworkSecuritySettings(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlHuggingfaceOrganizationNetworkSecuritySettings{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("huggingface.organization.networkSecuritySettings", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlHuggingfaceOrganizationNetworkSecuritySettings) MqlName() string {
+	return "huggingface.organization.networkSecuritySettings"
+}
+
+func (c *mqlHuggingfaceOrganizationNetworkSecuritySettings) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlHuggingfaceOrganizationNetworkSecuritySettings) GetEnforceAuth() *plugin.TValue[bool] {
+	return &c.EnforceAuth
+}
+
+func (c *mqlHuggingfaceOrganizationNetworkSecuritySettings) GetEnforceIpRestriction() *plugin.TValue[bool] {
+	return &c.EnforceIpRestriction
+}
+
+func (c *mqlHuggingfaceOrganizationNetworkSecuritySettings) GetIpRanges() *plugin.TValue[[]any] {
+	return &c.IpRanges
+}
+
+func (c *mqlHuggingfaceOrganizationNetworkSecuritySettings) GetAreCidrRangesApproved() *plugin.TValue[bool] {
+	return &c.AreCidrRangesApproved
+}
+
+func (c *mqlHuggingfaceOrganizationNetworkSecuritySettings) GetBlockedContents() *plugin.TValue[[]any] {
+	return &c.BlockedContents
+}
+
+func (c *mqlHuggingfaceOrganizationNetworkSecuritySettings) GetAllowedContents() *plugin.TValue[[]any] {
+	return &c.AllowedContents
+}
+
+// mqlHuggingfaceOrganizationContentRule for the huggingface.organization.contentRule resource
+type mqlHuggingfaceOrganizationContentRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlHuggingfaceOrganizationContentRuleInternal it will be used here
+	Resource plugin.TValue[string]
+	Scope    plugin.TValue[string]
+}
+
+// createHuggingfaceOrganizationContentRule creates a new instance of this resource
+func createHuggingfaceOrganizationContentRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlHuggingfaceOrganizationContentRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("huggingface.organization.contentRule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlHuggingfaceOrganizationContentRule) MqlName() string {
+	return "huggingface.organization.contentRule"
+}
+
+func (c *mqlHuggingfaceOrganizationContentRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlHuggingfaceOrganizationContentRule) GetResource() *plugin.TValue[string] {
+	return &c.Resource
+}
+
+func (c *mqlHuggingfaceOrganizationContentRule) GetScope() *plugin.TValue[string] {
+	return &c.Scope
+}
+
+// mqlHuggingfaceOrganizationMemberToken for the huggingface.organization.memberToken resource
+type mqlHuggingfaceOrganizationMemberToken struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlHuggingfaceOrganizationMemberTokenInternal
+	Id                  plugin.TValue[string]
+	DisplayName         plugin.TValue[string]
+	Role                plugin.TValue[string]
+	CreatedAt           plugin.TValue[*time.Time]
+	LastUsedAt          plugin.TValue[*time.Time]
+	Owner               plugin.TValue[*mqlHuggingfaceOrganizationMember]
+	AuthorizationStatus plugin.TValue[string]
+	ScopedPermissions   plugin.TValue[[]any]
+}
+
+// createHuggingfaceOrganizationMemberToken creates a new instance of this resource
+func createHuggingfaceOrganizationMemberToken(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlHuggingfaceOrganizationMemberToken{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("huggingface.organization.memberToken", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlHuggingfaceOrganizationMemberToken) MqlName() string {
+	return "huggingface.organization.memberToken"
+}
+
+func (c *mqlHuggingfaceOrganizationMemberToken) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlHuggingfaceOrganizationMemberToken) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlHuggingfaceOrganizationMemberToken) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlHuggingfaceOrganizationMemberToken) GetRole() *plugin.TValue[string] {
+	return &c.Role
+}
+
+func (c *mqlHuggingfaceOrganizationMemberToken) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlHuggingfaceOrganizationMemberToken) GetLastUsedAt() *plugin.TValue[*time.Time] {
+	return &c.LastUsedAt
+}
+
+func (c *mqlHuggingfaceOrganizationMemberToken) GetOwner() *plugin.TValue[*mqlHuggingfaceOrganizationMember] {
+	return plugin.GetOrCompute[*mqlHuggingfaceOrganizationMember](&c.Owner, func() (*mqlHuggingfaceOrganizationMember, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface.organization.memberToken", c.__id, "owner")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlHuggingfaceOrganizationMember), nil
+			}
+		}
+
+		return c.owner()
+	})
+}
+
+func (c *mqlHuggingfaceOrganizationMemberToken) GetAuthorizationStatus() *plugin.TValue[string] {
+	return &c.AuthorizationStatus
+}
+
+func (c *mqlHuggingfaceOrganizationMemberToken) GetScopedPermissions() *plugin.TValue[[]any] {
+	return &c.ScopedPermissions
+}
+
 // mqlHuggingfaceAccessToken for the huggingface.accessToken resource
 type mqlHuggingfaceAccessToken struct {
 	MqlRuntime *plugin.Runtime
@@ -1118,6 +3029,7 @@ type mqlHuggingfaceAccessToken struct {
 	DisplayName       plugin.TValue[string]
 	Role              plugin.TValue[string]
 	CreatedAt         plugin.TValue[*time.Time]
+	ExpiresAt         plugin.TValue[*time.Time]
 	CanReadGatedRepos plugin.TValue[bool]
 	GlobalPermissions plugin.TValue[[]any]
 	ScopedPermissions plugin.TValue[[]any]
@@ -1170,6 +3082,10 @@ func (c *mqlHuggingfaceAccessToken) GetRole() *plugin.TValue[string] {
 
 func (c *mqlHuggingfaceAccessToken) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
+}
+
+func (c *mqlHuggingfaceAccessToken) GetExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.ExpiresAt
 }
 
 func (c *mqlHuggingfaceAccessToken) GetCanReadGatedRepos() *plugin.TValue[bool] {
@@ -1253,25 +3169,41 @@ type mqlHuggingfaceModel struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlHuggingfaceModelInternal
-	Id           plugin.TValue[string]
-	ModelId      plugin.TValue[string]
-	Author       plugin.TValue[string]
-	Private      plugin.TValue[bool]
-	PipelineTag  plugin.TValue[string]
-	LibraryName  plugin.TValue[string]
-	Tags         plugin.TValue[[]any]
-	Downloads    plugin.TValue[int64]
-	Likes        plugin.TValue[int64]
-	Sha          plugin.TValue[string]
-	CreatedAt    plugin.TValue[*time.Time]
-	LastModified plugin.TValue[*time.Time]
-	Gated        plugin.TValue[bool]
-	Disabled     plugin.TValue[bool]
-	License      plugin.TValue[string]
-	CardData     plugin.TValue[any]
-	ModelCard    plugin.TValue[string]
-	Config       plugin.TValue[any]
-	Siblings     plugin.TValue[[]any]
+	Id                 plugin.TValue[string]
+	ModelId            plugin.TValue[string]
+	Author             plugin.TValue[string]
+	Private            plugin.TValue[bool]
+	PipelineTag        plugin.TValue[string]
+	LibraryName        plugin.TValue[string]
+	Tags               plugin.TValue[[]any]
+	Downloads          plugin.TValue[int64]
+	Likes              plugin.TValue[int64]
+	Sha                plugin.TValue[string]
+	CreatedAt          plugin.TValue[*time.Time]
+	LastModified       plugin.TValue[*time.Time]
+	Gated              plugin.TValue[bool]
+	GatedMode          plugin.TValue[string]
+	Disabled           plugin.TValue[bool]
+	License            plugin.TValue[string]
+	CardData           plugin.TValue[any]
+	ModelCard          plugin.TValue[string]
+	Config             plugin.TValue[any]
+	Siblings           plugin.TValue[[]any]
+	SecurityStatus     plugin.TValue[*mqlHuggingfaceRepositoryScan]
+	TrustedPublishers  plugin.TValue[[]any]
+	AccessRequests     plugin.TValue[[]any]
+	InferenceProviders plugin.TValue[[]any]
+	ParameterCount     plugin.TValue[int64]
+	ParameterDtypes    plugin.TValue[map[string]any]
+	GgufArchitecture   plugin.TValue[string]
+	GgufContextLength  plugin.TValue[int64]
+	GgufParameterCount plugin.TValue[int64]
+	GgufFileSize       plugin.TValue[int64]
+	BaseModelRelation  plugin.TValue[string]
+	BaseModels         plugin.TValue[[]any]
+	ResourceGroupId    plugin.TValue[string]
+	ResourceGroupName  plugin.TValue[string]
+	UsedStorage        plugin.TValue[int64]
 }
 
 // createHuggingfaceModel creates a new instance of this resource
@@ -1369,6 +3301,10 @@ func (c *mqlHuggingfaceModel) GetGated() *plugin.TValue[bool] {
 	return &c.Gated
 }
 
+func (c *mqlHuggingfaceModel) GetGatedMode() *plugin.TValue[string] {
+	return &c.GatedMode
+}
+
 func (c *mqlHuggingfaceModel) GetDisabled() *plugin.TValue[bool] {
 	return &c.Disabled
 }
@@ -1403,19 +3339,237 @@ func (c *mqlHuggingfaceModel) GetSiblings() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlHuggingfaceModel) GetSecurityStatus() *plugin.TValue[*mqlHuggingfaceRepositoryScan] {
+	return plugin.GetOrCompute[*mqlHuggingfaceRepositoryScan](&c.SecurityStatus, func() (*mqlHuggingfaceRepositoryScan, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface.model", c.__id, "securityStatus")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlHuggingfaceRepositoryScan), nil
+			}
+		}
+
+		return c.securityStatus()
+	})
+}
+
+func (c *mqlHuggingfaceModel) GetTrustedPublishers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TrustedPublishers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface.model", c.__id, "trustedPublishers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.trustedPublishers()
+	})
+}
+
+func (c *mqlHuggingfaceModel) GetAccessRequests() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AccessRequests, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface.model", c.__id, "accessRequests")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.accessRequests()
+	})
+}
+
+func (c *mqlHuggingfaceModel) GetInferenceProviders() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.InferenceProviders, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface.model", c.__id, "inferenceProviders")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.inferenceProviders()
+	})
+}
+
+func (c *mqlHuggingfaceModel) GetParameterCount() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.ParameterCount, func() (int64, error) {
+		return c.parameterCount()
+	})
+}
+
+func (c *mqlHuggingfaceModel) GetParameterDtypes() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.ParameterDtypes, func() (map[string]any, error) {
+		return c.parameterDtypes()
+	})
+}
+
+func (c *mqlHuggingfaceModel) GetGgufArchitecture() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.GgufArchitecture, func() (string, error) {
+		return c.ggufArchitecture()
+	})
+}
+
+func (c *mqlHuggingfaceModel) GetGgufContextLength() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.GgufContextLength, func() (int64, error) {
+		return c.ggufContextLength()
+	})
+}
+
+func (c *mqlHuggingfaceModel) GetGgufParameterCount() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.GgufParameterCount, func() (int64, error) {
+		return c.ggufParameterCount()
+	})
+}
+
+func (c *mqlHuggingfaceModel) GetGgufFileSize() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.GgufFileSize, func() (int64, error) {
+		return c.ggufFileSize()
+	})
+}
+
+func (c *mqlHuggingfaceModel) GetBaseModelRelation() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.BaseModelRelation, func() (string, error) {
+		return c.baseModelRelation()
+	})
+}
+
+func (c *mqlHuggingfaceModel) GetBaseModels() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.BaseModels, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface.model", c.__id, "baseModels")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.baseModels()
+	})
+}
+
+func (c *mqlHuggingfaceModel) GetResourceGroupId() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ResourceGroupId, func() (string, error) {
+		return c.resourceGroupId()
+	})
+}
+
+func (c *mqlHuggingfaceModel) GetResourceGroupName() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ResourceGroupName, func() (string, error) {
+		return c.resourceGroupName()
+	})
+}
+
+func (c *mqlHuggingfaceModel) GetUsedStorage() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.UsedStorage, func() (int64, error) {
+		return c.usedStorage()
+	})
+}
+
+// mqlHuggingfaceModelInferenceProvider for the huggingface.model.inferenceProvider resource
+type mqlHuggingfaceModelInferenceProvider struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlHuggingfaceModelInferenceProviderInternal it will be used here
+	Provider        plugin.TValue[string]
+	ProviderModelId plugin.TValue[string]
+	Status          plugin.TValue[string]
+	Task            plugin.TValue[string]
+}
+
+// createHuggingfaceModelInferenceProvider creates a new instance of this resource
+func createHuggingfaceModelInferenceProvider(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlHuggingfaceModelInferenceProvider{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("huggingface.model.inferenceProvider", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlHuggingfaceModelInferenceProvider) MqlName() string {
+	return "huggingface.model.inferenceProvider"
+}
+
+func (c *mqlHuggingfaceModelInferenceProvider) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlHuggingfaceModelInferenceProvider) GetProvider() *plugin.TValue[string] {
+	return &c.Provider
+}
+
+func (c *mqlHuggingfaceModelInferenceProvider) GetProviderModelId() *plugin.TValue[string] {
+	return &c.ProviderModelId
+}
+
+func (c *mqlHuggingfaceModelInferenceProvider) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlHuggingfaceModelInferenceProvider) GetTask() *plugin.TValue[string] {
+	return &c.Task
+}
+
 // mqlHuggingfaceDataset for the huggingface.dataset resource
 type mqlHuggingfaceDataset struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlHuggingfaceDatasetInternal it will be used here
-	Id          plugin.TValue[string]
-	Name        plugin.TValue[string]
-	Description plugin.TValue[string]
-	Tags        plugin.TValue[[]any]
-	Author      plugin.TValue[string]
-	Downloads   plugin.TValue[int64]
-	Likes       plugin.TValue[int64]
-	Private     plugin.TValue[bool]
+	mqlHuggingfaceDatasetInternal
+	Id                plugin.TValue[string]
+	Name              plugin.TValue[string]
+	Description       plugin.TValue[string]
+	Tags              plugin.TValue[[]any]
+	Author            plugin.TValue[string]
+	Downloads         plugin.TValue[int64]
+	DownloadsAllTime  plugin.TValue[int64]
+	Likes             plugin.TValue[int64]
+	Private           plugin.TValue[bool]
+	Gated             plugin.TValue[bool]
+	GatedMode         plugin.TValue[string]
+	Disabled          plugin.TValue[bool]
+	CreatedAt         plugin.TValue[*time.Time]
+	LastModified      plugin.TValue[*time.Time]
+	Sha               plugin.TValue[string]
+	SecurityStatus    plugin.TValue[*mqlHuggingfaceRepositoryScan]
+	TrustedPublishers plugin.TValue[[]any]
+	AccessRequests    plugin.TValue[[]any]
+	License           plugin.TValue[string]
+	CardData          plugin.TValue[any]
+	ResourceGroupId   plugin.TValue[string]
+	ResourceGroupName plugin.TValue[string]
 }
 
 // createHuggingfaceDataset creates a new instance of this resource
@@ -1479,6 +3633,10 @@ func (c *mqlHuggingfaceDataset) GetDownloads() *plugin.TValue[int64] {
 	return &c.Downloads
 }
 
+func (c *mqlHuggingfaceDataset) GetDownloadsAllTime() *plugin.TValue[int64] {
+	return &c.DownloadsAllTime
+}
+
 func (c *mqlHuggingfaceDataset) GetLikes() *plugin.TValue[int64] {
 	return &c.Likes
 }
@@ -1487,18 +3645,121 @@ func (c *mqlHuggingfaceDataset) GetPrivate() *plugin.TValue[bool] {
 	return &c.Private
 }
 
+func (c *mqlHuggingfaceDataset) GetGated() *plugin.TValue[bool] {
+	return &c.Gated
+}
+
+func (c *mqlHuggingfaceDataset) GetGatedMode() *plugin.TValue[string] {
+	return &c.GatedMode
+}
+
+func (c *mqlHuggingfaceDataset) GetDisabled() *plugin.TValue[bool] {
+	return &c.Disabled
+}
+
+func (c *mqlHuggingfaceDataset) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlHuggingfaceDataset) GetLastModified() *plugin.TValue[*time.Time] {
+	return &c.LastModified
+}
+
+func (c *mqlHuggingfaceDataset) GetSha() *plugin.TValue[string] {
+	return &c.Sha
+}
+
+func (c *mqlHuggingfaceDataset) GetSecurityStatus() *plugin.TValue[*mqlHuggingfaceRepositoryScan] {
+	return plugin.GetOrCompute[*mqlHuggingfaceRepositoryScan](&c.SecurityStatus, func() (*mqlHuggingfaceRepositoryScan, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface.dataset", c.__id, "securityStatus")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlHuggingfaceRepositoryScan), nil
+			}
+		}
+
+		return c.securityStatus()
+	})
+}
+
+func (c *mqlHuggingfaceDataset) GetTrustedPublishers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TrustedPublishers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface.dataset", c.__id, "trustedPublishers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.trustedPublishers()
+	})
+}
+
+func (c *mqlHuggingfaceDataset) GetAccessRequests() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AccessRequests, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface.dataset", c.__id, "accessRequests")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.accessRequests()
+	})
+}
+
+func (c *mqlHuggingfaceDataset) GetLicense() *plugin.TValue[string] {
+	return &c.License
+}
+
+func (c *mqlHuggingfaceDataset) GetCardData() *plugin.TValue[any] {
+	return &c.CardData
+}
+
+func (c *mqlHuggingfaceDataset) GetResourceGroupId() *plugin.TValue[string] {
+	return &c.ResourceGroupId
+}
+
+func (c *mqlHuggingfaceDataset) GetResourceGroupName() *plugin.TValue[string] {
+	return &c.ResourceGroupName
+}
+
 // mqlHuggingfaceSpace for the huggingface.space resource
 type mqlHuggingfaceSpace struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlHuggingfaceSpaceInternal it will be used here
-	Id          plugin.TValue[string]
-	Name        plugin.TValue[string]
-	Description plugin.TValue[string]
-	Tags        plugin.TValue[[]any]
-	Author      plugin.TValue[string]
-	Likes       plugin.TValue[int64]
-	Private     plugin.TValue[bool]
+	mqlHuggingfaceSpaceInternal
+	Id                plugin.TValue[string]
+	Name              plugin.TValue[string]
+	Description       plugin.TValue[string]
+	Tags              plugin.TValue[[]any]
+	Author            plugin.TValue[string]
+	Likes             plugin.TValue[int64]
+	Private           plugin.TValue[bool]
+	Sdk               plugin.TValue[string]
+	Region            plugin.TValue[string]
+	Subdomain         plugin.TValue[string]
+	Disabled          plugin.TValue[bool]
+	CreatedAt         plugin.TValue[*time.Time]
+	LastModified      plugin.TValue[*time.Time]
+	Sha               plugin.TValue[string]
+	Runtime           plugin.TValue[*mqlHuggingfaceSpaceRuntimeStatus]
+	SecurityStatus    plugin.TValue[*mqlHuggingfaceRepositoryScan]
+	TrustedPublishers plugin.TValue[[]any]
+	License           plugin.TValue[string]
+	CardData          plugin.TValue[any]
+	ResourceGroupId   plugin.TValue[string]
+	ResourceGroupName plugin.TValue[string]
+	Secrets           plugin.TValue[[]any]
 }
 
 // createHuggingfaceSpace creates a new instance of this resource
@@ -1566,16 +3827,610 @@ func (c *mqlHuggingfaceSpace) GetPrivate() *plugin.TValue[bool] {
 	return &c.Private
 }
 
+func (c *mqlHuggingfaceSpace) GetSdk() *plugin.TValue[string] {
+	return &c.Sdk
+}
+
+func (c *mqlHuggingfaceSpace) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlHuggingfaceSpace) GetSubdomain() *plugin.TValue[string] {
+	return &c.Subdomain
+}
+
+func (c *mqlHuggingfaceSpace) GetDisabled() *plugin.TValue[bool] {
+	return &c.Disabled
+}
+
+func (c *mqlHuggingfaceSpace) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlHuggingfaceSpace) GetLastModified() *plugin.TValue[*time.Time] {
+	return &c.LastModified
+}
+
+func (c *mqlHuggingfaceSpace) GetSha() *plugin.TValue[string] {
+	return &c.Sha
+}
+
+func (c *mqlHuggingfaceSpace) GetRuntime() *plugin.TValue[*mqlHuggingfaceSpaceRuntimeStatus] {
+	return plugin.GetOrCompute[*mqlHuggingfaceSpaceRuntimeStatus](&c.Runtime, func() (*mqlHuggingfaceSpaceRuntimeStatus, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface.space", c.__id, "runtime")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlHuggingfaceSpaceRuntimeStatus), nil
+			}
+		}
+
+		return c.runtime()
+	})
+}
+
+func (c *mqlHuggingfaceSpace) GetSecurityStatus() *plugin.TValue[*mqlHuggingfaceRepositoryScan] {
+	return plugin.GetOrCompute[*mqlHuggingfaceRepositoryScan](&c.SecurityStatus, func() (*mqlHuggingfaceRepositoryScan, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface.space", c.__id, "securityStatus")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlHuggingfaceRepositoryScan), nil
+			}
+		}
+
+		return c.securityStatus()
+	})
+}
+
+func (c *mqlHuggingfaceSpace) GetTrustedPublishers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TrustedPublishers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface.space", c.__id, "trustedPublishers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.trustedPublishers()
+	})
+}
+
+func (c *mqlHuggingfaceSpace) GetLicense() *plugin.TValue[string] {
+	return &c.License
+}
+
+func (c *mqlHuggingfaceSpace) GetCardData() *plugin.TValue[any] {
+	return &c.CardData
+}
+
+func (c *mqlHuggingfaceSpace) GetResourceGroupId() *plugin.TValue[string] {
+	return &c.ResourceGroupId
+}
+
+func (c *mqlHuggingfaceSpace) GetResourceGroupName() *plugin.TValue[string] {
+	return &c.ResourceGroupName
+}
+
+func (c *mqlHuggingfaceSpace) GetSecrets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Secrets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface.space", c.__id, "secrets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.secrets()
+	})
+}
+
+// mqlHuggingfaceSpaceSecret for the huggingface.space.secret resource
+type mqlHuggingfaceSpaceSecret struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlHuggingfaceSpaceSecretInternal it will be used here
+	Name        plugin.TValue[string]
+	Description plugin.TValue[string]
+	UpdatedAt   plugin.TValue[*time.Time]
+}
+
+// createHuggingfaceSpaceSecret creates a new instance of this resource
+func createHuggingfaceSpaceSecret(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlHuggingfaceSpaceSecret{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("huggingface.space.secret", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlHuggingfaceSpaceSecret) MqlName() string {
+	return "huggingface.space.secret"
+}
+
+func (c *mqlHuggingfaceSpaceSecret) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlHuggingfaceSpaceSecret) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlHuggingfaceSpaceSecret) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlHuggingfaceSpaceSecret) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlHuggingfaceTrustedPublisher for the huggingface.trustedPublisher resource
+type mqlHuggingfaceTrustedPublisher struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlHuggingfaceTrustedPublisherInternal it will be used here
+	Id           plugin.TValue[string]
+	IssuerUrl    plugin.TValue[string]
+	Claims       plugin.TValue[any]
+	Permissions  plugin.TValue[[]any]
+	Capabilities plugin.TValue[[]any]
+	ConfiguredBy plugin.TValue[string]
+	CreatedAt    plugin.TValue[*time.Time]
+	LastUsedAt   plugin.TValue[*time.Time]
+}
+
+// createHuggingfaceTrustedPublisher creates a new instance of this resource
+func createHuggingfaceTrustedPublisher(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlHuggingfaceTrustedPublisher{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("huggingface.trustedPublisher", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlHuggingfaceTrustedPublisher) MqlName() string {
+	return "huggingface.trustedPublisher"
+}
+
+func (c *mqlHuggingfaceTrustedPublisher) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlHuggingfaceTrustedPublisher) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlHuggingfaceTrustedPublisher) GetIssuerUrl() *plugin.TValue[string] {
+	return &c.IssuerUrl
+}
+
+func (c *mqlHuggingfaceTrustedPublisher) GetClaims() *plugin.TValue[any] {
+	return &c.Claims
+}
+
+func (c *mqlHuggingfaceTrustedPublisher) GetPermissions() *plugin.TValue[[]any] {
+	return &c.Permissions
+}
+
+func (c *mqlHuggingfaceTrustedPublisher) GetCapabilities() *plugin.TValue[[]any] {
+	return &c.Capabilities
+}
+
+func (c *mqlHuggingfaceTrustedPublisher) GetConfiguredBy() *plugin.TValue[string] {
+	return &c.ConfiguredBy
+}
+
+func (c *mqlHuggingfaceTrustedPublisher) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlHuggingfaceTrustedPublisher) GetLastUsedAt() *plugin.TValue[*time.Time] {
+	return &c.LastUsedAt
+}
+
+// mqlHuggingfaceAccessRequest for the huggingface.accessRequest resource
+type mqlHuggingfaceAccessRequest struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlHuggingfaceAccessRequestInternal it will be used here
+	Id          plugin.TValue[string]
+	User        plugin.TValue[string]
+	Status      plugin.TValue[string]
+	GrantedBy   plugin.TValue[string]
+	RequestedAt plugin.TValue[*time.Time]
+	ReviewedAt  plugin.TValue[*time.Time]
+}
+
+// createHuggingfaceAccessRequest creates a new instance of this resource
+func createHuggingfaceAccessRequest(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlHuggingfaceAccessRequest{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("huggingface.accessRequest", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlHuggingfaceAccessRequest) MqlName() string {
+	return "huggingface.accessRequest"
+}
+
+func (c *mqlHuggingfaceAccessRequest) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlHuggingfaceAccessRequest) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlHuggingfaceAccessRequest) GetUser() *plugin.TValue[string] {
+	return &c.User
+}
+
+func (c *mqlHuggingfaceAccessRequest) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlHuggingfaceAccessRequest) GetGrantedBy() *plugin.TValue[string] {
+	return &c.GrantedBy
+}
+
+func (c *mqlHuggingfaceAccessRequest) GetRequestedAt() *plugin.TValue[*time.Time] {
+	return &c.RequestedAt
+}
+
+func (c *mqlHuggingfaceAccessRequest) GetReviewedAt() *plugin.TValue[*time.Time] {
+	return &c.ReviewedAt
+}
+
+// mqlHuggingfaceSpaceRuntimeStatus for the huggingface.space.runtimeStatus resource
+type mqlHuggingfaceSpaceRuntimeStatus struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlHuggingfaceSpaceRuntimeStatusInternal
+	Stage                          plugin.TValue[string]
+	CurrentHardware                plugin.TValue[string]
+	RequestedHardware              plugin.TValue[string]
+	CurrentReplicas                plugin.TValue[int64]
+	RequestedReplicas              plugin.TValue[int64]
+	Autoscaling                    plugin.TValue[bool]
+	GcTimeout                      plugin.TValue[int64]
+	DevMode                        plugin.TValue[bool]
+	Domains                        plugin.TValue[[]any]
+	CurrentHardwareCostPerMinute   plugin.TValue[float64]
+	RequestedHardwareCostPerMinute plugin.TValue[float64]
+}
+
+// createHuggingfaceSpaceRuntimeStatus creates a new instance of this resource
+func createHuggingfaceSpaceRuntimeStatus(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlHuggingfaceSpaceRuntimeStatus{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("huggingface.space.runtimeStatus", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlHuggingfaceSpaceRuntimeStatus) MqlName() string {
+	return "huggingface.space.runtimeStatus"
+}
+
+func (c *mqlHuggingfaceSpaceRuntimeStatus) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlHuggingfaceSpaceRuntimeStatus) GetStage() *plugin.TValue[string] {
+	return &c.Stage
+}
+
+func (c *mqlHuggingfaceSpaceRuntimeStatus) GetCurrentHardware() *plugin.TValue[string] {
+	return &c.CurrentHardware
+}
+
+func (c *mqlHuggingfaceSpaceRuntimeStatus) GetRequestedHardware() *plugin.TValue[string] {
+	return &c.RequestedHardware
+}
+
+func (c *mqlHuggingfaceSpaceRuntimeStatus) GetCurrentReplicas() *plugin.TValue[int64] {
+	return &c.CurrentReplicas
+}
+
+func (c *mqlHuggingfaceSpaceRuntimeStatus) GetRequestedReplicas() *plugin.TValue[int64] {
+	return &c.RequestedReplicas
+}
+
+func (c *mqlHuggingfaceSpaceRuntimeStatus) GetAutoscaling() *plugin.TValue[bool] {
+	return &c.Autoscaling
+}
+
+func (c *mqlHuggingfaceSpaceRuntimeStatus) GetGcTimeout() *plugin.TValue[int64] {
+	return &c.GcTimeout
+}
+
+func (c *mqlHuggingfaceSpaceRuntimeStatus) GetDevMode() *plugin.TValue[bool] {
+	return &c.DevMode
+}
+
+func (c *mqlHuggingfaceSpaceRuntimeStatus) GetDomains() *plugin.TValue[[]any] {
+	return &c.Domains
+}
+
+func (c *mqlHuggingfaceSpaceRuntimeStatus) GetCurrentHardwareCostPerMinute() *plugin.TValue[float64] {
+	return plugin.GetOrCompute[float64](&c.CurrentHardwareCostPerMinute, func() (float64, error) {
+		return c.currentHardwareCostPerMinute()
+	})
+}
+
+func (c *mqlHuggingfaceSpaceRuntimeStatus) GetRequestedHardwareCostPerMinute() *plugin.TValue[float64] {
+	return plugin.GetOrCompute[float64](&c.RequestedHardwareCostPerMinute, func() (float64, error) {
+		return c.requestedHardwareCostPerMinute()
+	})
+}
+
+// mqlHuggingfaceSpaceDomain for the huggingface.space.domain resource
+type mqlHuggingfaceSpaceDomain struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlHuggingfaceSpaceDomainInternal it will be used here
+	Domain plugin.TValue[string]
+	Stage  plugin.TValue[string]
+}
+
+// createHuggingfaceSpaceDomain creates a new instance of this resource
+func createHuggingfaceSpaceDomain(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlHuggingfaceSpaceDomain{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("huggingface.space.domain", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlHuggingfaceSpaceDomain) MqlName() string {
+	return "huggingface.space.domain"
+}
+
+func (c *mqlHuggingfaceSpaceDomain) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlHuggingfaceSpaceDomain) GetDomain() *plugin.TValue[string] {
+	return &c.Domain
+}
+
+func (c *mqlHuggingfaceSpaceDomain) GetStage() *plugin.TValue[string] {
+	return &c.Stage
+}
+
+// mqlHuggingfaceRepositoryScan for the huggingface.repositoryScan resource
+type mqlHuggingfaceRepositoryScan struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlHuggingfaceRepositoryScanInternal it will be used here
+	ScansDone       plugin.TValue[bool]
+	FilesWithIssues plugin.TValue[[]any]
+}
+
+// createHuggingfaceRepositoryScan creates a new instance of this resource
+func createHuggingfaceRepositoryScan(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlHuggingfaceRepositoryScan{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("huggingface.repositoryScan", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlHuggingfaceRepositoryScan) MqlName() string {
+	return "huggingface.repositoryScan"
+}
+
+func (c *mqlHuggingfaceRepositoryScan) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlHuggingfaceRepositoryScan) GetScansDone() *plugin.TValue[bool] {
+	return &c.ScansDone
+}
+
+func (c *mqlHuggingfaceRepositoryScan) GetFilesWithIssues() *plugin.TValue[[]any] {
+	return &c.FilesWithIssues
+}
+
+// mqlHuggingfaceRepositoryScanFile for the huggingface.repositoryScan.file resource
+type mqlHuggingfaceRepositoryScanFile struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlHuggingfaceRepositoryScanFileInternal it will be used here
+	Path  plugin.TValue[string]
+	Level plugin.TValue[string]
+}
+
+// createHuggingfaceRepositoryScanFile creates a new instance of this resource
+func createHuggingfaceRepositoryScanFile(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlHuggingfaceRepositoryScanFile{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("huggingface.repositoryScan.file", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlHuggingfaceRepositoryScanFile) MqlName() string {
+	return "huggingface.repositoryScan.file"
+}
+
+func (c *mqlHuggingfaceRepositoryScanFile) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlHuggingfaceRepositoryScanFile) GetPath() *plugin.TValue[string] {
+	return &c.Path
+}
+
+func (c *mqlHuggingfaceRepositoryScanFile) GetLevel() *plugin.TValue[string] {
+	return &c.Level
+}
+
 // mqlHuggingfaceWebhook for the huggingface.webhook resource
 type mqlHuggingfaceWebhook struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlHuggingfaceWebhookInternal it will be used here
-	Id         plugin.TValue[string]
-	WebhookUrl plugin.TValue[string]
-	Domains    plugin.TValue[[]any]
-	Disabled   plugin.TValue[bool]
-	Watched    plugin.TValue[[]any]
+	mqlHuggingfaceWebhookInternal
+	Id             plugin.TValue[string]
+	WebhookUrl     plugin.TValue[string]
+	Domains        plugin.TValue[[]any]
+	Disabled       plugin.TValue[bool]
+	Watched        plugin.TValue[[]any]
+	HasSecret      plugin.TValue[bool]
+	LastTriggerAt  plugin.TValue[*time.Time]
+	JobDockerImage plugin.TValue[string]
+	JobSpace       plugin.TValue[*mqlHuggingfaceSpace]
 }
 
 // createHuggingfaceWebhook creates a new instance of this resource
@@ -1635,19 +4490,70 @@ func (c *mqlHuggingfaceWebhook) GetWatched() *plugin.TValue[[]any] {
 	return &c.Watched
 }
 
+func (c *mqlHuggingfaceWebhook) GetHasSecret() *plugin.TValue[bool] {
+	return &c.HasSecret
+}
+
+func (c *mqlHuggingfaceWebhook) GetLastTriggerAt() *plugin.TValue[*time.Time] {
+	return &c.LastTriggerAt
+}
+
+func (c *mqlHuggingfaceWebhook) GetJobDockerImage() *plugin.TValue[string] {
+	return &c.JobDockerImage
+}
+
+func (c *mqlHuggingfaceWebhook) GetJobSpace() *plugin.TValue[*mqlHuggingfaceSpace] {
+	return plugin.GetOrCompute[*mqlHuggingfaceSpace](&c.JobSpace, func() (*mqlHuggingfaceSpace, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface.webhook", c.__id, "jobSpace")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlHuggingfaceSpace), nil
+			}
+		}
+
+		return c.jobSpace()
+	})
+}
+
 // mqlHuggingfaceInferenceEndpoint for the huggingface.inferenceEndpoint resource
 type mqlHuggingfaceInferenceEndpoint struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlHuggingfaceInferenceEndpointInternal it will be used here
-	Id          plugin.TValue[string]
-	Name        plugin.TValue[string]
-	Model       plugin.TValue[string]
-	Framework   plugin.TValue[string]
-	Status      plugin.TValue[string]
-	EndpointUrl plugin.TValue[string]
-	CreatedAt   plugin.TValue[*time.Time]
-	UpdatedAt   plugin.TValue[*time.Time]
+	Id                 plugin.TValue[string]
+	Name               plugin.TValue[string]
+	Model              plugin.TValue[string]
+	Framework          plugin.TValue[string]
+	Status             plugin.TValue[string]
+	EndpointUrl        plugin.TValue[string]
+	CreatedAt          plugin.TValue[*time.Time]
+	UpdatedAt          plugin.TValue[*time.Time]
+	Type               plugin.TValue[string]
+	DeployedModel      plugin.TValue[*mqlHuggingfaceModel]
+	Revision           plugin.TValue[string]
+	Vendor             plugin.TValue[string]
+	Region             plugin.TValue[string]
+	InstanceType       plugin.TValue[string]
+	MinReplica         plugin.TValue[int64]
+	MaxReplica         plugin.TValue[int64]
+	LastUsedAt         plugin.TValue[*time.Time]
+	CreatedBy          plugin.TValue[string]
+	UpdatedBy          plugin.TValue[string]
+	SecretNames        plugin.TValue[[]any]
+	Accelerator        plugin.TValue[string]
+	InstanceSize       plugin.TValue[string]
+	ScaleToZeroTimeout plugin.TValue[int64]
+	ScalingMetric      plugin.TValue[string]
+	ScalingThreshold   plugin.TValue[float64]
+	Task               plugin.TValue[string]
+	ImageType          plugin.TValue[string]
+	ImageUrl           plugin.TValue[string]
+	PrivateServiceName plugin.TValue[string]
+	CacheHttpResponses plugin.TValue[bool]
+	Tags               plugin.TValue[[]any]
 }
 
 // createHuggingfaceInferenceEndpoint creates a new instance of this resource
@@ -1717,4 +4623,473 @@ func (c *mqlHuggingfaceInferenceEndpoint) GetCreatedAt() *plugin.TValue[*time.Ti
 
 func (c *mqlHuggingfaceInferenceEndpoint) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
+}
+
+func (c *mqlHuggingfaceInferenceEndpoint) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlHuggingfaceInferenceEndpoint) GetDeployedModel() *plugin.TValue[*mqlHuggingfaceModel] {
+	return plugin.GetOrCompute[*mqlHuggingfaceModel](&c.DeployedModel, func() (*mqlHuggingfaceModel, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface.inferenceEndpoint", c.__id, "deployedModel")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlHuggingfaceModel), nil
+			}
+		}
+
+		return c.deployedModel()
+	})
+}
+
+func (c *mqlHuggingfaceInferenceEndpoint) GetRevision() *plugin.TValue[string] {
+	return &c.Revision
+}
+
+func (c *mqlHuggingfaceInferenceEndpoint) GetVendor() *plugin.TValue[string] {
+	return &c.Vendor
+}
+
+func (c *mqlHuggingfaceInferenceEndpoint) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlHuggingfaceInferenceEndpoint) GetInstanceType() *plugin.TValue[string] {
+	return &c.InstanceType
+}
+
+func (c *mqlHuggingfaceInferenceEndpoint) GetMinReplica() *plugin.TValue[int64] {
+	return &c.MinReplica
+}
+
+func (c *mqlHuggingfaceInferenceEndpoint) GetMaxReplica() *plugin.TValue[int64] {
+	return &c.MaxReplica
+}
+
+func (c *mqlHuggingfaceInferenceEndpoint) GetLastUsedAt() *plugin.TValue[*time.Time] {
+	return &c.LastUsedAt
+}
+
+func (c *mqlHuggingfaceInferenceEndpoint) GetCreatedBy() *plugin.TValue[string] {
+	return &c.CreatedBy
+}
+
+func (c *mqlHuggingfaceInferenceEndpoint) GetUpdatedBy() *plugin.TValue[string] {
+	return &c.UpdatedBy
+}
+
+func (c *mqlHuggingfaceInferenceEndpoint) GetSecretNames() *plugin.TValue[[]any] {
+	return &c.SecretNames
+}
+
+func (c *mqlHuggingfaceInferenceEndpoint) GetAccelerator() *plugin.TValue[string] {
+	return &c.Accelerator
+}
+
+func (c *mqlHuggingfaceInferenceEndpoint) GetInstanceSize() *plugin.TValue[string] {
+	return &c.InstanceSize
+}
+
+func (c *mqlHuggingfaceInferenceEndpoint) GetScaleToZeroTimeout() *plugin.TValue[int64] {
+	return &c.ScaleToZeroTimeout
+}
+
+func (c *mqlHuggingfaceInferenceEndpoint) GetScalingMetric() *plugin.TValue[string] {
+	return &c.ScalingMetric
+}
+
+func (c *mqlHuggingfaceInferenceEndpoint) GetScalingThreshold() *plugin.TValue[float64] {
+	return &c.ScalingThreshold
+}
+
+func (c *mqlHuggingfaceInferenceEndpoint) GetTask() *plugin.TValue[string] {
+	return &c.Task
+}
+
+func (c *mqlHuggingfaceInferenceEndpoint) GetImageType() *plugin.TValue[string] {
+	return &c.ImageType
+}
+
+func (c *mqlHuggingfaceInferenceEndpoint) GetImageUrl() *plugin.TValue[string] {
+	return &c.ImageUrl
+}
+
+func (c *mqlHuggingfaceInferenceEndpoint) GetPrivateServiceName() *plugin.TValue[string] {
+	return &c.PrivateServiceName
+}
+
+func (c *mqlHuggingfaceInferenceEndpoint) GetCacheHttpResponses() *plugin.TValue[bool] {
+	return &c.CacheHttpResponses
+}
+
+func (c *mqlHuggingfaceInferenceEndpoint) GetTags() *plugin.TValue[[]any] {
+	return &c.Tags
+}
+
+// mqlHuggingfaceJob for the huggingface.job resource
+type mqlHuggingfaceJob struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlHuggingfaceJobInternal
+	Id             plugin.TValue[string]
+	CreatedAt      plugin.TValue[*time.Time]
+	StartedAt      plugin.TValue[*time.Time]
+	FinishedAt     plugin.TValue[*time.Time]
+	DockerImage    plugin.TValue[string]
+	SpaceId        plugin.TValue[string]
+	Space          plugin.TValue[*mqlHuggingfaceSpace]
+	Flavor         plugin.TValue[string]
+	Owner          plugin.TValue[string]
+	CreatedBy      plugin.TValue[string]
+	InitiatorType  plugin.TValue[string]
+	InitiatorName  plugin.TValue[string]
+	ScheduledJob   plugin.TValue[*mqlHuggingfaceScheduledJob]
+	Webhook        plugin.TValue[*mqlHuggingfaceWebhook]
+	DuplicatedFrom plugin.TValue[*mqlHuggingfaceJob]
+	Labels         plugin.TValue[map[string]any]
+	SecretNames    plugin.TValue[[]any]
+	ExposedPorts   plugin.TValue[[]any]
+	PublicPorts    plugin.TValue[[]any]
+	SshUrl         plugin.TValue[string]
+	Timeout        plugin.TValue[int64]
+	Stage          plugin.TValue[string]
+	StatusMessage  plugin.TValue[string]
+}
+
+// createHuggingfaceJob creates a new instance of this resource
+func createHuggingfaceJob(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlHuggingfaceJob{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("huggingface.job", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlHuggingfaceJob) MqlName() string {
+	return "huggingface.job"
+}
+
+func (c *mqlHuggingfaceJob) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlHuggingfaceJob) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlHuggingfaceJob) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlHuggingfaceJob) GetStartedAt() *plugin.TValue[*time.Time] {
+	return &c.StartedAt
+}
+
+func (c *mqlHuggingfaceJob) GetFinishedAt() *plugin.TValue[*time.Time] {
+	return &c.FinishedAt
+}
+
+func (c *mqlHuggingfaceJob) GetDockerImage() *plugin.TValue[string] {
+	return &c.DockerImage
+}
+
+func (c *mqlHuggingfaceJob) GetSpaceId() *plugin.TValue[string] {
+	return &c.SpaceId
+}
+
+func (c *mqlHuggingfaceJob) GetSpace() *plugin.TValue[*mqlHuggingfaceSpace] {
+	return plugin.GetOrCompute[*mqlHuggingfaceSpace](&c.Space, func() (*mqlHuggingfaceSpace, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface.job", c.__id, "space")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlHuggingfaceSpace), nil
+			}
+		}
+
+		return c.space()
+	})
+}
+
+func (c *mqlHuggingfaceJob) GetFlavor() *plugin.TValue[string] {
+	return &c.Flavor
+}
+
+func (c *mqlHuggingfaceJob) GetOwner() *plugin.TValue[string] {
+	return &c.Owner
+}
+
+func (c *mqlHuggingfaceJob) GetCreatedBy() *plugin.TValue[string] {
+	return &c.CreatedBy
+}
+
+func (c *mqlHuggingfaceJob) GetInitiatorType() *plugin.TValue[string] {
+	return &c.InitiatorType
+}
+
+func (c *mqlHuggingfaceJob) GetInitiatorName() *plugin.TValue[string] {
+	return &c.InitiatorName
+}
+
+func (c *mqlHuggingfaceJob) GetScheduledJob() *plugin.TValue[*mqlHuggingfaceScheduledJob] {
+	return plugin.GetOrCompute[*mqlHuggingfaceScheduledJob](&c.ScheduledJob, func() (*mqlHuggingfaceScheduledJob, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface.job", c.__id, "scheduledJob")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlHuggingfaceScheduledJob), nil
+			}
+		}
+
+		return c.scheduledJob()
+	})
+}
+
+func (c *mqlHuggingfaceJob) GetWebhook() *plugin.TValue[*mqlHuggingfaceWebhook] {
+	return plugin.GetOrCompute[*mqlHuggingfaceWebhook](&c.Webhook, func() (*mqlHuggingfaceWebhook, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface.job", c.__id, "webhook")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlHuggingfaceWebhook), nil
+			}
+		}
+
+		return c.webhook()
+	})
+}
+
+func (c *mqlHuggingfaceJob) GetDuplicatedFrom() *plugin.TValue[*mqlHuggingfaceJob] {
+	return plugin.GetOrCompute[*mqlHuggingfaceJob](&c.DuplicatedFrom, func() (*mqlHuggingfaceJob, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface.job", c.__id, "duplicatedFrom")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlHuggingfaceJob), nil
+			}
+		}
+
+		return c.duplicatedFrom()
+	})
+}
+
+func (c *mqlHuggingfaceJob) GetLabels() *plugin.TValue[map[string]any] {
+	return &c.Labels
+}
+
+func (c *mqlHuggingfaceJob) GetSecretNames() *plugin.TValue[[]any] {
+	return &c.SecretNames
+}
+
+func (c *mqlHuggingfaceJob) GetExposedPorts() *plugin.TValue[[]any] {
+	return &c.ExposedPorts
+}
+
+func (c *mqlHuggingfaceJob) GetPublicPorts() *plugin.TValue[[]any] {
+	return &c.PublicPorts
+}
+
+func (c *mqlHuggingfaceJob) GetSshUrl() *plugin.TValue[string] {
+	return &c.SshUrl
+}
+
+func (c *mqlHuggingfaceJob) GetTimeout() *plugin.TValue[int64] {
+	return &c.Timeout
+}
+
+func (c *mqlHuggingfaceJob) GetStage() *plugin.TValue[string] {
+	return &c.Stage
+}
+
+func (c *mqlHuggingfaceJob) GetStatusMessage() *plugin.TValue[string] {
+	return &c.StatusMessage
+}
+
+// mqlHuggingfaceScheduledJob for the huggingface.scheduledJob resource
+type mqlHuggingfaceScheduledJob struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlHuggingfaceScheduledJobInternal
+	Id           plugin.TValue[string]
+	CreatedAt    plugin.TValue[*time.Time]
+	Schedule     plugin.TValue[string]
+	Suspend      plugin.TValue[bool]
+	Concurrency  plugin.TValue[bool]
+	LastJob      plugin.TValue[*mqlHuggingfaceJob]
+	LastJobAt    plugin.TValue[*time.Time]
+	NextJobRunAt plugin.TValue[*time.Time]
+	Owner        plugin.TValue[string]
+	DockerImage  plugin.TValue[string]
+	SpaceId      plugin.TValue[string]
+	Space        plugin.TValue[*mqlHuggingfaceSpace]
+	Flavor       plugin.TValue[string]
+	Labels       plugin.TValue[map[string]any]
+	SecretNames  plugin.TValue[[]any]
+	ExposedPorts plugin.TValue[[]any]
+	PublicPorts  plugin.TValue[[]any]
+	Timeout      plugin.TValue[int64]
+}
+
+// createHuggingfaceScheduledJob creates a new instance of this resource
+func createHuggingfaceScheduledJob(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlHuggingfaceScheduledJob{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("huggingface.scheduledJob", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlHuggingfaceScheduledJob) MqlName() string {
+	return "huggingface.scheduledJob"
+}
+
+func (c *mqlHuggingfaceScheduledJob) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlHuggingfaceScheduledJob) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlHuggingfaceScheduledJob) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlHuggingfaceScheduledJob) GetSchedule() *plugin.TValue[string] {
+	return &c.Schedule
+}
+
+func (c *mqlHuggingfaceScheduledJob) GetSuspend() *plugin.TValue[bool] {
+	return &c.Suspend
+}
+
+func (c *mqlHuggingfaceScheduledJob) GetConcurrency() *plugin.TValue[bool] {
+	return &c.Concurrency
+}
+
+func (c *mqlHuggingfaceScheduledJob) GetLastJob() *plugin.TValue[*mqlHuggingfaceJob] {
+	return plugin.GetOrCompute[*mqlHuggingfaceJob](&c.LastJob, func() (*mqlHuggingfaceJob, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface.scheduledJob", c.__id, "lastJob")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlHuggingfaceJob), nil
+			}
+		}
+
+		return c.lastJob()
+	})
+}
+
+func (c *mqlHuggingfaceScheduledJob) GetLastJobAt() *plugin.TValue[*time.Time] {
+	return &c.LastJobAt
+}
+
+func (c *mqlHuggingfaceScheduledJob) GetNextJobRunAt() *plugin.TValue[*time.Time] {
+	return &c.NextJobRunAt
+}
+
+func (c *mqlHuggingfaceScheduledJob) GetOwner() *plugin.TValue[string] {
+	return &c.Owner
+}
+
+func (c *mqlHuggingfaceScheduledJob) GetDockerImage() *plugin.TValue[string] {
+	return &c.DockerImage
+}
+
+func (c *mqlHuggingfaceScheduledJob) GetSpaceId() *plugin.TValue[string] {
+	return &c.SpaceId
+}
+
+func (c *mqlHuggingfaceScheduledJob) GetSpace() *plugin.TValue[*mqlHuggingfaceSpace] {
+	return plugin.GetOrCompute[*mqlHuggingfaceSpace](&c.Space, func() (*mqlHuggingfaceSpace, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface.scheduledJob", c.__id, "space")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlHuggingfaceSpace), nil
+			}
+		}
+
+		return c.space()
+	})
+}
+
+func (c *mqlHuggingfaceScheduledJob) GetFlavor() *plugin.TValue[string] {
+	return &c.Flavor
+}
+
+func (c *mqlHuggingfaceScheduledJob) GetLabels() *plugin.TValue[map[string]any] {
+	return &c.Labels
+}
+
+func (c *mqlHuggingfaceScheduledJob) GetSecretNames() *plugin.TValue[[]any] {
+	return &c.SecretNames
+}
+
+func (c *mqlHuggingfaceScheduledJob) GetExposedPorts() *plugin.TValue[[]any] {
+	return &c.ExposedPorts
+}
+
+func (c *mqlHuggingfaceScheduledJob) GetPublicPorts() *plugin.TValue[[]any] {
+	return &c.PublicPorts
+}
+
+func (c *mqlHuggingfaceScheduledJob) GetTimeout() *plugin.TValue[int64] {
+	return &c.Timeout
 }

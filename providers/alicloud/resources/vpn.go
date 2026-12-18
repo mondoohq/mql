@@ -109,12 +109,12 @@ func vpnGatewaysInRegion(runtime *plugin.Runtime, conn *connection.AlicloudConne
 	pageNumber := int32(1)
 	for {
 		req := &vpcclient.DescribeVpnGatewaysRequest{
-			RegionId:   tea.String(region),
-			PageNumber: tea.Int32(pageNumber),
-			PageSize:   tea.Int32(vpnPageSize),
+			RegionId:   new(region),
+			PageNumber: new(pageNumber),
+			PageSize:   new(vpnPageSize),
 		}
 		if vpcID != "" {
-			req.VpcId = tea.String(vpcID)
+			req.VpcId = new(vpcID)
 		}
 		resp, err := client.DescribeVpnGateways(req)
 		if err != nil {
@@ -252,12 +252,12 @@ func vpnConnectionsInRegion(runtime *plugin.Runtime, conn *connection.AlicloudCo
 	pageNumber := int32(1)
 	for {
 		req := &vpcclient.DescribeVpnConnectionsRequest{
-			RegionId:   tea.String(region),
-			PageNumber: tea.Int32(pageNumber),
-			PageSize:   tea.Int32(vpnPageSize),
+			RegionId:   new(region),
+			PageNumber: new(pageNumber),
+			PageSize:   new(vpnPageSize),
 		}
 		if gatewayID != "" {
-			req.VpnGatewayId = tea.String(gatewayID)
+			req.VpnGatewayId = new(gatewayID)
 		}
 		resp, err := client.DescribeVpnConnections(req)
 		if err != nil {
@@ -319,8 +319,17 @@ func newVpnConnection(runtime *plugin.Runtime, region string, c *vpcclient.Descr
 		ipsecLifetime = c.IpsecConfig.IpsecLifetime
 	}
 
+	// The per-tunnel options ride along in this same response. A dual-tunnel
+	// connection negotiates IKE and IPsec once per tunnel, which the
+	// connection-level IkeConfig and IpsecConfig above cannot express.
+	connectionKey := region + "/" + tea.StringValue(c.VpnConnectionId)
+	tunnels, err := newVpnConnectionTunnels(runtime, connectionKey, c.TunnelOptionsSpecification)
+	if err != nil {
+		return nil, err
+	}
+
 	resource, err := CreateResource(runtime, "alicloud.vpc.vpnConnection", map[string]*llx.RawData{
-		"__id":                         llx.StringData(region + "/" + tea.StringValue(c.VpnConnectionId)),
+		"__id":                         llx.StringData(connectionKey),
 		"vpnConnectionId":              llx.StringDataPtr(c.VpnConnectionId),
 		"name":                         llx.StringDataPtr(c.Name),
 		"regionId":                     llx.StringData(region),
@@ -348,6 +357,12 @@ func newVpnConnection(runtime *plugin.Runtime, region string, c *vpcclient.Descr
 		"ipsecPfs":                     llx.StringDataPtr(ipsecPfs),
 		"ipsecLifetime":                llx.IntDataPtr(ipsecLifetime),
 		"createTime":                   llx.TimeDataPtr(configEpochMillis(c.CreateTime)),
+		"adminStatus":                  llx.StringDataPtr(c.AdminStatus),
+		"autoRecoverTime":              llx.TimeDataPtr(configEpochMillis(c.AutoRecoverAfter)),
+		"tunnelInsideIpVersion":        llx.StringDataPtr(c.TunnelInsideIpVersion),
+		"localIpv6Subnet":              llx.StringDataPtr(c.LocalIpv6Subnet),
+		"remoteIpv6Subnet":             llx.StringDataPtr(c.RemoteIpv6Subnet),
+		"tunnels":                      llx.ArrayData(tunnels, types.Resource("alicloud.vpc.vpnConnection.tunnel")),
 	})
 	if err != nil {
 		return nil, err
@@ -377,8 +392,8 @@ func (r *mqlAlicloudVpcVpnConnection) vpnGateway() (*mqlAlicloudVpcVpnGateway, e
 		return nil, err
 	}
 	resp, err := client.DescribeVpnGateways(&vpcclient.DescribeVpnGatewaysRequest{
-		RegionId:     tea.String(r.cacheRegion),
-		VpnGatewayId: tea.String(r.cacheGateway),
+		RegionId:     new(r.cacheRegion),
+		VpnGatewayId: new(r.cacheGateway),
 	})
 	// A failed call is not the same as a gateway that is gone. Reporting a rate
 	// limit or a timeout as a null gateway would hide the edge this resource

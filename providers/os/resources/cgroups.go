@@ -6,6 +6,7 @@ package resources
 import (
 	"fmt"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -29,18 +30,23 @@ const (
 	// under cgroup v1.
 	cgroupV1MemoryDir = "memory"
 
-	// cgroupWalkMaxDepth bounds how far below the cgroup root the walk
-	// descends. Busy hosts (e.g. K8s nodes with thousands of pod
-	// cgroups) would otherwise cost one directory listing per pod
-	// container; the typical layout is `slice/sub-slice/unit`, which
-	// fits comfortably within three levels below the root.
-	cgroupWalkMaxDepth = 3
+	// procCgroupsPath lists the controllers the kernel knows and the v1
+	// hierarchy each one is attached to.
+	procCgroupsPath = "/proc/cgroups"
+
+	// procMountinfoPath lists the filesystems mounted in the scanning
+	// process's mount namespace, including every cgroup hierarchy.
+	procMountinfoPath = "/proc/self/mountinfo"
+
+	// cgroupHybridUnifiedDir is where systemd and OpenRC mount the cgroup v2
+	// hierarchy next to the v1 hierarchies in hybrid mode.
+	cgroupHybridUnifiedDir = cgroupRoot + "/unified"
 )
 
 // cgroupAttrFiles are the v2 attribute files read for every cgroup, in
-// addition to cgroupControllersFile. Files that are absent (the
-// controller is not enabled on that cgroup) are skipped, and the
-// builder falls back to the documented default for the field.
+// addition to cgroupControllersFile. Files that are absent (the root
+// cgroup, or a cgroup without that controller enabled) are skipped, and
+// the builder reports their fields as null.
 var cgroupAttrFiles = []string{
 	"cgroup.type",
 	"memory.max",
@@ -61,15 +67,26 @@ type mqlCgroupsInternal struct {
 	probeErr error
 }
 
+// mqlCgroupInternal holds a cgroup's children, read from its directory the
+// first time they are asked for. Only the root is read up front, so version
+// and controllers cost one directory on a node with thousands of pod
+// cgroups, and the whole tree is read only for list or a walk down to the
+// leaves.
 type mqlCgroupInternal struct {
+	fs             afero.Fs
+	childLock      sync.Mutex
+	childrenLoaded bool
 	childResources []any
+	childErr       error
 }
 
 type cgroupDetection struct {
 	version     int64
 	controllers []string
-	root        *mqlCgroup
-	flat        []*mqlCgroup
+	// controllersErr is why controllers could not be read, when they could
+	// not; it fails only that field, not the version.
+	controllersErr error
+	root           *mqlCgroup
 }
 
 func (c *mqlCgroups) id() (string, error) {
@@ -91,7 +108,7 @@ func (c *mqlCgroups) probe() (*cgroupDetection, error) {
 }
 
 func (c *mqlCgroups) doProbe() (*cgroupDetection, error) {
-	det := &cgroupDetection{controllers: []string{}, flat: []*mqlCgroup{}}
+	det := &cgroupDetection{controllers: []string{}}
 
 	conn, ok := c.MqlRuntime.Connection.(shared.Connection)
 	if !ok {
@@ -100,40 +117,44 @@ func (c *mqlCgroups) doProbe() (*cgroupDetection, error) {
 	fs := conn.FileSystem()
 
 	det.version = detectCgroupVersion(fs)
+	if det.version == 1 {
+		// v1 has no cgroup.controllers file; the kernel lists its
+		// controllers in /proc/cgroups instead. The per-controller
+		// hierarchies themselves are not modeled, so root and list stay
+		// null rather than reading as a host with no cgroups.
+		content, err := afero.ReadFile(fs, procCgroupsPath)
+		if err != nil {
+			det.controllersErr = fmt.Errorf("cannot read the cgroup v1 controllers from %s: %w", procCgroupsPath, err)
+			return det, nil
+		}
+		det.controllers = parseProcCgroups(string(content))
+		// On a hybrid host the unified hierarchy holds the controllers no v1
+		// hierarchy has (memory and cpuset on an OpenRC host whose kernel
+		// lacks the v1 memory controller). systemd's hybrid mode binds every
+		// controller to v1, so this file is empty there.
+		if unified, err := afero.ReadFile(fs, path.Join(cgroupHybridUnifiedDir, cgroupControllersFile)); err == nil {
+			det.controllers = appendMissing(det.controllers, strings.Fields(string(unified)))
+		}
+		return det, nil
+	}
 	if det.version != 2 {
-		// v1's per-controller hierarchies are intentionally unmodeled,
-		// and version 0 means there is no cgroup mount to walk.
+		// version 0 means there is no cgroup mount to walk
 		return det, nil
 	}
 
-	parsed, err := walkCgroupFS(fs)
+	// A root that cannot be read is an error rather than an empty result:
+	// reporting "v2 with no controllers" would assert something false about
+	// the target.
+	parsed, ok := readCgroupDir(fs, cgroupRoot)
+	if !ok {
+		return det, fmt.Errorf("cannot read the cgroup v2 root at %s", cgroupRoot)
+	}
+	root, err := buildCgroupResource(c.MqlRuntime, fs, "/", parsed)
 	if err != nil {
 		return det, err
 	}
+	det.root = root
 
-	byPath := make(map[string]*mqlCgroup, len(parsed))
-	for _, p := range parsed {
-		relPath := normalizeCgroupPath(p.rawPath)
-		cg, err := buildCgroupResource(c.MqlRuntime, relPath, p)
-		if err != nil {
-			return det, err
-		}
-		byPath[relPath] = cg
-		det.flat = append(det.flat, cg)
-	}
-
-	// Link parents -> children. Root's parent is itself; skip self-links.
-	for cgPath, cg := range byPath {
-		parent := parentCgroupPath(cgPath)
-		if parent == cgPath {
-			continue
-		}
-		if p, ok := byPath[parent]; ok {
-			p.childResources = append(p.childResources, cg)
-		}
-	}
-
-	det.root = byPath["/"]
 	if det.root != nil {
 		// Copy out controllers as []string so we don't share the backing
 		// array with the resource's RawData (mutating one would mutate
@@ -156,9 +177,47 @@ func (c *mqlCgroups) doProbe() (*cgroupDetection, error) {
 	return det, nil
 }
 
-// detectCgroupVersion reports what cgroup mode the target is running in
-// by looking for the v2 unified-hierarchy marker file and falling back
-// to v1's per-controller directories. It returns 2, 1, or 0.
+// parseProcCgroups returns the controllers /proc/cgroups lists as enabled
+// and attached to a v1 hierarchy, in the kernel's order. A controller with
+// hierarchy 0 is not mounted on any v1 hierarchy (on a hybrid host it may
+// sit on the unified one), so it is not available to v1 cgroups.
+//
+//	#subsys_name	hierarchy	num_cgroups	enabled
+//	cpuset	3	1	1
+func parseProcCgroups(content string) []string {
+	controllers := []string{}
+	for line := range strings.SplitSeq(content, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		fields := strings.Fields(line)
+		if len(fields) < 4 {
+			continue
+		}
+		if fields[1] == "0" || fields[3] != "1" {
+			continue
+		}
+		controllers = append(controllers, fields[0])
+	}
+	return controllers
+}
+
+// appendMissing appends the entries of add that list does not hold yet.
+func appendMissing(list []string, add []string) []string {
+	for _, s := range add {
+		if !slices.Contains(list, s) {
+			list = append(list, s)
+		}
+	}
+	return list
+}
+
+// detectCgroupVersion reports what cgroup mode the target is running in.
+// It returns 2 when the unified hierarchy is mounted at /sys/fs/cgroup,
+// 1 when v1 hierarchies are in use (alone, or next to a unified hierarchy
+// at /sys/fs/cgroup/unified in hybrid mode), and 0 when no cgroup
+// filesystem is mounted.
 func detectCgroupVersion(fs afero.Fs) int64 {
 	// Open rather than Stat: an unreadable marker file is not a usable
 	// unified hierarchy, and the v1 fallback may still apply.
@@ -169,54 +228,50 @@ func detectCgroupVersion(fs afero.Fs) int64 {
 	if fi, err := fs.Stat(path.Join(cgroupRoot, cgroupV1MemoryDir)); err == nil && fi.IsDir() {
 		return 1
 	}
+	// A kernel built without the v1 memory controller has no memory
+	// hierarchy even when every other controller is on v1, so the mounts
+	// decide.
+	if content, err := afero.ReadFile(fs, procMountinfoPath); err == nil && hasCgroupV1Mount(string(content)) {
+		return 1
+	}
 	return 0
 }
 
-// walkCgroupFS collects every cgroup v2 node under the cgroup root,
-// depth-first and in directory order, starting with the root itself.
-// A root that cannot be read is an error rather than an empty result:
-// reporting "v2 with no controllers" would assert something false about
-// the target.
-func walkCgroupFS(fs afero.Fs) ([]parsedCgroup, error) {
-	root, ok := readCgroupDir(fs, cgroupRoot)
-	if !ok {
-		return nil, fmt.Errorf("cannot read the cgroup v2 root at %s", cgroupRoot)
+// hasCgroupV1Mount reports whether a /proc/<pid>/mountinfo lists a cgroup
+// v1 hierarchy. The filesystem type follows the " - " separator:
+//
+//	26 25 0:22 / /sys/fs/cgroup/systemd rw,nosuid shared:10 - cgroup cgroup rw,name=systemd
+func hasCgroupV1Mount(mountinfo string) bool {
+	for line := range strings.SplitSeq(mountinfo, "\n") {
+		_, after, ok := strings.Cut(line, " - ")
+		if !ok {
+			continue
+		}
+		fields := strings.Fields(after)
+		if len(fields) > 0 && fields[0] == "cgroup" {
+			return true
+		}
 	}
-	out := []parsedCgroup{root}
+	return false
+}
 
-	entries, err := afero.ReadDir(fs, cgroupRoot)
+// readCgroupChildren reads the cgroups directly below dir, in directory
+// order. A subdirectory that is not a cgroup node is left out.
+func readCgroupChildren(fs afero.Fs, dir string) ([]parsedCgroup, error) {
+	entries, err := afero.ReadDir(fs, dir)
 	if err != nil {
-		return nil, fmt.Errorf("cannot list the cgroup v2 root at %s: %w", cgroupRoot, err)
+		return nil, fmt.Errorf("cannot list the cgroup at %s: %w", dir, err)
 	}
+	var out []parsedCgroup
 	for _, entry := range entries {
-		if entry.IsDir() {
-			walkCgroupDir(fs, path.Join(cgroupRoot, entry.Name()), 1, &out)
+		if !entry.IsDir() {
+			continue
+		}
+		if cg, ok := readCgroupDir(fs, path.Join(dir, entry.Name())); ok {
+			out = append(out, cg)
 		}
 	}
 	return out, nil
-}
-
-// walkCgroupDir appends dir (when it is a cgroup) and recurses into its
-// subdirectories up to cgroupWalkMaxDepth. Unreadable subtrees are
-// skipped: a single delegated cgroup the scanner cannot enter must not
-// discard the rest of the tree.
-func walkCgroupDir(fs afero.Fs, dir string, depth int, out *[]parsedCgroup) {
-	cg, ok := readCgroupDir(fs, dir)
-	if ok {
-		*out = append(*out, cg)
-	}
-	if depth >= cgroupWalkMaxDepth {
-		return
-	}
-	entries, err := afero.ReadDir(fs, dir)
-	if err != nil {
-		return
-	}
-	for _, entry := range entries {
-		if entry.IsDir() {
-			walkCgroupDir(fs, path.Join(dir, entry.Name()), depth+1, out)
-		}
-	}
 }
 
 // readCgroupDir reads one cgroup directory's attribute files. A
@@ -263,6 +318,9 @@ func (c *mqlCgroups) controllers() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if d.controllersErr != nil {
+		return nil, classifyFsError(d.controllersErr)
+	}
 	out := make([]any, len(d.controllers))
 	for i, s := range d.controllers {
 		out[i] = s
@@ -282,15 +340,36 @@ func (c *mqlCgroups) root() (*mqlCgroup, error) {
 	return d.root, nil
 }
 
+// list walks the whole tree, root first and then depth-first in directory
+// order. A subtree the scan cannot list is left out, so a single delegated
+// cgroup the scanner cannot enter does not discard the rest of the tree;
+// that cgroup's children report the error.
 func (c *mqlCgroups) list() ([]any, error) {
 	d, err := c.probe()
 	if err != nil {
 		return nil, err
 	}
-	out := make([]any, len(d.flat))
-	for i, cg := range d.flat {
-		out[i] = cg
+	if d.version == 1 {
+		// the v1 hierarchies are not walked, so the list is unknown, not empty
+		c.List.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
 	}
+	out := []any{}
+	if d.root == nil {
+		return out, nil
+	}
+	if _, err := d.root.loadChildren(); err != nil {
+		return nil, err
+	}
+	var walk func(cg *mqlCgroup)
+	walk = func(cg *mqlCgroup) {
+		out = append(out, cg)
+		children, _ := cg.loadChildren()
+		for _, child := range children {
+			walk(child.(*mqlCgroup))
+		}
+	}
+	walk(d.root)
 	return out, nil
 }
 
@@ -299,8 +378,43 @@ func (cg *mqlCgroup) id() (string, error) {
 }
 
 func (cg *mqlCgroup) children() ([]any, error) {
-	if cg.childResources == nil {
-		return []any{}, nil
+	children, err := cg.loadChildren()
+	if err != nil {
+		// v13 reported a cgroup it could not list as having no children
+		if !plugin.StructuredErrors() {
+			return []any{}, nil
+		}
+		return nil, classifyFsError(err)
+	}
+	return children, nil
+}
+
+// loadChildren reads the cgroups directly below this one, once.
+func (cg *mqlCgroup) loadChildren() ([]any, error) {
+	cg.childLock.Lock()
+	defer cg.childLock.Unlock()
+	if cg.childrenLoaded {
+		return cg.childResources, cg.childErr
+	}
+	cg.childrenLoaded = true
+	cg.childResources = []any{}
+	if cg.fs == nil {
+		// not created by a walk of the cgroup filesystem (e.g. a recording)
+		return cg.childResources, nil
+	}
+	parsed, err := readCgroupChildren(cg.fs, cgroupAbsPath(cg.Path.Data))
+	if err != nil {
+		cg.childErr = err
+		return nil, err
+	}
+	for _, p := range parsed {
+		child, err := buildCgroupResource(cg.MqlRuntime, cg.fs, normalizeCgroupPath(p.rawPath), p)
+		if err != nil {
+			cg.childErr = err
+			cg.childResources = nil
+			return nil, err
+		}
+		cg.childResources = append(cg.childResources, child)
 	}
 	return cg.childResources, nil
 }
@@ -313,32 +427,38 @@ type parsedCgroup struct {
 	attrs   map[string]string
 }
 
-func buildCgroupResource(runtime *plugin.Runtime, relPath string, p parsedCgroup) (*mqlCgroup, error) {
+func buildCgroupResource(runtime *plugin.Runtime, fs afero.Fs, relPath string, p parsedCgroup) (*mqlCgroup, error) {
 	controllers := stringsAsAny(strings.Fields(p.attrs["cgroup.controllers"]))
 	pids := pidsAsAny(strings.Fields(p.attrs["cgroup.procs"]))
 
-	cpuQuota, cpuPeriod := parseCpuMax(p.attrs["cpu.max"])
+	var cpuQuota, cpuPeriod *int64
+	if cpuMax, ok := p.attrs["cpu.max"]; ok {
+		quota, period := parseCpuMax(cpuMax)
+		cpuQuota, cpuPeriod = &quota, &period
+	}
 
 	resource, err := CreateResource(runtime, "cgroup", map[string]*llx.RawData{
 		"path":             llx.StringData(relPath),
 		"type":             llx.StringData(strings.TrimSpace(p.attrs["cgroup.type"])),
 		"unitType":         llx.StringData(cgroupUnitTypeFromPath(relPath)),
 		"controllers":      llx.ArrayData(controllers, types.String),
-		"memoryMax":        llx.IntData(parseCgroupMax(p.attrs["memory.max"])),
-		"memoryHigh":       llx.IntData(parseCgroupMax(p.attrs["memory.high"])),
-		"memoryCurrent":    llx.IntData(parseCgroupInt(p.attrs["memory.current"], 0)),
-		"memorySwapMax":    llx.IntData(parseCgroupMax(p.attrs["memory.swap.max"])),
-		"cpuMaxQuotaUSec":  llx.IntData(cpuQuota),
-		"cpuMaxPeriodUSec": llx.IntData(cpuPeriod),
-		"cpuWeight":        llx.IntData(parseCgroupInt(p.attrs["cpu.weight"], 100)),
-		"pidsMax":          llx.IntData(parseCgroupMax(p.attrs["pids.max"])),
-		"pidsCurrent":      llx.IntData(parseCgroupInt(p.attrs["pids.current"], 0)),
+		"memoryMax":        llx.IntDataPtr(cgroupLimitAttr(p.attrs, "memory.max")),
+		"memoryHigh":       llx.IntDataPtr(cgroupLimitAttr(p.attrs, "memory.high")),
+		"memoryCurrent":    llx.IntDataPtr(cgroupIntAttr(p.attrs, "memory.current")),
+		"memorySwapMax":    llx.IntDataPtr(cgroupLimitAttr(p.attrs, "memory.swap.max")),
+		"cpuMaxQuotaUSec":  llx.IntDataPtr(cpuQuota),
+		"cpuMaxPeriodUSec": llx.IntDataPtr(cpuPeriod),
+		"cpuWeight":        llx.IntDataPtr(cgroupIntAttr(p.attrs, "cpu.weight")),
+		"pidsMax":          llx.IntDataPtr(cgroupLimitAttr(p.attrs, "pids.max")),
+		"pidsCurrent":      llx.IntDataPtr(cgroupIntAttr(p.attrs, "pids.current")),
 		"pids":             llx.ArrayData(pids, types.Int),
 	})
 	if err != nil {
 		return nil, err
 	}
-	return resource.(*mqlCgroup), nil
+	cg := resource.(*mqlCgroup)
+	cg.fs = fs
+	return cg, nil
 }
 
 // normalizeCgroupPath converts an absolute filesystem path under
@@ -352,18 +472,12 @@ func normalizeCgroupPath(absPath string) string {
 	return rel
 }
 
-// parentCgroupPath returns the path of the cgroup that contains this
-// one. The root cgroup ("/") has no parent and returns itself, which
-// callers use to skip the self-link.
-func parentCgroupPath(path string) string {
-	if path == "/" {
-		return "/"
+// cgroupAbsPath is the inverse of normalizeCgroupPath.
+func cgroupAbsPath(relPath string) string {
+	if relPath == "/" {
+		return cgroupRoot
 	}
-	idx := strings.LastIndexByte(path, '/')
-	if idx <= 0 {
-		return "/"
-	}
-	return path[:idx]
+	return cgroupRoot + relPath
 }
 
 // cgroupUnitTypeFromPath infers the systemd unit kind from the leaf
@@ -376,8 +490,8 @@ func cgroupUnitTypeFromPath(path string) string {
 		return "root"
 	}
 	leaf := path
-	if idx := strings.LastIndexByte(path, '/'); idx >= 0 {
-		leaf = path[idx+1:]
+	if _, after, ok := strings.CutLast(path, "/"); ok {
+		leaf = after
 	}
 	switch {
 	case strings.HasSuffix(leaf, ".slice"):
@@ -391,11 +505,31 @@ func cgroupUnitTypeFromPath(path string) string {
 	}
 }
 
-// parseCgroupMax parses a cgroup limit file. `max` (the kernel's
-// literal for "no limit") becomes -1; anything else parses as an
-// int64. Empty / missing / unparseable input becomes -1 too, so a
-// cgroup that doesn't have the relevant controller enabled reads as
-// "no limit" — semantically the same outcome as "max".
+// cgroupLimitAttr parses the limit file name of a cgroup, nil when the
+// cgroup has no such file.
+func cgroupLimitAttr(attrs map[string]string, name string) *int64 {
+	s, ok := attrs[name]
+	if !ok {
+		return nil
+	}
+	v := parseCgroupMax(s)
+	return &v
+}
+
+// cgroupIntAttr parses the counter or setting file name of a cgroup
+// (memory.current, pids.current, cpu.weight), nil when the cgroup has no
+// such file or its content is not a number.
+func cgroupIntAttr(attrs map[string]string, name string) *int64 {
+	v, err := strconv.ParseInt(strings.TrimSpace(attrs[name]), 10, 64)
+	if err != nil {
+		return nil
+	}
+	return &v
+}
+
+// parseCgroupMax parses the content of a cgroup limit file. `max` (the
+// kernel's literal for "no limit") becomes -1; anything else parses as an
+// int64. Empty or unparseable content becomes -1 too.
 func parseCgroupMax(s string) int64 {
 	s = strings.TrimSpace(s)
 	if s == "" || s == "max" {
@@ -404,21 +538,6 @@ func parseCgroupMax(s string) int64 {
 	v, err := strconv.ParseInt(s, 10, 64)
 	if err != nil {
 		return -1
-	}
-	return v
-}
-
-// parseCgroupInt parses a cgroup counter file (memory.current,
-// pids.current, cpu.weight, etc.). On missing/invalid input it returns
-// fallback so callers can distinguish "no value" from a real 0.
-func parseCgroupInt(s string, fallback int64) int64 {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return fallback
-	}
-	v, err := strconv.ParseInt(s, 10, 64)
-	if err != nil {
-		return fallback
 	}
 	return v
 }

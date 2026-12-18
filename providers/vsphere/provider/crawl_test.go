@@ -75,6 +75,12 @@ func TestFullProviderCrawl(t *testing.T) {
 			if f.IsImplicitResource {
 				continue
 			}
+			// Skip fields typed as another provider's resource (such as
+			// network.certificate). They resolve through the runtime callback
+			// to the peer provider, which this test service does not run.
+			if peerResourceType(types.Type(f.Type), schema.Resources) {
+				continue
+			}
 			path := n.rtype + "." + fname
 			resp, err := srv.GetData(&plugin.DataReq{
 				Connection: connRes.Id,
@@ -146,4 +152,17 @@ func TestFullProviderCrawl(t *testing.T) {
 		}
 	}
 	require.Empty(t, unexpected, "unexpected resolver errors (likely real provider bugs)")
+}
+
+// peerResourceType reports whether t, or its list element, is a resource that
+// this provider's schema does not define.
+func peerResourceType[V any](t types.Type, resources map[string]V) bool {
+	if t.IsArray() {
+		t = t.Child()
+	}
+	if !t.IsResource() {
+		return false
+	}
+	_, ok := resources[t.ResourceName()]
+	return !ok
 }

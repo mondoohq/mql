@@ -5,16 +5,19 @@ package resources
 
 import (
 	"errors"
-	"github.com/spf13/afero"
 	"io"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 
+	"github.com/spf13/afero"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/bind9"
+	"go.mondoo.com/mql/providers/os/resources/haproxy"
+	"go.mondoo.com/mql/providers/os/resources/systemd"
 	"go.mondoo.com/mql/types"
 )
 
@@ -22,13 +25,14 @@ import (
 // derivatives keep the configuration in a directory of fragments; the Red Hat
 // and SUSE families put the entry point directly in /etc.
 var bind9ConfPaths = map[string]string{
-	"debian": "/etc/bind/named.conf",
-	"ubuntu": "/etc/bind/named.conf",
-	"redhat": "/etc/named.conf",
-	"fedora": "/etc/named.conf",
-	"centos": "/etc/named.conf",
-	"suse":   "/etc/named.conf",
-	"alpine": "/etc/bind/named.conf",
+	"debian":        "/etc/bind/named.conf",
+	"ubuntu":        "/etc/bind/named.conf",
+	"redhat":        "/etc/named.conf",
+	"fedora":        "/etc/named.conf",
+	"centos":        "/etc/named.conf",
+	"centos-stream": "/etc/named.conf",
+	"suse":          "/etc/named.conf",
+	"alpine":        "/etc/bind/named.conf",
 }
 
 // bind9ConfCandidates is the probe order when the platform is unknown or its
@@ -39,6 +43,10 @@ var bind9ConfCandidates = []string{
 	"/etc/named.conf",
 	"/usr/local/etc/namedb/named.conf",
 	"/usr/local/etc/named.conf",
+	// Homebrew's bind (--sysconfdir=<prefix>/etc/bind), Apple Silicon then
+	// Intel.
+	"/opt/homebrew/etc/bind/named.conf",
+	"/usr/local/etc/bind/named.conf",
 }
 
 type mqlBind9Internal struct {
@@ -58,6 +66,12 @@ type mqlBind9ZoneInternal struct {
 	// resolvedPath is the zone file made absolute against the directory
 	// option, empty when the zone declares no file.
 	resolvedPath string
+	// policyName is the dnssec-policy that applies to the zone, inherited
+	// from its view or the options block, empty when none does.
+	policyName string
+	// server is the bind9 resource the zone was declared in, which holds the
+	// policies the zone's policy name resolves against.
+	server *mqlBind9
 }
 
 func initBind9(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -125,10 +139,111 @@ func bind9ConfPath(conn shared.Connection) string {
 	return bind9ConfCandidates[0]
 }
 
+// bind9PidFile is where named records its pid unless the configuration
+// moves it, on Debian and Red Hat alike.
+const bind9PidFile = "/run/named/named.pid"
+
+// bind9ChrootPidFile is where Red Hat's named-chroot.service (bind-chroot)
+// records it, inside the -t directory.
+const bind9ChrootPidFile = "/var/named/chroot/run/named/named.pid"
+
+// bind9ChrootUnit starts named chrooted to /var/named/chroot on Red Hat.
+const bind9ChrootUnit = "named-chroot.service"
+
+// bind9ServiceUnits are the systemd units that start named, in the order to
+// try them: named.service on Red Hat and on Debian 11 and later (where
+// bind9.service is an alias of it), bind9.service on Debian 9 and 10.
+var bind9ServiceUnits = []string{"named.service", "bind9.service"}
+
+// bind9LaunchConfig returns the configuration file named loads when its
+// command line names one with -c, or "" when it reads its compiled-in
+// default. The command line comes from the running named when there is one,
+// otherwise from the systemd service that starts it, with OPTIONS from
+// /etc/default/named, /etc/default/bind9 or /etc/sysconfig/named expanded.
+func bind9LaunchConfig(afs *afero.Afero, dirs systemd.DropInDirs) string {
+	launch, running := bind9ProcessLaunch(afs, bind9PidFile)
+	if !running {
+		launch, running = bind9ProcessLaunch(afs, bind9ChrootPidFile)
+	}
+	if !running {
+		units := bind9ServiceUnits
+		if bind9ChrootEnabled(afs) {
+			units = append([]string{bind9ChrootUnit}, units...)
+		}
+		if argv := systemdServiceArgv(afs, dirs, units...); len(argv) > 0 {
+			launch = bind9.LaunchFromArgs(argv[1:])
+		}
+	}
+	return bind9ChrootPath(afs, launch)
+}
+
+// bind9ChrootEnabled reports whether named-chroot.service, rather than
+// named.service, starts named at boot.
+func bind9ChrootEnabled(afs *afero.Afero) bool {
+	for _, target := range []string{"multi-user.target.wants", "default.target.wants"} {
+		if ok, _ := afs.Exists(filepath.Join("/etc/systemd/system", target, bind9ChrootUnit)); ok {
+			return true
+		}
+	}
+	return false
+}
+
+// bind9ChrootPath returns the -c file of launch, resolved inside its -t
+// chroot. named resolves a relative -c against its working directory, which
+// is / under systemd. bind-chroot bind-mounts /etc/named.conf and friends
+// into the chroot while named runs, so a file that is not in the chroot
+// (named stopped) is read from the same path outside it.
+func bind9ChrootPath(afs *afero.Afero, launch bind9.Launch) string {
+	conf := launch.Config
+	if conf == "" {
+		return ""
+	}
+	if !filepath.IsAbs(conf) {
+		conf = filepath.Join("/", conf)
+	}
+	if launch.Chroot != "" {
+		inChroot := filepath.Join(launch.Chroot, conf)
+		if ok, _ := afs.Exists(inChroot); ok {
+			return inChroot
+		}
+	}
+	return conf
+}
+
+// bind9ProcessLaunch reads the -c and -t arguments of the named process
+// recorded in pidFile. running is false when the pid file is missing or
+// stale, or the command line cannot be read.
+func bind9ProcessLaunch(afs *afero.Afero, pidFile string) (launch bind9.Launch, running bool) {
+	data, err := afs.ReadFile(pidFile)
+	if err != nil {
+		return bind9.Launch{}, false
+	}
+	pid := strings.TrimSpace(string(data))
+	if _, err := strconv.Atoi(pid); err != nil {
+		return bind9.Launch{}, false
+	}
+	raw, err := afs.ReadFile(filepath.Join("/proc", pid, "cmdline"))
+	if err != nil {
+		return bind9.Launch{}, false
+	}
+	argv := haproxy.SplitProcCmdline(raw)
+	// A stale pid file can point at an unrelated process. RHEL 7 runs
+	// named-pkcs11.
+	if len(argv) == 0 || !strings.HasPrefix(filepath.Base(argv[0]), "named") {
+		return bind9.Launch{}, false
+	}
+	return bind9.LaunchFromArgs(argv[1:]), true
+}
+
 func (b *mqlBind9) file() (*mqlFile, error) {
 	conn := b.MqlRuntime.Connection.(shared.Connection)
+	path := bind9ConfPath(conn)
+	afs := &afero.Afero{Fs: conn.FileSystem()}
+	if launched := bind9LaunchConfig(afs, systemdDropInDirs(b.MqlRuntime, afs)); launched != "" {
+		path = launched
+	}
 	f, err := CreateResource(b.MqlRuntime, "file", map[string]*llx.RawData{
-		"path": llx.StringData(bind9ConfPath(conn)),
+		"path": llx.StringData(path),
 	})
 	if err != nil {
 		return nil, err
@@ -313,6 +428,17 @@ func (b *mqlBind9) zones() ([]any, error) {
 		return nil, err
 	}
 
+	var options []bind9.Statement
+	if o := bind9.First(b.cfg.Statements, "options"); o != nil {
+		options = o.Block
+	}
+	viewBlocks := map[string][]bind9.Statement{}
+	for _, v := range bind9.Find(b.cfg.Statements, "view") {
+		if _, ok := viewBlocks[v.Arg(0)]; !ok {
+			viewBlocks[v.Arg(0)] = v.Block
+		}
+	}
+
 	var out []any
 	var walkErr error
 	bind9EachZone(b.cfg.Statements, func(view string, z bind9.Statement) {
@@ -360,6 +486,8 @@ func (b *mqlBind9) zones() ([]any, error) {
 
 		zone := res.(*mqlBind9Zone)
 		zone.resolvedPath = bind9ResolveZonePath(path, b.baseDir, z.File)
+		zone.policyName = bind9.EffectivePolicy(z.Block, viewBlocks[view], options)
+		zone.server = b
 		out = append(out, zone)
 	})
 	if walkErr != nil {
@@ -603,7 +731,40 @@ var dnssecKeyDirs = []string{
 	"/var/cache/bind",
 	"/etc/named/keys",
 	"/var/named",
+	"/var/lib/named",
 	"/etc/bind",
+}
+
+// bind9DnssecKeyDirs returns the directories the configuration tells named to
+// keep DNSSEC keys in: the key-directory of the options block, of each view
+// and of each zone (a zone's setting overrides its view's, which overrides
+// options), and the working directory, which is where keys go when no
+// key-directory applies. A relative key-directory is relative to the working
+// directory. Duplicates and empty entries are left to the caller.
+func bind9DnssecKeyDirs(stmts []bind9.Statement) []string {
+	var opts []bind9.Statement
+	if o := bind9.First(stmts, "options"); o != nil {
+		opts = o.Block
+	}
+	workDir := strings.Trim(bind9.Value(opts, "directory"), `"`)
+	resolve := func(dir string) string {
+		dir = strings.Trim(dir, `"`)
+		if dir == "" || filepath.IsAbs(dir) || workDir == "" {
+			return dir
+		}
+		return filepath.Join(workDir, dir)
+	}
+
+	dirs := []string{resolve(bind9.Value(opts, "key-directory")), workDir}
+	for _, view := range bind9.Find(stmts, "view") {
+		if view.IsBlock() {
+			dirs = append(dirs, resolve(bind9.Value(view.Block, "key-directory")))
+		}
+	}
+	bind9EachZone(stmts, func(_ string, zone bind9.Statement) {
+		dirs = append(dirs, resolve(bind9.Value(zone.Block, "key-directory")))
+	})
+	return dirs
 }
 
 func (b *mqlBind9) dnssecKeys() ([]any, error) {
@@ -616,18 +777,7 @@ func (b *mqlBind9) dnssecKeys() ([]any, error) {
 
 	// The configuration's own answer wins over the well-known locations: a
 	// server told to keep its keys somewhere is keeping them there.
-	opts, err := b.optionsBlock()
-	if err != nil {
-		return nil, err
-	}
-	var dirs []string
-	if d := bind9.Value(opts, "key-directory"); d != "" {
-		dirs = append(dirs, strings.Trim(d, `"`))
-	}
-	if d := bind9.Value(opts, "directory"); d != "" {
-		dirs = append(dirs, strings.Trim(d, `"`))
-	}
-	dirs = append(dirs, dnssecKeyDirs...)
+	dirs := append(bind9DnssecKeyDirs(b.cfg.Statements), dnssecKeyDirs...)
 
 	seen := map[string]bool{}
 	out := []any{}

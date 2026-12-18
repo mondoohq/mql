@@ -5,9 +5,11 @@ package resources
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -190,6 +192,97 @@ func (a *mqlAwsDynamodbExport) endTime() (*time.Time, error) {
 		return nil, nil
 	}
 	return exp.EndTime, nil
+}
+
+func (a *mqlAwsDynamodbExport) filterSpecification() (any, error) {
+	exp, err := a.fetchExport()
+	if err != nil {
+		return nil, err
+	}
+	var spec *ddtypes.FilterSpecification
+	if exp != nil {
+		spec = exp.FilterSpecification
+	}
+	res := dynamodbFilterSpecificationToDict(spec)
+	if res == nil {
+		a.FilterSpecification.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return res, nil
+}
+
+// dynamodbFilterSpecificationToDict renders an export filter as a dict, or nil
+// when the export has none. Expression attribute values are written in
+// DynamoDB JSON ({"S": "x"}, {"N": "1"}, ...) so their type survives.
+func dynamodbFilterSpecificationToDict(spec *ddtypes.FilterSpecification) map[string]any {
+	if spec == nil {
+		return nil
+	}
+	names := make(map[string]any, len(spec.ExpressionAttributeNames))
+	for k, v := range spec.ExpressionAttributeNames {
+		names[k] = v
+	}
+	values := make(map[string]any, len(spec.ExpressionAttributeValues))
+	for k, v := range spec.ExpressionAttributeValues {
+		values[k] = dynamodbAttributeValueToDict(v)
+	}
+	return map[string]any{
+		"filterExpression":          optionalString(spec.FilterExpression),
+		"keyConditionExpression":    optionalString(spec.KeyConditionExpression),
+		"projectionExpression":      optionalString(spec.ProjectionExpression),
+		"expressionAttributeNames":  names,
+		"expressionAttributeValues": values,
+	}
+}
+
+// optionalString returns the pointed-to string, or nil so an unset value reads
+// as null in a dict rather than as an empty string.
+func optionalString(s *string) any {
+	if s == nil {
+		return nil
+	}
+	return *s
+}
+
+// dynamodbAttributeValueToDict renders one attribute value in DynamoDB JSON.
+// Binary values are base64-encoded, as DynamoDB JSON writes them.
+func dynamodbAttributeValueToDict(av ddtypes.AttributeValue) any {
+	switch v := av.(type) {
+	case *ddtypes.AttributeValueMemberS:
+		return map[string]any{"S": v.Value}
+	case *ddtypes.AttributeValueMemberN:
+		return map[string]any{"N": v.Value}
+	case *ddtypes.AttributeValueMemberB:
+		return map[string]any{"B": base64.StdEncoding.EncodeToString(v.Value)}
+	case *ddtypes.AttributeValueMemberBOOL:
+		return map[string]any{"BOOL": v.Value}
+	case *ddtypes.AttributeValueMemberNULL:
+		return map[string]any{"NULL": v.Value}
+	case *ddtypes.AttributeValueMemberSS:
+		return map[string]any{"SS": convert.SliceAnyToInterface(v.Value)}
+	case *ddtypes.AttributeValueMemberNS:
+		return map[string]any{"NS": convert.SliceAnyToInterface(v.Value)}
+	case *ddtypes.AttributeValueMemberBS:
+		bs := make([]any, 0, len(v.Value))
+		for _, b := range v.Value {
+			bs = append(bs, base64.StdEncoding.EncodeToString(b))
+		}
+		return map[string]any{"BS": bs}
+	case *ddtypes.AttributeValueMemberL:
+		list := make([]any, 0, len(v.Value))
+		for _, item := range v.Value {
+			list = append(list, dynamodbAttributeValueToDict(item))
+		}
+		return map[string]any{"L": list}
+	case *ddtypes.AttributeValueMemberM:
+		m := make(map[string]any, len(v.Value))
+		for k, item := range v.Value {
+			m[k] = dynamodbAttributeValueToDict(item)
+		}
+		return map[string]any{"M": m}
+	default:
+		return nil
+	}
 }
 
 func (a *mqlAwsDynamodbExport) s3SseAlgorithm() (string, error) {
@@ -913,6 +1006,85 @@ func replicaRegionsFromDescriptions(replicas []ddtypes.ReplicaDescription) []any
 
 func dynamoDBTagsToMap(tags []ddtypes.Tag) map[string]any {
 	return tagsToMap(tags, func(t ddtypes.Tag) *string { return t.Key }, func(t ddtypes.Tag) *string { return t.Value })
+}
+
+type mqlAwsDynamodbGlobaltableInternal struct {
+	descFetched atomic.Bool
+	descCache   *ddtypes.GlobalTableDescription
+	descLock    sync.Mutex
+}
+
+// description calls DescribeGlobalTable once for status, createdAt and
+// replicaTables.
+func (a *mqlAwsDynamodbGlobaltable) description() (*ddtypes.GlobalTableDescription, error) {
+	if a.descFetched.Load() {
+		return a.descCache, nil
+	}
+	a.descLock.Lock()
+	defer a.descLock.Unlock()
+	if a.descFetched.Load() {
+		return a.descCache, nil
+	}
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	tableName := a.Name.Data
+	resp, err := conn.Dynamodb("").DescribeGlobalTable(context.Background(), &dynamodb.DescribeGlobalTableInput{GlobalTableName: &tableName})
+	if err != nil {
+		return nil, errors.Wrap(err, "could not describe aws dynamodb global table")
+	}
+	a.descCache = resp.GlobalTableDescription
+	a.descFetched.Store(true)
+	return a.descCache, nil
+}
+
+func (a *mqlAwsDynamodbGlobaltable) status() (string, error) {
+	desc, err := a.description()
+	if err != nil || desc == nil {
+		return "", err
+	}
+	return string(desc.GlobalTableStatus), nil
+}
+
+func (a *mqlAwsDynamodbGlobaltable) createdAt() (*time.Time, error) {
+	desc, err := a.description()
+	if err != nil || desc == nil {
+		return nil, err
+	}
+	return desc.CreationDateTime, nil
+}
+
+// replicaTables resolves the regional table of each replica. A replica table
+// has the global table's name in its own region; its ARN is built from the
+// global table's partition and account, so no API call is made per table.
+func (a *mqlAwsDynamodbGlobaltable) replicaTables() ([]any, error) {
+	desc, err := a.description()
+	if err != nil || desc == nil {
+		return nil, err
+	}
+	parsed, err := arn.Parse(a.Arn.Data)
+	if err != nil {
+		return nil, err
+	}
+	res := []any{}
+	for _, replica := range desc.ReplicationGroup {
+		region := convert.ToValue(replica.RegionName)
+		if region == "" {
+			continue
+		}
+		tableArn := arn.ARN{
+			Partition: parsed.Partition,
+			Service:   "dynamodb",
+			Region:    region,
+			AccountID: parsed.AccountID,
+			Resource:  "table/" + a.Name.Data,
+		}
+		table, err := NewResource(a.MqlRuntime, "aws.dynamodb.table",
+			map[string]*llx.RawData{"arn": llx.StringData(tableArn.String())})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, table)
+	}
+	return res, nil
 }
 
 func (a *mqlAwsDynamodbGlobaltable) replicaSettings() ([]any, error) {

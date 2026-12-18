@@ -5,6 +5,7 @@ package resources
 
 import (
 	"errors"
+	"slices"
 	"sync"
 
 	"go.mondoo.com/mql/llx"
@@ -45,7 +46,7 @@ func (k *mqlK8s) configmaps() ([]any, error) {
 			"name":            llx.StringData(obj.GetName()),
 			"namespace":       llx.StringData(obj.GetNamespace()),
 			"kind":            llx.StringData(objT.GetKind()),
-			"created":         llx.TimeData(ts.Time),
+			"created":         creationTimestampData(ts),
 			"data":            llx.MapData(convert.MapToInterfaceMap(cm.Data), types.String),
 		})
 		if err != nil {
@@ -122,49 +123,11 @@ func (k *mqlK8sConfigmap) usedBy() ([]any, error) {
 	return out, nil
 }
 
+// podReferencesConfigMap reports whether a pod references the named
+// ConfigMap. podSpecReferences decides what counts as a reference, so this
+// predicate and the configMaps lists agree.
 func podReferencesConfigMap(pod *corev1.Pod, cmName string) bool {
-	for _, v := range pod.Spec.Volumes {
-		if v.ConfigMap != nil && v.ConfigMap.Name == cmName {
-			return true
-		}
-		if v.Projected != nil {
-			for _, src := range v.Projected.Sources {
-				if src.ConfigMap != nil && src.ConfigMap.Name == cmName {
-					return true
-				}
-			}
-		}
-	}
-	for _, c := range pod.Spec.Containers {
-		if containerReferencesConfigMap(c, cmName) {
-			return true
-		}
-	}
-	for _, c := range pod.Spec.InitContainers {
-		if containerReferencesConfigMap(c, cmName) {
-			return true
-		}
-	}
-	for _, c := range pod.Spec.EphemeralContainers {
-		if containerReferencesConfigMap(corev1.Container(c.EphemeralContainerCommon), cmName) {
-			return true
-		}
-	}
-	return false
-}
-
-func containerReferencesConfigMap(c corev1.Container, cmName string) bool {
-	for _, e := range c.Env {
-		if e.ValueFrom != nil && e.ValueFrom.ConfigMapKeyRef != nil && e.ValueFrom.ConfigMapKeyRef.Name == cmName {
-			return true
-		}
-	}
-	for _, ef := range c.EnvFrom {
-		if ef.ConfigMapRef != nil && ef.ConfigMapRef.Name == cmName {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(podSpecReferences(&pod.Spec).configMaps, cmName)
 }
 
 func (k *mqlK8sConfigmap) ownerReferences() ([]any, error) {
@@ -173,4 +136,12 @@ func (k *mqlK8sConfigmap) ownerReferences() ([]any, error) {
 
 func (k *mqlK8sConfigmap) managedFields() ([]any, error) {
 	return k8sManagedFields(k.MqlRuntime, k.obj)
+}
+
+func (k *mqlK8sConfigmap) immutable() (bool, error) {
+	cm, err := k.getConfigMap()
+	if err != nil {
+		return false, err
+	}
+	return cm.Immutable != nil && *cm.Immutable, nil
 }

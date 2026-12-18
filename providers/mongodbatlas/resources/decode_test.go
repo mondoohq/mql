@@ -9,7 +9,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"go.mongodb.org/atlas-sdk/v20250312024/admin"
+	"go.mondoo.com/mql/llx"
+	"go.mongodb.org/atlas-sdk/v20250312029/admin"
 )
 
 // The tests below pin the SDK struct tags for the security-relevant fields this
@@ -589,4 +590,119 @@ func TestDecodeTeamRole(t *testing.T) {
 
 	assert.Equal(t, "60d1d0b0e1b2c3d4e5f60015", tr.GetTeamId())
 	assert.Equal(t, []string{"GROUP_OWNER"}, tr.GetRoleNames())
+}
+
+func TestDecodeMaintenanceWindowWaves(t *testing.T) {
+	var w admin.GroupMaintenanceWindow
+	require.NoError(t, json.Unmarshal([]byte(`{
+		"autoDeferOnceEnabled": false,
+		"dayOfWeek": 1,
+		"hourOfDay": 3,
+		"numberOfDeferrals": 0,
+		"startASAP": false,
+		"timeZoneId": "UTC",
+		"waveAssignment": 3,
+		"effectiveWaveAssignment": 1
+	}`), &w))
+
+	// A project whose organization derives waves from environment tags reports
+	// a stored assignment that differs from the wave actually scheduled.
+	require.NotNil(t, w.WaveAssignment)
+	assert.Equal(t, 3, *w.WaveAssignment)
+	require.NotNil(t, w.EffectiveWaveAssignment)
+	assert.Equal(t, 1, *w.EffectiveWaveAssignment)
+
+	// dayOfWeek 1 is Sunday, a real value that must not be confused with unset.
+	require.NotNil(t, w.DayOfWeek)
+	assert.Equal(t, 1, *w.DayOfWeek)
+	require.NotNil(t, w.NumberOfDeferrals, "zero deferrals is a reading, not an absence")
+	assert.Equal(t, 0, *w.NumberOfDeferrals)
+}
+
+func TestDecodeMaintenanceWindowWithoutWavesOrDayStaysNull(t *testing.T) {
+	var w admin.GroupMaintenanceWindow
+	require.NoError(t, json.Unmarshal([]byte(`{
+		"hourOfDay": 0,
+		"numberOfDeferrals": 0,
+		"timeZoneId": "UTC",
+		"waveAssignment": null
+	}`), &w))
+
+	assert.Nil(t, w.WaveAssignment, "a cleared or never-set wave stays null, not wave 0")
+	assert.Nil(t, w.EffectiveWaveAssignment)
+	assert.Nil(t, w.DayOfWeek, "a project without a configured window reports no day")
+	require.NotNil(t, w.HourOfDay)
+	assert.Equal(t, 0, *w.HourOfDay, "hour 0 is midnight, not an absence")
+
+	assert.Nil(t, llx.IntDataPtr(w.WaveAssignment).Value)
+	assert.Nil(t, llx.IntDataPtr(w.DayOfWeek).Value)
+}
+
+// Synthetic: payload shaped like the documented cluster response with an
+// explicitly requested edition; no live cluster was read.
+func TestDecodeClusterDatabaseEdition(t *testing.T) {
+	var c admin.ClusterDescription20240805
+	require.NoError(t, json.Unmarshal([]byte(`{
+		"name": "prod-0",
+		"databaseEdition": "INFINITE",
+		"effectiveDatabaseEdition": "INFINITE"
+	}`), &c))
+
+	require.NotNil(t, c.DatabaseEdition)
+	assert.Equal(t, "INFINITE", *c.DatabaseEdition)
+	require.NotNil(t, c.EffectiveDatabaseEdition)
+	assert.Equal(t, "INFINITE", *c.EffectiveDatabaseEdition)
+}
+
+// Synthetic: no edition was requested, so only the effective edition Atlas
+// assigned is returned and the requested one must stay null.
+func TestDecodeClusterDatabaseEditionNotRequestedStaysNull(t *testing.T) {
+	var c admin.ClusterDescription20240805
+	require.NoError(t, json.Unmarshal([]byte(`{
+		"name": "prod-0",
+		"effectiveDatabaseEdition": "CORE"
+	}`), &c))
+
+	assert.Nil(t, c.DatabaseEdition)
+	require.NotNil(t, c.EffectiveDatabaseEdition)
+	assert.Equal(t, "CORE", *c.EffectiveDatabaseEdition)
+}
+
+// Synthetic: payload shaped like the documented cluster response for an Atlas
+// Infinite cluster with automatic Search Node provisioning switched off; no
+// live cluster was read.
+func TestDecodeClusterSearchAutoMigrationDisabled(t *testing.T) {
+	var c admin.ClusterDescription20240805
+	require.NoError(t, json.Unmarshal([]byte(`{
+		"name": "prod-0",
+		"searchAutoMigration": {"disabled": true}
+	}`), &c))
+
+	got := clusterSearchAutoMigrationDisabled(c)
+	require.NotNil(t, got)
+	assert.True(t, *got)
+}
+
+// Synthetic: the setting is present but left at its default.
+func TestDecodeClusterSearchAutoMigrationEnabled(t *testing.T) {
+	var c admin.ClusterDescription20240805
+	require.NoError(t, json.Unmarshal([]byte(`{
+		"name": "prod-0",
+		"searchAutoMigration": {"disabled": false}
+	}`), &c))
+
+	got := clusterSearchAutoMigrationDisabled(c)
+	require.NotNil(t, got)
+	assert.False(t, *got)
+}
+
+// Synthetic: no searchAutoMigration object in the response, so the field must
+// stay null rather than read as false.
+func TestDecodeClusterSearchAutoMigrationAbsentStaysNull(t *testing.T) {
+	var c admin.ClusterDescription20240805
+	require.NoError(t, json.Unmarshal([]byte(`{"name": "prod-0"}`), &c))
+	assert.Nil(t, clusterSearchAutoMigrationDisabled(c))
+
+	require.NoError(t, json.Unmarshal([]byte(`{"name": "prod-0", "searchAutoMigration": {}}`), &c))
+	assert.Nil(t, clusterSearchAutoMigrationDisabled(c), "an empty object carries no setting")
 }

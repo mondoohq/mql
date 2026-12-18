@@ -161,3 +161,57 @@ func TestSpoolerIppArgs(t *testing.T) {
 		assert.Equal(t, true, args["blockCertCNInvalid"].Value)
 	})
 }
+
+// spoolerEnumCase is one registry reading of a policy enumeration and the bool it
+// must decode to; a nil want means the field reads null.
+type spoolerEnumCase struct {
+	name  string
+	value *int64
+	want  *bool
+}
+
+func runSpoolerEnumCases(t *testing.T, valueName string, decode func(map[string]registry.RegistryKeyItem) *bool, cases []spoolerEnumCase) {
+	t.Helper()
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			values := map[string]int64{}
+			if tc.value != nil {
+				values[valueName] = *tc.value
+			}
+			assert.Equal(t, tc.want, decode(spoolerRegItems(values)))
+		})
+	}
+}
+
+// Values from the Printers Policy CSP / Printing.admx. Every policy here uses
+// a non-zero value for at least one "off" state, which a non-zero test read
+// as true.
+func TestSpoolerRegisterRemoteRpcEndpoint(t *testing.T) {
+	runSpoolerEnumCases(t, "RegisterSpoolerRemoteRpcEndPoint", spoolerRegisterRemoteRpcEndpoint, []spoolerEnumCase{
+		{"enabled (1) accepts client connections", new(int64(1)), new(true)},
+		{"disabled (2) is the hardened state", new(int64(2)), new(false)},
+		{"0 is not a defined value", new(int64(0)), nil},
+		{"unknown value", new(int64(5)), nil},
+		{"not configured", nil, nil},
+	})
+}
+
+func TestSpoolerRedirectionGuardEnabled(t *testing.T) {
+	runSpoolerEnumCases(t, "RedirectionguardPolicy", spoolerRedirectionGuardEnabled, []spoolerEnumCase{
+		{"enabled (1)", new(int64(1)), new(true)},
+		{"disabled (0)", new(int64(0)), new(false)},
+		{"audit (2) does not block redirections", new(int64(2)), new(false)},
+		{"unknown value", new(int64(3)), nil},
+		{"not configured", nil, nil},
+	})
+}
+
+func TestSpoolerCopyFilesRestricted(t *testing.T) {
+	runSpoolerEnumCases(t, "CopyFilesPolicy", spoolerCopyFilesRestricted, []spoolerEnumCase{
+		{"do not allow queue-specific files (0)", new(int64(0)), new(true)},
+		{"limit to color profiles (1)", new(int64(1)), new(true)},
+		{"allow all (2) is unrestricted", new(int64(2)), new(false)},
+		{"unknown value", new(int64(3)), nil},
+		{"not configured", nil, nil},
+	})
+}

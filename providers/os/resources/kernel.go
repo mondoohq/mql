@@ -4,6 +4,9 @@
 package resources
 
 import (
+	"fmt"
+	"regexp"
+	"slices"
 	"strings"
 	"sync"
 
@@ -22,9 +25,9 @@ func initKernel(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[stri
 	conn := runtime.Connection.(shared.Connection)
 	platform := conn.Asset().Platform
 
-	supported := platform.IsFamily("linux") || platform.IsFamily("darwin") || platform.IsFamily("bsd") || platform.Name == "aix"
+	supported := platform.IsFamily("linux") || platform.IsFamily("darwin") || platform.IsFamily("bsd") || platform.Name == "aix" || platform.Name == "solaris"
 	if !supported {
-		return nil, nil, errors.New("kernel resource is only supported on linux, darwin, bsd, and aix platforms")
+		return nil, nil, errors.New("kernel resource is only supported on linux, darwin, bsd, aix, and solaris platforms")
 	}
 
 	return args, nil, nil
@@ -32,7 +35,10 @@ func initKernel(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[stri
 
 type mqlKernelInternal struct {
 	moduleByName map[string]*mqlKernelModule
-	lock         sync.Mutex
+	// loadedFiles maps each loaded kernel file to its size, where the
+	// platform names the file a module is in (FreeBSD: "zfs.ko").
+	loadedFiles map[string]string
+	lock        sync.Mutex
 
 	// modprobe-rule cache. Populated lazily on first access via
 	// loadModprobeRules so the modprobe.d walk happens once per query
@@ -50,6 +56,24 @@ type mqlKernelInternal struct {
 	moduleOnDisk    map[string]bool
 	moduleBuiltIn   map[string]bool
 	moduleIndexErr  error
+
+	// kmod release the asset runs, detected once per query by
+	// kmodVersion. 0 means it could not be determined.
+	kmodOnce    sync.Once
+	kmodRelease int
+
+	// FreeBSD loader configuration, read once per query by
+	// freebsdKernelModules.blacklist.
+	freebsdBlacklistOnce sync.Once
+	freebsdBlacklist     map[string]bool
+	freebsdBlacklistErr  error
+
+	// sysctl cache. The live parameters and the parsed sysctl configuration
+	// are read once per query by loadSysctls and shared by kernel.sysctls
+	// and every kernel.parameter.
+	sysctlOnce  sync.Once
+	sysctlState *kernelSysctls
+	sysctlErr   error
 }
 
 type KernelVersion struct {
@@ -65,8 +89,8 @@ type KernelVersion struct {
 // concatenates a non-zero / non-"(none)" epoch into pkg.Version, so this
 // matters whenever the underlying kernel rpm declares an Epoch.
 func stripRPMEpoch(version string) string {
-	if idx := strings.IndexByte(version, ':'); idx >= 0 {
-		return version[idx+1:]
+	if _, after, ok := strings.Cut(version, ":"); ok {
+		return after
 	}
 	return version
 }
@@ -98,19 +122,26 @@ func photonKernelMatchesRunning(pkgVersion, pkgName, runningKernelVersion string
 // describes the currently running kernel.
 //
 // SUSE's running-kernel string from /proc/version looks like
-// "4.12.14-122.23-default" — version + "-flavor". The package version is a
-// slightly longer "4.12.14-122.23.1-default" (one extra dpkg-release
-// segment), so the match uses HasSuffix on the flavor + HasPrefix on the
-// trimmed running version against the package version. stripRPMEpoch
-// keeps the HasPrefix check working if a SUSE kernel rpm ever declares an
-// epoch (none do today, but the algebra is identical).
+// "4.12.14-122.23-default": version + "-flavor". The package version is
+// longer, "4.12.14-122.23.1" (the rpm release carries one more segment), so
+// the match checks the flavor suffix and then that the trimmed running
+// version is the package version up to a "." boundary. Without the boundary
+// a running "6.12.0-160000.3-default" would also match an installed
+// "6.12.0-160000.35.1". stripRPMEpoch keeps the comparison working if a SUSE
+// kernel rpm ever declares an epoch (none do today).
+//
+// kernel-default-base boots as the "-default" flavor, and its release
+// appends a second build segment ("6.4.0-150600.23.103.1.150600.12.48.1" for
+// "6.4.0-150600.23.103-default"), so the flavor drops "-base" and the
+// boundary check still holds.
 func suseKernelMatchesRunning(pkgVersion, pkgName, runningKernelVersion string) bool {
-	kernelType := strings.TrimPrefix(pkgName, "kernel")
+	kernelType := strings.TrimSuffix(strings.TrimPrefix(pkgName, "kernel"), "-base")
 	if !strings.HasSuffix(runningKernelVersion, kernelType) {
 		return false
 	}
 	versionPrefix := strings.TrimSuffix(runningKernelVersion, kernelType)
-	return strings.HasPrefix(stripRPMEpoch(pkgVersion), versionPrefix)
+	version := stripRPMEpoch(pkgVersion)
+	return version == versionPrefix || strings.HasPrefix(version, versionPrefix+".")
 }
 
 // suseKernelName reports the flavor a SUSE kernel package carries, and whether
@@ -179,16 +210,26 @@ var suseKernelSubpackages = map[string]bool{
 //
 // A real image package always names a release, and a release always starts
 // with a digit. A flavour never does.
+//
+// Debug-symbol packages also carry a release in their name but hold no
+// bootable kernel: Debian's linux-image-<release>-dbg and Ubuntu's
+// linux-image-<release>-dbgsym (and linux-image-unsigned-<release>-dbgsym).
+// They are rejected.
 func debianImageKernelName(pkgName string) (string, bool) {
 	name, ok := strings.CutPrefix(pkgName, "linux-image-")
 	if !ok {
 		return "", false
 	}
 
-	// Ubuntu ships the unsigned build as linux-image-unsigned-<release>, so the
-	// release is not in front. Debian appends -unsigned instead, which leaves it
-	// where we expect.
+	if strings.HasSuffix(name, "-dbg") || strings.HasSuffix(name, "-dbgsym") {
+		return "", false
+	}
+
+	// The unsigned build of a release boots as that release, so uname -r
+	// reports it without the marker. Ubuntu names it
+	// linux-image-unsigned-<release>, Debian linux-image-<release>-unsigned.
 	name = strings.TrimPrefix(name, "unsigned-")
+	name = strings.TrimSuffix(name, "-unsigned")
 
 	if name == "" || name[0] < '0' || name[0] > '9' {
 		return "", false
@@ -345,10 +386,20 @@ func oracleKernelVersion(pkg kernelPackage, runningKernelVersion string) (Kernel
 	}, true
 }
 
+// amazonSeriesKernelPkg matches the kernel packages Amazon Linux 2023 and 2027
+// name for their kernel series (kernel6.12, kernel7.2), next to the plain
+// "kernel" of the 6.1 series. Their subpackages (kernel6.12-tools) don't
+// match.
+var amazonSeriesKernelPkg = regexp.MustCompile(`^kernel\d+\.\d+$`)
+
 // redhatKernelVersion reads an rpm kernel package.
 //
 // kernel version is "3.10.0-1160.11.1.el7.x86_64", carried by packages
-// named "kernel":
+// named "kernel". Since RHEL 8 and Fedora 22 "kernel" is a metapackage and
+// the kernel image itself is in "kernel-core"; Fedora Cloud and other
+// minimal images install kernel-core without the metapackage, so both
+// count. Where both are installed they list each kernel twice, see
+// dropKernelCoreShadowedByKernel.
 //
 //	[{
 //		name: "kernel"
@@ -361,7 +412,7 @@ func oracleKernelVersion(pkg kernelPackage, runningKernelVersion string) (Kernel
 //		version: "3.10.0-1127.19.1.el7"
 //	}]
 func redhatKernelVersion(pkg kernelPackage, runningKernelVersion string) (KernelVersion, bool) {
-	if pkg.Name != "kernel" {
+	if pkg.Name != "kernel" && pkg.Name != "kernel-core" && !amazonSeriesKernelPkg.MatchString(pkg.Name) {
 		return KernelVersion{}, false
 	}
 
@@ -372,10 +423,114 @@ func redhatKernelVersion(pkg kernelPackage, runningKernelVersion string) (Kernel
 	}, true
 }
 
+// azureLinuxKernelPackages is the set of Azure Linux packages that carry a
+// kernel the host boots: the default kernel, the hardware-enablement kernel,
+// and the kernel built for Microsoft Hypervisor hosts. kernel-uvm is left
+// out on purpose: it is a guest kernel for utility VMs and installs nothing
+// under /lib/modules. Everything else kernel-* is headers, tools, docs or
+// driver subpackages of one of these.
+var azureLinuxKernelPackages = map[string]bool{
+	"kernel":      true,
+	"kernel-hwe":  true,
+	"kernel-mshv": true,
+}
+
+// azureLinuxKernelVersion reads an Azure Linux or CBL-Mariner kernel package.
+// Unlike RHEL, the running release is exactly the package version-release,
+// with no arch suffix, whatever the flavor.
+//
+//	rpm -qa --qf '%{NAME} %{VERSION}-%{RELEASE}.%{ARCH}\n' 'kernel*'   (Azure Linux 3.0 VM)
+//	kernel 6.6.150.1-1.azl3.x86_64
+//	kernel-hwe 6.18.43.1-2.azl3.x86_64
+//	kernel-mshv 6.6.137.mshv2-2.azl3.x86_64
+//	uname -r
+//	6.6.150.1-1.azl3
+//	ls /lib/modules
+//	6.18.43.1-2.azl3  6.6.137.mshv2-2.azl3  6.6.150.1-1.azl3
+func azureLinuxKernelVersion(pkg kernelPackage, runningKernelVersion string) (KernelVersion, bool) {
+	if !azureLinuxKernelPackages[pkg.Name] {
+		return KernelVersion{}, false
+	}
+
+	return KernelVersion{
+		Name:    pkg.Name,
+		Version: pkg.Version,
+		Running: stripRPMEpoch(pkg.Version) == runningKernelVersion,
+	}, true
+}
+
+// mageiaKernelPackages is the set of Mageia packages that carry a kernel.
+// Each flavor also ships a "-latest" metapackage with the same version that
+// only pulls in the newest kernel of that flavor; it is not a kernel itself
+// and would list every kernel twice.
+var mageiaKernelPackages = map[string]bool{
+	"kernel-desktop":    true,
+	"kernel-desktop586": true,
+	"kernel-server":     true,
+	"kernel-linus":      true,
+}
+
+// mageiaKernelVersion reads a Mageia kernel package. Mageia puts the flavor
+// between the version and the release in the running release, except for
+// kernel-linus, the unpatched upstream kernel, which carries no flavor:
+//
+//	rpm -qa --qf '%{NAME} %{VERSION}-%{RELEASE}\n' 'kernel*'   (Mageia 9)
+//	kernel-desktop 6.6.141-1.mga9
+//	kernel-server 6.6.141-1.mga9
+//	kernel-linus 6.6.141-1.mga9
+//	ls /lib/modules
+//	6.6.141-1.mga9  6.6.141-desktop-1.mga9  6.6.141-server-1.mga9
+func mageiaKernelVersion(pkg kernelPackage, runningKernelVersion string) (KernelVersion, bool) {
+	if !mageiaKernelPackages[pkg.Name] {
+		return KernelVersion{}, false
+	}
+
+	return KernelVersion{
+		Name:    pkg.Name,
+		Version: pkg.Version,
+		Running: mageiaKernelMatchesRunning(pkg.Version, pkg.Name, runningKernelVersion),
+	}, true
+}
+
+// mageiaKernelMatchesRunning rebuilds the release uname reports for a Mageia
+// kernel package, "<version>-<flavor>-<release>", and compares it with the
+// running one.
+func mageiaKernelMatchesRunning(pkgVersion, pkgName, runningKernelVersion string) bool {
+	if runningKernelVersion == "" {
+		return false
+	}
+
+	version := stripRPMEpoch(pkgVersion)
+	flavor := strings.TrimPrefix(pkgName, "kernel-")
+	if flavor == "linus" {
+		return version == runningKernelVersion
+	}
+
+	before, after, ok := strings.CutLast(version, "-")
+	if !ok {
+		return false
+	}
+	return before+"-"+flavor+"-"+after == runningKernelVersion
+}
+
+// photonKernelPackages is the set of Photon packages that carry a kernel
+// image: the bare "linux" kernel and one package per flavor, taken from the
+// kernel specs in vmware/photon. Everything else named "linux-*" is a
+// subpackage or a separate package (linux-esx-devel, linux-docs,
+// linux-drivers-gpu, linux-tools, linux-api-headers, linux-firmware) and
+// its version is not a kernel release.
+var photonKernelPackages = map[string]bool{
+	"linux":        true,
+	"linux-aws":    true,
+	"linux-esx":    true,
+	"linux-rt":     true,
+	"linux-secure": true,
+}
+
 // photonKernelVersion reads a Photon kernel package, whose flavor lives in
 // the package name suffix ("linux" bare, "linux-esx" for VMware).
 func photonKernelVersion(pkg kernelPackage, runningKernelVersion string) (KernelVersion, bool) {
-	if !strings.HasPrefix(pkg.Name, "linux") {
+	if !photonKernelPackages[pkg.Name] {
 		return KernelVersion{}, false
 	}
 
@@ -423,6 +578,101 @@ func archKernelVersion(pkg kernelPackage, runningKernelVersion string) (KernelVe
 	}, true
 }
 
+// voidKernelPackage matches Void's kernel packages, one per series
+// ("linux6.12", "linux6.18"). The "linux" and "linux-lts" metapackages, the
+// -headers packages and linux-firmware only point at or sit beside them.
+var voidKernelPackage = regexp.MustCompile(`^linux[0-9]+\.[0-9]+$`)
+
+// voidKernelVersion reads an xbps kernel package. Its version is exactly the
+// release uname reports:
+//
+//	xbps-query -l | awk '{print $2}'   (void-glibc, after xbps-install linux linux-lts)
+//	linux-6.18_1
+//	linux-lts-6.12_1
+//	linux6.12-6.12.112_1
+//	linux6.18-6.18.55_1
+//	ls /usr/lib/modules
+//	6.12.112_1  6.18.55_1
+func voidKernelVersion(pkg kernelPackage, runningKernelVersion string) (KernelVersion, bool) {
+	if !voidKernelPackage.MatchString(pkg.Name) {
+		return KernelVersion{}, false
+	}
+
+	return KernelVersion{
+		Name:    pkg.Name,
+		Version: pkg.Version,
+		Running: runningKernelVersion != "" && pkg.Version == runningKernelVersion,
+	}, true
+}
+
+// alpineKernelPackages is the set of Alpine packages that carry a kernel.
+//
+// An allowlist, like archKernelPackages: every flavor ships a -dev package
+// beside it, and linux-firmware-*, linux-headers and linux-pam are linux-
+// prefixed without being bootable. linux-stable is in edge; linux-rpi2 and
+// linux-rpi4 are the Raspberry Pi flavors of older releases.
+var alpineKernelPackages = map[string]bool{
+	"linux-lts":    true,
+	"linux-virt":   true,
+	"linux-edge":   true,
+	"linux-stable": true,
+	"linux-rpi":    true,
+	"linux-rpi2":   true,
+	"linux-rpi4":   true,
+}
+
+// alpineKernelVersion reads an apk kernel package.
+//
+//	apk list --installed
+//	linux-lts-6.6.142-r0 aarch64 {linux-lts} (GPL-2.0-only) [installed]
+//	linux-virt-6.6.142-r0 aarch64 {linux-lts} (GPL-2.0-only) [installed]
+//	ls /lib/modules
+//	6.6.142-0-lts
+//	6.6.142-0-virt
+func alpineKernelVersion(pkg kernelPackage, runningKernelVersion string) (KernelVersion, bool) {
+	if !alpineKernelPackages[pkg.Name] {
+		return KernelVersion{}, false
+	}
+
+	return KernelVersion{
+		Name:    pkg.Name,
+		Version: pkg.Version,
+		Running: alpineKernelMatchesRunning(pkg.Version, pkg.Name, runningKernelVersion),
+	}, true
+}
+
+// alpineKernelMatchesRunning reports whether the given apk kernel package
+// describes the currently running kernel.
+//
+// apk and uname spell the same kernel differently. The package version ends
+// in the apk revision "-r<N>", while the release uname reports carries that
+// revision as a plain "-<N>" followed by the flavor, which is the package
+// name without its "linux" prefix:
+//
+//	apk:   linux-lts 6.6.142-r0
+//	uname: 6.6.142-0-lts
+//
+// The flavor is trimmed from the running release first (the shape
+// archKernelMatchesRunning uses), and the apk revision is rewritten into the
+// uname form, which leaves the two strings directly comparable.
+func alpineKernelMatchesRunning(pkgVersion, pkgName, runningKernelVersion string) bool {
+	if runningKernelVersion == "" {
+		return false
+	}
+
+	flavor := strings.TrimPrefix(pkgName, "linux")
+	if flavor == "" || !strings.HasSuffix(runningKernelVersion, flavor) {
+		return false
+	}
+	running := strings.TrimSuffix(runningKernelVersion, flavor)
+
+	before, after, ok := strings.CutLast(pkgVersion, "-r")
+	if !ok {
+		return false
+	}
+	return running == before+"-"+after
+}
+
 // kernelFilterForPlatform picks the filter that knows how this platform's
 // package manager names and versions kernel packages. The second return is
 // false when no filter covers the platform; kernelInstalledFilter decides
@@ -439,14 +689,28 @@ func kernelFilterForPlatform(platform *inventory.Platform) (kernelFilter, bool) 
 		return debianKernelVersion, true
 	case platform.Name == "oraclelinux":
 		return oracleKernelVersion, true
-	case platform.IsFamily("redhat") || platform.Name == "amazonlinux":
+	// The euler family (openEuler, EulerOS, Huawei Cloud EulerOS) names its
+	// kernel package "kernel" and versions it the way RHEL does, arch suffix
+	// in the running release included.
+	case platform.IsFamily("redhat") || platform.IsFamily("euler") || platform.Name == "amazonlinux":
 		return redhatKernelVersion, true
+	// Azure Linux, and CBL-Mariner as it was called before 3.0, are rpm based
+	// but resolve outside the redhat family, and their running release carries
+	// no arch suffix.
+	case platform.Name == "azurelinux" || platform.Name == "mariner":
+		return azureLinuxKernelVersion, true
+	case platform.Name == "mageia":
+		return mageiaKernelVersion, true
 	case platform.Name == "photon":
 		return photonKernelVersion, true
 	case platform.IsFamily("suse"):
 		return suseKernelVersion, true
 	case platform.IsFamily("arch"):
 		return archKernelVersion, true
+	case platform.Name == "alpine":
+		return alpineKernelVersion, true
+	case platform.Name == "void":
+		return voidKernelVersion, true
 	default:
 		return nil, false
 	}
@@ -487,6 +751,24 @@ func (k *mqlKernel) installed() ([]any, error) {
 	conn := k.MqlRuntime.Connection.(shared.Connection)
 	platform := conn.Asset().Platform
 
+	// NixOS has no kernel package to filter for. It keeps whole system
+	// generations, each with the kernel it boots, so the kernels it has
+	// installed are read off those instead. The running version is a fallback
+	// here: nixosInstalledKernels prefers the booted kernel's store path,
+	// which is why an empty version from kernel.info is not fatal.
+	if platform != nil && platform.Name == "nixos" {
+		runningVersion, err := k.runningKernelVersion()
+		if err != nil {
+			return nil, err
+		}
+
+		kernels, err := nixosInstalledKernels(conn.FileSystem(), runningVersion)
+		if err != nil {
+			return nil, err
+		}
+		return convert.JsonToDictSlice(kernels)
+	}
+
 	filterKernel, err := kernelInstalledFilter(platform)
 	if err != nil {
 		return nil, err
@@ -497,19 +779,9 @@ func (k *mqlKernel) installed() ([]any, error) {
 	}
 
 	// 1. gather running kernel information
-	info := k.GetInfo()
-	if info.Error != nil {
-		return nil, errors.New("could not determine kernel version")
-	}
-
-	kernelInfo, ok := info.Data.(map[string]any)
-	if !ok {
-		return nil, errors.New("no structured kernel information found")
-	}
-
-	runningKernelVersion, ok := kernelInfo["version"].(string)
-	if !ok {
-		return nil, errors.New("no running kernel version found")
+	runningKernelVersion, err := k.installedRunningVersion(conn)
+	if err != nil {
+		return nil, err
 	}
 
 	// 2. get all packages
@@ -545,7 +817,56 @@ func (k *mqlKernel) installed() ([]any, error) {
 		res = append(res, kernelVersion)
 	}
 
-	return convert.JsonToDictSlice(res)
+	return convert.JsonToDictSlice(dropKernelCoreShadowedByKernel(res))
+}
+
+// installedRunningVersion returns the version of the running kernel that
+// the installed kernels are compared to. A connection that cannot run
+// commands (a container image, a stopped container, a disk snapshot) has no
+// running kernel, so every installed kernel is reported as not running. The
+// list used to fail there instead, on bootc images and disk snapshots that
+// carry kernels as much as on images that carry none.
+func (k *mqlKernel) installedRunningVersion(conn shared.Connection) (string, error) {
+	if !conn.Capabilities().Has(shared.Capability_RunCommand) {
+		return "", nil
+	}
+
+	info := k.GetInfo()
+	if info.Error != nil {
+		return "", errors.New("could not determine kernel version")
+	}
+
+	kernelInfo, ok := info.Data.(map[string]any)
+	if !ok {
+		return "", errors.New("no structured kernel information found")
+	}
+
+	runningKernelVersion, ok := kernelInfo["version"].(string)
+	if !ok {
+		return "", errors.New("no running kernel version found")
+	}
+	return runningKernelVersion, nil
+}
+
+// dropKernelCoreShadowedByKernel removes a kernel-core entry when a "kernel"
+// metapackage of the same version is listed too, so a RHEL 8+ or Fedora
+// host that has both lists each kernel once, under "kernel" as before. A
+// kernel-core without its metapackage (Fedora Cloud) is kept.
+func dropKernelCoreShadowedByKernel(kernels []KernelVersion) []KernelVersion {
+	meta := map[string]bool{}
+	for _, k := range kernels {
+		if k.Name == "kernel" {
+			meta[k.Version] = true
+		}
+	}
+	res := make([]KernelVersion, 0, len(kernels))
+	for _, k := range kernels {
+		if k.Name == "kernel-core" && meta[k.Version] {
+			continue
+		}
+		res = append(res, k)
+	}
+	return res
 }
 
 // platformLabel names a platform for an error message, falling back to the
@@ -589,19 +910,41 @@ func (k *mqlKernel) parameters() (map[string]any, error) {
 		return nil, errors.Wrap(err, "could not detect suitable kernel module manager for platform")
 	}
 
-	// retrieve all kernel modules
-	kernelParameters, err := mm.Parameters()
+	var kernelParameters map[string]string
+	var denied []string
+	switch m := mm.(type) {
+	case *kernel.LinuxKernelManager:
+		kernelParameters, denied, err = m.ParametersWithDenied()
+	case *kernel.AixKernelManager:
+		var deniedCmds []string
+		kernelParameters, deniedCmds, err = m.ParametersWithDenied()
+		for _, c := range deniedCmds {
+			denied = append(denied, c+".*")
+		}
+	default:
+		kernelParameters, err = mm.Parameters()
+	}
 	if err != nil {
 		return nil, err
 	}
+	return kernelParametersResult(kernelParameters, denied)
+}
 
-	// copy values to fulfill the interface
-	res := make(map[string]any)
-	for key, value := range kernelParameters {
+// kernelParametersResult returns the parameters that could be read. With
+// StructuredErrors, the ones the scan was not permitted to read make the map
+// a partial result: it keeps every value that was read and carries a
+// Forbidden coverage gap naming the rest, rather than looking complete.
+func kernelParametersResult(params map[string]string, denied []string) (map[string]any, error) {
+	res := make(map[string]any, len(params))
+	for key, value := range params {
 		res[key] = value
 	}
-
-	return res, nil
+	if len(denied) == 0 || !plugin.StructuredErrors() {
+		return res, nil
+	}
+	sorted := slices.Clone(denied)
+	slices.Sort(sorted)
+	return res, llx.Partial(llx.Forbidden(fmt.Errorf("permission denied reading kernel parameters %s", strings.Join(sorted, ", "))))
 }
 
 func (k *mqlKernel) modules() ([]any, error) {
@@ -624,13 +967,23 @@ func (k *mqlKernel) modules() ([]any, error) {
 
 	// create MQL kernel module entry resources for each entry
 	moduleEntries := make([]any, len(kernelModules))
+	k.loadedFiles = map[string]string{}
 	for i, kernelModule := range kernelModules {
-
-		raw, err := CreateResource(k.MqlRuntime, "kernel.module", map[string]*llx.RawData{
+		args := map[string]*llx.RawData{
 			"name":   llx.StringData(kernelModule.Name),
 			"size":   llx.StringData(kernelModule.Size),
 			"loaded": llx.BoolTrue,
-		})
+		}
+		// FreeBSD's kldstat says which file a module is in, and whether
+		// that is the kernel itself
+		if kernelModule.File != "" {
+			args["builtIn"] = llx.BoolData(kernelModule.BuiltIn)
+			if !kernelModule.BuiltIn {
+				k.loadedFiles[kernelModule.File] = kernelModule.Size
+			}
+		}
+
+		raw, err := CreateResource(k.MqlRuntime, "kernel.module", args)
 		if err != nil {
 			return nil, err
 		}
@@ -654,10 +1007,44 @@ func (x *mqlKernel) refreshCache(all []any) error {
 
 	for i := range all {
 		u := all[i].(*mqlKernelModule)
-		x.moduleByName[u.Name.Data] = u
+		x.moduleByName[normalizeModuleName(u.Name.Data)] = u
 	}
 
 	return nil
+}
+
+// loadedModule finds a loaded module by name. The kernel treats '-' and '_'
+// in module names as the same character and lists modules with underscores,
+// so `usb-storage` finds the loaded `usb_storage`.
+func (x *mqlKernel) loadedModule(name string) (*mqlKernelModule, bool) {
+	res, ok := x.moduleByName[normalizeModuleName(name)]
+	return res, ok
+}
+
+// kernelModuleConfig answers the kernel.module fields that come from the
+// platform's module configuration rather than from the list of loaded
+// modules: blacklisted, installBypass and disabled (rule), and onDisk and
+// builtIn (index).
+type kernelModuleConfig interface {
+	rule(name string) (modprobeRule, error)
+	index(name string) (onDisk bool, builtIn bool, err error)
+}
+
+// moduleConfig returns the module configuration of the asset's platform: the
+// FreeBSD loader configuration and kern.module_path, or else Linux
+// modprobe.d and /lib/modules.
+func (k *mqlKernel) moduleConfig() kernelModuleConfig {
+	conn := k.MqlRuntime.Connection.(shared.Connection)
+	if pf := conn.Asset().Platform; pf != nil && pf.Name == "freebsd" {
+		return freebsdKernelModules{kernel: k}
+	}
+	return linuxKernelModules{kernel: k}
+}
+
+// linuxKernelModules reads modprobe.d (kernel_modprobe.go) and the
+// /lib/modules indexes (kernel_module_index.go).
+type linuxKernelModules struct {
+	kernel *mqlKernel
 }
 
 func initKernelModule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -681,7 +1068,20 @@ func initKernelModule(runtime *plugin.Runtime, args map[string]*llx.RawData) (ma
 		return nil, nil, err
 	}
 
-	if res, ok := kernel.moduleByName[name]; ok {
+	if res, ok := kernel.loadedModule(name); ok {
+		return nil, res, nil
+	}
+
+	// Before FreeBSD modules were read with `kldstat -v`, they were named by
+	// their file. A file name such as "zfs.ko" still finds a loaded file.
+	if size, ok := kernel.loadedFiles[name]; ok {
+		res := &mqlKernelModule{}
+		res.MqlRuntime = runtime
+		res.Name = plugin.TValue[string]{Data: name, State: plugin.StateIsSet}
+		res.Size = plugin.TValue[string]{Data: size, State: plugin.StateIsSet}
+		res.Loaded = plugin.TValue[bool]{Data: true, State: plugin.StateIsSet}
+		res.BuiltIn = plugin.TValue[bool]{Data: false, State: plugin.StateIsSet}
+		res.__id, _ = res.id()
 		return nil, res, nil
 	}
 

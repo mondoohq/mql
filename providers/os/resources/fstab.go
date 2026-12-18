@@ -3,36 +3,49 @@
 package resources
 
 import (
-	"bufio"
 	"errors"
-	"io"
-	"strconv"
+	"io/fs"
+	"path"
 	"strings"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/resources/fstab"
 )
 
 func initFstab(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	if x, ok := args["path"]; ok {
-		path, ok := x.Value.(string)
-		if !ok || path == "" {
-			path = "/etc/fstab"
+		p, ok := x.Value.(string)
+		if !ok || p == "" {
+			p = defaultFstabPath(runtime)
 		}
 
 		f, err := CreateResource(runtime, "fstab", map[string]*llx.RawData{
-			"path": llx.StringData(path),
+			"path": llx.StringData(p),
 		})
 		if err != nil {
 			return nil, nil, err
 		}
-		args["path"] = llx.StringData(path)
+		args["path"] = llx.StringData(p)
 		return args, f, nil
 	}
 
-	args["path"] = llx.StringData("/etc/fstab")
+	args["path"] = llx.StringData(defaultFstabPath(runtime))
 	return args, nil, nil
+}
+
+// defaultFstabPath is the static mount table of the scanned platform:
+// /etc/vfstab on Solaris, /etc/fstab everywhere else.
+func defaultFstabPath(runtime *plugin.Runtime) string {
+	if runtime != nil {
+		if conn, ok := runtime.Connection.(shared.Connection); ok {
+			if a := conn.Asset(); a != nil && a.Platform != nil && a.Platform.Name == "solaris" {
+				return "/etc/vfstab"
+			}
+		}
+	}
+	return "/etc/fstab"
 }
 
 // id keys the resource on the file it reads. Without it every fstab shares
@@ -48,18 +61,29 @@ func (f *mqlFstab) entries() ([]any, error) {
 		return nil, errors.New("wrong connection type")
 	}
 
-	fs := conn.FileSystem()
-	if fs == nil {
+	afs := conn.FileSystem()
+	if afs == nil {
 		return nil, errors.New("filesystem not available")
 	}
 
-	fstabFile, err := fs.Open(f.GetPath().Data)
+	fstabFile, err := afs.Open(f.GetPath().Data)
 	if err != nil {
+		// No fstab means no static mounts: most container images, distroless
+		// images, and macOS ship without one. The connection's virtual
+		// filesystem may not return *os.PathError, so match the wrapped
+		// sentinel rather than using os.IsNotExist.
+		if errors.Is(err, fs.ErrNotExist) {
+			return []any{}, nil
+		}
 		return nil, err
 	}
 	defer fstabFile.Close()
 
-	entries, err := ParseFstab(fstabFile)
+	parse := fstab.Parse
+	if path.Base(f.GetPath().Data) == "vfstab" {
+		parse = fstab.ParseVfstab
+	}
+	entries, err := parse(fstabFile)
 	if err != nil {
 		return nil, err
 	}
@@ -71,8 +95,8 @@ func (f *mqlFstab) entries() ([]any, error) {
 			"mountpoint": llx.StringData(entry.Mountpoint),
 			"fstype":     llx.StringData(entry.Fstype),
 			"options":    llx.StringData(strings.Join(entry.Options, ",")),
-			"dump":       llx.IntDataPtr(entry.Dump),
-			"fsck":       llx.IntDataPtr(entry.Fsck),
+			"dump":       llx.IntData(entry.Dump),
+			"fsck":       llx.IntData(entry.Fsck),
 		})
 		if err != nil {
 			return nil, err
@@ -81,66 +105,6 @@ func (f *mqlFstab) entries() ([]any, error) {
 	}
 
 	return resources, nil
-}
-
-type FstabEntry struct {
-	Device     string
-	Mountpoint string
-	Fstype     string
-	Options    []string
-	Dump       *int
-	Fsck       *int
-}
-
-func ParseFstab(file io.Reader) ([]FstabEntry, error) {
-	scanner := bufio.NewScanner(file)
-	scanner.Split(bufio.ScanLines)
-
-	var entries []FstabEntry
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		// Skip comments and empty lines, including indented comments and
-		// whitespace-only lines (both are valid in /etc/fstab).
-		if line == "" || line[0] == '#' {
-			continue
-		}
-
-		record := strings.Fields(line)
-		if len(record) < 4 {
-			return nil, errors.New("invalid fstab entry")
-		}
-
-		var dump *int
-		if len(record) >= 5 {
-			_dump, err := strconv.Atoi(record[4])
-			if err != nil {
-				return nil, err
-			}
-			dump = &_dump
-		}
-
-		var fsck *int
-		if len(record) >= 6 {
-			_fsck, err := strconv.Atoi(record[5])
-			if err != nil {
-				return nil, err
-			}
-			fsck = &_fsck
-		}
-
-		entry := FstabEntry{
-			Device:     record[0],
-			Mountpoint: record[1],
-			Fstype:     record[2],
-			Options:    strings.Split(record[3], ","),
-			Dump:       dump,
-			Fsck:       fsck,
-		}
-
-		entries = append(entries, entry)
-	}
-
-	return entries, nil
 }
 
 func (e *mqlFstabEntry) id() (string, error) {

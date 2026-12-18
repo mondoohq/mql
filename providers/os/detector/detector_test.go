@@ -164,6 +164,34 @@ func TestWindowsPlatform(t *testing.T) {
 				},
 			},
 		},
+		// Measured: Windows Server 23H2 Datacenter Core (Azure image), build
+		// 25398.2330, 2026-12-05. ProductName still says Windows Server 2022.
+		{
+			name: "windows server 23H2",
+			current: win.WindowsCurrentVersion{
+				CurrentBuild:     "25398",
+				EditionID:        "ServerDatacenter",
+				ReleaseId:        "2009",
+				InstallationType: "Server Core",
+				ProductName:      "Windows Server 2022 Datacenter",
+				DisplayVersion:   "23H2",
+				UBR:              2330,
+				Architecture:     "AMD64",
+				ProductType:      "ServerNT",
+			},
+			expected: &inventory.Platform{
+				Name:    "windows",
+				Title:   "Windows Server 23H2 Datacenter",
+				Version: "25398",
+				Build:   "2330",
+				Arch:    "AMD64",
+				Labels: map[string]string{
+					"windows.mondoo.com/product-type":    "3",
+					"windows.mondoo.com/display-version": "23H2",
+					"windows.mondoo.com/edition-id":      "ServerDatacenter",
+				},
+			},
+		},
 	}
 
 	for _, tt := range tests {

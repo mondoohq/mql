@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -18,12 +19,18 @@ import (
 )
 
 // Discovery target constants. `auto` covers the tenancy plus every listed
-// fine-grained API resource; `all` is currently identical to `auto`. Users
-// may also pass any individual target directly (e.g. `--discover identity-users`).
+// fine-grained API resource; `all` is currently identical to `auto`;
+// `resources` is every API resource without the tenancy. Users may also pass
+// any individual target directly (e.g. `--discover identity-users`).
+//
+// As in the AWS provider, the tenancy is an asset only when a target asks for
+// it: a scan with `--discover resources` or a list of resource targets scans
+// those resources and not the tenancy.
 const (
-	DiscoveryAuto    = "auto"
-	DiscoveryAll     = "all"
-	DiscoveryTenancy = "tenancy"
+	DiscoveryAuto      = "auto"
+	DiscoveryAll       = "all"
+	DiscoveryResources = "resources"
+	DiscoveryTenancy   = "tenancy"
 
 	DiscoverySecurityLists         = "network-securitylists"
 	DiscoveryUsers                 = "identity-users"
@@ -59,6 +66,28 @@ type ociDiscovered struct {
 	compartment string
 	region      string
 	labels      map[string]string
+	// state is the resource's lifecycle state, empty for an object type that
+	// has none (buckets). discover() skips a resource that is deleted or
+	// being deleted; see ociDiscoveryGone.
+	state string
+}
+
+// ociDiscoveryGone reports whether a lifecycle state means the resource no
+// longer exists, or is on its way out. OCI keeps listing a deleted resource
+// for a while (a deleted OCI Cache cluster, API Gateway deployment or OKE
+// cluster; a terminated security list), with the settings and tags it had.
+// Emitting it as an asset scored a resource that is not there, and since
+// tags are the usual way to pick a deployment's assets, a deleted resource
+// carrying the same tags as its live replacement was scored as if it were
+// that replacement. States such as INACTIVE (an identity user) or
+// PENDING_DELETION (a vault secret) still describe a resource that exists and
+// are kept.
+func ociDiscoveryGone(state string) bool {
+	switch strings.ToUpper(state) {
+	case "DELETED", "DELETING", "TERMINATED", "TERMINATING":
+		return true
+	}
+	return false
 }
 
 // ociDiscoveryTarget describes one fine-grained discovery target end to end.
@@ -117,6 +146,7 @@ var ociDiscoveryTargets = []ociDiscoveryTarget{
 				id: sl.Id.Data, name: sl.Name.Data,
 				compartment: sl.cacheCompartmentID, region: sl.cacheRegion,
 				labels: tagsToLabels(sl.FreeformTags.Data),
+				state:  sl.State.Data,
 			}, true
 		},
 	},
@@ -138,6 +168,7 @@ var ociDiscoveryTargets = []ociDiscoveryTarget{
 				id: u.Id.Data, name: u.Name.Data,
 				compartment: u.cacheCompartmentID, region: "global",
 				labels: tagsToLabels(u.FreeformTags.Data),
+				state:  u.State.Data,
 			}, true
 		},
 	},
@@ -156,6 +187,7 @@ var ociDiscoveryTargets = []ociDiscoveryTarget{
 				id: p.Id.Data, name: p.Name.Data,
 				compartment: p.cacheCompartmentID, region: "global",
 				labels: tagsToLabels(p.FreeformTags.Data),
+				state:  p.State.Data,
 			}, true
 		},
 	},
@@ -181,10 +213,8 @@ var ociDiscoveryTargets = []ociDiscoveryTarget{
 				// qualifies them - so use namespace/name to match the __id.
 				id: b.Namespace.Data + "/" + b.Name.Data, name: b.Name.Data,
 				compartment: b.cacheCompartmentID, region: regionKey,
-				// Tags on a bucket require an extra GetBucket call. Surface
-				// empty labels rather than paying N round-trips at discovery
-				// time just to populate them.
-				labels: map[string]string{},
+				// Listed with the bucket (fields=tags), so no GetBucket.
+				labels: tagsToLabels(b.GetFreeformTags().Data),
 			}, true
 		},
 	},
@@ -203,6 +233,7 @@ var ociDiscoveryTargets = []ociDiscoveryTarget{
 				id: d.Id.Data, name: d.Name.Data,
 				compartment: d.cacheCompartmentID, region: d.cacheRegion,
 				labels: tagsToLabels(d.FreeformTags.Data),
+				state:  d.State.Data,
 			}, true
 		},
 	},
@@ -221,6 +252,7 @@ var ociDiscoveryTargets = []ociDiscoveryTarget{
 				id: lb.Id.Data, name: lb.Name.Data,
 				compartment: lb.cacheCompartmentID, region: lb.cacheRegion,
 				labels: tagsToLabels(lb.FreeformTags.Data),
+				state:  lb.State.Data,
 			}, true
 		},
 	},
@@ -239,6 +271,7 @@ var ociDiscoveryTargets = []ociDiscoveryTarget{
 				id: c.Id.Data, name: c.Name.Data,
 				compartment: c.cacheCompartmentID, region: c.cacheRegion,
 				labels: tagsToLabels(c.FreeformTags.Data),
+				state:  c.State.Data,
 			}, true
 		},
 	},
@@ -257,6 +290,7 @@ var ociDiscoveryTargets = []ociDiscoveryTarget{
 				id: s.Id.Data, name: s.Name.Data,
 				compartment: s.cacheCompartmentID, region: s.cacheRegion,
 				labels: tagsToLabels(s.FreeformTags.Data),
+				state:  s.State.Data,
 			}, true
 		},
 	},
@@ -275,6 +309,7 @@ var ociDiscoveryTargets = []ociDiscoveryTarget{
 				id: c.Id.Data, name: c.Name.Data,
 				compartment: c.cacheCompartmentID, region: c.cacheRegion,
 				labels: tagsToLabels(c.FreeformTags.Data),
+				state:  c.State.Data,
 			}, true
 		},
 	},
@@ -293,6 +328,7 @@ var ociDiscoveryTargets = []ociDiscoveryTarget{
 				id: e.Id.Data, name: e.Name.Data,
 				compartment: e.CompartmentID.Data, region: e.cacheRegion,
 				labels: tagsToLabels(e.FreeformTags.Data),
+				state:  e.State.Data,
 			}, true
 		},
 	},
@@ -387,6 +423,8 @@ func getDiscoveryTargets(config *inventory.Config) []string {
 		switch target {
 		case DiscoveryAuto:
 			res = append(res, Auto...)
+		case DiscoveryResources:
+			res = append(res, AllAPIResources...)
 		default:
 			res = append(res, target)
 		}
@@ -395,10 +433,12 @@ func getDiscoveryTargets(config *inventory.Config) []string {
 }
 
 func discover(runtime *plugin.Runtime, conn *connection.OciConnection, target string) ([]*inventory.Asset, error) {
-	// The tenancy asset already exists in the request (the user connected to it
-	// directly), so there is no work to do for it here.
 	if target == DiscoveryTenancy {
-		return nil, nil
+		asset, err := TenancyAsset(conn)
+		if err != nil {
+			return nil, err
+		}
+		return []*inventory.Asset{asset}, nil
 	}
 
 	t, ok := ociDiscoveryTargetsByName[target]
@@ -421,6 +461,11 @@ func discover(runtime *plugin.Runtime, conn *connection.OciConnection, target st
 				Msgf("oci discovery: unexpected item type %T in the collection; skipping", items[i])
 			continue
 		}
+		if ociDiscoveryGone(obj.state) {
+			log.Debug().Str("target", target).Str("id", obj.id).Str("state", obj.state).
+				Msg("oci discovery: skipping a deleted resource")
+			continue
+		}
 		appendIfNotNil(&assetList, ociObjectToAsset(ociObject{
 			tenantID:    tenantID,
 			compartment: obj.compartment,
@@ -431,6 +476,79 @@ func discover(runtime *plugin.Runtime, conn *connection.OciConnection, target st
 		}, t.Platform, obj.name, obj.labels, conn))
 	}
 	return assetList, nil
+}
+
+// TenancyAsset is the tenancy as a discovered asset, the way the AWS provider
+// emits the account for its `accounts` target. The root asset the user
+// connected to carries no platform id while discovery runs (see the provider's
+// detect), so without this target the tenancy is not scanned.
+//
+// The connection keeps the root's filters: the tenancy's checks read the same
+// compartments and regions they did when the root asset itself was scanned.
+func TenancyAsset(conn *connection.OciConnection) (*inventory.Asset, error) {
+	name, err := TenancyName(conn)
+	if err != nil {
+		return nil, err
+	}
+	return tenancyAsset(conn.Conf, conn.TenantID(), name), nil
+}
+
+func tenancyAsset(conf *inventory.Config, tenantID string, name string) *inventory.Asset {
+	platformID := TenancyPlatformID(tenantID)
+	clonedConfig := conf.Clone(
+		inventory.WithoutDiscovery(),
+		inventory.WithParentConnectionId(conf.Id),
+	)
+	clonedConfig.PlatformId = platformID
+	return &inventory.Asset{
+		PlatformIds: []string{platformID},
+		Name:        name,
+		Platform:    TenancyPlatform(),
+		Labels:      map[string]string{},
+		Connections: []*inventory.Config{clonedConfig},
+	}
+}
+
+// TenancyName is the tenancy asset's display name: "OCI Tenant <name>", or the
+// connection's host when the tenancy has no display name.
+func TenancyName(conn *connection.OciConnection) (string, error) {
+	info, err := conn.Tenant(context.Background())
+	if err != nil {
+		return "", err
+	}
+	// Tenant() returns a non-nil tenancy whenever err is nil, but Name is
+	// optional on the SDK model and is absent for a tenancy with no display
+	// name, so it needs its own guard.
+	if info != nil && info.Name != nil {
+		return fmt.Sprintf("OCI Tenant %s", *info.Name), nil
+	}
+	return conn.Conf.Host, nil
+}
+
+// TenancyPlatform is the platform of the tenancy asset.
+func TenancyPlatform() *inventory.Platform {
+	platform := &inventory.Platform{
+		TechnologyUrlSegments: []string{"oci", "tenancy"},
+	}
+	PlatformByName("oci").Apply(platform)
+	return platform
+}
+
+// TenancyPlatformID is the tenancy asset's platform id.
+func TenancyPlatformID(tenantID string) string {
+	return "//platformid.api.mondoo.app/runtime/oci/" + tenantID
+}
+
+// RootPlatformIDs are the platform ids of the root asset the user connected
+// to. Only a connection without discovery gets one, and with it the root is
+// the tenancy asset. With discovery it gets none, so the scan does not treat
+// the root as an asset, and the tenancy is scanned only when the `tenancy`
+// target asks for it (TenancyAsset), as the AWS provider handles its account.
+func RootPlatformIDs(conf *inventory.Config, tenantID string) []string {
+	if len(conf.GetDiscover().GetTargets()) > 0 {
+		return nil
+	}
+	return []string{TenancyPlatformID(tenantID)}
 }
 
 // appendIfNotNil guards the common ociObjectToAsset call pattern against
@@ -502,7 +620,7 @@ func ociObjectToAsset(obj ociObject, platformName string, name string, labels ma
 // the plain string map the asset schema expects. Non-string values are
 // skipped — OCI freeform tags are declared as strings, but the MQL layer
 // types them as `any` because they flow through the dict path.
-func tagsToLabels(in map[string]interface{}) map[string]string {
+func tagsToLabels(in map[string]any) map[string]string {
 	if len(in) == 0 {
 		return map[string]string{}
 	}

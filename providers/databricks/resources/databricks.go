@@ -4,11 +4,14 @@
 package resources
 
 import (
+	"context"
 	"errors"
+	"strconv"
 	"time"
 
 	databricks "github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/iam"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/databricks/connection"
 )
@@ -34,6 +37,35 @@ func accountClient(runtime *plugin.Runtime) (*databricks.AccountClient, error) {
 		return nil, errors.New("this resource requires connecting to the Databricks account console (use --account-id)")
 	}
 	return acc, nil
+}
+
+// currentWorkspaceId names the workspace the asset is connected to. Discovery
+// sets the id on every workspace asset; a direct connect by host alone leaves it
+// empty, and then the workspace reports its own id, read at most once per scan.
+func currentWorkspaceId(runtime *plugin.Runtime) (string, error) {
+	conn := runtime.Connection.(*connection.DatabricksConnection)
+	if id := conn.WorkspaceID(); id != "" {
+		return id, nil
+	}
+	rootRes, err := NewResource(runtime, "databricks", map[string]*llx.RawData{})
+	if err != nil {
+		return "", err
+	}
+	root := rootRes.(*mqlDatabricks)
+	root.workspaceIdOnce.Do(func() {
+		ws, err := workspaceClient(runtime)
+		if err != nil {
+			root.workspaceIdErr = err
+			return
+		}
+		id, err := ws.CurrentWorkspaceID(context.Background())
+		if err != nil {
+			root.workspaceIdErr = err
+			return
+		}
+		root.workspaceId = strconv.FormatInt(id, 10)
+	})
+	return root.workspaceId, root.workspaceIdErr
 }
 
 // workspaceClient returns the workspace client, or an error when the asset is
@@ -66,6 +98,15 @@ func strSlice(vals []string) []any {
 		out = append(out, v)
 	}
 	return out
+}
+
+// nonEmptyString reports a string the API omits when unset, or null when it
+// is empty.
+func nonEmptyString(v string) *llx.RawData {
+	if v == "" {
+		return llx.NilData
+	}
+	return llx.StringData(v)
 }
 
 // strMap converts a string map to the map[string]any form llx.MapData expects.

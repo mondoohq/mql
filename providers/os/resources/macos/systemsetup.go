@@ -26,7 +26,21 @@ func (s SystemSetupCmdOutput) ParseUsingNetworktTime(in string) string {
 }
 
 func (s SystemSetupCmdOutput) ParseNetworkTimeServer(in string) string {
-	return strings.TrimSpace(strings.TrimPrefix(in, "Network Time Server:"))
+	return nullToEmpty(strings.TrimSpace(strings.TrimPrefix(in, "Network Time Server:")))
+}
+
+// ParseStartupDisk reads `systemsetup -getstartupdisk`, which prints
+// `(null)` when it cannot name the startup disk.
+func (s SystemSetupCmdOutput) ParseStartupDisk(in string) string {
+	return nullToEmpty(strings.TrimSpace(in))
+}
+
+// nullToEmpty maps the `(null)` systemsetup prints for an unset value to "".
+func nullToEmpty(v string) string {
+	if v == "(null)" {
+		return ""
+	}
+	return v
 }
 
 func (s SystemSetupCmdOutput) ParseSleep(in string) []string {
@@ -52,7 +66,9 @@ func (s SystemSetupCmdOutput) ParseWakeOnModem(in string) string {
 }
 
 func (s SystemSetupCmdOutput) ParseWakeOnNetwork(in string) string {
-	return strings.TrimSpace(strings.TrimPrefix(in, "Wake On Network Access:"))
+	data := strings.TrimSpace(strings.TrimPrefix(in, "Wake On Network Access:"))
+	data = strings.TrimSuffix(data, ".")
+	return data
 }
 
 func (s SystemSetupCmdOutput) ParseRestartPowerFailure(in string) string {

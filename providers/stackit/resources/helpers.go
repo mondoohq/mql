@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -109,7 +110,7 @@ func parseRFC3339(s string) *time.Time {
 // delimited all-digit token counts, so the "256" in "P-256" is not mistaken
 // for a bit size.
 func parseKeyBitSize(s string) *int64 {
-	for _, tok := range strings.Fields(s) {
+	for tok := range strings.FieldsSeq(s) {
 		if n, err := strconv.ParseInt(tok, 10, 64); err == nil {
 			return &n
 		}
@@ -171,7 +172,7 @@ func labelData(in any) *llx.RawData {
 		for k, v := range m {
 			out[k] = v
 		}
-	case map[string]interface{}:
+	case map[string]any:
 		for k, v := range m {
 			if s, ok := v.(string); ok {
 				out[k] = s
@@ -243,13 +244,13 @@ func dictAny(v any) any {
 	switch t := v.(type) {
 	case nil:
 		return nil
-	case map[string]interface{}:
+	case map[string]any:
 		out := make(map[string]any, len(t))
 		for k, val := range t {
 			out[k] = dictAny(val)
 		}
 		return out
-	case []interface{}:
+	case []any:
 		out := make([]any, len(t))
 		for i, val := range t {
 			out[i] = dictAny(val)
@@ -269,8 +270,7 @@ func isAccessDenied(err error) bool {
 	if err == nil {
 		return false
 	}
-	var oerr *oapierror.GenericOpenAPIError
-	if errors.As(err, &oerr) {
+	if oerr, ok := errors.AsType[*oapierror.GenericOpenAPIError](err); ok {
 		switch oerr.StatusCode {
 		case http.StatusUnauthorized, http.StatusForbidden:
 			return true
@@ -281,14 +281,53 @@ func isAccessDenied(err error) bool {
 		strings.Contains(msg, "status 403")
 }
 
+// refusal classifies a refused STACKIT API call (see isAccessDenied) as an
+// ADR 046 error kind: a 401 means the credential was not accepted, a 403 that
+// it lacks the permission. Anything else is returned unchanged, since an
+// unclassified error is better than a wrong kind.
+func refusal(err error) error {
+	if err == nil {
+		return nil
+	}
+	status := 0
+	if oerr, ok := errors.AsType[*oapierror.GenericOpenAPIError](err); ok {
+		status = oerr.StatusCode
+	} else {
+		msg := err.Error()
+		switch {
+		case strings.Contains(msg, "status 401"):
+			status = http.StatusUnauthorized
+		case strings.Contains(msg, "status 403"):
+			status = http.StatusForbidden
+		}
+	}
+	switch status {
+	case http.StatusUnauthorized:
+		return llx.Unauthenticated(err)
+	case http.StatusForbidden:
+		return llx.Forbidden(err)
+	}
+	return err
+}
+
+// deniedList answers a list call the API refused. Until structured errors
+// are enabled it keeps the provider's established empty-list answer; with
+// them it returns the classified refusal, so a missing permission is not
+// mistaken for an empty project.
+func deniedList(err error) ([]any, error) {
+	if !plugin.StructuredErrors() {
+		return []any{}, nil
+	}
+	return nil, refusal(err)
+}
+
 // isNotFound returns true for HTTP 404. Use this for optional sub-resources
 // where "not configured" is a legitimate state distinct from access-denied.
 func isNotFound(err error) bool {
 	if err == nil {
 		return false
 	}
-	var oerr *oapierror.GenericOpenAPIError
-	if errors.As(err, &oerr) {
+	if oerr, ok := errors.AsType[*oapierror.GenericOpenAPIError](err); ok {
 		return oerr.StatusCode == http.StatusNotFound
 	}
 	return strings.Contains(err.Error(), "status 404")
@@ -327,35 +366,76 @@ func makeNamespace(runtime *plugin.Runtime, name string) (plugin.Resource, error
 	return CreateResource(runtime, name, map[string]*llx.RawData{})
 }
 
-// serverRef resolves a stackit.server by its UUID, marking the given field
-// null when the ID is empty. Shared by the server-scoped sub-resources
-// (backups, schedules, updates) that carry a back-reference to their server.
-func serverRef(runtime *plugin.Runtime, id string, field *plugin.TValue[*mqlStackitServer]) (*mqlStackitServer, error) {
-	if id == "" {
-		return markNull[mqlStackitServer](field)
+// refByKey resolves a reference to another resource through that resource's
+// init, keyed by one string argument (key: value). An empty value marks the
+// field null. So does a 404 from the lookup: the referencing record still
+// names an object the service no longer has (a backup whose volume was
+// deleted, a volume whose source image was retired, a server whose key pair
+// belongs to another user), and that is an absence, not a failure. Any other
+// error, a refusal included, is returned as is.
+func refByKey[T any](runtime *plugin.Runtime, resource, key, value string, field *plugin.TValue[*T]) (*T, error) {
+	if value == "" {
+		return markNull(field)
 	}
-	res, err := NewResource(runtime, "stackit.server", map[string]*llx.RawData{
-		"id": llx.StringData(id),
+	res, err := NewResource(runtime, resource, map[string]*llx.RawData{
+		key: llx.StringData(value),
 	})
 	if err != nil {
+		if isNotFound(err) {
+			return markNull(field)
+		}
 		return nil, err
 	}
-	return res.(*mqlStackitServer), nil
+	typed, ok := any(res).(*T)
+	if !ok {
+		return nil, fmt.Errorf("stackit: unexpected type %T for %s", res, resource)
+	}
+	return typed, nil
+}
+
+// refsByID resolves a list of references by id through the target
+// resource's init. See refsByKey.
+func refsByID(runtime *plugin.Runtime, resource string, ids []string) ([]any, error) {
+	return refsByKey(runtime, resource, "id", ids)
+}
+
+// refsByKey resolves a list of references through the target resource's
+// init, each keyed by one string argument. Empty values are skipped, and so
+// are values the service answers 404 for, so one deleted object does not
+// fail the whole list. Any other error, a refusal included, is returned as
+// is.
+func refsByKey(runtime *plugin.Runtime, resource, key string, values []string) ([]any, error) {
+	out := make([]any, 0, len(values))
+	for _, v := range values {
+		if v == "" {
+			continue
+		}
+		res, err := NewResource(runtime, resource, map[string]*llx.RawData{
+			key: llx.StringData(v),
+		})
+		if err != nil {
+			if isNotFound(err) {
+				continue
+			}
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
+}
+
+// serverRef resolves a stackit.server by its UUID, marking the given field
+// null when the ID is empty or the server no longer exists. Shared by the
+// server-scoped sub-resources (backups, schedules, updates) that carry a
+// back-reference to their server.
+func serverRef(runtime *plugin.Runtime, id string, field *plugin.TValue[*mqlStackitServer]) (*mqlStackitServer, error) {
+	return refByKey(runtime, "stackit.server", "id", id, field)
 }
 
 // volumeRef resolves a single stackit.volume by its UUID, marking the given
-// field null when the ID is empty.
+// field null when the ID is empty or the volume no longer exists.
 func volumeRef(runtime *plugin.Runtime, id string, field *plugin.TValue[*mqlStackitVolume]) (*mqlStackitVolume, error) {
-	if id == "" {
-		return markNull[mqlStackitVolume](field)
-	}
-	res, err := NewResource(runtime, "stackit.volume", map[string]*llx.RawData{
-		"id": llx.StringData(id),
-	})
-	if err != nil {
-		return nil, err
-	}
-	return res.(*mqlStackitVolume), nil
+	return refByKey(runtime, "stackit.volume", "id", id, field)
 }
 
 // kmsKeyRef resolves a Key Management Service key by its bare UUID, marking the
@@ -406,8 +486,14 @@ func kmsKeyRingRef(runtime *plugin.Runtime, id string, field *plugin.TValue[*mql
 		"id": llx.StringData(id),
 	})
 	if err != nil {
-		if isNotFound(err) || isAccessDenied(err) {
+		if isNotFound(err) {
 			return markNull[mqlStackitKmsKeyRing](field)
+		}
+		if isAccessDenied(err) {
+			if !plugin.StructuredErrors() {
+				return markNull[mqlStackitKmsKeyRing](field)
+			}
+			return nil, refusal(err)
 		}
 		return nil, err
 	}
@@ -497,20 +583,7 @@ func iamRoleRef(runtime *plugin.Runtime, name string, field *plugin.TValue[*mqlS
 }
 
 // volumeRefs resolves a list of stackit.volume resources from their UUIDs,
-// skipping empty IDs.
+// skipping empty IDs and volumes that no longer exist.
 func volumeRefs(runtime *plugin.Runtime, ids []string) ([]any, error) {
-	out := make([]any, 0, len(ids))
-	for _, id := range ids {
-		if id == "" {
-			continue
-		}
-		v, err := NewResource(runtime, "stackit.volume", map[string]*llx.RawData{
-			"id": llx.StringData(id),
-		})
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, v)
-	}
-	return out, nil
+	return refsByID(runtime, "stackit.volume", ids)
 }

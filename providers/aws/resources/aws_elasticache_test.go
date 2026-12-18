@@ -10,6 +10,7 @@ import (
 	elasticache_types "github.com/aws/aws-sdk-go-v2/service/elasticache/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 )
 
 // TestElasticacheClusterKmsKey covers the early-return null-state paths of
@@ -107,4 +108,54 @@ func TestElasticacheSecurityGroupArns(t *testing.T) {
 				elasticacheSecurityGroupArns(region, accountID, test.cluster))
 		})
 	}
+}
+
+func TestServerlessCacheMigrationArgs(t *testing.T) {
+	// Synthetic: a cache without a live migration reports every migration field null.
+	t.Run("no migration", func(t *testing.T) {
+		status, cutover, addr, port := serverlessCacheMigrationArgs(nil)
+		for _, raw := range []*llx.RawData{status, cutover, addr, port} {
+			assert.Same(t, llx.NilData, raw)
+		}
+	})
+	// Synthetic: a migration summary without an endpoint keeps status and cutover.
+	t.Run("migration without endpoint", func(t *testing.T) {
+		status, cutover, addr, port := serverlessCacheMigrationArgs(&elasticache_types.MigrationSummary{
+			Status:      aws.String("PREPARING"),
+			CutoverMode: aws.String("MANUAL"),
+		})
+		assert.Equal(t, "PREPARING", status.Value)
+		assert.Equal(t, "MANUAL", cutover.Value)
+		assert.Same(t, llx.NilData, addr)
+		assert.Same(t, llx.NilData, port)
+	})
+	// Synthetic: endpoint address and port are flattened.
+	t.Run("migration with endpoint", func(t *testing.T) {
+		_, _, addr, port := serverlessCacheMigrationArgs(&elasticache_types.MigrationSummary{
+			Status: aws.String("IN_PROGRESS"),
+			MigrationEndpoint: &elasticache_types.Endpoint{
+				Address: aws.String("cache.example.serverless.use1.cache.amazonaws.com"),
+				Port:    aws.Int32(6379),
+			},
+		})
+		assert.Equal(t, "cache.example.serverless.use1.cache.amazonaws.com", addr.Value)
+		assert.Equal(t, int64(6379), port.Value)
+	})
+}
+
+func TestElasticacheParameterMap(t *testing.T) {
+	// Measured: valkey8 engine defaults in us-east-1, 2026-12-08, list the
+	// search-* vector search settings. Synthetic: the values, the valueless
+	// parameter, and the nameless one.
+	got := elasticacheParameterMap([]elasticache_types.Parameter{
+		{ParameterName: aws.String("search-default-timeout-ms"), ParameterValue: aws.String("50000")},
+		{ParameterName: aws.String("maxmemory-policy"), ParameterValue: aws.String("volatile-lru")},
+		{ParameterName: aws.String("notify-keyspace-events"), ParameterValue: nil},
+		{ParameterName: nil, ParameterValue: aws.String("orphan")},
+	})
+	assert.Equal(t, map[string]any{
+		"search-default-timeout-ms": "50000",
+		"maxmemory-policy":          "volatile-lru",
+		"notify-keyspace-events":    "",
+	}, got)
 }

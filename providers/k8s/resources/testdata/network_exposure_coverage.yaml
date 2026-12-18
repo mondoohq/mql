@@ -27,6 +27,18 @@ status:
     - type: InternalIP
       address: 10.0.0.6
 ---
+# A second public node, published by DNS name only.
+apiVersion: v1
+kind: Node
+metadata:
+  name: node-pub-dns
+status:
+  addresses:
+    - type: ExternalDNS
+      address: node.example.net
+    - type: InternalIP
+      address: 10.0.0.7
+---
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -48,6 +60,25 @@ status:
   loadBalancer:
     ingress:
       - ip: 8.8.4.4
+---
+# LoadBalancer with a private address: its NodePorts on the public nodes are
+# still reachable from the Internet.
+apiVersion: v1
+kind: Service
+metadata:
+  name: lb-internal-svc
+  namespace: prod
+spec:
+  type: LoadBalancer
+  selector:
+    app: lb
+  ports:
+    - port: 80
+      nodePort: 30081
+status:
+  loadBalancer:
+    ingress:
+      - ip: 10.0.1.1
 ---
 # Vector: Service type NodePort.
 apiVersion: v1

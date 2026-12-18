@@ -24,11 +24,18 @@ type DiscoveryFilters struct {
 //
 // DigitalOcean tags are flat labels rather than key/value pairs, so the tag
 // filters take a list of tag names and match a resource carrying any of them.
+//
+// Projects and ExcludeProjects take project IDs or names. Unlike regions and
+// tags they cannot be decided from the object alone, because droplets,
+// Kubernetes clusters and Spaces buckets report no project of their own; see
+// ProjectScope for how they are resolved.
 type GeneralDiscoveryFilters struct {
-	Regions        []string
-	ExcludeRegions []string
-	Tags           []string
-	ExcludeTags    []string
+	Regions         []string
+	ExcludeRegions  []string
+	Tags            []string
+	ExcludeTags     []string
+	Projects        []string
+	ExcludeProjects []string
 }
 
 // DiscoveryFiltersFromOpts reads the filter set out of the connection options
@@ -36,10 +43,12 @@ type GeneralDiscoveryFilters struct {
 func DiscoveryFiltersFromOpts(opts map[string]string) DiscoveryFilters {
 	return DiscoveryFilters{
 		General: GeneralDiscoveryFilters{
-			Regions:        filteropts.ParseCsvSliceOpt(opts, "regions"),
-			ExcludeRegions: filteropts.ParseCsvSliceOpt(opts, "exclude:regions"),
-			Tags:           filteropts.ParseCsvSliceOpt(opts, "tags"),
-			ExcludeTags:    filteropts.ParseCsvSliceOpt(opts, "exclude:tags"),
+			Regions:         filteropts.ParseCsvSliceOpt(opts, "regions"),
+			ExcludeRegions:  filteropts.ParseCsvSliceOpt(opts, "exclude:regions"),
+			Tags:            filteropts.ParseCsvSliceOpt(opts, "tags"),
+			ExcludeTags:     filteropts.ParseCsvSliceOpt(opts, "exclude:tags"),
+			Projects:        filteropts.ParseCsvSliceOpt(opts, "projects"),
+			ExcludeProjects: filteropts.ParseCsvSliceOpt(opts, "exclude:projects"),
 		},
 	}
 }
@@ -48,7 +57,13 @@ func DiscoveryFiltersFromOpts(opts map[string]string) DiscoveryFilters {
 // on this so an unfiltered scan does not pay for data nobody asked for.
 func (f GeneralDiscoveryFilters) HasFilters() bool {
 	return len(f.Regions) > 0 || len(f.ExcludeRegions) > 0 ||
-		len(f.Tags) > 0 || len(f.ExcludeTags) > 0
+		len(f.Tags) > 0 || len(f.ExcludeTags) > 0 || f.HasProjects()
+}
+
+// HasProjects reports whether a project filter was set, so an unfiltered scan
+// never pays for listing projects and their assignments.
+func (f GeneralDiscoveryFilters) HasProjects() bool {
+	return len(f.Projects) > 0 || len(f.ExcludeProjects) > 0
 }
 
 // IsFilteredOut reports whether a resource in the given region and carrying the
@@ -60,18 +75,30 @@ func (f GeneralDiscoveryFilters) HasFilters() bool {
 // resource, so a resource that carries no tags cannot satisfy an include-tag
 // filter and is dropped by one.
 func (f GeneralDiscoveryFilters) IsFilteredOut(region string, tags []string) bool {
-	return f.isFilteredOutByRegion(region) || f.isFilteredOutByTags(tags)
+	if region == "" {
+		return f.IsFilteredOutInRegions(nil, tags)
+	}
+	return f.IsFilteredOutInRegions([]string{region}, tags)
 }
 
-// isFilteredOutByRegion reports whether the region fails the region filters.
-func (f GeneralDiscoveryFilters) isFilteredOutByRegion(region string) bool {
-	if region == "" {
+// IsFilteredOutInRegions is IsFilteredOut for a resource known by several
+// region names, such as an App Platform app whose region "nyc" spans the
+// datacenters "nyc1" and "nyc3". An include filter keeps it when any of the
+// names is listed; an exclude filter drops it when any of them is. No names
+// means no region dimension, which region filters leave alone.
+func (f GeneralDiscoveryFilters) IsFilteredOutInRegions(regions []string, tags []string) bool {
+	return f.isFilteredOutByRegions(regions) || f.isFilteredOutByTags(tags)
+}
+
+// isFilteredOutByRegions reports whether the region names fail the region filters.
+func (f GeneralDiscoveryFilters) isFilteredOutByRegions(regions []string) bool {
+	if len(regions) == 0 {
 		return false
 	}
-	if len(f.Regions) > 0 && !slices.Contains(f.Regions, region) {
+	if len(f.Regions) > 0 && !containsAny(regions, f.Regions) {
 		return true
 	}
-	return slices.Contains(f.ExcludeRegions, region)
+	return containsAny(regions, f.ExcludeRegions)
 }
 
 // isFilteredOutByTags reports whether the tag set fails the tag filters. An

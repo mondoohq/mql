@@ -48,7 +48,17 @@ message ConnectRes {
   // and macOS through one set of connectors, so only the platform detected
   // during Connect decides between `os.linux`, `os.windows` and `os.macos`.
   string root = 5;
+  // Keep exploring below this folder for this provider. Default false: a
+  // provider that says nothing has taken everything it wants here, and the walk
+  // stops descending this branch for it. Other providers are unaffected.
+  bool continue_exploration = 6;
 }
+
+// ErrorKind and ErrorDetail moved to llx.proto in ADR 046, so that llx.Result
+// can carry them: plugin.proto imports llx.proto, so the shared vocabulary has
+// to live in the lower layer. The Go names stay available from this package as
+// aliases (errors.go), and the status-detail mechanism ADR 045 built is
+// unchanged apart from the detail's type URL.
 
 message ShutdownReq {
 }
@@ -69,6 +79,13 @@ message DataRes {
   string error = 2;
   // The ID uniquely identifies this request and all associated callbacks
   string id = 3;
+  // Why this field failed, when the provider could say (ADR 046). A field
+  // failure is not a gRPC status, so a status detail alone would never reach
+  // the executor; this is the carrier on the normal path.
+  mql.llx.ErrorDetail error_detail = 4;
+  // The data is incomplete: these parts could not be read (ADR 046 §8). The
+  // field is set, not failed; error stays empty.
+  repeated mql.llx.CoverageGap coverage_gaps = 5;
 }
 
 message CollectRes {
@@ -96,6 +113,63 @@ message HeartbeatReq {
 }
 message HeartbeatRes {
   
+}
+
+// DiagnosticsReq turns on, reads, or turns off the provider process's
+// diagnostics: counters of the work it hands to the operating system (native
+// API calls, fallbacks, spawned commands) and, optionally, Go CPU and heap
+// profiles. Diagnostics are per process, not per connection, so one call
+// covers every connection the process serves.
+message DiagnosticsReq {
+  enum Action {
+    // An unset action reads the counters, like ACTION_SNAPSHOT, so a request
+    // that names no action changes nothing.
+    ACTION_UNSPECIFIED = 0;
+    // Read the counters without changing anything.
+    ACTION_SNAPSHOT = 1;
+    // Start counting; with profile_dir set, also start profiling.
+    ACTION_START = 2;
+    // Stop profiling (flushing the profiles to disk) and counting, and return
+    // what was collected.
+    ACTION_STOP = 3;
+  }
+  Action action = 1;
+  // Directory the provider writes its profiles to. Empty means no profiling.
+  string profile_dir = 2;
+  // Name used in the profile file names, so profiles from several providers
+  // can share one directory.
+  string name = 3;
+  // On ACTION_START, a log level (zerolog's names: trace, debug, info, ...)
+  // the provider lowers its own level to for the duration of collection, if
+  // it logs less than that; ACTION_STOP restores its previous level. A
+  // provider keeps the level it was started with otherwise, and the provider
+  // for the connection is started before a support bundle raises the host's
+  // level.
+  string log_level = 4;
+}
+
+message DiagnosticsCounter {
+  // Namespaced name, such as native/secpol, fallback/secpol or
+  // command/powershell.
+  string name = 1;
+  int64 count = 2;
+  // Observations that ended in an error.
+  int64 errors = 3;
+  // Total and longest single duration, in nanoseconds.
+  int64 total_ns = 4;
+  int64 max_ns = 5;
+}
+
+message DiagnosticsRes {
+  // Process ID of the provider, so the caller can match the answer to the
+  // process it measures from outside.
+  int64 pid = 1;
+  repeated DiagnosticsCounter counters = 2;
+  // Profile files written, as absolute paths.
+  repeated string profiles = 3;
+  // Problems that did not fail the call, such as a profile that could not be
+  // started.
+  repeated string warnings = 4;
 }
 
 message DisconnectReq {
@@ -178,6 +252,10 @@ service ProviderPlugin {
   rpc GetData(DataReq) returns (DataRes);
   rpc StoreData(StoreReq) returns (StoreRes);
   rpc ResolveAsset(ResolveAssetReq) returns (ResolveAssetRes);
+  // Diagnostics is answered by the SDK for the whole process; a provider
+  // implements nothing for it. Providers built before it existed answer
+  // Unimplemented.
+  rpc Diagnostics(DiagnosticsReq) returns (DiagnosticsRes);
 }
 
 service ProviderCallback {

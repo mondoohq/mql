@@ -5,6 +5,8 @@
 #   - policy-a is activated by two bindings.
 #   - policy-b has no binding.
 #   - orphan-binding references a policy that does not exist.
+#   - beta-policy and beta-binding are served as v1beta1 (Kubernetes 1.28 and
+#     1.29), which must list alongside the v1 objects.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
@@ -60,3 +62,27 @@ metadata:
 spec:
   policyName: ghost
   validationActions: ["Audit"]
+---
+apiVersion: admissionregistration.k8s.io/v1beta1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: beta-policy
+spec:
+  failurePolicy: Ignore
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["configmaps"]
+  validations:
+    - expression: "has(object.data)"
+      message: "data required"
+---
+apiVersion: admissionregistration.k8s.io/v1beta1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: beta-binding
+spec:
+  policyName: beta-policy
+  validationActions: ["Warn"]

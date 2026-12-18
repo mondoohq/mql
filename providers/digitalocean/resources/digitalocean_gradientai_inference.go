@@ -5,6 +5,9 @@ package resources
 
 import (
 	"context"
+	"encoding/json"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/digitalocean/godo"
@@ -16,16 +19,16 @@ import (
 
 // ----- Anthropic API keys -----
 
-func (r *mqlDigitaloceanGradientai) anthropicApiKeys() ([]interface{}, error) {
+func (r *mqlDigitaloceanGradientai) anthropicApiKeys() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
 
-	keys, err := paginate(context.Background(), client.GradientAI.ListAnthropicAPIKeys)
+	keys, err := paginate(context.Background(), client.AgentPlatform.ListAnthropicAPIKeys)
 	if err != nil {
 		return nil, err
 	}
 
-	all := make([]interface{}, 0, len(keys))
+	all := make([]any, 0, len(keys))
 	for _, k := range keys {
 		res, err := newMqlGradientaiAnthropicApiKey(r.MqlRuntime, k)
 		if err != nil {
@@ -57,18 +60,18 @@ func newMqlGradientaiAnthropicApiKey(runtime *plugin.Runtime, k *godo.AnthropicA
 	return res.(*mqlDigitaloceanGradientaiAnthropicApiKey), nil
 }
 
-func (r *mqlDigitaloceanGradientaiAnthropicApiKey) agents() ([]interface{}, error) {
+func (r *mqlDigitaloceanGradientaiAnthropicApiKey) agents() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
 
 	agents, err := paginate(context.Background(), func(c context.Context, o *godo.ListOptions) ([]*godo.Agent, *godo.Response, error) {
-		return client.GradientAI.ListAgentsByAnthropicAPIKey(c, r.Uuid.Data, o)
+		return client.AgentPlatform.ListAgentsByAnthropicAPIKey(c, r.Uuid.Data, o)
 	})
 	if err != nil {
 		return nil, err
 	}
 
-	all := make([]interface{}, 0, len(agents))
+	all := make([]any, 0, len(agents))
 	for _, a := range agents {
 		res, err := newMqlGradientaiAgent(r.MqlRuntime, a)
 		if err != nil {
@@ -83,16 +86,16 @@ func (r *mqlDigitaloceanGradientaiAnthropicApiKey) agents() ([]interface{}, erro
 
 // ----- OpenAI API keys -----
 
-func (r *mqlDigitaloceanGradientai) openaiApiKeys() ([]interface{}, error) {
+func (r *mqlDigitaloceanGradientai) openaiApiKeys() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
 
-	keys, err := paginate(context.Background(), client.GradientAI.ListOpenAIAPIKeys)
+	keys, err := paginate(context.Background(), client.AgentPlatform.ListOpenAIAPIKeys)
 	if err != nil {
 		return nil, err
 	}
 
-	all := make([]interface{}, 0, len(keys))
+	all := make([]any, 0, len(keys))
 	for _, k := range keys {
 		res, err := newMqlGradientaiOpenaiApiKey(r.MqlRuntime, k)
 		if err != nil {
@@ -130,8 +133,8 @@ type mqlDigitaloceanGradientaiOpenaiApiKeyInternal struct {
 	cachedModels []*godo.Model
 }
 
-func (r *mqlDigitaloceanGradientaiOpenaiApiKey) models() ([]interface{}, error) {
-	out := make([]interface{}, 0, len(r.cachedModels))
+func (r *mqlDigitaloceanGradientaiOpenaiApiKey) models() ([]any, error) {
+	out := make([]any, 0, len(r.cachedModels))
 	for _, m := range r.cachedModels {
 		res, err := newMqlGradientaiModel(r.MqlRuntime, m)
 		if err != nil {
@@ -144,18 +147,18 @@ func (r *mqlDigitaloceanGradientaiOpenaiApiKey) models() ([]interface{}, error) 
 	return out, nil
 }
 
-func (r *mqlDigitaloceanGradientaiOpenaiApiKey) agents() ([]interface{}, error) {
+func (r *mqlDigitaloceanGradientaiOpenaiApiKey) agents() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
 
 	agents, err := paginate(context.Background(), func(c context.Context, o *godo.ListOptions) ([]*godo.Agent, *godo.Response, error) {
-		return client.GradientAI.ListAgentsByOpenAIAPIKey(c, r.Uuid.Data, o)
+		return client.AgentPlatform.ListAgentsByOpenAIAPIKey(c, r.Uuid.Data, o)
 	})
 	if err != nil {
 		return nil, err
 	}
 
-	all := make([]interface{}, 0, len(agents))
+	all := make([]any, 0, len(agents))
 	for _, a := range agents {
 		res, err := newMqlGradientaiAgent(r.MqlRuntime, a)
 		if err != nil {
@@ -170,12 +173,12 @@ func (r *mqlDigitaloceanGradientaiOpenaiApiKey) agents() ([]interface{}, error) 
 
 // ----- Dedicated inference endpoints -----
 
-func (r *mqlDigitaloceanGradientai) dedicatedInferenceEndpoints() ([]interface{}, error) {
+func (r *mqlDigitaloceanGradientai) dedicatedInferenceEndpoints() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
 
-	var all []interface{}
-	opt := &godo.DedicatedInferenceListOptions{ListOptions: godo.ListOptions{PerPage: 200}}
+	var all []any
+	opt := &godo.DedicatedInferenceListOptions{PerPage: 200}
 	for {
 		endpoints, resp, err := client.DedicatedInference.List(context.Background(), opt)
 		if err != nil {
@@ -183,7 +186,7 @@ func (r *mqlDigitaloceanGradientai) dedicatedInferenceEndpoints() ([]interface{}
 		}
 		for i := range endpoints {
 			e := endpoints[i]
-			modelIDs := make([]interface{}, len(e.ProviderModelID))
+			modelIDs := make([]any, len(e.ProviderModelID))
 			for j, m := range e.ProviderModelID {
 				modelIDs[j] = m
 			}
@@ -238,12 +241,12 @@ func (r *mqlDigitaloceanGradientaiDedicatedInferenceEndpoint) vpc() (*mqlDigital
 	return resolveVpcRef(r.MqlRuntime, &r.Vpc, r.cacheVPCUUID)
 }
 
-func (r *mqlDigitaloceanGradientaiDedicatedInferenceEndpoint) accelerators() ([]interface{}, error) {
+func (r *mqlDigitaloceanGradientaiDedicatedInferenceEndpoint) accelerators() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
 
-	var out []interface{}
-	opt := &godo.DedicatedInferenceListAcceleratorsOptions{ListOptions: godo.ListOptions{PerPage: 200}}
+	var out []any
+	opt := &godo.DedicatedInferenceListAcceleratorsOptions{PerPage: 200}
 	for {
 		accelerators, resp, err := client.DedicatedInference.ListAccelerators(context.Background(), r.Id.Data, opt)
 		if err != nil {
@@ -276,7 +279,7 @@ func (r *mqlDigitaloceanGradientaiDedicatedInferenceEndpoint) accelerators() ([]
 	return out, nil
 }
 
-func (r *mqlDigitaloceanGradientaiDedicatedInferenceEndpoint) tokens() ([]interface{}, error) {
+func (r *mqlDigitaloceanGradientaiDedicatedInferenceEndpoint) tokens() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
 
@@ -287,7 +290,7 @@ func (r *mqlDigitaloceanGradientaiDedicatedInferenceEndpoint) tokens() ([]interf
 		return nil, err
 	}
 
-	all := make([]interface{}, 0, len(tokens))
+	all := make([]any, 0, len(tokens))
 	for i := range tokens {
 		t := tokens[i]
 		// The token Value is a secret and is deliberately not surfaced.
@@ -308,11 +311,11 @@ func (r *mqlDigitaloceanGradientaiDedicatedInferenceEndpoint) tokens() ([]interf
 
 // ----- Batch inference jobs -----
 
-func (r *mqlDigitaloceanGradientai) batchJobs() ([]interface{}, error) {
+func (r *mqlDigitaloceanGradientai) batchJobs() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
 
-	var all []interface{}
+	var all []any
 	// Batch jobs use cursor pagination: advance `After` with the response's
 	// EndCursor until HasNextPage is false.
 	opts := &godo.ListBatchesOptions{Limit: 200}
@@ -326,9 +329,9 @@ func (r *mqlDigitaloceanGradientai) batchJobs() ([]interface{}, error) {
 		}
 		for i := range resp.Edges {
 			b := resp.Edges[i].Node
-			counts := map[string]interface{}{}
+			counts := map[string]any{}
 			if b.RequestCounts != nil {
-				counts = map[string]interface{}{
+				counts = map[string]any{
 					"total":     int64(b.RequestCounts.Total),
 					"completed": int64(b.RequestCounts.Completed),
 					"failed":    int64(b.RequestCounts.Failed),
@@ -374,4 +377,158 @@ func parseBatchTime(s *string) *time.Time {
 		return nil
 	}
 	return parseBatchTimeStr(*s)
+}
+
+// ----- Inference routers -----
+
+type mqlDigitaloceanGradientaiInferenceRouterInternal struct {
+	routerLoaded atomic.Bool
+	routerLock   sync.Mutex
+	router       *godo.InferenceRouter
+}
+
+func (r *mqlDigitaloceanGradientai) inferenceRouters() ([]any, error) {
+	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
+	client := conn.Client()
+
+	summaries, err := paginate(context.Background(), client.AgentPlatform.ListInferenceRouters)
+	if err != nil {
+		if isDoForbidden(err) {
+			return nil, llx.Forbidden(err)
+		}
+		return nil, err
+	}
+
+	all := make([]any, 0, len(summaries))
+	for _, s := range summaries {
+		if s == nil || s.UUID == "" {
+			continue
+		}
+		res, err := CreateResource(r.MqlRuntime, "digitalocean.gradientai.inferenceRouter", inferenceRouterSummaryArgs(s))
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, res)
+	}
+	return all, nil
+}
+
+func inferenceRouterSummaryArgs(s *godo.InferenceRouterSummary) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":        llx.StringData("digitalocean.gradientai.inferenceRouter/" + s.UUID),
+		"uuid":        llx.StringData(s.UUID),
+		"name":        llx.StringData(s.Name),
+		"description": llx.StringData(s.Description),
+	}
+}
+
+func (r *mqlDigitaloceanGradientaiInferenceRouter) id() (string, error) {
+	return "digitalocean.gradientai.inferenceRouter/" + r.Uuid.Data, nil
+}
+
+// fetchRouter reads the router once. The list returns summaries only, so the
+// routing config and timestamps come from the per-router read, made only
+// when one of those fields is queried. A router deleted since the list
+// answers 404 and reads as having no config.
+func (r *mqlDigitaloceanGradientaiInferenceRouter) fetchRouter() (*godo.InferenceRouter, error) {
+	if r.routerLoaded.Load() {
+		return r.router, nil
+	}
+	r.routerLock.Lock()
+	defer r.routerLock.Unlock()
+	if r.routerLoaded.Load() {
+		return r.router, nil
+	}
+	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
+	router, _, err := conn.Client().AgentPlatform.GetInferenceRouter(context.Background(), r.Uuid.Data)
+	if err != nil {
+		if isDoForbidden(err) {
+			return nil, llx.Forbidden(err)
+		}
+		if !isDoNotFound(err) {
+			return nil, err
+		}
+		router = nil
+	}
+	r.router = router
+	r.routerLoaded.Store(true)
+	return router, nil
+}
+
+func (r *mqlDigitaloceanGradientaiInferenceRouter) fallbackModels() ([]any, error) {
+	ir, err := r.fetchRouter()
+	if err != nil {
+		return nil, err
+	}
+	return inferenceRouterFallbackModels(ir), nil
+}
+
+func (r *mqlDigitaloceanGradientaiInferenceRouter) policies() (any, error) {
+	ir, err := r.fetchRouter()
+	if err != nil {
+		return nil, err
+	}
+	p, err := inferenceRouterPolicies(ir)
+	if err != nil {
+		return nil, err
+	}
+	if p == nil {
+		r.Policies.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return p, nil
+}
+
+func (r *mqlDigitaloceanGradientaiInferenceRouter) createdAt() (*time.Time, error) {
+	ir, err := r.fetchRouter()
+	if err != nil || ir == nil {
+		return nil, err
+	}
+	return gradientaiTime(ir.CreatedAt), nil
+}
+
+func (r *mqlDigitaloceanGradientaiInferenceRouter) updatedAt() (*time.Time, error) {
+	ir, err := r.fetchRouter()
+	if err != nil || ir == nil {
+		return nil, err
+	}
+	return gradientaiTime(ir.UpdatedAt), nil
+}
+
+// inferenceRouterFallbackModels returns the router's fallback model names,
+// empty when the router carries no config.
+func inferenceRouterFallbackModels(ir *godo.InferenceRouter) []any {
+	out := []any{}
+	if ir == nil || ir.Config == nil {
+		return out
+	}
+	for _, m := range ir.Config.FallbackModels {
+		out = append(out, m)
+	}
+	return out
+}
+
+// inferenceRouterPolicies decodes the router's policy document, nil when the
+// router carries none.
+func inferenceRouterPolicies(ir *godo.InferenceRouter) (any, error) {
+	if ir == nil || ir.Config == nil {
+		return nil, nil
+	}
+	p, err := rawJSONDict(ir.Config.Policies)
+	if err != nil {
+		return nil, llx.MalformedData(err)
+	}
+	return p, nil
+}
+
+// rawJSONDict decodes a raw JSON value for a dict field. An absent value or a
+// JSON null decodes to nil so the field reads as null.
+func rawJSONDict(raw json.RawMessage) (any, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	var out any
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
 }

@@ -163,7 +163,7 @@ var linuxHostnameFiles = []hostnameFile{
 // hostname(5) the file holds a single name; blank lines and comments are skipped
 // because systemd's own parser tolerates them.
 func parseEtcHostname(content string) string {
-	for _, line := range strings.Split(content, "\n") {
+	for line := range strings.SplitSeq(content, "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
@@ -177,7 +177,7 @@ func parseEtcHostname(content string) string {
 // EnvironmentFile, which is the shape Bottlerocket renders to
 // /etc/network/hostname.env.
 func parseHostnameEnv(content string) string {
-	for _, line := range strings.Split(content, "\n") {
+	for line := range strings.SplitSeq(content, "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
@@ -202,7 +202,7 @@ func parseHostnameEnv(content string) string {
 // are considered: any other line is as likely to name a different machine as it
 // is to name this one.
 func parseEtcHosts(content string) string {
-	for _, line := range strings.Split(content, "\n") {
+	for line := range strings.SplitSeq(content, "\n") {
 		if idx := strings.Index(line, "#"); idx >= 0 {
 			line = line[:idx]
 		}
@@ -283,10 +283,13 @@ func firstNonLocalhost(hosts []string) string {
 // "localhost". The protocol-suffixed forms matter: RHEL-family systems and
 // Bottlerocket both map 127.0.0.1 to "localhost localhost.localdomain localhost4
 // localhost4.localdomain4", so a lookup that only knew the unsuffixed names
-// answered "localhost4" where it should have kept looking.
+// answered "localhost4" where it should have kept looking. The IPv6 loopback
+// names differ by distribution: Debian writes "ip6-localhost ip6-loopback",
+// SUSE writes "ipv6-localhost ipv6-loopback".
 func isLocalhostVariant(host string) bool {
 	lh := strings.ToLower(host)
-	if lh == "ip6-localhost" || lh == "ip6-loopback" {
+	switch lh {
+	case "ip6-localhost", "ip6-loopback", "ipv6-localhost", "ipv6-loopback":
 		return true
 	}
 

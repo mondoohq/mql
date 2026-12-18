@@ -74,10 +74,7 @@ func (a *mqlAwsCodebuild) getProjects(conn *connection.AwsConnection) []*jobpool
 
 			// BatchGetProjects accepts up to 100 names per call.
 			for start := 0; start < len(names); start += 100 {
-				end := start + 100
-				if end > len(names) {
-					end = len(names)
-				}
+				end := min(start+100, len(names))
 				batch, err := svc.BatchGetProjects(ctx, &codebuild.BatchGetProjectsInput{Names: names[start:end]})
 				if err != nil {
 					if Is400AccessDeniedError(err) {
@@ -125,6 +122,11 @@ func initAwsCodebuildProject(runtime *plugin.Runtime, args map[string]*llx.RawDa
 
 	if args["name"] == nil || args["region"] == nil {
 		return nil, nil, errors.New("name and region required to fetch codebuild project")
+	}
+
+	// This resource keys its __id on the name alone, so that is the probe key.
+	if cached := cachedArg(runtime, ResourceAwsCodebuildProject, args, "name"); cached != nil {
+		return args, cached, nil
 	}
 
 	name := args["name"].Value.(string)
@@ -361,6 +363,9 @@ func newMqlAwsCodebuildProject(runtime *plugin.Runtime, conn *connection.AwsConn
 	args["sourceInsecureSsl"] = llx.BoolData(sourceInsecureSsl)
 	args["sourceReportBuildStatus"] = llx.BoolData(sourceReportBuildStatus)
 	args["sourceIdentifier"] = llx.StringData(sourceIdentifier)
+	sourceAuthType, sourceAuthResource := codebuildSourceAuth(project.Source)
+	args["sourceAuthType"] = llx.StringData(sourceAuthType)
+	args["sourceAuthResource"] = llx.StringData(sourceAuthResource)
 
 	secondarySources := make([]any, 0, len(project.SecondarySources))
 	for i := range project.SecondarySources {
@@ -428,6 +433,7 @@ func newMqlAwsCodebuildProject(runtime *plugin.Runtime, conn *connection.AwsConn
 	mqlProject.cacheLogGroupArn = cacheLogGroupArn
 	mqlProject.cacheVpcId = cacheVpcId
 	mqlProject.cacheSubnetIds = subnetIds
+	mqlProject.cacheSourceAuthSecretArn = codebuildSourceAuthSecretArn(sourceAuthType, sourceAuthResource)
 	mqlProject.region = region
 	mqlProject.accountID = conn.AccountId()
 	// Pre-compute security group ARNs for the embedded handler
@@ -447,8 +453,48 @@ type mqlAwsCodebuildProjectInternal struct {
 	cacheLogGroupArn           *string
 	cacheVpcId                 *string
 	cacheSubnetIds             []string
+	cacheSourceAuthSecretArn   string
 	region                     string
 	accountID                  string
+}
+
+// codebuildSourceAuth returns the auth type and resource of a project source,
+// or empty strings when the source or its auth is absent.
+func codebuildSourceAuth(src *cbtypes.ProjectSource) (string, string) {
+	if src == nil || src.Auth == nil {
+		return "", ""
+	}
+	resource := ""
+	if src.Auth.Resource != nil {
+		resource = *src.Auth.Resource
+	}
+	return string(src.Auth.Type), resource
+}
+
+// codebuildSourceAuthSecretArn returns the auth resource when it is a Secrets
+// Manager secret ARN, and an empty string otherwise.
+func codebuildSourceAuthSecretArn(authType, resource string) string {
+	if authType != string(cbtypes.SourceAuthTypeSecretsManager) {
+		return ""
+	}
+	parsed, err := arn.Parse(resource)
+	if err != nil || parsed.Service != "secretsmanager" {
+		return ""
+	}
+	return resource
+}
+
+func (a *mqlAwsCodebuildProject) sourceAuthSecret() (*mqlAwsSecretsmanagerSecret, error) {
+	if a.cacheSourceAuthSecretArn == "" {
+		a.SourceAuthSecret.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	res, err := NewResource(a.MqlRuntime, ResourceAwsSecretsmanagerSecret,
+		map[string]*llx.RawData{"arn": llx.StringData(a.cacheSourceAuthSecretArn)})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsSecretsmanagerSecret), nil
 }
 
 func (a *mqlAwsCodebuildProject) resourceAccessRole() (*mqlAwsIamRole, error) {
@@ -625,10 +671,7 @@ func (a *mqlAwsCodebuild) getReportGroups(conn *connection.AwsConnection) []*job
 
 			// BatchGetReportGroups accepts up to 100 ARNs per call
 			for start := 0; start < len(arns); start += 100 {
-				end := start + 100
-				if end > len(arns) {
-					end = len(arns)
-				}
+				end := min(start+100, len(arns))
 				batch, err := svc.BatchGetReportGroups(ctx, &codebuild.BatchGetReportGroupsInput{
 					ReportGroupArns: arns[start:end],
 				})

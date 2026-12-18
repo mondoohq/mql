@@ -334,9 +334,9 @@ func createVaultResource(runtime *plugin.Runtime, vault *armrecoveryservices.Vau
 		provisioningState = *props.ProvisioningState
 	}
 
-	var publicNetworkAccess string
+	var publicNetworkAccess *string
 	if props.PublicNetworkAccess != nil {
-		publicNetworkAccess = string(*props.PublicNetworkAccess)
+		publicNetworkAccess = enumStringPtr(props.PublicNetworkAccess)
 	}
 
 	var backupStorageVersion string
@@ -386,7 +386,7 @@ func createVaultResource(runtime *plugin.Runtime, vault *armrecoveryservices.Vau
 			"resourceIdentity":                    resourceIdentity,
 			"skuName":                             llx.StringData(skuName),
 			"provisioningState":                   llx.StringData(provisioningState),
-			"publicNetworkAccess":                 llx.StringData(publicNetworkAccess),
+			"publicNetworkAccess":                 llx.StringDataPtr(publicNetworkAccess),
 			"backupStorageVersion":                llx.StringData(backupStorageVersion),
 			"privateEndpointStateForBackup":       llx.StringData(privateEndpointStateForBackup),
 			"privateEndpointStateForSiteRecovery": llx.StringData(privateEndpointStateForSiteRecovery),
@@ -924,4 +924,9 @@ func (a *mqlAzureSubscriptionRecoveryServicesServiceVault) protectedItems() ([]a
 
 func (a *mqlAzureSubscriptionRecoveryServicesServiceVaultProtectedItem) id() (string, error) {
 	return a.Id.Data, nil
+}
+
+func (a *mqlAzureSubscriptionRecoveryServicesServiceVault) diagnosticSettings() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
+	return getDiagnosticSettings(a.Id.Data, a.MqlRuntime, conn)
 }

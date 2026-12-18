@@ -1,0 +1,130 @@
+# Synthetic: a node with two attached CSI volumes (one backed by a
+# PersistentVolume, one not), an in-tree attached volume, and an in-use CSI
+# volume; DRA ResourceSlices for this node, another node and all nodes; node
+# heartbeat Leases. No live cluster showed this exact mix.
+apiVersion: v1
+kind: Node
+metadata:
+  name: node-a
+status:
+  volumesAttached:
+    - name: kubernetes.io/csi/ebs.csi.aws.com^vol-0aaa
+      devicePath: ""
+    - name: kubernetes.io/csi/ebs.csi.aws.com^vol-0orphan
+      devicePath: ""
+    - name: kubernetes.io/aws-ebs/aws://us-east-1a/vol-0intree
+      devicePath: /dev/xvdba
+  volumesInUse:
+    - kubernetes.io/csi/ebs.csi.aws.com^vol-0aaa
+    - kubernetes.io/csi/pd.csi.storage.gke.io^projects/p/zones/z/disks/d1
+---
+apiVersion: v1
+kind: Node
+metadata:
+  name: node-b
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: pv-attached
+spec:
+  capacity:
+    storage: 10Gi
+  accessModes: [ReadWriteOnce]
+  csi:
+    driver: ebs.csi.aws.com
+    volumeHandle: vol-0aaa
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: pv-in-use
+spec:
+  capacity:
+    storage: 10Gi
+  accessModes: [ReadWriteOnce]
+  csi:
+    driver: pd.csi.storage.gke.io
+    volumeHandle: projects/p/zones/z/disks/d1
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: pv-other-driver
+spec:
+  capacity:
+    storage: 10Gi
+  accessModes: [ReadWriteOnce]
+  csi:
+    driver: other.csi.example.com
+    volumeHandle: vol-0aaa
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: pv-intree
+spec:
+  capacity:
+    storage: 10Gi
+  accessModes: [ReadWriteOnce]
+  awsElasticBlockStore:
+    volumeID: aws://us-east-1a/vol-0intree
+---
+apiVersion: resource.k8s.io/v1
+kind: ResourceSlice
+metadata:
+  name: node-a-gpu
+spec:
+  driver: gpu.example.com
+  nodeName: node-a
+  pool:
+    name: node-a
+    generation: 1
+    resourceSliceCount: 1
+  devices:
+    - name: gpu-0
+---
+apiVersion: resource.k8s.io/v1
+kind: ResourceSlice
+metadata:
+  name: node-b-gpu
+spec:
+  driver: gpu.example.com
+  nodeName: node-b
+  pool:
+    name: node-b
+    generation: 1
+    resourceSliceCount: 1
+  devices:
+    - name: gpu-0
+---
+apiVersion: resource.k8s.io/v1
+kind: ResourceSlice
+metadata:
+  name: shared-pool
+spec:
+  driver: net.example.com
+  allNodes: true
+  pool:
+    name: shared
+    generation: 1
+    resourceSliceCount: 1
+  devices:
+    - name: nic-0
+---
+apiVersion: coordination.k8s.io/v1
+kind: Lease
+metadata:
+  name: node-a
+  namespace: kube-node-lease
+spec:
+  holderIdentity: node-a
+  leaseDurationSeconds: 40
+---
+apiVersion: coordination.k8s.io/v1
+kind: Lease
+metadata:
+  name: node-b
+  namespace: default
+spec:
+  holderIdentity: someone-else

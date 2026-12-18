@@ -9,13 +9,16 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/spf13/viper"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/cli/config"
 )
 
 func TestNewMondooProviderRegistry(t *testing.T) {
@@ -234,7 +237,7 @@ func TestGetLatestVersionFetchesOncePerTTL(t *testing.T) {
 	var hits int64
 	reg := NewMondooProviderRegistry(WithBaseURL(latestJSONServer(t, &hits).URL))
 
-	for i := 0; i < 50; i++ {
+	for range 50 {
 		v, err := reg.GetLatestVersion(context.Background(), "aws")
 		require.NoError(t, err)
 		assert.Equal(t, "1.2.3", v)
@@ -259,10 +262,10 @@ func TestGetLatestVersionSharesOneFetchAcrossProviders(t *testing.T) {
 // Provider starts overlap, so without single-flighting every concurrent
 // caller misses the cache and fetches its own copy.
 func TestGetLatestVersionCollapsesConcurrentFetches(t *testing.T) {
-	var hits int64
+	var hits atomic.Int64
 	release := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		atomic.AddInt64(&hits, 1)
+		hits.Add(1)
 		<-release // hold the first request open so the rest pile up behind it
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(ProviderVersions{Providers: []ProviderVersion{{Name: "aws", Version: "1.2.3"}}})
@@ -271,19 +274,17 @@ func TestGetLatestVersionCollapsesConcurrentFetches(t *testing.T) {
 	reg := NewMondooProviderRegistry(WithBaseURL(srv.URL))
 
 	var wg sync.WaitGroup
-	for i := 0; i < 8; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range 8 {
+		wg.Go(func() {
 			v, err := reg.GetLatestVersion(context.Background(), "aws")
 			assert.NoError(t, err)
 			assert.Equal(t, "1.2.3", v)
-		}()
+		})
 	}
 	close(release)
 	wg.Wait()
 
-	assert.Equal(t, int64(1), atomic.LoadInt64(&hits), "concurrent callers should share one fetch")
+	assert.Equal(t, int64(1), hits.Load(), "concurrent callers should share one fetch")
 }
 
 // The cache is a TTL, not a permanent memo: a long-running process must pick
@@ -314,11 +315,11 @@ func TestGetLatestVersionRefetchesAfterTTL(t *testing.T) {
 // transient failure has to recover within the same run -- so failures are
 // remembered on a much shorter TTL than successes.
 func TestGetLatestVersionCachesFailuresBriefly(t *testing.T) {
-	var hits int64
+	var hits atomic.Int64
 	var broken atomic.Bool
 	broken.Store(true)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		atomic.AddInt64(&hits, 1)
+		hits.Add(1)
 		w.Header().Set("Content-Type", "application/json")
 		if broken.Load() {
 			// malformed rather than a 5xx: the retrying client would otherwise
@@ -334,11 +335,11 @@ func TestGetLatestVersionCachesFailuresBriefly(t *testing.T) {
 	now := time.Now()
 	reg.now = func() time.Time { return now }
 
-	for i := 0; i < 5; i++ {
+	for range 5 {
 		_, err := reg.GetLatestVersion(context.Background(), "aws")
 		require.Error(t, err)
 	}
-	assert.Equal(t, int64(1), atomic.LoadInt64(&hits), "a failure must not be retried by every caller")
+	assert.Equal(t, int64(1), hits.Load(), "a failure must not be retried by every caller")
 
 	// the failure TTL is short, so the run recovers on its own
 	broken.Store(false)
@@ -346,13 +347,13 @@ func TestGetLatestVersionCachesFailuresBriefly(t *testing.T) {
 	v, err := reg.GetLatestVersion(context.Background(), "aws")
 	require.NoError(t, err)
 	assert.Equal(t, "1.2.3", v)
-	assert.Equal(t, int64(2), atomic.LoadInt64(&hits))
+	assert.Equal(t, int64(2), hits.Load())
 
 	// a success must not then be re-fetched on the short failure TTL
 	now = now.Add(2 * failedLatestVersionsTTL)
 	_, err = reg.GetLatestVersion(context.Background(), "aws")
 	require.NoError(t, err)
-	assert.Equal(t, int64(2), atomic.LoadInt64(&hits), "a success is held for the full TTL")
+	assert.Equal(t, int64(2), hits.Load(), "a success is held for the full TTL")
 }
 
 func TestFlushVersionCacheForcesRefetch(t *testing.T) {
@@ -366,4 +367,99 @@ func TestFlushVersionCacheForcesRefetch(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, int64(2), atomic.LoadInt64(&hits))
+}
+
+// TestRegistryChannelSelectsPointerDocument pins that the release track changes
+// which pointer document the registry reads, and nothing else. Providers live in
+// one tree: a preview client downloads the same archives from the same URLs, it
+// just resolves a different version for them.
+func TestRegistryChannelSelectsPointerDocument(t *testing.T) {
+	var requested []string
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requested = append(requested, r.URL.Path)
+
+		version := "13.53.4"
+		if strings.HasSuffix(r.URL.Path, "/preview.json") {
+			version = "14.0.0-rc.2"
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"providers":[{"name":"aws","version":"` + version + `"}]}`))
+	}))
+	defer server.Close()
+
+	t.Run("stable reads latest.json", func(t *testing.T) {
+		r := NewMondooProviderRegistry(WithBaseURL(server.URL), WithChannel(config.ChannelStable))
+		v, err := r.GetLatestVersion(context.Background(), "aws")
+		require.NoError(t, err)
+		assert.Equal(t, "13.53.4", v)
+	})
+
+	t.Run("preview reads preview.json", func(t *testing.T) {
+		r := NewMondooProviderRegistry(WithBaseURL(server.URL), WithChannel(config.ChannelPreview))
+		v, err := r.GetLatestVersion(context.Background(), "aws")
+		require.NoError(t, err)
+		assert.Equal(t, "14.0.0-rc.2", v)
+	})
+
+	assert.Equal(t, []string{"/latest.json", "/preview.json"}, requested)
+}
+
+// TestRegistryChannelReadAtFetchTime pins the reason the channel is not captured
+// in the constructor: the package-level registry is built during package init,
+// before InitViperConfig has read mondoo.yml, so a constructor-time read would
+// only ever see the default.
+func TestRegistryChannelReadAtFetchTime(t *testing.T) {
+	r := NewMondooProviderRegistry(WithBaseURL("https://example.com/providers"))
+
+	viper.Set(config.KeyUpdateChannel, "")
+	t.Cleanup(func() { viper.Set(config.KeyUpdateChannel, "") })
+	assert.Equal(t, "latest.json", r.pointerDocument(), "built before config was loaded")
+
+	// Same registry instance, config loaded afterwards.
+	viper.Set(config.KeyUpdateChannel, "preview")
+	assert.Equal(t, "preview.json", r.pointerDocument())
+
+	// An explicit channel wins over config: that is what WithChannel is for.
+	pinned := NewMondooProviderRegistry(WithChannel(config.ChannelStable))
+	assert.Equal(t, "latest.json", pinned.pointerDocument())
+}
+
+func TestMondooProviderRegistry_DownloadProviderCancellation(t *testing.T) {
+	for _, phase := range []string{"headers", "body"} {
+		t.Run(phase, func(t *testing.T) {
+			release := make(chan struct{})
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if phase == "body" {
+					w.Header().Set("Content-Length", "10")
+					w.WriteHeader(200)
+					w.(http.Flusher).Flush()
+				}
+				select {
+				case <-release:
+				case <-r.Context().Done():
+				}
+			}))
+			defer srv.Close()
+			defer close(release)
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
+			defer cancel()
+			done := make(chan error, 1)
+			go func() {
+				body, err := NewMondooProviderRegistry(WithBaseURL(srv.URL)).DownloadProvider(ctx, "os", "1", "linux", "amd64")
+				if body != nil {
+					defer body.Close()
+					_, err = io.ReadAll(body)
+				}
+				done <- err
+			}()
+			select {
+			case err := <-done:
+				require.ErrorIs(t, err, context.DeadlineExceeded)
+			case <-time.After(time.Second):
+				t.Fatal("download ignored request cancellation")
+			}
+		})
+	}
 }

@@ -12,7 +12,11 @@ import (
 
 // VersionInfo is the structured result of parsing `sudo -V` output.
 type VersionInfo struct {
-	// Sudo version reported on the first line (e.g., "1.9.5p3")
+	// Which sudo implementation produced the output: ImplementationSudo or
+	// ImplementationSudoRs. Empty when the output matches neither banner.
+	Implementation string
+	// Upstream version of that implementation (e.g., "1.9.5p3" for sudo,
+	// "0.2.13" for sudo-rs)
 	Version string
 	// Plugins discovered in the output
 	Plugins []Plugin
@@ -20,7 +24,20 @@ type VersionInfo struct {
 	// True when configure options contain --enable-python or any plugin
 	// has a python_* name.
 	PythonSupport bool
+	// Whether the output carried the "Configure options:" line. sudo prints
+	// it only when run as root, so without it a false PythonSupport means
+	// "not known", not "built without Python".
+	HasConfigureOptions bool
 }
+
+// Implementation names reported in VersionInfo.Implementation.
+const (
+	// ImplementationSudo is the C sudo maintained at sudo.ws.
+	ImplementationSudo = "sudo"
+	// ImplementationSudoRs is the Rust reimplementation, which recent Ubuntu
+	// releases install as `sudo`.
+	ImplementationSudoRs = "sudo-rs"
+)
 
 // Plugin describes a single sudo plugin reported by `sudo -V`.
 type Plugin struct {
@@ -56,6 +73,12 @@ var (
 	// "Sudo version 1.9.5p2"
 	reVersionLine = regexp.MustCompile(`^Sudo\s+version\s+(\S+)`)
 
+	// "sudo-rs 0.2.13-0ubuntu1.2" (sudo-rs answers -V with one line and
+	// has no plugin architecture). Distribution builds append the package
+	// revision after a hyphen; upstream versions have none, so everything
+	// from the first hyphen on is dropped to keep the version comparable.
+	reSudoRsVersionLine = regexp.MustCompile(`^sudo-rs\s+([^\s-]+)`)
+
 	// "Configure options: ... --enable-python ..."
 	reConfigureLine = regexp.MustCompile(`^Configure options:\s*(.*)$`)
 
@@ -65,10 +88,17 @@ var (
 	// The positional form carries a line number; the colon form does not.
 	reVisudoErrorPositional = regexp.MustCompile(`^>>>\s+(\S+?):\s+(.*?)\s+near\s+line\s+(\d+)\s+<<<`)
 	reVisudoErrorColon      = regexp.MustCompile(`^(/\S+):\s+(.+?)$`)
+	// sudo-rs: `<file>:<line>:<col>: <message>`, followed by the source line
+	// and a caret marker, neither of which starts with a path.
+	reVisudoErrorRs = regexp.MustCompile(`^(/\S+?):(\d+):\d+:\s+(.+)$`)
 	// `parsed OK` lines (and their localized forms) are emitted by
 	// visudo on success and must not be treated as errors.
 	reVisudoOK = regexp.MustCompile(`:\s+parsed OK\s*$`)
 )
+
+// visudoRsSyntaxPrefix starts every message of visudo-rs; sudo-rs prints the
+// same problems without it.
+const visudoRsSyntaxPrefix = "syntax error: "
 
 // ParseVersionOutput parses the textual output of `sudo -V` (or `sudo -VV`).
 // Empty output returns an empty VersionInfo without error so callers can
@@ -77,7 +107,7 @@ var (
 func ParseVersionOutput(output string) VersionInfo {
 	info := VersionInfo{}
 
-	for _, raw := range strings.Split(output, "\n") {
+	for raw := range strings.SplitSeq(output, "\n") {
 		line := strings.TrimSpace(raw)
 		if line == "" {
 			continue
@@ -85,12 +115,19 @@ func ParseVersionOutput(output string) VersionInfo {
 
 		if info.Version == "" {
 			if m := reVersionLine.FindStringSubmatch(line); m != nil {
+				info.Implementation = ImplementationSudo
+				info.Version = m[1]
+				continue
+			}
+			if m := reSudoRsVersionLine.FindStringSubmatch(line); m != nil {
+				info.Implementation = ImplementationSudoRs
 				info.Version = m[1]
 				continue
 			}
 		}
 
 		if m := reConfigureLine.FindStringSubmatch(line); m != nil {
+			info.HasConfigureOptions = true
 			if strings.Contains(m[1], "--enable-python") {
 				info.PythonSupport = true
 			}
@@ -167,10 +204,17 @@ func FirstPluginByType(plugins []Plugin, pluginType string) *Plugin {
 // command's exit status should construct a fallback error from the
 // raw output when this returns nil but visudo exited non-zero.
 //
+// sudo-rs prints each sudoers problem on every invocation, without visudo's
+// "syntax error: " prefix. When visudo-rs runs under sudo-rs (a scan elevated
+// with sudo), the output holds both forms of each error; they are reported
+// once, with visudo's message.
+//
 // Returns nil when there are no recognized error lines.
 func ParseVisudoErrors(output string) []ValidationError {
 	var errs []ValidationError
-	for _, raw := range strings.Split(output, "\n") {
+	// index of each sudo-rs error by file, line and unprefixed message
+	rsSeen := map[ValidationError]int{}
+	for raw := range strings.SplitSeq(output, "\n") {
 		line := strings.TrimSpace(raw)
 		if line == "" {
 			continue
@@ -185,6 +229,21 @@ func ParseVisudoErrors(output string) []ValidationError {
 				Line:    lineNum,
 				Message: m[2],
 			})
+			continue
+		}
+		if m := reVisudoErrorRs.FindStringSubmatch(line); m != nil {
+			lineNum, _ := strconv.Atoi(m[2])
+			e := ValidationError{File: m[1], Line: lineNum, Message: m[3]}
+			key := e
+			key.Message = strings.TrimPrefix(e.Message, visudoRsSyntaxPrefix)
+			if i, ok := rsSeen[key]; ok {
+				if strings.HasPrefix(e.Message, visudoRsSyntaxPrefix) {
+					errs[i].Message = e.Message
+				}
+				continue
+			}
+			rsSeen[key] = len(errs)
+			errs = append(errs, e)
 			continue
 		}
 		if m := reVisudoErrorColon.FindStringSubmatch(line); m != nil {

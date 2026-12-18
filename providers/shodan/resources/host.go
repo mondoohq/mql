@@ -394,7 +394,7 @@ func (r *mqlShodanHost) buildServiceResources(svcs []*models.Service) ([]any, []
 		// Build the SSL/TLS sub-resource if present.
 		var tlsResource *mqlShodanHostTls
 		if svc.SSL != nil {
-			tlsRes, err := buildTlsResource(r.MqlRuntime, svcIP, svc.Port, svc.SSL)
+			tlsRes, err := buildTlsResource(r.MqlRuntime, svcIP, svc.Port, svc.Transport, svc.SSL)
 			if err != nil {
 				return nil, nil, err
 			}

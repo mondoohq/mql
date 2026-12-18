@@ -299,3 +299,192 @@ func TestParsePolkitVersion(t *testing.T) {
 		})
 	}
 }
+
+// An excerpt of the generated /etc/polkit-1/rules.d/90-default-privs.rules on
+// SLES 16 and openSUSE Leap 16: results come from a lookup table of strings
+const suseDefaultPrivsRules = `/**********************************************\
+*              DO NOT EDIT                     *
+\**********************************************/
+
+polkit.addRule(function(action, subject) {
+	// set to true for debugging
+	var debug = false;
+        rules = { 
+		'com.endlessm.ParentalControls.AccountInfo.ChangeAny':
+			[ 'auth_admin_keep', 'auth_admin_keep', 'auth_admin_keep' ],
+		'com.endlessm.ParentalControls.AccountInfo.ReadAny':
+			[ 'yes', 'yes', 'yes' ],
+		'com.feralinteractive.GameMode.cpu-helper':
+			[ 'no', 'no', 'no' ],
+		'zypp.gui.pkexec.run':
+			[ 'auth_admin', 'auth_admin', 'auth_admin_keep' ],
+        };
+        var i = 0;
+        if (rules[action.id]) {
+		if (debug)
+			polkit.log(action.id + " => " + rules[action.id][i]);
+                return rules[action.id][i];
+        } else {
+		if (debug)
+			polkit.log(action.id + " => no override found");
+	}
+});
+`
+
+func TestPolkitRuleFactsFrom_StringResults(t *testing.T) {
+	facts := polkitRuleFactsFrom(suseDefaultPrivsRules)
+
+	assert.Equal(t, []string{"AUTH_ADMIN", "AUTH_ADMIN_KEEP", "NO", "YES"}, facts.Results)
+	assert.Contains(t, facts.ActionIDs, "zypp.gui.pkexec.run")
+}
+
+func TestPolkitRuleFactsFrom_StringResultMatchesExactly(t *testing.T) {
+	// polkit matches result strings case-sensitively, and a word inside a
+	// longer string or in a comment is not a result
+	facts := polkitRuleFactsFrom(`polkit.addRule(function(action, subject) {
+    // return "yes";
+    polkit.log("yes, handled");
+    if (action.id == "org.example.YES") { return "YES"; }
+    return "not_handled";
+});
+`)
+
+	assert.Empty(t, facts.Results)
+}
+
+func TestPolkitUsesLocalAuthorityConf(t *testing.T) {
+	tests := []struct {
+		version string
+		legacy  bool
+		ok      bool
+	}{
+		{"0.105", true, true},
+		{"0.96", true, true},
+		{"0.106", false, true},
+		{"0.113", false, true},
+		{"121", false, true},
+		{"127", false, true},
+		{"", false, false},
+		{"0", false, false},
+		{"x.105", false, false},
+	}
+
+	for _, test := range tests {
+		t.Run(test.version, func(t *testing.T) {
+			legacy, ok := polkitUsesLocalAuthorityConf(test.version)
+			assert.Equal(t, test.ok, ok)
+			assert.Equal(t, test.legacy, legacy)
+		})
+	}
+}
+
+func TestParsePolkitAdminRules(t *testing.T) {
+	static := func(identities ...string) polkitAdminRule {
+		return polkitAdminRule{Static: true, Returns: true, Identities: append([]string{}, identities...)}
+	}
+
+	tests := []struct {
+		title    string
+		body     string
+		expected []polkitAdminRule
+	}{
+		{
+			title:    "single identity",
+			body:     `polkit.addAdminRule(function(action, subject) { return ["unix-user:0"]; });`,
+			expected: []polkitAdminRule{static("unix-user:0")},
+		},
+		{
+			title: "comments, quotes, and a trailing comma",
+			body: `// header with polkit.addAdminRule(function() { return ["unix-user:evil"]; });
+polkit.addAdminRule(function (action, subject) {
+    /* a block comment */
+    return [ 'unix-group:wheel' , "unix-user:root", ] // no semicolon
+});`,
+			expected: []polkitAdminRule{static("unix-group:wheel", "unix-user:root")},
+		},
+		{
+			title:    "named function expression and empty list",
+			body:     `polkit.addAdminRule(function admins(a, s) { return []; });`,
+			expected: []polkitAdminRule{static()},
+		},
+		{
+			title:    "null",
+			body:     `polkit.addAdminRule(function(action, subject) { return null; });`,
+			expected: []polkitAdminRule{{Static: true}},
+		},
+		{
+			title: "two registrations in source order",
+			body: `polkit.addAdminRule(function(a, s) { return null; });
+polkit.addRule(function(a, s) { return polkit.Result.YES; });
+polkit.addAdminRule(function(a, s) { return ["unix-group:admin"]; });`,
+			expected: []polkitAdminRule{{Static: true}, static("unix-group:admin")},
+		},
+		{
+			title: "condition in the body",
+			body: `polkit.addAdminRule(function(action, subject) {
+    if (subject.isInGroup("ops")) { return ["unix-group:ops"]; }
+    return null;
+});`,
+			expected: []polkitAdminRule{{}},
+		},
+		{
+			title:    "variable in the list",
+			body:     `var g = "unix-group:ops"; polkit.addAdminRule(function(a, s) { return [g]; });`,
+			expected: []polkitAdminRule{{}},
+		},
+		{
+			title:    "concatenated literal",
+			body:     `polkit.addAdminRule(function(a, s) { return ["unix-group:" + "ops"]; });`,
+			expected: []polkitAdminRule{{}},
+		},
+		{
+			title:    "registration inside an if",
+			body:     `if (true) polkit.addAdminRule(function(a, s) { return ["unix-group:ops"]; });`,
+			expected: []polkitAdminRule{{}},
+		},
+		{
+			title:    "registration inside a block",
+			body:     `if (x) { polkit.addAdminRule(function(a, s) { return ["unix-group:ops"]; }); }`,
+			expected: []polkitAdminRule{{}},
+		},
+		{
+			title:    "function reference",
+			body:     `function admins(a, s) { return ["unix-group:ops"]; } polkit.addAdminRule(admins);`,
+			expected: []polkitAdminRule{{}},
+		},
+		{
+			title:    "truncated file",
+			body:     `polkit.addAdminRule(function(a, s) { return ["unix-group:ops"];`,
+			expected: []polkitAdminRule{{}},
+		},
+		{
+			title: "pkla-compat helper on Debian",
+			body: `polkit.addAdminRule(function(action, subject) {
+	var res = polkit.spawn(['/usr/sbin/pkla-admin-identities']);
+	if (res == '')
+		return null;
+	return res.split('\n');
+});`,
+			expected: []polkitAdminRule{{Static: true, PklaCompat: true}},
+		},
+		{
+			title:    "addRule only",
+			body:     polkitTestRule,
+			expected: []polkitAdminRule{},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.title, func(t *testing.T) {
+			assert.Equal(t, test.expected, parsePolkitAdminRules(test.body))
+		})
+	}
+}
+
+func TestValidPolkitIdentities(t *testing.T) {
+	assert.Equal(t,
+		[]string{"unix-user:0", "unix-group:wheel", "unix-netgroup:ops"},
+		validPolkitIdentities([]string{"unix-user:0", "wheel", "unix-group:wheel", "unix-user:", "unix-netgroup:ops", "UNIX-USER:root"}),
+	)
+	assert.Empty(t, validPolkitIdentities(nil))
+}

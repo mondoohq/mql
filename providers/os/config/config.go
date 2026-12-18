@@ -10,15 +10,16 @@ import (
 	"go.mondoo.com/mql/providers/os/detector"
 	"go.mondoo.com/mql/providers/os/resources/discovery/docker_engine"
 	"go.mondoo.com/mql/providers/os/resources/discovery/mcp_servers"
+	"go.mondoo.com/mql/providers/os/resources/discovery/websites"
 )
 
 var Config = plugin.Provider{
 	Name:    "os",
 	ID:      "go.mondoo.com/mql/providers/os",
-	Version: "13.40.9",
+	Version: "14.73.1",
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
-		{ID: "go.mondoo.com/mql/providers/network", Name: "network", MinVersion: "13.0.0"},
+		{ID: "go.mondoo.com/mql/providers/network", Name: "network", MinVersion: "13.4.0"},
 	},
 	// Every connection this provider serves - a host over SSH, a container
 	// image, a mounted filesystem - exposes an OS, so `_` answers with the
@@ -31,6 +32,12 @@ var Config = plugin.Provider{
 	// compiles against any platform and the compiler narrows the requirement to
 	// the roots it actually touched.
 	Root: "os.any",
+	// A local or SSH root with --discover container or all hands its children
+	// to one container engine and one disk: each running container is read
+	// through the engine's exec API, and each image is saved into temporary
+	// files on the scanning machine. Kept below the cloud providers so that
+	// load stays modest. Hosts from an inventory are independent targets.
+	DefaultParallelism: 4,
 	ConnectionTypes: []string{
 		shared.Type_Local.String(),
 		shared.Type_SSH.String(),
@@ -67,6 +74,7 @@ Examples:
 				// advertising the target in --discover help does NOT enable it
 				// (opt-in only).
 				mcp_servers.DiscoveryMCPServers,
+				websites.DiscoveryWebsites,
 			},
 			Flags: []plugin.Flag{
 				{
@@ -80,7 +88,7 @@ Examples:
 					Long:    "id-detector",
 					Type:    plugin.FlagType_String,
 					Default: "",
-					Desc:    "User override for platform ID detection mechanism",
+					Desc:    "User override for platform ID detection mechanism, as one detector or a comma-separated list; default stands for the detectors used when none are given",
 					Option:  plugin.FlagOption_Hidden,
 				},
 			},
@@ -97,6 +105,9 @@ Examples:
 `,
 			MinArgs: 1,
 			MaxArgs: 1,
+			Discovery: []string{
+				websites.DiscoveryWebsites,
+			},
 			Flags: []plugin.Flag{
 				{
 					Long:    "sudo",
@@ -137,7 +148,7 @@ Examples:
 					Long:    "id-detector",
 					Type:    plugin.FlagType_String,
 					Default: "",
-					Desc:    "User override for platform ID detection mechanism",
+					Desc:    "User override for platform ID detection mechanism, as one detector or a comma-separated list; default stands for the detectors used when none are given",
 					Option:  plugin.FlagOption_Hidden,
 				},
 			},
@@ -151,9 +162,16 @@ Examples:
 Examples:
   cnspec scan winrm USER@HOST --ask-pass
   cnspec shell winrm USER@HOST --ask-pass
+
+Domain accounts use the down-level logon name or the user principal name:
+  cnspec scan winrm 'DOMAIN\USER@HOST' --ask-pass
+  cnspec scan winrm USER@DOMAIN.EXAMPLE@HOST --ask-pass
 `,
 			MinArgs: 1,
 			MaxArgs: 1,
+			Discovery: []string{
+				websites.DiscoveryWebsites,
+			},
 			Flags: []plugin.Flag{
 				{
 					Long:    "insecure",
@@ -180,7 +198,7 @@ Examples:
 					Long:    "id-detector",
 					Type:    plugin.FlagType_String,
 					Default: "",
-					Desc:    "User override for platform ID detection mechanism",
+					Desc:    "User override for platform ID detection mechanism, as one detector or a comma-separated list; default stands for the detectors used when none are given",
 					Option:  plugin.FlagOption_Hidden,
 				},
 			},
@@ -208,7 +226,7 @@ Examples:
 					Long:    "id-detector",
 					Type:    plugin.FlagType_String,
 					Default: "",
-					Desc:    "User override for platform ID detection mechanism",
+					Desc:    "User override for platform ID detection mechanism, as one detector or a comma-separated list; default stands for the detectors used when none are given",
 					Option:  plugin.FlagOption_Hidden,
 				},
 			},
@@ -217,11 +235,44 @@ Examples:
 			Name:  "container",
 			Use:   "container",
 			Short: "a running container or container image",
-			Long: `Use the container provider to query running containers or container images.  
+			Long: `Use the container provider to query running containers, container images, or the images in a container registry.
 
 Examples:
   cnspec scan container ubuntu:latest
   cnspec shell container ubuntu:latest
+  cnspec scan container image ubuntu:22.04
+  cnspec scan container registry REGISTRY[/REPOSITORY]
+
+Scan a container registry:
+  Give a registry host to scan every image in every repository, or a
+  repository to scan every tag of that one image. Listing a whole registry
+  needs the registry's catalog API, which Docker Hub and others don't offer:
+  give a repository there. Credentials come from your Docker config
+  (docker login and credential helpers) unless noted.
+
+  Docker Hub:
+    cnspec scan container registry index.docker.io/NAMESPACE/REPOSITORY
+
+  Amazon Elastic Container Registry (ECR) (log in with aws ecr get-login-password,
+  or configure docker-credential-ecr-login):
+    cnspec scan container registry 123456789012.dkr.ecr.us-east-1.amazonaws.com/REPOSITORY
+
+  Azure Container Registry (ACR) (log in with az acr login):
+    cnspec scan container registry NAME.azurecr.io
+    cnspec scan container registry NAME.azurecr.io/REPOSITORY
+
+  Google Artifact Registry (log in with gcloud auth configure-docker):
+    cnspec scan container registry us-docker.pkg.dev/PROJECT/REPOSITORY/IMAGE
+
+  Google Container Registry (log in with gcloud auth configure-docker):
+    cnspec scan container registry gcr.io/PROJECT/IMAGE
+
+  GitHub Container Registry:
+    cnspec scan container registry ghcr.io/OWNER/IMAGE
+
+  Harbor and other OCI registries:
+    cnspec scan container registry harbor.example.com
+    cnspec scan container registry harbor.example.com/PROJECT/REPOSITORY
 `,
 			MinArgs: 1,
 			MaxArgs: 2,
@@ -241,7 +292,7 @@ Examples:
 					Long:    "id-detector",
 					Type:    plugin.FlagType_String,
 					Default: "",
-					Desc:    "User override for platform ID detection mechanism",
+					Desc:    "User override for platform ID detection mechanism, as one detector or a comma-separated list; default stands for the detectors used when none are given",
 					Option:  plugin.FlagOption_Hidden,
 				},
 				{
@@ -255,6 +306,12 @@ Examples:
 					Type:    plugin.FlagType_String,
 					Default: "",
 					Desc:    "HTTP proxy to use for container pulls",
+				},
+				{
+					Long:    "platform",
+					Type:    plugin.FlagType_String,
+					Default: "",
+					Desc:    "Platform of a multi-platform image to scan, as os/arch[/variant] (e.g. linux/arm64), or 'all' to scan every platform. Without it, linux/amd64 is scanned",
 				},
 			},
 		},
@@ -290,7 +347,7 @@ Examples:
 					Long:    "id-detector",
 					Type:    plugin.FlagType_String,
 					Default: "",
-					Desc:    "User override for platform ID detection mechanism",
+					Desc:    "User override for platform ID detection mechanism, as one detector or a comma-separated list; default stands for the detectors used when none are given",
 					Option:  plugin.FlagOption_Hidden,
 				},
 				{
@@ -304,6 +361,12 @@ Examples:
 					Type:    plugin.FlagType_String,
 					Default: "",
 					Desc:    "HTTP proxy to use for container pulls",
+				},
+				{
+					Long:    "platform",
+					Type:    plugin.FlagType_String,
+					Default: "",
+					Desc:    "Platform of a multi-platform image to scan, as os/arch[/variant] (e.g. linux/arm64), or 'all' to scan every platform. Without it, linux/amd64 is scanned",
 				},
 			},
 		},
@@ -400,6 +463,21 @@ Examples:
 			},
 		},
 	},
+	// *.dockerfile is the lowercase arm the forge classifiers already match;
+	// PerFile because a Dockerfile connection reads exactly one file, and
+	// handed a directory it would build an asset describing nothing.
+	Targets: []plugin.TargetOptIn{
+		{
+			Target: "iac", Discovery: "dockerfile", ConnType: shared.Type_DockerFile.String(),
+			Auto: true, PerFile: true,
+			Match: []plugin.Matcher{
+				{Glob: "Dockerfile"},
+				{Glob: "Dockerfile.*"},
+				{Glob: "*.Dockerfile"},
+				{Glob: "*.dockerfile"},
+			},
+		},
+	},
 	AssetUrlTrees: []*inventory.AssetUrlBranch{
 		{
 			PathSegments: []string{"technology=os"},
@@ -439,5 +517,7 @@ Examples:
 			PathSegments: []string{"technology=iac", "category=dockerfile"},
 		},
 	},
-	Platforms: detector.CatalogPlatforms(),
+	// The operating systems, and the one platform of this provider that is
+	// not an operating system: a Dockerfile.
+	Platforms: append(detector.CatalogPlatforms(), shared.DockerfilePlatform),
 }

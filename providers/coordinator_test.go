@@ -6,13 +6,17 @@ package providers
 import (
 	"fmt"
 	"path/filepath"
+	"runtime"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/cockroachdb/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	pp "go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/resources"
 	gomock "go.uber.org/mock/gomock"
 )
 
@@ -338,4 +342,326 @@ func TestUnsafeStartProviderSchemaOnly(t *testing.T) {
 		assert.Contains(t, err.Error(), "completing its installation failed")
 		assert.Equal(t, 1, reg.downloads, "it must have tried to complete the install")
 	})
+}
+
+// TestClassifyProviderStartFailure pins the classification of real start
+// failure shapes: the fork/exec errors come from os/exec, the handshake and
+// timeout messages verbatim from hashicorp/go-plugin's client.go, the
+// schema-only and not-found messages from this package.
+func TestClassifyProviderStartFailure(t *testing.T) {
+	cases := []struct {
+		name string
+		msg  string
+		want string
+	}{
+		{
+			// The shape from server#22011: binary killed before writing its
+			// handshake line (security software, OOM), go-plugin reads nothing.
+			name: "handshake failure",
+			msg: "failed to initialize plugin client: Unrecognized remote plugin message: \n" +
+				"Failed to read any lines from plugin's stdout\nThis usually means\n" +
+				"  the plugin was not compiled for this architecture,\n" +
+				"  the plugin is missing dynamic-link libraries necessary to run,\n" +
+				"  the plugin is not executable by this process due to file permissions, or\n" +
+				"  the plugin failed to negotiate the initial go-plugin protocol handshake\n",
+			want: "handshake",
+		},
+		{
+			name: "plugin start timeout",
+			msg:  "failed to initialize plugin client: timeout while waiting for plugin to start",
+			want: "timeout",
+		},
+		{
+			name: "wrong architecture",
+			msg:  "failed to initialize plugin client: fork/exec /opt/mondoo/providers/os/os: exec format error",
+			want: "exec_format",
+		},
+		{
+			name: "binary not executable",
+			msg:  "failed to initialize plugin client: fork/exec /opt/mondoo/providers/os/os: permission denied",
+			want: "permission",
+		},
+		{
+			name: "binary missing",
+			msg:  "failed to initialize plugin client: fork/exec /opt/mondoo/providers/os/os: no such file or directory",
+			want: "missing_binary",
+		},
+		{
+			name: "other exec failure",
+			msg:  "failed to initialize plugin client: fork/exec /opt/mondoo/providers/os/os: too many open files",
+			want: "exec",
+		},
+		{
+			name: "schema-only install, auto-update off",
+			msg:  "provider 'os' is installed schema-only and has no binary to run; install it fully or enable auto-update",
+			want: "incomplete_install",
+		},
+		{
+			name: "schema-only install, completing download failed",
+			msg:  "provider 'os' is installed schema-only and completing its installation failed",
+			want: "incomplete_install",
+		},
+		{
+			name: "provider not installed",
+			msg:  "cannot find provider os",
+			want: "not_installed",
+		},
+		{
+			// "permission denied" or "no such file or directory" outside a
+			// fork/exec error (e.g. reading the resources json) must not be
+			// classified as a binary problem.
+			name: "unrelated file error stays unclassified",
+			msg:  "failed to load provider os resources info: failed to read provider resources json from /x/os.resources.json: open /x/os.resources.json: no such file or directory",
+			want: "",
+		},
+		{
+			name: "unknown failure stays unclassified",
+			msg:  "something else entirely",
+			want: "",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, classifyProviderStartFailure(tc.msg))
+		})
+	}
+}
+
+func TestGetRunningProvider_ReportsStartFailureOnce(t *testing.T) {
+	type report struct {
+		msg  string
+		tags map[string]string
+	}
+	var reports []report
+	orig := sendProviderStartFailureFn
+	sendProviderStartFailureFn = func(errMsg string, tags map[string]string) {
+		reports = append(reports, report{msg: errMsg, tags: tags})
+	}
+	t.Cleanup(func() { sendProviderStartFailureFn = orig })
+
+	// A provider that claims to have a binary but whose path doesn't exist:
+	// the exec fails and GetRunningProvider surfaces a genuine start failure.
+	providerPath := filepath.Join(t.TempDir(), "testp")
+	p := &Provider{
+		Provider:  &pp.Provider{Name: "testp", ID: "testp", Version: "1.2.3"},
+		Path:      providerPath,
+		HasBinary: true,
+		Schema:    &resources.Schema{},
+	}
+	c := &coordinator{
+		runningByID: map[string]*RunningProvider{},
+		runtimes:    map[string]*Runtime{},
+	}
+	c.SetProviders(Providers{p.ID: p})
+
+	_, err := c.GetRunningProvider("testp", UpdateProvidersConfig{Enabled: false})
+	require.Error(t, err)
+
+	require.Len(t, reports, 1)
+	assert.Contains(t, reports[0].msg, "failed to initialize plugin client")
+	// The report must not carry the host-local install path.
+	assert.NotContains(t, reports[0].msg, providerPath)
+	assert.Contains(t, reports[0].msg, "<providers>/testp")
+	assert.Equal(t, "provider_start_failure", reports[0].tags["reportKind"])
+	assert.Equal(t, "testp", reports[0].tags["provider"])
+	assert.Equal(t, "1.2.3", reports[0].tags["providerVersion"])
+	assert.Equal(t, "missing_binary", reports[0].tags["failureKind"])
+	assert.Equal(t, runtime.GOOS, reports[0].tags["os"])
+	assert.Equal(t, runtime.GOARCH, reports[0].tags["arch"])
+
+	// A broken provider is retried on every asset of an inventory; the
+	// repeat failure must not send a second report.
+	_, err = c.GetRunningProvider("testp", UpdateProvidersConfig{Enabled: false})
+	require.Error(t, err)
+	assert.Len(t, reports, 1, "a repeated start failure for the same provider must not re-report")
+}
+
+// TestStartFailureDiagnostics covers the stderr-tail half of the start-failure
+// diagnostics (the exit-disposition half is formatExitStatus, tested with the
+// other exit-status helpers). The tail is what carries the dynamic linker's
+// "cannot open shared object file" lines for the missing-libraries cause.
+func TestStartFailureDiagnostics(t *testing.T) {
+	t.Run("nothing observed, nothing appended", func(t *testing.T) {
+		assert.Equal(t, "", startFailureDiagnostics(nil, nil))
+	})
+
+	t.Run("stderr tail is appended", func(t *testing.T) {
+		got := startFailureDiagnostics(nil, []string{
+			"error while loading shared libraries: libxyz.so.1",
+			"cannot open shared object file: No such file or directory",
+		})
+		assert.Equal(t, "\nplugin stderr:\nerror while loading shared libraries: libxyz.so.1\ncannot open shared object file: No such file or directory", got)
+	})
+
+	t.Run("stderr tail is bounded", func(t *testing.T) {
+		lines := make([]string, 30)
+		for i := range lines {
+			lines[i] = fmt.Sprintf("line-%d", i)
+		}
+		got := startFailureDiagnostics(nil, lines)
+		// Keeps the LAST lines: with a line budget, the lines printed just
+		// before the process died say more than the startup banner.
+		assert.Contains(t, got, "line-29")
+		assert.NotContains(t, got, "line-9\n")
+		assert.Contains(t, got, "truncated")
+	})
+}
+
+// TestScrubStartFailureReport pins the redaction of host-identifying detail
+// from reports sent upstream: the provider install path (which on a user
+// install sits under the home directory and names the user), the home
+// directory anywhere else in the message (e.g. in linker stderr lines), and
+// the local user/group names go-plugin prints in its "Additional notes"
+// block. The local log line keeps the full detail; only the report is
+// scrubbed. Message shapes are copied from real go-plugin output.
+func TestScrubStartFailureReport(t *testing.T) {
+	const home = "/Users/jsmith"
+	const providerPath = "/Users/jsmith/.config/mondoo/providers/os"
+
+	t.Run("fork-exec path and go-plugin notes", func(t *testing.T) {
+		msg := "failed to initialize plugin client: fork/exec /Users/jsmith/.config/mondoo/providers/os/os: exec format error\n" +
+			"\nAdditional notes about plugin:\n" +
+			"  Path: /Users/jsmith/.config/mondoo/providers/os/os\n" +
+			"  Mode: -rwxr-xr-x\n" +
+			"  Owner: 501 [jsmith] (current: 501 [jsmith])\n" +
+			"  Group: 0 [wheel] (current: 20 [staff])\n"
+		got := scrubStartFailureReport(msg, providerPath, home)
+		assert.NotContains(t, got, "jsmith")
+		assert.NotContains(t, got, "wheel")
+		assert.Contains(t, got, "fork/exec <providers>/os/os: exec format error")
+		assert.Contains(t, got, "  Path: <providers>/os/os\n")
+		assert.Contains(t, got, "  Owner: 501 (current: 501)\n")
+		assert.Contains(t, got, "  Group: 0 (current: 20)\n")
+	})
+
+	t.Run("home directory in stderr lines", func(t *testing.T) {
+		msg := "plugin stderr:\ndyld: Library not loaded: /Users/jsmith/lib/libtest.dylib"
+		got := scrubStartFailureReport(msg, providerPath, home)
+		assert.Equal(t, "plugin stderr:\ndyld: Library not loaded: ~/lib/libtest.dylib", got)
+	})
+
+	t.Run("negative uid keeps its id, drops the name", func(t *testing.T) {
+		msg := "  Owner: -1 [nobody] (current: -1 [nobody])\n"
+		got := scrubStartFailureReport(msg, providerPath, home)
+		assert.Equal(t, "  Owner: -1 (current: -1)\n", got)
+	})
+
+	t.Run("empty inputs scrub nothing", func(t *testing.T) {
+		msg := "failed to start provider 'os': cannot find provider os"
+		assert.Equal(t, msg, scrubStartFailureReport(msg, "", ""))
+	})
+}
+
+// TestEnrichStartFailure pins two properties of the diagnostics wrapper: the
+// original error chain stays intact (errors.Is must keep working through the
+// enrichment), and an error with nothing observed is returned unchanged.
+func TestEnrichStartFailure(t *testing.T) {
+	sentinel := errors.New("boom")
+	wrapped := fmt.Errorf("failed to initialize plugin client: %w", sentinel)
+
+	t.Run("preserves the error chain", func(t *testing.T) {
+		got := enrichStartFailure(wrapped, nil, []string{"dyld: Library not loaded"})
+		assert.ErrorIs(t, got, sentinel)
+		assert.Contains(t, got.Error(), "failed to initialize plugin client: boom")
+		assert.Contains(t, got.Error(), "plugin stderr:\ndyld: Library not loaded")
+	})
+
+	t.Run("nothing observed returns the error unchanged", func(t *testing.T) {
+		got := enrichStartFailure(wrapped, nil, nil)
+		assert.Same(t, wrapped, got)
+	})
+}
+
+// Two runtimes can be connected to one asset. Removing one of them leaves
+// the other registered, and the provider they share running.
+func TestRemoveRuntime_AnotherRuntimeOfTheSameAsset(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	shared := &RunningProvider{ID: "provider1", Plugin: NewMockProviderPlugin(ctrl)} // no Shutdown expected
+	otherPlugin := NewMockProviderPlugin(ctrl)
+	other := &RunningProvider{ID: "provider2", Plugin: otherPlugin}
+
+	runtimeOf := func(p *RunningProvider, id string) *Runtime {
+		return &Runtime{
+			providers: map[string]*ConnectedProvider{p.ID: {Instance: p}},
+			Provider: &ConnectedProvider{
+				Instance:   p,
+				Connection: &pp.ConnectRes{Asset: &inventory.Asset{PlatformIds: []string{id}}},
+			},
+		}
+	}
+	first, second, elsewhere := runtimeOf(shared, "asset"), runtimeOf(shared, "asset"), runtimeOf(other, "elsewhere")
+	c := &coordinator{
+		runningByID:         map[string]*RunningProvider{"provider1": shared, "provider2": other},
+		runtimes:            map[string]*Runtime{},
+		unprocessedRuntimes: []*Runtime{first, second, elsewhere},
+	}
+
+	second.isClosed = true
+	c.RemoveRuntime(second)
+	assert.Same(t, first, c.runtimes["asset"], "the first is still the asset's runtime")
+	assert.Contains(t, c.runningByID, "provider1", "and its provider is still in use")
+
+	// The other way round: the one that is registered goes, the second stays.
+	first, second = runtimeOf(shared, "asset"), runtimeOf(shared, "asset")
+	c.runtimes, c.unprocessedRuntimes = map[string]*Runtime{}, []*Runtime{first, second, elsewhere}
+	first.isClosed = true
+	c.RemoveRuntime(first)
+	assert.Same(t, second, c.runtimes["asset"])
+	assert.Contains(t, c.runningByID, "provider1")
+}
+
+// A provider that addProvider hands to a runtime must not be shut down by
+// another runtime's RemoveRuntime, which stops every provider that no runtime
+// has connected. Before the provider was connected under the coordinator lock,
+// RemoveRuntime could run between GetRunningProvider and AddConnectedProvider
+// and stop the provider the runtime was about to use. Scans then failed with a
+// provider crash (`uptime=1ms trigger=local-kill`).
+//
+// The hook removes the only runtime that held the provider at the moment the
+// connecting runtime has picked it, and gives the removal time to finish. It
+// has to wait for the connect instead, and then finds the provider in use.
+func TestAddProvider_NotShutDownByConcurrentRemoveRuntime(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	c := &coordinator{
+		runningByID: map[string]*RunningProvider{},
+		runtimes:    map[string]*Runtime{},
+	}
+
+	var shutDown atomic.Bool
+	mockPlugin := NewMockProviderPlugin(ctrl)
+	mockPlugin.EXPECT().Shutdown(gomock.Any()).AnyTimes().DoAndReturn(
+		func(*pp.ShutdownReq) (*pp.ShutdownRes, error) {
+			shutDown.Store(true)
+			return &pp.ShutdownRes{}, nil
+		})
+	running := &RunningProvider{ID: "race", Name: "race", Plugin: mockPlugin}
+	c.runningByID[running.ID] = running
+
+	holder := c.newRuntime()
+	holder.AddConnectedProvider(&ConnectedProvider{Instance: running})
+	// Runtime.Close marks the runtime closed before it calls RemoveRuntime.
+	holder.isClosed = true
+	starting := c.newRuntime()
+
+	removed := make(chan struct{})
+	testHookProviderPicked = func() {
+		testHookProviderPicked = nil
+		go func() {
+			c.RemoveRuntime(holder)
+			close(removed)
+		}()
+		select {
+		case <-removed:
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	t.Cleanup(func() { testHookProviderPicked = nil })
+
+	_, err := starting.addProvider(running.ID)
+	require.NoError(t, err)
+	<-removed
+
+	assert.Contains(t, starting.ConnectedProviderIDs(), running.ID)
+	assert.False(t, shutDown.Load(), "the provider was shut down while a runtime held it")
+	assert.Contains(t, c.runningByID, running.ID)
 }

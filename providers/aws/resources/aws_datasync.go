@@ -5,11 +5,15 @@ package resources
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"maps"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/service/datasync"
+	datasynctypes "github.com/aws/aws-sdk-go-v2/service/datasync/types"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -98,6 +102,7 @@ func (a *mqlAwsDatasyncTask) id() (string, error) {
 }
 
 type mqlAwsDatasyncTaskInternal struct {
+	lazyTags
 	fetched  bool
 	lock     sync.Mutex
 	descResp *datasync.DescribeTaskOutput
@@ -226,11 +231,37 @@ func (a *mqlAwsDatasyncTask) createdAt() (*time.Time, error) {
 
 // Locations
 
+// initAwsDatasyncLocation resolves a location referenced by ARN, as a task's
+// source and destination are, from the account's location list. Returning
+// the bare args instead built a location with only its ARN set, and because
+// init runs before the cache lookup, that blank copy also replaced the full
+// one aws.datasync.locations had cached under the same ARN.
 func initAwsDatasyncLocation(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
-	// A location referenced by ARN from a task is a valid bare resource: the
-	// full detail is populated when aws.datasync.locations is queried (the
-	// cache keys align on ARN), otherwise only the ARN is known.
-	return args, nil, nil
+	if len(args) > 2 {
+		return args, nil, nil
+	}
+	arnRaw, ok := args["arn"]
+	if !ok || arnRaw == nil {
+		return nil, nil, errors.New("aws.datasync.location requires an arn")
+	}
+	wantArn, ok := arnRaw.Value.(string)
+	if !ok || wantArn == "" {
+		return nil, nil, errors.New("aws.datasync.location requires an arn")
+	}
+	svc, err := NewResource(runtime, "aws.datasync", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, nil, err
+	}
+	locations := svc.(*mqlAwsDatasync).GetLocations()
+	if locations.Error != nil {
+		return nil, nil, locations.Error
+	}
+	for _, raw := range locations.Data {
+		if loc, ok := raw.(*mqlAwsDatasyncLocation); ok && loc.Arn.Data == wantArn {
+			return args, loc, nil
+		}
+	}
+	return nil, nil, fmt.Errorf("aws.datasync.location with arn %q not found", wantArn)
 }
 
 func (a *mqlAwsDatasync) locations() ([]any, error) {
@@ -396,6 +427,7 @@ func (a *mqlAwsDatasyncAgent) id() (string, error) {
 }
 
 type mqlAwsDatasyncAgentInternal struct {
+	lazyTags
 	fetched  bool
 	lock     sync.Mutex
 	descResp *datasync.DescribeAgentOutput
@@ -448,4 +480,226 @@ func (a *mqlAwsDatasyncAgent) createdAt() (*time.Time, error) {
 		return nil, err
 	}
 	return resp.CreationTime, nil
+}
+
+type mqlAwsDatasyncLocationInternal struct {
+	lazyTags
+	authFetched bool
+	authLock    sync.Mutex
+	auth        datasyncLocationAuth
+}
+
+// datasyncLocationAuth is how DataSync authenticates to an azure-blob or
+// object-storage location, read from the per-type Describe call.
+type datasyncLocationAuth struct {
+	authenticationType *string
+	secretArn          string
+	roleArn            string
+	federatedIdentity  map[string]any
+}
+
+// datasyncSecretArn returns the Secrets Manager secret that holds a location's
+// credential. A location carries at most one of the three secret configs.
+func datasyncSecretArn(managed *datasynctypes.ManagedSecretConfig, cmk *datasynctypes.CmkSecretConfig, custom *datasynctypes.CustomSecretConfig) string {
+	if custom != nil && custom.SecretArn != nil && *custom.SecretArn != "" {
+		return *custom.SecretArn
+	}
+	if cmk != nil && cmk.SecretArn != nil && *cmk.SecretArn != "" {
+		return *cmk.SecretArn
+	}
+	if managed != nil && managed.SecretArn != nil && *managed.SecretArn != "" {
+		return *managed.SecretArn
+	}
+	return ""
+}
+
+func azureBlobLocationAuth(out *datasync.DescribeLocationAzureBlobOutput) datasyncLocationAuth {
+	res := datasyncLocationAuth{}
+	if out == nil {
+		return res
+	}
+	if out.AuthenticationType != "" {
+		t := string(out.AuthenticationType)
+		res.authenticationType = &t
+	}
+	res.secretArn = datasyncSecretArn(out.ManagedSecretConfig, out.CmkSecretConfig, out.CustomSecretConfig)
+	if fi := out.FederatedIdentity; fi != nil {
+		res.roleArn = convert.ToValue(fi.AwsIamRole)
+		if fi.AzureOidc != nil {
+			res.federatedIdentity = map[string]any{
+				"azureOidc": map[string]any{
+					"clientId": convert.ToValue(fi.AzureOidc.ClientId),
+					"tenantId": convert.ToValue(fi.AzureOidc.TenantId),
+				},
+			}
+		}
+	}
+	return res
+}
+
+func objectStorageLocationAuth(out *datasync.DescribeLocationObjectStorageOutput) datasyncLocationAuth {
+	res := datasyncLocationAuth{}
+	if out == nil {
+		return res
+	}
+	res.secretArn = datasyncSecretArn(out.ManagedSecretConfig, out.CmkSecretConfig, out.CustomSecretConfig)
+	if fi := out.FederatedIdentity; fi != nil {
+		res.roleArn = convert.ToValue(fi.AwsIamRole)
+		if fi.ExternalIdentity != nil && fi.ExternalIdentity.GoogleOidc != nil {
+			g := fi.ExternalIdentity.GoogleOidc
+			res.federatedIdentity = map[string]any{
+				"googleOidc": map[string]any{
+					"identityPoolName":     convert.ToValue(g.IdentityPoolName),
+					"identityProviderName": convert.ToValue(g.IdentityProviderName),
+					"projectName":          convert.ToValue(g.ProjectName),
+					"projectNumber":        convert.ToValue(g.ProjectNumber),
+				},
+			}
+		}
+	}
+	return res
+}
+
+// fetchAuth calls the Describe operation for the location's type. Only
+// azure-blob and object-storage locations carry these settings; every other
+// type answers with an empty result and no API call.
+func (a *mqlAwsDatasyncLocation) fetchAuth() (datasyncLocationAuth, error) {
+	if a.authFetched {
+		return a.auth, nil
+	}
+	a.authLock.Lock()
+	defer a.authLock.Unlock()
+	if a.authFetched {
+		return a.auth, nil
+	}
+
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	locArn := a.Arn.Data
+	ctx := context.Background()
+	var auth datasyncLocationAuth
+	switch a.LocationType.Data {
+	case "azure-blob":
+		out, err := conn.DataSync(a.Region.Data).DescribeLocationAzureBlob(ctx, &datasync.DescribeLocationAzureBlobInput{LocationArn: &locArn})
+		if err != nil {
+			if Is400AccessDeniedError(err) {
+				return auth, llx.Forbidden(err, llx.WithPermissions("datasync:DescribeLocationAzureBlob"))
+			}
+			return auth, err
+		}
+		auth = azureBlobLocationAuth(out)
+	case "object-storage":
+		out, err := conn.DataSync(a.Region.Data).DescribeLocationObjectStorage(ctx, &datasync.DescribeLocationObjectStorageInput{LocationArn: &locArn})
+		if err != nil {
+			if Is400AccessDeniedError(err) {
+				return auth, llx.Forbidden(err, llx.WithPermissions("datasync:DescribeLocationObjectStorage"))
+			}
+			return auth, err
+		}
+		auth = objectStorageLocationAuth(out)
+	}
+	a.auth = auth
+	a.authFetched = true
+	return auth, nil
+}
+
+func (a *mqlAwsDatasyncLocation) authenticationType() (string, error) {
+	auth, err := a.fetchAuth()
+	if err != nil {
+		return "", err
+	}
+	if auth.authenticationType == nil {
+		a.AuthenticationType.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *auth.authenticationType, nil
+}
+
+func (a *mqlAwsDatasyncLocation) credentialSecret() (*mqlAwsSecretsmanagerSecret, error) {
+	auth, err := a.fetchAuth()
+	if err != nil {
+		return nil, err
+	}
+	if auth.secretArn == "" {
+		a.CredentialSecret.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := NewResource(a.MqlRuntime, "aws.secretsmanager.secret",
+		map[string]*llx.RawData{"arn": llx.StringData(auth.secretArn)})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsSecretsmanagerSecret), nil
+}
+
+func (a *mqlAwsDatasyncLocation) federatedIdentityRole() (*mqlAwsIamRole, error) {
+	auth, err := a.fetchAuth()
+	if err != nil {
+		return nil, err
+	}
+	if auth.roleArn == "" {
+		a.FederatedIdentityRole.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := NewResource(a.MqlRuntime, "aws.iam.role",
+		map[string]*llx.RawData{"arn": llx.StringData(auth.roleArn)})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsIamRole), nil
+}
+
+func (a *mqlAwsDatasyncLocation) federatedIdentity() (any, error) {
+	auth, err := a.fetchAuth()
+	if err != nil {
+		return nil, err
+	}
+	if auth.federatedIdentity == nil {
+		a.FederatedIdentity.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return auth.federatedIdentity, nil
+}
+
+func (a *mqlAwsDatasyncTask) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		return datasyncTagsForArn(a.MqlRuntime, a.Region.Data, a.Arn.Data)
+	})
+}
+
+func (a *mqlAwsDatasyncLocation) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		return datasyncTagsForArn(a.MqlRuntime, a.Region.Data, a.Arn.Data)
+	})
+}
+
+func (a *mqlAwsDatasyncAgent) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		return datasyncTagsForArn(a.MqlRuntime, a.Region.Data, a.Arn.Data)
+	})
+}
+
+// datasyncTagsForArn reads the tags of a DataSync task, location, or agent,
+// following the paginated ListTagsForResource response to the end.
+func datasyncTagsForArn(runtime *plugin.Runtime, region, resourceArn string) (map[string]any, error) {
+	conn := runtime.Connection.(*connection.AwsConnection)
+	svc := conn.DataSync(region)
+	ctx := context.Background()
+	tags := map[string]any{}
+	paginator := datasync.NewListTagsForResourcePaginator(svc, &datasync.ListTagsForResourceInput{ResourceArn: &resourceArn})
+	for paginator.HasMorePages() {
+		page, err := paginator.NextPage(ctx)
+		if err != nil {
+			if Is400AccessDeniedError(err) {
+				if plugin.StructuredErrors() {
+					return nil, llx.Forbidden(err, llx.WithPermissions("datasync:ListTagsForResource"))
+				}
+				return nil, errTagsUnreadable
+			}
+			return nil, err
+		}
+		maps.Copy(tags, tagsToMap(page.Tags,
+			func(t datasynctypes.TagListEntry) *string { return t.Key },
+			func(t datasynctypes.TagListEntry) *string { return t.Value }))
+	}
+	return tags, nil
 }

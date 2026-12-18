@@ -60,7 +60,7 @@ func systemBrowserEnabledOnList(enabledOn *models.SystemBrowserEnabledOn) []any 
 	if enabledOn == nil {
 		return res
 	}
-	for _, platform := range strings.Split(enabledOn.String(), ",") {
+	for platform := range strings.SplitSeq(enabledOn.String(), ",") {
 		if platform == "" {
 			continue
 		}
@@ -129,7 +129,7 @@ func newDomainFederationConfigurationArgs(domainID string, configuration models.
 	certificateUpdateLastRun := llx.NilData
 	if status := configuration.GetSigningCertificateUpdateStatus(); status != nil {
 		certificateUpdateResult = convert.ToValue(status.GetCertificateUpdateResult())
-		certificateUpdateLastRun = llx.TimeDataPtr(status.GetLastRunDateTime())
+		certificateUpdateLastRun = graphTimeData(status.GetLastRunDateTime())
 	}
 
 	return map[string]*llx.RawData{
@@ -152,4 +152,24 @@ func newDomainFederationConfigurationArgs(domainID string, configuration models.
 		"signingCertificateUpdateLastRunDateTime": certificateUpdateLastRun,
 		"systemBrowserEnabledOn":                  llx.ArrayData(systemBrowserEnabledOnList(configuration.GetSystemBrowserEnabledOn()), types.String),
 	}
+}
+
+// certificate parses the current token-signing certificate of the federated
+// provider.
+func (a *mqlMicrosoftDomainFederationConfiguration) certificate() (plugin.Resource, error) {
+	res, err := certificateFromBase64(a.MqlRuntime, a.SigningCertificate.Data, "signing certificate of federation configuration "+a.Id.Data)
+	if err != nil || res != nil {
+		return res, err
+	}
+	return setNullCertificate(&a.Certificate)
+}
+
+// nextCertificate parses the token-signing certificate staged for the next
+// rotation.
+func (a *mqlMicrosoftDomainFederationConfiguration) nextCertificate() (plugin.Resource, error) {
+	res, err := certificateFromBase64(a.MqlRuntime, a.NextSigningCertificate.Data, "next signing certificate of federation configuration "+a.Id.Data)
+	if err != nil || res != nil {
+		return res, err
+	}
+	return setNullCertificate(&a.NextCertificate)
 }

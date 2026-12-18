@@ -9,6 +9,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/shared"
@@ -58,13 +59,34 @@ func smbStdout(conn shared.Connection, command string) (io.Reader, error) {
 	return executedCmd.Stdout, nil
 }
 
-func (w *mqlWindowsSmb) shares() ([]any, error) {
-	conn := w.MqlRuntime.Connection.(shared.Connection)
-	stdout, err := smbStdout(conn, windows.SMB_SHARES)
+// readSmb reads an SMB collection in this process when useNative is set, and
+// with PowerShell otherwise or when the native read fails.
+func readSmb[T any](
+	conn shared.Connection,
+	useNative bool,
+	native func() ([]T, error),
+	command string,
+	parse func(io.Reader) ([]T, error),
+) ([]T, error) {
+	if useNative {
+		res, err := native()
+		if err == nil {
+			return res, nil
+		}
+		log.Debug().Err(err).Msg("could not read SMB information natively, falling back to PowerShell")
+	}
+
+	stdout, err := smbStdout(conn, command)
 	if err != nil {
 		return nil, err
 	}
-	shares, err := windows.ParseWindowsSmbShares(stdout)
+	return parse(stdout)
+}
+
+func (w *mqlWindowsSmb) shares() ([]any, error) {
+	conn := w.MqlRuntime.Connection.(shared.Connection)
+	shares, err := readSmb(conn, shared.WindowsNative(conn), windows.NativeSmbShares,
+		windows.SMB_SHARES, windows.ParseWindowsSmbShares)
 	if err != nil {
 		return nil, err
 	}
@@ -89,11 +111,8 @@ func (w *mqlWindowsSmb) shares() ([]any, error) {
 
 func (w *mqlWindowsSmb) sessions() ([]any, error) {
 	conn := w.MqlRuntime.Connection.(shared.Connection)
-	stdout, err := smbStdout(conn, windows.SMB_SESSIONS)
-	if err != nil {
-		return nil, err
-	}
-	sessions, err := windows.ParseWindowsSmbSessions(stdout)
+	sessions, err := readSmb(conn, shared.WindowsNative(conn), windows.NativeSmbSessions,
+		windows.SMB_SESSIONS, windows.ParseWindowsSmbSessions)
 	if err != nil {
 		return nil, err
 	}
@@ -381,11 +400,8 @@ func (w *mqlWindowsSmb) smbv1Enabled() (bool, error) {
 
 func (w *mqlWindowsSmb) connections() ([]any, error) {
 	conn := w.MqlRuntime.Connection.(shared.Connection)
-	stdout, err := smbStdout(conn, windows.SMB_CONNECTIONS)
-	if err != nil {
-		return nil, err
-	}
-	connections, err := windows.ParseWindowsSmbConnections(stdout)
+	connections, err := readSmb(conn, shared.WindowsNative(conn), windows.NativeSmbConnections,
+		windows.SMB_CONNECTIONS, windows.ParseWindowsSmbConnections)
 	if err != nil {
 		return nil, err
 	}

@@ -21,8 +21,8 @@ redisdb @root {
 // (Redis or Valkey), server mode, listening ports, whether protected mode is
 // on, which interfaces it binds, whether a password is set, and the TLS
 // settings. The access-control users and durability configuration are reached
-// from here. Populated from INFO and CONFIG GET; fields the connecting
-// credential is not permitted to read are left null rather than failing.
+// from here. Populated from INFO and CONFIG GET; a field the connecting
+// credential is not permitted to read reports the refusal.
 redisdb.instance @defaults("version isValkey protectedMode requirepassSet") {
   // Server version, for example "7.4.0"
   //
@@ -55,12 +55,17 @@ redisdb.instance @defaults("version isValkey protectedMode requirepassSet") {
   // Whether the server listens on all network interfaces
   //
   // True when no bind address is configured or a wildcard address such as
-  // 0.0.0.0 is present, exposing the server beyond loopback.
+  // 0.0.0.0 is present, with or without the optional "-" prefix, exposing
+  // the server beyond loopback.
   bindsAllInterfaces bool
-  // Whether a password is configured (the requirepass value)
+  // Whether clients must authenticate
   //
-  // The password value itself is never exposed, only whether one is set. A
-  // false value means unauthenticated clients that reach the port are served.
+  // False when the default user is enabled with nopass, so unauthenticated
+  // clients that reach the port are served as that user. True when the
+  // default user has a password or is disabled, whether that comes from
+  // requirepass, an ACL file, or ACL SETUSER. On servers without access
+  // control (before 6.0), or when the credential may not run ACL GETUSER,
+  // this reads whether requirepass is set. No password value is exposed.
   requirepassSet bool
   // TLS port, or 0 when TLS is disabled
   tlsPort int
@@ -71,8 +76,50 @@ redisdb.instance @defaults("version isValkey protectedMode requirepassSet") {
   // "yes" requires and verifies a client certificate (mutual TLS); "no" does
   // not enforce one.
   tlsAuthClients string
+  // TLS protocol versions the server accepts
+  //
+  // The tls-protocols setting, for example ["TLSv1.2", "TLSv1.3"]. An empty
+  // list means the setting is unset and the server accepts the versions its
+  // TLS library enables by default. Null on servers without TLS settings
+  // (before 6.0).
+  tlsProtocols []string
+  // TLS 1.2 and earlier cipher list
+  //
+  // The tls-ciphers setting split into its entries, for example
+  // ["ECDHE-RSA-AES256-GCM-SHA384", "!aNULL"]. Entries are OpenSSL cipher
+  // names, aliases, or exclusions as written. An empty list means the TLS
+  // library's default cipher list.
+  tlsCiphers []string
+  // TLS 1.3 cipher suites
+  //
+  // The tls-ciphersuites setting split into its entries, for example
+  // ["TLS_AES_256_GCM_SHA384", "TLS_CHACHA20_POLY1305_SHA256"]. An empty list
+  // means the TLS library's default TLS 1.3 suites.
+  tlsCiphersuites []string
+  // Whether the server's cipher order takes precedence over the client's
+  tlsPreferServerCiphers bool
+  // Whether replication links to and from replicas use TLS
+  //
+  // The tls-replication setting. When false, a replica connects to its
+  // primary over plaintext and the full dataset travels unencrypted.
+  tlsReplication bool
+  // Whether the cluster bus between cluster nodes uses TLS
+  tlsCluster bool
+  // Path to the Diffie-Hellman parameters file on the server host
+  //
+  // The tls-dh-params-file setting. Non-empty when finite-field DHE key
+  // exchange is configured with explicit parameters; empty otherwise.
+  tlsDhParamsFile string
   // Path to the external ACL file, or empty when access-control rules are inline
   aclFile string
+  // Default pub/sub permission granted to newly created access-control users
+  //
+  // The acl-pubsub-default setting. "resetchannels" grants a new user no
+  // channels until channel rules are added; "allchannels" grants every
+  // channel. Under "allchannels" a user with an empty channelPatterns list
+  // reaches every channel, so the empty list means unrestricted rather than
+  // restricted, and reading a user's channel exposure depends on this value.
+  aclPubsubDefault string
   // Access-control users defined on the server
   users() []redisdb.acl.user
   // Durability and resource-limit configuration
@@ -83,8 +130,12 @@ redisdb.instance @defaults("version isValkey protectedMode requirepassSet") {
 //
 // A single access-control user and the rules that govern it: whether it is
 // enabled, whether it has no password, and the key patterns, channel patterns,
-// and command rules it is granted. Parsed from ACL LIST. The name field selects
-// the user, for example redisdb.instance.users.where(name == "default").
+// and command rules it is granted. The keyPatterns, channelPatterns, and
+// commandRules fields describe the user's base rules only; any additional
+// permission sets attached to the user are reported separately by selectors,
+// and a full picture of what the user can reach needs both. Read from
+// ACL GETUSER. The name field selects the user, for example
+// redisdb.instance.users.where(name == "default").
 redisdb.acl.user @defaults("name enabled nopass") {
   // User name
   name string
@@ -102,20 +153,57 @@ redisdb.acl.user @defaults("name enabled nopass") {
   // A count of the configured password hashes; the hashes themselves are not
   // exposed.
   passwordCount int
-  // Key patterns the user may access
+  // Key patterns the user's base rules may access
   //
-  // Glob patterns of the keys the user is allowed to operate on. A single "*"
-  // means all keys.
+  // Glob patterns of the keys the base rules allow the user to operate on. A
+  // single "*" means all keys. Keys reachable only through a selector are not
+  // listed here; read selectors for those.
   keyPatterns []string
-  // Pub/sub channel patterns the user may access
+  // Pub/sub channel patterns the user's base rules may access
+  //
+  // A single "*" means all channels. An empty list means the base rules grant
+  // no channels, unless the server's aclPubsubDefault is "allchannels", in
+  // which case a user created without channel rules reaches every channel.
+  // Channels reachable only through a selector are not listed here.
+  channelPatterns []string
+  // Command rules granted by the user's base rules
+  //
+  // The effective command allow and deny rules, for example "+@all -@dangerous"
+  // or "-@all +get +set". Categories are prefixed with @. Commands permitted
+  // only by a selector are not listed here, so a "-@all" base rule set does not
+  // on its own mean the user can run nothing.
+  commandRules []string
+  // Additional permission sets attached to the user
+  //
+  // Selectors, available on Redis 7.0 and later. Redis permits a command when
+  // the base rules allow it or when any one selector allows it, so a user
+  // whose base commandRules read "-@all" can still hold a selector granting
+  // "+@all ~*". An audit of what the user can actually do has to read these
+  // alongside the base rules. Empty on servers without selector support.
+  selectors() []redisdb.acl.selector
+}
+
+// Redis or Valkey access-control selector
+//
+// One additional permission set attached to an access-control user, available
+// on Redis 7.0 and later. A selector carries its own command rules, key
+// patterns, and channel patterns, and grants access on its own: Redis permits
+// a command when the user's base rules allow it or when any one selector
+// allows it. Selectors are reported in the order Redis applies them.
+private redisdb.acl.selector @defaults("commandRules keyPatterns") {
+  // Command rules granted by this selector
+  //
+  // The allow and deny rules that apply within the selector, for example
+  // "-@all +set". Categories are prefixed with @.
+  commandRules []string
+  // Key patterns this selector may access
+  //
+  // Glob patterns of the keys the selector allows. A single "*" means all keys.
+  keyPatterns []string
+  // Pub/sub channel patterns this selector may access
   //
   // A single "*" means all channels.
   channelPatterns []string
-  // Command rules granted to the user
-  //
-  // The effective command allow and deny rules, for example "+@all -@dangerous"
-  // or "-@all +get +set". Categories are prefixed with @.
-  commandRules []string
 }
 
 // Redis or Valkey durability configuration

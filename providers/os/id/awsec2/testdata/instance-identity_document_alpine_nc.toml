@@ -1,0 +1,36 @@
+# Measured: Alpine Linux 3.21.10 on EC2 (IMDSv2 required), 2026-12-05. Stock
+# Alpine ships no curl, so the probe exits 127 and IMDS is read through busybox
+# nc. Status lines and headers are as that instance returned them; the token and
+# the identity document's account, instance and image IDs are placeholders.
+[commands."uname -s"]
+stdout = "Linux"
+
+[commands."uname -m"]
+stdout = "x86_64"
+
+[commands."uname -r"]
+stdout = "6.12.115-0-virt"
+
+[files."/etc/os-release"]
+content = """NAME="Alpine Linux"
+ID=alpine
+VERSION_ID=3.21.10
+PRETTY_NAME="Alpine Linux v3.21"
+HOME_URL="https://alpinelinux.org/"
+BUG_REPORT_URL="https://gitlab.alpinelinux.org/alpine/aports/-/issues"
+"""
+
+[files."/etc/alpine-release"]
+content = "3.21.10"
+
+[commands."sh -c 'command -v curl'"]
+exit_status = 127
+
+[commands."printf 'PUT /latest/api/token HTTP/1.0\\r\\nHost: 169.254.169.254\\r\\nX-aws-ec2-metadata-token-ttl-seconds: 21600\\r\\n\\r\\n' | nc -w 5 169.254.169.254 80"]
+stdout = "HTTP/1.0 200 OK\r\nX-Aws-Ec2-Metadata-Token-Ttl-Seconds: 21600\r\nContent-Length: 7\r\nDate: Sat, 05 Dec 2026 17:09:00 GMT\r\nServer: EC2ws\r\nContent-Type: text/plain\r\n\r\nMYTOKEN"
+
+[commands."printf 'GET /latest/%s HTTP/1.0\\r\\nHost: 169.254.169.254\\r\\nX-aws-ec2-metadata-token: %s\\r\\n\\r\\n' 'dynamic/instance-identity/document' 'MYTOKEN' | nc -w 5 169.254.169.254 80"]
+stdout = "HTTP/1.0 200 OK\r\nX-Aws-Ec2-Metadata-Token-Ttl-Seconds: 21600\r\nContent-Type: text/plain\r\nAccept-Ranges: none\r\nContent-Length: 474\r\nDate: Sat, 05 Dec 2026 17:09:00 GMT\r\nServer: EC2ws\r\n\r\n{\n  \"accountId\" : \"123456789012\",\n  \"architecture\" : \"x86_64\",\n  \"availabilityZone\" : \"us-west-2a\",\n  \"billingProducts\" : null,\n  \"devpayProductCodes\" : null,\n  \"marketplaceProductCodes\" : null,\n  \"imageId\" : \"ami-0123456789abcdef0\",\n  \"instanceId\" : \"i-1234567890abcdef0\",\n  \"instanceType\" : \"t3.medium\",\n  \"kernelId\" : null,\n  \"pendingTime\" : \"2026-09-28T03:34:52Z\",\n  \"privateIp\" : \"10.0.0.10\",\n  \"ramdiskId\" : null,\n  \"region\" : \"us-west-2\",\n  \"version\" : \"2017-09-30\"\n}"
+
+[commands."printf 'GET /latest/%s HTTP/1.0\\r\\nHost: 169.254.169.254\\r\\nX-aws-ec2-metadata-token: %s\\r\\n\\r\\n' 'meta-data/tags/instance/Name' 'MYTOKEN' | nc -w 5 169.254.169.254 80"]
+stdout = "HTTP/1.0 404 Not Found\r\nX-Aws-Ec2-Metadata-Token-Ttl-Seconds: 21600\r\nContent-Type: text/html\r\nContent-Length: 339\r\nDate: Sat, 05 Dec 2026 17:09:00 GMT\r\nServer: EC2ws\r\n\r\n<?xml version=\"1.0\" encoding=\"iso-8859-1\"?>\n<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Transitional//EN\"\n\t\t \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd\">\n<html xmlns=\"http://www.w3.org/1999/xhtml\" xml:lang=\"en\" lang=\"en\">\n <head>\n  <title>404 - Not Found</title>\n </head>\n <body>\n  <h1>404 - Not Found</h1>\n </body>\n</html>\n"

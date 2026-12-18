@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers/os/resources/internal/elftest"
 )
 
 func TestVendorConfigCandidates(t *testing.T) {
@@ -153,4 +154,39 @@ func TestVendorConfigShadowed(t *testing.T) {
 	t.Run("nil filesystem", func(t *testing.T) {
 		assert.False(t, vendorConfigShadowed(nil, "/usr/etc/logrotate.d/nginx"))
 	})
+}
+
+func TestVendorShadowedIn(t *testing.T) {
+	// Measured: Alpine 3.25 ships its pam_limits drop-ins under
+	// /usr/share/pam/security/limits.d, 2026-12-05
+	fs := afero.NewMemMapFs()
+	require.NoError(t, afero.WriteFile(fs, "/etc/security/limits.d/70-site.conf", []byte("* hard core 0\n"), 0o644))
+	roots := []string{"/usr/share/pam"}
+
+	assert.True(t, vendorShadowedIn(fs, "/usr/share/pam/security/limits.d/70-site.conf", roots))
+	assert.False(t, vendorShadowedIn(fs, "/usr/share/pam/security/limits.d/80-other.conf", roots))
+	// Synthetic: a /usr/etc file is not checked against a /usr/share/pam
+	// build's /etc
+	assert.False(t, vendorShadowedIn(fs, "/usr/etc/security/limits.d/70-site.conf", roots))
+}
+
+func TestPamVendorDirs(t *testing.T) {
+	libpam := func(t *testing.T, p string, rodata ...string) afero.Fs {
+		t.Helper()
+		fs := afero.NewMemMapFs()
+		lib := elftest.BuildFile(t, elftest.File{Needed: []string{"libc.so.6"}, Rodata: rodata})
+		require.NoError(t, afero.WriteFile(fs, p, lib, 0o755))
+		return fs
+	}
+
+	// Measured: libpam.so.0 .rodata on Alpine 3.25 and SLES 16.1, 2026-12-05
+	assert.Equal(t, []string{"/usr/share/pam"},
+		pamVendorDirs(libpam(t, "/usr/lib/libpam.so.0", "/etc/pam.d/%s", "/usr/lib/pam.d/%s", "/usr/share/pam/pam.d/%s")))
+	assert.Equal(t, []string{"/usr/etc"},
+		pamVendorDirs(libpam(t, "/usr/lib64/libpam.so.0", "/etc/pam.d/%s", "/usr/lib/pam.d/%s", "/usr/etc/pam.d/%s")))
+	// Measured: Ubuntu 26.10, built without a vendor directory
+	assert.Empty(t,
+		pamVendorDirs(libpam(t, "/usr/lib/x86_64-linux-gnu/libpam.so.0", "/etc/pam.d/%s", "/usr/lib/pam.d/%s")))
+	// Synthetic: libpam cannot be read, every known vendor directory counts
+	assert.Equal(t, []string{"/usr/etc", "/usr/share/pam", "/usr/share"}, pamVendorDirs(afero.NewMemMapFs()))
 }

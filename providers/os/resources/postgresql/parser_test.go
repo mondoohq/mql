@@ -4,7 +4,10 @@
 package postgresql
 
 import (
+	"errors"
+	"io/fs"
 	"reflect"
+	"slices"
 	"sort"
 	"testing"
 )
@@ -225,6 +228,149 @@ func TestParseConf_IncludeReadErrorPropagates(t *testing.T) {
 	}
 }
 
+// include_dir loads only `*.conf` files whose name does not start with a dot
+// (PostgreSQL's ParseConfigDirectory). The Ubuntu sweep host carried
+// conf.d/.hidden.conf, which `postgres -C log_min_duration_statement`
+// confirmed the server ignores, and conf.d/30-backup.conf~.
+// Fails if includeDirFiles stops skipping dotfiles.
+func TestParseConf_IncludeDirSkipsDotfiles(t *testing.T) {
+	files := map[string]string{
+		"/etc/postgresql/16/main/postgresql.conf":        "include_dir = 'conf.d'\n",
+		"/etc/postgresql/16/main/conf.d/10-sweep.conf":   "port = 5433\n",
+		"/etc/postgresql/16/main/conf.d/.hidden.conf":    "log_min_duration_statement = 0\n",
+		"/etc/postgresql/16/main/conf.d/30-backup.conf~": "port = 7777\n",
+	}
+	cfg, err := ParseConf("/etc/postgresql/16/main/postgresql.conf", mapReader(files), directoryLister(files))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, ok := cfg.Params["log_min_duration_statement"]; ok {
+		t.Errorf("log_min_duration_statement = %q from a dotfile, want unset", v)
+	}
+	if cfg.Params["port"] != "5433" {
+		t.Errorf("port = %q, want 5433", cfg.Params["port"])
+	}
+	want := []string{"/etc/postgresql/16/main/postgresql.conf", "/etc/postgresql/16/main/conf.d/10-sweep.conf"}
+	if !reflect.DeepEqual(cfg.Files, want) {
+		t.Errorf("Files = %v, want %v", cfg.Files, want)
+	}
+}
+
+// A missing include_if_exists target contributed nothing, so it must not be
+// listed as a configuration file. Fails if parseConfRec appends to Files
+// before the read succeeds.
+func TestParseConf_MissingIncludeIfExistsNotListed(t *testing.T) {
+	files := map[string]string{
+		"/main.conf": "port = 5434\ninclude_if_exists 'missing.conf'\n",
+	}
+	cfg, err := ParseConf("/main.conf", mapReader(files), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(cfg.Files, []string{"/main.conf"}) {
+		t.Errorf("Files = %v, want only /main.conf", cfg.Files)
+	}
+}
+
+// include_if_exists only forgives a missing file. A fragment the scan may not
+// read can hold the very setting under audit, so the refusal must surface.
+// Fails if the include_if_exists branch swallows every error again.
+func TestParseConf_IncludeIfExistsRefusalPropagates(t *testing.T) {
+	files := map[string]string{
+		"/main.conf":   "include_if_exists 'secret.conf'\n",
+		"/secret.conf": "ssl = off\n",
+	}
+	_, err := ParseConf("/main.conf", mapReader(files, "/secret.conf"), nil)
+	if !errors.Is(err, fs.ErrPermission) {
+		t.Fatalf("err = %v, want a permission error", err)
+	}
+}
+
+// A plain include of a missing file inside an include_if_exists target is
+// an error for the server, and must not be swallowed as if the optional
+// target itself were missing.
+func TestParseConf_MissingIncludeNestedInIncludeIfExists(t *testing.T) {
+	files := map[string]string{
+		"/main.conf":   "include_if_exists 'exists.conf'\n",
+		"/exists.conf": "include 'gone.conf'\n",
+	}
+	_, err := ParseConf("/main.conf", mapReader(files), nil)
+	if !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("err = %v, want the nested include's not-found error", err)
+	}
+}
+
+// Measured: postgres:18 (PostgreSQL 18.7), 2026-12-03. ssl_ecdh_curve is an
+// alias of ssl_groups there: `postgres -C ssl_groups` printed the value of
+// whichever of the two lines came last.
+func TestParseConf_SslGroupsAliasLastWins(t *testing.T) {
+	tests := []struct {
+		name    string
+		content string
+		want    map[string]string
+	}{
+		{
+			name:    "ssl_ecdh_curve after ssl_groups",
+			content: "ssl_groups = 'X25519'\nssl_ecdh_curve = 'secp384r1'\n",
+			want:    map[string]string{"ssl_ecdh_curve": "secp384r1"},
+		},
+		{
+			name:    "ssl_groups after ssl_ecdh_curve",
+			content: "ssl_ecdh_curve = 'secp384r1'\nssl_groups = 'X25519'\n",
+			want:    map[string]string{"ssl_groups": "X25519"},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, err := ParseConf("/main.conf", mapReader(map[string]string{"/main.conf": tc.content}), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(cfg.Params, tc.want) {
+				t.Fatalf("Params = %v, want %v", cfg.Params, tc.want)
+			}
+		})
+	}
+}
+
+// Synthetic: postgresql.auto.conf (ALTER SYSTEM) sets the old name over a
+// file that sets the new one; no target showed this.
+func TestConfOverlay_SslGroupsAlias(t *testing.T) {
+	cfg := &Conf{Params: map[string]string{"ssl_groups": "X25519MLKEM768:X25519"}}
+	cfg.Overlay(&Conf{Params: map[string]string{"ssl_ecdh_curve": "prime256v1"}})
+	want := map[string]string{"ssl_ecdh_curve": "prime256v1"}
+	if !reflect.DeepEqual(cfg.Params, want) {
+		t.Fatalf("Params = %v, want %v", cfg.Params, want)
+	}
+}
+
+func TestSslGroups(t *testing.T) {
+	tests := []struct {
+		in   string
+		want []string
+	}{
+		// Measured: postgres:18 default (`postgres -C ssl_groups`), 2026-12-03.
+		{"X25519:prime256v1", []string{"X25519", "prime256v1"}},
+		// Measured: postgres:17 default (`postgres -C ssl_ecdh_curve`), 2026-12-03.
+		{"prime256v1", []string{"prime256v1"}},
+		// Measured: postgres:18 with OpenSSL 3.5.9 accepted this and negotiated
+		// X25519MLKEM768 with openssl s_client, 2026-12-03.
+		{"X25519MLKEM768:X25519:prime256v1", []string{"X25519MLKEM768", "X25519", "prime256v1"}},
+		// Synthetic: unset; no target showed this.
+		{"", nil},
+		// Synthetic: OpenSSL 3.5 tuple separators and the ? and * markers; no target showed this.
+		{"?X25519MLKEM768/*X25519:secp384r1", []string{"X25519MLKEM768", "X25519", "secp384r1"}},
+		// Synthetic: stray separators and spaces; no target showed this.
+		{" X25519 :: prime256v1 ", []string{"X25519", "prime256v1"}},
+	}
+	for _, tc := range tests {
+		got := SslGroups(tc.in)
+		if !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("SslGroups(%q) = %v, want %v", tc.in, got, tc.want)
+		}
+	}
+}
+
 func TestSplitListParam(t *testing.T) {
 	tests := []struct {
 		in   string
@@ -255,9 +401,80 @@ func TestIsTruthy(t *testing.T) {
 		{"true", true}, {"yes", true}, {"1", true},
 		{"off", false}, {"false", false}, {"no", false}, {"0", false},
 		{"", false}, {"  on  ", true}, {"enabled", false},
+		// PostgreSQL accepts any unique prefix (parse_bool). The sweep wrote
+		// `log_connections = t` and `postgres -C log_connections` answered on.
+		{"t", true}, {"tr", true}, {"T", true}, {"y", true}, {"ye", true},
+		{"f", false}, {"n", false}, {"of", false},
+		// `o` is ambiguous between on and off; `01` and `trueish` are not booleans.
+		{"o", false}, {"01", false}, {"trueish", false}, {"onoff", false},
 	} {
 		if got := IsTruthy(tc.in); got != tc.want {
 			t.Errorf("IsTruthy(%q) = %v, want %v", tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestParseBoolRejectsNonBooleans(t *testing.T) {
+	for _, in := range []string{"", "o", "01", "enabled", "all", "receipt"} {
+		if _, ok := ParseBool(in); ok {
+			t.Errorf("ParseBool(%q) accepted a value PostgreSQL rejects", in)
+		}
+	}
+	for _, in := range []string{"of", "OFF", "no", "f", "0"} {
+		if v, ok := ParseBool(in); !ok || v {
+			t.Errorf("ParseBool(%q) = %v, %v, want false, true", in, v, ok)
+		}
+	}
+}
+
+func TestPasswordEncryption(t *testing.T) {
+	for _, tc := range []struct {
+		in, want, why string
+	}{
+		// Measured: postgres:13 (13.23) with -c password_encryption=on and
+		// =YES, 2026-12-04; pg_settings answered md5 for both.
+		{"on", "md5", "PostgreSQL 10 to 13 alias"},
+		{"YES", "md5", "aliases match without regard to case"},
+		// Measured: postgres:9.6 (9.6.24) with -c password_encryption=t,
+		// 2026-12-04; the server started and pg_settings answered on, which
+		// 9.6 hashes as md5.
+		{"t", "md5", "9.6 boolean prefix"},
+		// Synthetic: the remaining hidden aliases of PostgreSQL 10 to 13
+		// (guc.c password_encryption_options); no target showed these.
+		{"true", "md5", "alias"},
+		{"1", "md5", "alias"},
+		{"MD5", "md5", "enum names match without regard to case"},
+		{"SCRAM-SHA-256", "scram-sha-256", "enum names match without regard to case"},
+		{"scram-sha-256", "scram-sha-256", "canonical"},
+		{"md5", "md5", "canonical"},
+		// Synthetic: 9.6 off stores passwords unhashed; returned as written.
+		{"off", "off", "false stays"},
+		{"", "", "unset stays empty"},
+		{"sha512", "sha512", "unknown values stay as written"},
+	} {
+		if got := PasswordEncryption(tc.in); got != tc.want {
+			t.Errorf("PasswordEncryption(%q) = %q, want %q (%s)", tc.in, got, tc.want, tc.why)
+		}
+	}
+}
+
+// PostgreSQL 18 turned log_connections into a list. `on` still works and
+// stands for receipt,authentication,authorization.
+func TestLogConnectionsEnabled(t *testing.T) {
+	for _, tc := range []struct {
+		in   string
+		want bool
+	}{
+		{"on", true}, {"t", true}, {"off", false}, {"", false},
+		{"all", true}, {"ALL", true},
+		{"receipt,authentication,authorization", true},
+		{"authorization, receipt, authentication, setup_durations", true},
+		{"receipt", false},
+		{"receipt,authentication", false},
+		{"setup_durations", false},
+	} {
+		if got := LogConnectionsEnabled(tc.in); got != tc.want {
+			t.Errorf("LogConnectionsEnabled(%q) = %v, want %v", tc.in, got, tc.want)
 		}
 	}
 }
@@ -431,6 +648,118 @@ include_dir "hba.d"
 	}
 }
 
+// The PostgreSQL 16 sweep fixture: pg_hba.conf ends with an
+// include_if_exists whose target holds a trust rule. pg_hba_file_rules listed
+// it as file_name=/etc/postgresql/16/main/sweep_hba_extra.conf, line 1, and
+// `postgresql.hba.rules.none(authMethod == "trust")` passed because the
+// include was dropped. Fails if walkAuthFile stops following includes.
+func TestParseHbaFile_FollowsIncludes(t *testing.T) {
+	const dir = "/etc/postgresql/16/main"
+	files := map[string]string{
+		dir + "/pg_hba.conf": `local   all             postgres                                peer
+host    all          all        198.51.100.0/24 \
+        md5
+include_if_exists sweep_hba_extra.conf
+include_if_exists absent.conf
+include /etc/postgresql/shared_hba.conf
+include_dir hba.d
+local   all             all                                     reject
+`,
+		dir + "/sweep_hba_extra.conf":     "host all all 203.0.113.0/24 trust\n",
+		"/etc/postgresql/shared_hba.conf": "hostssl all all 10.0.0.0/8 cert\n",
+		dir + "/hba.d/20-b.conf":          "host all all 192.0.2.2/32 md5\n",
+		dir + "/hba.d/10-a.conf":          "\nhost all all 192.0.2.1/32 md5\n",
+		dir + "/hba.d/.10-hidden.conf":    "host all all 0.0.0.0/0 trust\n",
+		dir + "/hba.d/README":             "host all all 0.0.0.0/0 trust\n",
+	}
+	rules, err := ParseHbaFile(dir+"/pg_hba.conf", mapReader(files), directoryLister(files))
+	if err != nil {
+		t.Fatal(err)
+	}
+	type got struct {
+		file    string
+		line    int
+		address string
+		method  string
+	}
+	var out []got
+	for _, r := range rules {
+		out = append(out, got{r.File, r.LineNumber, r.Address, r.AuthMethod})
+	}
+	want := []got{
+		{dir + "/pg_hba.conf", 1, "", "peer"},
+		{dir + "/pg_hba.conf", 2, "198.51.100.0/24", "md5"},
+		{dir + "/sweep_hba_extra.conf", 1, "203.0.113.0/24", "trust"},
+		{"/etc/postgresql/shared_hba.conf", 1, "10.0.0.0/8", "cert"},
+		{dir + "/hba.d/10-a.conf", 2, "192.0.2.1/32", "md5"},
+		{dir + "/hba.d/20-b.conf", 1, "192.0.2.2/32", "md5"},
+		{dir + "/pg_hba.conf", 8, "", "reject"},
+	}
+	if !reflect.DeepEqual(out, want) {
+		t.Errorf("rules =\n%v\nwant\n%v", out, want)
+	}
+}
+
+func TestParseHbaFile_IncludeErrors(t *testing.T) {
+	t.Run("missing mandatory include", func(t *testing.T) {
+		files := map[string]string{"/pg_hba.conf": "include gone.conf\n"}
+		if _, err := ParseHbaFile("/pg_hba.conf", mapReader(files), nil); err == nil {
+			t.Fatal("want an error for a missing include target")
+		}
+	})
+	t.Run("unreadable include_if_exists", func(t *testing.T) {
+		files := map[string]string{
+			"/pg_hba.conf": "include_if_exists extra.conf\n",
+			"/extra.conf":  "host all all 0.0.0.0/0 trust\n",
+		}
+		_, err := ParseHbaFile("/pg_hba.conf", mapReader(files, "/extra.conf"), nil)
+		if !errors.Is(err, fs.ErrPermission) {
+			t.Fatalf("err = %v, want a permission error", err)
+		}
+	})
+	// Only the include_if_exists target itself may be missing. A plain
+	// include inside it that names a missing file is still an error.
+	t.Run("missing include nested in include_if_exists", func(t *testing.T) {
+		files := map[string]string{
+			"/pg_hba.conf": "include_if_exists exists.conf\n",
+			"/exists.conf": "include gone.conf\n",
+		}
+		_, err := ParseHbaFile("/pg_hba.conf", mapReader(files), nil)
+		if !errors.Is(err, fs.ErrNotExist) {
+			t.Fatalf("err = %v, want the nested include's not-found error", err)
+		}
+	})
+	t.Run("include cycle terminates", func(t *testing.T) {
+		files := map[string]string{
+			"/a.conf": "include b.conf\nlocal all all peer\n",
+			"/b.conf": "include ./a.conf\nlocal all all trust\n",
+		}
+		rules, err := ParseHbaFile("/a.conf", mapReader(files), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(rules) != 2 {
+			t.Fatalf("got %d rules, want 2: %+v", len(rules), rules)
+		}
+	})
+}
+
+// A three-token line starting with `include` is not a directive (PostgreSQL
+// requires exactly two fields), and must not be followed.
+func TestParseHbaFile_IncludeNeedsExactlyTwoTokens(t *testing.T) {
+	files := map[string]string{
+		"/pg_hba.conf": "include extra.conf extra\n",
+		"/extra.conf":  "host all all 0.0.0.0/0 trust\n",
+	}
+	rules, err := ParseHbaFile("/pg_hba.conf", mapReader(files), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rules) != 0 {
+		t.Fatalf("got %+v, want no rules", rules)
+	}
+}
+
 func TestParseHba_Empty(t *testing.T) {
 	for _, in := range []string{"", "\n\n\n", "# only comments\n#\n"} {
 		if rules := ParseHba(in); len(rules) != 0 {
@@ -506,6 +835,27 @@ mymap bob postgres
 // preprocessing helpers
 // ---------------------------------------------------------------------------
 
+// pg_ident.conf accepts the same inclusion directives as pg_hba.conf from
+// PostgreSQL 16 on. Fails if ParseIdentFile stops following includes.
+func TestParseIdentFile_FollowsIncludes(t *testing.T) {
+	files := map[string]string{
+		"/etc/pg/pg_ident.conf":  "sweepmap ubuntu postgres\ninclude_dir ident.d\nothermap root admin\n",
+		"/etc/pg/ident.d/a.conf": "# extra\nsweepmap deploy app\n",
+	}
+	maps, err := ParseIdentFile("/etc/pg/pg_ident.conf", mapReader(files), directoryLister(files))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []IdentMapping{
+		{File: "/etc/pg/pg_ident.conf", LineNumber: 1, MapName: "sweepmap", SystemUsername: "ubuntu", PgUsername: "postgres"},
+		{File: "/etc/pg/ident.d/a.conf", LineNumber: 2, MapName: "sweepmap", SystemUsername: "deploy", PgUsername: "app"},
+		{File: "/etc/pg/pg_ident.conf", LineNumber: 3, MapName: "othermap", SystemUsername: "root", PgUsername: "admin"},
+	}
+	if !reflect.DeepEqual(maps, want) {
+		t.Errorf("mappings =\n%+v\nwant\n%+v", maps, want)
+	}
+}
+
 func TestStripCommentAndContinuation(t *testing.T) {
 	tests := []struct {
 		in       string
@@ -537,6 +887,26 @@ type notFoundError struct{ path string }
 
 func (e *notFoundError) Error() string { return "not found: " + e.path }
 
+// Unwrap lets the parser tell a missing file from a refused one, the way the
+// os provider's reader reports a missing file.
+func (e *notFoundError) Unwrap() error { return fs.ErrNotExist }
+
+// mapReader serves files from an in-memory map. Paths in denied fail with a
+// permission error instead, the way a fragment readable only by the
+// postgres user fails for a non-root scan.
+func mapReader(files map[string]string, denied ...string) FileReader {
+	return func(path string) (string, error) {
+		if slices.Contains(denied, path) {
+			return "", fs.ErrPermission
+		}
+		v, ok := files[path]
+		if !ok {
+			return "", &notFoundError{path}
+		}
+		return v, nil
+	}
+}
+
 // directoryLister builds a dirLister over an in-memory file map that returns
 // the immediate children of a directory in sorted order, mirroring the
 // C-locale ordering PostgreSQL applies to include_dir.
@@ -561,4 +931,15 @@ func contains(s, sub string) bool {
 		}
 	}
 	return false
+}
+
+func TestConfOverlay(t *testing.T) {
+	c := &Conf{Params: map[string]string{"ssl": "on", "port": "5443"}, Files: []string{"/etc/postgresql/18/main/postgresql.conf"}}
+	c.Overlay(&Conf{Params: map[string]string{"ssl": "off"}, Files: []string{"/var/lib/postgresql/18/main/postgresql.auto.conf"}})
+	if want := map[string]string{"ssl": "off", "port": "5443"}; !reflect.DeepEqual(c.Params, want) {
+		t.Errorf("params = %v, want %v", c.Params, want)
+	}
+	if want := []string{"/etc/postgresql/18/main/postgresql.conf", "/var/lib/postgresql/18/main/postgresql.auto.conf"}; !reflect.DeepEqual(c.Files, want) {
+		t.Errorf("files = %v, want %v", c.Files, want)
+	}
 }

@@ -1,0 +1,16 @@
+{
+  "request_id": "926c5d3b-7bb5-1b6d-ebf8-9203b749ee51",
+  "lease_id": "",
+  "renewable": false,
+  "lease_duration": 0,
+  "data": {
+    "keys": [
+      "app",
+      "signing"
+    ]
+  },
+  "wrap_info": null,
+  "warnings": null,
+  "auth": null,
+  "mount_type": "transit"
+}

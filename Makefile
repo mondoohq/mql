@@ -49,29 +49,38 @@ version:
 
 prep: prep/tools
 
-prep/tools/windows:
-	go get -u google.golang.org/protobuf
-	go get -u gotest.tools/gotestsum
+GOTESTSUM_VERSION := v1.13.0
+MOCKGEN_VERSION := v0.6.0
+PROTOLINT_VERSION := v0.59.1
+GOLANGCI_LINT_VERSION := v2.14.0
+COPYWRITE_VERSION := v0.25.2
 
+.PHONY: prep/tools prep/tools/windows prep/tools/protolint prep/tools/mockgen prep/tools/gotestsum prep/tools/golangci-lint prep/tools/copywrite
+prep/tools/windows: prep/tools/gotestsum
 
 prep/tools/protolint:
 	# protobuf linting
-	go install github.com/yoheimuta/protolint/cmd/protolint@latest
+	go install github.com/yoheimuta/protolint/cmd/protolint@$(PROTOLINT_VERSION)
 
-prep/tools: prep/tools/protolint prep/tools/mockgen
-	# additional helper
-	go install gotest.tools/gotestsum@latest
-	go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
-	go install github.com/hashicorp/copywrite@latest
+prep/tools: prep/tools/protolint prep/tools/mockgen prep/tools/gotestsum prep/tools/golangci-lint prep/tools/copywrite
 
 prep/tools/mockgen:
-	go install go.uber.org/mock/mockgen@latest
+	go install go.uber.org/mock/mockgen@$(MOCKGEN_VERSION)
+
+prep/tools/gotestsum:
+	go install gotest.tools/gotestsum@$(GOTESTSUM_VERSION)
+
+prep/tools/golangci-lint:
+	go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
+
+prep/tools/copywrite:
+	go install github.com/hashicorp/copywrite@$(COPYWRITE_VERSION)
 
 #   🌙 MQL/MOTOR   #
 
 mql/generate: clean/proto llx/generate shared/generate sbom/generate reporter/generate providers
 
-mql/generate/core: clean/proto llx/generate shared/generate providers/proto providers/build/mock providers/build/core sbom/generate reporter/generate
+mql/generate/core: clean/proto llx/generate shared/generate providers/proto providers/build/mock providers/build/core providers/build/iac sbom/generate reporter/generate
 
 # ADR 042 step 4: fail the build when a provider's declared peer dependencies
 # disagree with what its code actually references -- an undeclared cross-provider
@@ -180,6 +189,15 @@ providers/proto:
 	go generate ./providers-sdk/v1/plugin
 	go generate ./providers-sdk/v1/recording
 
+# Provider CLI flags are a public interface: see "CLI flags" in AGENTS.md.
+.PHONY: test/cli-flags
+test/cli-flags:
+	cd scripts/cliflags && go test . && go run . -root ../.. -base origin/main
+
+.PHONY: cli-flags/update
+cli-flags/update:
+	cd scripts/cliflags && go run . -root ../.. -update
+
 .PHONY: providers/config
 providers/config:
 	go run ./providers-sdk/v1/util/configure -f providers.yaml -o providers/builtin_dev.go
@@ -214,6 +232,7 @@ PROVIDERS := \
 	auth0 \
 	aws \
 	azure \
+	azuredevops \
 	bicep \
 	bitbucket \
 	bitwarden \
@@ -223,12 +242,16 @@ PROVIDERS := \
 	clickhousedb \
 	cloudflare \
 	cloudformation \
+	cockroachdb \
+	codesphere \
 	databricks \
 	datadog \
 	depsdev \
 	digitalocean \
 	dropbox \
 	elasticsearch \
+	exoscale \
+	fastly \
 	gcp \
 	github \
 	gitlab \
@@ -238,10 +261,12 @@ PROVIDERS := \
 	helm \
 	hetzner \
 	huggingface \
+	ibm \
 	ipinfo \
 	ipmi \
 	iru \
 	jamf \
+	jenkins \
 	jumpcloud \
 	k8s \
 	keycloak \
@@ -254,6 +279,7 @@ PROVIDERS := \
 	ms365 \
 	mssql \
 	mysqldb \
+	n8n \
 	neon \
 	netlify \
 	network \
@@ -278,20 +304,25 @@ PROVIDERS := \
 	slack \
 	snowflake \
 	stackit \
+	supabase \
 	tailscale \
+	talos \
 	terraform \
 	together \
+	vault \
 	vcd \
 	vercel \
 	vllm \
 	vsphere \
 	weaviate \
+	yugabyte \
 	zoom
 
 .PHONY: providers/build
 providers/build: \
 	providers/build/mock \
 	providers/build/core \
+	providers/build/iac \
 	$(addprefix providers/build/,$(PROVIDERS))
 
 .PHONY: providers/install
@@ -299,6 +330,16 @@ providers/install: $(addprefix providers/install/,$(PROVIDERS))
 
 providers/build/mock: providers/lr
 	./lr go providers-sdk/v1/testutils/mockprovider/resources/mockprovider.lr
+
+# iac is builtin, so it has no main.go to compile and the generic
+# providers/build/% rule would fail on it. --version is explicit because the
+# version detector regex-matches a quoted Version: in config.go and iac tracks
+# the binary's version through mql.GetVersion(), which it cannot read -- without
+# it every entry would silently be stamped with the 9.0.0 fallback.
+providers/build/iac: providers/lr
+	./lr go providers/iac/resources/iac.lr $(LR_DEP_FLAGS)
+	./lr versions providers/iac/resources/iac.lr --version 14.0.0
+	cd providers/iac && go run ./gen/main.go .
 
 providers/build/%: providers/lr
 	@$(call buildProvider, providers/$*)
@@ -319,51 +360,108 @@ providers/permissions:
 	@go run providers-sdk/v1/util/permissions/permissions.go providers/gcp
 	@go run providers-sdk/v1/util/permissions/permissions.go providers/azure
 
-providers/test:
-	@$(call testProvider, providers/core)
-	@$(call testProvider, providers/network)
-	@$(call testProvider, providers/os)
-	@$(call testGoModProvider, providers/activedirectory)
-	@$(call testGoModProvider, providers/ansible)
-	@$(call testGoModProvider, providers/arista)
-	@$(call testGoModProvider, providers/artifactory)
-	@$(call testGoModProvider, providers/atlassian)
-	@$(call testGoModProvider, providers/aws)
-	@$(call testGoModProvider, providers/azure)
-	@$(call testGoModProvider, providers/bicep)
-	@$(call testGoModProvider, providers/cloudflare)
-	@$(call testGoModProvider, providers/cloudformation)
-	@$(call testGoModProvider, providers/depsdev)
-	@$(call testGoModProvider, providers/gcp)
-	@$(call testGoModProvider, providers/github)
-	@$(call testGoModProvider, providers/grafana)
-	@$(call testGoModProvider, providers/gitlab)
-	@$(call testGoModProvider, providers/google-workspace)
-	@$(call testGoModProvider, providers/helm)
-	@$(call testGoModProvider, providers/ipinfo)
-	@$(call testGoModProvider, providers/ipmi)
-	@$(call testGoModProvider, providers/k8s)
-	@$(call testGoModProvider, providers/kustomize)
-	@$(call testGoModProvider, providers/mondoo)
-	@$(call testGoModProvider, providers/ms365)
-	@$(call testGoModProvider, providers/nmap)
-	@$(call testGoModProvider, providers/oci)
-	@$(call testGoModProvider, providers/okta)
-	@$(call testGoModProvider, providers/opcua)
-	@$(call testGoModProvider, providers/shodan)
-	@$(call testGoModProvider, providers/slack)
-	@$(call testGoModProvider, providers/snowflake)
-	@$(call testGoModProvider, providers/tailscale)
-	@$(call testGoModProvider, providers/terraform)
-	@$(call testGoModProvider, providers/together)
-	@$(call testGoModProvider, providers/vcd)
-	@$(call testGoModProvider, providers/vllm)
-	@$(call testGoModProvider, providers/vsphere)
+# Check that the generated permission manifests can be used to build a role or
+# policy, in two halves. check/catalog asks each cloud's own permission list
+# about every entry: AWS's Service Reference (public), Google's
+# queryTestablePermissions (gcloud login, GCP_PROJECT, GCP_ORGANIZATION) and
+# Azure's provider operation registry (az login). check/live then has each
+# cloud accept the whole manifest itself: IAM Access Analyzer over the AWS
+# policies (aws login), a custom role created and deleted on GCP (iam.roles.create
+# on GCP_PROJECT; the org-level list is checked by check/catalog only) and on
+# Azure (roleDefinitions/write at AZURE_CHECK_SCOPE, e.g. /subscriptions/<id>).
+providers/permissions/check: providers/permissions/check/catalog providers/permissions/check/live
+
+providers/permissions/check/catalog:
+	@go run ./providers-sdk/v1/util/permissions/validate
+
+providers/permissions/check/live:
+	@scripts/test-iam-permissions.sh aws-check
+	@scripts/test-iam-permissions.sh gcp-check
+	@test -n "$(AZURE_CHECK_SCOPE)" || { echo "set AZURE_CHECK_SCOPE (e.g. /subscriptions/<id>)"; exit 1; }
+	@scripts/test-iam-permissions.sh azure-check "$(AZURE_CHECK_SCOPE)"
+
+# Providers that `providers/test` covers. One target per provider, so
+# `make -k providers/test` reports every failing provider instead of stopping
+# at the first.
+TEST_PROVIDERS := \
+	core \
+	network \
+	os \
+	activedirectory \
+	ansible \
+	arista \
+	artifactory \
+	atlassian \
+	aws \
+	azure \
+	azuredevops \
+	bicep \
+	cloudflare \
+	cloudformation \
+	depsdev \
+	gcp \
+	github \
+	grafana \
+	gitlab \
+	google-workspace \
+	helm \
+	ipinfo \
+	ipmi \
+	k8s \
+	kustomize \
+	mondoo \
+	ms365 \
+	nmap \
+	oci \
+	okta \
+	opcua \
+	shodan \
+	slack \
+	snowflake \
+	tailscale \
+	terraform \
+	together \
+	vcd \
+	vllm \
+	vsphere
+
+providers/test: $(addprefix providers/test-run/,$(TEST_PROVIDERS))
+
+# Keep CI's provider inventory tied to the build/test targets, including the
+# builtin providers. The planner uses these two lists instead of duplicating
+# them in a workflow.
+.PHONY: providers/ci-list
+providers/ci-list:
+	@printf 'build %s\n' core iac $(PROVIDERS)
+	@printf 'test %s\n' $(TEST_PROVIDERS)
+
+# Unit tests compile every package (including main) themselves. They need the
+# generated schemas, but do not launch the standalone provider executable.
+# Inherit SKIP_COMPILE through providers/test/% to its generation prerequisite.
+# Integration tests retain providers/build/% and build the executable they use.
+providers/test-unit/%: SKIP_COMPILE = yes
+providers/test-unit/%: providers/test/%
+	@:
+
+# Providers outside TEST_PROVIDERS still receive the full compile/link check.
+# Generate their schemas first, then discard the binary rather than packaging
+# it in dist. The builtin iac provider has no main package.
+providers/compile-check/%: SKIP_COMPILE = yes
+providers/compile-check/%: providers/build/%
+	@if [ -f "providers/$*/main.go" ]; then \
+		cd providers/$* && go build -o /dev/null .; \
+	else \
+		cd providers/$* && go build -o /dev/null ./...; \
+	fi
+
+# Test one provider without building it first; `providers/test/%` builds it.
+providers/test-run/%:
+	@$(if $(wildcard providers/$*/go.mod),$(call testGoModProvider, providers/$*),$(call testProvider, providers/$*))
 
 # Test a single provider by name, e.g. `make providers/test/aws`. The provider
 # is (re)built first so its generated resources.json exists (some tests read it),
 # then tested. Auto-detects whether the provider ships its own go.mod, mirroring
-# the testProvider / testGoModProvider split that `providers/test` uses.
+# the testProvider / testGoModProvider split of `providers/test-run/%`.
 providers/test/%: providers/build/%
 	@if [ -f "providers/$*/go.mod" ]; then \
 		echo "--> test $* (module) in providers/$*"; \
@@ -443,8 +541,11 @@ shared/generate:
 	go generate ./providers-sdk/v1/upstream/mvd/cvss
 	go generate ./providers-sdk/v1/upstream/mvd
 	go generate ./providers-sdk/v1/upstream/etl
+	# Before sbomscan, whose vulnscan.proto imports fex.proto.
+	go generate ./providers-sdk/v1/upstream/fex
 	go generate ./providers-sdk/v1/upstream/sbomscan
 	go generate ./providers-sdk/v1/upstream/sbomupload
+	go generate ./providers-sdk/v1/upstream/datasets/dspminventory
 
 #   ⛹🏽‍ Testing   #
 
@@ -467,7 +568,7 @@ test/go/plain:
 # testutils only needs mock/core/os/network built, so we no longer build every
 # provider here. Provider packages are tested separately via `providers/test`
 # (all) or `providers/test/<name>` (one), in the go-test-providers CI job.
-test/go/plain-ci: prep/tools test/generate providers/build/mock providers/build/core providers/build/os providers/build/network
+test/go/plain-ci: prep/tools/gotestsum test/generate providers/build/mock providers/build/core providers/build/os providers/build/network
 	gotestsum --junitfile report.xml --format pkgname -- -cover $(shell go list ./... | grep -v '/vendor/' | grep -v '/providers/' | grep -v '/test/')
 
 test/integration:
@@ -479,9 +580,23 @@ test/integration:
 # Run it when changing anything under providers/os/resources/packages.
 .PHONY: test/packages/matrix
 test/packages/matrix:
-	go test -tags debugtest -count=1 -timeout 30m -v ./test/providers/ -run TestPackagesMatrix
+	go test -tags debugtest -count=1 -timeout 60m -v ./test/providers/ -run "TestPackagesMatrix|TestPackageSourceMatrix"
 
-test/go-cli/plain-ci: prep/tools test/generate providers/build
+# The classic executor and the vm (exec/vm), compared on the checks, filters
+# and queries of the policies in MQL_COMPARE, against MQL_COMPARE_ASSET (local
+# if not set), the assets of MQL_COMPARE_INVENTORY, or a recording replayed
+# from MQL_COMPARE_RECORDING. Every difference fails. See exec/vm/README.md.
+.PHONY: test/vm/compare
+test/vm/compare:
+	go test -tags debugtest -count=1 -timeout 60m -v ./exec/vm/ -run TestCompareOnAssets
+
+# Queries made up at random, run by both executors on the recorded systems.
+# MQL_FUZZ sets how many (100,000 if not set); see exec/vm/FUZZ.md.
+.PHONY: test/vm/fuzz
+test/vm/fuzz:
+	go test -tags debugtest -count=1 -timeout 60m -v ./exec/vm/ -run TestFuzzDifferential
+
+test/go-cli/plain-ci: prep/tools/gotestsum test/generate providers/build
 	gotestsum --junitfile report.xml --format pkgname -- -cover -p 1 $(shell go list ./... | grep '/test/')
 
 .PHONY: test/lint/staticcheck
@@ -493,15 +608,21 @@ test/lint/govet:
 	go vet $(shell go list ./... | grep -v /providers/slack)
 
 .PHONY: test/lint/golangci-lint/run
-test/lint/golangci-lint/run: prep/tools
+test/lint/golangci-lint/run: prep/tools/golangci-lint
 	golangci-lint --version
 	golangci-lint run
 
-test/lint/extended: prep/tools test/generate
+test/lint/extended: prep/tools/golangci-lint test/generate
 	golangci-lint run --config=.github/.golangci.yaml --timeout=30m
 
 test/lint/proto: prep/tools/protolint
 	protolint lint .
+
+.PHONY: precheck
+# Fast static checks on what changed since origin/main: gofmt, typos, headers,
+# protolint, root go.mod, generated files of changed providers. No tests.
+precheck:
+	@scripts/precheck.sh
 
 license: license/headers/check
 

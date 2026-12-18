@@ -6,6 +6,7 @@ package resources
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/oracle/oci-go-sdk/v65/cloudguard"
@@ -125,7 +126,7 @@ func (o *mqlOciCloudGuard) getConfig() (*cloudguard.Configuration, error) {
 		}
 
 		response, err := client.GetConfiguration(context.Background(), cloudguard.GetConfigurationRequest{
-			CompartmentId: common.String(conn.TenantID()),
+			CompartmentId: new(conn.TenantID()),
 		})
 		if err != nil {
 			if ociCloudGuardNotSubscribed(err) {
@@ -181,7 +182,14 @@ func (o *mqlOciCloudGuard) selfManageResources() (bool, error) {
 	return boolValue(cfg.SelfManageResources), nil
 }
 
+// targets is one subtree call for the whole tenancy, narrowed to the
+// compartments the filters admit.
 func (o *mqlOciCloudGuard) targets() ([]any, error) {
+	items, err := o.listTargets()
+	return ociKeepAdmitted(o.MqlRuntime, items, err)
+}
+
+func (o *mqlOciCloudGuard) listTargets() ([]any, error) {
 	conn := o.MqlRuntime.Connection.(*connection.OciConnection)
 
 	serviceRegion, err := o.getServiceRegion()
@@ -197,10 +205,10 @@ func (o *mqlOciCloudGuard) targets() ([]any, error) {
 	ctx := context.Background()
 	targets, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]cloudguard.TargetSummary, *string, error) {
 		response, err := client.ListTargets(ctx, cloudguard.ListTargetsRequest{
-			CompartmentId: common.String(conn.TenantID()),
+			CompartmentId: new(conn.TenantID()),
 			// Cloud Guard targets are attached to sub-compartments far more
 			// often than to the tenancy root.
-			CompartmentIdInSubtree: common.Bool(true),
+			CompartmentIdInSubtree: new(true),
 			// Cloud Guard rejects the subtree flag outright unless an access
 			// level comes with it, so this is required rather than an
 			// optimization. ACCESSIBLE degrades to the compartments the caller
@@ -244,13 +252,21 @@ func (o *mqlOciCloudGuard) targets() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		mqlInstance.(*mqlOciCloudGuardTarget).cacheRegion = serviceRegion
 		res = append(res, mqlInstance)
 	}
 
 	return res, nil
 }
 
-// problems lists the findings Cloud Guard has raised.
+// problems is one subtree call for the whole tenancy, narrowed to the
+// compartments the filters admit.
+func (o *mqlOciCloudGuard) problems() ([]any, error) {
+	items, err := o.listProblems()
+	return ociKeepAdmitted(o.MqlRuntime, items, err)
+}
+
+// listProblems lists the findings Cloud Guard has raised.
 //
 // Leaving the request's filters unset does not mean "everything": the service
 // applies its own defaults, narrowing the result to problems whose lifecycle
@@ -263,7 +279,7 @@ func (o *mqlOciCloudGuard) targets() ([]any, error) {
 // only or also want the RESOLVED and DISMISSED history, and that history is
 // the point - a dismissed-but-unfixed finding should be distinguishable from
 // one that never existed, which a 30-day cutoff quietly prevents.
-func (o *mqlOciCloudGuard) problems() ([]any, error) {
+func (o *mqlOciCloudGuard) listProblems() ([]any, error) {
 	conn := o.MqlRuntime.Connection.(*connection.OciConnection)
 
 	serviceRegion, err := o.getServiceRegion()
@@ -284,10 +300,10 @@ func (o *mqlOciCloudGuard) problems() ([]any, error) {
 	for _, state := range ociCloudGuardProblemStates {
 		perState, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]cloudguard.ProblemSummary, *string, error) {
 			response, err := client.ListProblems(ctx, cloudguard.ListProblemsRequest{
-				CompartmentId: common.String(conn.TenantID()),
+				CompartmentId: new(conn.TenantID()),
 				// Problems are raised against resources in sub-compartments, so
 				// without the subtree flag the tenancy root reports almost none.
-				CompartmentIdInSubtree: common.Bool(true),
+				CompartmentIdInSubtree: new(true),
 				// ACCESSIBLE degrades to the compartments the caller can read
 				// instead of failing the whole listing on the first one it cannot.
 				AccessLevel:                          cloudguard.ListProblemsAccessLevelAccessible,
@@ -409,11 +425,11 @@ func (o *mqlOciCloudGuardDetectorRecipe) rules() ([]any, error) {
 	ctx := context.Background()
 	rules, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]cloudguard.DetectorRecipeDetectorRuleSummary, *string, error) {
 		response, err := client.ListDetectorRecipeDetectorRules(ctx, cloudguard.ListDetectorRecipeDetectorRulesRequest{
-			DetectorRecipeId: common.String(o.Id.Data),
+			DetectorRecipeId: new(o.Id.Data),
 			// The compartment OCID is no longer a schema field, so it comes
 			// from the value recorded when the recipe was listed. An empty
 			// value here would quietly scope this listing to nothing.
-			CompartmentId: common.String(o.cacheCompartmentID),
+			CompartmentId: new(o.cacheCompartmentID),
 			Page:          page,
 		})
 		if err != nil {
@@ -508,7 +524,14 @@ func (o *mqlOciCloudGuardDetectorRecipe) rules() ([]any, error) {
 	return res, nil
 }
 
+// detectorRecipes is one subtree call for the whole tenancy, narrowed to the
+// compartments the filters admit.
 func (o *mqlOciCloudGuard) detectorRecipes() ([]any, error) {
+	items, err := o.listDetectorRecipes()
+	return ociKeepAdmitted(o.MqlRuntime, items, err)
+}
+
+func (o *mqlOciCloudGuard) listDetectorRecipes() ([]any, error) {
 	conn := o.MqlRuntime.Connection.(*connection.OciConnection)
 
 	serviceRegion, err := o.getServiceRegion()
@@ -524,8 +547,8 @@ func (o *mqlOciCloudGuard) detectorRecipes() ([]any, error) {
 	ctx := context.Background()
 	recipes, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]cloudguard.DetectorRecipeSummary, *string, error) {
 		response, err := client.ListDetectorRecipes(ctx, cloudguard.ListDetectorRecipesRequest{
-			CompartmentId:          common.String(conn.TenantID()),
-			CompartmentIdInSubtree: common.Bool(true),
+			CompartmentId:          new(conn.TenantID()),
+			CompartmentIdInSubtree: new(true),
 			// Required whenever the subtree flag is set: Cloud Guard rejects
 			// the combination without it. See targets for the full reasoning.
 			AccessLevel: cloudguard.ListDetectorRecipesAccessLevelAccessible,
@@ -577,7 +600,13 @@ type mqlOciCloudGuardDetectorRecipeInternal struct {
 	ociCompartmentRef
 }
 
+// securityZones lists the zones in every compartment the filters admit.
 func (o *mqlOciCloudGuard) securityZones() ([]any, error) {
+	items, err := o.listSecurityZones()
+	return ociKeepAdmitted(o.MqlRuntime, items, err)
+}
+
+func (o *mqlOciCloudGuard) listSecurityZones() ([]any, error) {
 	conn := o.MqlRuntime.Connection.(*connection.OciConnection)
 
 	serviceRegion, err := o.getServiceRegion()
@@ -590,28 +619,29 @@ func (o *mqlOciCloudGuard) securityZones() ([]any, error) {
 		return nil, err
 	}
 
-	ctx := context.Background()
-	zones, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]cloudguard.SecurityZoneSummary, *string, error) {
-		// Security zones are attached to compartments and practically never to
-		// the tenancy root, so without the subtree flag a correctly zoned
-		// tenancy reported none at all.
-		response, err := client.ListSecurityZones(ctx, cloudguard.ListSecurityZonesRequest{
-			CompartmentId:                    common.String(conn.TenantID()),
-			IsRequiredSecurityZonesInSubtree: common.Bool(true),
-			Page:                             page,
-		})
+	// ListSecurityZones returns only the zones attached to the compartment it
+	// is given. IsRequiredSecurityZonesInSubtree does not widen that: asked at
+	// the tenancy root with the flag set, it returns nothing for a zone on a
+	// child compartment. Zones practically never sit on the root, so every
+	// compartment is asked, in Cloud Guard's reporting region only.
+	items, err := ociCollectGlobal(o.MqlRuntime, func(ctx context.Context, compartmentID string) ([]any, error) {
+		zones, err := ociListSecurityZones(ctx, client, compartmentID)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
-		return response.Items, response.OpcNextPage, nil
+		out := make([]any, 0, len(zones))
+		for i := range zones {
+			out = append(out, zones[i])
+		}
+		return out, nil
 	})
 	if err != nil {
 		return nil, err
 	}
 
-	res := make([]any, 0, len(zones))
-	for i := range zones {
-		zone := zones[i]
+	res := make([]any, 0, len(items))
+	for i := range items {
+		zone := items[i].(cloudguard.SecurityZoneSummary)
 
 		var created *time.Time
 		if zone.TimeCreated != nil {
@@ -640,6 +670,20 @@ func (o *mqlOciCloudGuard) securityZones() ([]any, error) {
 	return res, nil
 }
 
+// ociListSecurityZones lists the security zones attached to one compartment.
+func ociListSecurityZones(ctx context.Context, client *cloudguard.CloudGuardClient, compartmentID string) ([]cloudguard.SecurityZoneSummary, error) {
+	return ociPaginate(ctx, func(ctx context.Context, page *string) ([]cloudguard.SecurityZoneSummary, *string, error) {
+		response, err := client.ListSecurityZones(ctx, cloudguard.ListSecurityZonesRequest{
+			CompartmentId: new(compartmentID),
+			Page:          page,
+		})
+		if err != nil {
+			return nil, nil, err
+		}
+		return response.Items, response.OpcNextPage, nil
+	})
+}
+
 func (o *mqlOciCloudGuard) securityZoneRecipes() ([]any, error) {
 	conn := o.MqlRuntime.Connection.(*connection.OciConnection)
 
@@ -653,24 +697,43 @@ func (o *mqlOciCloudGuard) securityZoneRecipes() ([]any, error) {
 		return nil, err
 	}
 
-	ctx := context.Background()
-	recipes, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]cloudguard.SecurityRecipeSummary, *string, error) {
-		response, err := client.ListSecurityRecipes(ctx, cloudguard.ListSecurityRecipesRequest{
-			CompartmentId: common.String(conn.TenantID()),
-			Page:          page,
+	// Security recipes have no subtree flag, and a custom recipe can sit in
+	// any compartment, so every compartment is asked, in Cloud Guard's
+	// reporting region only.
+	items, err := ociCollectGlobal(o.MqlRuntime, func(ctx context.Context, compartmentID string) ([]any, error) {
+		recipes, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]cloudguard.SecurityRecipeSummary, *string, error) {
+			response, err := client.ListSecurityRecipes(ctx, cloudguard.ListSecurityRecipesRequest{
+				CompartmentId: new(compartmentID),
+				Page:          page,
+			})
+			if err != nil {
+				return nil, nil, err
+			}
+			return response.Items, response.OpcNextPage, nil
 		})
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
-		return response.Items, response.OpcNextPage, nil
+		out := make([]any, 0, len(recipes))
+		for i := range recipes {
+			out = append(out, recipes[i])
+		}
+		return out, nil
 	})
 	if err != nil {
 		return nil, err
 	}
 
-	res := make([]any, 0, len(recipes))
-	for i := range recipes {
-		recipe := recipes[i]
+	res := make([]any, 0, len(items))
+	seen := map[string]bool{}
+	for i := range items {
+		recipe := items[i].(cloudguard.SecurityRecipeSummary)
+		// Oracle-managed recipes may be answered from more than one compartment.
+		id := stringValue(recipe.Id)
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
 
 		var created *time.Time
 		if recipe.TimeCreated != nil {
@@ -715,7 +778,7 @@ func (o *mqlOciCloudGuard) securityPolicies() ([]any, error) {
 	ctx := context.Background()
 	policies, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]cloudguard.SecurityPolicySummary, *string, error) {
 		response, err := client.ListSecurityPolicies(ctx, cloudguard.ListSecurityPoliciesRequest{
-			CompartmentId: common.String(conn.TenantID()),
+			CompartmentId: new(conn.TenantID()),
 			Page:          page,
 		})
 		if err != nil {
@@ -859,6 +922,10 @@ type mqlOciCloudGuardSecurityPolicyInternal struct {
 
 type mqlOciCloudGuardTargetInternal struct {
 	ociCompartmentRef
+	cacheRegion string
+
+	// The target's detail record, which alone carries its recipes.
+	detail ociRetryLazy[*cloudguard.Target]
 }
 
 // newDetectorConfigurations builds the setting resources for one detector rule.
@@ -901,4 +968,48 @@ func (o *mqlOciCloudGuardDetectorRecipe) newDetectorConfigurations(ruleID string
 		res = append(res, mqlConfig)
 	}
 	return res, nil
+}
+
+func (o *mqlOciCloudGuard) findingsRegion() (*mqlOciRegion, error) {
+	cfg, err := o.getConfig()
+	if err != nil {
+		return nil, err
+	}
+	name := ""
+	if cfg != nil {
+		name = stringValue(cfg.ReportingRegion)
+	}
+	return resolveOciRegionByName(o.MqlRuntime, name, &o.FindingsRegion)
+}
+
+// targetCompartment resolves the monitored compartment for a target whose
+// resource type is COMPARTMENT. Other target types monitor something that is
+// not a compartment, so they report null.
+func (o *mqlOciCloudGuardTarget) targetCompartment() (*mqlOciCompartment, error) {
+	id := ociCloudGuardTargetCompartmentID(o.TargetResourceType.Data, o.TargetResourceId.Data)
+	if id == "" {
+		o.TargetCompartment.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return resolveOciCompartment(o.MqlRuntime, id, &o.TargetCompartment)
+}
+
+// ociCloudGuardTargetCompartmentID reports the compartment a Cloud Guard
+// target monitors, or "" when it monitors something else.
+//
+// A COMPARTMENT target names its compartment. So does the SECURITY_ZONE
+// target Cloud Guard creates with each security zone: its resource is the
+// zone's compartment, not the zone, and its detector recipes run on that
+// compartment and the ones beneath it. The OCID prefix is checked rather than
+// trusted, so a target type that names some other resource reads as none.
+func ociCloudGuardTargetCompartmentID(resourceType, resourceID string) string {
+	switch resourceType {
+	case "COMPARTMENT", "SECURITY_ZONE":
+	default:
+		return ""
+	}
+	if strings.HasPrefix(resourceID, "ocid1.compartment.") || strings.HasPrefix(resourceID, "ocid1.tenancy.") {
+		return resourceID
+	}
+	return ""
 }

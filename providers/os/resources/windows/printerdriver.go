@@ -11,6 +11,9 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"go.mondoo.com/mql/providers/os/resources/powershell"
+	"go.mondoo.com/mql/providers/os/resources/purl"
 )
 
 // PrinterDriversScript enumerates the print drivers installed on the machine.
@@ -25,9 +28,9 @@ import (
 // installations without the printing feature, and a machine with no drivers is
 // a normal state rather than a failure.
 //
-// ConvertTo-Json is forced to a list with @(): PowerShell serializes a single
-// object as an object rather than a one-element array, which would otherwise
-// need two parse paths.
+// A single driver arrives as a bare object rather than a one-element array:
+// piping into ConvertTo-Json unrolls the @() list. ParsePrinterDrivers reads
+// both shapes.
 const PrinterDriversScript = `
 @(Get-PrinterDriver -ErrorAction SilentlyContinue | Select-Object -Property Name,PrinterEnvironment,Manufacturer,DriverVersion,MajorVersion,HardwareID,InfPath,ConfigFile,DataFile,DriverPath,PrintProcessor) | ConvertTo-Json -Compress
 `
@@ -97,14 +100,16 @@ func ParsePrinterDrivers(r io.Reader) ([]PrinterDriver, error) {
 	// a float, and PowerShell occasionally emits it as a string. Decode into
 	// json.Number and convert explicitly rather than letting either happen
 	// silently.
-	var raw []struct {
+	//
+	// The script pipes its list into ConvertTo-Json, which unrolls it: a
+	// machine with exactly one driver reports a bare object. UnmarshalList
+	// reads both shapes.
+	raw, err := powershell.UnmarshalList[struct {
 		PrinterDriver
 		DriverVersion json.Number `json:"DriverVersion"`
 		MajorVersion  json.Number `json:"MajorVersion"`
-	}
-	dec := json.NewDecoder(strings.NewReader(trimmed))
-	dec.UseNumber()
-	if err := dec.Decode(&raw); err != nil {
+	}]([]byte(trimmed))
+	if err != nil {
 		return nil, errors.New("failed to parse printer drivers: " + err.Error())
 	}
 
@@ -161,8 +166,8 @@ var vendorSuffixes = []string{
 func VendorToken(manufacturer string) string {
 	token := purlToken(manufacturer)
 	for _, suffix := range vendorSuffixes {
-		if strings.HasSuffix(token, suffix) {
-			token = strings.TrimSuffix(token, suffix)
+		if before, ok := strings.CutSuffix(token, suffix); ok {
+			token = before
 			break
 		}
 	}
@@ -246,9 +251,12 @@ func (d PrinterDriver) Purl() string {
 		return ""
 	}
 
-	p := "pkg:windows-driver/" + vendor + "/" + name
-	if v := d.DottedVersion(); v != "" {
-		p += "@" + v
-	}
-	return p
+	// Rendered through the purl encoder rather than concatenated. purlToken
+	// already leaves nothing that needs escaping, but that is a property of the
+	// tokeniser rather than something this function enforces, and this is the
+	// only producer of pkg:windows-driver -- so the encoding stays in one place
+	// with every other purl mql emits.
+	return purl.NewPackageURL(nil, purl.TypeWindowsDriver, name, d.DottedVersion(),
+		purl.WithNamespace(vendor),
+	).String()
 }

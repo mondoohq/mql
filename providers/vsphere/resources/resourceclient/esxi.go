@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
@@ -37,12 +38,7 @@ var sliceKeys = []string{"Uplinks", "Portgroups"}
 // The issue is that esx.Values always return []string values although that does not make
 // any sense for most values. We want to avoid to expose this as a bad user experience
 func isSliceKey(key string) bool {
-	for i := range sliceKeys {
-		if sliceKeys[i] == key {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(sliceKeys, key)
 }
 
 func esxiValuesToDict(val esx.Values) map[string]any {
@@ -363,8 +359,8 @@ func (esxi *Esxi) VmknicIp(interfacename string, netstack string, ipprotocol str
 }
 
 // (Get-EsxCli).network.ip.interface.tag.get('vmk0')
-// see https://blogs.vmware.com/vsphere/2012/12/tagging-vmkernel-traffic-types-using-esxcli-5-1.html
-// see https://kb.vmware.com/s/article/65184
+// see https://web.archive.org/web/20250426164614/https://blogs.vmware.com/vsphere/2012/12/tagging-vmkernel-traffic-types-using-esxcli-5-1.html
+// see https://knowledge.broadcom.com/external/article?legacyId=65184
 func (esxi *Esxi) VmknicTags(interfacename string) ([]string, error) {
 	e, err := esx.NewExecutor(context.Background(), esxi.c.Client, esxi.host)
 	if err != nil {

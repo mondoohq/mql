@@ -1,0 +1,77 @@
+[
+    {
+        "Title":  "2025-11 Mise à jour cumulative pour Windows 10 Version 22H2 pour les systèmes x64 (KB5071959)",
+        "Date":  "\/Date(1796510720000)\/",
+        "Operation":  1,
+        "ResultCode":  2,
+        "SupportUrl":  "https://support.microsoft.com/help/5071959",
+        "UpdateID":  "cb4f8361-64fb-4e79-b0fa-a54bd6bca17b",
+        "RevisionNumber":  1,
+        "Categories":  [
+
+                       ],
+        "Classification":  null,
+        "CBSPackage":  "Package_for_RollupFix~31bf3856ad364e35~amd64~~19041.6466.1.0",
+        "CBSReleaseType":  "Security Update"
+    },
+    {
+        "Title":  "2025-10 Cumulative Update for Windows 10 Version 22H2 for x64-based Systems (KB5066791)",
+        "Date":  "\/Date(1796507906000)\/",
+        "Operation":  1,
+        "ResultCode":  2,
+        "SupportUrl":  "https://support.microsoft.com/help/5066791",
+        "UpdateID":  "9cd910c4-6018-42ea-8916-06181f858ca4",
+        "RevisionNumber":  1,
+        "Categories":  [
+
+                       ],
+        "Classification":  null,
+        "CBSPackage":  "Package_for_RollupFix~31bf3856ad364e35~amd64~~19041.6456.1.21",
+        "CBSReleaseType":  "Security Update"
+    },
+    {
+        "Title":  "9NH2SW16MQ7F-Microsoft.WindowsAppRuntime.1.5",
+        "Date":  "\/Date(1796506160000)\/",
+        "Operation":  1,
+        "ResultCode":  2,
+        "SupportUrl":  null,
+        "UpdateID":  "14deeddf-d052-45a2-8725-462d4d3c7b2b",
+        "RevisionNumber":  1,
+        "Categories":  [
+
+                       ],
+        "Classification":  null,
+        "CBSPackage":  null,
+        "CBSReleaseType":  null
+    },
+    {
+        "Title":  "9NBLGGH4RV3K-Microsoft.VCLibs.140.00.UWPDesktop",
+        "Date":  "\/Date(1796506160000)\/",
+        "Operation":  1,
+        "ResultCode":  2,
+        "SupportUrl":  null,
+        "UpdateID":  "22a6bb2f-7ce7-4f90-bf89-d5b96467ac5f",
+        "RevisionNumber":  1,
+        "Categories":  [
+
+                       ],
+        "Classification":  null,
+        "CBSPackage":  null,
+        "CBSReleaseType":  null
+    },
+    {
+        "Title":  "9N8MHTPHNGVV-Microsoft.Windows.DevHome",
+        "Date":  "\/Date(1796506160000)\/",
+        "Operation":  1,
+        "ResultCode":  2,
+        "SupportUrl":  null,
+        "UpdateID":  "402607fb-f96e-4de1-adb0-da9f1d52c26e",
+        "RevisionNumber":  1,
+        "Categories":  [
+
+                       ],
+        "Classification":  null,
+        "CBSPackage":  null,
+        "CBSReleaseType":  null
+    }
+]

@@ -4,6 +4,7 @@
 syntax = "proto3";
 package cnquery.providers.v1;
 
+import "google/protobuf/struct.proto";
 import "providers-sdk/v1/upstream/upstream.proto";
 import "providers-sdk/v1/vault/vault.proto";
 
@@ -90,20 +91,108 @@ message Asset {
   // Resource-anchored relationships to other assets (ADR 030). Each edge
   // names the counterparty asset and the resource on it that anchors the edge.
   repeated AssetRelationship relationships = 39;
+
+  // Preview: may still change (cnspec ADR-0006).
+  // The mondoo.yml found at the root this asset was scanned from, as the
+  // provider found it at connect time. Only the provider knows where that
+  // root is, which may be a temporary clone (cnspec ADR-0006).
+  ContextConfig context_config = 40;
+
+  // Preview: may still change.
+  // Facts a discoverer or connection observed about the thing this asset
+  // identifies, as kind-tagged claims. The server uses them to recognise the
+  // same thing across scans and to reuse earlier results.
+  repeated AssetClaim claims = 41;
 }
 
-// AssetRelationship is a directed, resource-anchored edge to another asset. An
-// edge has two ends, and the anchor resource is meaningless without the asset
-// that owns it, so the message names both: the counterparty `asset` (a full
-// Asset, like `related_assets`, so identity is unrestricted) and the resource
-// on that asset that anchors the relationship. See ADR 030.
+// Preview: may still change (cnspec ADR-0006).
+// ContextConfig is a config file found at a scanned root. The content is
+// carried unparsed: it is untrusted input, written by anyone who can change
+// the scanned repository, and consumers parse it into their own restricted
+// schema rather than into the client configuration.
+message ContextConfig {
+  // raw file content
+  bytes content = 1;
+  // where the file was found
+  ConfigOrigin origin = 2;
+  // this asset's path relative to the directory holding the config, slash
+  // separated: "." for that directory itself, empty when the asset has no
+  // path below it (a repository asset, for instance)
+  string asset_path = 3;
+}
+
+// Preview: may still change (cnspec ADR-0006).
+// ConfigOrigin names the file a context config was read from, so reports can
+// name the file that governed a result.
+message ConfigOrigin {
+  // provider that found the file, e.g. "terraform" or "github"
+  string provider = 1;
+  // repository the file was read from, e.g. "github.com/org/repo"; empty for
+  // a local directory
+  string repository = 2;
+  // ref the file was read at (branch, tag or commit), where known
+  string ref = 3;
+  // path of the file: relative to the repository root when repository is set,
+  // otherwise the path on the machine that read it
+  string path = 4;
+}
+
+// Preview: may still change.
+// AssetClaim is a set of facts about what an asset is, tagged with a kind that
+// says how to read them. It is kind-generic: the claims map carries the
+// kind's fields as strings (e.g. the digest, ref and arch of a container
+// image), so new kinds do not need a new message.
+message AssetClaim {
+  // what the claims describe, e.g. "container-image"
+  string kind = 1;
+  // the kind's facts, keyed by field name
+  map<string, string> claims = 2;
+  // optional signature over the claims (JWS compact serialization); empty
+  // when the claim is unsigned
+  string signature = 3;
+}
+
+// RelationshipEvidence is how the producer knows that a relationship holds.
+enum RelationshipEvidence {
+  RELATIONSHIP_EVIDENCE_UNSPECIFIED = 0;
+  // A signed statement of the relationship, verified by the producer.
+  RELATIONSHIP_EVIDENCE_ATTESTED = 1;
+  // Both ends were matched by the exact digest of the same content.
+  RELATIONSHIP_EVIDENCE_DIGEST_EXACT = 2;
+  // A system of record lists the relationship (an API, a log, a state file).
+  RELATIONSHIP_EVIDENCE_RECORDED = 3;
+  // A configuration or a source file states it, and nothing confirmed it.
+  RELATIONSHIP_EVIDENCE_DECLARED = 4;
+}
+
+// AssetRelationship is a directed edge from the asset that carries it to
+// another asset. An edge has two ends, and an anchor resource is meaningless
+// without the asset that owns it, so the message names the other end's asset
+// and, optionally, a resource on each end that anchors the edge. See ADR 030
+// and ADR 060.
+//
+// The other end is an asset stub, named by the strongest identity the
+// producer has: its MRN, its platform ids, or kind-tagged claims when it has
+// no canonical id. AssetRelationship.Validate checks the rules.
 message AssetRelationship {
   // the asset at the other end of the edge (e.g. the parent/host that owns the
-  // anchor resource), referenced as an Asset (stub or full)
+  // anchor resource), referenced as an Asset stub
   Asset asset = 1;
   // the anchor resource on `asset`
   string resource_type = 2;
   string resource_id = 3;
+  // what the edge means, from a registered kind (RelationshipKinds). Empty is
+  // the ADR 030 edge: the carrying asset hangs off the anchor on `asset`, and
+  // only such edges are followed by cross-asset traversal (ADR 031).
+  string kind = 4;
+  // the anchor resource on the carrying asset, e.g. the file that declares
+  // the edge
+  string from_resource_type = 5;
+  string from_resource_id = 6;
+  RelationshipEvidence evidence = 7;
+  // per-kind attributes, with the keys and types the kind registers; at most
+  // 4 KiB serialized
+  google.protobuf.Struct attributes = 8;
 }
 
 // AssetUrlBranch defines the hierarchy into which an asset can be placed. It
@@ -218,7 +307,7 @@ message TypeMeta {
   // represents. Servers may infer this from the endpoint the client submits 
   // requests to. Cannot be updated. In CamelCase.
   // More info:
-  // https://github.com/kubernetes/community/blob/master/contributors/
+  // https://github.com/kubernetes/community/tree/main/contributors/
   // devel/sig-architecture/api-conventions.md#types-kinds
   // +optional
   string kind = 1;
@@ -227,7 +316,7 @@ message TypeMeta {
   // object. Servers should convert recognized schemas to the latest internal 
   // value, and may reject unrecognized values.
   // More info:
-  // https://github.com/kubernetes/community/blob/master/contributors/
+  // https://github.com/kubernetes/community/tree/main/contributors/
   // devel/sig-architecture/api-conventions.md#resources
   // +optional
   // protolint:disable:next FIELD_NAMES_LOWER_SNAKE_CASE
@@ -243,7 +332,9 @@ message ObjectMeta {
   // generation of an appropriate name automatically. Name is primarily intended
   // for creation idempotence and configuration definition.
   // Cannot be updated.
-  // More info: http://kubernetes.io/docs/user-guide/identifiers#names
+  // More info:
+  // https://kubernetes.io/docs/concepts/overview/working-with-objects/
+  // names/#names
   // +optional
   string name = 1;
 
@@ -254,21 +345,27 @@ message ObjectMeta {
   //
   // Must be a DNS_LABEL.
   // Cannot be updated.
-  // More info: http://kubernetes.io/docs/user-guide/namespaces
+  // More info:
+  // https://kubernetes.io/docs/concepts/overview/working-with-objects/
+  // namespaces/
   // +optional
   string namespace = 3;
 
   // Map of string keys and values that can be used to organize and categorize
   // (scope and select) objects. May match selectors of replication controllers
   // and services.
-  // More info: http://kubernetes.io/docs/user-guide/labels
+  // More info:
+  // https://kubernetes.io/docs/concepts/overview/working-with-objects/
+  // labels/
   // +optional
   map<string, string> labels = 11;
 
   // Annotations is an unstructured key value map stored with a resource that \
   // may be set by external tools to store and retrieve arbitrary metadata. They
   // are not queryable and should be preserved when modifying objects.
-  // More info: http://kubernetes.io/docs/user-guide/annotations
+  // More info:
+  // https://kubernetes.io/docs/concepts/overview/working-with-objects/
+  // annotations/
   // +optional
   map<string, string> annotations = 12;
 
@@ -315,16 +412,20 @@ message OwnerReference {
 
   // Kind of the referent.
   // More info:
-  // https://github.com/kubernetes/community/blob/master/contributors/
+  // https://github.com/kubernetes/community/tree/main/contributors/
   // devel/sig-architecture/api-conventions.md#types-kinds
   string kind = 1;
 
   // Name of the referent.
-  // More info: http://kubernetes.io/docs/user-guide/identifiers#names
+  // More info:
+  // https://kubernetes.io/docs/concepts/overview/working-with-objects/
+  // names/#names
   string name = 3;
 
   // UID of the referent.
-  // More info: http://kubernetes.io/docs/user-guide/identifiers#uids
+  // More info:
+  // https://kubernetes.io/docs/concepts/overview/working-with-objects/
+  // names/#uids
   string uid = 4;
 }
 
@@ -332,7 +433,7 @@ message OwnerReference {
 message Inventory {
   // Standard object's metadata.
   // More info:
-  // https://github.com/kubernetes/community/blob/master/contributors/
+  // https://github.com/kubernetes/community/tree/main/contributors/
   // devel/sig-architecture/api-conventions.md#metadata
   ObjectMeta metadata = 1;
 

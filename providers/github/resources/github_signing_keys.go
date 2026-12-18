@@ -4,10 +4,11 @@
 package resources
 
 import (
+	"slices"
 	"strconv"
 	"time"
 
-	"github.com/google/go-github/v91/github"
+	"github.com/google/go-github/v93/github"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -58,12 +59,7 @@ func gpgKeyCanSignCommits(key *github.GPGKey) bool {
 	if key.GetCanSign() {
 		return true
 	}
-	for _, sub := range key.Subkeys {
-		if gpgKeyCanSignCommits(sub) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(key.Subkeys, gpgKeyCanSignCommits)
 }
 
 // gpgKeyEmails maps each address attached to the key to whether GitHub verified
@@ -165,14 +161,16 @@ func (g *mqlGithubUser) sshSigningKeys() ([]any, error) {
 
 	res := make([]any, 0, len(allKeys))
 	for _, k := range allKeys {
-		r, err := CreateResource(g.MqlRuntime, "github.sshSigningKey", map[string]*llx.RawData{
+		args := map[string]*llx.RawData{
 			"__id":      llx.StringData("github.sshSigningKey/" + userLogin + "/" + strconv.FormatInt(k.GetID(), 10)),
 			"id":        llx.IntDataPtr(k.ID),
 			"title":     llx.StringDataPtr(k.Title),
 			"key":       llx.StringDataPtr(k.Key),
 			"createdAt": llx.TimeDataPtr(githubTime(k.CreatedAt)),
 			"ageInDays": llx.IntData(keyAgeInDays(k.CreatedAt)),
-		})
+		}
+		sshKeyArgs(args, k.Key)
+		r, err := CreateResource(g.MqlRuntime, "github.sshSigningKey", args)
 		if err != nil {
 			return nil, err
 		}

@@ -133,6 +133,20 @@ func GetTitleForPlatformName(name string) string {
 		return "GCP Vertex AI Pipeline Job"
 	case "gcp-vertexai-notebookruntimetemplate":
 		return "GCP Vertex AI Notebook Runtime Template"
+	case "gcp-vertexai-notebookruntime":
+		return "GCP Vertex AI Notebook Runtime"
+	case "gcp-vertexai-reasoningengine":
+		return "GCP Vertex AI Agent Engine"
+	case "gcp-vertexai-indexendpoint":
+		return "GCP Vertex AI Index Endpoint"
+	case "gcp-workbench-instance":
+		return "GCP Vertex AI Workbench Instance"
+	case "gcp-discoveryengine-datastore":
+		return "GCP Discovery Engine Data Store"
+	case "gcp-discoveryengine-engine":
+		return "GCP Discovery Engine App"
+	case "gcp-discoveryengine-dataconnector":
+		return "GCP Discovery Engine Data Connector"
 	case "gcp-secretmanager-secret":
 		return "GCP Secret Manager Secret"
 	case "gcp-compute-instance":
@@ -255,7 +269,7 @@ func ResourceTechnologyUrl(service, project, region, objectType, name string) []
 		}
 	case "vertexai":
 		switch objectType {
-		case "job", "endpoint", "pipelinejob", "notebookruntimetemplate":
+		case "job", "endpoint", "pipelinejob", "notebookruntimetemplate", "notebookruntime", "reasoningengine", "indexendpoint":
 			return []string{"gcp", project, "vertexai", region, objectType}
 		default:
 			return []string{"gcp", project, "vertexai", region, "other"}
@@ -350,6 +364,20 @@ func ResourceTechnologyUrl(service, project, region, objectType, name string) []
 			return []string{"gcp", project, "modelarmor", region, "template"}
 		default:
 			return []string{"gcp", project, "modelarmor", region, "other"}
+		}
+	case "workbench":
+		switch objectType {
+		case "instance":
+			return []string{"gcp", project, "workbench", region, "instance"}
+		default:
+			return []string{"gcp", project, "workbench", region, "other"}
+		}
+	case "discoveryengine":
+		switch objectType {
+		case "datastore", "engine", "dataconnector":
+			return []string{"gcp", project, "discoveryengine", region, objectType}
+		default:
+			return []string{"gcp", project, "discoveryengine", region, "other"}
 		}
 	case "datastream":
 		switch objectType {

@@ -5,6 +5,8 @@ package resources
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -178,7 +180,7 @@ func initAlicloudAlbLoadBalancer(runtime *plugin.Runtime, args map[string]*llx.R
 		return nil, nil, err
 	}
 	resp, err := client.ListLoadBalancers(&albclient.ListLoadBalancersRequest{
-		LoadBalancerIds: []*string{tea.String(lbID)},
+		LoadBalancerIds: []*string{new(lbID)},
 	})
 	if err != nil {
 		return nil, nil, err
@@ -257,7 +259,7 @@ func (r *mqlAlicloudAlbLoadBalancer) attribute() (*albclient.GetLoadBalancerAttr
 		return nil, err
 	}
 	resp, err := client.GetLoadBalancerAttribute(&albclient.GetLoadBalancerAttributeRequest{
-		LoadBalancerId: tea.String(r.loadBalancerId),
+		LoadBalancerId: new(r.loadBalancerId),
 	})
 	if err != nil {
 		return nil, err
@@ -298,6 +300,60 @@ func (r *mqlAlicloudAlbLoadBalancer) vswitches() ([]any, error) {
 	return res, nil
 }
 
+// albZoneAddresses reads the zones an ALB spans and the public IPv4 addresses
+// it answers on from its zone mappings, each in the order the API lists them
+// and without duplicates. Address holds the public address only on an
+// internet-facing ALB; on an internal one it is the private address, so no
+// public address is reported.
+func albZoneAddresses(addressType string, mappings []*albclient.GetLoadBalancerAttributeResponseBodyZoneMappings) (zoneIds, publicIPs []string) {
+	zoneIds, publicIPs = []string{}, []string{}
+	internet := isInternetFacing(addressType)
+	for _, zm := range mappings {
+		if zm == nil {
+			continue
+		}
+		if z := tea.StringValue(zm.ZoneId); z != "" && !slices.Contains(zoneIds, z) {
+			zoneIds = append(zoneIds, z)
+		}
+		if !internet {
+			continue
+		}
+		for _, a := range zm.LoadBalancerAddresses {
+			if a == nil {
+				continue
+			}
+			if ip := tea.StringValue(a.Address); ip != "" && !slices.Contains(publicIPs, ip) {
+				publicIPs = append(publicIPs, ip)
+			}
+		}
+	}
+	return zoneIds, publicIPs
+}
+
+func (r *mqlAlicloudAlbLoadBalancer) zoneIds() ([]any, error) {
+	attr, err := r.attribute()
+	if err != nil {
+		return nil, err
+	}
+	if attr == nil {
+		return []any{}, nil
+	}
+	zones, _ := albZoneAddresses(r.AddressType.Data, attr.ZoneMappings)
+	return stringsToAny(zones), nil
+}
+
+func (r *mqlAlicloudAlbLoadBalancer) publicIpv4Addresses() ([]any, error) {
+	attr, err := r.attribute()
+	if err != nil {
+		return nil, err
+	}
+	if attr == nil {
+		return []any{}, nil
+	}
+	_, ips := albZoneAddresses(r.AddressType.Data, attr.ZoneMappings)
+	return stringsToAny(ips), nil
+}
+
 func (r *mqlAlicloudAlbLoadBalancer) listeners() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
 	client, err := conn.AlbClient(r.region)
@@ -309,7 +365,7 @@ func (r *mqlAlicloudAlbLoadBalancer) listeners() ([]any, error) {
 	var nextToken *string
 	for {
 		resp, err := client.ListListeners(&albclient.ListListenersRequest{
-			LoadBalancerIds: []*string{tea.String(r.loadBalancerId)},
+			LoadBalancerIds: []*string{new(r.loadBalancerId)},
 			MaxResults:      tea.Int32(100),
 			NextToken:       nextToken,
 		})
@@ -341,7 +397,7 @@ func (r *mqlAlicloudAlbLoadBalancer) listeners() ([]any, error) {
 }
 
 // mqlAlicloudAlbListenerInternal caches the forward server-group ids and
-// memoizes the GetListenerAttribute detail (for certificates and mTLS state).
+// memoizes the GetListenerAttribute detail (for the mTLS state).
 type mqlAlicloudAlbListenerInternal struct {
 	// parentLoadBalancer is the load balancer the listener was listed from. A
 	// listener exists only as a child of its load balancer, so carrying the
@@ -419,7 +475,7 @@ func (r *mqlAlicloudAlbListener) id() (string, error) {
 	return r.region + "/" + r.listenerId, nil
 }
 
-// listenerAttribute lazily fetches GetListenerAttribute (certificates, mTLS). A
+// listenerAttribute lazily fetches GetListenerAttribute (mTLS state). A
 // transient error is not cached and is returned.
 func (r *mqlAlicloudAlbListener) listenerAttribute() (*albclient.GetListenerAttributeResponseBody, error) {
 	if r.attrFetched.Load() {
@@ -436,7 +492,7 @@ func (r *mqlAlicloudAlbListener) listenerAttribute() (*albclient.GetListenerAttr
 		return nil, err
 	}
 	resp, err := client.GetListenerAttribute(&albclient.GetListenerAttributeRequest{
-		ListenerId: tea.String(r.listenerId),
+		ListenerId: new(r.listenerId),
 	})
 	if err != nil {
 		return nil, err
@@ -448,19 +504,75 @@ func (r *mqlAlicloudAlbListener) listenerAttribute() (*albclient.GetListenerAttr
 	return r.attr, nil
 }
 
+// albListenerCertificatePageSize is the largest page ListListenerCertificates
+// accepts.
+const albListenerCertificatePageSize = 100
+
+// certificateIds lists every server certificate the listener presents: the
+// default certificate and the additional (SNI) certificates. GetListenerAttribute
+// returns only the default certificate, so the list comes from
+// ListListenerCertificates, which answers only for HTTPS and QUIC listeners.
 func (r *mqlAlicloudAlbListener) certificateIds() ([]any, error) {
-	attr, err := r.listenerAttribute()
-	if err != nil || attr == nil {
-		return []any{}, err
+	if !albListenerPresentsCertificates(r.Protocol.Data) {
+		return []any{}, nil
 	}
-	res := []any{}
-	for _, c := range attr.Certificates {
-		if c == nil || c.CertificateId == nil {
-			continue
+	conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
+	client, err := conn.AlbClient(r.region)
+	if err != nil {
+		return nil, err
+	}
+	return collectAlbListenerCertificateIds(func(token *string) (*albclient.ListListenerCertificatesResponseBody, error) {
+		resp, err := client.ListListenerCertificates(&albclient.ListListenerCertificatesRequest{
+			ListenerId:      new(r.listenerId),
+			CertificateType: new("Server"),
+			MaxResults:      tea.Int32(albListenerCertificatePageSize),
+			NextToken:       token,
+		})
+		if err != nil {
+			return nil, classifyAlicloudError(err, "alb:ListListenerCertificates")
 		}
-		res = append(res, tea.StringValue(c.CertificateId))
+		if resp == nil {
+			return nil, nil
+		}
+		return resp.Body, nil
+	})
+}
+
+// albListenerPresentsCertificates reports whether a listener protocol carries
+// server certificates. Only HTTPS and QUIC listeners do.
+func albListenerPresentsCertificates(protocol string) bool {
+	switch strings.ToUpper(protocol) {
+	case "HTTPS", "QUIC":
+		return true
 	}
-	return res, nil
+	return false
+}
+
+// collectAlbListenerCertificateIds walks the ListListenerCertificates pages and
+// returns the server certificate IDs in the order the API lists them. Entries
+// of another certificate type are skipped.
+func collectAlbListenerCertificateIds(fetch func(token *string) (*albclient.ListListenerCertificatesResponseBody, error)) ([]any, error) {
+	ids, err := modelStudioTokenList(func(token *string) ([]any, *string, error) {
+		body, err := fetch(token)
+		if err != nil || body == nil {
+			return nil, nil, err
+		}
+		page := []any{}
+		for _, c := range body.Certificates {
+			if c == nil || tea.StringValue(c.CertificateId) == "" {
+				continue
+			}
+			if t := tea.StringValue(c.CertificateType); t != "" && !strings.EqualFold(t, "Server") {
+				continue
+			}
+			page = append(page, tea.StringValue(c.CertificateId))
+		}
+		return page, body.NextToken, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return ids, nil
 }
 
 func (r *mqlAlicloudAlbListener) mutualTlsEnabled() (bool, error) {
@@ -633,7 +745,7 @@ func initAlicloudAlbServerGroup(runtime *plugin.Runtime, args map[string]*llx.Ra
 		return nil, nil, err
 	}
 	resp, err := client.ListServerGroups(&albclient.ListServerGroupsRequest{
-		ServerGroupIds: []*string{tea.String(sgID)},
+		ServerGroupIds: []*string{new(sgID)},
 	})
 	if err != nil {
 		return nil, nil, err
@@ -663,4 +775,14 @@ func (r *mqlAlicloudAlbServerGroup) vpc() (*mqlAlicloudVpcNetwork, error) {
 		return nil, nil
 	}
 	return resolveVpcNetwork(r.MqlRuntime, r.region, r.cacheVpcId)
+}
+
+// certificates resolves the listener's server certificates in the account's
+// Certificate Management Service listing.
+func (r *mqlAlicloudAlbListener) certificates() ([]any, error) {
+	ids := r.GetCertificateIds()
+	if ids.Error != nil {
+		return nil, ids.Error
+	}
+	return resolveCasCertificates(r.MqlRuntime, anyStrings(ids.Data))
 }

@@ -1,16 +1,12 @@
-// copyright: 2019, Dominik Richter and Christoph Hartmann
-// author: Dominik Richter
-// author: Christoph Hartmann
-// author: Tim Smith
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
 import (
 	"errors"
 	"fmt"
-	"path"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 
@@ -25,6 +21,11 @@ import (
 
 type mqlJournaldConfigInternal struct {
 	lock sync.Mutex
+
+	settingsLock     sync.Mutex
+	settingsResolved bool
+	settings         *journaldSettings
+	settingsErr      error
 }
 
 func initJournaldConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -43,19 +44,36 @@ func initJournaldConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (
 		args["file"] = llx.ResourceData(f, "file")
 
 		delete(args, "path")
+		return args, nil, nil
 	}
 
+	if _, ok := args["file"]; ok {
+		return args, nil, nil
+	}
+
+	// Without a path, the main file is the one systemd picks from its search
+	// directories. Resolve it once per asset: the resource cache is keyed by
+	// the file path, so every journald.config would otherwise repeat the
+	// lookup only to find the instance already cached.
+	if cached, ok := runtime.Resources.Get(journaldDefaultFileKey); ok {
+		args["file"] = llx.ResourceData(cached, "file")
+		return args, nil, nil
+	}
+	f, err := defaultJournaldFile(runtime)
+	if err != nil {
+		return nil, nil, err
+	}
+	runtime.Resources.Set(journaldDefaultFileKey, f)
+	args["file"] = llx.ResourceData(f, "file")
 	return args, nil, nil
 }
 
-const defaultJournaldConfig = "/etc/systemd/journald.conf"
+// journaldDefaultFileKey caches the main journald.conf of an asset in the
+// runtime's resource cache. The double separator keeps it apart from every
+// "<resource>\x00<id>" key.
+const journaldDefaultFileKey = "journald.config\x00\x00defaultFile"
 
-var journaldConfigSearchDirs = []string{
-	"/etc/systemd",
-	"/run/systemd",
-	"/usr/local/lib/systemd",
-	"/usr/lib/systemd",
-}
+const defaultJournaldConfig = "/etc/systemd/journald.conf"
 
 type journaldConfigSection struct {
 	name       string
@@ -73,23 +91,25 @@ func (s *mqlJournaldConfig) id() (string, error) {
 }
 
 func (s *mqlJournaldConfig) file() (*mqlFile, error) {
+	return defaultJournaldFile(s.MqlRuntime)
+}
+
+// defaultJournaldFile returns the main journald.conf systemd reads, or
+// /etc/systemd/journald.conf when no search directory has one.
+func defaultJournaldFile(runtime *plugin.Runtime) (*mqlFile, error) {
 	configPath := defaultJournaldConfig
-	conn, ok := s.MqlRuntime.Connection.(shared.Connection)
+	conn, ok := runtime.Connection.(shared.Connection)
 	if ok {
-		for _, dir := range journaldConfigSearchDirs {
-			candidate := path.Join(dir, "journald.conf")
-			exists, err := afero.Exists(conn.FileSystem(), candidate)
-			if err != nil {
-				return nil, err
-			}
-			if exists {
-				configPath = candidate
-				break
-			}
+		found, err := findSystemdMainConfig(conn.FileSystem(), "journald.conf")
+		if err != nil {
+			return nil, err
+		}
+		if found != "" {
+			configPath = found
 		}
 	}
 
-	return newFile(s.MqlRuntime, configPath)
+	return newFile(runtime, configPath)
 }
 
 // parses the journald config file and creates the resources
@@ -181,12 +201,19 @@ func (s *mqlJournaldConfig) configFiles(file *mqlFile) ([]*mqlFile, error) {
 		return files, nil
 	}
 
-	if isDefaultJournaldConfigPath(filePath.Data) {
-		dropinFiles, err := s.defaultConfigDropinFiles(conn.FileSystem())
+	if isSystemdConfigMainPath(filePath.Data, "journald.conf") {
+		dropins, err := findSystemdConfigDropins(conn.FileSystem(), "journald.conf")
 		if err != nil {
 			return nil, err
 		}
-		return append(files, dropinFiles...), nil
+		for _, dropin := range dropins {
+			dropinFile, err := newFile(s.MqlRuntime, dropin)
+			if err != nil {
+				return nil, err
+			}
+			files = append(files, dropinFile)
+		}
+		return files, nil
 	}
 
 	matches, err := afero.Glob(conn.FileSystem(), filePath.Data+".d/*.conf")
@@ -196,65 +223,6 @@ func (s *mqlJournaldConfig) configFiles(file *mqlFile) ([]*mqlFile, error) {
 
 	for _, match := range matches {
 		dropinFile, err := newFile(s.MqlRuntime, match)
-		if err != nil {
-			return nil, err
-		}
-		files = append(files, dropinFile)
-	}
-
-	return files, nil
-}
-
-func isDefaultJournaldConfigPath(configPath string) bool {
-	for _, dir := range journaldConfigSearchDirs {
-		if configPath == path.Join(dir, "journald.conf") {
-			return true
-		}
-	}
-	return false
-}
-
-type journaldDropinFile struct {
-	basename string
-	path     string
-	priority int
-}
-
-func (s *mqlJournaldConfig) defaultConfigDropinFiles(fs afero.Fs) ([]*mqlFile, error) {
-	dropinsByName := map[string]journaldDropinFile{}
-
-	for priority, dir := range journaldConfigSearchDirs {
-		matches, err := afero.Glob(fs, path.Join(dir, "journald.conf.d", "*.conf"))
-		if err != nil {
-			return nil, err
-		}
-
-		for _, match := range matches {
-			name := path.Base(match)
-			selected, ok := dropinsByName[name]
-			if ok && selected.priority < priority {
-				continue
-			}
-			dropinsByName[name] = journaldDropinFile{
-				basename: name,
-				path:     match,
-				priority: priority,
-			}
-		}
-	}
-
-	dropins := make([]journaldDropinFile, 0, len(dropinsByName))
-	for _, dropin := range dropinsByName {
-		dropins = append(dropins, dropin)
-	}
-
-	sort.Slice(dropins, func(i, j int) bool {
-		return dropins[i].basename < dropins[j].basename
-	})
-
-	files := make([]*mqlFile, 0, len(dropins))
-	for _, dropin := range dropins {
-		dropinFile, err := newFile(s.MqlRuntime, dropin.path)
 		if err != nil {
 			return nil, err
 		}

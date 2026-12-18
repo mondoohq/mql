@@ -18,9 +18,10 @@ clickhousedb @root {
 // ClickHouse server
 //
 // The connected ClickHouse server: its version, plus the users, roles, grants,
-// settings profiles, quotas, clusters, and server settings reached from here.
-// Populated from the system.* tables; data the connecting user is not permitted
-// to read is left empty rather than failing.
+// settings profiles, quotas, clusters, server settings, and trusted CA
+// certificates reached from here.
+// Populated from the system.* tables, which the connecting user needs SELECT
+// on.
 clickhousedb.instance @defaults("version") {
   // ClickHouse server version, for example "24.8.4.13"
   version string
@@ -55,6 +56,53 @@ clickhousedb.instance @defaults("version") {
   // False means every interface the server exposes is cleartext, so credentials
   // and query results cross the network in the clear.
   tlsEnabled() bool
+  // CA certificates the server trusts to verify client certificates on its TLS listeners
+  //
+  // Read from system.certificates. Lists the certificates named by caConfig in
+  // the openSSL.server section, the ones in the default CA location when
+  // loadDefaultCAFile is on (often the whole operating system trust store, see
+  // defaultLocation), and those of TLS listeners declared under protocols.
+  // Certificates the server trusts when it connects out as a client
+  // (openSSL.client) are not listed. Empty on a server with no TLS server
+  // configuration.
+  trustedCertificates() []clickhousedb.certificate
+}
+
+// CA certificate trusted by the ClickHouse server
+//
+// A CA certificate the server trusts for TLS: its subject and issuer, serial
+// number, signature and public key algorithms, validity window, the file it was
+// loaded from, and whether it comes from the default CA location. The
+// algorithms show which trust anchors are RSA or elliptic curve, for example
+// clickhousedb.instance.trustedCertificates.where(publicKeyAlgorithm == "rsaEncryption").
+// The server exposes these parsed fields only, not the certificate itself.
+clickhousedb.certificate @defaults("subject notAfter") {
+  // X.509 version, 3 for a version 3 certificate
+  version int
+  // Serial number in hexadecimal
+  serialNumber string
+  // Algorithm the issuer signed the certificate with, for example "sha256WithRSAEncryption" or "ecdsa-with-SHA384"
+  signatureAlgorithm string
+  // Algorithm of the certificate's public key, for example "rsaEncryption" or "id-ecPublicKey"
+  publicKeyAlgorithm string
+  // Distinguished name of the issuer, for example "/C=US/O=Internet Security Research Group/CN=ISRG Root X1"
+  issuer string
+  // Distinguished name of the certificate's owner, in the same form as issuer
+  subject string
+  // Start of the validity period
+  notBefore time
+  // End of the validity period
+  notAfter time
+  // File the certificate was loaded from, or "(embedded)" for the CA bundle built into the server binary
+  path string
+  // Whether the certificate comes from the default CA location
+  //
+  // True for the operating system trust store and the bundle built into the
+  // server binary, which the server loads when loadDefaultCAFile is on. False
+  // for a CA configured explicitly with caConfig.
+  defaultLocation bool
+  // Name of the TLS listener under protocols that trusts the certificate, empty for the openSSL.server configuration
+  protocol string
 }
 
 // ClickHouse user
@@ -79,23 +127,74 @@ clickhousedb.user @defaults("name") {
   // False when any authentication method is "no_password". Because ClickHouse
   // admits a login if any method matches, the presence of a "no_password" method
   // means the account is reachable without a credential even if it also has a
-  // real one.
+  // real one. Null for a user defined in an XML users file with a plaintext
+  // password: the server reports an empty <password></password> exactly like a
+  // real one, so whether it requires a credential cannot be read from SQL.
+  // Check those users in the users file, or write the check as
+  // hasPassword == true so an unknown answer fails it.
   hasPassword bool
   // Whether the user may connect from any host
   //
-  // True when the host restriction allows all addresses (for example "::/0" or
-  // "0.0.0.0/0"), meaning the account is not limited to specific hosts.
+  // ClickHouse restricts where an account may connect from through three
+  // independent lists, and admits a connection when any one of them matches.
+  // This is true when any of them admits every origin: IP ranges that together
+  // cover every IPv4 or every IPv6 address (for example "::/0", "0.0.0.0/0", or
+  // "0.0.0.0/1" plus "128.0.0.0/1"), a host name regular
+  // expression that matches any name (for example ".*" or "^.*$"), or a LIKE
+  // pattern built only from "%". An account pinned to a single IP range but
+  // also carrying an open regular expression is reachable from anywhere, and is
+  // reported here as such.
   anyHost bool
   // Where the user is defined: "local_directory" (SQL-managed) or "users_xml" (config file)
   storage string
   // IP ranges the user may connect from, for example "::/0" for any host
   hostIps []string
-  // Host name patterns the user may connect from
+  // Host names the user may connect from
   hostNames []string
+  // Regular expressions matching host names the user may connect from
+  //
+  // Set by "HOST REGEXP". These are matched against the resolved name of the
+  // connecting host independently of hostIps, so a pattern that matches any
+  // name opens the account to every host no matter how narrow hostIps is.
+  hostNamesRegexp []string
+  // LIKE patterns matching host names the user may connect from
+  //
+  // Set by "HOST LIKE". These are matched against the resolved name of the
+  // connecting host independently of hostIps, so a pattern built only from "%"
+  // opens the account to every host no matter how narrow hostIps is.
+  hostNamesLike []string
   // Roles applied to the user by default on login
   defaultRoles []string
-  // Privileges granted to the user, each rendered as "<privilege> ON <scope>"
+  // Whether every role granted to the user is applied by default on login
+  //
+  // True when the user carries "DEFAULT ROLE ALL", which keeps the default set
+  // in step with future grants. The roles named in defaultRolesExcept are held
+  // back from that set.
+  defaultRolesAll bool
+  // Roles held back from the default set when defaultRolesAll is true
+  defaultRolesExcept []string
+  // Database selected when the connection names none, empty for the server default
+  defaultDatabase string
+  // Whether the user may pass its own grants on to anyone
+  //
+  // True when the user carries "GRANTEES ANY", which is the default. Together
+  // with a privilege held WITH GRANT OPTION it lets the account hand that
+  // privilege to any other user or role, so the account can widen access beyond
+  // what it was given. The names in granteesExcept are excluded.
+  granteesAny bool
+  // Users and roles the user may pass its own grants on to
+  granteesList []string
+  // Users and roles the user may not pass its own grants on to
+  granteesExcept []string
+  // Privileges granted directly to the user, each rendered as "<privilege> ON <scope>"
+  //
+  // Privileges the user holds through a role are listed on the role, see roles.
+  // A partial revoke reads "REVOKE <privilege> ON <scope>", and a revoked grant
+  // option reads "REVOKE GRANT OPTION FOR <privilege> ON <scope>", which leaves
+  // the privilege itself in place.
   grants() []string
+  // Roles granted to the user, whether or not they are applied by default
+  roles() []clickhousedb.role
 }
 
 // ClickHouse role
@@ -109,8 +208,13 @@ clickhousedb.role @defaults("name") {
   name string
   // Where the role is defined: "local_directory" (SQL-managed) or "users_xml" (config file)
   storage string
-  // Privileges granted to the role, each rendered as "<privilege> ON <scope>"
+  // Privileges granted directly to the role, each rendered as "<privilege> ON <scope>"
+  //
+  // Privileges the role holds through another role are listed on that role,
+  // see roles. Partial revokes are rendered as on clickhousedb.user.grants.
   grants() []string
+  // Roles granted to the role
+  roles() []clickhousedb.role
 }
 
 // ClickHouse settings profile

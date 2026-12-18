@@ -16,11 +16,13 @@ import (
 
 // The MQL type names exposed as public consts for ease of reference.
 const (
-	ResourceOllama             string = "ollama"
-	ResourceOllamaAccount      string = "ollama.account"
-	ResourceOllamaModel        string = "ollama.model"
-	ResourceOllamaModelInfo    string = "ollama.model.info"
-	ResourceOllamaRunningModel string = "ollama.runningModel"
+	ResourceOllama              string = "ollama"
+	ResourceOllamaAccount       string = "ollama.account"
+	ResourceOllamaModel         string = "ollama.model"
+	ResourceOllamaModelManifest string = "ollama.model.manifest"
+	ResourceOllamaModelMessage  string = "ollama.model.message"
+	ResourceOllamaModelInfo     string = "ollama.model.info"
+	ResourceOllamaRunningModel  string = "ollama.runningModel"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -38,6 +40,14 @@ func init() {
 		"ollama.model": {
 			Init:   initOllamaModel,
 			Create: createOllamaModel,
+		},
+		"ollama.model.manifest": {
+			// to override args, implement: initOllamaModelManifest(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOllamaModelManifest,
+		},
+		"ollama.model.message": {
+			// to override args, implement: initOllamaModelMessage(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOllamaModelMessage,
 		},
 		"ollama.model.info": {
 			// to override args, implement: initOllamaModelInfo(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -127,6 +137,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ollama.tls": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOllama).GetTls()).ToDataRes(types.Bool)
 	},
+	"ollama.tlsVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOllama).GetTlsVersion()).ToDataRes(types.String)
+	},
+	"ollama.tlsCipherSuite": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOllama).GetTlsCipherSuite()).ToDataRes(types.String)
+	},
+	"ollama.tlsKeyExchangeGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOllama).GetTlsKeyExchangeGroup()).ToDataRes(types.String)
+	},
+	"ollama.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOllama).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"ollama.certificateTrusted": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOllama).GetCertificateTrusted()).ToDataRes(types.Bool)
+	},
 	"ollama.isLocal": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOllama).GetIsLocal()).ToDataRes(types.Bool)
 	},
@@ -136,8 +161,17 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ollama.writeAuthenticationRequired": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOllama).GetWriteAuthenticationRequired()).ToDataRes(types.Bool)
 	},
+	"ollama.corsAllowsAnyOrigin": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOllama).GetCorsAllowsAnyOrigin()).ToDataRes(types.Bool)
+	},
+	"ollama.dnsRebindingProtected": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOllama).GetDnsRebindingProtected()).ToDataRes(types.Bool)
+	},
 	"ollama.cloudEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOllama).GetCloudEnabled()).ToDataRes(types.Bool)
+	},
+	"ollama.cloudDisabledSource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOllama).GetCloudDisabledSource()).ToDataRes(types.String)
 	},
 	"ollama.cloudAccount": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOllama).GetCloudAccount()).ToDataRes(types.Resource("ollama.account"))
@@ -217,6 +251,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ollama.model.license": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOllamaModel).GetLicense()).ToDataRes(types.String)
 	},
+	"ollama.model.licenses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOllamaModel).GetLicenses()).ToDataRes(types.Array(types.String))
+	},
 	"ollama.model.modelfile": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOllamaModel).GetModelfile()).ToDataRes(types.String)
 	},
@@ -238,8 +275,50 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ollama.model.parser": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOllamaModel).GetParser()).ToDataRes(types.String)
 	},
+	"ollama.model.servingContextLength": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOllamaModel).GetServingContextLength()).ToDataRes(types.Int)
+	},
+	"ollama.model.requires": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOllamaModel).GetRequires()).ToDataRes(types.String)
+	},
+	"ollama.model.messages": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOllamaModel).GetMessages()).ToDataRes(types.Array(types.Resource("ollama.model.message")))
+	},
 	"ollama.model.info": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOllamaModel).GetInfo()).ToDataRes(types.Resource("ollama.model.info"))
+	},
+	"ollama.model.templateSource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOllamaModel).GetTemplateSource()).ToDataRes(types.String)
+	},
+	"ollama.model.thinkingValues": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOllamaModel).GetThinkingValues()).ToDataRes(types.Array(types.String))
+	},
+	"ollama.model.thinkingDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOllamaModel).GetThinkingDefault()).ToDataRes(types.String)
+	},
+	"ollama.model.projectorInfo": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOllamaModel).GetProjectorInfo()).ToDataRes(types.Dict)
+	},
+	"ollama.model.manifests": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOllamaModel).GetManifests()).ToDataRes(types.Array(types.Resource("ollama.model.manifest")))
+	},
+	"ollama.model.manifest.digest": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOllamaModelManifest).GetDigest()).ToDataRes(types.String)
+	},
+	"ollama.model.manifest.runner": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOllamaModelManifest).GetRunner()).ToDataRes(types.String)
+	},
+	"ollama.model.manifest.format": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOllamaModelManifest).GetFormat()).ToDataRes(types.String)
+	},
+	"ollama.model.manifest.selected": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOllamaModelManifest).GetSelected()).ToDataRes(types.Bool)
+	},
+	"ollama.model.message.role": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOllamaModelMessage).GetRole()).ToDataRes(types.String)
+	},
+	"ollama.model.message.content": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOllamaModelMessage).GetContent()).ToDataRes(types.String)
 	},
 	"ollama.model.info.architecture": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOllamaModelInfo).GetArchitecture()).ToDataRes(types.String)
@@ -319,6 +398,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ollama.runningModel.sizeVram": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOllamaRunningModel).GetSizeVram()).ToDataRes(types.Int)
 	},
+	"ollama.runningModel.size": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOllamaRunningModel).GetSize()).ToDataRes(types.Int)
+	},
+	"ollama.runningModel.runner": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOllamaRunningModel).GetRunner()).ToDataRes(types.String)
+	},
 	"ollama.runningModel.contextLength": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOllamaRunningModel).GetContextLength()).ToDataRes(types.Int)
 	},
@@ -350,6 +435,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOllama).Tls, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"ollama.tlsVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllama).TlsVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ollama.tlsCipherSuite": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllama).TlsCipherSuite, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ollama.tlsKeyExchangeGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllama).TlsKeyExchangeGroup, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ollama.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllama).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ollama.certificateTrusted": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllama).CertificateTrusted, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"ollama.isLocal": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOllama).IsLocal, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -362,8 +467,20 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOllama).WriteAuthenticationRequired, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"ollama.corsAllowsAnyOrigin": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllama).CorsAllowsAnyOrigin, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ollama.dnsRebindingProtected": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllama).DnsRebindingProtected, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"ollama.cloudEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOllama).CloudEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ollama.cloudDisabledSource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllama).CloudDisabledSource, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"ollama.cloudAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -478,6 +595,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOllamaModel).License, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"ollama.model.licenses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllamaModel).Licenses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"ollama.model.modelfile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOllamaModel).Modelfile, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -506,8 +627,72 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOllamaModel).Parser, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"ollama.model.servingContextLength": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllamaModel).ServingContextLength, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ollama.model.requires": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllamaModel).Requires, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ollama.model.messages": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllamaModel).Messages, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"ollama.model.info": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOllamaModel).Info, ok = plugin.RawToTValue[*mqlOllamaModelInfo](v.Value, v.Error)
+		return
+	},
+	"ollama.model.templateSource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllamaModel).TemplateSource, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ollama.model.thinkingValues": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllamaModel).ThinkingValues, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ollama.model.thinkingDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllamaModel).ThinkingDefault, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ollama.model.projectorInfo": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllamaModel).ProjectorInfo, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"ollama.model.manifests": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllamaModel).Manifests, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ollama.model.manifest.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllamaModelManifest).__id, ok = v.Value.(string)
+		return
+	},
+	"ollama.model.manifest.digest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllamaModelManifest).Digest, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ollama.model.manifest.runner": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllamaModelManifest).Runner, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ollama.model.manifest.format": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllamaModelManifest).Format, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ollama.model.manifest.selected": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllamaModelManifest).Selected, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ollama.model.message.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllamaModelMessage).__id, ok = v.Value.(string)
+		return
+	},
+	"ollama.model.message.role": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllamaModelMessage).Role, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ollama.model.message.content": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllamaModelMessage).Content, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"ollama.model.info.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -622,6 +807,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOllamaRunningModel).SizeVram, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
+	"ollama.runningModel.size": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllamaRunningModel).Size, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ollama.runningModel.runner": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllamaRunningModel).Runner, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"ollama.runningModel.contextLength": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOllamaRunningModel).ContextLength, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
@@ -654,14 +847,22 @@ func SetAllData(resource plugin.Resource, args map[string]*llx.RawData) error {
 type mqlOllama struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlOllamaInternal it will be used here
+	mqlOllamaInternal
 	Host                        plugin.TValue[string]
 	Version                     plugin.TValue[string]
 	Tls                         plugin.TValue[bool]
+	TlsVersion                  plugin.TValue[string]
+	TlsCipherSuite              plugin.TValue[string]
+	TlsKeyExchangeGroup         plugin.TValue[string]
+	Certificates                plugin.TValue[[]any]
+	CertificateTrusted          plugin.TValue[bool]
 	IsLocal                     plugin.TValue[bool]
 	AuthenticationRequired      plugin.TValue[bool]
 	WriteAuthenticationRequired plugin.TValue[bool]
+	CorsAllowsAnyOrigin         plugin.TValue[bool]
+	DnsRebindingProtected       plugin.TValue[bool]
 	CloudEnabled                plugin.TValue[bool]
+	CloudDisabledSource         plugin.TValue[string]
 	CloudAccount                plugin.TValue[*mqlOllamaAccount]
 	Models                      plugin.TValue[[]any]
 	RunningModels               plugin.TValue[[]any]
@@ -722,6 +923,46 @@ func (c *mqlOllama) GetTls() *plugin.TValue[bool] {
 	})
 }
 
+func (c *mqlOllama) GetTlsVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.TlsVersion, func() (string, error) {
+		return c.tlsVersion()
+	})
+}
+
+func (c *mqlOllama) GetTlsCipherSuite() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.TlsCipherSuite, func() (string, error) {
+		return c.tlsCipherSuite()
+	})
+}
+
+func (c *mqlOllama) GetTlsKeyExchangeGroup() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.TlsKeyExchangeGroup, func() (string, error) {
+		return c.tlsKeyExchangeGroup()
+	})
+}
+
+func (c *mqlOllama) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ollama", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
+}
+
+func (c *mqlOllama) GetCertificateTrusted() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.CertificateTrusted, func() (bool, error) {
+		return c.certificateTrusted()
+	})
+}
+
 func (c *mqlOllama) GetIsLocal() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.IsLocal, func() (bool, error) {
 		return c.isLocal()
@@ -740,9 +981,27 @@ func (c *mqlOllama) GetWriteAuthenticationRequired() *plugin.TValue[bool] {
 	})
 }
 
+func (c *mqlOllama) GetCorsAllowsAnyOrigin() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.CorsAllowsAnyOrigin, func() (bool, error) {
+		return c.corsAllowsAnyOrigin()
+	})
+}
+
+func (c *mqlOllama) GetDnsRebindingProtected() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.DnsRebindingProtected, func() (bool, error) {
+		return c.dnsRebindingProtected()
+	})
+}
+
 func (c *mqlOllama) GetCloudEnabled() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.CloudEnabled, func() (bool, error) {
 		return c.cloudEnabled()
+	})
+}
+
+func (c *mqlOllama) GetCloudDisabledSource() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CloudDisabledSource, func() (string, error) {
+		return c.cloudDisabledSource()
 	})
 }
 
@@ -858,33 +1117,42 @@ type mqlOllamaModel struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlOllamaModelInternal
-	Name              plugin.TValue[string]
-	Model             plugin.TValue[string]
-	ModifiedAt        plugin.TValue[*time.Time]
-	Size              plugin.TValue[int64]
-	Digest            plugin.TValue[string]
-	Format            plugin.TValue[string]
-	Family            plugin.TValue[string]
-	Families          plugin.TValue[[]any]
-	ParameterSize     plugin.TValue[string]
-	QuantizationLevel plugin.TValue[string]
-	ParentModel       plugin.TValue[string]
-	Registry          plugin.TValue[string]
-	Namespace         plugin.TValue[string]
-	Repository        plugin.TValue[string]
-	Tag               plugin.TValue[string]
-	RemoteModel       plugin.TValue[string]
-	RemoteHost        plugin.TValue[string]
-	Adapters          plugin.TValue[[]any]
-	License           plugin.TValue[string]
-	Modelfile         plugin.TValue[string]
-	System            plugin.TValue[string]
-	Template          plugin.TValue[string]
-	Capabilities      plugin.TValue[[]any]
-	Parameters        plugin.TValue[string]
-	Renderer          plugin.TValue[string]
-	Parser            plugin.TValue[string]
-	Info              plugin.TValue[*mqlOllamaModelInfo]
+	Name                 plugin.TValue[string]
+	Model                plugin.TValue[string]
+	ModifiedAt           plugin.TValue[*time.Time]
+	Size                 plugin.TValue[int64]
+	Digest               plugin.TValue[string]
+	Format               plugin.TValue[string]
+	Family               plugin.TValue[string]
+	Families             plugin.TValue[[]any]
+	ParameterSize        plugin.TValue[string]
+	QuantizationLevel    plugin.TValue[string]
+	ParentModel          plugin.TValue[string]
+	Registry             plugin.TValue[string]
+	Namespace            plugin.TValue[string]
+	Repository           plugin.TValue[string]
+	Tag                  plugin.TValue[string]
+	RemoteModel          plugin.TValue[string]
+	RemoteHost           plugin.TValue[string]
+	Adapters             plugin.TValue[[]any]
+	License              plugin.TValue[string]
+	Licenses             plugin.TValue[[]any]
+	Modelfile            plugin.TValue[string]
+	System               plugin.TValue[string]
+	Template             plugin.TValue[string]
+	Capabilities         plugin.TValue[[]any]
+	Parameters           plugin.TValue[string]
+	Renderer             plugin.TValue[string]
+	Parser               plugin.TValue[string]
+	ServingContextLength plugin.TValue[int64]
+	Requires             plugin.TValue[string]
+	Messages             plugin.TValue[[]any]
+	Info                 plugin.TValue[*mqlOllamaModelInfo]
+	TemplateSource       plugin.TValue[string]
+	ThinkingValues       plugin.TValue[[]any]
+	ThinkingDefault      plugin.TValue[string]
+	ProjectorInfo        plugin.TValue[any]
+	Manifests            plugin.TValue[[]any]
 }
 
 // createOllamaModel creates a new instance of this resource
@@ -1004,6 +1272,12 @@ func (c *mqlOllamaModel) GetLicense() *plugin.TValue[string] {
 	})
 }
 
+func (c *mqlOllamaModel) GetLicenses() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Licenses, func() ([]any, error) {
+		return c.licenses()
+	})
+}
+
 func (c *mqlOllamaModel) GetModelfile() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.Modelfile, func() (string, error) {
 		return c.modelfile()
@@ -1046,6 +1320,34 @@ func (c *mqlOllamaModel) GetParser() *plugin.TValue[string] {
 	})
 }
 
+func (c *mqlOllamaModel) GetServingContextLength() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.ServingContextLength, func() (int64, error) {
+		return c.servingContextLength()
+	})
+}
+
+func (c *mqlOllamaModel) GetRequires() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Requires, func() (string, error) {
+		return c.requires()
+	})
+}
+
+func (c *mqlOllamaModel) GetMessages() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Messages, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ollama.model", c.__id, "messages")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.messages()
+	})
+}
+
 func (c *mqlOllamaModel) GetInfo() *plugin.TValue[*mqlOllamaModelInfo] {
 	return plugin.GetOrCompute[*mqlOllamaModelInfo](&c.Info, func() (*mqlOllamaModelInfo, error) {
 		if c.MqlRuntime.HasRecording {
@@ -1060,6 +1362,154 @@ func (c *mqlOllamaModel) GetInfo() *plugin.TValue[*mqlOllamaModelInfo] {
 
 		return c.info()
 	})
+}
+
+func (c *mqlOllamaModel) GetTemplateSource() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.TemplateSource, func() (string, error) {
+		return c.templateSource()
+	})
+}
+
+func (c *mqlOllamaModel) GetThinkingValues() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ThinkingValues, func() ([]any, error) {
+		return c.thinkingValues()
+	})
+}
+
+func (c *mqlOllamaModel) GetThinkingDefault() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ThinkingDefault, func() (string, error) {
+		return c.thinkingDefault()
+	})
+}
+
+func (c *mqlOllamaModel) GetProjectorInfo() *plugin.TValue[any] {
+	return plugin.GetOrCompute[any](&c.ProjectorInfo, func() (any, error) {
+		return c.projectorInfo()
+	})
+}
+
+func (c *mqlOllamaModel) GetManifests() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Manifests, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ollama.model", c.__id, "manifests")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.manifests()
+	})
+}
+
+// mqlOllamaModelManifest for the ollama.model.manifest resource
+type mqlOllamaModelManifest struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOllamaModelManifestInternal it will be used here
+	Digest   plugin.TValue[string]
+	Runner   plugin.TValue[string]
+	Format   plugin.TValue[string]
+	Selected plugin.TValue[bool]
+}
+
+// createOllamaModelManifest creates a new instance of this resource
+func createOllamaModelManifest(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOllamaModelManifest{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ollama.model.manifest", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOllamaModelManifest) MqlName() string {
+	return "ollama.model.manifest"
+}
+
+func (c *mqlOllamaModelManifest) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOllamaModelManifest) GetDigest() *plugin.TValue[string] {
+	return &c.Digest
+}
+
+func (c *mqlOllamaModelManifest) GetRunner() *plugin.TValue[string] {
+	return &c.Runner
+}
+
+func (c *mqlOllamaModelManifest) GetFormat() *plugin.TValue[string] {
+	return &c.Format
+}
+
+func (c *mqlOllamaModelManifest) GetSelected() *plugin.TValue[bool] {
+	return &c.Selected
+}
+
+// mqlOllamaModelMessage for the ollama.model.message resource
+type mqlOllamaModelMessage struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOllamaModelMessageInternal it will be used here
+	Role    plugin.TValue[string]
+	Content plugin.TValue[string]
+}
+
+// createOllamaModelMessage creates a new instance of this resource
+func createOllamaModelMessage(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOllamaModelMessage{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ollama.model.message", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOllamaModelMessage) MqlName() string {
+	return "ollama.model.message"
+}
+
+func (c *mqlOllamaModelMessage) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOllamaModelMessage) GetRole() *plugin.TValue[string] {
+	return &c.Role
+}
+
+func (c *mqlOllamaModelMessage) GetContent() *plugin.TValue[string] {
+	return &c.Content
 }
 
 // mqlOllamaModelInfo for the ollama.model.info resource
@@ -1221,6 +1671,8 @@ type mqlOllamaRunningModel struct {
 	Digest        plugin.TValue[string]
 	ExpiresAt     plugin.TValue[*time.Time]
 	SizeVram      plugin.TValue[int64]
+	Size          plugin.TValue[int64]
+	Runner        plugin.TValue[string]
 	ContextLength plugin.TValue[int64]
 }
 
@@ -1291,6 +1743,14 @@ func (c *mqlOllamaRunningModel) GetExpiresAt() *plugin.TValue[*time.Time] {
 
 func (c *mqlOllamaRunningModel) GetSizeVram() *plugin.TValue[int64] {
 	return &c.SizeVram
+}
+
+func (c *mqlOllamaRunningModel) GetSize() *plugin.TValue[int64] {
+	return &c.Size
+}
+
+func (c *mqlOllamaRunningModel) GetRunner() *plugin.TValue[string] {
+	return &c.Runner
 }
 
 func (c *mqlOllamaRunningModel) GetContextLength() *plugin.TValue[int64] {

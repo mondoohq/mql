@@ -279,6 +279,7 @@ func mqlMemcacheInstanceFromProto(runtime *plugin.Runtime, projectId string, ins
 	res, err := CreateResource(runtime, "gcp.project.memcacheService.instance", map[string]*llx.RawData{
 		"projectId":           llx.StringData(projectId),
 		"name":                llx.StringData(inst.Name),
+		"location":            llx.StringData(locationFromResourceName(inst.Name)),
 		"displayName":         llx.StringData(inst.DisplayName),
 		"labels":              llx.MapData(convert.MapToInterfaceMap(inst.Labels), types.String),
 		"zones":               llx.ArrayData(convert.SliceAnyToInterface(inst.Zones), types.String),

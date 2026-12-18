@@ -22,6 +22,7 @@ func modelServingTokenArgs(t *modelserving.Token) map[string]*llx.RawData {
 		"state":       llx.StringData(string(t.GetState())),
 		"region":      llx.StringData(t.GetRegion()),
 		"validUntil":  llx.TimeDataPtr(timeOrNil(t.GetValidUntilOk())),
+		"labels":      labelData(t.GetLabels()),
 	}
 }
 
@@ -34,7 +35,7 @@ func (r *mqlStackitModelServing) tokens() ([]any, error) {
 	resp, err := client.DefaultAPI.ListTokens(bgctx(), c.Region(), c.ProjectID()).Execute()
 	if err != nil {
 		if isAccessDenied(err) {
-			return []any{}, nil
+			return deniedList(err)
 		}
 		return nil, err
 	}
@@ -90,7 +91,7 @@ func (r *mqlStackitModelServing) models() ([]any, error) {
 	resp, err := client.DefaultAPI.ListModels(bgctx(), c.Region()).Execute()
 	if err != nil {
 		if isAccessDenied(err) {
-			return []any{}, nil
+			return deniedList(err)
 		}
 		return nil, err
 	}

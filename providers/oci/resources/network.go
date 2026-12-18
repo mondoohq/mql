@@ -7,9 +7,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
-	"github.com/oracle/oci-go-sdk/v65/common"
 	"github.com/oracle/oci-go-sdk/v65/core"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
@@ -87,7 +87,7 @@ func (o *mqlOciNetwork) vcns() ([]any, error) {
 func (s *mqlOciNetwork) getVcnsForRegion(ctx context.Context, networkClient *core.VirtualNetworkClient, compartmentID string) ([]core.Vcn, error) {
 	vcns, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]core.Vcn, *string, error) {
 		request := core.ListVcnsRequest{
-			CompartmentId: common.String(compartmentID),
+			CompartmentId: new(compartmentID),
 			Page:          page,
 		}
 
@@ -259,7 +259,7 @@ func (o *mqlOciNetwork) securityLists() ([]any, error) {
 func (s *mqlOciNetwork) getSecurityListsForRegion(ctx context.Context, networkClient *core.VirtualNetworkClient, compartmentID string) ([]core.SecurityList, error) {
 	securityLists, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]core.SecurityList, *string, error) {
 		request := core.ListSecurityListsRequest{
-			CompartmentId: common.String(compartmentID),
+			CompartmentId: new(compartmentID),
 			Page:          page,
 		}
 
@@ -283,7 +283,7 @@ type egressSecurityRule struct {
 	// Indicates if this is a stateless rule. No omitempty: a stateful rule
 	// must emit `stateless: false`, not drop the key entirely.
 	Stateless bool `json:"stateless"`
-	// Transport protocol, follows http://www.iana.org/assignments/protocol-numbers/protocol-numbers.xhtml
+	// Transport protocol, follows https://www.iana.org/assignments/protocol-numbers
 	Protocol string `json:"protocol,omitempty"`
 	// Range of allowed IP addresses
 	Destination string `json:"destination,omitempty"`
@@ -304,7 +304,7 @@ type ingressSecurityRule struct {
 	// Indicates if this is a stateless rule. No omitempty: a stateful rule
 	// must emit `stateless: false`, not drop the key entirely.
 	Stateless bool `json:"stateless"`
-	// Transport protocol, follows http://www.iana.org/assignments/protocol-numbers/protocol-numbers.xhtml
+	// Transport protocol, follows https://www.iana.org/assignments/protocol-numbers
 	Protocol string `json:"protocol,omitempty"`
 	// Range of allowed IP addresses
 	Source string `json:"source,omitempty"`
@@ -433,7 +433,7 @@ func (o *mqlOciNetwork) subnets() ([]any, error) {
 
 			subnets, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]core.Subnet, *string, error) {
 				response, err := svc.ListSubnets(ctx, core.ListSubnetsRequest{
-					CompartmentId: common.String(compartmentID),
+					CompartmentId: new(compartmentID),
 					Page:          page,
 				})
 				if err != nil {
@@ -481,6 +481,7 @@ func (o *mqlOciNetwork) subnets() ([]any, error) {
 				mqlSub := mqlInstance.(*mqlOciNetworkSubnet)
 				mqlSub.cacheVcnID = stringValue(subnet.VcnId)
 				mqlSub.cacheRouteTableID = stringValue(subnet.RouteTableId)
+				mqlSub.cacheDhcpOptionsID = stringValue(subnet.DhcpOptionsId)
 				mqlSub.cacheSecurityListIDs = subnet.SecurityListIds
 				res = append(res, mqlSub)
 			}
@@ -494,6 +495,7 @@ type mqlOciNetworkSubnetInternal struct {
 	cacheVcnID           string
 	cacheRouteTableID    string
 	cacheSecurityListIDs []string
+	cacheDhcpOptionsID   string
 }
 
 func initOciNetworkSubnet(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -601,7 +603,7 @@ func (o *mqlOciNetwork) networkSecurityGroups() ([]any, error) {
 func (o *mqlOciNetwork) getNSGsForRegion(ctx context.Context, networkClient *core.VirtualNetworkClient, compartmentID string) ([]core.NetworkSecurityGroup, error) {
 	nsgs, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]core.NetworkSecurityGroup, *string, error) {
 		request := core.ListNetworkSecurityGroupsRequest{
-			CompartmentId: common.String(compartmentID),
+			CompartmentId: new(compartmentID),
 			Page:          page,
 		}
 
@@ -667,7 +669,7 @@ func initOciNetworkNetworkSecurityGroup(runtime *plugin.Runtime, args map[string
 	}
 
 	resp, err := svc.GetNetworkSecurityGroup(context.Background(), core.GetNetworkSecurityGroupRequest{
-		NetworkSecurityGroupId: common.String(id),
+		NetworkSecurityGroupId: new(id),
 	})
 	if err != nil {
 		return nil, nil, err
@@ -729,7 +731,7 @@ type nsgSecurityRule struct {
 func (o *mqlOciNetworkNetworkSecurityGroup) getRulesForNSG(ctx context.Context, networkClient *core.VirtualNetworkClient, nsgId string) ([]core.SecurityRule, error) {
 	rules, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]core.SecurityRule, *string, error) {
 		request := core.ListNetworkSecurityGroupSecurityRulesRequest{
-			NetworkSecurityGroupId: common.String(nsgId),
+			NetworkSecurityGroupId: new(nsgId),
 			Page:                   page,
 		}
 
@@ -875,7 +877,7 @@ func (o *mqlOciNetworkNetworkSecurityGroup) attachedVnics() ([]any, error) {
 
 	attachments, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]core.NetworkSecurityGroupVnic, *string, error) {
 		response, err := networkClient.ListNetworkSecurityGroupVnics(ctx, core.ListNetworkSecurityGroupVnicsRequest{
-			NetworkSecurityGroupId: common.String(o.Id.Data),
+			NetworkSecurityGroupId: new(o.Id.Data),
 			Page:                   page,
 		})
 		if err != nil {
@@ -959,7 +961,7 @@ func (o *mqlOciNetwork) internetGateways() ([]any, error) {
 
 			igws, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]core.InternetGateway, *string, error) {
 				response, err := svc.ListInternetGateways(ctx, core.ListInternetGatewaysRequest{
-					CompartmentId: common.String(compartmentID),
+					CompartmentId: new(compartmentID),
 					Page:          page,
 				})
 				if err != nil {
@@ -1041,7 +1043,7 @@ func (o *mqlOciNetwork) natGateways() ([]any, error) {
 
 			natGws, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]core.NatGateway, *string, error) {
 				response, err := svc.ListNatGateways(ctx, core.ListNatGatewaysRequest{
-					CompartmentId: common.String(compartmentID),
+					CompartmentId: new(compartmentID),
 					Page:          page,
 				})
 				if err != nil {
@@ -1142,7 +1144,7 @@ func (o *mqlOciNetwork) routeTables() ([]any, error) {
 
 			rts, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]core.RouteTable, *string, error) {
 				response, err := svc.ListRouteTables(ctx, core.ListRouteTablesRequest{
-					CompartmentId: common.String(compartmentID),
+					CompartmentId: new(compartmentID),
 					Page:          page,
 				})
 				if err != nil {
@@ -1298,7 +1300,7 @@ func (o *mqlOciNetwork) publicIps() ([]any, error) {
 			publicIps, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]core.PublicIp, *string, error) {
 				response, err := svc.ListPublicIps(ctx, core.ListPublicIpsRequest{
 					Scope:         core.ListPublicIpsScopeRegion,
-					CompartmentId: common.String(compartmentID),
+					CompartmentId: new(compartmentID),
 					Lifetime:      core.ListPublicIpsLifetimeReserved,
 					Page:          page,
 				})
@@ -1337,8 +1339,8 @@ func (o *mqlOciNetwork) publicIps() ([]any, error) {
 				perDomain, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]core.PublicIp, *string, error) {
 					response, err := svc.ListPublicIps(ctx, core.ListPublicIpsRequest{
 						Scope:              core.ListPublicIpsScopeAvailabilityDomain,
-						AvailabilityDomain: common.String(availabilityDomain),
-						CompartmentId:      common.String(compartmentID),
+						AvailabilityDomain: new(availabilityDomain),
+						CompartmentId:      new(compartmentID),
 						Lifetime:           core.ListPublicIpsLifetimeEphemeral,
 						Page:               page,
 					})
@@ -1433,4 +1435,50 @@ func initOciNetworkPublicIp(runtime *plugin.Runtime, args map[string]*llx.RawDat
 
 type mqlOciNetworkPublicIpInternal struct {
 	ociCompartmentRef
+}
+
+func (o *mqlOciNetworkSecurityList) region() (*mqlOciRegion, error) {
+	return resolveOciRegionByKey(o.MqlRuntime, o.cacheRegion, &o.Region)
+}
+
+// subnets lists the subnets the security list is attached to, read from the
+// subnet listing.
+func (o *mqlOciNetworkSecurityList) subnets() ([]any, error) {
+	items, err := ociServiceCollection(o.MqlRuntime, "oci.network", func(r plugin.Resource) *plugin.TValue[[]any] {
+		return r.(*mqlOciNetwork).GetSubnets()
+	})
+	if err != nil {
+		return nil, err
+	}
+	res := []any{}
+	for _, raw := range items {
+		subnet, ok := raw.(*mqlOciNetworkSubnet)
+		if ok && slices.Contains(subnet.cacheSecurityListIDs, o.Id.Data) {
+			res = append(res, subnet)
+		}
+	}
+	return res, nil
+}
+
+// createdBy reports the principal the Oracle-Tags.CreatedBy tag recorded.
+func (o *mqlOciNetworkSecurityList) createdBy() (string, error) {
+	return ociCreatedByFromTags(o.GetDefinedTags(), &o.CreatedBy)
+}
+
+// internetIngressRules returns the ingress rules of this security list that
+// open a port to the internet, judged across this list's rules only.
+func (o *mqlOciNetworkSecurityList) internetIngressRules() ([]any, error) {
+	rules := o.GetIngressRules()
+	if rules.Error != nil {
+		return nil, rules.Error
+	}
+	return ociOpenIngressRules(rules.Data)
+}
+
+func (o *mqlOciNetworkSecurityList) allowsInternetIngress() (bool, error) {
+	open := o.GetInternetIngressRules()
+	if open.Error != nil {
+		return false, open.Error
+	}
+	return len(open.Data) > 0, nil
 }

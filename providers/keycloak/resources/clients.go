@@ -15,9 +15,12 @@ import (
 
 // mqlKeycloakClientInternal holds the realm the client belongs to, so the
 // client's own lookups know which realm to address and the realm accessor
-// costs no call.
+// costs no call, and the certificates the client's attributes carry.
 type mqlKeycloakClientInternal struct {
-	parentRealm *mqlKeycloakRealm
+	parentRealm            *mqlKeycloakRealm
+	cacheJwtCertificate    string
+	cacheSamlSigningPem    string
+	cacheSamlEncryptionPem string
 }
 
 type clientRecord struct {
@@ -53,10 +56,82 @@ type clientRecord struct {
 // use for the authorization code exchange.
 const pkceAttribute = "pkce.code.challenge.method"
 
+// Client attributes that carry certificates and SAML settings.
+const (
+	jwtCredentialCertificateAttribute   = "jwt.credential.certificate"
+	samlSigningCertificateAttribute     = "saml.signing.certificate"
+	samlEncryptionCertificateAttribute  = "saml.encryption.certificate"
+	samlSignatureAlgorithmAttribute     = "saml.signature.algorithm"
+	samlServerSignatureAttribute        = "saml.server.signature"
+	samlAssertionSignatureAttribute     = "saml.assertion.signature"
+	samlClientSignatureAttribute        = "saml.client.signature"
+	samlEncryptAttribute                = "saml.encrypt"
+	samlEncryptionAlgorithmAttribute    = "saml.encryption.algorithm"
+	samlEncryptionKeyAlgorithmAttribute = "saml.encryption.keyAlgorithm"
+	samlEncryptionDigestMethodAttribute = "saml.encryption.digestMethod"
+)
+
+// samlProtocol is the protocol value of a client that speaks SAML.
+const samlProtocol = "saml"
+
+// defaultSamlSignatureAlgorithm is the algorithm Keycloak signs with for a
+// SAML client that names none.
+const defaultSamlSignatureAlgorithm = "RSA_SHA256"
+
+// privateKeyAttributeSuffix ends the name of every client attribute that
+// holds a private key, such as saml.signing.private.key. The admin API
+// returns these in clear text.
+const privateKeyAttributeSuffix = ".private.key"
+
+// PublicAttributes returns the client attributes without the private keys
+// Keycloak keeps among them, so the key of a SAML client does not reach a
+// scan result.
+func PublicAttributes(attrs map[string]string) map[string]string {
+	out := make(map[string]string, len(attrs))
+	for k, v := range attrs {
+		if strings.HasSuffix(k, privateKeyAttributeSuffix) {
+			continue
+		}
+		out[k] = v
+	}
+	return out
+}
+
+// samlClientSettings holds a client's SAML signing and encryption settings
+// as MQL values. Every value is null for a client that does not speak SAML.
+func samlClientSettings(protocol string, attrs map[string]string) map[string]*llx.RawData {
+	if protocol != samlProtocol {
+		return map[string]*llx.RawData{
+			"samlSignatureAlgorithm":     llx.NilData,
+			"samlServerSignature":        llx.NilData,
+			"samlAssertionSignature":     llx.NilData,
+			"samlClientSignature":        llx.NilData,
+			"samlEncrypt":                llx.NilData,
+			"samlEncryptionAlgorithm":    llx.NilData,
+			"samlEncryptionKeyAlgorithm": llx.NilData,
+			"samlEncryptionDigestMethod": llx.NilData,
+		}
+	}
+	sigAlg := strings.TrimSpace(attrs[samlSignatureAlgorithmAttribute])
+	if sigAlg == "" {
+		sigAlg = defaultSamlSignatureAlgorithm
+	}
+	return map[string]*llx.RawData{
+		"samlSignatureAlgorithm":     llx.StringData(sigAlg),
+		"samlServerSignature":        llx.BoolData(configBool(attrs[samlServerSignatureAttribute])),
+		"samlAssertionSignature":     llx.BoolData(configBool(attrs[samlAssertionSignatureAttribute])),
+		"samlClientSignature":        llx.BoolData(configBool(attrs[samlClientSignatureAttribute])),
+		"samlEncrypt":                llx.BoolData(configBool(attrs[samlEncryptAttribute])),
+		"samlEncryptionAlgorithm":    llx.StringData(attrs[samlEncryptionAlgorithmAttribute]),
+		"samlEncryptionKeyAlgorithm": llx.StringData(attrs[samlEncryptionKeyAlgorithmAttribute]),
+		"samlEncryptionDigestMethod": llx.StringData(attrs[samlEncryptionDigestMethodAttribute]),
+	}
+}
+
 func newKeycloakClient(runtime *plugin.Runtime, realm *mqlKeycloakRealm, rec *clientRecord) (*mqlKeycloakClient, error) {
 	wildcards := WildcardRedirectUris(rec.RedirectUris)
 
-	res, err := CreateResource(runtime, "keycloak.client", map[string]*llx.RawData{
+	args := map[string]*llx.RawData{
 		"__id":                               llx.StringData(realm.realmName() + "/client/" + rec.ID),
 		"id":                                 llx.StringData(rec.ID),
 		"clientId":                           llx.StringData(rec.ClientID),
@@ -85,17 +160,37 @@ func newKeycloakClient(runtime *plugin.Runtime, realm *mqlKeycloakRealm, rec *cl
 		"fullScopeAllowed":                   llx.BoolData(rec.FullScopeAllowed),
 		"authenticationFlowBindingOverrides": llx.MapData(mapStrToAny(rec.AuthenticationFlowBindingOverrides), types.String),
 		"pkceCodeChallengeMethod":            llx.StringData(rec.Attributes[pkceAttribute]),
-		"attributes":                         llx.MapData(mapStrToAny(rec.Attributes), types.String),
+		"attributes":                         llx.MapData(mapStrToAny(PublicAttributes(rec.Attributes)), types.String),
 		"defaultClientScopes":                llx.ArrayData(strSliceToAny(rec.DefaultClientScopes), types.String),
 		"optionalClientScopes":               llx.ArrayData(strSliceToAny(rec.OptionalClientScopes), types.String),
-	})
+	}
+	for k, v := range samlClientSettings(rec.Protocol, rec.Attributes) {
+		args[k] = v
+	}
+
+	res, err := CreateResource(runtime, "keycloak.client", args)
 	if err != nil {
 		return nil, err
 	}
 
 	client := res.(*mqlKeycloakClient)
 	client.parentRealm = realm
+	client.cacheJwtCertificate = rec.Attributes[jwtCredentialCertificateAttribute]
+	client.cacheSamlSigningPem = rec.Attributes[samlSigningCertificateAttribute]
+	client.cacheSamlEncryptionPem = rec.Attributes[samlEncryptionCertificateAttribute]
 	return client, nil
+}
+
+func (c *mqlKeycloakClient) jwtCredentialCertificate() (plugin.Resource, error) {
+	return singleCertificate(c.MqlRuntime, &c.JwtCredentialCertificate, c.cacheJwtCertificate)
+}
+
+func (c *mqlKeycloakClient) samlSigningCertificate() (plugin.Resource, error) {
+	return singleCertificate(c.MqlRuntime, &c.SamlSigningCertificate, c.cacheSamlSigningPem)
+}
+
+func (c *mqlKeycloakClient) samlEncryptionCertificate() (plugin.Resource, error) {
+	return singleCertificate(c.MqlRuntime, &c.SamlEncryptionCertificate, c.cacheSamlEncryptionPem)
 }
 
 // WildcardRedirectUris returns the redirect URIs that carry a wildcard.

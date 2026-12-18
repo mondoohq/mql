@@ -21,22 +21,30 @@ import (
 	_ "github.com/glebarez/go-sqlite" // registers the "sqlite" database/sql driver
 )
 
-const defaultZedConfigDir = ".config/zed"
-
 func initZed(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
-	return initConfigPath(runtime, args, "zed", defaultZedConfigDir)
+	return initOSConfigPath(runtime, args, "zed", zedConfigDir)
+}
+
+// zedConfigDir returns where Zed keeps settings.json, relative to the user's
+// home. Zed's paths::config_dir() uses the roaming application-data directory
+// on Windows and ~/.config/zed everywhere else, macOS included.
+func zedConfigDir(osFamily string) string {
+	if osFamily == "windows" {
+		return filepath.Join("AppData", "Roaming", "Zed")
+	}
+	return filepath.Join(".config", "zed")
 }
 
 func (r *mqlZed) id() (string, error) {
 	return "zed/" + r.ConfigPath.Data, nil
 }
 
-func (r *mqlZed) settings() (interface{}, error) {
+func (r *mqlZed) settings() (any, error) {
 	afs := connectionAfs(r.MqlRuntime)
 	data, err := afs.ReadFile(filepath.Join(r.ConfigPath.Data, "settings.json"))
 	if err != nil {
 		if os.IsNotExist(err) {
-			return map[string]interface{}{}, nil
+			return map[string]any{}, nil
 		}
 		return nil, err
 	}
@@ -47,11 +55,11 @@ func (r *mqlZed) settings() (interface{}, error) {
 	if err != nil {
 		return nil, err
 	}
-	var settings map[string]interface{}
+	var settings map[string]any
 	if err := json.Unmarshal(clean, &settings); err != nil {
 		return nil, err
 	}
-	return settings, nil
+	return redactSettings(settings), nil
 }
 
 // zedAgentSettings captures the default model configured for Zed's agent.
@@ -120,7 +128,7 @@ func (r *mqlZed) modelProvider() (string, error) {
 	return provider, err
 }
 
-func (r *mqlZed) extensions() ([]interface{}, error) {
+func (r *mqlZed) extensions() ([]any, error) {
 	afs := connectionAfs(r.MqlRuntime)
 	extensionsDir := filepath.Join(r.ConfigPath.Data, "extensions")
 
@@ -139,7 +147,7 @@ func (r *mqlZed) extensions() ([]interface{}, error) {
 		return zedExtensionsFromDir(afs, extensionsDir)
 	}
 
-	var result []interface{}
+	var result []any
 	for name := range installed {
 		result = append(result, name)
 	}
@@ -147,7 +155,7 @@ func (r *mqlZed) extensions() ([]interface{}, error) {
 }
 
 // zedExtensionsFromDir lists extension names by scanning subdirectories.
-func zedExtensionsFromDir(afs *afero.Afero, extensionsDir string) ([]interface{}, error) {
+func zedExtensionsFromDir(afs *afero.Afero, extensionsDir string) ([]any, error) {
 	subdirs, err := listSubdirsAfero(afs, extensionsDir)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -156,7 +164,7 @@ func zedExtensionsFromDir(afs *afero.Afero, extensionsDir string) ([]interface{}
 		return nil, err
 	}
 
-	var result []interface{}
+	var result []any
 	for _, dir := range subdirs {
 		result = append(result, dir.name)
 	}
@@ -167,13 +175,17 @@ func (r *mqlZedRepo) id() (string, error) {
 	return "zed.repo/" + r.Path.Data, nil
 }
 
-func (r *mqlZed) repos() ([]interface{}, error) {
-	return gitReposFromPaths(r.MqlRuntime, "zed.repo", r.workspacePaths())
+func (r *mqlZed) repos() ([]any, error) {
+	paths, err := r.workspacePaths()
+	if err != nil {
+		return nil, err
+	}
+	return gitReposFromPaths(r.MqlRuntime, "zed.repo", paths)
 }
 
 // zedDataDir returns the platform-specific data directory Zed stores its
 // workspace database under, given a user home. This is distinct from the
-// configPath (`~/.config/zed`) the resource resolves for settings.
+// configPath (see zedConfigDir) the resource resolves for settings.
 func zedDataDir(home, osFamily string) string {
 	switch osFamily {
 	case "darwin":
@@ -191,15 +203,14 @@ func zedDataDir(home, osFamily string) string {
 // the workspaces table as a binary blob, so they are recovered best-effort by
 // extracting absolute-path substrings (see extractZedPaths). Unreadable or
 // missing databases are skipped.
-func (r *mqlZed) workspacePaths() []string {
+func (r *mqlZed) workspacePaths() ([]string, error) {
 	conn := r.MqlRuntime.Connection.(shared.Connection)
 	osFamily := targetOSFamily(conn)
 	afs := connectionAfs(r.MqlRuntime)
 
 	users, err := targetUserHomes(r.MqlRuntime)
 	if err != nil {
-		log.Debug().Err(err).Msg("cannot enumerate users for zed workspaces")
-		return nil
+		return nil, err
 	}
 
 	seen := map[string]struct{}{}
@@ -221,7 +232,7 @@ func (r *mqlZed) workspacePaths() []string {
 			}
 		}
 	}
-	return paths
+	return paths, nil
 }
 
 // readZedWorkspacePaths copies the Zed SQLite database to a local temp file
@@ -270,7 +281,7 @@ func readZedWorkspacePaths(afs *afero.Afero, dbPath string) []string {
 	var out []string
 	for rows.Next() {
 		raw := make([]sql.RawBytes, len(cols))
-		dest := make([]interface{}, len(cols))
+		dest := make([]any, len(cols))
 		for i := range raw {
 			dest[i] = &raw[i]
 		}

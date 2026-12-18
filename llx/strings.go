@@ -47,7 +47,9 @@ func StringifyValue(value any, typHint types.Type) string {
 			return "Never"
 		}
 
-		if v.Unix() > 0 {
+		// Durations fall before the Unix epoch (DurationToTime). The epoch itself
+		// is a time.
+		if v.Unix() >= 0 {
 			return v.String()
 		}
 
@@ -68,7 +70,9 @@ func TimeToDurationString(t time.Time) string {
 	days := hours / 24
 
 	var res strings.Builder
-	if days > 0 {
+	// Every part keeps the sign of the duration, so a negative one, such as the
+	// expiresIn of an expired certificate, prints its days too.
+	if days != 0 {
 		fmt.Fprintf(&res, "%d days ", days)
 	}
 	if hours%24 != 0 {

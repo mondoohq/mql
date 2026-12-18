@@ -5,9 +5,11 @@ package resources
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/digitalocean/godo"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/types"
 )
 
 // mqlDigitaloceanFirewallInternal caches the raw rule set and protected
@@ -36,16 +38,28 @@ type mqlDigitaloceanFirewallEgressRuleInternal struct {
 	destinationKubernetesIDs    []any
 }
 
-// openToInternet reports whether any of the given source/destination CIDRs
-// admit traffic from (or to) every address — the IPv4 or IPv6 "everything"
-// range.
-func openToInternet(addresses []string) bool {
-	for _, s := range addresses {
-		if s == "0.0.0.0/0" || s == "::/0" {
-			return true
-		}
+// firewallRuleAction returns the action a rule takes. The DigitalOcean API
+// spec (firewalls/models/firewall_rule.yml) makes the action optional for
+// backward compatibility and defines an unset action as allow, so an absent
+// action reads as allow. Any other value is kept as written; openToInternet
+// treats it as not allow.
+func firewallRuleAction(action godo.FirewallRuleAction) string {
+	if action == "" {
+		return string(godo.FirewallRuleActionAllow)
 	}
-	return false
+	return string(action)
+}
+
+// openToInternet reports whether a rule admits traffic from (or to) the
+// internet: it allows traffic and its source/destination CIDRs together cover
+// most of the internet (see addressesCoverInternet), as a single /0 or as
+// ranges such as 0.0.0.0/1 plus 128.0.0.0/1. A deny rule over that range
+// blocks traffic rather than admitting it.
+func openToInternet(action godo.FirewallRuleAction, addresses []string) bool {
+	if !strings.EqualFold(firewallRuleAction(action), string(godo.FirewallRuleActionAllow)) {
+		return false
+	}
+	return addressesCoverInternet(addresses)
 }
 
 func (r *mqlDigitaloceanFirewall) ingressRules() ([]any, error) {
@@ -65,9 +79,10 @@ func (r *mqlDigitaloceanFirewall) ingressRules() ([]any, error) {
 			"__id":            llx.StringData(fmt.Sprintf("%s/inbound/%d", r.Id.Data, i)),
 			"protocol":        llx.StringData(rule.Protocol),
 			"ports":           llx.StringData(rule.PortRange),
-			"openToInternet":  llx.BoolData(openToInternet(addresses)),
-			"sourceAddresses": llx.ArrayData(toStringSlice(addresses), "\x02"),
-			"sourceTags":      llx.ArrayData(toStringSlice(tags), "\x02"),
+			"action":          llx.StringData(firewallRuleAction(rule.Action)),
+			"openToInternet":  llx.BoolData(openToInternet(rule.Action, addresses)),
+			"sourceAddresses": llx.ArrayData(toStringSlice(addresses), types.String),
+			"sourceTags":      llx.ArrayData(toStringSlice(tags), types.String),
 		})
 		if err != nil {
 			return nil, err
@@ -98,9 +113,10 @@ func (r *mqlDigitaloceanFirewall) egressRules() ([]any, error) {
 			"__id":                 llx.StringData(fmt.Sprintf("%s/outbound/%d", r.Id.Data, i)),
 			"protocol":             llx.StringData(rule.Protocol),
 			"ports":                llx.StringData(rule.PortRange),
-			"openToInternet":       llx.BoolData(openToInternet(addresses)),
-			"destinationAddresses": llx.ArrayData(toStringSlice(addresses), "\x02"),
-			"destinationTags":      llx.ArrayData(toStringSlice(tags), "\x02"),
+			"action":               llx.StringData(firewallRuleAction(rule.Action)),
+			"openToInternet":       llx.BoolData(openToInternet(rule.Action, addresses)),
+			"destinationAddresses": llx.ArrayData(toStringSlice(addresses), types.String),
+			"destinationTags":      llx.ArrayData(toStringSlice(tags), types.String),
 		})
 		if err != nil {
 			return nil, err

@@ -35,6 +35,8 @@ dropbox @maturity("experimental") @root {
 // whether shared folders may include members outside the team, and
 // `publicSharingAllowed` reports whether team members are permitted to
 // create shared links with a public (non-team) audience.
+// `sharingAllowlistDomains` and `sharingAllowlistEmails` list the
+// domains and addresses on the team's sharing approve list.
 private dropbox.team @defaults("name") @maturity("experimental") {
   // Team name
   name string
@@ -52,6 +54,16 @@ private dropbox.team @defaults("name") @maturity("experimental") {
   publicSharingAllowed bool
   // Upload API rate limit in calls per month, 0 when unlimited or not configured
   uploadApiRateLimit int
+  // Domains on the team's sharing approve list
+  //
+  // Domains an admin has approved for sharing, for example
+  // `partner.example`. Empty when the team has approved no domains.
+  sharingAllowlistDomains() []string
+  // Email addresses on the team's sharing approve list
+  //
+  // Individual addresses an admin has approved for sharing, for example
+  // `jane@partner.example`. Empty when the team has approved no addresses.
+  sharingAllowlistEmails() []string
 }
 
 // Dropbox Business team member

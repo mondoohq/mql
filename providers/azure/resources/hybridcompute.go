@@ -5,7 +5,7 @@ package resources
 
 import (
 	"context"
-	"errors"
+	"maps"
 	"strings"
 	"time"
 
@@ -147,49 +147,64 @@ func (a *mqlAzureSubscriptionComputeService) hybridMachines() ([]any, error) {
 				id = &normalized
 			}
 
-			mqlMachine, err := CreateResource(a.MqlRuntime, "azure.subscription.computeService.hybridMachine",
-				map[string]*llx.RawData{
-					"id":                         llx.StringDataPtr(id),
-					"name":                       llx.StringDataPtr(m.Name),
-					"location":                   llx.StringDataPtr(m.Location),
-					"tags":                       llx.MapData(convert.PtrMapStrToInterface(m.Tags), types.String),
-					"type":                       llx.StringDataPtr(m.Type),
-					"status":                     llx.StringDataPtr(status),
-					"lastStatusChange":           llx.TimeDataPtr(lastStatusChange),
-					"agentVersion":               llx.StringDataPtr(agentVersion),
-					"osName":                     llx.StringDataPtr(osName),
-					"osSku":                      llx.StringDataPtr(osSku),
-					"osEdition":                  llx.StringDataPtr(osEdition),
-					"osVersion":                  llx.StringDataPtr(osVersion),
-					"osType":                     llx.StringDataPtr(osType),
-					"displayName":                llx.StringDataPtr(displayName),
-					"machineFqdn":                llx.StringDataPtr(machineFqdn),
-					"dnsFqdn":                    llx.StringDataPtr(dnsFqdn),
-					"domainName":                 llx.StringDataPtr(domainName),
-					"adFqdn":                     llx.StringDataPtr(adFqdn),
-					"vmId":                       llx.StringDataPtr(vmID),
-					"vmUuid":                     llx.StringDataPtr(vmUUID),
-					"provisioningState":          llx.StringDataPtr(provisioningState),
-					"parentClusterResourceId":    llx.StringDataPtr(parentClusterResourceID),
-					"privateLinkScopeResourceId": llx.StringDataPtr(privateLinkScopeResourceID),
-					"identityKeyStore":           llx.StringDataPtr(identityKeyStore),
-					"tpmEkCertificate":           llx.StringDataPtr(tpmEkCertificate),
-					"statusReason":               llx.StringDataPtr(statusReason),
-					"firmwareType":               llx.StringDataPtr(firmwareType),
-					"firmwareSerialNumber":       llx.StringDataPtr(firmwareSerialNumber),
-					"numberOfCpuSockets":         llx.IntDataPtr(numberOfCPUSockets),
-					"totalPhysicalMemoryInBytes": llx.IntDataPtr(totalPhysicalMemoryInBytes),
-					"processors":                 llx.ArrayData(processorsDict, types.Dict),
-					"disks":                      llx.ArrayData(disksDict, types.Dict),
-					"detectedProperties":         llx.MapData(detectedProperties, types.String),
-					"cloudMetadata":              llx.DictData(cloudMetadataDict),
-					"licenseProfile":             llx.DictData(licenseProfileDict),
-					"properties":                 llx.DictData(properties),
-				})
+			machineArgs := map[string]*llx.RawData{
+				"id":                         llx.StringDataPtr(id),
+				"name":                       llx.StringDataPtr(m.Name),
+				"location":                   llx.StringDataPtr(m.Location),
+				"tags":                       llx.MapData(convert.PtrMapStrToInterface(m.Tags), types.String),
+				"type":                       llx.StringDataPtr(m.Type),
+				"status":                     llx.StringDataPtr(status),
+				"lastStatusChange":           llx.TimeDataPtr(lastStatusChange),
+				"agentVersion":               llx.StringDataPtr(agentVersion),
+				"osName":                     llx.StringDataPtr(osName),
+				"osSku":                      llx.StringDataPtr(osSku),
+				"osEdition":                  llx.StringDataPtr(osEdition),
+				"osVersion":                  llx.StringDataPtr(osVersion),
+				"osType":                     llx.StringDataPtr(osType),
+				"displayName":                llx.StringDataPtr(displayName),
+				"machineFqdn":                llx.StringDataPtr(machineFqdn),
+				"dnsFqdn":                    llx.StringDataPtr(dnsFqdn),
+				"domainName":                 llx.StringDataPtr(domainName),
+				"adFqdn":                     llx.StringDataPtr(adFqdn),
+				"vmId":                       llx.StringDataPtr(vmID),
+				"vmUuid":                     llx.StringDataPtr(vmUUID),
+				"provisioningState":          llx.StringDataPtr(provisioningState),
+				"parentClusterResourceId":    llx.StringDataPtr(parentClusterResourceID),
+				"privateLinkScopeResourceId": llx.StringDataPtr(privateLinkScopeResourceID),
+				"identityKeyStore":           llx.StringDataPtr(identityKeyStore),
+				"tpmEkCertificate":           llx.StringDataPtr(tpmEkCertificate),
+				"statusReason":               llx.StringDataPtr(statusReason),
+				"firmwareType":               llx.StringDataPtr(firmwareType),
+				"firmwareSerialNumber":       llx.StringDataPtr(firmwareSerialNumber),
+				"numberOfCpuSockets":         llx.IntDataPtr(numberOfCPUSockets),
+				"totalPhysicalMemoryInBytes": llx.IntDataPtr(totalPhysicalMemoryInBytes),
+				"processors":                 llx.ArrayData(processorsDict, types.Dict),
+				"disks":                      llx.ArrayData(disksDict, types.Dict),
+				"detectedProperties":         llx.MapData(detectedProperties, types.String),
+				"cloudMetadata":              llx.DictData(cloudMetadataDict),
+				"licenseProfile":             llx.DictData(licenseProfileDict),
+				"properties":                 llx.DictData(properties),
+			}
+			var agentConfig *hybridcompute.AgentConfiguration
+			if m.Properties != nil {
+				agentConfig = m.Properties.AgentConfiguration
+			}
+			maps.Copy(machineArgs, hybridAgentConfigArgs(agentConfig))
+			mgmt := hybridMachineManagementFields(m)
+			machineArgs["kind"] = llx.StringDataPtr(mgmt.kind)
+			machineArgs["identityType"] = llx.StringDataPtr(mgmt.identityType)
+			machineArgs["principalId"] = llx.StringDataPtr(mgmt.principalID)
+			machineArgs["patchMode"] = llx.StringDataPtr(mgmt.patchMode)
+			machineArgs["assessmentMode"] = llx.StringDataPtr(mgmt.assessmentMode)
+			machineArgs["hotpatchEnabled"] = llx.BoolDataPtr(mgmt.hotpatchEnabled)
+			machineArgs["agentAutoUpgradeEnabled"] = llx.BoolDataPtr(mgmt.agentAutoUpgradeEnabled)
+			machineArgs["mssqlDiscovered"] = llx.BoolDataPtr(mgmt.mssqlDiscovered)
+			mqlMachine, err := CreateResource(a.MqlRuntime, "azure.subscription.computeService.hybridMachine", machineArgs)
 			if err != nil {
 				return nil, err
 			}
 			mqlMachine.(*mqlAzureSubscriptionComputeServiceHybridMachine).cacheSystemData = systemDataDict
+			mqlMachine.(*mqlAzureSubscriptionComputeServiceHybridMachine).cacheIdentityTenantId = convert.ToValue(mgmt.tenantID)
 			res = append(res, mqlMachine)
 		}
 	}
@@ -316,58 +331,144 @@ func hybridMachineExtensionToMql(runtime *plugin.Runtime, ext *hybridcompute.Mac
 }
 
 type mqlAzureSubscriptionComputeServiceHybridMachineInternal struct {
-	cacheSystemData any
+	cacheSystemData       any
+	cacheIdentityTenantId string
+}
+
+// hybridMachineManagement holds the machine's identity, patch, and agent
+// upgrade settings.
+type hybridMachineManagement struct {
+	kind                    *string
+	identityType            *string
+	principalID             *string
+	tenantID                *string
+	patchMode               *string
+	assessmentMode          *string
+	hotpatchEnabled         *bool
+	agentAutoUpgradeEnabled *bool
+	mssqlDiscovered         *bool
+}
+
+// hybridMachineManagementFields reads the machine's identity, patch settings,
+// agent upgrade setting, and SQL Server discovery flag. Patch settings live
+// under the Windows or the Linux OS profile, whichever the machine has.
+func hybridMachineManagementFields(m *hybridcompute.Machine) hybridMachineManagement {
+	var res hybridMachineManagement
+	if m == nil {
+		return res
+	}
+	res.kind = stringEnumPtr(m.Kind)
+	if id := m.Identity; id != nil {
+		res.identityType = stringEnumPtr(id.Type)
+		res.principalID = id.PrincipalID
+		res.tenantID = id.TenantID
+	}
+	p := m.Properties
+	if p == nil {
+		return res
+	}
+	res.mssqlDiscovered = parseAgentBool(p.MssqlDiscovered)
+	if p.AgentUpgrade != nil {
+		res.agentAutoUpgradeEnabled = p.AgentUpgrade.EnableAutomaticUpgrade
+	}
+	var patch *hybridcompute.PatchSettings
+	if osp := p.OSProfile; osp != nil {
+		if osp.WindowsConfiguration != nil && osp.WindowsConfiguration.PatchSettings != nil {
+			patch = osp.WindowsConfiguration.PatchSettings
+		} else if osp.LinuxConfiguration != nil {
+			patch = osp.LinuxConfiguration.PatchSettings
+		}
+	}
+	if patch != nil {
+		res.patchMode = stringEnumPtr(patch.PatchMode)
+		res.assessmentMode = stringEnumPtr(patch.AssessmentMode)
+		res.hotpatchEnabled = patch.EnableHotpatching
+	}
+	return res
+}
+
+func (a *mqlAzureSubscriptionComputeServiceHybridMachine) systemAssignedIdentity() (*mqlAzureSubscriptionManagedIdentity, error) {
+	return newSystemAssignedManagedIdentity(a.MqlRuntime, a.Id.Data, a.PrincipalId.Data, a.cacheIdentityTenantId, &a.SystemAssignedIdentity)
 }
 
 type mqlAzureSubscriptionComputeServiceHybridMachineExtensionInternal struct {
 	cacheSystemData any
 }
 
+// initAzureSubscriptionComputeServiceHybridMachine resolves a single Arc
+// machine by its ARM id. Called without arguments, as for a discovered
+// azure-hybridcompute-machine asset, it takes the id from the asset.
 func initAzureSubscriptionComputeServiceHybridMachine(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
-	if len(args) > 1 {
-		return args, nil, nil
-	}
+	return initFromServiceList(runtime, args,
+		ResourceAzureSubscriptionComputeService,
+		func(s *mqlAzureSubscriptionComputeService) *plugin.TValue[[]any] { return s.GetHybridMachines() },
+		ResourceAzureSubscriptionComputeServiceHybridMachine)
+}
 
-	if len(args) == 0 {
-		if ids := getAssetIdentifier(runtime); ids != nil && ids.id != "" {
-			args["id"] = llx.StringData(ids.id)
-		}
+// parseAgentBool reads the "true"/"false" strings the Connected Machine agent
+// reports for its switches. Anything else, including an absent value, is nil.
+func parseAgentBool(v *string) *bool {
+	if v == nil {
+		return nil
 	}
+	switch strings.ToLower(strings.TrimSpace(*v)) {
+	case "true":
+		b := true
+		return &b
+	case "false":
+		b := false
+		return &b
+	}
+	return nil
+}
 
-	if args["id"] == nil {
-		return nil, nil, errors.New("id required to fetch azure hybrid machine")
-	}
-
-	conn, ok := runtime.Connection.(*connection.AzureConnection)
-	if !ok {
-		return nil, nil, errors.New("invalid connection provided, it is not an Azure connection")
-	}
-
-	res, err := NewResource(runtime, "azure.subscription.computeService", map[string]*llx.RawData{
-		"subscriptionId": llx.StringData(conn.SubId()),
-	})
-	if err != nil {
-		return nil, nil, err
-	}
-	computeSvc := res.(*mqlAzureSubscriptionComputeService)
-	machines := computeSvc.GetHybridMachines()
-	if machines.Error != nil {
-		return nil, nil, machines.Error
-	}
-	id, ok := args["id"].Value.(string)
-	if !ok {
-		return nil, nil, errors.New("id must be a non-nil string value")
-	}
-	wantID := strings.ToLower(id)
-	for _, entry := range machines.Data {
-		machine, ok := entry.(*mqlAzureSubscriptionComputeServiceHybridMachine)
-		if !ok {
+// agentExtensionList renders the agent's extension allow or block list in the
+// "publisher/type" form the agent itself is configured with.
+func agentExtensionList(list []*hybridcompute.ConfigurationExtension) []any {
+	res := []any{}
+	for _, e := range list {
+		if e == nil {
 			continue
 		}
-		if strings.ToLower(machine.Id.Data) == wantID {
-			return args, machine, nil
+		publisher := convert.ToValue(e.Publisher)
+		typ := convert.ToValue(e.Type)
+		if publisher == "" && typ == "" {
+			continue
+		}
+		res = append(res, publisher+"/"+typ)
+	}
+	return res
+}
+
+// hybridAgentConfigArgs flattens the Connected Machine agent configuration
+// onto the machine's args. The proxy URL loses any user information and query
+// string, since a proxy URL can embed its password.
+func hybridAgentConfigArgs(cfg *hybridcompute.AgentConfiguration) map[string]*llx.RawData {
+	if cfg == nil {
+		return map[string]*llx.RawData{
+			"extensionsEnabled":         llx.NilData,
+			"extensionsAllowList":       llx.ArrayData([]any{}, types.String),
+			"extensionsBlockList":       llx.ArrayData([]any{}, types.String),
+			"guestConfigurationEnabled": llx.NilData,
+			"incomingConnectionsPorts":  llx.ArrayData([]any{}, types.String),
+			"agentConfigMode":           llx.NilData,
+			"proxyUrl":                  llx.NilData,
+			"proxyBypass":               llx.ArrayData([]any{}, types.String),
 		}
 	}
-
-	return nil, nil, errors.New("azure hybrid machine does not exist")
+	var proxyURL *string
+	if cfg.ProxyURL != nil {
+		clean, _ := stripURLCredentials(*cfg.ProxyURL)
+		proxyURL = &clean
+	}
+	return map[string]*llx.RawData{
+		"extensionsEnabled":         llx.BoolDataPtr(parseAgentBool(cfg.ExtensionsEnabled)),
+		"extensionsAllowList":       llx.ArrayData(agentExtensionList(cfg.ExtensionsAllowList), types.String),
+		"extensionsBlockList":       llx.ArrayData(agentExtensionList(cfg.ExtensionsBlockList), types.String),
+		"guestConfigurationEnabled": llx.BoolDataPtr(parseAgentBool(cfg.GuestConfigurationEnabled)),
+		"incomingConnectionsPorts":  llx.ArrayData(strPtrsToAny(cfg.IncomingConnectionsPorts), types.String),
+		"agentConfigMode":           llx.StringDataPtr(stringEnumPtr(cfg.ConfigMode)),
+		"proxyUrl":                  llx.StringDataPtr(proxyURL),
+		"proxyBypass":               llx.ArrayData(strPtrsToAny(cfg.ProxyBypass), types.String),
+	}
 }

@@ -25,6 +25,7 @@ const (
 	ResourceOktaUserClient                    string = "okta.user.client"
 	ResourceOktaUserFactor                    string = "okta.userFactor"
 	ResourceOktaAuthenticator                 string = "okta.authenticator"
+	ResourceOktaAuthenticatorAaguid           string = "okta.authenticator.aaguid"
 	ResourceOktaApiToken                      string = "okta.api.token"
 	ResourceOktaRole                          string = "okta.role"
 	ResourceOktaRoleAppTarget                 string = "okta.role.appTarget"
@@ -119,6 +120,10 @@ func init() {
 		"okta.authenticator": {
 			// to override args, implement: initOktaAuthenticator(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createOktaAuthenticator,
+		},
+		"okta.authenticator.aaguid": {
+			// to override args, implement: initOktaAuthenticatorAaguid(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOktaAuthenticatorAaguid,
 		},
 		"okta.api.token": {
 			// to override args, implement: initOktaApiToken(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -435,6 +440,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"okta.identityProviders": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOkta).GetIdentityProviders()).ToDataRes(types.Array(types.Resource("okta.identityProvider")))
+	},
+	"okta.identityProviderKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOkta).GetIdentityProviderKeys()).ToDataRes(types.Array(types.Resource("okta.identityProvider.key")))
 	},
 	"okta.authorizationServers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOkta).GetAuthorizationServers()).ToDataRes(types.Array(types.Resource("okta.authorizationServer")))
@@ -817,6 +825,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"okta.authenticator.lastUpdated": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOktaAuthenticator).GetLastUpdated()).ToDataRes(types.Time)
 	},
+	"okta.authenticator.customAaguids": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOktaAuthenticator).GetCustomAaguids()).ToDataRes(types.Array(types.Resource("okta.authenticator.aaguid")))
+	},
+	"okta.authenticator.aaguid.aaguid": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOktaAuthenticatorAaguid).GetAaguid()).ToDataRes(types.String)
+	},
+	"okta.authenticator.aaguid.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOktaAuthenticatorAaguid).GetName()).ToDataRes(types.String)
+	},
+	"okta.authenticator.aaguid.fipsCompliant": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOktaAuthenticatorAaguid).GetFipsCompliant()).ToDataRes(types.Bool)
+	},
+	"okta.authenticator.aaguid.hardwareProtected": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOktaAuthenticatorAaguid).GetHardwareProtected()).ToDataRes(types.Bool)
+	},
+	"okta.authenticator.aaguid.platformAttached": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOktaAuthenticatorAaguid).GetPlatformAttached()).ToDataRes(types.Bool)
+	},
+	"okta.authenticator.aaguid.attestationRootCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOktaAuthenticatorAaguid).GetAttestationRootCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
 	"okta.api.token.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOktaApiToken).GetId()).ToDataRes(types.String)
 	},
@@ -1015,6 +1044,36 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"okta.application.universalLogoutIdentityStack": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOktaApplication).GetUniversalLogoutIdentityStack()).ToDataRes(types.String)
 	},
+	"okta.application.samlSignatureAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOktaApplication).GetSamlSignatureAlgorithm()).ToDataRes(types.String)
+	},
+	"okta.application.samlDigestAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOktaApplication).GetSamlDigestAlgorithm()).ToDataRes(types.String)
+	},
+	"okta.application.samlAssertionEncryptionEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOktaApplication).GetSamlAssertionEncryptionEnabled()).ToDataRes(types.Bool)
+	},
+	"okta.application.samlAssertionEncryptionAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOktaApplication).GetSamlAssertionEncryptionAlgorithm()).ToDataRes(types.String)
+	},
+	"okta.application.samlKeyTransportAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOktaApplication).GetSamlKeyTransportAlgorithm()).ToDataRes(types.String)
+	},
+	"okta.application.samlAssertionEncryptionCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOktaApplication).GetSamlAssertionEncryptionCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"okta.application.samlSpCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOktaApplication).GetSamlSpCertificate()).ToDataRes(types.Resource("certificate"))
+	},
+	"okta.application.oidcIdTokenEncryptedResponseAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOktaApplication).GetOidcIdTokenEncryptedResponseAlgorithm()).ToDataRes(types.String)
+	},
+	"okta.application.oidcRequestObjectSigningAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOktaApplication).GetOidcRequestObjectSigningAlgorithm()).ToDataRes(types.String)
+	},
+	"okta.application.oauthTokenEndpointAuthMethod": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOktaApplication).GetOauthTokenEndpointAuthMethod()).ToDataRes(types.String)
+	},
 	"okta.application.signingKeys": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOktaApplication).GetSigningKeys()).ToDataRes(types.Array(types.Resource("okta.application.key")))
 	},
@@ -1092,6 +1151,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"okta.application.key.x5c": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOktaApplicationKey).GetX5c()).ToDataRes(types.Array(types.String))
+	},
+	"okta.application.key.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOktaApplicationKey).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
 	},
 	"okta.application.key.x5t": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOktaApplicationKey).GetX5t()).ToDataRes(types.String)
@@ -1450,6 +1512,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"okta.identityProvider.signingKeys": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOktaIdentityProvider).GetSigningKeys()).ToDataRes(types.Array(types.Resource("okta.identityProvider.key")))
 	},
+	"okta.identityProvider.trustKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOktaIdentityProvider).GetTrustKey()).ToDataRes(types.Resource("okta.identityProvider.key"))
+	},
+	"okta.identityProvider.additionalTrustKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOktaIdentityProvider).GetAdditionalTrustKeys()).ToDataRes(types.Array(types.Resource("okta.identityProvider.key")))
+	},
 	"okta.identityProvider.key.identityProviderId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOktaIdentityProviderKey).GetIdentityProviderId()).ToDataRes(types.String)
 	},
@@ -1482,6 +1550,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"okta.identityProvider.key.x5c": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOktaIdentityProviderKey).GetX5c()).ToDataRes(types.Array(types.String))
+	},
+	"okta.identityProvider.key.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOktaIdentityProviderKey).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
 	},
 	"okta.identityProvider.key.x5t": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOktaIdentityProviderKey).GetX5t()).ToDataRes(types.String)
@@ -1521,6 +1592,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"okta.authorizationServer.signingKid": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOktaAuthorizationServer).GetSigningKid()).ToDataRes(types.String)
+	},
+	"okta.authorizationServer.signingKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOktaAuthorizationServer).GetSigningKey()).ToDataRes(types.Resource("okta.authorizationServer.key"))
 	},
 	"okta.authorizationServer.signingRotationMode": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOktaAuthorizationServer).GetSigningRotationMode()).ToDataRes(types.String)
@@ -1725,6 +1799,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"okta.authorizationServer.key.x5c": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOktaAuthorizationServerKey).GetX5c()).ToDataRes(types.Array(types.String))
+	},
+	"okta.authorizationServer.key.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOktaAuthorizationServerKey).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
 	},
 	"okta.authorizationServer.key.x5t": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOktaAuthorizationServerKey).GetX5t()).ToDataRes(types.String)
@@ -2231,6 +2308,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"okta.identityProviders": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOkta).IdentityProviders, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"okta.identityProviderKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOkta).IdentityProviderKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"okta.authorizationServers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2773,6 +2854,38 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOktaAuthenticator).LastUpdated, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"okta.authenticator.customAaguids": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOktaAuthenticator).CustomAaguids, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"okta.authenticator.aaguid.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOktaAuthenticatorAaguid).__id, ok = v.Value.(string)
+		return
+	},
+	"okta.authenticator.aaguid.aaguid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOktaAuthenticatorAaguid).Aaguid, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"okta.authenticator.aaguid.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOktaAuthenticatorAaguid).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"okta.authenticator.aaguid.fipsCompliant": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOktaAuthenticatorAaguid).FipsCompliant, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"okta.authenticator.aaguid.hardwareProtected": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOktaAuthenticatorAaguid).HardwareProtected, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"okta.authenticator.aaguid.platformAttached": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOktaAuthenticatorAaguid).PlatformAttached, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"okta.authenticator.aaguid.attestationRootCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOktaAuthenticatorAaguid).AttestationRootCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"okta.api.token.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOktaApiToken).__id, ok = v.Value.(string)
 		return
@@ -3065,6 +3178,46 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOktaApplication).UniversalLogoutIdentityStack, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"okta.application.samlSignatureAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOktaApplication).SamlSignatureAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"okta.application.samlDigestAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOktaApplication).SamlDigestAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"okta.application.samlAssertionEncryptionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOktaApplication).SamlAssertionEncryptionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"okta.application.samlAssertionEncryptionAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOktaApplication).SamlAssertionEncryptionAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"okta.application.samlKeyTransportAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOktaApplication).SamlKeyTransportAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"okta.application.samlAssertionEncryptionCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOktaApplication).SamlAssertionEncryptionCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"okta.application.samlSpCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOktaApplication).SamlSpCertificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
+	"okta.application.oidcIdTokenEncryptedResponseAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOktaApplication).OidcIdTokenEncryptedResponseAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"okta.application.oidcRequestObjectSigningAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOktaApplication).OidcRequestObjectSigningAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"okta.application.oauthTokenEndpointAuthMethod": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOktaApplication).OauthTokenEndpointAuthMethod, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"okta.application.signingKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOktaApplication).SigningKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -3175,6 +3328,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"okta.application.key.x5c": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOktaApplicationKey).X5c, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"okta.application.key.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOktaApplicationKey).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"okta.application.key.x5t": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3713,6 +3870,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOktaIdentityProvider).SigningKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"okta.identityProvider.trustKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOktaIdentityProvider).TrustKey, ok = plugin.RawToTValue[*mqlOktaIdentityProviderKey](v.Value, v.Error)
+		return
+	},
+	"okta.identityProvider.additionalTrustKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOktaIdentityProvider).AdditionalTrustKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"okta.identityProvider.key.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOktaIdentityProviderKey).__id, ok = v.Value.(string)
 		return
@@ -3759,6 +3924,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"okta.identityProvider.key.x5c": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOktaIdentityProviderKey).X5c, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"okta.identityProvider.key.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOktaIdentityProviderKey).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"okta.identityProvider.key.x5t": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3815,6 +3984,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"okta.authorizationServer.signingKid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOktaAuthorizationServer).SigningKid, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"okta.authorizationServer.signingKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOktaAuthorizationServer).SigningKey, ok = plugin.RawToTValue[*mqlOktaAuthorizationServerKey](v.Value, v.Error)
 		return
 	},
 	"okta.authorizationServer.signingRotationMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -4107,6 +4280,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"okta.authorizationServer.key.x5c": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOktaAuthorizationServerKey).X5c, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"okta.authorizationServer.key.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOktaAuthorizationServerKey).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"okta.authorizationServer.key.x5t": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -4833,6 +5010,7 @@ type mqlOkta struct {
 	Authenticators          plugin.TValue[[]any]
 	ApiTokens               plugin.TValue[[]any]
 	IdentityProviders       plugin.TValue[[]any]
+	IdentityProviderKeys    plugin.TValue[[]any]
 	AuthorizationServers    plugin.TValue[[]any]
 	ResourceSets            plugin.TValue[[]any]
 	EventHooks              plugin.TValue[[]any]
@@ -5064,6 +5242,22 @@ func (c *mqlOkta) GetIdentityProviders() *plugin.TValue[[]any] {
 		}
 
 		return c.identityProviders()
+	})
+}
+
+func (c *mqlOkta) GetIdentityProviderKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IdentityProviderKeys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("okta", c.__id, "identityProviderKeys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.identityProviderKeys()
 	})
 }
 
@@ -6485,6 +6679,7 @@ type mqlOktaAuthenticator struct {
 	UserVerification       plugin.TValue[string]
 	Created                plugin.TValue[*time.Time]
 	LastUpdated            plugin.TValue[*time.Time]
+	CustomAaguids          plugin.TValue[[]any]
 }
 
 // createOktaAuthenticator creates a new instance of this resource
@@ -6584,6 +6779,103 @@ func (c *mqlOktaAuthenticator) GetCreated() *plugin.TValue[*time.Time] {
 
 func (c *mqlOktaAuthenticator) GetLastUpdated() *plugin.TValue[*time.Time] {
 	return &c.LastUpdated
+}
+
+func (c *mqlOktaAuthenticator) GetCustomAaguids() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CustomAaguids, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("okta.authenticator", c.__id, "customAaguids")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.customAaguids()
+	})
+}
+
+// mqlOktaAuthenticatorAaguid for the okta.authenticator.aaguid resource
+type mqlOktaAuthenticatorAaguid struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOktaAuthenticatorAaguidInternal
+	Aaguid                      plugin.TValue[string]
+	Name                        plugin.TValue[string]
+	FipsCompliant               plugin.TValue[bool]
+	HardwareProtected           plugin.TValue[bool]
+	PlatformAttached            plugin.TValue[bool]
+	AttestationRootCertificates plugin.TValue[[]any]
+}
+
+// createOktaAuthenticatorAaguid creates a new instance of this resource
+func createOktaAuthenticatorAaguid(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOktaAuthenticatorAaguid{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("okta.authenticator.aaguid", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOktaAuthenticatorAaguid) MqlName() string {
+	return "okta.authenticator.aaguid"
+}
+
+func (c *mqlOktaAuthenticatorAaguid) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOktaAuthenticatorAaguid) GetAaguid() *plugin.TValue[string] {
+	return &c.Aaguid
+}
+
+func (c *mqlOktaAuthenticatorAaguid) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOktaAuthenticatorAaguid) GetFipsCompliant() *plugin.TValue[bool] {
+	return &c.FipsCompliant
+}
+
+func (c *mqlOktaAuthenticatorAaguid) GetHardwareProtected() *plugin.TValue[bool] {
+	return &c.HardwareProtected
+}
+
+func (c *mqlOktaAuthenticatorAaguid) GetPlatformAttached() *plugin.TValue[bool] {
+	return &c.PlatformAttached
+}
+
+func (c *mqlOktaAuthenticatorAaguid) GetAttestationRootCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AttestationRootCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("okta.authenticator.aaguid", c.__id, "attestationRootCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.attestationRootCertificates()
+	})
 }
 
 // mqlOktaApiToken for the okta.api.token resource
@@ -7267,29 +7559,39 @@ type mqlOktaApplication struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlOktaApplicationInternal it will be used here
-	Id                           plugin.TValue[string]
-	Name                         plugin.TValue[string]
-	Label                        plugin.TValue[string]
-	Created                      plugin.TValue[*time.Time]
-	LastUpdated                  plugin.TValue[*time.Time]
-	Credentials                  plugin.TValue[any]
-	Features                     plugin.TValue[[]any]
-	Licensing                    plugin.TValue[any]
-	Profile                      plugin.TValue[any]
-	Settings                     plugin.TValue[any]
-	SignOnMode                   plugin.TValue[string]
-	Status                       plugin.TValue[string]
-	Visibility                   plugin.TValue[any]
-	UniversalLogoutStatus        plugin.TValue[string]
-	UniversalLogoutSupportType   plugin.TValue[string]
-	UniversalLogoutProtocol      plugin.TValue[string]
-	UniversalLogoutIdentityStack plugin.TValue[string]
-	SigningKeys                  plugin.TValue[[]any]
-	AssignedUsers                plugin.TValue[[]any]
-	AssignedGroups               plugin.TValue[[]any]
-	ScopeConsentGrants           plugin.TValue[[]any]
-	AdminRoles                   plugin.TValue[[]any]
-	Tokens                       plugin.TValue[[]any]
+	Id                                    plugin.TValue[string]
+	Name                                  plugin.TValue[string]
+	Label                                 plugin.TValue[string]
+	Created                               plugin.TValue[*time.Time]
+	LastUpdated                           plugin.TValue[*time.Time]
+	Credentials                           plugin.TValue[any]
+	Features                              plugin.TValue[[]any]
+	Licensing                             plugin.TValue[any]
+	Profile                               plugin.TValue[any]
+	Settings                              plugin.TValue[any]
+	SignOnMode                            plugin.TValue[string]
+	Status                                plugin.TValue[string]
+	Visibility                            plugin.TValue[any]
+	UniversalLogoutStatus                 plugin.TValue[string]
+	UniversalLogoutSupportType            plugin.TValue[string]
+	UniversalLogoutProtocol               plugin.TValue[string]
+	UniversalLogoutIdentityStack          plugin.TValue[string]
+	SamlSignatureAlgorithm                plugin.TValue[string]
+	SamlDigestAlgorithm                   plugin.TValue[string]
+	SamlAssertionEncryptionEnabled        plugin.TValue[bool]
+	SamlAssertionEncryptionAlgorithm      plugin.TValue[string]
+	SamlKeyTransportAlgorithm             plugin.TValue[string]
+	SamlAssertionEncryptionCertificates   plugin.TValue[[]any]
+	SamlSpCertificate                     plugin.TValue[plugin.Resource]
+	OidcIdTokenEncryptedResponseAlgorithm plugin.TValue[string]
+	OidcRequestObjectSigningAlgorithm     plugin.TValue[string]
+	OauthTokenEndpointAuthMethod          plugin.TValue[string]
+	SigningKeys                           plugin.TValue[[]any]
+	AssignedUsers                         plugin.TValue[[]any]
+	AssignedGroups                        plugin.TValue[[]any]
+	ScopeConsentGrants                    plugin.TValue[[]any]
+	AdminRoles                            plugin.TValue[[]any]
+	Tokens                                plugin.TValue[[]any]
 }
 
 // createOktaApplication creates a new instance of this resource
@@ -7395,6 +7697,70 @@ func (c *mqlOktaApplication) GetUniversalLogoutProtocol() *plugin.TValue[string]
 
 func (c *mqlOktaApplication) GetUniversalLogoutIdentityStack() *plugin.TValue[string] {
 	return &c.UniversalLogoutIdentityStack
+}
+
+func (c *mqlOktaApplication) GetSamlSignatureAlgorithm() *plugin.TValue[string] {
+	return &c.SamlSignatureAlgorithm
+}
+
+func (c *mqlOktaApplication) GetSamlDigestAlgorithm() *plugin.TValue[string] {
+	return &c.SamlDigestAlgorithm
+}
+
+func (c *mqlOktaApplication) GetSamlAssertionEncryptionEnabled() *plugin.TValue[bool] {
+	return &c.SamlAssertionEncryptionEnabled
+}
+
+func (c *mqlOktaApplication) GetSamlAssertionEncryptionAlgorithm() *plugin.TValue[string] {
+	return &c.SamlAssertionEncryptionAlgorithm
+}
+
+func (c *mqlOktaApplication) GetSamlKeyTransportAlgorithm() *plugin.TValue[string] {
+	return &c.SamlKeyTransportAlgorithm
+}
+
+func (c *mqlOktaApplication) GetSamlAssertionEncryptionCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SamlAssertionEncryptionCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("okta.application", c.__id, "samlAssertionEncryptionCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.samlAssertionEncryptionCertificates()
+	})
+}
+
+func (c *mqlOktaApplication) GetSamlSpCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.SamlSpCertificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("okta.application", c.__id, "samlSpCertificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.samlSpCertificate()
+	})
+}
+
+func (c *mqlOktaApplication) GetOidcIdTokenEncryptedResponseAlgorithm() *plugin.TValue[string] {
+	return &c.OidcIdTokenEncryptedResponseAlgorithm
+}
+
+func (c *mqlOktaApplication) GetOidcRequestObjectSigningAlgorithm() *plugin.TValue[string] {
+	return &c.OidcRequestObjectSigningAlgorithm
+}
+
+func (c *mqlOktaApplication) GetOauthTokenEndpointAuthMethod() *plugin.TValue[string] {
+	return &c.OauthTokenEndpointAuthMethod
 }
 
 func (c *mqlOktaApplication) GetSigningKeys() *plugin.TValue[[]any] {
@@ -7605,6 +7971,7 @@ type mqlOktaApplicationKey struct {
 	LastUpdated   plugin.TValue[*time.Time]
 	ExpiresAt     plugin.TValue[*time.Time]
 	X5c           plugin.TValue[[]any]
+	Certificates  plugin.TValue[[]any]
 	X5t           plugin.TValue[string]
 	X5tS256       plugin.TValue[string]
 	N             plugin.TValue[string]
@@ -7690,6 +8057,22 @@ func (c *mqlOktaApplicationKey) GetExpiresAt() *plugin.TValue[*time.Time] {
 
 func (c *mqlOktaApplicationKey) GetX5c() *plugin.TValue[[]any] {
 	return &c.X5c
+}
+
+func (c *mqlOktaApplicationKey) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("okta.application.key", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
 }
 
 func (c *mqlOktaApplicationKey) GetX5t() *plugin.TValue[string] {
@@ -8994,16 +9377,18 @@ type mqlOktaIdentityProvider struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlOktaIdentityProviderInternal it will be used here
-	Id          plugin.TValue[string]
-	Name        plugin.TValue[string]
-	Type        plugin.TValue[string]
-	Status      plugin.TValue[string]
-	IssuerMode  plugin.TValue[string]
-	Protocol    plugin.TValue[any]
-	Policy      plugin.TValue[any]
-	Created     plugin.TValue[*time.Time]
-	LastUpdated plugin.TValue[*time.Time]
-	SigningKeys plugin.TValue[[]any]
+	Id                  plugin.TValue[string]
+	Name                plugin.TValue[string]
+	Type                plugin.TValue[string]
+	Status              plugin.TValue[string]
+	IssuerMode          plugin.TValue[string]
+	Protocol            plugin.TValue[any]
+	Policy              plugin.TValue[any]
+	Created             plugin.TValue[*time.Time]
+	LastUpdated         plugin.TValue[*time.Time]
+	SigningKeys         plugin.TValue[[]any]
+	TrustKey            plugin.TValue[*mqlOktaIdentityProviderKey]
+	AdditionalTrustKeys plugin.TValue[[]any]
 }
 
 // createOktaIdentityProvider creates a new instance of this resource
@@ -9095,6 +9480,38 @@ func (c *mqlOktaIdentityProvider) GetSigningKeys() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlOktaIdentityProvider) GetTrustKey() *plugin.TValue[*mqlOktaIdentityProviderKey] {
+	return plugin.GetOrCompute[*mqlOktaIdentityProviderKey](&c.TrustKey, func() (*mqlOktaIdentityProviderKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("okta.identityProvider", c.__id, "trustKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOktaIdentityProviderKey), nil
+			}
+		}
+
+		return c.trustKey()
+	})
+}
+
+func (c *mqlOktaIdentityProvider) GetAdditionalTrustKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AdditionalTrustKeys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("okta.identityProvider", c.__id, "additionalTrustKeys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.additionalTrustKeys()
+	})
+}
+
 // mqlOktaIdentityProviderKey for the okta.identityProvider.key resource
 type mqlOktaIdentityProviderKey struct {
 	MqlRuntime *plugin.Runtime
@@ -9111,6 +9528,7 @@ type mqlOktaIdentityProviderKey struct {
 	LastUpdated        plugin.TValue[*time.Time]
 	ExpiresAt          plugin.TValue[*time.Time]
 	X5c                plugin.TValue[[]any]
+	Certificates       plugin.TValue[[]any]
 	X5t                plugin.TValue[string]
 	X5tS256            plugin.TValue[string]
 	N                  plugin.TValue[string]
@@ -9198,6 +9616,22 @@ func (c *mqlOktaIdentityProviderKey) GetX5c() *plugin.TValue[[]any] {
 	return &c.X5c
 }
 
+func (c *mqlOktaIdentityProviderKey) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("okta.identityProvider.key", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
+}
+
 func (c *mqlOktaIdentityProviderKey) GetX5t() *plugin.TValue[string] {
 	return &c.X5t
 }
@@ -9228,6 +9662,7 @@ type mqlOktaAuthorizationServer struct {
 	IssuerMode                            plugin.TValue[string]
 	Audiences                             plugin.TValue[[]any]
 	SigningKid                            plugin.TValue[string]
+	SigningKey                            plugin.TValue[*mqlOktaAuthorizationServerKey]
 	SigningRotationMode                   plugin.TValue[string]
 	SigningLastRotated                    plugin.TValue[*time.Time]
 	SigningNextRotation                   plugin.TValue[*time.Time]
@@ -9314,6 +9749,22 @@ func (c *mqlOktaAuthorizationServer) GetAudiences() *plugin.TValue[[]any] {
 
 func (c *mqlOktaAuthorizationServer) GetSigningKid() *plugin.TValue[string] {
 	return &c.SigningKid
+}
+
+func (c *mqlOktaAuthorizationServer) GetSigningKey() *plugin.TValue[*mqlOktaAuthorizationServerKey] {
+	return plugin.GetOrCompute[*mqlOktaAuthorizationServerKey](&c.SigningKey, func() (*mqlOktaAuthorizationServerKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("okta.authorizationServer", c.__id, "signingKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOktaAuthorizationServerKey), nil
+			}
+		}
+
+		return c.signingKey()
+	})
 }
 
 func (c *mqlOktaAuthorizationServer) GetSigningRotationMode() *plugin.TValue[string] {
@@ -9840,6 +10291,7 @@ type mqlOktaAuthorizationServerKey struct {
 	LastUpdated           plugin.TValue[*time.Time]
 	ExpiresAt             plugin.TValue[*time.Time]
 	X5c                   plugin.TValue[[]any]
+	Certificates          plugin.TValue[[]any]
 	X5t                   plugin.TValue[string]
 	X5tS256               plugin.TValue[string]
 	N                     plugin.TValue[string]
@@ -9925,6 +10377,22 @@ func (c *mqlOktaAuthorizationServerKey) GetExpiresAt() *plugin.TValue[*time.Time
 
 func (c *mqlOktaAuthorizationServerKey) GetX5c() *plugin.TValue[[]any] {
 	return &c.X5c
+}
+
+func (c *mqlOktaAuthorizationServerKey) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("okta.authorizationServer.key", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
 }
 
 func (c *mqlOktaAuthorizationServerKey) GetX5t() *plugin.TValue[string] {

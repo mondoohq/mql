@@ -35,7 +35,7 @@ func NewHashes(integrity string) []languages.PackageHash {
 		return nil
 	}
 	var hashes []languages.PackageHash
-	for _, entry := range strings.Fields(integrity) {
+	for entry := range strings.FieldsSeq(integrity) {
 		dash := strings.IndexByte(entry, '-')
 		if dash <= 0 {
 			continue
@@ -54,8 +54,14 @@ func NewHashes(integrity string) []languages.PackageHash {
 }
 
 // NewPackageUrl creates a npm package url for a given package name and version
-// see https://github.com/package-url/purl-spec/blob/master/PURL-TYPES.rst#npm
+// see https://github.com/package-url/purl-spec/blob/main/docs/types/definitions/npm-definition.md
 func NewPackageUrl(name string, version string) string {
+	return NewPackageUrlWithQualifiers(name, version, nil)
+}
+
+// NewPackageUrlWithQualifiers is NewPackageUrl for a package that needs
+// qualifiers to say where it came from, such as a git dependency's vcs_url.
+func NewPackageUrlWithQualifiers(name string, version string, qualifiers packageurl.Qualifiers) string {
 	namespace := ""
 	// ensure the name is according to the PURL spec
 	name = strings.ReplaceAll(name, "_", "-")
@@ -71,7 +77,7 @@ func NewPackageUrl(name string, version string) string {
 		namespace,
 		name,
 		cleanVersion(version),
-		nil,
+		qualifiers,
 		"").String()
 }
 

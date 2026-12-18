@@ -45,6 +45,7 @@ const (
 	ResourceGoogleworkspaceEndpoint             string = "googleworkspace.endpoint"
 	ResourceGoogleworkspaceEndpointUser         string = "googleworkspace.endpoint.user"
 	ResourceGoogleworkspacePolicy               string = "googleworkspace.policy"
+	ResourceGoogleworkspaceChatSpace            string = "googleworkspace.chatSpace"
 	ResourceGoogleworkspaceChromeOsDevice       string = "googleworkspace.chromeOsDevice"
 	ResourceGoogleworkspaceMobileDevice         string = "googleworkspace.mobileDevice"
 )
@@ -169,6 +170,10 @@ func init() {
 			// to override args, implement: initGoogleworkspacePolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createGoogleworkspacePolicy,
 		},
+		"googleworkspace.chatSpace": {
+			// to override args, implement: initGoogleworkspaceChatSpace(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGoogleworkspaceChatSpace,
+		},
 		"googleworkspace.chromeOsDevice": {
 			// to override args, implement: initGoogleworkspaceChromeOsDevice(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createGoogleworkspaceChromeOsDevice,
@@ -292,6 +297,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"googleworkspace.roleAssignments": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGoogleworkspace).GetRoleAssignments()).ToDataRes(types.Array(types.Resource("googleworkspace.role.assignment")))
+	},
+	"googleworkspace.chatSpaces": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGoogleworkspace).GetChatSpaces()).ToDataRes(types.Array(types.Resource("googleworkspace.chatSpace")))
 	},
 	"googleworkspace.calendar.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGoogleworkspaceCalendar).GetId()).ToDataRes(types.String)
@@ -638,6 +646,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"googleworkspace.user.sshPublicKey.expirationTimeUsec": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGoogleworkspaceUserSshPublicKey).GetExpirationTimeUsec()).ToDataRes(types.String)
 	},
+	"googleworkspace.user.sshPublicKey.expiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGoogleworkspaceUserSshPublicKey).GetExpiresAt()).ToDataRes(types.Time)
+	},
 	"googleworkspace.user.sshPublicKey.fingerprint": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGoogleworkspaceUserSshPublicKey).GetFingerprint()).ToDataRes(types.String)
 	},
@@ -826,6 +837,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"googleworkspace.role.assignment.condition": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGoogleworkspaceRoleAssignment).GetCondition()).ToDataRes(types.String)
+	},
+	"googleworkspace.role.assignment.expiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGoogleworkspaceRoleAssignment).GetExpiresAt()).ToDataRes(types.Time)
 	},
 	"googleworkspace.role.assignment.user": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGoogleworkspaceRoleAssignment).GetUser()).ToDataRes(types.Resource("googleworkspace.user"))
@@ -1100,6 +1114,63 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"googleworkspace.policy.value": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGoogleworkspacePolicy).GetValue()).ToDataRes(types.Dict)
 	},
+	"googleworkspace.chatSpace.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGoogleworkspaceChatSpace).GetName()).ToDataRes(types.String)
+	},
+	"googleworkspace.chatSpace.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGoogleworkspaceChatSpace).GetDisplayName()).ToDataRes(types.String)
+	},
+	"googleworkspace.chatSpace.spaceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGoogleworkspaceChatSpace).GetSpaceType()).ToDataRes(types.String)
+	},
+	"googleworkspace.chatSpace.spaceThreadingState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGoogleworkspaceChatSpace).GetSpaceThreadingState()).ToDataRes(types.String)
+	},
+	"googleworkspace.chatSpace.spaceHistoryState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGoogleworkspaceChatSpace).GetSpaceHistoryState()).ToDataRes(types.String)
+	},
+	"googleworkspace.chatSpace.externalUserAllowed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGoogleworkspaceChatSpace).GetExternalUserAllowed()).ToDataRes(types.Bool)
+	},
+	"googleworkspace.chatSpace.accessState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGoogleworkspaceChatSpace).GetAccessState()).ToDataRes(types.String)
+	},
+	"googleworkspace.chatSpace.audience": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGoogleworkspaceChatSpace).GetAudience()).ToDataRes(types.String)
+	},
+	"googleworkspace.chatSpace.joinedDirectHumanUserCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGoogleworkspaceChatSpace).GetJoinedDirectHumanUserCount()).ToDataRes(types.Int)
+	},
+	"googleworkspace.chatSpace.joinedGroupCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGoogleworkspaceChatSpace).GetJoinedGroupCount()).ToDataRes(types.Int)
+	},
+	"googleworkspace.chatSpace.createTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGoogleworkspaceChatSpace).GetCreateTime()).ToDataRes(types.Time)
+	},
+	"googleworkspace.chatSpace.lastActiveTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGoogleworkspaceChatSpace).GetLastActiveTime()).ToDataRes(types.Time)
+	},
+	"googleworkspace.chatSpace.adminInstalled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGoogleworkspaceChatSpace).GetAdminInstalled()).ToDataRes(types.Bool)
+	},
+	"googleworkspace.chatSpace.importMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGoogleworkspaceChatSpace).GetImportMode()).ToDataRes(types.Bool)
+	},
+	"googleworkspace.chatSpace.importModeExpireTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGoogleworkspaceChatSpace).GetImportModeExpireTime()).ToDataRes(types.Time)
+	},
+	"googleworkspace.chatSpace.spaceUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGoogleworkspaceChatSpace).GetSpaceUri()).ToDataRes(types.String)
+	},
+	"googleworkspace.chatSpace.permissionSettings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGoogleworkspaceChatSpace).GetPermissionSettings()).ToDataRes(types.Dict)
+	},
+	"googleworkspace.chatSpace.sessionState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGoogleworkspaceChatSpace).GetSessionState()).ToDataRes(types.String)
+	},
+	"googleworkspace.chatSpace.sessionEnableTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGoogleworkspaceChatSpace).GetSessionEnableTime()).ToDataRes(types.Time)
+	},
 	"googleworkspace.chromeOsDevice.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGoogleworkspaceChromeOsDevice).GetId()).ToDataRes(types.String)
 	},
@@ -1333,6 +1404,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"googleworkspace.roleAssignments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGoogleworkspace).RoleAssignments, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"googleworkspace.chatSpaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGoogleworkspace).ChatSpaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"googleworkspace.calendar.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1847,6 +1922,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGoogleworkspaceUserSshPublicKey).ExpirationTimeUsec, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"googleworkspace.user.sshPublicKey.expiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGoogleworkspaceUserSshPublicKey).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 	"googleworkspace.user.sshPublicKey.fingerprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGoogleworkspaceUserSshPublicKey).Fingerprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -2125,6 +2204,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"googleworkspace.role.assignment.condition": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGoogleworkspaceRoleAssignment).Condition, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"googleworkspace.role.assignment.expiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGoogleworkspaceRoleAssignment).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"googleworkspace.role.assignment.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2523,6 +2606,86 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGoogleworkspacePolicy).Value, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
+	"googleworkspace.chatSpace.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGoogleworkspaceChatSpace).__id, ok = v.Value.(string)
+		return
+	},
+	"googleworkspace.chatSpace.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGoogleworkspaceChatSpace).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"googleworkspace.chatSpace.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGoogleworkspaceChatSpace).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"googleworkspace.chatSpace.spaceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGoogleworkspaceChatSpace).SpaceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"googleworkspace.chatSpace.spaceThreadingState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGoogleworkspaceChatSpace).SpaceThreadingState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"googleworkspace.chatSpace.spaceHistoryState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGoogleworkspaceChatSpace).SpaceHistoryState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"googleworkspace.chatSpace.externalUserAllowed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGoogleworkspaceChatSpace).ExternalUserAllowed, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"googleworkspace.chatSpace.accessState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGoogleworkspaceChatSpace).AccessState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"googleworkspace.chatSpace.audience": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGoogleworkspaceChatSpace).Audience, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"googleworkspace.chatSpace.joinedDirectHumanUserCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGoogleworkspaceChatSpace).JoinedDirectHumanUserCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"googleworkspace.chatSpace.joinedGroupCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGoogleworkspaceChatSpace).JoinedGroupCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"googleworkspace.chatSpace.createTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGoogleworkspaceChatSpace).CreateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"googleworkspace.chatSpace.lastActiveTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGoogleworkspaceChatSpace).LastActiveTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"googleworkspace.chatSpace.adminInstalled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGoogleworkspaceChatSpace).AdminInstalled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"googleworkspace.chatSpace.importMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGoogleworkspaceChatSpace).ImportMode, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"googleworkspace.chatSpace.importModeExpireTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGoogleworkspaceChatSpace).ImportModeExpireTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"googleworkspace.chatSpace.spaceUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGoogleworkspaceChatSpace).SpaceUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"googleworkspace.chatSpace.permissionSettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGoogleworkspaceChatSpace).PermissionSettings, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"googleworkspace.chatSpace.sessionState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGoogleworkspaceChatSpace).SessionState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"googleworkspace.chatSpace.sessionEnableTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGoogleworkspaceChatSpace).SessionEnableTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 	"googleworkspace.chromeOsDevice.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGoogleworkspaceChromeOsDevice).__id, ok = v.Value.(string)
 		return
@@ -2787,6 +2950,7 @@ type mqlGoogleworkspace struct {
 	ChromeOsDevices plugin.TValue[[]any]
 	MobileDevices   plugin.TValue[[]any]
 	RoleAssignments plugin.TValue[[]any]
+	ChatSpaces      plugin.TValue[[]any]
 }
 
 // createGoogleworkspace creates a new instance of this resource
@@ -3063,6 +3227,22 @@ func (c *mqlGoogleworkspace) GetRoleAssignments() *plugin.TValue[[]any] {
 		}
 
 		return c.roleAssignments()
+	})
+}
+
+func (c *mqlGoogleworkspace) GetChatSpaces() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ChatSpaces, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("googleworkspace", c.__id, "chatSpaces")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.chatSpaces()
 	})
 }
 
@@ -4173,6 +4353,7 @@ type mqlGoogleworkspaceUserSshPublicKey struct {
 	// optional: if you define mqlGoogleworkspaceUserSshPublicKeyInternal it will be used here
 	Key                plugin.TValue[string]
 	ExpirationTimeUsec plugin.TValue[string]
+	ExpiresAt          plugin.TValue[*time.Time]
 	Fingerprint        plugin.TValue[string]
 }
 
@@ -4214,6 +4395,10 @@ func (c *mqlGoogleworkspaceUserSshPublicKey) GetKey() *plugin.TValue[string] {
 
 func (c *mqlGoogleworkspaceUserSshPublicKey) GetExpirationTimeUsec() *plugin.TValue[string] {
 	return &c.ExpirationTimeUsec
+}
+
+func (c *mqlGoogleworkspaceUserSshPublicKey) GetExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.ExpiresAt
 }
 
 func (c *mqlGoogleworkspaceUserSshPublicKey) GetFingerprint() *plugin.TValue[string] {
@@ -4816,6 +5001,7 @@ type mqlGoogleworkspaceRoleAssignment struct {
 	ScopeType    plugin.TValue[string]
 	OrgUnitId    plugin.TValue[string]
 	Condition    plugin.TValue[string]
+	ExpiresAt    plugin.TValue[*time.Time]
 	User         plugin.TValue[*mqlGoogleworkspaceUser]
 	Role         plugin.TValue[*mqlGoogleworkspaceRole]
 }
@@ -4883,6 +5069,10 @@ func (c *mqlGoogleworkspaceRoleAssignment) GetOrgUnitId() *plugin.TValue[string]
 
 func (c *mqlGoogleworkspaceRoleAssignment) GetCondition() *plugin.TValue[string] {
 	return &c.Condition
+}
+
+func (c *mqlGoogleworkspaceRoleAssignment) GetExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.ExpiresAt
 }
 
 func (c *mqlGoogleworkspaceRoleAssignment) GetUser() *plugin.TValue[*mqlGoogleworkspaceUser] {
@@ -5762,6 +5952,145 @@ func (c *mqlGoogleworkspacePolicy) GetQuery() *plugin.TValue[string] {
 
 func (c *mqlGoogleworkspacePolicy) GetValue() *plugin.TValue[any] {
 	return &c.Value
+}
+
+// mqlGoogleworkspaceChatSpace for the googleworkspace.chatSpace resource
+type mqlGoogleworkspaceChatSpace struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGoogleworkspaceChatSpaceInternal it will be used here
+	Name                       plugin.TValue[string]
+	DisplayName                plugin.TValue[string]
+	SpaceType                  plugin.TValue[string]
+	SpaceThreadingState        plugin.TValue[string]
+	SpaceHistoryState          plugin.TValue[string]
+	ExternalUserAllowed        plugin.TValue[bool]
+	AccessState                plugin.TValue[string]
+	Audience                   plugin.TValue[string]
+	JoinedDirectHumanUserCount plugin.TValue[int64]
+	JoinedGroupCount           plugin.TValue[int64]
+	CreateTime                 plugin.TValue[*time.Time]
+	LastActiveTime             plugin.TValue[*time.Time]
+	AdminInstalled             plugin.TValue[bool]
+	ImportMode                 plugin.TValue[bool]
+	ImportModeExpireTime       plugin.TValue[*time.Time]
+	SpaceUri                   plugin.TValue[string]
+	PermissionSettings         plugin.TValue[any]
+	SessionState               plugin.TValue[string]
+	SessionEnableTime          plugin.TValue[*time.Time]
+}
+
+// createGoogleworkspaceChatSpace creates a new instance of this resource
+func createGoogleworkspaceChatSpace(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGoogleworkspaceChatSpace{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("googleworkspace.chatSpace", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGoogleworkspaceChatSpace) MqlName() string {
+	return "googleworkspace.chatSpace"
+}
+
+func (c *mqlGoogleworkspaceChatSpace) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGoogleworkspaceChatSpace) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGoogleworkspaceChatSpace) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGoogleworkspaceChatSpace) GetSpaceType() *plugin.TValue[string] {
+	return &c.SpaceType
+}
+
+func (c *mqlGoogleworkspaceChatSpace) GetSpaceThreadingState() *plugin.TValue[string] {
+	return &c.SpaceThreadingState
+}
+
+func (c *mqlGoogleworkspaceChatSpace) GetSpaceHistoryState() *plugin.TValue[string] {
+	return &c.SpaceHistoryState
+}
+
+func (c *mqlGoogleworkspaceChatSpace) GetExternalUserAllowed() *plugin.TValue[bool] {
+	return &c.ExternalUserAllowed
+}
+
+func (c *mqlGoogleworkspaceChatSpace) GetAccessState() *plugin.TValue[string] {
+	return &c.AccessState
+}
+
+func (c *mqlGoogleworkspaceChatSpace) GetAudience() *plugin.TValue[string] {
+	return &c.Audience
+}
+
+func (c *mqlGoogleworkspaceChatSpace) GetJoinedDirectHumanUserCount() *plugin.TValue[int64] {
+	return &c.JoinedDirectHumanUserCount
+}
+
+func (c *mqlGoogleworkspaceChatSpace) GetJoinedGroupCount() *plugin.TValue[int64] {
+	return &c.JoinedGroupCount
+}
+
+func (c *mqlGoogleworkspaceChatSpace) GetCreateTime() *plugin.TValue[*time.Time] {
+	return &c.CreateTime
+}
+
+func (c *mqlGoogleworkspaceChatSpace) GetLastActiveTime() *plugin.TValue[*time.Time] {
+	return &c.LastActiveTime
+}
+
+func (c *mqlGoogleworkspaceChatSpace) GetAdminInstalled() *plugin.TValue[bool] {
+	return &c.AdminInstalled
+}
+
+func (c *mqlGoogleworkspaceChatSpace) GetImportMode() *plugin.TValue[bool] {
+	return &c.ImportMode
+}
+
+func (c *mqlGoogleworkspaceChatSpace) GetImportModeExpireTime() *plugin.TValue[*time.Time] {
+	return &c.ImportModeExpireTime
+}
+
+func (c *mqlGoogleworkspaceChatSpace) GetSpaceUri() *plugin.TValue[string] {
+	return &c.SpaceUri
+}
+
+func (c *mqlGoogleworkspaceChatSpace) GetPermissionSettings() *plugin.TValue[any] {
+	return &c.PermissionSettings
+}
+
+func (c *mqlGoogleworkspaceChatSpace) GetSessionState() *plugin.TValue[string] {
+	return &c.SessionState
+}
+
+func (c *mqlGoogleworkspaceChatSpace) GetSessionEnableTime() *plugin.TValue[*time.Time] {
+	return &c.SessionEnableTime
 }
 
 // mqlGoogleworkspaceChromeOsDevice for the googleworkspace.chromeOsDevice resource

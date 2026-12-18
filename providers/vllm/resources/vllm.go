@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/vllm/connection"
+	"go.mondoo.com/mql/types"
 )
 
 type mqlVllmEndpointInternal struct {
@@ -21,12 +23,13 @@ type mqlVllmEndpointInternal struct {
 	obs  connection.EndpointObservation
 }
 
-// mqlVllmModelInternal carries the permission array from the /v1/models
-// response that produced the model, so reading vllm.model.permissions does not
-// re-list the models.
+// mqlVllmModelInternal carries the permission array and the parent model id
+// from the /v1/models response that produced the model, so reading
+// vllm.model.permissions or resolving baseModel does not re-list the models.
 type mqlVllmModelInternal struct {
 	once            sync.Once
 	permissionCards []connection.ModelPermission
+	cacheParentID   string
 }
 
 func (r *mqlVllm) id() (string, error) {
@@ -112,28 +115,101 @@ func (r *mqlVllm) models() ([]any, error) {
 
 	res := make([]any, 0, len(cards))
 	for _, c := range cards {
-		mqlModel, err := CreateResource(r.MqlRuntime, "vllm.model", map[string]*llx.RawData{
-			"__id":        llx.StringData(conn.BaseURL() + "/model/" + c.ID),
-			"id":          llx.StringData(c.ID),
-			"root":        llx.StringData(c.Root),
-			"parent":      llx.StringData(c.Parent),
-			"maxModelLen": llx.IntData(c.MaxModelLen),
-			"created":     llx.TimeDataPtr(modelCreatedTime(c.Created)),
-			"ownedBy":     llx.StringData(c.OwnedBy),
-		})
+		mqlModel, err := CreateResource(r.MqlRuntime, "vllm.model", modelArgs(conn.BaseURL(), c))
 		if err != nil {
 			return nil, err
 		}
 		if m, ok := mqlModel.(*mqlVllmModel); ok {
 			primed := c.Permission
+			parentID := c.Parent
 			m.once.Do(func() {
 				m.permissionCards = primed
+				m.cacheParentID = parentID
 			})
 		}
 		res = append(res, mqlModel)
 	}
 
 	return res, nil
+}
+
+// modelArgs builds the resource arguments for one /v1/models card.
+func modelArgs(baseURL string, c connection.ModelCard) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":        llx.StringData(baseURL + "/model/" + c.ID),
+		"id":          llx.StringData(c.ID),
+		"root":        llx.StringData(c.Root),
+		"parent":      llx.StringData(c.Parent),
+		"maxModelLen": llx.IntData(c.MaxModelLen),
+		"created":     llx.TimeDataPtr(modelCreatedTime(c.Created)),
+		"ownedBy":     llx.StringData(c.OwnedBy),
+	}
+}
+
+// servedModels returns the models list of the vllm root resource. The root and
+// its list are cached by the runtime, so this does not re-request /v1/models
+// once the list has been read.
+func servedModels(runtime *plugin.Runtime) ([]any, error) {
+	root, err := CreateResource(runtime, "vllm", nil)
+	if err != nil {
+		return nil, err
+	}
+	list := root.(*mqlVllm).GetModels()
+	if list.Error != nil {
+		return nil, list.Error
+	}
+	return list.Data, nil
+}
+
+func (m *mqlVllmModel) baseModel() (*mqlVllmModel, error) {
+	if m.cacheParentID == "" {
+		m.BaseModel.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	models, err := servedModels(m.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	base := findModelByID(models, m.cacheParentID)
+	if base == nil {
+		m.BaseModel.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return base, nil
+}
+
+func (m *mqlVllmModel) adapters() ([]any, error) {
+	models, err := servedModels(m.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	return adaptersOf(models, m.Id.Data), nil
+}
+
+// findModelByID returns the listed model whose id is the given one. vLLM sets
+// an adapter's parent to the served name of its base model, which is that
+// model's id in the list.
+func findModelByID(models []any, id string) *mqlVllmModel {
+	for _, item := range models {
+		if candidate, ok := item.(*mqlVllmModel); ok && candidate.Id.Data == id {
+			return candidate
+		}
+	}
+	return nil
+}
+
+// adaptersOf returns the listed models whose parent is the given model id.
+func adaptersOf(models []any, id string) []any {
+	out := []any{}
+	if id == "" {
+		return out
+	}
+	for _, item := range models {
+		if candidate, ok := item.(*mqlVllmModel); ok && candidate.cacheParentID == id {
+			out = append(out, candidate)
+		}
+	}
+	return out
 }
 
 func (m *mqlVllmModel) permissions() ([]any, error) {
@@ -192,13 +268,17 @@ func (s *mqlVllmServer) version() (string, error) {
 	return version, nil
 }
 
+// docsExposed answers across every interactive documentation route, not just
+// /docs. A proxy that blocks /docs and forwards /redoc publishes the same API
+// surface, and reading /docs alone reported that server as not exposed.
 func (s *mqlVllmServer) docsExposed() (bool, error) {
-	accessible, known, err := endpointAnonymousAccessibleKnown(s.MqlRuntime, http.MethodGet, "/docs")
+	observations, err := allEndpointObservations(s.MqlRuntime)
 	if err != nil {
 		return false, err
 	}
+	accessible, known := connection.AnyAnonymousAccessible(observations, connection.DocumentationPaths...)
 	if !known {
-		s.DocsExposed.State = plugin.StateIsSet | plugin.StateIsNull
+		return nullBool(&s.DocsExposed)
 	}
 	return accessible, nil
 }
@@ -303,6 +383,99 @@ func (s *mqlVllmServer) usesTls() (bool, error) {
 	return conn.UsesTLS(), nil
 }
 
+func (s *mqlVllmServer) tlsSession() (connection.TLSSession, bool, error) {
+	conn, err := vllmConnection(s.MqlRuntime)
+	if err != nil {
+		return connection.TLSSession{}, false, err
+	}
+	return conn.TLSSession(context.Background())
+}
+
+func (s *mqlVllmServer) tlsVersion() (string, error) {
+	session, ok, err := s.tlsSession()
+	if err != nil {
+		return "", err
+	}
+	if !ok || session.Version == "" {
+		s.TlsVersion.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return session.Version, nil
+}
+
+func (s *mqlVllmServer) tlsCipherSuite() (string, error) {
+	session, ok, err := s.tlsSession()
+	if err != nil {
+		return "", err
+	}
+	if !ok || session.CipherSuite == "" {
+		s.TlsCipherSuite.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return session.CipherSuite, nil
+}
+
+func (s *mqlVllmServer) tlsKeyExchangeGroup() (string, error) {
+	session, ok, err := s.tlsSession()
+	if err != nil {
+		return "", err
+	}
+	if !ok || session.KeyExchangeGroup == "" {
+		s.TlsKeyExchangeGroup.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return session.KeyExchangeGroup, nil
+}
+
+func (s *mqlVllmServer) certificates() ([]any, error) {
+	session, ok, err := s.tlsSession()
+	if err != nil {
+		return nil, err
+	}
+	if !ok || len(session.Certificates) == 0 {
+		s.Certificates.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	bundle, err := connection.EncodeCertificatesPEM(session.Certificates)
+	if err != nil {
+		return nil, err
+	}
+	certs, err := s.MqlRuntime.CreateSharedResource("certificates", map[string]*llx.RawData{
+		"pem": llx.StringData(bundle),
+	})
+	if err != nil {
+		return nil, err
+	}
+	list, err := s.MqlRuntime.GetSharedData("certificates", certs.MqlID(), "list")
+	if err != nil {
+		return nil, err
+	}
+	items, ok := list.Value.([]any)
+	if !ok {
+		return nil, errors.New("unexpected certificate data type")
+	}
+	return items, nil
+}
+
+func (s *mqlVllmServer) certificateTrusted() (bool, error) {
+	conn, err := vllmConnection(s.MqlRuntime)
+	if err != nil {
+		return false, err
+	}
+	session, ok, err := conn.TLSSession(context.Background())
+	if err != nil {
+		return false, err
+	}
+	if !ok {
+		return nullBool(&s.CertificateTrusted)
+	}
+	trusted, known := conn.CertificateTrusted(session)
+	if !known {
+		return nullBool(&s.CertificateTrusted)
+	}
+	return trusted, nil
+}
+
 func (s *mqlVllmServer) anonymousInferenceAllowed() (bool, error) {
 	observations, err := allEndpointObservations(s.MqlRuntime)
 	if err != nil {
@@ -337,6 +510,22 @@ func (s *mqlVllmServer) runtimeLoraUpdatingEnabled() (bool, error) {
 		return nullBool(&s.RuntimeLoraUpdatingEnabled)
 	}
 	return present, nil
+}
+
+// weightUpdateRoutesExposed reports whether a stranger can reach a route that
+// replaces the served weights. The routes are state-changing, so presence is
+// read from a rejected-method answer: a 405 means the request passed whatever
+// authentication layer exists and reached the router, which is the exposure.
+func (s *mqlVllmServer) weightUpdateRoutesExposed() (bool, error) {
+	observations, err := allEndpointObservations(s.MqlRuntime)
+	if err != nil {
+		return false, err
+	}
+	accessible, known := connection.AnyAnonymousAccessible(observations, connection.WeightUpdatePaths...)
+	if !known {
+		return nullBool(&s.WeightUpdateRoutesExposed)
+	}
+	return accessible, nil
 }
 
 func (s *mqlVllmServer) storedResponsesExposed() (bool, error) {
@@ -523,6 +712,84 @@ func (m *mqlVllmMetrics) exposedLoraAdapters() ([]any, error) {
 		return stringListField(&m.ExposedLoraAdapters, nil)
 	}
 	return stringListField(&m.ExposedLoraAdapters, snapshot.LoraAdapters)
+}
+
+func (m *mqlVllmMetrics) cacheConfigExposed() (bool, error) {
+	snapshot := metricsSnapshot(m.MqlRuntime)
+	if snapshot == nil || !snapshot.Fetched {
+		return nullBool(&m.CacheConfigExposed)
+	}
+	return snapshot.CacheConfigExposed, nil
+}
+
+func (m *mqlVllmMetrics) exposedCacheConfig() (map[string]any, error) {
+	snapshot := metricsSnapshot(m.MqlRuntime)
+	if snapshot == nil || !snapshot.Fetched {
+		return stringMapField(&m.ExposedCacheConfig, nil)
+	}
+	return stringMapField(&m.ExposedCacheConfig, snapshot.CacheConfig)
+}
+
+func (m *mqlVllmMetrics) models() ([]any, error) {
+	snapshot := metricsSnapshot(m.MqlRuntime)
+	if snapshot == nil || !snapshot.Fetched {
+		m.Models.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	names := make([]string, 0, len(snapshot.ModelStats))
+	for name := range snapshot.ModelStats {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	metricsID, err := m.id()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]any, 0, len(names))
+	for _, name := range names {
+		res, err := CreateResource(m.MqlRuntime, "vllm.metrics.model", metricsModelArgs(metricsID, name, snapshot.ModelStats[name]))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
+}
+
+// metricsModelArgs builds the fields of one model's serving counters. A series
+// the scrape did not carry renders as null rather than zero.
+func metricsModelArgs(metricsID, name string, stats *connection.ModelStats) map[string]*llx.RawData {
+	finished := &llx.RawData{Type: types.Map(types.String, types.Int)}
+	if stats.RequestSuccess != nil {
+		m := make(map[string]any, len(stats.RequestSuccess))
+		for reason, n := range stats.RequestSuccess {
+			m[reason] = n
+		}
+		finished = llx.MapData(m, types.Int)
+	}
+	return map[string]*llx.RawData{
+		"__id":             llx.StringData(metricsID + "/model/" + name),
+		"name":             llx.StringData(name),
+		"promptTokens":     llx.IntDataPtr(stats.PromptTokens),
+		"generationTokens": llx.IntDataPtr(stats.GenerationTokens),
+		"requestsRunning":  llx.IntDataPtr(stats.RequestsRunning),
+		"requestsWaiting":  llx.IntDataPtr(stats.RequestsWaiting),
+		"kvCacheUsage":     llx.FloatDataPtr(stats.KVCacheUsage),
+		"requestsFinished": finished,
+	}
+}
+
+func (m *mqlVllmMetricsModel) model() (*mqlVllmModel, error) {
+	models, err := servedModels(m.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	served := findModelByID(models, m.Name.Data)
+	if served == nil {
+		m.Model.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return served, nil
 }
 
 // metricsSnapshot reads the anonymous Prometheus scrape, or nil when the

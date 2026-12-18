@@ -12,6 +12,8 @@ import (
 	"go.mondoo.com/mql/types"
 )
 
+const dnsReadPermission = "DNS Read"
+
 type mqlCloudflareDnsInternal struct {
 	ZoneID string
 }
@@ -60,7 +62,10 @@ func (c *mqlCloudflareDns) records() ([]any, error) {
 
 	records, err := cfGetPaged[dnsRecord](conn, fmt.Sprintf("zones/%s/dns_records", c.ZoneID))
 	if err != nil {
-		return degradedList(err)
+		// Every plan has DNS records, so a 401 or 403 means the token lacks
+		// DNS Read. Reporting that as an empty list reads as a zone with no
+		// records.
+		return refusedList(err, dnsReadPermission)
 	}
 
 	var result []any

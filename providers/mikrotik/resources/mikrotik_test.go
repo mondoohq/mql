@@ -9,18 +9,24 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestParseInt(t *testing.T) {
-	cases := map[string]int64{
-		"":            0,
+func TestIntFieldParsing(t *testing.T) {
+	// Synthetic: numeric strings RouterOS reports, with and without padding
+	numeric := map[string]int64{
 		"0":           0,
 		"1500":        1500,
 		"  42 ":       42,
-		"abc":         0,
 		"-5":          -5,
 		"12345678901": 12345678901, // larger than int32
 	}
-	for in, want := range cases {
-		assert.Equal(t, want, parseInt(in), "parseInt(%q)", in)
+	for in, want := range numeric {
+		assert.Equal(t, want, intField(map[string]string{"v": in}, "v").Value, "intField(%q)", in)
+	}
+
+	// Measured: RouterOS 7.23.2 CHR reports `mtu=auto` on a bridge and
+	// `max-sessions=unlimited` on the L2TP server (testdata/live). Synthetic:
+	// an empty value and an arbitrary word. None of these is a 0.
+	for _, in := range []string{"auto", "unlimited", "", "abc"} {
+		assert.Nil(t, intField(map[string]string{"v": in}, "v").Value, "intField(%q)", in)
 	}
 }
 
@@ -105,7 +111,7 @@ func TestUserGroupArgs(t *testing.T) {
 	}
 	args := userGroupArgs(row)
 
-	assert.Equal(t, "mikrotik.user.group/full", args["__id"].Value)
+	assert.Equal(t, "mikrotik.userGroup/full", args["__id"].Value)
 	assert.Equal(t, "full", args["name"].Value)
 	// comma-separated policy is split into a list (whitespace trimmed)
 	assert.Equal(t, []any{"local", "telnet", "ssh", "reboot", "read", "write", "policy"}, args["policy"].Value)
@@ -128,4 +134,20 @@ func TestMasterInterfaceName(t *testing.T) {
 	assert.Equal(t, "", masterInterfaceName("none"))
 	assert.Equal(t, "", masterInterfaceName(""))
 	assert.Equal(t, "wifi1", masterInterfaceName("wifi1"))
+}
+
+func TestIntListField(t *testing.T) {
+	assert.Equal(t, []any{int64(8080)}, intListField(map[string]string{"port": "8080"}, "port").Value)
+	assert.Equal(t, []any{int64(8080), int64(3128)}, intListField(map[string]string{"port": "8080, 3128"}, "port").Value)
+	// a non-numeric entry is dropped, never read as port 0
+	assert.Equal(t, []any{int64(3128)}, intListField(map[string]string{"port": "x,3128"}, "port").Value)
+	assert.Equal(t, []any{}, intListField(map[string]string{"port": ""}, "port").Value)
+	assert.Nil(t, intListField(map[string]string{}, "port").Value)
+}
+
+func TestStringField(t *testing.T) {
+	assert.Equal(t, "7.25.1", stringField(map[string]string{"v": "7.25.1"}, "v").Value)
+	// reported but empty stays an empty string
+	assert.Equal(t, "", stringField(map[string]string{"v": ""}, "v").Value)
+	assert.Nil(t, stringField(map[string]string{}, "v").Value)
 }

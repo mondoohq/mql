@@ -8,7 +8,7 @@ import (
 	"slices"
 	"sort"
 
-	albwaf "github.com/stackitcloud/stackit-sdk-go/services/albwaf/v1betaapi"
+	albwaf "github.com/stackitcloud/stackit-sdk-go/services/albwaf/v1api"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
@@ -70,23 +70,7 @@ func wafUsageLoadBalancers(u *albwaf.WAFUsage) []string {
 // wafRefs resolves WAF configuration names into resources, skipping names
 // that no longer resolve so one deleted WAF does not fail the list.
 func wafRefs(runtime *plugin.Runtime, names []string) ([]any, error) {
-	out := make([]any, 0, len(names))
-	for _, name := range names {
-		if name == "" {
-			continue
-		}
-		res, err := NewResource(runtime, "stackit.alb.waf", map[string]*llx.RawData{
-			"name": llx.StringData(name),
-		})
-		if err != nil {
-			if isNotFound(err) || isAccessDenied(err) {
-				continue
-			}
-			return nil, err
-		}
-		out = append(out, res)
-	}
-	return out, nil
+	return refsByKey(runtime, "stackit.alb.waf", "name", names)
 }
 
 // ------------------------- WAF configurations -------------------------
@@ -106,8 +90,11 @@ func (r *mqlStackit) albWafs() ([]any, error) {
 		}
 		resp, err := req.Execute()
 		if err != nil {
-			if isAccessDenied(err) || isNotFound(err) {
+			if isNotFound(err) {
 				return []any{}, nil
+			}
+			if isAccessDenied(err) {
+				return deniedList(err)
 			}
 			return nil, err
 		}
@@ -154,20 +141,7 @@ func (r *mqlStackitAlbWaf) id() (string, error) {
 // that is configured but attached to nothing. A balancer that no longer
 // resolves is skipped rather than failing the list.
 func (r *mqlStackitAlbWaf) loadBalancers() ([]any, error) {
-	out := make([]any, 0, len(r.cacheUsageLoadBalancers))
-	for _, name := range r.cacheUsageLoadBalancers {
-		res, err := NewResource(r.MqlRuntime, "stackit.alb.loadBalancer", map[string]*llx.RawData{
-			"name": llx.StringData(name),
-		})
-		if err != nil {
-			if isNotFound(err) || isAccessDenied(err) {
-				continue
-			}
-			return nil, err
-		}
-		out = append(out, res)
-	}
-	return out, nil
+	return refsByKey(r.MqlRuntime, "stackit.alb.loadBalancer", "name", r.cacheUsageLoadBalancers)
 }
 
 func initStackitAlbWaf(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -202,8 +176,14 @@ func (r *mqlStackitAlbWaf) managedRuleSet() (*mqlStackitAlbManagedRuleSet, error
 		// Degrade the auto-traversal from the parent WAF: a token that can list
 		// WAFs but lacks GetManagedRuleSet, or a set that was deleted (404),
 		// should read as null rather than fail the whole query.
-		if isAccessDenied(err) || isNotFound(err) {
+		if isNotFound(err) {
 			return markNull[mqlStackitAlbManagedRuleSet](&r.ManagedRuleSet)
+		}
+		if isAccessDenied(err) {
+			if !plugin.StructuredErrors() {
+				return markNull[mqlStackitAlbManagedRuleSet](&r.ManagedRuleSet)
+			}
+			return nil, refusal(err)
 		}
 		return nil, err
 	}
@@ -221,8 +201,14 @@ func (r *mqlStackitAlbWaf) customRuleGroup() (*mqlStackitAlbCustomRuleGroup, err
 		// Degrade the auto-traversal from the parent WAF: a token that can list
 		// WAFs but lacks GetCustomRuleGroup, or a group that was deleted (404),
 		// should read as null rather than fail the whole query.
-		if isAccessDenied(err) || isNotFound(err) {
+		if isNotFound(err) {
 			return markNull[mqlStackitAlbCustomRuleGroup](&r.CustomRuleGroup)
+		}
+		if isAccessDenied(err) {
+			if !plugin.StructuredErrors() {
+				return markNull[mqlStackitAlbCustomRuleGroup](&r.CustomRuleGroup)
+			}
+			return nil, refusal(err)
 		}
 		return nil, err
 	}
@@ -252,17 +238,7 @@ func (r *mqlStackitAlbLoadBalancer) wafs() ([]any, error) {
 		seen[name] = struct{}{}
 		names = append(names, name)
 	}
-	out := make([]any, 0, len(names))
-	for _, name := range names {
-		res, err := NewResource(r.MqlRuntime, "stackit.alb.waf", map[string]*llx.RawData{
-			"name": llx.StringData(name),
-		})
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, res)
-	}
-	return out, nil
+	return wafRefs(r.MqlRuntime, names)
 }
 
 // ------------------------- managed rule sets -------------------------
@@ -342,8 +318,11 @@ func (r *mqlStackitAlbManagedRuleSet) wafs() ([]any, error) {
 		}
 		resp, err := client.DefaultAPI.GetManagedRuleSet(bgctx(), c.ProjectID(), c.Region(), r.Name.Data).Execute()
 		if err != nil {
-			if isAccessDenied(err) || isNotFound(err) {
+			if isNotFound(err) {
 				return []any{}, nil
+			}
+			if isAccessDenied(err) {
+				return deniedList(err)
 			}
 			return nil, err
 		}
@@ -366,8 +345,14 @@ func (r *mqlStackitAlbManagedRuleSet) groups() (map[string]albwaf.MRSRuleGroup, 
 	}
 	resp, err := client.DefaultAPI.GetManagedRuleSet(bgctx(), c.ProjectID(), c.Region(), r.Name.Data).Execute()
 	if err != nil {
-		if isAccessDenied(err) || isNotFound(err) {
+		if isNotFound(err) {
 			return nil, nil
+		}
+		if isAccessDenied(err) {
+			if !plugin.StructuredErrors() {
+				return nil, nil
+			}
+			return nil, refusal(err)
 		}
 		return nil, err
 	}
@@ -456,8 +441,11 @@ func (r *mqlStackitAlbCustomRuleGroup) wafs() ([]any, error) {
 		}
 		resp, err := client.DefaultAPI.GetCustomRuleGroup(bgctx(), c.ProjectID(), c.Region(), r.Name.Data).Execute()
 		if err != nil {
-			if isAccessDenied(err) || isNotFound(err) {
+			if isNotFound(err) {
 				return []any{}, nil
+			}
+			if isAccessDenied(err) {
+				return deniedList(err)
 			}
 			return nil, err
 		}
@@ -480,8 +468,14 @@ func (r *mqlStackitAlbCustomRuleGroup) customRules() ([]albwaf.GetCustomRule, er
 	}
 	resp, err := client.DefaultAPI.GetCustomRuleGroup(bgctx(), c.ProjectID(), c.Region(), r.Name.Data).Execute()
 	if err != nil {
-		if isAccessDenied(err) || isNotFound(err) {
+		if isNotFound(err) {
 			return nil, nil
+		}
+		if isAccessDenied(err) {
+			if !plugin.StructuredErrors() {
+				return nil, nil
+			}
+			return nil, refusal(err)
 		}
 		return nil, err
 	}
@@ -499,27 +493,16 @@ func (r *mqlStackitAlbCustomRuleGroup) rules() ([]any, error) {
 	out := make([]any, 0, len(rules))
 	for i := range rules {
 		rule := rules[i]
-		var (
-			action   string
-			logMatch bool
-			logMsg   string
-			severity string
-		)
-		if b, ok := rule.GetBehaviourOk(); ok && b != nil {
-			action = string(b.GetAction())
-			logMatch = b.GetLog()
-			logMsg = b.GetLogMsg()
-			severity = string(b.GetSeverity())
-		}
+		b := customRuleBehavior(&rule)
 		idBase := fmt.Sprintf("stackit.alb.customRule/%s/%s/%d", c.ProjectID(), r.Name.Data, rule.GetId())
 		res, err := CreateResource(r.MqlRuntime, "stackit.alb.customRule", map[string]*llx.RawData{
 			"__id":        llx.StringData(idBase),
 			"id":          llx.IntData(int64(rule.GetId())),
 			"description": llx.StringData(rule.GetDescription()),
-			"action":      llx.StringData(action),
-			"log":         llx.BoolData(logMatch),
-			"logMsg":      llx.StringData(logMsg),
-			"severity":    llx.StringData(severity),
+			"action":      llx.StringData(b.action),
+			"log":         llx.BoolData(b.log),
+			"logMsg":      llx.StringData(b.logMsg),
+			"severity":    llx.StringData(b.severity),
 		})
 		if err != nil {
 			return nil, err
@@ -530,6 +513,26 @@ func (r *mqlStackitAlbCustomRuleGroup) rules() ([]any, error) {
 		out = append(out, res)
 	}
 	return out, nil
+}
+
+// customRuleFields holds the behavior values a custom rule exposes.
+type customRuleFields struct {
+	action   string
+	log      bool
+	logMsg   string
+	severity string
+}
+
+// customRuleBehavior reads a rule's behavior block. The v1 API always returns
+// action, log and severity; logMsg is optional and reads as "" when unset.
+func customRuleBehavior(rule *albwaf.GetCustomRule) customRuleFields {
+	b := rule.GetBehavior()
+	return customRuleFields{
+		action:   string(b.GetAction()),
+		log:      b.GetLog(),
+		logMsg:   b.GetLogMsg(),
+		severity: string(b.GetSeverity()),
+	}
 }
 
 // conditions exposes the rule's match conditions as typed sub-resources,

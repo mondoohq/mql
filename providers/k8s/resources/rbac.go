@@ -5,6 +5,7 @@ package resources
 
 import (
 	"fmt"
+	"strings"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -42,17 +43,34 @@ func rbacListMatches(list []string, target string) bool {
 	return stringx.Contains(list, "*") || stringx.Contains(list, target)
 }
 
+// rbacResourceMatches reports whether a rule's resources cover the requested
+// resource, written as "<resource>" or "<resource>/<subresource>". Besides "*"
+// and an exact match, a rule resource "*/<subresource>" covers that subresource
+// of every resource, as in the API server's RBAC authorizer. There is no
+// "<resource>/*" form: it matches only a subresource literally named "*".
+func rbacResourceMatches(ruleResources []string, resource string) bool {
+	if rbacListMatches(ruleResources, resource) {
+		return true
+	}
+	_, sub, ok := strings.Cut(resource, "/")
+	if !ok || sub == "" {
+		return false
+	}
+	return stringx.Contains(ruleResources, "*/"+sub)
+}
+
 // rbacRuleGrants reports whether the rule grants the given verb on the given
 // (apiGroup, resource, resourceName), honoring wildcards in the group, resource,
-// and verb dimensions. A rule with a non-empty ResourceNames list grants the
-// action only on those named objects; an empty list grants it on every object.
+// and verb dimensions, including the "*/<subresource>" resource form. A rule
+// with a non-empty ResourceNames list grants the action only on those named
+// objects; an empty list grants it on every object.
 // An empty resourceName means the action is not scoped to a specific object, so
 // a name-restricted rule still counts (the subject can act on at least the named
 // objects). This matches the API server's RBAC authorizer and keeps whoCan
 // consistent with k8s.accessReview.
 func rbacRuleGrants(rule rbacv1.PolicyRule, apiGroup, resource, verb, resourceName string) bool {
 	return rbacListMatches(rule.APIGroups, apiGroup) &&
-		rbacListMatches(rule.Resources, resource) &&
+		rbacResourceMatches(rule.Resources, resource) &&
 		rbacListMatches(rule.Verbs, verb) &&
 		rbacRuleMatchesResourceName(rule, resourceName)
 }
@@ -82,15 +100,18 @@ func rbacHasWildcardRule(rules []rbacv1.PolicyRule) bool {
 }
 
 // rbacGrantsClusterAdmin reports whether any rule grants unrestricted access:
-// the verb, API group, and resource dimensions all include the wildcard "*".
-// This is the rule shape of the built-in cluster-admin ClusterRole and of any
-// equivalent custom role.
+// the verb, API group, and resource dimensions all include the wildcard "*",
+// and the rule is not limited to named objects. This is the rule shape of the
+// built-in cluster-admin ClusterRole and of any equivalent custom role. A rule
+// with resourceNames applies only to requests for objects with those names, so
+// it is not cluster-admin.
 func rbacGrantsClusterAdmin(rules []rbacv1.PolicyRule) bool {
 	for i := range rules {
 		rule := rules[i]
 		if stringx.Contains(rule.Verbs, "*") &&
 			stringx.Contains(rule.APIGroups, "*") &&
-			stringx.Contains(rule.Resources, "*") {
+			stringx.Contains(rule.Resources, "*") &&
+			len(rule.ResourceNames) == 0 {
 			return true
 		}
 	}

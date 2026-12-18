@@ -11,6 +11,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/clickhousedb/connection"
+	"go.mondoo.com/mql/types"
 )
 
 func initClickhousedbInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -43,13 +44,21 @@ func initClickhousedbInstance(runtime *plugin.Runtime, args map[string]*llx.RawD
 // not configured -- "There is no port named tcp_port_secure" -- which is the
 // normal state for a server with TLS switched off. That is reported as 0 here,
 // since "not configured" is exactly what a caller asking for the port wants to
-// be told.
+// be told. A refusal is an error, not a 0 (ADR 046).
 func serverPort(ctx context.Context, db *sql.DB, name string) (int64, error) {
 	var port uint16
 	err := db.QueryRowContext(ctx, `SELECT getServerPort(?)`, name).Scan(&port)
 	if err != nil {
-		if connection.IsUnknownPortError(err) || connection.IsPermissionError(err) {
+		if connection.IsUnknownPortError(err) {
 			return 0, nil
+		}
+		// A refused call is not an unconfigured port: reading it as 0 would
+		// make a server with a plaintext listener look TLS-only.
+		if connection.IsPermissionError(err) {
+			if !plugin.StructuredErrors() {
+				return 0, nil
+			}
+			return 0, refusal(err, "getServerPort")
 		}
 		return 0, fmt.Errorf("clickhousedb: cannot read port %s: %w", name, err)
 	}
@@ -110,10 +119,7 @@ func (r *mqlClickhousedbInstance) roles() ([]any, error) {
 	rows, err := db.QueryContext(conn.Context(),
 		`SELECT name, storage FROM system.roles ORDER BY name`)
 	if err != nil {
-		if connection.IsPermissionError(err) {
-			return []any{}, nil
-		}
-		return nil, err
+		return refusedList(err, "SELECT ON system.roles")
 	}
 	defer rows.Close()
 
@@ -132,6 +138,7 @@ func (r *mqlClickhousedbInstance) roles() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		res.(*mqlClickhousedbRole).cacheInstance = r
 		list = append(list, res)
 	}
 	return list, rows.Err()
@@ -147,10 +154,7 @@ func (r *mqlClickhousedbInstance) settingsProfiles() ([]any, error) {
 		`SELECT name, storage, num_elements, apply_to_all, apply_to_list
 		 FROM system.settings_profiles ORDER BY name`)
 	if err != nil {
-		if connection.IsPermissionError(err) {
-			return []any{}, nil
-		}
-		return nil, err
+		return refusedList(err, "SELECT ON system.settings_profiles")
 	}
 	defer rows.Close()
 
@@ -170,7 +174,7 @@ func (r *mqlClickhousedbInstance) settingsProfiles() ([]any, error) {
 			"storage":      llx.StringData(storage),
 			"numElements":  llx.IntData(int64(numElements)),
 			"appliesToAll": llx.BoolData(applyToAll),
-			"appliesTo":    llx.ArrayData(toAnySlice(applyToList), "string"),
+			"appliesTo":    llx.ArrayData(toAnySlice(applyToList), types.String),
 		})
 		if err != nil {
 			return nil, err
@@ -190,10 +194,7 @@ func (r *mqlClickhousedbInstance) quotas() ([]any, error) {
 		`SELECT name, storage, keys, apply_to_all, apply_to_list
 		 FROM system.quotas ORDER BY name`)
 	if err != nil {
-		if connection.IsPermissionError(err) {
-			return []any{}, nil
-		}
-		return nil, err
+		return refusedList(err, "SELECT ON system.quotas")
 	}
 	defer rows.Close()
 
@@ -210,9 +211,9 @@ func (r *mqlClickhousedbInstance) quotas() ([]any, error) {
 			"__id":         llx.StringData(serverID + "/quota/" + name),
 			"name":         llx.StringData(name),
 			"storage":      llx.StringData(storage),
-			"keys":         llx.ArrayData(toAnySlice(keys), "string"),
+			"keys":         llx.ArrayData(toAnySlice(keys), types.String),
 			"appliesToAll": llx.BoolData(applyToAll),
-			"appliesTo":    llx.ArrayData(toAnySlice(applyToList), "string"),
+			"appliesTo":    llx.ArrayData(toAnySlice(applyToList), types.String),
 		})
 		if err != nil {
 			return nil, err
@@ -232,10 +233,7 @@ func (r *mqlClickhousedbInstance) clusters() ([]any, error) {
 		`SELECT cluster, countDistinct(shard_num) AS shards, max(replica_num) AS replicas
 		 FROM system.clusters GROUP BY cluster ORDER BY cluster`)
 	if err != nil {
-		if connection.IsPermissionError(err) {
-			return []any{}, nil
-		}
-		return nil, err
+		return refusedList(err, "SELECT ON system.clusters")
 	}
 	defer rows.Close()
 
@@ -273,10 +271,7 @@ func (r *mqlClickhousedbInstance) serverSettings() ([]any, error) {
 		"SELECT name, value, `default`, changed, description"+
 			" FROM system.server_settings ORDER BY name")
 	if err != nil {
-		if connection.IsPermissionError(err) {
-			return []any{}, nil
-		}
-		return nil, err
+		return refusedList(err, "SELECT ON system.server_settings")
 	}
 	defer rows.Close()
 
@@ -313,10 +308,7 @@ func grantsFor(ctx context.Context, db *sql.DB, column, name string) ([]any, err
 		`SELECT access_type, database, table, column, is_partial_revoke, grant_option
 		 FROM system.grants WHERE `+column+` = ? ORDER BY access_type`, name)
 	if err != nil {
-		if connection.IsPermissionError(err) {
-			return []any{}, nil
-		}
-		return nil, err
+		return refusedList(err, "SELECT ON system.grants")
 	}
 	defer rows.Close()
 
@@ -328,20 +320,29 @@ func grantsFor(ctx context.Context, db *sql.DB, column, name string) ([]any, err
 		if err := rows.Scan(&accessType, &database, &table, &col, &partialRevoke, &grantOption); err != nil {
 			return nil, err
 		}
-		scope := grantScope(database, table, col)
-		line := accessType + " ON " + scope
-		if grantOption {
-			line += " WITH GRANT OPTION"
-		}
-		if partialRevoke {
-			line = "REVOKE " + line
-		}
-		out = append(out, line)
+		out = append(out, renderGrant(accessType, grantScope(database, table, col), partialRevoke, grantOption))
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	return toAnySlice(out), nil
+}
+
+// renderGrant renders a system.grants row the way SHOW GRANTS states it. A
+// partial revoke with grant_option set revokes only the grant option, so the
+// privilege itself stays in place: "REVOKE GRANT OPTION FOR <privilege> ON
+// <scope>", not "REVOKE <privilege> ... WITH GRANT OPTION".
+func renderGrant(accessType, scope string, partialRevoke, grantOption bool) string {
+	switch {
+	case partialRevoke && grantOption:
+		return "REVOKE GRANT OPTION FOR " + accessType + " ON " + scope
+	case partialRevoke:
+		return "REVOKE " + accessType + " ON " + scope
+	case grantOption:
+		return accessType + " ON " + scope + " WITH GRANT OPTION"
+	default:
+		return accessType + " ON " + scope
+	}
 }
 
 // grantScope formats the database/table/column of a grant, using "*" for the

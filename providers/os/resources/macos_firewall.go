@@ -17,6 +17,10 @@ type mqlMacosFirewallInternal struct {
 	lock    sync.Mutex
 	fetched bool
 	config  plist.Data
+
+	managedLock    sync.Mutex
+	managedFetched bool
+	managed        plist.Data
 }
 
 func alfConfigFloat(config plist.Data, key string) (float64, error) {
@@ -68,9 +72,8 @@ func (m *mqlMacosFirewall) fetchConfig() (plist.Data, error) {
 	}
 
 	if plistLocation == "" {
-		// No preferences file. Modern macOS stops writing one; the live state
-		// is read from socketfilterfw instead. Cache the empty result so the
-		// lookup is not repeated per field.
+		// No preferences file: macOS 15 and later do not write one. Cache the
+		// empty result so the lookup is not repeated per field.
 		m.fetched = true
 		m.config = nil
 		return nil, nil
@@ -92,7 +95,41 @@ func (m *mqlMacosFirewall) fetchConfig() (plist.Data, error) {
 	return config, nil
 }
 
+// The firewall settings are read from three sources, most authoritative
+// first:
+//
+//  1. socketfilterfw, which asks the running firewall. It works without root.
+//  2. The firewall payload of an installed configuration profile, which
+//     enforces the setting on a managed Mac where socketfilterfw refuses some
+//     getters.
+//  3. /Library/Preferences/com.apple.alf.plist. macOS 14 and earlier keep the
+//     firewall settings in this file. macOS 15 and later neither write nor
+//     read it, so on a Mac upgraded from 14 it keeps the values it had before
+//     the upgrade. It answers only when neither live source can.
+
 func (m *mqlMacosFirewall) globalState() (int64, error) {
+	stdout, liveErr := m.runSocketfilterfw("--getglobalstate")
+	if liveErr == nil {
+		if v, ok := parseGlobalState(stdout); ok {
+			return v, nil
+		}
+	}
+
+	managed, err := m.fetchManaged()
+	if err != nil {
+		return 0, err
+	}
+	if enabled, ok := managed["EnableFirewall"].(bool); ok {
+		switch {
+		case !enabled:
+			return 0, nil
+		case managed["BlockAllIncoming"] == true:
+			return 2, nil
+		default:
+			return 1, nil
+		}
+	}
+
 	config, err := m.fetchConfig()
 	if err != nil {
 		return 0, err
@@ -100,15 +137,7 @@ func (m *mqlMacosFirewall) globalState() (int64, error) {
 	if v, err := alfConfigFloat(config, "globalstate"); err == nil {
 		return int64(v), nil
 	}
-
-	stdout, err := m.runSocketfilterfw("--getglobalstate")
-	if err != nil {
-		return 0, err
-	}
-	if v, ok := parseGlobalState(stdout); ok {
-		return v, nil
-	}
-	return 0, errFirewallStateUnavailable
+	return 0, firewallUnavailable(liveErr)
 }
 
 func (m *mqlMacosFirewall) enabled() (bool, error) {
@@ -128,51 +157,38 @@ func (m *mqlMacosFirewall) blockAllIncoming() (bool, error) {
 }
 
 func (m *mqlMacosFirewall) stealthEnabled() (bool, error) {
-	config, err := m.fetchConfig()
-	if err != nil {
-		return false, err
-	}
-	if v, err := alfConfigFloat(config, "stealthenabled"); err == nil {
-		return int64(v) != 0, nil
-	}
-
-	stdout, err := m.runSocketfilterfw("--getstealthmode")
-	if err != nil {
-		return false, err
-	}
-	if v, ok := parseOnOff(stdout); ok {
-		return v, nil
-	}
-	return false, errFirewallStateUnavailable
+	return m.firewallToggle("--getstealthmode", "EnableStealthMode", "stealthenabled")
 }
 
 func (m *mqlMacosFirewall) loggingEnabled() (bool, error) {
-	config, err := m.fetchConfig()
-	if err != nil {
-		return false, err
-	}
-	if v, err := alfConfigFloat(config, "loggingenabled"); err == nil {
-		return int64(v) != 0, nil
-	}
-
-	stdout, err := m.runSocketfilterfw("--getloggingmode")
-	if err != nil {
-		return false, err
-	}
-	if v, ok := parseOnOff(stdout); ok {
-		return v, nil
-	}
-	return false, errFirewallStateUnavailable
+	return m.firewallToggle("--getloggingmode", "EnableLogging", "loggingenabled")
 }
 
+// loggingDetail has no socketfilterfw getter, so the configuration profile
+// answers first and the preferences file second.
 func (m *mqlMacosFirewall) loggingDetail() (string, error) {
+	managed, err := m.fetchManaged()
+	if err != nil {
+		return "", err
+	}
+	// A configuration profile states the option by name, with the same three
+	// values the preferences file numbers.
+	switch opt, _ := managed["LoggingOption"].(string); opt {
+	case "detail", "brief", "throttled":
+		return opt, nil
+	case "":
+	default:
+		return "", fmt.Errorf("%w: the configuration profile sets LoggingOption %q, which is not detail, brief, or throttled",
+			errFirewallLoggingDetailUnavailable, opt)
+	}
+
 	config, err := m.fetchConfig()
 	if err != nil {
 		return "", err
 	}
 	v, err := alfConfigFloat(config, "loggingoption")
 	if err != nil {
-		return "", err
+		return "", errFirewallLoggingDetailUnavailable
 	}
 	switch int64(v) {
 	case 0:
@@ -189,17 +205,35 @@ func (m *mqlMacosFirewall) loggingDetail() (string, error) {
 }
 
 func (m *mqlMacosFirewall) allowSignedApps() (bool, error) {
-	return m.signedAppsFlag("allowsignedenabled", false)
+	return m.signedAppsFlag("AllowSigned", "allowsignedenabled", false)
 }
 
 func (m *mqlMacosFirewall) allowDownloadSignedApps() (bool, error) {
-	return m.signedAppsFlag("allowdownloadsignedenabled", true)
+	return m.signedAppsFlag("AllowSignedApp", "allowdownloadsignedenabled", true)
 }
 
 // signedAppsFlag reads one of the two auto-allow toggles. socketfilterfw
 // reports both in a single --getallowsigned reply, so `downloaded` picks the
 // line rather than the command.
-func (m *mqlMacosFirewall) signedAppsFlag(plistKey string, downloaded bool) (bool, error) {
+func (m *mqlMacosFirewall) signedAppsFlag(managedKey string, plistKey string, downloaded bool) (bool, error) {
+	stdout, liveErr := m.runSocketfilterfw("--getallowsigned")
+	if liveErr == nil {
+		if builtin, download, ok := parseAllowSigned(stdout); ok {
+			if downloaded {
+				return download, nil
+			}
+			return builtin, nil
+		}
+	}
+
+	managed, err := m.fetchManaged()
+	if err != nil {
+		return false, err
+	}
+	if v, ok := managed[managedKey].(bool); ok {
+		return v, nil
+	}
+
 	config, err := m.fetchConfig()
 	if err != nil {
 		return false, err
@@ -207,19 +241,7 @@ func (m *mqlMacosFirewall) signedAppsFlag(plistKey string, downloaded bool) (boo
 	if v, err := alfConfigFloat(config, plistKey); err == nil {
 		return int64(v) != 0, nil
 	}
-
-	stdout, err := m.runSocketfilterfw("--getallowsigned")
-	if err != nil {
-		return false, err
-	}
-	builtin, download, ok := parseAllowSigned(stdout)
-	if !ok {
-		return false, errFirewallStateUnavailable
-	}
-	if downloaded {
-		return download, nil
-	}
-	return builtin, nil
+	return false, firewallUnavailable(liveErr)
 }
 
 func (m *mqlMacosFirewall) version() (string, error) {
@@ -259,16 +281,26 @@ func (m *mqlMacosFirewall) explicitAuths() ([]any, error) {
 }
 
 func (m *mqlMacosFirewall) applications() ([]any, error) {
+	// socketfilterfw lists the rules the firewall is running with, without
+	// root. The preferences file answers only when it cannot.
+	stdout, liveErr := m.runSocketfilterfw("--listapps")
+	if liveErr == nil {
+		return m.createApps(parseListApps(stdout))
+	}
+
 	config, err := m.fetchConfig()
 	if err != nil {
 		return nil, err
+	}
+	if config == nil {
+		return nil, firewallUnavailable(liveErr)
 	}
 
 	appsRaw, err := alfConfigSlice(config, "applications")
 	if err != nil {
 		return nil, err
 	}
-	apps := make([]any, 0, len(appsRaw))
+	entries := make([]firewallAppEntry, 0, len(appsRaw))
 	for i, raw := range appsRaw {
 		entry, ok := raw.(map[string]any)
 		if !ok {
@@ -287,19 +319,33 @@ func (m *mqlMacosFirewall) applications() ([]any, error) {
 		if s, ok := entry["state"].(float64); ok {
 			state = int64(s)
 		}
+		entries = append(entries, firewallAppEntry{name: name, bundleId: bundleId, state: state})
+	}
 
+	return m.createApps(entries)
+}
+
+// firewallAppEntry is one per-application rule, from either source.
+type firewallAppEntry struct {
+	name     string
+	bundleId string
+	state    int64
+}
+
+func (m *mqlMacosFirewall) createApps(entries []firewallAppEntry) ([]any, error) {
+	apps := make([]any, 0, len(entries))
+	for _, e := range entries {
 		app, err := CreateResource(m.MqlRuntime, "macos.firewall.app", map[string]*llx.RawData{
-			"__id":     llx.StringData("macos.firewall.app/" + name),
-			"name":     llx.StringData(name),
-			"bundleId": llx.StringData(bundleId),
-			"state":    llx.IntData(state),
+			"__id":     llx.StringData("macos.firewall.app/" + e.name),
+			"name":     llx.StringData(e.name),
+			"bundleId": llx.StringData(e.bundleId),
+			"state":    llx.IntData(e.state),
 		})
 		if err != nil {
 			return nil, err
 		}
 		apps = append(apps, app)
 	}
-
 	return apps, nil
 }
 

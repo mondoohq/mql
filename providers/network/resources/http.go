@@ -5,7 +5,6 @@ package resources
 
 import (
 	"errors"
-	"io"
 	"net"
 	"net/http"
 	"net/textproto"
@@ -19,12 +18,16 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/network/connection"
 	"go.mondoo.com/mql/types"
+	"go.mondoo.com/mql/utils/iox"
 	"go.mondoo.com/mql/utils/sortx"
 )
 
 type mqlHttpGetInternal struct {
-	lock sync.Mutex
-	resp plugin.TValue[*http.Response]
+	lock         sync.Mutex
+	resp         plugin.TValue[*http.Response]
+	bodyOnce     sync.Once
+	responseBody string
+	bodyError    error
 }
 
 func initHttpGet(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -60,8 +63,10 @@ func initHttpGet(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[str
 		if scheme == "" {
 			scheme = defaultHTTPScheme(conn.Conf.Port)
 		}
+		// The server name, not the address: a host probed for a domain asks
+		// for the domain, and the connection dials the address.
 		url, err := NewResource(runtime, "url", map[string]*llx.RawData{
-			"host":   llx.StringData(conn.Conf.Host),
+			"host":   llx.StringData(conn.ServerName()),
 			"port":   llx.IntData(int64(conn.Conf.Port)),
 			"scheme": llx.StringData(scheme),
 		})
@@ -74,6 +79,10 @@ func initHttpGet(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[str
 
 	if _, ok := args["followRedirects"]; !ok {
 		args["followRedirects"] = llx.BoolData(false)
+	}
+
+	if _, ok := args["requestHeaders"]; !ok {
+		args["requestHeaders"] = llx.MapData(map[string]any{}, types.String)
 	}
 
 	return args, nil, nil
@@ -97,7 +106,88 @@ func defaultHTTPScheme(port int32) string {
 }
 
 func (x *mqlHttpGet) id() (string, error) {
-	return strings.Join([]string{x.Url.Data.__id, strconv.FormatBool(x.FollowRedirects.Data)}, ";"), nil
+	parts := []string{x.Url.Data.__id, strconv.FormatBool(x.FollowRedirects.Data)}
+	// Two requests to the same URL with different headers are different
+	// requests, so the headers are part of the id. They go in as a checksum:
+	// the id is logged and stored, and a header value may be a credential.
+	// Without headers the id stays what it was before headers existed.
+	if sum := requestHeadersChecksum(requestHeaders(x.RequestHeaders.Data)); sum != "" {
+		parts = append(parts, sum)
+	}
+	return strings.Join(parts, ";"), nil
+}
+
+// requestHeaders converts the map of the requestHeaders field into header
+// names and values. Entries whose value is not a string are dropped: the
+// field is declared map[string]string, so they cannot come from a query.
+func requestHeaders(raw map[string]any) map[string]string {
+	res := make(map[string]string, len(raw))
+	for k, v := range raw {
+		if s, ok := v.(string); ok {
+			res[k] = s
+		}
+	}
+	return res
+}
+
+// requestHeadersChecksum identifies a set of request headers without
+// exposing their values. It is empty for an empty set and independent of
+// the order and of the capitalization of the header names.
+func requestHeadersChecksum(headers map[string]string) string {
+	if len(headers) == 0 {
+		return ""
+	}
+	canonical := make(map[string]string, len(headers))
+	for k, v := range headers {
+		canonical[textproto.CanonicalMIMEHeaderKey(k)] = v
+	}
+	c := checksums.New
+	for _, k := range sortx.Keys(canonical) {
+		c = c.Add(k).Add(canonical[k])
+	}
+	return c.String()
+}
+
+// newGetRequest builds the GET request for rawURL with the given headers.
+// net/http takes the Host header from Request.Host and ignores it in the
+// header map, so a Host entry is moved there.
+func newGetRequest(rawURL string, headers map[string]string) (*http.Request, error) {
+	req, err := http.NewRequest(http.MethodGet, rawURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	for k, v := range headers {
+		if textproto.CanonicalMIMEHeaderKey(k) == "Host" {
+			req.Host = v
+			continue
+		}
+		req.Header.Set(k, v)
+	}
+	return req, nil
+}
+
+// maxRedirects is the limit net/http applies when a client has no
+// CheckRedirect of its own.
+const maxRedirects = 10
+
+// keepHeadersOnOrigin returns a redirect check that removes the given
+// request headers as soon as a redirect leaves the host the request was
+// made to. net/http copies the headers of the first request onto every
+// redirected one and only drops Authorization, Cookie and WWW-Authenticate
+// for another domain, so a token in a custom header (X-Vault-Token,
+// X-API-Key) would otherwise reach whatever host the target redirects to.
+func keepHeadersOnOrigin(headers map[string]string) func(req *http.Request, via []*http.Request) error {
+	return func(req *http.Request, via []*http.Request) error {
+		if len(via) >= maxRedirects {
+			return errors.New("stopped after 10 redirects")
+		}
+		if len(via) > 0 && !strings.EqualFold(req.URL.Host, via[0].URL.Host) {
+			for k := range headers {
+				req.Header.Del(k)
+			}
+		}
+		return nil
+	}
 }
 
 func (x *mqlHttpGet) do() error {
@@ -113,7 +203,16 @@ func (x *mqlHttpGet) do() error {
 	}
 
 	conn := x.MqlRuntime.Connection.(*connection.HostConnection)
-	resp, err := conn.Client(x.FollowRedirects.Data).Get(x.Url.Data.String.Data)
+	headers := requestHeaders(x.RequestHeaders.Data)
+	client := conn.Client(x.FollowRedirects.Data)
+	if x.FollowRedirects.Data && len(headers) > 0 {
+		client.CheckRedirect = keepHeadersOnOrigin(headers)
+	}
+	var resp *http.Response
+	req, err := newGetRequest(x.Url.Data.String.Data, headers)
+	if err == nil {
+		resp, err = client.Do(req)
+	}
 	x.resp.State = plugin.StateIsSet
 	x.resp.Data = resp
 	x.resp.Error = err
@@ -141,17 +240,16 @@ func httpNotReachable(err error) bool {
 	if err == nil {
 		return false
 	}
-	var dnsErr *net.DNSError
-	if errors.As(err, &dnsErr) {
-		return true
-	}
-	var opErr *net.OpError
-	if errors.As(err, &opErr) {
-		// dial/read/write at the socket level: connection refused, reset, no route
-		return true
-	}
+	// A timeout is an incomplete inspection, not proof that HTTP is absent.
 	var netErr net.Error
 	if errors.As(err, &netErr) && netErr.Timeout() {
+		return false
+	}
+	if _, ok := errors.AsType[*net.DNSError](err); ok {
+		return true
+	}
+	if _, ok := errors.AsType[*net.OpError](err); ok {
+		// dial/read/write at the socket level: connection refused, reset, no route
 		return true
 	}
 	return false
@@ -232,8 +330,12 @@ func (x *mqlHttpGet) body() (string, error) {
 		}
 		return "", err
 	}
-	raw, err := io.ReadAll(x.resp.Data.Body)
-	return string(raw), err
+	x.bodyOnce.Do(func() {
+		defer x.resp.Data.Body.Close()
+		raw, err := iox.ReadAllLimit(x.resp.Data.Body, 16<<20)
+		x.responseBody, x.bodyError = string(raw), err
+	})
+	return x.responseBody, x.bodyError
 }
 
 func parseHeaderFields(raw []any, f func(key string, value string)) {
@@ -280,7 +382,13 @@ func (x *mqlHttpHeader) id() (string, error) {
 func parseStsDirectives(raw []any) (preload bool, includeSubDomains bool, maxAge *llx.RawData) {
 	maxAge = llx.NilData
 	parseHeaderFields(raw, func(key string, value string) {
-		// RFC 6797 section 6.1: directive names are case-insensitive
+		// RFC 6797 section 6.1: directive names are case-insensitive, LWS may
+		// surround the "=", and a value may be a token or a quoted-string
+		key = strings.TrimSpace(key)
+		value = strings.TrimSpace(value)
+		if len(value) >= 2 && value[0] == '"' && value[len(value)-1] == '"' {
+			value = value[1 : len(value)-1]
+		}
 		switch strings.ToLower(key) {
 		case "preload":
 			preload = true
@@ -464,19 +572,36 @@ func (x *mqlHttpHeaderContentType) id() (string, error) {
 // this cookie's attribute map.
 func parseSetCookieDirectives(raw any) (name *llx.RawData, value *llx.RawData, params *llx.RawData) {
 	name, value, params = llx.NilData, llx.NilData, llx.NilData
-	parseHeaderFields([]any{raw}, func(key string, val string) {
-		// RFC 6265 section 5.2: attribute names are case-insensitive,
-		// while cookie names and values keep their casing
-		if name.Value == nil && val != "" {
-			name = llx.StringData(key)
-			value = llx.StringData(val)
-			return
+
+	header, ok := raw.(string)
+	if !ok {
+		return name, value, params
+	}
+
+	for i, field := range strings.Split(header, ";") {
+		key, val, hasValue := strings.Cut(strings.TrimSpace(field), "=")
+
+		// RFC 6265 section 5.2: the first field is the cookie's name and value,
+		// and every field after it is an attribute. Position is what decides
+		// this, not whether a value is present - a cookie cleared by setting it
+		// to the empty string is still that cookie, and reading it as an
+		// attribute shifts every following attribute onto the wrong key.
+		if i == 0 {
+			// No "=" at all is not a name-value pair, so the header sets no
+			// cookie; a browser discards the whole thing.
+			if hasValue {
+				name, value = llx.StringData(key), llx.StringData(val)
+			}
+			continue
 		}
+
+		// Attribute names are case-insensitive; their values keep their casing.
 		if params.Value == nil {
 			params = llx.MapData(map[string]any{}, types.String)
 		}
 		params.Value.(map[string]any)[strings.ToLower(key)] = val
-	})
+	}
+
 	return name, value, params
 }
 

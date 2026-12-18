@@ -1,0 +1,101 @@
+{
+  "request_id": "8ca952fb-df5e-eccc-b02a-f0ea0745c198",
+  "lease_id": "",
+  "renewable": false,
+  "lease_duration": 0,
+  "data": {
+    "allow_audit_log_prefixing": false,
+    "allow_unauthenticated_workflows": false,
+    "api_addr": "",
+    "cache_size": 0,
+    "cluster_addr": "",
+    "cluster_cipher_suites": "",
+    "cluster_name": "",
+    "default_lease_ttl": 0,
+    "default_max_request_duration": 0,
+    "detect_deadlocks": "",
+    "disable_cache": false,
+    "disable_clustering": false,
+    "disable_indexing": false,
+    "disable_performance_standby": false,
+    "disable_printable_check": false,
+    "disable_sealwrap": false,
+    "disable_sentinel_trace": false,
+    "disable_ssct_tokens": true,
+    "disable_standby_reads": false,
+    "enable_response_header_hostname": false,
+    "enable_response_header_raft_node_id": false,
+    "enable_ui": true,
+    "imprecise_lease_role_tracking": false,
+    "introspection_endpoint": false,
+    "listeners": [
+      {
+        "config": {
+          "address": "127.0.0.1:8200",
+          "proxy_protocol_authorized_addrs": "127.0.0.1:8200",
+          "proxy_protocol_behavior": "allow_authorized",
+          "tls_disable": true
+        },
+        "type": "tcp"
+      }
+    ],
+    "log_format": "",
+    "log_level": "",
+    "log_requests_level": "",
+    "max_lease_ttl": 0,
+    "pid_file": "",
+    "plugin_directory": "",
+    "plugin_file_permissions": 0,
+    "plugin_file_uid": 0,
+    "raw_storage_endpoint": false,
+    "seals": [
+      {
+        "disabled": false,
+        "type": "shamir"
+      }
+    ],
+    "storage": {
+      "cluster_addr": "",
+      "disable_clustering": false,
+      "redirect_addr": "",
+      "type": "inmem"
+    },
+    "telemetry": {
+      "add_lease_metrics_namespace_labels": false,
+      "circonus_api_app": "",
+      "circonus_api_token": "",
+      "circonus_api_url": "",
+      "circonus_broker_id": "",
+      "circonus_broker_select_tag": "",
+      "circonus_check_display_name": "",
+      "circonus_check_force_metric_activation": "",
+      "circonus_check_id": "",
+      "circonus_check_instance_id": "",
+      "circonus_check_search_tag": "",
+      "circonus_check_tags": "",
+      "circonus_submission_interval": "",
+      "circonus_submission_url": "",
+      "disable_hostname": true,
+      "dogstatsd_addr": "",
+      "dogstatsd_tags": null,
+      "lease_metrics_epsilon": 3600000000000,
+      "maximum_gauge_cardinality": 500,
+      "metrics_prefix": "",
+      "num_lease_metrics_buckets": 168,
+      "prometheus_retention_time": 86400000000000,
+      "stackdriver_debug_logs": false,
+      "stackdriver_location": "",
+      "stackdriver_namespace": "",
+      "stackdriver_project_id": "",
+      "statsd_address": "",
+      "statsite_address": "",
+      "usage_gauge_period": 600000000000
+    },
+    "unsafe_allow_api_audit_creation": false,
+    "unsafe_cross_namespace_identity": false,
+    "unsafe_relative_paths": false
+  },
+  "wrap_info": null,
+  "warnings": null,
+  "auth": null
+}

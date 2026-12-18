@@ -22,6 +22,7 @@ const (
 	ResourceOciCompartment                                                     string = "oci.compartment"
 	ResourceOciIdentity                                                        string = "oci.identity"
 	ResourceOciIdentityDomain                                                  string = "oci.identity.domain"
+	ResourceOciIdentityDomainIdentityProvider                                  string = "oci.identity.domain.identityProvider"
 	ResourceOciIdentityDomainUser                                              string = "oci.identity.domain.user"
 	ResourceOciIdentityDomainUserGroupMembership                               string = "oci.identity.domain.user.groupMembership"
 	ResourceOciIdentityDomainGroup                                             string = "oci.identity.domain.group"
@@ -47,6 +48,7 @@ const (
 	ResourceOciIdentityDynamicGroup                                            string = "oci.identity.dynamicGroup"
 	ResourceOciIdentityIdentityProvider                                        string = "oci.identity.identityProvider"
 	ResourceOciIdentityNetworkSource                                           string = "oci.identity.networkSource"
+	ResourceOciIdentityTagDefault                                              string = "oci.identity.tagDefault"
 	ResourceOciIdentityAuthenticationPolicy                                    string = "oci.identity.authenticationPolicy"
 	ResourceOciCompute                                                         string = "oci.compute"
 	ResourceOciNetworkExposure                                                 string = "oci.network.exposure"
@@ -72,6 +74,8 @@ const (
 	ResourceOciNetworkRouteTableRoute                                          string = "oci.network.routeTable.route"
 	ResourceOciNetworkDrg                                                      string = "oci.network.drg"
 	ResourceOciNetworkDrgAttachment                                            string = "oci.network.drgAttachment"
+	ResourceOciNetworkDrgNatPolicy                                             string = "oci.network.drgNatPolicy"
+	ResourceOciNetworkDrgNatPolicyRule                                         string = "oci.network.drgNatPolicy.rule"
 	ResourceOciNetworkLocalPeeringGateway                                      string = "oci.network.localPeeringGateway"
 	ResourceOciNetworkRemotePeeringConnection                                  string = "oci.network.remotePeeringConnection"
 	ResourceOciNetworkServiceGateway                                           string = "oci.network.serviceGateway"
@@ -205,9 +209,14 @@ const (
 	ResourceOciOkeCluster                                                      string = "oci.oke.cluster"
 	ResourceOciOkeNodePool                                                     string = "oci.oke.nodePool"
 	ResourceOciOkeNodeSizing                                                   string = "oci.oke.nodeSizing"
+	ResourceOciOkeAddon                                                        string = "oci.oke.addon"
+	ResourceOciOkeAddonVersion                                                 string = "oci.oke.addonVersion"
 	ResourceOciWaf                                                             string = "oci.waf"
 	ResourceOciWafFirewall                                                     string = "oci.waf.firewall"
 	ResourceOciWafPolicy                                                       string = "oci.waf.policy"
+	ResourceOciWafPolicyAction                                                 string = "oci.waf.policy.action"
+	ResourceOciWafPolicyRule                                                   string = "oci.waf.policy.rule"
+	ResourceOciWafPolicyProtectionCapability                                   string = "oci.waf.policy.protectionCapability"
 	ResourceOciFunctions                                                       string = "oci.functions"
 	ResourceOciFunctionsApplication                                            string = "oci.functions.application"
 	ResourceOciFunctionsApplicationTraceConfig                                 string = "oci.functions.applicationTraceConfig"
@@ -220,15 +229,20 @@ const (
 	ResourceOciContainerInstancesContainer                                     string = "oci.containerInstances.container"
 	ResourceOciContainerInstancesResourceConfig                                string = "oci.containerInstances.resourceConfig"
 	ResourceOciDatabase                                                        string = "oci.database"
+	ResourceOciDatabaseAutonomousDatabaseEncryptionKeyDetails                  string = "oci.database.autonomousDatabase.encryptionKeyDetails"
 	ResourceOciDatabaseAutonomousDatabaseConsoleUrls                           string = "oci.database.autonomousDatabase.consoleUrls"
 	ResourceOciDatabaseBackup                                                  string = "oci.database.backup"
 	ResourceOciDatabaseAutonomousDatabaseBackup                                string = "oci.database.autonomousDatabaseBackup"
 	ResourceOciDatabaseDbSystem                                                string = "oci.database.dbSystem"
+	ResourceOciDatabaseDbHome                                                  string = "oci.database.dbHome"
+	ResourceOciDatabaseDatabase                                                string = "oci.database.database"
+	ResourceOciDatabasePluggableDatabase                                       string = "oci.database.pluggableDatabase"
 	ResourceOciDatabaseMaintenanceWindow                                       string = "oci.database.maintenanceWindow"
 	ResourceOciDatabaseAutonomousDatabase                                      string = "oci.database.autonomousDatabase"
 	ResourceOciApigateway                                                      string = "oci.apigateway"
 	ResourceOciApigatewayGateway                                               string = "oci.apigateway.gateway"
 	ResourceOciApigatewayDeployment                                            string = "oci.apigateway.deployment"
+	ResourceOciApigatewayDeploymentRoute                                       string = "oci.apigateway.deployment.route"
 	ResourceOciApigatewayCertificate                                           string = "oci.apigateway.certificate"
 	ResourceOciCertificates                                                    string = "oci.certificates"
 	ResourceOciCertificatesCertificate                                         string = "oci.certificates.certificate"
@@ -236,6 +250,11 @@ const (
 	ResourceOciCertificatesCaBundle                                            string = "oci.certificates.caBundle"
 	ResourceOciRedis                                                           string = "oci.redis"
 	ResourceOciRedisCluster                                                    string = "oci.redis.cluster"
+	ResourceOciRedisUser                                                       string = "oci.redis.user"
+	ResourceOciIntegration                                                     string = "oci.integration"
+	ResourceOciIntegrationInstance                                             string = "oci.integration.instance"
+	ResourceOciAnalytics                                                       string = "oci.analytics"
+	ResourceOciAnalyticsInstance                                               string = "oci.analytics.instance"
 	ResourceOciDataSafe                                                        string = "oci.dataSafe"
 	ResourceOciDataSafeConfiguration                                           string = "oci.dataSafe.configuration"
 	ResourceOciDataSafeTargetDatabase                                          string = "oci.dataSafe.targetDatabase"
@@ -245,6 +264,9 @@ const (
 	ResourceOciDataSafeSensitiveType                                           string = "oci.dataSafe.sensitiveType"
 	ResourceOciDataSafeMaskingPolicy                                           string = "oci.dataSafe.maskingPolicy"
 	ResourceOciDataSafeFinding                                                 string = "oci.dataSafe.finding"
+	ResourceOciDataSafeAuditProfile                                            string = "oci.dataSafe.auditProfile"
+	ResourceOciDataSafeAuditTrail                                              string = "oci.dataSafe.auditTrail"
+	ResourceOciDataSafeSecurityPolicyDeployment                                string = "oci.dataSafe.securityPolicyDeployment"
 	ResourceOciVulnerabilityScanning                                           string = "oci.vulnerabilityScanning"
 	ResourceOciVulnerabilityScanningHostScanRecipe                             string = "oci.vulnerabilityScanning.hostScanRecipe"
 	ResourceOciVulnerabilityScanningHostScanTarget                             string = "oci.vulnerabilityScanning.hostScanTarget"
@@ -274,14 +296,23 @@ const (
 	ResourceOciAiDataScienceProject                                            string = "oci.ai.dataScience.project"
 	ResourceOciAiDataScienceNotebookSession                                    string = "oci.ai.dataScience.notebookSession"
 	ResourceOciAiDataScienceModel                                              string = "oci.ai.dataScience.model"
+	ResourceOciAiDataScienceModelArtifactSignature                             string = "oci.ai.dataScience.modelArtifactSignature"
 	ResourceOciAiDataScienceModelVersionSet                                    string = "oci.ai.dataScience.modelVersionSet"
 	ResourceOciAiDataScienceModelDeployment                                    string = "oci.ai.dataScience.modelDeployment"
 	ResourceOciAiDataScienceJob                                                string = "oci.ai.dataScience.job"
 	ResourceOciAiDataSciencePipeline                                           string = "oci.ai.dataScience.pipeline"
+	ResourceOciAiDataSciencePrivateEndpoint                                    string = "oci.ai.dataScience.privateEndpoint"
 	ResourceOciAiGenerativeAi                                                  string = "oci.ai.generativeAi"
 	ResourceOciAiGenerativeAiDedicatedAiCluster                                string = "oci.ai.generativeAi.dedicatedAiCluster"
 	ResourceOciAiGenerativeAiModel                                             string = "oci.ai.generativeAi.model"
 	ResourceOciAiGenerativeAiEndpoint                                          string = "oci.ai.generativeAi.endpoint"
+	ResourceOciAiGenerativeAiPrivateEndpoint                                   string = "oci.ai.generativeAi.privateEndpoint"
+	ResourceOciAiGenerativeAiHostedApplication                                 string = "oci.ai.generativeAi.hostedApplication"
+	ResourceOciAiGenerativeAiHostedDeployment                                  string = "oci.ai.generativeAi.hostedDeployment"
+	ResourceOciAiGenerativeAiApiKey                                            string = "oci.ai.generativeAi.apiKey"
+	ResourceOciAiGenerativeAiApiKeyKey                                         string = "oci.ai.generativeAi.apiKey.key"
+	ResourceOciAiGenerativeAiProject                                           string = "oci.ai.generativeAi.project"
+	ResourceOciAiGenerativeAiImportedModel                                     string = "oci.ai.generativeAi.importedModel"
 	ResourceOciAiLanguage                                                      string = "oci.ai.language"
 	ResourceOciAiLanguageProject                                               string = "oci.ai.language.project"
 	ResourceOciAiLanguageModel                                                 string = "oci.ai.language.model"
@@ -324,6 +355,31 @@ const (
 	ResourceOciLockboxLockbox                                                  string = "oci.lockbox.lockbox"
 	ResourceOciLockboxApprovalTemplate                                         string = "oci.lockbox.approvalTemplate"
 	ResourceOciLockboxAccessRequest                                            string = "oci.lockbox.accessRequest"
+	ResourceOciOsManagementHub                                                 string = "oci.osManagementHub"
+	ResourceOciOsManagementHubManagedInstance                                  string = "oci.osManagementHub.managedInstance"
+	ResourceOciComputeVolumeAttachment                                         string = "oci.compute.volumeAttachment"
+	ResourceOciComputeVolumeBackupPolicy                                       string = "oci.compute.volumeBackupPolicy"
+	ResourceOciComputeVolumeBackupPolicySchedule                               string = "oci.compute.volumeBackupPolicy.schedule"
+	ResourceOciComputeVolumeBackup                                             string = "oci.compute.volumeBackup"
+	ResourceOciComputeBootVolumeBackup                                         string = "oci.compute.bootVolumeBackup"
+	ResourceOciComputeVolumeGroup                                              string = "oci.compute.volumeGroup"
+	ResourceOciNetworkDhcpOptionSet                                            string = "oci.network.dhcpOptionSet"
+	ResourceOciNetworkDrgRouteTable                                            string = "oci.network.drgRouteTable"
+	ResourceOciNetworkDrgRouteTableRule                                        string = "oci.network.drgRouteTable.rule"
+	ResourceOciNetworkDrgRouteDistribution                                     string = "oci.network.drgRouteDistribution"
+	ResourceOciNetworkDrgRouteDistributionStatement                            string = "oci.network.drgRouteDistribution.statement"
+	ResourceOciNetworkVtap                                                     string = "oci.network.vtap"
+	ResourceOciNetworkCaptureFilter                                            string = "oci.network.captureFilter"
+	ResourceOciNetworkCaptureFilterRule                                        string = "oci.network.captureFilter.rule"
+	ResourceOciNetworkCrossConnectGroup                                        string = "oci.network.crossConnectGroup"
+	ResourceOciIdentityDomainUserCredential                                    string = "oci.identity.domain.user.credential"
+	ResourceOciIdentityDomainDynamicResourceGroup                              string = "oci.identity.domain.dynamicResourceGroup"
+	ResourceOciIdentityDomainSocialIdentityProvider                            string = "oci.identity.domain.socialIdentityProvider"
+	ResourceOciObjectStorageBucketLifecycleRule                                string = "oci.objectStorage.bucket.lifecycleRule"
+	ResourceOciObjectStorageBucketReplicationPolicy                            string = "oci.objectStorage.bucket.replicationPolicy"
+	ResourceOciKmsVaultReplica                                                 string = "oci.kms.vault.replica"
+	ResourceOciCloudGuardManagedList                                           string = "oci.cloudGuard.managedList"
+	ResourceOciBastionSession                                                  string = "oci.bastion.session"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -353,6 +409,10 @@ func init() {
 		"oci.identity.domain": {
 			// to override args, implement: initOciIdentityDomain(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createOciIdentityDomain,
+		},
+		"oci.identity.domain.identityProvider": {
+			// to override args, implement: initOciIdentityDomainIdentityProvider(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciIdentityDomainIdentityProvider,
 		},
 		"oci.identity.domain.user": {
 			// to override args, implement: initOciIdentityDomainUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -454,6 +514,10 @@ func init() {
 			// to override args, implement: initOciIdentityNetworkSource(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createOciIdentityNetworkSource,
 		},
+		"oci.identity.tagDefault": {
+			// to override args, implement: initOciIdentityTagDefault(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciIdentityTagDefault,
+		},
 		"oci.identity.authenticationPolicy": {
 			Init:   initOciIdentityAuthenticationPolicy,
 			Create: createOciIdentityAuthenticationPolicy,
@@ -553,6 +617,14 @@ func init() {
 		"oci.network.drgAttachment": {
 			// to override args, implement: initOciNetworkDrgAttachment(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createOciNetworkDrgAttachment,
+		},
+		"oci.network.drgNatPolicy": {
+			Init:   initOciNetworkDrgNatPolicy,
+			Create: createOciNetworkDrgNatPolicy,
+		},
+		"oci.network.drgNatPolicy.rule": {
+			// to override args, implement: initOciNetworkDrgNatPolicyRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciNetworkDrgNatPolicyRule,
 		},
 		"oci.network.localPeeringGateway": {
 			Init:   initOciNetworkLocalPeeringGateway,
@@ -1086,6 +1158,14 @@ func init() {
 			// to override args, implement: initOciOkeNodeSizing(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createOciOkeNodeSizing,
 		},
+		"oci.oke.addon": {
+			// to override args, implement: initOciOkeAddon(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciOkeAddon,
+		},
+		"oci.oke.addonVersion": {
+			// to override args, implement: initOciOkeAddonVersion(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciOkeAddonVersion,
+		},
 		"oci.waf": {
 			// to override args, implement: initOciWaf(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createOciWaf,
@@ -1097,6 +1177,18 @@ func init() {
 		"oci.waf.policy": {
 			Init:   initOciWafPolicy,
 			Create: createOciWafPolicy,
+		},
+		"oci.waf.policy.action": {
+			// to override args, implement: initOciWafPolicyAction(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciWafPolicyAction,
+		},
+		"oci.waf.policy.rule": {
+			// to override args, implement: initOciWafPolicyRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciWafPolicyRule,
+		},
+		"oci.waf.policy.protectionCapability": {
+			// to override args, implement: initOciWafPolicyProtectionCapability(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciWafPolicyProtectionCapability,
 		},
 		"oci.functions": {
 			// to override args, implement: initOciFunctions(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -1146,6 +1238,10 @@ func init() {
 			// to override args, implement: initOciDatabase(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createOciDatabase,
 		},
+		"oci.database.autonomousDatabase.encryptionKeyDetails": {
+			// to override args, implement: initOciDatabaseAutonomousDatabaseEncryptionKeyDetails(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciDatabaseAutonomousDatabaseEncryptionKeyDetails,
+		},
 		"oci.database.autonomousDatabase.consoleUrls": {
 			// to override args, implement: initOciDatabaseAutonomousDatabaseConsoleUrls(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createOciDatabaseAutonomousDatabaseConsoleUrls,
@@ -1161,6 +1257,18 @@ func init() {
 		"oci.database.dbSystem": {
 			Init:   initOciDatabaseDbSystem,
 			Create: createOciDatabaseDbSystem,
+		},
+		"oci.database.dbHome": {
+			Init:   initOciDatabaseDbHome,
+			Create: createOciDatabaseDbHome,
+		},
+		"oci.database.database": {
+			Init:   initOciDatabaseDatabase,
+			Create: createOciDatabaseDatabase,
+		},
+		"oci.database.pluggableDatabase": {
+			// to override args, implement: initOciDatabasePluggableDatabase(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciDatabasePluggableDatabase,
 		},
 		"oci.database.maintenanceWindow": {
 			// to override args, implement: initOciDatabaseMaintenanceWindow(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -1181,6 +1289,10 @@ func init() {
 		"oci.apigateway.deployment": {
 			Init:   initOciApigatewayDeployment,
 			Create: createOciApigatewayDeployment,
+		},
+		"oci.apigateway.deployment.route": {
+			// to override args, implement: initOciApigatewayDeploymentRoute(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciApigatewayDeploymentRoute,
 		},
 		"oci.apigateway.certificate": {
 			Init:   initOciApigatewayCertificate,
@@ -1209,6 +1321,26 @@ func init() {
 		"oci.redis.cluster": {
 			Init:   initOciRedisCluster,
 			Create: createOciRedisCluster,
+		},
+		"oci.redis.user": {
+			Init:   initOciRedisUser,
+			Create: createOciRedisUser,
+		},
+		"oci.integration": {
+			// to override args, implement: initOciIntegration(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciIntegration,
+		},
+		"oci.integration.instance": {
+			Init:   initOciIntegrationInstance,
+			Create: createOciIntegrationInstance,
+		},
+		"oci.analytics": {
+			// to override args, implement: initOciAnalytics(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciAnalytics,
+		},
+		"oci.analytics.instance": {
+			Init:   initOciAnalyticsInstance,
+			Create: createOciAnalyticsInstance,
 		},
 		"oci.dataSafe": {
 			// to override args, implement: initOciDataSafe(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -1245,6 +1377,18 @@ func init() {
 		"oci.dataSafe.finding": {
 			// to override args, implement: initOciDataSafeFinding(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createOciDataSafeFinding,
+		},
+		"oci.dataSafe.auditProfile": {
+			// to override args, implement: initOciDataSafeAuditProfile(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciDataSafeAuditProfile,
+		},
+		"oci.dataSafe.auditTrail": {
+			// to override args, implement: initOciDataSafeAuditTrail(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciDataSafeAuditTrail,
+		},
+		"oci.dataSafe.securityPolicyDeployment": {
+			// to override args, implement: initOciDataSafeSecurityPolicyDeployment(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciDataSafeSecurityPolicyDeployment,
 		},
 		"oci.vulnerabilityScanning": {
 			// to override args, implement: initOciVulnerabilityScanning(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -1362,6 +1506,10 @@ func init() {
 			Init:   initOciAiDataScienceModel,
 			Create: createOciAiDataScienceModel,
 		},
+		"oci.ai.dataScience.modelArtifactSignature": {
+			// to override args, implement: initOciAiDataScienceModelArtifactSignature(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciAiDataScienceModelArtifactSignature,
+		},
 		"oci.ai.dataScience.modelVersionSet": {
 			Init:   initOciAiDataScienceModelVersionSet,
 			Create: createOciAiDataScienceModelVersionSet,
@@ -1378,6 +1526,10 @@ func init() {
 			Init:   initOciAiDataSciencePipeline,
 			Create: createOciAiDataSciencePipeline,
 		},
+		"oci.ai.dataScience.privateEndpoint": {
+			Init:   initOciAiDataSciencePrivateEndpoint,
+			Create: createOciAiDataSciencePrivateEndpoint,
+		},
 		"oci.ai.generativeAi": {
 			// to override args, implement: initOciAiGenerativeAi(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createOciAiGenerativeAi,
@@ -1393,6 +1545,34 @@ func init() {
 		"oci.ai.generativeAi.endpoint": {
 			Init:   initOciAiGenerativeAiEndpoint,
 			Create: createOciAiGenerativeAiEndpoint,
+		},
+		"oci.ai.generativeAi.privateEndpoint": {
+			Init:   initOciAiGenerativeAiPrivateEndpoint,
+			Create: createOciAiGenerativeAiPrivateEndpoint,
+		},
+		"oci.ai.generativeAi.hostedApplication": {
+			Init:   initOciAiGenerativeAiHostedApplication,
+			Create: createOciAiGenerativeAiHostedApplication,
+		},
+		"oci.ai.generativeAi.hostedDeployment": {
+			// to override args, implement: initOciAiGenerativeAiHostedDeployment(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciAiGenerativeAiHostedDeployment,
+		},
+		"oci.ai.generativeAi.apiKey": {
+			// to override args, implement: initOciAiGenerativeAiApiKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciAiGenerativeAiApiKey,
+		},
+		"oci.ai.generativeAi.apiKey.key": {
+			// to override args, implement: initOciAiGenerativeAiApiKeyKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciAiGenerativeAiApiKeyKey,
+		},
+		"oci.ai.generativeAi.project": {
+			// to override args, implement: initOciAiGenerativeAiProject(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciAiGenerativeAiProject,
+		},
+		"oci.ai.generativeAi.importedModel": {
+			Init:   initOciAiGenerativeAiImportedModel,
+			Create: createOciAiGenerativeAiImportedModel,
 		},
 		"oci.ai.language": {
 			// to override args, implement: initOciAiLanguage(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -1562,6 +1742,106 @@ func init() {
 			// to override args, implement: initOciLockboxAccessRequest(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createOciLockboxAccessRequest,
 		},
+		"oci.osManagementHub": {
+			// to override args, implement: initOciOsManagementHub(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciOsManagementHub,
+		},
+		"oci.osManagementHub.managedInstance": {
+			// to override args, implement: initOciOsManagementHubManagedInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciOsManagementHubManagedInstance,
+		},
+		"oci.compute.volumeAttachment": {
+			// to override args, implement: initOciComputeVolumeAttachment(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciComputeVolumeAttachment,
+		},
+		"oci.compute.volumeBackupPolicy": {
+			Init:   initOciComputeVolumeBackupPolicy,
+			Create: createOciComputeVolumeBackupPolicy,
+		},
+		"oci.compute.volumeBackupPolicy.schedule": {
+			// to override args, implement: initOciComputeVolumeBackupPolicySchedule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciComputeVolumeBackupPolicySchedule,
+		},
+		"oci.compute.volumeBackup": {
+			// to override args, implement: initOciComputeVolumeBackup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciComputeVolumeBackup,
+		},
+		"oci.compute.bootVolumeBackup": {
+			// to override args, implement: initOciComputeBootVolumeBackup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciComputeBootVolumeBackup,
+		},
+		"oci.compute.volumeGroup": {
+			// to override args, implement: initOciComputeVolumeGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciComputeVolumeGroup,
+		},
+		"oci.network.dhcpOptionSet": {
+			// to override args, implement: initOciNetworkDhcpOptionSet(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciNetworkDhcpOptionSet,
+		},
+		"oci.network.drgRouteTable": {
+			// to override args, implement: initOciNetworkDrgRouteTable(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciNetworkDrgRouteTable,
+		},
+		"oci.network.drgRouteTable.rule": {
+			// to override args, implement: initOciNetworkDrgRouteTableRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciNetworkDrgRouteTableRule,
+		},
+		"oci.network.drgRouteDistribution": {
+			// to override args, implement: initOciNetworkDrgRouteDistribution(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciNetworkDrgRouteDistribution,
+		},
+		"oci.network.drgRouteDistribution.statement": {
+			// to override args, implement: initOciNetworkDrgRouteDistributionStatement(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciNetworkDrgRouteDistributionStatement,
+		},
+		"oci.network.vtap": {
+			// to override args, implement: initOciNetworkVtap(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciNetworkVtap,
+		},
+		"oci.network.captureFilter": {
+			// to override args, implement: initOciNetworkCaptureFilter(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciNetworkCaptureFilter,
+		},
+		"oci.network.captureFilter.rule": {
+			// to override args, implement: initOciNetworkCaptureFilterRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciNetworkCaptureFilterRule,
+		},
+		"oci.network.crossConnectGroup": {
+			// to override args, implement: initOciNetworkCrossConnectGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciNetworkCrossConnectGroup,
+		},
+		"oci.identity.domain.user.credential": {
+			// to override args, implement: initOciIdentityDomainUserCredential(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciIdentityDomainUserCredential,
+		},
+		"oci.identity.domain.dynamicResourceGroup": {
+			// to override args, implement: initOciIdentityDomainDynamicResourceGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciIdentityDomainDynamicResourceGroup,
+		},
+		"oci.identity.domain.socialIdentityProvider": {
+			// to override args, implement: initOciIdentityDomainSocialIdentityProvider(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciIdentityDomainSocialIdentityProvider,
+		},
+		"oci.objectStorage.bucket.lifecycleRule": {
+			// to override args, implement: initOciObjectStorageBucketLifecycleRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciObjectStorageBucketLifecycleRule,
+		},
+		"oci.objectStorage.bucket.replicationPolicy": {
+			// to override args, implement: initOciObjectStorageBucketReplicationPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciObjectStorageBucketReplicationPolicy,
+		},
+		"oci.kms.vault.replica": {
+			// to override args, implement: initOciKmsVaultReplica(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciKmsVaultReplica,
+		},
+		"oci.cloudGuard.managedList": {
+			// to override args, implement: initOciCloudGuardManagedList(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciCloudGuardManagedList,
+		},
+		"oci.bastion.session": {
+			// to override args, implement: initOciBastionSession(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciBastionSession,
+		},
 	}
 }
 
@@ -1648,6 +1928,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.tenancy.description": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciTenancy).GetDescription()).ToDataRes(types.String)
 	},
+	"oci.tenancy.homeRegion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciTenancy).GetHomeRegion()).ToDataRes(types.Resource("oci.region"))
+	},
+	"oci.tenancy.rootCompartment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciTenancy).GetRootCompartment()).ToDataRes(types.Resource("oci.compartment"))
+	},
+	"oci.tenancy.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciTenancy).GetCreated()).ToDataRes(types.Time)
+	},
 	"oci.tenancy.retentionPeriod": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciTenancy).GetRetentionPeriod()).ToDataRes(types.Time)
 	},
@@ -1656,6 +1945,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.tenancy.definedTags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciTenancy).GetDefinedTags()).ToDataRes(types.Map(types.String, types.Map(types.String, types.String)))
+	},
+	"oci.tenancy.tagDefaults": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciTenancy).GetTagDefaults()).ToDataRes(types.Array(types.Resource("oci.identity.tagDefault")))
 	},
 	"oci.region.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciRegion).GetId()).ToDataRes(types.String)
@@ -1681,6 +1973,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.compartment.isAccessible": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciCompartment).GetIsAccessible()).ToDataRes(types.Bool)
 	},
+	"oci.compartment.children": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciCompartment).GetChildren()).ToDataRes(types.Array(types.Resource("oci.compartment")))
+	},
+	"oci.compartment.policies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciCompartment).GetPolicies()).ToDataRes(types.Array(types.Resource("oci.identity.policy")))
+	},
+	"oci.compartment.securityZone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciCompartment).GetSecurityZone()).ToDataRes(types.Resource("oci.cloudGuard.securityZone"))
+	},
+	"oci.compartment.cloudGuardTarget": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciCompartment).GetCloudGuardTarget()).ToDataRes(types.Resource("oci.cloudGuard.target"))
+	},
 	"oci.compartment.description": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciCompartment).GetDescription()).ToDataRes(types.String)
 	},
@@ -1689,6 +1993,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.compartment.state": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciCompartment).GetState()).ToDataRes(types.String)
+	},
+	"oci.compartment.inactiveStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciCompartment).GetInactiveStatus()).ToDataRes(types.Int)
 	},
 	"oci.compartment.freeformTags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciCompartment).GetFreeformTags()).ToDataRes(types.Map(types.String, types.String))
@@ -1719,6 +2026,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.identity.domains": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciIdentity).GetDomains()).ToDataRes(types.Array(types.Resource("oci.identity.domain")))
+	},
+	"oci.identity.tagDefaults": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentity).GetTagDefaults()).ToDataRes(types.Array(types.Resource("oci.identity.tagDefault")))
 	},
 	"oci.identity.domain.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciIdentityDomain).GetId()).ToDataRes(types.String)
@@ -1792,6 +2102,60 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.identity.domain.termsOfUsePromptDisabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciIdentityDomain).GetTermsOfUsePromptDisabled()).ToDataRes(types.Bool)
 	},
+	"oci.identity.domain.identityProviders": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomain).GetIdentityProviders()).ToDataRes(types.Array(types.Resource("oci.identity.domain.identityProvider")))
+	},
+	"oci.identity.domain.signingCertPublicAccess": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomain).GetSigningCertPublicAccess()).ToDataRes(types.Bool)
+	},
+	"oci.identity.domain.reAuthWhenChangingMyAuthenticationFactors": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomain).GetReAuthWhenChangingMyAuthenticationFactors()).ToDataRes(types.Bool)
+	},
+	"oci.identity.domain.reAuthFactors": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomain).GetReAuthFactors()).ToDataRes(types.Array(types.String))
+	},
+	"oci.identity.domain.customerSupportAccess": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomain).GetCustomerSupportAccess()).ToDataRes(types.String)
+	},
+	"oci.identity.domain.auditEventRetentionPeriodInDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomain).GetAuditEventRetentionPeriodInDays()).ToDataRes(types.Int)
+	},
+	"oci.identity.domain.serviceAdminCannotListOtherUsers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomain).GetServiceAdminCannotListOtherUsers()).ToDataRes(types.Bool)
+	},
+	"oci.identity.domain.userPrincipalSessionTokenMaxExpiry": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomain).GetUserPrincipalSessionTokenMaxExpiry()).ToDataRes(types.Int)
+	},
+	"oci.identity.domain.primaryEmailRequired": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomain).GetPrimaryEmailRequired()).ToDataRes(types.Bool)
+	},
+	"oci.identity.domain.userAllowedToSetRecoveryEmail": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomain).GetUserAllowedToSetRecoveryEmail()).ToDataRes(types.Bool)
+	},
+	"oci.identity.domain.endUsersCanChangePassword": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomain).GetEndUsersCanChangePassword()).ToDataRes(types.Bool)
+	},
+	"oci.identity.domain.endUsersCanUpdateSecuritySettings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomain).GetEndUsersCanUpdateSecuritySettings()).ToDataRes(types.Bool)
+	},
+	"oci.identity.domain.endUsersCanManageCapabilities": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomain).GetEndUsersCanManageCapabilities()).ToDataRes(types.Bool)
+	},
+	"oci.identity.domain.accountRecoveryFactors": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomain).GetAccountRecoveryFactors()).ToDataRes(types.Array(types.String))
+	},
+	"oci.identity.domain.accountRecoveryMaxIncorrectAttempts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomain).GetAccountRecoveryMaxIncorrectAttempts()).ToDataRes(types.Int)
+	},
+	"oci.identity.domain.accountRecoveryLockoutDuration": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomain).GetAccountRecoveryLockoutDuration()).ToDataRes(types.Int)
+	},
+	"oci.identity.domain.dynamicResourceGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomain).GetDynamicResourceGroups()).ToDataRes(types.Array(types.Resource("oci.identity.domain.dynamicResourceGroup")))
+	},
+	"oci.identity.domain.socialIdentityProviders": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomain).GetSocialIdentityProviders()).ToDataRes(types.Array(types.Resource("oci.identity.domain.socialIdentityProvider")))
+	},
 	"oci.identity.domain.state": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciIdentityDomain).GetState()).ToDataRes(types.String)
 	},
@@ -1803,6 +2167,108 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.identity.domain.definedTags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciIdentityDomain).GetDefinedTags()).ToDataRes(types.Map(types.String, types.Map(types.String, types.String)))
+	},
+	"oci.identity.domain.identityProvider.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainIdentityProvider).GetId()).ToDataRes(types.String)
+	},
+	"oci.identity.domain.identityProvider.ocid": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainIdentityProvider).GetOcid()).ToDataRes(types.String)
+	},
+	"oci.identity.domain.identityProvider.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainIdentityProvider).GetName()).ToDataRes(types.String)
+	},
+	"oci.identity.domain.identityProvider.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainIdentityProvider).GetDescription()).ToDataRes(types.String)
+	},
+	"oci.identity.domain.identityProvider.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainIdentityProvider).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.identity.domain.identityProvider.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainIdentityProvider).GetType()).ToDataRes(types.String)
+	},
+	"oci.identity.domain.identityProvider.shownOnLoginPage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainIdentityProvider).GetShownOnLoginPage()).ToDataRes(types.Bool)
+	},
+	"oci.identity.domain.identityProvider.partnerProviderId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainIdentityProvider).GetPartnerProviderId()).ToDataRes(types.String)
+	},
+	"oci.identity.domain.identityProvider.tenantProviderId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainIdentityProvider).GetTenantProviderId()).ToDataRes(types.String)
+	},
+	"oci.identity.domain.identityProvider.idpSsoUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainIdentityProvider).GetIdpSsoUrl()).ToDataRes(types.String)
+	},
+	"oci.identity.domain.identityProvider.signatureHashAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainIdentityProvider).GetSignatureHashAlgorithm()).ToDataRes(types.String)
+	},
+	"oci.identity.domain.identityProvider.requiresEncryptedAssertion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainIdentityProvider).GetRequiresEncryptedAssertion()).ToDataRes(types.Bool)
+	},
+	"oci.identity.domain.identityProvider.requireForceAuthn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainIdentityProvider).GetRequireForceAuthn()).ToDataRes(types.Bool)
+	},
+	"oci.identity.domain.identityProvider.samlHoKRequired": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainIdentityProvider).GetSamlHoKRequired()).ToDataRes(types.Bool)
+	},
+	"oci.identity.domain.identityProvider.includeSigningCertInSignature": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainIdentityProvider).GetIncludeSigningCertInSignature()).ToDataRes(types.Bool)
+	},
+	"oci.identity.domain.identityProvider.authnRequestBinding": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainIdentityProvider).GetAuthnRequestBinding()).ToDataRes(types.String)
+	},
+	"oci.identity.domain.identityProvider.logoutEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainIdentityProvider).GetLogoutEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.identity.domain.identityProvider.nameIdFormat": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainIdentityProvider).GetNameIdFormat()).ToDataRes(types.String)
+	},
+	"oci.identity.domain.identityProvider.requestedAuthenticationContext": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainIdentityProvider).GetRequestedAuthenticationContext()).ToDataRes(types.Array(types.String))
+	},
+	"oci.identity.domain.identityProvider.userMappingMethod": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainIdentityProvider).GetUserMappingMethod()).ToDataRes(types.String)
+	},
+	"oci.identity.domain.identityProvider.userMappingStoreAttribute": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainIdentityProvider).GetUserMappingStoreAttribute()).ToDataRes(types.String)
+	},
+	"oci.identity.domain.identityProvider.assertionAttribute": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainIdentityProvider).GetAssertionAttribute()).ToDataRes(types.String)
+	},
+	"oci.identity.domain.identityProvider.jitUserProvEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainIdentityProvider).GetJitUserProvEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.identity.domain.identityProvider.jitUserProvCreateUserEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainIdentityProvider).GetJitUserProvCreateUserEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.identity.domain.identityProvider.jitUserProvAttributeUpdateEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainIdentityProvider).GetJitUserProvAttributeUpdateEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.identity.domain.identityProvider.jitUserProvGroupAssertionAttributeEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainIdentityProvider).GetJitUserProvGroupAssertionAttributeEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.identity.domain.identityProvider.jitUserProvGroupStaticListEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainIdentityProvider).GetJitUserProvGroupStaticListEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.identity.domain.identityProvider.jitUserProvGroupAssignmentMethod": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainIdentityProvider).GetJitUserProvGroupAssignmentMethod()).ToDataRes(types.String)
+	},
+	"oci.identity.domain.identityProvider.jitUserProvGroupMappingMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainIdentityProvider).GetJitUserProvGroupMappingMode()).ToDataRes(types.String)
+	},
+	"oci.identity.domain.identityProvider.jitUserProvGroupSAMLAttributeName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainIdentityProvider).GetJitUserProvGroupSAMLAttributeName()).ToDataRes(types.String)
+	},
+	"oci.identity.domain.identityProvider.jitUserProvAssignedGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainIdentityProvider).GetJitUserProvAssignedGroups()).ToDataRes(types.Array(types.Resource("oci.identity.domain.group")))
+	},
+	"oci.identity.domain.identityProvider.signingCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainIdentityProvider).GetSigningCertificate()).ToDataRes(types.Resource("certificate"))
+	},
+	"oci.identity.domain.identityProvider.encryptionCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainIdentityProvider).GetEncryptionCertificate()).ToDataRes(types.Resource("certificate"))
+	},
+	"oci.identity.domain.identityProvider.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainIdentityProvider).GetCreated()).ToDataRes(types.Time)
 	},
 	"oci.identity.domain.user.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciIdentityDomainUser).GetId()).ToDataRes(types.String)
@@ -1869,6 +2335,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.identity.domain.user.groupMemberships": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciIdentityDomainUser).GetGroupMemberships()).ToDataRes(types.Array(types.Resource("oci.identity.domain.user.groupMembership")))
+	},
+	"oci.identity.domain.user.credentials": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainUser).GetCredentials()).ToDataRes(types.Array(types.Resource("oci.identity.domain.user.credential")))
 	},
 	"oci.identity.domain.user.created": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciIdentityDomainUser).GetCreated()).ToDataRes(types.Time)
@@ -2095,6 +2564,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.identity.domain.app.isWebTierPolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciIdentityDomainApp).GetIsWebTierPolicy()).ToDataRes(types.Bool)
 	},
+	"oci.identity.domain.app.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainApp).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"oci.identity.domain.app.idTokenEncryptionAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainApp).GetIdTokenEncryptionAlgorithm()).ToDataRes(types.String)
+	},
+	"oci.identity.domain.app.samlSigningCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainApp).GetSamlSigningCertificate()).ToDataRes(types.Resource("certificate"))
+	},
+	"oci.identity.domain.app.samlEncryptionCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainApp).GetSamlEncryptionCertificate()).ToDataRes(types.Resource("certificate"))
+	},
+	"oci.identity.domain.app.samlEncryptAssertion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainApp).GetSamlEncryptAssertion()).ToDataRes(types.Bool)
+	},
+	"oci.identity.domain.app.samlEncryptionAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainApp).GetSamlEncryptionAlgorithm()).ToDataRes(types.String)
+	},
+	"oci.identity.domain.app.samlKeyEncryptionAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainApp).GetSamlKeyEncryptionAlgorithm()).ToDataRes(types.String)
+	},
 	"oci.identity.domain.policy.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciIdentityDomainPolicy).GetId()).ToDataRes(types.String)
 	},
@@ -2230,6 +2720,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.identity.user.created": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciIdentityUser).GetCreated()).ToDataRes(types.Time)
 	},
+	"oci.identity.user.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityUser).GetCreatedBy()).ToDataRes(types.String)
+	},
 	"oci.identity.user.state": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciIdentityUser).GetState()).ToDataRes(types.String)
 	},
@@ -2244,6 +2737,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.identity.user.externalIdentifier": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciIdentityUser).GetExternalIdentifier()).ToDataRes(types.String)
+	},
+	"oci.identity.user.dbUserName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityUser).GetDbUserName()).ToDataRes(types.String)
+	},
+	"oci.identity.user.inactiveStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityUser).GetInactiveStatus()).ToDataRes(types.Int)
 	},
 	"oci.identity.user.identityProvider": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciIdentityUser).GetIdentityProvider()).ToDataRes(types.Resource("oci.identity.identityProvider"))
@@ -2274,6 +2773,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.identity.user.groups": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciIdentityUser).GetGroups()).ToDataRes(types.Array(types.Resource("oci.identity.group")))
+	},
+	"oci.identity.user.policies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityUser).GetPolicies()).ToDataRes(types.Array(types.Resource("oci.identity.policy")))
 	},
 	"oci.identity.user.mfaDevices": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciIdentityUser).GetMfaDevices()).ToDataRes(types.Array(types.Resource("oci.identity.mfaDevice")))
@@ -2374,6 +2876,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.identity.group.members": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciIdentityGroup).GetMembers()).ToDataRes(types.Array(types.Resource("oci.identity.user")))
 	},
+	"oci.identity.group.policies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityGroup).GetPolicies()).ToDataRes(types.Array(types.Resource("oci.identity.policy")))
+	},
 	"oci.identity.policy.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciIdentityPolicy).GetId()).ToDataRes(types.String)
 	},
@@ -2389,8 +2894,14 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.identity.policy.created": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciIdentityPolicy).GetCreated()).ToDataRes(types.Time)
 	},
+	"oci.identity.policy.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityPolicy).GetCreatedBy()).ToDataRes(types.String)
+	},
 	"oci.identity.policy.state": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciIdentityPolicy).GetState()).ToDataRes(types.String)
+	},
+	"oci.identity.policy.inactiveStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityPolicy).GetInactiveStatus()).ToDataRes(types.Int)
 	},
 	"oci.identity.policy.statements": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciIdentityPolicy).GetStatements()).ToDataRes(types.Array(types.String))
@@ -2599,8 +3110,38 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.identity.networkSource.definedTags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciIdentityNetworkSource).GetDefinedTags()).ToDataRes(types.Map(types.String, types.Map(types.String, types.String)))
 	},
+	"oci.identity.tagDefault.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityTagDefault).GetId()).ToDataRes(types.String)
+	},
+	"oci.identity.tagDefault.compartment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityTagDefault).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
+	},
+	"oci.identity.tagDefault.tagNamespaceId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityTagDefault).GetTagNamespaceId()).ToDataRes(types.String)
+	},
+	"oci.identity.tagDefault.tagDefinitionId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityTagDefault).GetTagDefinitionId()).ToDataRes(types.String)
+	},
+	"oci.identity.tagDefault.tagDefinitionName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityTagDefault).GetTagDefinitionName()).ToDataRes(types.String)
+	},
+	"oci.identity.tagDefault.value": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityTagDefault).GetValue()).ToDataRes(types.String)
+	},
+	"oci.identity.tagDefault.isRequired": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityTagDefault).GetIsRequired()).ToDataRes(types.Bool)
+	},
+	"oci.identity.tagDefault.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityTagDefault).GetState()).ToDataRes(types.String)
+	},
+	"oci.identity.tagDefault.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityTagDefault).GetCreated()).ToDataRes(types.Time)
+	},
 	"oci.identity.authenticationPolicy.compartmentID": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciIdentityAuthenticationPolicy).GetCompartmentID()).ToDataRes(types.String)
+	},
+	"oci.identity.authenticationPolicy.compartment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityAuthenticationPolicy).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
 	},
 	"oci.identity.authenticationPolicy.minimumPasswordLength": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciIdentityAuthenticationPolicy).GetMinimumPasswordLength()).ToDataRes(types.Int)
@@ -2623,6 +3164,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.identity.authenticationPolicy.networkSourceIds": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciIdentityAuthenticationPolicy).GetNetworkSourceIds()).ToDataRes(types.Array(types.String))
 	},
+	"oci.identity.authenticationPolicy.networkSources": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityAuthenticationPolicy).GetNetworkSources()).ToDataRes(types.Array(types.Resource("oci.identity.networkSource")))
+	},
 	"oci.compute.instances": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciCompute).GetInstances()).ToDataRes(types.Array(types.Resource("oci.compute.instance")))
 	},
@@ -2634,6 +3178,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.compute.bootVolumes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciCompute).GetBootVolumes()).ToDataRes(types.Array(types.Resource("oci.compute.bootVolume")))
+	},
+	"oci.compute.volumeAttachments": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciCompute).GetVolumeAttachments()).ToDataRes(types.Array(types.Resource("oci.compute.volumeAttachment")))
+	},
+	"oci.compute.volumeBackupPolicies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciCompute).GetVolumeBackupPolicies()).ToDataRes(types.Array(types.Resource("oci.compute.volumeBackupPolicy")))
+	},
+	"oci.compute.volumeBackups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciCompute).GetVolumeBackups()).ToDataRes(types.Array(types.Resource("oci.compute.volumeBackup")))
+	},
+	"oci.compute.bootVolumeBackups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciCompute).GetBootVolumeBackups()).ToDataRes(types.Array(types.Resource("oci.compute.bootVolumeBackup")))
+	},
+	"oci.compute.volumeGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciCompute).GetVolumeGroups()).ToDataRes(types.Array(types.Resource("oci.compute.volumeGroup")))
 	},
 	"oci.network.exposure.internetReachable": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciNetworkExposure).GetInternetReachable()).ToDataRes(types.Bool)
@@ -2743,6 +3302,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.compute.instance.bootVolume": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciComputeInstance).GetBootVolume()).ToDataRes(types.Resource("oci.compute.bootVolume"))
 	},
+	"oci.compute.instance.volumeAttachments": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeInstance).GetVolumeAttachments()).ToDataRes(types.Array(types.Resource("oci.compute.volumeAttachment")))
+	},
 	"oci.compute.instance.bootSource": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciComputeInstance).GetBootSource()).ToDataRes(types.Resource("oci.compute.imageSource"))
 	},
@@ -2797,6 +3359,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.compute.instance.endpointProtectionScanResult": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciComputeInstance).GetEndpointProtectionScanResult()).ToDataRes(types.Resource("oci.vulnerabilityScanning.hostEndpointProtectionScanResult"))
 	},
+	"oci.compute.instance.managedInstance": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeInstance).GetManagedInstance()).ToDataRes(types.Resource("oci.osManagementHub.managedInstance"))
+	},
 	"oci.compute.platformSecurity.secureBootEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciComputePlatformSecurity).GetSecureBootEnabled()).ToDataRes(types.Bool)
 	},
@@ -2823,6 +3388,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.compute.launchConfig.pvEncryptionInTransitEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciComputeLaunchConfig).GetPvEncryptionInTransitEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.compute.launchConfig.encryptionInTransitEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeLaunchConfig).GetEncryptionInTransitEnabled()).ToDataRes(types.Bool)
 	},
 	"oci.compute.launchConfig.consistentVolumeNamingEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciComputeLaunchConfig).GetConsistentVolumeNamingEnabled()).ToDataRes(types.Bool)
@@ -3010,6 +3578,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.compute.blockVolume.sourceVolumeBackupId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciComputeBlockVolume).GetSourceVolumeBackupId()).ToDataRes(types.String)
 	},
+	"oci.compute.blockVolume.backupPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeBlockVolume).GetBackupPolicy()).ToDataRes(types.Resource("oci.compute.volumeBackupPolicy"))
+	},
+	"oci.compute.blockVolume.backups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeBlockVolume).GetBackups()).ToDataRes(types.Array(types.Resource("oci.compute.volumeBackup")))
+	},
+	"oci.compute.blockVolume.volumeGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeBlockVolume).GetVolumeGroup()).ToDataRes(types.Resource("oci.compute.volumeGroup"))
+	},
+	"oci.compute.blockVolume.attachments": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeBlockVolume).GetAttachments()).ToDataRes(types.Array(types.Resource("oci.compute.volumeAttachment")))
+	},
 	"oci.compute.blockVolume.created": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciComputeBlockVolume).GetCreated()).ToDataRes(types.Time)
 	},
@@ -3052,6 +3632,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.compute.bootVolume.kmsKey": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciComputeBootVolume).GetKmsKey()).ToDataRes(types.Resource("oci.kms.key"))
 	},
+	"oci.compute.bootVolume.backupPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeBootVolume).GetBackupPolicy()).ToDataRes(types.Resource("oci.compute.volumeBackupPolicy"))
+	},
+	"oci.compute.bootVolume.backups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeBootVolume).GetBackups()).ToDataRes(types.Array(types.Resource("oci.compute.bootVolumeBackup")))
+	},
+	"oci.compute.bootVolume.volumeGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeBootVolume).GetVolumeGroup()).ToDataRes(types.Resource("oci.compute.volumeGroup"))
+	},
 	"oci.compute.bootVolume.created": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciComputeBootVolume).GetCreated()).ToDataRes(types.Time)
 	},
@@ -3091,6 +3680,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.network.drgs": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciNetwork).GetDrgs()).ToDataRes(types.Array(types.Resource("oci.network.drg")))
 	},
+	"oci.network.drgNatPolicies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetwork).GetDrgNatPolicies()).ToDataRes(types.Array(types.Resource("oci.network.drgNatPolicy")))
+	},
 	"oci.network.localPeeringGateways": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciNetwork).GetLocalPeeringGateways()).ToDataRes(types.Array(types.Resource("oci.network.localPeeringGateway")))
 	},
@@ -3108,6 +3700,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.network.crossConnects": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciNetwork).GetCrossConnects()).ToDataRes(types.Array(types.Resource("oci.network.crossConnect")))
+	},
+	"oci.network.crossConnectGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetwork).GetCrossConnectGroups()).ToDataRes(types.Array(types.Resource("oci.network.crossConnectGroup")))
+	},
+	"oci.network.dhcpOptionSets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetwork).GetDhcpOptionSets()).ToDataRes(types.Array(types.Resource("oci.network.dhcpOptionSet")))
+	},
+	"oci.network.drgRouteTables": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetwork).GetDrgRouteTables()).ToDataRes(types.Array(types.Resource("oci.network.drgRouteTable")))
+	},
+	"oci.network.drgRouteDistributions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetwork).GetDrgRouteDistributions()).ToDataRes(types.Array(types.Resource("oci.network.drgRouteDistribution")))
+	},
+	"oci.network.vtaps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetwork).GetVtaps()).ToDataRes(types.Array(types.Resource("oci.network.vtap")))
+	},
+	"oci.network.captureFilters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetwork).GetCaptureFilters()).ToDataRes(types.Array(types.Resource("oci.network.captureFilter")))
 	},
 	"oci.network.publicIp.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciNetworkPublicIp).GetId()).ToDataRes(types.String)
@@ -3235,6 +3845,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.network.vcn.flowLogs": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciNetworkVcn).GetFlowLogs()).ToDataRes(types.Array(types.Resource("oci.logging.log")))
 	},
+	"oci.network.vcn.defaultDhcpOptionSet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkVcn).GetDefaultDhcpOptionSet()).ToDataRes(types.Resource("oci.network.dhcpOptionSet"))
+	},
+	"oci.network.vcn.dhcpOptionSets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkVcn).GetDhcpOptionSets()).ToDataRes(types.Array(types.Resource("oci.network.dhcpOptionSet")))
+	},
+	"oci.network.vcn.vtaps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkVcn).GetVtaps()).ToDataRes(types.Array(types.Resource("oci.network.vtap")))
+	},
 	"oci.network.subnet.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciNetworkSubnet).GetId()).ToDataRes(types.String)
 	},
@@ -3289,6 +3908,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.network.subnet.routeTable": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciNetworkSubnet).GetRouteTable()).ToDataRes(types.Resource("oci.network.routeTable"))
 	},
+	"oci.network.subnet.dhcpOptionSet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkSubnet).GetDhcpOptionSet()).ToDataRes(types.Resource("oci.network.dhcpOptionSet"))
+	},
 	"oci.network.subnet.securityLists": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciNetworkSubnet).GetSecurityLists()).ToDataRes(types.Array(types.Resource("oci.network.securityList")))
 	},
@@ -3313,11 +3935,17 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.network.securityList.compartment": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciNetworkSecurityList).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
 	},
+	"oci.network.securityList.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkSecurityList).GetRegion()).ToDataRes(types.Resource("oci.region"))
+	},
 	"oci.network.securityList.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciNetworkSecurityList).GetName()).ToDataRes(types.String)
 	},
 	"oci.network.securityList.created": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciNetworkSecurityList).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.network.securityList.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkSecurityList).GetCreatedBy()).ToDataRes(types.String)
 	},
 	"oci.network.securityList.state": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciNetworkSecurityList).GetState()).ToDataRes(types.String)
@@ -3334,11 +3962,20 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.network.securityList.egressRules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciNetworkSecurityList).GetEgressRules()).ToDataRes(types.Array(types.Resource("oci.network.securityRule")))
 	},
+	"oci.network.securityList.internetIngressRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkSecurityList).GetInternetIngressRules()).ToDataRes(types.Array(types.Resource("oci.network.securityRule")))
+	},
+	"oci.network.securityList.allowsInternetIngress": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkSecurityList).GetAllowsInternetIngress()).ToDataRes(types.Bool)
+	},
 	"oci.network.securityList.hasStatelessRules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciNetworkSecurityList).GetHasStatelessRules()).ToDataRes(types.Bool)
 	},
 	"oci.network.securityList.vcn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciNetworkSecurityList).GetVcn()).ToDataRes(types.Resource("oci.network.vcn"))
+	},
+	"oci.network.securityList.subnets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkSecurityList).GetSubnets()).ToDataRes(types.Array(types.Resource("oci.network.subnet")))
 	},
 	"oci.network.securityList.freeformTags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciNetworkSecurityList).GetFreeformTags()).ToDataRes(types.Map(types.String, types.String))
@@ -3583,6 +4220,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.network.drg.remotePeeringConnections": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciNetworkDrg).GetRemotePeeringConnections()).ToDataRes(types.Array(types.Resource("oci.network.remotePeeringConnection")))
 	},
+	"oci.network.drg.routeTables": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrg).GetRouteTables()).ToDataRes(types.Array(types.Resource("oci.network.drgRouteTable")))
+	},
+	"oci.network.drg.routeDistributions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrg).GetRouteDistributions()).ToDataRes(types.Array(types.Resource("oci.network.drgRouteDistribution")))
+	},
 	"oci.network.drg.freeformTags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciNetworkDrg).GetFreeformTags()).ToDataRes(types.Map(types.String, types.String))
 	},
@@ -3619,6 +4262,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.network.drgAttachment.isCrossTenancy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciNetworkDrgAttachment).GetIsCrossTenancy()).ToDataRes(types.Bool)
 	},
+	"oci.network.drgAttachment.natPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgAttachment).GetNatPolicy()).ToDataRes(types.Resource("oci.network.drgNatPolicy"))
+	},
+	"oci.network.drgAttachment.drgRouteTable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgAttachment).GetDrgRouteTable()).ToDataRes(types.Resource("oci.network.drgRouteTable"))
+	},
+	"oci.network.drgAttachment.preservesOriginalRoutesWithNat": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgAttachment).GetPreservesOriginalRoutesWithNat()).ToDataRes(types.Bool)
+	},
 	"oci.network.drgAttachment.state": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciNetworkDrgAttachment).GetState()).ToDataRes(types.String)
 	},
@@ -3630,6 +4282,48 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.network.drgAttachment.definedTags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciNetworkDrgAttachment).GetDefinedTags()).ToDataRes(types.Map(types.String, types.Map(types.String, types.String)))
+	},
+	"oci.network.drgNatPolicy.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgNatPolicy).GetId()).ToDataRes(types.String)
+	},
+	"oci.network.drgNatPolicy.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgNatPolicy).GetName()).ToDataRes(types.String)
+	},
+	"oci.network.drgNatPolicy.compartment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgNatPolicy).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
+	},
+	"oci.network.drgNatPolicy.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgNatPolicy).GetState()).ToDataRes(types.String)
+	},
+	"oci.network.drgNatPolicy.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgNatPolicy).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.network.drgNatPolicy.rules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgNatPolicy).GetRules()).ToDataRes(types.Array(types.Resource("oci.network.drgNatPolicy.rule")))
+	},
+	"oci.network.drgNatPolicy.freeformTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgNatPolicy).GetFreeformTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"oci.network.drgNatPolicy.definedTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgNatPolicy).GetDefinedTags()).ToDataRes(types.Map(types.String, types.Map(types.String, types.String)))
+	},
+	"oci.network.drgNatPolicy.rule.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgNatPolicyRule).GetId()).ToDataRes(types.String)
+	},
+	"oci.network.drgNatPolicy.rule.priority": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgNatPolicyRule).GetPriority()).ToDataRes(types.Int)
+	},
+	"oci.network.drgNatPolicy.rule.originalSource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgNatPolicyRule).GetOriginalSource()).ToDataRes(types.String)
+	},
+	"oci.network.drgNatPolicy.rule.translatedSource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgNatPolicyRule).GetTranslatedSource()).ToDataRes(types.String)
+	},
+	"oci.network.drgNatPolicy.rule.originalDestination": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgNatPolicyRule).GetOriginalDestination()).ToDataRes(types.String)
+	},
+	"oci.network.drgNatPolicy.rule.translatedDestination": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgNatPolicyRule).GetTranslatedDestination()).ToDataRes(types.String)
 	},
 	"oci.network.localPeeringGateway.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciNetworkLocalPeeringGateway).GetId()).ToDataRes(types.String)
@@ -4018,6 +4712,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.network.crossConnect.crossConnectGroupId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciNetworkCrossConnect).GetCrossConnectGroupId()).ToDataRes(types.String)
 	},
+	"oci.network.crossConnect.crossConnectGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkCrossConnect).GetCrossConnectGroup()).ToDataRes(types.Resource("oci.network.crossConnectGroup"))
+	},
 	"oci.network.crossConnect.state": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciNetworkCrossConnect).GetState()).ToDataRes(types.String)
 	},
@@ -4135,6 +4832,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.kms.vault.keys": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciKmsVault).GetKeys()).ToDataRes(types.Array(types.Resource("oci.kms.key")))
 	},
+	"oci.kms.vault.isPrimary": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciKmsVault).GetIsPrimary()).ToDataRes(types.Bool)
+	},
+	"oci.kms.vault.isVaultReplicable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciKmsVault).GetIsVaultReplicable()).ToDataRes(types.Bool)
+	},
+	"oci.kms.vault.replicas": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciKmsVault).GetReplicas()).ToDataRes(types.Array(types.Resource("oci.kms.vault.replica")))
+	},
+	"oci.kms.vault.externalVaultEndpointUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciKmsVault).GetExternalVaultEndpointUrl()).ToDataRes(types.String)
+	},
+	"oci.kms.vault.externalKeyManagerVendor": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciKmsVault).GetExternalKeyManagerVendor()).ToDataRes(types.String)
+	},
 	"oci.kms.vault.created": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciKmsVault).GetCreated()).ToDataRes(types.Time)
 	},
@@ -4210,6 +4922,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.kms.keyVersion.keyId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciKmsKeyVersion).GetKeyId()).ToDataRes(types.String)
 	},
+	"oci.kms.keyVersion.key": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciKmsKeyVersion).GetKey()).ToDataRes(types.Resource("oci.kms.key"))
+	},
 	"oci.kms.keyVersion.vault": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciKmsKeyVersion).GetVault()).ToDataRes(types.Resource("oci.kms.vault"))
 	},
@@ -4243,6 +4958,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.objectStorage.bucket.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciObjectStorageBucket).GetName()).ToDataRes(types.String)
 	},
+	"oci.objectStorage.bucket.logs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciObjectStorageBucket).GetLogs()).ToDataRes(types.Array(types.Resource("oci.logging.log")))
+	},
 	"oci.objectStorage.bucket.compartment": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciObjectStorageBucket).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
 	},
@@ -4260,6 +4978,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.objectStorage.bucket.publicAccessType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciObjectStorageBucket).GetPublicAccessType()).ToDataRes(types.String)
+	},
+	"oci.objectStorage.bucket.isPublic": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciObjectStorageBucket).GetIsPublic()).ToDataRes(types.Bool)
 	},
 	"oci.objectStorage.bucket.storageTier": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciObjectStorageBucket).GetStorageTier()).ToDataRes(types.String)
@@ -4320,6 +5041,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.objectStorage.bucket.preauthenticatedRequests": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciObjectStorageBucket).GetPreauthenticatedRequests()).ToDataRes(types.Array(types.Resource("oci.objectStorage.preauthenticatedRequest")))
+	},
+	"oci.objectStorage.bucket.lifecycleRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciObjectStorageBucket).GetLifecycleRules()).ToDataRes(types.Array(types.Resource("oci.objectStorage.bucket.lifecycleRule")))
+	},
+	"oci.objectStorage.bucket.replicationPolicies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciObjectStorageBucket).GetReplicationPolicies()).ToDataRes(types.Array(types.Resource("oci.objectStorage.bucket.replicationPolicy")))
 	},
 	"oci.objectStorage.preauthenticatedRequest.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciObjectStoragePreauthenticatedRequest).GetId()).ToDataRes(types.String)
@@ -4852,6 +5579,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.events.rule.condition": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciEventsRule).GetCondition()).ToDataRes(types.String)
 	},
+	"oci.events.rule.eventTypes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciEventsRule).GetEventTypes()).ToDataRes(types.Array(types.String))
+	},
+	"oci.events.rule.conditionData": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciEventsRule).GetConditionData()).ToDataRes(types.Dict)
+	},
+	"oci.events.rule.topics": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciEventsRule).GetTopics()).ToDataRes(types.Array(types.Resource("oci.ons.topic")))
+	},
+	"oci.events.rule.hasActiveNotification": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciEventsRule).GetHasActiveNotification()).ToDataRes(types.Bool)
+	},
 	"oci.events.rule.isEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciEventsRule).GetIsEnabled()).ToDataRes(types.Bool)
 	},
@@ -4875,6 +5614,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.cloudGuard.reportingRegion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciCloudGuard).GetReportingRegion()).ToDataRes(types.String)
+	},
+	"oci.cloudGuard.findingsRegion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciCloudGuard).GetFindingsRegion()).ToDataRes(types.Resource("oci.region"))
 	},
 	"oci.cloudGuard.selfManageResources": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciCloudGuard).GetSelfManageResources()).ToDataRes(types.Bool)
@@ -4903,6 +5645,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.cloudGuard.sightings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciCloudGuard).GetSightings()).ToDataRes(types.Array(types.Resource("oci.cloudGuard.sighting")))
 	},
+	"oci.cloudGuard.managedLists": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciCloudGuard).GetManagedLists()).ToDataRes(types.Array(types.Resource("oci.cloudGuard.managedList")))
+	},
 	"oci.cloudGuard.target.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciCloudGuardTarget).GetId()).ToDataRes(types.String)
 	},
@@ -4918,11 +5663,23 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.cloudGuard.target.targetResourceType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciCloudGuardTarget).GetTargetResourceType()).ToDataRes(types.String)
 	},
+	"oci.cloudGuard.target.targetCompartment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciCloudGuardTarget).GetTargetCompartment()).ToDataRes(types.Resource("oci.compartment"))
+	},
 	"oci.cloudGuard.target.state": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciCloudGuardTarget).GetState()).ToDataRes(types.String)
 	},
 	"oci.cloudGuard.target.recipeCount": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciCloudGuardTarget).GetRecipeCount()).ToDataRes(types.Int)
+	},
+	"oci.cloudGuard.target.detectorRecipes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciCloudGuardTarget).GetDetectorRecipes()).ToDataRes(types.Array(types.Resource("oci.cloudGuard.detectorRecipe")))
+	},
+	"oci.cloudGuard.target.responderRecipes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciCloudGuardTarget).GetResponderRecipes()).ToDataRes(types.Array(types.Resource("oci.cloudGuard.responderRecipe")))
+	},
+	"oci.cloudGuard.target.inheritedByCompartments": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciCloudGuardTarget).GetInheritedByCompartments()).ToDataRes(types.Array(types.Resource("oci.compartment")))
 	},
 	"oci.cloudGuard.target.created": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciCloudGuardTarget).GetCreated()).ToDataRes(types.Time)
@@ -5716,6 +6473,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.bastion.instance.maxSessionsAllowed": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciBastionInstance).GetMaxSessionsAllowed()).ToDataRes(types.Int)
 	},
+	"oci.bastion.instance.sessions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciBastionInstance).GetSessions()).ToDataRes(types.Array(types.Resource("oci.bastion.session")))
+	},
 	"oci.bastion.instance.staticJumpHostIpAddresses": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciBastionInstance).GetStaticJumpHostIpAddresses()).ToDataRes(types.Array(types.String))
 	},
@@ -5812,6 +6572,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.vault.secret.compartment": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciVaultSecret).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
 	},
+	"oci.vault.secret.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciVaultSecret).GetRegion()).ToDataRes(types.Resource("oci.region"))
+	},
 	"oci.vault.secret.kmsVault": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciVaultSecret).GetKmsVault()).ToDataRes(types.Resource("oci.kms.vault"))
 	},
@@ -5823,6 +6586,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.vault.secret.state": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciVaultSecret).GetState()).ToDataRes(types.String)
+	},
+	"oci.vault.secret.lifecycleDetails": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciVaultSecret).GetLifecycleDetails()).ToDataRes(types.String)
+	},
+	"oci.vault.secret.timeOfDeletion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciVaultSecret).GetTimeOfDeletion()).ToDataRes(types.Time)
+	},
+	"oci.vault.secret.generationType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciVaultSecret).GetGenerationType()).ToDataRes(types.String)
+	},
+	"oci.vault.secret.generationTemplate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciVaultSecret).GetGenerationTemplate()).ToDataRes(types.String)
+	},
+	"oci.vault.secret.passphraseLength": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciVaultSecret).GetPassphraseLength()).ToDataRes(types.Int)
 	},
 	"oci.vault.secret.rotationStatus": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciVaultSecret).GetRotationStatus()).ToDataRes(types.String)
@@ -5863,11 +6641,29 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.vault.secret.timeOfCurrentVersionExpiry": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciVaultSecret).GetTimeOfCurrentVersionExpiry()).ToDataRes(types.Time)
 	},
+	"oci.vault.secret.currentVersionNumber": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciVaultSecret).GetCurrentVersionNumber()).ToDataRes(types.Int)
+	},
+	"oci.vault.secret.expiryInterval": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciVaultSecret).GetExpiryInterval()).ToDataRes(types.String)
+	},
+	"oci.vault.secret.timeOfAbsoluteExpiry": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciVaultSecret).GetTimeOfAbsoluteExpiry()).ToDataRes(types.Time)
+	},
+	"oci.vault.secret.isContentRetrievalBlockedOnExpiry": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciVaultSecret).GetIsContentRetrievalBlockedOnExpiry()).ToDataRes(types.Bool)
+	},
+	"oci.vault.secret.isReuseBlockedOnDeletedVersions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciVaultSecret).GetIsReuseBlockedOnDeletedVersions()).ToDataRes(types.Bool)
+	},
 	"oci.vault.secret.secretVersions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciVaultSecret).GetSecretVersions()).ToDataRes(types.Array(types.Resource("oci.vault.secretVersion")))
 	},
 	"oci.vault.secret.created": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciVaultSecret).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.vault.secret.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciVaultSecret).GetCreatedBy()).ToDataRes(types.String)
 	},
 	"oci.vault.secret.freeformTags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciVaultSecret).GetFreeformTags()).ToDataRes(types.Map(types.String, types.String))
@@ -5929,6 +6725,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.loadBalancer.loadBalancer.compartment": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciLoadBalancerLoadBalancer).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
 	},
+	"oci.loadBalancer.loadBalancer.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciLoadBalancerLoadBalancer).GetRegion()).ToDataRes(types.Resource("oci.region"))
+	},
+	"oci.loadBalancer.loadBalancer.webAppFirewalls": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciLoadBalancerLoadBalancer).GetWebAppFirewalls()).ToDataRes(types.Array(types.Resource("oci.waf.firewall")))
+	},
+	"oci.loadBalancer.loadBalancer.logs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciLoadBalancerLoadBalancer).GetLogs()).ToDataRes(types.Array(types.Resource("oci.logging.log")))
+	},
 	"oci.loadBalancer.loadBalancer.shape": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciLoadBalancerLoadBalancer).GetShape()).ToDataRes(types.String)
 	},
@@ -5986,6 +6791,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.loadBalancer.loadBalancer.backendSets": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciLoadBalancerLoadBalancer).GetBackendSets()).ToDataRes(types.Array(types.Resource("oci.loadBalancer.backendSet")))
 	},
+	"oci.loadBalancer.loadBalancer.icmpResponseBasedOn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciLoadBalancerLoadBalancer).GetIcmpResponseBasedOn()).ToDataRes(types.String)
+	},
+	"oci.loadBalancer.loadBalancer.icmpBackendSets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciLoadBalancerLoadBalancer).GetIcmpBackendSets()).ToDataRes(types.Array(types.Resource("oci.loadBalancer.backendSet")))
+	},
 	"oci.loadBalancer.loadBalancer.sslCipherSuites": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciLoadBalancerLoadBalancer).GetSslCipherSuites()).ToDataRes(types.Array(types.Resource("oci.loadBalancer.sslCipherSuite")))
 	},
@@ -5997,6 +6808,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.loadBalancer.loadBalancer.created": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciLoadBalancerLoadBalancer).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.loadBalancer.loadBalancer.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciLoadBalancerLoadBalancer).GetCreatedBy()).ToDataRes(types.String)
 	},
 	"oci.loadBalancer.loadBalancer.freeformTags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciLoadBalancerLoadBalancer).GetFreeformTags()).ToDataRes(types.Map(types.String, types.String))
@@ -6204,6 +7018,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.loadBalancer.healthChecker.forcePlainText": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciLoadBalancerHealthChecker).GetForcePlainText()).ToDataRes(types.Bool)
+	},
+	"oci.loadBalancer.healthChecker.dynamicBackendWeightEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciLoadBalancerHealthChecker).GetDynamicBackendWeightEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.loadBalancer.healthChecker.defaultWeight": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciLoadBalancerHealthChecker).GetDefaultWeight()).ToDataRes(types.Int)
 	},
 	"oci.loadBalancer.backend.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciLoadBalancerBackend).GetName()).ToDataRes(types.String)
@@ -7735,6 +8555,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.oke.cluster.compartment": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciOkeCluster).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
 	},
+	"oci.oke.cluster.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOkeCluster).GetRegion()).ToDataRes(types.Resource("oci.region"))
+	},
 	"oci.oke.cluster.kubernetesVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciOkeCluster).GetKubernetesVersion()).ToDataRes(types.String)
 	},
@@ -7765,6 +8588,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.oke.cluster.availableKubernetesUpgrades": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciOkeCluster).GetAvailableKubernetesUpgrades()).ToDataRes(types.Array(types.String))
 	},
+	"oci.oke.cluster.supportedKubernetesVersions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOkeCluster).GetSupportedKubernetesVersions()).ToDataRes(types.Array(types.String))
+	},
 	"oci.oke.cluster.isPodSecurityPolicyEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciOkeCluster).GetIsPodSecurityPolicyEnabled()).ToDataRes(types.Bool)
 	},
@@ -7794,6 +8620,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.oke.cluster.endpointSecurityGroups": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciOkeCluster).GetEndpointSecurityGroups()).ToDataRes(types.Array(types.Resource("oci.network.networkSecurityGroup")))
+	},
+	"oci.oke.cluster.exposure": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOkeCluster).GetExposure()).ToDataRes(types.Resource("oci.network.exposure"))
 	},
 	"oci.oke.cluster.isOpenIdConnectAuthEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciOkeCluster).GetIsOpenIdConnectAuthEnabled()).ToDataRes(types.Bool)
@@ -7828,14 +8657,23 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.oke.cluster.timeUpdated": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciOkeCluster).GetTimeUpdated()).ToDataRes(types.Time)
 	},
+	"oci.oke.cluster.updatedByUser": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOkeCluster).GetUpdatedByUser()).ToDataRes(types.Resource("oci.identity.user"))
+	},
 	"oci.oke.cluster.timeCredentialExpiration": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciOkeCluster).GetTimeCredentialExpiration()).ToDataRes(types.Time)
 	},
 	"oci.oke.cluster.nodePools": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciOkeCluster).GetNodePools()).ToDataRes(types.Array(types.Resource("oci.oke.nodePool")))
 	},
+	"oci.oke.cluster.addons": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOkeCluster).GetAddons()).ToDataRes(types.Array(types.Resource("oci.oke.addon")))
+	},
 	"oci.oke.cluster.created": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciOkeCluster).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.oke.cluster.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOkeCluster).GetCreatedBy()).ToDataRes(types.String)
 	},
 	"oci.oke.cluster.freeformTags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciOkeCluster).GetFreeformTags()).ToDataRes(types.Map(types.String, types.String))
@@ -7884,6 +8722,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.oke.nodePool.sshPublicKey": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciOkeNodePool).GetSshPublicKey()).ToDataRes(types.String)
+	},
+	"oci.oke.nodePool.sshAuthorizedKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOkeNodePool).GetSshAuthorizedKeys()).ToDataRes(types.Array(types.Dict))
 	},
 	"oci.oke.nodePool.subnets": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciOkeNodePool).GetSubnets()).ToDataRes(types.Array(types.Resource("oci.network.subnet")))
@@ -7939,6 +8780,42 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.oke.nodeSizing.memoryInGBs": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciOkeNodeSizing).GetMemoryInGBs()).ToDataRes(types.Float)
 	},
+	"oci.oke.addon.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOkeAddon).GetName()).ToDataRes(types.String)
+	},
+	"oci.oke.addon.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOkeAddon).GetVersion()).ToDataRes(types.String)
+	},
+	"oci.oke.addon.currentInstalledVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOkeAddon).GetCurrentInstalledVersion()).ToDataRes(types.String)
+	},
+	"oci.oke.addon.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOkeAddon).GetState()).ToDataRes(types.String)
+	},
+	"oci.oke.addon.errorCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOkeAddon).GetErrorCode()).ToDataRes(types.String)
+	},
+	"oci.oke.addon.errorMessage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOkeAddon).GetErrorMessage()).ToDataRes(types.String)
+	},
+	"oci.oke.addon.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOkeAddon).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.oke.addon.isEssential": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOkeAddon).GetIsEssential()).ToDataRes(types.Bool)
+	},
+	"oci.oke.addon.availableVersions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOkeAddon).GetAvailableVersions()).ToDataRes(types.Array(types.Resource("oci.oke.addonVersion")))
+	},
+	"oci.oke.addonVersion.number": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOkeAddonVersion).GetNumber()).ToDataRes(types.String)
+	},
+	"oci.oke.addonVersion.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOkeAddonVersion).GetStatus()).ToDataRes(types.String)
+	},
+	"oci.oke.addonVersion.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOkeAddonVersion).GetDescription()).ToDataRes(types.String)
+	},
 	"oci.waf.firewalls": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciWaf).GetFirewalls()).ToDataRes(types.Array(types.Resource("oci.waf.firewall")))
 	},
@@ -7987,6 +8864,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.waf.policy.compartment": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciWafPolicy).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
 	},
+	"oci.waf.policy.actions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciWafPolicy).GetActions()).ToDataRes(types.Array(types.Resource("oci.waf.policy.action")))
+	},
+	"oci.waf.policy.requestAccessControlDefaultAction": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciWafPolicy).GetRequestAccessControlDefaultAction()).ToDataRes(types.Resource("oci.waf.policy.action"))
+	},
+	"oci.waf.policy.rules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciWafPolicy).GetRules()).ToDataRes(types.Array(types.Resource("oci.waf.policy.rule")))
+	},
+	"oci.waf.policy.requestProtectionBodyInspectionSizeLimitInBytes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciWafPolicy).GetRequestProtectionBodyInspectionSizeLimitInBytes()).ToDataRes(types.Int)
+	},
+	"oci.waf.policy.requestProtectionBodyInspectionSizeLimitExceededAction": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciWafPolicy).GetRequestProtectionBodyInspectionSizeLimitExceededAction()).ToDataRes(types.Resource("oci.waf.policy.action"))
+	},
 	"oci.waf.policy.state": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciWafPolicy).GetState()).ToDataRes(types.String)
 	},
@@ -8004,6 +8896,81 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.waf.policy.systemTags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciWafPolicy).GetSystemTags()).ToDataRes(types.Map(types.String, types.Dict))
+	},
+	"oci.waf.policy.action.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciWafPolicyAction).GetName()).ToDataRes(types.String)
+	},
+	"oci.waf.policy.action.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciWafPolicyAction).GetType()).ToDataRes(types.String)
+	},
+	"oci.waf.policy.action.responseCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciWafPolicyAction).GetResponseCode()).ToDataRes(types.Int)
+	},
+	"oci.waf.policy.action.responseHeaders": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciWafPolicyAction).GetResponseHeaders()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"oci.waf.policy.rule.module": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciWafPolicyRule).GetModule()).ToDataRes(types.String)
+	},
+	"oci.waf.policy.rule.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciWafPolicyRule).GetName()).ToDataRes(types.String)
+	},
+	"oci.waf.policy.rule.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciWafPolicyRule).GetType()).ToDataRes(types.String)
+	},
+	"oci.waf.policy.rule.action": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciWafPolicyRule).GetAction()).ToDataRes(types.Resource("oci.waf.policy.action"))
+	},
+	"oci.waf.policy.rule.condition": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciWafPolicyRule).GetCondition()).ToDataRes(types.String)
+	},
+	"oci.waf.policy.rule.conditionLanguage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciWafPolicyRule).GetConditionLanguage()).ToDataRes(types.String)
+	},
+	"oci.waf.policy.rule.protectionCapabilities": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciWafPolicyRule).GetProtectionCapabilities()).ToDataRes(types.Array(types.Resource("oci.waf.policy.protectionCapability")))
+	},
+	"oci.waf.policy.rule.isBodyInspectionEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciWafPolicyRule).GetIsBodyInspectionEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.waf.policy.rule.maxNumberOfArguments": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciWafPolicyRule).GetMaxNumberOfArguments()).ToDataRes(types.Int)
+	},
+	"oci.waf.policy.rule.maxSingleArgumentLength": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciWafPolicyRule).GetMaxSingleArgumentLength()).ToDataRes(types.Int)
+	},
+	"oci.waf.policy.rule.maxTotalArgumentLength": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciWafPolicyRule).GetMaxTotalArgumentLength()).ToDataRes(types.Int)
+	},
+	"oci.waf.policy.rule.maxHttpRequestHeaders": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciWafPolicyRule).GetMaxHttpRequestHeaders()).ToDataRes(types.Int)
+	},
+	"oci.waf.policy.rule.maxHttpRequestHeaderLength": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciWafPolicyRule).GetMaxHttpRequestHeaderLength()).ToDataRes(types.Int)
+	},
+	"oci.waf.policy.rule.allowedHttpMethods": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciWafPolicyRule).GetAllowedHttpMethods()).ToDataRes(types.Array(types.String))
+	},
+	"oci.waf.policy.rule.rateLimits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciWafPolicyRule).GetRateLimits()).ToDataRes(types.Array(types.Dict))
+	},
+	"oci.waf.policy.protectionCapability.key": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciWafPolicyProtectionCapability).GetKey()).ToDataRes(types.String)
+	},
+	"oci.waf.policy.protectionCapability.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciWafPolicyProtectionCapability).GetVersion()).ToDataRes(types.Int)
+	},
+	"oci.waf.policy.protectionCapability.action": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciWafPolicyProtectionCapability).GetAction()).ToDataRes(types.Resource("oci.waf.policy.action"))
+	},
+	"oci.waf.policy.protectionCapability.collaborativeActionThreshold": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciWafPolicyProtectionCapability).GetCollaborativeActionThreshold()).ToDataRes(types.Int)
+	},
+	"oci.waf.policy.protectionCapability.excludedArgs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciWafPolicyProtectionCapability).GetExcludedArgs()).ToDataRes(types.Array(types.String))
+	},
+	"oci.waf.policy.protectionCapability.excludedRequestCookies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciWafPolicyProtectionCapability).GetExcludedRequestCookies()).ToDataRes(types.Array(types.String))
 	},
 	"oci.functions.applications": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciFunctions).GetApplications()).ToDataRes(types.Array(types.Resource("oci.functions.application")))
@@ -8094,6 +9061,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.functions.function.imageDigest": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciFunctionsFunction).GetImageDigest()).ToDataRes(types.String)
+	},
+	"oci.functions.function.sourceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciFunctionsFunction).GetSourceType()).ToDataRes(types.String)
+	},
+	"oci.functions.function.runtime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciFunctionsFunction).GetRuntime()).ToDataRes(types.String)
+	},
+	"oci.functions.function.runtimeUpdateStrategy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciFunctionsFunction).GetRuntimeUpdateStrategy()).ToDataRes(types.String)
+	},
+	"oci.functions.function.handler": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciFunctionsFunction).GetHandler()).ToDataRes(types.String)
+	},
+	"oci.functions.function.sourceCodeSha256": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciFunctionsFunction).GetSourceCodeSha256()).ToDataRes(types.String)
+	},
+	"oci.functions.function.sourceBucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciFunctionsFunction).GetSourceBucket()).ToDataRes(types.Resource("oci.objectStorage.bucket"))
+	},
+	"oci.functions.function.sourceObjectName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciFunctionsFunction).GetSourceObjectName()).ToDataRes(types.String)
 	},
 	"oci.functions.function.shape": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciFunctionsFunction).GetShape()).ToDataRes(types.String)
@@ -8284,6 +9272,75 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.database.autonomousDatabaseBackups": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciDatabase).GetAutonomousDatabaseBackups()).ToDataRes(types.Array(types.Resource("oci.database.autonomousDatabaseBackup")))
 	},
+	"oci.database.dbHomes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabase).GetDbHomes()).ToDataRes(types.Array(types.Resource("oci.database.dbHome")))
+	},
+	"oci.database.databases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabase).GetDatabases()).ToDataRes(types.Array(types.Resource("oci.database.database")))
+	},
+	"oci.database.pluggableDatabases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabase).GetPluggableDatabases()).ToDataRes(types.Array(types.Resource("oci.database.pluggableDatabase")))
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.provider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GetProvider()).ToDataRes(types.String)
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.timeActivated": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GetTimeActivated()).ToDataRes(types.Time)
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GetKmsKey()).ToDataRes(types.Resource("oci.kms.key"))
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.kmsVault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GetKmsVault()).ToDataRes(types.Resource("oci.kms.vault"))
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.okvUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GetOkvUri()).ToDataRes(types.String)
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.okvKmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GetOkvKmsKey()).ToDataRes(types.String)
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.okvDirectoryName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GetOkvDirectoryName()).ToDataRes(types.String)
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.okvCertificateDirectoryName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GetOkvCertificateDirectoryName()).ToDataRes(types.String)
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.okvCertificateId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GetOkvCertificateId()).ToDataRes(types.String)
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.awsKeyArn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GetAwsKeyArn()).ToDataRes(types.String)
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.awsServiceEndpointUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GetAwsServiceEndpointUri()).ToDataRes(types.String)
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.awsRoleArn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GetAwsRoleArn()).ToDataRes(types.String)
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.awsExternalId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GetAwsExternalId()).ToDataRes(types.String)
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.azureVaultUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GetAzureVaultUri()).ToDataRes(types.String)
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.azureKeyName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GetAzureKeyName()).ToDataRes(types.String)
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.gcpProject": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GetGcpProject()).ToDataRes(types.String)
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.gcpLocation": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GetGcpLocation()).ToDataRes(types.String)
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.gcpKeyRing": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GetGcpKeyRing()).ToDataRes(types.String)
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.gcpKeyName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GetGcpKeyName()).ToDataRes(types.String)
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.gcpKmsRestEndpoint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GetGcpKmsRestEndpoint()).ToDataRes(types.String)
+	},
 	"oci.database.autonomousDatabase.consoleUrls.sqlDevWebUrl": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciDatabaseAutonomousDatabaseConsoleUrls).GetSqlDevWebUrl()).ToDataRes(types.String)
 	},
@@ -8311,6 +9368,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.database.autonomousDatabase.consoleUrls.spatialStudioUrl": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciDatabaseAutonomousDatabaseConsoleUrls).GetSpatialStudioUrl()).ToDataRes(types.String)
 	},
+	"oci.database.autonomousDatabase.consoleUrls.mcpUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabaseConsoleUrls).GetMcpUrl()).ToDataRes(types.String)
+	},
+	"oci.database.autonomousDatabase.consoleUrls.a2aUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabaseConsoleUrls).GetA2aUrl()).ToDataRes(types.String)
+	},
 	"oci.database.backup.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciDatabaseBackup).GetId()).ToDataRes(types.String)
 	},
@@ -8322,6 +9385,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.database.backup.databaseId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciDatabaseBackup).GetDatabaseId()).ToDataRes(types.String)
+	},
+	"oci.database.backup.database": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseBackup).GetDatabase()).ToDataRes(types.Resource("oci.database.database"))
 	},
 	"oci.database.backup.availabilityDomain": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciDatabaseBackup).GetAvailabilityDomain()).ToDataRes(types.String)
@@ -8494,6 +9560,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.database.dbSystem.sshPublicKeys": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciDatabaseDbSystem).GetSshPublicKeys()).ToDataRes(types.Array(types.String))
 	},
+	"oci.database.dbSystem.sshAuthorizedKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDbSystem).GetSshAuthorizedKeys()).ToDataRes(types.Array(types.Dict))
+	},
 	"oci.database.dbSystem.faultDomains": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciDatabaseDbSystem).GetFaultDomains()).ToDataRes(types.Array(types.String))
 	},
@@ -8530,6 +9599,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.database.dbSystem.maintenanceSchedule": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciDatabaseDbSystem).GetMaintenanceSchedule()).ToDataRes(types.Resource("oci.database.maintenanceWindow"))
 	},
+	"oci.database.dbSystem.dbHomes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDbSystem).GetDbHomes()).ToDataRes(types.Array(types.Resource("oci.database.dbHome")))
+	},
+	"oci.database.dbSystem.databases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDbSystem).GetDatabases()).ToDataRes(types.Array(types.Resource("oci.database.database")))
+	},
 	"oci.database.dbSystem.state": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciDatabaseDbSystem).GetState()).ToDataRes(types.String)
 	},
@@ -8547,6 +9622,198 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.database.dbSystem.systemTags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciDatabaseDbSystem).GetSystemTags()).ToDataRes(types.Map(types.String, types.Dict))
+	},
+	"oci.database.dbHome.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDbHome).GetId()).ToDataRes(types.String)
+	},
+	"oci.database.dbHome.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDbHome).GetName()).ToDataRes(types.String)
+	},
+	"oci.database.dbHome.compartment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDbHome).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
+	},
+	"oci.database.dbHome.dbSystem": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDbHome).GetDbSystem()).ToDataRes(types.Resource("oci.database.dbSystem"))
+	},
+	"oci.database.dbHome.dbVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDbHome).GetDbVersion()).ToDataRes(types.String)
+	},
+	"oci.database.dbHome.oneOffPatches": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDbHome).GetOneOffPatches()).ToDataRes(types.Array(types.String))
+	},
+	"oci.database.dbHome.isUnifiedAuditingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDbHome).GetIsUnifiedAuditingEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.database.dbHome.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDbHome).GetKmsKey()).ToDataRes(types.Resource("oci.kms.key"))
+	},
+	"oci.database.dbHome.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDbHome).GetState()).ToDataRes(types.String)
+	},
+	"oci.database.dbHome.lifecycleDetails": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDbHome).GetLifecycleDetails()).ToDataRes(types.String)
+	},
+	"oci.database.dbHome.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDbHome).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.database.dbHome.freeformTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDbHome).GetFreeformTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"oci.database.dbHome.definedTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDbHome).GetDefinedTags()).ToDataRes(types.Map(types.String, types.Map(types.String, types.String)))
+	},
+	"oci.database.dbHome.systemTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDbHome).GetSystemTags()).ToDataRes(types.Map(types.String, types.Dict))
+	},
+	"oci.database.dbHome.databases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDbHome).GetDatabases()).ToDataRes(types.Array(types.Resource("oci.database.database")))
+	},
+	"oci.database.database.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDatabase).GetId()).ToDataRes(types.String)
+	},
+	"oci.database.database.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDatabase).GetName()).ToDataRes(types.String)
+	},
+	"oci.database.database.dbUniqueName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDatabase).GetDbUniqueName()).ToDataRes(types.String)
+	},
+	"oci.database.database.pdbName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDatabase).GetPdbName()).ToDataRes(types.String)
+	},
+	"oci.database.database.compartment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDatabase).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
+	},
+	"oci.database.database.dbHome": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDatabase).GetDbHome()).ToDataRes(types.Resource("oci.database.dbHome"))
+	},
+	"oci.database.database.dbSystem": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDatabase).GetDbSystem()).ToDataRes(types.Resource("oci.database.dbSystem"))
+	},
+	"oci.database.database.isCdb": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDatabase).GetIsCdb()).ToDataRes(types.Bool)
+	},
+	"oci.database.database.dbWorkload": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDatabase).GetDbWorkload()).ToDataRes(types.String)
+	},
+	"oci.database.database.characterSet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDatabase).GetCharacterSet()).ToDataRes(types.String)
+	},
+	"oci.database.database.ncharacterSet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDatabase).GetNcharacterSet()).ToDataRes(types.String)
+	},
+	"oci.database.database.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDatabase).GetKmsKey()).ToDataRes(types.Resource("oci.kms.key"))
+	},
+	"oci.database.database.kmsVault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDatabase).GetKmsVault()).ToDataRes(types.Resource("oci.kms.vault"))
+	},
+	"oci.database.database.autoBackupEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDatabase).GetAutoBackupEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.database.database.backupRecoveryWindowInDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDatabase).GetBackupRecoveryWindowInDays()).ToDataRes(types.Int)
+	},
+	"oci.database.database.autoBackupWindow": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDatabase).GetAutoBackupWindow()).ToDataRes(types.String)
+	},
+	"oci.database.database.autoFullBackupWindow": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDatabase).GetAutoFullBackupWindow()).ToDataRes(types.String)
+	},
+	"oci.database.database.autoFullBackupDay": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDatabase).GetAutoFullBackupDay()).ToDataRes(types.String)
+	},
+	"oci.database.database.backupDeletionPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDatabase).GetBackupDeletionPolicy()).ToDataRes(types.String)
+	},
+	"oci.database.database.backupDestinations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDatabase).GetBackupDestinations()).ToDataRes(types.Array(types.Dict))
+	},
+	"oci.database.database.lastBackup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDatabase).GetLastBackup()).ToDataRes(types.Time)
+	},
+	"oci.database.database.lastBackupDurationInSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDatabase).GetLastBackupDurationInSeconds()).ToDataRes(types.Int)
+	},
+	"oci.database.database.lastFailedBackup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDatabase).GetLastFailedBackup()).ToDataRes(types.Time)
+	},
+	"oci.database.database.patchVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDatabase).GetPatchVersion()).ToDataRes(types.String)
+	},
+	"oci.database.database.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDatabase).GetState()).ToDataRes(types.String)
+	},
+	"oci.database.database.lifecycleDetails": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDatabase).GetLifecycleDetails()).ToDataRes(types.String)
+	},
+	"oci.database.database.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDatabase).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.database.database.freeformTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDatabase).GetFreeformTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"oci.database.database.definedTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDatabase).GetDefinedTags()).ToDataRes(types.Map(types.String, types.Map(types.String, types.String)))
+	},
+	"oci.database.database.systemTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDatabase).GetSystemTags()).ToDataRes(types.Map(types.String, types.Dict))
+	},
+	"oci.database.database.backups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDatabase).GetBackups()).ToDataRes(types.Array(types.Resource("oci.database.backup")))
+	},
+	"oci.database.database.pluggableDatabases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDatabase).GetPluggableDatabases()).ToDataRes(types.Array(types.Resource("oci.database.pluggableDatabase")))
+	},
+	"oci.database.pluggableDatabase.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabasePluggableDatabase).GetId()).ToDataRes(types.String)
+	},
+	"oci.database.pluggableDatabase.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabasePluggableDatabase).GetName()).ToDataRes(types.String)
+	},
+	"oci.database.pluggableDatabase.compartment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabasePluggableDatabase).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
+	},
+	"oci.database.pluggableDatabase.containerDatabase": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabasePluggableDatabase).GetContainerDatabase()).ToDataRes(types.Resource("oci.database.database"))
+	},
+	"oci.database.pluggableDatabase.nodeOpenModes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabasePluggableDatabase).GetNodeOpenModes()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"oci.database.pluggableDatabase.isRestricted": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabasePluggableDatabase).GetIsRestricted()).ToDataRes(types.Bool)
+	},
+	"oci.database.pluggableDatabase.connectionStrings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabasePluggableDatabase).GetConnectionStrings()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"oci.database.pluggableDatabase.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabasePluggableDatabase).GetKmsKey()).ToDataRes(types.Resource("oci.kms.key"))
+	},
+	"oci.database.pluggableDatabase.workloadIdentityProviders": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabasePluggableDatabase).GetWorkloadIdentityProviders()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"oci.database.pluggableDatabase.dataSafeState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabasePluggableDatabase).GetDataSafeState()).ToDataRes(types.String)
+	},
+	"oci.database.pluggableDatabase.patchVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabasePluggableDatabase).GetPatchVersion()).ToDataRes(types.String)
+	},
+	"oci.database.pluggableDatabase.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabasePluggableDatabase).GetState()).ToDataRes(types.String)
+	},
+	"oci.database.pluggableDatabase.lifecycleDetails": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabasePluggableDatabase).GetLifecycleDetails()).ToDataRes(types.String)
+	},
+	"oci.database.pluggableDatabase.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabasePluggableDatabase).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.database.pluggableDatabase.freeformTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabasePluggableDatabase).GetFreeformTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"oci.database.pluggableDatabase.definedTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabasePluggableDatabase).GetDefinedTags()).ToDataRes(types.Map(types.String, types.Map(types.String, types.String)))
+	},
+	"oci.database.pluggableDatabase.systemTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabasePluggableDatabase).GetSystemTags()).ToDataRes(types.Map(types.String, types.Dict))
 	},
 	"oci.database.maintenanceWindow.preference": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciDatabaseMaintenanceWindow).GetPreference()).ToDataRes(types.String)
@@ -8632,6 +9899,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.database.autonomousDatabase.standbyWhitelistedIps": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciDatabaseAutonomousDatabase).GetStandbyWhitelistedIps()).ToDataRes(types.Array(types.String))
 	},
+	"oci.database.autonomousDatabase.arePrimaryWhitelistedIpsUsed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabase).GetArePrimaryWhitelistedIpsUsed()).ToDataRes(types.Bool)
+	},
 	"oci.database.autonomousDatabase.isAutoScalingEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciDatabaseAutonomousDatabase).GetIsAutoScalingEnabled()).ToDataRes(types.Bool)
 	},
@@ -8700,6 +9970,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.database.autonomousDatabase.kmsVault": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciDatabaseAutonomousDatabase).GetKmsVault()).ToDataRes(types.Resource("oci.kms.vault"))
+	},
+	"oci.database.autonomousDatabase.encryptionKeyProvider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabase).GetEncryptionKeyProvider()).ToDataRes(types.String)
+	},
+	"oci.database.autonomousDatabase.encryptionKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabase).GetEncryptionKey()).ToDataRes(types.Resource("oci.database.autonomousDatabase.encryptionKeyDetails"))
+	},
+	"oci.database.autonomousDatabase.encryptionKeyHistory": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabase).GetEncryptionKeyHistory()).ToDataRes(types.Array(types.Resource("oci.database.autonomousDatabase.encryptionKeyDetails")))
 	},
 	"oci.database.autonomousDatabase.subnet": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciDatabaseAutonomousDatabase).GetSubnet()).ToDataRes(types.Resource("oci.network.subnet"))
@@ -8788,6 +10067,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.apigateway.gateway.caBundleIds": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciApigatewayGateway).GetCaBundleIds()).ToDataRes(types.Array(types.String))
 	},
+	"oci.apigateway.gateway.caBundles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciApigatewayGateway).GetCaBundles()).ToDataRes(types.Array(types.Resource("oci.certificates.caBundle")))
+	},
+	"oci.apigateway.gateway.certificateAuthorities": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciApigatewayGateway).GetCertificateAuthorities()).ToDataRes(types.Array(types.Resource("oci.certificates.certificateAuthority")))
+	},
 	"oci.apigateway.gateway.state": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciApigatewayGateway).GetState()).ToDataRes(types.String)
 	},
@@ -8815,8 +10100,14 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.apigateway.deployment.compartment": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciApigatewayDeployment).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
 	},
+	"oci.apigateway.deployment.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciApigatewayDeployment).GetRegion()).ToDataRes(types.Resource("oci.region"))
+	},
 	"oci.apigateway.deployment.gateway": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciApigatewayDeployment).GetGateway()).ToDataRes(types.Resource("oci.apigateway.gateway"))
+	},
+	"oci.apigateway.deployment.logs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciApigatewayDeployment).GetLogs()).ToDataRes(types.Array(types.Resource("oci.logging.log")))
 	},
 	"oci.apigateway.deployment.pathPrefix": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciApigatewayDeployment).GetPathPrefix()).ToDataRes(types.String)
@@ -8826,6 +10117,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.apigateway.deployment.state": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciApigatewayDeployment).GetState()).ToDataRes(types.String)
+	},
+	"oci.apigateway.deployment.lifecycleDetails": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciApigatewayDeployment).GetLifecycleDetails()).ToDataRes(types.String)
+	},
+	"oci.apigateway.deployment.executionLogLevel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciApigatewayDeployment).GetExecutionLogLevel()).ToDataRes(types.String)
 	},
 	"oci.apigateway.deployment.authenticationType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciApigatewayDeployment).GetAuthenticationType()).ToDataRes(types.String)
@@ -8860,8 +10157,14 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.apigateway.deployment.hasDynamicAuthentication": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciApigatewayDeployment).GetHasDynamicAuthentication()).ToDataRes(types.Bool)
 	},
+	"oci.apigateway.deployment.routes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciApigatewayDeployment).GetRoutes()).ToDataRes(types.Array(types.Resource("oci.apigateway.deployment.route")))
+	},
 	"oci.apigateway.deployment.created": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciApigatewayDeployment).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.apigateway.deployment.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciApigatewayDeployment).GetCreatedBy()).ToDataRes(types.String)
 	},
 	"oci.apigateway.deployment.timeUpdated": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciApigatewayDeployment).GetTimeUpdated()).ToDataRes(types.Time)
@@ -8874,6 +10177,30 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.apigateway.deployment.systemTags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciApigatewayDeployment).GetSystemTags()).ToDataRes(types.Map(types.String, types.Dict))
+	},
+	"oci.apigateway.deployment.route.path": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciApigatewayDeploymentRoute).GetPath()).ToDataRes(types.String)
+	},
+	"oci.apigateway.deployment.route.methods": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciApigatewayDeploymentRoute).GetMethods()).ToDataRes(types.Array(types.String))
+	},
+	"oci.apigateway.deployment.route.backendType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciApigatewayDeploymentRoute).GetBackendType()).ToDataRes(types.String)
+	},
+	"oci.apigateway.deployment.route.backendUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciApigatewayDeploymentRoute).GetBackendUrl()).ToDataRes(types.String)
+	},
+	"oci.apigateway.deployment.route.backendUrls": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciApigatewayDeploymentRoute).GetBackendUrls()).ToDataRes(types.Array(types.String))
+	},
+	"oci.apigateway.deployment.route.isSslVerifyDisabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciApigatewayDeploymentRoute).GetIsSslVerifyDisabled()).ToDataRes(types.Bool)
+	},
+	"oci.apigateway.deployment.route.authorizationType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciApigatewayDeploymentRoute).GetAuthorizationType()).ToDataRes(types.String)
+	},
+	"oci.apigateway.deployment.route.allowedScopes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciApigatewayDeploymentRoute).GetAllowedScopes()).ToDataRes(types.Array(types.String))
 	},
 	"oci.apigateway.certificate.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciApigatewayCertificate).GetId()).ToDataRes(types.String)
@@ -8889,6 +10216,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.apigateway.certificate.timeNotValidAfter": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciApigatewayCertificate).GetTimeNotValidAfter()).ToDataRes(types.Time)
+	},
+	"oci.apigateway.certificate.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciApigatewayCertificate).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
 	},
 	"oci.apigateway.certificate.state": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciApigatewayCertificate).GetState()).ToDataRes(types.String)
@@ -8959,6 +10289,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.certificates.certificate.currentVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciCertificatesCertificate).GetCurrentVersion()).ToDataRes(types.Int)
 	},
+	"oci.certificates.certificate.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciCertificatesCertificate).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
 	"oci.certificates.certificate.autoRenewalEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciCertificatesCertificate).GetAutoRenewalEnabled()).ToDataRes(types.Bool)
 	},
@@ -9010,6 +10343,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.certificates.certificateAuthority.signingAlgorithm": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciCertificatesCertificateAuthority).GetSigningAlgorithm()).ToDataRes(types.String)
 	},
+	"oci.certificates.certificateAuthority.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciCertificatesCertificateAuthority).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
 	"oci.certificates.certificateAuthority.kmsKey": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciCertificatesCertificateAuthority).GetKmsKey()).ToDataRes(types.Resource("oci.kms.key"))
 	},
@@ -9037,6 +10373,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.certificates.caBundle.compartment": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciCertificatesCaBundle).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
 	},
+	"oci.certificates.caBundle.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciCertificatesCaBundle).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
 	"oci.certificates.caBundle.state": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciCertificatesCaBundle).GetState()).ToDataRes(types.String)
 	},
@@ -9052,14 +10391,26 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.redis.clusters": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciRedis).GetClusters()).ToDataRes(types.Array(types.Resource("oci.redis.cluster")))
 	},
+	"oci.redis.users": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciRedis).GetUsers()).ToDataRes(types.Array(types.Resource("oci.redis.user")))
+	},
 	"oci.redis.cluster.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciRedisCluster).GetId()).ToDataRes(types.String)
 	},
 	"oci.redis.cluster.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciRedisCluster).GetName()).ToDataRes(types.String)
 	},
+	"oci.redis.cluster.clusterRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciRedisCluster).GetClusterRole()).ToDataRes(types.String)
+	},
+	"oci.redis.cluster.primaryCluster": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciRedisCluster).GetPrimaryCluster()).ToDataRes(types.Resource("oci.redis.cluster"))
+	},
 	"oci.redis.cluster.compartment": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciRedisCluster).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
+	},
+	"oci.redis.cluster.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciRedisCluster).GetRegion()).ToDataRes(types.Resource("oci.region"))
 	},
 	"oci.redis.cluster.softwareVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciRedisCluster).GetSoftwareVersion()).ToDataRes(types.String)
@@ -9082,6 +10433,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.redis.cluster.networkSecurityGroups": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciRedisCluster).GetNetworkSecurityGroups()).ToDataRes(types.Array(types.Resource("oci.network.networkSecurityGroup")))
 	},
+	"oci.redis.cluster.exposure": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciRedisCluster).GetExposure()).ToDataRes(types.Resource("oci.network.exposure"))
+	},
+	"oci.redis.cluster.appliedSecurityAttributes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciRedisCluster).GetAppliedSecurityAttributes()).ToDataRes(types.Array(types.Resource("oci.securityAttributes.applied")))
+	},
+	"oci.redis.cluster.users": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciRedisCluster).GetUsers()).ToDataRes(types.Array(types.Resource("oci.redis.user")))
+	},
 	"oci.redis.cluster.primaryFqdn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciRedisCluster).GetPrimaryFqdn()).ToDataRes(types.String)
 	},
@@ -9100,11 +10460,20 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.redis.cluster.discoveryEndpointIpAddress": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciRedisCluster).GetDiscoveryEndpointIpAddress()).ToDataRes(types.String)
 	},
+	"oci.redis.cluster.nodes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciRedisCluster).GetNodes()).ToDataRes(types.Array(types.Dict))
+	},
 	"oci.redis.cluster.state": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciRedisCluster).GetState()).ToDataRes(types.String)
 	},
+	"oci.redis.cluster.lifecycleDetails": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciRedisCluster).GetLifecycleDetails()).ToDataRes(types.String)
+	},
 	"oci.redis.cluster.created": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciRedisCluster).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.redis.cluster.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciRedisCluster).GetCreatedBy()).ToDataRes(types.String)
 	},
 	"oci.redis.cluster.timeUpdated": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciRedisCluster).GetTimeUpdated()).ToDataRes(types.Time)
@@ -9117,6 +10486,192 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.redis.cluster.systemTags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciRedisCluster).GetSystemTags()).ToDataRes(types.Map(types.String, types.Dict))
+	},
+	"oci.redis.user.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciRedisUser).GetId()).ToDataRes(types.String)
+	},
+	"oci.redis.user.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciRedisUser).GetName()).ToDataRes(types.String)
+	},
+	"oci.redis.user.compartment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciRedisUser).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
+	},
+	"oci.redis.user.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciRedisUser).GetDescription()).ToDataRes(types.String)
+	},
+	"oci.redis.user.authenticationType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciRedisUser).GetAuthenticationType()).ToDataRes(types.String)
+	},
+	"oci.redis.user.aclString": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciRedisUser).GetAclString()).ToDataRes(types.String)
+	},
+	"oci.redis.user.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciRedisUser).GetStatus()).ToDataRes(types.String)
+	},
+	"oci.redis.user.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciRedisUser).GetState()).ToDataRes(types.String)
+	},
+	"oci.redis.user.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciRedisUser).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.redis.user.freeformTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciRedisUser).GetFreeformTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"oci.redis.user.definedTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciRedisUser).GetDefinedTags()).ToDataRes(types.Map(types.String, types.Map(types.String, types.String)))
+	},
+	"oci.redis.user.systemTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciRedisUser).GetSystemTags()).ToDataRes(types.Map(types.String, types.Dict))
+	},
+	"oci.integration.instances": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIntegration).GetInstances()).ToDataRes(types.Array(types.Resource("oci.integration.instance")))
+	},
+	"oci.integration.instance.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIntegrationInstance).GetId()).ToDataRes(types.String)
+	},
+	"oci.integration.instance.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIntegrationInstance).GetName()).ToDataRes(types.String)
+	},
+	"oci.integration.instance.compartment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIntegrationInstance).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
+	},
+	"oci.integration.instance.integrationInstanceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIntegrationInstance).GetIntegrationInstanceType()).ToDataRes(types.String)
+	},
+	"oci.integration.instance.shape": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIntegrationInstance).GetShape()).ToDataRes(types.String)
+	},
+	"oci.integration.instance.consumptionModel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIntegrationInstance).GetConsumptionModel()).ToDataRes(types.String)
+	},
+	"oci.integration.instance.isByol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIntegrationInstance).GetIsByol()).ToDataRes(types.Bool)
+	},
+	"oci.integration.instance.messagePacks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIntegrationInstance).GetMessagePacks()).ToDataRes(types.Int)
+	},
+	"oci.integration.instance.instanceUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIntegrationInstance).GetInstanceUrl()).ToDataRes(types.String)
+	},
+	"oci.integration.instance.instanceDesignTimeUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIntegrationInstance).GetInstanceDesignTimeUrl()).ToDataRes(types.String)
+	},
+	"oci.integration.instance.isFileServerEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIntegrationInstance).GetIsFileServerEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.integration.instance.isVisualBuilderEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIntegrationInstance).GetIsVisualBuilderEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.integration.instance.isDisasterRecoveryEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIntegrationInstance).GetIsDisasterRecoveryEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.integration.instance.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIntegrationInstance).GetState()).ToDataRes(types.String)
+	},
+	"oci.integration.instance.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIntegrationInstance).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.integration.instance.timeUpdated": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIntegrationInstance).GetTimeUpdated()).ToDataRes(types.Time)
+	},
+	"oci.integration.instance.networkEndpointType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIntegrationInstance).GetNetworkEndpointType()).ToDataRes(types.String)
+	},
+	"oci.integration.instance.allowlistedHttpIps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIntegrationInstance).GetAllowlistedHttpIps()).ToDataRes(types.Array(types.String))
+	},
+	"oci.integration.instance.allowlistedHttpVcns": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIntegrationInstance).GetAllowlistedHttpVcns()).ToDataRes(types.Array(types.Dict))
+	},
+	"oci.integration.instance.isIntegrationVcnAllowlisted": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIntegrationInstance).GetIsIntegrationVcnAllowlisted()).ToDataRes(types.Bool)
+	},
+	"oci.integration.instance.networkEndpointDetails": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIntegrationInstance).GetNetworkEndpointDetails()).ToDataRes(types.Dict)
+	},
+	"oci.integration.instance.internetReachable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIntegrationInstance).GetInternetReachable()).ToDataRes(types.Bool)
+	},
+	"oci.integration.instance.freeformTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIntegrationInstance).GetFreeformTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"oci.integration.instance.definedTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIntegrationInstance).GetDefinedTags()).ToDataRes(types.Map(types.String, types.Map(types.String, types.String)))
+	},
+	"oci.integration.instance.systemTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIntegrationInstance).GetSystemTags()).ToDataRes(types.Map(types.String, types.Dict))
+	},
+	"oci.analytics.instances": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAnalytics).GetInstances()).ToDataRes(types.Array(types.Resource("oci.analytics.instance")))
+	},
+	"oci.analytics.instance.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAnalyticsInstance).GetId()).ToDataRes(types.String)
+	},
+	"oci.analytics.instance.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAnalyticsInstance).GetName()).ToDataRes(types.String)
+	},
+	"oci.analytics.instance.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAnalyticsInstance).GetDescription()).ToDataRes(types.String)
+	},
+	"oci.analytics.instance.compartment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAnalyticsInstance).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
+	},
+	"oci.analytics.instance.featureSet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAnalyticsInstance).GetFeatureSet()).ToDataRes(types.String)
+	},
+	"oci.analytics.instance.capacityType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAnalyticsInstance).GetCapacityType()).ToDataRes(types.String)
+	},
+	"oci.analytics.instance.capacityValue": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAnalyticsInstance).GetCapacityValue()).ToDataRes(types.Int)
+	},
+	"oci.analytics.instance.licenseType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAnalyticsInstance).GetLicenseType()).ToDataRes(types.String)
+	},
+	"oci.analytics.instance.serviceUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAnalyticsInstance).GetServiceUrl()).ToDataRes(types.String)
+	},
+	"oci.analytics.instance.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAnalyticsInstance).GetState()).ToDataRes(types.String)
+	},
+	"oci.analytics.instance.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAnalyticsInstance).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.analytics.instance.timeUpdated": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAnalyticsInstance).GetTimeUpdated()).ToDataRes(types.Time)
+	},
+	"oci.analytics.instance.networkEndpointType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAnalyticsInstance).GetNetworkEndpointType()).ToDataRes(types.String)
+	},
+	"oci.analytics.instance.whitelistedIps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAnalyticsInstance).GetWhitelistedIps()).ToDataRes(types.Array(types.String))
+	},
+	"oci.analytics.instance.whitelistedVcns": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAnalyticsInstance).GetWhitelistedVcns()).ToDataRes(types.Array(types.Dict))
+	},
+	"oci.analytics.instance.whitelistedServices": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAnalyticsInstance).GetWhitelistedServices()).ToDataRes(types.Array(types.String))
+	},
+	"oci.analytics.instance.vcn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAnalyticsInstance).GetVcn()).ToDataRes(types.Resource("oci.network.vcn"))
+	},
+	"oci.analytics.instance.subnet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAnalyticsInstance).GetSubnet()).ToDataRes(types.Resource("oci.network.subnet"))
+	},
+	"oci.analytics.instance.networkSecurityGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAnalyticsInstance).GetNetworkSecurityGroups()).ToDataRes(types.Array(types.Resource("oci.network.networkSecurityGroup")))
+	},
+	"oci.analytics.instance.internetReachable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAnalyticsInstance).GetInternetReachable()).ToDataRes(types.Bool)
+	},
+	"oci.analytics.instance.freeformTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAnalyticsInstance).GetFreeformTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"oci.analytics.instance.definedTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAnalyticsInstance).GetDefinedTags()).ToDataRes(types.Map(types.String, types.Map(types.String, types.String)))
+	},
+	"oci.analytics.instance.systemTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAnalyticsInstance).GetSystemTags()).ToDataRes(types.Map(types.String, types.Dict))
 	},
 	"oci.dataSafe.configurations": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciDataSafe).GetConfigurations()).ToDataRes(types.Array(types.Resource("oci.dataSafe.configuration")))
@@ -9138,6 +10693,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.dataSafe.maskingPolicies": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciDataSafe).GetMaskingPolicies()).ToDataRes(types.Array(types.Resource("oci.dataSafe.maskingPolicy")))
+	},
+	"oci.dataSafe.auditProfiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafe).GetAuditProfiles()).ToDataRes(types.Array(types.Resource("oci.dataSafe.auditProfile")))
+	},
+	"oci.dataSafe.securityPolicyDeployments": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafe).GetSecurityPolicyDeployments()).ToDataRes(types.Array(types.Resource("oci.dataSafe.securityPolicyDeployment")))
 	},
 	"oci.dataSafe.configuration.region": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciDataSafeConfiguration).GetRegion()).ToDataRes(types.String)
@@ -9198,6 +10759,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.dataSafe.targetDatabase.associatedResourceIds": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciDataSafeTargetDatabase).GetAssociatedResourceIds()).ToDataRes(types.Array(types.String))
+	},
+	"oci.dataSafe.targetDatabase.features": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeTargetDatabase).GetFeatures()).ToDataRes(types.Array(types.String))
 	},
 	"oci.dataSafe.targetDatabase.created": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciDataSafeTargetDatabase).GetCreated()).ToDataRes(types.Time)
@@ -9465,6 +11029,177 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.dataSafe.finding.timeUpdated": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciDataSafeFinding).GetTimeUpdated()).ToDataRes(types.Time)
+	},
+	"oci.dataSafe.auditProfile.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeAuditProfile).GetId()).ToDataRes(types.String)
+	},
+	"oci.dataSafe.auditProfile.compartment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeAuditProfile).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
+	},
+	"oci.dataSafe.auditProfile.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeAuditProfile).GetRegion()).ToDataRes(types.String)
+	},
+	"oci.dataSafe.auditProfile.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeAuditProfile).GetDisplayName()).ToDataRes(types.String)
+	},
+	"oci.dataSafe.auditProfile.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeAuditProfile).GetDescription()).ToDataRes(types.String)
+	},
+	"oci.dataSafe.auditProfile.targetType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeAuditProfile).GetTargetType()).ToDataRes(types.String)
+	},
+	"oci.dataSafe.auditProfile.targetDatabase": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeAuditProfile).GetTargetDatabase()).ToDataRes(types.Resource("oci.dataSafe.targetDatabase"))
+	},
+	"oci.dataSafe.auditProfile.targetDatabaseGroupId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeAuditProfile).GetTargetDatabaseGroupId()).ToDataRes(types.String)
+	},
+	"oci.dataSafe.auditProfile.isPaidUsageEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeAuditProfile).GetIsPaidUsageEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.dataSafe.auditProfile.isOverrideGlobalPaidUsage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeAuditProfile).GetIsOverrideGlobalPaidUsage()).ToDataRes(types.Bool)
+	},
+	"oci.dataSafe.auditProfile.onlineMonths": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeAuditProfile).GetOnlineMonths()).ToDataRes(types.Int)
+	},
+	"oci.dataSafe.auditProfile.offlineMonths": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeAuditProfile).GetOfflineMonths()).ToDataRes(types.Int)
+	},
+	"oci.dataSafe.auditProfile.isOverrideGlobalRetentionSetting": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeAuditProfile).GetIsOverrideGlobalRetentionSetting()).ToDataRes(types.Bool)
+	},
+	"oci.dataSafe.auditProfile.onlineMonthsSource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeAuditProfile).GetOnlineMonthsSource()).ToDataRes(types.String)
+	},
+	"oci.dataSafe.auditProfile.offlineMonthsSource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeAuditProfile).GetOfflineMonthsSource()).ToDataRes(types.String)
+	},
+	"oci.dataSafe.auditProfile.paidUsageSource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeAuditProfile).GetPaidUsageSource()).ToDataRes(types.String)
+	},
+	"oci.dataSafe.auditProfile.isAuditTrailCollectionContinuedAfterMemberRemoval": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeAuditProfile).GetIsAuditTrailCollectionContinuedAfterMemberRemoval()).ToDataRes(types.Bool)
+	},
+	"oci.dataSafe.auditProfile.auditCollectedVolume": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeAuditProfile).GetAuditCollectedVolume()).ToDataRes(types.Int)
+	},
+	"oci.dataSafe.auditProfile.auditTrails": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeAuditProfile).GetAuditTrails()).ToDataRes(types.Array(types.Resource("oci.dataSafe.auditTrail")))
+	},
+	"oci.dataSafe.auditProfile.lifecycleState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeAuditProfile).GetLifecycleState()).ToDataRes(types.String)
+	},
+	"oci.dataSafe.auditProfile.lifecycleDetails": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeAuditProfile).GetLifecycleDetails()).ToDataRes(types.String)
+	},
+	"oci.dataSafe.auditProfile.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeAuditProfile).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.dataSafe.auditProfile.timeUpdated": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeAuditProfile).GetTimeUpdated()).ToDataRes(types.Time)
+	},
+	"oci.dataSafe.auditProfile.freeformTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeAuditProfile).GetFreeformTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"oci.dataSafe.auditProfile.definedTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeAuditProfile).GetDefinedTags()).ToDataRes(types.Map(types.String, types.Map(types.String, types.String)))
+	},
+	"oci.dataSafe.auditTrail.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeAuditTrail).GetId()).ToDataRes(types.String)
+	},
+	"oci.dataSafe.auditTrail.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeAuditTrail).GetDisplayName()).ToDataRes(types.String)
+	},
+	"oci.dataSafe.auditTrail.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeAuditTrail).GetDescription()).ToDataRes(types.String)
+	},
+	"oci.dataSafe.auditTrail.targetDatabase": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeAuditTrail).GetTargetDatabase()).ToDataRes(types.Resource("oci.dataSafe.targetDatabase"))
+	},
+	"oci.dataSafe.auditTrail.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeAuditTrail).GetStatus()).ToDataRes(types.String)
+	},
+	"oci.dataSafe.auditTrail.trailLocation": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeAuditTrail).GetTrailLocation()).ToDataRes(types.String)
+	},
+	"oci.dataSafe.auditTrail.trailSource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeAuditTrail).GetTrailSource()).ToDataRes(types.String)
+	},
+	"oci.dataSafe.auditTrail.isAutoPurgeEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeAuditTrail).GetIsAutoPurgeEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.dataSafe.auditTrail.auditCollectionStart": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeAuditTrail).GetAuditCollectionStart()).ToDataRes(types.Time)
+	},
+	"oci.dataSafe.auditTrail.lastCollected": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeAuditTrail).GetLastCollected()).ToDataRes(types.Time)
+	},
+	"oci.dataSafe.auditTrail.lifecycleState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeAuditTrail).GetLifecycleState()).ToDataRes(types.String)
+	},
+	"oci.dataSafe.auditTrail.lifecycleDetails": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeAuditTrail).GetLifecycleDetails()).ToDataRes(types.String)
+	},
+	"oci.dataSafe.auditTrail.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeAuditTrail).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.dataSafe.auditTrail.timeUpdated": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeAuditTrail).GetTimeUpdated()).ToDataRes(types.Time)
+	},
+	"oci.dataSafe.securityPolicyDeployment.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeSecurityPolicyDeployment).GetId()).ToDataRes(types.String)
+	},
+	"oci.dataSafe.securityPolicyDeployment.compartment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeSecurityPolicyDeployment).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
+	},
+	"oci.dataSafe.securityPolicyDeployment.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeSecurityPolicyDeployment).GetRegion()).ToDataRes(types.String)
+	},
+	"oci.dataSafe.securityPolicyDeployment.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeSecurityPolicyDeployment).GetDisplayName()).ToDataRes(types.String)
+	},
+	"oci.dataSafe.securityPolicyDeployment.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeSecurityPolicyDeployment).GetDescription()).ToDataRes(types.String)
+	},
+	"oci.dataSafe.securityPolicyDeployment.targetType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeSecurityPolicyDeployment).GetTargetType()).ToDataRes(types.String)
+	},
+	"oci.dataSafe.securityPolicyDeployment.targetDatabase": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeSecurityPolicyDeployment).GetTargetDatabase()).ToDataRes(types.Resource("oci.dataSafe.targetDatabase"))
+	},
+	"oci.dataSafe.securityPolicyDeployment.targetDatabaseGroupId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeSecurityPolicyDeployment).GetTargetDatabaseGroupId()).ToDataRes(types.String)
+	},
+	"oci.dataSafe.securityPolicyDeployment.securityPolicyId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeSecurityPolicyDeployment).GetSecurityPolicyId()).ToDataRes(types.String)
+	},
+	"oci.dataSafe.securityPolicyDeployment.securityPolicyName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeSecurityPolicyDeployment).GetSecurityPolicyName()).ToDataRes(types.String)
+	},
+	"oci.dataSafe.securityPolicyDeployment.overridePolicyConditions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeSecurityPolicyDeployment).GetOverridePolicyConditions()).ToDataRes(types.Array(types.String))
+	},
+	"oci.dataSafe.securityPolicyDeployment.lifecycleState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeSecurityPolicyDeployment).GetLifecycleState()).ToDataRes(types.String)
+	},
+	"oci.dataSafe.securityPolicyDeployment.lifecycleDetails": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeSecurityPolicyDeployment).GetLifecycleDetails()).ToDataRes(types.String)
+	},
+	"oci.dataSafe.securityPolicyDeployment.deployed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeSecurityPolicyDeployment).GetDeployed()).ToDataRes(types.Time)
+	},
+	"oci.dataSafe.securityPolicyDeployment.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeSecurityPolicyDeployment).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.dataSafe.securityPolicyDeployment.timeUpdated": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeSecurityPolicyDeployment).GetTimeUpdated()).ToDataRes(types.Time)
+	},
+	"oci.dataSafe.securityPolicyDeployment.freeformTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeSecurityPolicyDeployment).GetFreeformTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"oci.dataSafe.securityPolicyDeployment.definedTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDataSafeSecurityPolicyDeployment).GetDefinedTags()).ToDataRes(types.Map(types.String, types.Map(types.String, types.String)))
 	},
 	"oci.vulnerabilityScanning.hostScanRecipes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciVulnerabilityScanning).GetHostScanRecipes()).ToDataRes(types.Array(types.Resource("oci.vulnerabilityScanning.hostScanRecipe")))
@@ -10105,6 +11840,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.ai.agents.agent.llmConfig": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciAiAgentsAgent).GetLlmConfig()).ToDataRes(types.Dict)
 	},
+	"oci.ai.agents.agent.knowledgeBases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiAgentsAgent).GetKnowledgeBases()).ToDataRes(types.Array(types.Resource("oci.ai.agents.knowledgeBase")))
+	},
 	"oci.ai.agents.agent.state": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciAiAgentsAgent).GetState()).ToDataRes(types.String)
 	},
@@ -10167,6 +11905,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.ai.agents.endpoint.multiLanguageEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciAiAgentsEndpoint).GetMultiLanguageEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.ai.agents.endpoint.humanInputEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiAgentsEndpoint).GetHumanInputEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.ai.agents.endpoint.outputBucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiAgentsEndpoint).GetOutputBucket()).ToDataRes(types.Resource("oci.objectStorage.bucket"))
+	},
+	"oci.ai.agents.endpoint.outputPrefix": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiAgentsEndpoint).GetOutputPrefix()).ToDataRes(types.String)
+	},
+	"oci.ai.agents.endpoint.outputRetentionInMinutes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiAgentsEndpoint).GetOutputRetentionInMinutes()).ToDataRes(types.Int)
 	},
 	"oci.ai.agents.endpoint.metadata": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciAiAgentsEndpoint).GetMetadata()).ToDataRes(types.Map(types.String, types.String))
@@ -10288,6 +12038,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.ai.agents.tool.toolConfig": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciAiAgentsTool).GetToolConfig()).ToDataRes(types.Dict)
 	},
+	"oci.ai.agents.tool.subnet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiAgentsTool).GetSubnet()).ToDataRes(types.Resource("oci.network.subnet"))
+	},
+	"oci.ai.agents.tool.knowledgeBases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiAgentsTool).GetKnowledgeBases()).ToDataRes(types.Array(types.Resource("oci.ai.agents.knowledgeBase")))
+	},
 	"oci.ai.agents.tool.metadata": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciAiAgentsTool).GetMetadata()).ToDataRes(types.Map(types.String, types.String))
 	},
@@ -10326,6 +12082,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.ai.dataScience.pipelines": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciAiDataScience).GetPipelines()).ToDataRes(types.Array(types.Resource("oci.ai.dataScience.pipeline")))
+	},
+	"oci.ai.dataScience.privateEndpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScience).GetPrivateEndpoints()).ToDataRes(types.Array(types.Resource("oci.ai.dataScience.privateEndpoint")))
 	},
 	"oci.ai.dataScience.project.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciAiDataScienceProject).GetId()).ToDataRes(types.String)
@@ -10392,6 +12151,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.ai.dataScience.notebookSession.privateEndpointID": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciAiDataScienceNotebookSession).GetPrivateEndpointID()).ToDataRes(types.String)
+	},
+	"oci.ai.dataScience.notebookSession.privateEndpoint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceNotebookSession).GetPrivateEndpoint()).ToDataRes(types.Resource("oci.ai.dataScience.privateEndpoint"))
 	},
 	"oci.ai.dataScience.notebookSession.notebookSessionUrl": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciAiDataScienceNotebookSession).GetNotebookSessionUrl()).ToDataRes(types.String)
@@ -10465,6 +12227,51 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.ai.dataScience.model.definedTags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciAiDataScienceModel).GetDefinedTags()).ToDataRes(types.Map(types.String, types.Map(types.String, types.String)))
 	},
+	"oci.ai.dataScience.model.signatures": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceModel).GetSignatures()).ToDataRes(types.Array(types.Resource("oci.ai.dataScience.modelArtifactSignature")))
+	},
+	"oci.ai.dataScience.modelArtifactSignature.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceModelArtifactSignature).GetId()).ToDataRes(types.String)
+	},
+	"oci.ai.dataScience.modelArtifactSignature.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceModelArtifactSignature).GetName()).ToDataRes(types.String)
+	},
+	"oci.ai.dataScience.modelArtifactSignature.compartment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceModelArtifactSignature).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
+	},
+	"oci.ai.dataScience.modelArtifactSignature.model": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceModelArtifactSignature).GetModel()).ToDataRes(types.Resource("oci.ai.dataScience.model"))
+	},
+	"oci.ai.dataScience.modelArtifactSignature.digest": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceModelArtifactSignature).GetDigest()).ToDataRes(types.String)
+	},
+	"oci.ai.dataScience.modelArtifactSignature.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceModelArtifactSignature).GetKmsKey()).ToDataRes(types.Resource("oci.kms.key"))
+	},
+	"oci.ai.dataScience.modelArtifactSignature.kmsKeyVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceModelArtifactSignature).GetKmsKeyVersion()).ToDataRes(types.Resource("oci.kms.keyVersion"))
+	},
+	"oci.ai.dataScience.modelArtifactSignature.signingAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceModelArtifactSignature).GetSigningAlgorithm()).ToDataRes(types.String)
+	},
+	"oci.ai.dataScience.modelArtifactSignature.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceModelArtifactSignature).GetState()).ToDataRes(types.String)
+	},
+	"oci.ai.dataScience.modelArtifactSignature.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceModelArtifactSignature).GetCreatedBy()).ToDataRes(types.String)
+	},
+	"oci.ai.dataScience.modelArtifactSignature.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceModelArtifactSignature).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.ai.dataScience.modelArtifactSignature.timeUpdated": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceModelArtifactSignature).GetTimeUpdated()).ToDataRes(types.Time)
+	},
+	"oci.ai.dataScience.modelArtifactSignature.freeformTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceModelArtifactSignature).GetFreeformTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"oci.ai.dataScience.modelArtifactSignature.definedTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceModelArtifactSignature).GetDefinedTags()).ToDataRes(types.Map(types.String, types.Map(types.String, types.String)))
+	},
 	"oci.ai.dataScience.modelVersionSet.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciAiDataScienceModelVersionSet).GetId()).ToDataRes(types.String)
 	},
@@ -10536,6 +12343,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.ai.dataScience.modelDeployment.loggingConfiguration": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciAiDataScienceModelDeployment).GetLoggingConfiguration()).ToDataRes(types.Dict)
+	},
+	"oci.ai.dataScience.modelDeployment.networkAccessType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceModelDeployment).GetNetworkAccessType()).ToDataRes(types.String)
+	},
+	"oci.ai.dataScience.modelDeployment.subnet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceModelDeployment).GetSubnet()).ToDataRes(types.Resource("oci.network.subnet"))
+	},
+	"oci.ai.dataScience.modelDeployment.privateEndpoint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceModelDeployment).GetPrivateEndpoint()).ToDataRes(types.Resource("oci.ai.dataScience.privateEndpoint"))
+	},
+	"oci.ai.dataScience.modelDeployment.model": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceModelDeployment).GetModel()).ToDataRes(types.Resource("oci.ai.dataScience.model"))
+	},
+	"oci.ai.dataScience.modelDeployment.accessLog": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceModelDeployment).GetAccessLog()).ToDataRes(types.Resource("oci.logging.log"))
+	},
+	"oci.ai.dataScience.modelDeployment.predictLog": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceModelDeployment).GetPredictLog()).ToDataRes(types.Resource("oci.logging.log"))
 	},
 	"oci.ai.dataScience.modelDeployment.state": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciAiDataScienceModelDeployment).GetState()).ToDataRes(types.String)
@@ -10618,6 +12443,51 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.ai.dataScience.pipeline.definedTags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciAiDataSciencePipeline).GetDefinedTags()).ToDataRes(types.Map(types.String, types.Map(types.String, types.String)))
 	},
+	"oci.ai.dataScience.privateEndpoint.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataSciencePrivateEndpoint).GetId()).ToDataRes(types.String)
+	},
+	"oci.ai.dataScience.privateEndpoint.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataSciencePrivateEndpoint).GetName()).ToDataRes(types.String)
+	},
+	"oci.ai.dataScience.privateEndpoint.compartmentID": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataSciencePrivateEndpoint).GetCompartmentID()).ToDataRes(types.String)
+	},
+	"oci.ai.dataScience.privateEndpoint.compartment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataSciencePrivateEndpoint).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
+	},
+	"oci.ai.dataScience.privateEndpoint.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataSciencePrivateEndpoint).GetCreatedBy()).ToDataRes(types.String)
+	},
+	"oci.ai.dataScience.privateEndpoint.subnet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataSciencePrivateEndpoint).GetSubnet()).ToDataRes(types.Resource("oci.network.subnet"))
+	},
+	"oci.ai.dataScience.privateEndpoint.networkSecurityGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataSciencePrivateEndpoint).GetNetworkSecurityGroups()).ToDataRes(types.Array(types.Resource("oci.network.networkSecurityGroup")))
+	},
+	"oci.ai.dataScience.privateEndpoint.fqdn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataSciencePrivateEndpoint).GetFqdn()).ToDataRes(types.String)
+	},
+	"oci.ai.dataScience.privateEndpoint.dataScienceResourceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataSciencePrivateEndpoint).GetDataScienceResourceType()).ToDataRes(types.String)
+	},
+	"oci.ai.dataScience.privateEndpoint.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataSciencePrivateEndpoint).GetState()).ToDataRes(types.String)
+	},
+	"oci.ai.dataScience.privateEndpoint.lifecycleDetails": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataSciencePrivateEndpoint).GetLifecycleDetails()).ToDataRes(types.String)
+	},
+	"oci.ai.dataScience.privateEndpoint.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataSciencePrivateEndpoint).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.ai.dataScience.privateEndpoint.timeUpdated": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataSciencePrivateEndpoint).GetTimeUpdated()).ToDataRes(types.Time)
+	},
+	"oci.ai.dataScience.privateEndpoint.freeformTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataSciencePrivateEndpoint).GetFreeformTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"oci.ai.dataScience.privateEndpoint.definedTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataSciencePrivateEndpoint).GetDefinedTags()).ToDataRes(types.Map(types.String, types.Map(types.String, types.String)))
+	},
 	"oci.ai.generativeAi.dedicatedAiClusters": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciAiGenerativeAi).GetDedicatedAiClusters()).ToDataRes(types.Array(types.Resource("oci.ai.generativeAi.dedicatedAiCluster")))
 	},
@@ -10626,6 +12496,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.ai.generativeAi.endpoints": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciAiGenerativeAi).GetEndpoints()).ToDataRes(types.Array(types.Resource("oci.ai.generativeAi.endpoint")))
+	},
+	"oci.ai.generativeAi.privateEndpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAi).GetPrivateEndpoints()).ToDataRes(types.Array(types.Resource("oci.ai.generativeAi.privateEndpoint")))
+	},
+	"oci.ai.generativeAi.hostedApplications": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAi).GetHostedApplications()).ToDataRes(types.Array(types.Resource("oci.ai.generativeAi.hostedApplication")))
+	},
+	"oci.ai.generativeAi.apiKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAi).GetApiKeys()).ToDataRes(types.Array(types.Resource("oci.ai.generativeAi.apiKey")))
+	},
+	"oci.ai.generativeAi.projects": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAi).GetProjects()).ToDataRes(types.Array(types.Resource("oci.ai.generativeAi.project")))
+	},
+	"oci.ai.generativeAi.importedModels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAi).GetImportedModels()).ToDataRes(types.Array(types.Resource("oci.ai.generativeAi.importedModel")))
 	},
 	"oci.ai.generativeAi.dedicatedAiCluster.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciAiGenerativeAiDedicatedAiCluster).GetId()).ToDataRes(types.String)
@@ -10659,6 +12544,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.ai.generativeAi.dedicatedAiCluster.lifecycleDetails": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciAiGenerativeAiDedicatedAiCluster).GetLifecycleDetails()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.dedicatedAiCluster.capacityReservationID": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiDedicatedAiCluster).GetCapacityReservationID()).ToDataRes(types.String)
 	},
 	"oci.ai.generativeAi.dedicatedAiCluster.created": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciAiGenerativeAiDedicatedAiCluster).GetCreated()).ToDataRes(types.Time)
@@ -10738,6 +12626,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.ai.generativeAi.endpoint.compartment": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciAiGenerativeAiEndpoint).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
 	},
+	"oci.ai.generativeAi.endpoint.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiEndpoint).GetRegion()).ToDataRes(types.Resource("oci.region"))
+	},
 	"oci.ai.generativeAi.endpoint.modelID": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciAiGenerativeAiEndpoint).GetModelID()).ToDataRes(types.String)
 	},
@@ -10752,6 +12643,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.ai.generativeAi.endpoint.generativeAiPrivateEndpointID": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciAiGenerativeAiEndpoint).GetGenerativeAiPrivateEndpointID()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.endpoint.privateEndpoint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiEndpoint).GetPrivateEndpoint()).ToDataRes(types.Resource("oci.ai.generativeAi.privateEndpoint"))
 	},
 	"oci.ai.generativeAi.endpoint.description": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciAiGenerativeAiEndpoint).GetDescription()).ToDataRes(types.String)
@@ -10783,6 +12677,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.ai.generativeAi.endpoint.created": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciAiGenerativeAiEndpoint).GetCreated()).ToDataRes(types.Time)
 	},
+	"oci.ai.generativeAi.endpoint.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiEndpoint).GetCreatedBy()).ToDataRes(types.String)
+	},
 	"oci.ai.generativeAi.endpoint.timeUpdated": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciAiGenerativeAiEndpoint).GetTimeUpdated()).ToDataRes(types.Time)
 	},
@@ -10791,6 +12688,333 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.ai.generativeAi.endpoint.definedTags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciAiGenerativeAiEndpoint).GetDefinedTags()).ToDataRes(types.Map(types.String, types.Map(types.String, types.String)))
+	},
+	"oci.ai.generativeAi.endpoint.systemTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiEndpoint).GetSystemTags()).ToDataRes(types.Map(types.String, types.Dict))
+	},
+	"oci.ai.generativeAi.privateEndpoint.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiPrivateEndpoint).GetId()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.privateEndpoint.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiPrivateEndpoint).GetName()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.privateEndpoint.compartmentID": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiPrivateEndpoint).GetCompartmentID()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.privateEndpoint.compartment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiPrivateEndpoint).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
+	},
+	"oci.ai.generativeAi.privateEndpoint.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiPrivateEndpoint).GetDescription()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.privateEndpoint.subnet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiPrivateEndpoint).GetSubnet()).ToDataRes(types.Resource("oci.network.subnet"))
+	},
+	"oci.ai.generativeAi.privateEndpoint.networkSecurityGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiPrivateEndpoint).GetNetworkSecurityGroups()).ToDataRes(types.Array(types.Resource("oci.network.networkSecurityGroup")))
+	},
+	"oci.ai.generativeAi.privateEndpoint.fqdn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiPrivateEndpoint).GetFqdn()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.privateEndpoint.privateIp": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiPrivateEndpoint).GetPrivateIp()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.privateEndpoint.isAllowOnDemand": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiPrivateEndpoint).GetIsAllowOnDemand()).ToDataRes(types.Bool)
+	},
+	"oci.ai.generativeAi.privateEndpoint.resourceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiPrivateEndpoint).GetResourceType()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.privateEndpoint.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiPrivateEndpoint).GetState()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.privateEndpoint.lifecycleDetails": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiPrivateEndpoint).GetLifecycleDetails()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.privateEndpoint.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiPrivateEndpoint).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.ai.generativeAi.privateEndpoint.timeUpdated": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiPrivateEndpoint).GetTimeUpdated()).ToDataRes(types.Time)
+	},
+	"oci.ai.generativeAi.privateEndpoint.freeformTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiPrivateEndpoint).GetFreeformTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"oci.ai.generativeAi.privateEndpoint.definedTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiPrivateEndpoint).GetDefinedTags()).ToDataRes(types.Map(types.String, types.Map(types.String, types.String)))
+	},
+	"oci.ai.generativeAi.hostedApplication.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiHostedApplication).GetId()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.hostedApplication.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiHostedApplication).GetName()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.hostedApplication.compartment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiHostedApplication).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
+	},
+	"oci.ai.generativeAi.hostedApplication.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiHostedApplication).GetDescription()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.hostedApplication.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiHostedApplication).GetState()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.hostedApplication.lifecycleDetails": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiHostedApplication).GetLifecycleDetails()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.hostedApplication.inboundAuthType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiHostedApplication).GetInboundAuthType()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.hostedApplication.endpointMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiHostedApplication).GetEndpointMode()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.hostedApplication.privateEndpoint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiHostedApplication).GetPrivateEndpoint()).ToDataRes(types.Resource("oci.ai.generativeAi.privateEndpoint"))
+	},
+	"oci.ai.generativeAi.hostedApplication.outboundNetworkMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiHostedApplication).GetOutboundNetworkMode()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.hostedApplication.subnet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiHostedApplication).GetSubnet()).ToDataRes(types.Resource("oci.network.subnet"))
+	},
+	"oci.ai.generativeAi.hostedApplication.networkSecurityGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiHostedApplication).GetNetworkSecurityGroups()).ToDataRes(types.Array(types.Resource("oci.network.networkSecurityGroup")))
+	},
+	"oci.ai.generativeAi.hostedApplication.publicAccessPathPatterns": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiHostedApplication).GetPublicAccessPathPatterns()).ToDataRes(types.Array(types.String))
+	},
+	"oci.ai.generativeAi.hostedApplication.applicationEndpoint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiHostedApplication).GetApplicationEndpoint()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.hostedApplication.environmentVariableNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiHostedApplication).GetEnvironmentVariableNames()).ToDataRes(types.Array(types.String))
+	},
+	"oci.ai.generativeAi.hostedApplication.vaultEnvironmentVariableNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiHostedApplication).GetVaultEnvironmentVariableNames()).ToDataRes(types.Array(types.String))
+	},
+	"oci.ai.generativeAi.hostedApplication.isPublic": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiHostedApplication).GetIsPublic()).ToDataRes(types.Bool)
+	},
+	"oci.ai.generativeAi.hostedApplication.hostedDeployments": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiHostedApplication).GetHostedDeployments()).ToDataRes(types.Array(types.Resource("oci.ai.generativeAi.hostedDeployment")))
+	},
+	"oci.ai.generativeAi.hostedApplication.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiHostedApplication).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.ai.generativeAi.hostedApplication.timeUpdated": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiHostedApplication).GetTimeUpdated()).ToDataRes(types.Time)
+	},
+	"oci.ai.generativeAi.hostedApplication.freeformTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiHostedApplication).GetFreeformTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"oci.ai.generativeAi.hostedApplication.definedTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiHostedApplication).GetDefinedTags()).ToDataRes(types.Map(types.String, types.Map(types.String, types.String)))
+	},
+	"oci.ai.generativeAi.hostedDeployment.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiHostedDeployment).GetId()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.hostedDeployment.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiHostedDeployment).GetState()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.hostedDeployment.activeArtifactType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiHostedDeployment).GetActiveArtifactType()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.hostedDeployment.activeArtifactStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiHostedDeployment).GetActiveArtifactStatus()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.hostedDeployment.activeArtifactContainerUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiHostedDeployment).GetActiveArtifactContainerUri()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.hostedDeployment.activeArtifactTag": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiHostedDeployment).GetActiveArtifactTag()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.hostedDeployment.activeArtifactVulnerabilityScanRequired": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiHostedDeployment).GetActiveArtifactVulnerabilityScanRequired()).ToDataRes(types.Bool)
+	},
+	"oci.ai.generativeAi.hostedDeployment.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiHostedDeployment).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.ai.generativeAi.hostedDeployment.timeUpdated": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiHostedDeployment).GetTimeUpdated()).ToDataRes(types.Time)
+	},
+	"oci.ai.generativeAi.hostedDeployment.freeformTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiHostedDeployment).GetFreeformTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"oci.ai.generativeAi.hostedDeployment.definedTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiHostedDeployment).GetDefinedTags()).ToDataRes(types.Map(types.String, types.Map(types.String, types.String)))
+	},
+	"oci.ai.generativeAi.apiKey.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiApiKey).GetId()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.apiKey.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiApiKey).GetName()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.apiKey.compartment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiApiKey).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
+	},
+	"oci.ai.generativeAi.apiKey.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiApiKey).GetDescription()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.apiKey.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiApiKey).GetState()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.apiKey.lifecycleDetails": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiApiKey).GetLifecycleDetails()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.apiKey.keys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiApiKey).GetKeys()).ToDataRes(types.Array(types.Resource("oci.ai.generativeAi.apiKey.key")))
+	},
+	"oci.ai.generativeAi.apiKey.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiApiKey).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.ai.generativeAi.apiKey.timeUpdated": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiApiKey).GetTimeUpdated()).ToDataRes(types.Time)
+	},
+	"oci.ai.generativeAi.apiKey.freeformTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiApiKey).GetFreeformTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"oci.ai.generativeAi.apiKey.definedTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiApiKey).GetDefinedTags()).ToDataRes(types.Map(types.String, types.Map(types.String, types.String)))
+	},
+	"oci.ai.generativeAi.apiKey.key.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiApiKeyKey).GetName()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.apiKey.key.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiApiKeyKey).GetState()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.apiKey.key.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiApiKeyKey).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.ai.generativeAi.apiKey.key.timeExpiry": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiApiKeyKey).GetTimeExpiry()).ToDataRes(types.Time)
+	},
+	"oci.ai.generativeAi.apiKey.key.timeActivated": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiApiKeyKey).GetTimeActivated()).ToDataRes(types.Time)
+	},
+	"oci.ai.generativeAi.apiKey.key.timeDeactivated": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiApiKeyKey).GetTimeDeactivated()).ToDataRes(types.Time)
+	},
+	"oci.ai.generativeAi.apiKey.key.timeRevoked": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiApiKeyKey).GetTimeRevoked()).ToDataRes(types.Time)
+	},
+	"oci.ai.generativeAi.apiKey.key.timeLastUsed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiApiKeyKey).GetTimeLastUsed()).ToDataRes(types.Time)
+	},
+	"oci.ai.generativeAi.project.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiProject).GetId()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.project.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiProject).GetName()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.project.compartment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiProject).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
+	},
+	"oci.ai.generativeAi.project.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiProject).GetDescription()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.project.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiProject).GetState()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.project.lifecycleDetails": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiProject).GetLifecycleDetails()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.project.responsesRetentionInHours": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiProject).GetResponsesRetentionInHours()).ToDataRes(types.Int)
+	},
+	"oci.ai.generativeAi.project.conversationsRetentionInHours": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiProject).GetConversationsRetentionInHours()).ToDataRes(types.Int)
+	},
+	"oci.ai.generativeAi.project.shortTermMemoryOptimizationEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiProject).GetShortTermMemoryOptimizationEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.ai.generativeAi.project.sandboxEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiProject).GetSandboxEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.ai.generativeAi.project.sandboxPersistenceEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiProject).GetSandboxPersistenceEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.ai.generativeAi.project.sandboxOutboundNetworkMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiProject).GetSandboxOutboundNetworkMode()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.project.sandboxNetworkPolicyMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiProject).GetSandboxNetworkPolicyMode()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.project.sandboxSubnet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiProject).GetSandboxSubnet()).ToDataRes(types.Resource("oci.network.subnet"))
+	},
+	"oci.ai.generativeAi.project.sandboxNetworkSecurityGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiProject).GetSandboxNetworkSecurityGroups()).ToDataRes(types.Array(types.Resource("oci.network.networkSecurityGroup")))
+	},
+	"oci.ai.generativeAi.project.sandboxCredentialProfileLabels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiProject).GetSandboxCredentialProfileLabels()).ToDataRes(types.Array(types.String))
+	},
+	"oci.ai.generativeAi.project.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiProject).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.ai.generativeAi.project.timeUpdated": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiProject).GetTimeUpdated()).ToDataRes(types.Time)
+	},
+	"oci.ai.generativeAi.project.freeformTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiProject).GetFreeformTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"oci.ai.generativeAi.project.definedTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiProject).GetDefinedTags()).ToDataRes(types.Map(types.String, types.Map(types.String, types.String)))
+	},
+	"oci.ai.generativeAi.importedModel.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiImportedModel).GetId()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.importedModel.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiImportedModel).GetName()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.importedModel.compartment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiImportedModel).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
+	},
+	"oci.ai.generativeAi.importedModel.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiImportedModel).GetDescription()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.importedModel.vendor": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiImportedModel).GetVendor()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.importedModel.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiImportedModel).GetVersion()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.importedModel.capabilities": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiImportedModel).GetCapabilities()).ToDataRes(types.Array(types.String))
+	},
+	"oci.ai.generativeAi.importedModel.sourceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiImportedModel).GetSourceType()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.importedModel.huggingFaceModelId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiImportedModel).GetHuggingFaceModelId()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.importedModel.huggingFaceBranch": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiImportedModel).GetHuggingFaceBranch()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.importedModel.huggingFaceCommit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiImportedModel).GetHuggingFaceCommit()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.importedModel.bucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiImportedModel).GetBucket()).ToDataRes(types.Resource("oci.objectStorage.bucket"))
+	},
+	"oci.ai.generativeAi.importedModel.objectStoragePrefix": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiImportedModel).GetObjectStoragePrefix()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.importedModel.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiImportedModel).GetState()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.importedModel.lifecycleDetails": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiImportedModel).GetLifecycleDetails()).ToDataRes(types.String)
+	},
+	"oci.ai.generativeAi.importedModel.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiImportedModel).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.ai.generativeAi.importedModel.timeUpdated": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiImportedModel).GetTimeUpdated()).ToDataRes(types.Time)
+	},
+	"oci.ai.generativeAi.importedModel.freeformTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiImportedModel).GetFreeformTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"oci.ai.generativeAi.importedModel.definedTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiGenerativeAiImportedModel).GetDefinedTags()).ToDataRes(types.Map(types.String, types.Map(types.String, types.String)))
 	},
 	"oci.ai.language.projects": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciAiLanguage).GetProjects()).ToDataRes(types.Array(types.Resource("oci.ai.language.project")))
@@ -11344,6 +13568,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.artifacts.containerRepository.systemTags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciArtifactsContainerRepository).GetSystemTags()).ToDataRes(types.Map(types.String, types.Dict))
 	},
+	"oci.artifacts.containerRepository.repositoryType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciArtifactsContainerRepository).GetRepositoryType()).ToDataRes(types.String)
+	},
+	"oci.artifacts.containerRepository.isTopLevel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciArtifactsContainerRepository).GetIsTopLevel()).ToDataRes(types.Bool)
+	},
+	"oci.artifacts.containerRepository.upstreamUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciArtifactsContainerRepository).GetUpstreamUrl()).ToDataRes(types.String)
+	},
+	"oci.artifacts.containerRepository.upstreamUsername": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciArtifactsContainerRepository).GetUpstreamUsername()).ToDataRes(types.String)
+	},
+	"oci.artifacts.containerRepository.upstreamSecret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciArtifactsContainerRepository).GetUpstreamSecret()).ToDataRes(types.Resource("oci.vault.secret"))
+	},
+	"oci.artifacts.containerRepository.multiRegionPeers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciArtifactsContainerRepository).GetMultiRegionPeers()).ToDataRes(types.Array(types.String))
+	},
 	"oci.artifacts.containerImage.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciArtifactsContainerImage).GetId()).ToDataRes(types.String)
 	},
@@ -11415,6 +13657,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.artifacts.containerImageSignature.kmsKeyVersionId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciArtifactsContainerImageSignature).GetKmsKeyVersionId()).ToDataRes(types.String)
+	},
+	"oci.artifacts.containerImageSignature.kmsKeyVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciArtifactsContainerImageSignature).GetKmsKeyVersion()).ToDataRes(types.Resource("oci.kms.keyVersion"))
 	},
 	"oci.artifacts.containerImageSignature.signingAlgorithm": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciArtifactsContainerImageSignature).GetSigningAlgorithm()).ToDataRes(types.String)
@@ -12124,6 +14369,855 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.lockbox.accessRequest.systemTags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciLockboxAccessRequest).GetSystemTags()).ToDataRes(types.Map(types.String, types.Dict))
 	},
+	"oci.osManagementHub.managedInstances": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOsManagementHub).GetManagedInstances()).ToDataRes(types.Array(types.Resource("oci.osManagementHub.managedInstance")))
+	},
+	"oci.osManagementHub.managedInstance.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOsManagementHubManagedInstance).GetId()).ToDataRes(types.String)
+	},
+	"oci.osManagementHub.managedInstance.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOsManagementHubManagedInstance).GetName()).ToDataRes(types.String)
+	},
+	"oci.osManagementHub.managedInstance.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOsManagementHubManagedInstance).GetDescription()).ToDataRes(types.String)
+	},
+	"oci.osManagementHub.managedInstance.compartment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOsManagementHubManagedInstance).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
+	},
+	"oci.osManagementHub.managedInstance.instance": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOsManagementHubManagedInstance).GetInstance()).ToDataRes(types.Resource("oci.compute.instance"))
+	},
+	"oci.osManagementHub.managedInstance.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOsManagementHubManagedInstance).GetLocation()).ToDataRes(types.String)
+	},
+	"oci.osManagementHub.managedInstance.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOsManagementHubManagedInstance).GetStatus()).ToDataRes(types.String)
+	},
+	"oci.osManagementHub.managedInstance.osFamily": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOsManagementHubManagedInstance).GetOsFamily()).ToDataRes(types.String)
+	},
+	"oci.osManagementHub.managedInstance.osName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOsManagementHubManagedInstance).GetOsName()).ToDataRes(types.String)
+	},
+	"oci.osManagementHub.managedInstance.osVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOsManagementHubManagedInstance).GetOsVersion()).ToDataRes(types.String)
+	},
+	"oci.osManagementHub.managedInstance.osKernelVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOsManagementHubManagedInstance).GetOsKernelVersion()).ToDataRes(types.String)
+	},
+	"oci.osManagementHub.managedInstance.kspliceEffectiveKernelVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOsManagementHubManagedInstance).GetKspliceEffectiveKernelVersion()).ToDataRes(types.String)
+	},
+	"oci.osManagementHub.managedInstance.architecture": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOsManagementHubManagedInstance).GetArchitecture()).ToDataRes(types.String)
+	},
+	"oci.osManagementHub.managedInstance.isRebootRequired": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOsManagementHubManagedInstance).GetIsRebootRequired()).ToDataRes(types.Bool)
+	},
+	"oci.osManagementHub.managedInstance.updatesAvailable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOsManagementHubManagedInstance).GetUpdatesAvailable()).ToDataRes(types.Int)
+	},
+	"oci.osManagementHub.managedInstance.securityUpdatesAvailable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOsManagementHubManagedInstance).GetSecurityUpdatesAvailable()).ToDataRes(types.Int)
+	},
+	"oci.osManagementHub.managedInstance.bugUpdatesAvailable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOsManagementHubManagedInstance).GetBugUpdatesAvailable()).ToDataRes(types.Int)
+	},
+	"oci.osManagementHub.managedInstance.enhancementUpdatesAvailable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOsManagementHubManagedInstance).GetEnhancementUpdatesAvailable()).ToDataRes(types.Int)
+	},
+	"oci.osManagementHub.managedInstance.otherUpdatesAvailable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOsManagementHubManagedInstance).GetOtherUpdatesAvailable()).ToDataRes(types.Int)
+	},
+	"oci.osManagementHub.managedInstance.installedPackages": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOsManagementHubManagedInstance).GetInstalledPackages()).ToDataRes(types.Int)
+	},
+	"oci.osManagementHub.managedInstance.installedWindowsUpdates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOsManagementHubManagedInstance).GetInstalledWindowsUpdates()).ToDataRes(types.Int)
+	},
+	"oci.osManagementHub.managedInstance.isManagementStation": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOsManagementHubManagedInstance).GetIsManagementStation()).ToDataRes(types.Bool)
+	},
+	"oci.osManagementHub.managedInstance.isManagedByAutonomousLinux": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOsManagementHubManagedInstance).GetIsManagedByAutonomousLinux()).ToDataRes(types.Bool)
+	},
+	"oci.osManagementHub.managedInstance.areSourcesManaged": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOsManagementHubManagedInstance).GetAreSourcesManaged()).ToDataRes(types.Bool)
+	},
+	"oci.osManagementHub.managedInstance.notificationTopic": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOsManagementHubManagedInstance).GetNotificationTopic()).ToDataRes(types.Resource("oci.ons.topic"))
+	},
+	"oci.osManagementHub.managedInstance.agentVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOsManagementHubManagedInstance).GetAgentVersion()).ToDataRes(types.String)
+	},
+	"oci.osManagementHub.managedInstance.timeLastCheckin": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOsManagementHubManagedInstance).GetTimeLastCheckin()).ToDataRes(types.Time)
+	},
+	"oci.osManagementHub.managedInstance.timeLastBoot": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOsManagementHubManagedInstance).GetTimeLastBoot()).ToDataRes(types.Time)
+	},
+	"oci.osManagementHub.managedInstance.timeLastSoftwareRefresh": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOsManagementHubManagedInstance).GetTimeLastSoftwareRefresh()).ToDataRes(types.Time)
+	},
+	"oci.osManagementHub.managedInstance.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOsManagementHubManagedInstance).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.osManagementHub.managedInstance.timeUpdated": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOsManagementHubManagedInstance).GetTimeUpdated()).ToDataRes(types.Time)
+	},
+	"oci.compute.volumeAttachment.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeAttachment).GetId()).ToDataRes(types.String)
+	},
+	"oci.compute.volumeAttachment.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeAttachment).GetName()).ToDataRes(types.String)
+	},
+	"oci.compute.volumeAttachment.compartment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeAttachment).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
+	},
+	"oci.compute.volumeAttachment.attachmentType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeAttachment).GetAttachmentType()).ToDataRes(types.String)
+	},
+	"oci.compute.volumeAttachment.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeAttachment).GetState()).ToDataRes(types.String)
+	},
+	"oci.compute.volumeAttachment.availabilityDomain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeAttachment).GetAvailabilityDomain()).ToDataRes(types.String)
+	},
+	"oci.compute.volumeAttachment.device": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeAttachment).GetDevice()).ToDataRes(types.String)
+	},
+	"oci.compute.volumeAttachment.isReadOnly": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeAttachment).GetIsReadOnly()).ToDataRes(types.Bool)
+	},
+	"oci.compute.volumeAttachment.isShareable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeAttachment).GetIsShareable()).ToDataRes(types.Bool)
+	},
+	"oci.compute.volumeAttachment.isPvEncryptionInTransitEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeAttachment).GetIsPvEncryptionInTransitEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.compute.volumeAttachment.isEncryptionInTransitEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeAttachment).GetIsEncryptionInTransitEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.compute.volumeAttachment.encryptionInTransitType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeAttachment).GetEncryptionInTransitType()).ToDataRes(types.String)
+	},
+	"oci.compute.volumeAttachment.chapEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeAttachment).GetChapEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.compute.volumeAttachment.isMultipath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeAttachment).GetIsMultipath()).ToDataRes(types.Bool)
+	},
+	"oci.compute.volumeAttachment.isVolumeCreatedDuringLaunch": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeAttachment).GetIsVolumeCreatedDuringLaunch()).ToDataRes(types.Bool)
+	},
+	"oci.compute.volumeAttachment.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeAttachment).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.compute.volumeAttachment.instance": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeAttachment).GetInstance()).ToDataRes(types.Resource("oci.compute.instance"))
+	},
+	"oci.compute.volumeAttachment.volume": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeAttachment).GetVolume()).ToDataRes(types.Resource("oci.compute.blockVolume"))
+	},
+	"oci.compute.volumeBackupPolicy.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeBackupPolicy).GetId()).ToDataRes(types.String)
+	},
+	"oci.compute.volumeBackupPolicy.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeBackupPolicy).GetName()).ToDataRes(types.String)
+	},
+	"oci.compute.volumeBackupPolicy.compartment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeBackupPolicy).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
+	},
+	"oci.compute.volumeBackupPolicy.isOracleDefined": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeBackupPolicy).GetIsOracleDefined()).ToDataRes(types.Bool)
+	},
+	"oci.compute.volumeBackupPolicy.destinationRegion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeBackupPolicy).GetDestinationRegion()).ToDataRes(types.String)
+	},
+	"oci.compute.volumeBackupPolicy.schedules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeBackupPolicy).GetSchedules()).ToDataRes(types.Array(types.Resource("oci.compute.volumeBackupPolicy.schedule")))
+	},
+	"oci.compute.volumeBackupPolicy.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeBackupPolicy).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.compute.volumeBackupPolicy.freeformTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeBackupPolicy).GetFreeformTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"oci.compute.volumeBackupPolicy.definedTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeBackupPolicy).GetDefinedTags()).ToDataRes(types.Map(types.String, types.Map(types.String, types.String)))
+	},
+	"oci.compute.volumeBackupPolicy.schedule.backupType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeBackupPolicySchedule).GetBackupType()).ToDataRes(types.String)
+	},
+	"oci.compute.volumeBackupPolicy.schedule.period": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeBackupPolicySchedule).GetPeriod()).ToDataRes(types.String)
+	},
+	"oci.compute.volumeBackupPolicy.schedule.retentionDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeBackupPolicySchedule).GetRetentionDays()).ToDataRes(types.Int)
+	},
+	"oci.compute.volumeBackupPolicy.schedule.hourOfDay": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeBackupPolicySchedule).GetHourOfDay()).ToDataRes(types.Int)
+	},
+	"oci.compute.volumeBackupPolicy.schedule.dayOfWeek": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeBackupPolicySchedule).GetDayOfWeek()).ToDataRes(types.String)
+	},
+	"oci.compute.volumeBackupPolicy.schedule.dayOfMonth": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeBackupPolicySchedule).GetDayOfMonth()).ToDataRes(types.Int)
+	},
+	"oci.compute.volumeBackupPolicy.schedule.month": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeBackupPolicySchedule).GetMonth()).ToDataRes(types.String)
+	},
+	"oci.compute.volumeBackupPolicy.schedule.timeZone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeBackupPolicySchedule).GetTimeZone()).ToDataRes(types.String)
+	},
+	"oci.compute.volumeBackupPolicy.schedule.isPreventDeletionEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeBackupPolicySchedule).GetIsPreventDeletionEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.compute.volumeBackupPolicy.schedule.isRetentionLockEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeBackupPolicySchedule).GetIsRetentionLockEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.compute.volumeBackup.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeBackup).GetId()).ToDataRes(types.String)
+	},
+	"oci.compute.volumeBackup.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeBackup).GetName()).ToDataRes(types.String)
+	},
+	"oci.compute.volumeBackup.compartment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeBackup).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
+	},
+	"oci.compute.volumeBackup.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeBackup).GetType()).ToDataRes(types.String)
+	},
+	"oci.compute.volumeBackup.sourceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeBackup).GetSourceType()).ToDataRes(types.String)
+	},
+	"oci.compute.volumeBackup.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeBackup).GetState()).ToDataRes(types.String)
+	},
+	"oci.compute.volumeBackup.sizeInGBs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeBackup).GetSizeInGBs()).ToDataRes(types.Int)
+	},
+	"oci.compute.volumeBackup.uniqueSizeInGBs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeBackup).GetUniqueSizeInGBs()).ToDataRes(types.Int)
+	},
+	"oci.compute.volumeBackup.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeBackup).GetKmsKey()).ToDataRes(types.Resource("oci.kms.key"))
+	},
+	"oci.compute.volumeBackup.volume": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeBackup).GetVolume()).ToDataRes(types.Resource("oci.compute.blockVolume"))
+	},
+	"oci.compute.volumeBackup.expirationTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeBackup).GetExpirationTime()).ToDataRes(types.Time)
+	},
+	"oci.compute.volumeBackup.retentionExpiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeBackup).GetRetentionExpiresAt()).ToDataRes(types.Time)
+	},
+	"oci.compute.volumeBackup.isPreventDeletionEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeBackup).GetIsPreventDeletionEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.compute.volumeBackup.isRetentionLockEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeBackup).GetIsRetentionLockEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.compute.volumeBackup.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeBackup).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.compute.volumeBackup.freeformTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeBackup).GetFreeformTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"oci.compute.volumeBackup.definedTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeBackup).GetDefinedTags()).ToDataRes(types.Map(types.String, types.Map(types.String, types.String)))
+	},
+	"oci.compute.bootVolumeBackup.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeBootVolumeBackup).GetId()).ToDataRes(types.String)
+	},
+	"oci.compute.bootVolumeBackup.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeBootVolumeBackup).GetName()).ToDataRes(types.String)
+	},
+	"oci.compute.bootVolumeBackup.compartment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeBootVolumeBackup).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
+	},
+	"oci.compute.bootVolumeBackup.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeBootVolumeBackup).GetType()).ToDataRes(types.String)
+	},
+	"oci.compute.bootVolumeBackup.sourceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeBootVolumeBackup).GetSourceType()).ToDataRes(types.String)
+	},
+	"oci.compute.bootVolumeBackup.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeBootVolumeBackup).GetState()).ToDataRes(types.String)
+	},
+	"oci.compute.bootVolumeBackup.sizeInGBs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeBootVolumeBackup).GetSizeInGBs()).ToDataRes(types.Int)
+	},
+	"oci.compute.bootVolumeBackup.uniqueSizeInGBs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeBootVolumeBackup).GetUniqueSizeInGBs()).ToDataRes(types.Int)
+	},
+	"oci.compute.bootVolumeBackup.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeBootVolumeBackup).GetKmsKey()).ToDataRes(types.Resource("oci.kms.key"))
+	},
+	"oci.compute.bootVolumeBackup.bootVolume": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeBootVolumeBackup).GetBootVolume()).ToDataRes(types.Resource("oci.compute.bootVolume"))
+	},
+	"oci.compute.bootVolumeBackup.expirationTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeBootVolumeBackup).GetExpirationTime()).ToDataRes(types.Time)
+	},
+	"oci.compute.bootVolumeBackup.retentionExpiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeBootVolumeBackup).GetRetentionExpiresAt()).ToDataRes(types.Time)
+	},
+	"oci.compute.bootVolumeBackup.isPreventDeletionEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeBootVolumeBackup).GetIsPreventDeletionEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.compute.bootVolumeBackup.isRetentionLockEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeBootVolumeBackup).GetIsRetentionLockEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.compute.bootVolumeBackup.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeBootVolumeBackup).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.compute.bootVolumeBackup.freeformTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeBootVolumeBackup).GetFreeformTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"oci.compute.bootVolumeBackup.definedTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeBootVolumeBackup).GetDefinedTags()).ToDataRes(types.Map(types.String, types.Map(types.String, types.String)))
+	},
+	"oci.compute.volumeGroup.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeGroup).GetId()).ToDataRes(types.String)
+	},
+	"oci.compute.volumeGroup.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeGroup).GetName()).ToDataRes(types.String)
+	},
+	"oci.compute.volumeGroup.compartment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeGroup).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
+	},
+	"oci.compute.volumeGroup.availabilityDomain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeGroup).GetAvailabilityDomain()).ToDataRes(types.String)
+	},
+	"oci.compute.volumeGroup.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeGroup).GetState()).ToDataRes(types.String)
+	},
+	"oci.compute.volumeGroup.sizeInGBs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeGroup).GetSizeInGBs()).ToDataRes(types.Int)
+	},
+	"oci.compute.volumeGroup.isHydrated": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeGroup).GetIsHydrated()).ToDataRes(types.Bool)
+	},
+	"oci.compute.volumeGroup.blockVolumes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeGroup).GetBlockVolumes()).ToDataRes(types.Array(types.Resource("oci.compute.blockVolume")))
+	},
+	"oci.compute.volumeGroup.bootVolumes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeGroup).GetBootVolumes()).ToDataRes(types.Array(types.Resource("oci.compute.bootVolume")))
+	},
+	"oci.compute.volumeGroup.backupPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeGroup).GetBackupPolicy()).ToDataRes(types.Resource("oci.compute.volumeBackupPolicy"))
+	},
+	"oci.compute.volumeGroup.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeGroup).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.compute.volumeGroup.freeformTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeGroup).GetFreeformTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"oci.compute.volumeGroup.definedTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciComputeVolumeGroup).GetDefinedTags()).ToDataRes(types.Map(types.String, types.Map(types.String, types.String)))
+	},
+	"oci.network.dhcpOptionSet.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDhcpOptionSet).GetId()).ToDataRes(types.String)
+	},
+	"oci.network.dhcpOptionSet.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDhcpOptionSet).GetName()).ToDataRes(types.String)
+	},
+	"oci.network.dhcpOptionSet.compartment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDhcpOptionSet).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
+	},
+	"oci.network.dhcpOptionSet.vcn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDhcpOptionSet).GetVcn()).ToDataRes(types.Resource("oci.network.vcn"))
+	},
+	"oci.network.dhcpOptionSet.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDhcpOptionSet).GetState()).ToDataRes(types.String)
+	},
+	"oci.network.dhcpOptionSet.serverType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDhcpOptionSet).GetServerType()).ToDataRes(types.String)
+	},
+	"oci.network.dhcpOptionSet.customDnsServers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDhcpOptionSet).GetCustomDnsServers()).ToDataRes(types.Array(types.String))
+	},
+	"oci.network.dhcpOptionSet.searchDomains": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDhcpOptionSet).GetSearchDomains()).ToDataRes(types.Array(types.String))
+	},
+	"oci.network.dhcpOptionSet.domainNameType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDhcpOptionSet).GetDomainNameType()).ToDataRes(types.String)
+	},
+	"oci.network.dhcpOptionSet.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDhcpOptionSet).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.network.dhcpOptionSet.freeformTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDhcpOptionSet).GetFreeformTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"oci.network.dhcpOptionSet.definedTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDhcpOptionSet).GetDefinedTags()).ToDataRes(types.Map(types.String, types.Map(types.String, types.String)))
+	},
+	"oci.network.drgRouteTable.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgRouteTable).GetId()).ToDataRes(types.String)
+	},
+	"oci.network.drgRouteTable.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgRouteTable).GetName()).ToDataRes(types.String)
+	},
+	"oci.network.drgRouteTable.compartment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgRouteTable).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
+	},
+	"oci.network.drgRouteTable.drg": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgRouteTable).GetDrg()).ToDataRes(types.Resource("oci.network.drg"))
+	},
+	"oci.network.drgRouteTable.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgRouteTable).GetState()).ToDataRes(types.String)
+	},
+	"oci.network.drgRouteTable.isEcmpEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgRouteTable).GetIsEcmpEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.network.drgRouteTable.importRouteDistribution": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgRouteTable).GetImportRouteDistribution()).ToDataRes(types.Resource("oci.network.drgRouteDistribution"))
+	},
+	"oci.network.drgRouteTable.rules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgRouteTable).GetRules()).ToDataRes(types.Array(types.Resource("oci.network.drgRouteTable.rule")))
+	},
+	"oci.network.drgRouteTable.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgRouteTable).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.network.drgRouteTable.freeformTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgRouteTable).GetFreeformTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"oci.network.drgRouteTable.definedTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgRouteTable).GetDefinedTags()).ToDataRes(types.Map(types.String, types.Map(types.String, types.String)))
+	},
+	"oci.network.drgRouteTable.rule.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgRouteTableRule).GetId()).ToDataRes(types.String)
+	},
+	"oci.network.drgRouteTable.rule.destination": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgRouteTableRule).GetDestination()).ToDataRes(types.String)
+	},
+	"oci.network.drgRouteTable.rule.destinationType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgRouteTableRule).GetDestinationType()).ToDataRes(types.String)
+	},
+	"oci.network.drgRouteTable.rule.routeType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgRouteTableRule).GetRouteType()).ToDataRes(types.String)
+	},
+	"oci.network.drgRouteTable.rule.routeProvenance": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgRouteTableRule).GetRouteProvenance()).ToDataRes(types.String)
+	},
+	"oci.network.drgRouteTable.rule.isConflict": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgRouteTableRule).GetIsConflict()).ToDataRes(types.Bool)
+	},
+	"oci.network.drgRouteTable.rule.isBlackhole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgRouteTableRule).GetIsBlackhole()).ToDataRes(types.Bool)
+	},
+	"oci.network.drgRouteTable.rule.nextHopDrgAttachment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgRouteTableRule).GetNextHopDrgAttachment()).ToDataRes(types.Resource("oci.network.drgAttachment"))
+	},
+	"oci.network.drgRouteDistribution.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgRouteDistribution).GetId()).ToDataRes(types.String)
+	},
+	"oci.network.drgRouteDistribution.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgRouteDistribution).GetName()).ToDataRes(types.String)
+	},
+	"oci.network.drgRouteDistribution.compartment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgRouteDistribution).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
+	},
+	"oci.network.drgRouteDistribution.drg": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgRouteDistribution).GetDrg()).ToDataRes(types.Resource("oci.network.drg"))
+	},
+	"oci.network.drgRouteDistribution.distributionType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgRouteDistribution).GetDistributionType()).ToDataRes(types.String)
+	},
+	"oci.network.drgRouteDistribution.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgRouteDistribution).GetState()).ToDataRes(types.String)
+	},
+	"oci.network.drgRouteDistribution.statements": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgRouteDistribution).GetStatements()).ToDataRes(types.Array(types.Resource("oci.network.drgRouteDistribution.statement")))
+	},
+	"oci.network.drgRouteDistribution.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgRouteDistribution).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.network.drgRouteDistribution.freeformTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgRouteDistribution).GetFreeformTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"oci.network.drgRouteDistribution.definedTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgRouteDistribution).GetDefinedTags()).ToDataRes(types.Map(types.String, types.Map(types.String, types.String)))
+	},
+	"oci.network.drgRouteDistribution.statement.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgRouteDistributionStatement).GetId()).ToDataRes(types.String)
+	},
+	"oci.network.drgRouteDistribution.statement.action": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgRouteDistributionStatement).GetAction()).ToDataRes(types.String)
+	},
+	"oci.network.drgRouteDistribution.statement.priority": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgRouteDistributionStatement).GetPriority()).ToDataRes(types.Int)
+	},
+	"oci.network.drgRouteDistribution.statement.matchType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgRouteDistributionStatement).GetMatchType()).ToDataRes(types.String)
+	},
+	"oci.network.drgRouteDistribution.statement.matchAttachmentType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgRouteDistributionStatement).GetMatchAttachmentType()).ToDataRes(types.String)
+	},
+	"oci.network.drgRouteDistribution.statement.matchDrgAttachment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkDrgRouteDistributionStatement).GetMatchDrgAttachment()).ToDataRes(types.Resource("oci.network.drgAttachment"))
+	},
+	"oci.network.vtap.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkVtap).GetId()).ToDataRes(types.String)
+	},
+	"oci.network.vtap.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkVtap).GetName()).ToDataRes(types.String)
+	},
+	"oci.network.vtap.compartment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkVtap).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
+	},
+	"oci.network.vtap.vcn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkVtap).GetVcn()).ToDataRes(types.Resource("oci.network.vcn"))
+	},
+	"oci.network.vtap.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkVtap).GetState()).ToDataRes(types.String)
+	},
+	"oci.network.vtap.isVtapEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkVtap).GetIsVtapEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.network.vtap.sourceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkVtap).GetSourceType()).ToDataRes(types.String)
+	},
+	"oci.network.vtap.sourceId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkVtap).GetSourceId()).ToDataRes(types.String)
+	},
+	"oci.network.vtap.sourceVnic": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkVtap).GetSourceVnic()).ToDataRes(types.Resource("oci.compute.vnic"))
+	},
+	"oci.network.vtap.sourceSubnet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkVtap).GetSourceSubnet()).ToDataRes(types.Resource("oci.network.subnet"))
+	},
+	"oci.network.vtap.sourceLoadBalancer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkVtap).GetSourceLoadBalancer()).ToDataRes(types.Resource("oci.loadBalancer.loadBalancer"))
+	},
+	"oci.network.vtap.sourceDbSystem": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkVtap).GetSourceDbSystem()).ToDataRes(types.Resource("oci.database.dbSystem"))
+	},
+	"oci.network.vtap.sourceAutonomousDatabase": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkVtap).GetSourceAutonomousDatabase()).ToDataRes(types.Resource("oci.database.autonomousDatabase"))
+	},
+	"oci.network.vtap.sourceNetworkFirewall": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkVtap).GetSourceNetworkFirewall()).ToDataRes(types.Resource("oci.networkFirewall.firewall"))
+	},
+	"oci.network.vtap.targetType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkVtap).GetTargetType()).ToDataRes(types.String)
+	},
+	"oci.network.vtap.targetId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkVtap).GetTargetId()).ToDataRes(types.String)
+	},
+	"oci.network.vtap.targetVnic": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkVtap).GetTargetVnic()).ToDataRes(types.Resource("oci.compute.vnic"))
+	},
+	"oci.network.vtap.targetNetworkLoadBalancer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkVtap).GetTargetNetworkLoadBalancer()).ToDataRes(types.Resource("oci.networkLoadBalancer.loadBalancer"))
+	},
+	"oci.network.vtap.targetIp": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkVtap).GetTargetIp()).ToDataRes(types.String)
+	},
+	"oci.network.vtap.trafficMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkVtap).GetTrafficMode()).ToDataRes(types.String)
+	},
+	"oci.network.vtap.encapsulationProtocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkVtap).GetEncapsulationProtocol()).ToDataRes(types.String)
+	},
+	"oci.network.vtap.maxPacketSize": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkVtap).GetMaxPacketSize()).ToDataRes(types.Int)
+	},
+	"oci.network.vtap.captureFilter": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkVtap).GetCaptureFilter()).ToDataRes(types.Resource("oci.network.captureFilter"))
+	},
+	"oci.network.vtap.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkVtap).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.network.vtap.freeformTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkVtap).GetFreeformTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"oci.network.vtap.definedTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkVtap).GetDefinedTags()).ToDataRes(types.Map(types.String, types.Map(types.String, types.String)))
+	},
+	"oci.network.captureFilter.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkCaptureFilter).GetId()).ToDataRes(types.String)
+	},
+	"oci.network.captureFilter.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkCaptureFilter).GetName()).ToDataRes(types.String)
+	},
+	"oci.network.captureFilter.compartment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkCaptureFilter).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
+	},
+	"oci.network.captureFilter.filterType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkCaptureFilter).GetFilterType()).ToDataRes(types.String)
+	},
+	"oci.network.captureFilter.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkCaptureFilter).GetState()).ToDataRes(types.String)
+	},
+	"oci.network.captureFilter.rules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkCaptureFilter).GetRules()).ToDataRes(types.Array(types.Resource("oci.network.captureFilter.rule")))
+	},
+	"oci.network.captureFilter.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkCaptureFilter).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.network.captureFilter.freeformTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkCaptureFilter).GetFreeformTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"oci.network.captureFilter.definedTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkCaptureFilter).GetDefinedTags()).ToDataRes(types.Map(types.String, types.Map(types.String, types.String)))
+	},
+	"oci.network.captureFilter.rule.action": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkCaptureFilterRule).GetAction()).ToDataRes(types.String)
+	},
+	"oci.network.captureFilter.rule.direction": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkCaptureFilterRule).GetDirection()).ToDataRes(types.String)
+	},
+	"oci.network.captureFilter.rule.sourceCidr": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkCaptureFilterRule).GetSourceCidr()).ToDataRes(types.String)
+	},
+	"oci.network.captureFilter.rule.destinationCidr": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkCaptureFilterRule).GetDestinationCidr()).ToDataRes(types.String)
+	},
+	"oci.network.captureFilter.rule.protocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkCaptureFilterRule).GetProtocol()).ToDataRes(types.String)
+	},
+	"oci.network.captureFilter.rule.isEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkCaptureFilterRule).GetIsEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.network.captureFilter.rule.priority": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkCaptureFilterRule).GetPriority()).ToDataRes(types.Int)
+	},
+	"oci.network.captureFilter.rule.samplingRate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkCaptureFilterRule).GetSamplingRate()).ToDataRes(types.Int)
+	},
+	"oci.network.crossConnectGroup.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkCrossConnectGroup).GetId()).ToDataRes(types.String)
+	},
+	"oci.network.crossConnectGroup.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkCrossConnectGroup).GetName()).ToDataRes(types.String)
+	},
+	"oci.network.crossConnectGroup.compartment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkCrossConnectGroup).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
+	},
+	"oci.network.crossConnectGroup.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkCrossConnectGroup).GetState()).ToDataRes(types.String)
+	},
+	"oci.network.crossConnectGroup.customerReferenceName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkCrossConnectGroup).GetCustomerReferenceName()).ToDataRes(types.String)
+	},
+	"oci.network.crossConnectGroup.macsecState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkCrossConnectGroup).GetMacsecState()).ToDataRes(types.String)
+	},
+	"oci.network.crossConnectGroup.macsecEncryptionCipher": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkCrossConnectGroup).GetMacsecEncryptionCipher()).ToDataRes(types.String)
+	},
+	"oci.network.crossConnectGroup.macsecIsUnprotectedTrafficAllowed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkCrossConnectGroup).GetMacsecIsUnprotectedTrafficAllowed()).ToDataRes(types.Bool)
+	},
+	"oci.network.crossConnectGroup.minimumLinks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkCrossConnectGroup).GetMinimumLinks()).ToDataRes(types.Int)
+	},
+	"oci.network.crossConnectGroup.crossConnects": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkCrossConnectGroup).GetCrossConnects()).ToDataRes(types.Array(types.Resource("oci.network.crossConnect")))
+	},
+	"oci.network.crossConnectGroup.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkCrossConnectGroup).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.network.crossConnectGroup.freeformTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkCrossConnectGroup).GetFreeformTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"oci.network.crossConnectGroup.definedTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkCrossConnectGroup).GetDefinedTags()).ToDataRes(types.Map(types.String, types.Map(types.String, types.String)))
+	},
+	"oci.identity.domain.user.credential.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainUserCredential).GetId()).ToDataRes(types.String)
+	},
+	"oci.identity.domain.user.credential.ocid": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainUserCredential).GetOcid()).ToDataRes(types.String)
+	},
+	"oci.identity.domain.user.credential.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainUserCredential).GetType()).ToDataRes(types.String)
+	},
+	"oci.identity.domain.user.credential.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainUserCredential).GetName()).ToDataRes(types.String)
+	},
+	"oci.identity.domain.user.credential.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainUserCredential).GetStatus()).ToDataRes(types.String)
+	},
+	"oci.identity.domain.user.credential.fingerprint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainUserCredential).GetFingerprint()).ToDataRes(types.String)
+	},
+	"oci.identity.domain.user.credential.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainUserCredential).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.identity.domain.user.credential.expiresOn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainUserCredential).GetExpiresOn()).ToDataRes(types.Time)
+	},
+	"oci.identity.domain.dynamicResourceGroup.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainDynamicResourceGroup).GetId()).ToDataRes(types.String)
+	},
+	"oci.identity.domain.dynamicResourceGroup.ocid": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainDynamicResourceGroup).GetOcid()).ToDataRes(types.String)
+	},
+	"oci.identity.domain.dynamicResourceGroup.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainDynamicResourceGroup).GetDisplayName()).ToDataRes(types.String)
+	},
+	"oci.identity.domain.dynamicResourceGroup.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainDynamicResourceGroup).GetDescription()).ToDataRes(types.String)
+	},
+	"oci.identity.domain.dynamicResourceGroup.matchingRule": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainDynamicResourceGroup).GetMatchingRule()).ToDataRes(types.String)
+	},
+	"oci.identity.domain.dynamicResourceGroup.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainDynamicResourceGroup).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.identity.domain.socialIdentityProvider.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainSocialIdentityProvider).GetId()).ToDataRes(types.String)
+	},
+	"oci.identity.domain.socialIdentityProvider.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainSocialIdentityProvider).GetName()).ToDataRes(types.String)
+	},
+	"oci.identity.domain.socialIdentityProvider.serviceProviderName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainSocialIdentityProvider).GetServiceProviderName()).ToDataRes(types.String)
+	},
+	"oci.identity.domain.socialIdentityProvider.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainSocialIdentityProvider).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.identity.domain.socialIdentityProvider.showOnLogin": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainSocialIdentityProvider).GetShowOnLogin()).ToDataRes(types.Bool)
+	},
+	"oci.identity.domain.socialIdentityProvider.registrationEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainSocialIdentityProvider).GetRegistrationEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.identity.domain.socialIdentityProvider.accountLinkingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainSocialIdentityProvider).GetAccountLinkingEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.identity.domain.socialIdentityProvider.jitProvisioningEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainSocialIdentityProvider).GetJitProvisioningEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.identity.domain.socialIdentityProvider.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainSocialIdentityProvider).GetStatus()).ToDataRes(types.String)
+	},
+	"oci.objectStorage.bucket.lifecycleRule.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciObjectStorageBucketLifecycleRule).GetName()).ToDataRes(types.String)
+	},
+	"oci.objectStorage.bucket.lifecycleRule.action": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciObjectStorageBucketLifecycleRule).GetAction()).ToDataRes(types.String)
+	},
+	"oci.objectStorage.bucket.lifecycleRule.target": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciObjectStorageBucketLifecycleRule).GetTarget()).ToDataRes(types.String)
+	},
+	"oci.objectStorage.bucket.lifecycleRule.timeAmount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciObjectStorageBucketLifecycleRule).GetTimeAmount()).ToDataRes(types.Int)
+	},
+	"oci.objectStorage.bucket.lifecycleRule.timeUnit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciObjectStorageBucketLifecycleRule).GetTimeUnit()).ToDataRes(types.String)
+	},
+	"oci.objectStorage.bucket.lifecycleRule.isEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciObjectStorageBucketLifecycleRule).GetIsEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.objectStorage.bucket.lifecycleRule.inclusionPrefixes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciObjectStorageBucketLifecycleRule).GetInclusionPrefixes()).ToDataRes(types.Array(types.String))
+	},
+	"oci.objectStorage.bucket.replicationPolicy.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciObjectStorageBucketReplicationPolicy).GetId()).ToDataRes(types.String)
+	},
+	"oci.objectStorage.bucket.replicationPolicy.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciObjectStorageBucketReplicationPolicy).GetName()).ToDataRes(types.String)
+	},
+	"oci.objectStorage.bucket.replicationPolicy.destinationRegion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciObjectStorageBucketReplicationPolicy).GetDestinationRegion()).ToDataRes(types.String)
+	},
+	"oci.objectStorage.bucket.replicationPolicy.destinationBucketName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciObjectStorageBucketReplicationPolicy).GetDestinationBucketName()).ToDataRes(types.String)
+	},
+	"oci.objectStorage.bucket.replicationPolicy.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciObjectStorageBucketReplicationPolicy).GetStatus()).ToDataRes(types.String)
+	},
+	"oci.objectStorage.bucket.replicationPolicy.statusMessage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciObjectStorageBucketReplicationPolicy).GetStatusMessage()).ToDataRes(types.String)
+	},
+	"oci.objectStorage.bucket.replicationPolicy.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciObjectStorageBucketReplicationPolicy).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.objectStorage.bucket.replicationPolicy.lastSync": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciObjectStorageBucketReplicationPolicy).GetLastSync()).ToDataRes(types.Time)
+	},
+	"oci.kms.vault.replica.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciKmsVaultReplica).GetRegion()).ToDataRes(types.String)
+	},
+	"oci.kms.vault.replica.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciKmsVaultReplica).GetStatus()).ToDataRes(types.String)
+	},
+	"oci.kms.vault.replica.cryptoEndpoint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciKmsVaultReplica).GetCryptoEndpoint()).ToDataRes(types.String)
+	},
+	"oci.kms.vault.replica.managementEndpoint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciKmsVaultReplica).GetManagementEndpoint()).ToDataRes(types.String)
+	},
+	"oci.cloudGuard.managedList.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciCloudGuardManagedList).GetId()).ToDataRes(types.String)
+	},
+	"oci.cloudGuard.managedList.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciCloudGuardManagedList).GetName()).ToDataRes(types.String)
+	},
+	"oci.cloudGuard.managedList.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciCloudGuardManagedList).GetDescription()).ToDataRes(types.String)
+	},
+	"oci.cloudGuard.managedList.compartment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciCloudGuardManagedList).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
+	},
+	"oci.cloudGuard.managedList.listType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciCloudGuardManagedList).GetListType()).ToDataRes(types.String)
+	},
+	"oci.cloudGuard.managedList.feedProvider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciCloudGuardManagedList).GetFeedProvider()).ToDataRes(types.String)
+	},
+	"oci.cloudGuard.managedList.listItems": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciCloudGuardManagedList).GetListItems()).ToDataRes(types.Array(types.String))
+	},
+	"oci.cloudGuard.managedList.isEditable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciCloudGuardManagedList).GetIsEditable()).ToDataRes(types.Bool)
+	},
+	"oci.cloudGuard.managedList.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciCloudGuardManagedList).GetState()).ToDataRes(types.String)
+	},
+	"oci.cloudGuard.managedList.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciCloudGuardManagedList).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.cloudGuard.managedList.freeformTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciCloudGuardManagedList).GetFreeformTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"oci.cloudGuard.managedList.definedTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciCloudGuardManagedList).GetDefinedTags()).ToDataRes(types.Map(types.String, types.Map(types.String, types.String)))
+	},
+	"oci.bastion.session.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciBastionSession).GetId()).ToDataRes(types.String)
+	},
+	"oci.bastion.session.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciBastionSession).GetName()).ToDataRes(types.String)
+	},
+	"oci.bastion.session.sessionType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciBastionSession).GetSessionType()).ToDataRes(types.String)
+	},
+	"oci.bastion.session.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciBastionSession).GetState()).ToDataRes(types.String)
+	},
+	"oci.bastion.session.ttlInSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciBastionSession).GetTtlInSeconds()).ToDataRes(types.Int)
+	},
+	"oci.bastion.session.targetInstance": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciBastionSession).GetTargetInstance()).ToDataRes(types.Resource("oci.compute.instance"))
+	},
+	"oci.bastion.session.targetPrivateIp": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciBastionSession).GetTargetPrivateIp()).ToDataRes(types.String)
+	},
+	"oci.bastion.session.targetPort": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciBastionSession).GetTargetPort()).ToDataRes(types.Int)
+	},
+	"oci.bastion.session.targetUser": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciBastionSession).GetTargetUser()).ToDataRes(types.String)
+	},
+	"oci.bastion.session.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciBastionSession).GetCreated()).ToDataRes(types.Time)
+	},
 }
 
 func GetData(resource plugin.Resource, field string, args map[string]*llx.RawData) *plugin.DataRes {
@@ -12164,6 +15258,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciTenancy).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"oci.tenancy.homeRegion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciTenancy).HomeRegion, ok = plugin.RawToTValue[*mqlOciRegion](v.Value, v.Error)
+		return
+	},
+	"oci.tenancy.rootCompartment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciTenancy).RootCompartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
+		return
+	},
+	"oci.tenancy.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciTenancy).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 	"oci.tenancy.retentionPeriod": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciTenancy).RetentionPeriod, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
@@ -12174,6 +15280,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.tenancy.definedTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciTenancy).DefinedTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.tenancy.tagDefaults": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciTenancy).TagDefaults, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"oci.region.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -12216,6 +15326,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciCompartment).IsAccessible, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"oci.compartment.children": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciCompartment).Children, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.compartment.policies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciCompartment).Policies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.compartment.securityZone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciCompartment).SecurityZone, ok = plugin.RawToTValue[*mqlOciCloudGuardSecurityZone](v.Value, v.Error)
+		return
+	},
+	"oci.compartment.cloudGuardTarget": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciCompartment).CloudGuardTarget, ok = plugin.RawToTValue[*mqlOciCloudGuardTarget](v.Value, v.Error)
+		return
+	},
 	"oci.compartment.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciCompartment).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -12226,6 +15352,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.compartment.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciCompartment).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.compartment.inactiveStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciCompartment).InactiveStatus, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"oci.compartment.freeformTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -12270,6 +15400,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.identity.domains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciIdentity).Domains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.identity.tagDefaults": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentity).TagDefaults, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"oci.identity.domain.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -12372,6 +15506,78 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciIdentityDomain).TermsOfUsePromptDisabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"oci.identity.domain.identityProviders": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomain).IdentityProviders, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.signingCertPublicAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomain).SigningCertPublicAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.reAuthWhenChangingMyAuthenticationFactors": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomain).ReAuthWhenChangingMyAuthenticationFactors, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.reAuthFactors": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomain).ReAuthFactors, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.customerSupportAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomain).CustomerSupportAccess, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.auditEventRetentionPeriodInDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomain).AuditEventRetentionPeriodInDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.serviceAdminCannotListOtherUsers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomain).ServiceAdminCannotListOtherUsers, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.userPrincipalSessionTokenMaxExpiry": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomain).UserPrincipalSessionTokenMaxExpiry, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.primaryEmailRequired": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomain).PrimaryEmailRequired, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.userAllowedToSetRecoveryEmail": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomain).UserAllowedToSetRecoveryEmail, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.endUsersCanChangePassword": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomain).EndUsersCanChangePassword, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.endUsersCanUpdateSecuritySettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomain).EndUsersCanUpdateSecuritySettings, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.endUsersCanManageCapabilities": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomain).EndUsersCanManageCapabilities, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.accountRecoveryFactors": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomain).AccountRecoveryFactors, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.accountRecoveryMaxIncorrectAttempts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomain).AccountRecoveryMaxIncorrectAttempts, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.accountRecoveryLockoutDuration": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomain).AccountRecoveryLockoutDuration, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.dynamicResourceGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomain).DynamicResourceGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.socialIdentityProviders": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomain).SocialIdentityProviders, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"oci.identity.domain.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciIdentityDomain).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -12386,6 +15592,146 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.identity.domain.definedTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciIdentityDomain).DefinedTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.identityProvider.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainIdentityProvider).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.identity.domain.identityProvider.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainIdentityProvider).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.identityProvider.ocid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainIdentityProvider).Ocid, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.identityProvider.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainIdentityProvider).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.identityProvider.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainIdentityProvider).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.identityProvider.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainIdentityProvider).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.identityProvider.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainIdentityProvider).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.identityProvider.shownOnLoginPage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainIdentityProvider).ShownOnLoginPage, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.identityProvider.partnerProviderId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainIdentityProvider).PartnerProviderId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.identityProvider.tenantProviderId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainIdentityProvider).TenantProviderId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.identityProvider.idpSsoUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainIdentityProvider).IdpSsoUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.identityProvider.signatureHashAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainIdentityProvider).SignatureHashAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.identityProvider.requiresEncryptedAssertion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainIdentityProvider).RequiresEncryptedAssertion, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.identityProvider.requireForceAuthn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainIdentityProvider).RequireForceAuthn, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.identityProvider.samlHoKRequired": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainIdentityProvider).SamlHoKRequired, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.identityProvider.includeSigningCertInSignature": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainIdentityProvider).IncludeSigningCertInSignature, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.identityProvider.authnRequestBinding": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainIdentityProvider).AuthnRequestBinding, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.identityProvider.logoutEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainIdentityProvider).LogoutEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.identityProvider.nameIdFormat": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainIdentityProvider).NameIdFormat, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.identityProvider.requestedAuthenticationContext": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainIdentityProvider).RequestedAuthenticationContext, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.identityProvider.userMappingMethod": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainIdentityProvider).UserMappingMethod, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.identityProvider.userMappingStoreAttribute": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainIdentityProvider).UserMappingStoreAttribute, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.identityProvider.assertionAttribute": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainIdentityProvider).AssertionAttribute, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.identityProvider.jitUserProvEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainIdentityProvider).JitUserProvEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.identityProvider.jitUserProvCreateUserEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainIdentityProvider).JitUserProvCreateUserEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.identityProvider.jitUserProvAttributeUpdateEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainIdentityProvider).JitUserProvAttributeUpdateEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.identityProvider.jitUserProvGroupAssertionAttributeEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainIdentityProvider).JitUserProvGroupAssertionAttributeEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.identityProvider.jitUserProvGroupStaticListEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainIdentityProvider).JitUserProvGroupStaticListEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.identityProvider.jitUserProvGroupAssignmentMethod": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainIdentityProvider).JitUserProvGroupAssignmentMethod, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.identityProvider.jitUserProvGroupMappingMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainIdentityProvider).JitUserProvGroupMappingMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.identityProvider.jitUserProvGroupSAMLAttributeName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainIdentityProvider).JitUserProvGroupSAMLAttributeName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.identityProvider.jitUserProvAssignedGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainIdentityProvider).JitUserProvAssignedGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.identityProvider.signingCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainIdentityProvider).SigningCertificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.identityProvider.encryptionCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainIdentityProvider).EncryptionCertificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.identityProvider.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainIdentityProvider).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"oci.identity.domain.user.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -12478,6 +15824,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.identity.domain.user.groupMemberships": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciIdentityDomainUser).GroupMemberships, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.user.credentials": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainUser).Credentials, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"oci.identity.domain.user.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -12800,6 +16150,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciIdentityDomainApp).IsWebTierPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"oci.identity.domain.app.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainApp).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.app.idTokenEncryptionAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainApp).IdTokenEncryptionAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.app.samlSigningCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainApp).SamlSigningCertificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.app.samlEncryptionCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainApp).SamlEncryptionCertificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.app.samlEncryptAssertion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainApp).SamlEncryptAssertion, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.app.samlEncryptionAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainApp).SamlEncryptionAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.app.samlKeyEncryptionAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainApp).SamlKeyEncryptionAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"oci.identity.domain.policy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciIdentityDomainPolicy).__id, ok = v.Value.(string)
 		return
@@ -13004,6 +16382,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciIdentityUser).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"oci.identity.user.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityUser).CreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"oci.identity.user.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciIdentityUser).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -13022,6 +16404,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.identity.user.externalIdentifier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciIdentityUser).ExternalIdentifier, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.user.dbUserName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityUser).DbUserName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.user.inactiveStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityUser).InactiveStatus, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"oci.identity.user.identityProvider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -13062,6 +16452,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.identity.user.groups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciIdentityUser).Groups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.identity.user.policies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityUser).Policies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"oci.identity.user.mfaDevices": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -13216,6 +16610,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciIdentityGroup).Members, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"oci.identity.group.policies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityGroup).Policies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"oci.identity.policy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciIdentityPolicy).__id, ok = v.Value.(string)
 		return
@@ -13240,8 +16638,16 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciIdentityPolicy).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"oci.identity.policy.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityPolicy).CreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"oci.identity.policy.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciIdentityPolicy).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.policy.inactiveStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityPolicy).InactiveStatus, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"oci.identity.policy.statements": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -13548,12 +16954,56 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciIdentityNetworkSource).DefinedTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"oci.identity.tagDefault.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityTagDefault).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.identity.tagDefault.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityTagDefault).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.tagDefault.compartment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityTagDefault).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
+		return
+	},
+	"oci.identity.tagDefault.tagNamespaceId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityTagDefault).TagNamespaceId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.tagDefault.tagDefinitionId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityTagDefault).TagDefinitionId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.tagDefault.tagDefinitionName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityTagDefault).TagDefinitionName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.tagDefault.value": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityTagDefault).Value, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.tagDefault.isRequired": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityTagDefault).IsRequired, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.identity.tagDefault.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityTagDefault).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.tagDefault.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityTagDefault).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 	"oci.identity.authenticationPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciIdentityAuthenticationPolicy).__id, ok = v.Value.(string)
 		return
 	},
 	"oci.identity.authenticationPolicy.compartmentID": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciIdentityAuthenticationPolicy).CompartmentID, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.authenticationPolicy.compartment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityAuthenticationPolicy).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
 		return
 	},
 	"oci.identity.authenticationPolicy.minimumPasswordLength": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -13584,6 +17034,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciIdentityAuthenticationPolicy).NetworkSourceIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"oci.identity.authenticationPolicy.networkSources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityAuthenticationPolicy).NetworkSources, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"oci.compute.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciCompute).__id, ok = v.Value.(string)
 		return
@@ -13602,6 +17056,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.compute.bootVolumes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciCompute).BootVolumes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeAttachments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciCompute).VolumeAttachments, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeBackupPolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciCompute).VolumeBackupPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeBackups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciCompute).VolumeBackups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.compute.bootVolumeBackups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciCompute).BootVolumeBackups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciCompute).VolumeGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"oci.network.exposure.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -13756,6 +17230,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciComputeInstance).BootVolume, ok = plugin.RawToTValue[*mqlOciComputeBootVolume](v.Value, v.Error)
 		return
 	},
+	"oci.compute.instance.volumeAttachments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeInstance).VolumeAttachments, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"oci.compute.instance.bootSource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciComputeInstance).BootSource, ok = plugin.RawToTValue[*mqlOciComputeImageSource](v.Value, v.Error)
 		return
@@ -13828,6 +17306,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciComputeInstance).EndpointProtectionScanResult, ok = plugin.RawToTValue[*mqlOciVulnerabilityScanningHostEndpointProtectionScanResult](v.Value, v.Error)
 		return
 	},
+	"oci.compute.instance.managedInstance": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeInstance).ManagedInstance, ok = plugin.RawToTValue[*mqlOciOsManagementHubManagedInstance](v.Value, v.Error)
+		return
+	},
 	"oci.compute.platformSecurity.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciComputePlatformSecurity).__id, ok = v.Value.(string)
 		return
@@ -13870,6 +17352,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.compute.launchConfig.pvEncryptionInTransitEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciComputeLaunchConfig).PvEncryptionInTransitEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.compute.launchConfig.encryptionInTransitEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeLaunchConfig).EncryptionInTransitEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"oci.compute.launchConfig.consistentVolumeNamingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -14140,6 +17626,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciComputeBlockVolume).SourceVolumeBackupId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"oci.compute.blockVolume.backupPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeBlockVolume).BackupPolicy, ok = plugin.RawToTValue[*mqlOciComputeVolumeBackupPolicy](v.Value, v.Error)
+		return
+	},
+	"oci.compute.blockVolume.backups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeBlockVolume).Backups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.compute.blockVolume.volumeGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeBlockVolume).VolumeGroup, ok = plugin.RawToTValue[*mqlOciComputeVolumeGroup](v.Value, v.Error)
+		return
+	},
+	"oci.compute.blockVolume.attachments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeBlockVolume).Attachments, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"oci.compute.blockVolume.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciComputeBlockVolume).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
@@ -14200,6 +17702,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciComputeBootVolume).KmsKey, ok = plugin.RawToTValue[*mqlOciKmsKey](v.Value, v.Error)
 		return
 	},
+	"oci.compute.bootVolume.backupPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeBootVolume).BackupPolicy, ok = plugin.RawToTValue[*mqlOciComputeVolumeBackupPolicy](v.Value, v.Error)
+		return
+	},
+	"oci.compute.bootVolume.backups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeBootVolume).Backups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.compute.bootVolume.volumeGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeBootVolume).VolumeGroup, ok = plugin.RawToTValue[*mqlOciComputeVolumeGroup](v.Value, v.Error)
+		return
+	},
 	"oci.compute.bootVolume.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciComputeBootVolume).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
@@ -14256,6 +17770,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciNetwork).Drgs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"oci.network.drgNatPolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetwork).DrgNatPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"oci.network.localPeeringGateways": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciNetwork).LocalPeeringGateways, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -14278,6 +17796,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.network.crossConnects": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciNetwork).CrossConnects, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.network.crossConnectGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetwork).CrossConnectGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.network.dhcpOptionSets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetwork).DhcpOptionSets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgRouteTables": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetwork).DrgRouteTables, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgRouteDistributions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetwork).DrgRouteDistributions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.network.vtaps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetwork).Vtaps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.network.captureFilters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetwork).CaptureFilters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"oci.network.publicIp.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -14456,6 +17998,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciNetworkVcn).FlowLogs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"oci.network.vcn.defaultDhcpOptionSet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkVcn).DefaultDhcpOptionSet, ok = plugin.RawToTValue[*mqlOciNetworkDhcpOptionSet](v.Value, v.Error)
+		return
+	},
+	"oci.network.vcn.dhcpOptionSets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkVcn).DhcpOptionSets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.network.vcn.vtaps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkVcn).Vtaps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"oci.network.subnet.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciNetworkSubnet).__id, ok = v.Value.(string)
 		return
@@ -14532,6 +18086,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciNetworkSubnet).RouteTable, ok = plugin.RawToTValue[*mqlOciNetworkRouteTable](v.Value, v.Error)
 		return
 	},
+	"oci.network.subnet.dhcpOptionSet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkSubnet).DhcpOptionSet, ok = plugin.RawToTValue[*mqlOciNetworkDhcpOptionSet](v.Value, v.Error)
+		return
+	},
 	"oci.network.subnet.securityLists": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciNetworkSubnet).SecurityLists, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -14568,12 +18126,20 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciNetworkSecurityList).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
 		return
 	},
+	"oci.network.securityList.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkSecurityList).Region, ok = plugin.RawToTValue[*mqlOciRegion](v.Value, v.Error)
+		return
+	},
 	"oci.network.securityList.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciNetworkSecurityList).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"oci.network.securityList.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciNetworkSecurityList).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.network.securityList.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkSecurityList).CreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"oci.network.securityList.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -14596,12 +18162,24 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciNetworkSecurityList).EgressRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"oci.network.securityList.internetIngressRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkSecurityList).InternetIngressRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.network.securityList.allowsInternetIngress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkSecurityList).AllowsInternetIngress, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"oci.network.securityList.hasStatelessRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciNetworkSecurityList).HasStatelessRules, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"oci.network.securityList.vcn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciNetworkSecurityList).Vcn, ok = plugin.RawToTValue[*mqlOciNetworkVcn](v.Value, v.Error)
+		return
+	},
+	"oci.network.securityList.subnets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkSecurityList).Subnets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"oci.network.securityList.freeformTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -14956,6 +18534,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciNetworkDrg).RemotePeeringConnections, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"oci.network.drg.routeTables": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrg).RouteTables, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.network.drg.routeDistributions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrg).RouteDistributions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"oci.network.drg.freeformTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciNetworkDrg).FreeformTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
@@ -15008,6 +18594,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciNetworkDrgAttachment).IsCrossTenancy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"oci.network.drgAttachment.natPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgAttachment).NatPolicy, ok = plugin.RawToTValue[*mqlOciNetworkDrgNatPolicy](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgAttachment.drgRouteTable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgAttachment).DrgRouteTable, ok = plugin.RawToTValue[*mqlOciNetworkDrgRouteTable](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgAttachment.preservesOriginalRoutesWithNat": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgAttachment).PreservesOriginalRoutesWithNat, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"oci.network.drgAttachment.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciNetworkDrgAttachment).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -15022,6 +18620,70 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.network.drgAttachment.definedTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciNetworkDrgAttachment).DefinedTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgNatPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgNatPolicy).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.network.drgNatPolicy.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgNatPolicy).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgNatPolicy.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgNatPolicy).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgNatPolicy.compartment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgNatPolicy).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgNatPolicy.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgNatPolicy).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgNatPolicy.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgNatPolicy).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgNatPolicy.rules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgNatPolicy).Rules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgNatPolicy.freeformTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgNatPolicy).FreeformTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgNatPolicy.definedTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgNatPolicy).DefinedTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgNatPolicy.rule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgNatPolicyRule).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.network.drgNatPolicy.rule.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgNatPolicyRule).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgNatPolicy.rule.priority": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgNatPolicyRule).Priority, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgNatPolicy.rule.originalSource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgNatPolicyRule).OriginalSource, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgNatPolicy.rule.translatedSource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgNatPolicyRule).TranslatedSource, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgNatPolicy.rule.originalDestination": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgNatPolicyRule).OriginalDestination, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgNatPolicy.rule.translatedDestination": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgNatPolicyRule).TranslatedDestination, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"oci.network.localPeeringGateway.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -15580,6 +19242,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciNetworkCrossConnect).CrossConnectGroupId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"oci.network.crossConnect.crossConnectGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkCrossConnect).CrossConnectGroup, ok = plugin.RawToTValue[*mqlOciNetworkCrossConnectGroup](v.Value, v.Error)
+		return
+	},
 	"oci.network.crossConnect.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciNetworkCrossConnect).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -15756,6 +19422,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciKmsVault).Keys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"oci.kms.vault.isPrimary": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciKmsVault).IsPrimary, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.kms.vault.isVaultReplicable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciKmsVault).IsVaultReplicable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.kms.vault.replicas": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciKmsVault).Replicas, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.kms.vault.externalVaultEndpointUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciKmsVault).ExternalVaultEndpointUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.kms.vault.externalKeyManagerVendor": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciKmsVault).ExternalKeyManagerVendor, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"oci.kms.vault.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciKmsVault).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
@@ -15864,6 +19550,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciKmsKeyVersion).KeyId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"oci.kms.keyVersion.key": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciKmsKeyVersion).Key, ok = plugin.RawToTValue[*mqlOciKmsKey](v.Value, v.Error)
+		return
+	},
 	"oci.kms.keyVersion.vault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciKmsKeyVersion).Vault, ok = plugin.RawToTValue[*mqlOciKmsVault](v.Value, v.Error)
 		return
@@ -15916,6 +19606,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciObjectStorageBucket).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"oci.objectStorage.bucket.logs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciObjectStorageBucket).Logs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"oci.objectStorage.bucket.compartment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciObjectStorageBucket).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
 		return
@@ -15938,6 +19632,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.objectStorage.bucket.publicAccessType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciObjectStorageBucket).PublicAccessType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.objectStorage.bucket.isPublic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciObjectStorageBucket).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"oci.objectStorage.bucket.storageTier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -16018,6 +19716,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.objectStorage.bucket.preauthenticatedRequests": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciObjectStorageBucket).PreauthenticatedRequests, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.objectStorage.bucket.lifecycleRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciObjectStorageBucket).LifecycleRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.objectStorage.bucket.replicationPolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciObjectStorageBucket).ReplicationPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"oci.objectStorage.preauthenticatedRequest.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -16792,6 +20498,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciEventsRule).Condition, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"oci.events.rule.eventTypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciEventsRule).EventTypes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.events.rule.conditionData": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciEventsRule).ConditionData, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"oci.events.rule.topics": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciEventsRule).Topics, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.events.rule.hasActiveNotification": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciEventsRule).HasActiveNotification, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"oci.events.rule.isEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciEventsRule).IsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -16826,6 +20548,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.cloudGuard.reportingRegion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciCloudGuard).ReportingRegion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.cloudGuard.findingsRegion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciCloudGuard).FindingsRegion, ok = plugin.RawToTValue[*mqlOciRegion](v.Value, v.Error)
 		return
 	},
 	"oci.cloudGuard.selfManageResources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -16864,6 +20590,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciCloudGuard).Sightings, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"oci.cloudGuard.managedLists": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciCloudGuard).ManagedLists, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"oci.cloudGuard.target.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciCloudGuardTarget).__id, ok = v.Value.(string)
 		return
@@ -16888,12 +20618,28 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciCloudGuardTarget).TargetResourceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"oci.cloudGuard.target.targetCompartment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciCloudGuardTarget).TargetCompartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
+		return
+	},
 	"oci.cloudGuard.target.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciCloudGuardTarget).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"oci.cloudGuard.target.recipeCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciCloudGuardTarget).RecipeCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.cloudGuard.target.detectorRecipes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciCloudGuardTarget).DetectorRecipes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.cloudGuard.target.responderRecipes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciCloudGuardTarget).ResponderRecipes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.cloudGuard.target.inheritedByCompartments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciCloudGuardTarget).InheritedByCompartments, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"oci.cloudGuard.target.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -18044,6 +21790,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciBastionInstance).MaxSessionsAllowed, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
+	"oci.bastion.instance.sessions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciBastionInstance).Sessions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"oci.bastion.instance.staticJumpHostIpAddresses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciBastionInstance).StaticJumpHostIpAddresses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -18188,6 +21938,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciVaultSecret).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
 		return
 	},
+	"oci.vault.secret.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciVaultSecret).Region, ok = plugin.RawToTValue[*mqlOciRegion](v.Value, v.Error)
+		return
+	},
 	"oci.vault.secret.kmsVault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciVaultSecret).KmsVault, ok = plugin.RawToTValue[*mqlOciKmsVault](v.Value, v.Error)
 		return
@@ -18202,6 +21956,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.vault.secret.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciVaultSecret).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.vault.secret.lifecycleDetails": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciVaultSecret).LifecycleDetails, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.vault.secret.timeOfDeletion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciVaultSecret).TimeOfDeletion, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.vault.secret.generationType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciVaultSecret).GenerationType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.vault.secret.generationTemplate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciVaultSecret).GenerationTemplate, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.vault.secret.passphraseLength": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciVaultSecret).PassphraseLength, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"oci.vault.secret.rotationStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -18256,12 +22030,36 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciVaultSecret).TimeOfCurrentVersionExpiry, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"oci.vault.secret.currentVersionNumber": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciVaultSecret).CurrentVersionNumber, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.vault.secret.expiryInterval": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciVaultSecret).ExpiryInterval, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.vault.secret.timeOfAbsoluteExpiry": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciVaultSecret).TimeOfAbsoluteExpiry, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.vault.secret.isContentRetrievalBlockedOnExpiry": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciVaultSecret).IsContentRetrievalBlockedOnExpiry, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.vault.secret.isReuseBlockedOnDeletedVersions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciVaultSecret).IsReuseBlockedOnDeletedVersions, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"oci.vault.secret.secretVersions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciVaultSecret).SecretVersions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"oci.vault.secret.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciVaultSecret).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.vault.secret.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciVaultSecret).CreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"oci.vault.secret.freeformTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -18360,6 +22158,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciLoadBalancerLoadBalancer).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
 		return
 	},
+	"oci.loadBalancer.loadBalancer.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciLoadBalancerLoadBalancer).Region, ok = plugin.RawToTValue[*mqlOciRegion](v.Value, v.Error)
+		return
+	},
+	"oci.loadBalancer.loadBalancer.webAppFirewalls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciLoadBalancerLoadBalancer).WebAppFirewalls, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.loadBalancer.loadBalancer.logs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciLoadBalancerLoadBalancer).Logs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"oci.loadBalancer.loadBalancer.shape": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciLoadBalancerLoadBalancer).Shape, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -18436,6 +22246,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciLoadBalancerLoadBalancer).BackendSets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"oci.loadBalancer.loadBalancer.icmpResponseBasedOn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciLoadBalancerLoadBalancer).IcmpResponseBasedOn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.loadBalancer.loadBalancer.icmpBackendSets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciLoadBalancerLoadBalancer).IcmpBackendSets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"oci.loadBalancer.loadBalancer.sslCipherSuites": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciLoadBalancerLoadBalancer).SslCipherSuites, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -18450,6 +22268,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.loadBalancer.loadBalancer.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciLoadBalancerLoadBalancer).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.loadBalancer.loadBalancer.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciLoadBalancerLoadBalancer).CreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"oci.loadBalancer.loadBalancer.freeformTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -18754,6 +22576,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.loadBalancer.healthChecker.forcePlainText": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciLoadBalancerHealthChecker).ForcePlainText, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.loadBalancer.healthChecker.dynamicBackendWeightEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciLoadBalancerHealthChecker).DynamicBackendWeightEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.loadBalancer.healthChecker.defaultWeight": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciLoadBalancerHealthChecker).DefaultWeight, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"oci.loadBalancer.backend.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -21020,6 +24850,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciOkeCluster).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
 		return
 	},
+	"oci.oke.cluster.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOkeCluster).Region, ok = plugin.RawToTValue[*mqlOciRegion](v.Value, v.Error)
+		return
+	},
 	"oci.oke.cluster.kubernetesVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciOkeCluster).KubernetesVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -21060,6 +24894,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciOkeCluster).AvailableKubernetesUpgrades, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"oci.oke.cluster.supportedKubernetesVersions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOkeCluster).SupportedKubernetesVersions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"oci.oke.cluster.isPodSecurityPolicyEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciOkeCluster).IsPodSecurityPolicyEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -21098,6 +24936,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.oke.cluster.endpointSecurityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciOkeCluster).EndpointSecurityGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.oke.cluster.exposure": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOkeCluster).Exposure, ok = plugin.RawToTValue[*mqlOciNetworkExposure](v.Value, v.Error)
 		return
 	},
 	"oci.oke.cluster.isOpenIdConnectAuthEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -21144,6 +24986,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciOkeCluster).TimeUpdated, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"oci.oke.cluster.updatedByUser": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOkeCluster).UpdatedByUser, ok = plugin.RawToTValue[*mqlOciIdentityUser](v.Value, v.Error)
+		return
+	},
 	"oci.oke.cluster.timeCredentialExpiration": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciOkeCluster).TimeCredentialExpiration, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
@@ -21152,8 +24998,16 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciOkeCluster).NodePools, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"oci.oke.cluster.addons": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOkeCluster).Addons, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"oci.oke.cluster.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciOkeCluster).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.oke.cluster.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOkeCluster).CreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"oci.oke.cluster.freeformTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -21222,6 +25076,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.oke.nodePool.sshPublicKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciOkeNodePool).SshPublicKey, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.oke.nodePool.sshAuthorizedKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOkeNodePool).SshAuthorizedKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"oci.oke.nodePool.subnets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -21300,6 +25158,62 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciOkeNodeSizing).MemoryInGBs, ok = plugin.RawToTValue[float64](v.Value, v.Error)
 		return
 	},
+	"oci.oke.addon.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOkeAddon).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.oke.addon.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOkeAddon).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.oke.addon.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOkeAddon).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.oke.addon.currentInstalledVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOkeAddon).CurrentInstalledVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.oke.addon.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOkeAddon).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.oke.addon.errorCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOkeAddon).ErrorCode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.oke.addon.errorMessage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOkeAddon).ErrorMessage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.oke.addon.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOkeAddon).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.oke.addon.isEssential": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOkeAddon).IsEssential, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.oke.addon.availableVersions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOkeAddon).AvailableVersions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.oke.addonVersion.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOkeAddonVersion).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.oke.addonVersion.number": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOkeAddonVersion).Number, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.oke.addonVersion.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOkeAddonVersion).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.oke.addonVersion.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOkeAddonVersion).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"oci.waf.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciWaf).__id, ok = v.Value.(string)
 		return
@@ -21376,6 +25290,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciWafPolicy).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
 		return
 	},
+	"oci.waf.policy.actions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciWafPolicy).Actions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.waf.policy.requestAccessControlDefaultAction": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciWafPolicy).RequestAccessControlDefaultAction, ok = plugin.RawToTValue[*mqlOciWafPolicyAction](v.Value, v.Error)
+		return
+	},
+	"oci.waf.policy.rules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciWafPolicy).Rules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.waf.policy.requestProtectionBodyInspectionSizeLimitInBytes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciWafPolicy).RequestProtectionBodyInspectionSizeLimitInBytes, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.waf.policy.requestProtectionBodyInspectionSizeLimitExceededAction": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciWafPolicy).RequestProtectionBodyInspectionSizeLimitExceededAction, ok = plugin.RawToTValue[*mqlOciWafPolicyAction](v.Value, v.Error)
+		return
+	},
 	"oci.waf.policy.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciWafPolicy).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -21398,6 +25332,118 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.waf.policy.systemTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciWafPolicy).SystemTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.waf.policy.action.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciWafPolicyAction).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.waf.policy.action.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciWafPolicyAction).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.waf.policy.action.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciWafPolicyAction).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.waf.policy.action.responseCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciWafPolicyAction).ResponseCode, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.waf.policy.action.responseHeaders": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciWafPolicyAction).ResponseHeaders, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.waf.policy.rule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciWafPolicyRule).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.waf.policy.rule.module": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciWafPolicyRule).Module, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.waf.policy.rule.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciWafPolicyRule).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.waf.policy.rule.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciWafPolicyRule).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.waf.policy.rule.action": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciWafPolicyRule).Action, ok = plugin.RawToTValue[*mqlOciWafPolicyAction](v.Value, v.Error)
+		return
+	},
+	"oci.waf.policy.rule.condition": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciWafPolicyRule).Condition, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.waf.policy.rule.conditionLanguage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciWafPolicyRule).ConditionLanguage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.waf.policy.rule.protectionCapabilities": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciWafPolicyRule).ProtectionCapabilities, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.waf.policy.rule.isBodyInspectionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciWafPolicyRule).IsBodyInspectionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.waf.policy.rule.maxNumberOfArguments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciWafPolicyRule).MaxNumberOfArguments, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.waf.policy.rule.maxSingleArgumentLength": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciWafPolicyRule).MaxSingleArgumentLength, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.waf.policy.rule.maxTotalArgumentLength": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciWafPolicyRule).MaxTotalArgumentLength, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.waf.policy.rule.maxHttpRequestHeaders": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciWafPolicyRule).MaxHttpRequestHeaders, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.waf.policy.rule.maxHttpRequestHeaderLength": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciWafPolicyRule).MaxHttpRequestHeaderLength, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.waf.policy.rule.allowedHttpMethods": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciWafPolicyRule).AllowedHttpMethods, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.waf.policy.rule.rateLimits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciWafPolicyRule).RateLimits, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.waf.policy.protectionCapability.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciWafPolicyProtectionCapability).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.waf.policy.protectionCapability.key": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciWafPolicyProtectionCapability).Key, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.waf.policy.protectionCapability.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciWafPolicyProtectionCapability).Version, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.waf.policy.protectionCapability.action": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciWafPolicyProtectionCapability).Action, ok = plugin.RawToTValue[*mqlOciWafPolicyAction](v.Value, v.Error)
+		return
+	},
+	"oci.waf.policy.protectionCapability.collaborativeActionThreshold": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciWafPolicyProtectionCapability).CollaborativeActionThreshold, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.waf.policy.protectionCapability.excludedArgs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciWafPolicyProtectionCapability).ExcludedArgs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.waf.policy.protectionCapability.excludedRequestCookies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciWafPolicyProtectionCapability).ExcludedRequestCookies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"oci.functions.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -21538,6 +25584,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.functions.function.imageDigest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciFunctionsFunction).ImageDigest, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.functions.function.sourceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciFunctionsFunction).SourceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.functions.function.runtime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciFunctionsFunction).Runtime, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.functions.function.runtimeUpdateStrategy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciFunctionsFunction).RuntimeUpdateStrategy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.functions.function.handler": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciFunctionsFunction).Handler, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.functions.function.sourceCodeSha256": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciFunctionsFunction).SourceCodeSha256, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.functions.function.sourceBucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciFunctionsFunction).SourceBucket, ok = plugin.RawToTValue[*mqlOciObjectStorageBucket](v.Value, v.Error)
+		return
+	},
+	"oci.functions.function.sourceObjectName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciFunctionsFunction).SourceObjectName, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"oci.functions.function.shape": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -21820,6 +25894,102 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciDatabase).AutonomousDatabaseBackups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"oci.database.dbHomes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabase).DbHomes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.database.databases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabase).Databases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.database.pluggableDatabases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabase).PluggableDatabases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.provider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).Provider, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.timeActivated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).TimeActivated, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).KmsKey, ok = plugin.RawToTValue[*mqlOciKmsKey](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.kmsVault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).KmsVault, ok = plugin.RawToTValue[*mqlOciKmsVault](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.okvUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).OkvUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.okvKmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).OkvKmsKey, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.okvDirectoryName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).OkvDirectoryName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.okvCertificateDirectoryName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).OkvCertificateDirectoryName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.okvCertificateId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).OkvCertificateId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.awsKeyArn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).AwsKeyArn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.awsServiceEndpointUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).AwsServiceEndpointUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.awsRoleArn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).AwsRoleArn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.awsExternalId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).AwsExternalId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.azureVaultUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).AzureVaultUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.azureKeyName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).AzureKeyName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.gcpProject": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GcpProject, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.gcpLocation": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GcpLocation, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.gcpKeyRing": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GcpKeyRing, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.gcpKeyName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GcpKeyName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.gcpKmsRestEndpoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GcpKmsRestEndpoint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"oci.database.autonomousDatabase.consoleUrls.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciDatabaseAutonomousDatabaseConsoleUrls).__id, ok = v.Value.(string)
 		return
@@ -21860,6 +26030,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciDatabaseAutonomousDatabaseConsoleUrls).SpatialStudioUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"oci.database.autonomousDatabase.consoleUrls.mcpUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseConsoleUrls).McpUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.consoleUrls.a2aUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseConsoleUrls).A2aUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"oci.database.backup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciDatabaseBackup).__id, ok = v.Value.(string)
 		return
@@ -21878,6 +26056,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.database.backup.databaseId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciDatabaseBackup).DatabaseId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.backup.database": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseBackup).Database, ok = plugin.RawToTValue[*mqlOciDatabaseDatabase](v.Value, v.Error)
 		return
 	},
 	"oci.database.backup.availabilityDomain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -22116,6 +26298,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciDatabaseDbSystem).SshPublicKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"oci.database.dbSystem.sshAuthorizedKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDbSystem).SshAuthorizedKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"oci.database.dbSystem.faultDomains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciDatabaseDbSystem).FaultDomains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -22164,6 +26350,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciDatabaseDbSystem).MaintenanceSchedule, ok = plugin.RawToTValue[*mqlOciDatabaseMaintenanceWindow](v.Value, v.Error)
 		return
 	},
+	"oci.database.dbSystem.dbHomes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDbSystem).DbHomes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.database.dbSystem.databases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDbSystem).Databases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"oci.database.dbSystem.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciDatabaseDbSystem).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -22186,6 +26380,274 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.database.dbSystem.systemTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciDatabaseDbSystem).SystemTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.database.dbHome.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDbHome).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.database.dbHome.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDbHome).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.dbHome.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDbHome).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.dbHome.compartment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDbHome).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
+		return
+	},
+	"oci.database.dbHome.dbSystem": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDbHome).DbSystem, ok = plugin.RawToTValue[*mqlOciDatabaseDbSystem](v.Value, v.Error)
+		return
+	},
+	"oci.database.dbHome.dbVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDbHome).DbVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.dbHome.oneOffPatches": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDbHome).OneOffPatches, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.database.dbHome.isUnifiedAuditingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDbHome).IsUnifiedAuditingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.database.dbHome.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDbHome).KmsKey, ok = plugin.RawToTValue[*mqlOciKmsKey](v.Value, v.Error)
+		return
+	},
+	"oci.database.dbHome.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDbHome).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.dbHome.lifecycleDetails": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDbHome).LifecycleDetails, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.dbHome.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDbHome).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.database.dbHome.freeformTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDbHome).FreeformTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.database.dbHome.definedTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDbHome).DefinedTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.database.dbHome.systemTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDbHome).SystemTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.database.dbHome.databases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDbHome).Databases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.database.database.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDatabase).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.database.database.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDatabase).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.database.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDatabase).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.database.dbUniqueName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDatabase).DbUniqueName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.database.pdbName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDatabase).PdbName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.database.compartment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDatabase).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
+		return
+	},
+	"oci.database.database.dbHome": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDatabase).DbHome, ok = plugin.RawToTValue[*mqlOciDatabaseDbHome](v.Value, v.Error)
+		return
+	},
+	"oci.database.database.dbSystem": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDatabase).DbSystem, ok = plugin.RawToTValue[*mqlOciDatabaseDbSystem](v.Value, v.Error)
+		return
+	},
+	"oci.database.database.isCdb": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDatabase).IsCdb, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.database.database.dbWorkload": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDatabase).DbWorkload, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.database.characterSet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDatabase).CharacterSet, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.database.ncharacterSet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDatabase).NcharacterSet, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.database.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDatabase).KmsKey, ok = plugin.RawToTValue[*mqlOciKmsKey](v.Value, v.Error)
+		return
+	},
+	"oci.database.database.kmsVault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDatabase).KmsVault, ok = plugin.RawToTValue[*mqlOciKmsVault](v.Value, v.Error)
+		return
+	},
+	"oci.database.database.autoBackupEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDatabase).AutoBackupEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.database.database.backupRecoveryWindowInDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDatabase).BackupRecoveryWindowInDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.database.database.autoBackupWindow": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDatabase).AutoBackupWindow, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.database.autoFullBackupWindow": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDatabase).AutoFullBackupWindow, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.database.autoFullBackupDay": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDatabase).AutoFullBackupDay, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.database.backupDeletionPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDatabase).BackupDeletionPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.database.backupDestinations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDatabase).BackupDestinations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.database.database.lastBackup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDatabase).LastBackup, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.database.database.lastBackupDurationInSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDatabase).LastBackupDurationInSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.database.database.lastFailedBackup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDatabase).LastFailedBackup, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.database.database.patchVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDatabase).PatchVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.database.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDatabase).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.database.lifecycleDetails": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDatabase).LifecycleDetails, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.database.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDatabase).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.database.database.freeformTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDatabase).FreeformTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.database.database.definedTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDatabase).DefinedTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.database.database.systemTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDatabase).SystemTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.database.database.backups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDatabase).Backups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.database.database.pluggableDatabases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDatabase).PluggableDatabases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.database.pluggableDatabase.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabasePluggableDatabase).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.database.pluggableDatabase.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabasePluggableDatabase).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.pluggableDatabase.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabasePluggableDatabase).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.pluggableDatabase.compartment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabasePluggableDatabase).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
+		return
+	},
+	"oci.database.pluggableDatabase.containerDatabase": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabasePluggableDatabase).ContainerDatabase, ok = plugin.RawToTValue[*mqlOciDatabaseDatabase](v.Value, v.Error)
+		return
+	},
+	"oci.database.pluggableDatabase.nodeOpenModes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabasePluggableDatabase).NodeOpenModes, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.database.pluggableDatabase.isRestricted": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabasePluggableDatabase).IsRestricted, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.database.pluggableDatabase.connectionStrings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabasePluggableDatabase).ConnectionStrings, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.database.pluggableDatabase.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabasePluggableDatabase).KmsKey, ok = plugin.RawToTValue[*mqlOciKmsKey](v.Value, v.Error)
+		return
+	},
+	"oci.database.pluggableDatabase.workloadIdentityProviders": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabasePluggableDatabase).WorkloadIdentityProviders, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.database.pluggableDatabase.dataSafeState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabasePluggableDatabase).DataSafeState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.pluggableDatabase.patchVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabasePluggableDatabase).PatchVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.pluggableDatabase.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabasePluggableDatabase).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.pluggableDatabase.lifecycleDetails": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabasePluggableDatabase).LifecycleDetails, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.pluggableDatabase.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabasePluggableDatabase).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.database.pluggableDatabase.freeformTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabasePluggableDatabase).FreeformTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.database.pluggableDatabase.definedTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabasePluggableDatabase).DefinedTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.database.pluggableDatabase.systemTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabasePluggableDatabase).SystemTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 	"oci.database.maintenanceWindow.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -22308,6 +26770,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciDatabaseAutonomousDatabase).StandbyWhitelistedIps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"oci.database.autonomousDatabase.arePrimaryWhitelistedIpsUsed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabase).ArePrimaryWhitelistedIpsUsed, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"oci.database.autonomousDatabase.isAutoScalingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciDatabaseAutonomousDatabase).IsAutoScalingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -22398,6 +26864,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.database.autonomousDatabase.kmsVault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciDatabaseAutonomousDatabase).KmsVault, ok = plugin.RawToTValue[*mqlOciKmsVault](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyProvider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabase).EncryptionKeyProvider, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabase).EncryptionKey, ok = plugin.RawToTValue[*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyHistory": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabase).EncryptionKeyHistory, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"oci.database.autonomousDatabase.subnet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -22524,6 +27002,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciApigatewayGateway).CaBundleIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"oci.apigateway.gateway.caBundles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciApigatewayGateway).CaBundles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.apigateway.gateway.certificateAuthorities": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciApigatewayGateway).CertificateAuthorities, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"oci.apigateway.gateway.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciApigatewayGateway).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -22564,8 +27050,16 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciApigatewayDeployment).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
 		return
 	},
+	"oci.apigateway.deployment.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciApigatewayDeployment).Region, ok = plugin.RawToTValue[*mqlOciRegion](v.Value, v.Error)
+		return
+	},
 	"oci.apigateway.deployment.gateway": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciApigatewayDeployment).Gateway, ok = plugin.RawToTValue[*mqlOciApigatewayGateway](v.Value, v.Error)
+		return
+	},
+	"oci.apigateway.deployment.logs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciApigatewayDeployment).Logs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"oci.apigateway.deployment.pathPrefix": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -22578,6 +27072,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.apigateway.deployment.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciApigatewayDeployment).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.apigateway.deployment.lifecycleDetails": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciApigatewayDeployment).LifecycleDetails, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.apigateway.deployment.executionLogLevel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciApigatewayDeployment).ExecutionLogLevel, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"oci.apigateway.deployment.authenticationType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -22624,8 +27126,16 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciApigatewayDeployment).HasDynamicAuthentication, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"oci.apigateway.deployment.routes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciApigatewayDeployment).Routes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"oci.apigateway.deployment.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciApigatewayDeployment).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.apigateway.deployment.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciApigatewayDeployment).CreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"oci.apigateway.deployment.timeUpdated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -22642,6 +27152,42 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.apigateway.deployment.systemTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciApigatewayDeployment).SystemTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.apigateway.deployment.route.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciApigatewayDeploymentRoute).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.apigateway.deployment.route.path": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciApigatewayDeploymentRoute).Path, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.apigateway.deployment.route.methods": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciApigatewayDeploymentRoute).Methods, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.apigateway.deployment.route.backendType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciApigatewayDeploymentRoute).BackendType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.apigateway.deployment.route.backendUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciApigatewayDeploymentRoute).BackendUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.apigateway.deployment.route.backendUrls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciApigatewayDeploymentRoute).BackendUrls, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.apigateway.deployment.route.isSslVerifyDisabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciApigatewayDeploymentRoute).IsSslVerifyDisabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.apigateway.deployment.route.authorizationType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciApigatewayDeploymentRoute).AuthorizationType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.apigateway.deployment.route.allowedScopes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciApigatewayDeploymentRoute).AllowedScopes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"oci.apigateway.certificate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -22666,6 +27212,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.apigateway.certificate.timeNotValidAfter": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciApigatewayCertificate).TimeNotValidAfter, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.apigateway.certificate.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciApigatewayCertificate).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"oci.apigateway.certificate.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -22768,6 +27318,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciCertificatesCertificate).CurrentVersion, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
+	"oci.certificates.certificate.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciCertificatesCertificate).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"oci.certificates.certificate.autoRenewalEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciCertificatesCertificate).AutoRenewalEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -22840,6 +27394,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciCertificatesCertificateAuthority).SigningAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"oci.certificates.certificateAuthority.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciCertificatesCertificateAuthority).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"oci.certificates.certificateAuthority.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciCertificatesCertificateAuthority).KmsKey, ok = plugin.RawToTValue[*mqlOciKmsKey](v.Value, v.Error)
 		return
@@ -22880,6 +27438,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciCertificatesCaBundle).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
 		return
 	},
+	"oci.certificates.caBundle.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciCertificatesCaBundle).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"oci.certificates.caBundle.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciCertificatesCaBundle).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -22904,6 +27466,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciRedis).Clusters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"oci.redis.users": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciRedis).Users, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"oci.redis.cluster.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciRedisCluster).__id, ok = v.Value.(string)
 		return
@@ -22916,8 +27482,20 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciRedisCluster).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"oci.redis.cluster.clusterRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciRedisCluster).ClusterRole, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.redis.cluster.primaryCluster": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciRedisCluster).PrimaryCluster, ok = plugin.RawToTValue[*mqlOciRedisCluster](v.Value, v.Error)
+		return
+	},
 	"oci.redis.cluster.compartment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciRedisCluster).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
+		return
+	},
+	"oci.redis.cluster.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciRedisCluster).Region, ok = plugin.RawToTValue[*mqlOciRegion](v.Value, v.Error)
 		return
 	},
 	"oci.redis.cluster.softwareVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -22948,6 +27526,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciRedisCluster).NetworkSecurityGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"oci.redis.cluster.exposure": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciRedisCluster).Exposure, ok = plugin.RawToTValue[*mqlOciNetworkExposure](v.Value, v.Error)
+		return
+	},
+	"oci.redis.cluster.appliedSecurityAttributes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciRedisCluster).AppliedSecurityAttributes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.redis.cluster.users": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciRedisCluster).Users, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"oci.redis.cluster.primaryFqdn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciRedisCluster).PrimaryFqdn, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -22972,12 +27562,24 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciRedisCluster).DiscoveryEndpointIpAddress, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"oci.redis.cluster.nodes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciRedisCluster).Nodes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"oci.redis.cluster.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciRedisCluster).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"oci.redis.cluster.lifecycleDetails": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciRedisCluster).LifecycleDetails, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"oci.redis.cluster.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciRedisCluster).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.redis.cluster.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciRedisCluster).CreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"oci.redis.cluster.timeUpdated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -22994,6 +27596,274 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.redis.cluster.systemTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciRedisCluster).SystemTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.redis.user.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciRedisUser).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.redis.user.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciRedisUser).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.redis.user.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciRedisUser).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.redis.user.compartment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciRedisUser).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
+		return
+	},
+	"oci.redis.user.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciRedisUser).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.redis.user.authenticationType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciRedisUser).AuthenticationType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.redis.user.aclString": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciRedisUser).AclString, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.redis.user.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciRedisUser).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.redis.user.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciRedisUser).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.redis.user.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciRedisUser).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.redis.user.freeformTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciRedisUser).FreeformTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.redis.user.definedTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciRedisUser).DefinedTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.redis.user.systemTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciRedisUser).SystemTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.integration.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIntegration).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.integration.instances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIntegration).Instances, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.integration.instance.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIntegrationInstance).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.integration.instance.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIntegrationInstance).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.integration.instance.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIntegrationInstance).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.integration.instance.compartment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIntegrationInstance).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
+		return
+	},
+	"oci.integration.instance.integrationInstanceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIntegrationInstance).IntegrationInstanceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.integration.instance.shape": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIntegrationInstance).Shape, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.integration.instance.consumptionModel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIntegrationInstance).ConsumptionModel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.integration.instance.isByol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIntegrationInstance).IsByol, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.integration.instance.messagePacks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIntegrationInstance).MessagePacks, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.integration.instance.instanceUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIntegrationInstance).InstanceUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.integration.instance.instanceDesignTimeUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIntegrationInstance).InstanceDesignTimeUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.integration.instance.isFileServerEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIntegrationInstance).IsFileServerEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.integration.instance.isVisualBuilderEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIntegrationInstance).IsVisualBuilderEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.integration.instance.isDisasterRecoveryEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIntegrationInstance).IsDisasterRecoveryEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.integration.instance.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIntegrationInstance).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.integration.instance.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIntegrationInstance).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.integration.instance.timeUpdated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIntegrationInstance).TimeUpdated, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.integration.instance.networkEndpointType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIntegrationInstance).NetworkEndpointType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.integration.instance.allowlistedHttpIps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIntegrationInstance).AllowlistedHttpIps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.integration.instance.allowlistedHttpVcns": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIntegrationInstance).AllowlistedHttpVcns, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.integration.instance.isIntegrationVcnAllowlisted": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIntegrationInstance).IsIntegrationVcnAllowlisted, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.integration.instance.networkEndpointDetails": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIntegrationInstance).NetworkEndpointDetails, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"oci.integration.instance.internetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIntegrationInstance).InternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.integration.instance.freeformTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIntegrationInstance).FreeformTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.integration.instance.definedTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIntegrationInstance).DefinedTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.integration.instance.systemTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIntegrationInstance).SystemTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.analytics.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAnalytics).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.analytics.instances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAnalytics).Instances, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.analytics.instance.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAnalyticsInstance).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.analytics.instance.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAnalyticsInstance).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.analytics.instance.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAnalyticsInstance).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.analytics.instance.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAnalyticsInstance).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.analytics.instance.compartment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAnalyticsInstance).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
+		return
+	},
+	"oci.analytics.instance.featureSet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAnalyticsInstance).FeatureSet, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.analytics.instance.capacityType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAnalyticsInstance).CapacityType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.analytics.instance.capacityValue": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAnalyticsInstance).CapacityValue, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.analytics.instance.licenseType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAnalyticsInstance).LicenseType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.analytics.instance.serviceUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAnalyticsInstance).ServiceUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.analytics.instance.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAnalyticsInstance).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.analytics.instance.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAnalyticsInstance).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.analytics.instance.timeUpdated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAnalyticsInstance).TimeUpdated, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.analytics.instance.networkEndpointType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAnalyticsInstance).NetworkEndpointType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.analytics.instance.whitelistedIps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAnalyticsInstance).WhitelistedIps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.analytics.instance.whitelistedVcns": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAnalyticsInstance).WhitelistedVcns, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.analytics.instance.whitelistedServices": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAnalyticsInstance).WhitelistedServices, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.analytics.instance.vcn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAnalyticsInstance).Vcn, ok = plugin.RawToTValue[*mqlOciNetworkVcn](v.Value, v.Error)
+		return
+	},
+	"oci.analytics.instance.subnet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAnalyticsInstance).Subnet, ok = plugin.RawToTValue[*mqlOciNetworkSubnet](v.Value, v.Error)
+		return
+	},
+	"oci.analytics.instance.networkSecurityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAnalyticsInstance).NetworkSecurityGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.analytics.instance.internetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAnalyticsInstance).InternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.analytics.instance.freeformTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAnalyticsInstance).FreeformTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.analytics.instance.definedTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAnalyticsInstance).DefinedTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.analytics.instance.systemTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAnalyticsInstance).SystemTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 	"oci.dataSafe.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -23026,6 +27896,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.dataSafe.maskingPolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciDataSafe).MaskingPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.auditProfiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafe).AuditProfiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.securityPolicyDeployments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafe).SecurityPolicyDeployments, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"oci.dataSafe.configuration.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -23114,6 +27992,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.dataSafe.targetDatabase.associatedResourceIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciDataSafeTargetDatabase).AssociatedResourceIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.targetDatabase.features": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeTargetDatabase).Features, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"oci.dataSafe.targetDatabase.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -23494,6 +28376,246 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.dataSafe.finding.timeUpdated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciDataSafeFinding).TimeUpdated, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.auditProfile.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeAuditProfile).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.dataSafe.auditProfile.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeAuditProfile).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.auditProfile.compartment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeAuditProfile).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.auditProfile.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeAuditProfile).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.auditProfile.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeAuditProfile).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.auditProfile.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeAuditProfile).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.auditProfile.targetType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeAuditProfile).TargetType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.auditProfile.targetDatabase": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeAuditProfile).TargetDatabase, ok = plugin.RawToTValue[*mqlOciDataSafeTargetDatabase](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.auditProfile.targetDatabaseGroupId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeAuditProfile).TargetDatabaseGroupId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.auditProfile.isPaidUsageEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeAuditProfile).IsPaidUsageEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.auditProfile.isOverrideGlobalPaidUsage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeAuditProfile).IsOverrideGlobalPaidUsage, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.auditProfile.onlineMonths": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeAuditProfile).OnlineMonths, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.auditProfile.offlineMonths": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeAuditProfile).OfflineMonths, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.auditProfile.isOverrideGlobalRetentionSetting": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeAuditProfile).IsOverrideGlobalRetentionSetting, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.auditProfile.onlineMonthsSource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeAuditProfile).OnlineMonthsSource, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.auditProfile.offlineMonthsSource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeAuditProfile).OfflineMonthsSource, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.auditProfile.paidUsageSource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeAuditProfile).PaidUsageSource, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.auditProfile.isAuditTrailCollectionContinuedAfterMemberRemoval": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeAuditProfile).IsAuditTrailCollectionContinuedAfterMemberRemoval, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.auditProfile.auditCollectedVolume": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeAuditProfile).AuditCollectedVolume, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.auditProfile.auditTrails": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeAuditProfile).AuditTrails, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.auditProfile.lifecycleState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeAuditProfile).LifecycleState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.auditProfile.lifecycleDetails": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeAuditProfile).LifecycleDetails, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.auditProfile.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeAuditProfile).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.auditProfile.timeUpdated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeAuditProfile).TimeUpdated, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.auditProfile.freeformTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeAuditProfile).FreeformTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.auditProfile.definedTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeAuditProfile).DefinedTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.auditTrail.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeAuditTrail).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.dataSafe.auditTrail.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeAuditTrail).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.auditTrail.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeAuditTrail).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.auditTrail.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeAuditTrail).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.auditTrail.targetDatabase": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeAuditTrail).TargetDatabase, ok = plugin.RawToTValue[*mqlOciDataSafeTargetDatabase](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.auditTrail.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeAuditTrail).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.auditTrail.trailLocation": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeAuditTrail).TrailLocation, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.auditTrail.trailSource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeAuditTrail).TrailSource, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.auditTrail.isAutoPurgeEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeAuditTrail).IsAutoPurgeEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.auditTrail.auditCollectionStart": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeAuditTrail).AuditCollectionStart, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.auditTrail.lastCollected": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeAuditTrail).LastCollected, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.auditTrail.lifecycleState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeAuditTrail).LifecycleState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.auditTrail.lifecycleDetails": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeAuditTrail).LifecycleDetails, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.auditTrail.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeAuditTrail).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.auditTrail.timeUpdated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeAuditTrail).TimeUpdated, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.securityPolicyDeployment.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeSecurityPolicyDeployment).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.dataSafe.securityPolicyDeployment.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeSecurityPolicyDeployment).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.securityPolicyDeployment.compartment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeSecurityPolicyDeployment).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.securityPolicyDeployment.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeSecurityPolicyDeployment).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.securityPolicyDeployment.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeSecurityPolicyDeployment).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.securityPolicyDeployment.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeSecurityPolicyDeployment).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.securityPolicyDeployment.targetType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeSecurityPolicyDeployment).TargetType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.securityPolicyDeployment.targetDatabase": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeSecurityPolicyDeployment).TargetDatabase, ok = plugin.RawToTValue[*mqlOciDataSafeTargetDatabase](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.securityPolicyDeployment.targetDatabaseGroupId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeSecurityPolicyDeployment).TargetDatabaseGroupId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.securityPolicyDeployment.securityPolicyId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeSecurityPolicyDeployment).SecurityPolicyId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.securityPolicyDeployment.securityPolicyName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeSecurityPolicyDeployment).SecurityPolicyName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.securityPolicyDeployment.overridePolicyConditions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeSecurityPolicyDeployment).OverridePolicyConditions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.securityPolicyDeployment.lifecycleState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeSecurityPolicyDeployment).LifecycleState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.securityPolicyDeployment.lifecycleDetails": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeSecurityPolicyDeployment).LifecycleDetails, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.securityPolicyDeployment.deployed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeSecurityPolicyDeployment).Deployed, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.securityPolicyDeployment.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeSecurityPolicyDeployment).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.securityPolicyDeployment.timeUpdated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeSecurityPolicyDeployment).TimeUpdated, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.securityPolicyDeployment.freeformTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeSecurityPolicyDeployment).FreeformTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.dataSafe.securityPolicyDeployment.definedTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDataSafeSecurityPolicyDeployment).DefinedTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 	"oci.vulnerabilityScanning.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -24432,6 +29554,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciAiAgentsAgent).LlmConfig, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
+	"oci.ai.agents.agent.knowledgeBases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiAgentsAgent).KnowledgeBases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"oci.ai.agents.agent.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciAiAgentsAgent).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -24518,6 +29644,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.ai.agents.endpoint.multiLanguageEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciAiAgentsEndpoint).MultiLanguageEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.ai.agents.endpoint.humanInputEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiAgentsEndpoint).HumanInputEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.ai.agents.endpoint.outputBucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiAgentsEndpoint).OutputBucket, ok = plugin.RawToTValue[*mqlOciObjectStorageBucket](v.Value, v.Error)
+		return
+	},
+	"oci.ai.agents.endpoint.outputPrefix": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiAgentsEndpoint).OutputPrefix, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.agents.endpoint.outputRetentionInMinutes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiAgentsEndpoint).OutputRetentionInMinutes, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"oci.ai.agents.endpoint.metadata": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -24692,6 +29834,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciAiAgentsTool).ToolConfig, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
+	"oci.ai.agents.tool.subnet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiAgentsTool).Subnet, ok = plugin.RawToTValue[*mqlOciNetworkSubnet](v.Value, v.Error)
+		return
+	},
+	"oci.ai.agents.tool.knowledgeBases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiAgentsTool).KnowledgeBases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"oci.ai.agents.tool.metadata": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciAiAgentsTool).Metadata, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
@@ -24746,6 +29896,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.ai.dataScience.pipelines": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciAiDataScience).Pipelines, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.privateEndpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScience).PrivateEndpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"oci.ai.dataScience.project.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -24842,6 +29996,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.ai.dataScience.notebookSession.privateEndpointID": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciAiDataScienceNotebookSession).PrivateEndpointID, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.notebookSession.privateEndpoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceNotebookSession).PrivateEndpoint, ok = plugin.RawToTValue[*mqlOciAiDataSciencePrivateEndpoint](v.Value, v.Error)
 		return
 	},
 	"oci.ai.dataScience.notebookSession.notebookSessionUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -24942,6 +30100,70 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.ai.dataScience.model.definedTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciAiDataScienceModel).DefinedTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.model.signatures": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceModel).Signatures, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.modelArtifactSignature.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceModelArtifactSignature).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.ai.dataScience.modelArtifactSignature.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceModelArtifactSignature).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.modelArtifactSignature.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceModelArtifactSignature).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.modelArtifactSignature.compartment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceModelArtifactSignature).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.modelArtifactSignature.model": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceModelArtifactSignature).Model, ok = plugin.RawToTValue[*mqlOciAiDataScienceModel](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.modelArtifactSignature.digest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceModelArtifactSignature).Digest, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.modelArtifactSignature.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceModelArtifactSignature).KmsKey, ok = plugin.RawToTValue[*mqlOciKmsKey](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.modelArtifactSignature.kmsKeyVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceModelArtifactSignature).KmsKeyVersion, ok = plugin.RawToTValue[*mqlOciKmsKeyVersion](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.modelArtifactSignature.signingAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceModelArtifactSignature).SigningAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.modelArtifactSignature.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceModelArtifactSignature).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.modelArtifactSignature.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceModelArtifactSignature).CreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.modelArtifactSignature.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceModelArtifactSignature).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.modelArtifactSignature.timeUpdated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceModelArtifactSignature).TimeUpdated, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.modelArtifactSignature.freeformTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceModelArtifactSignature).FreeformTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.modelArtifactSignature.definedTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceModelArtifactSignature).DefinedTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 	"oci.ai.dataScience.modelVersionSet.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -25046,6 +30268,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.ai.dataScience.modelDeployment.loggingConfiguration": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciAiDataScienceModelDeployment).LoggingConfiguration, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.modelDeployment.networkAccessType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceModelDeployment).NetworkAccessType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.modelDeployment.subnet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceModelDeployment).Subnet, ok = plugin.RawToTValue[*mqlOciNetworkSubnet](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.modelDeployment.privateEndpoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceModelDeployment).PrivateEndpoint, ok = plugin.RawToTValue[*mqlOciAiDataSciencePrivateEndpoint](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.modelDeployment.model": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceModelDeployment).Model, ok = plugin.RawToTValue[*mqlOciAiDataScienceModel](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.modelDeployment.accessLog": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceModelDeployment).AccessLog, ok = plugin.RawToTValue[*mqlOciLoggingLog](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.modelDeployment.predictLog": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceModelDeployment).PredictLog, ok = plugin.RawToTValue[*mqlOciLoggingLog](v.Value, v.Error)
 		return
 	},
 	"oci.ai.dataScience.modelDeployment.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -25164,6 +30410,70 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciAiDataSciencePipeline).DefinedTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"oci.ai.dataScience.privateEndpoint.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataSciencePrivateEndpoint).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.ai.dataScience.privateEndpoint.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataSciencePrivateEndpoint).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.privateEndpoint.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataSciencePrivateEndpoint).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.privateEndpoint.compartmentID": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataSciencePrivateEndpoint).CompartmentID, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.privateEndpoint.compartment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataSciencePrivateEndpoint).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.privateEndpoint.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataSciencePrivateEndpoint).CreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.privateEndpoint.subnet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataSciencePrivateEndpoint).Subnet, ok = plugin.RawToTValue[*mqlOciNetworkSubnet](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.privateEndpoint.networkSecurityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataSciencePrivateEndpoint).NetworkSecurityGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.privateEndpoint.fqdn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataSciencePrivateEndpoint).Fqdn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.privateEndpoint.dataScienceResourceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataSciencePrivateEndpoint).DataScienceResourceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.privateEndpoint.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataSciencePrivateEndpoint).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.privateEndpoint.lifecycleDetails": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataSciencePrivateEndpoint).LifecycleDetails, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.privateEndpoint.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataSciencePrivateEndpoint).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.privateEndpoint.timeUpdated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataSciencePrivateEndpoint).TimeUpdated, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.privateEndpoint.freeformTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataSciencePrivateEndpoint).FreeformTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.privateEndpoint.definedTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataSciencePrivateEndpoint).DefinedTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
 	"oci.ai.generativeAi.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciAiGenerativeAi).__id, ok = v.Value.(string)
 		return
@@ -25178,6 +30488,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.ai.generativeAi.endpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciAiGenerativeAi).Endpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.privateEndpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAi).PrivateEndpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.hostedApplications": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAi).HostedApplications, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.apiKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAi).ApiKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.projects": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAi).Projects, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.importedModels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAi).ImportedModels, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"oci.ai.generativeAi.dedicatedAiCluster.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -25226,6 +30556,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.ai.generativeAi.dedicatedAiCluster.lifecycleDetails": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciAiGenerativeAiDedicatedAiCluster).LifecycleDetails, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.dedicatedAiCluster.capacityReservationID": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiDedicatedAiCluster).CapacityReservationID, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"oci.ai.generativeAi.dedicatedAiCluster.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -25340,6 +30674,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciAiGenerativeAiEndpoint).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
 		return
 	},
+	"oci.ai.generativeAi.endpoint.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiEndpoint).Region, ok = plugin.RawToTValue[*mqlOciRegion](v.Value, v.Error)
+		return
+	},
 	"oci.ai.generativeAi.endpoint.modelID": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciAiGenerativeAiEndpoint).ModelID, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -25358,6 +30696,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.ai.generativeAi.endpoint.generativeAiPrivateEndpointID": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciAiGenerativeAiEndpoint).GenerativeAiPrivateEndpointID, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.endpoint.privateEndpoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiEndpoint).PrivateEndpoint, ok = plugin.RawToTValue[*mqlOciAiGenerativeAiPrivateEndpoint](v.Value, v.Error)
 		return
 	},
 	"oci.ai.generativeAi.endpoint.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -25400,6 +30742,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciAiGenerativeAiEndpoint).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"oci.ai.generativeAi.endpoint.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiEndpoint).CreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"oci.ai.generativeAi.endpoint.timeUpdated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciAiGenerativeAiEndpoint).TimeUpdated, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
@@ -25410,6 +30756,470 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.ai.generativeAi.endpoint.definedTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciAiGenerativeAiEndpoint).DefinedTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.endpoint.systemTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiEndpoint).SystemTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.privateEndpoint.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiPrivateEndpoint).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.ai.generativeAi.privateEndpoint.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiPrivateEndpoint).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.privateEndpoint.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiPrivateEndpoint).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.privateEndpoint.compartmentID": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiPrivateEndpoint).CompartmentID, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.privateEndpoint.compartment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiPrivateEndpoint).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.privateEndpoint.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiPrivateEndpoint).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.privateEndpoint.subnet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiPrivateEndpoint).Subnet, ok = plugin.RawToTValue[*mqlOciNetworkSubnet](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.privateEndpoint.networkSecurityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiPrivateEndpoint).NetworkSecurityGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.privateEndpoint.fqdn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiPrivateEndpoint).Fqdn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.privateEndpoint.privateIp": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiPrivateEndpoint).PrivateIp, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.privateEndpoint.isAllowOnDemand": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiPrivateEndpoint).IsAllowOnDemand, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.privateEndpoint.resourceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiPrivateEndpoint).ResourceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.privateEndpoint.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiPrivateEndpoint).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.privateEndpoint.lifecycleDetails": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiPrivateEndpoint).LifecycleDetails, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.privateEndpoint.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiPrivateEndpoint).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.privateEndpoint.timeUpdated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiPrivateEndpoint).TimeUpdated, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.privateEndpoint.freeformTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiPrivateEndpoint).FreeformTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.privateEndpoint.definedTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiPrivateEndpoint).DefinedTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.hostedApplication.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiHostedApplication).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.ai.generativeAi.hostedApplication.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiHostedApplication).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.hostedApplication.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiHostedApplication).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.hostedApplication.compartment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiHostedApplication).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.hostedApplication.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiHostedApplication).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.hostedApplication.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiHostedApplication).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.hostedApplication.lifecycleDetails": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiHostedApplication).LifecycleDetails, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.hostedApplication.inboundAuthType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiHostedApplication).InboundAuthType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.hostedApplication.endpointMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiHostedApplication).EndpointMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.hostedApplication.privateEndpoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiHostedApplication).PrivateEndpoint, ok = plugin.RawToTValue[*mqlOciAiGenerativeAiPrivateEndpoint](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.hostedApplication.outboundNetworkMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiHostedApplication).OutboundNetworkMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.hostedApplication.subnet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiHostedApplication).Subnet, ok = plugin.RawToTValue[*mqlOciNetworkSubnet](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.hostedApplication.networkSecurityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiHostedApplication).NetworkSecurityGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.hostedApplication.publicAccessPathPatterns": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiHostedApplication).PublicAccessPathPatterns, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.hostedApplication.applicationEndpoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiHostedApplication).ApplicationEndpoint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.hostedApplication.environmentVariableNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiHostedApplication).EnvironmentVariableNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.hostedApplication.vaultEnvironmentVariableNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiHostedApplication).VaultEnvironmentVariableNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.hostedApplication.isPublic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiHostedApplication).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.hostedApplication.hostedDeployments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiHostedApplication).HostedDeployments, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.hostedApplication.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiHostedApplication).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.hostedApplication.timeUpdated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiHostedApplication).TimeUpdated, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.hostedApplication.freeformTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiHostedApplication).FreeformTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.hostedApplication.definedTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiHostedApplication).DefinedTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.hostedDeployment.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiHostedDeployment).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.ai.generativeAi.hostedDeployment.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiHostedDeployment).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.hostedDeployment.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiHostedDeployment).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.hostedDeployment.activeArtifactType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiHostedDeployment).ActiveArtifactType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.hostedDeployment.activeArtifactStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiHostedDeployment).ActiveArtifactStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.hostedDeployment.activeArtifactContainerUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiHostedDeployment).ActiveArtifactContainerUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.hostedDeployment.activeArtifactTag": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiHostedDeployment).ActiveArtifactTag, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.hostedDeployment.activeArtifactVulnerabilityScanRequired": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiHostedDeployment).ActiveArtifactVulnerabilityScanRequired, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.hostedDeployment.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiHostedDeployment).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.hostedDeployment.timeUpdated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiHostedDeployment).TimeUpdated, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.hostedDeployment.freeformTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiHostedDeployment).FreeformTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.hostedDeployment.definedTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiHostedDeployment).DefinedTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.apiKey.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiApiKey).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.ai.generativeAi.apiKey.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiApiKey).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.apiKey.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiApiKey).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.apiKey.compartment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiApiKey).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.apiKey.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiApiKey).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.apiKey.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiApiKey).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.apiKey.lifecycleDetails": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiApiKey).LifecycleDetails, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.apiKey.keys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiApiKey).Keys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.apiKey.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiApiKey).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.apiKey.timeUpdated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiApiKey).TimeUpdated, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.apiKey.freeformTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiApiKey).FreeformTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.apiKey.definedTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiApiKey).DefinedTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.apiKey.key.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiApiKeyKey).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.ai.generativeAi.apiKey.key.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiApiKeyKey).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.apiKey.key.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiApiKeyKey).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.apiKey.key.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiApiKeyKey).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.apiKey.key.timeExpiry": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiApiKeyKey).TimeExpiry, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.apiKey.key.timeActivated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiApiKeyKey).TimeActivated, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.apiKey.key.timeDeactivated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiApiKeyKey).TimeDeactivated, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.apiKey.key.timeRevoked": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiApiKeyKey).TimeRevoked, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.apiKey.key.timeLastUsed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiApiKeyKey).TimeLastUsed, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.project.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiProject).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.ai.generativeAi.project.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiProject).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.project.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiProject).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.project.compartment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiProject).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.project.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiProject).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.project.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiProject).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.project.lifecycleDetails": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiProject).LifecycleDetails, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.project.responsesRetentionInHours": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiProject).ResponsesRetentionInHours, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.project.conversationsRetentionInHours": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiProject).ConversationsRetentionInHours, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.project.shortTermMemoryOptimizationEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiProject).ShortTermMemoryOptimizationEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.project.sandboxEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiProject).SandboxEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.project.sandboxPersistenceEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiProject).SandboxPersistenceEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.project.sandboxOutboundNetworkMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiProject).SandboxOutboundNetworkMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.project.sandboxNetworkPolicyMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiProject).SandboxNetworkPolicyMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.project.sandboxSubnet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiProject).SandboxSubnet, ok = plugin.RawToTValue[*mqlOciNetworkSubnet](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.project.sandboxNetworkSecurityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiProject).SandboxNetworkSecurityGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.project.sandboxCredentialProfileLabels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiProject).SandboxCredentialProfileLabels, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.project.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiProject).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.project.timeUpdated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiProject).TimeUpdated, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.project.freeformTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiProject).FreeformTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.project.definedTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiProject).DefinedTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.importedModel.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiImportedModel).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.ai.generativeAi.importedModel.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiImportedModel).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.importedModel.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiImportedModel).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.importedModel.compartment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiImportedModel).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.importedModel.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiImportedModel).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.importedModel.vendor": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiImportedModel).Vendor, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.importedModel.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiImportedModel).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.importedModel.capabilities": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiImportedModel).Capabilities, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.importedModel.sourceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiImportedModel).SourceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.importedModel.huggingFaceModelId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiImportedModel).HuggingFaceModelId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.importedModel.huggingFaceBranch": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiImportedModel).HuggingFaceBranch, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.importedModel.huggingFaceCommit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiImportedModel).HuggingFaceCommit, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.importedModel.bucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiImportedModel).Bucket, ok = plugin.RawToTValue[*mqlOciObjectStorageBucket](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.importedModel.objectStoragePrefix": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiImportedModel).ObjectStoragePrefix, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.importedModel.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiImportedModel).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.importedModel.lifecycleDetails": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiImportedModel).LifecycleDetails, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.importedModel.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiImportedModel).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.importedModel.timeUpdated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiImportedModel).TimeUpdated, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.importedModel.freeformTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiImportedModel).FreeformTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.generativeAi.importedModel.definedTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiGenerativeAiImportedModel).DefinedTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 	"oci.ai.language.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -26232,6 +32042,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciArtifactsContainerRepository).SystemTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"oci.artifacts.containerRepository.repositoryType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciArtifactsContainerRepository).RepositoryType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.artifacts.containerRepository.isTopLevel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciArtifactsContainerRepository).IsTopLevel, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.artifacts.containerRepository.upstreamUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciArtifactsContainerRepository).UpstreamUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.artifacts.containerRepository.upstreamUsername": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciArtifactsContainerRepository).UpstreamUsername, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.artifacts.containerRepository.upstreamSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciArtifactsContainerRepository).UpstreamSecret, ok = plugin.RawToTValue[*mqlOciVaultSecret](v.Value, v.Error)
+		return
+	},
+	"oci.artifacts.containerRepository.multiRegionPeers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciArtifactsContainerRepository).MultiRegionPeers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"oci.artifacts.containerImage.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciArtifactsContainerImage).__id, ok = v.Value.(string)
 		return
@@ -26334,6 +32168,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.artifacts.containerImageSignature.kmsKeyVersionId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciArtifactsContainerImageSignature).KmsKeyVersionId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.artifacts.containerImageSignature.kmsKeyVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciArtifactsContainerImageSignature).KmsKeyVersion, ok = plugin.RawToTValue[*mqlOciKmsKeyVersion](v.Value, v.Error)
 		return
 	},
 	"oci.artifacts.containerImageSignature.signingAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -27356,6 +33194,1238 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciLockboxAccessRequest).SystemTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"oci.osManagementHub.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOsManagementHub).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.osManagementHub.managedInstances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOsManagementHub).ManagedInstances, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.osManagementHub.managedInstance.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOsManagementHubManagedInstance).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.osManagementHub.managedInstance.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOsManagementHubManagedInstance).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.osManagementHub.managedInstance.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOsManagementHubManagedInstance).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.osManagementHub.managedInstance.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOsManagementHubManagedInstance).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.osManagementHub.managedInstance.compartment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOsManagementHubManagedInstance).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
+		return
+	},
+	"oci.osManagementHub.managedInstance.instance": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOsManagementHubManagedInstance).Instance, ok = plugin.RawToTValue[*mqlOciComputeInstance](v.Value, v.Error)
+		return
+	},
+	"oci.osManagementHub.managedInstance.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOsManagementHubManagedInstance).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.osManagementHub.managedInstance.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOsManagementHubManagedInstance).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.osManagementHub.managedInstance.osFamily": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOsManagementHubManagedInstance).OsFamily, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.osManagementHub.managedInstance.osName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOsManagementHubManagedInstance).OsName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.osManagementHub.managedInstance.osVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOsManagementHubManagedInstance).OsVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.osManagementHub.managedInstance.osKernelVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOsManagementHubManagedInstance).OsKernelVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.osManagementHub.managedInstance.kspliceEffectiveKernelVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOsManagementHubManagedInstance).KspliceEffectiveKernelVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.osManagementHub.managedInstance.architecture": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOsManagementHubManagedInstance).Architecture, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.osManagementHub.managedInstance.isRebootRequired": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOsManagementHubManagedInstance).IsRebootRequired, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.osManagementHub.managedInstance.updatesAvailable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOsManagementHubManagedInstance).UpdatesAvailable, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.osManagementHub.managedInstance.securityUpdatesAvailable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOsManagementHubManagedInstance).SecurityUpdatesAvailable, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.osManagementHub.managedInstance.bugUpdatesAvailable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOsManagementHubManagedInstance).BugUpdatesAvailable, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.osManagementHub.managedInstance.enhancementUpdatesAvailable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOsManagementHubManagedInstance).EnhancementUpdatesAvailable, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.osManagementHub.managedInstance.otherUpdatesAvailable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOsManagementHubManagedInstance).OtherUpdatesAvailable, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.osManagementHub.managedInstance.installedPackages": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOsManagementHubManagedInstance).InstalledPackages, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.osManagementHub.managedInstance.installedWindowsUpdates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOsManagementHubManagedInstance).InstalledWindowsUpdates, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.osManagementHub.managedInstance.isManagementStation": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOsManagementHubManagedInstance).IsManagementStation, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.osManagementHub.managedInstance.isManagedByAutonomousLinux": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOsManagementHubManagedInstance).IsManagedByAutonomousLinux, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.osManagementHub.managedInstance.areSourcesManaged": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOsManagementHubManagedInstance).AreSourcesManaged, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.osManagementHub.managedInstance.notificationTopic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOsManagementHubManagedInstance).NotificationTopic, ok = plugin.RawToTValue[*mqlOciOnsTopic](v.Value, v.Error)
+		return
+	},
+	"oci.osManagementHub.managedInstance.agentVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOsManagementHubManagedInstance).AgentVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.osManagementHub.managedInstance.timeLastCheckin": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOsManagementHubManagedInstance).TimeLastCheckin, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.osManagementHub.managedInstance.timeLastBoot": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOsManagementHubManagedInstance).TimeLastBoot, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.osManagementHub.managedInstance.timeLastSoftwareRefresh": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOsManagementHubManagedInstance).TimeLastSoftwareRefresh, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.osManagementHub.managedInstance.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOsManagementHubManagedInstance).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.osManagementHub.managedInstance.timeUpdated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOsManagementHubManagedInstance).TimeUpdated, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeAttachment.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeAttachment).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.compute.volumeAttachment.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeAttachment).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeAttachment.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeAttachment).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeAttachment.compartment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeAttachment).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeAttachment.attachmentType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeAttachment).AttachmentType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeAttachment.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeAttachment).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeAttachment.availabilityDomain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeAttachment).AvailabilityDomain, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeAttachment.device": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeAttachment).Device, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeAttachment.isReadOnly": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeAttachment).IsReadOnly, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeAttachment.isShareable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeAttachment).IsShareable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeAttachment.isPvEncryptionInTransitEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeAttachment).IsPvEncryptionInTransitEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeAttachment.isEncryptionInTransitEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeAttachment).IsEncryptionInTransitEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeAttachment.encryptionInTransitType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeAttachment).EncryptionInTransitType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeAttachment.chapEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeAttachment).ChapEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeAttachment.isMultipath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeAttachment).IsMultipath, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeAttachment.isVolumeCreatedDuringLaunch": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeAttachment).IsVolumeCreatedDuringLaunch, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeAttachment.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeAttachment).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeAttachment.instance": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeAttachment).Instance, ok = plugin.RawToTValue[*mqlOciComputeInstance](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeAttachment.volume": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeAttachment).Volume, ok = plugin.RawToTValue[*mqlOciComputeBlockVolume](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeBackupPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeBackupPolicy).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.compute.volumeBackupPolicy.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeBackupPolicy).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeBackupPolicy.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeBackupPolicy).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeBackupPolicy.compartment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeBackupPolicy).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeBackupPolicy.isOracleDefined": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeBackupPolicy).IsOracleDefined, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeBackupPolicy.destinationRegion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeBackupPolicy).DestinationRegion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeBackupPolicy.schedules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeBackupPolicy).Schedules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeBackupPolicy.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeBackupPolicy).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeBackupPolicy.freeformTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeBackupPolicy).FreeformTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeBackupPolicy.definedTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeBackupPolicy).DefinedTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeBackupPolicy.schedule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeBackupPolicySchedule).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.compute.volumeBackupPolicy.schedule.backupType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeBackupPolicySchedule).BackupType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeBackupPolicy.schedule.period": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeBackupPolicySchedule).Period, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeBackupPolicy.schedule.retentionDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeBackupPolicySchedule).RetentionDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeBackupPolicy.schedule.hourOfDay": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeBackupPolicySchedule).HourOfDay, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeBackupPolicy.schedule.dayOfWeek": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeBackupPolicySchedule).DayOfWeek, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeBackupPolicy.schedule.dayOfMonth": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeBackupPolicySchedule).DayOfMonth, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeBackupPolicy.schedule.month": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeBackupPolicySchedule).Month, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeBackupPolicy.schedule.timeZone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeBackupPolicySchedule).TimeZone, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeBackupPolicy.schedule.isPreventDeletionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeBackupPolicySchedule).IsPreventDeletionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeBackupPolicy.schedule.isRetentionLockEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeBackupPolicySchedule).IsRetentionLockEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeBackup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeBackup).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.compute.volumeBackup.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeBackup).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeBackup.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeBackup).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeBackup.compartment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeBackup).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeBackup.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeBackup).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeBackup.sourceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeBackup).SourceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeBackup.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeBackup).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeBackup.sizeInGBs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeBackup).SizeInGBs, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeBackup.uniqueSizeInGBs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeBackup).UniqueSizeInGBs, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeBackup.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeBackup).KmsKey, ok = plugin.RawToTValue[*mqlOciKmsKey](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeBackup.volume": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeBackup).Volume, ok = plugin.RawToTValue[*mqlOciComputeBlockVolume](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeBackup.expirationTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeBackup).ExpirationTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeBackup.retentionExpiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeBackup).RetentionExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeBackup.isPreventDeletionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeBackup).IsPreventDeletionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeBackup.isRetentionLockEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeBackup).IsRetentionLockEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeBackup.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeBackup).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeBackup.freeformTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeBackup).FreeformTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeBackup.definedTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeBackup).DefinedTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.compute.bootVolumeBackup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeBootVolumeBackup).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.compute.bootVolumeBackup.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeBootVolumeBackup).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.compute.bootVolumeBackup.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeBootVolumeBackup).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.compute.bootVolumeBackup.compartment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeBootVolumeBackup).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
+		return
+	},
+	"oci.compute.bootVolumeBackup.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeBootVolumeBackup).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.compute.bootVolumeBackup.sourceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeBootVolumeBackup).SourceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.compute.bootVolumeBackup.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeBootVolumeBackup).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.compute.bootVolumeBackup.sizeInGBs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeBootVolumeBackup).SizeInGBs, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.compute.bootVolumeBackup.uniqueSizeInGBs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeBootVolumeBackup).UniqueSizeInGBs, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.compute.bootVolumeBackup.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeBootVolumeBackup).KmsKey, ok = plugin.RawToTValue[*mqlOciKmsKey](v.Value, v.Error)
+		return
+	},
+	"oci.compute.bootVolumeBackup.bootVolume": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeBootVolumeBackup).BootVolume, ok = plugin.RawToTValue[*mqlOciComputeBootVolume](v.Value, v.Error)
+		return
+	},
+	"oci.compute.bootVolumeBackup.expirationTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeBootVolumeBackup).ExpirationTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.compute.bootVolumeBackup.retentionExpiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeBootVolumeBackup).RetentionExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.compute.bootVolumeBackup.isPreventDeletionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeBootVolumeBackup).IsPreventDeletionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.compute.bootVolumeBackup.isRetentionLockEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeBootVolumeBackup).IsRetentionLockEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.compute.bootVolumeBackup.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeBootVolumeBackup).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.compute.bootVolumeBackup.freeformTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeBootVolumeBackup).FreeformTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.compute.bootVolumeBackup.definedTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeBootVolumeBackup).DefinedTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeGroup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeGroup).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.compute.volumeGroup.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeGroup).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeGroup.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeGroup).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeGroup.compartment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeGroup).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeGroup.availabilityDomain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeGroup).AvailabilityDomain, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeGroup.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeGroup).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeGroup.sizeInGBs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeGroup).SizeInGBs, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeGroup.isHydrated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeGroup).IsHydrated, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeGroup.blockVolumes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeGroup).BlockVolumes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeGroup.bootVolumes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeGroup).BootVolumes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeGroup.backupPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeGroup).BackupPolicy, ok = plugin.RawToTValue[*mqlOciComputeVolumeBackupPolicy](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeGroup.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeGroup).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeGroup.freeformTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeGroup).FreeformTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.compute.volumeGroup.definedTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciComputeVolumeGroup).DefinedTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.network.dhcpOptionSet.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDhcpOptionSet).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.network.dhcpOptionSet.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDhcpOptionSet).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.dhcpOptionSet.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDhcpOptionSet).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.dhcpOptionSet.compartment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDhcpOptionSet).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
+		return
+	},
+	"oci.network.dhcpOptionSet.vcn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDhcpOptionSet).Vcn, ok = plugin.RawToTValue[*mqlOciNetworkVcn](v.Value, v.Error)
+		return
+	},
+	"oci.network.dhcpOptionSet.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDhcpOptionSet).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.dhcpOptionSet.serverType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDhcpOptionSet).ServerType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.dhcpOptionSet.customDnsServers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDhcpOptionSet).CustomDnsServers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.network.dhcpOptionSet.searchDomains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDhcpOptionSet).SearchDomains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.network.dhcpOptionSet.domainNameType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDhcpOptionSet).DomainNameType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.dhcpOptionSet.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDhcpOptionSet).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.network.dhcpOptionSet.freeformTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDhcpOptionSet).FreeformTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.network.dhcpOptionSet.definedTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDhcpOptionSet).DefinedTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgRouteTable.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgRouteTable).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.network.drgRouteTable.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgRouteTable).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgRouteTable.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgRouteTable).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgRouteTable.compartment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgRouteTable).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgRouteTable.drg": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgRouteTable).Drg, ok = plugin.RawToTValue[*mqlOciNetworkDrg](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgRouteTable.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgRouteTable).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgRouteTable.isEcmpEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgRouteTable).IsEcmpEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgRouteTable.importRouteDistribution": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgRouteTable).ImportRouteDistribution, ok = plugin.RawToTValue[*mqlOciNetworkDrgRouteDistribution](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgRouteTable.rules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgRouteTable).Rules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgRouteTable.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgRouteTable).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgRouteTable.freeformTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgRouteTable).FreeformTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgRouteTable.definedTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgRouteTable).DefinedTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgRouteTable.rule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgRouteTableRule).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.network.drgRouteTable.rule.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgRouteTableRule).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgRouteTable.rule.destination": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgRouteTableRule).Destination, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgRouteTable.rule.destinationType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgRouteTableRule).DestinationType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgRouteTable.rule.routeType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgRouteTableRule).RouteType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgRouteTable.rule.routeProvenance": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgRouteTableRule).RouteProvenance, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgRouteTable.rule.isConflict": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgRouteTableRule).IsConflict, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgRouteTable.rule.isBlackhole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgRouteTableRule).IsBlackhole, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgRouteTable.rule.nextHopDrgAttachment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgRouteTableRule).NextHopDrgAttachment, ok = plugin.RawToTValue[*mqlOciNetworkDrgAttachment](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgRouteDistribution.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgRouteDistribution).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.network.drgRouteDistribution.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgRouteDistribution).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgRouteDistribution.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgRouteDistribution).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgRouteDistribution.compartment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgRouteDistribution).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgRouteDistribution.drg": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgRouteDistribution).Drg, ok = plugin.RawToTValue[*mqlOciNetworkDrg](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgRouteDistribution.distributionType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgRouteDistribution).DistributionType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgRouteDistribution.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgRouteDistribution).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgRouteDistribution.statements": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgRouteDistribution).Statements, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgRouteDistribution.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgRouteDistribution).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgRouteDistribution.freeformTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgRouteDistribution).FreeformTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgRouteDistribution.definedTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgRouteDistribution).DefinedTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgRouteDistribution.statement.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgRouteDistributionStatement).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.network.drgRouteDistribution.statement.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgRouteDistributionStatement).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgRouteDistribution.statement.action": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgRouteDistributionStatement).Action, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgRouteDistribution.statement.priority": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgRouteDistributionStatement).Priority, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgRouteDistribution.statement.matchType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgRouteDistributionStatement).MatchType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgRouteDistribution.statement.matchAttachmentType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgRouteDistributionStatement).MatchAttachmentType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.drgRouteDistribution.statement.matchDrgAttachment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkDrgRouteDistributionStatement).MatchDrgAttachment, ok = plugin.RawToTValue[*mqlOciNetworkDrgAttachment](v.Value, v.Error)
+		return
+	},
+	"oci.network.vtap.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkVtap).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.network.vtap.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkVtap).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.vtap.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkVtap).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.vtap.compartment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkVtap).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
+		return
+	},
+	"oci.network.vtap.vcn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkVtap).Vcn, ok = plugin.RawToTValue[*mqlOciNetworkVcn](v.Value, v.Error)
+		return
+	},
+	"oci.network.vtap.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkVtap).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.vtap.isVtapEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkVtap).IsVtapEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.network.vtap.sourceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkVtap).SourceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.vtap.sourceId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkVtap).SourceId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.vtap.sourceVnic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkVtap).SourceVnic, ok = plugin.RawToTValue[*mqlOciComputeVnic](v.Value, v.Error)
+		return
+	},
+	"oci.network.vtap.sourceSubnet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkVtap).SourceSubnet, ok = plugin.RawToTValue[*mqlOciNetworkSubnet](v.Value, v.Error)
+		return
+	},
+	"oci.network.vtap.sourceLoadBalancer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkVtap).SourceLoadBalancer, ok = plugin.RawToTValue[*mqlOciLoadBalancerLoadBalancer](v.Value, v.Error)
+		return
+	},
+	"oci.network.vtap.sourceDbSystem": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkVtap).SourceDbSystem, ok = plugin.RawToTValue[*mqlOciDatabaseDbSystem](v.Value, v.Error)
+		return
+	},
+	"oci.network.vtap.sourceAutonomousDatabase": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkVtap).SourceAutonomousDatabase, ok = plugin.RawToTValue[*mqlOciDatabaseAutonomousDatabase](v.Value, v.Error)
+		return
+	},
+	"oci.network.vtap.sourceNetworkFirewall": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkVtap).SourceNetworkFirewall, ok = plugin.RawToTValue[*mqlOciNetworkFirewallFirewall](v.Value, v.Error)
+		return
+	},
+	"oci.network.vtap.targetType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkVtap).TargetType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.vtap.targetId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkVtap).TargetId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.vtap.targetVnic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkVtap).TargetVnic, ok = plugin.RawToTValue[*mqlOciComputeVnic](v.Value, v.Error)
+		return
+	},
+	"oci.network.vtap.targetNetworkLoadBalancer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkVtap).TargetNetworkLoadBalancer, ok = plugin.RawToTValue[*mqlOciNetworkLoadBalancerLoadBalancer](v.Value, v.Error)
+		return
+	},
+	"oci.network.vtap.targetIp": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkVtap).TargetIp, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.vtap.trafficMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkVtap).TrafficMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.vtap.encapsulationProtocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkVtap).EncapsulationProtocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.vtap.maxPacketSize": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkVtap).MaxPacketSize, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.network.vtap.captureFilter": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkVtap).CaptureFilter, ok = plugin.RawToTValue[*mqlOciNetworkCaptureFilter](v.Value, v.Error)
+		return
+	},
+	"oci.network.vtap.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkVtap).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.network.vtap.freeformTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkVtap).FreeformTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.network.vtap.definedTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkVtap).DefinedTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.network.captureFilter.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkCaptureFilter).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.network.captureFilter.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkCaptureFilter).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.captureFilter.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkCaptureFilter).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.captureFilter.compartment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkCaptureFilter).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
+		return
+	},
+	"oci.network.captureFilter.filterType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkCaptureFilter).FilterType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.captureFilter.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkCaptureFilter).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.captureFilter.rules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkCaptureFilter).Rules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.network.captureFilter.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkCaptureFilter).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.network.captureFilter.freeformTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkCaptureFilter).FreeformTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.network.captureFilter.definedTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkCaptureFilter).DefinedTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.network.captureFilter.rule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkCaptureFilterRule).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.network.captureFilter.rule.action": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkCaptureFilterRule).Action, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.captureFilter.rule.direction": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkCaptureFilterRule).Direction, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.captureFilter.rule.sourceCidr": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkCaptureFilterRule).SourceCidr, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.captureFilter.rule.destinationCidr": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkCaptureFilterRule).DestinationCidr, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.captureFilter.rule.protocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkCaptureFilterRule).Protocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.captureFilter.rule.isEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkCaptureFilterRule).IsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.network.captureFilter.rule.priority": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkCaptureFilterRule).Priority, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.network.captureFilter.rule.samplingRate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkCaptureFilterRule).SamplingRate, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.network.crossConnectGroup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkCrossConnectGroup).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.network.crossConnectGroup.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkCrossConnectGroup).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.crossConnectGroup.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkCrossConnectGroup).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.crossConnectGroup.compartment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkCrossConnectGroup).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
+		return
+	},
+	"oci.network.crossConnectGroup.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkCrossConnectGroup).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.crossConnectGroup.customerReferenceName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkCrossConnectGroup).CustomerReferenceName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.crossConnectGroup.macsecState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkCrossConnectGroup).MacsecState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.crossConnectGroup.macsecEncryptionCipher": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkCrossConnectGroup).MacsecEncryptionCipher, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.network.crossConnectGroup.macsecIsUnprotectedTrafficAllowed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkCrossConnectGroup).MacsecIsUnprotectedTrafficAllowed, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.network.crossConnectGroup.minimumLinks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkCrossConnectGroup).MinimumLinks, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.network.crossConnectGroup.crossConnects": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkCrossConnectGroup).CrossConnects, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.network.crossConnectGroup.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkCrossConnectGroup).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.network.crossConnectGroup.freeformTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkCrossConnectGroup).FreeformTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.network.crossConnectGroup.definedTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkCrossConnectGroup).DefinedTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.user.credential.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainUserCredential).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.identity.domain.user.credential.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainUserCredential).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.user.credential.ocid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainUserCredential).Ocid, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.user.credential.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainUserCredential).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.user.credential.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainUserCredential).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.user.credential.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainUserCredential).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.user.credential.fingerprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainUserCredential).Fingerprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.user.credential.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainUserCredential).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.user.credential.expiresOn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainUserCredential).ExpiresOn, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.dynamicResourceGroup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainDynamicResourceGroup).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.identity.domain.dynamicResourceGroup.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainDynamicResourceGroup).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.dynamicResourceGroup.ocid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainDynamicResourceGroup).Ocid, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.dynamicResourceGroup.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainDynamicResourceGroup).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.dynamicResourceGroup.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainDynamicResourceGroup).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.dynamicResourceGroup.matchingRule": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainDynamicResourceGroup).MatchingRule, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.dynamicResourceGroup.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainDynamicResourceGroup).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.socialIdentityProvider.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainSocialIdentityProvider).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.identity.domain.socialIdentityProvider.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainSocialIdentityProvider).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.socialIdentityProvider.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainSocialIdentityProvider).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.socialIdentityProvider.serviceProviderName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainSocialIdentityProvider).ServiceProviderName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.socialIdentityProvider.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainSocialIdentityProvider).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.socialIdentityProvider.showOnLogin": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainSocialIdentityProvider).ShowOnLogin, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.socialIdentityProvider.registrationEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainSocialIdentityProvider).RegistrationEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.socialIdentityProvider.accountLinkingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainSocialIdentityProvider).AccountLinkingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.socialIdentityProvider.jitProvisioningEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainSocialIdentityProvider).JitProvisioningEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.socialIdentityProvider.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainSocialIdentityProvider).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.objectStorage.bucket.lifecycleRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciObjectStorageBucketLifecycleRule).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.objectStorage.bucket.lifecycleRule.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciObjectStorageBucketLifecycleRule).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.objectStorage.bucket.lifecycleRule.action": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciObjectStorageBucketLifecycleRule).Action, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.objectStorage.bucket.lifecycleRule.target": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciObjectStorageBucketLifecycleRule).Target, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.objectStorage.bucket.lifecycleRule.timeAmount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciObjectStorageBucketLifecycleRule).TimeAmount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.objectStorage.bucket.lifecycleRule.timeUnit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciObjectStorageBucketLifecycleRule).TimeUnit, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.objectStorage.bucket.lifecycleRule.isEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciObjectStorageBucketLifecycleRule).IsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.objectStorage.bucket.lifecycleRule.inclusionPrefixes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciObjectStorageBucketLifecycleRule).InclusionPrefixes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.objectStorage.bucket.replicationPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciObjectStorageBucketReplicationPolicy).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.objectStorage.bucket.replicationPolicy.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciObjectStorageBucketReplicationPolicy).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.objectStorage.bucket.replicationPolicy.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciObjectStorageBucketReplicationPolicy).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.objectStorage.bucket.replicationPolicy.destinationRegion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciObjectStorageBucketReplicationPolicy).DestinationRegion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.objectStorage.bucket.replicationPolicy.destinationBucketName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciObjectStorageBucketReplicationPolicy).DestinationBucketName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.objectStorage.bucket.replicationPolicy.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciObjectStorageBucketReplicationPolicy).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.objectStorage.bucket.replicationPolicy.statusMessage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciObjectStorageBucketReplicationPolicy).StatusMessage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.objectStorage.bucket.replicationPolicy.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciObjectStorageBucketReplicationPolicy).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.objectStorage.bucket.replicationPolicy.lastSync": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciObjectStorageBucketReplicationPolicy).LastSync, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.kms.vault.replica.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciKmsVaultReplica).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.kms.vault.replica.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciKmsVaultReplica).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.kms.vault.replica.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciKmsVaultReplica).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.kms.vault.replica.cryptoEndpoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciKmsVaultReplica).CryptoEndpoint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.kms.vault.replica.managementEndpoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciKmsVaultReplica).ManagementEndpoint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.cloudGuard.managedList.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciCloudGuardManagedList).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.cloudGuard.managedList.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciCloudGuardManagedList).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.cloudGuard.managedList.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciCloudGuardManagedList).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.cloudGuard.managedList.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciCloudGuardManagedList).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.cloudGuard.managedList.compartment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciCloudGuardManagedList).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
+		return
+	},
+	"oci.cloudGuard.managedList.listType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciCloudGuardManagedList).ListType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.cloudGuard.managedList.feedProvider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciCloudGuardManagedList).FeedProvider, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.cloudGuard.managedList.listItems": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciCloudGuardManagedList).ListItems, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.cloudGuard.managedList.isEditable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciCloudGuardManagedList).IsEditable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.cloudGuard.managedList.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciCloudGuardManagedList).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.cloudGuard.managedList.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciCloudGuardManagedList).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.cloudGuard.managedList.freeformTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciCloudGuardManagedList).FreeformTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.cloudGuard.managedList.definedTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciCloudGuardManagedList).DefinedTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.bastion.session.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciBastionSession).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.bastion.session.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciBastionSession).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.bastion.session.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciBastionSession).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.bastion.session.sessionType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciBastionSession).SessionType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.bastion.session.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciBastionSession).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.bastion.session.ttlInSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciBastionSession).TtlInSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.bastion.session.targetInstance": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciBastionSession).TargetInstance, ok = plugin.RawToTValue[*mqlOciComputeInstance](v.Value, v.Error)
+		return
+	},
+	"oci.bastion.session.targetPrivateIp": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciBastionSession).TargetPrivateIp, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.bastion.session.targetPort": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciBastionSession).TargetPort, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.bastion.session.targetUser": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciBastionSession).TargetUser, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.bastion.session.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciBastionSession).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 }
 
 func SetData(resource plugin.Resource, field string, val *llx.RawData) error {
@@ -27466,9 +34536,13 @@ type mqlOciTenancy struct {
 	Id              plugin.TValue[string]
 	Name            plugin.TValue[string]
 	Description     plugin.TValue[string]
+	HomeRegion      plugin.TValue[*mqlOciRegion]
+	RootCompartment plugin.TValue[*mqlOciCompartment]
+	Created         plugin.TValue[*time.Time]
 	RetentionPeriod plugin.TValue[*time.Time]
 	FreeformTags    plugin.TValue[map[string]any]
 	DefinedTags     plugin.TValue[map[string]any]
+	TagDefaults     plugin.TValue[[]any]
 }
 
 // createOciTenancy creates a new instance of this resource
@@ -27520,6 +34594,44 @@ func (c *mqlOciTenancy) GetDescription() *plugin.TValue[string] {
 	return &c.Description
 }
 
+func (c *mqlOciTenancy) GetHomeRegion() *plugin.TValue[*mqlOciRegion] {
+	return plugin.GetOrCompute[*mqlOciRegion](&c.HomeRegion, func() (*mqlOciRegion, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.tenancy", c.__id, "homeRegion")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciRegion), nil
+			}
+		}
+
+		return c.homeRegion()
+	})
+}
+
+func (c *mqlOciTenancy) GetRootCompartment() *plugin.TValue[*mqlOciCompartment] {
+	return plugin.GetOrCompute[*mqlOciCompartment](&c.RootCompartment, func() (*mqlOciCompartment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.tenancy", c.__id, "rootCompartment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciCompartment), nil
+			}
+		}
+
+		return c.rootCompartment()
+	})
+}
+
+func (c *mqlOciTenancy) GetCreated() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.Created, func() (*time.Time, error) {
+		return c.created()
+	})
+}
+
 func (c *mqlOciTenancy) GetRetentionPeriod() *plugin.TValue[*time.Time] {
 	return plugin.GetOrCompute[*time.Time](&c.RetentionPeriod, func() (*time.Time, error) {
 		return c.retentionPeriod()
@@ -27532,6 +34644,22 @@ func (c *mqlOciTenancy) GetFreeformTags() *plugin.TValue[map[string]any] {
 
 func (c *mqlOciTenancy) GetDefinedTags() *plugin.TValue[map[string]any] {
 	return &c.DefinedTags
+}
+
+func (c *mqlOciTenancy) GetTagDefaults() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TagDefaults, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.tenancy", c.__id, "tagDefaults")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.tagDefaults()
+	})
 }
 
 // mqlOciRegion for the oci.region resource
@@ -27603,15 +34731,20 @@ type mqlOciCompartment struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlOciCompartmentInternal it will be used here
-	Id           plugin.TValue[string]
-	Name         plugin.TValue[string]
-	Parent       plugin.TValue[*mqlOciCompartment]
-	IsAccessible plugin.TValue[bool]
-	Description  plugin.TValue[string]
-	Created      plugin.TValue[*time.Time]
-	State        plugin.TValue[string]
-	FreeformTags plugin.TValue[map[string]any]
-	DefinedTags  plugin.TValue[map[string]any]
+	Id               plugin.TValue[string]
+	Name             plugin.TValue[string]
+	Parent           plugin.TValue[*mqlOciCompartment]
+	IsAccessible     plugin.TValue[bool]
+	Children         plugin.TValue[[]any]
+	Policies         plugin.TValue[[]any]
+	SecurityZone     plugin.TValue[*mqlOciCloudGuardSecurityZone]
+	CloudGuardTarget plugin.TValue[*mqlOciCloudGuardTarget]
+	Description      plugin.TValue[string]
+	Created          plugin.TValue[*time.Time]
+	State            plugin.TValue[string]
+	InactiveStatus   plugin.TValue[int64]
+	FreeformTags     plugin.TValue[map[string]any]
+	DefinedTags      plugin.TValue[map[string]any]
 }
 
 // createOciCompartment creates a new instance of this resource
@@ -27681,6 +34814,70 @@ func (c *mqlOciCompartment) GetIsAccessible() *plugin.TValue[bool] {
 	})
 }
 
+func (c *mqlOciCompartment) GetChildren() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Children, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.compartment", c.__id, "children")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.children()
+	})
+}
+
+func (c *mqlOciCompartment) GetPolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Policies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.compartment", c.__id, "policies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.policies()
+	})
+}
+
+func (c *mqlOciCompartment) GetSecurityZone() *plugin.TValue[*mqlOciCloudGuardSecurityZone] {
+	return plugin.GetOrCompute[*mqlOciCloudGuardSecurityZone](&c.SecurityZone, func() (*mqlOciCloudGuardSecurityZone, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.compartment", c.__id, "securityZone")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciCloudGuardSecurityZone), nil
+			}
+		}
+
+		return c.securityZone()
+	})
+}
+
+func (c *mqlOciCompartment) GetCloudGuardTarget() *plugin.TValue[*mqlOciCloudGuardTarget] {
+	return plugin.GetOrCompute[*mqlOciCloudGuardTarget](&c.CloudGuardTarget, func() (*mqlOciCloudGuardTarget, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.compartment", c.__id, "cloudGuardTarget")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciCloudGuardTarget), nil
+			}
+		}
+
+		return c.cloudGuardTarget()
+	})
+}
+
 func (c *mqlOciCompartment) GetDescription() *plugin.TValue[string] {
 	return &c.Description
 }
@@ -27691,6 +34888,10 @@ func (c *mqlOciCompartment) GetCreated() *plugin.TValue[*time.Time] {
 
 func (c *mqlOciCompartment) GetState() *plugin.TValue[string] {
 	return &c.State
+}
+
+func (c *mqlOciCompartment) GetInactiveStatus() *plugin.TValue[int64] {
+	return &c.InactiveStatus
 }
 
 func (c *mqlOciCompartment) GetFreeformTags() *plugin.TValue[map[string]any] {
@@ -27714,6 +34915,7 @@ type mqlOciIdentity struct {
 	NetworkSources       plugin.TValue[[]any]
 	AuthenticationPolicy plugin.TValue[*mqlOciIdentityAuthenticationPolicy]
 	Domains              plugin.TValue[[]any]
+	TagDefaults          plugin.TValue[[]any]
 }
 
 // createOciIdentity creates a new instance of this resource
@@ -27881,39 +35083,73 @@ func (c *mqlOciIdentity) GetDomains() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlOciIdentity) GetTagDefaults() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TagDefaults, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.identity", c.__id, "tagDefaults")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.tagDefaults()
+	})
+}
+
 // mqlOciIdentityDomain for the oci.identity.domain resource
 type mqlOciIdentityDomain struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlOciIdentityDomainInternal
-	Id                                   plugin.TValue[string]
-	Name                                 plugin.TValue[string]
-	Description                          plugin.TValue[string]
-	Compartment                          plugin.TValue[*mqlOciCompartment]
-	Type                                 plugin.TValue[string]
-	LicenseType                          plugin.TValue[string]
-	HomeRegion                           plugin.TValue[string]
-	ReplicaRegions                       plugin.TValue[[]any]
-	IsHiddenOnLogin                      plugin.TValue[bool]
-	Users                                plugin.TValue[[]any]
-	Groups                               plugin.TValue[[]any]
-	PasswordPolicies                     plugin.TValue[[]any]
-	AuthenticationFactorSettings         plugin.TValue[*mqlOciIdentityDomainAuthenticationFactorSettings]
-	Apps                                 plugin.TValue[[]any]
-	Policies                             plugin.TValue[[]any]
-	Rules                                plugin.TValue[[]any]
-	Conditions                           plugin.TValue[[]any]
-	NetworkPerimeters                    plugin.TValue[[]any]
-	KeepMeSignedInEnabled                plugin.TValue[bool]
-	KeepMeSignedInPromptEnabled          plugin.TValue[bool]
-	KeepMeSignedInTokenValidityInDays    plugin.TValue[int64]
-	KeepMeSignedInLastUsedValidityInDays plugin.TValue[int64]
-	KeepMeSignedInMaxAllowedSessions     plugin.TValue[int64]
-	TermsOfUsePromptDisabled             plugin.TValue[bool]
-	State                                plugin.TValue[string]
-	Created                              plugin.TValue[*time.Time]
-	FreeformTags                         plugin.TValue[map[string]any]
-	DefinedTags                          plugin.TValue[map[string]any]
+	Id                                        plugin.TValue[string]
+	Name                                      plugin.TValue[string]
+	Description                               plugin.TValue[string]
+	Compartment                               plugin.TValue[*mqlOciCompartment]
+	Type                                      plugin.TValue[string]
+	LicenseType                               plugin.TValue[string]
+	HomeRegion                                plugin.TValue[string]
+	ReplicaRegions                            plugin.TValue[[]any]
+	IsHiddenOnLogin                           plugin.TValue[bool]
+	Users                                     plugin.TValue[[]any]
+	Groups                                    plugin.TValue[[]any]
+	PasswordPolicies                          plugin.TValue[[]any]
+	AuthenticationFactorSettings              plugin.TValue[*mqlOciIdentityDomainAuthenticationFactorSettings]
+	Apps                                      plugin.TValue[[]any]
+	Policies                                  plugin.TValue[[]any]
+	Rules                                     plugin.TValue[[]any]
+	Conditions                                plugin.TValue[[]any]
+	NetworkPerimeters                         plugin.TValue[[]any]
+	KeepMeSignedInEnabled                     plugin.TValue[bool]
+	KeepMeSignedInPromptEnabled               plugin.TValue[bool]
+	KeepMeSignedInTokenValidityInDays         plugin.TValue[int64]
+	KeepMeSignedInLastUsedValidityInDays      plugin.TValue[int64]
+	KeepMeSignedInMaxAllowedSessions          plugin.TValue[int64]
+	TermsOfUsePromptDisabled                  plugin.TValue[bool]
+	IdentityProviders                         plugin.TValue[[]any]
+	SigningCertPublicAccess                   plugin.TValue[bool]
+	ReAuthWhenChangingMyAuthenticationFactors plugin.TValue[bool]
+	ReAuthFactors                             plugin.TValue[[]any]
+	CustomerSupportAccess                     plugin.TValue[string]
+	AuditEventRetentionPeriodInDays           plugin.TValue[int64]
+	ServiceAdminCannotListOtherUsers          plugin.TValue[bool]
+	UserPrincipalSessionTokenMaxExpiry        plugin.TValue[int64]
+	PrimaryEmailRequired                      plugin.TValue[bool]
+	UserAllowedToSetRecoveryEmail             plugin.TValue[bool]
+	EndUsersCanChangePassword                 plugin.TValue[bool]
+	EndUsersCanUpdateSecuritySettings         plugin.TValue[bool]
+	EndUsersCanManageCapabilities             plugin.TValue[bool]
+	AccountRecoveryFactors                    plugin.TValue[[]any]
+	AccountRecoveryMaxIncorrectAttempts       plugin.TValue[int64]
+	AccountRecoveryLockoutDuration            plugin.TValue[int64]
+	DynamicResourceGroups                     plugin.TValue[[]any]
+	SocialIdentityProviders                   plugin.TValue[[]any]
+	State                                     plugin.TValue[string]
+	Created                                   plugin.TValue[*time.Time]
+	FreeformTags                              plugin.TValue[map[string]any]
+	DefinedTags                               plugin.TValue[map[string]any]
 }
 
 // createOciIdentityDomain creates a new instance of this resource
@@ -28181,6 +35417,144 @@ func (c *mqlOciIdentityDomain) GetTermsOfUsePromptDisabled() *plugin.TValue[bool
 	})
 }
 
+func (c *mqlOciIdentityDomain) GetIdentityProviders() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IdentityProviders, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.identity.domain", c.__id, "identityProviders")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.identityProviders()
+	})
+}
+
+func (c *mqlOciIdentityDomain) GetSigningCertPublicAccess() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.SigningCertPublicAccess, func() (bool, error) {
+		return c.signingCertPublicAccess()
+	})
+}
+
+func (c *mqlOciIdentityDomain) GetReAuthWhenChangingMyAuthenticationFactors() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ReAuthWhenChangingMyAuthenticationFactors, func() (bool, error) {
+		return c.reAuthWhenChangingMyAuthenticationFactors()
+	})
+}
+
+func (c *mqlOciIdentityDomain) GetReAuthFactors() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ReAuthFactors, func() ([]any, error) {
+		return c.reAuthFactors()
+	})
+}
+
+func (c *mqlOciIdentityDomain) GetCustomerSupportAccess() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CustomerSupportAccess, func() (string, error) {
+		return c.customerSupportAccess()
+	})
+}
+
+func (c *mqlOciIdentityDomain) GetAuditEventRetentionPeriodInDays() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.AuditEventRetentionPeriodInDays, func() (int64, error) {
+		return c.auditEventRetentionPeriodInDays()
+	})
+}
+
+func (c *mqlOciIdentityDomain) GetServiceAdminCannotListOtherUsers() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ServiceAdminCannotListOtherUsers, func() (bool, error) {
+		return c.serviceAdminCannotListOtherUsers()
+	})
+}
+
+func (c *mqlOciIdentityDomain) GetUserPrincipalSessionTokenMaxExpiry() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.UserPrincipalSessionTokenMaxExpiry, func() (int64, error) {
+		return c.userPrincipalSessionTokenMaxExpiry()
+	})
+}
+
+func (c *mqlOciIdentityDomain) GetPrimaryEmailRequired() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.PrimaryEmailRequired, func() (bool, error) {
+		return c.primaryEmailRequired()
+	})
+}
+
+func (c *mqlOciIdentityDomain) GetUserAllowedToSetRecoveryEmail() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.UserAllowedToSetRecoveryEmail, func() (bool, error) {
+		return c.userAllowedToSetRecoveryEmail()
+	})
+}
+
+func (c *mqlOciIdentityDomain) GetEndUsersCanChangePassword() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.EndUsersCanChangePassword, func() (bool, error) {
+		return c.endUsersCanChangePassword()
+	})
+}
+
+func (c *mqlOciIdentityDomain) GetEndUsersCanUpdateSecuritySettings() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.EndUsersCanUpdateSecuritySettings, func() (bool, error) {
+		return c.endUsersCanUpdateSecuritySettings()
+	})
+}
+
+func (c *mqlOciIdentityDomain) GetEndUsersCanManageCapabilities() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.EndUsersCanManageCapabilities, func() (bool, error) {
+		return c.endUsersCanManageCapabilities()
+	})
+}
+
+func (c *mqlOciIdentityDomain) GetAccountRecoveryFactors() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AccountRecoveryFactors, func() ([]any, error) {
+		return c.accountRecoveryFactors()
+	})
+}
+
+func (c *mqlOciIdentityDomain) GetAccountRecoveryMaxIncorrectAttempts() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.AccountRecoveryMaxIncorrectAttempts, func() (int64, error) {
+		return c.accountRecoveryMaxIncorrectAttempts()
+	})
+}
+
+func (c *mqlOciIdentityDomain) GetAccountRecoveryLockoutDuration() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.AccountRecoveryLockoutDuration, func() (int64, error) {
+		return c.accountRecoveryLockoutDuration()
+	})
+}
+
+func (c *mqlOciIdentityDomain) GetDynamicResourceGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DynamicResourceGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.identity.domain", c.__id, "dynamicResourceGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.dynamicResourceGroups()
+	})
+}
+
+func (c *mqlOciIdentityDomain) GetSocialIdentityProviders() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SocialIdentityProviders, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.identity.domain", c.__id, "socialIdentityProviders")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.socialIdentityProviders()
+	})
+}
+
 func (c *mqlOciIdentityDomain) GetState() *plugin.TValue[string] {
 	return &c.State
 }
@@ -28195,6 +35569,251 @@ func (c *mqlOciIdentityDomain) GetFreeformTags() *plugin.TValue[map[string]any] 
 
 func (c *mqlOciIdentityDomain) GetDefinedTags() *plugin.TValue[map[string]any] {
 	return &c.DefinedTags
+}
+
+// mqlOciIdentityDomainIdentityProvider for the oci.identity.domain.identityProvider resource
+type mqlOciIdentityDomainIdentityProvider struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciIdentityDomainIdentityProviderInternal
+	Id                                        plugin.TValue[string]
+	Ocid                                      plugin.TValue[string]
+	Name                                      plugin.TValue[string]
+	Description                               plugin.TValue[string]
+	Enabled                                   plugin.TValue[bool]
+	Type                                      plugin.TValue[string]
+	ShownOnLoginPage                          plugin.TValue[bool]
+	PartnerProviderId                         plugin.TValue[string]
+	TenantProviderId                          plugin.TValue[string]
+	IdpSsoUrl                                 plugin.TValue[string]
+	SignatureHashAlgorithm                    plugin.TValue[string]
+	RequiresEncryptedAssertion                plugin.TValue[bool]
+	RequireForceAuthn                         plugin.TValue[bool]
+	SamlHoKRequired                           plugin.TValue[bool]
+	IncludeSigningCertInSignature             plugin.TValue[bool]
+	AuthnRequestBinding                       plugin.TValue[string]
+	LogoutEnabled                             plugin.TValue[bool]
+	NameIdFormat                              plugin.TValue[string]
+	RequestedAuthenticationContext            plugin.TValue[[]any]
+	UserMappingMethod                         plugin.TValue[string]
+	UserMappingStoreAttribute                 plugin.TValue[string]
+	AssertionAttribute                        plugin.TValue[string]
+	JitUserProvEnabled                        plugin.TValue[bool]
+	JitUserProvCreateUserEnabled              plugin.TValue[bool]
+	JitUserProvAttributeUpdateEnabled         plugin.TValue[bool]
+	JitUserProvGroupAssertionAttributeEnabled plugin.TValue[bool]
+	JitUserProvGroupStaticListEnabled         plugin.TValue[bool]
+	JitUserProvGroupAssignmentMethod          plugin.TValue[string]
+	JitUserProvGroupMappingMode               plugin.TValue[string]
+	JitUserProvGroupSAMLAttributeName         plugin.TValue[string]
+	JitUserProvAssignedGroups                 plugin.TValue[[]any]
+	SigningCertificate                        plugin.TValue[plugin.Resource]
+	EncryptionCertificate                     plugin.TValue[plugin.Resource]
+	Created                                   plugin.TValue[*time.Time]
+}
+
+// createOciIdentityDomainIdentityProvider creates a new instance of this resource
+func createOciIdentityDomainIdentityProvider(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciIdentityDomainIdentityProvider{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.identity.domain.identityProvider", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciIdentityDomainIdentityProvider) MqlName() string {
+	return "oci.identity.domain.identityProvider"
+}
+
+func (c *mqlOciIdentityDomainIdentityProvider) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciIdentityDomainIdentityProvider) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciIdentityDomainIdentityProvider) GetOcid() *plugin.TValue[string] {
+	return &c.Ocid
+}
+
+func (c *mqlOciIdentityDomainIdentityProvider) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOciIdentityDomainIdentityProvider) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlOciIdentityDomainIdentityProvider) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlOciIdentityDomainIdentityProvider) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlOciIdentityDomainIdentityProvider) GetShownOnLoginPage() *plugin.TValue[bool] {
+	return &c.ShownOnLoginPage
+}
+
+func (c *mqlOciIdentityDomainIdentityProvider) GetPartnerProviderId() *plugin.TValue[string] {
+	return &c.PartnerProviderId
+}
+
+func (c *mqlOciIdentityDomainIdentityProvider) GetTenantProviderId() *plugin.TValue[string] {
+	return &c.TenantProviderId
+}
+
+func (c *mqlOciIdentityDomainIdentityProvider) GetIdpSsoUrl() *plugin.TValue[string] {
+	return &c.IdpSsoUrl
+}
+
+func (c *mqlOciIdentityDomainIdentityProvider) GetSignatureHashAlgorithm() *plugin.TValue[string] {
+	return &c.SignatureHashAlgorithm
+}
+
+func (c *mqlOciIdentityDomainIdentityProvider) GetRequiresEncryptedAssertion() *plugin.TValue[bool] {
+	return &c.RequiresEncryptedAssertion
+}
+
+func (c *mqlOciIdentityDomainIdentityProvider) GetRequireForceAuthn() *plugin.TValue[bool] {
+	return &c.RequireForceAuthn
+}
+
+func (c *mqlOciIdentityDomainIdentityProvider) GetSamlHoKRequired() *plugin.TValue[bool] {
+	return &c.SamlHoKRequired
+}
+
+func (c *mqlOciIdentityDomainIdentityProvider) GetIncludeSigningCertInSignature() *plugin.TValue[bool] {
+	return &c.IncludeSigningCertInSignature
+}
+
+func (c *mqlOciIdentityDomainIdentityProvider) GetAuthnRequestBinding() *plugin.TValue[string] {
+	return &c.AuthnRequestBinding
+}
+
+func (c *mqlOciIdentityDomainIdentityProvider) GetLogoutEnabled() *plugin.TValue[bool] {
+	return &c.LogoutEnabled
+}
+
+func (c *mqlOciIdentityDomainIdentityProvider) GetNameIdFormat() *plugin.TValue[string] {
+	return &c.NameIdFormat
+}
+
+func (c *mqlOciIdentityDomainIdentityProvider) GetRequestedAuthenticationContext() *plugin.TValue[[]any] {
+	return &c.RequestedAuthenticationContext
+}
+
+func (c *mqlOciIdentityDomainIdentityProvider) GetUserMappingMethod() *plugin.TValue[string] {
+	return &c.UserMappingMethod
+}
+
+func (c *mqlOciIdentityDomainIdentityProvider) GetUserMappingStoreAttribute() *plugin.TValue[string] {
+	return &c.UserMappingStoreAttribute
+}
+
+func (c *mqlOciIdentityDomainIdentityProvider) GetAssertionAttribute() *plugin.TValue[string] {
+	return &c.AssertionAttribute
+}
+
+func (c *mqlOciIdentityDomainIdentityProvider) GetJitUserProvEnabled() *plugin.TValue[bool] {
+	return &c.JitUserProvEnabled
+}
+
+func (c *mqlOciIdentityDomainIdentityProvider) GetJitUserProvCreateUserEnabled() *plugin.TValue[bool] {
+	return &c.JitUserProvCreateUserEnabled
+}
+
+func (c *mqlOciIdentityDomainIdentityProvider) GetJitUserProvAttributeUpdateEnabled() *plugin.TValue[bool] {
+	return &c.JitUserProvAttributeUpdateEnabled
+}
+
+func (c *mqlOciIdentityDomainIdentityProvider) GetJitUserProvGroupAssertionAttributeEnabled() *plugin.TValue[bool] {
+	return &c.JitUserProvGroupAssertionAttributeEnabled
+}
+
+func (c *mqlOciIdentityDomainIdentityProvider) GetJitUserProvGroupStaticListEnabled() *plugin.TValue[bool] {
+	return &c.JitUserProvGroupStaticListEnabled
+}
+
+func (c *mqlOciIdentityDomainIdentityProvider) GetJitUserProvGroupAssignmentMethod() *plugin.TValue[string] {
+	return &c.JitUserProvGroupAssignmentMethod
+}
+
+func (c *mqlOciIdentityDomainIdentityProvider) GetJitUserProvGroupMappingMode() *plugin.TValue[string] {
+	return &c.JitUserProvGroupMappingMode
+}
+
+func (c *mqlOciIdentityDomainIdentityProvider) GetJitUserProvGroupSAMLAttributeName() *plugin.TValue[string] {
+	return &c.JitUserProvGroupSAMLAttributeName
+}
+
+func (c *mqlOciIdentityDomainIdentityProvider) GetJitUserProvAssignedGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.JitUserProvAssignedGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.identity.domain.identityProvider", c.__id, "jitUserProvAssignedGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.jitUserProvAssignedGroups()
+	})
+}
+
+func (c *mqlOciIdentityDomainIdentityProvider) GetSigningCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.SigningCertificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.identity.domain.identityProvider", c.__id, "signingCertificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.signingCertificate()
+	})
+}
+
+func (c *mqlOciIdentityDomainIdentityProvider) GetEncryptionCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.EncryptionCertificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.identity.domain.identityProvider", c.__id, "encryptionCertificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.encryptionCertificate()
+	})
+}
+
+func (c *mqlOciIdentityDomainIdentityProvider) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
 }
 
 // mqlOciIdentityDomainUser for the oci.identity.domain.user resource
@@ -28224,6 +35843,7 @@ type mqlOciIdentityDomainUser struct {
 	Capabilities                  plugin.TValue[map[string]any]
 	Groups                        plugin.TValue[[]any]
 	GroupMemberships              plugin.TValue[[]any]
+	Credentials                   plugin.TValue[[]any]
 	Created                       plugin.TValue[*time.Time]
 }
 
@@ -28356,6 +35976,22 @@ func (c *mqlOciIdentityDomainUser) GetGroupMemberships() *plugin.TValue[[]any] {
 		}
 
 		return c.groupMemberships()
+	})
+}
+
+func (c *mqlOciIdentityDomainUser) GetCredentials() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Credentials, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.identity.domain.user", c.__id, "credentials")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.credentials()
 	})
 }
 
@@ -28862,18 +36498,25 @@ func (c *mqlOciIdentityDomainAuthenticationFactorSettings) GetMfaEnabledCategory
 type mqlOciIdentityDomainApp struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlOciIdentityDomainAppInternal it will be used here
-	Id              plugin.TValue[string]
-	Name            plugin.TValue[string]
-	DisplayName     plugin.TValue[string]
-	Description     plugin.TValue[string]
-	Active          plugin.TValue[bool]
-	IsOAuthClient   plugin.TValue[bool]
-	IsOAuthResource plugin.TValue[bool]
-	ClientType      plugin.TValue[string]
-	AllowedGrants   plugin.TValue[[]any]
-	LandingPageUrl  plugin.TValue[string]
-	IsWebTierPolicy plugin.TValue[bool]
+	mqlOciIdentityDomainAppInternal
+	Id                         plugin.TValue[string]
+	Name                       plugin.TValue[string]
+	DisplayName                plugin.TValue[string]
+	Description                plugin.TValue[string]
+	Active                     plugin.TValue[bool]
+	IsOAuthClient              plugin.TValue[bool]
+	IsOAuthResource            plugin.TValue[bool]
+	ClientType                 plugin.TValue[string]
+	AllowedGrants              plugin.TValue[[]any]
+	LandingPageUrl             plugin.TValue[string]
+	IsWebTierPolicy            plugin.TValue[bool]
+	Certificates               plugin.TValue[[]any]
+	IdTokenEncryptionAlgorithm plugin.TValue[string]
+	SamlSigningCertificate     plugin.TValue[plugin.Resource]
+	SamlEncryptionCertificate  plugin.TValue[plugin.Resource]
+	SamlEncryptAssertion       plugin.TValue[bool]
+	SamlEncryptionAlgorithm    plugin.TValue[string]
+	SamlKeyEncryptionAlgorithm plugin.TValue[string]
 }
 
 // createOciIdentityDomainApp creates a new instance of this resource
@@ -28950,6 +36593,70 @@ func (c *mqlOciIdentityDomainApp) GetLandingPageUrl() *plugin.TValue[string] {
 
 func (c *mqlOciIdentityDomainApp) GetIsWebTierPolicy() *plugin.TValue[bool] {
 	return &c.IsWebTierPolicy
+}
+
+func (c *mqlOciIdentityDomainApp) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.identity.domain.app", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
+}
+
+func (c *mqlOciIdentityDomainApp) GetIdTokenEncryptionAlgorithm() *plugin.TValue[string] {
+	return &c.IdTokenEncryptionAlgorithm
+}
+
+func (c *mqlOciIdentityDomainApp) GetSamlSigningCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.SamlSigningCertificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.identity.domain.app", c.__id, "samlSigningCertificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.samlSigningCertificate()
+	})
+}
+
+func (c *mqlOciIdentityDomainApp) GetSamlEncryptionCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.SamlEncryptionCertificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.identity.domain.app", c.__id, "samlEncryptionCertificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.samlEncryptionCertificate()
+	})
+}
+
+func (c *mqlOciIdentityDomainApp) GetSamlEncryptAssertion() *plugin.TValue[bool] {
+	return &c.SamlEncryptAssertion
+}
+
+func (c *mqlOciIdentityDomainApp) GetSamlEncryptionAlgorithm() *plugin.TValue[string] {
+	return &c.SamlEncryptionAlgorithm
+}
+
+func (c *mqlOciIdentityDomainApp) GetSamlKeyEncryptionAlgorithm() *plugin.TValue[string] {
+	return &c.SamlKeyEncryptionAlgorithm
 }
 
 // mqlOciIdentityDomainPolicy for the oci.identity.domain.policy resource
@@ -29381,11 +37088,14 @@ type mqlOciIdentityUser struct {
 	Name                    plugin.TValue[string]
 	Description             plugin.TValue[string]
 	Created                 plugin.TValue[*time.Time]
+	CreatedBy               plugin.TValue[string]
 	State                   plugin.TValue[string]
 	MfaActivated            plugin.TValue[bool]
 	Email                   plugin.TValue[string]
 	EmailVerified           plugin.TValue[bool]
 	ExternalIdentifier      plugin.TValue[string]
+	DbUserName              plugin.TValue[string]
+	InactiveStatus          plugin.TValue[int64]
 	IdentityProvider        plugin.TValue[*mqlOciIdentityIdentityProvider]
 	Capabilities            plugin.TValue[map[string]any]
 	LastLogin               plugin.TValue[*time.Time]
@@ -29396,6 +37106,7 @@ type mqlOciIdentityUser struct {
 	CustomerSecretKeys      plugin.TValue[[]any]
 	AuthTokens              plugin.TValue[[]any]
 	Groups                  plugin.TValue[[]any]
+	Policies                plugin.TValue[[]any]
 	MfaDevices              plugin.TValue[[]any]
 	DbCredentials           plugin.TValue[[]any]
 	SmtpCredentials         plugin.TValue[[]any]
@@ -29471,6 +37182,12 @@ func (c *mqlOciIdentityUser) GetCreated() *plugin.TValue[*time.Time] {
 	return &c.Created
 }
 
+func (c *mqlOciIdentityUser) GetCreatedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CreatedBy, func() (string, error) {
+		return c.createdBy()
+	})
+}
+
 func (c *mqlOciIdentityUser) GetState() *plugin.TValue[string] {
 	return &c.State
 }
@@ -29489,6 +37206,14 @@ func (c *mqlOciIdentityUser) GetEmailVerified() *plugin.TValue[bool] {
 
 func (c *mqlOciIdentityUser) GetExternalIdentifier() *plugin.TValue[string] {
 	return &c.ExternalIdentifier
+}
+
+func (c *mqlOciIdentityUser) GetDbUserName() *plugin.TValue[string] {
+	return &c.DbUserName
+}
+
+func (c *mqlOciIdentityUser) GetInactiveStatus() *plugin.TValue[int64] {
+	return &c.InactiveStatus
 }
 
 func (c *mqlOciIdentityUser) GetIdentityProvider() *plugin.TValue[*mqlOciIdentityIdentityProvider] {
@@ -29588,6 +37313,22 @@ func (c *mqlOciIdentityUser) GetGroups() *plugin.TValue[[]any] {
 		}
 
 		return c.groups()
+	})
+}
+
+func (c *mqlOciIdentityUser) GetPolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Policies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.identity.user", c.__id, "policies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.policies()
 	})
 }
 
@@ -29945,6 +37686,7 @@ type mqlOciIdentityGroup struct {
 	FreeformTags plugin.TValue[map[string]any]
 	DefinedTags  plugin.TValue[map[string]any]
 	Members      plugin.TValue[[]any]
+	Policies     plugin.TValue[[]any]
 }
 
 // createOciIdentityGroup creates a new instance of this resource
@@ -30044,6 +37786,22 @@ func (c *mqlOciIdentityGroup) GetMembers() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlOciIdentityGroup) GetPolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Policies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.identity.group", c.__id, "policies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.policies()
+	})
+}
+
 // mqlOciIdentityPolicy for the oci.identity.policy resource
 type mqlOciIdentityPolicy struct {
 	MqlRuntime *plugin.Runtime
@@ -30054,7 +37812,9 @@ type mqlOciIdentityPolicy struct {
 	Name             plugin.TValue[string]
 	Description      plugin.TValue[string]
 	Created          plugin.TValue[*time.Time]
+	CreatedBy        plugin.TValue[string]
 	State            plugin.TValue[string]
+	InactiveStatus   plugin.TValue[int64]
 	Statements       plugin.TValue[[]any]
 	ParsedStatements plugin.TValue[[]any]
 	VersionDate      plugin.TValue[*time.Time]
@@ -30131,8 +37891,18 @@ func (c *mqlOciIdentityPolicy) GetCreated() *plugin.TValue[*time.Time] {
 	return &c.Created
 }
 
+func (c *mqlOciIdentityPolicy) GetCreatedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CreatedBy, func() (string, error) {
+		return c.createdBy()
+	})
+}
+
 func (c *mqlOciIdentityPolicy) GetState() *plugin.TValue[string] {
 	return &c.State
+}
+
+func (c *mqlOciIdentityPolicy) GetInactiveStatus() *plugin.TValue[int64] {
+	return &c.InactiveStatus
 }
 
 func (c *mqlOciIdentityPolicy) GetStatements() *plugin.TValue[[]any] {
@@ -30874,12 +38644,114 @@ func (c *mqlOciIdentityNetworkSource) GetDefinedTags() *plugin.TValue[map[string
 	return &c.DefinedTags
 }
 
+// mqlOciIdentityTagDefault for the oci.identity.tagDefault resource
+type mqlOciIdentityTagDefault struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciIdentityTagDefaultInternal
+	Id                plugin.TValue[string]
+	Compartment       plugin.TValue[*mqlOciCompartment]
+	TagNamespaceId    plugin.TValue[string]
+	TagDefinitionId   plugin.TValue[string]
+	TagDefinitionName plugin.TValue[string]
+	Value             plugin.TValue[string]
+	IsRequired        plugin.TValue[bool]
+	State             plugin.TValue[string]
+	Created           plugin.TValue[*time.Time]
+}
+
+// createOciIdentityTagDefault creates a new instance of this resource
+func createOciIdentityTagDefault(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciIdentityTagDefault{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.identity.tagDefault", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciIdentityTagDefault) MqlName() string {
+	return "oci.identity.tagDefault"
+}
+
+func (c *mqlOciIdentityTagDefault) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciIdentityTagDefault) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciIdentityTagDefault) GetCompartment() *plugin.TValue[*mqlOciCompartment] {
+	return plugin.GetOrCompute[*mqlOciCompartment](&c.Compartment, func() (*mqlOciCompartment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.identity.tagDefault", c.__id, "compartment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciCompartment), nil
+			}
+		}
+
+		return c.compartment()
+	})
+}
+
+func (c *mqlOciIdentityTagDefault) GetTagNamespaceId() *plugin.TValue[string] {
+	return &c.TagNamespaceId
+}
+
+func (c *mqlOciIdentityTagDefault) GetTagDefinitionId() *plugin.TValue[string] {
+	return &c.TagDefinitionId
+}
+
+func (c *mqlOciIdentityTagDefault) GetTagDefinitionName() *plugin.TValue[string] {
+	return &c.TagDefinitionName
+}
+
+func (c *mqlOciIdentityTagDefault) GetValue() *plugin.TValue[string] {
+	return &c.Value
+}
+
+func (c *mqlOciIdentityTagDefault) GetIsRequired() *plugin.TValue[bool] {
+	return &c.IsRequired
+}
+
+func (c *mqlOciIdentityTagDefault) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlOciIdentityTagDefault) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
 // mqlOciIdentityAuthenticationPolicy for the oci.identity.authenticationPolicy resource
 type mqlOciIdentityAuthenticationPolicy struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlOciIdentityAuthenticationPolicyInternal it will be used here
 	CompartmentID                      plugin.TValue[string]
+	Compartment                        plugin.TValue[*mqlOciCompartment]
 	MinimumPasswordLength              plugin.TValue[int64]
 	PasswordRequiresUppercase          plugin.TValue[bool]
 	PasswordRequiresLowercase          plugin.TValue[bool]
@@ -30887,6 +38759,7 @@ type mqlOciIdentityAuthenticationPolicy struct {
 	PasswordRequiresSpecial            plugin.TValue[bool]
 	PasswordUsernameContainmentAllowed plugin.TValue[bool]
 	NetworkSourceIds                   plugin.TValue[[]any]
+	NetworkSources                     plugin.TValue[[]any]
 }
 
 // createOciIdentityAuthenticationPolicy creates a new instance of this resource
@@ -30930,6 +38803,22 @@ func (c *mqlOciIdentityAuthenticationPolicy) GetCompartmentID() *plugin.TValue[s
 	return &c.CompartmentID
 }
 
+func (c *mqlOciIdentityAuthenticationPolicy) GetCompartment() *plugin.TValue[*mqlOciCompartment] {
+	return plugin.GetOrCompute[*mqlOciCompartment](&c.Compartment, func() (*mqlOciCompartment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.identity.authenticationPolicy", c.__id, "compartment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciCompartment), nil
+			}
+		}
+
+		return c.compartment()
+	})
+}
+
 func (c *mqlOciIdentityAuthenticationPolicy) GetMinimumPasswordLength() *plugin.TValue[int64] {
 	return &c.MinimumPasswordLength
 }
@@ -30958,15 +38847,36 @@ func (c *mqlOciIdentityAuthenticationPolicy) GetNetworkSourceIds() *plugin.TValu
 	return &c.NetworkSourceIds
 }
 
+func (c *mqlOciIdentityAuthenticationPolicy) GetNetworkSources() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.NetworkSources, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.identity.authenticationPolicy", c.__id, "networkSources")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.networkSources()
+	})
+}
+
 // mqlOciCompute for the oci.compute resource
 type mqlOciCompute struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlOciComputeInternal it will be used here
-	Instances    plugin.TValue[[]any]
-	Images       plugin.TValue[[]any]
-	BlockVolumes plugin.TValue[[]any]
-	BootVolumes  plugin.TValue[[]any]
+	Instances            plugin.TValue[[]any]
+	Images               plugin.TValue[[]any]
+	BlockVolumes         plugin.TValue[[]any]
+	BootVolumes          plugin.TValue[[]any]
+	VolumeAttachments    plugin.TValue[[]any]
+	VolumeBackupPolicies plugin.TValue[[]any]
+	VolumeBackups        plugin.TValue[[]any]
+	BootVolumeBackups    plugin.TValue[[]any]
+	VolumeGroups         plugin.TValue[[]any]
 }
 
 // createOciCompute creates a new instance of this resource
@@ -31067,6 +38977,86 @@ func (c *mqlOciCompute) GetBootVolumes() *plugin.TValue[[]any] {
 		}
 
 		return c.bootVolumes()
+	})
+}
+
+func (c *mqlOciCompute) GetVolumeAttachments() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.VolumeAttachments, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.compute", c.__id, "volumeAttachments")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.volumeAttachments()
+	})
+}
+
+func (c *mqlOciCompute) GetVolumeBackupPolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.VolumeBackupPolicies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.compute", c.__id, "volumeBackupPolicies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.volumeBackupPolicies()
+	})
+}
+
+func (c *mqlOciCompute) GetVolumeBackups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.VolumeBackups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.compute", c.__id, "volumeBackups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.volumeBackups()
+	})
+}
+
+func (c *mqlOciCompute) GetBootVolumeBackups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.BootVolumeBackups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.compute", c.__id, "bootVolumeBackups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.bootVolumeBackups()
+	})
+}
+
+func (c *mqlOciCompute) GetVolumeGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.VolumeGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.compute", c.__id, "volumeGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.volumeGroups()
 	})
 }
 
@@ -31218,6 +39208,7 @@ type mqlOciComputeInstance struct {
 	Sizing                       plugin.TValue[*mqlOciComputeInstanceSizing]
 	SourceDetails                plugin.TValue[any]
 	BootVolume                   plugin.TValue[*mqlOciComputeBootVolume]
+	VolumeAttachments            plugin.TValue[[]any]
 	BootSource                   plugin.TValue[*mqlOciComputeImageSource]
 	Metadata                     plugin.TValue[map[string]any]
 	ExtendedMetadata             plugin.TValue[any]
@@ -31236,6 +39227,7 @@ type mqlOciComputeInstance struct {
 	PortScanResult               plugin.TValue[*mqlOciVulnerabilityScanningHostPortScanResult]
 	CisBenchmarkScanResult       plugin.TValue[*mqlOciVulnerabilityScanningHostCisBenchmarkScanResult]
 	EndpointProtectionScanResult plugin.TValue[*mqlOciVulnerabilityScanningHostEndpointProtectionScanResult]
+	ManagedInstance              plugin.TValue[*mqlOciOsManagementHubManagedInstance]
 }
 
 // createOciComputeInstance creates a new instance of this resource
@@ -31435,6 +39427,22 @@ func (c *mqlOciComputeInstance) GetBootVolume() *plugin.TValue[*mqlOciComputeBoo
 	})
 }
 
+func (c *mqlOciComputeInstance) GetVolumeAttachments() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.VolumeAttachments, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.compute.instance", c.__id, "volumeAttachments")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.volumeAttachments()
+	})
+}
+
 func (c *mqlOciComputeInstance) GetBootSource() *plugin.TValue[*mqlOciComputeImageSource] {
 	return plugin.GetOrCompute[*mqlOciComputeImageSource](&c.BootSource, func() (*mqlOciComputeImageSource, error) {
 		if c.MqlRuntime.HasRecording {
@@ -31605,6 +39613,22 @@ func (c *mqlOciComputeInstance) GetEndpointProtectionScanResult() *plugin.TValue
 	})
 }
 
+func (c *mqlOciComputeInstance) GetManagedInstance() *plugin.TValue[*mqlOciOsManagementHubManagedInstance] {
+	return plugin.GetOrCompute[*mqlOciOsManagementHubManagedInstance](&c.ManagedInstance, func() (*mqlOciOsManagementHubManagedInstance, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.compute.instance", c.__id, "managedInstance")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciOsManagementHubManagedInstance), nil
+			}
+		}
+
+		return c.managedInstance()
+	})
+}
+
 // mqlOciComputePlatformSecurity for the oci.compute.platformSecurity resource
 type mqlOciComputePlatformSecurity struct {
 	MqlRuntime *plugin.Runtime
@@ -31674,6 +39698,7 @@ type mqlOciComputeLaunchConfig struct {
 	NetworkType                   plugin.TValue[string]
 	RemoteDataVolumeType          plugin.TValue[string]
 	PvEncryptionInTransitEnabled  plugin.TValue[bool]
+	EncryptionInTransitEnabled    plugin.TValue[bool]
 	ConsistentVolumeNamingEnabled plugin.TValue[bool]
 }
 
@@ -31727,6 +39752,10 @@ func (c *mqlOciComputeLaunchConfig) GetRemoteDataVolumeType() *plugin.TValue[str
 
 func (c *mqlOciComputeLaunchConfig) GetPvEncryptionInTransitEnabled() *plugin.TValue[bool] {
 	return &c.PvEncryptionInTransitEnabled
+}
+
+func (c *mqlOciComputeLaunchConfig) GetEncryptionInTransitEnabled() *plugin.TValue[bool] {
+	return &c.EncryptionInTransitEnabled
 }
 
 func (c *mqlOciComputeLaunchConfig) GetConsistentVolumeNamingEnabled() *plugin.TValue[bool] {
@@ -32257,6 +40286,10 @@ type mqlOciComputeBlockVolume struct {
 	IsAutoTuneEnabled    plugin.TValue[bool]
 	SourceVolume         plugin.TValue[*mqlOciComputeBlockVolume]
 	SourceVolumeBackupId plugin.TValue[string]
+	BackupPolicy         plugin.TValue[*mqlOciComputeVolumeBackupPolicy]
+	Backups              plugin.TValue[[]any]
+	VolumeGroup          plugin.TValue[*mqlOciComputeVolumeGroup]
+	Attachments          plugin.TValue[[]any]
 	Created              plugin.TValue[*time.Time]
 	FreeformTags         plugin.TValue[map[string]any]
 	DefinedTags          plugin.TValue[map[string]any]
@@ -32384,6 +40417,70 @@ func (c *mqlOciComputeBlockVolume) GetSourceVolumeBackupId() *plugin.TValue[stri
 	return &c.SourceVolumeBackupId
 }
 
+func (c *mqlOciComputeBlockVolume) GetBackupPolicy() *plugin.TValue[*mqlOciComputeVolumeBackupPolicy] {
+	return plugin.GetOrCompute[*mqlOciComputeVolumeBackupPolicy](&c.BackupPolicy, func() (*mqlOciComputeVolumeBackupPolicy, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.compute.blockVolume", c.__id, "backupPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciComputeVolumeBackupPolicy), nil
+			}
+		}
+
+		return c.backupPolicy()
+	})
+}
+
+func (c *mqlOciComputeBlockVolume) GetBackups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Backups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.compute.blockVolume", c.__id, "backups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.backups()
+	})
+}
+
+func (c *mqlOciComputeBlockVolume) GetVolumeGroup() *plugin.TValue[*mqlOciComputeVolumeGroup] {
+	return plugin.GetOrCompute[*mqlOciComputeVolumeGroup](&c.VolumeGroup, func() (*mqlOciComputeVolumeGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.compute.blockVolume", c.__id, "volumeGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciComputeVolumeGroup), nil
+			}
+		}
+
+		return c.volumeGroup()
+	})
+}
+
+func (c *mqlOciComputeBlockVolume) GetAttachments() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Attachments, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.compute.blockVolume", c.__id, "attachments")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.attachments()
+	})
+}
+
 func (c *mqlOciComputeBlockVolume) GetCreated() *plugin.TValue[*time.Time] {
 	return &c.Created
 }
@@ -32415,6 +40512,9 @@ type mqlOciComputeBootVolume struct {
 	SourceBootVolumeBackupId plugin.TValue[string]
 	State                    plugin.TValue[string]
 	KmsKey                   plugin.TValue[*mqlOciKmsKey]
+	BackupPolicy             plugin.TValue[*mqlOciComputeVolumeBackupPolicy]
+	Backups                  plugin.TValue[[]any]
+	VolumeGroup              plugin.TValue[*mqlOciComputeVolumeGroup]
 	Created                  plugin.TValue[*time.Time]
 	FreeformTags             plugin.TValue[map[string]any]
 	DefinedTags              plugin.TValue[map[string]any]
@@ -32546,6 +40646,54 @@ func (c *mqlOciComputeBootVolume) GetKmsKey() *plugin.TValue[*mqlOciKmsKey] {
 	})
 }
 
+func (c *mqlOciComputeBootVolume) GetBackupPolicy() *plugin.TValue[*mqlOciComputeVolumeBackupPolicy] {
+	return plugin.GetOrCompute[*mqlOciComputeVolumeBackupPolicy](&c.BackupPolicy, func() (*mqlOciComputeVolumeBackupPolicy, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.compute.bootVolume", c.__id, "backupPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciComputeVolumeBackupPolicy), nil
+			}
+		}
+
+		return c.backupPolicy()
+	})
+}
+
+func (c *mqlOciComputeBootVolume) GetBackups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Backups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.compute.bootVolume", c.__id, "backups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.backups()
+	})
+}
+
+func (c *mqlOciComputeBootVolume) GetVolumeGroup() *plugin.TValue[*mqlOciComputeVolumeGroup] {
+	return plugin.GetOrCompute[*mqlOciComputeVolumeGroup](&c.VolumeGroup, func() (*mqlOciComputeVolumeGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.compute.bootVolume", c.__id, "volumeGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciComputeVolumeGroup), nil
+			}
+		}
+
+		return c.volumeGroup()
+	})
+}
+
 func (c *mqlOciComputeBootVolume) GetCreated() *plugin.TValue[*time.Time] {
 	return &c.Created
 }
@@ -32576,12 +40724,19 @@ type mqlOciNetwork struct {
 	RouteTables           plugin.TValue[[]any]
 	PublicIps             plugin.TValue[[]any]
 	Drgs                  plugin.TValue[[]any]
+	DrgNatPolicies        plugin.TValue[[]any]
 	LocalPeeringGateways  plugin.TValue[[]any]
 	ServiceGateways       plugin.TValue[[]any]
 	Cpes                  plugin.TValue[[]any]
 	IpsecConnections      plugin.TValue[[]any]
 	VirtualCircuits       plugin.TValue[[]any]
 	CrossConnects         plugin.TValue[[]any]
+	CrossConnectGroups    plugin.TValue[[]any]
+	DhcpOptionSets        plugin.TValue[[]any]
+	DrgRouteTables        plugin.TValue[[]any]
+	DrgRouteDistributions plugin.TValue[[]any]
+	Vtaps                 plugin.TValue[[]any]
+	CaptureFilters        plugin.TValue[[]any]
 }
 
 // createOciNetwork creates a new instance of this resource
@@ -32765,6 +40920,22 @@ func (c *mqlOciNetwork) GetDrgs() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlOciNetwork) GetDrgNatPolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DrgNatPolicies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network", c.__id, "drgNatPolicies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.drgNatPolicies()
+	})
+}
+
 func (c *mqlOciNetwork) GetLocalPeeringGateways() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.LocalPeeringGateways, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -32858,6 +41029,102 @@ func (c *mqlOciNetwork) GetCrossConnects() *plugin.TValue[[]any] {
 		}
 
 		return c.crossConnects()
+	})
+}
+
+func (c *mqlOciNetwork) GetCrossConnectGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CrossConnectGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network", c.__id, "crossConnectGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.crossConnectGroups()
+	})
+}
+
+func (c *mqlOciNetwork) GetDhcpOptionSets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DhcpOptionSets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network", c.__id, "dhcpOptionSets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.dhcpOptionSets()
+	})
+}
+
+func (c *mqlOciNetwork) GetDrgRouteTables() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DrgRouteTables, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network", c.__id, "drgRouteTables")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.drgRouteTables()
+	})
+}
+
+func (c *mqlOciNetwork) GetDrgRouteDistributions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DrgRouteDistributions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network", c.__id, "drgRouteDistributions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.drgRouteDistributions()
+	})
+}
+
+func (c *mqlOciNetwork) GetVtaps() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Vtaps, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network", c.__id, "vtaps")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.vtaps()
+	})
+}
+
+func (c *mqlOciNetwork) GetCaptureFilters() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CaptureFilters, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network", c.__id, "captureFilters")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.captureFilters()
 	})
 }
 
@@ -33016,6 +41283,9 @@ type mqlOciNetworkVcn struct {
 	InternetGateways          plugin.TValue[[]any]
 	NatGateways               plugin.TValue[[]any]
 	FlowLogs                  plugin.TValue[[]any]
+	DefaultDhcpOptionSet      plugin.TValue[*mqlOciNetworkDhcpOptionSet]
+	DhcpOptionSets            plugin.TValue[[]any]
+	Vtaps                     plugin.TValue[[]any]
 }
 
 // createOciNetworkVcn creates a new instance of this resource
@@ -33303,6 +41573,54 @@ func (c *mqlOciNetworkVcn) GetFlowLogs() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlOciNetworkVcn) GetDefaultDhcpOptionSet() *plugin.TValue[*mqlOciNetworkDhcpOptionSet] {
+	return plugin.GetOrCompute[*mqlOciNetworkDhcpOptionSet](&c.DefaultDhcpOptionSet, func() (*mqlOciNetworkDhcpOptionSet, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network.vcn", c.__id, "defaultDhcpOptionSet")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciNetworkDhcpOptionSet), nil
+			}
+		}
+
+		return c.defaultDhcpOptionSet()
+	})
+}
+
+func (c *mqlOciNetworkVcn) GetDhcpOptionSets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DhcpOptionSets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network.vcn", c.__id, "dhcpOptionSets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.dhcpOptionSets()
+	})
+}
+
+func (c *mqlOciNetworkVcn) GetVtaps() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Vtaps, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network.vcn", c.__id, "vtaps")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.vtaps()
+	})
+}
+
 // mqlOciNetworkSubnet for the oci.network.subnet resource
 type mqlOciNetworkSubnet struct {
 	MqlRuntime *plugin.Runtime
@@ -33326,6 +41644,7 @@ type mqlOciNetworkSubnet struct {
 	ProhibitPublicIpOnVnic  plugin.TValue[bool]
 	ProhibitInternetIngress plugin.TValue[bool]
 	RouteTable              plugin.TValue[*mqlOciNetworkRouteTable]
+	DhcpOptionSet           plugin.TValue[*mqlOciNetworkDhcpOptionSet]
 	SecurityLists           plugin.TValue[[]any]
 	Created                 plugin.TValue[*time.Time]
 	FreeformTags            plugin.TValue[map[string]any]
@@ -33479,6 +41798,22 @@ func (c *mqlOciNetworkSubnet) GetRouteTable() *plugin.TValue[*mqlOciNetworkRoute
 	})
 }
 
+func (c *mqlOciNetworkSubnet) GetDhcpOptionSet() *plugin.TValue[*mqlOciNetworkDhcpOptionSet] {
+	return plugin.GetOrCompute[*mqlOciNetworkDhcpOptionSet](&c.DhcpOptionSet, func() (*mqlOciNetworkDhcpOptionSet, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network.subnet", c.__id, "dhcpOptionSet")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciNetworkDhcpOptionSet), nil
+			}
+		}
+
+		return c.dhcpOptionSet()
+	})
+}
+
 func (c *mqlOciNetworkSubnet) GetSecurityLists() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.SecurityLists, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -33532,20 +41867,25 @@ type mqlOciNetworkSecurityList struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlOciNetworkSecurityListInternal
-	Id                   plugin.TValue[string]
-	Compartment          plugin.TValue[*mqlOciCompartment]
-	Name                 plugin.TValue[string]
-	Created              plugin.TValue[*time.Time]
-	State                plugin.TValue[string]
-	EgressSecurityRules  plugin.TValue[[]any]
-	IngressSecurityRules plugin.TValue[[]any]
-	IngressRules         plugin.TValue[[]any]
-	EgressRules          plugin.TValue[[]any]
-	HasStatelessRules    plugin.TValue[bool]
-	Vcn                  plugin.TValue[*mqlOciNetworkVcn]
-	FreeformTags         plugin.TValue[map[string]any]
-	DefinedTags          plugin.TValue[map[string]any]
-	SystemTags           plugin.TValue[map[string]any]
+	Id                    plugin.TValue[string]
+	Compartment           plugin.TValue[*mqlOciCompartment]
+	Region                plugin.TValue[*mqlOciRegion]
+	Name                  plugin.TValue[string]
+	Created               plugin.TValue[*time.Time]
+	CreatedBy             plugin.TValue[string]
+	State                 plugin.TValue[string]
+	EgressSecurityRules   plugin.TValue[[]any]
+	IngressSecurityRules  plugin.TValue[[]any]
+	IngressRules          plugin.TValue[[]any]
+	EgressRules           plugin.TValue[[]any]
+	InternetIngressRules  plugin.TValue[[]any]
+	AllowsInternetIngress plugin.TValue[bool]
+	HasStatelessRules     plugin.TValue[bool]
+	Vcn                   plugin.TValue[*mqlOciNetworkVcn]
+	Subnets               plugin.TValue[[]any]
+	FreeformTags          plugin.TValue[map[string]any]
+	DefinedTags           plugin.TValue[map[string]any]
+	SystemTags            plugin.TValue[map[string]any]
 }
 
 // createOciNetworkSecurityList creates a new instance of this resource
@@ -33605,12 +41945,34 @@ func (c *mqlOciNetworkSecurityList) GetCompartment() *plugin.TValue[*mqlOciCompa
 	})
 }
 
+func (c *mqlOciNetworkSecurityList) GetRegion() *plugin.TValue[*mqlOciRegion] {
+	return plugin.GetOrCompute[*mqlOciRegion](&c.Region, func() (*mqlOciRegion, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network.securityList", c.__id, "region")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciRegion), nil
+			}
+		}
+
+		return c.region()
+	})
+}
+
 func (c *mqlOciNetworkSecurityList) GetName() *plugin.TValue[string] {
 	return &c.Name
 }
 
 func (c *mqlOciNetworkSecurityList) GetCreated() *plugin.TValue[*time.Time] {
 	return &c.Created
+}
+
+func (c *mqlOciNetworkSecurityList) GetCreatedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CreatedBy, func() (string, error) {
+		return c.createdBy()
+	})
 }
 
 func (c *mqlOciNetworkSecurityList) GetState() *plugin.TValue[string] {
@@ -33633,6 +41995,28 @@ func (c *mqlOciNetworkSecurityList) GetEgressRules() *plugin.TValue[[]any] {
 	return &c.EgressRules
 }
 
+func (c *mqlOciNetworkSecurityList) GetInternetIngressRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.InternetIngressRules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network.securityList", c.__id, "internetIngressRules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.internetIngressRules()
+	})
+}
+
+func (c *mqlOciNetworkSecurityList) GetAllowsInternetIngress() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AllowsInternetIngress, func() (bool, error) {
+		return c.allowsInternetIngress()
+	})
+}
+
 func (c *mqlOciNetworkSecurityList) GetHasStatelessRules() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.HasStatelessRules, func() (bool, error) {
 		return c.hasStatelessRules()
@@ -33652,6 +42036,22 @@ func (c *mqlOciNetworkSecurityList) GetVcn() *plugin.TValue[*mqlOciNetworkVcn] {
 		}
 
 		return c.vcn()
+	})
+}
+
+func (c *mqlOciNetworkSecurityList) GetSubnets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Subnets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network.securityList", c.__id, "subnets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.subnets()
 	})
 }
 
@@ -34498,6 +42898,8 @@ type mqlOciNetworkDrg struct {
 	Created                  plugin.TValue[*time.Time]
 	Attachments              plugin.TValue[[]any]
 	RemotePeeringConnections plugin.TValue[[]any]
+	RouteTables              plugin.TValue[[]any]
+	RouteDistributions       plugin.TValue[[]any]
 	FreeformTags             plugin.TValue[map[string]any]
 	DefinedTags              plugin.TValue[map[string]any]
 }
@@ -34603,6 +43005,38 @@ func (c *mqlOciNetworkDrg) GetRemotePeeringConnections() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlOciNetworkDrg) GetRouteTables() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RouteTables, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network.drg", c.__id, "routeTables")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.routeTables()
+	})
+}
+
+func (c *mqlOciNetworkDrg) GetRouteDistributions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RouteDistributions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network.drg", c.__id, "routeDistributions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.routeDistributions()
+	})
+}
+
 func (c *mqlOciNetworkDrg) GetFreeformTags() *plugin.TValue[map[string]any] {
 	return &c.FreeformTags
 }
@@ -34616,20 +43050,23 @@ type mqlOciNetworkDrgAttachment struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlOciNetworkDrgAttachmentInternal
-	Id              plugin.TValue[string]
-	Name            plugin.TValue[string]
-	Compartment     plugin.TValue[*mqlOciCompartment]
-	Drg             plugin.TValue[*mqlOciNetworkDrg]
-	NetworkType     plugin.TValue[string]
-	NetworkId       plugin.TValue[string]
-	Vcn             plugin.TValue[*mqlOciNetworkVcn]
-	IpsecConnection plugin.TValue[*mqlOciNetworkIpsecConnection]
-	VirtualCircuit  plugin.TValue[*mqlOciNetworkVirtualCircuit]
-	IsCrossTenancy  plugin.TValue[bool]
-	State           plugin.TValue[string]
-	Created         plugin.TValue[*time.Time]
-	FreeformTags    plugin.TValue[map[string]any]
-	DefinedTags     plugin.TValue[map[string]any]
+	Id                             plugin.TValue[string]
+	Name                           plugin.TValue[string]
+	Compartment                    plugin.TValue[*mqlOciCompartment]
+	Drg                            plugin.TValue[*mqlOciNetworkDrg]
+	NetworkType                    plugin.TValue[string]
+	NetworkId                      plugin.TValue[string]
+	Vcn                            plugin.TValue[*mqlOciNetworkVcn]
+	IpsecConnection                plugin.TValue[*mqlOciNetworkIpsecConnection]
+	VirtualCircuit                 plugin.TValue[*mqlOciNetworkVirtualCircuit]
+	IsCrossTenancy                 plugin.TValue[bool]
+	NatPolicy                      plugin.TValue[*mqlOciNetworkDrgNatPolicy]
+	DrgRouteTable                  plugin.TValue[*mqlOciNetworkDrgRouteTable]
+	PreservesOriginalRoutesWithNat plugin.TValue[bool]
+	State                          plugin.TValue[string]
+	Created                        plugin.TValue[*time.Time]
+	FreeformTags                   plugin.TValue[map[string]any]
+	DefinedTags                    plugin.TValue[map[string]any]
 }
 
 // createOciNetworkDrgAttachment creates a new instance of this resource
@@ -34769,6 +43206,42 @@ func (c *mqlOciNetworkDrgAttachment) GetIsCrossTenancy() *plugin.TValue[bool] {
 	return &c.IsCrossTenancy
 }
 
+func (c *mqlOciNetworkDrgAttachment) GetNatPolicy() *plugin.TValue[*mqlOciNetworkDrgNatPolicy] {
+	return plugin.GetOrCompute[*mqlOciNetworkDrgNatPolicy](&c.NatPolicy, func() (*mqlOciNetworkDrgNatPolicy, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network.drgAttachment", c.__id, "natPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciNetworkDrgNatPolicy), nil
+			}
+		}
+
+		return c.natPolicy()
+	})
+}
+
+func (c *mqlOciNetworkDrgAttachment) GetDrgRouteTable() *plugin.TValue[*mqlOciNetworkDrgRouteTable] {
+	return plugin.GetOrCompute[*mqlOciNetworkDrgRouteTable](&c.DrgRouteTable, func() (*mqlOciNetworkDrgRouteTable, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network.drgAttachment", c.__id, "drgRouteTable")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciNetworkDrgRouteTable), nil
+			}
+		}
+
+		return c.drgRouteTable()
+	})
+}
+
+func (c *mqlOciNetworkDrgAttachment) GetPreservesOriginalRoutesWithNat() *plugin.TValue[bool] {
+	return &c.PreservesOriginalRoutesWithNat
+}
+
 func (c *mqlOciNetworkDrgAttachment) GetState() *plugin.TValue[string] {
 	return &c.State
 }
@@ -34783,6 +43256,183 @@ func (c *mqlOciNetworkDrgAttachment) GetFreeformTags() *plugin.TValue[map[string
 
 func (c *mqlOciNetworkDrgAttachment) GetDefinedTags() *plugin.TValue[map[string]any] {
 	return &c.DefinedTags
+}
+
+// mqlOciNetworkDrgNatPolicy for the oci.network.drgNatPolicy resource
+type mqlOciNetworkDrgNatPolicy struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciNetworkDrgNatPolicyInternal
+	Id           plugin.TValue[string]
+	Name         plugin.TValue[string]
+	Compartment  plugin.TValue[*mqlOciCompartment]
+	State        plugin.TValue[string]
+	Created      plugin.TValue[*time.Time]
+	Rules        plugin.TValue[[]any]
+	FreeformTags plugin.TValue[map[string]any]
+	DefinedTags  plugin.TValue[map[string]any]
+}
+
+// createOciNetworkDrgNatPolicy creates a new instance of this resource
+func createOciNetworkDrgNatPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciNetworkDrgNatPolicy{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.network.drgNatPolicy", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciNetworkDrgNatPolicy) MqlName() string {
+	return "oci.network.drgNatPolicy"
+}
+
+func (c *mqlOciNetworkDrgNatPolicy) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciNetworkDrgNatPolicy) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciNetworkDrgNatPolicy) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOciNetworkDrgNatPolicy) GetCompartment() *plugin.TValue[*mqlOciCompartment] {
+	return plugin.GetOrCompute[*mqlOciCompartment](&c.Compartment, func() (*mqlOciCompartment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network.drgNatPolicy", c.__id, "compartment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciCompartment), nil
+			}
+		}
+
+		return c.compartment()
+	})
+}
+
+func (c *mqlOciNetworkDrgNatPolicy) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlOciNetworkDrgNatPolicy) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlOciNetworkDrgNatPolicy) GetRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Rules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network.drgNatPolicy", c.__id, "rules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.rules()
+	})
+}
+
+func (c *mqlOciNetworkDrgNatPolicy) GetFreeformTags() *plugin.TValue[map[string]any] {
+	return &c.FreeformTags
+}
+
+func (c *mqlOciNetworkDrgNatPolicy) GetDefinedTags() *plugin.TValue[map[string]any] {
+	return &c.DefinedTags
+}
+
+// mqlOciNetworkDrgNatPolicyRule for the oci.network.drgNatPolicy.rule resource
+type mqlOciNetworkDrgNatPolicyRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOciNetworkDrgNatPolicyRuleInternal it will be used here
+	Id                    plugin.TValue[string]
+	Priority              plugin.TValue[int64]
+	OriginalSource        plugin.TValue[string]
+	TranslatedSource      plugin.TValue[string]
+	OriginalDestination   plugin.TValue[string]
+	TranslatedDestination plugin.TValue[string]
+}
+
+// createOciNetworkDrgNatPolicyRule creates a new instance of this resource
+func createOciNetworkDrgNatPolicyRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciNetworkDrgNatPolicyRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.network.drgNatPolicy.rule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciNetworkDrgNatPolicyRule) MqlName() string {
+	return "oci.network.drgNatPolicy.rule"
+}
+
+func (c *mqlOciNetworkDrgNatPolicyRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciNetworkDrgNatPolicyRule) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciNetworkDrgNatPolicyRule) GetPriority() *plugin.TValue[int64] {
+	return &c.Priority
+}
+
+func (c *mqlOciNetworkDrgNatPolicyRule) GetOriginalSource() *plugin.TValue[string] {
+	return &c.OriginalSource
+}
+
+func (c *mqlOciNetworkDrgNatPolicyRule) GetTranslatedSource() *plugin.TValue[string] {
+	return &c.TranslatedSource
+}
+
+func (c *mqlOciNetworkDrgNatPolicyRule) GetOriginalDestination() *plugin.TValue[string] {
+	return &c.OriginalDestination
+}
+
+func (c *mqlOciNetworkDrgNatPolicyRule) GetTranslatedDestination() *plugin.TValue[string] {
+	return &c.TranslatedDestination
 }
 
 // mqlOciNetworkLocalPeeringGateway for the oci.network.localPeeringGateway resource
@@ -36064,6 +44714,7 @@ type mqlOciNetworkCrossConnect struct {
 	PortName            plugin.TValue[string]
 	PortSpeedShapeName  plugin.TValue[string]
 	CrossConnectGroupId plugin.TValue[string]
+	CrossConnectGroup   plugin.TValue[*mqlOciNetworkCrossConnectGroup]
 	State               plugin.TValue[string]
 	Created             plugin.TValue[*time.Time]
 	FreeformTags        plugin.TValue[map[string]any]
@@ -36145,6 +44796,22 @@ func (c *mqlOciNetworkCrossConnect) GetPortSpeedShapeName() *plugin.TValue[strin
 
 func (c *mqlOciNetworkCrossConnect) GetCrossConnectGroupId() *plugin.TValue[string] {
 	return &c.CrossConnectGroupId
+}
+
+func (c *mqlOciNetworkCrossConnect) GetCrossConnectGroup() *plugin.TValue[*mqlOciNetworkCrossConnectGroup] {
+	return plugin.GetOrCompute[*mqlOciNetworkCrossConnectGroup](&c.CrossConnectGroup, func() (*mqlOciNetworkCrossConnectGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network.crossConnect", c.__id, "crossConnectGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciNetworkCrossConnectGroup), nil
+			}
+		}
+
+		return c.crossConnectGroup()
+	})
 }
 
 func (c *mqlOciNetworkCrossConnect) GetState() *plugin.TValue[string] {
@@ -36544,16 +45211,21 @@ type mqlOciKmsVault struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlOciKmsVaultInternal
-	Id                 plugin.TValue[string]
-	Name               plugin.TValue[string]
-	Compartment        plugin.TValue[*mqlOciCompartment]
-	VaultType          plugin.TValue[string]
-	State              plugin.TValue[string]
-	ManagementEndpoint plugin.TValue[string]
-	Keys               plugin.TValue[[]any]
-	Created            plugin.TValue[*time.Time]
-	FreeformTags       plugin.TValue[map[string]any]
-	DefinedTags        plugin.TValue[map[string]any]
+	Id                       plugin.TValue[string]
+	Name                     plugin.TValue[string]
+	Compartment              plugin.TValue[*mqlOciCompartment]
+	VaultType                plugin.TValue[string]
+	State                    plugin.TValue[string]
+	ManagementEndpoint       plugin.TValue[string]
+	Keys                     plugin.TValue[[]any]
+	IsPrimary                plugin.TValue[bool]
+	IsVaultReplicable        plugin.TValue[bool]
+	Replicas                 plugin.TValue[[]any]
+	ExternalVaultEndpointUrl plugin.TValue[string]
+	ExternalKeyManagerVendor plugin.TValue[string]
+	Created                  plugin.TValue[*time.Time]
+	FreeformTags             plugin.TValue[map[string]any]
+	DefinedTags              plugin.TValue[map[string]any]
 }
 
 // createOciKmsVault creates a new instance of this resource
@@ -36642,6 +45314,46 @@ func (c *mqlOciKmsVault) GetKeys() *plugin.TValue[[]any] {
 		}
 
 		return c.keys()
+	})
+}
+
+func (c *mqlOciKmsVault) GetIsPrimary() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.IsPrimary, func() (bool, error) {
+		return c.isPrimary()
+	})
+}
+
+func (c *mqlOciKmsVault) GetIsVaultReplicable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.IsVaultReplicable, func() (bool, error) {
+		return c.isVaultReplicable()
+	})
+}
+
+func (c *mqlOciKmsVault) GetReplicas() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Replicas, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.kms.vault", c.__id, "replicas")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.replicas()
+	})
+}
+
+func (c *mqlOciKmsVault) GetExternalVaultEndpointUrl() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ExternalVaultEndpointUrl, func() (string, error) {
+		return c.externalVaultEndpointUrl()
+	})
+}
+
+func (c *mqlOciKmsVault) GetExternalKeyManagerVendor() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ExternalKeyManagerVendor, func() (string, error) {
+		return c.externalKeyManagerVendor()
 	})
 }
 
@@ -36860,6 +45572,7 @@ type mqlOciKmsKeyVersion struct {
 	mqlOciKmsKeyVersionInternal
 	Id             plugin.TValue[string]
 	KeyId          plugin.TValue[string]
+	Key            plugin.TValue[*mqlOciKmsKey]
 	Vault          plugin.TValue[*mqlOciKmsVault]
 	Compartment    plugin.TValue[*mqlOciCompartment]
 	Origin         plugin.TValue[string]
@@ -36912,6 +45625,22 @@ func (c *mqlOciKmsKeyVersion) GetId() *plugin.TValue[string] {
 
 func (c *mqlOciKmsKeyVersion) GetKeyId() *plugin.TValue[string] {
 	return &c.KeyId
+}
+
+func (c *mqlOciKmsKeyVersion) GetKey() *plugin.TValue[*mqlOciKmsKey] {
+	return plugin.GetOrCompute[*mqlOciKmsKey](&c.Key, func() (*mqlOciKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.kms.keyVersion", c.__id, "key")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciKmsKey), nil
+			}
+		}
+
+		return c.key()
+	})
 }
 
 func (c *mqlOciKmsKeyVersion) GetVault() *plugin.TValue[*mqlOciKmsVault] {
@@ -37041,12 +45770,14 @@ type mqlOciObjectStorageBucket struct {
 	mqlOciObjectStorageBucketInternal
 	Namespace                 plugin.TValue[string]
 	Name                      plugin.TValue[string]
+	Logs                      plugin.TValue[[]any]
 	Compartment               plugin.TValue[*mqlOciCompartment]
 	Created                   plugin.TValue[*time.Time]
 	Region                    plugin.TValue[*mqlOciRegion]
 	CreatedBy                 plugin.TValue[string]
 	CreatedByUser             plugin.TValue[*mqlOciIdentityUser]
 	PublicAccessType          plugin.TValue[string]
+	IsPublic                  plugin.TValue[bool]
 	StorageTier               plugin.TValue[string]
 	AutoTiering               plugin.TValue[string]
 	Versioning                plugin.TValue[string]
@@ -37067,6 +45798,8 @@ type mqlOciObjectStorageBucket struct {
 	DefinedTags               plugin.TValue[map[string]any]
 	RetentionRules            plugin.TValue[[]any]
 	PreauthenticatedRequests  plugin.TValue[[]any]
+	LifecycleRules            plugin.TValue[[]any]
+	ReplicationPolicies       plugin.TValue[[]any]
 }
 
 // createOciObjectStorageBucket creates a new instance of this resource
@@ -37107,6 +45840,22 @@ func (c *mqlOciObjectStorageBucket) GetNamespace() *plugin.TValue[string] {
 
 func (c *mqlOciObjectStorageBucket) GetName() *plugin.TValue[string] {
 	return &c.Name
+}
+
+func (c *mqlOciObjectStorageBucket) GetLogs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Logs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.objectStorage.bucket", c.__id, "logs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.logs()
+	})
 }
 
 func (c *mqlOciObjectStorageBucket) GetCompartment() *plugin.TValue[*mqlOciCompartment] {
@@ -37158,6 +45907,12 @@ func (c *mqlOciObjectStorageBucket) GetCreatedByUser() *plugin.TValue[*mqlOciIde
 func (c *mqlOciObjectStorageBucket) GetPublicAccessType() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.PublicAccessType, func() (string, error) {
 		return c.publicAccessType()
+	})
+}
+
+func (c *mqlOciObjectStorageBucket) GetIsPublic() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.IsPublic, func() (bool, error) {
+		return c.isPublic()
 	})
 }
 
@@ -37308,6 +46063,38 @@ func (c *mqlOciObjectStorageBucket) GetPreauthenticatedRequests() *plugin.TValue
 		}
 
 		return c.preauthenticatedRequests()
+	})
+}
+
+func (c *mqlOciObjectStorageBucket) GetLifecycleRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.LifecycleRules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.objectStorage.bucket", c.__id, "lifecycleRules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.lifecycleRules()
+	})
+}
+
+func (c *mqlOciObjectStorageBucket) GetReplicationPolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ReplicationPolicies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.objectStorage.bucket", c.__id, "replicationPolicies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.replicationPolicies()
 	})
 }
 
@@ -39309,17 +48096,21 @@ type mqlOciEventsRule struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlOciEventsRuleInternal
-	Id           plugin.TValue[string]
-	Name         plugin.TValue[string]
-	Description  plugin.TValue[string]
-	Compartment  plugin.TValue[*mqlOciCompartment]
-	Condition    plugin.TValue[string]
-	IsEnabled    plugin.TValue[bool]
-	State        plugin.TValue[string]
-	Actions      plugin.TValue[[]any]
-	Created      plugin.TValue[*time.Time]
-	FreeformTags plugin.TValue[map[string]any]
-	DefinedTags  plugin.TValue[map[string]any]
+	Id                    plugin.TValue[string]
+	Name                  plugin.TValue[string]
+	Description           plugin.TValue[string]
+	Compartment           plugin.TValue[*mqlOciCompartment]
+	Condition             plugin.TValue[string]
+	EventTypes            plugin.TValue[[]any]
+	ConditionData         plugin.TValue[any]
+	Topics                plugin.TValue[[]any]
+	HasActiveNotification plugin.TValue[bool]
+	IsEnabled             plugin.TValue[bool]
+	State                 plugin.TValue[string]
+	Actions               plugin.TValue[[]any]
+	Created               plugin.TValue[*time.Time]
+	FreeformTags          plugin.TValue[map[string]any]
+	DefinedTags           plugin.TValue[map[string]any]
 }
 
 // createOciEventsRule creates a new instance of this resource
@@ -39391,6 +48182,40 @@ func (c *mqlOciEventsRule) GetCondition() *plugin.TValue[string] {
 	return &c.Condition
 }
 
+func (c *mqlOciEventsRule) GetEventTypes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.EventTypes, func() ([]any, error) {
+		return c.eventTypes()
+	})
+}
+
+func (c *mqlOciEventsRule) GetConditionData() *plugin.TValue[any] {
+	return plugin.GetOrCompute[any](&c.ConditionData, func() (any, error) {
+		return c.conditionData()
+	})
+}
+
+func (c *mqlOciEventsRule) GetTopics() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Topics, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.events.rule", c.__id, "topics")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.topics()
+	})
+}
+
+func (c *mqlOciEventsRule) GetHasActiveNotification() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasActiveNotification, func() (bool, error) {
+		return c.hasActiveNotification()
+	})
+}
+
 func (c *mqlOciEventsRule) GetIsEnabled() *plugin.TValue[bool] {
 	return &c.IsEnabled
 }
@@ -39424,6 +48249,7 @@ type mqlOciCloudGuard struct {
 	mqlOciCloudGuardInternal
 	Status              plugin.TValue[bool]
 	ReportingRegion     plugin.TValue[string]
+	FindingsRegion      plugin.TValue[*mqlOciRegion]
 	SelfManageResources plugin.TValue[bool]
 	Targets             plugin.TValue[[]any]
 	Problems            plugin.TValue[[]any]
@@ -39433,6 +48259,7 @@ type mqlOciCloudGuard struct {
 	SecurityPolicies    plugin.TValue[[]any]
 	ResponderRecipes    plugin.TValue[[]any]
 	Sightings           plugin.TValue[[]any]
+	ManagedLists        plugin.TValue[[]any]
 }
 
 // createOciCloudGuard creates a new instance of this resource
@@ -39481,6 +48308,22 @@ func (c *mqlOciCloudGuard) GetStatus() *plugin.TValue[bool] {
 func (c *mqlOciCloudGuard) GetReportingRegion() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.ReportingRegion, func() (string, error) {
 		return c.reportingRegion()
+	})
+}
+
+func (c *mqlOciCloudGuard) GetFindingsRegion() *plugin.TValue[*mqlOciRegion] {
+	return plugin.GetOrCompute[*mqlOciRegion](&c.FindingsRegion, func() (*mqlOciRegion, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.cloudGuard", c.__id, "findingsRegion")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciRegion), nil
+			}
+		}
+
+		return c.findingsRegion()
 	})
 }
 
@@ -39618,22 +48461,42 @@ func (c *mqlOciCloudGuard) GetSightings() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlOciCloudGuard) GetManagedLists() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ManagedLists, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.cloudGuard", c.__id, "managedLists")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.managedLists()
+	})
+}
+
 // mqlOciCloudGuardTarget for the oci.cloudGuard.target resource
 type mqlOciCloudGuardTarget struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlOciCloudGuardTargetInternal
-	Id                 plugin.TValue[string]
-	Name               plugin.TValue[string]
-	Compartment        plugin.TValue[*mqlOciCompartment]
-	TargetResourceId   plugin.TValue[string]
-	TargetResourceType plugin.TValue[string]
-	State              plugin.TValue[string]
-	RecipeCount        plugin.TValue[int64]
-	Created            plugin.TValue[*time.Time]
-	FreeformTags       plugin.TValue[map[string]any]
-	DefinedTags        plugin.TValue[map[string]any]
-	SystemTags         plugin.TValue[map[string]any]
+	Id                      plugin.TValue[string]
+	Name                    plugin.TValue[string]
+	Compartment             plugin.TValue[*mqlOciCompartment]
+	TargetResourceId        plugin.TValue[string]
+	TargetResourceType      plugin.TValue[string]
+	TargetCompartment       plugin.TValue[*mqlOciCompartment]
+	State                   plugin.TValue[string]
+	RecipeCount             plugin.TValue[int64]
+	DetectorRecipes         plugin.TValue[[]any]
+	ResponderRecipes        plugin.TValue[[]any]
+	InheritedByCompartments plugin.TValue[[]any]
+	Created                 plugin.TValue[*time.Time]
+	FreeformTags            plugin.TValue[map[string]any]
+	DefinedTags             plugin.TValue[map[string]any]
+	SystemTags              plugin.TValue[map[string]any]
 }
 
 // createOciCloudGuardTarget creates a new instance of this resource
@@ -39705,12 +48568,76 @@ func (c *mqlOciCloudGuardTarget) GetTargetResourceType() *plugin.TValue[string] 
 	return &c.TargetResourceType
 }
 
+func (c *mqlOciCloudGuardTarget) GetTargetCompartment() *plugin.TValue[*mqlOciCompartment] {
+	return plugin.GetOrCompute[*mqlOciCompartment](&c.TargetCompartment, func() (*mqlOciCompartment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.cloudGuard.target", c.__id, "targetCompartment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciCompartment), nil
+			}
+		}
+
+		return c.targetCompartment()
+	})
+}
+
 func (c *mqlOciCloudGuardTarget) GetState() *plugin.TValue[string] {
 	return &c.State
 }
 
 func (c *mqlOciCloudGuardTarget) GetRecipeCount() *plugin.TValue[int64] {
 	return &c.RecipeCount
+}
+
+func (c *mqlOciCloudGuardTarget) GetDetectorRecipes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DetectorRecipes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.cloudGuard.target", c.__id, "detectorRecipes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.detectorRecipes()
+	})
+}
+
+func (c *mqlOciCloudGuardTarget) GetResponderRecipes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ResponderRecipes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.cloudGuard.target", c.__id, "responderRecipes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.responderRecipes()
+	})
+}
+
+func (c *mqlOciCloudGuardTarget) GetInheritedByCompartments() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.InheritedByCompartments, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.cloudGuard.target", c.__id, "inheritedByCompartments")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.inheritedByCompartments()
+	})
 }
 
 func (c *mqlOciCloudGuardTarget) GetCreated() *plugin.TValue[*time.Time] {
@@ -42329,6 +51256,7 @@ type mqlOciBastionInstance struct {
 	ClientCidrBlockAllowList  plugin.TValue[[]any]
 	MaxSessionTtlInSeconds    plugin.TValue[int64]
 	MaxSessionsAllowed        plugin.TValue[int64]
+	Sessions                  plugin.TValue[[]any]
 	StaticJumpHostIpAddresses plugin.TValue[[]any]
 	PrivateEndpointIpAddress  plugin.TValue[string]
 	State                     plugin.TValue[string]
@@ -42452,6 +51380,22 @@ func (c *mqlOciBastionInstance) GetMaxSessionTtlInSeconds() *plugin.TValue[int64
 func (c *mqlOciBastionInstance) GetMaxSessionsAllowed() *plugin.TValue[int64] {
 	return plugin.GetOrCompute[int64](&c.MaxSessionsAllowed, func() (int64, error) {
 		return c.maxSessionsAllowed()
+	})
+}
+
+func (c *mqlOciBastionInstance) GetSessions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Sessions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.bastion.instance", c.__id, "sessions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.sessions()
 	})
 }
 
@@ -42794,31 +51738,43 @@ type mqlOciVaultSecret struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlOciVaultSecretInternal
-	Id                               plugin.TValue[string]
-	Name                             plugin.TValue[string]
-	Compartment                      plugin.TValue[*mqlOciCompartment]
-	KmsVault                         plugin.TValue[*mqlOciKmsVault]
-	KmsKey                           plugin.TValue[*mqlOciKmsKey]
-	Description                      plugin.TValue[string]
-	State                            plugin.TValue[string]
-	RotationStatus                   plugin.TValue[string]
-	LastRotationTime                 plugin.TValue[*time.Time]
-	NextRotationTime                 plugin.TValue[*time.Time]
-	IsAutoGenerationEnabled          plugin.TValue[bool]
-	IsReplica                        plugin.TValue[bool]
-	IsReplicationWriteForwardEnabled plugin.TValue[bool]
-	ReplicationTargets               plugin.TValue[[]any]
-	SourceRegionName                 plugin.TValue[string]
-	SourceVault                      plugin.TValue[*mqlOciKmsVault]
-	SourceKey                        plugin.TValue[*mqlOciKmsKey]
-	RotationInterval                 plugin.TValue[string]
-	IsScheduledRotationEnabled       plugin.TValue[bool]
-	TimeOfCurrentVersionExpiry       plugin.TValue[*time.Time]
-	SecretVersions                   plugin.TValue[[]any]
-	Created                          plugin.TValue[*time.Time]
-	FreeformTags                     plugin.TValue[map[string]any]
-	DefinedTags                      plugin.TValue[map[string]any]
-	SystemTags                       plugin.TValue[map[string]any]
+	Id                                plugin.TValue[string]
+	Name                              plugin.TValue[string]
+	Compartment                       plugin.TValue[*mqlOciCompartment]
+	Region                            plugin.TValue[*mqlOciRegion]
+	KmsVault                          plugin.TValue[*mqlOciKmsVault]
+	KmsKey                            plugin.TValue[*mqlOciKmsKey]
+	Description                       plugin.TValue[string]
+	State                             plugin.TValue[string]
+	LifecycleDetails                  plugin.TValue[string]
+	TimeOfDeletion                    plugin.TValue[*time.Time]
+	GenerationType                    plugin.TValue[string]
+	GenerationTemplate                plugin.TValue[string]
+	PassphraseLength                  plugin.TValue[int64]
+	RotationStatus                    plugin.TValue[string]
+	LastRotationTime                  plugin.TValue[*time.Time]
+	NextRotationTime                  plugin.TValue[*time.Time]
+	IsAutoGenerationEnabled           plugin.TValue[bool]
+	IsReplica                         plugin.TValue[bool]
+	IsReplicationWriteForwardEnabled  plugin.TValue[bool]
+	ReplicationTargets                plugin.TValue[[]any]
+	SourceRegionName                  plugin.TValue[string]
+	SourceVault                       plugin.TValue[*mqlOciKmsVault]
+	SourceKey                         plugin.TValue[*mqlOciKmsKey]
+	RotationInterval                  plugin.TValue[string]
+	IsScheduledRotationEnabled        plugin.TValue[bool]
+	TimeOfCurrentVersionExpiry        plugin.TValue[*time.Time]
+	CurrentVersionNumber              plugin.TValue[int64]
+	ExpiryInterval                    plugin.TValue[string]
+	TimeOfAbsoluteExpiry              plugin.TValue[*time.Time]
+	IsContentRetrievalBlockedOnExpiry plugin.TValue[bool]
+	IsReuseBlockedOnDeletedVersions   plugin.TValue[bool]
+	SecretVersions                    plugin.TValue[[]any]
+	Created                           plugin.TValue[*time.Time]
+	CreatedBy                         plugin.TValue[string]
+	FreeformTags                      plugin.TValue[map[string]any]
+	DefinedTags                       plugin.TValue[map[string]any]
+	SystemTags                        plugin.TValue[map[string]any]
 }
 
 // createOciVaultSecret creates a new instance of this resource
@@ -42882,6 +51838,22 @@ func (c *mqlOciVaultSecret) GetCompartment() *plugin.TValue[*mqlOciCompartment] 
 	})
 }
 
+func (c *mqlOciVaultSecret) GetRegion() *plugin.TValue[*mqlOciRegion] {
+	return plugin.GetOrCompute[*mqlOciRegion](&c.Region, func() (*mqlOciRegion, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.vault.secret", c.__id, "region")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciRegion), nil
+			}
+		}
+
+		return c.region()
+	})
+}
+
 func (c *mqlOciVaultSecret) GetKmsVault() *plugin.TValue[*mqlOciKmsVault] {
 	return plugin.GetOrCompute[*mqlOciKmsVault](&c.KmsVault, func() (*mqlOciKmsVault, error) {
 		if c.MqlRuntime.HasRecording {
@@ -42920,6 +51892,26 @@ func (c *mqlOciVaultSecret) GetDescription() *plugin.TValue[string] {
 
 func (c *mqlOciVaultSecret) GetState() *plugin.TValue[string] {
 	return &c.State
+}
+
+func (c *mqlOciVaultSecret) GetLifecycleDetails() *plugin.TValue[string] {
+	return &c.LifecycleDetails
+}
+
+func (c *mqlOciVaultSecret) GetTimeOfDeletion() *plugin.TValue[*time.Time] {
+	return &c.TimeOfDeletion
+}
+
+func (c *mqlOciVaultSecret) GetGenerationType() *plugin.TValue[string] {
+	return &c.GenerationType
+}
+
+func (c *mqlOciVaultSecret) GetGenerationTemplate() *plugin.TValue[string] {
+	return &c.GenerationTemplate
+}
+
+func (c *mqlOciVaultSecret) GetPassphraseLength() *plugin.TValue[int64] {
+	return &c.PassphraseLength
 }
 
 func (c *mqlOciVaultSecret) GetRotationStatus() *plugin.TValue[string] {
@@ -43016,6 +52008,36 @@ func (c *mqlOciVaultSecret) GetTimeOfCurrentVersionExpiry() *plugin.TValue[*time
 	})
 }
 
+func (c *mqlOciVaultSecret) GetCurrentVersionNumber() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.CurrentVersionNumber, func() (int64, error) {
+		return c.currentVersionNumber()
+	})
+}
+
+func (c *mqlOciVaultSecret) GetExpiryInterval() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ExpiryInterval, func() (string, error) {
+		return c.expiryInterval()
+	})
+}
+
+func (c *mqlOciVaultSecret) GetTimeOfAbsoluteExpiry() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.TimeOfAbsoluteExpiry, func() (*time.Time, error) {
+		return c.timeOfAbsoluteExpiry()
+	})
+}
+
+func (c *mqlOciVaultSecret) GetIsContentRetrievalBlockedOnExpiry() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.IsContentRetrievalBlockedOnExpiry, func() (bool, error) {
+		return c.isContentRetrievalBlockedOnExpiry()
+	})
+}
+
+func (c *mqlOciVaultSecret) GetIsReuseBlockedOnDeletedVersions() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.IsReuseBlockedOnDeletedVersions, func() (bool, error) {
+		return c.isReuseBlockedOnDeletedVersions()
+	})
+}
+
 func (c *mqlOciVaultSecret) GetSecretVersions() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.SecretVersions, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -43034,6 +52056,12 @@ func (c *mqlOciVaultSecret) GetSecretVersions() *plugin.TValue[[]any] {
 
 func (c *mqlOciVaultSecret) GetCreated() *plugin.TValue[*time.Time] {
 	return &c.Created
+}
+
+func (c *mqlOciVaultSecret) GetCreatedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CreatedBy, func() (string, error) {
+		return c.createdBy()
+	})
 }
 
 func (c *mqlOciVaultSecret) GetFreeformTags() *plugin.TValue[map[string]any] {
@@ -43301,6 +52329,9 @@ type mqlOciLoadBalancerLoadBalancer struct {
 	Id                        plugin.TValue[string]
 	Name                      plugin.TValue[string]
 	Compartment               plugin.TValue[*mqlOciCompartment]
+	Region                    plugin.TValue[*mqlOciRegion]
+	WebAppFirewalls           plugin.TValue[[]any]
+	Logs                      plugin.TValue[[]any]
 	Shape                     plugin.TValue[string]
 	MinimumBandwidthInMbps    plugin.TValue[int64]
 	MaximumBandwidthInMbps    plugin.TValue[int64]
@@ -43320,10 +52351,13 @@ type mqlOciLoadBalancerLoadBalancer struct {
 	SecurityGroups            plugin.TValue[[]any]
 	Exposure                  plugin.TValue[*mqlOciNetworkExposure]
 	BackendSets               plugin.TValue[[]any]
+	IcmpResponseBasedOn       plugin.TValue[string]
+	IcmpBackendSets           plugin.TValue[[]any]
 	SslCipherSuites           plugin.TValue[[]any]
 	CertificateBundles        plugin.TValue[[]any]
 	RuleSets                  plugin.TValue[[]any]
 	Created                   plugin.TValue[*time.Time]
+	CreatedBy                 plugin.TValue[string]
 	FreeformTags              plugin.TValue[map[string]any]
 	DefinedTags               plugin.TValue[map[string]any]
 	SystemTags                plugin.TValue[map[string]any]
@@ -43387,6 +52421,54 @@ func (c *mqlOciLoadBalancerLoadBalancer) GetCompartment() *plugin.TValue[*mqlOci
 		}
 
 		return c.compartment()
+	})
+}
+
+func (c *mqlOciLoadBalancerLoadBalancer) GetRegion() *plugin.TValue[*mqlOciRegion] {
+	return plugin.GetOrCompute[*mqlOciRegion](&c.Region, func() (*mqlOciRegion, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.loadBalancer.loadBalancer", c.__id, "region")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciRegion), nil
+			}
+		}
+
+		return c.region()
+	})
+}
+
+func (c *mqlOciLoadBalancerLoadBalancer) GetWebAppFirewalls() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.WebAppFirewalls, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.loadBalancer.loadBalancer", c.__id, "webAppFirewalls")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.webAppFirewalls()
+	})
+}
+
+func (c *mqlOciLoadBalancerLoadBalancer) GetLogs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Logs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.loadBalancer.loadBalancer", c.__id, "logs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.logs()
 	})
 }
 
@@ -43538,6 +52620,26 @@ func (c *mqlOciLoadBalancerLoadBalancer) GetBackendSets() *plugin.TValue[[]any] 
 	})
 }
 
+func (c *mqlOciLoadBalancerLoadBalancer) GetIcmpResponseBasedOn() *plugin.TValue[string] {
+	return &c.IcmpResponseBasedOn
+}
+
+func (c *mqlOciLoadBalancerLoadBalancer) GetIcmpBackendSets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IcmpBackendSets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.loadBalancer.loadBalancer", c.__id, "icmpBackendSets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.icmpBackendSets()
+	})
+}
+
 func (c *mqlOciLoadBalancerLoadBalancer) GetSslCipherSuites() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.SslCipherSuites, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -43588,6 +52690,12 @@ func (c *mqlOciLoadBalancerLoadBalancer) GetRuleSets() *plugin.TValue[[]any] {
 
 func (c *mqlOciLoadBalancerLoadBalancer) GetCreated() *plugin.TValue[*time.Time] {
 	return &c.Created
+}
+
+func (c *mqlOciLoadBalancerLoadBalancer) GetCreatedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CreatedBy, func() (string, error) {
+		return c.createdBy()
+	})
 }
 
 func (c *mqlOciLoadBalancerLoadBalancer) GetFreeformTags() *plugin.TValue[map[string]any] {
@@ -44331,15 +53439,17 @@ type mqlOciLoadBalancerHealthChecker struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlOciLoadBalancerHealthCheckerInternal it will be used here
-	Protocol          plugin.TValue[string]
-	Port              plugin.TValue[int64]
-	ReturnCode        plugin.TValue[int64]
-	ResponseBodyRegex plugin.TValue[string]
-	UrlPath           plugin.TValue[string]
-	Retries           plugin.TValue[int64]
-	TimeoutInMillis   plugin.TValue[int64]
-	IntervalInMillis  plugin.TValue[int64]
-	ForcePlainText    plugin.TValue[bool]
+	Protocol                    plugin.TValue[string]
+	Port                        plugin.TValue[int64]
+	ReturnCode                  plugin.TValue[int64]
+	ResponseBodyRegex           plugin.TValue[string]
+	UrlPath                     plugin.TValue[string]
+	Retries                     plugin.TValue[int64]
+	TimeoutInMillis             plugin.TValue[int64]
+	IntervalInMillis            plugin.TValue[int64]
+	ForcePlainText              plugin.TValue[bool]
+	DynamicBackendWeightEnabled plugin.TValue[bool]
+	DefaultWeight               plugin.TValue[int64]
 }
 
 // createOciLoadBalancerHealthChecker creates a new instance of this resource
@@ -44408,6 +53518,14 @@ func (c *mqlOciLoadBalancerHealthChecker) GetIntervalInMillis() *plugin.TValue[i
 
 func (c *mqlOciLoadBalancerHealthChecker) GetForcePlainText() *plugin.TValue[bool] {
 	return &c.ForcePlainText
+}
+
+func (c *mqlOciLoadBalancerHealthChecker) GetDynamicBackendWeightEnabled() *plugin.TValue[bool] {
+	return &c.DynamicBackendWeightEnabled
+}
+
+func (c *mqlOciLoadBalancerHealthChecker) GetDefaultWeight() *plugin.TValue[int64] {
+	return &c.DefaultWeight
 }
 
 // mqlOciLoadBalancerBackend for the oci.loadBalancer.backend resource
@@ -50462,6 +59580,7 @@ type mqlOciOkeCluster struct {
 	Id                             plugin.TValue[string]
 	Name                           plugin.TValue[string]
 	Compartment                    plugin.TValue[*mqlOciCompartment]
+	Region                         plugin.TValue[*mqlOciRegion]
 	KubernetesVersion              plugin.TValue[string]
 	Type                           plugin.TValue[string]
 	Vcn                            plugin.TValue[*mqlOciNetworkVcn]
@@ -50472,6 +59591,7 @@ type mqlOciOkeCluster struct {
 	IsImagePolicyEnabled           plugin.TValue[bool]
 	ImagePolicyKmsKeys             plugin.TValue[[]any]
 	AvailableKubernetesUpgrades    plugin.TValue[[]any]
+	SupportedKubernetesVersions    plugin.TValue[[]any]
 	IsPodSecurityPolicyEnabled     plugin.TValue[bool]
 	IsKubernetesDashboardEnabled   plugin.TValue[bool]
 	IsTillerEnabled                plugin.TValue[bool]
@@ -50482,6 +59602,7 @@ type mqlOciOkeCluster struct {
 	ServiceLbSubnets               plugin.TValue[[]any]
 	EndpointSubnet                 plugin.TValue[*mqlOciNetworkSubnet]
 	EndpointSecurityGroups         plugin.TValue[[]any]
+	Exposure                       plugin.TValue[*mqlOciNetworkExposure]
 	IsOpenIdConnectAuthEnabled     plugin.TValue[bool]
 	OpenIdConnectIssuerUrl         plugin.TValue[string]
 	OpenIdConnectClientId          plugin.TValue[string]
@@ -50493,9 +59614,12 @@ type mqlOciOkeCluster struct {
 	LifecycleDetails               plugin.TValue[string]
 	CreatedByUser                  plugin.TValue[*mqlOciIdentityUser]
 	TimeUpdated                    plugin.TValue[*time.Time]
+	UpdatedByUser                  plugin.TValue[*mqlOciIdentityUser]
 	TimeCredentialExpiration       plugin.TValue[*time.Time]
 	NodePools                      plugin.TValue[[]any]
+	Addons                         plugin.TValue[[]any]
 	Created                        plugin.TValue[*time.Time]
+	CreatedBy                      plugin.TValue[string]
 	FreeformTags                   plugin.TValue[map[string]any]
 	DefinedTags                    plugin.TValue[map[string]any]
 	SystemTags                     plugin.TValue[map[string]any]
@@ -50561,6 +59685,22 @@ func (c *mqlOciOkeCluster) GetCompartment() *plugin.TValue[*mqlOciCompartment] {
 		}
 
 		return c.compartment()
+	})
+}
+
+func (c *mqlOciOkeCluster) GetRegion() *plugin.TValue[*mqlOciRegion] {
+	return plugin.GetOrCompute[*mqlOciRegion](&c.Region, func() (*mqlOciRegion, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.oke.cluster", c.__id, "region")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciRegion), nil
+			}
+		}
+
+		return c.region()
 	})
 }
 
@@ -50640,6 +59780,12 @@ func (c *mqlOciOkeCluster) GetAvailableKubernetesUpgrades() *plugin.TValue[[]any
 	return &c.AvailableKubernetesUpgrades
 }
 
+func (c *mqlOciOkeCluster) GetSupportedKubernetesVersions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SupportedKubernetesVersions, func() ([]any, error) {
+		return c.supportedKubernetesVersions()
+	})
+}
+
 func (c *mqlOciOkeCluster) GetIsPodSecurityPolicyEnabled() *plugin.TValue[bool] {
 	return &c.IsPodSecurityPolicyEnabled
 }
@@ -50716,6 +59862,22 @@ func (c *mqlOciOkeCluster) GetEndpointSecurityGroups() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlOciOkeCluster) GetExposure() *plugin.TValue[*mqlOciNetworkExposure] {
+	return plugin.GetOrCompute[*mqlOciNetworkExposure](&c.Exposure, func() (*mqlOciNetworkExposure, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.oke.cluster", c.__id, "exposure")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciNetworkExposure), nil
+			}
+		}
+
+		return c.exposure()
+	})
+}
+
 func (c *mqlOciOkeCluster) GetIsOpenIdConnectAuthEnabled() *plugin.TValue[bool] {
 	return &c.IsOpenIdConnectAuthEnabled
 }
@@ -50774,6 +59936,22 @@ func (c *mqlOciOkeCluster) GetTimeUpdated() *plugin.TValue[*time.Time] {
 	return &c.TimeUpdated
 }
 
+func (c *mqlOciOkeCluster) GetUpdatedByUser() *plugin.TValue[*mqlOciIdentityUser] {
+	return plugin.GetOrCompute[*mqlOciIdentityUser](&c.UpdatedByUser, func() (*mqlOciIdentityUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.oke.cluster", c.__id, "updatedByUser")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciIdentityUser), nil
+			}
+		}
+
+		return c.updatedByUser()
+	})
+}
+
 func (c *mqlOciOkeCluster) GetTimeCredentialExpiration() *plugin.TValue[*time.Time] {
 	return &c.TimeCredentialExpiration
 }
@@ -50794,8 +59972,30 @@ func (c *mqlOciOkeCluster) GetNodePools() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlOciOkeCluster) GetAddons() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Addons, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.oke.cluster", c.__id, "addons")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.addons()
+	})
+}
+
 func (c *mqlOciOkeCluster) GetCreated() *plugin.TValue[*time.Time] {
 	return &c.Created
+}
+
+func (c *mqlOciOkeCluster) GetCreatedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CreatedBy, func() (string, error) {
+		return c.createdBy()
+	})
 }
 
 func (c *mqlOciOkeCluster) GetFreeformTags() *plugin.TValue[map[string]any] {
@@ -50846,6 +60046,7 @@ type mqlOciOkeNodePool struct {
 	NodeImage                       plugin.TValue[*mqlOciComputeImage]
 	BootVolumeSizeInGBs             plugin.TValue[int64]
 	SshPublicKey                    plugin.TValue[string]
+	SshAuthorizedKeys               plugin.TValue[[]any]
 	Subnets                         plugin.TValue[[]any]
 	NetworkSecurityGroups           plugin.TValue[[]any]
 	Size                            plugin.TValue[int64]
@@ -50991,6 +60192,10 @@ func (c *mqlOciOkeNodePool) GetBootVolumeSizeInGBs() *plugin.TValue[int64] {
 
 func (c *mqlOciOkeNodePool) GetSshPublicKey() *plugin.TValue[string] {
 	return &c.SshPublicKey
+}
+
+func (c *mqlOciOkeNodePool) GetSshAuthorizedKeys() *plugin.TValue[[]any] {
+	return &c.SshAuthorizedKeys
 }
 
 func (c *mqlOciOkeNodePool) GetSubnets() *plugin.TValue[[]any] {
@@ -51140,6 +60345,163 @@ func (c *mqlOciOkeNodeSizing) GetOcpus() *plugin.TValue[float64] {
 
 func (c *mqlOciOkeNodeSizing) GetMemoryInGBs() *plugin.TValue[float64] {
 	return &c.MemoryInGBs
+}
+
+// mqlOciOkeAddon for the oci.oke.addon resource
+type mqlOciOkeAddon struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciOkeAddonInternal
+	Name                    plugin.TValue[string]
+	Version                 plugin.TValue[string]
+	CurrentInstalledVersion plugin.TValue[string]
+	State                   plugin.TValue[string]
+	ErrorCode               plugin.TValue[string]
+	ErrorMessage            plugin.TValue[string]
+	Created                 plugin.TValue[*time.Time]
+	IsEssential             plugin.TValue[bool]
+	AvailableVersions       plugin.TValue[[]any]
+}
+
+// createOciOkeAddon creates a new instance of this resource
+func createOciOkeAddon(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciOkeAddon{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.oke.addon", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciOkeAddon) MqlName() string {
+	return "oci.oke.addon"
+}
+
+func (c *mqlOciOkeAddon) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciOkeAddon) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOciOkeAddon) GetVersion() *plugin.TValue[string] {
+	return &c.Version
+}
+
+func (c *mqlOciOkeAddon) GetCurrentInstalledVersion() *plugin.TValue[string] {
+	return &c.CurrentInstalledVersion
+}
+
+func (c *mqlOciOkeAddon) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlOciOkeAddon) GetErrorCode() *plugin.TValue[string] {
+	return &c.ErrorCode
+}
+
+func (c *mqlOciOkeAddon) GetErrorMessage() *plugin.TValue[string] {
+	return &c.ErrorMessage
+}
+
+func (c *mqlOciOkeAddon) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlOciOkeAddon) GetIsEssential() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.IsEssential, func() (bool, error) {
+		return c.isEssential()
+	})
+}
+
+func (c *mqlOciOkeAddon) GetAvailableVersions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AvailableVersions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.oke.addon", c.__id, "availableVersions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.availableVersions()
+	})
+}
+
+// mqlOciOkeAddonVersion for the oci.oke.addonVersion resource
+type mqlOciOkeAddonVersion struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOciOkeAddonVersionInternal it will be used here
+	Number      plugin.TValue[string]
+	Status      plugin.TValue[string]
+	Description plugin.TValue[string]
+}
+
+// createOciOkeAddonVersion creates a new instance of this resource
+func createOciOkeAddonVersion(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciOkeAddonVersion{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.oke.addonVersion", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciOkeAddonVersion) MqlName() string {
+	return "oci.oke.addonVersion"
+}
+
+func (c *mqlOciOkeAddonVersion) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciOkeAddonVersion) GetNumber() *plugin.TValue[string] {
+	return &c.Number
+}
+
+func (c *mqlOciOkeAddonVersion) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlOciOkeAddonVersion) GetDescription() *plugin.TValue[string] {
+	return &c.Description
 }
 
 // mqlOciWaf for the oci.waf resource
@@ -51360,15 +60722,20 @@ type mqlOciWafPolicy struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlOciWafPolicyInternal
-	Id           plugin.TValue[string]
-	Name         plugin.TValue[string]
-	Compartment  plugin.TValue[*mqlOciCompartment]
-	State        plugin.TValue[string]
-	Created      plugin.TValue[*time.Time]
-	TimeUpdated  plugin.TValue[*time.Time]
-	FreeformTags plugin.TValue[map[string]any]
-	DefinedTags  plugin.TValue[map[string]any]
-	SystemTags   plugin.TValue[map[string]any]
+	Id                                                     plugin.TValue[string]
+	Name                                                   plugin.TValue[string]
+	Compartment                                            plugin.TValue[*mqlOciCompartment]
+	Actions                                                plugin.TValue[[]any]
+	RequestAccessControlDefaultAction                      plugin.TValue[*mqlOciWafPolicyAction]
+	Rules                                                  plugin.TValue[[]any]
+	RequestProtectionBodyInspectionSizeLimitInBytes        plugin.TValue[int64]
+	RequestProtectionBodyInspectionSizeLimitExceededAction plugin.TValue[*mqlOciWafPolicyAction]
+	State                                                  plugin.TValue[string]
+	Created                                                plugin.TValue[*time.Time]
+	TimeUpdated                                            plugin.TValue[*time.Time]
+	FreeformTags                                           plugin.TValue[map[string]any]
+	DefinedTags                                            plugin.TValue[map[string]any]
+	SystemTags                                             plugin.TValue[map[string]any]
 }
 
 // createOciWafPolicy creates a new instance of this resource
@@ -51432,6 +60799,76 @@ func (c *mqlOciWafPolicy) GetCompartment() *plugin.TValue[*mqlOciCompartment] {
 	})
 }
 
+func (c *mqlOciWafPolicy) GetActions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Actions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.waf.policy", c.__id, "actions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.actions()
+	})
+}
+
+func (c *mqlOciWafPolicy) GetRequestAccessControlDefaultAction() *plugin.TValue[*mqlOciWafPolicyAction] {
+	return plugin.GetOrCompute[*mqlOciWafPolicyAction](&c.RequestAccessControlDefaultAction, func() (*mqlOciWafPolicyAction, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.waf.policy", c.__id, "requestAccessControlDefaultAction")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciWafPolicyAction), nil
+			}
+		}
+
+		return c.requestAccessControlDefaultAction()
+	})
+}
+
+func (c *mqlOciWafPolicy) GetRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Rules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.waf.policy", c.__id, "rules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.rules()
+	})
+}
+
+func (c *mqlOciWafPolicy) GetRequestProtectionBodyInspectionSizeLimitInBytes() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.RequestProtectionBodyInspectionSizeLimitInBytes, func() (int64, error) {
+		return c.requestProtectionBodyInspectionSizeLimitInBytes()
+	})
+}
+
+func (c *mqlOciWafPolicy) GetRequestProtectionBodyInspectionSizeLimitExceededAction() *plugin.TValue[*mqlOciWafPolicyAction] {
+	return plugin.GetOrCompute[*mqlOciWafPolicyAction](&c.RequestProtectionBodyInspectionSizeLimitExceededAction, func() (*mqlOciWafPolicyAction, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.waf.policy", c.__id, "requestProtectionBodyInspectionSizeLimitExceededAction")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciWafPolicyAction), nil
+			}
+		}
+
+		return c.requestProtectionBodyInspectionSizeLimitExceededAction()
+	})
+}
+
 func (c *mqlOciWafPolicy) GetState() *plugin.TValue[string] {
 	return &c.State
 }
@@ -51454,6 +60891,284 @@ func (c *mqlOciWafPolicy) GetDefinedTags() *plugin.TValue[map[string]any] {
 
 func (c *mqlOciWafPolicy) GetSystemTags() *plugin.TValue[map[string]any] {
 	return &c.SystemTags
+}
+
+// mqlOciWafPolicyAction for the oci.waf.policy.action resource
+type mqlOciWafPolicyAction struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOciWafPolicyActionInternal it will be used here
+	Name            plugin.TValue[string]
+	Type            plugin.TValue[string]
+	ResponseCode    plugin.TValue[int64]
+	ResponseHeaders plugin.TValue[map[string]any]
+}
+
+// createOciWafPolicyAction creates a new instance of this resource
+func createOciWafPolicyAction(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciWafPolicyAction{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.waf.policy.action", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciWafPolicyAction) MqlName() string {
+	return "oci.waf.policy.action"
+}
+
+func (c *mqlOciWafPolicyAction) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciWafPolicyAction) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOciWafPolicyAction) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlOciWafPolicyAction) GetResponseCode() *plugin.TValue[int64] {
+	return &c.ResponseCode
+}
+
+func (c *mqlOciWafPolicyAction) GetResponseHeaders() *plugin.TValue[map[string]any] {
+	return &c.ResponseHeaders
+}
+
+// mqlOciWafPolicyRule for the oci.waf.policy.rule resource
+type mqlOciWafPolicyRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciWafPolicyRuleInternal
+	Module                     plugin.TValue[string]
+	Name                       plugin.TValue[string]
+	Type                       plugin.TValue[string]
+	Action                     plugin.TValue[*mqlOciWafPolicyAction]
+	Condition                  plugin.TValue[string]
+	ConditionLanguage          plugin.TValue[string]
+	ProtectionCapabilities     plugin.TValue[[]any]
+	IsBodyInspectionEnabled    plugin.TValue[bool]
+	MaxNumberOfArguments       plugin.TValue[int64]
+	MaxSingleArgumentLength    plugin.TValue[int64]
+	MaxTotalArgumentLength     plugin.TValue[int64]
+	MaxHttpRequestHeaders      plugin.TValue[int64]
+	MaxHttpRequestHeaderLength plugin.TValue[int64]
+	AllowedHttpMethods         plugin.TValue[[]any]
+	RateLimits                 plugin.TValue[[]any]
+}
+
+// createOciWafPolicyRule creates a new instance of this resource
+func createOciWafPolicyRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciWafPolicyRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.waf.policy.rule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciWafPolicyRule) MqlName() string {
+	return "oci.waf.policy.rule"
+}
+
+func (c *mqlOciWafPolicyRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciWafPolicyRule) GetModule() *plugin.TValue[string] {
+	return &c.Module
+}
+
+func (c *mqlOciWafPolicyRule) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOciWafPolicyRule) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlOciWafPolicyRule) GetAction() *plugin.TValue[*mqlOciWafPolicyAction] {
+	return plugin.GetOrCompute[*mqlOciWafPolicyAction](&c.Action, func() (*mqlOciWafPolicyAction, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.waf.policy.rule", c.__id, "action")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciWafPolicyAction), nil
+			}
+		}
+
+		return c.action()
+	})
+}
+
+func (c *mqlOciWafPolicyRule) GetCondition() *plugin.TValue[string] {
+	return &c.Condition
+}
+
+func (c *mqlOciWafPolicyRule) GetConditionLanguage() *plugin.TValue[string] {
+	return &c.ConditionLanguage
+}
+
+func (c *mqlOciWafPolicyRule) GetProtectionCapabilities() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ProtectionCapabilities, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.waf.policy.rule", c.__id, "protectionCapabilities")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.protectionCapabilities()
+	})
+}
+
+func (c *mqlOciWafPolicyRule) GetIsBodyInspectionEnabled() *plugin.TValue[bool] {
+	return &c.IsBodyInspectionEnabled
+}
+
+func (c *mqlOciWafPolicyRule) GetMaxNumberOfArguments() *plugin.TValue[int64] {
+	return &c.MaxNumberOfArguments
+}
+
+func (c *mqlOciWafPolicyRule) GetMaxSingleArgumentLength() *plugin.TValue[int64] {
+	return &c.MaxSingleArgumentLength
+}
+
+func (c *mqlOciWafPolicyRule) GetMaxTotalArgumentLength() *plugin.TValue[int64] {
+	return &c.MaxTotalArgumentLength
+}
+
+func (c *mqlOciWafPolicyRule) GetMaxHttpRequestHeaders() *plugin.TValue[int64] {
+	return &c.MaxHttpRequestHeaders
+}
+
+func (c *mqlOciWafPolicyRule) GetMaxHttpRequestHeaderLength() *plugin.TValue[int64] {
+	return &c.MaxHttpRequestHeaderLength
+}
+
+func (c *mqlOciWafPolicyRule) GetAllowedHttpMethods() *plugin.TValue[[]any] {
+	return &c.AllowedHttpMethods
+}
+
+func (c *mqlOciWafPolicyRule) GetRateLimits() *plugin.TValue[[]any] {
+	return &c.RateLimits
+}
+
+// mqlOciWafPolicyProtectionCapability for the oci.waf.policy.protectionCapability resource
+type mqlOciWafPolicyProtectionCapability struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciWafPolicyProtectionCapabilityInternal
+	Key                          plugin.TValue[string]
+	Version                      plugin.TValue[int64]
+	Action                       plugin.TValue[*mqlOciWafPolicyAction]
+	CollaborativeActionThreshold plugin.TValue[int64]
+	ExcludedArgs                 plugin.TValue[[]any]
+	ExcludedRequestCookies       plugin.TValue[[]any]
+}
+
+// createOciWafPolicyProtectionCapability creates a new instance of this resource
+func createOciWafPolicyProtectionCapability(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciWafPolicyProtectionCapability{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.waf.policy.protectionCapability", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciWafPolicyProtectionCapability) MqlName() string {
+	return "oci.waf.policy.protectionCapability"
+}
+
+func (c *mqlOciWafPolicyProtectionCapability) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciWafPolicyProtectionCapability) GetKey() *plugin.TValue[string] {
+	return &c.Key
+}
+
+func (c *mqlOciWafPolicyProtectionCapability) GetVersion() *plugin.TValue[int64] {
+	return &c.Version
+}
+
+func (c *mqlOciWafPolicyProtectionCapability) GetAction() *plugin.TValue[*mqlOciWafPolicyAction] {
+	return plugin.GetOrCompute[*mqlOciWafPolicyAction](&c.Action, func() (*mqlOciWafPolicyAction, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.waf.policy.protectionCapability", c.__id, "action")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciWafPolicyAction), nil
+			}
+		}
+
+		return c.action()
+	})
+}
+
+func (c *mqlOciWafPolicyProtectionCapability) GetCollaborativeActionThreshold() *plugin.TValue[int64] {
+	return &c.CollaborativeActionThreshold
+}
+
+func (c *mqlOciWafPolicyProtectionCapability) GetExcludedArgs() *plugin.TValue[[]any] {
+	return &c.ExcludedArgs
+}
+
+func (c *mqlOciWafPolicyProtectionCapability) GetExcludedRequestCookies() *plugin.TValue[[]any] {
+	return &c.ExcludedRequestCookies
 }
 
 // mqlOciFunctions for the oci.functions resource
@@ -51842,24 +61557,31 @@ type mqlOciFunctionsFunction struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlOciFunctionsFunctionInternal
-	Id               plugin.TValue[string]
-	Name             plugin.TValue[string]
-	Compartment      plugin.TValue[*mqlOciCompartment]
-	ApplicationId    plugin.TValue[string]
-	State            plugin.TValue[string]
-	Image            plugin.TValue[string]
-	ImageDigest      plugin.TValue[string]
-	Shape            plugin.TValue[string]
-	MemoryInMBs      plugin.TValue[int64]
-	TimeoutInSeconds plugin.TValue[int64]
-	InvokeEndpoint   plugin.TValue[string]
-	TraceConfig      plugin.TValue[any]
-	Tracing          plugin.TValue[*mqlOciFunctionsFunctionTraceConfig]
-	Created          plugin.TValue[*time.Time]
-	TimeUpdated      plugin.TValue[*time.Time]
-	FreeformTags     plugin.TValue[map[string]any]
-	DefinedTags      plugin.TValue[map[string]any]
-	Config           plugin.TValue[map[string]any]
+	Id                    plugin.TValue[string]
+	Name                  plugin.TValue[string]
+	Compartment           plugin.TValue[*mqlOciCompartment]
+	ApplicationId         plugin.TValue[string]
+	State                 plugin.TValue[string]
+	Image                 plugin.TValue[string]
+	ImageDigest           plugin.TValue[string]
+	SourceType            plugin.TValue[string]
+	Runtime               plugin.TValue[string]
+	RuntimeUpdateStrategy plugin.TValue[string]
+	Handler               plugin.TValue[string]
+	SourceCodeSha256      plugin.TValue[string]
+	SourceBucket          plugin.TValue[*mqlOciObjectStorageBucket]
+	SourceObjectName      plugin.TValue[string]
+	Shape                 plugin.TValue[string]
+	MemoryInMBs           plugin.TValue[int64]
+	TimeoutInSeconds      plugin.TValue[int64]
+	InvokeEndpoint        plugin.TValue[string]
+	TraceConfig           plugin.TValue[any]
+	Tracing               plugin.TValue[*mqlOciFunctionsFunctionTraceConfig]
+	Created               plugin.TValue[*time.Time]
+	TimeUpdated           plugin.TValue[*time.Time]
+	FreeformTags          plugin.TValue[map[string]any]
+	DefinedTags           plugin.TValue[map[string]any]
+	Config                plugin.TValue[map[string]any]
 }
 
 // createOciFunctionsFunction creates a new instance of this resource
@@ -51937,6 +61659,58 @@ func (c *mqlOciFunctionsFunction) GetImage() *plugin.TValue[string] {
 
 func (c *mqlOciFunctionsFunction) GetImageDigest() *plugin.TValue[string] {
 	return &c.ImageDigest
+}
+
+func (c *mqlOciFunctionsFunction) GetSourceType() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SourceType, func() (string, error) {
+		return c.sourceType()
+	})
+}
+
+func (c *mqlOciFunctionsFunction) GetRuntime() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Runtime, func() (string, error) {
+		return c.runtime()
+	})
+}
+
+func (c *mqlOciFunctionsFunction) GetRuntimeUpdateStrategy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.RuntimeUpdateStrategy, func() (string, error) {
+		return c.runtimeUpdateStrategy()
+	})
+}
+
+func (c *mqlOciFunctionsFunction) GetHandler() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Handler, func() (string, error) {
+		return c.handler()
+	})
+}
+
+func (c *mqlOciFunctionsFunction) GetSourceCodeSha256() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SourceCodeSha256, func() (string, error) {
+		return c.sourceCodeSha256()
+	})
+}
+
+func (c *mqlOciFunctionsFunction) GetSourceBucket() *plugin.TValue[*mqlOciObjectStorageBucket] {
+	return plugin.GetOrCompute[*mqlOciObjectStorageBucket](&c.SourceBucket, func() (*mqlOciObjectStorageBucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.functions.function", c.__id, "sourceBucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciObjectStorageBucket), nil
+			}
+		}
+
+		return c.sourceBucket()
+	})
+}
+
+func (c *mqlOciFunctionsFunction) GetSourceObjectName() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SourceObjectName, func() (string, error) {
+		return c.sourceObjectName()
+	})
 }
 
 func (c *mqlOciFunctionsFunction) GetShape() *plugin.TValue[string] {
@@ -52567,6 +62341,9 @@ type mqlOciDatabase struct {
 	AutonomousDatabases       plugin.TValue[[]any]
 	Backups                   plugin.TValue[[]any]
 	AutonomousDatabaseBackups plugin.TValue[[]any]
+	DbHomes                   plugin.TValue[[]any]
+	Databases                 plugin.TValue[[]any]
+	PluggableDatabases        plugin.TValue[[]any]
 }
 
 // createOciDatabase creates a new instance of this resource
@@ -52670,6 +62447,217 @@ func (c *mqlOciDatabase) GetAutonomousDatabaseBackups() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlOciDatabase) GetDbHomes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DbHomes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.database", c.__id, "dbHomes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.dbHomes()
+	})
+}
+
+func (c *mqlOciDatabase) GetDatabases() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Databases, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.database", c.__id, "databases")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.databases()
+	})
+}
+
+func (c *mqlOciDatabase) GetPluggableDatabases() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PluggableDatabases, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.database", c.__id, "pluggableDatabases")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.pluggableDatabases()
+	})
+}
+
+// mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails for the oci.database.autonomousDatabase.encryptionKeyDetails resource
+type mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetailsInternal
+	Provider                    plugin.TValue[string]
+	TimeActivated               plugin.TValue[*time.Time]
+	KmsKey                      plugin.TValue[*mqlOciKmsKey]
+	KmsVault                    plugin.TValue[*mqlOciKmsVault]
+	OkvUri                      plugin.TValue[string]
+	OkvKmsKey                   plugin.TValue[string]
+	OkvDirectoryName            plugin.TValue[string]
+	OkvCertificateDirectoryName plugin.TValue[string]
+	OkvCertificateId            plugin.TValue[string]
+	AwsKeyArn                   plugin.TValue[string]
+	AwsServiceEndpointUri       plugin.TValue[string]
+	AwsRoleArn                  plugin.TValue[string]
+	AwsExternalId               plugin.TValue[string]
+	AzureVaultUri               plugin.TValue[string]
+	AzureKeyName                plugin.TValue[string]
+	GcpProject                  plugin.TValue[string]
+	GcpLocation                 plugin.TValue[string]
+	GcpKeyRing                  plugin.TValue[string]
+	GcpKeyName                  plugin.TValue[string]
+	GcpKmsRestEndpoint          plugin.TValue[string]
+}
+
+// createOciDatabaseAutonomousDatabaseEncryptionKeyDetails creates a new instance of this resource
+func createOciDatabaseAutonomousDatabaseEncryptionKeyDetails(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.database.autonomousDatabase.encryptionKeyDetails", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) MqlName() string {
+	return "oci.database.autonomousDatabase.encryptionKeyDetails"
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) GetProvider() *plugin.TValue[string] {
+	return &c.Provider
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) GetTimeActivated() *plugin.TValue[*time.Time] {
+	return &c.TimeActivated
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) GetKmsKey() *plugin.TValue[*mqlOciKmsKey] {
+	return plugin.GetOrCompute[*mqlOciKmsKey](&c.KmsKey, func() (*mqlOciKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.database.autonomousDatabase.encryptionKeyDetails", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) GetKmsVault() *plugin.TValue[*mqlOciKmsVault] {
+	return plugin.GetOrCompute[*mqlOciKmsVault](&c.KmsVault, func() (*mqlOciKmsVault, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.database.autonomousDatabase.encryptionKeyDetails", c.__id, "kmsVault")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciKmsVault), nil
+			}
+		}
+
+		return c.kmsVault()
+	})
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) GetOkvUri() *plugin.TValue[string] {
+	return &c.OkvUri
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) GetOkvKmsKey() *plugin.TValue[string] {
+	return &c.OkvKmsKey
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) GetOkvDirectoryName() *plugin.TValue[string] {
+	return &c.OkvDirectoryName
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) GetOkvCertificateDirectoryName() *plugin.TValue[string] {
+	return &c.OkvCertificateDirectoryName
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) GetOkvCertificateId() *plugin.TValue[string] {
+	return &c.OkvCertificateId
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) GetAwsKeyArn() *plugin.TValue[string] {
+	return &c.AwsKeyArn
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) GetAwsServiceEndpointUri() *plugin.TValue[string] {
+	return &c.AwsServiceEndpointUri
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) GetAwsRoleArn() *plugin.TValue[string] {
+	return &c.AwsRoleArn
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) GetAwsExternalId() *plugin.TValue[string] {
+	return &c.AwsExternalId
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) GetAzureVaultUri() *plugin.TValue[string] {
+	return &c.AzureVaultUri
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) GetAzureKeyName() *plugin.TValue[string] {
+	return &c.AzureKeyName
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) GetGcpProject() *plugin.TValue[string] {
+	return &c.GcpProject
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) GetGcpLocation() *plugin.TValue[string] {
+	return &c.GcpLocation
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) GetGcpKeyRing() *plugin.TValue[string] {
+	return &c.GcpKeyRing
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) GetGcpKeyName() *plugin.TValue[string] {
+	return &c.GcpKeyName
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) GetGcpKmsRestEndpoint() *plugin.TValue[string] {
+	return &c.GcpKmsRestEndpoint
+}
+
 // mqlOciDatabaseAutonomousDatabaseConsoleUrls for the oci.database.autonomousDatabase.consoleUrls resource
 type mqlOciDatabaseAutonomousDatabaseConsoleUrls struct {
 	MqlRuntime *plugin.Runtime
@@ -52684,6 +62672,8 @@ type mqlOciDatabaseAutonomousDatabaseConsoleUrls struct {
 	OrdsUrl                          plugin.TValue[string]
 	DatabaseTransformsUrl            plugin.TValue[string]
 	SpatialStudioUrl                 plugin.TValue[string]
+	McpUrl                           plugin.TValue[string]
+	A2aUrl                           plugin.TValue[string]
 }
 
 // createOciDatabaseAutonomousDatabaseConsoleUrls creates a new instance of this resource
@@ -52754,6 +62744,14 @@ func (c *mqlOciDatabaseAutonomousDatabaseConsoleUrls) GetSpatialStudioUrl() *plu
 	return &c.SpatialStudioUrl
 }
 
+func (c *mqlOciDatabaseAutonomousDatabaseConsoleUrls) GetMcpUrl() *plugin.TValue[string] {
+	return &c.McpUrl
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseConsoleUrls) GetA2aUrl() *plugin.TValue[string] {
+	return &c.A2aUrl
+}
+
 // mqlOciDatabaseBackup for the oci.database.backup resource
 type mqlOciDatabaseBackup struct {
 	MqlRuntime *plugin.Runtime
@@ -52763,6 +62761,7 @@ type mqlOciDatabaseBackup struct {
 	Name                     plugin.TValue[string]
 	Compartment              plugin.TValue[*mqlOciCompartment]
 	DatabaseId               plugin.TValue[string]
+	Database                 plugin.TValue[*mqlOciDatabaseDatabase]
 	AvailabilityDomain       plugin.TValue[string]
 	Type                     plugin.TValue[string]
 	BackupDestinationType    plugin.TValue[string]
@@ -52844,6 +62843,22 @@ func (c *mqlOciDatabaseBackup) GetCompartment() *plugin.TValue[*mqlOciCompartmen
 
 func (c *mqlOciDatabaseBackup) GetDatabaseId() *plugin.TValue[string] {
 	return &c.DatabaseId
+}
+
+func (c *mqlOciDatabaseBackup) GetDatabase() *plugin.TValue[*mqlOciDatabaseDatabase] {
+	return plugin.GetOrCompute[*mqlOciDatabaseDatabase](&c.Database, func() (*mqlOciDatabaseDatabase, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.database.backup", c.__id, "database")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciDatabaseDatabase), nil
+			}
+		}
+
+		return c.database()
+	})
 }
 
 func (c *mqlOciDatabaseBackup) GetAvailabilityDomain() *plugin.TValue[string] {
@@ -53144,6 +63159,7 @@ type mqlOciDatabaseDbSystem struct {
 	BackupSecurityGroups       plugin.TValue[[]any]
 	BackupSubnet               plugin.TValue[*mqlOciNetworkSubnet]
 	SshPublicKeys              plugin.TValue[[]any]
+	SshAuthorizedKeys          plugin.TValue[[]any]
 	FaultDomains               plugin.TValue[[]any]
 	OsVersion                  plugin.TValue[string]
 	TimeZone                   plugin.TValue[string]
@@ -53156,6 +63172,8 @@ type mqlOciDatabaseDbSystem struct {
 	AppliedSecurityAttributes  plugin.TValue[[]any]
 	MaintenanceWindow          plugin.TValue[any]
 	MaintenanceSchedule        plugin.TValue[*mqlOciDatabaseMaintenanceWindow]
+	DbHomes                    plugin.TValue[[]any]
+	Databases                  plugin.TValue[[]any]
 	State                      plugin.TValue[string]
 	LifecycleDetails           plugin.TValue[string]
 	Created                    plugin.TValue[*time.Time]
@@ -53377,6 +63395,10 @@ func (c *mqlOciDatabaseDbSystem) GetSshPublicKeys() *plugin.TValue[[]any] {
 	return &c.SshPublicKeys
 }
 
+func (c *mqlOciDatabaseDbSystem) GetSshAuthorizedKeys() *plugin.TValue[[]any] {
+	return &c.SshAuthorizedKeys
+}
+
 func (c *mqlOciDatabaseDbSystem) GetFaultDomains() *plugin.TValue[[]any] {
 	return &c.FaultDomains
 }
@@ -53449,6 +63471,38 @@ func (c *mqlOciDatabaseDbSystem) GetMaintenanceSchedule() *plugin.TValue[*mqlOci
 	})
 }
 
+func (c *mqlOciDatabaseDbSystem) GetDbHomes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DbHomes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.database.dbSystem", c.__id, "dbHomes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.dbHomes()
+	})
+}
+
+func (c *mqlOciDatabaseDbSystem) GetDatabases() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Databases, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.database.dbSystem", c.__id, "databases")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.databases()
+	})
+}
+
 func (c *mqlOciDatabaseDbSystem) GetState() *plugin.TValue[string] {
 	return &c.State
 }
@@ -53470,6 +63524,626 @@ func (c *mqlOciDatabaseDbSystem) GetDefinedTags() *plugin.TValue[map[string]any]
 }
 
 func (c *mqlOciDatabaseDbSystem) GetSystemTags() *plugin.TValue[map[string]any] {
+	return &c.SystemTags
+}
+
+// mqlOciDatabaseDbHome for the oci.database.dbHome resource
+type mqlOciDatabaseDbHome struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciDatabaseDbHomeInternal
+	Id                       plugin.TValue[string]
+	Name                     plugin.TValue[string]
+	Compartment              plugin.TValue[*mqlOciCompartment]
+	DbSystem                 plugin.TValue[*mqlOciDatabaseDbSystem]
+	DbVersion                plugin.TValue[string]
+	OneOffPatches            plugin.TValue[[]any]
+	IsUnifiedAuditingEnabled plugin.TValue[bool]
+	KmsKey                   plugin.TValue[*mqlOciKmsKey]
+	State                    plugin.TValue[string]
+	LifecycleDetails         plugin.TValue[string]
+	Created                  plugin.TValue[*time.Time]
+	FreeformTags             plugin.TValue[map[string]any]
+	DefinedTags              plugin.TValue[map[string]any]
+	SystemTags               plugin.TValue[map[string]any]
+	Databases                plugin.TValue[[]any]
+}
+
+// createOciDatabaseDbHome creates a new instance of this resource
+func createOciDatabaseDbHome(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciDatabaseDbHome{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.database.dbHome", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciDatabaseDbHome) MqlName() string {
+	return "oci.database.dbHome"
+}
+
+func (c *mqlOciDatabaseDbHome) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciDatabaseDbHome) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciDatabaseDbHome) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOciDatabaseDbHome) GetCompartment() *plugin.TValue[*mqlOciCompartment] {
+	return plugin.GetOrCompute[*mqlOciCompartment](&c.Compartment, func() (*mqlOciCompartment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.database.dbHome", c.__id, "compartment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciCompartment), nil
+			}
+		}
+
+		return c.compartment()
+	})
+}
+
+func (c *mqlOciDatabaseDbHome) GetDbSystem() *plugin.TValue[*mqlOciDatabaseDbSystem] {
+	return plugin.GetOrCompute[*mqlOciDatabaseDbSystem](&c.DbSystem, func() (*mqlOciDatabaseDbSystem, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.database.dbHome", c.__id, "dbSystem")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciDatabaseDbSystem), nil
+			}
+		}
+
+		return c.dbSystem()
+	})
+}
+
+func (c *mqlOciDatabaseDbHome) GetDbVersion() *plugin.TValue[string] {
+	return &c.DbVersion
+}
+
+func (c *mqlOciDatabaseDbHome) GetOneOffPatches() *plugin.TValue[[]any] {
+	return &c.OneOffPatches
+}
+
+func (c *mqlOciDatabaseDbHome) GetIsUnifiedAuditingEnabled() *plugin.TValue[bool] {
+	return &c.IsUnifiedAuditingEnabled
+}
+
+func (c *mqlOciDatabaseDbHome) GetKmsKey() *plugin.TValue[*mqlOciKmsKey] {
+	return plugin.GetOrCompute[*mqlOciKmsKey](&c.KmsKey, func() (*mqlOciKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.database.dbHome", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlOciDatabaseDbHome) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlOciDatabaseDbHome) GetLifecycleDetails() *plugin.TValue[string] {
+	return &c.LifecycleDetails
+}
+
+func (c *mqlOciDatabaseDbHome) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlOciDatabaseDbHome) GetFreeformTags() *plugin.TValue[map[string]any] {
+	return &c.FreeformTags
+}
+
+func (c *mqlOciDatabaseDbHome) GetDefinedTags() *plugin.TValue[map[string]any] {
+	return &c.DefinedTags
+}
+
+func (c *mqlOciDatabaseDbHome) GetSystemTags() *plugin.TValue[map[string]any] {
+	return &c.SystemTags
+}
+
+func (c *mqlOciDatabaseDbHome) GetDatabases() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Databases, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.database.dbHome", c.__id, "databases")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.databases()
+	})
+}
+
+// mqlOciDatabaseDatabase for the oci.database.database resource
+type mqlOciDatabaseDatabase struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciDatabaseDatabaseInternal
+	Id                          plugin.TValue[string]
+	Name                        plugin.TValue[string]
+	DbUniqueName                plugin.TValue[string]
+	PdbName                     plugin.TValue[string]
+	Compartment                 plugin.TValue[*mqlOciCompartment]
+	DbHome                      plugin.TValue[*mqlOciDatabaseDbHome]
+	DbSystem                    plugin.TValue[*mqlOciDatabaseDbSystem]
+	IsCdb                       plugin.TValue[bool]
+	DbWorkload                  plugin.TValue[string]
+	CharacterSet                plugin.TValue[string]
+	NcharacterSet               plugin.TValue[string]
+	KmsKey                      plugin.TValue[*mqlOciKmsKey]
+	KmsVault                    plugin.TValue[*mqlOciKmsVault]
+	AutoBackupEnabled           plugin.TValue[bool]
+	BackupRecoveryWindowInDays  plugin.TValue[int64]
+	AutoBackupWindow            plugin.TValue[string]
+	AutoFullBackupWindow        plugin.TValue[string]
+	AutoFullBackupDay           plugin.TValue[string]
+	BackupDeletionPolicy        plugin.TValue[string]
+	BackupDestinations          plugin.TValue[[]any]
+	LastBackup                  plugin.TValue[*time.Time]
+	LastBackupDurationInSeconds plugin.TValue[int64]
+	LastFailedBackup            plugin.TValue[*time.Time]
+	PatchVersion                plugin.TValue[string]
+	State                       plugin.TValue[string]
+	LifecycleDetails            plugin.TValue[string]
+	Created                     plugin.TValue[*time.Time]
+	FreeformTags                plugin.TValue[map[string]any]
+	DefinedTags                 plugin.TValue[map[string]any]
+	SystemTags                  plugin.TValue[map[string]any]
+	Backups                     plugin.TValue[[]any]
+	PluggableDatabases          plugin.TValue[[]any]
+}
+
+// createOciDatabaseDatabase creates a new instance of this resource
+func createOciDatabaseDatabase(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciDatabaseDatabase{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.database.database", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciDatabaseDatabase) MqlName() string {
+	return "oci.database.database"
+}
+
+func (c *mqlOciDatabaseDatabase) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciDatabaseDatabase) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciDatabaseDatabase) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOciDatabaseDatabase) GetDbUniqueName() *plugin.TValue[string] {
+	return &c.DbUniqueName
+}
+
+func (c *mqlOciDatabaseDatabase) GetPdbName() *plugin.TValue[string] {
+	return &c.PdbName
+}
+
+func (c *mqlOciDatabaseDatabase) GetCompartment() *plugin.TValue[*mqlOciCompartment] {
+	return plugin.GetOrCompute[*mqlOciCompartment](&c.Compartment, func() (*mqlOciCompartment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.database.database", c.__id, "compartment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciCompartment), nil
+			}
+		}
+
+		return c.compartment()
+	})
+}
+
+func (c *mqlOciDatabaseDatabase) GetDbHome() *plugin.TValue[*mqlOciDatabaseDbHome] {
+	return plugin.GetOrCompute[*mqlOciDatabaseDbHome](&c.DbHome, func() (*mqlOciDatabaseDbHome, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.database.database", c.__id, "dbHome")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciDatabaseDbHome), nil
+			}
+		}
+
+		return c.dbHome()
+	})
+}
+
+func (c *mqlOciDatabaseDatabase) GetDbSystem() *plugin.TValue[*mqlOciDatabaseDbSystem] {
+	return plugin.GetOrCompute[*mqlOciDatabaseDbSystem](&c.DbSystem, func() (*mqlOciDatabaseDbSystem, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.database.database", c.__id, "dbSystem")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciDatabaseDbSystem), nil
+			}
+		}
+
+		return c.dbSystem()
+	})
+}
+
+func (c *mqlOciDatabaseDatabase) GetIsCdb() *plugin.TValue[bool] {
+	return &c.IsCdb
+}
+
+func (c *mqlOciDatabaseDatabase) GetDbWorkload() *plugin.TValue[string] {
+	return &c.DbWorkload
+}
+
+func (c *mqlOciDatabaseDatabase) GetCharacterSet() *plugin.TValue[string] {
+	return &c.CharacterSet
+}
+
+func (c *mqlOciDatabaseDatabase) GetNcharacterSet() *plugin.TValue[string] {
+	return &c.NcharacterSet
+}
+
+func (c *mqlOciDatabaseDatabase) GetKmsKey() *plugin.TValue[*mqlOciKmsKey] {
+	return plugin.GetOrCompute[*mqlOciKmsKey](&c.KmsKey, func() (*mqlOciKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.database.database", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlOciDatabaseDatabase) GetKmsVault() *plugin.TValue[*mqlOciKmsVault] {
+	return plugin.GetOrCompute[*mqlOciKmsVault](&c.KmsVault, func() (*mqlOciKmsVault, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.database.database", c.__id, "kmsVault")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciKmsVault), nil
+			}
+		}
+
+		return c.kmsVault()
+	})
+}
+
+func (c *mqlOciDatabaseDatabase) GetAutoBackupEnabled() *plugin.TValue[bool] {
+	return &c.AutoBackupEnabled
+}
+
+func (c *mqlOciDatabaseDatabase) GetBackupRecoveryWindowInDays() *plugin.TValue[int64] {
+	return &c.BackupRecoveryWindowInDays
+}
+
+func (c *mqlOciDatabaseDatabase) GetAutoBackupWindow() *plugin.TValue[string] {
+	return &c.AutoBackupWindow
+}
+
+func (c *mqlOciDatabaseDatabase) GetAutoFullBackupWindow() *plugin.TValue[string] {
+	return &c.AutoFullBackupWindow
+}
+
+func (c *mqlOciDatabaseDatabase) GetAutoFullBackupDay() *plugin.TValue[string] {
+	return &c.AutoFullBackupDay
+}
+
+func (c *mqlOciDatabaseDatabase) GetBackupDeletionPolicy() *plugin.TValue[string] {
+	return &c.BackupDeletionPolicy
+}
+
+func (c *mqlOciDatabaseDatabase) GetBackupDestinations() *plugin.TValue[[]any] {
+	return &c.BackupDestinations
+}
+
+func (c *mqlOciDatabaseDatabase) GetLastBackup() *plugin.TValue[*time.Time] {
+	return &c.LastBackup
+}
+
+func (c *mqlOciDatabaseDatabase) GetLastBackupDurationInSeconds() *plugin.TValue[int64] {
+	return &c.LastBackupDurationInSeconds
+}
+
+func (c *mqlOciDatabaseDatabase) GetLastFailedBackup() *plugin.TValue[*time.Time] {
+	return &c.LastFailedBackup
+}
+
+func (c *mqlOciDatabaseDatabase) GetPatchVersion() *plugin.TValue[string] {
+	return &c.PatchVersion
+}
+
+func (c *mqlOciDatabaseDatabase) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlOciDatabaseDatabase) GetLifecycleDetails() *plugin.TValue[string] {
+	return &c.LifecycleDetails
+}
+
+func (c *mqlOciDatabaseDatabase) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlOciDatabaseDatabase) GetFreeformTags() *plugin.TValue[map[string]any] {
+	return &c.FreeformTags
+}
+
+func (c *mqlOciDatabaseDatabase) GetDefinedTags() *plugin.TValue[map[string]any] {
+	return &c.DefinedTags
+}
+
+func (c *mqlOciDatabaseDatabase) GetSystemTags() *plugin.TValue[map[string]any] {
+	return &c.SystemTags
+}
+
+func (c *mqlOciDatabaseDatabase) GetBackups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Backups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.database.database", c.__id, "backups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.backups()
+	})
+}
+
+func (c *mqlOciDatabaseDatabase) GetPluggableDatabases() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PluggableDatabases, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.database.database", c.__id, "pluggableDatabases")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.pluggableDatabases()
+	})
+}
+
+// mqlOciDatabasePluggableDatabase for the oci.database.pluggableDatabase resource
+type mqlOciDatabasePluggableDatabase struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciDatabasePluggableDatabaseInternal
+	Id                        plugin.TValue[string]
+	Name                      plugin.TValue[string]
+	Compartment               plugin.TValue[*mqlOciCompartment]
+	ContainerDatabase         plugin.TValue[*mqlOciDatabaseDatabase]
+	NodeOpenModes             plugin.TValue[map[string]any]
+	IsRestricted              plugin.TValue[bool]
+	ConnectionStrings         plugin.TValue[map[string]any]
+	KmsKey                    plugin.TValue[*mqlOciKmsKey]
+	WorkloadIdentityProviders plugin.TValue[map[string]any]
+	DataSafeState             plugin.TValue[string]
+	PatchVersion              plugin.TValue[string]
+	State                     plugin.TValue[string]
+	LifecycleDetails          plugin.TValue[string]
+	Created                   plugin.TValue[*time.Time]
+	FreeformTags              plugin.TValue[map[string]any]
+	DefinedTags               plugin.TValue[map[string]any]
+	SystemTags                plugin.TValue[map[string]any]
+}
+
+// createOciDatabasePluggableDatabase creates a new instance of this resource
+func createOciDatabasePluggableDatabase(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciDatabasePluggableDatabase{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.database.pluggableDatabase", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciDatabasePluggableDatabase) MqlName() string {
+	return "oci.database.pluggableDatabase"
+}
+
+func (c *mqlOciDatabasePluggableDatabase) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciDatabasePluggableDatabase) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciDatabasePluggableDatabase) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOciDatabasePluggableDatabase) GetCompartment() *plugin.TValue[*mqlOciCompartment] {
+	return plugin.GetOrCompute[*mqlOciCompartment](&c.Compartment, func() (*mqlOciCompartment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.database.pluggableDatabase", c.__id, "compartment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciCompartment), nil
+			}
+		}
+
+		return c.compartment()
+	})
+}
+
+func (c *mqlOciDatabasePluggableDatabase) GetContainerDatabase() *plugin.TValue[*mqlOciDatabaseDatabase] {
+	return plugin.GetOrCompute[*mqlOciDatabaseDatabase](&c.ContainerDatabase, func() (*mqlOciDatabaseDatabase, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.database.pluggableDatabase", c.__id, "containerDatabase")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciDatabaseDatabase), nil
+			}
+		}
+
+		return c.containerDatabase()
+	})
+}
+
+func (c *mqlOciDatabasePluggableDatabase) GetNodeOpenModes() *plugin.TValue[map[string]any] {
+	return &c.NodeOpenModes
+}
+
+func (c *mqlOciDatabasePluggableDatabase) GetIsRestricted() *plugin.TValue[bool] {
+	return &c.IsRestricted
+}
+
+func (c *mqlOciDatabasePluggableDatabase) GetConnectionStrings() *plugin.TValue[map[string]any] {
+	return &c.ConnectionStrings
+}
+
+func (c *mqlOciDatabasePluggableDatabase) GetKmsKey() *plugin.TValue[*mqlOciKmsKey] {
+	return plugin.GetOrCompute[*mqlOciKmsKey](&c.KmsKey, func() (*mqlOciKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.database.pluggableDatabase", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlOciDatabasePluggableDatabase) GetWorkloadIdentityProviders() *plugin.TValue[map[string]any] {
+	return &c.WorkloadIdentityProviders
+}
+
+func (c *mqlOciDatabasePluggableDatabase) GetDataSafeState() *plugin.TValue[string] {
+	return &c.DataSafeState
+}
+
+func (c *mqlOciDatabasePluggableDatabase) GetPatchVersion() *plugin.TValue[string] {
+	return &c.PatchVersion
+}
+
+func (c *mqlOciDatabasePluggableDatabase) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlOciDatabasePluggableDatabase) GetLifecycleDetails() *plugin.TValue[string] {
+	return &c.LifecycleDetails
+}
+
+func (c *mqlOciDatabasePluggableDatabase) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlOciDatabasePluggableDatabase) GetFreeformTags() *plugin.TValue[map[string]any] {
+	return &c.FreeformTags
+}
+
+func (c *mqlOciDatabasePluggableDatabase) GetDefinedTags() *plugin.TValue[map[string]any] {
+	return &c.DefinedTags
+}
+
+func (c *mqlOciDatabasePluggableDatabase) GetSystemTags() *plugin.TValue[map[string]any] {
 	return &c.SystemTags
 }
 
@@ -53589,6 +64263,7 @@ type mqlOciDatabaseAutonomousDatabase struct {
 	WhitelistedIps                       plugin.TValue[[]any]
 	InternetReachable                    plugin.TValue[bool]
 	StandbyWhitelistedIps                plugin.TValue[[]any]
+	ArePrimaryWhitelistedIpsUsed         plugin.TValue[bool]
 	IsAutoScalingEnabled                 plugin.TValue[bool]
 	IsLocalDataGuardEnabled              plugin.TValue[bool]
 	IsRemoteDataGuardEnabled             plugin.TValue[bool]
@@ -53612,6 +64287,9 @@ type mqlOciDatabaseAutonomousDatabase struct {
 	LicenseModel                         plugin.TValue[string]
 	KmsKey                               plugin.TValue[*mqlOciKmsKey]
 	KmsVault                             plugin.TValue[*mqlOciKmsVault]
+	EncryptionKeyProvider                plugin.TValue[string]
+	EncryptionKey                        plugin.TValue[*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails]
+	EncryptionKeyHistory                 plugin.TValue[[]any]
 	Subnet                               plugin.TValue[*mqlOciNetworkSubnet]
 	SecurityGroups                       plugin.TValue[[]any]
 	PrivateEndpointIp                    plugin.TValue[string]
@@ -53759,6 +64437,10 @@ func (c *mqlOciDatabaseAutonomousDatabase) GetStandbyWhitelistedIps() *plugin.TV
 	return &c.StandbyWhitelistedIps
 }
 
+func (c *mqlOciDatabaseAutonomousDatabase) GetArePrimaryWhitelistedIpsUsed() *plugin.TValue[bool] {
+	return &c.ArePrimaryWhitelistedIpsUsed
+}
+
 func (c *mqlOciDatabaseAutonomousDatabase) GetIsAutoScalingEnabled() *plugin.TValue[bool] {
 	return &c.IsAutoScalingEnabled
 }
@@ -53872,6 +64554,42 @@ func (c *mqlOciDatabaseAutonomousDatabase) GetKmsVault() *plugin.TValue[*mqlOciK
 		}
 
 		return c.kmsVault()
+	})
+}
+
+func (c *mqlOciDatabaseAutonomousDatabase) GetEncryptionKeyProvider() *plugin.TValue[string] {
+	return &c.EncryptionKeyProvider
+}
+
+func (c *mqlOciDatabaseAutonomousDatabase) GetEncryptionKey() *plugin.TValue[*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails] {
+	return plugin.GetOrCompute[*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails](&c.EncryptionKey, func() (*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.database.autonomousDatabase", c.__id, "encryptionKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails), nil
+			}
+		}
+
+		return c.encryptionKey()
+	})
+}
+
+func (c *mqlOciDatabaseAutonomousDatabase) GetEncryptionKeyHistory() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.EncryptionKeyHistory, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.database.autonomousDatabase", c.__id, "encryptionKeyHistory")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.encryptionKeyHistory()
 	})
 }
 
@@ -54091,24 +64809,26 @@ type mqlOciApigatewayGateway struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlOciApigatewayGatewayInternal
-	Id                    plugin.TValue[string]
-	Name                  plugin.TValue[string]
-	Compartment           plugin.TValue[*mqlOciCompartment]
-	EndpointType          plugin.TValue[string]
-	IpMode                plugin.TValue[string]
-	Hostname              plugin.TValue[string]
-	HasResponseCache      plugin.TValue[bool]
-	IpAddresses           plugin.TValue[[]any]
-	Subnet                plugin.TValue[*mqlOciNetworkSubnet]
-	NetworkSecurityGroups plugin.TValue[[]any]
-	Certificate           plugin.TValue[*mqlOciApigatewayCertificate]
-	CaBundleIds           plugin.TValue[[]any]
-	State                 plugin.TValue[string]
-	Created               plugin.TValue[*time.Time]
-	TimeUpdated           plugin.TValue[*time.Time]
-	FreeformTags          plugin.TValue[map[string]any]
-	DefinedTags           plugin.TValue[map[string]any]
-	SystemTags            plugin.TValue[map[string]any]
+	Id                     plugin.TValue[string]
+	Name                   plugin.TValue[string]
+	Compartment            plugin.TValue[*mqlOciCompartment]
+	EndpointType           plugin.TValue[string]
+	IpMode                 plugin.TValue[string]
+	Hostname               plugin.TValue[string]
+	HasResponseCache       plugin.TValue[bool]
+	IpAddresses            plugin.TValue[[]any]
+	Subnet                 plugin.TValue[*mqlOciNetworkSubnet]
+	NetworkSecurityGroups  plugin.TValue[[]any]
+	Certificate            plugin.TValue[*mqlOciApigatewayCertificate]
+	CaBundleIds            plugin.TValue[[]any]
+	CaBundles              plugin.TValue[[]any]
+	CertificateAuthorities plugin.TValue[[]any]
+	State                  plugin.TValue[string]
+	Created                plugin.TValue[*time.Time]
+	TimeUpdated            plugin.TValue[*time.Time]
+	FreeformTags           plugin.TValue[map[string]any]
+	DefinedTags            plugin.TValue[map[string]any]
+	SystemTags             plugin.TValue[map[string]any]
 }
 
 // createOciApigatewayGateway creates a new instance of this resource
@@ -54250,6 +64970,38 @@ func (c *mqlOciApigatewayGateway) GetCaBundleIds() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlOciApigatewayGateway) GetCaBundles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CaBundles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.apigateway.gateway", c.__id, "caBundles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.caBundles()
+	})
+}
+
+func (c *mqlOciApigatewayGateway) GetCertificateAuthorities() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CertificateAuthorities, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.apigateway.gateway", c.__id, "certificateAuthorities")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificateAuthorities()
+	})
+}
+
 func (c *mqlOciApigatewayGateway) GetState() *plugin.TValue[string] {
 	return &c.State
 }
@@ -54282,10 +65034,14 @@ type mqlOciApigatewayDeployment struct {
 	Id                                plugin.TValue[string]
 	Name                              plugin.TValue[string]
 	Compartment                       plugin.TValue[*mqlOciCompartment]
+	Region                            plugin.TValue[*mqlOciRegion]
 	Gateway                           plugin.TValue[*mqlOciApigatewayGateway]
+	Logs                              plugin.TValue[[]any]
 	PathPrefix                        plugin.TValue[string]
 	Endpoint                          plugin.TValue[string]
 	State                             plugin.TValue[string]
+	LifecycleDetails                  plugin.TValue[string]
+	ExecutionLogLevel                 plugin.TValue[string]
 	AuthenticationType                plugin.TValue[string]
 	IsAnonymousAccessAllowed          plugin.TValue[bool]
 	JwtAudiences                      plugin.TValue[[]any]
@@ -54297,7 +65053,9 @@ type mqlOciApigatewayDeployment struct {
 	RateLimitPerSecond                plugin.TValue[int64]
 	RateLimitKey                      plugin.TValue[string]
 	HasDynamicAuthentication          plugin.TValue[bool]
+	Routes                            plugin.TValue[[]any]
 	Created                           plugin.TValue[*time.Time]
+	CreatedBy                         plugin.TValue[string]
 	TimeUpdated                       plugin.TValue[*time.Time]
 	FreeformTags                      plugin.TValue[map[string]any]
 	DefinedTags                       plugin.TValue[map[string]any]
@@ -54365,6 +65123,22 @@ func (c *mqlOciApigatewayDeployment) GetCompartment() *plugin.TValue[*mqlOciComp
 	})
 }
 
+func (c *mqlOciApigatewayDeployment) GetRegion() *plugin.TValue[*mqlOciRegion] {
+	return plugin.GetOrCompute[*mqlOciRegion](&c.Region, func() (*mqlOciRegion, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.apigateway.deployment", c.__id, "region")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciRegion), nil
+			}
+		}
+
+		return c.region()
+	})
+}
+
 func (c *mqlOciApigatewayDeployment) GetGateway() *plugin.TValue[*mqlOciApigatewayGateway] {
 	return plugin.GetOrCompute[*mqlOciApigatewayGateway](&c.Gateway, func() (*mqlOciApigatewayGateway, error) {
 		if c.MqlRuntime.HasRecording {
@@ -54381,6 +65155,22 @@ func (c *mqlOciApigatewayDeployment) GetGateway() *plugin.TValue[*mqlOciApigatew
 	})
 }
 
+func (c *mqlOciApigatewayDeployment) GetLogs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Logs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.apigateway.deployment", c.__id, "logs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.logs()
+	})
+}
+
 func (c *mqlOciApigatewayDeployment) GetPathPrefix() *plugin.TValue[string] {
 	return &c.PathPrefix
 }
@@ -54391,6 +65181,16 @@ func (c *mqlOciApigatewayDeployment) GetEndpoint() *plugin.TValue[string] {
 
 func (c *mqlOciApigatewayDeployment) GetState() *plugin.TValue[string] {
 	return &c.State
+}
+
+func (c *mqlOciApigatewayDeployment) GetLifecycleDetails() *plugin.TValue[string] {
+	return &c.LifecycleDetails
+}
+
+func (c *mqlOciApigatewayDeployment) GetExecutionLogLevel() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ExecutionLogLevel, func() (string, error) {
+		return c.executionLogLevel()
+	})
 }
 
 func (c *mqlOciApigatewayDeployment) GetAuthenticationType() *plugin.TValue[string] {
@@ -54459,8 +65259,30 @@ func (c *mqlOciApigatewayDeployment) GetHasDynamicAuthentication() *plugin.TValu
 	})
 }
 
+func (c *mqlOciApigatewayDeployment) GetRoutes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Routes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.apigateway.deployment", c.__id, "routes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.routes()
+	})
+}
+
 func (c *mqlOciApigatewayDeployment) GetCreated() *plugin.TValue[*time.Time] {
 	return &c.Created
+}
+
+func (c *mqlOciApigatewayDeployment) GetCreatedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CreatedBy, func() (string, error) {
+		return c.createdBy()
+	})
 }
 
 func (c *mqlOciApigatewayDeployment) GetTimeUpdated() *plugin.TValue[*time.Time] {
@@ -54479,6 +65301,85 @@ func (c *mqlOciApigatewayDeployment) GetSystemTags() *plugin.TValue[map[string]a
 	return &c.SystemTags
 }
 
+// mqlOciApigatewayDeploymentRoute for the oci.apigateway.deployment.route resource
+type mqlOciApigatewayDeploymentRoute struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOciApigatewayDeploymentRouteInternal it will be used here
+	Path                plugin.TValue[string]
+	Methods             plugin.TValue[[]any]
+	BackendType         plugin.TValue[string]
+	BackendUrl          plugin.TValue[string]
+	BackendUrls         plugin.TValue[[]any]
+	IsSslVerifyDisabled plugin.TValue[bool]
+	AuthorizationType   plugin.TValue[string]
+	AllowedScopes       plugin.TValue[[]any]
+}
+
+// createOciApigatewayDeploymentRoute creates a new instance of this resource
+func createOciApigatewayDeploymentRoute(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciApigatewayDeploymentRoute{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.apigateway.deployment.route", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciApigatewayDeploymentRoute) MqlName() string {
+	return "oci.apigateway.deployment.route"
+}
+
+func (c *mqlOciApigatewayDeploymentRoute) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciApigatewayDeploymentRoute) GetPath() *plugin.TValue[string] {
+	return &c.Path
+}
+
+func (c *mqlOciApigatewayDeploymentRoute) GetMethods() *plugin.TValue[[]any] {
+	return &c.Methods
+}
+
+func (c *mqlOciApigatewayDeploymentRoute) GetBackendType() *plugin.TValue[string] {
+	return &c.BackendType
+}
+
+func (c *mqlOciApigatewayDeploymentRoute) GetBackendUrl() *plugin.TValue[string] {
+	return &c.BackendUrl
+}
+
+func (c *mqlOciApigatewayDeploymentRoute) GetBackendUrls() *plugin.TValue[[]any] {
+	return &c.BackendUrls
+}
+
+func (c *mqlOciApigatewayDeploymentRoute) GetIsSslVerifyDisabled() *plugin.TValue[bool] {
+	return &c.IsSslVerifyDisabled
+}
+
+func (c *mqlOciApigatewayDeploymentRoute) GetAuthorizationType() *plugin.TValue[string] {
+	return &c.AuthorizationType
+}
+
+func (c *mqlOciApigatewayDeploymentRoute) GetAllowedScopes() *plugin.TValue[[]any] {
+	return &c.AllowedScopes
+}
+
 // mqlOciApigatewayCertificate for the oci.apigateway.certificate resource
 type mqlOciApigatewayCertificate struct {
 	MqlRuntime *plugin.Runtime
@@ -54489,6 +65390,7 @@ type mqlOciApigatewayCertificate struct {
 	Compartment       plugin.TValue[*mqlOciCompartment]
 	SubjectNames      plugin.TValue[[]any]
 	TimeNotValidAfter plugin.TValue[*time.Time]
+	Certificates      plugin.TValue[[]any]
 	State             plugin.TValue[string]
 	Created           plugin.TValue[*time.Time]
 	TimeUpdated       plugin.TValue[*time.Time]
@@ -54559,11 +65461,29 @@ func (c *mqlOciApigatewayCertificate) GetCompartment() *plugin.TValue[*mqlOciCom
 }
 
 func (c *mqlOciApigatewayCertificate) GetSubjectNames() *plugin.TValue[[]any] {
-	return &c.SubjectNames
+	return plugin.GetOrCompute[[]any](&c.SubjectNames, func() ([]any, error) {
+		return c.subjectNames()
+	})
 }
 
 func (c *mqlOciApigatewayCertificate) GetTimeNotValidAfter() *plugin.TValue[*time.Time] {
 	return &c.TimeNotValidAfter
+}
+
+func (c *mqlOciApigatewayCertificate) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.apigateway.certificate", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
 }
 
 func (c *mqlOciApigatewayCertificate) GetState() *plugin.TValue[string] {
@@ -54704,6 +65624,7 @@ type mqlOciCertificatesCertificate struct {
 	SignatureAlgorithm         plugin.TValue[string]
 	ProfileType                plugin.TValue[string]
 	CurrentVersion             plugin.TValue[int64]
+	Certificates               plugin.TValue[[]any]
 	AutoRenewalEnabled         plugin.TValue[bool]
 	RenewalInterval            plugin.TValue[string]
 	State                      plugin.TValue[string]
@@ -54829,6 +65750,22 @@ func (c *mqlOciCertificatesCertificate) GetCurrentVersion() *plugin.TValue[int64
 	return &c.CurrentVersion
 }
 
+func (c *mqlOciCertificatesCertificate) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.certificates.certificate", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
+}
+
 func (c *mqlOciCertificatesCertificate) GetAutoRenewalEnabled() *plugin.TValue[bool] {
 	return &c.AutoRenewalEnabled
 }
@@ -54869,6 +65806,7 @@ type mqlOciCertificatesCertificateAuthority struct {
 	ValidityNotBefore          plugin.TValue[*time.Time]
 	ValidityNotAfter           plugin.TValue[*time.Time]
 	SigningAlgorithm           plugin.TValue[string]
+	Certificates               plugin.TValue[[]any]
 	KmsKey                     plugin.TValue[*mqlOciKmsKey]
 	State                      plugin.TValue[string]
 	Created                    plugin.TValue[*time.Time]
@@ -54981,6 +65919,22 @@ func (c *mqlOciCertificatesCertificateAuthority) GetSigningAlgorithm() *plugin.T
 	return &c.SigningAlgorithm
 }
 
+func (c *mqlOciCertificatesCertificateAuthority) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.certificates.certificateAuthority", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
+}
+
 func (c *mqlOciCertificatesCertificateAuthority) GetKmsKey() *plugin.TValue[*mqlOciKmsKey] {
 	return plugin.GetOrCompute[*mqlOciKmsKey](&c.KmsKey, func() (*mqlOciKmsKey, error) {
 		if c.MqlRuntime.HasRecording {
@@ -55022,6 +65976,7 @@ type mqlOciCertificatesCaBundle struct {
 	Name         plugin.TValue[string]
 	Description  plugin.TValue[string]
 	Compartment  plugin.TValue[*mqlOciCompartment]
+	Certificates plugin.TValue[[]any]
 	State        plugin.TValue[string]
 	Created      plugin.TValue[*time.Time]
 	FreeformTags plugin.TValue[map[string]any]
@@ -55093,6 +66048,22 @@ func (c *mqlOciCertificatesCaBundle) GetCompartment() *plugin.TValue[*mqlOciComp
 	})
 }
 
+func (c *mqlOciCertificatesCaBundle) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.certificates.caBundle", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
+}
+
 func (c *mqlOciCertificatesCaBundle) GetState() *plugin.TValue[string] {
 	return &c.State
 }
@@ -55115,6 +66086,7 @@ type mqlOciRedis struct {
 	__id       string
 	// optional: if you define mqlOciRedisInternal it will be used here
 	Clusters plugin.TValue[[]any]
+	Users    plugin.TValue[[]any]
 }
 
 // createOciRedis creates a new instance of this resource
@@ -55170,6 +66142,22 @@ func (c *mqlOciRedis) GetClusters() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlOciRedis) GetUsers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Users, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.redis", c.__id, "users")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.users()
+	})
+}
+
 // mqlOciRedisCluster for the oci.redis.cluster resource
 type mqlOciRedisCluster struct {
 	MqlRuntime *plugin.Runtime
@@ -55177,7 +66165,10 @@ type mqlOciRedisCluster struct {
 	mqlOciRedisClusterInternal
 	Id                         plugin.TValue[string]
 	Name                       plugin.TValue[string]
+	ClusterRole                plugin.TValue[string]
+	PrimaryCluster             plugin.TValue[*mqlOciRedisCluster]
 	Compartment                plugin.TValue[*mqlOciCompartment]
+	Region                     plugin.TValue[*mqlOciRegion]
 	SoftwareVersion            plugin.TValue[string]
 	ClusterMode                plugin.TValue[string]
 	NodeCount                  plugin.TValue[int64]
@@ -55185,14 +66176,20 @@ type mqlOciRedisCluster struct {
 	ShardCount                 plugin.TValue[int64]
 	Subnet                     plugin.TValue[*mqlOciNetworkSubnet]
 	NetworkSecurityGroups      plugin.TValue[[]any]
+	Exposure                   plugin.TValue[*mqlOciNetworkExposure]
+	AppliedSecurityAttributes  plugin.TValue[[]any]
+	Users                      plugin.TValue[[]any]
 	PrimaryFqdn                plugin.TValue[string]
 	PrimaryEndpointIpAddress   plugin.TValue[string]
 	ReplicasFqdn               plugin.TValue[string]
 	ReplicasEndpointIpAddress  plugin.TValue[string]
 	DiscoveryFqdn              plugin.TValue[string]
 	DiscoveryEndpointIpAddress plugin.TValue[string]
+	Nodes                      plugin.TValue[[]any]
 	State                      plugin.TValue[string]
+	LifecycleDetails           plugin.TValue[string]
 	Created                    plugin.TValue[*time.Time]
+	CreatedBy                  plugin.TValue[string]
 	TimeUpdated                plugin.TValue[*time.Time]
 	FreeformTags               plugin.TValue[map[string]any]
 	DefinedTags                plugin.TValue[map[string]any]
@@ -55244,6 +66241,26 @@ func (c *mqlOciRedisCluster) GetName() *plugin.TValue[string] {
 	return &c.Name
 }
 
+func (c *mqlOciRedisCluster) GetClusterRole() *plugin.TValue[string] {
+	return &c.ClusterRole
+}
+
+func (c *mqlOciRedisCluster) GetPrimaryCluster() *plugin.TValue[*mqlOciRedisCluster] {
+	return plugin.GetOrCompute[*mqlOciRedisCluster](&c.PrimaryCluster, func() (*mqlOciRedisCluster, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.redis.cluster", c.__id, "primaryCluster")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciRedisCluster), nil
+			}
+		}
+
+		return c.primaryCluster()
+	})
+}
+
 func (c *mqlOciRedisCluster) GetCompartment() *plugin.TValue[*mqlOciCompartment] {
 	return plugin.GetOrCompute[*mqlOciCompartment](&c.Compartment, func() (*mqlOciCompartment, error) {
 		if c.MqlRuntime.HasRecording {
@@ -55257,6 +66274,22 @@ func (c *mqlOciRedisCluster) GetCompartment() *plugin.TValue[*mqlOciCompartment]
 		}
 
 		return c.compartment()
+	})
+}
+
+func (c *mqlOciRedisCluster) GetRegion() *plugin.TValue[*mqlOciRegion] {
+	return plugin.GetOrCompute[*mqlOciRegion](&c.Region, func() (*mqlOciRegion, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.redis.cluster", c.__id, "region")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciRegion), nil
+			}
+		}
+
+		return c.region()
 	})
 }
 
@@ -55312,6 +66345,54 @@ func (c *mqlOciRedisCluster) GetNetworkSecurityGroups() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlOciRedisCluster) GetExposure() *plugin.TValue[*mqlOciNetworkExposure] {
+	return plugin.GetOrCompute[*mqlOciNetworkExposure](&c.Exposure, func() (*mqlOciNetworkExposure, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.redis.cluster", c.__id, "exposure")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciNetworkExposure), nil
+			}
+		}
+
+		return c.exposure()
+	})
+}
+
+func (c *mqlOciRedisCluster) GetAppliedSecurityAttributes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AppliedSecurityAttributes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.redis.cluster", c.__id, "appliedSecurityAttributes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.appliedSecurityAttributes()
+	})
+}
+
+func (c *mqlOciRedisCluster) GetUsers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Users, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.redis.cluster", c.__id, "users")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.users()
+	})
+}
+
 func (c *mqlOciRedisCluster) GetPrimaryFqdn() *plugin.TValue[string] {
 	return &c.PrimaryFqdn
 }
@@ -55336,12 +66417,28 @@ func (c *mqlOciRedisCluster) GetDiscoveryEndpointIpAddress() *plugin.TValue[stri
 	return &c.DiscoveryEndpointIpAddress
 }
 
+func (c *mqlOciRedisCluster) GetNodes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Nodes, func() ([]any, error) {
+		return c.nodes()
+	})
+}
+
 func (c *mqlOciRedisCluster) GetState() *plugin.TValue[string] {
 	return &c.State
 }
 
+func (c *mqlOciRedisCluster) GetLifecycleDetails() *plugin.TValue[string] {
+	return &c.LifecycleDetails
+}
+
 func (c *mqlOciRedisCluster) GetCreated() *plugin.TValue[*time.Time] {
 	return &c.Created
+}
+
+func (c *mqlOciRedisCluster) GetCreatedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CreatedBy, func() (string, error) {
+		return c.createdBy()
+	})
 }
 
 func (c *mqlOciRedisCluster) GetTimeUpdated() *plugin.TValue[*time.Time] {
@@ -55360,18 +66457,652 @@ func (c *mqlOciRedisCluster) GetSystemTags() *plugin.TValue[map[string]any] {
 	return &c.SystemTags
 }
 
+// mqlOciRedisUser for the oci.redis.user resource
+type mqlOciRedisUser struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciRedisUserInternal
+	Id                 plugin.TValue[string]
+	Name               plugin.TValue[string]
+	Compartment        plugin.TValue[*mqlOciCompartment]
+	Description        plugin.TValue[string]
+	AuthenticationType plugin.TValue[string]
+	AclString          plugin.TValue[string]
+	Status             plugin.TValue[string]
+	State              plugin.TValue[string]
+	Created            plugin.TValue[*time.Time]
+	FreeformTags       plugin.TValue[map[string]any]
+	DefinedTags        plugin.TValue[map[string]any]
+	SystemTags         plugin.TValue[map[string]any]
+}
+
+// createOciRedisUser creates a new instance of this resource
+func createOciRedisUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciRedisUser{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.redis.user", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciRedisUser) MqlName() string {
+	return "oci.redis.user"
+}
+
+func (c *mqlOciRedisUser) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciRedisUser) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciRedisUser) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOciRedisUser) GetCompartment() *plugin.TValue[*mqlOciCompartment] {
+	return plugin.GetOrCompute[*mqlOciCompartment](&c.Compartment, func() (*mqlOciCompartment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.redis.user", c.__id, "compartment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciCompartment), nil
+			}
+		}
+
+		return c.compartment()
+	})
+}
+
+func (c *mqlOciRedisUser) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlOciRedisUser) GetAuthenticationType() *plugin.TValue[string] {
+	return &c.AuthenticationType
+}
+
+func (c *mqlOciRedisUser) GetAclString() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.AclString, func() (string, error) {
+		return c.aclString()
+	})
+}
+
+func (c *mqlOciRedisUser) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlOciRedisUser) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlOciRedisUser) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlOciRedisUser) GetFreeformTags() *plugin.TValue[map[string]any] {
+	return &c.FreeformTags
+}
+
+func (c *mqlOciRedisUser) GetDefinedTags() *plugin.TValue[map[string]any] {
+	return &c.DefinedTags
+}
+
+func (c *mqlOciRedisUser) GetSystemTags() *plugin.TValue[map[string]any] {
+	return &c.SystemTags
+}
+
+// mqlOciIntegration for the oci.integration resource
+type mqlOciIntegration struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOciIntegrationInternal it will be used here
+	Instances plugin.TValue[[]any]
+}
+
+// createOciIntegration creates a new instance of this resource
+func createOciIntegration(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciIntegration{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.integration", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciIntegration) MqlName() string {
+	return "oci.integration"
+}
+
+func (c *mqlOciIntegration) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciIntegration) GetInstances() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Instances, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.integration", c.__id, "instances")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.instances()
+	})
+}
+
+// mqlOciIntegrationInstance for the oci.integration.instance resource
+type mqlOciIntegrationInstance struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciIntegrationInstanceInternal
+	Id                          plugin.TValue[string]
+	Name                        plugin.TValue[string]
+	Compartment                 plugin.TValue[*mqlOciCompartment]
+	IntegrationInstanceType     plugin.TValue[string]
+	Shape                       plugin.TValue[string]
+	ConsumptionModel            plugin.TValue[string]
+	IsByol                      plugin.TValue[bool]
+	MessagePacks                plugin.TValue[int64]
+	InstanceUrl                 plugin.TValue[string]
+	InstanceDesignTimeUrl       plugin.TValue[string]
+	IsFileServerEnabled         plugin.TValue[bool]
+	IsVisualBuilderEnabled      plugin.TValue[bool]
+	IsDisasterRecoveryEnabled   plugin.TValue[bool]
+	State                       plugin.TValue[string]
+	Created                     plugin.TValue[*time.Time]
+	TimeUpdated                 plugin.TValue[*time.Time]
+	NetworkEndpointType         plugin.TValue[string]
+	AllowlistedHttpIps          plugin.TValue[[]any]
+	AllowlistedHttpVcns         plugin.TValue[[]any]
+	IsIntegrationVcnAllowlisted plugin.TValue[bool]
+	NetworkEndpointDetails      plugin.TValue[any]
+	InternetReachable           plugin.TValue[bool]
+	FreeformTags                plugin.TValue[map[string]any]
+	DefinedTags                 plugin.TValue[map[string]any]
+	SystemTags                  plugin.TValue[map[string]any]
+}
+
+// createOciIntegrationInstance creates a new instance of this resource
+func createOciIntegrationInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciIntegrationInstance{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.integration.instance", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciIntegrationInstance) MqlName() string {
+	return "oci.integration.instance"
+}
+
+func (c *mqlOciIntegrationInstance) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciIntegrationInstance) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciIntegrationInstance) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOciIntegrationInstance) GetCompartment() *plugin.TValue[*mqlOciCompartment] {
+	return plugin.GetOrCompute[*mqlOciCompartment](&c.Compartment, func() (*mqlOciCompartment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.integration.instance", c.__id, "compartment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciCompartment), nil
+			}
+		}
+
+		return c.compartment()
+	})
+}
+
+func (c *mqlOciIntegrationInstance) GetIntegrationInstanceType() *plugin.TValue[string] {
+	return &c.IntegrationInstanceType
+}
+
+func (c *mqlOciIntegrationInstance) GetShape() *plugin.TValue[string] {
+	return &c.Shape
+}
+
+func (c *mqlOciIntegrationInstance) GetConsumptionModel() *plugin.TValue[string] {
+	return &c.ConsumptionModel
+}
+
+func (c *mqlOciIntegrationInstance) GetIsByol() *plugin.TValue[bool] {
+	return &c.IsByol
+}
+
+func (c *mqlOciIntegrationInstance) GetMessagePacks() *plugin.TValue[int64] {
+	return &c.MessagePacks
+}
+
+func (c *mqlOciIntegrationInstance) GetInstanceUrl() *plugin.TValue[string] {
+	return &c.InstanceUrl
+}
+
+func (c *mqlOciIntegrationInstance) GetInstanceDesignTimeUrl() *plugin.TValue[string] {
+	return &c.InstanceDesignTimeUrl
+}
+
+func (c *mqlOciIntegrationInstance) GetIsFileServerEnabled() *plugin.TValue[bool] {
+	return &c.IsFileServerEnabled
+}
+
+func (c *mqlOciIntegrationInstance) GetIsVisualBuilderEnabled() *plugin.TValue[bool] {
+	return &c.IsVisualBuilderEnabled
+}
+
+func (c *mqlOciIntegrationInstance) GetIsDisasterRecoveryEnabled() *plugin.TValue[bool] {
+	return &c.IsDisasterRecoveryEnabled
+}
+
+func (c *mqlOciIntegrationInstance) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlOciIntegrationInstance) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlOciIntegrationInstance) GetTimeUpdated() *plugin.TValue[*time.Time] {
+	return &c.TimeUpdated
+}
+
+func (c *mqlOciIntegrationInstance) GetNetworkEndpointType() *plugin.TValue[string] {
+	return &c.NetworkEndpointType
+}
+
+func (c *mqlOciIntegrationInstance) GetAllowlistedHttpIps() *plugin.TValue[[]any] {
+	return &c.AllowlistedHttpIps
+}
+
+func (c *mqlOciIntegrationInstance) GetAllowlistedHttpVcns() *plugin.TValue[[]any] {
+	return &c.AllowlistedHttpVcns
+}
+
+func (c *mqlOciIntegrationInstance) GetIsIntegrationVcnAllowlisted() *plugin.TValue[bool] {
+	return &c.IsIntegrationVcnAllowlisted
+}
+
+func (c *mqlOciIntegrationInstance) GetNetworkEndpointDetails() *plugin.TValue[any] {
+	return &c.NetworkEndpointDetails
+}
+
+func (c *mqlOciIntegrationInstance) GetInternetReachable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.InternetReachable, func() (bool, error) {
+		return c.internetReachable()
+	})
+}
+
+func (c *mqlOciIntegrationInstance) GetFreeformTags() *plugin.TValue[map[string]any] {
+	return &c.FreeformTags
+}
+
+func (c *mqlOciIntegrationInstance) GetDefinedTags() *plugin.TValue[map[string]any] {
+	return &c.DefinedTags
+}
+
+func (c *mqlOciIntegrationInstance) GetSystemTags() *plugin.TValue[map[string]any] {
+	return &c.SystemTags
+}
+
+// mqlOciAnalytics for the oci.analytics resource
+type mqlOciAnalytics struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOciAnalyticsInternal it will be used here
+	Instances plugin.TValue[[]any]
+}
+
+// createOciAnalytics creates a new instance of this resource
+func createOciAnalytics(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciAnalytics{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.analytics", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciAnalytics) MqlName() string {
+	return "oci.analytics"
+}
+
+func (c *mqlOciAnalytics) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciAnalytics) GetInstances() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Instances, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.analytics", c.__id, "instances")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.instances()
+	})
+}
+
+// mqlOciAnalyticsInstance for the oci.analytics.instance resource
+type mqlOciAnalyticsInstance struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciAnalyticsInstanceInternal
+	Id                    plugin.TValue[string]
+	Name                  plugin.TValue[string]
+	Description           plugin.TValue[string]
+	Compartment           plugin.TValue[*mqlOciCompartment]
+	FeatureSet            plugin.TValue[string]
+	CapacityType          plugin.TValue[string]
+	CapacityValue         plugin.TValue[int64]
+	LicenseType           plugin.TValue[string]
+	ServiceUrl            plugin.TValue[string]
+	State                 plugin.TValue[string]
+	Created               plugin.TValue[*time.Time]
+	TimeUpdated           plugin.TValue[*time.Time]
+	NetworkEndpointType   plugin.TValue[string]
+	WhitelistedIps        plugin.TValue[[]any]
+	WhitelistedVcns       plugin.TValue[[]any]
+	WhitelistedServices   plugin.TValue[[]any]
+	Vcn                   plugin.TValue[*mqlOciNetworkVcn]
+	Subnet                plugin.TValue[*mqlOciNetworkSubnet]
+	NetworkSecurityGroups plugin.TValue[[]any]
+	InternetReachable     plugin.TValue[bool]
+	FreeformTags          plugin.TValue[map[string]any]
+	DefinedTags           plugin.TValue[map[string]any]
+	SystemTags            plugin.TValue[map[string]any]
+}
+
+// createOciAnalyticsInstance creates a new instance of this resource
+func createOciAnalyticsInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciAnalyticsInstance{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.analytics.instance", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciAnalyticsInstance) MqlName() string {
+	return "oci.analytics.instance"
+}
+
+func (c *mqlOciAnalyticsInstance) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciAnalyticsInstance) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciAnalyticsInstance) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOciAnalyticsInstance) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlOciAnalyticsInstance) GetCompartment() *plugin.TValue[*mqlOciCompartment] {
+	return plugin.GetOrCompute[*mqlOciCompartment](&c.Compartment, func() (*mqlOciCompartment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.analytics.instance", c.__id, "compartment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciCompartment), nil
+			}
+		}
+
+		return c.compartment()
+	})
+}
+
+func (c *mqlOciAnalyticsInstance) GetFeatureSet() *plugin.TValue[string] {
+	return &c.FeatureSet
+}
+
+func (c *mqlOciAnalyticsInstance) GetCapacityType() *plugin.TValue[string] {
+	return &c.CapacityType
+}
+
+func (c *mqlOciAnalyticsInstance) GetCapacityValue() *plugin.TValue[int64] {
+	return &c.CapacityValue
+}
+
+func (c *mqlOciAnalyticsInstance) GetLicenseType() *plugin.TValue[string] {
+	return &c.LicenseType
+}
+
+func (c *mqlOciAnalyticsInstance) GetServiceUrl() *plugin.TValue[string] {
+	return &c.ServiceUrl
+}
+
+func (c *mqlOciAnalyticsInstance) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlOciAnalyticsInstance) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlOciAnalyticsInstance) GetTimeUpdated() *plugin.TValue[*time.Time] {
+	return &c.TimeUpdated
+}
+
+func (c *mqlOciAnalyticsInstance) GetNetworkEndpointType() *plugin.TValue[string] {
+	return &c.NetworkEndpointType
+}
+
+func (c *mqlOciAnalyticsInstance) GetWhitelistedIps() *plugin.TValue[[]any] {
+	return &c.WhitelistedIps
+}
+
+func (c *mqlOciAnalyticsInstance) GetWhitelistedVcns() *plugin.TValue[[]any] {
+	return &c.WhitelistedVcns
+}
+
+func (c *mqlOciAnalyticsInstance) GetWhitelistedServices() *plugin.TValue[[]any] {
+	return &c.WhitelistedServices
+}
+
+func (c *mqlOciAnalyticsInstance) GetVcn() *plugin.TValue[*mqlOciNetworkVcn] {
+	return plugin.GetOrCompute[*mqlOciNetworkVcn](&c.Vcn, func() (*mqlOciNetworkVcn, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.analytics.instance", c.__id, "vcn")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciNetworkVcn), nil
+			}
+		}
+
+		return c.vcn()
+	})
+}
+
+func (c *mqlOciAnalyticsInstance) GetSubnet() *plugin.TValue[*mqlOciNetworkSubnet] {
+	return plugin.GetOrCompute[*mqlOciNetworkSubnet](&c.Subnet, func() (*mqlOciNetworkSubnet, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.analytics.instance", c.__id, "subnet")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciNetworkSubnet), nil
+			}
+		}
+
+		return c.subnet()
+	})
+}
+
+func (c *mqlOciAnalyticsInstance) GetNetworkSecurityGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.NetworkSecurityGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.analytics.instance", c.__id, "networkSecurityGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.networkSecurityGroups()
+	})
+}
+
+func (c *mqlOciAnalyticsInstance) GetInternetReachable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.InternetReachable, func() (bool, error) {
+		return c.internetReachable()
+	})
+}
+
+func (c *mqlOciAnalyticsInstance) GetFreeformTags() *plugin.TValue[map[string]any] {
+	return &c.FreeformTags
+}
+
+func (c *mqlOciAnalyticsInstance) GetDefinedTags() *plugin.TValue[map[string]any] {
+	return &c.DefinedTags
+}
+
+func (c *mqlOciAnalyticsInstance) GetSystemTags() *plugin.TValue[map[string]any] {
+	return &c.SystemTags
+}
+
 // mqlOciDataSafe for the oci.dataSafe resource
 type mqlOciDataSafe struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlOciDataSafeInternal it will be used here
-	Configurations      plugin.TValue[[]any]
-	TargetDatabases     plugin.TValue[[]any]
-	SecurityAssessments plugin.TValue[[]any]
-	UserAssessments     plugin.TValue[[]any]
-	SensitiveDataModels plugin.TValue[[]any]
-	SensitiveTypes      plugin.TValue[[]any]
-	MaskingPolicies     plugin.TValue[[]any]
+	Configurations            plugin.TValue[[]any]
+	TargetDatabases           plugin.TValue[[]any]
+	SecurityAssessments       plugin.TValue[[]any]
+	UserAssessments           plugin.TValue[[]any]
+	SensitiveDataModels       plugin.TValue[[]any]
+	SensitiveTypes            plugin.TValue[[]any]
+	MaskingPolicies           plugin.TValue[[]any]
+	AuditProfiles             plugin.TValue[[]any]
+	SecurityPolicyDeployments plugin.TValue[[]any]
 }
 
 // createOciDataSafe creates a new instance of this resource
@@ -55523,6 +67254,38 @@ func (c *mqlOciDataSafe) GetMaskingPolicies() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlOciDataSafe) GetAuditProfiles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AuditProfiles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.dataSafe", c.__id, "auditProfiles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.auditProfiles()
+	})
+}
+
+func (c *mqlOciDataSafe) GetSecurityPolicyDeployments() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SecurityPolicyDeployments, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.dataSafe", c.__id, "securityPolicyDeployments")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.securityPolicyDeployments()
+	})
+}
+
 // mqlOciDataSafeConfiguration for the oci.dataSafe.configuration resource
 type mqlOciDataSafeConfiguration struct {
 	MqlRuntime *plugin.Runtime
@@ -55644,6 +67407,7 @@ type mqlOciDataSafeTargetDatabase struct {
 	LifecycleState        plugin.TValue[string]
 	LifecycleDetails      plugin.TValue[string]
 	AssociatedResourceIds plugin.TValue[[]any]
+	Features              plugin.TValue[[]any]
 	Created               plugin.TValue[*time.Time]
 	FreeformTags          plugin.TValue[map[string]any]
 	DefinedTags           plugin.TValue[map[string]any]
@@ -55737,6 +67501,10 @@ func (c *mqlOciDataSafeTargetDatabase) GetLifecycleDetails() *plugin.TValue[stri
 
 func (c *mqlOciDataSafeTargetDatabase) GetAssociatedResourceIds() *plugin.TValue[[]any] {
 	return &c.AssociatedResourceIds
+}
+
+func (c *mqlOciDataSafeTargetDatabase) GetFeatures() *plugin.TValue[[]any] {
+	return &c.Features
 }
 
 func (c *mqlOciDataSafeTargetDatabase) GetCreated() *plugin.TValue[*time.Time] {
@@ -56533,6 +68301,503 @@ func (c *mqlOciDataSafeFinding) GetLifecycleDetails() *plugin.TValue[string] {
 
 func (c *mqlOciDataSafeFinding) GetTimeUpdated() *plugin.TValue[*time.Time] {
 	return &c.TimeUpdated
+}
+
+// mqlOciDataSafeAuditProfile for the oci.dataSafe.auditProfile resource
+type mqlOciDataSafeAuditProfile struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciDataSafeAuditProfileInternal
+	Id                                                plugin.TValue[string]
+	Compartment                                       plugin.TValue[*mqlOciCompartment]
+	Region                                            plugin.TValue[string]
+	DisplayName                                       plugin.TValue[string]
+	Description                                       plugin.TValue[string]
+	TargetType                                        plugin.TValue[string]
+	TargetDatabase                                    plugin.TValue[*mqlOciDataSafeTargetDatabase]
+	TargetDatabaseGroupId                             plugin.TValue[string]
+	IsPaidUsageEnabled                                plugin.TValue[bool]
+	IsOverrideGlobalPaidUsage                         plugin.TValue[bool]
+	OnlineMonths                                      plugin.TValue[int64]
+	OfflineMonths                                     plugin.TValue[int64]
+	IsOverrideGlobalRetentionSetting                  plugin.TValue[bool]
+	OnlineMonthsSource                                plugin.TValue[string]
+	OfflineMonthsSource                               plugin.TValue[string]
+	PaidUsageSource                                   plugin.TValue[string]
+	IsAuditTrailCollectionContinuedAfterMemberRemoval plugin.TValue[bool]
+	AuditCollectedVolume                              plugin.TValue[int64]
+	AuditTrails                                       plugin.TValue[[]any]
+	LifecycleState                                    plugin.TValue[string]
+	LifecycleDetails                                  plugin.TValue[string]
+	Created                                           plugin.TValue[*time.Time]
+	TimeUpdated                                       plugin.TValue[*time.Time]
+	FreeformTags                                      plugin.TValue[map[string]any]
+	DefinedTags                                       plugin.TValue[map[string]any]
+}
+
+// createOciDataSafeAuditProfile creates a new instance of this resource
+func createOciDataSafeAuditProfile(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciDataSafeAuditProfile{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.dataSafe.auditProfile", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciDataSafeAuditProfile) MqlName() string {
+	return "oci.dataSafe.auditProfile"
+}
+
+func (c *mqlOciDataSafeAuditProfile) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciDataSafeAuditProfile) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciDataSafeAuditProfile) GetCompartment() *plugin.TValue[*mqlOciCompartment] {
+	return plugin.GetOrCompute[*mqlOciCompartment](&c.Compartment, func() (*mqlOciCompartment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.dataSafe.auditProfile", c.__id, "compartment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciCompartment), nil
+			}
+		}
+
+		return c.compartment()
+	})
+}
+
+func (c *mqlOciDataSafeAuditProfile) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlOciDataSafeAuditProfile) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlOciDataSafeAuditProfile) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlOciDataSafeAuditProfile) GetTargetType() *plugin.TValue[string] {
+	return &c.TargetType
+}
+
+func (c *mqlOciDataSafeAuditProfile) GetTargetDatabase() *plugin.TValue[*mqlOciDataSafeTargetDatabase] {
+	return plugin.GetOrCompute[*mqlOciDataSafeTargetDatabase](&c.TargetDatabase, func() (*mqlOciDataSafeTargetDatabase, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.dataSafe.auditProfile", c.__id, "targetDatabase")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciDataSafeTargetDatabase), nil
+			}
+		}
+
+		return c.targetDatabase()
+	})
+}
+
+func (c *mqlOciDataSafeAuditProfile) GetTargetDatabaseGroupId() *plugin.TValue[string] {
+	return &c.TargetDatabaseGroupId
+}
+
+func (c *mqlOciDataSafeAuditProfile) GetIsPaidUsageEnabled() *plugin.TValue[bool] {
+	return &c.IsPaidUsageEnabled
+}
+
+func (c *mqlOciDataSafeAuditProfile) GetIsOverrideGlobalPaidUsage() *plugin.TValue[bool] {
+	return &c.IsOverrideGlobalPaidUsage
+}
+
+func (c *mqlOciDataSafeAuditProfile) GetOnlineMonths() *plugin.TValue[int64] {
+	return &c.OnlineMonths
+}
+
+func (c *mqlOciDataSafeAuditProfile) GetOfflineMonths() *plugin.TValue[int64] {
+	return &c.OfflineMonths
+}
+
+func (c *mqlOciDataSafeAuditProfile) GetIsOverrideGlobalRetentionSetting() *plugin.TValue[bool] {
+	return &c.IsOverrideGlobalRetentionSetting
+}
+
+func (c *mqlOciDataSafeAuditProfile) GetOnlineMonthsSource() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.OnlineMonthsSource, func() (string, error) {
+		return c.onlineMonthsSource()
+	})
+}
+
+func (c *mqlOciDataSafeAuditProfile) GetOfflineMonthsSource() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.OfflineMonthsSource, func() (string, error) {
+		return c.offlineMonthsSource()
+	})
+}
+
+func (c *mqlOciDataSafeAuditProfile) GetPaidUsageSource() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.PaidUsageSource, func() (string, error) {
+		return c.paidUsageSource()
+	})
+}
+
+func (c *mqlOciDataSafeAuditProfile) GetIsAuditTrailCollectionContinuedAfterMemberRemoval() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.IsAuditTrailCollectionContinuedAfterMemberRemoval, func() (bool, error) {
+		return c.isAuditTrailCollectionContinuedAfterMemberRemoval()
+	})
+}
+
+func (c *mqlOciDataSafeAuditProfile) GetAuditCollectedVolume() *plugin.TValue[int64] {
+	return &c.AuditCollectedVolume
+}
+
+func (c *mqlOciDataSafeAuditProfile) GetAuditTrails() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AuditTrails, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.dataSafe.auditProfile", c.__id, "auditTrails")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.auditTrails()
+	})
+}
+
+func (c *mqlOciDataSafeAuditProfile) GetLifecycleState() *plugin.TValue[string] {
+	return &c.LifecycleState
+}
+
+func (c *mqlOciDataSafeAuditProfile) GetLifecycleDetails() *plugin.TValue[string] {
+	return &c.LifecycleDetails
+}
+
+func (c *mqlOciDataSafeAuditProfile) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlOciDataSafeAuditProfile) GetTimeUpdated() *plugin.TValue[*time.Time] {
+	return &c.TimeUpdated
+}
+
+func (c *mqlOciDataSafeAuditProfile) GetFreeformTags() *plugin.TValue[map[string]any] {
+	return &c.FreeformTags
+}
+
+func (c *mqlOciDataSafeAuditProfile) GetDefinedTags() *plugin.TValue[map[string]any] {
+	return &c.DefinedTags
+}
+
+// mqlOciDataSafeAuditTrail for the oci.dataSafe.auditTrail resource
+type mqlOciDataSafeAuditTrail struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciDataSafeAuditTrailInternal
+	Id                   plugin.TValue[string]
+	DisplayName          plugin.TValue[string]
+	Description          plugin.TValue[string]
+	TargetDatabase       plugin.TValue[*mqlOciDataSafeTargetDatabase]
+	Status               plugin.TValue[string]
+	TrailLocation        plugin.TValue[string]
+	TrailSource          plugin.TValue[string]
+	IsAutoPurgeEnabled   plugin.TValue[bool]
+	AuditCollectionStart plugin.TValue[*time.Time]
+	LastCollected        plugin.TValue[*time.Time]
+	LifecycleState       plugin.TValue[string]
+	LifecycleDetails     plugin.TValue[string]
+	Created              plugin.TValue[*time.Time]
+	TimeUpdated          plugin.TValue[*time.Time]
+}
+
+// createOciDataSafeAuditTrail creates a new instance of this resource
+func createOciDataSafeAuditTrail(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciDataSafeAuditTrail{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.dataSafe.auditTrail", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciDataSafeAuditTrail) MqlName() string {
+	return "oci.dataSafe.auditTrail"
+}
+
+func (c *mqlOciDataSafeAuditTrail) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciDataSafeAuditTrail) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciDataSafeAuditTrail) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlOciDataSafeAuditTrail) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlOciDataSafeAuditTrail) GetTargetDatabase() *plugin.TValue[*mqlOciDataSafeTargetDatabase] {
+	return plugin.GetOrCompute[*mqlOciDataSafeTargetDatabase](&c.TargetDatabase, func() (*mqlOciDataSafeTargetDatabase, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.dataSafe.auditTrail", c.__id, "targetDatabase")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciDataSafeTargetDatabase), nil
+			}
+		}
+
+		return c.targetDatabase()
+	})
+}
+
+func (c *mqlOciDataSafeAuditTrail) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlOciDataSafeAuditTrail) GetTrailLocation() *plugin.TValue[string] {
+	return &c.TrailLocation
+}
+
+func (c *mqlOciDataSafeAuditTrail) GetTrailSource() *plugin.TValue[string] {
+	return &c.TrailSource
+}
+
+func (c *mqlOciDataSafeAuditTrail) GetIsAutoPurgeEnabled() *plugin.TValue[bool] {
+	return &c.IsAutoPurgeEnabled
+}
+
+func (c *mqlOciDataSafeAuditTrail) GetAuditCollectionStart() *plugin.TValue[*time.Time] {
+	return &c.AuditCollectionStart
+}
+
+func (c *mqlOciDataSafeAuditTrail) GetLastCollected() *plugin.TValue[*time.Time] {
+	return &c.LastCollected
+}
+
+func (c *mqlOciDataSafeAuditTrail) GetLifecycleState() *plugin.TValue[string] {
+	return &c.LifecycleState
+}
+
+func (c *mqlOciDataSafeAuditTrail) GetLifecycleDetails() *plugin.TValue[string] {
+	return &c.LifecycleDetails
+}
+
+func (c *mqlOciDataSafeAuditTrail) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlOciDataSafeAuditTrail) GetTimeUpdated() *plugin.TValue[*time.Time] {
+	return &c.TimeUpdated
+}
+
+// mqlOciDataSafeSecurityPolicyDeployment for the oci.dataSafe.securityPolicyDeployment resource
+type mqlOciDataSafeSecurityPolicyDeployment struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciDataSafeSecurityPolicyDeploymentInternal
+	Id                       plugin.TValue[string]
+	Compartment              plugin.TValue[*mqlOciCompartment]
+	Region                   plugin.TValue[string]
+	DisplayName              plugin.TValue[string]
+	Description              plugin.TValue[string]
+	TargetType               plugin.TValue[string]
+	TargetDatabase           plugin.TValue[*mqlOciDataSafeTargetDatabase]
+	TargetDatabaseGroupId    plugin.TValue[string]
+	SecurityPolicyId         plugin.TValue[string]
+	SecurityPolicyName       plugin.TValue[string]
+	OverridePolicyConditions plugin.TValue[[]any]
+	LifecycleState           plugin.TValue[string]
+	LifecycleDetails         plugin.TValue[string]
+	Deployed                 plugin.TValue[*time.Time]
+	Created                  plugin.TValue[*time.Time]
+	TimeUpdated              plugin.TValue[*time.Time]
+	FreeformTags             plugin.TValue[map[string]any]
+	DefinedTags              plugin.TValue[map[string]any]
+}
+
+// createOciDataSafeSecurityPolicyDeployment creates a new instance of this resource
+func createOciDataSafeSecurityPolicyDeployment(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciDataSafeSecurityPolicyDeployment{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.dataSafe.securityPolicyDeployment", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciDataSafeSecurityPolicyDeployment) MqlName() string {
+	return "oci.dataSafe.securityPolicyDeployment"
+}
+
+func (c *mqlOciDataSafeSecurityPolicyDeployment) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciDataSafeSecurityPolicyDeployment) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciDataSafeSecurityPolicyDeployment) GetCompartment() *plugin.TValue[*mqlOciCompartment] {
+	return plugin.GetOrCompute[*mqlOciCompartment](&c.Compartment, func() (*mqlOciCompartment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.dataSafe.securityPolicyDeployment", c.__id, "compartment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciCompartment), nil
+			}
+		}
+
+		return c.compartment()
+	})
+}
+
+func (c *mqlOciDataSafeSecurityPolicyDeployment) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlOciDataSafeSecurityPolicyDeployment) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlOciDataSafeSecurityPolicyDeployment) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlOciDataSafeSecurityPolicyDeployment) GetTargetType() *plugin.TValue[string] {
+	return &c.TargetType
+}
+
+func (c *mqlOciDataSafeSecurityPolicyDeployment) GetTargetDatabase() *plugin.TValue[*mqlOciDataSafeTargetDatabase] {
+	return plugin.GetOrCompute[*mqlOciDataSafeTargetDatabase](&c.TargetDatabase, func() (*mqlOciDataSafeTargetDatabase, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.dataSafe.securityPolicyDeployment", c.__id, "targetDatabase")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciDataSafeTargetDatabase), nil
+			}
+		}
+
+		return c.targetDatabase()
+	})
+}
+
+func (c *mqlOciDataSafeSecurityPolicyDeployment) GetTargetDatabaseGroupId() *plugin.TValue[string] {
+	return &c.TargetDatabaseGroupId
+}
+
+func (c *mqlOciDataSafeSecurityPolicyDeployment) GetSecurityPolicyId() *plugin.TValue[string] {
+	return &c.SecurityPolicyId
+}
+
+func (c *mqlOciDataSafeSecurityPolicyDeployment) GetSecurityPolicyName() *plugin.TValue[string] {
+	return &c.SecurityPolicyName
+}
+
+func (c *mqlOciDataSafeSecurityPolicyDeployment) GetOverridePolicyConditions() *plugin.TValue[[]any] {
+	return &c.OverridePolicyConditions
+}
+
+func (c *mqlOciDataSafeSecurityPolicyDeployment) GetLifecycleState() *plugin.TValue[string] {
+	return &c.LifecycleState
+}
+
+func (c *mqlOciDataSafeSecurityPolicyDeployment) GetLifecycleDetails() *plugin.TValue[string] {
+	return &c.LifecycleDetails
+}
+
+func (c *mqlOciDataSafeSecurityPolicyDeployment) GetDeployed() *plugin.TValue[*time.Time] {
+	return &c.Deployed
+}
+
+func (c *mqlOciDataSafeSecurityPolicyDeployment) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlOciDataSafeSecurityPolicyDeployment) GetTimeUpdated() *plugin.TValue[*time.Time] {
+	return &c.TimeUpdated
+}
+
+func (c *mqlOciDataSafeSecurityPolicyDeployment) GetFreeformTags() *plugin.TValue[map[string]any] {
+	return &c.FreeformTags
+}
+
+func (c *mqlOciDataSafeSecurityPolicyDeployment) GetDefinedTags() *plugin.TValue[map[string]any] {
+	return &c.DefinedTags
 }
 
 // mqlOciVulnerabilityScanning for the oci.vulnerabilityScanning resource
@@ -58980,7 +71245,7 @@ func (c *mqlOciAiAgents) GetTools() *plugin.TValue[[]any] {
 type mqlOciAiAgentsAgent struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlOciAiAgentsAgentInternal it will be used here
+	mqlOciAiAgentsAgentInternal
 	Id               plugin.TValue[string]
 	Name             plugin.TValue[string]
 	CompartmentID    plugin.TValue[string]
@@ -58988,6 +71253,7 @@ type mqlOciAiAgentsAgent struct {
 	Description      plugin.TValue[string]
 	WelcomeMessage   plugin.TValue[string]
 	LlmConfig        plugin.TValue[any]
+	KnowledgeBases   plugin.TValue[[]any]
 	State            plugin.TValue[string]
 	LifecycleDetails plugin.TValue[string]
 	Created          plugin.TValue[*time.Time]
@@ -59073,6 +71339,22 @@ func (c *mqlOciAiAgentsAgent) GetLlmConfig() *plugin.TValue[any] {
 	return &c.LlmConfig
 }
 
+func (c *mqlOciAiAgentsAgent) GetKnowledgeBases() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.KnowledgeBases, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.agents.agent", c.__id, "knowledgeBases")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.knowledgeBases()
+	})
+}
+
 func (c *mqlOciAiAgentsAgent) GetState() *plugin.TValue[string] {
 	return &c.State
 }
@@ -59117,6 +71399,10 @@ type mqlOciAiAgentsEndpoint struct {
 	TraceEnabled                plugin.TValue[bool]
 	CitationEnabled             plugin.TValue[bool]
 	MultiLanguageEnabled        plugin.TValue[bool]
+	HumanInputEnabled           plugin.TValue[bool]
+	OutputBucket                plugin.TValue[*mqlOciObjectStorageBucket]
+	OutputPrefix                plugin.TValue[string]
+	OutputRetentionInMinutes    plugin.TValue[int64]
 	Metadata                    plugin.TValue[map[string]any]
 	State                       plugin.TValue[string]
 	LifecycleDetails            plugin.TValue[string]
@@ -59245,6 +71531,34 @@ func (c *mqlOciAiAgentsEndpoint) GetCitationEnabled() *plugin.TValue[bool] {
 
 func (c *mqlOciAiAgentsEndpoint) GetMultiLanguageEnabled() *plugin.TValue[bool] {
 	return &c.MultiLanguageEnabled
+}
+
+func (c *mqlOciAiAgentsEndpoint) GetHumanInputEnabled() *plugin.TValue[bool] {
+	return &c.HumanInputEnabled
+}
+
+func (c *mqlOciAiAgentsEndpoint) GetOutputBucket() *plugin.TValue[*mqlOciObjectStorageBucket] {
+	return plugin.GetOrCompute[*mqlOciObjectStorageBucket](&c.OutputBucket, func() (*mqlOciObjectStorageBucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.agents.endpoint", c.__id, "outputBucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciObjectStorageBucket), nil
+			}
+		}
+
+		return c.outputBucket()
+	})
+}
+
+func (c *mqlOciAiAgentsEndpoint) GetOutputPrefix() *plugin.TValue[string] {
+	return &c.OutputPrefix
+}
+
+func (c *mqlOciAiAgentsEndpoint) GetOutputRetentionInMinutes() *plugin.TValue[int64] {
+	return &c.OutputRetentionInMinutes
 }
 
 func (c *mqlOciAiAgentsEndpoint) GetMetadata() *plugin.TValue[map[string]any] {
@@ -59524,21 +71838,23 @@ type mqlOciAiAgentsTool struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlOciAiAgentsToolInternal
-	Id            plugin.TValue[string]
-	Name          plugin.TValue[string]
-	CompartmentID plugin.TValue[string]
-	Compartment   plugin.TValue[*mqlOciCompartment]
-	AgentID       plugin.TValue[string]
-	Agent         plugin.TValue[*mqlOciAiAgentsAgent]
-	Description   plugin.TValue[string]
-	ToolType      plugin.TValue[string]
-	ToolConfig    plugin.TValue[any]
-	Metadata      plugin.TValue[map[string]any]
-	State         plugin.TValue[string]
-	Created       plugin.TValue[*time.Time]
-	TimeUpdated   plugin.TValue[*time.Time]
-	FreeformTags  plugin.TValue[map[string]any]
-	DefinedTags   plugin.TValue[map[string]any]
+	Id             plugin.TValue[string]
+	Name           plugin.TValue[string]
+	CompartmentID  plugin.TValue[string]
+	Compartment    plugin.TValue[*mqlOciCompartment]
+	AgentID        plugin.TValue[string]
+	Agent          plugin.TValue[*mqlOciAiAgentsAgent]
+	Description    plugin.TValue[string]
+	ToolType       plugin.TValue[string]
+	ToolConfig     plugin.TValue[any]
+	Subnet         plugin.TValue[*mqlOciNetworkSubnet]
+	KnowledgeBases plugin.TValue[[]any]
+	Metadata       plugin.TValue[map[string]any]
+	State          plugin.TValue[string]
+	Created        plugin.TValue[*time.Time]
+	TimeUpdated    plugin.TValue[*time.Time]
+	FreeformTags   plugin.TValue[map[string]any]
+	DefinedTags    plugin.TValue[map[string]any]
 }
 
 // createOciAiAgentsTool creates a new instance of this resource
@@ -59638,6 +71954,38 @@ func (c *mqlOciAiAgentsTool) GetToolConfig() *plugin.TValue[any] {
 	return &c.ToolConfig
 }
 
+func (c *mqlOciAiAgentsTool) GetSubnet() *plugin.TValue[*mqlOciNetworkSubnet] {
+	return plugin.GetOrCompute[*mqlOciNetworkSubnet](&c.Subnet, func() (*mqlOciNetworkSubnet, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.agents.tool", c.__id, "subnet")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciNetworkSubnet), nil
+			}
+		}
+
+		return c.subnet()
+	})
+}
+
+func (c *mqlOciAiAgentsTool) GetKnowledgeBases() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.KnowledgeBases, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.agents.tool", c.__id, "knowledgeBases")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.knowledgeBases()
+	})
+}
+
 func (c *mqlOciAiAgentsTool) GetMetadata() *plugin.TValue[map[string]any] {
 	return &c.Metadata
 }
@@ -59674,6 +72022,7 @@ type mqlOciAiDataScience struct {
 	ModelDeployments plugin.TValue[[]any]
 	Jobs             plugin.TValue[[]any]
 	Pipelines        plugin.TValue[[]any]
+	PrivateEndpoints plugin.TValue[[]any]
 }
 
 // createOciAiDataScience creates a new instance of this resource
@@ -59825,6 +72174,22 @@ func (c *mqlOciAiDataScience) GetPipelines() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlOciAiDataScience) GetPrivateEndpoints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PrivateEndpoints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.dataScience", c.__id, "privateEndpoints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.privateEndpoints()
+	})
+}
+
 // mqlOciAiDataScienceProject for the oci.ai.dataScience.project resource
 type mqlOciAiDataScienceProject struct {
 	MqlRuntime *plugin.Runtime
@@ -59948,6 +72313,7 @@ type mqlOciAiDataScienceNotebookSession struct {
 	Subnet                plugin.TValue[*mqlOciNetworkSubnet]
 	BlockStorageSizeInGBs plugin.TValue[int64]
 	PrivateEndpointID     plugin.TValue[string]
+	PrivateEndpoint       plugin.TValue[*mqlOciAiDataSciencePrivateEndpoint]
 	NotebookSessionUrl    plugin.TValue[string]
 	State                 plugin.TValue[string]
 	Created               plugin.TValue[*time.Time]
@@ -60076,6 +72442,22 @@ func (c *mqlOciAiDataScienceNotebookSession) GetPrivateEndpointID() *plugin.TVal
 	return &c.PrivateEndpointID
 }
 
+func (c *mqlOciAiDataScienceNotebookSession) GetPrivateEndpoint() *plugin.TValue[*mqlOciAiDataSciencePrivateEndpoint] {
+	return plugin.GetOrCompute[*mqlOciAiDataSciencePrivateEndpoint](&c.PrivateEndpoint, func() (*mqlOciAiDataSciencePrivateEndpoint, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.dataScience.notebookSession", c.__id, "privateEndpoint")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciAiDataSciencePrivateEndpoint), nil
+			}
+		}
+
+		return c.privateEndpoint()
+	})
+}
+
 func (c *mqlOciAiDataScienceNotebookSession) GetNotebookSessionUrl() *plugin.TValue[string] {
 	return &c.NotebookSessionUrl
 }
@@ -60120,6 +72502,7 @@ type mqlOciAiDataScienceModel struct {
 	Created             plugin.TValue[*time.Time]
 	FreeformTags        plugin.TValue[map[string]any]
 	DefinedTags         plugin.TValue[map[string]any]
+	Signatures          plugin.TValue[[]any]
 }
 
 // createOciAiDataScienceModel creates a new instance of this resource
@@ -60268,6 +72651,186 @@ func (c *mqlOciAiDataScienceModel) GetFreeformTags() *plugin.TValue[map[string]a
 }
 
 func (c *mqlOciAiDataScienceModel) GetDefinedTags() *plugin.TValue[map[string]any] {
+	return &c.DefinedTags
+}
+
+func (c *mqlOciAiDataScienceModel) GetSignatures() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Signatures, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.dataScience.model", c.__id, "signatures")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.signatures()
+	})
+}
+
+// mqlOciAiDataScienceModelArtifactSignature for the oci.ai.dataScience.modelArtifactSignature resource
+type mqlOciAiDataScienceModelArtifactSignature struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciAiDataScienceModelArtifactSignatureInternal
+	Id               plugin.TValue[string]
+	Name             plugin.TValue[string]
+	Compartment      plugin.TValue[*mqlOciCompartment]
+	Model            plugin.TValue[*mqlOciAiDataScienceModel]
+	Digest           plugin.TValue[string]
+	KmsKey           plugin.TValue[*mqlOciKmsKey]
+	KmsKeyVersion    plugin.TValue[*mqlOciKmsKeyVersion]
+	SigningAlgorithm plugin.TValue[string]
+	State            plugin.TValue[string]
+	CreatedBy        plugin.TValue[string]
+	Created          plugin.TValue[*time.Time]
+	TimeUpdated      plugin.TValue[*time.Time]
+	FreeformTags     plugin.TValue[map[string]any]
+	DefinedTags      plugin.TValue[map[string]any]
+}
+
+// createOciAiDataScienceModelArtifactSignature creates a new instance of this resource
+func createOciAiDataScienceModelArtifactSignature(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciAiDataScienceModelArtifactSignature{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.ai.dataScience.modelArtifactSignature", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciAiDataScienceModelArtifactSignature) MqlName() string {
+	return "oci.ai.dataScience.modelArtifactSignature"
+}
+
+func (c *mqlOciAiDataScienceModelArtifactSignature) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciAiDataScienceModelArtifactSignature) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciAiDataScienceModelArtifactSignature) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOciAiDataScienceModelArtifactSignature) GetCompartment() *plugin.TValue[*mqlOciCompartment] {
+	return plugin.GetOrCompute[*mqlOciCompartment](&c.Compartment, func() (*mqlOciCompartment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.dataScience.modelArtifactSignature", c.__id, "compartment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciCompartment), nil
+			}
+		}
+
+		return c.compartment()
+	})
+}
+
+func (c *mqlOciAiDataScienceModelArtifactSignature) GetModel() *plugin.TValue[*mqlOciAiDataScienceModel] {
+	return plugin.GetOrCompute[*mqlOciAiDataScienceModel](&c.Model, func() (*mqlOciAiDataScienceModel, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.dataScience.modelArtifactSignature", c.__id, "model")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciAiDataScienceModel), nil
+			}
+		}
+
+		return c.model()
+	})
+}
+
+func (c *mqlOciAiDataScienceModelArtifactSignature) GetDigest() *plugin.TValue[string] {
+	return &c.Digest
+}
+
+func (c *mqlOciAiDataScienceModelArtifactSignature) GetKmsKey() *plugin.TValue[*mqlOciKmsKey] {
+	return plugin.GetOrCompute[*mqlOciKmsKey](&c.KmsKey, func() (*mqlOciKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.dataScience.modelArtifactSignature", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlOciAiDataScienceModelArtifactSignature) GetKmsKeyVersion() *plugin.TValue[*mqlOciKmsKeyVersion] {
+	return plugin.GetOrCompute[*mqlOciKmsKeyVersion](&c.KmsKeyVersion, func() (*mqlOciKmsKeyVersion, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.dataScience.modelArtifactSignature", c.__id, "kmsKeyVersion")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciKmsKeyVersion), nil
+			}
+		}
+
+		return c.kmsKeyVersion()
+	})
+}
+
+func (c *mqlOciAiDataScienceModelArtifactSignature) GetSigningAlgorithm() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SigningAlgorithm, func() (string, error) {
+		return c.signingAlgorithm()
+	})
+}
+
+func (c *mqlOciAiDataScienceModelArtifactSignature) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlOciAiDataScienceModelArtifactSignature) GetCreatedBy() *plugin.TValue[string] {
+	return &c.CreatedBy
+}
+
+func (c *mqlOciAiDataScienceModelArtifactSignature) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlOciAiDataScienceModelArtifactSignature) GetTimeUpdated() *plugin.TValue[*time.Time] {
+	return &c.TimeUpdated
+}
+
+func (c *mqlOciAiDataScienceModelArtifactSignature) GetFreeformTags() *plugin.TValue[map[string]any] {
+	return &c.FreeformTags
+}
+
+func (c *mqlOciAiDataScienceModelArtifactSignature) GetDefinedTags() *plugin.TValue[map[string]any] {
 	return &c.DefinedTags
 }
 
@@ -60420,6 +72983,12 @@ type mqlOciAiDataScienceModelDeployment struct {
 	ModelDeploymentUrl   plugin.TValue[string]
 	Configuration        plugin.TValue[any]
 	LoggingConfiguration plugin.TValue[any]
+	NetworkAccessType    plugin.TValue[string]
+	Subnet               plugin.TValue[*mqlOciNetworkSubnet]
+	PrivateEndpoint      plugin.TValue[*mqlOciAiDataSciencePrivateEndpoint]
+	Model                plugin.TValue[*mqlOciAiDataScienceModel]
+	AccessLog            plugin.TValue[*mqlOciLoggingLog]
+	PredictLog           plugin.TValue[*mqlOciLoggingLog]
 	State                plugin.TValue[string]
 	Created              plugin.TValue[*time.Time]
 	FreeformTags         plugin.TValue[map[string]any]
@@ -60529,6 +73098,90 @@ func (c *mqlOciAiDataScienceModelDeployment) GetConfiguration() *plugin.TValue[a
 
 func (c *mqlOciAiDataScienceModelDeployment) GetLoggingConfiguration() *plugin.TValue[any] {
 	return &c.LoggingConfiguration
+}
+
+func (c *mqlOciAiDataScienceModelDeployment) GetNetworkAccessType() *plugin.TValue[string] {
+	return &c.NetworkAccessType
+}
+
+func (c *mqlOciAiDataScienceModelDeployment) GetSubnet() *plugin.TValue[*mqlOciNetworkSubnet] {
+	return plugin.GetOrCompute[*mqlOciNetworkSubnet](&c.Subnet, func() (*mqlOciNetworkSubnet, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.dataScience.modelDeployment", c.__id, "subnet")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciNetworkSubnet), nil
+			}
+		}
+
+		return c.subnet()
+	})
+}
+
+func (c *mqlOciAiDataScienceModelDeployment) GetPrivateEndpoint() *plugin.TValue[*mqlOciAiDataSciencePrivateEndpoint] {
+	return plugin.GetOrCompute[*mqlOciAiDataSciencePrivateEndpoint](&c.PrivateEndpoint, func() (*mqlOciAiDataSciencePrivateEndpoint, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.dataScience.modelDeployment", c.__id, "privateEndpoint")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciAiDataSciencePrivateEndpoint), nil
+			}
+		}
+
+		return c.privateEndpoint()
+	})
+}
+
+func (c *mqlOciAiDataScienceModelDeployment) GetModel() *plugin.TValue[*mqlOciAiDataScienceModel] {
+	return plugin.GetOrCompute[*mqlOciAiDataScienceModel](&c.Model, func() (*mqlOciAiDataScienceModel, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.dataScience.modelDeployment", c.__id, "model")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciAiDataScienceModel), nil
+			}
+		}
+
+		return c.model()
+	})
+}
+
+func (c *mqlOciAiDataScienceModelDeployment) GetAccessLog() *plugin.TValue[*mqlOciLoggingLog] {
+	return plugin.GetOrCompute[*mqlOciLoggingLog](&c.AccessLog, func() (*mqlOciLoggingLog, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.dataScience.modelDeployment", c.__id, "accessLog")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciLoggingLog), nil
+			}
+		}
+
+		return c.accessLog()
+	})
+}
+
+func (c *mqlOciAiDataScienceModelDeployment) GetPredictLog() *plugin.TValue[*mqlOciLoggingLog] {
+	return plugin.GetOrCompute[*mqlOciLoggingLog](&c.PredictLog, func() (*mqlOciLoggingLog, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.dataScience.modelDeployment", c.__id, "predictLog")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciLoggingLog), nil
+			}
+		}
+
+		return c.predictLog()
+	})
 }
 
 func (c *mqlOciAiDataScienceModelDeployment) GetState() *plugin.TValue[string] {
@@ -60798,6 +73451,161 @@ func (c *mqlOciAiDataSciencePipeline) GetDefinedTags() *plugin.TValue[map[string
 	return &c.DefinedTags
 }
 
+// mqlOciAiDataSciencePrivateEndpoint for the oci.ai.dataScience.privateEndpoint resource
+type mqlOciAiDataSciencePrivateEndpoint struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciAiDataSciencePrivateEndpointInternal
+	Id                      plugin.TValue[string]
+	Name                    plugin.TValue[string]
+	CompartmentID           plugin.TValue[string]
+	Compartment             plugin.TValue[*mqlOciCompartment]
+	CreatedBy               plugin.TValue[string]
+	Subnet                  plugin.TValue[*mqlOciNetworkSubnet]
+	NetworkSecurityGroups   plugin.TValue[[]any]
+	Fqdn                    plugin.TValue[string]
+	DataScienceResourceType plugin.TValue[string]
+	State                   plugin.TValue[string]
+	LifecycleDetails        plugin.TValue[string]
+	Created                 plugin.TValue[*time.Time]
+	TimeUpdated             plugin.TValue[*time.Time]
+	FreeformTags            plugin.TValue[map[string]any]
+	DefinedTags             plugin.TValue[map[string]any]
+}
+
+// createOciAiDataSciencePrivateEndpoint creates a new instance of this resource
+func createOciAiDataSciencePrivateEndpoint(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciAiDataSciencePrivateEndpoint{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.ai.dataScience.privateEndpoint", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciAiDataSciencePrivateEndpoint) MqlName() string {
+	return "oci.ai.dataScience.privateEndpoint"
+}
+
+func (c *mqlOciAiDataSciencePrivateEndpoint) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciAiDataSciencePrivateEndpoint) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciAiDataSciencePrivateEndpoint) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOciAiDataSciencePrivateEndpoint) GetCompartmentID() *plugin.TValue[string] {
+	return &c.CompartmentID
+}
+
+func (c *mqlOciAiDataSciencePrivateEndpoint) GetCompartment() *plugin.TValue[*mqlOciCompartment] {
+	return plugin.GetOrCompute[*mqlOciCompartment](&c.Compartment, func() (*mqlOciCompartment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.dataScience.privateEndpoint", c.__id, "compartment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciCompartment), nil
+			}
+		}
+
+		return c.compartment()
+	})
+}
+
+func (c *mqlOciAiDataSciencePrivateEndpoint) GetCreatedBy() *plugin.TValue[string] {
+	return &c.CreatedBy
+}
+
+func (c *mqlOciAiDataSciencePrivateEndpoint) GetSubnet() *plugin.TValue[*mqlOciNetworkSubnet] {
+	return plugin.GetOrCompute[*mqlOciNetworkSubnet](&c.Subnet, func() (*mqlOciNetworkSubnet, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.dataScience.privateEndpoint", c.__id, "subnet")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciNetworkSubnet), nil
+			}
+		}
+
+		return c.subnet()
+	})
+}
+
+func (c *mqlOciAiDataSciencePrivateEndpoint) GetNetworkSecurityGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.NetworkSecurityGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.dataScience.privateEndpoint", c.__id, "networkSecurityGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.networkSecurityGroups()
+	})
+}
+
+func (c *mqlOciAiDataSciencePrivateEndpoint) GetFqdn() *plugin.TValue[string] {
+	return &c.Fqdn
+}
+
+func (c *mqlOciAiDataSciencePrivateEndpoint) GetDataScienceResourceType() *plugin.TValue[string] {
+	return &c.DataScienceResourceType
+}
+
+func (c *mqlOciAiDataSciencePrivateEndpoint) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlOciAiDataSciencePrivateEndpoint) GetLifecycleDetails() *plugin.TValue[string] {
+	return &c.LifecycleDetails
+}
+
+func (c *mqlOciAiDataSciencePrivateEndpoint) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlOciAiDataSciencePrivateEndpoint) GetTimeUpdated() *plugin.TValue[*time.Time] {
+	return &c.TimeUpdated
+}
+
+func (c *mqlOciAiDataSciencePrivateEndpoint) GetFreeformTags() *plugin.TValue[map[string]any] {
+	return &c.FreeformTags
+}
+
+func (c *mqlOciAiDataSciencePrivateEndpoint) GetDefinedTags() *plugin.TValue[map[string]any] {
+	return &c.DefinedTags
+}
+
 // mqlOciAiGenerativeAi for the oci.ai.generativeAi resource
 type mqlOciAiGenerativeAi struct {
 	MqlRuntime *plugin.Runtime
@@ -60806,6 +73614,11 @@ type mqlOciAiGenerativeAi struct {
 	DedicatedAiClusters plugin.TValue[[]any]
 	Models              plugin.TValue[[]any]
 	Endpoints           plugin.TValue[[]any]
+	PrivateEndpoints    plugin.TValue[[]any]
+	HostedApplications  plugin.TValue[[]any]
+	ApiKeys             plugin.TValue[[]any]
+	Projects            plugin.TValue[[]any]
+	ImportedModels      plugin.TValue[[]any]
 }
 
 // createOciAiGenerativeAi creates a new instance of this resource
@@ -60893,26 +73706,107 @@ func (c *mqlOciAiGenerativeAi) GetEndpoints() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlOciAiGenerativeAi) GetPrivateEndpoints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PrivateEndpoints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.generativeAi", c.__id, "privateEndpoints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.privateEndpoints()
+	})
+}
+
+func (c *mqlOciAiGenerativeAi) GetHostedApplications() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.HostedApplications, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.generativeAi", c.__id, "hostedApplications")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.hostedApplications()
+	})
+}
+
+func (c *mqlOciAiGenerativeAi) GetApiKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ApiKeys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.generativeAi", c.__id, "apiKeys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.apiKeys()
+	})
+}
+
+func (c *mqlOciAiGenerativeAi) GetProjects() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Projects, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.generativeAi", c.__id, "projects")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.projects()
+	})
+}
+
+func (c *mqlOciAiGenerativeAi) GetImportedModels() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ImportedModels, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.generativeAi", c.__id, "importedModels")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.importedModels()
+	})
+}
+
 // mqlOciAiGenerativeAiDedicatedAiCluster for the oci.ai.generativeAi.dedicatedAiCluster resource
 type mqlOciAiGenerativeAiDedicatedAiCluster struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlOciAiGenerativeAiDedicatedAiClusterInternal it will be used here
-	Id               plugin.TValue[string]
-	Name             plugin.TValue[string]
-	CompartmentID    plugin.TValue[string]
-	Compartment      plugin.TValue[*mqlOciCompartment]
-	Type             plugin.TValue[string]
-	UnitCount        plugin.TValue[int64]
-	UnitShape        plugin.TValue[string]
-	Capacity         plugin.TValue[any]
-	Description      plugin.TValue[string]
-	State            plugin.TValue[string]
-	LifecycleDetails plugin.TValue[string]
-	Created          plugin.TValue[*time.Time]
-	TimeUpdated      plugin.TValue[*time.Time]
-	FreeformTags     plugin.TValue[map[string]any]
-	DefinedTags      plugin.TValue[map[string]any]
+	Id                    plugin.TValue[string]
+	Name                  plugin.TValue[string]
+	CompartmentID         plugin.TValue[string]
+	Compartment           plugin.TValue[*mqlOciCompartment]
+	Type                  plugin.TValue[string]
+	UnitCount             plugin.TValue[int64]
+	UnitShape             plugin.TValue[string]
+	Capacity              plugin.TValue[any]
+	Description           plugin.TValue[string]
+	State                 plugin.TValue[string]
+	LifecycleDetails      plugin.TValue[string]
+	CapacityReservationID plugin.TValue[string]
+	Created               plugin.TValue[*time.Time]
+	TimeUpdated           plugin.TValue[*time.Time]
+	FreeformTags          plugin.TValue[map[string]any]
+	DefinedTags           plugin.TValue[map[string]any]
 }
 
 // createOciAiGenerativeAiDedicatedAiCluster creates a new instance of this resource
@@ -61006,6 +73900,10 @@ func (c *mqlOciAiGenerativeAiDedicatedAiCluster) GetState() *plugin.TValue[strin
 
 func (c *mqlOciAiGenerativeAiDedicatedAiCluster) GetLifecycleDetails() *plugin.TValue[string] {
 	return &c.LifecycleDetails
+}
+
+func (c *mqlOciAiGenerativeAiDedicatedAiCluster) GetCapacityReservationID() *plugin.TValue[string] {
+	return &c.CapacityReservationID
 }
 
 func (c *mqlOciAiGenerativeAiDedicatedAiCluster) GetCreated() *plugin.TValue[*time.Time] {
@@ -61191,11 +74089,13 @@ type mqlOciAiGenerativeAiEndpoint struct {
 	Name                          plugin.TValue[string]
 	CompartmentID                 plugin.TValue[string]
 	Compartment                   plugin.TValue[*mqlOciCompartment]
+	Region                        plugin.TValue[*mqlOciRegion]
 	ModelID                       plugin.TValue[string]
 	Model                         plugin.TValue[*mqlOciAiGenerativeAiModel]
 	DedicatedAiClusterID          plugin.TValue[string]
 	DedicatedAiCluster            plugin.TValue[*mqlOciAiGenerativeAiDedicatedAiCluster]
 	GenerativeAiPrivateEndpointID plugin.TValue[string]
+	PrivateEndpoint               plugin.TValue[*mqlOciAiGenerativeAiPrivateEndpoint]
 	Description                   plugin.TValue[string]
 	ContentModerationEnabled      plugin.TValue[bool]
 	ContentModerationMode         plugin.TValue[string]
@@ -61206,9 +74106,11 @@ type mqlOciAiGenerativeAiEndpoint struct {
 	State                         plugin.TValue[string]
 	LifecycleDetails              plugin.TValue[string]
 	Created                       plugin.TValue[*time.Time]
+	CreatedBy                     plugin.TValue[string]
 	TimeUpdated                   plugin.TValue[*time.Time]
 	FreeformTags                  plugin.TValue[map[string]any]
 	DefinedTags                   plugin.TValue[map[string]any]
+	SystemTags                    plugin.TValue[map[string]any]
 }
 
 // createOciAiGenerativeAiEndpoint creates a new instance of this resource
@@ -61276,6 +74178,22 @@ func (c *mqlOciAiGenerativeAiEndpoint) GetCompartment() *plugin.TValue[*mqlOciCo
 	})
 }
 
+func (c *mqlOciAiGenerativeAiEndpoint) GetRegion() *plugin.TValue[*mqlOciRegion] {
+	return plugin.GetOrCompute[*mqlOciRegion](&c.Region, func() (*mqlOciRegion, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.generativeAi.endpoint", c.__id, "region")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciRegion), nil
+			}
+		}
+
+		return c.region()
+	})
+}
+
 func (c *mqlOciAiGenerativeAiEndpoint) GetModelID() *plugin.TValue[string] {
 	return &c.ModelID
 }
@@ -61320,6 +74238,22 @@ func (c *mqlOciAiGenerativeAiEndpoint) GetGenerativeAiPrivateEndpointID() *plugi
 	return &c.GenerativeAiPrivateEndpointID
 }
 
+func (c *mqlOciAiGenerativeAiEndpoint) GetPrivateEndpoint() *plugin.TValue[*mqlOciAiGenerativeAiPrivateEndpoint] {
+	return plugin.GetOrCompute[*mqlOciAiGenerativeAiPrivateEndpoint](&c.PrivateEndpoint, func() (*mqlOciAiGenerativeAiPrivateEndpoint, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.generativeAi.endpoint", c.__id, "privateEndpoint")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciAiGenerativeAiPrivateEndpoint), nil
+			}
+		}
+
+		return c.privateEndpoint()
+	})
+}
+
 func (c *mqlOciAiGenerativeAiEndpoint) GetDescription() *plugin.TValue[string] {
 	return &c.Description
 }
@@ -61360,6 +74294,12 @@ func (c *mqlOciAiGenerativeAiEndpoint) GetCreated() *plugin.TValue[*time.Time] {
 	return &c.Created
 }
 
+func (c *mqlOciAiGenerativeAiEndpoint) GetCreatedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CreatedBy, func() (string, error) {
+		return c.createdBy()
+	})
+}
+
 func (c *mqlOciAiGenerativeAiEndpoint) GetTimeUpdated() *plugin.TValue[*time.Time] {
 	return &c.TimeUpdated
 }
@@ -61369,6 +74309,1055 @@ func (c *mqlOciAiGenerativeAiEndpoint) GetFreeformTags() *plugin.TValue[map[stri
 }
 
 func (c *mqlOciAiGenerativeAiEndpoint) GetDefinedTags() *plugin.TValue[map[string]any] {
+	return &c.DefinedTags
+}
+
+func (c *mqlOciAiGenerativeAiEndpoint) GetSystemTags() *plugin.TValue[map[string]any] {
+	return &c.SystemTags
+}
+
+// mqlOciAiGenerativeAiPrivateEndpoint for the oci.ai.generativeAi.privateEndpoint resource
+type mqlOciAiGenerativeAiPrivateEndpoint struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciAiGenerativeAiPrivateEndpointInternal
+	Id                    plugin.TValue[string]
+	Name                  plugin.TValue[string]
+	CompartmentID         plugin.TValue[string]
+	Compartment           plugin.TValue[*mqlOciCompartment]
+	Description           plugin.TValue[string]
+	Subnet                plugin.TValue[*mqlOciNetworkSubnet]
+	NetworkSecurityGroups plugin.TValue[[]any]
+	Fqdn                  plugin.TValue[string]
+	PrivateIp             plugin.TValue[string]
+	IsAllowOnDemand       plugin.TValue[bool]
+	ResourceType          plugin.TValue[string]
+	State                 plugin.TValue[string]
+	LifecycleDetails      plugin.TValue[string]
+	Created               plugin.TValue[*time.Time]
+	TimeUpdated           plugin.TValue[*time.Time]
+	FreeformTags          plugin.TValue[map[string]any]
+	DefinedTags           plugin.TValue[map[string]any]
+}
+
+// createOciAiGenerativeAiPrivateEndpoint creates a new instance of this resource
+func createOciAiGenerativeAiPrivateEndpoint(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciAiGenerativeAiPrivateEndpoint{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.ai.generativeAi.privateEndpoint", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciAiGenerativeAiPrivateEndpoint) MqlName() string {
+	return "oci.ai.generativeAi.privateEndpoint"
+}
+
+func (c *mqlOciAiGenerativeAiPrivateEndpoint) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciAiGenerativeAiPrivateEndpoint) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciAiGenerativeAiPrivateEndpoint) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOciAiGenerativeAiPrivateEndpoint) GetCompartmentID() *plugin.TValue[string] {
+	return &c.CompartmentID
+}
+
+func (c *mqlOciAiGenerativeAiPrivateEndpoint) GetCompartment() *plugin.TValue[*mqlOciCompartment] {
+	return plugin.GetOrCompute[*mqlOciCompartment](&c.Compartment, func() (*mqlOciCompartment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.generativeAi.privateEndpoint", c.__id, "compartment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciCompartment), nil
+			}
+		}
+
+		return c.compartment()
+	})
+}
+
+func (c *mqlOciAiGenerativeAiPrivateEndpoint) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlOciAiGenerativeAiPrivateEndpoint) GetSubnet() *plugin.TValue[*mqlOciNetworkSubnet] {
+	return plugin.GetOrCompute[*mqlOciNetworkSubnet](&c.Subnet, func() (*mqlOciNetworkSubnet, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.generativeAi.privateEndpoint", c.__id, "subnet")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciNetworkSubnet), nil
+			}
+		}
+
+		return c.subnet()
+	})
+}
+
+func (c *mqlOciAiGenerativeAiPrivateEndpoint) GetNetworkSecurityGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.NetworkSecurityGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.generativeAi.privateEndpoint", c.__id, "networkSecurityGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.networkSecurityGroups()
+	})
+}
+
+func (c *mqlOciAiGenerativeAiPrivateEndpoint) GetFqdn() *plugin.TValue[string] {
+	return &c.Fqdn
+}
+
+func (c *mqlOciAiGenerativeAiPrivateEndpoint) GetPrivateIp() *plugin.TValue[string] {
+	return &c.PrivateIp
+}
+
+func (c *mqlOciAiGenerativeAiPrivateEndpoint) GetIsAllowOnDemand() *plugin.TValue[bool] {
+	return &c.IsAllowOnDemand
+}
+
+func (c *mqlOciAiGenerativeAiPrivateEndpoint) GetResourceType() *plugin.TValue[string] {
+	return &c.ResourceType
+}
+
+func (c *mqlOciAiGenerativeAiPrivateEndpoint) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlOciAiGenerativeAiPrivateEndpoint) GetLifecycleDetails() *plugin.TValue[string] {
+	return &c.LifecycleDetails
+}
+
+func (c *mqlOciAiGenerativeAiPrivateEndpoint) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlOciAiGenerativeAiPrivateEndpoint) GetTimeUpdated() *plugin.TValue[*time.Time] {
+	return &c.TimeUpdated
+}
+
+func (c *mqlOciAiGenerativeAiPrivateEndpoint) GetFreeformTags() *plugin.TValue[map[string]any] {
+	return &c.FreeformTags
+}
+
+func (c *mqlOciAiGenerativeAiPrivateEndpoint) GetDefinedTags() *plugin.TValue[map[string]any] {
+	return &c.DefinedTags
+}
+
+// mqlOciAiGenerativeAiHostedApplication for the oci.ai.generativeAi.hostedApplication resource
+type mqlOciAiGenerativeAiHostedApplication struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciAiGenerativeAiHostedApplicationInternal
+	Id                            plugin.TValue[string]
+	Name                          plugin.TValue[string]
+	Compartment                   plugin.TValue[*mqlOciCompartment]
+	Description                   plugin.TValue[string]
+	State                         plugin.TValue[string]
+	LifecycleDetails              plugin.TValue[string]
+	InboundAuthType               plugin.TValue[string]
+	EndpointMode                  plugin.TValue[string]
+	PrivateEndpoint               plugin.TValue[*mqlOciAiGenerativeAiPrivateEndpoint]
+	OutboundNetworkMode           plugin.TValue[string]
+	Subnet                        plugin.TValue[*mqlOciNetworkSubnet]
+	NetworkSecurityGroups         plugin.TValue[[]any]
+	PublicAccessPathPatterns      plugin.TValue[[]any]
+	ApplicationEndpoint           plugin.TValue[string]
+	EnvironmentVariableNames      plugin.TValue[[]any]
+	VaultEnvironmentVariableNames plugin.TValue[[]any]
+	IsPublic                      plugin.TValue[bool]
+	HostedDeployments             plugin.TValue[[]any]
+	Created                       plugin.TValue[*time.Time]
+	TimeUpdated                   plugin.TValue[*time.Time]
+	FreeformTags                  plugin.TValue[map[string]any]
+	DefinedTags                   plugin.TValue[map[string]any]
+}
+
+// createOciAiGenerativeAiHostedApplication creates a new instance of this resource
+func createOciAiGenerativeAiHostedApplication(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciAiGenerativeAiHostedApplication{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.ai.generativeAi.hostedApplication", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciAiGenerativeAiHostedApplication) MqlName() string {
+	return "oci.ai.generativeAi.hostedApplication"
+}
+
+func (c *mqlOciAiGenerativeAiHostedApplication) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciAiGenerativeAiHostedApplication) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciAiGenerativeAiHostedApplication) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOciAiGenerativeAiHostedApplication) GetCompartment() *plugin.TValue[*mqlOciCompartment] {
+	return plugin.GetOrCompute[*mqlOciCompartment](&c.Compartment, func() (*mqlOciCompartment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.generativeAi.hostedApplication", c.__id, "compartment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciCompartment), nil
+			}
+		}
+
+		return c.compartment()
+	})
+}
+
+func (c *mqlOciAiGenerativeAiHostedApplication) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlOciAiGenerativeAiHostedApplication) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlOciAiGenerativeAiHostedApplication) GetLifecycleDetails() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.LifecycleDetails, func() (string, error) {
+		return c.lifecycleDetails()
+	})
+}
+
+func (c *mqlOciAiGenerativeAiHostedApplication) GetInboundAuthType() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.InboundAuthType, func() (string, error) {
+		return c.inboundAuthType()
+	})
+}
+
+func (c *mqlOciAiGenerativeAiHostedApplication) GetEndpointMode() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.EndpointMode, func() (string, error) {
+		return c.endpointMode()
+	})
+}
+
+func (c *mqlOciAiGenerativeAiHostedApplication) GetPrivateEndpoint() *plugin.TValue[*mqlOciAiGenerativeAiPrivateEndpoint] {
+	return plugin.GetOrCompute[*mqlOciAiGenerativeAiPrivateEndpoint](&c.PrivateEndpoint, func() (*mqlOciAiGenerativeAiPrivateEndpoint, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.generativeAi.hostedApplication", c.__id, "privateEndpoint")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciAiGenerativeAiPrivateEndpoint), nil
+			}
+		}
+
+		return c.privateEndpoint()
+	})
+}
+
+func (c *mqlOciAiGenerativeAiHostedApplication) GetOutboundNetworkMode() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.OutboundNetworkMode, func() (string, error) {
+		return c.outboundNetworkMode()
+	})
+}
+
+func (c *mqlOciAiGenerativeAiHostedApplication) GetSubnet() *plugin.TValue[*mqlOciNetworkSubnet] {
+	return plugin.GetOrCompute[*mqlOciNetworkSubnet](&c.Subnet, func() (*mqlOciNetworkSubnet, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.generativeAi.hostedApplication", c.__id, "subnet")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciNetworkSubnet), nil
+			}
+		}
+
+		return c.subnet()
+	})
+}
+
+func (c *mqlOciAiGenerativeAiHostedApplication) GetNetworkSecurityGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.NetworkSecurityGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.generativeAi.hostedApplication", c.__id, "networkSecurityGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.networkSecurityGroups()
+	})
+}
+
+func (c *mqlOciAiGenerativeAiHostedApplication) GetPublicAccessPathPatterns() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PublicAccessPathPatterns, func() ([]any, error) {
+		return c.publicAccessPathPatterns()
+	})
+}
+
+func (c *mqlOciAiGenerativeAiHostedApplication) GetApplicationEndpoint() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ApplicationEndpoint, func() (string, error) {
+		return c.applicationEndpoint()
+	})
+}
+
+func (c *mqlOciAiGenerativeAiHostedApplication) GetEnvironmentVariableNames() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.EnvironmentVariableNames, func() ([]any, error) {
+		return c.environmentVariableNames()
+	})
+}
+
+func (c *mqlOciAiGenerativeAiHostedApplication) GetVaultEnvironmentVariableNames() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.VaultEnvironmentVariableNames, func() ([]any, error) {
+		return c.vaultEnvironmentVariableNames()
+	})
+}
+
+func (c *mqlOciAiGenerativeAiHostedApplication) GetIsPublic() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.IsPublic, func() (bool, error) {
+		return c.isPublic()
+	})
+}
+
+func (c *mqlOciAiGenerativeAiHostedApplication) GetHostedDeployments() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.HostedDeployments, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.generativeAi.hostedApplication", c.__id, "hostedDeployments")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.hostedDeployments()
+	})
+}
+
+func (c *mqlOciAiGenerativeAiHostedApplication) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlOciAiGenerativeAiHostedApplication) GetTimeUpdated() *plugin.TValue[*time.Time] {
+	return &c.TimeUpdated
+}
+
+func (c *mqlOciAiGenerativeAiHostedApplication) GetFreeformTags() *plugin.TValue[map[string]any] {
+	return &c.FreeformTags
+}
+
+func (c *mqlOciAiGenerativeAiHostedApplication) GetDefinedTags() *plugin.TValue[map[string]any] {
+	return &c.DefinedTags
+}
+
+// mqlOciAiGenerativeAiHostedDeployment for the oci.ai.generativeAi.hostedDeployment resource
+type mqlOciAiGenerativeAiHostedDeployment struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOciAiGenerativeAiHostedDeploymentInternal it will be used here
+	Id                                      plugin.TValue[string]
+	State                                   plugin.TValue[string]
+	ActiveArtifactType                      plugin.TValue[string]
+	ActiveArtifactStatus                    plugin.TValue[string]
+	ActiveArtifactContainerUri              plugin.TValue[string]
+	ActiveArtifactTag                       plugin.TValue[string]
+	ActiveArtifactVulnerabilityScanRequired plugin.TValue[bool]
+	Created                                 plugin.TValue[*time.Time]
+	TimeUpdated                             plugin.TValue[*time.Time]
+	FreeformTags                            plugin.TValue[map[string]any]
+	DefinedTags                             plugin.TValue[map[string]any]
+}
+
+// createOciAiGenerativeAiHostedDeployment creates a new instance of this resource
+func createOciAiGenerativeAiHostedDeployment(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciAiGenerativeAiHostedDeployment{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.ai.generativeAi.hostedDeployment", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciAiGenerativeAiHostedDeployment) MqlName() string {
+	return "oci.ai.generativeAi.hostedDeployment"
+}
+
+func (c *mqlOciAiGenerativeAiHostedDeployment) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciAiGenerativeAiHostedDeployment) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciAiGenerativeAiHostedDeployment) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlOciAiGenerativeAiHostedDeployment) GetActiveArtifactType() *plugin.TValue[string] {
+	return &c.ActiveArtifactType
+}
+
+func (c *mqlOciAiGenerativeAiHostedDeployment) GetActiveArtifactStatus() *plugin.TValue[string] {
+	return &c.ActiveArtifactStatus
+}
+
+func (c *mqlOciAiGenerativeAiHostedDeployment) GetActiveArtifactContainerUri() *plugin.TValue[string] {
+	return &c.ActiveArtifactContainerUri
+}
+
+func (c *mqlOciAiGenerativeAiHostedDeployment) GetActiveArtifactTag() *plugin.TValue[string] {
+	return &c.ActiveArtifactTag
+}
+
+func (c *mqlOciAiGenerativeAiHostedDeployment) GetActiveArtifactVulnerabilityScanRequired() *plugin.TValue[bool] {
+	return &c.ActiveArtifactVulnerabilityScanRequired
+}
+
+func (c *mqlOciAiGenerativeAiHostedDeployment) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlOciAiGenerativeAiHostedDeployment) GetTimeUpdated() *plugin.TValue[*time.Time] {
+	return &c.TimeUpdated
+}
+
+func (c *mqlOciAiGenerativeAiHostedDeployment) GetFreeformTags() *plugin.TValue[map[string]any] {
+	return &c.FreeformTags
+}
+
+func (c *mqlOciAiGenerativeAiHostedDeployment) GetDefinedTags() *plugin.TValue[map[string]any] {
+	return &c.DefinedTags
+}
+
+// mqlOciAiGenerativeAiApiKey for the oci.ai.generativeAi.apiKey resource
+type mqlOciAiGenerativeAiApiKey struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciAiGenerativeAiApiKeyInternal
+	Id               plugin.TValue[string]
+	Name             plugin.TValue[string]
+	Compartment      plugin.TValue[*mqlOciCompartment]
+	Description      plugin.TValue[string]
+	State            plugin.TValue[string]
+	LifecycleDetails plugin.TValue[string]
+	Keys             plugin.TValue[[]any]
+	Created          plugin.TValue[*time.Time]
+	TimeUpdated      plugin.TValue[*time.Time]
+	FreeformTags     plugin.TValue[map[string]any]
+	DefinedTags      plugin.TValue[map[string]any]
+}
+
+// createOciAiGenerativeAiApiKey creates a new instance of this resource
+func createOciAiGenerativeAiApiKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciAiGenerativeAiApiKey{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.ai.generativeAi.apiKey", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciAiGenerativeAiApiKey) MqlName() string {
+	return "oci.ai.generativeAi.apiKey"
+}
+
+func (c *mqlOciAiGenerativeAiApiKey) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciAiGenerativeAiApiKey) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciAiGenerativeAiApiKey) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOciAiGenerativeAiApiKey) GetCompartment() *plugin.TValue[*mqlOciCompartment] {
+	return plugin.GetOrCompute[*mqlOciCompartment](&c.Compartment, func() (*mqlOciCompartment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.generativeAi.apiKey", c.__id, "compartment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciCompartment), nil
+			}
+		}
+
+		return c.compartment()
+	})
+}
+
+func (c *mqlOciAiGenerativeAiApiKey) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlOciAiGenerativeAiApiKey) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlOciAiGenerativeAiApiKey) GetLifecycleDetails() *plugin.TValue[string] {
+	return &c.LifecycleDetails
+}
+
+func (c *mqlOciAiGenerativeAiApiKey) GetKeys() *plugin.TValue[[]any] {
+	return &c.Keys
+}
+
+func (c *mqlOciAiGenerativeAiApiKey) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlOciAiGenerativeAiApiKey) GetTimeUpdated() *plugin.TValue[*time.Time] {
+	return &c.TimeUpdated
+}
+
+func (c *mqlOciAiGenerativeAiApiKey) GetFreeformTags() *plugin.TValue[map[string]any] {
+	return &c.FreeformTags
+}
+
+func (c *mqlOciAiGenerativeAiApiKey) GetDefinedTags() *plugin.TValue[map[string]any] {
+	return &c.DefinedTags
+}
+
+// mqlOciAiGenerativeAiApiKeyKey for the oci.ai.generativeAi.apiKey.key resource
+type mqlOciAiGenerativeAiApiKeyKey struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOciAiGenerativeAiApiKeyKeyInternal it will be used here
+	Name            plugin.TValue[string]
+	State           plugin.TValue[string]
+	Created         plugin.TValue[*time.Time]
+	TimeExpiry      plugin.TValue[*time.Time]
+	TimeActivated   plugin.TValue[*time.Time]
+	TimeDeactivated plugin.TValue[*time.Time]
+	TimeRevoked     plugin.TValue[*time.Time]
+	TimeLastUsed    plugin.TValue[*time.Time]
+}
+
+// createOciAiGenerativeAiApiKeyKey creates a new instance of this resource
+func createOciAiGenerativeAiApiKeyKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciAiGenerativeAiApiKeyKey{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.ai.generativeAi.apiKey.key", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciAiGenerativeAiApiKeyKey) MqlName() string {
+	return "oci.ai.generativeAi.apiKey.key"
+}
+
+func (c *mqlOciAiGenerativeAiApiKeyKey) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciAiGenerativeAiApiKeyKey) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOciAiGenerativeAiApiKeyKey) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlOciAiGenerativeAiApiKeyKey) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlOciAiGenerativeAiApiKeyKey) GetTimeExpiry() *plugin.TValue[*time.Time] {
+	return &c.TimeExpiry
+}
+
+func (c *mqlOciAiGenerativeAiApiKeyKey) GetTimeActivated() *plugin.TValue[*time.Time] {
+	return &c.TimeActivated
+}
+
+func (c *mqlOciAiGenerativeAiApiKeyKey) GetTimeDeactivated() *plugin.TValue[*time.Time] {
+	return &c.TimeDeactivated
+}
+
+func (c *mqlOciAiGenerativeAiApiKeyKey) GetTimeRevoked() *plugin.TValue[*time.Time] {
+	return &c.TimeRevoked
+}
+
+func (c *mqlOciAiGenerativeAiApiKeyKey) GetTimeLastUsed() *plugin.TValue[*time.Time] {
+	return &c.TimeLastUsed
+}
+
+// mqlOciAiGenerativeAiProject for the oci.ai.generativeAi.project resource
+type mqlOciAiGenerativeAiProject struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciAiGenerativeAiProjectInternal
+	Id                                 plugin.TValue[string]
+	Name                               plugin.TValue[string]
+	Compartment                        plugin.TValue[*mqlOciCompartment]
+	Description                        plugin.TValue[string]
+	State                              plugin.TValue[string]
+	LifecycleDetails                   plugin.TValue[string]
+	ResponsesRetentionInHours          plugin.TValue[int64]
+	ConversationsRetentionInHours      plugin.TValue[int64]
+	ShortTermMemoryOptimizationEnabled plugin.TValue[bool]
+	SandboxEnabled                     plugin.TValue[bool]
+	SandboxPersistenceEnabled          plugin.TValue[bool]
+	SandboxOutboundNetworkMode         plugin.TValue[string]
+	SandboxNetworkPolicyMode           plugin.TValue[string]
+	SandboxSubnet                      plugin.TValue[*mqlOciNetworkSubnet]
+	SandboxNetworkSecurityGroups       plugin.TValue[[]any]
+	SandboxCredentialProfileLabels     plugin.TValue[[]any]
+	Created                            plugin.TValue[*time.Time]
+	TimeUpdated                        plugin.TValue[*time.Time]
+	FreeformTags                       plugin.TValue[map[string]any]
+	DefinedTags                        plugin.TValue[map[string]any]
+}
+
+// createOciAiGenerativeAiProject creates a new instance of this resource
+func createOciAiGenerativeAiProject(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciAiGenerativeAiProject{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.ai.generativeAi.project", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciAiGenerativeAiProject) MqlName() string {
+	return "oci.ai.generativeAi.project"
+}
+
+func (c *mqlOciAiGenerativeAiProject) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciAiGenerativeAiProject) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciAiGenerativeAiProject) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOciAiGenerativeAiProject) GetCompartment() *plugin.TValue[*mqlOciCompartment] {
+	return plugin.GetOrCompute[*mqlOciCompartment](&c.Compartment, func() (*mqlOciCompartment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.generativeAi.project", c.__id, "compartment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciCompartment), nil
+			}
+		}
+
+		return c.compartment()
+	})
+}
+
+func (c *mqlOciAiGenerativeAiProject) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlOciAiGenerativeAiProject) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlOciAiGenerativeAiProject) GetLifecycleDetails() *plugin.TValue[string] {
+	return &c.LifecycleDetails
+}
+
+func (c *mqlOciAiGenerativeAiProject) GetResponsesRetentionInHours() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.ResponsesRetentionInHours, func() (int64, error) {
+		return c.responsesRetentionInHours()
+	})
+}
+
+func (c *mqlOciAiGenerativeAiProject) GetConversationsRetentionInHours() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.ConversationsRetentionInHours, func() (int64, error) {
+		return c.conversationsRetentionInHours()
+	})
+}
+
+func (c *mqlOciAiGenerativeAiProject) GetShortTermMemoryOptimizationEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ShortTermMemoryOptimizationEnabled, func() (bool, error) {
+		return c.shortTermMemoryOptimizationEnabled()
+	})
+}
+
+func (c *mqlOciAiGenerativeAiProject) GetSandboxEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.SandboxEnabled, func() (bool, error) {
+		return c.sandboxEnabled()
+	})
+}
+
+func (c *mqlOciAiGenerativeAiProject) GetSandboxPersistenceEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.SandboxPersistenceEnabled, func() (bool, error) {
+		return c.sandboxPersistenceEnabled()
+	})
+}
+
+func (c *mqlOciAiGenerativeAiProject) GetSandboxOutboundNetworkMode() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SandboxOutboundNetworkMode, func() (string, error) {
+		return c.sandboxOutboundNetworkMode()
+	})
+}
+
+func (c *mqlOciAiGenerativeAiProject) GetSandboxNetworkPolicyMode() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SandboxNetworkPolicyMode, func() (string, error) {
+		return c.sandboxNetworkPolicyMode()
+	})
+}
+
+func (c *mqlOciAiGenerativeAiProject) GetSandboxSubnet() *plugin.TValue[*mqlOciNetworkSubnet] {
+	return plugin.GetOrCompute[*mqlOciNetworkSubnet](&c.SandboxSubnet, func() (*mqlOciNetworkSubnet, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.generativeAi.project", c.__id, "sandboxSubnet")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciNetworkSubnet), nil
+			}
+		}
+
+		return c.sandboxSubnet()
+	})
+}
+
+func (c *mqlOciAiGenerativeAiProject) GetSandboxNetworkSecurityGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SandboxNetworkSecurityGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.generativeAi.project", c.__id, "sandboxNetworkSecurityGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.sandboxNetworkSecurityGroups()
+	})
+}
+
+func (c *mqlOciAiGenerativeAiProject) GetSandboxCredentialProfileLabels() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SandboxCredentialProfileLabels, func() ([]any, error) {
+		return c.sandboxCredentialProfileLabels()
+	})
+}
+
+func (c *mqlOciAiGenerativeAiProject) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlOciAiGenerativeAiProject) GetTimeUpdated() *plugin.TValue[*time.Time] {
+	return &c.TimeUpdated
+}
+
+func (c *mqlOciAiGenerativeAiProject) GetFreeformTags() *plugin.TValue[map[string]any] {
+	return &c.FreeformTags
+}
+
+func (c *mqlOciAiGenerativeAiProject) GetDefinedTags() *plugin.TValue[map[string]any] {
+	return &c.DefinedTags
+}
+
+// mqlOciAiGenerativeAiImportedModel for the oci.ai.generativeAi.importedModel resource
+type mqlOciAiGenerativeAiImportedModel struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciAiGenerativeAiImportedModelInternal
+	Id                  plugin.TValue[string]
+	Name                plugin.TValue[string]
+	Compartment         plugin.TValue[*mqlOciCompartment]
+	Description         plugin.TValue[string]
+	Vendor              plugin.TValue[string]
+	Version             plugin.TValue[string]
+	Capabilities        plugin.TValue[[]any]
+	SourceType          plugin.TValue[string]
+	HuggingFaceModelId  plugin.TValue[string]
+	HuggingFaceBranch   plugin.TValue[string]
+	HuggingFaceCommit   plugin.TValue[string]
+	Bucket              plugin.TValue[*mqlOciObjectStorageBucket]
+	ObjectStoragePrefix plugin.TValue[string]
+	State               plugin.TValue[string]
+	LifecycleDetails    plugin.TValue[string]
+	Created             plugin.TValue[*time.Time]
+	TimeUpdated         plugin.TValue[*time.Time]
+	FreeformTags        plugin.TValue[map[string]any]
+	DefinedTags         plugin.TValue[map[string]any]
+}
+
+// createOciAiGenerativeAiImportedModel creates a new instance of this resource
+func createOciAiGenerativeAiImportedModel(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciAiGenerativeAiImportedModel{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.ai.generativeAi.importedModel", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciAiGenerativeAiImportedModel) MqlName() string {
+	return "oci.ai.generativeAi.importedModel"
+}
+
+func (c *mqlOciAiGenerativeAiImportedModel) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciAiGenerativeAiImportedModel) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciAiGenerativeAiImportedModel) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOciAiGenerativeAiImportedModel) GetCompartment() *plugin.TValue[*mqlOciCompartment] {
+	return plugin.GetOrCompute[*mqlOciCompartment](&c.Compartment, func() (*mqlOciCompartment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.generativeAi.importedModel", c.__id, "compartment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciCompartment), nil
+			}
+		}
+
+		return c.compartment()
+	})
+}
+
+func (c *mqlOciAiGenerativeAiImportedModel) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlOciAiGenerativeAiImportedModel) GetVendor() *plugin.TValue[string] {
+	return &c.Vendor
+}
+
+func (c *mqlOciAiGenerativeAiImportedModel) GetVersion() *plugin.TValue[string] {
+	return &c.Version
+}
+
+func (c *mqlOciAiGenerativeAiImportedModel) GetCapabilities() *plugin.TValue[[]any] {
+	return &c.Capabilities
+}
+
+func (c *mqlOciAiGenerativeAiImportedModel) GetSourceType() *plugin.TValue[string] {
+	return &c.SourceType
+}
+
+func (c *mqlOciAiGenerativeAiImportedModel) GetHuggingFaceModelId() *plugin.TValue[string] {
+	return &c.HuggingFaceModelId
+}
+
+func (c *mqlOciAiGenerativeAiImportedModel) GetHuggingFaceBranch() *plugin.TValue[string] {
+	return &c.HuggingFaceBranch
+}
+
+func (c *mqlOciAiGenerativeAiImportedModel) GetHuggingFaceCommit() *plugin.TValue[string] {
+	return &c.HuggingFaceCommit
+}
+
+func (c *mqlOciAiGenerativeAiImportedModel) GetBucket() *plugin.TValue[*mqlOciObjectStorageBucket] {
+	return plugin.GetOrCompute[*mqlOciObjectStorageBucket](&c.Bucket, func() (*mqlOciObjectStorageBucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.generativeAi.importedModel", c.__id, "bucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciObjectStorageBucket), nil
+			}
+		}
+
+		return c.bucket()
+	})
+}
+
+func (c *mqlOciAiGenerativeAiImportedModel) GetObjectStoragePrefix() *plugin.TValue[string] {
+	return &c.ObjectStoragePrefix
+}
+
+func (c *mqlOciAiGenerativeAiImportedModel) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlOciAiGenerativeAiImportedModel) GetLifecycleDetails() *plugin.TValue[string] {
+	return &c.LifecycleDetails
+}
+
+func (c *mqlOciAiGenerativeAiImportedModel) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlOciAiGenerativeAiImportedModel) GetTimeUpdated() *plugin.TValue[*time.Time] {
+	return &c.TimeUpdated
+}
+
+func (c *mqlOciAiGenerativeAiImportedModel) GetFreeformTags() *plugin.TValue[map[string]any] {
+	return &c.FreeformTags
+}
+
+func (c *mqlOciAiGenerativeAiImportedModel) GetDefinedTags() *plugin.TValue[map[string]any] {
 	return &c.DefinedTags
 }
 
@@ -63544,6 +77533,12 @@ type mqlOciArtifactsContainerRepository struct {
 	FreeformTags      plugin.TValue[map[string]any]
 	DefinedTags       plugin.TValue[map[string]any]
 	SystemTags        plugin.TValue[map[string]any]
+	RepositoryType    plugin.TValue[string]
+	IsTopLevel        plugin.TValue[bool]
+	UpstreamUrl       plugin.TValue[string]
+	UpstreamUsername  plugin.TValue[string]
+	UpstreamSecret    plugin.TValue[*mqlOciVaultSecret]
+	MultiRegionPeers  plugin.TValue[[]any]
 }
 
 // createOciArtifactsContainerRepository creates a new instance of this resource
@@ -63683,6 +77678,48 @@ func (c *mqlOciArtifactsContainerRepository) GetDefinedTags() *plugin.TValue[map
 
 func (c *mqlOciArtifactsContainerRepository) GetSystemTags() *plugin.TValue[map[string]any] {
 	return &c.SystemTags
+}
+
+func (c *mqlOciArtifactsContainerRepository) GetRepositoryType() *plugin.TValue[string] {
+	return &c.RepositoryType
+}
+
+func (c *mqlOciArtifactsContainerRepository) GetIsTopLevel() *plugin.TValue[bool] {
+	return &c.IsTopLevel
+}
+
+func (c *mqlOciArtifactsContainerRepository) GetUpstreamUrl() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.UpstreamUrl, func() (string, error) {
+		return c.upstreamUrl()
+	})
+}
+
+func (c *mqlOciArtifactsContainerRepository) GetUpstreamUsername() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.UpstreamUsername, func() (string, error) {
+		return c.upstreamUsername()
+	})
+}
+
+func (c *mqlOciArtifactsContainerRepository) GetUpstreamSecret() *plugin.TValue[*mqlOciVaultSecret] {
+	return plugin.GetOrCompute[*mqlOciVaultSecret](&c.UpstreamSecret, func() (*mqlOciVaultSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.artifacts.containerRepository", c.__id, "upstreamSecret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciVaultSecret), nil
+			}
+		}
+
+		return c.upstreamSecret()
+	})
+}
+
+func (c *mqlOciArtifactsContainerRepository) GetMultiRegionPeers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.MultiRegionPeers, func() ([]any, error) {
+		return c.multiRegionPeers()
+	})
 }
 
 // mqlOciArtifactsContainerImage for the oci.artifacts.containerImage resource
@@ -63876,6 +77913,7 @@ type mqlOciArtifactsContainerImageSignature struct {
 	Image            plugin.TValue[*mqlOciArtifactsContainerImage]
 	KmsKey           plugin.TValue[*mqlOciKmsKey]
 	KmsKeyVersionId  plugin.TValue[string]
+	KmsKeyVersion    plugin.TValue[*mqlOciKmsKeyVersion]
 	SigningAlgorithm plugin.TValue[string]
 	Message          plugin.TValue[string]
 	Signature        plugin.TValue[string]
@@ -63981,6 +78019,22 @@ func (c *mqlOciArtifactsContainerImageSignature) GetKmsKey() *plugin.TValue[*mql
 
 func (c *mqlOciArtifactsContainerImageSignature) GetKmsKeyVersionId() *plugin.TValue[string] {
 	return &c.KmsKeyVersionId
+}
+
+func (c *mqlOciArtifactsContainerImageSignature) GetKmsKeyVersion() *plugin.TValue[*mqlOciKmsKeyVersion] {
+	return plugin.GetOrCompute[*mqlOciKmsKeyVersion](&c.KmsKeyVersion, func() (*mqlOciKmsKeyVersion, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.artifacts.containerImageSignature", c.__id, "kmsKeyVersion")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciKmsKeyVersion), nil
+			}
+		}
+
+		return c.kmsKeyVersion()
+	})
 }
 
 func (c *mqlOciArtifactsContainerImageSignature) GetSigningAlgorithm() *plugin.TValue[string] {
@@ -66397,4 +80451,3063 @@ func (c *mqlOciLockboxAccessRequest) GetDefinedTags() *plugin.TValue[map[string]
 
 func (c *mqlOciLockboxAccessRequest) GetSystemTags() *plugin.TValue[map[string]any] {
 	return &c.SystemTags
+}
+
+// mqlOciOsManagementHub for the oci.osManagementHub resource
+type mqlOciOsManagementHub struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOciOsManagementHubInternal it will be used here
+	ManagedInstances plugin.TValue[[]any]
+}
+
+// createOciOsManagementHub creates a new instance of this resource
+func createOciOsManagementHub(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciOsManagementHub{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.osManagementHub", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciOsManagementHub) MqlName() string {
+	return "oci.osManagementHub"
+}
+
+func (c *mqlOciOsManagementHub) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciOsManagementHub) GetManagedInstances() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ManagedInstances, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.osManagementHub", c.__id, "managedInstances")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.managedInstances()
+	})
+}
+
+// mqlOciOsManagementHubManagedInstance for the oci.osManagementHub.managedInstance resource
+type mqlOciOsManagementHubManagedInstance struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciOsManagementHubManagedInstanceInternal
+	Id                            plugin.TValue[string]
+	Name                          plugin.TValue[string]
+	Description                   plugin.TValue[string]
+	Compartment                   plugin.TValue[*mqlOciCompartment]
+	Instance                      plugin.TValue[*mqlOciComputeInstance]
+	Location                      plugin.TValue[string]
+	Status                        plugin.TValue[string]
+	OsFamily                      plugin.TValue[string]
+	OsName                        plugin.TValue[string]
+	OsVersion                     plugin.TValue[string]
+	OsKernelVersion               plugin.TValue[string]
+	KspliceEffectiveKernelVersion plugin.TValue[string]
+	Architecture                  plugin.TValue[string]
+	IsRebootRequired              plugin.TValue[bool]
+	UpdatesAvailable              plugin.TValue[int64]
+	SecurityUpdatesAvailable      plugin.TValue[int64]
+	BugUpdatesAvailable           plugin.TValue[int64]
+	EnhancementUpdatesAvailable   plugin.TValue[int64]
+	OtherUpdatesAvailable         plugin.TValue[int64]
+	InstalledPackages             plugin.TValue[int64]
+	InstalledWindowsUpdates       plugin.TValue[int64]
+	IsManagementStation           plugin.TValue[bool]
+	IsManagedByAutonomousLinux    plugin.TValue[bool]
+	AreSourcesManaged             plugin.TValue[bool]
+	NotificationTopic             plugin.TValue[*mqlOciOnsTopic]
+	AgentVersion                  plugin.TValue[string]
+	TimeLastCheckin               plugin.TValue[*time.Time]
+	TimeLastBoot                  plugin.TValue[*time.Time]
+	TimeLastSoftwareRefresh       plugin.TValue[*time.Time]
+	Created                       plugin.TValue[*time.Time]
+	TimeUpdated                   plugin.TValue[*time.Time]
+}
+
+// createOciOsManagementHubManagedInstance creates a new instance of this resource
+func createOciOsManagementHubManagedInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciOsManagementHubManagedInstance{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.osManagementHub.managedInstance", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciOsManagementHubManagedInstance) MqlName() string {
+	return "oci.osManagementHub.managedInstance"
+}
+
+func (c *mqlOciOsManagementHubManagedInstance) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciOsManagementHubManagedInstance) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciOsManagementHubManagedInstance) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOciOsManagementHubManagedInstance) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlOciOsManagementHubManagedInstance) GetCompartment() *plugin.TValue[*mqlOciCompartment] {
+	return plugin.GetOrCompute[*mqlOciCompartment](&c.Compartment, func() (*mqlOciCompartment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.osManagementHub.managedInstance", c.__id, "compartment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciCompartment), nil
+			}
+		}
+
+		return c.compartment()
+	})
+}
+
+func (c *mqlOciOsManagementHubManagedInstance) GetInstance() *plugin.TValue[*mqlOciComputeInstance] {
+	return plugin.GetOrCompute[*mqlOciComputeInstance](&c.Instance, func() (*mqlOciComputeInstance, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.osManagementHub.managedInstance", c.__id, "instance")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciComputeInstance), nil
+			}
+		}
+
+		return c.instance()
+	})
+}
+
+func (c *mqlOciOsManagementHubManagedInstance) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlOciOsManagementHubManagedInstance) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlOciOsManagementHubManagedInstance) GetOsFamily() *plugin.TValue[string] {
+	return &c.OsFamily
+}
+
+func (c *mqlOciOsManagementHubManagedInstance) GetOsName() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.OsName, func() (string, error) {
+		return c.osName()
+	})
+}
+
+func (c *mqlOciOsManagementHubManagedInstance) GetOsVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.OsVersion, func() (string, error) {
+		return c.osVersion()
+	})
+}
+
+func (c *mqlOciOsManagementHubManagedInstance) GetOsKernelVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.OsKernelVersion, func() (string, error) {
+		return c.osKernelVersion()
+	})
+}
+
+func (c *mqlOciOsManagementHubManagedInstance) GetKspliceEffectiveKernelVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.KspliceEffectiveKernelVersion, func() (string, error) {
+		return c.kspliceEffectiveKernelVersion()
+	})
+}
+
+func (c *mqlOciOsManagementHubManagedInstance) GetArchitecture() *plugin.TValue[string] {
+	return &c.Architecture
+}
+
+func (c *mqlOciOsManagementHubManagedInstance) GetIsRebootRequired() *plugin.TValue[bool] {
+	return &c.IsRebootRequired
+}
+
+func (c *mqlOciOsManagementHubManagedInstance) GetUpdatesAvailable() *plugin.TValue[int64] {
+	return &c.UpdatesAvailable
+}
+
+func (c *mqlOciOsManagementHubManagedInstance) GetSecurityUpdatesAvailable() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.SecurityUpdatesAvailable, func() (int64, error) {
+		return c.securityUpdatesAvailable()
+	})
+}
+
+func (c *mqlOciOsManagementHubManagedInstance) GetBugUpdatesAvailable() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.BugUpdatesAvailable, func() (int64, error) {
+		return c.bugUpdatesAvailable()
+	})
+}
+
+func (c *mqlOciOsManagementHubManagedInstance) GetEnhancementUpdatesAvailable() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.EnhancementUpdatesAvailable, func() (int64, error) {
+		return c.enhancementUpdatesAvailable()
+	})
+}
+
+func (c *mqlOciOsManagementHubManagedInstance) GetOtherUpdatesAvailable() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.OtherUpdatesAvailable, func() (int64, error) {
+		return c.otherUpdatesAvailable()
+	})
+}
+
+func (c *mqlOciOsManagementHubManagedInstance) GetInstalledPackages() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.InstalledPackages, func() (int64, error) {
+		return c.installedPackages()
+	})
+}
+
+func (c *mqlOciOsManagementHubManagedInstance) GetInstalledWindowsUpdates() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.InstalledWindowsUpdates, func() (int64, error) {
+		return c.installedWindowsUpdates()
+	})
+}
+
+func (c *mqlOciOsManagementHubManagedInstance) GetIsManagementStation() *plugin.TValue[bool] {
+	return &c.IsManagementStation
+}
+
+func (c *mqlOciOsManagementHubManagedInstance) GetIsManagedByAutonomousLinux() *plugin.TValue[bool] {
+	return &c.IsManagedByAutonomousLinux
+}
+
+func (c *mqlOciOsManagementHubManagedInstance) GetAreSourcesManaged() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AreSourcesManaged, func() (bool, error) {
+		return c.areSourcesManaged()
+	})
+}
+
+func (c *mqlOciOsManagementHubManagedInstance) GetNotificationTopic() *plugin.TValue[*mqlOciOnsTopic] {
+	return plugin.GetOrCompute[*mqlOciOnsTopic](&c.NotificationTopic, func() (*mqlOciOnsTopic, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.osManagementHub.managedInstance", c.__id, "notificationTopic")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciOnsTopic), nil
+			}
+		}
+
+		return c.notificationTopic()
+	})
+}
+
+func (c *mqlOciOsManagementHubManagedInstance) GetAgentVersion() *plugin.TValue[string] {
+	return &c.AgentVersion
+}
+
+func (c *mqlOciOsManagementHubManagedInstance) GetTimeLastCheckin() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.TimeLastCheckin, func() (*time.Time, error) {
+		return c.timeLastCheckin()
+	})
+}
+
+func (c *mqlOciOsManagementHubManagedInstance) GetTimeLastBoot() *plugin.TValue[*time.Time] {
+	return &c.TimeLastBoot
+}
+
+func (c *mqlOciOsManagementHubManagedInstance) GetTimeLastSoftwareRefresh() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.TimeLastSoftwareRefresh, func() (*time.Time, error) {
+		return c.timeLastSoftwareRefresh()
+	})
+}
+
+func (c *mqlOciOsManagementHubManagedInstance) GetCreated() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.Created, func() (*time.Time, error) {
+		return c.created()
+	})
+}
+
+func (c *mqlOciOsManagementHubManagedInstance) GetTimeUpdated() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.TimeUpdated, func() (*time.Time, error) {
+		return c.timeUpdated()
+	})
+}
+
+// mqlOciComputeVolumeAttachment for the oci.compute.volumeAttachment resource
+type mqlOciComputeVolumeAttachment struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciComputeVolumeAttachmentInternal
+	Id                             plugin.TValue[string]
+	Name                           plugin.TValue[string]
+	Compartment                    plugin.TValue[*mqlOciCompartment]
+	AttachmentType                 plugin.TValue[string]
+	State                          plugin.TValue[string]
+	AvailabilityDomain             plugin.TValue[string]
+	Device                         plugin.TValue[string]
+	IsReadOnly                     plugin.TValue[bool]
+	IsShareable                    plugin.TValue[bool]
+	IsPvEncryptionInTransitEnabled plugin.TValue[bool]
+	IsEncryptionInTransitEnabled   plugin.TValue[bool]
+	EncryptionInTransitType        plugin.TValue[string]
+	ChapEnabled                    plugin.TValue[bool]
+	IsMultipath                    plugin.TValue[bool]
+	IsVolumeCreatedDuringLaunch    plugin.TValue[bool]
+	Created                        plugin.TValue[*time.Time]
+	Instance                       plugin.TValue[*mqlOciComputeInstance]
+	Volume                         plugin.TValue[*mqlOciComputeBlockVolume]
+}
+
+// createOciComputeVolumeAttachment creates a new instance of this resource
+func createOciComputeVolumeAttachment(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciComputeVolumeAttachment{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.compute.volumeAttachment", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciComputeVolumeAttachment) MqlName() string {
+	return "oci.compute.volumeAttachment"
+}
+
+func (c *mqlOciComputeVolumeAttachment) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciComputeVolumeAttachment) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciComputeVolumeAttachment) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOciComputeVolumeAttachment) GetCompartment() *plugin.TValue[*mqlOciCompartment] {
+	return plugin.GetOrCompute[*mqlOciCompartment](&c.Compartment, func() (*mqlOciCompartment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.compute.volumeAttachment", c.__id, "compartment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciCompartment), nil
+			}
+		}
+
+		return c.compartment()
+	})
+}
+
+func (c *mqlOciComputeVolumeAttachment) GetAttachmentType() *plugin.TValue[string] {
+	return &c.AttachmentType
+}
+
+func (c *mqlOciComputeVolumeAttachment) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlOciComputeVolumeAttachment) GetAvailabilityDomain() *plugin.TValue[string] {
+	return &c.AvailabilityDomain
+}
+
+func (c *mqlOciComputeVolumeAttachment) GetDevice() *plugin.TValue[string] {
+	return &c.Device
+}
+
+func (c *mqlOciComputeVolumeAttachment) GetIsReadOnly() *plugin.TValue[bool] {
+	return &c.IsReadOnly
+}
+
+func (c *mqlOciComputeVolumeAttachment) GetIsShareable() *plugin.TValue[bool] {
+	return &c.IsShareable
+}
+
+func (c *mqlOciComputeVolumeAttachment) GetIsPvEncryptionInTransitEnabled() *plugin.TValue[bool] {
+	return &c.IsPvEncryptionInTransitEnabled
+}
+
+func (c *mqlOciComputeVolumeAttachment) GetIsEncryptionInTransitEnabled() *plugin.TValue[bool] {
+	return &c.IsEncryptionInTransitEnabled
+}
+
+func (c *mqlOciComputeVolumeAttachment) GetEncryptionInTransitType() *plugin.TValue[string] {
+	return &c.EncryptionInTransitType
+}
+
+func (c *mqlOciComputeVolumeAttachment) GetChapEnabled() *plugin.TValue[bool] {
+	return &c.ChapEnabled
+}
+
+func (c *mqlOciComputeVolumeAttachment) GetIsMultipath() *plugin.TValue[bool] {
+	return &c.IsMultipath
+}
+
+func (c *mqlOciComputeVolumeAttachment) GetIsVolumeCreatedDuringLaunch() *plugin.TValue[bool] {
+	return &c.IsVolumeCreatedDuringLaunch
+}
+
+func (c *mqlOciComputeVolumeAttachment) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlOciComputeVolumeAttachment) GetInstance() *plugin.TValue[*mqlOciComputeInstance] {
+	return plugin.GetOrCompute[*mqlOciComputeInstance](&c.Instance, func() (*mqlOciComputeInstance, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.compute.volumeAttachment", c.__id, "instance")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciComputeInstance), nil
+			}
+		}
+
+		return c.instance()
+	})
+}
+
+func (c *mqlOciComputeVolumeAttachment) GetVolume() *plugin.TValue[*mqlOciComputeBlockVolume] {
+	return plugin.GetOrCompute[*mqlOciComputeBlockVolume](&c.Volume, func() (*mqlOciComputeBlockVolume, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.compute.volumeAttachment", c.__id, "volume")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciComputeBlockVolume), nil
+			}
+		}
+
+		return c.volume()
+	})
+}
+
+// mqlOciComputeVolumeBackupPolicy for the oci.compute.volumeBackupPolicy resource
+type mqlOciComputeVolumeBackupPolicy struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciComputeVolumeBackupPolicyInternal
+	Id                plugin.TValue[string]
+	Name              plugin.TValue[string]
+	Compartment       plugin.TValue[*mqlOciCompartment]
+	IsOracleDefined   plugin.TValue[bool]
+	DestinationRegion plugin.TValue[string]
+	Schedules         plugin.TValue[[]any]
+	Created           plugin.TValue[*time.Time]
+	FreeformTags      plugin.TValue[map[string]any]
+	DefinedTags       plugin.TValue[map[string]any]
+}
+
+// createOciComputeVolumeBackupPolicy creates a new instance of this resource
+func createOciComputeVolumeBackupPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciComputeVolumeBackupPolicy{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.compute.volumeBackupPolicy", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciComputeVolumeBackupPolicy) MqlName() string {
+	return "oci.compute.volumeBackupPolicy"
+}
+
+func (c *mqlOciComputeVolumeBackupPolicy) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciComputeVolumeBackupPolicy) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciComputeVolumeBackupPolicy) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOciComputeVolumeBackupPolicy) GetCompartment() *plugin.TValue[*mqlOciCompartment] {
+	return plugin.GetOrCompute[*mqlOciCompartment](&c.Compartment, func() (*mqlOciCompartment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.compute.volumeBackupPolicy", c.__id, "compartment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciCompartment), nil
+			}
+		}
+
+		return c.compartment()
+	})
+}
+
+func (c *mqlOciComputeVolumeBackupPolicy) GetIsOracleDefined() *plugin.TValue[bool] {
+	return &c.IsOracleDefined
+}
+
+func (c *mqlOciComputeVolumeBackupPolicy) GetDestinationRegion() *plugin.TValue[string] {
+	return &c.DestinationRegion
+}
+
+func (c *mqlOciComputeVolumeBackupPolicy) GetSchedules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Schedules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.compute.volumeBackupPolicy", c.__id, "schedules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.schedules()
+	})
+}
+
+func (c *mqlOciComputeVolumeBackupPolicy) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlOciComputeVolumeBackupPolicy) GetFreeformTags() *plugin.TValue[map[string]any] {
+	return &c.FreeformTags
+}
+
+func (c *mqlOciComputeVolumeBackupPolicy) GetDefinedTags() *plugin.TValue[map[string]any] {
+	return &c.DefinedTags
+}
+
+// mqlOciComputeVolumeBackupPolicySchedule for the oci.compute.volumeBackupPolicy.schedule resource
+type mqlOciComputeVolumeBackupPolicySchedule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOciComputeVolumeBackupPolicyScheduleInternal it will be used here
+	BackupType               plugin.TValue[string]
+	Period                   plugin.TValue[string]
+	RetentionDays            plugin.TValue[int64]
+	HourOfDay                plugin.TValue[int64]
+	DayOfWeek                plugin.TValue[string]
+	DayOfMonth               plugin.TValue[int64]
+	Month                    plugin.TValue[string]
+	TimeZone                 plugin.TValue[string]
+	IsPreventDeletionEnabled plugin.TValue[bool]
+	IsRetentionLockEnabled   plugin.TValue[bool]
+}
+
+// createOciComputeVolumeBackupPolicySchedule creates a new instance of this resource
+func createOciComputeVolumeBackupPolicySchedule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciComputeVolumeBackupPolicySchedule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.compute.volumeBackupPolicy.schedule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciComputeVolumeBackupPolicySchedule) MqlName() string {
+	return "oci.compute.volumeBackupPolicy.schedule"
+}
+
+func (c *mqlOciComputeVolumeBackupPolicySchedule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciComputeVolumeBackupPolicySchedule) GetBackupType() *plugin.TValue[string] {
+	return &c.BackupType
+}
+
+func (c *mqlOciComputeVolumeBackupPolicySchedule) GetPeriod() *plugin.TValue[string] {
+	return &c.Period
+}
+
+func (c *mqlOciComputeVolumeBackupPolicySchedule) GetRetentionDays() *plugin.TValue[int64] {
+	return &c.RetentionDays
+}
+
+func (c *mqlOciComputeVolumeBackupPolicySchedule) GetHourOfDay() *plugin.TValue[int64] {
+	return &c.HourOfDay
+}
+
+func (c *mqlOciComputeVolumeBackupPolicySchedule) GetDayOfWeek() *plugin.TValue[string] {
+	return &c.DayOfWeek
+}
+
+func (c *mqlOciComputeVolumeBackupPolicySchedule) GetDayOfMonth() *plugin.TValue[int64] {
+	return &c.DayOfMonth
+}
+
+func (c *mqlOciComputeVolumeBackupPolicySchedule) GetMonth() *plugin.TValue[string] {
+	return &c.Month
+}
+
+func (c *mqlOciComputeVolumeBackupPolicySchedule) GetTimeZone() *plugin.TValue[string] {
+	return &c.TimeZone
+}
+
+func (c *mqlOciComputeVolumeBackupPolicySchedule) GetIsPreventDeletionEnabled() *plugin.TValue[bool] {
+	return &c.IsPreventDeletionEnabled
+}
+
+func (c *mqlOciComputeVolumeBackupPolicySchedule) GetIsRetentionLockEnabled() *plugin.TValue[bool] {
+	return &c.IsRetentionLockEnabled
+}
+
+// mqlOciComputeVolumeBackup for the oci.compute.volumeBackup resource
+type mqlOciComputeVolumeBackup struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciComputeVolumeBackupInternal
+	Id                       plugin.TValue[string]
+	Name                     plugin.TValue[string]
+	Compartment              plugin.TValue[*mqlOciCompartment]
+	Type                     plugin.TValue[string]
+	SourceType               plugin.TValue[string]
+	State                    plugin.TValue[string]
+	SizeInGBs                plugin.TValue[int64]
+	UniqueSizeInGBs          plugin.TValue[int64]
+	KmsKey                   plugin.TValue[*mqlOciKmsKey]
+	Volume                   plugin.TValue[*mqlOciComputeBlockVolume]
+	ExpirationTime           plugin.TValue[*time.Time]
+	RetentionExpiresAt       plugin.TValue[*time.Time]
+	IsPreventDeletionEnabled plugin.TValue[bool]
+	IsRetentionLockEnabled   plugin.TValue[bool]
+	Created                  plugin.TValue[*time.Time]
+	FreeformTags             plugin.TValue[map[string]any]
+	DefinedTags              plugin.TValue[map[string]any]
+}
+
+// createOciComputeVolumeBackup creates a new instance of this resource
+func createOciComputeVolumeBackup(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciComputeVolumeBackup{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.compute.volumeBackup", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciComputeVolumeBackup) MqlName() string {
+	return "oci.compute.volumeBackup"
+}
+
+func (c *mqlOciComputeVolumeBackup) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciComputeVolumeBackup) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciComputeVolumeBackup) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOciComputeVolumeBackup) GetCompartment() *plugin.TValue[*mqlOciCompartment] {
+	return plugin.GetOrCompute[*mqlOciCompartment](&c.Compartment, func() (*mqlOciCompartment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.compute.volumeBackup", c.__id, "compartment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciCompartment), nil
+			}
+		}
+
+		return c.compartment()
+	})
+}
+
+func (c *mqlOciComputeVolumeBackup) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlOciComputeVolumeBackup) GetSourceType() *plugin.TValue[string] {
+	return &c.SourceType
+}
+
+func (c *mqlOciComputeVolumeBackup) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlOciComputeVolumeBackup) GetSizeInGBs() *plugin.TValue[int64] {
+	return &c.SizeInGBs
+}
+
+func (c *mqlOciComputeVolumeBackup) GetUniqueSizeInGBs() *plugin.TValue[int64] {
+	return &c.UniqueSizeInGBs
+}
+
+func (c *mqlOciComputeVolumeBackup) GetKmsKey() *plugin.TValue[*mqlOciKmsKey] {
+	return plugin.GetOrCompute[*mqlOciKmsKey](&c.KmsKey, func() (*mqlOciKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.compute.volumeBackup", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlOciComputeVolumeBackup) GetVolume() *plugin.TValue[*mqlOciComputeBlockVolume] {
+	return plugin.GetOrCompute[*mqlOciComputeBlockVolume](&c.Volume, func() (*mqlOciComputeBlockVolume, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.compute.volumeBackup", c.__id, "volume")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciComputeBlockVolume), nil
+			}
+		}
+
+		return c.volume()
+	})
+}
+
+func (c *mqlOciComputeVolumeBackup) GetExpirationTime() *plugin.TValue[*time.Time] {
+	return &c.ExpirationTime
+}
+
+func (c *mqlOciComputeVolumeBackup) GetRetentionExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.RetentionExpiresAt
+}
+
+func (c *mqlOciComputeVolumeBackup) GetIsPreventDeletionEnabled() *plugin.TValue[bool] {
+	return &c.IsPreventDeletionEnabled
+}
+
+func (c *mqlOciComputeVolumeBackup) GetIsRetentionLockEnabled() *plugin.TValue[bool] {
+	return &c.IsRetentionLockEnabled
+}
+
+func (c *mqlOciComputeVolumeBackup) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlOciComputeVolumeBackup) GetFreeformTags() *plugin.TValue[map[string]any] {
+	return &c.FreeformTags
+}
+
+func (c *mqlOciComputeVolumeBackup) GetDefinedTags() *plugin.TValue[map[string]any] {
+	return &c.DefinedTags
+}
+
+// mqlOciComputeBootVolumeBackup for the oci.compute.bootVolumeBackup resource
+type mqlOciComputeBootVolumeBackup struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciComputeBootVolumeBackupInternal
+	Id                       plugin.TValue[string]
+	Name                     plugin.TValue[string]
+	Compartment              plugin.TValue[*mqlOciCompartment]
+	Type                     plugin.TValue[string]
+	SourceType               plugin.TValue[string]
+	State                    plugin.TValue[string]
+	SizeInGBs                plugin.TValue[int64]
+	UniqueSizeInGBs          plugin.TValue[int64]
+	KmsKey                   plugin.TValue[*mqlOciKmsKey]
+	BootVolume               plugin.TValue[*mqlOciComputeBootVolume]
+	ExpirationTime           plugin.TValue[*time.Time]
+	RetentionExpiresAt       plugin.TValue[*time.Time]
+	IsPreventDeletionEnabled plugin.TValue[bool]
+	IsRetentionLockEnabled   plugin.TValue[bool]
+	Created                  plugin.TValue[*time.Time]
+	FreeformTags             plugin.TValue[map[string]any]
+	DefinedTags              plugin.TValue[map[string]any]
+}
+
+// createOciComputeBootVolumeBackup creates a new instance of this resource
+func createOciComputeBootVolumeBackup(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciComputeBootVolumeBackup{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.compute.bootVolumeBackup", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciComputeBootVolumeBackup) MqlName() string {
+	return "oci.compute.bootVolumeBackup"
+}
+
+func (c *mqlOciComputeBootVolumeBackup) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciComputeBootVolumeBackup) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciComputeBootVolumeBackup) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOciComputeBootVolumeBackup) GetCompartment() *plugin.TValue[*mqlOciCompartment] {
+	return plugin.GetOrCompute[*mqlOciCompartment](&c.Compartment, func() (*mqlOciCompartment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.compute.bootVolumeBackup", c.__id, "compartment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciCompartment), nil
+			}
+		}
+
+		return c.compartment()
+	})
+}
+
+func (c *mqlOciComputeBootVolumeBackup) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlOciComputeBootVolumeBackup) GetSourceType() *plugin.TValue[string] {
+	return &c.SourceType
+}
+
+func (c *mqlOciComputeBootVolumeBackup) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlOciComputeBootVolumeBackup) GetSizeInGBs() *plugin.TValue[int64] {
+	return &c.SizeInGBs
+}
+
+func (c *mqlOciComputeBootVolumeBackup) GetUniqueSizeInGBs() *plugin.TValue[int64] {
+	return &c.UniqueSizeInGBs
+}
+
+func (c *mqlOciComputeBootVolumeBackup) GetKmsKey() *plugin.TValue[*mqlOciKmsKey] {
+	return plugin.GetOrCompute[*mqlOciKmsKey](&c.KmsKey, func() (*mqlOciKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.compute.bootVolumeBackup", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlOciComputeBootVolumeBackup) GetBootVolume() *plugin.TValue[*mqlOciComputeBootVolume] {
+	return plugin.GetOrCompute[*mqlOciComputeBootVolume](&c.BootVolume, func() (*mqlOciComputeBootVolume, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.compute.bootVolumeBackup", c.__id, "bootVolume")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciComputeBootVolume), nil
+			}
+		}
+
+		return c.bootVolume()
+	})
+}
+
+func (c *mqlOciComputeBootVolumeBackup) GetExpirationTime() *plugin.TValue[*time.Time] {
+	return &c.ExpirationTime
+}
+
+func (c *mqlOciComputeBootVolumeBackup) GetRetentionExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.RetentionExpiresAt
+}
+
+func (c *mqlOciComputeBootVolumeBackup) GetIsPreventDeletionEnabled() *plugin.TValue[bool] {
+	return &c.IsPreventDeletionEnabled
+}
+
+func (c *mqlOciComputeBootVolumeBackup) GetIsRetentionLockEnabled() *plugin.TValue[bool] {
+	return &c.IsRetentionLockEnabled
+}
+
+func (c *mqlOciComputeBootVolumeBackup) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlOciComputeBootVolumeBackup) GetFreeformTags() *plugin.TValue[map[string]any] {
+	return &c.FreeformTags
+}
+
+func (c *mqlOciComputeBootVolumeBackup) GetDefinedTags() *plugin.TValue[map[string]any] {
+	return &c.DefinedTags
+}
+
+// mqlOciComputeVolumeGroup for the oci.compute.volumeGroup resource
+type mqlOciComputeVolumeGroup struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciComputeVolumeGroupInternal
+	Id                 plugin.TValue[string]
+	Name               plugin.TValue[string]
+	Compartment        plugin.TValue[*mqlOciCompartment]
+	AvailabilityDomain plugin.TValue[string]
+	State              plugin.TValue[string]
+	SizeInGBs          plugin.TValue[int64]
+	IsHydrated         plugin.TValue[bool]
+	BlockVolumes       plugin.TValue[[]any]
+	BootVolumes        plugin.TValue[[]any]
+	BackupPolicy       plugin.TValue[*mqlOciComputeVolumeBackupPolicy]
+	Created            plugin.TValue[*time.Time]
+	FreeformTags       plugin.TValue[map[string]any]
+	DefinedTags        plugin.TValue[map[string]any]
+}
+
+// createOciComputeVolumeGroup creates a new instance of this resource
+func createOciComputeVolumeGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciComputeVolumeGroup{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.compute.volumeGroup", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciComputeVolumeGroup) MqlName() string {
+	return "oci.compute.volumeGroup"
+}
+
+func (c *mqlOciComputeVolumeGroup) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciComputeVolumeGroup) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciComputeVolumeGroup) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOciComputeVolumeGroup) GetCompartment() *plugin.TValue[*mqlOciCompartment] {
+	return plugin.GetOrCompute[*mqlOciCompartment](&c.Compartment, func() (*mqlOciCompartment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.compute.volumeGroup", c.__id, "compartment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciCompartment), nil
+			}
+		}
+
+		return c.compartment()
+	})
+}
+
+func (c *mqlOciComputeVolumeGroup) GetAvailabilityDomain() *plugin.TValue[string] {
+	return &c.AvailabilityDomain
+}
+
+func (c *mqlOciComputeVolumeGroup) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlOciComputeVolumeGroup) GetSizeInGBs() *plugin.TValue[int64] {
+	return &c.SizeInGBs
+}
+
+func (c *mqlOciComputeVolumeGroup) GetIsHydrated() *plugin.TValue[bool] {
+	return &c.IsHydrated
+}
+
+func (c *mqlOciComputeVolumeGroup) GetBlockVolumes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.BlockVolumes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.compute.volumeGroup", c.__id, "blockVolumes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.blockVolumes()
+	})
+}
+
+func (c *mqlOciComputeVolumeGroup) GetBootVolumes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.BootVolumes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.compute.volumeGroup", c.__id, "bootVolumes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.bootVolumes()
+	})
+}
+
+func (c *mqlOciComputeVolumeGroup) GetBackupPolicy() *plugin.TValue[*mqlOciComputeVolumeBackupPolicy] {
+	return plugin.GetOrCompute[*mqlOciComputeVolumeBackupPolicy](&c.BackupPolicy, func() (*mqlOciComputeVolumeBackupPolicy, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.compute.volumeGroup", c.__id, "backupPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciComputeVolumeBackupPolicy), nil
+			}
+		}
+
+		return c.backupPolicy()
+	})
+}
+
+func (c *mqlOciComputeVolumeGroup) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlOciComputeVolumeGroup) GetFreeformTags() *plugin.TValue[map[string]any] {
+	return &c.FreeformTags
+}
+
+func (c *mqlOciComputeVolumeGroup) GetDefinedTags() *plugin.TValue[map[string]any] {
+	return &c.DefinedTags
+}
+
+// mqlOciNetworkDhcpOptionSet for the oci.network.dhcpOptionSet resource
+type mqlOciNetworkDhcpOptionSet struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciNetworkDhcpOptionSetInternal
+	Id               plugin.TValue[string]
+	Name             plugin.TValue[string]
+	Compartment      plugin.TValue[*mqlOciCompartment]
+	Vcn              plugin.TValue[*mqlOciNetworkVcn]
+	State            plugin.TValue[string]
+	ServerType       plugin.TValue[string]
+	CustomDnsServers plugin.TValue[[]any]
+	SearchDomains    plugin.TValue[[]any]
+	DomainNameType   plugin.TValue[string]
+	Created          plugin.TValue[*time.Time]
+	FreeformTags     plugin.TValue[map[string]any]
+	DefinedTags      plugin.TValue[map[string]any]
+}
+
+// createOciNetworkDhcpOptionSet creates a new instance of this resource
+func createOciNetworkDhcpOptionSet(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciNetworkDhcpOptionSet{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.network.dhcpOptionSet", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciNetworkDhcpOptionSet) MqlName() string {
+	return "oci.network.dhcpOptionSet"
+}
+
+func (c *mqlOciNetworkDhcpOptionSet) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciNetworkDhcpOptionSet) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciNetworkDhcpOptionSet) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOciNetworkDhcpOptionSet) GetCompartment() *plugin.TValue[*mqlOciCompartment] {
+	return plugin.GetOrCompute[*mqlOciCompartment](&c.Compartment, func() (*mqlOciCompartment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network.dhcpOptionSet", c.__id, "compartment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciCompartment), nil
+			}
+		}
+
+		return c.compartment()
+	})
+}
+
+func (c *mqlOciNetworkDhcpOptionSet) GetVcn() *plugin.TValue[*mqlOciNetworkVcn] {
+	return plugin.GetOrCompute[*mqlOciNetworkVcn](&c.Vcn, func() (*mqlOciNetworkVcn, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network.dhcpOptionSet", c.__id, "vcn")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciNetworkVcn), nil
+			}
+		}
+
+		return c.vcn()
+	})
+}
+
+func (c *mqlOciNetworkDhcpOptionSet) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlOciNetworkDhcpOptionSet) GetServerType() *plugin.TValue[string] {
+	return &c.ServerType
+}
+
+func (c *mqlOciNetworkDhcpOptionSet) GetCustomDnsServers() *plugin.TValue[[]any] {
+	return &c.CustomDnsServers
+}
+
+func (c *mqlOciNetworkDhcpOptionSet) GetSearchDomains() *plugin.TValue[[]any] {
+	return &c.SearchDomains
+}
+
+func (c *mqlOciNetworkDhcpOptionSet) GetDomainNameType() *plugin.TValue[string] {
+	return &c.DomainNameType
+}
+
+func (c *mqlOciNetworkDhcpOptionSet) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlOciNetworkDhcpOptionSet) GetFreeformTags() *plugin.TValue[map[string]any] {
+	return &c.FreeformTags
+}
+
+func (c *mqlOciNetworkDhcpOptionSet) GetDefinedTags() *plugin.TValue[map[string]any] {
+	return &c.DefinedTags
+}
+
+// mqlOciNetworkDrgRouteTable for the oci.network.drgRouteTable resource
+type mqlOciNetworkDrgRouteTable struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciNetworkDrgRouteTableInternal
+	Id                      plugin.TValue[string]
+	Name                    plugin.TValue[string]
+	Compartment             plugin.TValue[*mqlOciCompartment]
+	Drg                     plugin.TValue[*mqlOciNetworkDrg]
+	State                   plugin.TValue[string]
+	IsEcmpEnabled           plugin.TValue[bool]
+	ImportRouteDistribution plugin.TValue[*mqlOciNetworkDrgRouteDistribution]
+	Rules                   plugin.TValue[[]any]
+	Created                 plugin.TValue[*time.Time]
+	FreeformTags            plugin.TValue[map[string]any]
+	DefinedTags             plugin.TValue[map[string]any]
+}
+
+// createOciNetworkDrgRouteTable creates a new instance of this resource
+func createOciNetworkDrgRouteTable(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciNetworkDrgRouteTable{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.network.drgRouteTable", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciNetworkDrgRouteTable) MqlName() string {
+	return "oci.network.drgRouteTable"
+}
+
+func (c *mqlOciNetworkDrgRouteTable) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciNetworkDrgRouteTable) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciNetworkDrgRouteTable) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOciNetworkDrgRouteTable) GetCompartment() *plugin.TValue[*mqlOciCompartment] {
+	return plugin.GetOrCompute[*mqlOciCompartment](&c.Compartment, func() (*mqlOciCompartment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network.drgRouteTable", c.__id, "compartment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciCompartment), nil
+			}
+		}
+
+		return c.compartment()
+	})
+}
+
+func (c *mqlOciNetworkDrgRouteTable) GetDrg() *plugin.TValue[*mqlOciNetworkDrg] {
+	return plugin.GetOrCompute[*mqlOciNetworkDrg](&c.Drg, func() (*mqlOciNetworkDrg, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network.drgRouteTable", c.__id, "drg")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciNetworkDrg), nil
+			}
+		}
+
+		return c.drg()
+	})
+}
+
+func (c *mqlOciNetworkDrgRouteTable) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlOciNetworkDrgRouteTable) GetIsEcmpEnabled() *plugin.TValue[bool] {
+	return &c.IsEcmpEnabled
+}
+
+func (c *mqlOciNetworkDrgRouteTable) GetImportRouteDistribution() *plugin.TValue[*mqlOciNetworkDrgRouteDistribution] {
+	return plugin.GetOrCompute[*mqlOciNetworkDrgRouteDistribution](&c.ImportRouteDistribution, func() (*mqlOciNetworkDrgRouteDistribution, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network.drgRouteTable", c.__id, "importRouteDistribution")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciNetworkDrgRouteDistribution), nil
+			}
+		}
+
+		return c.importRouteDistribution()
+	})
+}
+
+func (c *mqlOciNetworkDrgRouteTable) GetRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Rules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network.drgRouteTable", c.__id, "rules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.rules()
+	})
+}
+
+func (c *mqlOciNetworkDrgRouteTable) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlOciNetworkDrgRouteTable) GetFreeformTags() *plugin.TValue[map[string]any] {
+	return &c.FreeformTags
+}
+
+func (c *mqlOciNetworkDrgRouteTable) GetDefinedTags() *plugin.TValue[map[string]any] {
+	return &c.DefinedTags
+}
+
+// mqlOciNetworkDrgRouteTableRule for the oci.network.drgRouteTable.rule resource
+type mqlOciNetworkDrgRouteTableRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciNetworkDrgRouteTableRuleInternal
+	Id                   plugin.TValue[string]
+	Destination          plugin.TValue[string]
+	DestinationType      plugin.TValue[string]
+	RouteType            plugin.TValue[string]
+	RouteProvenance      plugin.TValue[string]
+	IsConflict           plugin.TValue[bool]
+	IsBlackhole          plugin.TValue[bool]
+	NextHopDrgAttachment plugin.TValue[*mqlOciNetworkDrgAttachment]
+}
+
+// createOciNetworkDrgRouteTableRule creates a new instance of this resource
+func createOciNetworkDrgRouteTableRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciNetworkDrgRouteTableRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.network.drgRouteTable.rule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciNetworkDrgRouteTableRule) MqlName() string {
+	return "oci.network.drgRouteTable.rule"
+}
+
+func (c *mqlOciNetworkDrgRouteTableRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciNetworkDrgRouteTableRule) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciNetworkDrgRouteTableRule) GetDestination() *plugin.TValue[string] {
+	return &c.Destination
+}
+
+func (c *mqlOciNetworkDrgRouteTableRule) GetDestinationType() *plugin.TValue[string] {
+	return &c.DestinationType
+}
+
+func (c *mqlOciNetworkDrgRouteTableRule) GetRouteType() *plugin.TValue[string] {
+	return &c.RouteType
+}
+
+func (c *mqlOciNetworkDrgRouteTableRule) GetRouteProvenance() *plugin.TValue[string] {
+	return &c.RouteProvenance
+}
+
+func (c *mqlOciNetworkDrgRouteTableRule) GetIsConflict() *plugin.TValue[bool] {
+	return &c.IsConflict
+}
+
+func (c *mqlOciNetworkDrgRouteTableRule) GetIsBlackhole() *plugin.TValue[bool] {
+	return &c.IsBlackhole
+}
+
+func (c *mqlOciNetworkDrgRouteTableRule) GetNextHopDrgAttachment() *plugin.TValue[*mqlOciNetworkDrgAttachment] {
+	return plugin.GetOrCompute[*mqlOciNetworkDrgAttachment](&c.NextHopDrgAttachment, func() (*mqlOciNetworkDrgAttachment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network.drgRouteTable.rule", c.__id, "nextHopDrgAttachment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciNetworkDrgAttachment), nil
+			}
+		}
+
+		return c.nextHopDrgAttachment()
+	})
+}
+
+// mqlOciNetworkDrgRouteDistribution for the oci.network.drgRouteDistribution resource
+type mqlOciNetworkDrgRouteDistribution struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciNetworkDrgRouteDistributionInternal
+	Id               plugin.TValue[string]
+	Name             plugin.TValue[string]
+	Compartment      plugin.TValue[*mqlOciCompartment]
+	Drg              plugin.TValue[*mqlOciNetworkDrg]
+	DistributionType plugin.TValue[string]
+	State            plugin.TValue[string]
+	Statements       plugin.TValue[[]any]
+	Created          plugin.TValue[*time.Time]
+	FreeformTags     plugin.TValue[map[string]any]
+	DefinedTags      plugin.TValue[map[string]any]
+}
+
+// createOciNetworkDrgRouteDistribution creates a new instance of this resource
+func createOciNetworkDrgRouteDistribution(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciNetworkDrgRouteDistribution{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.network.drgRouteDistribution", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciNetworkDrgRouteDistribution) MqlName() string {
+	return "oci.network.drgRouteDistribution"
+}
+
+func (c *mqlOciNetworkDrgRouteDistribution) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciNetworkDrgRouteDistribution) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciNetworkDrgRouteDistribution) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOciNetworkDrgRouteDistribution) GetCompartment() *plugin.TValue[*mqlOciCompartment] {
+	return plugin.GetOrCompute[*mqlOciCompartment](&c.Compartment, func() (*mqlOciCompartment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network.drgRouteDistribution", c.__id, "compartment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciCompartment), nil
+			}
+		}
+
+		return c.compartment()
+	})
+}
+
+func (c *mqlOciNetworkDrgRouteDistribution) GetDrg() *plugin.TValue[*mqlOciNetworkDrg] {
+	return plugin.GetOrCompute[*mqlOciNetworkDrg](&c.Drg, func() (*mqlOciNetworkDrg, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network.drgRouteDistribution", c.__id, "drg")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciNetworkDrg), nil
+			}
+		}
+
+		return c.drg()
+	})
+}
+
+func (c *mqlOciNetworkDrgRouteDistribution) GetDistributionType() *plugin.TValue[string] {
+	return &c.DistributionType
+}
+
+func (c *mqlOciNetworkDrgRouteDistribution) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlOciNetworkDrgRouteDistribution) GetStatements() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Statements, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network.drgRouteDistribution", c.__id, "statements")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.statements()
+	})
+}
+
+func (c *mqlOciNetworkDrgRouteDistribution) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlOciNetworkDrgRouteDistribution) GetFreeformTags() *plugin.TValue[map[string]any] {
+	return &c.FreeformTags
+}
+
+func (c *mqlOciNetworkDrgRouteDistribution) GetDefinedTags() *plugin.TValue[map[string]any] {
+	return &c.DefinedTags
+}
+
+// mqlOciNetworkDrgRouteDistributionStatement for the oci.network.drgRouteDistribution.statement resource
+type mqlOciNetworkDrgRouteDistributionStatement struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciNetworkDrgRouteDistributionStatementInternal
+	Id                  plugin.TValue[string]
+	Action              plugin.TValue[string]
+	Priority            plugin.TValue[int64]
+	MatchType           plugin.TValue[string]
+	MatchAttachmentType plugin.TValue[string]
+	MatchDrgAttachment  plugin.TValue[*mqlOciNetworkDrgAttachment]
+}
+
+// createOciNetworkDrgRouteDistributionStatement creates a new instance of this resource
+func createOciNetworkDrgRouteDistributionStatement(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciNetworkDrgRouteDistributionStatement{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.network.drgRouteDistribution.statement", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciNetworkDrgRouteDistributionStatement) MqlName() string {
+	return "oci.network.drgRouteDistribution.statement"
+}
+
+func (c *mqlOciNetworkDrgRouteDistributionStatement) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciNetworkDrgRouteDistributionStatement) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciNetworkDrgRouteDistributionStatement) GetAction() *plugin.TValue[string] {
+	return &c.Action
+}
+
+func (c *mqlOciNetworkDrgRouteDistributionStatement) GetPriority() *plugin.TValue[int64] {
+	return &c.Priority
+}
+
+func (c *mqlOciNetworkDrgRouteDistributionStatement) GetMatchType() *plugin.TValue[string] {
+	return &c.MatchType
+}
+
+func (c *mqlOciNetworkDrgRouteDistributionStatement) GetMatchAttachmentType() *plugin.TValue[string] {
+	return &c.MatchAttachmentType
+}
+
+func (c *mqlOciNetworkDrgRouteDistributionStatement) GetMatchDrgAttachment() *plugin.TValue[*mqlOciNetworkDrgAttachment] {
+	return plugin.GetOrCompute[*mqlOciNetworkDrgAttachment](&c.MatchDrgAttachment, func() (*mqlOciNetworkDrgAttachment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network.drgRouteDistribution.statement", c.__id, "matchDrgAttachment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciNetworkDrgAttachment), nil
+			}
+		}
+
+		return c.matchDrgAttachment()
+	})
+}
+
+// mqlOciNetworkVtap for the oci.network.vtap resource
+type mqlOciNetworkVtap struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciNetworkVtapInternal
+	Id                        plugin.TValue[string]
+	Name                      plugin.TValue[string]
+	Compartment               plugin.TValue[*mqlOciCompartment]
+	Vcn                       plugin.TValue[*mqlOciNetworkVcn]
+	State                     plugin.TValue[string]
+	IsVtapEnabled             plugin.TValue[bool]
+	SourceType                plugin.TValue[string]
+	SourceId                  plugin.TValue[string]
+	SourceVnic                plugin.TValue[*mqlOciComputeVnic]
+	SourceSubnet              plugin.TValue[*mqlOciNetworkSubnet]
+	SourceLoadBalancer        plugin.TValue[*mqlOciLoadBalancerLoadBalancer]
+	SourceDbSystem            plugin.TValue[*mqlOciDatabaseDbSystem]
+	SourceAutonomousDatabase  plugin.TValue[*mqlOciDatabaseAutonomousDatabase]
+	SourceNetworkFirewall     plugin.TValue[*mqlOciNetworkFirewallFirewall]
+	TargetType                plugin.TValue[string]
+	TargetId                  plugin.TValue[string]
+	TargetVnic                plugin.TValue[*mqlOciComputeVnic]
+	TargetNetworkLoadBalancer plugin.TValue[*mqlOciNetworkLoadBalancerLoadBalancer]
+	TargetIp                  plugin.TValue[string]
+	TrafficMode               plugin.TValue[string]
+	EncapsulationProtocol     plugin.TValue[string]
+	MaxPacketSize             plugin.TValue[int64]
+	CaptureFilter             plugin.TValue[*mqlOciNetworkCaptureFilter]
+	Created                   plugin.TValue[*time.Time]
+	FreeformTags              plugin.TValue[map[string]any]
+	DefinedTags               plugin.TValue[map[string]any]
+}
+
+// createOciNetworkVtap creates a new instance of this resource
+func createOciNetworkVtap(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciNetworkVtap{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.network.vtap", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciNetworkVtap) MqlName() string {
+	return "oci.network.vtap"
+}
+
+func (c *mqlOciNetworkVtap) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciNetworkVtap) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciNetworkVtap) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOciNetworkVtap) GetCompartment() *plugin.TValue[*mqlOciCompartment] {
+	return plugin.GetOrCompute[*mqlOciCompartment](&c.Compartment, func() (*mqlOciCompartment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network.vtap", c.__id, "compartment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciCompartment), nil
+			}
+		}
+
+		return c.compartment()
+	})
+}
+
+func (c *mqlOciNetworkVtap) GetVcn() *plugin.TValue[*mqlOciNetworkVcn] {
+	return plugin.GetOrCompute[*mqlOciNetworkVcn](&c.Vcn, func() (*mqlOciNetworkVcn, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network.vtap", c.__id, "vcn")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciNetworkVcn), nil
+			}
+		}
+
+		return c.vcn()
+	})
+}
+
+func (c *mqlOciNetworkVtap) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlOciNetworkVtap) GetIsVtapEnabled() *plugin.TValue[bool] {
+	return &c.IsVtapEnabled
+}
+
+func (c *mqlOciNetworkVtap) GetSourceType() *plugin.TValue[string] {
+	return &c.SourceType
+}
+
+func (c *mqlOciNetworkVtap) GetSourceId() *plugin.TValue[string] {
+	return &c.SourceId
+}
+
+func (c *mqlOciNetworkVtap) GetSourceVnic() *plugin.TValue[*mqlOciComputeVnic] {
+	return plugin.GetOrCompute[*mqlOciComputeVnic](&c.SourceVnic, func() (*mqlOciComputeVnic, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network.vtap", c.__id, "sourceVnic")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciComputeVnic), nil
+			}
+		}
+
+		return c.sourceVnic()
+	})
+}
+
+func (c *mqlOciNetworkVtap) GetSourceSubnet() *plugin.TValue[*mqlOciNetworkSubnet] {
+	return plugin.GetOrCompute[*mqlOciNetworkSubnet](&c.SourceSubnet, func() (*mqlOciNetworkSubnet, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network.vtap", c.__id, "sourceSubnet")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciNetworkSubnet), nil
+			}
+		}
+
+		return c.sourceSubnet()
+	})
+}
+
+func (c *mqlOciNetworkVtap) GetSourceLoadBalancer() *plugin.TValue[*mqlOciLoadBalancerLoadBalancer] {
+	return plugin.GetOrCompute[*mqlOciLoadBalancerLoadBalancer](&c.SourceLoadBalancer, func() (*mqlOciLoadBalancerLoadBalancer, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network.vtap", c.__id, "sourceLoadBalancer")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciLoadBalancerLoadBalancer), nil
+			}
+		}
+
+		return c.sourceLoadBalancer()
+	})
+}
+
+func (c *mqlOciNetworkVtap) GetSourceDbSystem() *plugin.TValue[*mqlOciDatabaseDbSystem] {
+	return plugin.GetOrCompute[*mqlOciDatabaseDbSystem](&c.SourceDbSystem, func() (*mqlOciDatabaseDbSystem, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network.vtap", c.__id, "sourceDbSystem")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciDatabaseDbSystem), nil
+			}
+		}
+
+		return c.sourceDbSystem()
+	})
+}
+
+func (c *mqlOciNetworkVtap) GetSourceAutonomousDatabase() *plugin.TValue[*mqlOciDatabaseAutonomousDatabase] {
+	return plugin.GetOrCompute[*mqlOciDatabaseAutonomousDatabase](&c.SourceAutonomousDatabase, func() (*mqlOciDatabaseAutonomousDatabase, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network.vtap", c.__id, "sourceAutonomousDatabase")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciDatabaseAutonomousDatabase), nil
+			}
+		}
+
+		return c.sourceAutonomousDatabase()
+	})
+}
+
+func (c *mqlOciNetworkVtap) GetSourceNetworkFirewall() *plugin.TValue[*mqlOciNetworkFirewallFirewall] {
+	return plugin.GetOrCompute[*mqlOciNetworkFirewallFirewall](&c.SourceNetworkFirewall, func() (*mqlOciNetworkFirewallFirewall, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network.vtap", c.__id, "sourceNetworkFirewall")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciNetworkFirewallFirewall), nil
+			}
+		}
+
+		return c.sourceNetworkFirewall()
+	})
+}
+
+func (c *mqlOciNetworkVtap) GetTargetType() *plugin.TValue[string] {
+	return &c.TargetType
+}
+
+func (c *mqlOciNetworkVtap) GetTargetId() *plugin.TValue[string] {
+	return &c.TargetId
+}
+
+func (c *mqlOciNetworkVtap) GetTargetVnic() *plugin.TValue[*mqlOciComputeVnic] {
+	return plugin.GetOrCompute[*mqlOciComputeVnic](&c.TargetVnic, func() (*mqlOciComputeVnic, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network.vtap", c.__id, "targetVnic")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciComputeVnic), nil
+			}
+		}
+
+		return c.targetVnic()
+	})
+}
+
+func (c *mqlOciNetworkVtap) GetTargetNetworkLoadBalancer() *plugin.TValue[*mqlOciNetworkLoadBalancerLoadBalancer] {
+	return plugin.GetOrCompute[*mqlOciNetworkLoadBalancerLoadBalancer](&c.TargetNetworkLoadBalancer, func() (*mqlOciNetworkLoadBalancerLoadBalancer, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network.vtap", c.__id, "targetNetworkLoadBalancer")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciNetworkLoadBalancerLoadBalancer), nil
+			}
+		}
+
+		return c.targetNetworkLoadBalancer()
+	})
+}
+
+func (c *mqlOciNetworkVtap) GetTargetIp() *plugin.TValue[string] {
+	return &c.TargetIp
+}
+
+func (c *mqlOciNetworkVtap) GetTrafficMode() *plugin.TValue[string] {
+	return &c.TrafficMode
+}
+
+func (c *mqlOciNetworkVtap) GetEncapsulationProtocol() *plugin.TValue[string] {
+	return &c.EncapsulationProtocol
+}
+
+func (c *mqlOciNetworkVtap) GetMaxPacketSize() *plugin.TValue[int64] {
+	return &c.MaxPacketSize
+}
+
+func (c *mqlOciNetworkVtap) GetCaptureFilter() *plugin.TValue[*mqlOciNetworkCaptureFilter] {
+	return plugin.GetOrCompute[*mqlOciNetworkCaptureFilter](&c.CaptureFilter, func() (*mqlOciNetworkCaptureFilter, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network.vtap", c.__id, "captureFilter")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciNetworkCaptureFilter), nil
+			}
+		}
+
+		return c.captureFilter()
+	})
+}
+
+func (c *mqlOciNetworkVtap) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlOciNetworkVtap) GetFreeformTags() *plugin.TValue[map[string]any] {
+	return &c.FreeformTags
+}
+
+func (c *mqlOciNetworkVtap) GetDefinedTags() *plugin.TValue[map[string]any] {
+	return &c.DefinedTags
+}
+
+// mqlOciNetworkCaptureFilter for the oci.network.captureFilter resource
+type mqlOciNetworkCaptureFilter struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciNetworkCaptureFilterInternal
+	Id           plugin.TValue[string]
+	Name         plugin.TValue[string]
+	Compartment  plugin.TValue[*mqlOciCompartment]
+	FilterType   plugin.TValue[string]
+	State        plugin.TValue[string]
+	Rules        plugin.TValue[[]any]
+	Created      plugin.TValue[*time.Time]
+	FreeformTags plugin.TValue[map[string]any]
+	DefinedTags  plugin.TValue[map[string]any]
+}
+
+// createOciNetworkCaptureFilter creates a new instance of this resource
+func createOciNetworkCaptureFilter(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciNetworkCaptureFilter{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.network.captureFilter", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciNetworkCaptureFilter) MqlName() string {
+	return "oci.network.captureFilter"
+}
+
+func (c *mqlOciNetworkCaptureFilter) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciNetworkCaptureFilter) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciNetworkCaptureFilter) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOciNetworkCaptureFilter) GetCompartment() *plugin.TValue[*mqlOciCompartment] {
+	return plugin.GetOrCompute[*mqlOciCompartment](&c.Compartment, func() (*mqlOciCompartment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network.captureFilter", c.__id, "compartment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciCompartment), nil
+			}
+		}
+
+		return c.compartment()
+	})
+}
+
+func (c *mqlOciNetworkCaptureFilter) GetFilterType() *plugin.TValue[string] {
+	return &c.FilterType
+}
+
+func (c *mqlOciNetworkCaptureFilter) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlOciNetworkCaptureFilter) GetRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Rules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network.captureFilter", c.__id, "rules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.rules()
+	})
+}
+
+func (c *mqlOciNetworkCaptureFilter) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlOciNetworkCaptureFilter) GetFreeformTags() *plugin.TValue[map[string]any] {
+	return &c.FreeformTags
+}
+
+func (c *mqlOciNetworkCaptureFilter) GetDefinedTags() *plugin.TValue[map[string]any] {
+	return &c.DefinedTags
+}
+
+// mqlOciNetworkCaptureFilterRule for the oci.network.captureFilter.rule resource
+type mqlOciNetworkCaptureFilterRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOciNetworkCaptureFilterRuleInternal it will be used here
+	Action          plugin.TValue[string]
+	Direction       plugin.TValue[string]
+	SourceCidr      plugin.TValue[string]
+	DestinationCidr plugin.TValue[string]
+	Protocol        plugin.TValue[string]
+	IsEnabled       plugin.TValue[bool]
+	Priority        plugin.TValue[int64]
+	SamplingRate    plugin.TValue[int64]
+}
+
+// createOciNetworkCaptureFilterRule creates a new instance of this resource
+func createOciNetworkCaptureFilterRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciNetworkCaptureFilterRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.network.captureFilter.rule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciNetworkCaptureFilterRule) MqlName() string {
+	return "oci.network.captureFilter.rule"
+}
+
+func (c *mqlOciNetworkCaptureFilterRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciNetworkCaptureFilterRule) GetAction() *plugin.TValue[string] {
+	return &c.Action
+}
+
+func (c *mqlOciNetworkCaptureFilterRule) GetDirection() *plugin.TValue[string] {
+	return &c.Direction
+}
+
+func (c *mqlOciNetworkCaptureFilterRule) GetSourceCidr() *plugin.TValue[string] {
+	return &c.SourceCidr
+}
+
+func (c *mqlOciNetworkCaptureFilterRule) GetDestinationCidr() *plugin.TValue[string] {
+	return &c.DestinationCidr
+}
+
+func (c *mqlOciNetworkCaptureFilterRule) GetProtocol() *plugin.TValue[string] {
+	return &c.Protocol
+}
+
+func (c *mqlOciNetworkCaptureFilterRule) GetIsEnabled() *plugin.TValue[bool] {
+	return &c.IsEnabled
+}
+
+func (c *mqlOciNetworkCaptureFilterRule) GetPriority() *plugin.TValue[int64] {
+	return &c.Priority
+}
+
+func (c *mqlOciNetworkCaptureFilterRule) GetSamplingRate() *plugin.TValue[int64] {
+	return &c.SamplingRate
+}
+
+// mqlOciNetworkCrossConnectGroup for the oci.network.crossConnectGroup resource
+type mqlOciNetworkCrossConnectGroup struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciNetworkCrossConnectGroupInternal
+	Id                                plugin.TValue[string]
+	Name                              plugin.TValue[string]
+	Compartment                       plugin.TValue[*mqlOciCompartment]
+	State                             plugin.TValue[string]
+	CustomerReferenceName             plugin.TValue[string]
+	MacsecState                       plugin.TValue[string]
+	MacsecEncryptionCipher            plugin.TValue[string]
+	MacsecIsUnprotectedTrafficAllowed plugin.TValue[bool]
+	MinimumLinks                      plugin.TValue[int64]
+	CrossConnects                     plugin.TValue[[]any]
+	Created                           plugin.TValue[*time.Time]
+	FreeformTags                      plugin.TValue[map[string]any]
+	DefinedTags                       plugin.TValue[map[string]any]
+}
+
+// createOciNetworkCrossConnectGroup creates a new instance of this resource
+func createOciNetworkCrossConnectGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciNetworkCrossConnectGroup{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.network.crossConnectGroup", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciNetworkCrossConnectGroup) MqlName() string {
+	return "oci.network.crossConnectGroup"
+}
+
+func (c *mqlOciNetworkCrossConnectGroup) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciNetworkCrossConnectGroup) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciNetworkCrossConnectGroup) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOciNetworkCrossConnectGroup) GetCompartment() *plugin.TValue[*mqlOciCompartment] {
+	return plugin.GetOrCompute[*mqlOciCompartment](&c.Compartment, func() (*mqlOciCompartment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network.crossConnectGroup", c.__id, "compartment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciCompartment), nil
+			}
+		}
+
+		return c.compartment()
+	})
+}
+
+func (c *mqlOciNetworkCrossConnectGroup) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlOciNetworkCrossConnectGroup) GetCustomerReferenceName() *plugin.TValue[string] {
+	return &c.CustomerReferenceName
+}
+
+func (c *mqlOciNetworkCrossConnectGroup) GetMacsecState() *plugin.TValue[string] {
+	return &c.MacsecState
+}
+
+func (c *mqlOciNetworkCrossConnectGroup) GetMacsecEncryptionCipher() *plugin.TValue[string] {
+	return &c.MacsecEncryptionCipher
+}
+
+func (c *mqlOciNetworkCrossConnectGroup) GetMacsecIsUnprotectedTrafficAllowed() *plugin.TValue[bool] {
+	return &c.MacsecIsUnprotectedTrafficAllowed
+}
+
+func (c *mqlOciNetworkCrossConnectGroup) GetMinimumLinks() *plugin.TValue[int64] {
+	return &c.MinimumLinks
+}
+
+func (c *mqlOciNetworkCrossConnectGroup) GetCrossConnects() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CrossConnects, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.network.crossConnectGroup", c.__id, "crossConnects")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.crossConnects()
+	})
+}
+
+func (c *mqlOciNetworkCrossConnectGroup) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlOciNetworkCrossConnectGroup) GetFreeformTags() *plugin.TValue[map[string]any] {
+	return &c.FreeformTags
+}
+
+func (c *mqlOciNetworkCrossConnectGroup) GetDefinedTags() *plugin.TValue[map[string]any] {
+	return &c.DefinedTags
+}
+
+// mqlOciIdentityDomainUserCredential for the oci.identity.domain.user.credential resource
+type mqlOciIdentityDomainUserCredential struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOciIdentityDomainUserCredentialInternal it will be used here
+	Id          plugin.TValue[string]
+	Ocid        plugin.TValue[string]
+	Type        plugin.TValue[string]
+	Name        plugin.TValue[string]
+	Status      plugin.TValue[string]
+	Fingerprint plugin.TValue[string]
+	Created     plugin.TValue[*time.Time]
+	ExpiresOn   plugin.TValue[*time.Time]
+}
+
+// createOciIdentityDomainUserCredential creates a new instance of this resource
+func createOciIdentityDomainUserCredential(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciIdentityDomainUserCredential{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.identity.domain.user.credential", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciIdentityDomainUserCredential) MqlName() string {
+	return "oci.identity.domain.user.credential"
+}
+
+func (c *mqlOciIdentityDomainUserCredential) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciIdentityDomainUserCredential) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciIdentityDomainUserCredential) GetOcid() *plugin.TValue[string] {
+	return &c.Ocid
+}
+
+func (c *mqlOciIdentityDomainUserCredential) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlOciIdentityDomainUserCredential) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOciIdentityDomainUserCredential) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlOciIdentityDomainUserCredential) GetFingerprint() *plugin.TValue[string] {
+	return &c.Fingerprint
+}
+
+func (c *mqlOciIdentityDomainUserCredential) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlOciIdentityDomainUserCredential) GetExpiresOn() *plugin.TValue[*time.Time] {
+	return &c.ExpiresOn
+}
+
+// mqlOciIdentityDomainDynamicResourceGroup for the oci.identity.domain.dynamicResourceGroup resource
+type mqlOciIdentityDomainDynamicResourceGroup struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOciIdentityDomainDynamicResourceGroupInternal it will be used here
+	Id           plugin.TValue[string]
+	Ocid         plugin.TValue[string]
+	DisplayName  plugin.TValue[string]
+	Description  plugin.TValue[string]
+	MatchingRule plugin.TValue[string]
+	Created      plugin.TValue[*time.Time]
+}
+
+// createOciIdentityDomainDynamicResourceGroup creates a new instance of this resource
+func createOciIdentityDomainDynamicResourceGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciIdentityDomainDynamicResourceGroup{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.identity.domain.dynamicResourceGroup", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciIdentityDomainDynamicResourceGroup) MqlName() string {
+	return "oci.identity.domain.dynamicResourceGroup"
+}
+
+func (c *mqlOciIdentityDomainDynamicResourceGroup) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciIdentityDomainDynamicResourceGroup) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciIdentityDomainDynamicResourceGroup) GetOcid() *plugin.TValue[string] {
+	return &c.Ocid
+}
+
+func (c *mqlOciIdentityDomainDynamicResourceGroup) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlOciIdentityDomainDynamicResourceGroup) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlOciIdentityDomainDynamicResourceGroup) GetMatchingRule() *plugin.TValue[string] {
+	return &c.MatchingRule
+}
+
+func (c *mqlOciIdentityDomainDynamicResourceGroup) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+// mqlOciIdentityDomainSocialIdentityProvider for the oci.identity.domain.socialIdentityProvider resource
+type mqlOciIdentityDomainSocialIdentityProvider struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOciIdentityDomainSocialIdentityProviderInternal it will be used here
+	Id                     plugin.TValue[string]
+	Name                   plugin.TValue[string]
+	ServiceProviderName    plugin.TValue[string]
+	Enabled                plugin.TValue[bool]
+	ShowOnLogin            plugin.TValue[bool]
+	RegistrationEnabled    plugin.TValue[bool]
+	AccountLinkingEnabled  plugin.TValue[bool]
+	JitProvisioningEnabled plugin.TValue[bool]
+	Status                 plugin.TValue[string]
+}
+
+// createOciIdentityDomainSocialIdentityProvider creates a new instance of this resource
+func createOciIdentityDomainSocialIdentityProvider(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciIdentityDomainSocialIdentityProvider{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.identity.domain.socialIdentityProvider", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciIdentityDomainSocialIdentityProvider) MqlName() string {
+	return "oci.identity.domain.socialIdentityProvider"
+}
+
+func (c *mqlOciIdentityDomainSocialIdentityProvider) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciIdentityDomainSocialIdentityProvider) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciIdentityDomainSocialIdentityProvider) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOciIdentityDomainSocialIdentityProvider) GetServiceProviderName() *plugin.TValue[string] {
+	return &c.ServiceProviderName
+}
+
+func (c *mqlOciIdentityDomainSocialIdentityProvider) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlOciIdentityDomainSocialIdentityProvider) GetShowOnLogin() *plugin.TValue[bool] {
+	return &c.ShowOnLogin
+}
+
+func (c *mqlOciIdentityDomainSocialIdentityProvider) GetRegistrationEnabled() *plugin.TValue[bool] {
+	return &c.RegistrationEnabled
+}
+
+func (c *mqlOciIdentityDomainSocialIdentityProvider) GetAccountLinkingEnabled() *plugin.TValue[bool] {
+	return &c.AccountLinkingEnabled
+}
+
+func (c *mqlOciIdentityDomainSocialIdentityProvider) GetJitProvisioningEnabled() *plugin.TValue[bool] {
+	return &c.JitProvisioningEnabled
+}
+
+func (c *mqlOciIdentityDomainSocialIdentityProvider) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+// mqlOciObjectStorageBucketLifecycleRule for the oci.objectStorage.bucket.lifecycleRule resource
+type mqlOciObjectStorageBucketLifecycleRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOciObjectStorageBucketLifecycleRuleInternal it will be used here
+	Name              plugin.TValue[string]
+	Action            plugin.TValue[string]
+	Target            plugin.TValue[string]
+	TimeAmount        plugin.TValue[int64]
+	TimeUnit          plugin.TValue[string]
+	IsEnabled         plugin.TValue[bool]
+	InclusionPrefixes plugin.TValue[[]any]
+}
+
+// createOciObjectStorageBucketLifecycleRule creates a new instance of this resource
+func createOciObjectStorageBucketLifecycleRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciObjectStorageBucketLifecycleRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.objectStorage.bucket.lifecycleRule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciObjectStorageBucketLifecycleRule) MqlName() string {
+	return "oci.objectStorage.bucket.lifecycleRule"
+}
+
+func (c *mqlOciObjectStorageBucketLifecycleRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciObjectStorageBucketLifecycleRule) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOciObjectStorageBucketLifecycleRule) GetAction() *plugin.TValue[string] {
+	return &c.Action
+}
+
+func (c *mqlOciObjectStorageBucketLifecycleRule) GetTarget() *plugin.TValue[string] {
+	return &c.Target
+}
+
+func (c *mqlOciObjectStorageBucketLifecycleRule) GetTimeAmount() *plugin.TValue[int64] {
+	return &c.TimeAmount
+}
+
+func (c *mqlOciObjectStorageBucketLifecycleRule) GetTimeUnit() *plugin.TValue[string] {
+	return &c.TimeUnit
+}
+
+func (c *mqlOciObjectStorageBucketLifecycleRule) GetIsEnabled() *plugin.TValue[bool] {
+	return &c.IsEnabled
+}
+
+func (c *mqlOciObjectStorageBucketLifecycleRule) GetInclusionPrefixes() *plugin.TValue[[]any] {
+	return &c.InclusionPrefixes
+}
+
+// mqlOciObjectStorageBucketReplicationPolicy for the oci.objectStorage.bucket.replicationPolicy resource
+type mqlOciObjectStorageBucketReplicationPolicy struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOciObjectStorageBucketReplicationPolicyInternal it will be used here
+	Id                    plugin.TValue[string]
+	Name                  plugin.TValue[string]
+	DestinationRegion     plugin.TValue[string]
+	DestinationBucketName plugin.TValue[string]
+	Status                plugin.TValue[string]
+	StatusMessage         plugin.TValue[string]
+	Created               plugin.TValue[*time.Time]
+	LastSync              plugin.TValue[*time.Time]
+}
+
+// createOciObjectStorageBucketReplicationPolicy creates a new instance of this resource
+func createOciObjectStorageBucketReplicationPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciObjectStorageBucketReplicationPolicy{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.objectStorage.bucket.replicationPolicy", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciObjectStorageBucketReplicationPolicy) MqlName() string {
+	return "oci.objectStorage.bucket.replicationPolicy"
+}
+
+func (c *mqlOciObjectStorageBucketReplicationPolicy) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciObjectStorageBucketReplicationPolicy) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciObjectStorageBucketReplicationPolicy) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOciObjectStorageBucketReplicationPolicy) GetDestinationRegion() *plugin.TValue[string] {
+	return &c.DestinationRegion
+}
+
+func (c *mqlOciObjectStorageBucketReplicationPolicy) GetDestinationBucketName() *plugin.TValue[string] {
+	return &c.DestinationBucketName
+}
+
+func (c *mqlOciObjectStorageBucketReplicationPolicy) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlOciObjectStorageBucketReplicationPolicy) GetStatusMessage() *plugin.TValue[string] {
+	return &c.StatusMessage
+}
+
+func (c *mqlOciObjectStorageBucketReplicationPolicy) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlOciObjectStorageBucketReplicationPolicy) GetLastSync() *plugin.TValue[*time.Time] {
+	return &c.LastSync
+}
+
+// mqlOciKmsVaultReplica for the oci.kms.vault.replica resource
+type mqlOciKmsVaultReplica struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOciKmsVaultReplicaInternal it will be used here
+	Region             plugin.TValue[string]
+	Status             plugin.TValue[string]
+	CryptoEndpoint     plugin.TValue[string]
+	ManagementEndpoint plugin.TValue[string]
+}
+
+// createOciKmsVaultReplica creates a new instance of this resource
+func createOciKmsVaultReplica(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciKmsVaultReplica{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.kms.vault.replica", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciKmsVaultReplica) MqlName() string {
+	return "oci.kms.vault.replica"
+}
+
+func (c *mqlOciKmsVaultReplica) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciKmsVaultReplica) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlOciKmsVaultReplica) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlOciKmsVaultReplica) GetCryptoEndpoint() *plugin.TValue[string] {
+	return &c.CryptoEndpoint
+}
+
+func (c *mqlOciKmsVaultReplica) GetManagementEndpoint() *plugin.TValue[string] {
+	return &c.ManagementEndpoint
+}
+
+// mqlOciCloudGuardManagedList for the oci.cloudGuard.managedList resource
+type mqlOciCloudGuardManagedList struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciCloudGuardManagedListInternal
+	Id           plugin.TValue[string]
+	Name         plugin.TValue[string]
+	Description  plugin.TValue[string]
+	Compartment  plugin.TValue[*mqlOciCompartment]
+	ListType     plugin.TValue[string]
+	FeedProvider plugin.TValue[string]
+	ListItems    plugin.TValue[[]any]
+	IsEditable   plugin.TValue[bool]
+	State        plugin.TValue[string]
+	Created      plugin.TValue[*time.Time]
+	FreeformTags plugin.TValue[map[string]any]
+	DefinedTags  plugin.TValue[map[string]any]
+}
+
+// createOciCloudGuardManagedList creates a new instance of this resource
+func createOciCloudGuardManagedList(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciCloudGuardManagedList{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.cloudGuard.managedList", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciCloudGuardManagedList) MqlName() string {
+	return "oci.cloudGuard.managedList"
+}
+
+func (c *mqlOciCloudGuardManagedList) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciCloudGuardManagedList) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciCloudGuardManagedList) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOciCloudGuardManagedList) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlOciCloudGuardManagedList) GetCompartment() *plugin.TValue[*mqlOciCompartment] {
+	return plugin.GetOrCompute[*mqlOciCompartment](&c.Compartment, func() (*mqlOciCompartment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.cloudGuard.managedList", c.__id, "compartment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciCompartment), nil
+			}
+		}
+
+		return c.compartment()
+	})
+}
+
+func (c *mqlOciCloudGuardManagedList) GetListType() *plugin.TValue[string] {
+	return &c.ListType
+}
+
+func (c *mqlOciCloudGuardManagedList) GetFeedProvider() *plugin.TValue[string] {
+	return &c.FeedProvider
+}
+
+func (c *mqlOciCloudGuardManagedList) GetListItems() *plugin.TValue[[]any] {
+	return &c.ListItems
+}
+
+func (c *mqlOciCloudGuardManagedList) GetIsEditable() *plugin.TValue[bool] {
+	return &c.IsEditable
+}
+
+func (c *mqlOciCloudGuardManagedList) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlOciCloudGuardManagedList) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlOciCloudGuardManagedList) GetFreeformTags() *plugin.TValue[map[string]any] {
+	return &c.FreeformTags
+}
+
+func (c *mqlOciCloudGuardManagedList) GetDefinedTags() *plugin.TValue[map[string]any] {
+	return &c.DefinedTags
+}
+
+// mqlOciBastionSession for the oci.bastion.session resource
+type mqlOciBastionSession struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciBastionSessionInternal
+	Id              plugin.TValue[string]
+	Name            plugin.TValue[string]
+	SessionType     plugin.TValue[string]
+	State           plugin.TValue[string]
+	TtlInSeconds    plugin.TValue[int64]
+	TargetInstance  plugin.TValue[*mqlOciComputeInstance]
+	TargetPrivateIp plugin.TValue[string]
+	TargetPort      plugin.TValue[int64]
+	TargetUser      plugin.TValue[string]
+	Created         plugin.TValue[*time.Time]
+}
+
+// createOciBastionSession creates a new instance of this resource
+func createOciBastionSession(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciBastionSession{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.bastion.session", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciBastionSession) MqlName() string {
+	return "oci.bastion.session"
+}
+
+func (c *mqlOciBastionSession) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciBastionSession) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciBastionSession) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOciBastionSession) GetSessionType() *plugin.TValue[string] {
+	return &c.SessionType
+}
+
+func (c *mqlOciBastionSession) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlOciBastionSession) GetTtlInSeconds() *plugin.TValue[int64] {
+	return &c.TtlInSeconds
+}
+
+func (c *mqlOciBastionSession) GetTargetInstance() *plugin.TValue[*mqlOciComputeInstance] {
+	return plugin.GetOrCompute[*mqlOciComputeInstance](&c.TargetInstance, func() (*mqlOciComputeInstance, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.bastion.session", c.__id, "targetInstance")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciComputeInstance), nil
+			}
+		}
+
+		return c.targetInstance()
+	})
+}
+
+func (c *mqlOciBastionSession) GetTargetPrivateIp() *plugin.TValue[string] {
+	return &c.TargetPrivateIp
+}
+
+func (c *mqlOciBastionSession) GetTargetPort() *plugin.TValue[int64] {
+	return &c.TargetPort
+}
+
+func (c *mqlOciBastionSession) GetTargetUser() *plugin.TValue[string] {
+	return &c.TargetUser
+}
+
+func (c *mqlOciBastionSession) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
 }

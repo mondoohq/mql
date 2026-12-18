@@ -37,10 +37,7 @@ func chunkStrings(s []string, size int) [][]string {
 	}
 	out := make([][]string, 0, (len(s)+size-1)/size)
 	for i := 0; i < len(s); i += size {
-		end := i + size
-		if end > len(s) {
-			end = len(s)
-		}
+		end := min(i+size, len(s))
 		out = append(out, s[i:end])
 	}
 	return out
@@ -56,6 +53,7 @@ type mqlAwsEsDomainInternal struct {
 	cacheVpcId                  *string
 	cacheSubnetIds              []string
 	cacheKmsKeyId               *string
+	cacheCatalogKmsKeyArn       string
 	cacheAuditLogGroupArn       *string
 	cacheIndexSlowLogGroupArn   *string
 	cacheSearchSlowLogGroupArn  *string
@@ -396,6 +394,9 @@ func newMqlAwsEsDomain(runtime *plugin.Runtime, region, accountID string, svc *e
 		"applicationLogEnabled":              llx.BoolData(applicationLogEnabled),
 	}
 
+	for k, v := range esDomainCatalog(status.CatalogOptions).args() {
+		args[k] = v
+	}
 	resource, err := CreateResource(runtime, ResourceAwsEsDomain, args)
 	if err != nil {
 		return nil, err
@@ -418,6 +419,7 @@ func newMqlAwsEsDomain(runtime *plugin.Runtime, region, accountID string, svc *e
 		mqlDomain.setSecurityGroupArns(sgArns)
 	}
 	mqlDomain.cacheKmsKeyId = encAtRestKmsKeyId
+	mqlDomain.cacheCatalogKmsKeyArn = esDomainCatalog(status.CatalogOptions).kmsKeyArn
 	mqlDomain.cacheAuditLogGroupArn = auditLogArn
 	mqlDomain.cacheIndexSlowLogGroupArn = indexSlowLogArn
 	mqlDomain.cacheSearchSlowLogGroupArn = searchSlowLogArn
@@ -438,6 +440,10 @@ func initAwsEsDomain(runtime *plugin.Runtime, args map[string]*llx.RawData) (map
 
 	if args["arn"] == nil && args["name"] == nil {
 		return nil, nil, errors.New("arn or name required to fetch es domain")
+	}
+
+	if cached := cachedArgByArn(runtime, ResourceAwsEsDomain, args); cached != nil {
+		return args, cached, nil
 	}
 
 	// If we have an ARN but missing region or name, extract from ARN
@@ -496,6 +502,10 @@ func (a *mqlAwsEsDomain) kmsKey() (*mqlAwsKmsKey, error) {
 		return nil, err
 	}
 	return mqlKey.(*mqlAwsKmsKey), nil
+}
+
+func (a *mqlAwsEsDomain) catalogKmsKey() (*mqlAwsKmsKey, error) {
+	return catalogKmsKey(a.MqlRuntime, a.cacheCatalogKmsKeyArn, &a.CatalogKmsKey.State)
 }
 
 func (a *mqlAwsEsDomain) vpc() (*mqlAwsVpc, error) {
@@ -591,9 +601,8 @@ func esResolveLogGroup(runtime *plugin.Runtime, arnPtr *string, field *plugin.TV
 
 func getESTags(ctx context.Context, svc *elasticsearchservice.Client, arn *string) (map[string]any, error) {
 	resp, err := svc.ListTags(ctx, &elasticsearchservice.ListTagsInput{ARN: arn})
-	var respErr *http.ResponseError
 	if err != nil {
-		if errors.As(err, &respErr) {
+		if respErr, ok := errors.AsType[*http.ResponseError](err); ok {
 			if respErr.HTTPStatusCode() == 404 {
 				return nil, nil
 			}
@@ -607,4 +616,34 @@ func getESTags(ctx context.Context, svc *elasticsearchservice.Client, arn *strin
 		}
 	}
 	return tags, nil
+}
+
+func (a *mqlAwsEsDomain) cognitoUserPool() (*mqlAwsCognitoUserPool, error) {
+	if !a.CognitoEnabled.Data {
+		a.CognitoUserPool.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	pool, err := resolveCognitoUserPoolById(a.MqlRuntime, a.CognitoUserPoolId.Data)
+	if err != nil {
+		return nil, err
+	}
+	if pool == nil {
+		a.CognitoUserPool.State = plugin.StateIsNull | plugin.StateIsSet
+	}
+	return pool, nil
+}
+
+func (a *mqlAwsEsDomain) cognitoIdentityPool() (*mqlAwsCognitoIdentityPool, error) {
+	if !a.CognitoEnabled.Data {
+		a.CognitoIdentityPool.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	pool, err := resolveCognitoIdentityPool(a.MqlRuntime, a.CognitoIdentityPoolId.Data)
+	if err != nil {
+		return nil, err
+	}
+	if pool == nil {
+		a.CognitoIdentityPool.State = plugin.StateIsNull | plugin.StateIsSet
+	}
+	return pool, nil
 }

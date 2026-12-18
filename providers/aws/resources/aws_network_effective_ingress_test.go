@@ -16,7 +16,7 @@ func naclRule(number int, allow bool, protocol, cidr string, from, to int64) nac
 		allow:      allow,
 		protocol:   protocol,
 		cidr:       cidr,
-		public:     cidrIsPublic(cidr),
+		public:     cidrEntryIsPublic(cidr, ""),
 	}
 	if from < 0 || to < 0 {
 		r.allPorts = true

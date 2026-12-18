@@ -11,88 +11,18 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
-func TestExtractFilterPatternValues(t *testing.T) {
-	tests := []struct {
-		name    string
-		pattern string
-		field   string
-		want    []string
-	}{
-		{
-			name:    "quoted event source",
-			pattern: `{ ($.eventSource = "organizations.amazonaws.com") }`,
-			field:   "eventSource",
-			want:    []string{"organizations.amazonaws.com"},
-		},
-		{
-			name:    "unquoted no spaces",
-			pattern: `($.eventName=DeleteGroupPolicy)||($.eventName=PutGroupPolicy)`,
-			field:   "eventName",
-			want:    []string{"DeleteGroupPolicy", "PutGroupPolicy"},
-		},
-		{
-			name:    "unquoted with spaces",
-			pattern: `($.eventName = CreateVpc) || ($.eventName = DeleteVpc)`,
-			field:   "eventName",
-			want:    []string{"CreateVpc", "DeleteVpc"},
-		},
-		{
-			name:    "inequality is excluded",
-			pattern: `($.errorCode = "AccessDenied*") && ($.eventName != "HeadBucket")`,
-			field:   "eventName",
-			want:    []string{},
-		},
-		{
-			name:    "errorCode with wildcard value",
-			pattern: `($.errorCode = "*UnauthorizedOperation") || ($.errorCode = "AccessDenied*")`,
-			field:   "errorCode",
-			want:    []string{"*UnauthorizedOperation", "AccessDenied*"},
-		},
-		{
-			name:    "dotted field name",
-			pattern: `$.userIdentity.type = "Root" && $.eventType != "AwsServiceEvent"`,
-			field:   "userIdentity.type",
-			want:    []string{"Root"},
-		},
-		{
-			name:    "deduplicates repeats",
-			pattern: `($.eventName = StopLogging) || ($.eventName = StopLogging)`,
-			field:   "eventName",
-			want:    []string{"StopLogging"},
-		},
-		{
-			name:    "no match",
-			pattern: `($.eventName = ConsoleLogin)`,
-			field:   "eventSource",
-			want:    []string{},
-		},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, extractFilterPatternValues(filterPatternValueRe(tc.field), tc.pattern))
-		})
-	}
-}
-
-func TestIsActiveSubscriptionArn(t *testing.T) {
-	assert.True(t, isActiveSubscriptionArn("arn:aws:sns:us-east-1:123456789012:topic:uuid"))
-	assert.False(t, isActiveSubscriptionArn(""))
-	assert.False(t, isActiveSubscriptionArn("PendingConfirmation"))
-	assert.False(t, isActiveSubscriptionArn("Deleted"))
-}
-
 func TestAnyStringEquals(t *testing.T) {
 	assert.True(t, anyStringEquals([]any{"10.0.0.0/8", "0.0.0.0/0"}, "0.0.0.0/0"))
 	assert.False(t, anyStringEquals([]any{"10.0.0.0/8"}, "0.0.0.0/0"))
 	assert.False(t, anyStringEquals([]any{}, "0.0.0.0/0"))
 }
 
-func TestIpPermissionIncludesPublicSource(t *testing.T) {
+func TestIpPermissionOpenToInternet(t *testing.T) {
 	mk := func(ipv4, ipv6 []any) *mqlAwsEc2SecuritygroupIppermission {
 		p := &mqlAwsEc2SecuritygroupIppermission{}
 		p.IpRanges = plugin.TValue[[]any]{Data: ipv4, State: plugin.StateIsSet}
 		p.Ipv6Ranges = plugin.TValue[[]any]{Data: ipv6, State: plugin.StateIsSet}
-		// Pre-resolve the prefix-list field so includesPublicSource does not lazily
+		// Pre-resolve the prefix-list field so openToInternet does not lazily
 		// compute it, which would dereference a runtime this synthetic resource does
 		// not have. The CIDR cases below never reference a prefix list.
 		p.PrefixLists = plugin.TValue[[]any]{Data: []any{}, State: plugin.StateIsSet}
@@ -100,19 +30,51 @@ func TestIpPermissionIncludesPublicSource(t *testing.T) {
 	}
 
 	t.Run("public ipv4", func(t *testing.T) {
-		got, err := mk([]any{"0.0.0.0/0"}, nil).includesPublicSource()
+		got, err := mk([]any{"0.0.0.0/0"}, nil).openToInternet()
 		require.NoError(t, err)
 		assert.True(t, got)
 	})
 	t.Run("public ipv6", func(t *testing.T) {
-		got, err := mk([]any{"10.0.0.0/8"}, []any{"::/0"}).includesPublicSource()
+		got, err := mk([]any{"10.0.0.0/8"}, []any{"::/0"}).openToInternet()
 		require.NoError(t, err)
 		assert.True(t, got)
 	})
 	t.Run("private only", func(t *testing.T) {
-		got, err := mk([]any{"10.0.0.0/8", "192.168.0.0/16"}, []any{"2001:db8::/32"}).includesPublicSource()
+		got, err := mk([]any{"10.0.0.0/8", "192.168.0.0/16"}, []any{"2001:db8::/32"}).openToInternet()
 		require.NoError(t, err)
 		assert.False(t, got)
+	})
+	// Synthetic: the rule's ranges are judged together, so two halves admit the
+	// internet although neither is 0.0.0.0/0.
+	t.Run("split halves", func(t *testing.T) {
+		got, err := mk([]any{"0.0.0.0/1", "128.0.0.0/1"}, nil).openToInternet()
+		require.NoError(t, err)
+		assert.True(t, got)
+	})
+	t.Run("aligned /7", func(t *testing.T) {
+		got, err := mk([]any{"52.0.0.0/7"}, nil).openToInternet()
+		require.NoError(t, err)
+		assert.True(t, got)
+	})
+	// Synthetic: a lone public /8 counted under the old /8 rule; netx does not
+	// count it.
+	t.Run("lone public /8", func(t *testing.T) {
+		got, err := mk([]any{"13.0.0.0/8"}, []any{"2600:1f00::/24"}).openToInternet()
+		require.NoError(t, err)
+		assert.False(t, got)
+	})
+	// The deprecated includesPublicSource must answer the same as openToInternet.
+	t.Run("includesPublicSource agrees", func(t *testing.T) {
+		for _, p := range []*mqlAwsEc2SecuritygroupIppermission{
+			mk([]any{"0.0.0.0/0"}, nil),
+			mk([]any{"10.0.0.0/8"}, []any{"2001:db8::/32"}),
+		} {
+			want, err := p.openToInternet()
+			require.NoError(t, err)
+			got, err := p.includesPublicSource()
+			require.NoError(t, err)
+			assert.Equal(t, want, got)
+		}
 	})
 }
 

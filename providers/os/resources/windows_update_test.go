@@ -9,7 +9,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers/os/registry"
+	"go.mondoo.com/mql/providers/os/resources/windows"
 )
 
 // regItems builds a name->item map mirroring readRegistryKey output (keys are
@@ -23,6 +25,17 @@ func regItems(values map[string]int64) map[string]registry.RegistryKeyItem {
 		}
 	}
 	return items
+}
+
+func TestUpdateEntryID(t *testing.T) {
+	const id = "740c4b6c-bcfa-4f97-ae49-7bcc6933e696"
+	installed := updateEntryID(updateEntryInstalled, id, 1)
+	available := updateEntryID(updateEntryAvailable, id, 1)
+	assert.NotEqual(t, installed, available,
+		"an update both installed and still offered must not share one cached entry")
+	assert.NotEqual(t, installed, updateEntryID(updateEntryInstalled, id, 2),
+		"two revisions of one update are two entries")
+	assert.Equal(t, installed, updateEntryID(updateEntryInstalled, id, 1))
 }
 
 func TestComputeWindowsUpdatePolicy(t *testing.T) {
@@ -138,4 +151,113 @@ func TestFormatWULastError(t *testing.T) {
 	assert.Equal(t, "", formatWULastError(0))
 	assert.Equal(t, "0x80244022", formatWULastError(0x80244022))
 	assert.Equal(t, "0xD", formatWULastError(13))
+}
+
+func TestCBSEntryArgs(t *testing.T) {
+	installed := time.Date(2026, 8, 10, 15, 49, 51, 0, time.UTC)
+	args := cbsEntryArgs(windows.CBSUpdate{
+		KB:          "KB5120228",
+		ReleaseType: "Security Update",
+		InstalledOn: &installed,
+		PackageName: "Package_for_HotpatchFix_33222~31bf3856ad364e35~amd64~~26100.33222.1.16",
+	})
+	assert.Equal(t, "KB5120228", args["kbId"].Value)
+	assert.Equal(t, "Package_for_HotpatchFix_33222~31bf3856ad364e35~amd64~~26100.33222.1.16", args["updateId"].Value)
+	assert.Equal(t, "Security Update (KB5120228)", args["title"].Value)
+	assert.Equal(t, "Security Updates", args["classification"].Value)
+	assert.Equal(t, &installed, args["date"].Value)
+
+	// a plain "Update" has no classification, and no install time stays null
+	args = cbsEntryArgs(windows.CBSUpdate{KB: "KB5120708", ReleaseType: "Update"})
+	assert.Equal(t, "", args["classification"].Value)
+	assert.Nil(t, args["date"].Value)
+}
+
+func TestWUResultTimes(t *testing.T) {
+	comDetect := time.Date(2026, 10, 19, 6, 25, 42, 0, time.UTC)
+	comInstall := time.Date(2026, 10, 19, 6, 25, 56, 0, time.UTC)
+	regDetect := time.Date(2025, 3, 1, 0, 0, 0, 0, time.UTC)
+	regInstall := time.Date(2025, 3, 2, 0, 0, 0, 0, time.UTC)
+
+	t.Run("agent answered", func(t *testing.T) {
+		d, i := wuResultTimes(&windows.WUAResults{LastSearchSuccess: &comDetect, LastInstallationSuccess: &comInstall}, &regDetect, &regInstall)
+		assert.Equal(t, &comDetect, d)
+		assert.Equal(t, &comInstall, i)
+	})
+
+	t.Run("agent reports never, stale registry value is not used", func(t *testing.T) {
+		d, i := wuResultTimes(&windows.WUAResults{LastInstallationSuccess: &comInstall}, &regDetect, &regInstall)
+		assert.Nil(t, d)
+		assert.Equal(t, &comInstall, i)
+	})
+
+	t.Run("event log scan newer than agent search", func(t *testing.T) {
+		scan := comDetect.Add(time.Hour)
+		d, _ := wuResultTimes(&windows.WUAResults{LastSearchSuccess: &comDetect, LastScanSuccess: &scan}, &regDetect, &regInstall)
+		assert.Equal(t, &scan, d)
+	})
+
+	t.Run("agent search newer than event log scan", func(t *testing.T) {
+		scan := comDetect.Add(-time.Hour)
+		d, _ := wuResultTimes(&windows.WUAResults{LastSearchSuccess: &comDetect, LastScanSuccess: &scan}, &regDetect, &regInstall)
+		assert.Equal(t, &comDetect, d)
+	})
+
+	t.Run("only the event log scan present", func(t *testing.T) {
+		scan := comDetect.Add(time.Hour)
+		d, _ := wuResultTimes(&windows.WUAResults{LastScanSuccess: &scan}, &regDetect, &regInstall)
+		assert.Equal(t, &scan, d)
+	})
+
+	t.Run("neither present, registry is not used", func(t *testing.T) {
+		d, _ := wuResultTimes(&windows.WUAResults{}, &regDetect, &regInstall)
+		assert.Nil(t, d)
+	})
+
+	t.Run("agent unavailable, registry fallback", func(t *testing.T) {
+		d, i := wuResultTimes(nil, &regDetect, &regInstall)
+		assert.Equal(t, &regDetect, d)
+		assert.Equal(t, &regInstall, i)
+	})
+}
+
+func TestWUDetectionError(t *testing.T) {
+	success := time.Date(2026, 10, 20, 9, 0, 0, 0, time.UTC)
+	later := success.Add(time.Hour)
+	earlier := success.Add(-time.Hour)
+
+	t.Run("failure newer than agent search", func(t *testing.T) {
+		assert.Equal(t, "0x80240438", wuDetectionError(&windows.WUAResults{LastSearchSuccess: &success, LastScanFailure: &later, LastScanFailureCode: "0x80240438"}, "0x1"))
+	})
+	t.Run("failure newer than agent search but older than event scan", func(t *testing.T) {
+		assert.Equal(t, "", wuDetectionError(&windows.WUAResults{LastSearchSuccess: &earlier, LastScanSuccess: &later, LastScanFailure: &success, LastScanFailureCode: "0x80240438"}, "0x1"))
+	})
+	t.Run("failure older than success", func(t *testing.T) {
+		assert.Equal(t, "", wuDetectionError(&windows.WUAResults{LastScanSuccess: &success, LastScanFailure: &earlier, LastScanFailureCode: "0x80240438"}, "0x1"))
+	})
+	t.Run("failure at the same time as success is not an error", func(t *testing.T) {
+		assert.Equal(t, "", wuDetectionError(&windows.WUAResults{LastScanSuccess: &success, LastScanFailure: &success, LastScanFailureCode: "0x80240438"}, ""))
+	})
+	t.Run("failure without any success", func(t *testing.T) {
+		assert.Equal(t, "0x80072EE2", wuDetectionError(&windows.WUAResults{LastScanFailure: &success, LastScanFailureCode: "0x80072EE2"}, ""))
+	})
+	t.Run("no failure, stale registry error is not used", func(t *testing.T) {
+		assert.Equal(t, "", wuDetectionError(&windows.WUAResults{LastScanSuccess: &success}, "0x80244022"))
+	})
+	t.Run("query failed, registry fallback", func(t *testing.T) {
+		assert.Equal(t, "0x80244022", wuDetectionError(nil, "0x80244022"))
+	})
+}
+
+func TestUpdateHistoryError(t *testing.T) {
+	// Measured: Windows 11 26H2 de-DE, standard user, 2026-12-05. The stderr of
+	// the history query when the agent refuses the caller.
+	refused := "Zugriff verweigert (Ausnahme von HRESULT: 0x80070005 (E_ACCESSDENIED))\r\nIn Zeile:6 Zeichen:1\r\n+ $count = $searcher.GetTotalHistoryCount()"
+	err := updateHistoryError(refused)
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(err))
+	assert.ErrorContains(t, err, "0x80070005")
+
+	// Synthetic: any other failure stays unclassified.
+	err = updateHistoryError("Exception from HRESULT: 0x8024402C")
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, llx.KindOf(err))
 }

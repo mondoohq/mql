@@ -4,15 +4,23 @@
 package resources
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"testing"
+	"time"
 
 	iaas "github.com/stackitcloud/stackit-sdk-go/services/iaas/v2api"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/types"
 )
 
 // boolPtr is the absent-vs-set distinction these tests are about: a *bool that
 // is nil means the API reported nothing, which is not the same as false.
-func boolPtr(b bool) *bool { return &b }
+//
+//go:fix inline
+func boolPtr(b bool) *bool { return new(b) }
 
 func assertBoolPtr(t *testing.T, name string, got, want *bool) {
 	t.Helper()
@@ -130,6 +138,42 @@ func TestSecurityGroupRuleArgs(t *testing.T) {
 			t.Fatalf("icmpCode = %v (%T), want 0 (a real code, not null)", got, got)
 		}
 	})
+
+	// Synthetic: a rule edited after creation, and one never edited; no live account was checked.
+	t.Run("updatedAt is read, and null when absent", func(t *testing.T) {
+		args := securityGroupRuleArgs("sg-1", decode(`{"id": "rule-4", "direction": "ingress",
+			"createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-03-01T12:00:00Z"}`))
+		got, ok := args["updatedAt"].Value.(*time.Time)
+		if !ok || got == nil || !got.Equal(time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)) {
+			t.Fatalf("updatedAt = %v, want 2026-03-01T12:00:00Z", args["updatedAt"].Value)
+		}
+		args = securityGroupRuleArgs("sg-1", decode(`{"id": "rule-5", "direction": "ingress", "createdAt": "2026-01-01T00:00:00Z"}`))
+		if args["updatedAt"].Value != nil {
+			t.Fatalf("updatedAt = %v, want null when the rule reports none", args["updatedAt"].Value)
+		}
+	})
+}
+
+func TestImageConfigBootFlags(t *testing.T) {
+	decode := func(payload string) *iaas.ImageConfig {
+		var c iaas.ImageConfig
+		if err := json.Unmarshal([]byte(payload), &c); err != nil {
+			t.Fatalf("decoding image config: %v", err)
+		}
+		return &c
+	}
+	// Synthetic: image configurations after the SDK's ImageConfig model; no live account was checked.
+	secureBoot, uefi := imageConfigBootFlags(decode(`{"secureBoot": true, "uefi": false}`), true)
+	assertBoolPtr(t, "secureBoot", secureBoot, new(true))
+	assertBoolPtr(t, "uefi", uefi, new(false))
+
+	secureBoot, uefi = imageConfigBootFlags(decode(`{"uefi": true}`), true)
+	assertBoolPtr(t, "secureBoot", secureBoot, nil)
+	assertBoolPtr(t, "uefi", uefi, new(true))
+
+	secureBoot, uefi = imageConfigBootFlags(nil, false)
+	assertBoolPtr(t, "secureBoot", secureBoot, nil)
+	assertBoolPtr(t, "uefi", uefi, nil)
 }
 
 // TestVolumeEncryptionOf pins the key-encryption-key reference read off a
@@ -229,12 +273,12 @@ func TestServerAgentProvisioned(t *testing.T) {
 		{
 			name:    "agent provisioned",
 			payload: `{"id":"s1","name":"web","machineType":"g1.1","agent":{"provisioned":true}}`,
-			want:    boolPtr(true),
+			want:    new(true),
 		},
 		{
 			name:    "agent explicitly not provisioned",
 			payload: `{"id":"s1","name":"web","machineType":"g1.1","agent":{"provisioned":false}}`,
-			want:    boolPtr(false),
+			want:    new(false),
 		},
 	}
 	for _, tc := range cases {
@@ -248,6 +292,28 @@ func TestServerAgentProvisioned(t *testing.T) {
 func TestServerAgentProvisionedNilServer(t *testing.T) {
 	if got := serverAgentProvisioned(nil); got != nil {
 		t.Fatalf("serverAgentProvisioned(nil) = %v, want nil", *got)
+	}
+}
+
+func TestServerVmMonitoring(t *testing.T) {
+	// Synthetic: payloads shaped after the SDK's ServerAgent model; no live account was checked.
+	cases := []struct {
+		name    string
+		payload string
+		want    *bool
+	}{
+		{"agent absent", `{"id":"s1","name":"web","machineType":"g1.1"}`, nil},
+		{"agent present, monitoring unset", `{"id":"s1","name":"web","machineType":"g1.1","agent":{"provisioned":true}}`, nil},
+		{"monitoring enabled", `{"id":"s1","name":"web","machineType":"g1.1","agent":{"provisioned":true,"vmMonitoring":true}}`, new(true)},
+		{"monitoring disabled while the agent is provisioned", `{"id":"s1","name":"web","machineType":"g1.1","agent":{"provisioned":true,"vmMonitoring":false}}`, new(false)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assertBoolPtr(t, "serverVmMonitoring", serverVmMonitoring(decodeServer(t, tc.payload)), tc.want)
+		})
+	}
+	if got := serverVmMonitoring(nil); got != nil {
+		t.Fatalf("serverVmMonitoring(nil) = %v, want nil", *got)
 	}
 }
 
@@ -270,12 +336,12 @@ func TestServerBootVolumeDeleteOnTermination(t *testing.T) {
 		{
 			name:    "disk is destroyed with the server",
 			payload: `{"id":"s1","name":"web","machineType":"g1.1","bootVolume":{"id":"v1","deleteOnTermination":true}}`,
-			want:    boolPtr(true),
+			want:    new(true),
 		},
 		{
 			name:    "disk survives the server",
 			payload: `{"id":"s1","name":"web","machineType":"g1.1","bootVolume":{"id":"v1","deleteOnTermination":false}}`,
-			want:    boolPtr(false),
+			want:    new(false),
 		},
 	}
 	for _, tc := range cases {
@@ -289,5 +355,149 @@ func TestServerBootVolumeDeleteOnTermination(t *testing.T) {
 func TestServerBootVolumeDeleteOnTerminationNilServer(t *testing.T) {
 	if got := serverBootVolumeDeleteOnTermination(nil); got != nil {
 		t.Fatalf("serverBootVolumeDeleteOnTermination(nil) = %v, want nil", *got)
+	}
+}
+
+func TestKeyPairPublicKeyArgs(t *testing.T) {
+	// Key blobs of types golang.org/x/crypto/ssh does not know: the
+	// length-prefixed type name followed by key bytes.
+	blobOfType := func(keyType string) []byte {
+		blob := append([]byte{0, 0, 0, byte(len(keyType))}, keyType...)
+		return append(blob, 0, 0, 0, 4, 1, 2, 3, 4)
+	}
+	unknownType := "ssh-future@example.com"
+	unknownBlob := blobOfType(unknownType)
+	unknownLine := unknownType + " " + base64.StdEncoding.EncodeToString(unknownBlob)
+	mldsaType := "ssh-mldsa44-ed25519@openssh.com"
+	mldsaBlob := blobOfType(mldsaType)
+	mldsaLine := mldsaType + " " + base64.StdEncoding.EncodeToString(mldsaBlob)
+
+	cases := []struct {
+		name          string
+		publicKey     string
+		wantAlgorithm any
+		wantBits      any
+		wantSHA256    any
+	}{
+		{
+			// Synthetic: key generated with `ssh-keygen -t rsa -b 2048`; bits
+			// and fingerprint as `ssh-keygen -l -E sha256` printed them. No
+			// STACKIT project was available to read a key pair from.
+			name:          "rsa 2048 with comment",
+			publicKey:     "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQC67hu6zSRkHZsEAs2D9h3e9TMot4vY+lOF9reKoOryCTMEaywWTsqXpLl/4osJhDoG8ScVHh+PQCyNTYJ5XCTHE84R15X6fD3E11rBMk1tBvvEEHwHuX8m7eVa+OJ0sT3tzHiA39tWpCwn2vvBsyzVMOq4nUNo5WBuXsPHFB0bQ7PZQ+9OEK8P6vgUM9tyLUexXzr/QYBZJJB1xPxuxHtKnAB2FgY41OCjISiQv13Bqytkk/Ea6raGVV59PFKfVH/JEJz8uokB7tFwGYrKr8SEBQ1/jBAf4QVkIG/wWP9l36X6gUFjB4ksj+qlSFE6djZbRW1PkBofQWtcJtVJFvtv admin@example.com",
+			wantAlgorithm: "ssh-rsa",
+			wantBits:      int64(2048),
+			wantSHA256:    "SHA256:evNtdpEjhkynkxI378ksiJpDPfneBK398RVJGwpCuRw",
+		},
+		{
+			// Synthetic: `ssh-keygen -t ed25519`, no comment.
+			name:          "ed25519",
+			publicKey:     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICMh6vuA7qrFYbAVlym1YBUsL/eVboLEMlez86Kdiagi",
+			wantAlgorithm: "ssh-ed25519",
+			wantBits:      int64(256),
+			wantSHA256:    "SHA256:Fx0alFNrMfGzl3iB5HkVImNF60WxQdNMAuU+oQGKk4w",
+		},
+		{
+			// Synthetic: `ssh-keygen -t ecdsa -b 384`.
+			name:          "ecdsa p-384",
+			publicKey:     "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBHF1HlEOOWstEu8UcDBn7jpKUf/gCFaXxQBWqFaRuUYOJgHFZtuJa/2NRuJpfVdhy7YwbmlujuQgvu5Cv7be8yOE5RnRLAtuuZeTzRwdTuw4Our4+T2/c5EZkcvGZf5iwA== ops",
+			wantAlgorithm: "ecdsa-sha2-nistp384",
+			wantBits:      int64(384),
+			wantSHA256:    "SHA256:NZdF6GhajFpP3m3TevpoupM//klap5WbU+dmALR0bfI",
+		},
+		{
+			// Synthetic: a key type with no known size keeps its algorithm and
+			// fingerprint, and bits is null rather than 0.
+			name:          "unknown key type",
+			publicKey:     unknownLine,
+			wantAlgorithm: unknownType,
+			wantBits:      nil,
+			wantSHA256:    "SHA256:" + base64.RawStdEncoding.EncodeToString(sha256Sum(unknownBlob)),
+		},
+		{
+			// Synthetic: an ML-DSA hybrid key under the name OpenSSH 10.5 gave
+			// it, which golang.org/x/crypto/ssh does not know (v0.61 reads the
+			// unsuffixed name), has the size ssh-keygen -l prints for its type.
+			name:          "ML-DSA hybrid key type",
+			publicKey:     mldsaLine,
+			wantAlgorithm: mldsaType,
+			wantBits:      int64(256),
+			wantSHA256:    "SHA256:" + base64.RawStdEncoding.EncodeToString(sha256Sum(mldsaBlob)),
+		},
+		{
+			// Synthetic: the API returned no public key.
+			name:      "empty",
+			publicKey: "",
+		},
+		{
+			// Synthetic: a corrupted base64 body.
+			name:      "unparseable",
+			publicKey: "ssh-rsa not-base64!",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			args := keyPairPublicKeyArgs(tc.publicKey)
+			assertRawData(t, "algorithm", args["algorithm"], types.String, tc.wantAlgorithm)
+			assertRawData(t, "bits", args["bits"], types.Int, tc.wantBits)
+			assertRawData(t, "fingerprintSha256", args["fingerprintSha256"], types.String, tc.wantSHA256)
+		})
+	}
+}
+
+func sha256Sum(b []byte) []byte {
+	sum := sha256.Sum256(b)
+	return sum[:]
+}
+
+// assertRawData checks that a field holds want with type wantType, or is null
+// when want is nil.
+func assertRawData(t *testing.T, name string, got *llx.RawData, wantType types.Type, want any) {
+	t.Helper()
+	if got == nil {
+		t.Fatalf("%s missing", name)
+	}
+	if want == nil {
+		if got.Value != nil {
+			t.Fatalf("%s = %v, want null", name, got.Value)
+		}
+		return
+	}
+	if got.Type != wantType {
+		t.Fatalf("%s type = %s, want %s", name, got.Type.Label(), wantType.Label())
+	}
+	if got.Value != want {
+		t.Fatalf("%s = %v, want %v", name, got.Value, want)
+	}
+}
+
+func TestBuildServerRegionAndAffinityGroup(t *testing.T) {
+	// Synthetic: server records after the SDK's Server model; no live account was checked.
+	runtime, _ := fakeRuntime(t, nil)
+	var s iaas.Server
+	if err := json.Unmarshal([]byte(`{"id":"srv-1","name":"web","machineType":"c1.2","availabilityZone":"eu01-1","affinityGroup":"ag-1"}`), &s); err != nil {
+		t.Fatal(err)
+	}
+	res, err := buildServer(runtime, &s, "eu01")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := res.(*mqlStackitServer)
+	if srv.Region.Data != "eu01" || srv.cacheAffinityGroupID != "ag-1" {
+		t.Fatalf("region/affinityGroup = %q/%q", srv.Region.Data, srv.cacheAffinityGroupID)
+	}
+
+	var bare iaas.Server
+	if err := json.Unmarshal([]byte(`{"id":"srv-2","name":"db","machineType":"c1.2"}`), &bare); err != nil {
+		t.Fatal(err)
+	}
+	res, err = buildServer(runtime, &bare, "eu01")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv2 := res.(*mqlStackitServer)
+	ag, err := srv2.affinityGroup()
+	if err != nil || ag != nil || srv2.AffinityGroup.State&plugin.StateIsNull == 0 {
+		t.Fatalf("no affinity group: got (%v, %v, state %v), want null", ag, err, srv2.AffinityGroup.State)
 	}
 }

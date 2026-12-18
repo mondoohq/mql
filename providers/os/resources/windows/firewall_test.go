@@ -85,7 +85,7 @@ const stockFilterPayload = `{
 }`
 
 func TestParseWindowsFirewallRuleFiltersJoinsOnInstanceID(t *testing.T) {
-	filters, err := ParseWindowsFirewallRuleFilters(strings.NewReader(stockFilterPayload))
+	filters, _, err := ParseWindowsFirewallRuleFilters(strings.NewReader(stockFilterPayload))
 	require.NoError(t, err)
 	require.Len(t, filters, 5)
 
@@ -113,7 +113,7 @@ func TestParseWindowsFirewallRuleFiltersJoinsOnInstanceID(t *testing.T) {
 }
 
 func TestParseWindowsFirewallRuleFiltersBothListShapes(t *testing.T) {
-	filters, err := ParseWindowsFirewallRuleFilters(strings.NewReader(stockFilterPayload))
+	filters, _, err := ParseWindowsFirewallRuleFilters(strings.NewReader(stockFilterPayload))
 	require.NoError(t, err)
 
 	// A bare JSON array and the {"value":[...],"Count":n} wrapper carry the
@@ -130,7 +130,7 @@ func TestParseWindowsFirewallRuleFiltersBothListShapes(t *testing.T) {
 }
 
 func TestParseWindowsFirewallRuleFiltersAbsentFilters(t *testing.T) {
-	filters, err := ParseWindowsFirewallRuleFilters(strings.NewReader(stockFilterPayload))
+	filters, _, err := ParseWindowsFirewallRuleFilters(strings.NewReader(stockFilterPayload))
 	require.NoError(t, err)
 
 	// A rule that appears in the port collection and nowhere else must not
@@ -161,20 +161,20 @@ func TestParseWindowsFirewallRuleFiltersAbsentFilters(t *testing.T) {
 func TestParseWindowsFirewallRuleFiltersEmptyCollections(t *testing.T) {
 	// Windows PowerShell 5.1 serializes an empty collection assigned into a
 	// PSCustomObject as "" rather than as [].
-	filters, err := ParseWindowsFirewallRuleFilters(strings.NewReader(
+	filters, _, err := ParseWindowsFirewallRuleFilters(strings.NewReader(
 		`{"Port":"","Address":"","Application":"","Service":"","InterfaceType":"","Security":""}`))
 	require.NoError(t, err)
 	assert.Empty(t, filters)
 
 	// An empty payload is not an error: it means the host returned nothing.
-	filters, err = ParseWindowsFirewallRuleFilters(strings.NewReader(""))
+	filters, _, err = ParseWindowsFirewallRuleFilters(strings.NewReader(""))
 	require.NoError(t, err)
 	assert.Empty(t, filters)
 }
 
 func TestParseWindowsFirewallRuleFiltersSingleElementFlattens(t *testing.T) {
 	// A one-element collection can flatten to a bare object.
-	filters, err := ParseWindowsFirewallRuleFilters(strings.NewReader(
+	filters, _, err := ParseWindowsFirewallRuleFilters(strings.NewReader(
 		`{"Port":{"InstanceID":"Solo-In","Protocol":"TCP","LocalPort":"445","RemotePort":["Any"]},
 		  "Application":{"InstanceID":"Solo-In","Program":"Any"}}`))
 	require.NoError(t, err)
@@ -291,4 +291,148 @@ func TestParseWindowsFirewallRulesProfiles(t *testing.T) {
 	// An absent value stays empty so the resource layer can report null
 	// rather than claiming the rule applies to no profile.
 	assert.Nil(t, rules[2].Profiles)
+}
+
+// Every firewall query reads the ActiveStore, the effective policy. The
+// cmdlets default to the PersistentStore, which misses every rule and
+// setting delivered by Group Policy.
+func TestFirewallQueriesReadTheActiveStore(t *testing.T) {
+	for name, script := range map[string]string{
+		"settings": FIREWALL_SETTINGS,
+		"profiles": FIREWALL_PROFILES,
+		"rules":    FIREWALL_RULES,
+		"filters":  FIREWALL_RULE_FILTERS,
+	} {
+		assert.Contains(t, script, "ActiveStore", name)
+	}
+	assert.Contains(t, FIREWALL_RULES, "-TracePolicyStore")
+	for _, cmdlet := range []string{"PortFilter", "AddressFilter", "ApplicationFilter", "ServiceFilter", "InterfaceTypeFilter", "SecurityFilter"} {
+		assert.Contains(t, FIREWALL_RULE_FILTERS, "Get-NetFirewall"+cmdlet+" @o|", cmdlet)
+	}
+}
+
+// Output of the four queries from the ActiveStore of a Windows Server 2022
+// host with one rule delivered by (local) Group Policy.
+func TestWindowsFirewallActiveStore2022(t *testing.T) {
+	open := func(name string) *os.File {
+		f, err := os.Open("./testdata/firewall-" + name + "-2022-activestore.json")
+		require.NoError(t, err)
+		t.Cleanup(func() { f.Close() })
+		return f
+	}
+
+	settings, err := ParseWindowsFirewallSettings(open("settings"))
+	require.NoError(t, err)
+	// NotConfigured in the PersistentStore, the effective number here.
+	assert.Equal(t, PSFlexString("300"), settings.MaxSAIdleTimeSeconds)
+
+	profiles, err := ParseWindowsFirewallProfiles(open("profiles"))
+	require.NoError(t, err)
+	require.Len(t, profiles, 3)
+	for _, p := range profiles {
+		// The effective AllowLocalPolicyMerge (1, true), not the
+		// PersistentStore's NotConfigured (2).
+		assert.EqualValues(t, 1, p.AllowLocalFirewallRules, p.Name)
+	}
+
+	rules, err := ParseWindowsFirewallRules(open("rules"))
+	require.NoError(t, err)
+	var gpo *WindowsFirewallRule
+	for i := range rules {
+		if rules[i].InstanceID == "ExampleGpoRule" {
+			gpo = &rules[i]
+		}
+	}
+	require.NotNil(t, gpo, "the rule delivered by Group Policy is listed")
+	assert.Equal(t, "Local Group Policy", gpo.PolicyStoreSource)
+	assert.EqualValues(t, 2, gpo.PolicyStoreSourceType) // GroupPolicy
+	// Several enforcement values arrive joined into one string.
+	assert.Equal(t, "DisabledInProfile, ProfileInactive, Enforced", gpo.EnforcementStatus)
+	for _, r := range rules {
+		if r.InstanceID != "ExampleGpoRule" {
+			assert.Equal(t, "PersistentStore", r.PolicyStoreSource, r.InstanceID)
+		}
+	}
+
+	filters, _, err := ParseWindowsFirewallRuleFilters(open("rule-filters"))
+	require.NoError(t, err)
+	require.NotNil(t, filters["ExampleGpoRule"])
+	require.NotNil(t, filters["ExampleGpoRule"].Port)
+	assert.Equal(t, PSFlexString("TCP"), filters["ExampleGpoRule"].Port.Protocol)
+	assert.Equal(t, PSStringArray{"4444"}, filters["ExampleGpoRule"].Port.LocalPort)
+}
+
+// Measured: Windows Server 2022 pt-BR (10.0.20348), FIREWALL_RULE_FILTERS run
+// as a standard user (Users only, not elevated), 2026-12-06. The collections
+// are cut down to the CoreNet-DHCP-In rule; Errors is verbatim. The same three
+// collections were refused on Server 2016 and 2025 en-US with "Access is
+// denied. " and Denied true.
+const standardUserFilterPayload = `{"Port":[],"Address":[],` +
+	`"Application":[{"InstanceID":"CoreNet-DHCP-In","Program":"C:\\Windows\\system32\\svchost.exe"}],` +
+	`"Service":[{"InstanceID":"CoreNet-DHCP-In","Service":"dhcp"}],` +
+	`"InterfaceType":[],` +
+	`"Security":[{"InstanceID":"CoreNet-DHCP-In","RemoteUser":"Any","RemoteMachine":"Any"}],` +
+	`"Errors":[{"Filter":"Port","Denied":true,"Message":"Acesso negado. "},` +
+	`{"Filter":"Address","Denied":true,"Message":"Acesso negado. "},` +
+	`{"Filter":"InterfaceType","Denied":true,"Message":"Acesso negado. "}]}`
+
+func TestParseWindowsFirewallRuleFiltersRefusedCollections(t *testing.T) {
+	filters, failed, err := ParseWindowsFirewallRuleFilters(strings.NewReader(standardUserFilterPayload))
+	require.NoError(t, err)
+
+	// The collections the user could read still join onto the rule.
+	dhcp := filters["CoreNet-DHCP-In"]
+	require.NotNil(t, dhcp)
+	require.NotNil(t, dhcp.Application)
+	assert.Equal(t, PSFlexString(`C:\Windows\system32\svchost.exe`), dhcp.Application.Program)
+	require.NotNil(t, dhcp.Service)
+	assert.Equal(t, PSFlexString("dhcp"), dhcp.Service.Service)
+	require.NotNil(t, dhcp.Security)
+	assert.Nil(t, dhcp.Port)
+	assert.Nil(t, dhcp.Address)
+	assert.Nil(t, dhcp.InterfaceType)
+
+	// The refused ones are reported by name, so the empty Port and Address
+	// arrays are not mistaken for rules without port or address conditions.
+	require.Len(t, failed, 3)
+	for _, name := range []string{FirewallPortFilter, FirewallAddressFilter, FirewallInterfaceTypeFilter} {
+		require.Contains(t, failed, name)
+		assert.True(t, failed[name].Denied, name)
+		assert.Equal(t, PSFlexString("Acesso negado. "), failed[name].Message, name)
+	}
+	assert.NotContains(t, failed, FirewallApplicationFilter)
+}
+
+func TestParseWindowsFirewallRuleFiltersErrorShapes(t *testing.T) {
+	// Measured: Windows Server 2022 pt-BR as the elevated administrator,
+	// 2026-12-06: nothing failed and Errors is an empty array.
+	_, failed, err := ParseWindowsFirewallRuleFilters(strings.NewReader(`{"Port":[],"Errors":[]}`))
+	require.NoError(t, err)
+	assert.Empty(t, failed)
+
+	// Synthetic: Windows PowerShell 5.1 renders an empty collection in a
+	// PSCustomObject as "" and a single-element one as a bare object; no
+	// target showed either for Errors.
+	_, failed, err = ParseWindowsFirewallRuleFilters(strings.NewReader(`{"Errors":""}`))
+	require.NoError(t, err)
+	assert.Empty(t, failed)
+
+	_, failed, err = ParseWindowsFirewallRuleFilters(strings.NewReader(
+		`{"Errors":{"Filter":"Service","Denied":false,"Message":"Invalid class"}}`))
+	require.NoError(t, err)
+	require.Contains(t, failed, FirewallServiceFilter)
+	assert.False(t, failed[FirewallServiceFilter].Denied)
+	assert.Equal(t, PSFlexString("Invalid class"), failed[FirewallServiceFilter].Message)
+}
+
+// A refusal must not vanish: each collection is read with ErrorAction Stop in
+// its own try/catch, and the refusal is recognized by the error category, not
+// by the localized message.
+func TestFirewallRuleFiltersScriptReportsFailures(t *testing.T) {
+	assert.Contains(t, FIREWALL_RULE_FILTERS, "ErrorAction='Stop'")
+	assert.Contains(t, FIREWALL_RULE_FILTERS, "CategoryInfo.Category -eq 'PermissionDenied'")
+	assert.Contains(t, FIREWALL_RULE_FILTERS, "Errors=$e")
+	for _, name := range []string{FirewallPortFilter, FirewallAddressFilter, FirewallApplicationFilter, FirewallServiceFilter, FirewallInterfaceTypeFilter, FirewallSecurityFilter} {
+		assert.Contains(t, FIREWALL_RULE_FILTERS, "ReadF "+name+" {", name)
+	}
 }

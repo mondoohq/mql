@@ -81,6 +81,7 @@ var markdownCmd = &cobra.Command{
 		// render all resources incl. fields and examples
 		r := &lrSchemaRenderer{
 			resourceHrefMap: resourceHrefMap,
+			names:           newQueryNames(res.Resources, res.Aliases),
 		}
 
 		// render readme
@@ -113,6 +114,7 @@ var reNonID = regexp.MustCompile(`[^A-Za-z0-9-]+`)
 
 type lrSchemaRenderer struct {
 	resourceHrefMap map[string]bool
+	names           *queryNames
 }
 
 func toID(s string) string {
@@ -150,9 +152,16 @@ func (l *lrSchemaRenderer) renderToc(packName string, description string, resour
 	builder.WriteString("Resources included in this pack:\n\n")
 	rows := [][]string{}
 
-	for i := range resources {
-		resource := resources[i]
-		rows = append(rows, []string{"[" + resource.ID + "](" + mdRef(resource.ID) + ")", sanitizeMarkdownText(schema.Resources[resource.ID].Title)})
+	type tocEntry struct{ name, id string }
+	var entries []tocEntry
+	for _, resource := range resources {
+		for _, name := range l.names.tocNames(resource) {
+			entries = append(entries, tocEntry{name, resource.ID})
+		}
+	}
+	sort.SliceStable(entries, func(i, j int) bool { return entries[i].name < entries[j].name })
+	for _, e := range entries {
+		rows = append(rows, []string{"[" + e.name + "](" + mdRef(e.id) + ")", sanitizeMarkdownText(schema.Resources[e.id].Title)})
 	}
 
 	table := tablewriter.NewTable(builder,
@@ -200,10 +209,12 @@ func trimColon(s string) string {
 func (l *lrSchemaRenderer) renderResourcePage(resource *lrcore.Resource, schema *resources.Schema) string {
 	builder := &strings.Builder{}
 
+	displayName := l.names.displayName(resource.ID)
+
 	builder.WriteString("---\n")
-	builder.WriteString("title: " + resource.ID + "\n")
+	builder.WriteString("title: " + trimColon(displayName) + "\n")
 	builder.WriteString("id: " + resource.ID + "\n")
-	builder.WriteString("sidebar_label: " + resource.ID + "\n")
+	builder.WriteString("sidebar_label: " + trimColon(displayName) + "\n")
 	builder.WriteString("displayed_sidebar: MQL\n")
 
 	headerDesc := sanitizeMarkdownText(schema.Resources[resource.ID].Title)
@@ -214,8 +225,10 @@ func (l *lrSchemaRenderer) renderResourcePage(resource *lrcore.Resource, schema 
 	builder.WriteString("\n")
 
 	builder.WriteString("# ")
-	builder.WriteString(resource.ID)
+	builder.WriteString(displayName)
 	builder.WriteString("\n\n")
+
+	l.renderAccess(builder, resource)
 
 	if label := resources.MaturityLabel(schema.Resources[resource.ID].Maturity); label != "" {
 		builder.WriteString("**Maturity**: " + label + "\n\n")
@@ -356,4 +369,246 @@ func sanitizeComments(comments []lrcore.CommentToken) []string {
 		sanitizedComments = append(sanitizedComments, sanitizeMarkdownText(c.Text))
 	}
 	return sanitizedComments
+}
+
+// resourceRef is a field that returns a resource, either as a single value or
+// as the elements of a list.
+type resourceRef struct {
+	owner string
+	field string
+	list  bool
+}
+
+// queryNames records the names a user writes in MQL to reach each resource.
+//
+// A public resource is queried by its ID and by every alias declared for it. A
+// private resource cannot be queried by its ID: it is reached through a field
+// of another resource, such as azure.subscription.keyVault, which returns the
+// private azure.subscription.keyVaultService. The docs list resources under
+// these names, so that what a policy writes is what the docs show.
+type queryNames struct {
+	// names maps a resource ID to the names it can be queried as. The first
+	// entry is the name the docs show for the resource.
+	names map[string][]string
+	// refs maps a resource ID to the fields that return it.
+	refs map[string][]resourceRef
+}
+
+func newQueryNames(resources []*lrcore.Resource, aliases []lrcore.Alias) *queryNames {
+	q := &queryNames{
+		names: map[string][]string{},
+		refs:  map[string][]resourceRef{},
+	}
+
+	// An `extend` block repeats a resource ID, so fields are collected from
+	// every block and privacy is taken from the declaration.
+	byID := make(map[string]*lrcore.Resource, len(resources))
+	fields := map[string][]*lrcore.BasicField{}
+	var ids []string
+	for _, r := range resources {
+		if prev, ok := byID[r.ID]; !ok {
+			ids = append(ids, r.ID)
+			byID[r.ID] = r
+		} else if prev.IsExtension && !r.IsExtension {
+			byID[r.ID] = r
+		}
+		if r.Body == nil {
+			continue
+		}
+		for _, f := range r.Body.Fields {
+			if f.BasicField != nil {
+				fields[r.ID] = append(fields[r.ID], f.BasicField)
+			}
+		}
+	}
+	sort.Strings(ids)
+
+	for _, id := range ids {
+		for _, f := range fields[id] {
+			target, list := referencedResource(f.Type)
+			if _, ok := byID[target]; !ok || target == id {
+				continue
+			}
+			q.refs[target] = append(q.refs[target], resourceRef{owner: id, field: f.ID, list: list})
+		}
+	}
+
+	aliasNames := map[string][]string{}
+	for _, a := range aliases {
+		if _, ok := byID[a.Type.Type]; ok {
+			aliasNames[a.Type.Type] = append(aliasNames[a.Type.Type], a.Definition.Type)
+		}
+	}
+
+	// A private resource that some field returns as a list element is a row
+	// type: there are many of it, and a single-valued field that also returns
+	// one (a vault referenced by some other service) does not name it.
+	unnamed := map[string]bool{}
+	for target, refs := range q.refs {
+		for _, ref := range refs {
+			if ref.list {
+				unnamed[target] = true
+			}
+		}
+	}
+
+	// A private resource that several queryable resources return as a single
+	// value is a shared type, such as azure.subscription.systemData, and no
+	// one of those fields names it either. Dropping a shared type can drop the
+	// names derived through it, so walk again until nothing changes.
+	var primary map[string]string
+	for {
+		primary = walkQueryNames(byID, fields, ids, aliasNames, unnamed)
+		changed := false
+		for _, id := range ids {
+			if _, ok := primary[id]; !ok || !byID[id].IsPrivate || unnamed[id] {
+				continue
+			}
+			owners := 0
+			for _, ref := range q.refs[id] {
+				if _, ok := primary[ref.owner]; ok {
+					owners++
+				}
+			}
+			if owners > 1 {
+				unnamed[id] = true
+				changed = true
+			}
+		}
+		if !changed {
+			break
+		}
+	}
+
+	for _, id := range ids {
+		p, ok := primary[id]
+		if !ok {
+			continue
+		}
+		names := []string{p}
+		if !byID[id].IsPrivate && p != id {
+			names = append(names, id)
+		}
+		for _, a := range aliasNames[id] {
+			if a != p {
+				names = append(names, a)
+			}
+		}
+		q.names[id] = names
+	}
+
+	return q
+}
+
+// walkQueryNames returns the shortest name that reaches each resource.
+// Public resources are reached by their ID, and a private alias target by its
+// alias. These seed a breadth-first walk over the fields that return a single
+// private resource, skipping those in unnamed.
+func walkQueryNames(byID map[string]*lrcore.Resource, fields map[string][]*lrcore.BasicField, ids []string, aliasNames map[string][]string, unnamed map[string]bool) map[string]string {
+	primary := map[string]string{}
+	var queue []string
+	for _, id := range ids {
+		if !byID[id].IsPrivate {
+			primary[id] = id
+			queue = append(queue, id)
+		}
+	}
+	for _, id := range ids {
+		if _, ok := primary[id]; !ok && len(aliasNames[id]) > 0 {
+			primary[id] = aliasNames[id][0]
+			queue = append(queue, id)
+		}
+	}
+	for len(queue) > 0 {
+		owner := queue[0]
+		queue = queue[1:]
+		for _, f := range fields[owner] {
+			target, list := referencedResource(f.Type)
+			r, ok := byID[target]
+			if !ok || list || !r.IsPrivate || unnamed[target] {
+				continue
+			}
+			if _, ok := primary[target]; ok {
+				continue
+			}
+			primary[target] = primary[owner] + "." + f.ID
+			queue = append(queue, target)
+		}
+	}
+	return primary
+}
+
+// referencedResource returns the type a field holds, unwrapping one list level,
+// and whether it was a list.
+func referencedResource(t lrcore.Type) (string, bool) {
+	switch {
+	case t.SimpleType != nil:
+		return t.SimpleType.Type, false
+	case t.ListType != nil && t.ListType.Type.SimpleType != nil:
+		return t.ListType.Type.SimpleType.Type, true
+	default:
+		return "", false
+	}
+}
+
+// displayName is the name the docs show for a resource: the shortest name it
+// can be queried as, or its ID for a row type or a shared type.
+func (q *queryNames) displayName(id string) string {
+	if names := q.names[id]; len(names) > 0 {
+		return names[0]
+	}
+	return id
+}
+
+// tocNames are the names a resource is listed under in the table of contents.
+// A public resource is listed under its ID and its aliases, a private one under
+// the field path that reaches it. Row types and shared types keep their ID:
+// that is the name field types and query results show for them.
+func (q *queryNames) tocNames(r *lrcore.Resource) []string {
+	if names := q.names[r.ID]; len(names) > 0 {
+		return names
+	}
+	return []string{r.ID}
+}
+
+// renderAccess writes how a resource is reached: the other names a public
+// resource answers to, or for a private resource the names and fields that
+// return it.
+func (l *lrSchemaRenderer) renderAccess(builder *strings.Builder, r *lrcore.Resource) {
+	names := l.names.names[r.ID]
+	if !r.IsPrivate {
+		if len(names) > 1 {
+			builder.WriteString("**Also available as**: " + codeList(names[1:]) + "\n\n")
+		}
+		return
+	}
+
+	builder.WriteString("**Private**: `" + r.ID + "` cannot be queried by this name.\n\n")
+	if len(names) > 0 {
+		builder.WriteString("**Query as**: " + codeList(names) + "\n\n")
+	}
+	var returnedBy []string
+	seen := map[string]bool{}
+	for _, name := range names {
+		seen[name] = true
+	}
+	for _, ref := range l.names.refs[r.ID] {
+		path := l.names.displayName(ref.owner) + "." + ref.field
+		if !seen[path] {
+			seen[path] = true
+			returnedBy = append(returnedBy, path)
+		}
+	}
+	sort.Strings(returnedBy)
+	if len(returnedBy) > 0 {
+		builder.WriteString("**Returned by**: " + codeList(returnedBy) + "\n\n")
+	}
+}
+
+func codeList(names []string) string {
+	quoted := make([]string, len(names))
+	for i, n := range names {
+		quoted[i] = "`" + n + "`"
+	}
+	return strings.Join(quoted, ", ")
 }

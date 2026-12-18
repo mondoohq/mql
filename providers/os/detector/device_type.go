@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/afero"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/detector/containerenv"
 )
 
 const (
@@ -79,15 +80,16 @@ var desktopPlatformNames = map[string]bool{
 // are containers or servers. Desktop Alpine users will be detected via the
 // systemd target or session directory fallbacks.
 var serverPlatformNames = map[string]bool{
-	"alpine":           true,
-	"bottlerocket":     true,
-	"cos":              true,
-	"flatcar":          true,
-	"gardenlinux":      true,
-	"opensuse-microos": true,
-	"photon":           true,
-	"suse-microos":     true,
-	"talos":            true,
+	"alpine":               true,
+	"bottlerocket":         true,
+	"cos":                  true,
+	"flatcar":              true,
+	"gardenlinux":          true,
+	"netscout-hardened-os": true,
+	"opensuse-microos":     true,
+	"photon":               true,
+	"suse-microos":         true,
+	"talos":                true,
 }
 
 // systemdDefaultTargetPaths lists the paths where systemd stores the default
@@ -95,6 +97,15 @@ var serverPlatformNames = map[string]bool{
 var systemdDefaultTargetPaths = []string{
 	"/etc/systemd/system/default.target",
 	"/usr/lib/systemd/system/default.target",
+}
+
+// displayManagerUnitPaths lists where systemd finds display-manager.service:
+// the alias that enabling a display manager creates, or a vendor unit (openSUSE
+// ships one with its display manager packages).
+var displayManagerUnitPaths = []string{
+	"/etc/systemd/system/display-manager.service",
+	"/usr/lib/systemd/system/display-manager.service",
+	"/lib/systemd/system/display-manager.service",
 }
 
 // desktopSessionDirs lists directories whose presence indicates a system
@@ -124,6 +135,12 @@ func DetectDeviceType(pf *inventory.Platform, conn shared.Connection) {
 func classifyDeviceType(pf *inventory.Platform, conn shared.Connection) string {
 	// Containers and container images.
 	if pf.Kind == "container" || pf.Kind == "container-image" {
+		return DeviceTypeContainer
+	}
+	// A local scan started inside a container sees an ordinary Linux. The
+	// kind check above doesn't catch it: DetectOS classifies the device
+	// before IdentifyPlatform or detect set the kind.
+	if pf.IsFamily("linux") && containerenv.InContainer(conn) {
 		return DeviceTypeContainer
 	}
 
@@ -241,6 +258,10 @@ func classifyLinux(pf *inventory.Platform, variantID string, conn shared.Connect
 
 // detectFromSystemdTarget reads the systemd default.target symlink and returns
 // the device type if it points to a known target, or empty string if unknown.
+// graphical.target alone is not a desktop: it is systemd's vendor default, and
+// headless images such as openSUSE Leap and Ubuntu Server keep it. It counts
+// as a workstation only when a display manager is installed; otherwise the
+// caller's session-file check decides.
 func detectFromSystemdTarget(fs afero.Fs) string {
 	lr, ok := fs.(afero.LinkReader)
 	if !ok {
@@ -257,13 +278,26 @@ func detectFromSystemdTarget(fs afero.Fs) string {
 		target := path.Base(linkDest)
 		switch target {
 		case "graphical.target":
-			return DeviceTypeWorkstation
+			if hasDisplayManager(fs) {
+				return DeviceTypeWorkstation
+			}
+			return ""
 		case "multi-user.target", "rescue.target", "emergency.target":
 			return DeviceTypeServer
 		}
 		// If the symlink points to something else, keep trying other paths.
 	}
 	return ""
+}
+
+// hasDisplayManager reports whether systemd can resolve display-manager.service.
+func hasDisplayManager(fs afero.Fs) bool {
+	for _, p := range displayManagerUnitPaths {
+		if _, err := fs.Stat(p); err == nil {
+			return true
+		}
+	}
+	return false
 }
 
 // hasDesktopSessions checks whether X11 or Wayland session directories exist

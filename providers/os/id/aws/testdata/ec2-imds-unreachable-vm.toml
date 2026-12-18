@@ -1,0 +1,27 @@
+# Measured: DMI and os-release of an Ubuntu 27.04 EC2 instance (t3.medium), 2026-12-10.
+# Synthetic: an EC2 instance (Amazon DMI) whose metadata service does not
+# answer: no curl command answers, so the IMDS and ECS lookups fail.
+[commands."uname -s"]
+stdout = "Linux"
+
+[commands."uname -m"]
+stdout = "x86_64"
+
+[commands."uname -r"]
+stdout = "7.3.0-9-generic"
+
+[files."/etc/os-release"]
+content = """PRETTY_NAME="Ubuntu Tenacious T-Rex (development branch)"
+NAME="Ubuntu"
+VERSION_ID="27.04"
+ID=ubuntu
+"""
+
+[files."/sys/class/dmi/id/product_version"]
+content = ""
+
+[files."/sys/class/dmi/id/bios_vendor"]
+content = "Amazon EC2"
+
+[files."/etc/machine-id"]
+content = "0123456789abcdef0123456789abcdef\n"

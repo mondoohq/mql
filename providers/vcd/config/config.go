@@ -13,7 +13,7 @@ var Config = plugin.Provider{
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root:    "vcd",
 	ID:      "go.mondoo.com/mql/providers/vcd",
-	Version: "13.0.27",
+	Version: "14.1.0",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
@@ -23,13 +23,17 @@ var Config = plugin.Provider{
 	Connectors: []plugin.Connector{
 		{
 			Name:  "vcd",
-			Use:   "vcd [--user <user>] [--host <host>] [--organization <organization>] [--ask-pass] [--password <password>]",
+			Use:   "vcd [--user <user>] [--host <host>] [--organization <organization>] [--ask-pass] [--password <password>] [--insecure]",
 			Short: "a VMware Cloud Director installation",
 			Long: `Use the vcd provider to query resources in a VMware Cloud Director environment. The VMware Cloud Director platform facilitates the operation and management of virtual resources within a multi-tenant cloud environment.
 
-			Examples:
-			  cnspec shell vcd --user <USER-NAME> --host <HOST-NAME> --ask-pass
-				cnspec scan vcd --user <USER-NAME> --host <HOST-NAME> --password <PASSWORD>
+Examples:
+  cnspec shell vcd --user <USER-NAME> --host <HOST-NAME> --ask-pass
+  cnspec scan vcd --user <USER-NAME> --host <HOST-NAME> --password <PASSWORD>
+
+Use --insecure (-k) to skip TLS verification for instances with self-signed
+certificates:
+  cnspec scan vcd --user <USER-NAME> --host <HOST-NAME> --ask-pass --insecure
 `,
 			Discovery: []string{},
 			Flags: []plugin.Flag{
@@ -67,6 +71,14 @@ var Config = plugin.Provider{
 					Default:     "",
 					Desc:        "Set the connection password",
 					Option:      plugin.FlagOption_Password,
+					ConfigEntry: "-",
+				},
+				{
+					Long:        "insecure",
+					Short:       "k",
+					Type:        plugin.FlagType_Bool,
+					Default:     "false",
+					Desc:        "Skip TLS certificate verification",
 					ConfigEntry: "-",
 				},
 			},

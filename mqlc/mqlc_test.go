@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -241,7 +242,6 @@ func TestCompiler_FailIfNoEntrypoints(t *testing.T) {
 	data := []string{
 		"",
 		"// some comment",
-		"(asset.eol.date - time.now() > 90*time.day) && (asset.eol.date - time.now() < 180*time.day)",
 	}
 	for _, code := range data {
 		t.Run(code, func(t *testing.T) {
@@ -558,6 +558,84 @@ func TestCompiler_Assignment(t *testing.T) {
 	})
 }
 
+// A variable that holds a resource, or a list of resources, is not a result of
+// its own: it is neither expanded into its default fields nor an entrypoint.
+func TestCompiler_ResourceAssignment(t *testing.T) {
+	t.Run("resource", func(t *testing.T) {
+		compileT(t, "x = mondoo\nx.version != empty", func(res *llx.CodeBundle) {
+			assert.Empty(t, res.AutoExpand)
+			assert.Len(t, res.CodeV2.Blocks, 1)
+			require.Len(t, res.CodeV2.Blocks[0].Entrypoints, 1)
+			ep := res.CodeV2.Chunk(res.CodeV2.Blocks[0].Entrypoints[0])
+			assert.True(t, strings.HasPrefix(ep.Id, "!="), ep.Id)
+		})
+	})
+
+	t.Run("list of resources", func(t *testing.T) {
+		compileT(t, "x = users.list\nx.length > 0", func(res *llx.CodeBundle) {
+			assert.Empty(t, res.AutoExpand)
+			assert.Len(t, res.CodeV2.Blocks, 1)
+			require.Len(t, res.CodeV2.Blocks[0].Entrypoints, 1)
+			ep := res.CodeV2.Chunk(res.CodeV2.Blocks[0].Entrypoints[0])
+			assert.True(t, strings.HasPrefix(ep.Id, ">"), ep.Id)
+		})
+	})
+
+	t.Run("an assessment keeps the failing items' default fields", func(t *testing.T) {
+		compileT(t, "x = users.all(name != \"\")\nx", func(res *llx.CodeBundle) {
+			assert.Len(t, res.AutoExpand, 1)
+			block := res.CodeV2.Blocks[0]
+			assert.Equal(t, []uint64{(1 << 32) | 6}, block.Entrypoints)
+			require.Len(t, block.Datapoints, 1)
+			dp := res.CodeV2.Chunk(block.Datapoints[0])
+			assert.Equal(t, "{}", dp.Id)
+			assert.Equal(t, "list", res.CodeV2.Chunk(dp.Function.Binding).Id)
+		})
+	})
+
+	t.Run("a reassigned variable", func(t *testing.T) {
+		compileT(t, "x = mondoo\nx = users.list\nx.length > 0", func(res *llx.CodeBundle) {
+			assert.Empty(t, res.AutoExpand)
+			assert.Len(t, res.CodeV2.Blocks, 1)
+			require.Len(t, res.CodeV2.Blocks[0].Entrypoints, 1)
+			ep := res.CodeV2.Chunk(res.CodeV2.Blocks[0].Entrypoints[0])
+			assert.True(t, strings.HasPrefix(ep.Id, ">"), ep.Id)
+		})
+	})
+
+	t.Run("a reassigned variable in a block", func(t *testing.T) {
+		compileT(t, "users.list { x = name\nx = uid\nx > 0 }", func(res *llx.CodeBundle) {
+			require.Len(t, res.CodeV2.Blocks, 2)
+			require.Len(t, res.CodeV2.Blocks[1].Entrypoints, 1)
+			ep := res.CodeV2.Chunk(res.CodeV2.Blocks[1].Entrypoints[0])
+			assert.True(t, strings.HasPrefix(ep.Id, ">"), ep.Id)
+		})
+	})
+
+	t.Run("a variable in an if block", func(t *testing.T) {
+		compileT(t, "if (true) { x = file(\"/a\")\nx.exists }", func(res *llx.CodeBundle) {
+			assert.Empty(t, res.AutoExpand)
+			require.Len(t, res.CodeV2.Blocks, 2)
+			require.Len(t, res.CodeV2.Blocks[1].Entrypoints, 1)
+			assert.Equal(t, "exists", res.CodeV2.Chunk(res.CodeV2.Blocks[1].Entrypoints[0]).Id)
+		})
+	})
+
+	t.Run("an assignment to _", func(t *testing.T) {
+		compileT(t, "_ = mondoo\nmondoo.version", func(res *llx.CodeBundle) {
+			assert.Empty(t, res.AutoExpand)
+			require.Len(t, res.CodeV2.Blocks[0].Entrypoints, 1)
+			assert.Equal(t, "version", res.CodeV2.Chunk(res.CodeV2.Blocks[0].Entrypoints[0]).Id)
+		})
+	})
+
+	t.Run("a variable that is the result", func(t *testing.T) {
+		compileT(t, "x = mondoo\nx", func(res *llx.CodeBundle) {
+			assert.Equal(t, []uint64{(1 << 32) | 2}, res.CodeV2.Blocks[0].Entrypoints)
+		})
+	})
+}
+
 func TestCompiler_Props(t *testing.T) {
 	compileProps(t, "props.name", mqlc.SimpleProps{
 		"name": {Type: string(types.String)},
@@ -626,7 +704,7 @@ func TestCompiler_Dict(t *testing.T) {
 		assert.Equal(t, map[string]string{"d": string(types.Dict)}, res.Props)
 	})
 
-	compileProps(t, "props.d.A-1", mqlc.SimpleProps{
+	compileProps(t, "props.d.A; -1", mqlc.SimpleProps{
 		"d": {Type: string(types.Dict)},
 	}, func(res *llx.CodeBundle) {
 		assertProperty(t, "d", types.Dict, res.CodeV2.Blocks[0].Chunks[0])
@@ -1433,6 +1511,28 @@ func TestCompiler_ResourceMap(t *testing.T) {
 	})
 }
 
+// A bare word inside a dict block is the head of a chain, and the rest of that
+// chain has to survive the resource lookup that misses on the head. It did not:
+// compileResource reports a miss as `false, nil, ...`, that nil landed in the
+// shared restCalls, and `params { a.b.c }` compiled down to `params["a"]` -
+// answering with the whole subtree under "a" instead of the value at c.
+func TestCompiler_DictBlockKeepsTheChain(t *testing.T) {
+	compileT(t, "parse.json('/x.json').params { a.b.c }", func(res *llx.CodeBundle) {
+		require.Len(t, res.CodeV2.Blocks, 2)
+
+		chunks := res.CodeV2.Blocks[1].Chunks
+		require.Len(t, chunks, 4, "the block should hold the binding plus one lookup per segment")
+
+		for i, key := range []string{"a", "b", "c"} {
+			assertFunction(t, "[]", &llx.Function{
+				Type:    string(types.Dict),
+				Binding: (2 << 32) | uint64(i+1),
+				Args:    []*llx.Primitive{llx.StringPrimitive(key)},
+			}, chunks[i+1])
+		}
+	})
+}
+
 func TestCompiler_ResourceMapLength(t *testing.T) {
 	compileT(t, "sshd.config.params.length", func(res *llx.CodeBundle) {
 		assertFunction(t, "length", &llx.Function{
@@ -1790,6 +1890,36 @@ func TestCompiler_ResourceWithNamedArgs(t *testing.T) {
 				llx.StringPrimitive("/path"),
 			},
 		}, res.CodeV2.Blocks[0].Chunks[0])
+	})
+}
+
+// An init parameter that is not a field can be passed by name. sudoers and
+// logindefs declare init(path) but no path field; the named call must compile
+// to the same arguments as the positional one.
+func TestCompiler_ResourceWithNamedInitArgs(t *testing.T) {
+	for _, name := range []string{"sudoers", "logindefs", "pam.conf"} {
+		t.Run(name, func(t *testing.T) {
+			compileT(t, name+"(path: \"/path\")", func(res *llx.CodeBundle) {
+				assertFunction(t, name, &llx.Function{
+					Type:    string(types.Resource(name)),
+					Binding: 0,
+					Args: []*llx.Primitive{
+						llx.StringPrimitive("path"),
+						llx.StringPrimitive("/path"),
+					},
+				}, res.CodeV2.Blocks[0].Chunks[0])
+			})
+		})
+	}
+
+	t.Run("wrong type", func(t *testing.T) {
+		compileErroneous(t, "logindefs(path: 123)",
+			errors.New("Wrong type for field path in resource logindefs: expected string, got int"), nil)
+	})
+
+	t.Run("unknown name", func(t *testing.T) {
+		compileErroneous(t, "logindefs(nope: \"/path\")",
+			errors.New("resource logindefs does not have a field named nope"), nil)
 	})
 }
 
@@ -2304,11 +2434,11 @@ func TestSuggestions(t *testing.T) {
 			// so offering both is redundant. `os.unix.sshd` used to appear here
 			// and `sshd` covers it. Without that filter, attaching the os
 			// surface to its asset roots (ADR 031) put one rooted alias per
-			// resource in the pool and `ssh` started suggesting
+			// resource in the pool and a misspelled `sshd` started suggesting
 			// `os.base.apache2`.
-			"ssh",
-			[]string{"macos.sharing", "postgresql.hba", "sshd", "sshd.config", "windows.powershell", "windows.schannel", "windows.security.health"},
-			errors.New("cannot find resource for identifier 'ssh'"),
+			"shd",
+			[]string{"macos.authorizationdb", "macos.authorizationdb.right", "macos.hardware", "shadow", "shadow.entry", "sshd", "sshd.config", "windows.defender.threatIdAction"},
+			errors.New("cannot find resource for identifier 'shd'"),
 			nil,
 		},
 		{
@@ -2630,6 +2760,69 @@ func allCodepoints(code *llx.CodeV2) ([]uint64, []uint64) {
 	return entrypoints, datapoints
 }
 
+// A comparison has its operands collected as datapoints, so a failing assertion
+// can report the value it actually saw. A short-circuiting operator must not:
+// datapoints run unconditionally, so collecting them evaluates a right side that
+// the guard exists to skip, and `x == null || x.someCall()` calls someCall on a
+// null. Blocks used to be exempt from datapoint collection entirely, which hid
+// this until v14 made them collect (issue 10723).
+func TestCompiler_ShortCircuitOperandsAreNotDatapoints(t *testing.T) {
+	tests := []struct {
+		code        string
+		datapoints  []uint64
+		entrypoints []uint64
+	}{
+		{
+			`
+				mondoo {
+					version == "1"
+				}
+			`,
+			[]uint64{(2 << 32) | 2},
+			[]uint64{(1 << 32) | 2, (2 << 32) | 3},
+		},
+		{
+			`
+				mondoo {
+					version == "1" || build == "2"
+				}
+			`,
+			[]uint64{},
+			[]uint64{(1 << 32) | 2, (2 << 32) | 6},
+		},
+		{
+			`
+				mondoo {
+					version == "1" && build == "2"
+				}
+			`,
+			[]uint64{},
+			[]uint64{(1 << 32) | 2, (2 << 32) | 6},
+		},
+		{
+			`mondoo.version == "1" || mondoo.build == "2"`,
+			[]uint64{},
+			[]uint64{(1 << 32) | 7},
+		},
+		{
+			`mondoo.version == "1" && mondoo.build == "2"`,
+			[]uint64{},
+			[]uint64{(1 << 32) | 7},
+		},
+	}
+
+	for i := range tests {
+		test := tests[i]
+		t.Run(test.code, func(t *testing.T) {
+			compileT(t, test.code, func(res *llx.CodeBundle) {
+				entrypoints, datapoints := allCodepoints(res.CodeV2)
+				assert.ElementsMatch(t, test.entrypoints, entrypoints)
+				assert.ElementsMatch(t, test.datapoints, datapoints)
+			})
+		})
+	}
+}
+
 func TestCompiler_PrivateResourcePathPrefersField(t *testing.T) {
 	// A dotted path whose full name is also a resource used to always compile to
 	// that resource, skipping the owner's accessor. For private resources with
@@ -2665,4 +2858,32 @@ func TestCompiler_PrivateResourcePathPrefersField(t *testing.T) {
 			})
 		})
 	}
+}
+
+// `empty` is not a value that has fields or elements. Asking for one is an
+// error the compiler reports; it used to be a panic.
+func TestCompiler_NothingIsCalledOnEmpty(t *testing.T) {
+	for _, query := range []string{
+		`1 == empty.length`,
+		`empty.length`,
+		`empty[0]`,
+		`mondoo.version == empty.length == 0`,
+		// A line that starts with [ goes on with the line before it.
+		"mondoo.version == empty\n[1]",
+	} {
+		t.Run(query, func(t *testing.T) {
+			var err error
+			require.NotPanics(t, func() {
+				_, err = mqlc.Compile(query, nil, conf)
+			})
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "`empty`")
+		})
+	}
+
+	// And on its own it is what it was.
+	_, err := mqlc.Compile(`mondoo.version == empty`, nil, conf)
+	require.NoError(t, err)
+	_, err = mqlc.Compile(`mondoo.version != empty`, nil, conf)
+	require.NoError(t, err)
 }

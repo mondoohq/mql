@@ -165,7 +165,7 @@ func compileAssignment(c *compiler, id string, call *parser.Call) (types.Type, e
 		return types.Nil, err
 	}
 
-	c.vars.add(name, variable{
+	c.vars.assign(name, variable{
 		name: name,
 		ref:  ref,
 		typ:  c.Result.CodeV2.Chunk(ref).Type(),
@@ -178,6 +178,9 @@ func compileComparable(c *compiler, id string, call *parser.Call) (types.Type, e
 	leftRef, leftOrg, right, assertionMsg, err := compileABOperation(c, id, call)
 	if err != nil {
 		return types.Nil, errors.New("failed to compile: " + err.Error())
+	}
+	if err := c.checkFieldValues(leftRef, right); err != nil {
+		return types.Nil, err
 	}
 
 	// find specialized or generalized builtin function

@@ -6,7 +6,7 @@ package resources
 import (
 	"testing"
 
-	network "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/network/armnetwork/v11"
+	network "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/network/armnetwork/v12"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
@@ -18,7 +18,7 @@ import (
 // ipTags dict silently loses its shape.
 func TestPublicIpPrefixIpTagsDict(t *testing.T) {
 	tags := []*network.IPTag{
-		{IPTagType: strPtr("FirstPartyUsage"), Tag: strPtr("SQL")},
+		{IPTagType: new("FirstPartyUsage"), Tag: new("SQL")},
 	}
 
 	dicts, err := convert.JsonToDictSlice(tags)

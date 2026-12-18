@@ -4,11 +4,16 @@
 package resources
 
 import (
+	"encoding/json"
+	"os"
 	"testing"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
+	elbv1types "github.com/aws/aws-sdk-go-v2/service/elasticloadbalancing/types"
 	elbtypes "github.com/aws/aws-sdk-go-v2/service/elasticloadbalancingv2/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 )
 
 // TestTargetGroupBackendTypeShortCircuit verifies that lambdaTargets and
@@ -75,4 +80,270 @@ func TestIsV1LoadBalancerArn(t *testing.T) {
 			assert.Equal(t, tt.want, isV1LoadBalancerArn(tt.arn))
 		})
 	}
+}
+
+// TestCrossZoneEnabledFromV2Attrs verifies that the cross-zone attribute is
+// read by exact key and only the literal "true" counts as enabled. The
+// attribute is absent on load balancer types that do not carry the setting,
+// which must read as disabled rather than as an error.
+func TestCrossZoneEnabledFromV2Attrs(t *testing.T) {
+	key := "load_balancing.cross_zone.enabled"
+	other := "deletion_protection.enabled"
+
+	t.Run("enabled", func(t *testing.T) {
+		assert.True(t, crossZoneEnabledFromV2Attrs([]elbtypes.LoadBalancerAttribute{
+			{Key: &key, Value: aws.String("true")},
+		}))
+	})
+
+	t.Run("disabled", func(t *testing.T) {
+		assert.False(t, crossZoneEnabledFromV2Attrs([]elbtypes.LoadBalancerAttribute{
+			{Key: &key, Value: aws.String("false")},
+		}))
+	})
+
+	t.Run("attribute absent reads as disabled", func(t *testing.T) {
+		assert.False(t, crossZoneEnabledFromV2Attrs([]elbtypes.LoadBalancerAttribute{
+			{Key: &other, Value: aws.String("true")},
+		}))
+	})
+
+	t.Run("does not match on a different key carrying true", func(t *testing.T) {
+		prefixed := "routing." + key
+		assert.False(t, crossZoneEnabledFromV2Attrs([]elbtypes.LoadBalancerAttribute{
+			{Key: &prefixed, Value: aws.String("true")},
+		}))
+	})
+
+	t.Run("nil value reads as disabled", func(t *testing.T) {
+		assert.False(t, crossZoneEnabledFromV2Attrs([]elbtypes.LoadBalancerAttribute{
+			{Key: &key, Value: nil},
+		}))
+	})
+
+	t.Run("nil key is skipped, later match still wins", func(t *testing.T) {
+		assert.True(t, crossZoneEnabledFromV2Attrs([]elbtypes.LoadBalancerAttribute{
+			{Key: nil, Value: aws.String("false")},
+			{Key: &key, Value: aws.String("true")},
+		}))
+	})
+
+	t.Run("empty and nil attribute lists read as disabled", func(t *testing.T) {
+		assert.False(t, crossZoneEnabledFromV2Attrs([]elbtypes.LoadBalancerAttribute{}))
+		assert.False(t, crossZoneEnabledFromV2Attrs(nil))
+	})
+}
+
+// Synthetic: mutual TLS identity filters on a verify-mode listener; no target showed this.
+func TestNewMqlElbMutualAuthenticationIdentityFilters(t *testing.T) {
+	listenerArn := "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener/net/nlb/abc/def"
+
+	t.Run("each filter keeps its own values", func(t *testing.T) {
+		raw, err := newMqlElbMutualAuthentication(testRuntime(), listenerArn, &elbtypes.MutualAuthenticationAttributes{
+			Mode: aws.String("verify"),
+			ClientCertificateIdentityFilters: []elbtypes.ClientCertificateIdentityFilter{
+				{Action: "accept", Field: "subject-cn", MatchType: "exact", Value: aws.String("svc-a")},
+				{Action: "accept", Field: "san-uri", MatchType: "prefix", Value: aws.String("spiffe://example.com/")},
+			},
+		})
+		require.NoError(t, err)
+		ma := raw.Value.(*mqlAwsElbMutualAuthentication)
+		filters := ma.ClientCertificateIdentityFilters.Data
+		require.Len(t, filters, 2)
+		first := filters[0].(*mqlAwsElbMutualAuthenticationIdentityFilter)
+		second := filters[1].(*mqlAwsElbMutualAuthenticationIdentityFilter)
+		// Equal keys would hand back the first filter's cached values for the second.
+		assert.NotEqual(t, first.__id, second.__id)
+		assert.Equal(t, "subject-cn", first.Field.Data)
+		assert.Equal(t, "exact", first.MatchType.Data)
+		assert.Equal(t, "svc-a", first.Value.Data)
+		assert.Equal(t, "san-uri", second.Field.Data)
+		assert.Equal(t, "prefix", second.MatchType.Data)
+		assert.Equal(t, "spiffe://example.com/", second.Value.Data)
+		assert.Equal(t, "accept", second.Action.Data)
+	})
+
+	t.Run("no filters is an empty list", func(t *testing.T) {
+		raw, err := newMqlElbMutualAuthentication(testRuntime(), listenerArn+"2", &elbtypes.MutualAuthenticationAttributes{Mode: aws.String("off")})
+		require.NoError(t, err)
+		ma := raw.Value.(*mqlAwsElbMutualAuthentication)
+		assert.Empty(t, ma.ClientCertificateIdentityFilters.Data)
+	})
+}
+
+// loadClassicSslPolicies reads an `aws elb describe-load-balancer-policies`
+// dump into the SDK types.
+func loadClassicSslPolicies(t *testing.T, path string) map[string]elbv1types.PolicyDescription {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	require.NoError(t, err)
+	var out struct {
+		PolicyDescriptions []elbv1types.PolicyDescription
+	}
+	require.NoError(t, json.Unmarshal(raw, &out))
+	res := map[string]elbv1types.PolicyDescription{}
+	for _, p := range out.PolicyDescriptions {
+		res[aws.ToString(p.PolicyName)] = p
+	}
+	return res
+}
+
+func TestParseClassicSslNegotiationPolicy(t *testing.T) {
+	// Measured: us-east-1, `aws elb describe-load-balancer-policies --policy-names
+	// ELBSecurityPolicy-2016-08 ELBSecurityPolicy-TLS-1-2-2017-01`, 2026-12-03.
+	// Expected values are the attributes set to "true" in that dump, listed by jq.
+	policies := loadClassicSslPolicies(t, "testdata/elb_classic_predefined_ssl_policies.json")
+
+	t.Run("ELBSecurityPolicy-2016-08", func(t *testing.T) {
+		p, ok := policies["ELBSecurityPolicy-2016-08"]
+		require.True(t, ok)
+		require.Len(t, p.PolicyAttributeDescriptions, 93)
+		got := parseClassicSslNegotiationPolicy(p.PolicyAttributeDescriptions)
+		assert.Nil(t, got.referenceSecurityPolicy)
+		assert.Equal(t, []any{"TLSv1", "TLSv1.1", "TLSv1.2"}, got.sslProtocols)
+		assert.True(t, got.serverDefinedCipherOrder)
+		assert.Equal(t, []any{
+			"ECDHE-ECDSA-AES128-GCM-SHA256", "ECDHE-RSA-AES128-GCM-SHA256",
+			"ECDHE-ECDSA-AES128-SHA256", "ECDHE-RSA-AES128-SHA256",
+			"ECDHE-ECDSA-AES128-SHA", "ECDHE-RSA-AES128-SHA",
+			"ECDHE-ECDSA-AES256-GCM-SHA384", "ECDHE-RSA-AES256-GCM-SHA384",
+			"ECDHE-ECDSA-AES256-SHA384", "ECDHE-RSA-AES256-SHA384",
+			"ECDHE-RSA-AES256-SHA", "ECDHE-ECDSA-AES256-SHA",
+			"AES128-GCM-SHA256", "AES128-SHA256", "AES128-SHA",
+			"AES256-GCM-SHA384", "AES256-SHA256", "AES256-SHA",
+		}, got.ciphers)
+	})
+
+	t.Run("ELBSecurityPolicy-TLS-1-2-2017-01", func(t *testing.T) {
+		p, ok := policies["ELBSecurityPolicy-TLS-1-2-2017-01"]
+		require.True(t, ok)
+		got := parseClassicSslNegotiationPolicy(p.PolicyAttributeDescriptions)
+		assert.Equal(t, []any{"TLSv1.2"}, got.sslProtocols)
+		assert.True(t, got.serverDefinedCipherOrder)
+		assert.Equal(t, []any{
+			"ECDHE-ECDSA-AES128-GCM-SHA256", "ECDHE-RSA-AES128-GCM-SHA256",
+			"ECDHE-ECDSA-AES128-SHA256", "ECDHE-RSA-AES128-SHA256",
+			"ECDHE-ECDSA-AES256-GCM-SHA384", "ECDHE-RSA-AES256-GCM-SHA384",
+			"ECDHE-ECDSA-AES256-SHA384", "ECDHE-RSA-AES256-SHA384",
+			"AES128-GCM-SHA256", "AES128-SHA256", "AES256-GCM-SHA384", "AES256-SHA256",
+		}, got.ciphers)
+	})
+
+	// Measured: us-east-1 classic load balancer, `aws elb
+	// describe-load-balancer-policies --load-balancer-name <lb>`, 2026-12-03,
+	// after creating mqlv-tls10 (explicit attributes) and mqlv-tls12 (from
+	// ELBSecurityPolicy-TLS-1-2-2017-01). The live scan of that load balancer
+	// returned the values asserted here.
+	lbPolicies := loadClassicSslPolicies(t, "testdata/elb_classic_load_balancer_ssl_policies.json")
+
+	t.Run("custom policy with TLS 1.0 and client cipher order", func(t *testing.T) {
+		p, ok := lbPolicies["mqlv-tls10"]
+		require.True(t, ok)
+		got := parseClassicSslNegotiationPolicy(p.PolicyAttributeDescriptions)
+		assert.Nil(t, got.referenceSecurityPolicy)
+		assert.Equal(t, []any{"TLSv1", "TLSv1.2"}, got.sslProtocols)
+		assert.Equal(t, []any{"ECDHE-RSA-AES128-GCM-SHA256", "AES128-SHA"}, got.ciphers)
+		assert.False(t, got.serverDefinedCipherOrder)
+	})
+
+	t.Run("policy created from a predefined policy", func(t *testing.T) {
+		p, ok := lbPolicies["mqlv-tls12"]
+		require.True(t, ok)
+		got := parseClassicSslNegotiationPolicy(p.PolicyAttributeDescriptions)
+		require.NotNil(t, got.referenceSecurityPolicy)
+		assert.Equal(t, "ELBSecurityPolicy-TLS-1-2-2017-01", *got.referenceSecurityPolicy)
+		assert.Equal(t, []any{"TLSv1.2"}, got.sslProtocols)
+		assert.Len(t, got.ciphers, 12)
+		assert.True(t, got.serverDefinedCipherOrder)
+	})
+
+	t.Run("reference policy, client cipher order, and empty attributes", func(t *testing.T) {
+		// Synthetic: a policy created from a predefined one with client cipher
+		// order, plus an attribute without a name; no target showed the latter.
+		got := parseClassicSslNegotiationPolicy([]elbv1types.PolicyAttributeDescription{
+			{AttributeName: aws.String("Reference-Security-Policy"), AttributeValue: aws.String("ELBSecurityPolicy-TLS-1-2-2017-01")},
+			{AttributeName: aws.String("Server-Defined-Cipher-Order"), AttributeValue: aws.String("false")},
+			{AttributeName: aws.String("Protocol-SSLv3"), AttributeValue: aws.String("false")},
+			{AttributeName: aws.String("Protocol-TLSv1.2"), AttributeValue: aws.String("true")},
+			{AttributeName: aws.String("RC4-SHA"), AttributeValue: aws.String("false")},
+			{AttributeName: aws.String("AES128-GCM-SHA256"), AttributeValue: aws.String("true")},
+			{AttributeName: nil, AttributeValue: aws.String("true")},
+		})
+		require.NotNil(t, got.referenceSecurityPolicy)
+		assert.Equal(t, "ELBSecurityPolicy-TLS-1-2-2017-01", *got.referenceSecurityPolicy)
+		assert.False(t, got.serverDefinedCipherOrder)
+		assert.Equal(t, []any{"TLSv1.2"}, got.sslProtocols)
+		assert.Equal(t, []any{"AES128-GCM-SHA256"}, got.ciphers)
+	})
+
+	t.Run("no attributes", func(t *testing.T) {
+		// Synthetic: empty attribute list; no target showed this.
+		got := parseClassicSslNegotiationPolicy(nil)
+		assert.Nil(t, got.referenceSecurityPolicy)
+		assert.Equal(t, []any{}, got.sslProtocols)
+		assert.Equal(t, []any{}, got.ciphers)
+		assert.False(t, got.serverDefinedCipherOrder)
+	})
+}
+
+func TestClassicListenerPortsByPolicy(t *testing.T) {
+	// Synthetic: listener descriptions in the SDK shape, converted to dicts the
+	// way buildElbClassicLoadBalancerResource does; two HTTPS listeners share a
+	// policy and an HTTP listener has none.
+	dicts, err := convert.JsonToDictSlice([]elbv1types.ListenerDescription{
+		{
+			Listener:    &elbv1types.Listener{LoadBalancerPort: 443, Protocol: aws.String("HTTPS")},
+			PolicyNames: []string{"mqlv-tls10", "AWSConsole-LBCookieStickinessPolicy"},
+		},
+		{
+			Listener:    &elbv1types.Listener{LoadBalancerPort: 8443, Protocol: aws.String("SSL")},
+			PolicyNames: []string{"mqlv-tls10"},
+		},
+		{
+			Listener: &elbv1types.Listener{LoadBalancerPort: 80, Protocol: aws.String("HTTP")},
+		},
+		{PolicyNames: []string{"orphan"}},
+	})
+	require.NoError(t, err)
+
+	got := classicListenerPortsByPolicy(dicts)
+	assert.Equal(t, []any{int64(443), int64(8443)}, got["mqlv-tls10"])
+	assert.Equal(t, []any{int64(443)}, got["AWSConsole-LBCookieStickinessPolicy"])
+	assert.NotContains(t, got, "orphan")
+	assert.Len(t, got, 2)
+}
+
+func TestTargetGroupQuicCidEncryption(t *testing.T) {
+	// Synthetic: QUIC connection ID encryption not enabled; no target showed this.
+	status, reason := targetGroupQuicCidEncryption(nil)
+	assert.Nil(t, status.Value)
+	assert.Nil(t, reason.Value)
+	assert.Equal(t, "", quicCidEncryptionSecretArn(nil))
+
+	secretArn := "arn:aws:secretsmanager:us-east-1:123456789012:secret:elb-quic-abc"
+	// Synthetic: an active secret reports no reason; no target showed this.
+	active := &elbtypes.QuicCidEncryption{SecretArn: aws.String(secretArn), SecretStatus: elbtypes.QuicCidEncryptionSecretStatusEnumActive}
+	status, reason = targetGroupQuicCidEncryption(active)
+	assert.Equal(t, "active", status.Value)
+	assert.Nil(t, reason.Value)
+	assert.Equal(t, secretArn, quicCidEncryptionSecretArn(active))
+
+	// Synthetic: an impaired secret the load balancer lost access to still resolves; no target showed this.
+	denied := &elbtypes.QuicCidEncryption{
+		SecretArn:    aws.String(secretArn),
+		SecretStatus: elbtypes.QuicCidEncryptionSecretStatusEnumImpaired,
+		Reason:       elbtypes.QuicCidEncryptionSecretReasonEnumSecretAccessDenied,
+	}
+	status, reason = targetGroupQuicCidEncryption(denied)
+	assert.Equal(t, "impaired", status.Value)
+	assert.Equal(t, "Secret.AccessDenied", reason.Value)
+	assert.Equal(t, secretArn, quicCidEncryptionSecretArn(denied))
+
+	// Synthetic: a deleted secret has nothing to resolve; no target showed this.
+	deleted := &elbtypes.QuicCidEncryption{
+		SecretArn:    aws.String(secretArn),
+		SecretStatus: elbtypes.QuicCidEncryptionSecretStatusEnumImpaired,
+		Reason:       elbtypes.QuicCidEncryptionSecretReasonEnumSecretDeleted,
+	}
+	assert.Equal(t, "", quicCidEncryptionSecretArn(deleted))
 }

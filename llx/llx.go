@@ -6,7 +6,10 @@ package llx
 //go:generate protoc --plugin=protoc-gen-go=../scripts/protoc/protoc-gen-go --plugin=protoc-gen-rangerrpc=../scripts/protoc/protoc-gen-rangerrpc --plugin=protoc-gen-go-vtproto=../scripts/protoc/protoc-gen-go-vtproto --proto_path=. --go_out=. --go_opt=paths=source_relative --rangerrpc_out=. --go-vtproto_out=. --go-vtproto_opt=paths=source_relative --go-vtproto_opt=features=marshal+unmarshal+size llx.proto
 
 import (
+	"context"
 	"errors"
+	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"sync"
@@ -54,10 +57,8 @@ func (c *Calls) Store(k uint64, v uint64) bool {
 	if !ok {
 		calls = []uint64{}
 	} else {
-		for k := range calls {
-			if calls[k] == v {
-				return true
-			}
+		if slices.Contains(calls, v) {
+			return true
 		}
 	}
 
@@ -121,12 +122,17 @@ type blockExecutor struct {
 	// resolution (ADR 031) reads a field from another asset's runtime, and
 	// unregister has to take that watcher down where it was put.
 	foreignWatchers sync.Map
+	// blockCoverageGaps maps a ref to the coverage gaps its block calls
+	// reported (ADR 046 §8): the gaps of a `{ … }` over a list are in the
+	// results of each block run, not in the list itself.
+	blockCoverageGaps sync.Map
 }
 
 // MQLExecutorV2 is the runtime of MQL codestructure
 type MQLExecutorV2 struct {
 	id      string
 	runtime Runtime
+	runCtx  context.Context
 	code    *CodeV2
 	props   map[string]*Primitive
 	// skew excuses fields this build was never going to have, because the
@@ -346,13 +352,24 @@ func (c *MQLExecutorV2) Unregister() error {
 
 // Run a given set of code. Only returns an error if the couldn't be started.
 func (c *MQLExecutorV2) Run() error {
+	return c.RunWithContext(context.Background())
+}
+
+// RunWithContext stops scheduling further VM steps when the query is cancelled.
+// Provider operations also need a context-bound Runtime to interrupt their I/O.
+func (c *MQLExecutorV2) RunWithContext(ctx context.Context) error {
 	if len(c.blockExecutors) == 0 {
 		return errors.New("cannot find initial block executor for running this code")
 	}
+	c.runCtx = ctx
 
 	core := c.blockExecutors[0]
 	core.run()
-	return nil
+	return ctx.Err()
+}
+
+func (c *MQLExecutorV2) cancelled() bool {
+	return c.runCtx != nil && c.runCtx.Err() != nil
 }
 
 func (b *blockExecutor) newBlockExecutor(blockRef uint64, callback ResultCallback) (*blockExecutor, error) {
@@ -395,13 +412,16 @@ func (b *blockExecutor) mustLookup(ref uint64) *RawData {
 // run code with a runtime and return results
 func (b *blockExecutor) run() {
 	defer logger.FuncDur(time.Now(), "llx.blockExecutor.run")
+	if b.ctx.cancelled() {
+		return
+	}
 
 	for ref, codeID := range b.callbackPoints {
 		if !b.isInMyBlock(ref) {
 			v := b.mustLookup(ref)
 			b.callback(&RawResult{
 				CodeID: codeID,
-				Data:   v,
+				Data:   b.resultWithCoverageGaps(ref, v),
 			})
 		}
 	}
@@ -419,6 +439,9 @@ func (b *blockExecutor) run() {
 	sort.Slice(refs, func(i, j int) bool { return refs[i] > refs[j] })
 
 	for _, ref := range refs {
+		if b.ctx.cancelled() {
+			return
+		}
 		// if this entrypoint is already connected, don't add it again
 		if _, ok := b.stepTracker.Load(ref); ok {
 			continue
@@ -455,6 +478,7 @@ type arrayBlockCallResults struct {
 	waiting              []int
 	unfinishedBlockCalls int
 	onComplete           func([]arrayBlockCallResult, []error)
+	coverageGaps         []*Error
 	entrypoints          map[string]struct{}
 	datapoints           map[string]struct{}
 }
@@ -467,13 +491,9 @@ type arrayBlockCallResult struct {
 func (a arrayBlockCallResult) toRawData() *RawData {
 	v := make(map[string]any, len(a.entrypoints)+len(a.datapoints))
 
-	for checksum, res := range a.entrypoints {
-		v[checksum] = res
-	}
+	maps.Copy(v, a.entrypoints)
 
-	for checksum, res := range a.datapoints {
-		v[checksum] = res
-	}
+	maps.Copy(v, a.datapoints)
 
 	v["__t"] = &RawData{
 		Type:  types.Bool,
@@ -560,6 +580,7 @@ func (a *arrayBlockCallResults) update(i int, res *RawResult) {
 	if res.Data.Error != nil {
 		a.errors = append(a.errors, res.Data.Error)
 	}
+	a.coverageGaps = UnionCoverageGaps(a.coverageGaps, res.Data.CoverageGaps)
 
 	if a.unfinishedBlockCalls == 0 {
 		a.onComplete(a.results, a.errors)
@@ -617,10 +638,21 @@ func newArrayBlockCallResultsV2(expectedBlockCalls int, code *CodeV2, blockRef u
 	}, true
 }
 
-func (c *blockExecutor) runFunctionBlocks(argList [][]*RawData, blockRef uint64,
+// runFunctionBlocks runs the block at blockRef once per entry in argList, on
+// behalf of the chunk at ref, and calls onComplete when all runs finished.
+func (c *blockExecutor) runFunctionBlocks(argList [][]*RawData, blockRef uint64, ref uint64,
 	onComplete func([]arrayBlockCallResult, []error),
 ) error {
-	callResults, shouldRun := newArrayBlockCallResultsV2(len(argList), c.ctx.code, blockRef, onComplete)
+	var callResults *arrayBlockCallResults
+	// Record what the block runs could not read before the result is stored
+	// and delivered, so its delivery picks the gaps up.
+	complete := func(results []arrayBlockCallResult, errs []error) {
+		if callResults != nil && len(callResults.coverageGaps) != 0 {
+			c.blockCoverageGaps.Store(ref, callResults.coverageGaps)
+		}
+		onComplete(results, errs)
+	}
+	callResults, shouldRun := newArrayBlockCallResultsV2(len(argList), c.ctx.code, blockRef, complete)
 	if !shouldRun {
 		return nil
 	}
@@ -662,8 +694,12 @@ func (b *blockExecutor) runFunctionBlock(args []*RawData, blockRef uint64, cb Re
 }
 
 func (b *blockExecutor) runBlock(bind *RawData, functionRef *Primitive, args []*Primitive, ref uint64) (*RawData, uint64, error) {
+	// A block on a null has no value. It is a null block, not a null of what
+	// it was called on: a null resource counts as true, and a block on the
+	// protection rules of a branch that has none must not count as a
+	// condition that holds, in all, any, none or where.
 	if bind != nil && bind.Value == nil && bind.Type != types.Nil {
-		return &RawData{Type: bind.Type, Value: nil}, 0, nil
+		return &RawData{Type: types.Block, Value: nil}, 0, nil
 	}
 
 	typ := types.Type(functionRef.Type)
@@ -692,7 +728,7 @@ func (b *blockExecutor) runBlock(bind *RawData, functionRef *Primitive, args []*
 		fargs = append(fargs, a)
 	}
 
-	err := b.runFunctionBlocks([][]*RawData{fargs}, fref, func(results []arrayBlockCallResult, errs []error) {
+	err := b.runFunctionBlocks([][]*RawData{fargs}, fref, ref, func(results []arrayBlockCallResult, errs []error) {
 		var err multierr.Errors
 		err.Add(errs...)
 
@@ -957,6 +993,9 @@ func (e *blockExecutor) runChain(start uint64) {
 	var remaining []uint64
 
 	for nextRef != 0 {
+		if e.ctx.cancelled() {
+			return
+		}
 		curRef = nextRef
 		e.stepTracker.Store(curRef, nil)
 		// log.Trace().Uint64("ref", curRef).Msg("exec> run chain")
@@ -989,7 +1028,7 @@ func (e *blockExecutor) runChain(start uint64) {
 		// if this is a result for a callback (entry- or datapoint) send it
 		if res != nil {
 			if codeID, ok := e.callbackPoints[curRef]; ok {
-				e.callback(&RawResult{Data: e.markTranslated(curRef, res), CodeID: codeID})
+				e.callback(&RawResult{Data: e.resultWithCoverageGaps(curRef, e.markTranslated(curRef, res)), CodeID: codeID})
 			}
 		} else if err != nil {
 			if codeID, ok := e.callbackPoints[curRef]; ok {
@@ -1038,7 +1077,7 @@ func (e *blockExecutor) triggerChain(ref uint64, data *RawData) {
 	// before we do anything else, we may have to provide the value from
 	// this callback point
 	if codeID, ok := e.callbackPoints[ref]; ok {
-		e.callback(&RawResult{Data: e.markTranslated(ref, data), CodeID: codeID})
+		e.callback(&RawResult{Data: e.resultWithCoverageGaps(ref, e.markTranslated(ref, data)), CodeID: codeID})
 	}
 
 	nxt, ok := e.calls.Load(ref)
@@ -1060,7 +1099,7 @@ func (e *blockExecutor) triggerChain(ref uint64, data *RawData) {
 	}
 
 	log.Trace().Uint64("ref", ref).Msgf("exec> trigger callback")
-	e.callback(&RawResult{Data: e.markTranslated(ref, res.Result), CodeID: codeID})
+	e.callback(&RawResult{Data: e.resultWithCoverageGaps(ref, e.markTranslated(ref, res.Result)), CodeID: codeID})
 }
 
 func (e *blockExecutor) triggerChainError(ref uint64, err error) {

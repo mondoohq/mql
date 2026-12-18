@@ -4,11 +4,11 @@
 package resources
 
 import (
+	"slices"
 	"sort"
 
 	alb "github.com/stackitcloud/stackit-sdk-go/services/alb/v2api"
 	loadbalancer "github.com/stackitcloud/stackit-sdk-go/services/loadbalancer/v2api"
-	"go.mondoo.com/mql/llx"
 )
 
 // Posture accessors shared by the network and application load balancers.
@@ -19,18 +19,29 @@ import (
 // plaintext ports and its target pools' TLS-bridging posture, computed from
 // the SDK structs cached at build time.
 
-// lbEphemeralAddress reads options.ephemeralAddress, reporting whether the
-// key was present so an absent flag reads null rather than false.
-func lbEphemeralAddress(options any) (bool, bool) {
+// lbOptionBool reads a top-level boolean from the options dict, reporting
+// whether the key was present so an absent flag reads null rather than false.
+func lbOptionBool(options any, key string) (bool, bool) {
 	opts, ok := options.(map[string]any)
 	if !ok {
 		return false, false
 	}
-	v, present := opts["ephemeralAddress"]
+	v, present := opts[key]
 	if !present || v == nil {
 		return false, false
 	}
 	return dictBool(v), true
+}
+
+// lbEphemeralAddress reads options.ephemeralAddress.
+func lbEphemeralAddress(options any) (bool, bool) {
+	return lbOptionBool(options, "ephemeralAddress")
+}
+
+// lbAccessLogs reads options.accessLogs, whether per-request access logs are
+// enabled. The API defaults the setting to false and omits it when unset.
+func lbAccessLogs(options any) (bool, bool) {
+	return lbOptionBool(options, "accessLogs")
 }
 
 // lbObservabilityPushUrl reads options.observability.<kind>.pushUrl, where
@@ -61,6 +72,14 @@ func (r *mqlStackitLoadBalancer) ephemeralAddress() (bool, error) {
 	v, ok := lbEphemeralAddress(r.Options.Data)
 	if !ok {
 		return nullBool(&r.EphemeralAddress)
+	}
+	return v, nil
+}
+
+func (r *mqlStackitLoadBalancer) accessLogs() (bool, error) {
+	v, ok := lbAccessLogs(r.Options.Data)
+	if !ok {
+		return nullBool(&r.AccessLogs)
 	}
 	return v, nil
 }
@@ -123,6 +142,14 @@ func (r *mqlStackitAlbLoadBalancer) ephemeralAddress() (bool, error) {
 	return v, nil
 }
 
+func (r *mqlStackitAlbLoadBalancer) accessLogs() (bool, error) {
+	v, ok := lbAccessLogs(r.Options.Data)
+	if !ok {
+		return nullBool(&r.AccessLogs)
+	}
+	return v, nil
+}
+
 func (r *mqlStackitAlbLoadBalancer) observabilityLogsPushUrl() (string, error) {
 	return lbObservabilityPushUrl(r.Options.Data, "logs"), nil
 }
@@ -171,7 +198,7 @@ func albPlaintextListenerPorts(listeners []alb.Listener) []int64 {
 			out = append(out, int64(*port))
 		}
 	}
-	sort.Slice(out, func(a, b int) bool { return out[a] < out[b] })
+	slices.Sort(out)
 	return out
 }
 
@@ -194,21 +221,7 @@ func albInsecureTargetPools(pools []alb.TargetPool) []string {
 }
 
 func (r *mqlStackitAlbLoadBalancer) certificates() ([]any, error) {
-	ids := albCertificateIDs(r.rawListeners)
-	out := make([]any, 0, len(ids))
-	for _, id := range ids {
-		res, err := NewResource(r.MqlRuntime, "stackit.certificate", map[string]*llx.RawData{
-			"id": llx.StringData(id),
-		})
-		if err != nil {
-			if isNotFound(err) || isAccessDenied(err) {
-				continue
-			}
-			return nil, err
-		}
-		out = append(out, res)
-	}
-	return out, nil
+	return refsByID(r.MqlRuntime, "stackit.certificate", albCertificateIDs(r.rawListeners))
 }
 
 func (r *mqlStackitAlbLoadBalancer) plaintextListenerPorts() ([]any, error) {

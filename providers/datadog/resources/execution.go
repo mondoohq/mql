@@ -28,6 +28,9 @@ const (
 	executionScopeKubernetes         = "kubernetes"
 	executionScopeScripts            = "scripts"
 	executionScopeRemoteActionRshell = "remoteActionRshell"
+	executionScopeAws                = "aws"
+	executionScopeAzure              = "azure"
+	executionScopeSlack              = "slack"
 	// executionScopeUnknown is reported when Datadog returned a scope that sets
 	// no member this provider models, or that sets more than one at once. Both
 	// break the documented "at most one member" contract, so the restriction is
@@ -61,7 +64,7 @@ func listExecutionPolicies(ctx context.Context, api executionPolicyLister) ([]da
 	var all []datadogV2.ExecutionPolicyResponseData
 	seen := map[string]struct{}{}
 
-	for page := int32(0); page < executionPolicyMaxPages; page++ {
+	for page := range int32(executionPolicyMaxPages) {
 		resp, httpResp, err := api.ListExecutionPolicies(ctx,
 			*datadogV2.NewListExecutionPoliciesOptionalParameters().
 				WithPageSize(executionPolicyPageSize).
@@ -119,7 +122,7 @@ func listExecutionPolicies(ctx context.Context, api executionPolicyLister) ([]da
 	return all, nil, nil
 }
 
-func (r *mqlDatadog) executionPolicies() ([]interface{}, error) {
+func (r *mqlDatadog) executionPolicies() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DatadogConnection)
 	api := datadogV2.NewExecutionPolicyApi(conn.ApiClient())
 
@@ -132,7 +135,7 @@ func (r *mqlDatadog) executionPolicies() ([]interface{}, error) {
 		return nil, err
 	}
 
-	all := make([]interface{}, 0, len(policies))
+	all := make([]any, 0, len(policies))
 	for _, policy := range policies {
 		args, err := executionPolicyArgs(r.MqlRuntime, policy)
 		if err != nil {
@@ -222,8 +225,7 @@ func executionPolicyArgs(runtime *plugin.Runtime, policy datadogV2.ExecutionPoli
 
 // executionScopeType picks the member of the scope union Datadog populated.
 //
-// The API documents at most one of kubernetes, scripts and remote_action_rshell
-// as set. Anything else is reported as unknown so a scope this provider cannot
+// The API documents at most one member as set. Anything else is reported as unknown so a scope this provider cannot
 // read is never mistaken for a policy that carries no restriction.
 func executionScopeType(scope *datadogV2.ExecutionPolicyScope) string {
 	if scope == nil {
@@ -242,6 +244,18 @@ func executionScopeType(scope *datadogV2.ExecutionPolicyScope) string {
 	}
 	if scope.RemoteActionRshell != nil {
 		found = executionScopeRemoteActionRshell
+		count++
+	}
+	if scope.Aws != nil {
+		found = executionScopeAws
+		count++
+	}
+	if scope.Azure != nil {
+		found = executionScopeAzure
+		count++
+	}
+	if scope.Slack != nil {
+		found = executionScopeSlack
 		count++
 	}
 
@@ -288,6 +302,45 @@ func executionScopeScriptNames(scope *datadogV2.ExecutionPolicyScope) []string {
 	return out
 }
 
+// executionScopeAwsRegions flattens the regions across every AWS rule, for the
+// same reason as executionScopeKubernetesNamespaces.
+func executionScopeAwsRegions(scope *datadogV2.ExecutionPolicyScope) []string {
+	if scope == nil || scope.Aws == nil {
+		return nil
+	}
+	var out []string
+	for _, rule := range scope.Aws.GetRules() {
+		out = append(out, rule.GetTargetRegions()...)
+	}
+	return out
+}
+
+// executionScopeAzureSubscriptions flattens the subscriptions across every
+// Azure rule.
+func executionScopeAzureSubscriptions(scope *datadogV2.ExecutionPolicyScope) []string {
+	if scope == nil || scope.Azure == nil {
+		return nil
+	}
+	var out []string
+	for _, rule := range scope.Azure.GetRules() {
+		out = append(out, rule.GetTargetSubscriptions()...)
+	}
+	return out
+}
+
+// executionScopeSlackChannelSelectors flattens the channel name selectors
+// across every Slack rule.
+func executionScopeSlackChannelSelectors(scope *datadogV2.ExecutionPolicyScope) []string {
+	if scope == nil || scope.Slack == nil {
+		return nil
+	}
+	var out []string
+	for _, rule := range scope.Slack.GetRules() {
+		out = append(out, rule.GetChannelNameSelectors()...)
+	}
+	return out
+}
+
 func createExecutionPolicyScope(runtime *plugin.Runtime, policyID string, scope *datadogV2.ExecutionPolicyScope) (*mqlDatadogExecutionPolicyScopeRestriction, error) {
 	rules, err := createExecutionPolicyRemoteShellRules(runtime, policyID, scope)
 	if err != nil {
@@ -295,11 +348,14 @@ func createExecutionPolicyScope(runtime *plugin.Runtime, policyID string, scope 
 	}
 
 	res, err := CreateResource(runtime, "datadog.executionPolicy.scopeRestriction", map[string]*llx.RawData{
-		"__id":                 llx.StringData(policyID + "/scopeRestriction"),
-		"scopeType":            llx.StringData(executionScopeType(scope)),
-		"kubernetesNamespaces": llx.ArrayData(toAnyStrings(executionScopeKubernetesNamespaces(scope)), types.String),
-		"scriptNames":          llx.ArrayData(toAnyStrings(executionScopeScriptNames(scope)), types.String),
-		"remoteShellRules":     llx.ArrayData(rules, types.Resource("datadog.executionPolicy.remoteShellRule")),
+		"__id":                  llx.StringData(policyID + "/scopeRestriction"),
+		"scopeType":             llx.StringData(executionScopeType(scope)),
+		"kubernetesNamespaces":  llx.ArrayData(toAnyStrings(executionScopeKubernetesNamespaces(scope)), types.String),
+		"scriptNames":           llx.ArrayData(toAnyStrings(executionScopeScriptNames(scope)), types.String),
+		"remoteShellRules":      llx.ArrayData(rules, types.Resource("datadog.executionPolicy.remoteShellRule")),
+		"awsRegions":            llx.ArrayData(toAnyStrings(executionScopeAwsRegions(scope)), types.String),
+		"azureSubscriptions":    llx.ArrayData(toAnyStrings(executionScopeAzureSubscriptions(scope)), types.String),
+		"slackChannelSelectors": llx.ArrayData(toAnyStrings(executionScopeSlackChannelSelectors(scope)), types.String),
 	})
 	if err != nil {
 		return nil, err
@@ -307,13 +363,13 @@ func createExecutionPolicyScope(runtime *plugin.Runtime, policyID string, scope 
 	return res.(*mqlDatadogExecutionPolicyScopeRestriction), nil
 }
 
-func createExecutionPolicyRemoteShellRules(runtime *plugin.Runtime, policyID string, scope *datadogV2.ExecutionPolicyScope) ([]interface{}, error) {
+func createExecutionPolicyRemoteShellRules(runtime *plugin.Runtime, policyID string, scope *datadogV2.ExecutionPolicyScope) ([]any, error) {
 	if scope == nil || scope.RemoteActionRshell == nil {
-		return []interface{}{}, nil
+		return []any{}, nil
 	}
 
 	rules := scope.RemoteActionRshell.GetRules()
-	out := make([]interface{}, 0, len(rules))
+	out := make([]any, 0, len(rules))
 	for i, rule := range rules {
 		res, err := CreateResource(runtime, "datadog.executionPolicy.remoteShellRule", map[string]*llx.RawData{
 			// The rules carry no identifier of their own, so position within
@@ -330,8 +386,8 @@ func createExecutionPolicyRemoteShellRules(runtime *plugin.Runtime, policyID str
 	return out, nil
 }
 
-func createExecutionPolicyTargets(runtime *plugin.Runtime, policyID string, targets []datadogV2.ExecutionPolicyTarget) ([]interface{}, error) {
-	out := make([]interface{}, 0, len(targets))
+func createExecutionPolicyTargets(runtime *plugin.Runtime, policyID string, targets []datadogV2.ExecutionPolicyTarget) ([]any, error) {
+	out := make([]any, 0, len(targets))
 	for i, target := range targets {
 		res, err := CreateResource(runtime, "datadog.executionPolicy.target", map[string]*llx.RawData{
 			// Targets carry no identifier of their own either, and two targets

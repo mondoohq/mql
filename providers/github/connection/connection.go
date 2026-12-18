@@ -8,11 +8,13 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/bradleyfalzon/ghinstallation/v2"
 	"github.com/cockroachdb/errors"
-	"github.com/google/go-github/v91/github"
+	"github.com/google/go-github/v93/github"
 	"github.com/hashicorp/go-retryablehttp"
 	"github.com/mitchellh/hashstructure/v2"
 	"github.com/rs/zerolog"
@@ -35,6 +37,12 @@ const (
 	OPTION_ENTERPRISE_URL          = "enterprise-url"
 )
 
+// enterpriseVersionHeader is the response header a GitHub Enterprise Server
+// installation stamps on every API response. GitHub.com and GitHub Enterprise
+// Cloud do not send it, which is what makes its presence a reliable way to
+// tell a self-hosted installation apart from the hosted product.
+const enterpriseVersionHeader = "X-GitHub-Enterprise-Version"
+
 // githubRequestTimeout bounds a single HTTP attempt end-to-end (dial, TLS,
 // headers, body). Without it a connection that stops responding blocks the
 // calling goroutine indefinitely — and scans execute assets with
@@ -48,6 +56,21 @@ type GithubConnection struct {
 	asset  *inventory.Asset
 	client *github.Client
 	ctx    context.Context
+
+	// Base URL the connection was pointed at, empty for GitHub.com and GitHub
+	// Enterprise Cloud.
+	enterpriseURL string
+
+	// Web host of the enterprise URL, empty for github.com and for a host
+	// name that fails validHost. The platform ids of the connection carry it.
+	host string
+
+	// The installed release cannot change under a running scan, so it is read
+	// once and shared: both github.metadata and every organization's feature
+	// availability ask for it.
+	enterpriseVersionOnce sync.Once
+	enterpriseVersion     string
+	enterpriseVersionErr  error
 
 	// Used to avoid verifying a client with the same options more than once
 	OptionsHash uint64
@@ -104,11 +127,13 @@ func NewGithubConnection(id uint32, asset *inventory.Asset) (*GithubConnection, 
 	connectionOpts := connectionOptionsFromConfigOptions(asset.Connections[0])
 
 	var clientOpts []github.ClientOptionsFunc
+	var host string
 	if connectionOpts.EnterpriseURL != "" {
 		parsedUrl, err := url.Parse(connectionOpts.EnterpriseURL)
 		if err != nil {
 			return nil, err
 		}
+		host = enterpriseHost(parsedUrl)
 
 		baseUrl := parsedUrl.JoinPath("api/v3/")
 		uploadUrl := parsedUrl.JoinPath("api/uploads/")
@@ -137,12 +162,79 @@ func NewGithubConnection(id uint32, asset *inventory.Asset) (*GithubConnection, 
 	}
 
 	return &GithubConnection{
-		Connection:  plugin.NewConnection(id, asset),
-		asset:       asset,
-		client:      client,
-		ctx:         ctx,
-		OptionsHash: hash,
+		Connection:    plugin.NewConnection(id, asset),
+		asset:         asset,
+		client:        client,
+		ctx:           ctx,
+		enterpriseURL: connectionOpts.EnterpriseURL,
+		host:          host,
+		OptionsHash:   hash,
 	}, nil
+}
+
+// enterpriseHost returns the host that goes into the platform ids, or "" when
+// the ids carry no host. Every enterprise URL other than github.com gets a
+// host: GitHub Enterprise Cloud with data residency (<name>.ghe.com) and
+// GitHub Enterprise Server. The host is the host name in lower case, without
+// the port. On a <name>.ghe.com host, a leading "api." label is the API form
+// of the same host (api.<name>.ghe.com) and is dropped. github.com, and a host
+// name that fails validHost, keep the ids without a host.
+func enterpriseHost(enterpriseURL *url.URL) string {
+	host := strings.ToLower(enterpriseURL.Hostname())
+	if strings.HasSuffix(host, ".ghe.com") {
+		host = strings.TrimPrefix(host, "api.")
+	}
+	if host == "github.com" || host == "api.github.com" || !validHost(host) {
+		return ""
+	}
+	return host
+}
+
+// validHost reports whether host has only a-z, 0-9, '-' and '.', does not
+// start or end with '.' or '-', and has no "..".
+func validHost(host string) bool {
+	if host == "" || strings.Contains(host, "..") {
+		return false
+	}
+	if strings.Trim(host, ".-") != host {
+		return false
+	}
+	return !strings.ContainsFunc(host, func(r rune) bool {
+		return (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' && r != '.'
+	})
+}
+
+// EnterpriseVersion reports the release a GitHub Enterprise Server
+// installation runs, read from the version header the installation stamps on
+// its API responses. It is empty on GitHub.com and on GitHub Enterprise Cloud,
+// neither of which sends the header, and on an installation configured to
+// withhold it.
+func (c *GithubConnection) EnterpriseVersion() (string, error) {
+	c.enterpriseVersionOnce.Do(func() {
+		// Zen is the cheapest endpoint that answers on both GitHub.com and a
+		// GitHub Enterprise Server installation. Only its headers matter here.
+		_, resp, err := c.client.Meta.Zen(c.ctx)
+		if err != nil {
+			c.enterpriseVersionErr = err
+			return
+		}
+		if resp == nil || resp.Response == nil {
+			return
+		}
+		c.enterpriseVersion = resp.Header.Get(enterpriseVersionHeader)
+	})
+	return c.enterpriseVersion, c.enterpriseVersionErr
+}
+
+// IsEnterpriseServer reports whether the target is a GitHub Enterprise Server
+// installation. The version header is authoritative; the configured base URL
+// is the fallback for an installation that withholds it.
+func (c *GithubConnection) IsEnterpriseServer() (bool, error) {
+	version, err := c.EnterpriseVersion()
+	if err != nil {
+		return false, err
+	}
+	return version != "" || c.enterpriseURL != "", nil
 }
 
 func (c *GithubConnection) Name() string {
@@ -207,7 +299,13 @@ func newGithubAppClient(opts githubConnectionOptions, clientOpts ...github.Clien
 	}
 
 	clientOpts = append(clientOpts, github.WithHTTPClient(newGithubRetryableClient(&http.Client{Transport: itr})))
-	return github.NewClient(clientOpts...)
+	client, err := github.NewClient(clientOpts...)
+	if err != nil {
+		return nil, err
+	}
+	// The installation token comes from the same API host as every other call.
+	itr.BaseURL = client.BaseURL()
+	return client, nil
 }
 
 func newGithubTokenClient(opts githubConnectionOptions, clientOpts ...github.ClientOptionsFunc) (*github.Client, error) {

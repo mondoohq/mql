@@ -1,0 +1,16 @@
+{
+  "request_id": "716cc3af-055e-e6d5-f646-e0d7f6a73324",
+  "lease_id": "",
+  "renewable": false,
+  "lease_duration": 0,
+  "data": {
+    "keys": [
+      "ci",
+      "open"
+    ]
+  },
+  "wrap_info": null,
+  "warnings": null,
+  "auth": null,
+  "mount_type": "approle"
+}

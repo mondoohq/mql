@@ -12,11 +12,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/go-github/v91/github"
+	"github.com/google/go-github/v93/github"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
+	"go.mondoo.com/mql/providers-sdk/v1/util/sshutil"
 	"go.mondoo.com/mql/providers/github/connection"
 	"go.mondoo.com/mql/types"
 )
@@ -500,7 +501,7 @@ func (g *mqlGithubOrganization) oauthApps() ([]any, error) {
 	orgLogin := g.Login.Data
 
 	opts := &github.CredentialAuthorizationsListOptions{
-		ListOptions: github.ListOptions{PerPage: paginationPerPage},
+		PerPage: paginationPerPage,
 	}
 	var allCreds []*github.CredentialAuthorization
 	for {
@@ -645,7 +646,7 @@ func (g *mqlGithubOrganization) personalAccessTokens() ([]any, error) {
 	orgLogin := g.Login.Data
 
 	opts := &github.ListFineGrainedPATOptions{
-		ListOptions: github.ListOptions{PerPage: paginationPerPage},
+		PerPage: paginationPerPage,
 	}
 	var allPATs []*github.PersonalAccessToken
 	for {
@@ -703,9 +704,11 @@ func (g *mqlGithubOrganizationAuditLogStreamConfig) id() (string, error) {
 	return g.__id, nil
 }
 
-// ghAuditLogStream represents the response of the (private) GitHub Enterprise
-// Cloud audit log stream config endpoint.
-// API docs: GET /orgs/{org}/audit-log/stream-config (Enterprise Cloud only).
+// ghAuditLogStream represents the response of the GitHub audit log stream
+// config endpoint, GET /orgs/{org}/audit-log/stream-config. The path is absent
+// from GitHub's published REST descriptions for github.com, GitHub Enterprise
+// Cloud and GitHub Enterprise Server, all of which carry audit log streaming
+// only under /enterprises/{enterprise}/audit-log/streams.
 type ghAuditLogStream struct {
 	ID         int64      `json:"id"`
 	StreamType string     `json:"stream_type"`
@@ -713,6 +716,37 @@ type ghAuditLogStream struct {
 	PausedAt   *time.Time `json:"paused_at"`
 	CreatedAt  *time.Time `json:"created_at"`
 	UpdatedAt  *time.Time `json:"updated_at"`
+}
+
+// httpStatusOf returns the HTTP status a GitHub API failure carries, taken from
+// the response when the client returned one and otherwise from the typed error.
+// Transport failures carry no status and report 0.
+func httpStatusOf(resp *github.Response, err error) int {
+	if resp != nil && resp.Response != nil {
+		return resp.StatusCode
+	}
+	var ghErr *github.ErrorResponse
+	if errors.As(err, &ghErr) && ghErr.Response != nil {
+		return ghErr.Response.StatusCode
+	}
+	return 0
+}
+
+// auditLogStreamConfigError reports why an organization's audit log streaming
+// configuration could not be read. A failed read is never turned into a null
+// resource: a policy asserting `enabled` would then read "we could not tell" as
+// "streaming is off".
+func auditLogStreamConfigError(orgLogin string, resp *github.Response, err error) error {
+	if err == nil {
+		return nil
+	}
+	switch httpStatusOf(resp, err) {
+	case http.StatusNotFound:
+		return fmt.Errorf("audit log streaming configuration for organization %q could not be read: GitHub serves audit log streams from the enterprise endpoints (GET /enterprises/{enterprise}/audit-log/streams): %w", orgLogin, err)
+	case http.StatusUnauthorized, http.StatusForbidden:
+		return fmt.Errorf("audit log streaming configuration for organization %q could not be read: access denied, this requires organization owner access on GitHub Enterprise Cloud: %w", orgLogin, err)
+	}
+	return fmt.Errorf("audit log streaming configuration for organization %q could not be read: %w", orgLogin, err)
 }
 
 func (g *mqlGithubOrganization) auditLogStreamConfig() (*mqlGithubOrganizationAuditLogStreamConfig, error) {
@@ -726,13 +760,7 @@ func (g *mqlGithubOrganization) auditLogStreamConfig() (*mqlGithubOrganizationAu
 	var stream ghAuditLogStream
 	resp, err := doRawJSON(conn.Context(), conn.Client(), urlStr, &stream)
 	if err != nil {
-		// 404 means no stream configured or org isn't enterprise; treat as null
-		// (matches samlConfig / ipAllowList pattern).
-		if isAccessDeniedOrNotFound(err) || (resp != nil && resp.StatusCode == http.StatusNotFound) {
-			g.AuditLogStreamConfig.State = plugin.StateIsSet | plugin.StateIsNull
-			return nil, nil
-		}
-		return nil, err
+		return nil, auditLogStreamConfigError(orgLogin, resp, err)
 	}
 
 	// Prefer the API's `enabled` field; fall back to "stream is configured" if
@@ -843,6 +871,28 @@ func keyAgeInDays(createdAt *github.Timestamp) int64 {
 	return int64(time.Since(createdAt.Time).Hours() / 24)
 }
 
+// sshKeyArgs sets the algorithm, bits and fingerprint fields parsed from an
+// OpenSSH public key line on args. All three are null when the key is absent
+// or cannot be parsed; bits is also null for a key type with no known size,
+// such as an ML-DSA hybrid.
+func sshKeyArgs(args map[string]*llx.RawData, key *string) {
+	args["algorithm"] = llx.NilData
+	args["bits"] = llx.NilData
+	args["fingerprint"] = llx.NilData
+	if key == nil {
+		return
+	}
+	pk, ok := sshutil.ParsePublicKeyLine(*key)
+	if !ok {
+		return
+	}
+	args["algorithm"] = llx.StringData(pk.Algorithm)
+	args["fingerprint"] = llx.StringData(pk.Fingerprint)
+	if pk.Bits > 0 {
+		args["bits"] = llx.IntData(pk.Bits)
+	}
+}
+
 // newMqlDeployKey builds a deploy key. repo is the repository the key was read
 // from, when the caller has it; passing it sets the key's repository field
 // outright, so repository() -- one Repositories.Get per key, for a repository
@@ -862,7 +912,9 @@ func newMqlDeployKey(runtime *plugin.Runtime, k *github.Key, repo *mqlGithubRepo
 		"createdAt": llx.TimeDataPtr(githubTimestamp(k.CreatedAt)),
 		"lastUsed":  llx.TimeDataPtr(githubTimestamp(k.LastUsed)),
 		"ageInDays": llx.IntData(keyAgeInDays(k.CreatedAt)),
+		"enabled":   llx.BoolDataPtr(k.Enabled),
 	}
+	sshKeyArgs(args, k.Key)
 	r, err := CreateResource(runtime, "github.deployKey", args)
 	if err != nil {
 		return nil, err
@@ -910,7 +962,7 @@ func (g *mqlGithubDeployKey) repository() (*mqlGithubRepository, error) {
 		}
 		return nil, err
 	}
-	return newMqlGithubRepository(g.MqlRuntime, repo)
+	return newMqlGithubRepositoryFromGet(g.MqlRuntime, repo)
 }
 
 func (g *mqlGithubRepository) deployKeys() ([]any, error) {
@@ -1009,6 +1061,7 @@ func newMqlPublicKey(runtime *plugin.Runtime, k *github.Key, userLogin string) (
 		"createdAt": llx.TimeDataPtr(githubTimestamp(k.CreatedAt)),
 		"ageInDays": llx.IntData(keyAgeInDays(k.CreatedAt)),
 	}
+	sshKeyArgs(args, k.Key)
 	r, err := CreateResource(runtime, "github.publicKey", args)
 	if err != nil {
 		return nil, err
@@ -1169,4 +1222,12 @@ func (g *mqlGithubRepository) codeowners() (*mqlGithubRepositoryCodeowners, erro
 		return nil, err
 	}
 	return res.(*mqlGithubRepositoryCodeowners), nil
+}
+
+// certificate parses the IdP certificate GitHub validates SAML assertions with.
+func (g *mqlGithubOrganizationSamlConfig) certificate() (plugin.Resource, error) {
+	if g.IdpCertificate.Error != nil {
+		return nil, g.IdpCertificate.Error
+	}
+	return firstNetworkCertificate(g.MqlRuntime, certificatePEM(g.IdpCertificate.Data), &g.Certificate)
 }

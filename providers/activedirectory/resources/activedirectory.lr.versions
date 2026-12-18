@@ -5,6 +5,7 @@ activedirectory 13.0.1
 activedirectory.certificateAuthorities 13.0.1
 activedirectory.certificateAuthority 13.0.1
 activedirectory.certificateAuthority.caType 13.0.1
+activedirectory.certificateAuthority.certificate 14.1.1
 activedirectory.certificateAuthority.certificateExpiration 13.0.1
 activedirectory.certificateAuthority.certificateTemplates 13.0.1
 activedirectory.certificateAuthority.dangerousCAPermissions 13.0.1
@@ -67,6 +68,7 @@ activedirectory.computer.passwordAgeDays 13.0.1
 activedirectory.computer.protocolTransition 13.0.1
 activedirectory.computer.pwdLastSet 13.0.1
 activedirectory.computer.rbcd 13.0.1
+activedirectory.computer.rbcdPrincipals 14.0.0
 activedirectory.computer.sAMAccountName 13.0.1
 activedirectory.computer.servicePrincipalNames 13.0.1
 activedirectory.computer.sid 13.0.1
@@ -170,6 +172,10 @@ activedirectory.groups 13.0.1
 activedirectory.lapsEnabled 13.0.1
 activedirectory.ldapChannelBindingRequired 13.0.2
 activedirectory.ldapSigningRequired 13.0.1
+activedirectory.ldapTlsCertificate 14.0.16
+activedirectory.ldapTlsCipherSuite 14.0.16
+activedirectory.ldapTlsKeyExchangeGroup 14.0.16
+activedirectory.ldapTlsVersion 14.0.16
 activedirectory.machineAccountQuota 13.0.1
 activedirectory.netbiosName 13.0.1
 activedirectory.organizationalUnits 13.0.1
@@ -182,6 +188,7 @@ activedirectory.ou.name 13.0.1
 activedirectory.ou.whenCreated 13.0.1
 activedirectory.passwordPolicy 13.0.1
 activedirectory.pkiObject 13.0.1
+activedirectory.pkiObject.certificates 14.1.1
 activedirectory.pkiObject.dangerousAclPrincipals 13.0.1
 activedirectory.pkiObject.distinguishedName 13.0.1
 activedirectory.pkiObject.isVulnerableESC5 13.0.1
@@ -237,6 +244,7 @@ activedirectory.user.ouPath 13.0.1
 activedirectory.user.passwordAgeDays 13.0.1
 activedirectory.user.passwordNeverExpires 13.0.1
 activedirectory.user.passwordNotRequired 13.0.1
+activedirectory.user.primaryGroupId 14.0.0
 activedirectory.user.protectedUser 13.0.1
 activedirectory.user.pwdLastSet 13.0.1
 activedirectory.user.reversibleEncryption 13.0.1

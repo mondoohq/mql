@@ -77,7 +77,7 @@ func NewAlicloudConnection(id uint32, asset *inventory.Asset, conf *inventory.Co
 
 	conn.region = firstNonEmpty(opts[OptionRegion], os.Getenv("ALIBABA_CLOUD_REGION"), os.Getenv("ALIBABA_CLOUD_REGION_ID"), DefaultRegion)
 	if regions := opts[OptionRegions]; regions != "" {
-		for _, r := range strings.Split(regions, ",") {
+		for r := range strings.SplitSeq(regions, ",") {
 			if r = strings.TrimSpace(r); r != "" {
 				conn.regionFilter = append(conn.regionFilter, r)
 			}
@@ -93,13 +93,9 @@ func NewAlicloudConnection(id uint32, asset *inventory.Asset, conf *inventory.Co
 	}
 	securityToken := firstNonEmpty(os.Getenv("ALIBABA_CLOUD_SECURITY_TOKEN"), os.Getenv("ALICLOUD_SECURITY_TOKEN"))
 
-	// A secret passed through the inventory credential vault takes precedence
-	// over the environment for the access-key secret.
-	for _, c := range conf.Credentials {
-		if c != nil && c.Type == vault.CredentialType_password && len(c.Secret) > 0 {
-			accessKeySecret = string(c.Secret)
-		}
-	}
+	// Secrets passed through the inventory credential vault take precedence
+	// over the environment.
+	accessKeySecret, securityToken = vaultSecrets(conf.Credentials, accessKeySecret, securityToken)
 
 	cred, err := resolveCredential(opts, accessKeyID, accessKeySecret, securityToken)
 	if err != nil {
@@ -114,6 +110,24 @@ func NewAlicloudConnection(id uint32, asset *inventory.Asset, conf *inventory.Co
 	return conn, nil
 }
 
+// vaultSecrets returns the access-key secret and STS token, preferring the
+// values carried in the credential vault: the access-key secret as a password
+// credential and the STS token as a bearer credential.
+func vaultSecrets(creds []*vault.Credential, accessKeySecret, securityToken string) (string, string) {
+	for _, c := range creds {
+		if c == nil || len(c.Secret) == 0 {
+			continue
+		}
+		switch c.Type {
+		case vault.CredentialType_password:
+			accessKeySecret = string(c.Secret)
+		case vault.CredentialType_bearer:
+			securityToken = string(c.Secret)
+		}
+	}
+	return accessKeySecret, securityToken
+}
+
 // resolveCredential builds a Darabonba credential from the supplied static
 // values. When a role ARN is present it assumes that role; when an access key
 // pair is present it uses it directly (with an optional STS token); otherwise it
@@ -126,24 +140,24 @@ func resolveCredential(opts map[string]string, accessKeyID, accessKeySecret, sec
 	case roleArn != "" && accessKeyID != "" && accessKeySecret != "":
 		sessionName := firstNonEmpty(opts[OptionRoleSessionName], "mondoo")
 		return credential.NewCredential(&credential.Config{
-			Type:            strPtr("ram_role_arn"),
-			AccessKeyId:     strPtr(accessKeyID),
-			AccessKeySecret: strPtr(accessKeySecret),
-			RoleArn:         strPtr(roleArn),
-			RoleSessionName: strPtr(sessionName),
+			Type:            new("ram_role_arn"),
+			AccessKeyId:     new(accessKeyID),
+			AccessKeySecret: new(accessKeySecret),
+			RoleArn:         new(roleArn),
+			RoleSessionName: new(sessionName),
 		})
 	case accessKeyID != "" && accessKeySecret != "" && securityToken != "":
 		return credential.NewCredential(&credential.Config{
-			Type:            strPtr("sts"),
-			AccessKeyId:     strPtr(accessKeyID),
-			AccessKeySecret: strPtr(accessKeySecret),
-			SecurityToken:   strPtr(securityToken),
+			Type:            new("sts"),
+			AccessKeyId:     new(accessKeyID),
+			AccessKeySecret: new(accessKeySecret),
+			SecurityToken:   new(securityToken),
 		})
 	case accessKeyID != "" && accessKeySecret != "":
 		return credential.NewCredential(&credential.Config{
-			Type:            strPtr("access_key"),
-			AccessKeyId:     strPtr(accessKeyID),
-			AccessKeySecret: strPtr(accessKeySecret),
+			Type:            new("access_key"),
+			AccessKeyId:     new(accessKeyID),
+			AccessKeySecret: new(accessKeySecret),
 		})
 	default:
 		// Default credential chain: environment variables, the shared
@@ -204,4 +218,5 @@ func firstNonEmpty(vals ...string) string {
 	return ""
 }
 
-func strPtr(s string) *string { return &s }
+//go:fix inline
+func strPtr(s string) *string { return new(s) }

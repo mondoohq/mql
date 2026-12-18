@@ -24,6 +24,20 @@ var mcpClientResources = []string{
 	"github.copilot",
 	"gemini",
 	"windsurf",
+	"breezell",
+	"claude.desktop",
+	"goose",
+	"qwen.code",
+	"augment",
+	"openhands",
+	"cline",
+	"mistral.vibe",
+	"opencode",
+	"kilocode",
+	"antigravity",
+	"devin.cli",
+	"deepseek.harness",
+	"grok.build",
 }
 
 // mcpClientLike is satisfied by every AI tool resource that lists MCP servers.
@@ -32,7 +46,7 @@ type mcpClientLike interface {
 }
 
 // mcpServerLike is satisfied by every *.mcpServer resource. The field names are
-// identical across tools, so one interface covers all six concrete types.
+// identical across tools, so one interface covers every concrete type.
 type mcpServerLike interface {
 	plugin.Resource
 	GetName() *plugin.TValue[string]

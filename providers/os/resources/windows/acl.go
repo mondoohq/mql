@@ -12,26 +12,38 @@ import (
 	"go.mondoo.com/mql/providers/os/resources/powershell"
 )
 
-// AclScript builds the PowerShell that reads a filesystem object's
-// discretionary access control list.
+// AclScript builds the PowerShell that reads the discretionary access control
+// list of a filesystem object or a registry key.
 //
-// Two things are done here rather than left to the caller. The identity of
-// each entry is translated to a SID inside a try/catch, so an entry naming a
-// deleted account is still reported with its raw identity instead of taking
-// the whole list down. And the access mask is widened through BitConverter
-// rather than cast: FileSystemRights is a signed 32 bit enum, so a mask with
-// the generic bits set (0xE0010000, say) is a negative number that
+// Three things are done here rather than left to the caller. The entries are
+// read with their SIDs, which the access control list stores, and each SID is
+// translated to an account name inside a try/catch. Translating the other way,
+// from the name .NET renders back to a SID, fails for principals such as
+// APPLICATION PACKAGE AUTHORITY\ALL APPLICATION PACKAGES (S-1-15-2-1), and an
+// entry naming a deleted account keeps the SID as its identity instead of
+// taking the whole list down. The access mask is widened through
+// BitConverter rather than cast: FileSystemRights is a signed 32 bit enum, so
+// a mask with the generic bits set (0xE0010000, say) is a negative number that
 // [uint32] refuses outright with "Value was either too large or too small".
+//
+// And a registry key is read through the key itself. Windows PowerShell 5.1's
+// Get-Acl -LiteralPath reports every registry path as not found ("Cannot find
+// path 'HKEY_LOCAL_MACHINE\...' because it does not exist"), and -Path would
+// expand wildcards in the key name. A registry rule carries its mask in
+// RegistryRights, not FileSystemRights, and the Registry flag tells the
+// parser which set of rights the mask holds.
 func AclScript(path string) string {
 	return `$ErrorActionPreference='Stop'
 $p=` + powershell.SingleQuote(path) + `
-$a=Get-Acl -LiteralPath $p
+$v=$null;$d=$null;$null=$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($p,[ref]$v,[ref]$d);$r=$v.Name -eq 'Registry'
+if($r){$a=(Get-Item -LiteralPath $p).GetAccessControl()}else{$a=Get-Acl -LiteralPath $p}
 [ordered]@{
-Path=$p;Owner=[string]$a.Owner;Group=[string]$a.Group;Sddl=[string]$a.Sddl;Protected=$a.AreAccessRulesProtected
+Path=$p;Registry=$r;Owner=[string]$a.Owner;Group=[string]$a.Group;Sddl=[string]$a.Sddl;Protected=$a.AreAccessRulesProtected
 OwnerSid=$(try{[string]$a.GetOwner([System.Security.Principal.SecurityIdentifier]).Value}catch{''})
-Access=@($a.Access|ForEach-Object{
-$s='';try{$s=[string]$_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value}catch{}
-[ordered]@{Identity=[string]$_.IdentityReference;Sid=$s;Type=[string]$_.AccessControlType;Rights=[string]$_.FileSystemRights;Mask=[int64][System.BitConverter]::ToUInt32([System.BitConverter]::GetBytes([int]$_.FileSystemRights),0);Inherited=$_.IsInherited;InheritanceFlags=[string]$_.InheritanceFlags;PropagationFlags=[string]$_.PropagationFlags}})
+Access=@($a.GetAccessRules($true,$true,[System.Security.Principal.SecurityIdentifier])|ForEach-Object{
+$s=[string]$_.IdentityReference.Value;$n=$s;try{$n=[string]$_.IdentityReference.Translate([System.Security.Principal.NTAccount]).Value}catch{}
+$m=if($r){$_.RegistryRights}else{$_.FileSystemRights}
+[ordered]@{Identity=$n;Sid=$s;Type=[string]$_.AccessControlType;Rights=[string]$m;Mask=[int64][System.BitConverter]::ToUInt32([System.BitConverter]::GetBytes([int]$m),0);Inherited=$_.IsInherited;InheritanceFlags=[string]$_.InheritanceFlags;PropagationFlags=[string]$_.PropagationFlags}})
 }|ConvertTo-Json -Depth 5 -Compress`
 }
 
@@ -60,6 +72,19 @@ const (
 	AclGenericRead    int64 = 0x80000000
 )
 
+// Windows registry key access rights, as defined by the RegistryRights
+// enumeration. Delete, the permission rights and the generic bits are the same
+// standard rights a file uses; the low bits mean something else entirely.
+const (
+	AclKeyQueryValues      int64 = 0x000001
+	AclKeySetValue         int64 = 0x000002
+	AclKeyCreateSubKey     int64 = 0x000004
+	AclKeyEnumerateSubKeys int64 = 0x000008
+	AclKeyNotify           int64 = 0x000010
+	AclKeyCreateLink       int64 = 0x000020
+	AclKeyFullControl      int64 = 0x0F003F
+)
+
 // Groupings behind the derived predicates.
 const (
 	aclReadMask = AclReadData | AclReadExtendedAttributes | AclReadAttributes |
@@ -81,9 +106,30 @@ const (
 	aclPermissionChangeMask = AclChangePermissions | AclTakeOwnership | AclGenericAll
 )
 
-// WindowsAcl is a filesystem object's discretionary access control list.
+// Groupings for a registry key. Read on a file mask would count KEY_NOTIFY
+// (0x10, WriteExtendedAttributes on a file) as a write, which makes every
+// principal holding ReadKey a writer; the key masks are kept apart for that.
+// A key has no execute right of its own: ExecuteKey is the same mask as
+// ReadKey, so only the generic bits count as execute.
+const (
+	aclKeyReadMask = AclKeyQueryValues | AclKeyEnumerateSubKeys | AclKeyNotify |
+		AclReadPermissions | AclGenericRead | AclGenericAll
+
+	aclKeyWriteMask = AclKeySetValue | AclKeyCreateSubKey | AclKeyCreateLink |
+		AclDelete | AclGenericWrite | AclGenericAll
+
+	aclKeyExecuteMask = AclGenericExecute | AclGenericAll
+
+	aclKeyDeleteMask = AclDelete | AclGenericAll
+)
+
+// WindowsAcl is the discretionary access control list of a filesystem object
+// or a registry key.
 type WindowsAcl struct {
-	Path     string `json:"Path"`
+	Path string `json:"Path"`
+	// Registry is true for a registry key, whose entries carry RegistryRights
+	// masks rather than FileSystemRights masks.
+	Registry bool   `json:"Registry"`
 	Owner    string `json:"Owner"`
 	OwnerSid string `json:"OwnerSid"`
 	Group    string `json:"Group"`
@@ -107,34 +153,79 @@ type WindowsAclEntry struct {
 	Inherited        bool   `json:"Inherited"`
 	InheritanceFlags string `json:"InheritanceFlags"`
 	PropagationFlags string `json:"PropagationFlags"`
+	// Registry is copied from the list by ParseWindowsAcl, so the predicates
+	// read the mask with the rights of the object it came from.
+	Registry bool `json:"-"`
 }
 
-// AllowsRead reports whether the entry covers any form of read.
-func (e WindowsAclEntry) AllowsRead() bool { return e.Mask&aclReadMask != 0 }
+// The allows* predicates answer what an entry grants, so every one of them is
+// false on a deny entry, whatever its mask: a deny entry for write is not a
+// write grant. The covers* helpers answer what the mask names, regardless of
+// the entry type.
 
-// AllowsWrite reports whether the entry covers any form of write, including
+func (e WindowsAclEntry) coversRead() bool {
+	if e.Registry {
+		return e.Mask&aclKeyReadMask != 0
+	}
+	return e.Mask&aclReadMask != 0
+}
+
+func (e WindowsAclEntry) coversWrite() bool {
+	if e.Registry {
+		return e.Mask&aclKeyWriteMask != 0
+	}
+	return e.Mask&aclWriteMask != 0
+}
+
+func (e WindowsAclEntry) coversExecute() bool {
+	if e.Registry {
+		return e.Mask&aclKeyExecuteMask != 0
+	}
+	return e.Mask&aclExecuteMask != 0
+}
+
+func (e WindowsAclEntry) coversDelete() bool {
+	if e.Registry {
+		return e.Mask&aclKeyDeleteMask != 0
+	}
+	return e.Mask&aclDeleteMask != 0
+}
+
+func (e WindowsAclEntry) coversFullControl() bool {
+	full := AclFullControl
+	if e.Registry {
+		full = AclKeyFullControl
+	}
+	return e.Mask&AclGenericAll != 0 || e.Mask&full == full
+}
+func (e WindowsAclEntry) coversPermissionChange() bool {
+	return e.Mask&aclPermissionChangeMask != 0
+}
+
+// AllowsRead reports whether the entry grants any form of read.
+func (e WindowsAclEntry) AllowsRead() bool { return e.IsAllow() && e.coversRead() }
+
+// AllowsWrite reports whether the entry grants any form of write, including
 // appending, changing attributes, and deleting.
-func (e WindowsAclEntry) AllowsWrite() bool { return e.Mask&aclWriteMask != 0 }
+func (e WindowsAclEntry) AllowsWrite() bool { return e.IsAllow() && e.coversWrite() }
 
-// AllowsExecute reports whether the entry covers executing a file or
+// AllowsExecute reports whether the entry grants executing a file or
 // traversing a directory.
-func (e WindowsAclEntry) AllowsExecute() bool { return e.Mask&aclExecuteMask != 0 }
+func (e WindowsAclEntry) AllowsExecute() bool { return e.IsAllow() && e.coversExecute() }
 
-// AllowsDelete reports whether the entry covers deleting the object or its
+// AllowsDelete reports whether the entry grants deleting the object or its
 // children.
-func (e WindowsAclEntry) AllowsDelete() bool { return e.Mask&aclDeleteMask != 0 }
+func (e WindowsAclEntry) AllowsDelete() bool { return e.IsAllow() && e.coversDelete() }
 
-// AllowsFullControl reports whether the entry covers every right, either as
+// AllowsFullControl reports whether the entry grants every right, either as
 // the full FileSystemRights set or as the generic all mask.
-func (e WindowsAclEntry) AllowsFullControl() bool {
-	return e.Mask&AclGenericAll != 0 || e.Mask&AclFullControl == AclFullControl
-}
+func (e WindowsAclEntry) AllowsFullControl() bool { return e.IsAllow() && e.coversFullControl() }
 
 // AllowsPermissionChange reports whether the entry lets the principal rewrite
 // the access control list or take ownership, either of which lets it grant
 // itself every other right.
 func (e WindowsAclEntry) AllowsPermissionChange() bool {
-	return e.Mask&aclPermissionChangeMask != 0
+	return e.IsAllow() && e.coversPermissionChange()
 }
 
 // IsAllow reports whether the entry grants rather than denies.
@@ -152,7 +243,7 @@ func (a *WindowsAcl) AllowedWritePrincipals() []string {
 	seen := make(map[string]struct{}, len(a.Access))
 	res := []string{}
 	for _, e := range a.Access {
-		if !e.IsAllow() || !e.AllowsWrite() {
+		if !e.AllowsWrite() {
 			continue
 		}
 		if _, ok := seen[e.Identity]; ok {
@@ -160,6 +251,31 @@ func (a *WindowsAcl) AllowedWritePrincipals() []string {
 		}
 		seen[e.Identity] = struct{}{}
 		res = append(res, e.Identity)
+	}
+	return res
+}
+
+// AllowedWritePrincipalSids returns the security identifiers of the accounts
+// named by allow entries that grant any form of write, in the order the
+// entries appear and without repeats.
+//
+// Account names are localized: the same stock entry reads NT AUTHORITY\SYSTEM
+// on an English system, AUTORITE NT\Système on a French one, and
+// NT-AUTORITÄT\SYSTEM on a German one, so an audit comparing names passes in
+// one language only. A SID is the same everywhere. Deny entries are not
+// subtracted, for the reason given on AllowedWritePrincipals.
+func (a *WindowsAcl) AllowedWritePrincipalSids() []string {
+	seen := make(map[string]struct{}, len(a.Access))
+	res := []string{}
+	for _, e := range a.Access {
+		if !e.AllowsWrite() {
+			continue
+		}
+		if _, ok := seen[e.Sid]; ok {
+			continue
+		}
+		seen[e.Sid] = struct{}{}
+		res = append(res, e.Sid)
 	}
 	return res
 }
@@ -205,6 +321,9 @@ func ParseWindowsAcl(input io.Reader) (*WindowsAcl, error) {
 	if err := json.NewDecoder(input).Decode(&res); err != nil {
 		return nil, err
 	}
+	for i := range res.Access {
+		res.Access[i].Registry = res.Registry
+	}
 	return &res, nil
 }
 
@@ -216,18 +335,20 @@ func ParseWindowsAcl(input io.Reader) (*WindowsAcl, error) {
 // right, which an unelevated session does not hold, and merging the two would
 // make an unprivileged session lose the discretionary list as well.
 //
-// The mask is widened through BitConverter for the same reason as in
-// AclScript: FileSystemRights is a signed 32 bit enum, so a mask carrying the
-// generic bits is a negative number that [uint32] refuses outright.
+// The entries are read with their SIDs and the mask is widened through
+// BitConverter for the same reasons as in AclScript: a name does not always
+// translate back to its SID, and FileSystemRights is a signed 32 bit enum, so
+// a mask carrying the generic bits is a negative number that [uint32] refuses
+// outright.
 func AclAuditScript(path string) string {
 	return `$ErrorActionPreference='Stop'
 $p=` + powershell.SingleQuote(path) + `
 $a=Get-Acl -LiteralPath $p -Audit
 [ordered]@{
 Path=$p
-Audit=@($a.Audit|ForEach-Object{
-$s='';try{$s=[string]$_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value}catch{}
-[ordered]@{Identity=[string]$_.IdentityReference;Sid=$s;AuditFlags=[string]$_.AuditFlags;Rights=[string]$_.FileSystemRights;Mask=[int64][System.BitConverter]::ToUInt32([System.BitConverter]::GetBytes([int]$_.FileSystemRights),0);Inherited=$_.IsInherited;InheritanceFlags=[string]$_.InheritanceFlags;PropagationFlags=[string]$_.PropagationFlags}})
+Audit=@($a.GetAuditRules($true,$true,[System.Security.Principal.SecurityIdentifier])|ForEach-Object{
+$s=[string]$_.IdentityReference.Value;$n=$s;try{$n=[string]$_.IdentityReference.Translate([System.Security.Principal.NTAccount]).Value}catch{}
+[ordered]@{Identity=$n;Sid=$s;AuditFlags=[string]$_.AuditFlags;Rights=[string]$_.FileSystemRights;Mask=[int64][System.BitConverter]::ToUInt32([System.BitConverter]::GetBytes([int]$_.FileSystemRights),0);Inherited=$_.IsInherited;InheritanceFlags=[string]$_.InheritanceFlags;PropagationFlags=[string]$_.PropagationFlags}})
 }|ConvertTo-Json -Depth 5 -Compress`
 }
 
@@ -261,7 +382,7 @@ type WindowsAclAuditEntry struct {
 // substring, so a future flag whose name contains another one cannot be
 // mistaken for it.
 func hasAuditFlag(flags, name string) bool {
-	for _, f := range strings.Split(flags, ",") {
+	for f := range strings.SplitSeq(flags, ",") {
 		if strings.EqualFold(strings.TrimSpace(f), name) {
 			return true
 		}

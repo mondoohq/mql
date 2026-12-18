@@ -19,12 +19,12 @@ type mqlDigitaloceanVpcNatGatewayInternal struct {
 	vpcUUIDs []string
 }
 
-func (r *mqlDigitalocean) vpcNatGateways() ([]interface{}, error) {
+func (r *mqlDigitalocean) vpcNatGateways() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
 
-	var all []interface{}
-	opt := &godo.VPCNATGatewaysListOptions{ListOptions: godo.ListOptions{PerPage: 200}}
+	var all []any
+	opt := &godo.VPCNATGatewaysListOptions{PerPage: 200}
 	for {
 		gateways, resp, err := client.VPCNATGateways.List(context.Background(), opt)
 		if err != nil {
@@ -35,21 +35,27 @@ func (r *mqlDigitalocean) vpcNatGateways() ([]interface{}, error) {
 				continue
 			}
 
-			ingressVpcs := make([]interface{}, 0, len(g.VPCs))
+			ingressVpcs := make([]any, 0, len(g.VPCs))
 			vpcUUIDs := make([]string, 0, len(g.VPCs))
+			attachments := make([]any, 0, len(g.VPCs))
 			for _, v := range g.VPCs {
 				if v == nil {
 					continue
 				}
+				att, err := newNatGatewayAttachment(r.MqlRuntime, g.ID, v)
+				if err != nil {
+					return nil, err
+				}
+				attachments = append(attachments, att)
 				vpcUUIDs = append(vpcUUIDs, v.VpcUUID)
-				ingressVpcs = append(ingressVpcs, map[string]interface{}{
+				ingressVpcs = append(ingressVpcs, map[string]any{
 					"vpcUuid":        v.VpcUUID,
 					"gatewayIp":      v.GatewayIP,
 					"defaultGateway": v.DefaultGateway,
 				})
 			}
 
-			egressIPs := []interface{}{}
+			egressIPs := []any{}
 			if g.Egresses != nil {
 				for _, pg := range g.Egresses.PublicGateways {
 					if pg != nil {
@@ -66,7 +72,8 @@ func (r *mqlDigitalocean) vpcNatGateways() ([]interface{}, error) {
 				"region":                 llx.StringData(g.Region),
 				"size":                   llx.IntData(int64(g.Size)),
 				"ingressVpcs":            llx.ArrayData(ingressVpcs, types.Dict),
-				"egressPublicGatewayIps": llx.ArrayData(egressIPs, "\x02"),
+				"attachments":            llx.ArrayData(attachments, types.Resource("digitalocean.vpcNatGateway.attachment")),
+				"egressPublicGatewayIps": llx.ArrayData(egressIPs, types.String),
 				"udpTimeoutSeconds":      llx.IntData(int64(g.UDPTimeoutSeconds)),
 				"icmpTimeoutSeconds":     llx.IntData(int64(g.ICMPTimeoutSeconds)),
 				"tcpTimeoutSeconds":      llx.IntData(int64(g.TCPTimeoutSeconds)),
@@ -96,12 +103,54 @@ func (r *mqlDigitaloceanVpcNatGateway) id() (string, error) {
 	return "digitalocean.vpcNatGateway/" + r.Id.Data, nil
 }
 
-func (r *mqlDigitaloceanVpcNatGateway) vpcs() ([]interface{}, error) {
+func (r *mqlDigitaloceanVpcNatGateway) vpcs() ([]any, error) {
 	return vpcRefsByUUIDs(r.MqlRuntime, r.vpcUUIDs)
 }
 
 func (r *mqlDigitaloceanVpcNatGateway) project() (*mqlDigitaloceanProject, error) {
 	return projectRef(r.MqlRuntime, r.ProjectId.Data, &r.Project)
+}
+
+// natGatewayAttachmentArgs maps one VPC a NAT gateway serves. A gateway is
+// attached to a VPC once, so the VPC identifies the attachment.
+func natGatewayAttachmentArgs(gatewayID string, v *godo.IngressVPC) (map[string]*llx.RawData, error) {
+	id, err := resourceID("digitalocean.vpcNatGateway.attachment", gatewayID, v.VpcUUID)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]*llx.RawData{
+		"__id":           llx.StringData(id),
+		"gatewayIp":      stringOrNull(v.GatewayIP),
+		"defaultGateway": llx.BoolData(v.DefaultGateway),
+	}, nil
+}
+
+type mqlDigitaloceanVpcNatGatewayAttachmentInternal struct {
+	cacheVpcID    string
+	cacheSubnetID string
+}
+
+func newNatGatewayAttachment(runtime *plugin.Runtime, gatewayID string, v *godo.IngressVPC) (*mqlDigitaloceanVpcNatGatewayAttachment, error) {
+	args, err := natGatewayAttachmentArgs(gatewayID, v)
+	if err != nil {
+		return nil, err
+	}
+	res, err := CreateResource(runtime, "digitalocean.vpcNatGateway.attachment", args)
+	if err != nil {
+		return nil, err
+	}
+	att := res.(*mqlDigitaloceanVpcNatGatewayAttachment)
+	att.cacheVpcID = v.VpcUUID
+	att.cacheSubnetID = v.SubnetUUID
+	return att, nil
+}
+
+func (r *mqlDigitaloceanVpcNatGatewayAttachment) vpc() (*mqlDigitaloceanVpc, error) {
+	return resolveVpcRef(r.MqlRuntime, &r.Vpc, r.cacheVpcID)
+}
+
+func (r *mqlDigitaloceanVpcNatGatewayAttachment) subnet() (*mqlDigitaloceanVpcSubnet, error) {
+	return resolveSubnetRef(r.MqlRuntime, &r.Subnet, r.cacheSubnetID)
 }
 
 // ----- Reserved IPv6 addresses -----
@@ -118,7 +167,7 @@ func (r *mqlDigitaloceanReservedIpV6) droplet() (*mqlDigitaloceanDroplet, error)
 	return dropletRef(r.MqlRuntime, r.DropletId.Data, &r.Droplet)
 }
 
-func (r *mqlDigitalocean) reservedIPv6s() ([]interface{}, error) {
+func (r *mqlDigitalocean) reservedIPv6s() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
 
@@ -127,7 +176,7 @@ func (r *mqlDigitalocean) reservedIPv6s() ([]interface{}, error) {
 		return nil, err
 	}
 
-	all := make([]interface{}, 0, len(ips))
+	all := make([]any, 0, len(ips))
 	for i := range ips {
 		ip := ips[i]
 		dropletID := int64(0)
@@ -150,15 +199,15 @@ func (r *mqlDigitalocean) reservedIPv6s() ([]interface{}, error) {
 
 // vpcRefsByUUIDs resolves a list of VPC UUIDs to typed digitalocean.vpc
 // resources, skipping any that cannot be found.
-func vpcRefsByUUIDs(runtime *plugin.Runtime, uuids []string) ([]interface{}, error) {
+func vpcRefsByUUIDs(runtime *plugin.Runtime, uuids []string) ([]any, error) {
 	if len(uuids) == 0 {
-		return []interface{}{}, nil
+		return []any{}, nil
 	}
 	parent, err := parentDigitalocean(runtime)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]interface{}, 0, len(uuids))
+	out := make([]any, 0, len(uuids))
 	for _, uuid := range uuids {
 		if uuid == "" {
 			continue

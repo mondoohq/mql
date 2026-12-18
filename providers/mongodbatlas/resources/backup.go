@@ -10,7 +10,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/types"
-	"go.mongodb.org/atlas-sdk/v20250312024/admin"
+	"go.mongodb.org/atlas-sdk/v20250312029/admin"
 )
 
 type mqlMongodbatlasBackupScheduleConfigInternal struct {
@@ -41,11 +41,11 @@ func (r *mqlMongodbatlasCluster) backupSchedule() (*mqlMongodbatlasBackupSchedul
 	schedule, httpResp, err := atlasClient(r.MqlRuntime).CloudBackupsAPI.
 		GetBackupSchedule(context.Background(), pid, r.Name.Data).Execute()
 	if err != nil {
-		if isAccessDenied(httpResp) || (httpResp != nil && httpResp.StatusCode == http.StatusNotFound) {
+		if nullOnDenied(httpResp) || (httpResp != nil && httpResp.StatusCode == http.StatusNotFound) {
 			r.BackupSchedule.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
-		return nil, err
+		return nil, atlasError(httpResp, err)
 	}
 
 	policyItems := []any{}
@@ -169,11 +169,11 @@ func (r *mqlMongodbatlas) snapshotExportBuckets() ([]any, error) {
 			// empty list is read as "no such path exists". A credential without
 			// the backup role has not established that, and must not assert it;
 			// render null instead of failing the whole query.
-			if isAccessDenied(httpResp) {
+			if nullOnDenied(httpResp) {
 				r.SnapshotExportBuckets.State = plugin.StateIsSet | plugin.StateIsNull
 				return nil, nil
 			}
-			return nil, err
+			return nil, atlasError(httpResp, err)
 		}
 		results := resp.GetResults()
 		for i := range results {
@@ -217,22 +217,12 @@ func newMqlMongodbatlasSnapshotExportBucket(runtime *plugin.Runtime, pid string,
 // cloudProviderAccessRole resolves the role Atlas assumes to write snapshots to
 // the bucket.
 func (r *mqlMongodbatlasSnapshotExportBucket) cloudProviderAccessRole() (*mqlMongodbatlasCloudProviderAccessRole, error) {
-	if r.cacheRoleID == "" {
-		r.CloudProviderAccessRole.State = plugin.StateIsSet | plugin.StateIsNull
-		return nil, nil
-	}
-	root, err := rootMongodbatlas(r.MqlRuntime)
+	role, err := resolveAccessRole(r.MqlRuntime, r.cacheRoleID)
 	if err != nil {
 		return nil, err
 	}
-	rolesByID, err := root.projectAccessRolesByID()
-	if err != nil {
-		return nil, err
-	}
-	role, ok := rolesByID[r.cacheRoleID]
-	if !ok {
+	if role == nil {
 		r.CloudProviderAccessRole.State = plugin.StateIsSet | plugin.StateIsNull
-		return nil, nil
 	}
 	return role, nil
 }

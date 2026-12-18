@@ -108,7 +108,7 @@ func TestConnect(t *testing.T) {
 			},
 		}, nil)
 		assert.Error(t, err)
-		assert.Contains(t, err.Error(), "no kustomization.yaml found")
+		assert.Contains(t, err.Error(), "no kustomization file found")
 	})
 
 	t.Run("nil request", func(t *testing.T) {
@@ -119,7 +119,7 @@ func TestConnect(t *testing.T) {
 }
 
 func TestDetect(t *testing.T) {
-	_, resp := newTestService("../testdata/basic")
+	_, resp := newTestService(copyOutOfCheckout(t, "../testdata/basic"))
 	assert.Equal(t, "kustomize", resp.Asset.Platform.Name)
 	assert.Equal(t, []string{"kustomize"}, resp.Asset.Platform.Family)
 	assert.Equal(t, "Kustomize", resp.Asset.Platform.Title)
@@ -438,7 +438,7 @@ func TestConnect_MalformedKustomizationSurfaces(t *testing.T) {
 		},
 	}, nil)
 	require.Error(t, err)
-	assert.NotContains(t, err.Error(), "no kustomization.yaml found",
+	assert.NotContains(t, err.Error(), "no kustomization file found",
 		"a parse error must not be reported as 'no kustomization found'")
 }
 

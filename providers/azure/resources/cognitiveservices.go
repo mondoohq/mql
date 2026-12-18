@@ -7,12 +7,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
+	"strings"
+	"sync"
 	"time"
 
-	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/arm"
-	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/cognitiveservices/armcognitiveservices/v3"
+	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/cognitiveservices/armcognitiveservices/v4"
 	"github.com/rs/zerolog/log"
 
 	"go.mondoo.com/mql/llx"
@@ -75,10 +75,8 @@ func (a *mqlAzureSubscriptionCognitiveServicesService) accounts() ([]any, error)
 	for pager.More() {
 		page, err := pager.NextPage(ctx)
 		if err != nil {
-			var respErr *azcore.ResponseError
-			if errors.As(err, &respErr) && respErr.StatusCode == http.StatusForbidden {
-				log.Warn().Err(err).Msg("could not list cognitive services accounts due to access denied")
-				return res, nil
+			if isAzureAccessDenied(err) {
+				return refusedCollection(&a.Accounts, err, "Microsoft.CognitiveServices/accounts/read")
 			}
 			return nil, err
 		}
@@ -107,7 +105,8 @@ func cognitiveServicesAccountToMql(runtime *plugin.Runtime, account *armcognitiv
 		return nil, err
 	}
 
-	var publicNetworkAccess, customSubDomainName string
+	var publicNetworkAccess *string
+	var customSubDomainName string
 	var cmkKeySource, cmkKeyName, cmkKeyVaultUri, cmkKeyVersion, cmkIdentityClientId string
 	var endpoint, provisioningState string
 	var disableLocalAuth, restrictOutboundNetworkAccess, storedCompletionsDisabled bool
@@ -126,13 +125,18 @@ func cognitiveServicesAccountToMql(runtime *plugin.Runtime, account *armcognitiv
 	userOwnedStorage := []any{}
 	networkInjections := []any{}
 	commitmentPlanAssociations := []any{}
+	// Rule, storage and injection entries carry another resource's ARM id
+	// (a subnet, a storage account), which any number of accounts can share.
+	// Their cache keys are qualified by the owning account so two accounts
+	// naming the same subnet do not resolve to one cached entry.
+	accountId := *orZero(account.ID)
 	multiRegionSettings := []any{}
 
 	if p := account.Properties; p != nil {
 		// DateCreated arrives as an ISO 8601 string; parse it to a timestamp.
 		creationTime = parseAzureTimestamp(p.DateCreated)
 		if p.PublicNetworkAccess != nil {
-			publicNetworkAccess = string(*p.PublicNetworkAccess)
+			publicNetworkAccess = enumStringPtr(p.PublicNetworkAccess)
 		}
 		if p.DisableLocalAuth != nil {
 			disableLocalAuth = *p.DisableLocalAuth
@@ -173,6 +177,7 @@ func cognitiveServicesAccountToMql(runtime *plugin.Runtime, account *armcognitiv
 					ignore = *vr.IgnoreMissingVnetServiceEndpoint
 				}
 				mqlVr, err := CreateResource(runtime, "azure.subscription.cognitiveServicesService.account.virtualNetworkRule", map[string]*llx.RawData{
+					"__id":                             llx.StringData(subResourceCacheID(nil, accountId, "virtualNetworkRules", *vr.ID)),
 					"id":                               llx.StringDataPtr(vr.ID),
 					"state":                            llx.StringData(state),
 					"ignoreMissingVnetServiceEndpoint": llx.BoolData(ignore),
@@ -244,6 +249,7 @@ func cognitiveServicesAccountToMql(runtime *plugin.Runtime, account *armcognitiv
 				identityClientId = *uos.IdentityClientID
 			}
 			mqlUos, err := CreateResource(runtime, "azure.subscription.cognitiveServicesService.account.userOwnedStorage", map[string]*llx.RawData{
+				"__id":             llx.StringData(subResourceCacheID(nil, accountId, "userOwnedStorage", *uos.ResourceID)),
 				"id":               llx.StringDataPtr(uos.ResourceID),
 				"identityClientId": llx.StringData(identityClientId),
 			})
@@ -291,10 +297,10 @@ func cognitiveServicesAccountToMql(runtime *plugin.Runtime, account *armcognitiv
 			}
 			mqlNi, err := CreateResource(runtime, "azure.subscription.cognitiveServicesService.account.networkInjection", map[string]*llx.RawData{
 				// The subnet ARM ID alone is not unique: the same subnet can back
-				// more than one injection scenario. Key the cache on subnet+scenario
-				// while keeping the user-facing id the bare subnet ID so subnet()
-				// still resolves.
-				"__id":                       llx.StringData(*ni.SubnetArmID + "/" + scenario),
+				// more than one injection scenario, and more than one account. Key
+				// the cache on account+subnet+scenario while keeping the user-facing
+				// id the bare subnet ID so subnet() still resolves.
+				"__id":                       llx.StringData(subResourceCacheID(nil, accountId, "networkInjections", *ni.SubnetArmID+"/"+scenario)),
 				"id":                         llx.StringDataPtr(ni.SubnetArmID),
 				"scenario":                   llx.StringData(scenario),
 				"useMicrosoftManagedNetwork": llx.BoolData(useMSFT),
@@ -314,7 +320,7 @@ func cognitiveServicesAccountToMql(runtime *plugin.Runtime, account *armcognitiv
 		"tags":                            llx.MapData(convert.PtrMapStrToInterface(account.Tags), types.String),
 		"sku":                             llx.DictData(sku),
 		"identity":                        llx.DictData(identity),
-		"publicNetworkAccess":             llx.StringData(publicNetworkAccess),
+		"publicNetworkAccess":             llx.StringDataPtr(publicNetworkAccess),
 		"disableLocalAuth":                llx.BoolData(disableLocalAuth),
 		"restrictOutboundNetworkAccess":   llx.BoolData(restrictOutboundNetworkAccess),
 		"customSubDomainName":             llx.StringData(customSubDomainName),
@@ -373,10 +379,52 @@ func cognitiveServicesAccountToMql(runtime *plugin.Runtime, account *armcognitiv
 type mqlAzureSubscriptionCognitiveServicesServiceAccountInternal struct {
 	cacheSystemData                 any
 	cachePrivateEndpointConnections []*armcognitiveservices.PrivateEndpointConnection
+
+	// raiPoliciesByName holds the policies fetched one at a time because the
+	// list did not return them, nil for a name the account does not have.
+	raiPoliciesLock   sync.Mutex
+	raiPoliciesByName map[string]raiPolicyLookup
 }
 
 func (a *mqlAzureSubscriptionCognitiveServicesServiceAccount) privateEndpointConnections() ([]any, error) {
 	return azurePrivateEndpointConnectionsToMql(a.MqlRuntime, a.cachePrivateEndpointConnections)
+}
+
+func (a *mqlAzureSubscriptionCognitiveServicesServiceAccount) networkSecurityPerimeterConfigurations() ([]any, error) {
+	conn, ok := a.MqlRuntime.Connection.(*connection.AzureConnection)
+	if !ok {
+		return nil, errors.New("invalid connection provided, it is not an Azure connection")
+	}
+	parsed, err := ParseResourceID(a.Id.Data)
+	if err != nil {
+		return nil, err
+	}
+	accountName, err := parsed.Component("accounts")
+	if err != nil {
+		return nil, err
+	}
+	client, err := armcognitiveservices.NewNetworkSecurityPerimeterConfigurationsClient(parsed.SubscriptionID, conn.Token(), &arm.ClientOptions{
+		ClientOptions: conn.ClientOptions(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	ctx := context.Background()
+	pager := client.NewListPager(parsed.ResourceGroup, accountName, nil)
+	res := []any{}
+	for pager.More() {
+		page, err := pager.NextPage(ctx)
+		if err != nil {
+			return nspConfigurationsFailure(err, "cognitive services account",
+				"Microsoft.CognitiveServices/accounts/networkSecurityPerimeterConfigurations/read")
+		}
+		items, err := nspConfigurationsToMql(a.MqlRuntime, page.Value)
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, items...)
+	}
+	return res, nil
 }
 
 // roleAssignments returns the effective Microsoft Entra role assignments at the
@@ -386,6 +434,69 @@ func (a *mqlAzureSubscriptionCognitiveServicesServiceAccount) privateEndpointCon
 // (not just assignments made directly on it).
 func (a *mqlAzureSubscriptionCognitiveServicesServiceAccount) roleAssignments() ([]any, error) {
 	return roleAssignmentsForScope(a.MqlRuntime, a.Id.Data, "cognitive services account")
+}
+
+func (a *mqlAzureSubscriptionCognitiveServicesServiceAccount) diagnosticSettings() ([]any, error) {
+	conn, ok := a.MqlRuntime.Connection.(*connection.AzureConnection)
+	if !ok {
+		return nil, errors.New("invalid connection provided, it is not an Azure connection")
+	}
+	return getDiagnosticSettings(a.Id.Data, a.MqlRuntime, conn)
+}
+
+// cognitiveAccountCmkKeyURI builds the Key Vault key identifier of an account's
+// customer-managed key. It is empty unless the key source is Key Vault: an
+// account switched back to platform-managed keys can still carry the old
+// keyVaultProperties, and resolving those would report a key that no longer
+// encrypts anything.
+func cognitiveAccountCmkKeyURI(keySource, vaultURI, keyName, keyVersion string) string {
+	if !strings.EqualFold(strings.TrimSpace(keySource), string(armcognitiveservices.KeySourceMicrosoftKeyVault)) {
+		return ""
+	}
+	return keyVaultKeyURI(vaultURI, keyName, keyVersion)
+}
+
+func (a *mqlAzureSubscriptionCognitiveServicesServiceAccount) cmkKey() (*mqlAzureSubscriptionKeyVaultServiceKey, error) {
+	uri := cognitiveAccountCmkKeyURI(a.CmkKeySource.Data, a.CmkKeyVaultUri.Data, a.CmkKeyName.Data, a.CmkKeyVersion.Data)
+	if uri == "" {
+		a.CmkKey.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return newKeyVaultKeyResource(a.MqlRuntime, uri)
+}
+
+// cognitiveAccountInternetReachable reports whether any internet address can
+// reach an AI Services account endpoint.
+//
+// Public network access is the outer gate. Behind it, the network rule set
+// admits everything unless its default action is Deny; an account with no
+// rule set at all is open, which is what Azure does when networkAcls is
+// absent. With a Deny default, only the IP rules admit public traffic, and
+// they are judged as a set so that rules splitting the address space between
+// them (0.0.0.0/1 and 128.0.0.0/1) count as open. Virtual-network rules admit
+// a subnet, never the internet, so they do not enter into it.
+func cognitiveAccountInternetReachable(publicNetworkAccess, defaultAction string, ipRules []string) bool {
+	if !publicNetworkAccessEnabled(publicNetworkAccess) {
+		return false
+	}
+	if !strings.EqualFold(strings.TrimSpace(defaultAction), string(armcognitiveservices.NetworkRuleActionDeny)) {
+		return true
+	}
+	return prefixesCoverInternet(ipRules)
+}
+
+func (a *mqlAzureSubscriptionCognitiveServicesServiceAccount) internetReachable() (bool, error) {
+	if securedByPerimeter(a.PublicNetworkAccess.Data) {
+		a.InternetReachable.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	ipRules := make([]string, 0, len(a.IpRules.Data))
+	for _, r := range a.IpRules.Data {
+		if s, ok := r.(string); ok {
+			ipRules = append(ipRules, s)
+		}
+	}
+	return cognitiveAccountInternetReachable(a.PublicNetworkAccess.Data, a.NetworkAclsDefaultAction.Data, ipRules), nil
 }
 
 func (a *mqlAzureSubscriptionCognitiveServicesServiceAccountVirtualNetworkRule) id() (string, error) {
@@ -465,12 +576,15 @@ func (a *mqlAzureSubscriptionCognitiveServicesServiceAccount) defenderForAIEnabl
 	for pager.More() {
 		page, err := pager.NextPage(ctx)
 		if err != nil {
-			var respErr *azcore.ResponseError
-			if errors.As(err, &respErr) && respErr.StatusCode == http.StatusForbidden {
+			// A refused read says nothing about the setting, so it must not
+			// report false ("off"). Legacy mode answers null, structured errors
+			// a Forbidden naming the permission.
+			if isAzureAccessDenied(err) && !plugin.StructuredErrors() {
 				log.Warn().Err(err).Msg("could not read Defender for AI settings due to access denied")
+				a.DefenderForAIEnabled.State = plugin.StateIsSet | plugin.StateIsNull
 				return false, nil
 			}
-			return false, err
+			return false, classifyAzureRefusal(err, "Microsoft.CognitiveServices/accounts/defenderForAISettings/read")
 		}
 		for _, s := range page.Value {
 			if s == nil || s.Properties == nil || s.Properties.State == nil {
@@ -509,10 +623,8 @@ func (a *mqlAzureSubscriptionCognitiveServicesServiceAccount) raiPolicies() ([]a
 	for pager.More() {
 		page, err := pager.NextPage(ctx)
 		if err != nil {
-			var respErr *azcore.ResponseError
-			if errors.As(err, &respErr) && respErr.StatusCode == http.StatusForbidden {
-				log.Warn().Err(err).Msg("could not list cognitive services RAI policies due to access denied")
-				return res, nil
+			if isAzureAccessDenied(err) {
+				return refusedCollection(&a.RaiPolicies, err, "Microsoft.CognitiveServices/accounts/raiPolicies/read")
 			}
 			return nil, err
 		}
@@ -555,10 +667,8 @@ func (a *mqlAzureSubscriptionCognitiveServicesServiceAccount) raiTopics() ([]any
 	for pager.More() {
 		page, err := pager.NextPage(ctx)
 		if err != nil {
-			var respErr *azcore.ResponseError
-			if errors.As(err, &respErr) && respErr.StatusCode == http.StatusForbidden {
-				log.Warn().Err(err).Msg("could not list cognitive services RAI topics due to access denied")
-				return res, nil
+			if isAzureAccessDenied(err) {
+				return refusedCollection(&a.RaiTopics, err, "Microsoft.CognitiveServices/accounts/raiTopics/read")
 			}
 			return nil, err
 		}
@@ -580,7 +690,9 @@ func raiPolicyToMql(runtime *plugin.Runtime, pol *armcognitiveservices.RaiPolicy
 	var mode, policyType, basePolicyName string
 	contentFilters := []any{}
 	customBlocklists := []any{}
-	topicRefs := []any{}
+	safetyProviders := []any{}
+	egressRules := []any{}
+	egressDefaultAction, egressMode, egressDescription := llx.NilData, llx.NilData, llx.NilData
 
 	if p := pol.Properties; p != nil {
 		if p.Mode != nil {
@@ -618,15 +730,30 @@ func raiPolicyToMql(runtime *plugin.Runtime, pol *armcognitiveservices.RaiPolicy
 			}
 			customBlocklists = append(customBlocklists, entry)
 		}
-		for _, t := range p.CustomTopics {
-			if t == nil {
+		for i, sp := range p.SafetyProviders {
+			if sp == nil {
 				continue
 			}
-			ref, err := raiTopicRefToMql(runtime, pol, t)
+			ref, err := raiSafetyProviderToMql(runtime, pol, i, sp)
 			if err != nil {
 				return nil, err
 			}
-			topicRefs = append(topicRefs, ref)
+			safetyProviders = append(safetyProviders, ref)
+		}
+		if e := p.EgressPolicy; e != nil {
+			egressDefaultAction = enumDataPtr(e.DefaultAction)
+			egressMode = enumDataPtr(e.Mode)
+			egressDescription = llx.StringDataPtr(e.Description)
+			for i, r := range e.Rules {
+				if r == nil {
+					continue
+				}
+				rule, err := raiEgressRuleToMql(runtime, pol, i, r)
+				if err != nil {
+					return nil, err
+				}
+				egressRules = append(egressRules, rule)
+			}
 		}
 	}
 
@@ -638,7 +765,14 @@ func raiPolicyToMql(runtime *plugin.Runtime, pol *armcognitiveservices.RaiPolicy
 		"basePolicyName":   llx.StringData(basePolicyName),
 		"contentFilters":   llx.ArrayData(contentFilters, types.Resource("azure.subscription.cognitiveServicesService.account.raiPolicy.contentFilter")),
 		"customBlocklists": llx.ArrayData(customBlocklists, types.Dict),
-		"customTopics":     llx.ArrayData(topicRefs, types.Resource("azure.subscription.cognitiveServicesService.account.raiPolicy.topicRef")),
+		// Azure stopped reporting a policy's custom topics at api-version
+		// 2026-11-01, so this deprecated field is always empty.
+		"customTopics":        llx.ArrayData([]any{}, types.Resource("azure.subscription.cognitiveServicesService.account.raiPolicy.topicRef")),
+		"safetyProviders":     llx.ArrayData(safetyProviders, types.Resource("azure.subscription.cognitiveServicesService.account.raiPolicy.safetyProvider")),
+		"egressDefaultAction": egressDefaultAction,
+		"egressMode":          egressMode,
+		"egressDescription":   egressDescription,
+		"egressRules":         llx.ArrayData(egressRules, types.Resource("azure.subscription.cognitiveServicesService.account.raiPolicy.egressRule")),
 	})
 	if err != nil {
 		return nil, err
@@ -695,46 +829,12 @@ func raiContentFilterToMql(runtime *plugin.Runtime, pol *armcognitiveservices.Ra
 		"enabled":           llx.BoolData(enabled),
 		"blocking":          llx.BoolData(blocking),
 		"severityThreshold": llx.StringData(severityThreshold),
+		"action":            enumDataPtr(f.Action),
 	})
 	if err != nil {
 		return nil, err
 	}
 	return res.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyContentFilter), nil
-}
-
-func raiTopicRefToMql(runtime *plugin.Runtime, pol *armcognitiveservices.RaiPolicy, t *armcognitiveservices.CustomTopicConfig) (*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyTopicRef, error) {
-	policyId := ""
-	if pol.ID != nil {
-		policyId = *pol.ID
-	}
-	topicName := ""
-	source := ""
-	var blocking bool
-	if t.TopicName != nil {
-		topicName = *t.TopicName
-	}
-	if t.Source != nil {
-		source = string(*t.Source)
-	}
-	if t.Blocking != nil {
-		blocking = *t.Blocking
-	}
-	id := fmt.Sprintf("%s/topicRef/%s/%s", policyId, source, topicName)
-	res, err := CreateResource(runtime, "azure.subscription.cognitiveServicesService.account.raiPolicy.topicRef", map[string]*llx.RawData{
-		"__id":      llx.StringData(id),
-		"topicName": llx.StringData(topicName),
-		"source":    llx.StringData(source),
-		"blocking":  llx.BoolData(blocking),
-	})
-	if err != nil {
-		return nil, err
-	}
-	ref := res.(*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyTopicRef)
-	if parsed, err := ParseResourceID(policyId); err == nil {
-		ref.cacheTopicId = fmt.Sprintf("/subscriptions/%s/resourceGroups/%s/providers/Microsoft.CognitiveServices/accounts/%s/raiTopics/%s",
-			parsed.SubscriptionID, parsed.ResourceGroup, parsed.Path["accounts"], topicName)
-	}
-	return ref, nil
 }
 
 type mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicyTopicRefInternal struct {
@@ -827,10 +927,8 @@ func (a *mqlAzureSubscriptionCognitiveServicesServiceAccount) deployments() ([]a
 	for pager.More() {
 		page, err := pager.NextPage(ctx)
 		if err != nil {
-			var respErr *azcore.ResponseError
-			if errors.As(err, &respErr) && respErr.StatusCode == http.StatusForbidden {
-				log.Warn().Err(err).Msg("could not list cognitive services deployments due to access denied")
-				return res, nil
+			if isAzureAccessDenied(err) {
+				return refusedCollection(&a.Deployments, err, "Microsoft.CognitiveServices/accounts/deployments/read")
 			}
 			return nil, err
 		}
@@ -906,6 +1004,15 @@ func cognitiveServicesDeploymentToMql(runtime *plugin.Runtime, dep *armcognitive
 		}
 	}
 
+	state, serviceTier, routingMode := llx.NilData, llx.NilData, llx.NilData
+	if p := dep.Properties; p != nil {
+		state = enumDataPtr(p.DeploymentState)
+		serviceTier = enumDataPtr(p.ServiceTier)
+		if p.Routing != nil {
+			routingMode = enumDataPtr(p.Routing.Mode)
+		}
+	}
+
 	res, err := CreateResource(runtime, "azure.subscription.cognitiveServicesService.account.deployment", map[string]*llx.RawData{
 		"id":                       llx.StringDataPtr(dep.ID),
 		"name":                     llx.StringDataPtr(dep.Name),
@@ -923,6 +1030,9 @@ func cognitiveServicesDeploymentToMql(runtime *plugin.Runtime, dep *armcognitive
 		"dynamicThrottlingEnabled": llx.BoolData(dynamicThrottlingEnabled),
 		"capabilities":             llx.MapData(capabilities, types.String),
 		"raiPolicyName":            llx.StringData(raiPolicyName),
+		"state":                    state,
+		"serviceTier":              serviceTier,
+		"routingMode":              routingMode,
 	})
 	if err != nil {
 		return nil, err
@@ -939,12 +1049,60 @@ func cognitiveServicesDeploymentToMql(runtime *plugin.Runtime, dep *armcognitive
 		return nil, err
 	}
 	mqlDep.cacheSystemData = sysData
+	if dep.Properties != nil && dep.Properties.SpilloverDeploymentName != nil {
+		mqlDep.cacheSpilloverDeploymentName = strings.TrimSpace(*dep.Properties.SpilloverDeploymentName)
+	}
 	return mqlDep, nil
 }
 
 type mqlAzureSubscriptionCognitiveServicesServiceAccountDeploymentInternal struct {
-	cacheAccountId  string
-	cacheSystemData any
+	cacheAccountId               string
+	cacheSystemData              any
+	cacheSpilloverDeploymentName string
+}
+
+// spilloverDeployment resolves the deployment that receives this one's overflow
+// traffic. Spillover only targets a deployment on the same account, so the name
+// is matched against the account's own deployment list, which is fetched once
+// and shared by every deployment that asks.
+func (a *mqlAzureSubscriptionCognitiveServicesServiceAccountDeployment) spilloverDeployment() (*mqlAzureSubscriptionCognitiveServicesServiceAccountDeployment, error) {
+	name := a.cacheSpilloverDeploymentName
+	if name == "" || a.cacheAccountId == "" {
+		a.SpilloverDeployment.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+
+	mqlAccount, err := NewResource(a.MqlRuntime, "azure.subscription.cognitiveServicesService.account",
+		map[string]*llx.RawData{"id": llx.StringData(a.cacheAccountId)})
+	if err != nil {
+		return nil, err
+	}
+	account := mqlAccount.(*mqlAzureSubscriptionCognitiveServicesServiceAccount)
+	deployments := account.GetDeployments()
+	if deployments.Error != nil {
+		return nil, deployments.Error
+	}
+	if dep := findDeploymentByName(deployments.Data, name); dep != nil {
+		return dep, nil
+	}
+
+	a.SpilloverDeployment.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
+// findDeploymentByName returns the deployment with the given name. Deployment
+// names are unique within an account and Azure treats them case-insensitively.
+func findDeploymentByName(deployments []any, name string) *mqlAzureSubscriptionCognitiveServicesServiceAccountDeployment {
+	for _, d := range deployments {
+		dep, ok := d.(*mqlAzureSubscriptionCognitiveServicesServiceAccountDeployment)
+		if !ok {
+			continue
+		}
+		if strings.EqualFold(dep.Name.Data, name) {
+			return dep
+		}
+	}
+	return nil
 }
 
 func (a *mqlAzureSubscriptionCognitiveServicesServiceAccountDeployment) systemMetadata() (*mqlAzureSubscriptionSystemData, error) {
@@ -952,9 +1110,10 @@ func (a *mqlAzureSubscriptionCognitiveServicesServiceAccountDeployment) systemMe
 }
 
 // raiPolicy resolves the deployment's content-filter policy by matching raiPolicyName
-// against the account's own policies. Deployments that use a system-managed default
-// (e.g. "Microsoft.DefaultV2") have no account-scoped policy resource, so this returns
-// null in that case while raiPolicyName still carries the name.
+// against the account's policies. A name the list does not return, such as a
+// system-managed default ("Microsoft.Default", "Microsoft.DefaultV2"), is read
+// with a get on the account, so the policy is null only when the account has
+// no policy of that name.
 func (a *mqlAzureSubscriptionCognitiveServicesServiceAccountDeployment) raiPolicy() (*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicy, error) {
 	policyName := a.RaiPolicyName.Data
 	if policyName == "" || a.cacheAccountId == "" {
@@ -977,13 +1136,108 @@ func (a *mqlAzureSubscriptionCognitiveServicesServiceAccountDeployment) raiPolic
 		if !ok {
 			continue
 		}
-		if policy.Name.Data == policyName {
+		if strings.EqualFold(policy.Name.Data, policyName) {
 			return policy, nil
 		}
 	}
 
-	a.RaiPolicy.State = plugin.StateIsSet | plugin.StateIsNull
-	return nil, nil
+	policy, err := account.raiPolicyByName(policyName)
+	if err != nil {
+		return nil, err
+	}
+	if policy == nil {
+		a.RaiPolicy.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return policy, nil
+}
+
+// raiPolicyByName reads one content-filter policy of the account by name, for
+// the names its list does not return. Several deployments usually share one
+// policy, so each name is read once per account.
+func (a *mqlAzureSubscriptionCognitiveServicesServiceAccount) raiPolicyByName(name string) (*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicy, error) {
+	a.raiPoliciesLock.Lock()
+	defer a.raiPoliciesLock.Unlock()
+	// Policy names are case-insensitive, as the list scan in raiPolicy treats
+	// them.
+	key := strings.ToLower(name)
+	if lookup, ok := a.raiPoliciesByName[key]; ok {
+		return lookup.policy, lookup.err
+	}
+
+	conn, err := azureConn(a.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	parsed, err := ParseResourceID(a.Id.Data)
+	if err != nil {
+		return nil, err
+	}
+	client, err := armcognitiveservices.NewRaiPoliciesClient(parsed.SubscriptionID, conn.Token(), &arm.ClientOptions{
+		ClientOptions: conn.ClientOptions(),
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	const permission = "Microsoft.CognitiveServices/accounts/raiPolicies/read"
+	pol, err := getRaiPolicy(context.Background(), client, parsed.ResourceGroup, parsed.Path["accounts"], name)
+	if err != nil {
+		if !isAzureAccessDenied(err) {
+			return nil, err
+		}
+		// Either way the answer is cached, so other deployments naming
+		// this policy don't repeat the denied call.
+		if plugin.StructuredErrors() {
+			refusal := classifyAzureRefusal(err, permission)
+			a.cacheRaiPolicy(key, raiPolicyLookup{err: refusal})
+			return nil, refusal
+		}
+		log.Warn().Err(err).Str("permission", permission).
+			Msg("azure> not permitted to read the content-filter policy, reporting null")
+		pol = nil
+	}
+
+	var policy *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicy
+	if pol != nil {
+		policy, err = raiPolicyToMql(a.MqlRuntime, pol)
+		if err != nil {
+			return nil, err
+		}
+	}
+	a.cacheRaiPolicy(key, raiPolicyLookup{policy: policy})
+	return policy, nil
+}
+
+// raiPolicyLookup is the answer to one content-filter policy lookup by name:
+// the policy, nil when the account has none of that name, or the refusal.
+type raiPolicyLookup struct {
+	policy *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicy
+	err    error
+}
+
+// cacheRaiPolicy stores a lookup answer. The caller holds raiPoliciesLock.
+func (a *mqlAzureSubscriptionCognitiveServicesServiceAccount) cacheRaiPolicy(key string, lookup raiPolicyLookup) {
+	if a.raiPoliciesByName == nil {
+		a.raiPoliciesByName = map[string]raiPolicyLookup{}
+	}
+	a.raiPoliciesByName[key] = lookup
+}
+
+// getRaiPolicy reads one content-filter policy. It returns nil, nil when the
+// account has no policy of that name (or the policy has no id).
+func getRaiPolicy(ctx context.Context, client *armcognitiveservices.RaiPoliciesClient, resourceGroup, accountName, name string) (*armcognitiveservices.RaiPolicy, error) {
+	resp, err := client.Get(ctx, resourceGroup, accountName, name, nil)
+	if err != nil {
+		if isAzureNotFound(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	if resp.ID == nil || *resp.ID == "" {
+		return nil, nil
+	}
+	return &resp.RaiPolicy, nil
 }
 
 func raiTopicToMql(runtime *plugin.Runtime, t *armcognitiveservices.RaiTopic) (*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiTopic, error) {
@@ -1082,10 +1336,8 @@ func (a *mqlAzureSubscriptionCognitiveServicesServiceAccount) projects() ([]any,
 	for pager.More() {
 		page, err := pager.NextPage(ctx)
 		if err != nil {
-			var respErr *azcore.ResponseError
-			if errors.As(err, &respErr) && respErr.StatusCode == http.StatusForbidden {
-				log.Warn().Err(err).Msg("could not list cognitive services projects due to access denied")
-				return res, nil
+			if isAzureAccessDenied(err) {
+				return refusedCollection(&a.Projects, err, "Microsoft.CognitiveServices/accounts/projects/read")
 			}
 			return nil, err
 		}
@@ -1195,10 +1447,8 @@ func (a *mqlAzureSubscriptionCognitiveServicesServiceAccount) connections() ([]a
 	for pager.More() {
 		page, err := pager.NextPage(ctx)
 		if err != nil {
-			var respErr *azcore.ResponseError
-			if errors.As(err, &respErr) && respErr.StatusCode == http.StatusForbidden {
-				log.Warn().Err(err).Msg("could not list cognitive services account connections due to access denied")
-				return res, nil
+			if isAzureAccessDenied(err) {
+				return refusedCollection(&a.Connections, err, "Microsoft.CognitiveServices/accounts/connections/read")
 			}
 			return nil, err
 		}
@@ -1242,10 +1492,8 @@ func (a *mqlAzureSubscriptionCognitiveServicesServiceAccountProject) connections
 	for pager.More() {
 		page, err := pager.NextPage(ctx)
 		if err != nil {
-			var respErr *azcore.ResponseError
-			if errors.As(err, &respErr) && respErr.StatusCode == http.StatusForbidden {
-				log.Warn().Err(err).Msg("could not list cognitive services project connections due to access denied")
-				return res, nil
+			if isAzureAccessDenied(err) {
+				return refusedCollection(&a.Connections, err, "Microsoft.CognitiveServices/accounts/projects/connections/read")
 			}
 			return nil, err
 		}

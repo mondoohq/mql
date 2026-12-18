@@ -1,0 +1,87 @@
+{
+  "assets": {
+    "//explorer.api.mondoo.com/assets/rhel-kpatch": {
+      "mrn": "//explorer.api.mondoo.com/assets/rhel-kpatch",
+      "name": "rhel-kpatch",
+      "trace_id": "trace-rhel-kpatch"
+    }
+  },
+  "data": {
+    "//explorer.api.mondoo.com/assets/rhel-kpatch": {
+      "values": {
+        "//local.cnquery.io/run/local-execution/queries/mondoo-sbom-asset": {
+          "content": {
+            "asset": {
+              "version": "9.9",
+              "arch": "x86_64",
+              "platform": "redhat",
+              "family": [
+                "redhat",
+                "linux",
+                "unix",
+                "os"
+              ],
+              "ids": [
+                "//platformid.api.mondoo.app/hostname/rhel-kpatch"
+              ],
+              "name": "rhel-kpatch"
+            }
+          }
+        },
+        "//local.cnquery.io/run/local-execution/queries/mondoo-sbom-packages": {
+          "content": {
+            "packages.list": [
+              {
+                "name": "kernel",
+                "version": "5.14.0-741.27.1.el9_9",
+                "arch": "x86_64",
+                "format": "rpm",
+                "purl": "pkg:rpm/redhat/kernel@5.14.0-741.27.1.el9_9?arch=x86_64&distro=redhat-9.9"
+              },
+              {
+                "name": "kpatch-patch-5_14_0-741_27_1",
+                "version": "1-1.el9_9",
+                "arch": "x86_64",
+                "format": "rpm",
+                "purl": "pkg:rpm/redhat/kpatch-patch-5_14_0-741_27_1@1-1.el9_9?arch=x86_64&distro=redhat-9.9"
+              }
+            ]
+          }
+        },
+        "//local.cnquery.io/run/local-execution/queries/mondoo-sbom-kernel-installed": {
+          "content": {
+            "kernel.installed": [
+              {
+                "name": "kernel",
+                "version": "5.14.0-741.26.1.el9_9",
+                "running": false
+              },
+              {
+                "name": "kernel",
+                "version": "5.14.0-741.27.1.el9_9",
+                "running": true
+              }
+            ]
+          }
+        },
+        "//local.cnquery.io/run/local-execution/queries/mondoo-sbom-kernel-livepatch": {
+          "content": {
+            "kernel.livepatch": {
+              "patches": [
+                {
+                  "name": "kpatch_5_14_0_741_27_1_1_1",
+                  "enabled": true,
+                  "transition": false
+                }
+              ],
+              "state": null,
+              "cves": null,
+              "provider": "klp",
+              "version": null
+            }
+          }
+        }
+      }
+    }
+  }
+}

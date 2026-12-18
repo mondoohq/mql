@@ -6,6 +6,7 @@ package resources
 import (
 	"context"
 	"errors"
+	"strconv"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -40,18 +41,11 @@ func initAssetEol(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[st
 	}
 
 	log.Debug().Str("name", eolPlatform.Name).Str("release", eolPlatform.Release).Str("title", eolPlatform.Title).Msg("search for eol information")
-	if eolInfo == nil {
-		return nil, nil, errors.New("no platform eol information available")
+	eolDate, err := eolInfo.EolTime()
+	if err != nil {
+		return nil, nil, err
 	}
-
-	var eolDate *time.Time
-	if eolInfo.EolDate != "" {
-		parsedEolDate, err := time.Parse(time.RFC3339, eolInfo.EolDate)
-		if err != nil {
-			return nil, nil, errors.New("could not parse eol date: " + eolInfo.EolDate)
-		}
-		eolDate = &parsedEolDate
-	} else {
+	if eolDate == nil {
 		eolDate = &llx.NeverFutureTime
 	}
 
@@ -76,6 +70,14 @@ func (s *mqlMondooEol) date() (*time.Time, error) {
 	name := s.Product.Data
 	version := s.Version.Data
 
+	// Without a product and release there is nothing to look up.
+	if name == "" {
+		return nil, errors.New("mondoo.eol needs a product, for example mondoo.eol(product: \"debian\", version: \"12\")")
+	}
+	if version == "" {
+		return nil, errors.New("mondoo.eol needs a version for product " + strconv.Quote(name))
+	}
+
 	mcc := s.MqlRuntime.Upstream
 	if mcc == nil || mcc.ApiEndpoint == "" {
 		return nil, resources.MissingUpstreamError{}
@@ -95,19 +97,11 @@ func (s *mqlMondooEol) date() (*time.Time, error) {
 		return nil, err
 	}
 
-	if platformEolInfo == nil {
-		return nil, errors.New("no platform eol information available")
+	eolDate, err := platformEolInfo.EolTime()
+	if err != nil {
+		return nil, err
 	}
-
-	var eolDate *time.Time
-
-	if platformEolInfo.EolDate != "" {
-		parsedEolDate, err := time.Parse(time.RFC3339, platformEolInfo.EolDate)
-		if err != nil {
-			return nil, errors.New("could not parse eol date: " + platformEolInfo.EolDate)
-		}
-		eolDate = &parsedEolDate
-	} else {
+	if eolDate == nil {
 		eolDate = &llx.NeverFutureTime
 	}
 

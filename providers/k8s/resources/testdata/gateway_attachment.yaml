@@ -1,0 +1,240 @@
+# Copyright Mondoo, Inc. 2024, 2026
+# SPDX-License-Identifier: BUSL-1.1
+#
+# Fixture for gateway.pods route attachment. The edge Gateway's only listener
+# keeps the default allowedRoutes (routes from its own namespace). Each Service
+# selects one pod named after it.
+#
+# - r-local (infra) is attached. Its backends: infra-web (same namespace),
+#   team-a/a-granted (allowed by a ReferenceGrant) and team-b/b-denied (no
+#   ReferenceGrant, so not routable).
+# - r-foreign (team-a) names edge but is not admitted: wrong namespace.
+# - r-rejected (infra) carries Accepted=False from the controller.
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: infra
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: team-a
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: team-b
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: edge
+  namespace: infra
+spec:
+  gatewayClassName: istio
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+status:
+  addresses:
+    - type: IPAddress
+      value: 8.8.4.4
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: r-local
+  namespace: infra
+spec:
+  parentRefs:
+    - name: edge
+  rules:
+    - backendRefs:
+        - name: infra-web
+          port: 80
+        - name: a-granted
+          namespace: team-a
+          port: 80
+        - name: b-denied
+          namespace: team-b
+          port: 80
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: r-foreign
+  namespace: team-a
+spec:
+  parentRefs:
+    - name: edge
+      namespace: infra
+  rules:
+    - backendRefs:
+        - name: a-web
+          port: 80
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: r-rejected
+  namespace: infra
+spec:
+  parentRefs:
+    - name: edge
+  rules:
+    - backendRefs:
+        - name: infra-other
+          port: 80
+status:
+  parents:
+    - parentRef:
+        name: edge
+      controllerName: istio.io/gateway-controller
+      conditions:
+        - type: Accepted
+          status: "False"
+          reason: NotAllowedByListeners
+          message: rejected
+          lastTransitionTime: "2026-01-01T00:00:00Z"
+---
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: allow-infra-routes
+  namespace: team-a
+spec:
+  from:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      namespace: infra
+  to:
+    - group: ""
+      kind: Service
+      name: a-granted
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: infra-web
+  namespace: infra
+spec:
+  selector:
+    app: infra-web
+  ports:
+    - port: 80
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: infra-web-1
+  namespace: infra
+  labels:
+    app: infra-web
+spec:
+  containers:
+    - name: web
+      image: nginx:1.27
+status:
+  phase: Running
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: infra-other
+  namespace: infra
+spec:
+  selector:
+    app: infra-other
+  ports:
+    - port: 80
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: infra-other-1
+  namespace: infra
+  labels:
+    app: infra-other
+spec:
+  containers:
+    - name: web
+      image: nginx:1.27
+status:
+  phase: Running
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: a-web
+  namespace: team-a
+spec:
+  selector:
+    app: a-web
+  ports:
+    - port: 80
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: a-web-1
+  namespace: team-a
+  labels:
+    app: a-web
+spec:
+  containers:
+    - name: web
+      image: nginx:1.27
+status:
+  phase: Running
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: a-granted
+  namespace: team-a
+spec:
+  selector:
+    app: a-granted
+  ports:
+    - port: 80
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: a-granted-1
+  namespace: team-a
+  labels:
+    app: a-granted
+spec:
+  containers:
+    - name: web
+      image: nginx:1.27
+status:
+  phase: Running
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: b-denied
+  namespace: team-b
+spec:
+  selector:
+    app: b-denied
+  ports:
+    - port: 80
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: b-denied-1
+  namespace: team-b
+  labels:
+    app: b-denied
+spec:
+  containers:
+    - name: web
+      image: nginx:1.27
+status:
+  phase: Running

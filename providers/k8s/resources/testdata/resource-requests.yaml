@@ -1,0 +1,153 @@
+# Synthetic: workloads covering per-resource request coverage
+# (hasCpuRequest, hasMemoryRequest, hasResourceRequests). No cluster was used.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cpu-request-only
+  namespace: default
+spec:
+  selector:
+    matchLabels:
+      app: cpu-request-only
+  template:
+    metadata:
+      labels:
+        app: cpu-request-only
+    spec:
+      containers:
+      - name: main
+        image: nginx:1.27
+        resources:
+          requests:
+            cpu: 100m
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: memory-limit-only
+  namespace: default
+spec:
+  selector:
+    matchLabels:
+      app: memory-limit-only
+  template:
+    metadata:
+      labels:
+        app: memory-limit-only
+    spec:
+      containers:
+      - name: main
+        image: nginx:1.27
+        resources:
+          limits:
+            memory: 128Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: zero-cpu-request
+  namespace: default
+spec:
+  selector:
+    matchLabels:
+      app: zero-cpu-request
+  template:
+    metadata:
+      labels:
+        app: zero-cpu-request
+    spec:
+      containers:
+      - name: main
+        image: nginx:1.27
+        resources:
+          requests:
+            cpu: "0"
+            memory: 64Mi
+          limits:
+            cpu: 500m
+            memory: 128Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pod-level-requests
+  namespace: default
+spec:
+  selector:
+    matchLabels:
+      app: pod-level-requests
+  template:
+    metadata:
+      labels:
+        app: pod-level-requests
+    spec:
+      resources:
+        requests:
+          cpu: 200m
+          memory: 64Mi
+      initContainers:
+      - name: init
+        image: busybox:1.36
+      containers:
+      - name: main
+        image: nginx:1.27
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: init-without-memory-request
+  namespace: default
+spec:
+  selector:
+    matchLabels:
+      app: init-without-memory-request
+  template:
+    metadata:
+      labels:
+        app: init-without-memory-request
+    spec:
+      initContainers:
+      - name: init
+        image: busybox:1.36
+        resources:
+          requests:
+            cpu: 50m
+      containers:
+      - name: main
+        image: nginx:1.27
+        resources:
+          requests:
+            cpu: 100m
+            memory: 64Mi
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: cron-cpu-request
+  namespace: default
+spec:
+  schedule: "0 * * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+          - name: main
+            image: busybox:1.36
+            resources:
+              requests:
+                cpu: 100m
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: pod-memory-request
+  namespace: default
+spec:
+  containers:
+  - name: main
+    image: nginx:1.27
+    resources:
+      requests:
+        memory: 64Mi

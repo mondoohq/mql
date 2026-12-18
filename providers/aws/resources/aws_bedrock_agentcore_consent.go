@@ -47,8 +47,8 @@ func matchesAgentCoreIdentifier(arn, identifier string) bool {
 	if strings.HasPrefix(identifier, "arn:") {
 		return false
 	}
-	if idx := strings.LastIndex(arn, "/"); idx >= 0 {
-		return arn[idx+1:] == identifier
+	if _, after, ok := strings.CutLast(arn, "/"); ok {
+		return after == identifier
 	}
 	return false
 }
@@ -97,6 +97,7 @@ func (a *mqlAwsBedrockAgentCoreConsentPortal) id() (string, error) {
 }
 
 type mqlAwsBedrockAgentCoreConsentPortalInternal struct {
+	lazyTags
 	cacheRegion   string
 	cachePortalId string
 	cacheSources  []agentcore_types.ConsentPortalSource
@@ -106,9 +107,10 @@ type mqlAwsBedrockAgentCoreConsentPortalInternal struct {
 }
 
 // fetchDetail reads the identity-provider configuration and execution role,
-// which the list API does not carry. An access denial leaves detail nil so
-// those fields resolve to null rather than reporting an unread configuration
-// as absent.
+// which the list API does not carry. With structured errors off, an access
+// denial leaves detail nil so those fields resolve to null rather than
+// reporting an unread configuration as absent; with them on it is a Forbidden
+// error on every field.
 func (a *mqlAwsBedrockAgentCoreConsentPortal) fetchDetail() (*bedrockagentcorecontrol.GetConsentPortalOutput, error) {
 	a.detailOnce.Do(func() {
 		conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
@@ -123,7 +125,11 @@ func (a *mqlAwsBedrockAgentCoreConsentPortal) fetchDetail() (*bedrockagentcoreco
 		})
 		if err != nil {
 			if Is400AccessDeniedError(err) {
-				log.Warn().Str("portal", identifier).Msg("access denied getting agentcore consent portal")
+				if !plugin.StructuredErrors() {
+					log.Warn().Str("portal", identifier).Msg("access denied getting agentcore consent portal")
+					return
+				}
+				a.detailErr = llx.Forbidden(err, llx.WithPermissions("bedrock-agentcore:GetConsentPortal"))
 				return
 			}
 			a.detailErr = err
@@ -298,4 +304,10 @@ func (a *mqlAwsBedrockAgentCoreConsentPortalSource) gateway() (*mqlAwsBedrockAge
 
 	a.Gateway.State = plugin.StateIsSet | plugin.StateIsNull
 	return nil, nil
+}
+
+func (a *mqlAwsBedrockAgentCoreConsentPortal) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		return agentCoreTags(a.MqlRuntime, a.Region.Data, a.Arn.Data)
+	})
 }

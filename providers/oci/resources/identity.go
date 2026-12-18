@@ -6,9 +6,9 @@ package resources
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
-	"github.com/oracle/oci-go-sdk/v65/common"
 	"github.com/oracle/oci-go-sdk/v65/identity"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
@@ -32,7 +32,7 @@ func (o *mqlOciIdentity) users() ([]any, error) {
 func (s *mqlOciIdentity) listUsers(ctx context.Context, identityClient identity.IdentityClient, compartmentID string) ([]identity.User, error) {
 	users, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]identity.User, *string, error) {
 		request := identity.ListUsersRequest{
-			CompartmentId: common.String(compartmentID),
+			CompartmentId: new(compartmentID),
 			Page:          page,
 		}
 
@@ -121,6 +121,8 @@ func (o *mqlOciIdentity) getUsers(conn *connection.OciConnection) []*jobpool.Job
 				"email":              llx.StringDataPtr(user.Email),
 				"emailVerified":      llx.BoolData(boolValue(user.EmailVerified)),
 				"externalIdentifier": llx.StringDataPtr(user.ExternalIdentifier),
+				"dbUserName":         llx.StringDataPtr(user.DbUserName),
+				"inactiveStatus":     llx.IntDataPtr(user.InactiveStatus),
 				"capabilities":       llx.MapData(capabilities, types.Bool),
 				"lastLogin":          llx.TimeDataPtr(lastLogin),
 				"previousLogin":      llx.TimeDataPtr(previousLogin),
@@ -216,7 +218,7 @@ func (o *mqlOciIdentityUser) apiKeys() ([]any, error) {
 
 	ctx := context.Background()
 	resp, err := client.ListApiKeys(ctx, identity.ListApiKeysRequest{
-		UserId: common.String(userId),
+		UserId: new(userId),
 	})
 	if err != nil {
 		return nil, err
@@ -263,7 +265,7 @@ func (o *mqlOciIdentityUser) customerSecretKeys() ([]any, error) {
 
 	ctx := context.Background()
 	resp, err := client.ListCustomerSecretKeys(ctx, identity.ListCustomerSecretKeysRequest{
-		UserId: common.String(userId),
+		UserId: new(userId),
 	})
 	if err != nil {
 		return nil, err
@@ -309,7 +311,7 @@ func (o *mqlOciIdentityUser) authTokens() ([]any, error) {
 
 	ctx := context.Background()
 	resp, err := client.ListAuthTokens(ctx, identity.ListAuthTokensRequest{
-		UserId: common.String(userId),
+		UserId: new(userId),
 	})
 	if err != nil {
 		return nil, err
@@ -363,8 +365,8 @@ func (o *mqlOciIdentityUser) groups() ([]any, error) {
 	grpMember := map[string]bool{}
 	memberships, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]identity.UserGroupMembership, *string, error) {
 		response, err := client.ListUserGroupMemberships(ctx, identity.ListUserGroupMembershipsRequest{
-			CompartmentId: common.String(compartmentID),
-			UserId:        common.String(userId),
+			CompartmentId: new(compartmentID),
+			UserId:        new(userId),
 			Page:          page,
 		})
 		if err != nil {
@@ -415,7 +417,7 @@ func (o *mqlOciIdentity) groups() ([]any, error) {
 func (s *mqlOciIdentity) listGroups(ctx context.Context, identityClient identity.IdentityClient, compartmentID string) ([]identity.Group, error) {
 	groups, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]identity.Group, *string, error) {
 		request := identity.ListGroupsRequest{
-			CompartmentId: common.String(compartmentID),
+			CompartmentId: new(compartmentID),
 			Page:          page,
 		}
 
@@ -483,16 +485,21 @@ func (o *mqlOciIdentityGroup) id() (string, error) {
 	return "oci.identity.group/" + o.Id.Data, nil
 }
 
+// policies lists the IAM policies of every compartment the filters admit. A
+// policy can be attached to any compartment, and ListPolicies answers for
+// one, so asking only the tenancy root missed every policy attached lower in
+// the tree. IAM is global, so there is no region dimension.
 func (o *mqlOciIdentity) policies() ([]any, error) {
 	conn := o.MqlRuntime.Connection.(*connection.OciConnection)
-
-	return ociRunRegionPool(o.getPolicies(conn))
+	return ociCollectGlobal(o.MqlRuntime, func(ctx context.Context, compartmentID string) ([]any, error) {
+		return o.policiesIn(ctx, conn, compartmentID)
+	})
 }
 
 func (s *mqlOciIdentity) listPolicies(ctx context.Context, identityClient identity.IdentityClient, compartmentID string) ([]identity.Policy, error) {
 	policies, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]identity.Policy, *string, error) {
 		request := identity.ListPoliciesRequest{
-			CompartmentId: common.String(compartmentID),
+			CompartmentId: new(compartmentID),
 			Page:          page,
 		}
 
@@ -509,21 +516,15 @@ func (s *mqlOciIdentity) listPolicies(ctx context.Context, identityClient identi
 	return policies, nil
 }
 
-func (o *mqlOciIdentity) getPolicies(conn *connection.OciConnection) []*jobpool.Job {
-	ctx := context.Background()
-	// IAM is a global service: every regional identity endpoint serves the same
-	// tenancy-wide set, so fanning out over regions returned each policy once per
-	// subscribed region. CreateResource hands back the cached instance for a
-	// repeated __id, so the slice held N copies of one pointer and the counts
-	// (and anything filtering them) were inflated N-fold.
-	f := func() (jobpool.JobResult, error) {
+func (o *mqlOciIdentity) policiesIn(ctx context.Context, conn *connection.OciConnection, compartmentID string) ([]any, error) {
+	{
 		svc, err := conn.IdentityClient()
 		if err != nil {
 			return nil, err
 		}
 
 		var res []any
-		policies, err := o.listPolicies(ctx, svc, conn.TenantID())
+		policies, err := o.listPolicies(ctx, svc, compartmentID)
 		if err != nil {
 			return nil, err
 		}
@@ -546,15 +547,16 @@ func (o *mqlOciIdentity) getPolicies(conn *connection.OciConnection) []*jobpool.
 			}
 
 			mqlInstance, err := createOciResourceInCompartment(o.MqlRuntime, "oci.identity.policy", stringValue(policy.CompartmentId), map[string]*llx.RawData{
-				"id":           llx.StringDataPtr(policy.Id),
-				"name":         llx.StringDataPtr(policy.Name),
-				"description":  llx.StringDataPtr(policy.Description),
-				"created":      llx.TimeDataPtr(created),
-				"state":        llx.StringData(string(policy.LifecycleState)),
-				"statements":   llx.ArrayData(convert.SliceAnyToInterface(policy.Statements), types.String),
-				"versionDate":  llx.TimeDataPtr(versionDate),
-				"freeformTags": llx.MapData(strMapToAny(policy.FreeformTags), types.String),
-				"definedTags":  llx.MapData(definedTagsToAny(policy.DefinedTags), types.Any),
+				"id":             llx.StringDataPtr(policy.Id),
+				"name":           llx.StringDataPtr(policy.Name),
+				"description":    llx.StringDataPtr(policy.Description),
+				"created":        llx.TimeDataPtr(created),
+				"state":          llx.StringData(string(policy.LifecycleState)),
+				"inactiveStatus": llx.IntDataPtr(policy.InactiveStatus),
+				"statements":     llx.ArrayData(convert.SliceAnyToInterface(policy.Statements), types.String),
+				"versionDate":    llx.TimeDataPtr(versionDate),
+				"freeformTags":   llx.MapData(strMapToAny(policy.FreeformTags), types.String),
+				"definedTags":    llx.MapData(definedTagsToAny(policy.DefinedTags), types.Any),
 			})
 			if err != nil {
 				return nil, err
@@ -562,9 +564,8 @@ func (o *mqlOciIdentity) getPolicies(conn *connection.OciConnection) []*jobpool.
 			res = append(res, mqlInstance)
 		}
 
-		return jobpool.JobResult(res), nil
+		return res, nil
 	}
-	return []*jobpool.Job{jobpool.NewJob(f)}
 }
 
 func (o *mqlOciIdentityPolicy) id() (string, error) {
@@ -622,7 +623,7 @@ func (o *mqlOciIdentityUser) mfaDevices() ([]any, error) {
 	ctx := context.Background()
 	devices, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]identity.MfaTotpDeviceSummary, *string, error) {
 		response, err := client.ListMfaTotpDevices(ctx, identity.ListMfaTotpDevicesRequest{
-			UserId: common.String(o.Id.Data),
+			UserId: new(o.Id.Data),
 			Page:   page,
 		})
 		if err != nil {
@@ -680,8 +681,8 @@ func (o *mqlOciIdentityGroup) members() ([]any, error) {
 	userMember := map[string]bool{}
 	memberships, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]identity.UserGroupMembership, *string, error) {
 		response, err := client.ListUserGroupMemberships(ctx, identity.ListUserGroupMembershipsRequest{
-			CompartmentId: common.String(o.cacheCompartmentID),
-			GroupId:       common.String(o.Id.Data),
+			CompartmentId: new(o.cacheCompartmentID),
+			GroupId:       new(o.Id.Data),
 			Page:          page,
 		})
 		if err != nil {
@@ -731,7 +732,7 @@ func (o *mqlOciIdentityUser) dbCredentials() ([]any, error) {
 	ctx := context.Background()
 	creds, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]identity.DbCredentialSummary, *string, error) {
 		resp, err := client.ListDbCredentials(ctx, identity.ListDbCredentialsRequest{
-			UserId: common.String(o.Id.Data),
+			UserId: new(o.Id.Data),
 			Page:   page,
 		})
 		if err != nil {
@@ -777,7 +778,7 @@ func (o *mqlOciIdentityUser) smtpCredentials() ([]any, error) {
 
 	// ListSmtpCredentials returns the full set in a single response.
 	resp, err := client.ListSmtpCredentials(context.Background(), identity.ListSmtpCredentialsRequest{
-		UserId: common.String(o.Id.Data),
+		UserId: new(o.Id.Data),
 	})
 	if err != nil {
 		return nil, err
@@ -825,7 +826,7 @@ func (o *mqlOciIdentityUser) oauth2ClientCredentials() ([]any, error) {
 	ctx := context.Background()
 	creds, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]identity.OAuth2ClientCredentialSummary, *string, error) {
 		resp, err := client.ListOAuthClientCredentials(ctx, identity.ListOAuthClientCredentialsRequest{
-			UserId: common.String(o.Id.Data),
+			UserId: new(o.Id.Data),
 			Page:   page,
 		})
 		if err != nil {
@@ -891,7 +892,7 @@ func (o *mqlOciIdentity) dynamicGroups() ([]any, error) {
 	ctx := context.Background()
 	groups, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]identity.DynamicGroup, *string, error) {
 		resp, err := client.ListDynamicGroups(ctx, identity.ListDynamicGroupsRequest{
-			CompartmentId: common.String(conn.TenantID()),
+			CompartmentId: new(conn.TenantID()),
 			Page:          page,
 		})
 		if err != nil {
@@ -943,7 +944,7 @@ func (o *mqlOciIdentity) identityProviders() ([]any, error) {
 		// SAML2 is the only federation protocol the ListIdentityProviders API accepts.
 		resp, err := client.ListIdentityProviders(ctx, identity.ListIdentityProvidersRequest{
 			Protocol:      identity.ListIdentityProvidersProtocolSaml2,
-			CompartmentId: common.String(conn.TenantID()),
+			CompartmentId: new(conn.TenantID()),
 			Page:          page,
 		})
 		if err != nil {
@@ -1018,7 +1019,7 @@ func (o *mqlOciIdentity) networkSources() ([]any, error) {
 	res := []any{}
 	sources, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]identity.NetworkSourcesSummary, *string, error) {
 		resp, err := client.ListNetworkSources(ctx, identity.ListNetworkSourcesRequest{
-			CompartmentId: common.String(conn.TenantID()),
+			CompartmentId: new(conn.TenantID()),
 			Page:          page,
 		})
 		if err != nil {
@@ -1076,7 +1077,7 @@ func (o *mqlOciIdentityNetworkSource) id() (string, error) {
 // for a tenancy, defaulting any unset password or network rule.
 func ociAuthenticationPolicyArgs(client identity.IdentityClient, tenantID string) (map[string]*llx.RawData, error) {
 	resp, err := client.GetAuthenticationPolicy(context.Background(), identity.GetAuthenticationPolicyRequest{
-		CompartmentId: common.String(tenantID),
+		CompartmentId: new(tenantID),
 	})
 	if err != nil {
 		return nil, err
@@ -1172,4 +1173,144 @@ type mqlOciIdentityIdentityProviderInternal struct {
 
 type mqlOciIdentityNetworkSourceInternal struct {
 	ociCompartmentRef
+}
+
+// policies lists the policies with a statement granting to this group,
+// matched by parsing the statements of the listed policies.
+func (o *mqlOciIdentityGroup) policies() ([]any, error) {
+	items, err := ociServiceCollection(o.MqlRuntime, "oci.identity", func(r plugin.Resource) *plugin.TValue[[]any] {
+		return r.(*mqlOciIdentity).GetPolicies()
+	})
+	if err != nil {
+		return nil, err
+	}
+	return ociPoliciesGrantingGroups(items, []ociGroupRef{{id: o.Id.Data, name: o.Name.Data}}), nil
+}
+
+// policies lists the policies with a statement granting to any of the user's
+// groups.
+func (o *mqlOciIdentityUser) policies() ([]any, error) {
+	groups := o.GetGroups()
+	if groups.Error != nil {
+		return nil, groups.Error
+	}
+	refs := make([]ociGroupRef, 0, len(groups.Data))
+	for _, raw := range groups.Data {
+		if g, ok := raw.(*mqlOciIdentityGroup); ok {
+			refs = append(refs, ociGroupRef{id: g.Id.Data, name: g.Name.Data})
+		}
+	}
+	if len(refs) == 0 {
+		return []any{}, nil
+	}
+
+	items, err := ociServiceCollection(o.MqlRuntime, "oci.identity", func(r plugin.Resource) *plugin.TValue[[]any] {
+		return r.(*mqlOciIdentity).GetPolicies()
+	})
+	if err != nil {
+		return nil, err
+	}
+	return ociPoliciesGrantingGroups(items, refs), nil
+}
+
+// ociGroupRef identifies a group the way a policy statement may name it.
+type ociGroupRef struct {
+	id   string
+	name string
+}
+
+// ociPoliciesGrantingGroups keeps the policies with at least one statement
+// whose subject names one of the groups.
+func ociPoliciesGrantingGroups(policies []any, groups []ociGroupRef) []any {
+	res := []any{}
+	for _, raw := range policies {
+		policy, ok := raw.(*mqlOciIdentityPolicy)
+		if !ok {
+			continue
+		}
+		if ociStatementsGrantToGroups(policy.Statements.Data, groups) {
+			res = append(res, policy)
+		}
+	}
+	return res
+}
+
+// ociStatementsGrantToGroups reports whether any statement's subject is a
+// group clause naming one of the groups.
+func ociStatementsGrantToGroups(statements []any, groups []ociGroupRef) bool {
+	for _, raw := range statements {
+		text, ok := raw.(string)
+		if !ok {
+			continue
+		}
+		stmt := parseOciPolicyStatement(text)
+		if stmt.SubjectType != "group" {
+			continue
+		}
+		for _, subject := range stmt.SubjectNames {
+			for _, g := range groups {
+				if ociPolicySubjectNamesGroup(subject, g) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// ociPolicySubjectNamesGroup reports whether one principal from a statement's
+// group clause names the group. A principal is an OCID, a bare name, or in a
+// tenancy with identity domains a name qualified by its domain, written
+// 'Default'/'Admins'. Groups listed through the IAM API belong to the Default
+// domain, so a principal qualified by another domain names a different group.
+// Names compare case-insensitively, as OCI compares them.
+func ociPolicySubjectNamesGroup(subject string, g ociGroupRef) bool {
+	subject = strings.TrimSpace(subject)
+	if ociPolicyStatementIsOCID(subject) {
+		return subject == g.id
+	}
+	if domain, name, ok := strings.Cut(subject, "/"); ok {
+		if !strings.EqualFold(strings.Trim(domain, `'"`), "Default") {
+			return false
+		}
+		subject = name
+	}
+	subject = strings.Trim(subject, `'"`)
+	return g.name != "" && strings.EqualFold(subject, g.name)
+}
+
+func (o *mqlOciIdentityAuthenticationPolicy) compartment() (*mqlOciCompartment, error) {
+	return resolveOciCompartment(o.MqlRuntime, o.CompartmentID.Data, &o.Compartment)
+}
+
+// networkSources resolves the policy's network source OCIDs against the
+// network source listing. The network source resource has no init, so the
+// listed instances are the only fully populated ones.
+func (o *mqlOciIdentityAuthenticationPolicy) networkSources() ([]any, error) {
+	if len(o.NetworkSourceIds.Data) == 0 {
+		return []any{}, nil
+	}
+	items, err := ociServiceCollection(o.MqlRuntime, "oci.identity", func(r plugin.Resource) *plugin.TValue[[]any] {
+		return r.(*mqlOciIdentity).GetNetworkSources()
+	})
+	if err != nil {
+		return nil, err
+	}
+	return ociMatchPolicyPrincipals(o.NetworkSourceIds.Data, items, func(raw any) (id, name string, ok bool) {
+		ns, ok := raw.(*mqlOciIdentityNetworkSource)
+		if !ok {
+			return "", "", false
+		}
+		return ns.Id.Data, "", true
+	}), nil
+}
+
+// createdBy reports the principal the Oracle-Tags.CreatedBy tag recorded.
+func (o *mqlOciIdentityUser) createdBy() (string, error) {
+	return ociCreatedByFromTags(o.GetDefinedTags(), &o.CreatedBy)
+}
+
+// createdBy reports the principal the Oracle-Tags.CreatedBy tag recorded.
+func (o *mqlOciIdentityPolicy) createdBy() (string, error) {
+	return ociCreatedByFromTags(o.GetDefinedTags(), &o.CreatedBy)
 }

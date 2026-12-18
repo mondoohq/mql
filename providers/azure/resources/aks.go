@@ -61,46 +61,13 @@ func initAzureSubscriptionAksService(runtime *plugin.Runtime, args map[string]*l
 }
 
 func initAzureSubscriptionAksServiceCluster(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
-	if len(args) > 1 {
-		return args, nil, nil
-	}
-
-	if len(args) == 0 {
-		if ids := getAssetIdentifier(runtime); ids != nil && ids.id != "" {
-			args["id"] = llx.StringData(ids.id)
-		}
-	}
-
-	if args["id"] == nil {
-		return nil, nil, errors.New("id required to fetch azure aks cluster")
-	}
-	conn, ok := runtime.Connection.(*connection.AzureConnection)
-	if !ok {
-		return nil, nil, errors.New("invalid connection provided, it is not an Azure connection")
-	}
-	res, err := NewResource(runtime, "azure.subscription.aksService", map[string]*llx.RawData{
-		"subscriptionId": llx.StringData(conn.SubId()),
-	})
-	if err != nil {
-		return nil, nil, err
-	}
-	aksSvc := res.(*mqlAzureSubscriptionAksService)
-	clusterList := aksSvc.GetClusters()
-	if clusterList.Error != nil {
-		return nil, nil, clusterList.Error
-	}
-	id, ok := args["id"].Value.(string)
-	if !ok {
-		return nil, nil, errors.New("id must be a non-nil string value")
-	}
-	for _, entry := range clusterList.Data {
-		cluster := entry.(*mqlAzureSubscriptionAksServiceCluster)
-		if cluster.Id.Data == id {
-			return args, cluster, nil
-		}
-	}
-
-	return nil, nil, errors.New("azure aks cluster does not exist")
+	// From the service's list, matched case-insensitively: the AKS API spells
+	// a cluster's id ".../resourcegroups/...", while the ARM listing that
+	// discovery builds the asset from spells it ".../resourceGroups/...".
+	return initFromServiceList(runtime, args,
+		ResourceAzureSubscriptionAksService,
+		func(s *mqlAzureSubscriptionAksService) *plugin.TValue[[]any] { return s.GetClusters() },
+		ResourceAzureSubscriptionAksServiceCluster)
 }
 
 func (a *mqlAzureSubscriptionAksServiceCluster) id() (string, error) {
@@ -165,6 +132,16 @@ func aksSecurityProfileFlags(sp *clusters.ManagedClusterSecurityProfile) aksSecu
 		f.azureKeyVaultKmsKeyID = convert.ToValue(sp.AzureKeyVaultKms.KeyID)
 	}
 	return f
+}
+
+// aksKubernetesResourceObjectEncryption returns the infrastructure encryption
+// setting for Kubernetes resource objects, or nil when the cluster does not
+// configure it.
+func aksKubernetesResourceObjectEncryption(sp *clusters.ManagedClusterSecurityProfile) *string {
+	if sp == nil || sp.KubernetesResourceObjectEncryptionProfile == nil {
+		return nil
+	}
+	return (*string)(sp.KubernetesResourceObjectEncryptionProfile.InfrastructureEncryption)
 }
 
 // advancedNetworkingFields flattens the nested Advanced Networking (Cilium)
@@ -341,10 +318,7 @@ func (a *mqlAzureSubscriptionAksService) clusters() ([]any, error) {
 				serviceMeshMode = (*string)(entry.Properties.ServiceMeshProfile.Mode)
 			}
 
-			var skuTier string
-			if entry.SKU != nil && entry.SKU.Tier != nil {
-				skuTier = string(*entry.SKU.Tier)
-			}
+			skuName, skuTier := aksSku(entry.SKU)
 
 			var powerState *string
 			if entry.Properties.PowerState != nil {
@@ -430,6 +404,7 @@ func (a *mqlAzureSubscriptionAksService) clusters() ([]any, error) {
 					"disableLocalAccounts":              llx.BoolData(convert.ToValue(entry.Properties.DisableLocalAccounts)),
 					"publicNetworkAccess":               llx.StringDataPtr((*string)(entry.Properties.PublicNetworkAccess)),
 					"skuTier":                           llx.StringData(skuTier),
+					"skuName":                           llx.StringData(skuName),
 					"networkPlugin":                     llx.StringDataPtr(networkPlugin),
 					"networkPolicy":                     llx.StringDataPtr(networkPolicy),
 					"oidcIssuerEnabled":                 llx.BoolData(convert.ToValue(oidcIssuerEnabled)),
@@ -443,7 +418,15 @@ func (a *mqlAzureSubscriptionAksService) clusters() ([]any, error) {
 					"servicePrincipalClientId":          llx.StringData(servicePrincipalClientId),
 					"linuxAdminUsername":                llx.StringData(linuxAdminUsername),
 					"linuxSshPublicKeys":                llx.ArrayData(linuxSshPublicKeys, types.String),
+					"linuxSshKeys":                      llx.ArrayData(aksLinuxSSHKeys(linuxSshPublicKeys), types.Dict),
 					"windowsAdminUsername":              llx.StringData(windowsAdminUsername),
+
+					"kubernetesResourceObjectEncryption": llx.StringDataPtr(aksKubernetesResourceObjectEncryption(entry.Properties.SecurityProfile)),
+					"enableFIPS":                         llx.BoolDataPtr(entry.Properties.EnableFIPS),
+
+					"currentKubernetesVersion": llx.StringDataPtr(entry.Properties.CurrentKubernetesVersion),
+					"outboundType":             llx.StringDataPtr(aksOutboundType(entry.Properties.NetworkProfile)),
+					"containerInsightsEnabled": llx.BoolData(aksContainerInsightsEnabled(entry.Properties)),
 				})
 			if err != nil {
 				return nil, err
@@ -844,4 +827,82 @@ func aksDiskCsiDriverEnabled(sp *clusters.ManagedClusterStorageProfile) *bool {
 		return nil
 	}
 	return sp.DiskCSIDriver.Enabled
+}
+
+// aksSku returns the SKU name ("Base" or "Automatic") and tier of a managed
+// cluster. Both are empty when Azure does not report them.
+func aksSku(sku *clusters.ManagedClusterSKU) (name string, tier string) {
+	if sku == nil {
+		return "", ""
+	}
+	if sku.Name != nil {
+		name = string(*sku.Name)
+	}
+	if sku.Tier != nil {
+		tier = string(*sku.Tier)
+	}
+	return name, tier
+}
+
+// aksOutboundType returns the cluster's egress type, or nil when the network
+// profile does not report one.
+func aksOutboundType(np *clusters.NetworkProfile) *string {
+	if np == nil {
+		return nil
+	}
+	return stringEnumPtr(np.OutboundType)
+}
+
+// aksContainerInsightsEnabled reports whether Container insights is enabled,
+// through either the Azure Monitor profile or the legacy omsagent add-on
+// (whose key ARM returns as "omsagent" or "omsAgent").
+func aksContainerInsightsEnabled(p *clusters.ManagedClusterProperties) bool {
+	if p == nil {
+		return false
+	}
+	if amp := p.AzureMonitorProfile; amp != nil && amp.ContainerInsights != nil && convert.ToValue(amp.ContainerInsights.Enabled) {
+		return true
+	}
+	for name, addon := range p.AddonProfiles {
+		if strings.EqualFold(name, "omsagent") && addon != nil && convert.ToValue(addon.Enabled) {
+			return true
+		}
+	}
+	return false
+}
+
+// aksCustomPrivateDNSZoneID returns the private DNS zone setting when it names
+// a custom zone, and "" for the "system" and "none" modes or an unset value.
+func aksCustomPrivateDNSZoneID(setting string) string {
+	switch strings.ToLower(strings.TrimSpace(setting)) {
+	case "", "system", "none":
+		return ""
+	}
+	return setting
+}
+
+func (a *mqlAzureSubscriptionAksServiceCluster) apiServerPrivateDnsZone() (*mqlAzureSubscriptionDnsServicePrivateZone, error) {
+	id := aksCustomPrivateDNSZoneID(a.PrivateDnsZone.Data)
+	return resolveServerPrivateDnsZone(a.MqlRuntime, &id, &a.ApiServerPrivateDnsZone)
+}
+
+func (a *mqlAzureSubscriptionAksServiceClusterNodePool) vnetSubnet() (*mqlAzureSubscriptionNetworkServiceSubnet, error) {
+	return cognitiveServicesResolveSubnet(a.MqlRuntime, &a.VnetSubnet, a.VnetSubnetId.Data)
+}
+
+func (a *mqlAzureSubscriptionAksServiceClusterNodePool) podSubnet() (*mqlAzureSubscriptionNetworkServiceSubnet, error) {
+	return cognitiveServicesResolveSubnet(a.MqlRuntime, &a.PodSubnet, a.PodSubnetId.Data)
+}
+
+func (a *mqlAzureSubscriptionAksServiceClusterNodePool) nodePublicIpPrefix() (*mqlAzureSubscriptionNetworkServicePublicIpPrefix, error) {
+	if a.NodePublicIPPrefixId.Data == "" {
+		a.NodePublicIpPrefix.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := NewResource(a.MqlRuntime, ResourceAzureSubscriptionNetworkServicePublicIpPrefix,
+		map[string]*llx.RawData{"id": llx.StringData(a.NodePublicIPPrefixId.Data)})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAzureSubscriptionNetworkServicePublicIpPrefix), nil
 }

@@ -4,11 +4,20 @@
 package resources
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
+	"math/big"
 	"testing"
 	"time"
 
-	"github.com/anthropics/anthropic-sdk-go"
+	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -55,6 +64,8 @@ func TestServiceAccountArgsActiveAccountReadsNull(t *testing.T) {
 	assert.Nil(t, args["updatedByActorId"].Value)
 }
 
+// Synthetic: poll_status shaped after the SDK's BetaFederationIssuerPollStatus
+// (consecutive_failures, last_fetched_at, next_poll_at); no live issuer measured.
 func TestFederationIssuerArgs(t *testing.T) {
 	var iss anthropic.BetaFederationIssuer
 	require.NoError(t, json.Unmarshal([]byte(`{
@@ -66,7 +77,7 @@ func TestFederationIssuerArgs(t *testing.T) {
 		"max_jwt_lifetime_seconds": 900,
 		"created_at": "2026-03-01T10:00:00Z",
 		"created_by_actor_id": "user_0001",
-		"poll_status": {"status": "ok"}
+		"poll_status": {"consecutive_failures": 2, "last_fetched_at": "2026-03-02T08:00:00Z", "next_poll_at": "2026-03-02T09:00:00Z"}
 	}`), &iss))
 
 	args, err := federationIssuerArgs(iss)
@@ -78,9 +89,37 @@ func TestFederationIssuerArgs(t *testing.T) {
 	assert.Equal(t, int64(900), args["maxJwtLifetimeSeconds"].Value)
 	assert.Nil(t, args["jwksPollingDisabledAt"].Value)
 
-	poll, ok := args["pollStatus"].Value.(map[string]interface{})
+	poll, ok := args["pollStatus"].Value.(map[string]any)
 	require.True(t, ok)
-	assert.Equal(t, "ok", poll["status"])
+	assert.Equal(t, float64(2), poll["consecutive_failures"])
+	assert.Equal(t, "2026-03-02T08:00:00Z", poll["last_fetched_at"])
+	assert.Equal(t, "2026-03-02T09:00:00Z", poll["next_poll_at"])
+
+	assert.Equal(t, int64(2), args["pollConsecutiveFailures"].Value)
+	assert.Equal(t, time.Date(2026, 3, 2, 8, 0, 0, 0, time.UTC), *args["pollLastFetchedAt"].Value.(*time.Time))
+	assert.Equal(t, time.Date(2026, 3, 2, 9, 0, 0, 0, time.UTC), *args["pollNextAt"].Value.(*time.Time))
+}
+
+// Synthetic: a paused poller (next_poll_at null) that has never failed; no
+// live issuer measured. Zero failures is a reported value and must stay
+// distinct from an absent poll status.
+func TestFederationIssuerArgsPausedPolling(t *testing.T) {
+	var iss anthropic.BetaFederationIssuer
+	require.NoError(t, json.Unmarshal([]byte(`{
+		"id": "fediss_0002",
+		"type": "federation_issuer",
+		"name": "paused",
+		"issuer_url": "https://issuer.example.com",
+		"created_at": "2026-03-01T10:00:00Z",
+		"created_by_actor_id": "user_0001",
+		"poll_status": {"consecutive_failures": 0, "last_fetched_at": "2026-03-02T08:00:00Z", "next_poll_at": null}
+	}`), &iss))
+
+	args, err := federationIssuerArgs(iss)
+	require.NoError(t, err)
+	assert.Equal(t, int64(0), args["pollConsecutiveFailures"].Value)
+	assert.NotNil(t, args["pollLastFetchedAt"].Value)
+	assert.Nil(t, args["pollNextAt"].Value)
 }
 
 // An issuer whose nested objects the API omitted must read as null rather than
@@ -101,6 +140,126 @@ func TestFederationIssuerArgsAbsentNestedObjectsReadNull(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, args["pollStatus"].Value)
 	assert.Nil(t, args["jwks"].Value)
+	assert.Nil(t, args["pollConsecutiveFailures"].Value)
+	assert.Nil(t, args["pollLastFetchedAt"].Value)
+	assert.Nil(t, args["pollNextAt"].Value)
+}
+
+// Synthetic: inline JWKS shaped after RFC 7517 and the SDK's BetaJWKSInline,
+// with a custom CA on a discovery issuer; no live issuer measured.
+func TestFederationIssuerJWKSUnionCarriesCAAndKeys(t *testing.T) {
+	var discovery anthropic.BetaFederationIssuer
+	require.NoError(t, json.Unmarshal([]byte(`{
+		"id": "fediss_0003",
+		"jwks": {"type": "discovery", "ca_cert_pem": "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"}
+	}`), &discovery))
+	assert.Contains(t, discovery.JWKS.CACertPEM, "BEGIN CERTIFICATE")
+	assert.Empty(t, discovery.JWKS.Keys)
+
+	var inline anthropic.BetaFederationIssuer
+	require.NoError(t, json.Unmarshal([]byte(`{
+		"id": "fediss_0004",
+		"jwks": {"type": "inline", "keys": [{"kty": "EC", "crv": "P-256", "kid": "k1"}]}
+	}`), &inline))
+	assert.Empty(t, inline.JWKS.CACertPEM)
+	require.Len(t, inline.JWKS.Keys, 1)
+	assert.Equal(t, "k1", inline.JWKS.Keys[0]["kid"])
+}
+
+// Synthetic: JWK members per RFC 7517 and RFC 7518; no live issuer measured.
+func TestJwkArgs(t *testing.T) {
+	args := jwkArgs(map[string]any{
+		"kty": "EC", "crv": "P-384", "kid": "key-1", "alg": "ES384", "use": "sig",
+		"x": "AAAA", "y": "AAAA",
+	})
+	assert.Equal(t, "key-1", args["keyId"].Value)
+	assert.Equal(t, "EC", args["keyType"].Value)
+	assert.Equal(t, "ES384", args["algorithm"].Value)
+	assert.Equal(t, "sig", args["publicKeyUse"].Value)
+	assert.Equal(t, "P-384", args["curve"].Value)
+	assert.Equal(t, int64(384), args["keySize"].Value)
+
+	// A key that names neither kid, alg, use nor crv reads null for each.
+	bare := jwkArgs(map[string]any{"kty": "RSA", "kid": "", "alg": 5})
+	assert.Equal(t, "RSA", bare["keyType"].Value)
+	assert.Nil(t, bare["keyId"].Value)
+	assert.Nil(t, bare["algorithm"].Value)
+	assert.Nil(t, bare["publicKeyUse"].Value)
+	assert.Nil(t, bare["curve"].Value)
+	assert.Nil(t, bare["keySize"].Value)
+}
+
+// Synthetic: RSA moduli from generated keys, named curves per RFC 7518 and
+// RFC 8037.
+func TestJwkKeySize(t *testing.T) {
+	for _, bits := range []int{1024, 2048, 3072} {
+		key, err := rsa.GenerateKey(rand.Reader, bits)
+		require.NoError(t, err)
+		n := base64.RawURLEncoding.EncodeToString(key.N.Bytes())
+		size := jwkKeySize(map[string]any{"kty": "RSA", "n": n})
+		require.NotNil(t, size)
+		assert.Equal(t, int64(bits), *size)
+
+		// A padded encoding is tolerated.
+		padded := base64.URLEncoding.EncodeToString(key.N.Bytes())
+		size = jwkKeySize(map[string]any{"kty": "RSA", "n": padded})
+		require.NotNil(t, size)
+		assert.Equal(t, int64(bits), *size)
+	}
+
+	for crv, want := range map[string]int64{"P-256": 256, "P-521": 521, "Ed25519": 256, "Ed448": 456} {
+		size := jwkKeySize(map[string]any{"kty": "OKP", "crv": crv})
+		require.NotNil(t, size, crv)
+		assert.Equal(t, want, *size, crv)
+	}
+
+	assert.Nil(t, jwkKeySize(map[string]any{"kty": "RSA"}), "missing modulus")
+	assert.Nil(t, jwkKeySize(map[string]any{"kty": "RSA", "n": "not base64!"}), "malformed modulus")
+	assert.Nil(t, jwkKeySize(map[string]any{"kty": "EC", "crv": "brainpoolP256r1"}), "unknown curve")
+	assert.Nil(t, jwkKeySize(map[string]any{"kty": "oct", "k": "AAAA"}), "symmetric key")
+}
+
+// Synthetic: an x5c chain built from a generated self-signed certificate.
+func TestX5cPEM(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject:      pkix.Name{CommonName: "issuer.example.com"},
+		NotBefore:    time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+		NotAfter:     time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC),
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	require.NoError(t, err)
+	b64 := base64.StdEncoding.EncodeToString(der)
+
+	bundle, err := x5cPEM([]any{b64, b64})
+	require.NoError(t, err)
+	rest := []byte(bundle)
+	for range 2 {
+		var block *pem.Block
+		block, rest = pem.Decode(rest)
+		require.NotNil(t, block)
+		assert.Equal(t, "CERTIFICATE", block.Type)
+		assert.Equal(t, der, block.Bytes)
+	}
+	assert.Empty(t, rest)
+
+	// Line-wrapped base64 still decodes.
+	wrapped, err := x5cPEM([]any{b64[:40] + "\n" + b64[40:]})
+	require.NoError(t, err)
+	assert.Equal(t, bundle[:len(bundle)/2], wrapped)
+
+	empty, err := x5cPEM(nil)
+	require.NoError(t, err)
+	assert.Empty(t, empty)
+
+	_, err = x5cPEM([]any{"not base64!"})
+	assert.Error(t, err)
+	_, err = x5cPEM([]any{42})
+	assert.Error(t, err)
+	_, err = x5cPEM("MIIB")
+	assert.Error(t, err)
 }
 
 func TestFederationRuleArgs(t *testing.T) {
@@ -131,7 +290,7 @@ func TestFederationRuleArgs(t *testing.T) {
 	// separates a scoped grant from a standing one.
 	assert.Equal(t, "https://api.anthropic.com", args["matchAudience"].Value)
 	assert.Equal(t, "repo:acme/app:ref:refs/heads/main", args["matchSubjectPrefix"].Value)
-	assert.Equal(t, map[string]interface{}{"repository_owner": "acme"}, args["matchClaims"].Value)
+	assert.Equal(t, map[string]any{"repository_owner": "acme"}, args["matchClaims"].Value)
 	assert.Equal(t, "claims.environment == 'production'", args["matchCondition"].Value)
 
 	assert.Equal(t, false, args["appliesToAllWorkspaces"].Value)

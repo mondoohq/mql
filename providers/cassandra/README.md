@@ -20,7 +20,7 @@ Arguments:
 mql shell cassandra localhost --user cassandra --ask-pass
 ```
 
-> Prefer a least-privileged role for auditing. A role with `SELECT` on the `system`, `system_schema`, `system_auth`, and `system_views` keyspaces can read everything the resources below need. Without the `system_auth`/`system_views` grants, the cluster resolves while the security posture and roles come back null/empty rather than failing the scan. When the cluster runs the default `AllowAllAuthenticator`, no credentials are required and the roles table is empty; `cassandra.cluster.security.authenticationEnabled` reports this.
+> Prefer a least-privileged role for auditing. A role with `SELECT` on the `system`, `system_schema`, `system_auth`, and `system_views` keyspaces can read everything the resources below need. Without the `system_auth`/`system_views` grants, the cluster resolves while the security posture and roles cannot be read. With the `StructuredErrors` feature on they report a permission error naming the missing grant; without it they come back null/empty, as in earlier releases. When the cluster runs the default `AllowAllAuthenticator`, no credentials are required and the roles table is empty; `cassandra.cluster.security.authenticationEnabled` reports this.
 
 ## Usage
 
@@ -61,12 +61,13 @@ cassandra.cluster.security: {
 Find the superuser roles, including the default `cassandra` account that CIS recommends securing.
 
 ```shell
-mql> cassandra.cluster.roles.where(isSuperuser) { name canLogin hasPassword }
+mql> cassandra.cluster.roles.where(isSuperuser) { name canLogin hasPassword hasDefaultPassword }
 cassandra.cluster.roles.where: [
   0: {
     name: "cassandra"
     canLogin: true
     hasPassword: true
+    hasDefaultPassword: true
   }
 ]
 ```
@@ -112,5 +113,5 @@ If `cassandra.cluster.roles` comes back empty on an authenticated cluster, the c
 
 ## Notes
 
-- Password hashes are never exposed. Each role reports only whether it `hasPassword`, from the presence of its `salted_hash`.
+- Password hashes are never exposed. Each role reports whether it `hasPassword`, from the presence of its `salted_hash`, and whether it `hasDefaultPassword`: the provider compares that bcrypt hash with Cassandra's default password `cassandra` locally, so no login is attempted.
 - File-level CIS items (cassandra.yaml and keystore permissions, JMX configuration) are not reachable over CQL and are out of scope for this provider.

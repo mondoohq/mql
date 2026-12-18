@@ -4,6 +4,8 @@
 package zfs
 
 import (
+	"encoding/json"
+	"slices"
 	"testing"
 	"time"
 
@@ -43,14 +45,16 @@ func TestParsePools_SinglePool(t *testing.T) {
 	assert.Equal(t, int64(107374182400), p.Size)
 	assert.Equal(t, int64(53687091200), p.Allocated)
 	assert.Equal(t, int64(53687091200), p.Free)
-	assert.Equal(t, int64(12), p.Fragmentation)
+	require.NotNil(t, p.Fragmentation)
+	assert.Equal(t, int64(12), *p.Fragmentation)
 	assert.Equal(t, int64(50), p.PercentUsed)
 	assert.InDelta(t, 1.0, p.Dedupratio, 0.001)
 	assert.Equal(t, "ONLINE", p.Health)
 	assert.False(t, p.Readonly)
 	assert.False(t, p.Autoexpand)
 	assert.False(t, p.Autoreplace)
-	assert.True(t, p.Autotrim)
+	require.NotNil(t, p.Autotrim)
+	assert.True(t, *p.Autotrim)
 }
 
 func TestParsePools_MultiplePools(t *testing.T) {
@@ -232,6 +236,34 @@ func TestParseDatasets_MixedTypes(t *testing.T) {
 	require.NotNil(t, ds.Creation)
 	assert.Equal(t, time.Unix(1704067200, 0), *ds.Creation)
 	assert.Equal(t, "", ds.Encryption)
+}
+
+// Measured: zfs get -jp all on FreeBSD 15.1 (testdata/freebsd15.1), filtered
+// to DatasetProperties the way zfs get filters its output. The datasets must
+// read the same as from every property, or the list misses one the parser
+// reads.
+func TestParseDatasets_DatasetPropertiesSuffice(t *testing.T) {
+	all := fixture(t, "freebsd15.1", "zfs_get_all.json")
+
+	var doc map[string]any
+	require.NoError(t, json.Unmarshal([]byte(all), &doc))
+	for _, ds := range doc["datasets"].(map[string]any) {
+		props := ds.(map[string]any)["properties"].(map[string]any)
+		for name := range props {
+			if !slices.Contains(DatasetProperties, name) {
+				delete(props, name)
+			}
+		}
+	}
+	narrowed, err := json.Marshal(doc)
+	require.NoError(t, err)
+
+	fromAll, err := ParseDatasets(all)
+	require.NoError(t, err)
+	fromNarrowed, err := ParseDatasets(string(narrowed))
+	require.NoError(t, err)
+	require.Len(t, fromAll, 6)
+	assert.Equal(t, sortDatasets(fromAll), sortDatasets(fromNarrowed))
 }
 
 func TestParseDatasets_EmptyOutput(t *testing.T) {

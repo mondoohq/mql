@@ -6,12 +6,12 @@ package provider
 import (
 	"errors"
 	"slices"
-	"strings"
 
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/detector"
+	"go.mondoo.com/mql/providers/os/detector/containerenv"
 	"go.mondoo.com/mql/providers/os/id"
 	"go.mondoo.com/mql/providers/os/id/clouddetect"
 	"go.mondoo.com/mql/providers/os/id/hostname"
@@ -36,9 +36,7 @@ func hasDetector(detectors map[string]struct{}, any ...string) bool {
 }
 
 func mapDetectors(raw []string) map[string]struct{} {
-	if len(raw) == 0 {
-		raw = IdDetectors
-	}
+	raw = ids.ExpandDefault(raw, IdDetectors)
 	res := make(map[string]struct{}, len(raw))
 	for _, v := range raw {
 		res[v] = struct{}{}
@@ -46,13 +44,37 @@ func mapDetectors(raw []string) map[string]struct{} {
 	return res
 }
 
+// fetcher is a connection that loads its filesystem on first use, such as a
+// container image saved from the engine or pulled from a registry, and
+// reports whether that load failed.
+type fetcher interface {
+	Fetch() error
+}
+
 func (s *Service) detect(asset *inventory.Asset, conn shared.Connection) error {
+	// An image whose filesystem could not be loaded reads as an empty one,
+	// which no detector identifies, so the platform fell back to "scratch"
+	// and the scan reported an empty image instead of the failure.
+	if f, ok := conn.(fetcher); ok {
+		if err := f.Fetch(); err != nil {
+			return err
+		}
+	}
+
 	pf, ok := detector.DetectOS(conn)
 	if !ok {
 		return errors.New("failed to detect OS")
 	}
 	asset.MergePlatform(pf)
 
+	// A local scan started inside a container, or an SSH session into one,
+	// reaches a container even though the connection doesn't say so. connect
+	// has already defaulted an unset kind to baremetal by now.
+	inContainer := (asset.Platform.Kind == "" || asset.Platform.Kind == inventory.AssetKindBaremetal) &&
+		asset.Platform.IsFamily("linux") && containerenv.InContainer(conn)
+	if inContainer {
+		asset.Platform.Kind = "container"
+	}
 	if asset.Platform.Kind == "" {
 		asset.Platform.Kind = inventory.AssetKindBaremetal
 	}
@@ -61,8 +83,10 @@ func (s *Service) detect(asset *inventory.Asset, conn shared.Connection) error {
 		asset.Platform.Kind = inventory.AssetKindCloudVM
 	}
 
+	// Container connections bring their own platform id. A container found
+	// by looking from the inside has none, so it keeps the id detectors.
 	var detectors map[string]struct{}
-	if !slices.Contains([]string{"container-image", "container"}, asset.Platform.Kind) {
+	if inContainer || !slices.Contains([]string{"container-image", "container"}, asset.Platform.Kind) {
 		detectors = mapDetectors(asset.IdDetector)
 	}
 
@@ -83,6 +107,10 @@ func (s *Service) detect(asset *inventory.Asset, conn shared.Connection) error {
 				// if we weren't able to detect a name for this asset, don't update to an empty value
 				asset.Name = cloudPlatformInfo.Name
 			}
+			// This also wins over a container found from the inside: with
+			// the VM's metadata service reachable, the asset already carries
+			// the VM's platform id and name, and calling it a container
+			// would relabel the VM's asset.
 			asset.Platform.Kind = cloudPlatformInfo.Kind
 			// RelatedAssets is kept for backward compatibility until
 			// consumers migrate to relationships (ADR 030).
@@ -156,21 +184,9 @@ func (s *Service) assetName(asset *inventory.Asset, conn shared.Connection) {
 			data, err := plist.Decode(f)
 			if err == nil {
 				if computerName, ok := data.GetString("System", "System", "ComputerName"); ok {
-					asset.Name = RemoveNonASCII(computerName)
+					asset.Name = computerName
 				}
 			}
 		}
 	}
-}
-
-// RemoveNonASCII removes all non-ASCII characters
-// macOS may use non ASCII characters for the computer name. This breaks the progress bar until v12.13.0
-func RemoveNonASCII(s string) string {
-	var result strings.Builder
-	for _, c := range s {
-		if c <= 127 {
-			result.WriteRune(c)
-		}
-	}
-	return result.String()
 }

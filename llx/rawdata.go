@@ -24,6 +24,11 @@ type RawData struct {
 	Type  types.Type `json:"type"`
 	Value any        `json:"value"`
 	Error error      `json:"-"`
+	// CoverageGaps are the parts of Value that could not be read (ADR 046 §8):
+	// a region that refused, a partition that timed out. Value is still the
+	// true answer for everything that was read. Unlike Error, a gap never
+	// means the result failed. Empty on every complete result.
+	CoverageGaps []*Error `json:"-"`
 	// ShortCircuited marks a null that an optional link (`?`) produced rather
 	// than a null that was genuinely read. Under ADR 043 strict mode a required
 	// link errors on a null binding, but passes a short-circuited one straight
@@ -44,6 +49,12 @@ type RawData struct {
 	// Like ShortCircuited it is execution state, not data: only the VM sets it,
 	// and it never crosses the plugin boundary or reaches a recording.
 	Translated bool `json:"-"`
+	// dictPath carries an in-progress key-path walk across the links of a dict
+	// or map chain, so a key containing dots stays reachable through dot
+	// notation (see dictWalk). Execution state like the two above, and
+	// unexported besides: it holds the caller's container, which has no business
+	// being serialized.
+	dictPath *dictPathState
 }
 
 // a helper structure exclusively used for json unmarshalling of errors

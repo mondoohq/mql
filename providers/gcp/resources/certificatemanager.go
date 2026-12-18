@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 
 	certificatemanager "cloud.google.com/go/certificatemanager/apiv1"
 	"cloud.google.com/go/certificatemanager/apiv1/certificatemanagerpb"
@@ -169,6 +170,7 @@ func newCertificateResource(
 		"managedState":                    llx.StringData(managedState),
 		"managedProvisioningIssue":        llx.DictData(managedIssue),
 		"managedAuthorizationAttemptInfo": llx.ArrayData(managedAttempts, types.Dict),
+		"usedBy":                          llx.ArrayData(certificateUsedBy(c.UsedBy), types.String),
 	})
 	if err != nil {
 		return nil, err
@@ -189,6 +191,68 @@ func (g *mqlGcpProjectCertificateManagerServiceCertificate) expired() (bool, err
 
 func (g *mqlGcpProjectCertificateManagerServiceCertificate) daysUntilExpiry() (int64, error) {
 	return certDaysUntilExpiry(g.ExpireTime)
+}
+
+func (g *mqlGcpProjectCertificateManagerServiceCertificate) certificates() ([]any, error) {
+	if g.PemCertificate.Error != nil {
+		return nil, g.PemCertificate.Error
+	}
+	return certificatesFromPem(g.MqlRuntime, g.PemCertificate.Data)
+}
+
+// certificateMapByRef resolves a certificate map reference, as a target proxy
+// reports it, through the owning project's cached certificate map list.
+// Returns nil for an empty reference or a map the list does not hold.
+func certificateMapByRef(runtime *plugin.Runtime, ref, defaultProject string) (*mqlGcpProjectCertificateManagerServiceCertificateMap, error) {
+	res, err := resolveLocationScopedRef(ref, "certificateMaps", defaultProject, projectNumberOf(runtime, defaultProject),
+		func(projectId string) ([]any, error) {
+			obj, err := CreateResource(runtime, "gcp.project.certificateManagerService", map[string]*llx.RawData{
+				"projectId": llx.StringData(projectId),
+			})
+			if err != nil {
+				return nil, err
+			}
+			maps := obj.(*mqlGcpProjectCertificateManagerService).GetCertificateMaps()
+			return maps.Data, maps.Error
+		},
+		func(item any) string {
+			if m, ok := item.(*mqlGcpProjectCertificateManagerServiceCertificateMap); ok {
+				return m.ResourcePath.Data
+			}
+			return ""
+		})
+	if err != nil || res == nil {
+		return nil, err
+	}
+	return res.(*mqlGcpProjectCertificateManagerServiceCertificateMap), nil
+}
+
+// trustConfigByRef resolves a trust config reference
+// (projects/{project}/locations/{location}/trustConfigs/{name}) through the
+// owning project's cached trust config list. Returns nil for an empty
+// reference or a trust config the list does not hold.
+func trustConfigByRef(runtime *plugin.Runtime, ref, defaultProject string) (*mqlGcpProjectCertificateManagerServiceTrustConfig, error) {
+	res, err := resolveLocationScopedRef(ref, "trustConfigs", defaultProject, projectNumberOf(runtime, defaultProject),
+		func(projectId string) ([]any, error) {
+			obj, err := CreateResource(runtime, "gcp.project.certificateManagerService", map[string]*llx.RawData{
+				"projectId": llx.StringData(projectId),
+			})
+			if err != nil {
+				return nil, err
+			}
+			configs := obj.(*mqlGcpProjectCertificateManagerService).GetTrustConfigs()
+			return configs.Data, configs.Error
+		},
+		func(item any) string {
+			if tc, ok := item.(*mqlGcpProjectCertificateManagerServiceTrustConfig); ok {
+				return tc.ResourcePath.Data
+			}
+			return ""
+		})
+	if err != nil || res == nil {
+		return nil, err
+	}
+	return res.(*mqlGcpProjectCertificateManagerServiceTrustConfig), nil
 }
 
 func (g *mqlGcpProjectCertificateManagerService) certificateMaps() ([]any, error) {
@@ -540,10 +604,14 @@ func (g *mqlGcpProjectCertificateManagerService) trustConfigs() ([]any, error) {
 			"updateTime":   llx.TimeDataPtr(timestampAsTimePtr(t.UpdateTime)),
 			"etag":         llx.StringData(t.Etag),
 			"trustStores":  llx.ArrayData(flattenTrustStores(t.TrustStores), types.Dict),
+
+			"spiffeTrustStores":       llx.MapData(flattenSpiffeTrustStores(t.SpiffeTrustStores), types.Dict),
+			"allowlistedCertificates": llx.ArrayData(flattenAllowlistedCertificates(t.AllowlistedCertificates), types.Dict),
 		})
 		if err != nil {
 			return nil, err
 		}
+		mqlTc.(*mqlGcpProjectCertificateManagerServiceTrustConfig).cachePems = trustConfigPemsOf(t)
 		res = append(res, mqlTc)
 	}
 	return res, nil
@@ -646,18 +714,59 @@ func flattenGclbTargets(targets []*certificatemanagerpb.CertificateMap_GclbTarge
 func flattenTrustStores(stores []*certificatemanagerpb.TrustConfig_TrustStore) []any {
 	res := make([]any, 0, len(stores))
 	for _, s := range stores {
-		anchors := make([]any, 0, len(s.TrustAnchors))
-		for _, a := range s.TrustAnchors {
-			anchors = append(anchors, map[string]any{"pemCertificate": a.GetPemCertificate()})
+		res = append(res, flattenTrustStore(s))
+	}
+	return res
+}
+
+// flattenTrustStore shapes one trust store as
+// {trustAnchors:[{pemCertificate}], intermediateCas:[{pemCertificate}]}.
+// A nil store yields two empty lists.
+func flattenTrustStore(s *certificatemanagerpb.TrustConfig_TrustStore) map[string]any {
+	anchors := make([]any, 0, len(s.GetTrustAnchors()))
+	for _, a := range s.GetTrustAnchors() {
+		anchors = append(anchors, map[string]any{"pemCertificate": a.GetPemCertificate()})
+	}
+	intermediates := make([]any, 0, len(s.GetIntermediateCas()))
+	for _, i := range s.GetIntermediateCas() {
+		intermediates = append(intermediates, map[string]any{"pemCertificate": i.GetPemCertificate()})
+	}
+	return map[string]any{
+		"trustAnchors":    anchors,
+		"intermediateCas": intermediates,
+	}
+}
+
+// flattenSpiffeTrustStores keys each SPIFFE trust store by its trust domain.
+func flattenSpiffeTrustStores(stores map[string]*certificatemanagerpb.TrustConfig_TrustStore) map[string]any {
+	res := make(map[string]any, len(stores))
+	for domain, s := range stores {
+		res[domain] = flattenTrustStore(s)
+	}
+	return res
+}
+
+// flattenAllowlistedCertificates shapes each allowlisted certificate as
+// {pemCertificate}, matching the trust store entries.
+func flattenAllowlistedCertificates(certs []*certificatemanagerpb.TrustConfig_AllowlistedCertificate) []any {
+	res := make([]any, 0, len(certs))
+	for _, c := range certs {
+		if c == nil {
+			continue
 		}
-		intermediates := make([]any, 0, len(s.IntermediateCas))
-		for _, i := range s.IntermediateCas {
-			intermediates = append(intermediates, map[string]any{"pemCertificate": i.GetPemCertificate()})
+		res = append(res, map[string]any{"pemCertificate": c.GetPemCertificate()})
+	}
+	return res
+}
+
+// certificateUsedBy returns the full resource names of the resources using a
+// certificate, skipping nil and unnamed entries.
+func certificateUsedBy(usedBy []*certificatemanagerpb.Certificate_UsedBy) []any {
+	res := make([]any, 0, len(usedBy))
+	for _, u := range usedBy {
+		if name := u.GetName(); name != "" {
+			res = append(res, name)
 		}
-		res = append(res, map[string]any{
-			"trustAnchors":    anchors,
-			"intermediateCas": intermediates,
-		})
 	}
 	return res
 }
@@ -912,4 +1021,62 @@ func initGcpProjectCertificateManagerServiceCertificateIssuanceConfig(runtime *p
 // isEnabled reports whether the API is enabled on this project.
 func (g *mqlGcpProjectCertificateManagerService) isEnabled() (bool, error) {
 	return g.resolveEnabled(g.MqlRuntime, g.ProjectId, service_certificatemanager)
+}
+
+type mqlGcpProjectCertificateManagerServiceTrustConfigInternal struct {
+	cachePems trustConfigPems
+}
+
+// trustConfigPems holds the PEM-encoded certificates of a trust config,
+// grouped by the role they play.
+type trustConfigPems struct {
+	trustAnchors       []string
+	intermediateCas    []string
+	spiffeTrustAnchors []string
+	allowlist          []string
+}
+
+// trustConfigPemsOf collects the PEM-encoded certificates of a trust config.
+// SPIFFE trust domains are walked in sorted order so the result is stable.
+// SPIFFE intermediate CAs are not collected.
+func trustConfigPemsOf(t *certificatemanagerpb.TrustConfig) trustConfigPems {
+	out := trustConfigPems{}
+	for _, s := range t.GetTrustStores() {
+		for _, a := range s.GetTrustAnchors() {
+			out.trustAnchors = append(out.trustAnchors, a.GetPemCertificate())
+		}
+		for _, i := range s.GetIntermediateCas() {
+			out.intermediateCas = append(out.intermediateCas, i.GetPemCertificate())
+		}
+	}
+	domains := make([]string, 0, len(t.GetSpiffeTrustStores()))
+	for d := range t.GetSpiffeTrustStores() {
+		domains = append(domains, d)
+	}
+	sort.Strings(domains)
+	for _, d := range domains {
+		for _, a := range t.GetSpiffeTrustStores()[d].GetTrustAnchors() {
+			out.spiffeTrustAnchors = append(out.spiffeTrustAnchors, a.GetPemCertificate())
+		}
+	}
+	for _, c := range t.GetAllowlistedCertificates() {
+		out.allowlist = append(out.allowlist, c.GetPemCertificate())
+	}
+	return out
+}
+
+func (g *mqlGcpProjectCertificateManagerServiceTrustConfig) trustAnchorCertificates() ([]any, error) {
+	return certificatesFromPem(g.MqlRuntime, g.cachePems.trustAnchors...)
+}
+
+func (g *mqlGcpProjectCertificateManagerServiceTrustConfig) intermediateCaCertificates() ([]any, error) {
+	return certificatesFromPem(g.MqlRuntime, g.cachePems.intermediateCas...)
+}
+
+func (g *mqlGcpProjectCertificateManagerServiceTrustConfig) spiffeTrustAnchorCertificates() ([]any, error) {
+	return certificatesFromPem(g.MqlRuntime, g.cachePems.spiffeTrustAnchors...)
+}
+
+func (g *mqlGcpProjectCertificateManagerServiceTrustConfig) allowlist() ([]any, error) {
+	return certificatesFromPem(g.MqlRuntime, g.cachePems.allowlist...)
 }

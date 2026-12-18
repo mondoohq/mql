@@ -45,19 +45,20 @@ var (
 )
 
 func (k *mqlK8s) tlsRoutes() ([]any, error) {
-	return gatewayRouteResources(k.MqlRuntime, tlsRouteResourceKinds, "k8s.tlsroute")
+	return gatewayRouteResources(k, tlsRouteResourceKinds, "k8s.tlsroute")
 }
 
 func (k *mqlK8s) tcpRoutes() ([]any, error) {
-	return gatewayRouteResources(k.MqlRuntime, tcpRouteResourceKinds, "k8s.tcproute")
+	return gatewayRouteResources(k, tcpRouteResourceKinds, "k8s.tcproute")
 }
 
 func (k *mqlK8s) udpRoutes() ([]any, error) {
-	return gatewayRouteResources(k.MqlRuntime, udpRouteResourceKinds, "k8s.udproute")
+	return gatewayRouteResources(k, udpRouteResourceKinds, "k8s.udproute")
 }
 
-func gatewayRouteResources(rt *plugin.Runtime, kinds []string, resourceName string) ([]any, error) {
-	objects, err := optionalK8sResources(rt, kinds...)
+func gatewayRouteResources(k *mqlK8s, kinds []string, resourceName string) ([]any, error) {
+	rt := k.MqlRuntime
+	objects, err := optionalListedK8sResources(rt, k.listKind, kinds...)
 	if err != nil {
 		return nil, err
 	}
@@ -92,7 +93,10 @@ func gatewayRouteResources(rt *plugin.Runtime, kinds []string, resourceName stri
 			return nil, err
 		}
 
-		hostnames := stringsToAny(stringSlice(spec["hostnames"]))
+		// spec.hostnames must mirror the manifest: stringSlice() sorts and
+		// dedups (it is built for exposure classification), which silently
+		// rewrites the user's list and breaks hostnames[0].
+		hostnames := stringsToAny(orderedStringSlice(spec["hostnames"]))
 		ts := obj.GetCreationTimestamp()
 		r, err := CreateResource(rt, resourceName, map[string]*llx.RawData{
 			"id":              llx.StringData(objIdFromK8sObj(obj, objT)),
@@ -101,7 +105,7 @@ func gatewayRouteResources(rt *plugin.Runtime, kinds []string, resourceName stri
 			"name":            llx.StringData(obj.GetName()),
 			"namespace":       llx.StringData(obj.GetNamespace()),
 			"kind":            llx.StringData(objT.GetKind()),
-			"created":         llx.TimeData(ts.Time),
+			"created":         creationTimestampData(ts),
 			"parentRefs":      llx.ArrayData(parentRefs, types.Dict),
 			"hostnames":       llx.ArrayData(hostnames, types.String),
 			"rules":           llx.ArrayData(rules, types.Dict),
@@ -206,4 +210,36 @@ func (k *mqlK8sUdproute) ownerReferences() ([]any, error) {
 
 func (k *mqlK8sUdproute) managedFields() ([]any, error) {
 	return k8sManagedFields(k.MqlRuntime, k.obj)
+}
+
+// orderedStringSlice reads a string list from an unstructured field, preserving
+// the order and any duplicates the manifest declared.
+//
+// The sibling stringSlice() helper funnels every branch through
+// sortedUniqueStrings(), which is correct for exposure classification (where a
+// set of addresses is compared) but wrong for a schema field that has to mirror
+// the object: sorting rewrites hostnames[0] and deduping loses an entry.
+//
+// Elements still go through stringValue(), so a value is nil-safe and gets
+// TrimSpace'd. That is deliberate: the API server validates a route hostname as
+// a DNS name, so it cannot carry surrounding whitespace, and reusing the helper
+// keeps the *string and non-string cases handled in one place.
+func orderedStringSlice(value any) []string {
+	switch v := value.(type) {
+	case []string:
+		return v
+	case []any:
+		out := make([]string, 0, len(v))
+		for _, item := range v {
+			out = append(out, stringValue(item))
+		}
+		return out
+	case string:
+		if v == "" {
+			return nil
+		}
+		return []string{v}
+	default:
+		return nil
+	}
 }

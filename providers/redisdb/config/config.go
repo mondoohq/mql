@@ -14,7 +14,7 @@ var Config = plugin.Provider{
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root:    "redisdb",
 	ID:      "go.mondoo.com/mql/providers/redisdb",
-	Version: "13.0.2",
+	Version: "14.1.1",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
@@ -37,6 +37,8 @@ Examples:
   cnspec shell redisdb localhost --ask-pass
   cnspec scan redisdb redis.contoso.com --user auditor --ask-pass --tls
 `,
+			// The host may be given as the positional argument instead of --host.
+			MaxArgs: 1,
 			Flags: []plugin.Flag{
 				{
 					Long:    "host",
@@ -90,6 +92,18 @@ Examples:
 					Type:    plugin.FlagType_String,
 					Default: "",
 					Desc:    "Path to the trusted CA certificate for TLS verification",
+				},
+				{
+					Long:    "tls-cert",
+					Type:    plugin.FlagType_String,
+					Default: "",
+					Desc:    "Path to the client certificate, for servers with tls-auth-clients yes",
+				},
+				{
+					Long:    "tls-key",
+					Type:    plugin.FlagType_String,
+					Default: "",
+					Desc:    "Path to the private key of the client certificate",
 				},
 				{
 					Long:    "tls-insecure",

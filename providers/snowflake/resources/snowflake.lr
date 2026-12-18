@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/snowflake"
 option go_package = "go.mondoo.com/mql/providers/snowflake/resources"
@@ -76,6 +77,12 @@ snowflake.account {
   accountAdmins() []snowflake.user
   // Tags defined in the account (governance / classification)
   tags() []snowflake.tag
+  // Tag references in the account
+  //
+  // Every tag set on an object or a column of the account, one entry per tag and
+  // object, read from the account usage view of tag references. The view lags
+  // changes by up to two hours, so a tag set or removed since is not reflected yet.
+  tagReferences() []snowflake.tagReference
   // Failover/replication groups in the account
   failoverGroups() []snowflake.failoverGroup
   // Authentication policies in the account
@@ -122,6 +129,58 @@ snowflake.account {
   // region), and region-group values such as AWS_US, AWS_EU, AWS_APJ, AZURE_US,
   // or AWS_US_ANY. Empty when the parameter is unset.
   cortexEnabledCrossRegion() string
+  // Value of the account's CORTEX_MODELS_ALLOWLIST parameter
+  //
+  // Comma-separated list of the models Cortex AI functions may call, or `All`
+  // to allow every model and `None` to block them. Empty when the parameter is
+  // unset. Snowflake is deprecating the parameter and model access is now
+  // decided by grants of the Cortex model application roles, so use
+  // cortexModelRoles to check which models users can call.
+  cortexModelsAllowlist() string
+  // Cortex model application roles in the SNOWFLAKE application
+  //
+  // The CORTEX-MODEL-ROLE-<model> roles, one per model, and
+  // CORTEX-MODEL-ROLE-ALL, which covers every current and future model. Holding
+  // one of these roles is what lets a role call the model, so their grantees
+  // decide model access. Snowflake grants CORTEX-MODEL-ROLE-ALL to the
+  // SNOWFLAKE.PUBLIC application role on accounts whose allowlist was `All`,
+  // which gives every user every model. Check that with
+  // `snowflake.account.cortexModelRoles.where(name == "CORTEX-MODEL-ROLE-ALL").all(reachableFromPublic == false)`.
+  cortexModelRoles() []snowflake.applicationRole
+  // Whether Cortex Analyst is enabled for the account
+  //
+  // Value of the ENABLE_CORTEX_ANALYST parameter. Null when the parameter is
+  // not reported.
+  enableCortexAnalyst() bool
+  // Daily estimated credit limit per user for Cortex Code CLI
+  //
+  // Value of the CORTEX_CODE_CLI_DAILY_EST_CREDIT_LIMIT_PER_USER parameter: -1
+  // for no limit, 0 to block usage, or the credits a user may spend over a
+  // rolling 24 hours. Null when the parameter is not reported.
+  cortexCodeCliDailyEstCreditLimitPerUser() int
+  // Daily estimated credit limit per user for Cortex Code in the desktop app
+  //
+  // Value of the CORTEX_CODE_DESKTOP_DAILY_EST_CREDIT_LIMIT_PER_USER
+  // parameter: -1 for no limit, 0 to block usage, or the credits a user may
+  // spend over a rolling 24 hours. Null when the parameter is not reported.
+  cortexCodeDesktopDailyEstCreditLimitPerUser() int
+  // Daily estimated credit limit per user for Cortex Code in Snowsight
+  //
+  // Value of the CORTEX_CODE_SNOWSIGHT_DAILY_EST_CREDIT_LIMIT_PER_USER
+  // parameter: -1 for no limit, 0 to block usage, or the credits a user may
+  // spend over a rolling 24 hours. Null when the parameter is not reported.
+  cortexCodeSnowsightDailyEstCreditLimitPerUser() int
+  // Database role SNOWFLAKE.CORTEX_USER
+  //
+  // The role that allows calling Cortex AI functions. Its `grantees` lists the
+  // roles that hold it; Snowflake grants it to PUBLIC by default, which lets
+  // every user call Cortex. Null when the role is not visible to the scanning
+  // role.
+  cortexUserRole() snowflake.databaseRole
+  // Cortex Agents in the account
+  cortexAgents() []snowflake.cortexAgent
+  // Snowflake-managed MCP servers in the account
+  mcpServers() []snowflake.mcpServer
   // Tables in the account
   tables() []snowflake.table
   // External tables in the account (tables backed by data in external storage)
@@ -206,22 +265,23 @@ snowflake.user @defaults("name") {
   hasRsaPublicKey bool
   // When the primary key-pair public key was last set
   //
-  // The time the most recent statement assigning RSA_PUBLIC_KEY to this user
-  // succeeded, for assessing how long a key-pair credential has gone without
-  // rotation, for example
+  // The time RSA_PUBLIC_KEY was last set on this user, for assessing how long a
+  // key-pair credential has gone without rotation, for example
   // `snowflake.account.users.where(hasRsaPublicKey).all(rsaPublicKeySetAt > time.now - 90*time.day)`.
-  // Snowflake records no set time on the user itself, so this is correlated
-  // from the account query history, which is retained for one year: a key last
-  // set before that window, or on an account where the history cannot be read,
-  // reports null rather than a date.
+  // Read from the user's RSA_PUBLIC_KEY_LAST_SET_TIME property. When Snowflake
+  // has no set time recorded for a key, or the user cannot be described, it
+  // comes from the most recent statement in the account query history that set
+  // the key; that history is retained for one year, so a key set before that
+  // window, or on an account where the history cannot be read, reports null.
+  // Null when the slot holds no key.
   rsaPublicKeySetAt() time
   // When the secondary key-pair public key was last set
   //
-  // The time the most recent statement assigning RSA_PUBLIC_KEY_2 to this user
-  // succeeded. The second slot exists so a new key can be staged before the old
-  // one is retired, so during a rotation both this and rsaPublicKeySetAt carry a
-  // value. Null when the second slot has never been used, and subject to the
-  // same one-year history window as rsaPublicKeySetAt.
+  // The time RSA_PUBLIC_KEY_2 was last set on this user, read from its
+  // RSA_PUBLIC_KEY_2_LAST_SET_TIME property with the same query history
+  // fallback as rsaPublicKeySetAt. The second slot exists so a new key can be
+  // staged before the old one is retired, so during a rotation both this and
+  // rsaPublicKeySetAt carry a value. Null when the second slot holds no key.
   rsaPublicKey2SetAt() time
   // Whether the user is forced to change their password
   mustChangePassword bool
@@ -433,6 +493,37 @@ snowflake.securityIntegration @defaults("name") {
   saml2SignRequest() bool
   // SAML2_FORCE_AUTHN property (only set for SAML2 integrations)
   saml2ForceAuthn() bool
+  // XML signature algorithms used in the SAML exchange
+  //
+  // The SAML2_SIGNATURE_METHODS_USED property: the XML-DSig signature
+  // algorithm URIs that protect SAML messages, for example
+  // `http://www.w3.org/2001/04/xmldsig-more#rsa-sha256`. An `rsa-sha1` entry
+  // means messages are signed with SHA-1. Null when the integration does not
+  // report the property, which is the case for integrations that are not SAML2.
+  saml2SignatureMethodsUsed() []string
+  // XML digest algorithms used in the SAML exchange
+  //
+  // The SAML2_DIGEST_METHODS_USED property: the digest algorithm URIs used in
+  // SAML message signatures, for example
+  // `http://www.w3.org/2001/04/xmlenc#sha256`. A `sha1` entry means signed
+  // content is hashed with SHA-1. Null when the integration does not report
+  // the property, which is the case for integrations that are not SAML2.
+  saml2DigestMethodsUsed() []string
+  // Identity provider certificate that verifies SAML assertion signatures
+  //
+  // The SAML2_X509_CERT certificate parsed, with its key algorithm, key size,
+  // signature algorithm, issuer, and validity. The raw value is in
+  // saml2X509Cert. Null when the integration is not SAML2, no certificate is
+  // configured, or the value does not parse as a certificate.
+  saml2Certificate() network.certificate
+  // Snowflake service provider certificate for SAML
+  //
+  // The SAML2_SNOWFLAKE_X509_CERT certificate parsed, with its key algorithm,
+  // key size, signature algorithm, issuer, and validity. Snowflake signs
+  // authentication requests with its key when saml2SignRequest is true, and the
+  // identity provider can encrypt assertions to it. Null when the integration
+  // is not SAML2 or the value does not parse as a certificate.
+  saml2SnowflakeCertificate() network.certificate
   // EXTERNAL_OAUTH_ANY_ROLE_MODE property
   //
   // Governs whether a token issued by the external authorization server may
@@ -861,7 +952,7 @@ snowflake.warehouse @defaults("name") {
 // returned by SHOW GRANTS. Grants are the core of Snowflake access control, so
 // auditing them reveals who holds which privileges on which objects and whether a
 // grantee can re-grant them. The `grantedTo` field discriminates the grantee kind
-// (ROLE, USER, SHARE, or DATABASE_ROLE), `grantedOn` identifies the object type
+// (ROLE, USER, SHARE, DATABASE_ROLE, APPLICATION_ROLE, or APPLICATION), `grantedOn` identifies the object type
 // (such as DATABASE or TABLE), and `grantOption` flags whether the grantee holds
 // WITH GRANT OPTION.
 snowflake.grant @defaults("privilege grantedOn name granteeName") {
@@ -870,8 +961,10 @@ snowflake.grant @defaults("privilege grantedOn name granteeName") {
   // Object type the privilege is on (e.g., DATABASE, SCHEMA, TABLE, ROLE)
   grantedOn string
   // Fully qualified name of the object the privilege is on
+  //
+  // For a grant listed by a role's `grantees`, the role that was granted.
   name string
-  // Type of grantee (ROLE, USER, SHARE, DATABASE_ROLE)
+  // Type of grantee (ROLE, USER, SHARE, DATABASE_ROLE, APPLICATION_ROLE, APPLICATION)
   grantedTo string
   // Name of the grantee (role name, user name, share name, etc.)
   //
@@ -1044,6 +1137,56 @@ snowflake.tag @defaults("name databaseName schemaName") {
   allowedValues []string
   // When the tag was created
   createdAt time
+  // Objects and columns the tag is set on
+  references() []snowflake.tagReference
+}
+
+// Snowflake tag reference
+//
+// One tag set on one object or column, keyed by the object's domain and fully
+// qualified name, the column when the tag is set on a column, and the tag.
+// `value` is the string the tag holds on that object. Read from the account
+// usage view, which lags changes by up to two hours.
+private snowflake.tagReference @defaults("tagName domain objectName columnName value") {
+  // Tag that is set
+  tag() snowflake.tag
+  // Name of the tag
+  tagName string
+  // Database that holds the tag
+  //
+  // Null when the role cannot list that database; tagQualifiedName then names it.
+  tagDatabase() snowflake.database
+  // Schema that holds the tag
+  //
+  // Null when the role cannot list that schema; tagQualifiedName then names it.
+  tagSchema() snowflake.schema
+  // Fully qualified name of the tag, DATABASE.SCHEMA.TAG, as recorded
+  tagQualifiedName string
+  // Value the tag holds on the object (empty when set without a value)
+  value string
+  // Object domain, for example TABLE, COLUMN, SCHEMA, DATABASE, WAREHOUSE, ROLE or USER
+  domain string
+  // Database of the object
+  //
+  // Null for domains outside a database (WAREHOUSE, ROLE, USER, ACCOUNT, INTEGRATION)
+  // and for a database that was dropped or that the role cannot list;
+  // objectQualifiedName then names it.
+  objectDatabase() snowflake.database
+  // Schema of the object
+  //
+  // Null for domains outside a schema and for a schema that was dropped or that the
+  // role cannot list.
+  objectSchema() snowflake.schema
+  // Name of the object, the table for a column
+  objectName string
+  // Fully qualified name of the object as recorded
+  //
+  // For example DB.SCHEMA.TABLE, DB.SCHEMA or the bare name of a warehouse, role or user.
+  objectQualifiedName string
+  // Column the tag is set on, empty for other domains
+  columnName string
+  // Table the tag is set on, or the table of the column; null for other domains
+  table() snowflake.table
 }
 
 // Snowflake Failover Group
@@ -1242,13 +1385,13 @@ snowflake.authenticationPolicy @defaults("name mfaEnrollment") {
   options string
   // When the authentication policy was created
   createdAt time
-  // Permitted authentication methods (one or more of ALL, SAML, PASSWORD, OAUTH, KEYPAIR)
+  // Permitted authentication methods (one or more of ALL, SAML, PASSWORD, OAUTH, KEYPAIR, OIDC, PROGRAMMATIC_ACCESS_TOKEN, WORKLOAD_IDENTITY)
   authenticationMethods() []string
   // Permitted MFA authentication methods (one or more of ALL, SAML, PASSWORD)
   mfaAuthenticationMethods() []string
-  // MFA enrollment requirement (REQUIRED or OPTIONAL)
+  // MFA enrollment requirement (REQUIRED, REQUIRED_PASSWORD_ONLY, or OPTIONAL)
   mfaEnrollment() string
-  // Permitted client types (one or more of ALL, SNOWFLAKE_UI, DRIVERS, SNOWSQL)
+  // Permitted client types (one or more of ALL, SNOWFLAKE_UI, DRIVERS, SNOWSQL, SNOWFLAKE_CLI)
   clientTypes() []string
   // Names of security integrations permitted by this policy
   securityIntegrations() []string
@@ -1476,7 +1619,7 @@ snowflake.rowAccessPolicy @defaults("name databaseName schemaName") {
 // Named set of network identifiers (IP ranges, cloud private-link endpoints,
 // or host:port pairs) that network policies and external-access integrations
 // reference to allow or block traffic. The `type` field reports which kind of
-// identifier the rule holds (HOST_PORT, AWSVPCEID, or AZURELINKID), and `mode`
+// identifier the rule holds (IPV4, HOST_PORT, AWSVPCEID, or AZURELINKID), and `mode`
 // reports the traffic direction it governs (INGRESS, EGRESS, or
 // INTERNAL_STAGE). The `valueList` field returns the actual identifiers, and
 // `entriesInValueList` gives their count. Rules are schema-scoped and selected
@@ -1500,8 +1643,9 @@ snowflake.networkRule @defaults("name type mode") {
   comment string
   // Kind of identifier the rule holds
   //
-  // One of HOST_PORT (hostnames or host:port pairs), AWSVPCEID (AWS VPC
-  // endpoint IDs), or AZURELINKID (Azure private-link IDs).
+  // One of IPV4 (IP addresses or CIDR ranges), HOST_PORT (hostnames or
+  // host:port pairs), AWSVPCEID (AWS VPC endpoint IDs), or AZURELINKID (Azure
+  // private-link IDs).
   type string
   // Traffic direction the rule governs
   //
@@ -1550,7 +1694,7 @@ snowflake.storageIntegration @defaults("name storageProvider enabled") {
   // STORAGE_GCP_SERVICE_ACCOUNT, AZURE_TENANT_ID, AZURE_CONSENT_URL, and
   // AZURE_MULTI_TENANT_APP_NAME. The set of keys depends on the cloud provider.
   properties() map[string]string
-  // Cloud provider backing the integration (S3, GCS, or AZURE)
+  // Cloud provider backing the integration (S3, S3GOV, S3CHINA, GCS, or AZURE)
   storageProvider() string
   // Cloud storage locations that stages using this integration may access
   storageAllowedLocations() []string
@@ -1607,7 +1751,7 @@ snowflake.notificationIntegration @defaults("name notificationProvider enabled")
   properties() map[string]string
   // Message flow direction (INBOUND or OUTBOUND)
   direction() string
-  // Backing messaging service (AWS_SNS, AWS_SQS, GCP_PUBSUB, or AZURE_EVENT_GRID)
+  // Backing messaging service (AWS_SNS, AWS_SQS, GCP_PUBSUB, AZURE_EVENT_GRID, or AZURE_STORAGE_QUEUE)
   notificationProvider() string
   // Amazon SNS topic ARN messages are published to
   awsSnsTopicArn() string
@@ -1928,6 +2072,136 @@ snowflake.cortexSearchService @defaults("name databaseName schemaName") {
   serviceQueryUrl() string
 }
 
+// Snowflake Cortex Agent
+//
+// A Cortex Agent in the account, which answers requests by orchestrating a
+// model over a set of tools: Cortex Analyst over semantic views, Cortex Search
+// services, and custom functions or procedures. Covers the owner, the
+// orchestration model and budget, and the tools with the search services and
+// warehouses they use. Select an agent by name, for example
+// `snowflake.account.cortexAgents.where(name == "SALES_AGENT")`.
+snowflake.cortexAgent @defaults("name databaseName schemaName") {
+  // Agent name
+  name string
+  // Name of the database that contains the agent
+  databaseName string
+  // Name of the schema that contains the agent
+  schemaName string
+  // Database that contains the agent
+  database() snowflake.database
+  // Schema that contains the agent
+  schema() snowflake.schema
+  // Role that owns the agent
+  ownerRole() snowflake.role
+  // Comment on the agent
+  comment string
+  // Name shown to users of the agent
+  displayName string
+  // Time the agent was created
+  createdAt time
+  // Model that orchestrates the agent
+  //
+  // Empty when the specification does not name one and Snowflake picks the
+  // model.
+  orchestrationModel() string
+  // Time budget for one request, in seconds
+  //
+  // Null when no budget is set.
+  budgetSeconds() int
+  // Token budget for one request
+  //
+  // Null when no budget is set.
+  budgetTokens() int
+  // Tools the agent can call
+  tools() []snowflake.cortexAgent.tool
+}
+
+// Snowflake Cortex Agent tool
+snowflake.cortexAgent.tool @defaults("name type") {
+  // Tool name, unique within the agent
+  name string
+  // Tool type, for example cortex_analyst_text_to_sql, cortex_search, or generic
+  type string
+  // Description the model reads when choosing the tool
+  description string
+  // Settings for the tool from the agent's tool_resources
+  //
+  // The keys depend on the tool type, for example `semantic_view` for Cortex
+  // Analyst, `search_service` and `max_results` for Cortex Search, or
+  // `identifier` and `execution_environment` for a custom tool.
+  resources dict
+  // Cortex Search service the tool queries
+  //
+  // Null for a tool that does not use a search service, and when the service
+  // is not one the scanning role can list.
+  searchService() snowflake.cortexSearchService
+  // Warehouse the tool runs on
+  //
+  // Null for a tool without an execution environment, and when the warehouse
+  // is not one the scanning role can list.
+  warehouse() snowflake.warehouse
+}
+
+// Snowflake MCP server
+//
+// A Snowflake-managed Model Context Protocol server, which exposes Snowflake
+// objects as tools to outside MCP clients and agents. Covers the owner and each
+// tool with what it exposes. A `SYSTEM_EXECUTE_SQL` tool lets a client run any
+// SQL the calling role may run. Select a server by name, for example
+// `snowflake.account.mcpServers.where(name == "ANALYTICS_MCP")`.
+snowflake.mcpServer @defaults("name databaseName schemaName") {
+  // MCP server name
+  name string
+  // Name of the database that contains the server
+  databaseName string
+  // Name of the schema that contains the server
+  schemaName string
+  // Database that contains the server
+  database() snowflake.database
+  // Schema that contains the server
+  schema() snowflake.schema
+  // Role that owns the server
+  ownerRole() snowflake.role
+  // Comment on the server
+  comment string
+  // Time the server was created
+  createdAt time
+  // Tools the server exposes
+  tools() []snowflake.mcpServer.tool
+}
+
+// Snowflake MCP server tool
+snowflake.mcpServer.tool @defaults("name type") {
+  // Tool name, unique within the server
+  name string
+  // Title shown to MCP clients
+  title string
+  // Tool type
+  //
+  // For example CORTEX_SEARCH_SERVICE_QUERY, CORTEX_ANALYST_MESSAGE,
+  // CORTEX_AGENT_RUN, SYSTEM_EXECUTE_SQL, or GENERIC.
+  type string
+  // Description MCP clients read when choosing the tool
+  description string
+  // Fully qualified name of the object the tool exposes
+  //
+  // A search service, semantic view, agent, function, or procedure, depending
+  // on `type`. Empty for SYSTEM_EXECUTE_SQL.
+  identifier string
+  // Tool settings, such as the warehouse a custom tool runs on
+  config dict
+  // Cortex Search service the tool exposes
+  //
+  // Null for a tool of another type, and when the service is not one the
+  // scanning role can list.
+  searchService() snowflake.cortexSearchService
+  // Cortex Agent the tool exposes
+  //
+  // Null for a tool of another type, and when the agent is not one the
+  // scanning role can list.
+  cortexAgent() snowflake.cortexAgent
+}
+
 // Snowflake table
 //
 // Table in a schema, keyed by name, the primary store for account data and so
@@ -1990,6 +2264,28 @@ snowflake.table @defaults("name schemaName rows") {
   createdAt time
   // Time the table was dropped, null while the table still exists
   droppedAt time
+  // Tag references on the table and its columns
+  //
+  // The entries of the account tagReferences whose object is this table: a tag set
+  // on the table itself (empty columnName) or on one of its columns.
+  tagReferences() []snowflake.tagReference
+  // Columns of the table
+  //
+  // Name, declared type, nullability and comment of each column, as listed for
+  // the table's schema. No column value is read.
+  columns() []snowflake.table.column
+}
+
+// Column of a Snowflake table
+private snowflake.table.column @defaults("name typeName") {
+  // Column name
+  name string
+  // Declared type of the column, for example VARCHAR(16777216) or NUMBER(38,0)
+  typeName string
+  // Whether the column accepts null values
+  nullable bool
+  // Comment on the column, empty when none is set
+  comment string
 }
 
 // Snowflake external table
@@ -2504,6 +2800,21 @@ snowflake.applicationRole @defaults("name applicationName") {
   comment string
   // Time the application role was created
   createdAt time
+  // Privileges and roles granted to the application role (SHOW GRANTS TO APPLICATION ROLE)
+  grants() []snowflake.grant
+  // Roles and application roles the application role is granted to (SHOW GRANTS OF APPLICATION ROLE)
+  //
+  // `grantedTo` tells an account role (ROLE) from an application role
+  // (APPLICATION_ROLE), and `granteeName` names it. An application role
+  // grantee belongs to the same application, so SNOWFLAKE.PUBLIC appears as
+  // APPLICATION_ROLE `PUBLIC`.
+  grantees() []snowflake.grant
+  // Whether every user holds the application role through the PUBLIC role
+  //
+  // True when the application role is granted to PUBLIC, to a role PUBLIC
+  // inherits, or to an application role that is itself reachable from PUBLIC,
+  // such as SNOWFLAKE.PUBLIC, which is granted to PUBLIC.
+  reachableFromPublic() bool
 }
 
 // Snowflake Organization Account

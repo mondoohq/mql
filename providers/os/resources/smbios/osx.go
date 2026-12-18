@@ -10,7 +10,7 @@ import (
 
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers/os/connection/shared"
-	plist "howett.net/plist"
+	"go.mondoo.com/mql/providers/os/resources/plist"
 )
 
 // We use the ioreg implementation to get native access. Its preferred
@@ -29,7 +29,7 @@ import (
 // https://github.com/erikberglund/Scripts/blob/master/snippets/macos_hardware.md
 //
 // results can be compared with dmidecode
-// http://cavaliercoder.com/blog/dmidecode-for-apple-osx.html
+// https://hotsrc.dev/blog/dmidecode-for-apple-osx.html
 type OSXSmbiosManager struct {
 	provider shared.Connection
 	platform *inventory.Platform
@@ -117,8 +117,11 @@ func ParseMacosIOPlatformExpertDevice(input io.Reader) (*IOPlatformExpertDevice,
 	}
 
 	var data []IOPlatformExpertDevice
-	decoder := plist.NewDecoder(r)
-	err := decoder.Decode(&data)
+	decoder, err := plist.NewDecoder(r)
+	if err != nil {
+		return nil, err
+	}
+	err = decoder.Decode(&data)
 	if err != nil {
 		return nil, err
 	}
@@ -146,8 +149,11 @@ func ParseMacosBios(input io.Reader) (*IODeviceTree, error) {
 	}
 
 	var data []IODeviceTree
-	decoder := plist.NewDecoder(r)
-	err := decoder.Decode(&data)
+	decoder, err := plist.NewDecoder(r)
+	if err != nil {
+		return nil, err
+	}
+	err = decoder.Decode(&data)
 	if err != nil {
 		return nil, err
 	}

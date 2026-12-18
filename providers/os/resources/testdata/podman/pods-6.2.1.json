@@ -1,0 +1,134 @@
+[
+  {
+    "Cgroup": "",
+    "Containers": [
+      {
+        "Id": "0b89d678a6a4b0b3a9417e5d22857b11ee2e6a6be41a82527869cc0ad0c928bf",
+        "Names": "9cd6c622625e-infra",
+        "Status": "created",
+        "RestartCount": 0
+      }
+    ],
+    "Created": "2026-12-04T17:35:33.972719092Z",
+    "Id": "9cd6c622625e36c4f94331165d1543f4d1c82f09307c1ccb46b3035163c5b2ef",
+    "InfraId": "0b89d678a6a4b0b3a9417e5d22857b11ee2e6a6be41a82527869cc0ad0c928bf",
+    "Name": "p6",
+    "Namespace": "",
+    "Networks": [],
+    "Status": "Created",
+    "Labels": {
+      
+    }
+  },
+  {
+    "Cgroup": "",
+    "Containers": [
+      {
+        "Id": "768bf346ae6eac34de9f49e80307bbdcbc0bf60c2cbee69dadb81844ac9d27ea",
+        "Names": "45cec76e2d19-infra",
+        "Status": "created",
+        "RestartCount": 0
+      }
+    ],
+    "Created": "2026-12-04T17:35:33.948493092Z",
+    "Id": "45cec76e2d19456103fea20c0b32436b3b82adf7dbee7d8ca8af8f913235dc40",
+    "InfraId": "768bf346ae6eac34de9f49e80307bbdcbc0bf60c2cbee69dadb81844ac9d27ea",
+    "Name": "p5",
+    "Namespace": "",
+    "Networks": [],
+    "Status": "Created",
+    "Labels": {
+      
+    }
+  },
+  {
+    "Cgroup": "",
+    "Containers": [
+      {
+        "Id": "7b80dfb2333975d9a61f3d010544ccacd6ae79a7b49522f1ff1b4c99752065f9",
+        "Names": "3f0e53d8cea6-infra",
+        "Status": "created",
+        "RestartCount": 0
+      }
+    ],
+    "Created": "2026-12-04T17:35:33.922528842Z",
+    "Id": "3f0e53d8cea6e6bb067b670d0e345345584ad8671c8f13124a6c3c3924c09840",
+    "InfraId": "7b80dfb2333975d9a61f3d010544ccacd6ae79a7b49522f1ff1b4c99752065f9",
+    "Name": "p4",
+    "Namespace": "",
+    "Networks": [],
+    "Status": "Created",
+    "Labels": {
+      
+    }
+  },
+  {
+    "Cgroup": "",
+    "Containers": [
+      {
+        "Id": "4c3520acf3823957e64c7b656676ea128455c2e03547635b86d226f9e563708a",
+        "Names": "d076d0db40c0-infra",
+        "Status": "created",
+        "RestartCount": 0
+      }
+    ],
+    "Created": "2026-12-04T17:35:33.897208008Z",
+    "Id": "d076d0db40c01482dc93e1199c732fd7ac34a514e63bfbd56cd22f9818e1e08f",
+    "InfraId": "4c3520acf3823957e64c7b656676ea128455c2e03547635b86d226f9e563708a",
+    "Name": "p3",
+    "Namespace": "",
+    "Networks": [],
+    "Status": "Created",
+    "Labels": {
+      
+    }
+  },
+  {
+    "Cgroup": "",
+    "Containers": [
+      {
+        "Id": "3a344279df02f2eea6cb5c7b8a7430741db562339c86d9bf4f282e289dfde9fa",
+        "Names": "322aeff9b9b0-infra",
+        "Status": "created",
+        "RestartCount": 0
+      }
+    ],
+    "Created": "2026-12-04T17:35:33.867787592Z",
+    "Id": "322aeff9b9b0e3cd8d86fdab900f000b053cd3d4c196eac7e7c60daf489a083e",
+    "InfraId": "3a344279df02f2eea6cb5c7b8a7430741db562339c86d9bf4f282e289dfde9fa",
+    "Name": "p2",
+    "Namespace": "",
+    "Networks": [],
+    "Status": "Created",
+    "Labels": {
+      
+    }
+  },
+  {
+    "Cgroup": "",
+    "Containers": [
+      {
+        "Id": "71fbe67080e9970cdcea614f12a30d697b8539ac4d17e8a1fb2b6914b51c42c3",
+        "Names": "e35d9b817254-infra",
+        "Status": "created",
+        "RestartCount": 0
+      },
+      {
+        "Id": "38c54093ee05c2170c3bffc2c9c85ebb2defa62b25ebf18fd5fc7f8e9d866210",
+        "Names": "inpod",
+        "Status": "exited",
+        "RestartCount": 0
+      }
+    ],
+    "Created": "2026-12-04T17:35:26.521392296Z",
+    "Id": "e35d9b8172549bbeaffe9dcd73ba36db0580aca595cf318200cbbc6c5ec9965e",
+    "InfraId": "71fbe67080e9970cdcea614f12a30d697b8539ac4d17e8a1fb2b6914b51c42c3",
+    "Name": "p1",
+    "Namespace": "",
+    "Networks": [],
+    "Status": "Stopped",
+    "Labels": {
+      
+    }
+  }
+]

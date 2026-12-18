@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	polardb "github.com/alibabacloud-go/polardb-20170801/v9/client"
+	polardb "github.com/alibabacloud-go/polardb-20170801/v10/client"
 	tea "github.com/alibabacloud-go/tea/tea"
 	"github.com/rs/zerolog/log"
 
@@ -48,7 +48,7 @@ func (r *mqlAlicloudPolardbApplication) applicationSSL() *polardb.DescribeApplic
 			return
 		}
 		resp, err := client.DescribeApplicationSSL(&polardb.DescribeApplicationSSLRequest{
-			ApplicationId: tea.String(r.applicationId),
+			ApplicationId: new(r.applicationId),
 		})
 		if err != nil {
 			log.Debug().Err(err).Str("application", r.applicationId).
@@ -116,8 +116,8 @@ func (r *mqlAlicloudPolardbCluster) applications() ([]any, error) {
 		pn := pageNumber
 		ps := pageSize
 		resp, err := client.DescribeApplications(&polardb.DescribeApplicationsRequest{
-			RegionId:    tea.String(r.region),
-			DBClusterId: tea.String(r.dbClusterId),
+			RegionId:    new(r.region),
+			DBClusterId: new(r.dbClusterId),
 			PageNumber:  &pn,
 			PageSize:    &ps,
 		})

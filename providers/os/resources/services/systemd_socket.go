@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync"
 
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/providers/os/connection/shared"
@@ -26,10 +27,46 @@ type SystemdSocket struct {
 // SystemdSocketManager queries systemd for socket units via systemctl commands.
 type SystemdSocketManager struct {
 	conn shared.Connection
+
+	answeringOnce sync.Once
+	answering     bool
 }
 
 func NewSystemdSocketManager(conn shared.Connection) *SystemdSocketManager {
 	return &SystemdSocketManager{conn: conn}
+}
+
+func (m *SystemdSocketManager) systemdAnswering() bool {
+	m.answeringOnce.Do(func() {
+		m.answering = systemdAnswering(m.conn)
+	})
+	return m.answering
+}
+
+// SocketGetLists reports whether mgr's Get reads every socket unit to find
+// one: it does off disk, and when systemd does not answer show (installed but
+// not the running init, as in a container). A caller looking up several
+// sockets then lists them once and searches the list with FindSystemdSocket.
+func SocketGetLists(mgr SystemdSocketLister) bool {
+	switch m := mgr.(type) {
+	case *SystemdFSSocketManager:
+		return true
+	case *SystemdSocketManager:
+		return !m.systemdAnswering()
+	}
+	return false
+}
+
+// FindSystemdSocket returns the socket that name refers to, with or without
+// its .socket suffix, as systemctl show resolves it.
+func FindSystemdSocket(sockets []*SystemdSocket, name string) (*SystemdSocket, error) {
+	lookup := normalizeSystemdSocketName(name)
+	for _, s := range sockets {
+		if s.Name == lookup {
+			return s, nil
+		}
+	}
+	return nil, fmt.Errorf("%w: %s", ErrServiceNotFound, name)
 }
 
 // fsFallback reads the socket unit files off disk, for the same reason
@@ -79,9 +116,17 @@ func (m *SystemdSocketManager) listViaSystemctl() ([]*SystemdSocket, error) {
 	}
 
 	// Step 3: Merge
+	unloaded := map[string]unloadedUnitRow{}
 	for _, socket := range sockets {
 		unitState, ok := unitStates[socket.Name]
 		if !ok {
+			unloaded[ensureSystemdSocketUnit(socket.Name)] = unloadedUnitRow{
+				description: &socket.Description,
+				running:     &socket.Running,
+				enabled:     &socket.Enabled,
+				masked:      &socket.Masked,
+				static:      &socket.Static,
+			}
 			continue
 		}
 		socket.Description = unitState.Description
@@ -89,6 +134,30 @@ func (m *SystemdSocketManager) listViaSystemctl() ([]*SystemdSocket, error) {
 		if !unitState.Installed {
 			socket.Installed = false
 		}
+	}
+
+	// Step 4: Add the units only list-units names, such as the instances of a
+	// template. A failed show keeps what list-units told about them.
+	resolveUnloadedUnitRows(m.conn, unloaded)
+
+	listed := make(map[string]bool, len(sockets))
+	for _, socket := range sockets {
+		listed[ensureSystemdSocketUnit(socket.Name)] = true
+	}
+	loaded := make(map[string]bool, len(unitStates))
+	for name, unitState := range unitStates {
+		loaded[ensureSystemdSocketUnit(name)] = unitState.Installed
+	}
+	unlisted := systemdUnitsNotListed(loaded, listed)
+	shown := showSystemdUnitStates(m.conn, unlisted)
+	for _, unit := range unlisted {
+		socket := unitStates[normalizeSystemdSocketName(unit)]
+		if record, ok := shown[unit]; ok {
+			socket.Description = record["Description"]
+			socket.Running = record["ActiveState"] == "active"
+			applyUnitFileState(&socket.Enabled, &socket.Masked, &socket.Static, record["UnitFileState"])
+		}
+		sockets = append(sockets, socket)
 	}
 
 	return sockets, nil
@@ -143,7 +212,47 @@ func (m *SystemdSocketManager) ShowSocketProperties(name string) (map[string]str
 		return m.fsFallback().ShowSocketProperties(name)
 	}
 
-	return parseShowProperties(cmd.Stdout)
+	props, err := parseShowProperties(cmd.Stdout)
+	if err != nil {
+		return nil, err
+	}
+	foldListenTypeProperties(props)
+	return props, nil
+}
+
+// systemdListenTypes are the per-type listen settings, in the order they are
+// reported, with the type name systemd prints in a Listen= value.
+var systemdListenTypes = []struct{ key, kind string }{
+	{"ListenStream", "Stream"},
+	{"ListenDatagram", "Datagram"},
+	{"ListenSequentialPacket", "SequentialPacket"},
+	{"ListenFIFO", "FIFO"},
+	{"ListenSpecial", "Special"},
+	{"ListenNetlink", "Netlink"},
+	{"ListenMessageQueue", "MessageQueue"},
+	{"ListenUSBFunction", "USBFunction"},
+}
+
+// foldListenTypeProperties builds Listen from the per-type settings when
+// systemctl printed those instead. Asked for --property=Listen, systemd 219
+// (RHEL 7), 232 (Debian 9) and 237 (Ubuntu 18.04) answer with
+// ListenStream=127.0.0.1:7777 and the like, so every socket read as listening
+// nowhere.
+func foldListenTypeProperties(props map[string]string) {
+	if props["Listen"] != "" {
+		return
+	}
+	lines := []string{}
+	for _, t := range systemdListenTypes {
+		for _, addr := range strings.Split(props[t.key], "\n") {
+			if addr = strings.TrimSpace(addr); addr != "" {
+				lines = append(lines, addr+" ("+t.kind+")")
+			}
+		}
+	}
+	if len(lines) > 0 {
+		props["Listen"] = strings.Join(lines, "\n")
+	}
 }
 
 func ParseSystemdSocketUnitFiles(input io.Reader) ([]*SystemdSocket, error) {
@@ -185,6 +294,7 @@ func ParseSystemdSocketListUnits(input io.Reader) (map[string]*SystemdSocket, er
 	}
 
 	sockets := map[string]*SystemdSocket{}
+	jobCol := systemdListUnitsJobColumn(string(content))
 	matches := SYSTEMD_LIST_UNITS_REGEX.FindAllStringSubmatch(string(content), -1)
 	for _, match := range matches {
 		unitName := match[1]
@@ -195,7 +305,7 @@ func ParseSystemdSocketListUnits(input io.Reader) (map[string]*SystemdSocket, er
 		name := normalizeSystemdSocketName(unitName)
 		sockets[name] = &SystemdSocket{
 			Name:        name,
-			Description: strings.TrimSpace(match[5]),
+			Description: systemdListUnitsDescription(match, jobCol),
 			Running:     match[3] == "active",
 			Installed:   match[2] != "not-found",
 		}
@@ -245,8 +355,8 @@ func ParseListenProperty(listen string) []string {
 		}
 
 		// Simple format: "<address> (<type>)"
-		if idx := strings.LastIndex(line, " ("); idx > 0 {
-			addresses = append(addresses, strings.TrimSpace(line[:idx]))
+		if before, _, ok := strings.CutLast(line, " ("); ok && before != "" {
+			addresses = append(addresses, strings.TrimSpace(before))
 		} else {
 			addresses = append(addresses, line)
 		}

@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/rs/zerolog/log"
-	gitlab "gitlab.com/gitlab-org/api/client-go/v2"
+	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
@@ -37,6 +37,7 @@ type mqlGitlabUserInternal struct {
 	// concurrently on the same resource.
 	fetched         atomic.Bool
 	user            *gitlab.User
+	fetchErr        error
 	cacheIdentities []*gitlab.UserIdentity
 	lock            sync.Mutex
 }
@@ -101,32 +102,40 @@ func initGitlabUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[
 
 // fetchUser loads the full user record by ID (with double-checked locking).
 // Used as a fallback when no creator seeded the user data. Returns (nil, nil)
-// on 403/404 - non-admin tokens lack permission to read /users/:id but should
-// not fail the whole resource graph. The first such denial in a session emits
-// a warning so the operator knows admin-scoped accessors (isAdmin, isAuditor,
-// lastSignInAt, ...) are returning zero values rather than reflecting actual
-// state.
+// on 404, so the accessors return zero values. A 403 is a refusal and comes
+// back as llx.Forbidden when structured errors are on; without them it reads
+// like a 404, and the first such case in a session emits a warning so the
+// operator knows admin-scoped accessors (isAdmin, isAuditor, lastSignInAt,
+// ...) are returning zero values rather than reflecting actual state. The
+// refusal is cached like a record so every accessor shares one call.
 func (u *mqlGitlabUser) fetchUser() (*gitlab.User, error) {
 	if u.fetched.Load() {
-		return u.user, nil
+		return u.user, u.fetchErr
 	}
 	u.lock.Lock()
 	defer u.lock.Unlock()
 	if u.fetched.Load() {
-		return u.user, nil
+		return u.user, u.fetchErr
 	}
 	conn := u.MqlRuntime.Connection.(*connection.GitLabConnection)
 	user, resp, err := conn.Client().Users.GetUser(u.Id.Data, &gitlab.GetUserOptions{})
 	if err != nil {
-		if resp != nil && (resp.StatusCode == 403 || resp.StatusCode == 404) {
+		refused := isGitlabStatus(err, 403)
+		if err = gatedError(err); err != nil {
+			if refused {
+				u.fetchErr = err
+				u.fetched.Store(true)
+			}
+			return nil, err
+		}
+		if resp != nil {
 			gitlabUserScopeWarn.Do(func() {
 				log.Warn().Int("status", resp.StatusCode).
 					Msg("gitlab token cannot read /users/:id; admin-scoped user fields (isAdmin, isAuditor, lastSignInAt, ...) will return zero values")
 			})
-			u.fetched.Store(true)
-			return nil, nil
 		}
-		return nil, err
+		u.fetched.Store(true)
+		return nil, nil
 	}
 	u.user = user
 	u.fetched.Store(true)
@@ -134,8 +143,7 @@ func (u *mqlGitlabUser) fetchUser() (*gitlab.User, error) {
 }
 
 // The accessors below all defer to fetchUser, which is gated by the user's
-// access scope. fetchUser() returns (nil, nil) on 403/404 so non-admin tokens
-// don't fail the whole resource graph — in that case the accessor returns the
+// access scope. When fetchUser() returns (nil, nil) the accessor returns the
 // type's zero value.
 
 func (u *mqlGitlabUser) isAdmin() (bool, error) {
@@ -302,6 +310,54 @@ func (u *mqlGitlabUser) sharedRunnersMinutesLimit() (int64, error) {
 	return user.SharedRunnersMinutesLimit, nil
 }
 
+// commitEmail is null rather than empty when the token cannot read it: GitLab
+// returns commit_email only to administrators and to the user themselves, and
+// fills it with the primary address when no other is chosen.
+func (u *mqlGitlabUser) commitEmail() (string, error) {
+	user, err := u.fetchUser()
+	if err != nil {
+		return "", err
+	}
+	if user == nil || user.CommitEmail == "" {
+		u.CommitEmail.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return user.CommitEmail, nil
+}
+
+// scimIdentities lists the group SCIM identities linked to the user. They are
+// the same resources gitlab.group.scimIdentities returns, keyed the same way.
+func (u *mqlGitlabUser) scimIdentities() ([]any, error) {
+	user, err := u.fetchUser()
+	if err != nil {
+		return nil, err
+	}
+	if user == nil || user.SCIMIdentities == nil {
+		u.ScimIdentities.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+
+	out := make([]any, 0, len(user.SCIMIdentities))
+	for _, identity := range user.SCIMIdentities {
+		if identity == nil {
+			continue
+		}
+		res, err := CreateResource(u.MqlRuntime, "gitlab.group.scimIdentity", map[string]*llx.RawData{
+			"__id":        llx.StringData(groupScopedID("gitlab.group.scimIdentity", identity.GroupID, strconv.FormatInt(u.Id.Data, 10), identity.ExternUID)),
+			"externalUid": llx.StringData(identity.ExternUID),
+			"active":      llx.BoolData(identity.Active),
+		})
+		if err != nil {
+			return nil, err
+		}
+		mqlIdentity := res.(*mqlGitlabGroupScimIdentity)
+		mqlIdentity.groupID = identity.GroupID
+		mqlIdentity.cacheUserID = u.Id.Data
+		out = append(out, mqlIdentity)
+	}
+	return out, nil
+}
+
 // mqlGitlabUserExternalIdentityInternal carries the parent user ID so the
 // `user()` accessor can resolve back to the typed gitlab.user resource.
 type mqlGitlabUserExternalIdentityInternal struct {
@@ -327,8 +383,8 @@ func (i *mqlGitlabUserExternalIdentity) user() (*mqlGitlabUser, error) {
 //
 // Uses cacheIdentities seeded by the creator (e.g. members()) to avoid an
 // N+1 GetUser call per user. Falls back to fetchUser() only when a user was
-// constructed via NewResource (lazy lookup), and that fall-back gracefully
-// returns an empty list on 403/404 instead of failing the whole graph.
+// constructed via NewResource (lazy lookup), and that fall-back returns an
+// empty list when fetchUser() finds no record.
 func (u *mqlGitlabUser) externalIdentities() ([]any, error) {
 	identities := u.cacheIdentities
 	if identities == nil {
@@ -400,8 +456,9 @@ func (k *mqlGitlabUserSshKey) user() (*mqlGitlabUser, error) {
 	return mqlUser.(*mqlGitlabUser), nil
 }
 
-// sshKeys lists SSH keys registered to this user. Requires admin or self-access;
-// if the caller lacks permission GitLab returns 403/404 and we surface an empty list.
+// sshKeys lists SSH keys registered to this user. Requires admin or self-access.
+// A 403 is a refusal (llx.Forbidden when structured errors are on), a 404 an
+// empty list.
 func (u *mqlGitlabUser) sshKeys() ([]any, error) {
 	conn := u.MqlRuntime.Connection.(*connection.GitLabConnection)
 
@@ -411,16 +468,14 @@ func (u *mqlGitlabUser) sshKeys() ([]any, error) {
 
 	for {
 		keys, resp, err := conn.Client().Users.ListSSHKeysForUser(u.Id.Data, &gitlab.ListSSHKeysForUserOptions{
-			ListOptions: gitlab.ListOptions{
-				Page:    page,
-				PerPage: perPage,
-			},
+			Page:    page,
+			PerPage: perPage,
 		})
 		if err != nil {
-			if resp != nil && (resp.StatusCode == 403 || resp.StatusCode == 404) {
-				return []any{}, nil // no permission to list keys for this user
+			if err = gatedError(err); err != nil {
+				return nil, err
 			}
-			return nil, err
+			return []any{}, nil
 		}
 
 		allKeys = append(allKeys, keys...)
@@ -434,13 +489,16 @@ func (u *mqlGitlabUser) sshKeys() ([]any, error) {
 	var mqlKeys []any
 	for _, key := range allKeys {
 		keyInfo := map[string]*llx.RawData{
-			"id":        llx.IntData(key.ID),
-			"title":     llx.StringData(key.Title),
-			"key":       llx.StringData(key.Key),
-			"createdAt": llx.TimeDataPtr(key.CreatedAt),
-			"expiresAt": llx.TimeDataPtr(key.ExpiresAt),
-			"usageType": llx.StringData(key.UsageType),
+			"id":         llx.IntData(key.ID),
+			"title":      llx.StringData(key.Title),
+			"key":        llx.StringData(key.Key),
+			"createdAt":  llx.TimeDataPtr(key.CreatedAt),
+			"expiresAt":  llx.TimeDataPtr(key.ExpiresAt),
+			"lastUsedAt": llx.TimeDataPtr(key.LastUsedAt),
+			"usageType":  llx.StringData(key.UsageType),
 		}
+		keyInfo["algorithm"], keyInfo["bits"] = sshKeyArgs(key.Key)
+		keyInfo["fingerprintSHA256"] = sshKeyFingerprint(key.Key)
 		mqlKey, err := CreateResource(u.MqlRuntime, "gitlab.user.sshKey", keyInfo)
 		if err != nil {
 			return nil, err
@@ -457,8 +515,8 @@ func (t *mqlGitlabUserPersonalAccessToken) id() (string, error) {
 }
 
 // personalAccessTokens lists the user's personal access tokens. Requires an
-// admin token (to see other users' tokens) or self-access; on 403/404 it
-// returns an empty list rather than failing the resource graph.
+// admin token (to see other users' tokens) or self-access; a 404 returns an
+// empty list, a 403 is a refusal.
 func (u *mqlGitlabUser) personalAccessTokens() ([]any, error) {
 	conn := u.MqlRuntime.Connection.(*connection.GitLabConnection)
 	userID := u.Id.Data
@@ -468,14 +526,14 @@ func (u *mqlGitlabUser) personalAccessTokens() ([]any, error) {
 	var all []*gitlab.PersonalAccessToken
 	for {
 		tokens, resp, err := conn.Client().PersonalAccessTokens.ListPersonalAccessTokens(&gitlab.ListPersonalAccessTokensOptions{
-			ListOptions: gitlab.ListOptions{Page: page, PerPage: perPage},
-			UserID:      &userID,
+			Page: page, PerPage: perPage,
+			UserID: &userID,
 		})
 		if err != nil {
-			if resp != nil && (resp.StatusCode == 403 || resp.StatusCode == 404) {
-				return []any{}, nil
+			if err = gatedError(err); err != nil {
+				return nil, err
 			}
-			return nil, err
+			return []any{}, nil
 		}
 		all = append(all, tokens...)
 		if resp.NextPage == 0 {
@@ -491,16 +549,21 @@ func (u *mqlGitlabUser) personalAccessTokens() ([]any, error) {
 			e := time.Time(*t.ExpiresAt)
 			expiresAt = &e
 		}
+		granularScopes, err := granularScopesData(u.MqlRuntime, t.ID, t.GranularScopes)
+		if err != nil {
+			return nil, err
+		}
 		res, err := CreateResource(u.MqlRuntime, "gitlab.user.personalAccessToken", map[string]*llx.RawData{
-			"id":          llx.IntData(t.ID),
-			"name":        llx.StringData(t.Name),
-			"description": llx.StringData(t.Description),
-			"active":      llx.BoolData(t.Active),
-			"revoked":     llx.BoolData(t.Revoked),
-			"scopes":      llx.ArrayData(convert.SliceAnyToInterface(t.Scopes), types.String),
-			"createdAt":   llx.TimeDataPtr(t.CreatedAt),
-			"expiresAt":   llx.TimeDataPtr(expiresAt),
-			"lastUsedAt":  llx.TimeDataPtr(t.LastUsedAt),
+			"granularScopes": granularScopes,
+			"id":             llx.IntData(t.ID),
+			"name":           llx.StringData(t.Name),
+			"description":    llx.StringData(t.Description),
+			"active":         llx.BoolData(t.Active),
+			"revoked":        llx.BoolData(t.Revoked),
+			"scopes":         llx.ArrayData(convert.SliceAnyToInterface(t.Scopes), types.String),
+			"createdAt":      llx.TimeDataPtr(t.CreatedAt),
+			"expiresAt":      llx.TimeDataPtr(expiresAt),
+			"lastUsedAt":     llx.TimeDataPtr(t.LastUsedAt),
 		})
 		if err != nil {
 			return nil, err
@@ -510,13 +573,62 @@ func (u *mqlGitlabUser) personalAccessTokens() ([]any, error) {
 	return out, nil
 }
 
-func (e *mqlGitlabUserEmail) id() (string, error) {
-	return "gitlab.user.email/" + strconv.FormatInt(e.Id.Data, 10), nil
+// impersonationTokens lists the tokens an administrator created to act as the
+// user. Only administrators may list them. The token value is never modeled.
+func (u *mqlGitlabUser) impersonationTokens() ([]any, error) {
+	conn := u.MqlRuntime.Connection.(*connection.GitLabConnection)
+	userID := u.Id.Data
+
+	all, err := collectPages(func(page int64) ([]*gitlab.ImpersonationToken, *gitlab.Response, error) {
+		return conn.Client().Users.GetAllImpersonationTokens(userID, &gitlab.GetAllImpersonationTokensOptions{
+			ListOptions: gitlab.ListOptions{Page: page, PerPage: gitlabPerPage},
+		})
+	})
+	if err != nil {
+		if err = gatedError(err); err != nil {
+			return nil, err
+		}
+		return []any{}, nil
+	}
+
+	out := make([]any, 0, len(all))
+	for _, t := range all {
+		if t == nil {
+			continue
+		}
+		granularScopes, err := granularScopesData(u.MqlRuntime, t.ID, t.GranularScopes)
+		if err != nil {
+			return nil, err
+		}
+		// Token is intentionally omitted: GitLab can return the live secret here.
+		res, err := CreateResource(u.MqlRuntime, "gitlab.user.impersonationToken", map[string]*llx.RawData{
+			"__id":           llx.StringData(userScopedID("gitlab.user.impersonationToken", userID, strconv.FormatInt(t.ID, 10))),
+			"id":             llx.IntData(t.ID),
+			"name":           llx.StringData(t.Name),
+			"description":    llx.StringData(t.Description),
+			"active":         llx.BoolData(t.Active),
+			"revoked":        llx.BoolData(t.Revoked),
+			"scopes":         llx.ArrayData(convert.SliceAnyToInterface(t.Scopes), types.String),
+			"granularScopes": granularScopes,
+			"createdAt":      llx.TimeDataPtr(t.CreatedAt),
+			"expiresAt":      llx.TimeDataPtr(isoTimePtr(t.ExpiresAt)),
+			"lastUsedAt":     llx.TimeDataPtr(t.LastUsedAt),
+		})
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
+}
+
+func (e *mqlGitlabUserEmailAddress) id() (string, error) {
+	return "gitlab.user.emailAddress/" + strconv.FormatInt(e.Id.Data, 10), nil
 }
 
 // emails lists the email addresses registered to the user. Requires an admin
-// token (to see other users' emails) or self-access; on 403/404 it returns an
-// empty list rather than failing the resource graph.
+// token (to see other users' emails) or self-access; a 404 returns an empty
+// list, a 403 is a refusal.
 func (u *mqlGitlabUser) emails() ([]any, error) {
 	conn := u.MqlRuntime.Connection.(*connection.GitLabConnection)
 
@@ -525,13 +637,13 @@ func (u *mqlGitlabUser) emails() ([]any, error) {
 	var all []*gitlab.Email
 	for {
 		emails, resp, err := conn.Client().Users.ListEmailsForUser(u.Id.Data, &gitlab.ListEmailsForUserOptions{
-			ListOptions: gitlab.ListOptions{Page: page, PerPage: perPage},
+			Page: page, PerPage: perPage,
 		})
 		if err != nil {
-			if resp != nil && (resp.StatusCode == 403 || resp.StatusCode == 404) {
-				return []any{}, nil
+			if err = gatedError(err); err != nil {
+				return nil, err
 			}
-			return nil, err
+			return []any{}, nil
 		}
 		all = append(all, emails...)
 		if resp.NextPage == 0 {
@@ -542,7 +654,7 @@ func (u *mqlGitlabUser) emails() ([]any, error) {
 
 	out := make([]any, 0, len(all))
 	for _, e := range all {
-		res, err := CreateResource(u.MqlRuntime, "gitlab.user.email", map[string]*llx.RawData{
+		res, err := CreateResource(u.MqlRuntime, "gitlab.user.emailAddress", map[string]*llx.RawData{
 			"id":          llx.IntData(e.ID),
 			"email":       llx.StringData(e.Email),
 			"confirmedAt": llx.TimeDataPtr(e.ConfirmedAt),
@@ -553,4 +665,94 @@ func (u *mqlGitlabUser) emails() ([]any, error) {
 		out = append(out, res)
 	}
 	return out, nil
+}
+
+//
+// Fine-grained token scopes
+//
+
+// mqlGitlabGranularScopeInternal holds the project or group a scope is
+// limited to, resolved lazily by the typed accessors.
+type mqlGitlabGranularScopeInternal struct {
+	cacheProjectID int64
+	cacheGroupID   int64
+}
+
+func (g *mqlGitlabGranularScope) project() (*mqlGitlabProject, error) {
+	if g.cacheProjectID <= 0 {
+		g.Project.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := NewResource(g.MqlRuntime, "gitlab.project", map[string]*llx.RawData{
+		"id": llx.IntData(g.cacheProjectID),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlGitlabProject), nil
+}
+
+func (g *mqlGitlabGranularScope) group() (*mqlGitlabGroup, error) {
+	if g.cacheGroupID <= 0 {
+		g.Group.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := NewResource(g.MqlRuntime, "gitlab.group", map[string]*llx.RawData{
+		"id": llx.IntData(g.cacheGroupID),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlGitlabGroup), nil
+}
+
+// granularScopeID keys a scope on its token and position. Personal access
+// token ids are unique across the instance, and a scope has no id of its own.
+func granularScopeID(tokenID int64, index int) string {
+	return "gitlab.granularScope/" + strconv.FormatInt(tokenID, 10) + "/" + strconv.Itoa(index)
+}
+
+// newGranularScopes builds the gitlab.granularScope resources of one token.
+// It returns nil for a token without granular scopes, which GitLab reports by
+// omitting the attribute.
+func newGranularScopes(runtime *plugin.Runtime, tokenID int64, scopes []*gitlab.GranularScope) ([]any, error) {
+	if scopes == nil {
+		return nil, nil
+	}
+	out := make([]any, 0, len(scopes))
+	for i, scope := range scopes {
+		if scope == nil {
+			continue
+		}
+		res, err := CreateResource(runtime, "gitlab.granularScope", map[string]*llx.RawData{
+			"__id":        llx.StringData(granularScopeID(tokenID, i)),
+			"access":      llx.StringData(string(scope.Access)),
+			"permissions": llx.ArrayData(convert.SliceAnyToInterface(scope.Permissions), types.String),
+		})
+		if err != nil {
+			return nil, err
+		}
+		mqlScope := res.(*mqlGitlabGranularScope)
+		if scope.ProjectID != nil {
+			mqlScope.cacheProjectID = *scope.ProjectID
+		}
+		if scope.GroupID != nil {
+			mqlScope.cacheGroupID = *scope.GroupID
+		}
+		out = append(out, mqlScope)
+	}
+	return out, nil
+}
+
+// granularScopesData builds a token's granularScopes field, null when the
+// token has none.
+func granularScopesData(runtime *plugin.Runtime, tokenID int64, scopes []*gitlab.GranularScope) (*llx.RawData, error) {
+	out, err := newGranularScopes(runtime, tokenID, scopes)
+	if err != nil {
+		return nil, err
+	}
+	if out == nil {
+		return llx.NilData, nil
+	}
+	return llx.ArrayData(out, types.Resource("gitlab.granularScope")), nil
 }

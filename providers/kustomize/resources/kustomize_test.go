@@ -11,7 +11,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/kustomize/connection"
 	"go.mondoo.com/mql/utils/syncx"
 	kustomizeTypes "sigs.k8s.io/kustomize/api/types"
 )
@@ -135,4 +137,84 @@ func TestNewMqlKustomizePatchReadsFile(t *testing.T) {
 		require.NoError(t, err)
 		assert.Empty(t, ops)
 	})
+}
+
+// newPathTestRuntime connects a real KustomizeConnection to an existing
+// directory, such as one under testdata.
+func newPathTestRuntime(t *testing.T, path string) *plugin.Runtime {
+	t.Helper()
+	asset := &inventory.Asset{Connections: []*inventory.Config{{
+		Options: map[string]string{"path": path},
+	}}}
+	conn, err := connection.NewKustomizeConnection(1, asset, &inventory.Config{})
+	require.NoError(t, err)
+	return plugin.NewRuntime(conn, nil, false, CreateResource, NewResource, GetData, SetData, nil)
+}
+
+// Synthetic: every build option a kustomization can set beside its resources,
+// decoded from one kustomization.yaml.
+func TestNewMqlKustomizationBuildOptions(t *testing.T) {
+	rt, _ := newMultiFileTestRuntime(t, map[string]string{"kustomization.yaml": `apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+replicas:
+  - name: web
+    count: 3
+  - name: worker
+    count: 0
+generators:
+  - plugins/secret-generator.yaml
+  - |-
+    apiVersion: example.com/v1
+    kind: VaultSecretGenerator
+    metadata:
+      name: inline
+transformers:
+  - plugins/label-transformer.yaml
+validators:
+  - plugins/policy-validator.yaml
+crds:
+  - crds/widget.yaml
+generatorOptions:
+  disableNameSuffixHash: true
+  immutable: true
+  labels:
+    generated-by: kustomize
+  annotations:
+    note: generated
+helmGlobals:
+  chartHome: third_party/charts
+`})
+	k := onlyKustomization(t, rt)
+
+	assert.Equal(t, map[string]any{"web": int64(3), "worker": int64(0)}, k.Replicas.Data)
+	assert.Equal(t, []any{
+		"plugins/secret-generator.yaml",
+		"apiVersion: example.com/v1\nkind: VaultSecretGenerator\nmetadata:\n  name: inline",
+	}, k.Generators.Data, "file references and inline configurations are kept as written")
+	assert.Equal(t, []any{"plugins/label-transformer.yaml"}, k.Transformers.Data)
+	assert.Equal(t, []any{"plugins/policy-validator.yaml"}, k.Validators.Data)
+	assert.Equal(t, []any{"crds/widget.yaml"}, k.Crds.Data)
+	assert.True(t, k.DisableNameSuffixHash.Data)
+	assert.True(t, k.GeneratorImmutable.Data)
+	assert.Equal(t, map[string]any{"generated-by": "kustomize"}, k.GeneratorLabels.Data)
+	assert.Equal(t, map[string]any{"note": "generated"}, k.GeneratorAnnotations.Data)
+	assert.Equal(t, "third_party/charts", k.HelmChartHome.Data)
+}
+
+// Synthetic: a kustomization that sets none of the build options reads as
+// empty lists and maps, false, and krusty's default chart home.
+func TestNewMqlKustomizationBuildOptionsAbsent(t *testing.T) {
+	rt, _ := newMultiFileTestRuntime(t, map[string]string{"kustomization.yaml": "resources: []\n"})
+	k := onlyKustomization(t, rt)
+
+	assert.Empty(t, k.Replicas.Data)
+	assert.Empty(t, k.Generators.Data)
+	assert.Empty(t, k.Transformers.Data)
+	assert.Empty(t, k.Validators.Data)
+	assert.Empty(t, k.Crds.Data)
+	assert.False(t, k.DisableNameSuffixHash.Data)
+	assert.False(t, k.GeneratorImmutable.Data)
+	assert.Empty(t, k.GeneratorLabels.Data)
+	assert.Empty(t, k.GeneratorAnnotations.Data)
+	assert.Equal(t, "charts", k.HelmChartHome.Data)
 }

@@ -45,6 +45,7 @@ func newMqlHetznerStorageBoxType(runtime *plugin.Runtime, t *hcloud.StorageBoxTy
 		"subaccountsLimit":       llx.IntData(int64(t.SubaccountsLimit)),
 		"size":                   llx.IntData(t.Size),
 		"deprecated":             llx.TimeDataPtr(timePtrUnix0(t.UnavailableAfter())),
+		"deprecationAnnounced":   llx.TimeDataPtr(timePtrUnix0(t.DeprecationAnnounced())),
 	})
 	if err != nil {
 		return nil, err
@@ -53,9 +54,9 @@ func newMqlHetznerStorageBoxType(runtime *plugin.Runtime, t *hcloud.StorageBoxTy
 }
 
 func initHetznerStorageBoxType(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
-	id, ok := idArg(args, "id")
-	if !ok {
-		return args, nil, nil
+	id, err := requireIDArg(args, "storageBoxType")
+	if err != nil {
+		return nil, nil, err
 	}
 	t, _, err := conn(runtime).Client().StorageBoxType.GetByID(ctx(), id)
 	if err != nil {

@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 
-	"github.com/oracle/oci-go-sdk/v65/common"
 	"github.com/oracle/oci-go-sdk/v65/datasafe"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
@@ -100,7 +99,7 @@ func (o *mqlOciDataSafe) configurations() ([]any, error) {
 				return nil, err
 			}
 			resp, err := svc.GetDataSafeConfiguration(context.Background(), datasafe.GetDataSafeConfigurationRequest{
-				CompartmentId: common.String(conn.TenantID()),
+				CompartmentId: new(conn.TenantID()),
 			})
 			if err != nil {
 				log.Debug().Err(err).Str("region", regionId).Msg("could not get Data Safe configuration")
@@ -144,7 +143,14 @@ func (o *mqlOciDataSafe) configurations() ([]any, error) {
 // targetDatabases — per-region ListTargetDatabases
 // ============================================================================
 
+// targetDatabases is one subtree call for the whole tenancy, narrowed to the
+// compartments the filters admit.
 func (o *mqlOciDataSafe) targetDatabases() ([]any, error) {
+	items, err := o.listTargetDatabases()
+	return ociKeepAdmitted(o.MqlRuntime, items, err)
+}
+
+func (o *mqlOciDataSafe) listTargetDatabases() ([]any, error) {
 	conn := o.MqlRuntime.Connection.(*connection.OciConnection)
 	regions, err := o.regionsList()
 	if err != nil {
@@ -162,7 +168,7 @@ func (o *mqlOciDataSafe) targetDatabases() ([]any, error) {
 			compartmentId, subtree := dataSafeFromTenantSubtree(conn.TenantID())
 			items, err := ociPaginate(context.Background(), func(ctx context.Context, page *string) ([]datasafe.TargetDatabaseSummary, *string, error) {
 				resp, err := svc.ListTargetDatabases(ctx, datasafe.ListTargetDatabasesRequest{
-					CompartmentId:          common.String(compartmentId),
+					CompartmentId:          new(compartmentId),
 					CompartmentIdInSubtree: subtree,
 					Page:                   page,
 				})
@@ -189,6 +195,7 @@ func (o *mqlOciDataSafe) targetDatabases() ([]any, error) {
 					"lifecycleState":        llx.StringData(string(t.LifecycleState)),
 					"lifecycleDetails":      llx.StringData(stringValue(t.LifecycleDetails)),
 					"associatedResourceIds": llx.ArrayData(stringsToAny(t.AssociatedResourceIds), types.String),
+					"features":              stringsOrNull(t.Features),
 					"created":               sdkTimeData(t.TimeCreated),
 					"freeformTags":          llx.MapData(strMapToAny(t.FreeformTags), types.String),
 					"definedTags":           llx.MapData(definedTagsToAny(t.DefinedTags), types.Any),
@@ -211,7 +218,14 @@ func (o *mqlOciDataSafe) targetDatabases() ([]any, error) {
 // securityAssessments — per-region ListSecurityAssessments
 // ============================================================================
 
+// securityAssessments is one subtree call for the whole tenancy, narrowed to the
+// compartments the filters admit.
 func (o *mqlOciDataSafe) securityAssessments() ([]any, error) {
+	items, err := o.listSecurityAssessments()
+	return ociKeepAdmitted(o.MqlRuntime, items, err)
+}
+
+func (o *mqlOciDataSafe) listSecurityAssessments() ([]any, error) {
 	conn := o.MqlRuntime.Connection.(*connection.OciConnection)
 	regions, err := o.regionsList()
 	if err != nil {
@@ -229,7 +243,7 @@ func (o *mqlOciDataSafe) securityAssessments() ([]any, error) {
 			compartmentId, subtree := dataSafeFromTenantSubtree(conn.TenantID())
 			items, err := ociPaginate(context.Background(), func(ctx context.Context, page *string) ([]datasafe.SecurityAssessmentSummary, *string, error) {
 				resp, err := svc.ListSecurityAssessments(ctx, datasafe.ListSecurityAssessmentsRequest{
-					CompartmentId:          common.String(compartmentId),
+					CompartmentId:          new(compartmentId),
 					CompartmentIdInSubtree: subtree,
 					Page:                   page,
 				})
@@ -277,7 +291,14 @@ func (o *mqlOciDataSafe) securityAssessments() ([]any, error) {
 // userAssessments — per-region ListUserAssessments
 // ============================================================================
 
+// userAssessments is one subtree call for the whole tenancy, narrowed to the
+// compartments the filters admit.
 func (o *mqlOciDataSafe) userAssessments() ([]any, error) {
+	items, err := o.listUserAssessments()
+	return ociKeepAdmitted(o.MqlRuntime, items, err)
+}
+
+func (o *mqlOciDataSafe) listUserAssessments() ([]any, error) {
 	conn := o.MqlRuntime.Connection.(*connection.OciConnection)
 	regions, err := o.regionsList()
 	if err != nil {
@@ -295,7 +316,7 @@ func (o *mqlOciDataSafe) userAssessments() ([]any, error) {
 			compartmentId, subtree := dataSafeFromTenantSubtree(conn.TenantID())
 			items, err := ociPaginate(context.Background(), func(ctx context.Context, page *string) ([]datasafe.UserAssessmentSummary, *string, error) {
 				resp, err := svc.ListUserAssessments(ctx, datasafe.ListUserAssessmentsRequest{
-					CompartmentId:          common.String(compartmentId),
+					CompartmentId:          new(compartmentId),
 					CompartmentIdInSubtree: subtree,
 					Page:                   page,
 				})
@@ -343,7 +364,14 @@ func (o *mqlOciDataSafe) userAssessments() ([]any, error) {
 // sensitiveDataModels — per-region ListSensitiveDataModels
 // ============================================================================
 
+// sensitiveDataModels is one subtree call for the whole tenancy, narrowed to the
+// compartments the filters admit.
 func (o *mqlOciDataSafe) sensitiveDataModels() ([]any, error) {
+	items, err := o.listSensitiveDataModels()
+	return ociKeepAdmitted(o.MqlRuntime, items, err)
+}
+
+func (o *mqlOciDataSafe) listSensitiveDataModels() ([]any, error) {
 	conn := o.MqlRuntime.Connection.(*connection.OciConnection)
 	regions, err := o.regionsList()
 	if err != nil {
@@ -361,7 +389,7 @@ func (o *mqlOciDataSafe) sensitiveDataModels() ([]any, error) {
 			compartmentId, subtree := dataSafeFromTenantSubtree(conn.TenantID())
 			items, err := ociPaginate(context.Background(), func(ctx context.Context, page *string) ([]datasafe.SensitiveDataModelSummary, *string, error) {
 				resp, err := svc.ListSensitiveDataModels(ctx, datasafe.ListSensitiveDataModelsRequest{
-					CompartmentId:          common.String(compartmentId),
+					CompartmentId:          new(compartmentId),
 					CompartmentIdInSubtree: subtree,
 					Page:                   page,
 				})
@@ -408,7 +436,14 @@ func (o *mqlOciDataSafe) sensitiveDataModels() ([]any, error) {
 // sensitiveTypes — per-region ListSensitiveTypes
 // ============================================================================
 
+// sensitiveTypes is one subtree call for the whole tenancy, narrowed to the
+// compartments the filters admit.
 func (o *mqlOciDataSafe) sensitiveTypes() ([]any, error) {
+	items, err := o.listSensitiveTypes()
+	return ociKeepAdmitted(o.MqlRuntime, items, err)
+}
+
+func (o *mqlOciDataSafe) listSensitiveTypes() ([]any, error) {
 	conn := o.MqlRuntime.Connection.(*connection.OciConnection)
 	regions, err := o.regionsList()
 	if err != nil {
@@ -426,7 +461,7 @@ func (o *mqlOciDataSafe) sensitiveTypes() ([]any, error) {
 			compartmentId, subtree := dataSafeFromTenantSubtree(conn.TenantID())
 			items, err := ociPaginate(context.Background(), func(ctx context.Context, page *string) ([]datasafe.SensitiveTypeSummary, *string, error) {
 				resp, err := svc.ListSensitiveTypes(ctx, datasafe.ListSensitiveTypesRequest{
-					CompartmentId:          common.String(compartmentId),
+					CompartmentId:          new(compartmentId),
 					CompartmentIdInSubtree: subtree,
 					Page:                   page,
 				})
@@ -473,7 +508,14 @@ func (o *mqlOciDataSafe) sensitiveTypes() ([]any, error) {
 // maskingPolicies — per-region ListMaskingPolicies
 // ============================================================================
 
+// maskingPolicies is one subtree call for the whole tenancy, narrowed to the
+// compartments the filters admit.
 func (o *mqlOciDataSafe) maskingPolicies() ([]any, error) {
+	items, err := o.listMaskingPolicies()
+	return ociKeepAdmitted(o.MqlRuntime, items, err)
+}
+
+func (o *mqlOciDataSafe) listMaskingPolicies() ([]any, error) {
 	conn := o.MqlRuntime.Connection.(*connection.OciConnection)
 	regions, err := o.regionsList()
 	if err != nil {
@@ -491,7 +533,7 @@ func (o *mqlOciDataSafe) maskingPolicies() ([]any, error) {
 			compartmentId, subtree := dataSafeFromTenantSubtree(conn.TenantID())
 			items, err := ociPaginate(context.Background(), func(ctx context.Context, page *string) ([]datasafe.MaskingPolicySummary, *string, error) {
 				resp, err := svc.ListMaskingPolicies(ctx, datasafe.ListMaskingPoliciesRequest{
-					CompartmentId:          common.String(compartmentId),
+					CompartmentId:          new(compartmentId),
 					CompartmentIdInSubtree: subtree,
 					Page:                   page,
 				})

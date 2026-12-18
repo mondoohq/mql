@@ -24,6 +24,7 @@ import (
 	rpmdb "github.com/knqyf263/go-rpmdb/pkg"
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 )
@@ -63,9 +64,24 @@ const (
 // separator, which is the only correct reading.
 var RPM_REGEX = regexp.MustCompile(`^(\S+)\s(\d*|\(none\)):(\S+)\s(\S*?)__(.*?)__(.*?)__(.*?)__(\d+|\(none\))(?:__(.*))?$`)
 
+// rpmFieldSep separates the free-text fields in queryFormat(): the ASCII unit
+// separator, which no vendor, summary or license contains. The "__" it
+// replaces does occur in summaries ("weird __ summary __ with separators"),
+// and every such package came back with part of its summary as the license.
+// rpm's queryformat has no escape for it, so the byte is in the format as is.
+const rpmFieldSep = "\x1f"
+
+// rpmUnitSepRegex splits one line of the queryFormat() output: the same
+// fields as RPM_REGEX, separated by rpmFieldSep. A field cannot contain the
+// separator, so there is no ambiguity left for a non-greedy match to resolve.
+var rpmUnitSepRegex = regexp.MustCompile(`^(\S+)\s(\d*|\(none\)):(\S+)\s([^\s\x1f]*)\x1f([^\x1f]*)\x1f([^\x1f]*)\x1f([^\x1f]*)\x1f(\d+|\(none\))(?:\x1f(.*))?$`)
+
 // ParseRpmPackages parses output from:
 // %{MODULARITYLABEL} is only added on supported systems
-// rpm -qa --queryformat '%{NAME} %{EPOCHNUM}:%{VERSION}-%{RELEASE} %{ARCH}__%{VENDOR}__%{SUMMARY}__%{LICENSE}__%{INSTALLTIME}__%{MODULARITYLABEL}\n'
+// rpm -qa --queryformat '%{NAME} %{EPOCHNUM}:%{VERSION}-%{RELEASE} %{ARCH}<US>%{VENDOR}<US>%{SUMMARY}<US>%{LICENSE}<US>%{INSTALLTIME}<US>%{MODULARITYLABEL}\n'
+//
+// where <US> is rpmFieldSep. Lines in the older "__"-separated format (still
+// used by other callers and by captured test data) are read with RPM_REGEX.
 func ParseRpmPackages(pf *inventory.Platform, input io.Reader) []Package {
 	pkgs := []Package{}
 	dropped := 0
@@ -77,7 +93,11 @@ func ParseRpmPackages(pf *inventory.Platform, input io.Reader) []Package {
 	scanner.Buffer(make([]byte, 0, bufio.MaxScanTokenSize), rpmMaxLineSize)
 	for scanner.Scan() {
 		line := scanner.Text()
-		m := RPM_REGEX.FindStringSubmatch(line)
+		re := RPM_REGEX
+		if strings.Contains(line, rpmFieldSep) {
+			re = rpmUnitSepRegex
+		}
+		m := re.FindStringSubmatch(line)
 		if m != nil {
 			name := m[1]
 			epoch := normalizeRpmEpoch(m[2])
@@ -94,7 +114,13 @@ func ParseRpmPackages(pf *inventory.Platform, input io.Reader) []Package {
 				arch = ""
 			}
 
-			vendor := cleanupVendorName(m[5])
+			vendor := m[5]
+			// "(none)" is rpm's sentinel for a package built without a
+			// Vendor tag, not a vendor name
+			if vendor == "(none)" {
+				vendor = ""
+			}
+			vendor = cleanupVendorName(vendor)
 
 			license := m[7]
 			// "(none)" is the rpm-format sentinel for missing fields;
@@ -113,12 +139,21 @@ func ParseRpmPackages(pf *inventory.Platform, input io.Reader) []Package {
 				}
 			}
 
-			modularity := ""
+			// The trailing group is "src=<SOURCERPM>" then, optionally, the
+			// modularity label; a line from the format before the source was
+			// added (captured output, the "__" format) carries only the label.
+			rest, modularity, sourceRpm := "", "", ""
 			if len(m) > 9 {
-				modularity = m[9]
+				rest = m[9]
+			}
+			if src, ok := strings.CutPrefix(rest, rpmSourceTag); ok {
+				sourceRpm, modularity, _ = strings.Cut(src, rpmFieldSep)
+			} else {
+				modularity = rest
 			}
 
 			pkg := newRpmPackage(pf, name, version, arch, epoch, vendor, m[6], license, modularity, installTime)
+			pkg.Origin = rpmOrigin(sourceRpm, version)
 			pkg.FilesAvailable = PkgFilesAsync // when we use commands we need to fetch the files async
 			pkgs = append(pkgs, pkg)
 
@@ -145,6 +180,75 @@ func ParseRpmPackages(pf *inventory.Platform, input io.Reader) []Package {
 			Msg("mql[rpm]> some package lines could not be parsed, packages are missing from the inventory")
 	}
 	return pkgs
+}
+
+// rpmSourceTag marks the %{SOURCERPM} field in queryFormat() output. It is a
+// tag rather than a bare position because the field after it, the modularity
+// label, is only present on some platforms, and output from before the field
+// existed must still parse; a modularity label (name:stream:version:context)
+// never contains "=".
+const rpmSourceTag = "src="
+
+// rpmSourceName is the source package an rpm was built from, read from its
+// SOURCERPM tag: "openssl-3.0.1-23.el9_0.src.rpm" -> "openssl".
+//
+// It becomes the package's Origin (see rpmOrigin for when). rpm advisories are filed against the source
+// package -- Microsoft's Azure Linux feed and Rocky's both name `openssl`,
+// never `openssl-libs` -- so without it a subpackage built from a
+// differently-named source can only be looked up by its own name, under which
+// no advisory is ever filed.
+//
+// The tag is <name>-<version>-<release>.src.rpm (or .nosrc.rpm). A name may
+// contain hyphens, a version and a release cannot, so the name is everything
+// before the last two. Anything else -- "(none)", the empty tag gpg-pubkey
+// carries -- is no source.
+func rpmSourceName(sourceRpm string) string {
+	name, _ := splitRpmSource(sourceRpm)
+	return name
+}
+
+// splitRpmSource splits a SOURCERPM tag into the source name and its
+// "<version>-<release>". Both are empty when the tag is not a source rpm.
+func splitRpmSource(sourceRpm string) (name, versionRelease string) {
+	s := strings.TrimSpace(strings.TrimRight(sourceRpm, "\x00"))
+	var ok bool
+	if s, ok = strings.CutSuffix(s, ".src.rpm"); !ok {
+		if s, ok = strings.CutSuffix(s, ".nosrc.rpm"); !ok {
+			return "", ""
+		}
+	}
+	rest := s
+	for range 2 { // drop the release, then the version
+		before, _, found := strings.CutLast(rest, "-")
+		if !found || before == "" {
+			return "", ""
+		}
+		rest = before
+	}
+	return rest, s[len(rest)+1:]
+}
+
+// rpmOrigin is the Origin for a binary rpm: the source package name, but only
+// when the source has the same version-release as the binary (epoch ignored,
+// SOURCERPM carries none). Consumers look up the source's advisories with the
+// binary's version, which is only meaningful when both share it:
+// openssl-libs 3.3.7-6.azl3 from openssl-3.3.7-6.azl3.src.rpm. A subpackage
+// with its own version (perl-IO 1.43-484.el9_8 from perl-5.32.1-484.el9_8)
+// would be compared against the wrong version scheme, so it gets no origin and
+// is matched by its own name. If the source's version-release cannot be
+// parsed, the origin is dropped too, as the safer choice.
+func rpmOrigin(sourceRpm, version string) string {
+	name, srcVR := splitRpmSource(sourceRpm)
+	if name == "" || srcVR == "" {
+		return ""
+	}
+	if e, rest, ok := strings.Cut(version, ":"); ok && e != "" && strings.Trim(e, "0123456789") == "" {
+		version = rest
+	}
+	if version != srcVR {
+		return ""
+	}
+	return name
 }
 
 // normalizeRpmEpoch collapses rpm's spellings of "this package has no epoch"
@@ -180,6 +284,7 @@ func newRpmPackageFromDB(pf *inventory.Platform, pkg *rpmdb.PackageInfo, rpmDBPa
 
 	rpmPkg := newRpmPackage(pf, pkg.Name, version, pkg.Arch, epoch, cleanupVendorName(pkg.Vendor),
 		pkg.Summary, pkg.License, pkg.Modularitylabel, int64(pkg.InstallTime))
+	rpmPkg.Origin = rpmOrigin(pkg.SourceRpm, version)
 
 	rpmPkg.FilesAvailable = PkgFilesIncluded
 	rpmPkg.Files = []FileRecord{
@@ -200,7 +305,7 @@ func newRpmPackage(pf *inventory.Platform, name, version, arch, epoch, vendor, d
 	cpes, _ := cpe.NewPackage2Cpe(vendor, name, version, epoch, arch)
 	cpesWithoutEpoch := []string{}
 	if epoch != "" {
-		// I searched https://www.redhat.com/security/data/metrics/repository-to-cpe.json for the epoch
+		// I searched https://security.access.redhat.com/data/metrics/repository-to-cpe.json for the epoch
 		// and it seems that the epoch is not part of the CPE, so we need to add it without the epoch
 		cpesWithoutEpoch, _ = cpe.NewPackage2Cpe(vendor, name, version, "", arch)
 	}
@@ -231,12 +336,22 @@ func newRpmPackage(pf *inventory.Platform, name, version, arch, epoch, vendor, d
 		CPEs:        cpes,
 		Vendor:      vendor,
 		License:     license,
-		PUrl:        purl.NewPackageURL(pf, purl.TypeRPM, name, version, purlModifiers...).String(),
+		PUrl:        purl.NewPackageURL(pf, purl.TypeRPM, name, rpmPurlVersion(version, epoch), purlModifiers...).String(),
 	}
 	if installTime > 0 {
 		pkg.InstallDate = time.Unix(installTime, 0).UTC()
 	}
 	return pkg
+}
+
+// rpmPurlVersion is the version as the purl spec for rpm writes it:
+// version-release, with the epoch carried by the epoch qualifier alone.
+// Package.Version keeps the epoch.
+func rpmPurlVersion(version, epoch string) string {
+	if epoch == "" {
+		return version
+	}
+	return strings.TrimPrefix(version, epoch+":")
 }
 
 // matches a closed pair of angle brackets with any number of characters inside.
@@ -256,8 +371,12 @@ func cleanupVendorName(vendor string) string {
 // filesystem to run a local rpm command to extract the data. The static analysis is always slower than using the running
 // one since more data need to copied. Therefore the runtime check should be preferred over the static analysis
 type RpmPkgManager struct {
-	conn          shared.Connection
-	platform      *inventory.Platform
+	conn     shared.Connection
+	platform *inventory.Platform
+	// purlPlatform, when set, names the packages' purls instead of platform.
+	// It is the distribution of a Bottlerocket host container, whose rpm
+	// database belongs to the container image, not to the host.
+	purlPlatform  *inventory.Platform
 	staticChecked bool
 	static        bool
 
@@ -267,6 +386,20 @@ type RpmPkgManager struct {
 	dbPathMu       sync.Mutex
 	dbPathResolved bool
 	dbPathFiles    []FileRecord
+
+	// staticOwners is the Python metadata ownership the static rpmdb read
+	// collected while it iterated the packages, so a later ownership query
+	// needs no second parse. Nil until staticList has read a database.
+	staticOwnersMu sync.Mutex
+	staticOwners   *PythonOwnership
+}
+
+// purlPf is the platform that names this manager's packages in purls.
+func (rpm *RpmPkgManager) purlPf() *inventory.Platform {
+	if rpm.purlPlatform != nil {
+		return rpm.purlPlatform
+	}
+	return rpm.platform
 }
 
 func (rpm *RpmPkgManager) Name() string {
@@ -277,6 +410,9 @@ func (rpm *RpmPkgManager) Format() string {
 	return RpmPkgFormat
 }
 
+// rpmProbeCommand tells a host that can run rpm from one that cannot.
+const rpmProbeCommand = "rpm --version"
+
 // determine if we running against a static image, where we cannot execute the rpm command
 // once executed, it caches its result to prevent the execution of the checks many times
 func (rpm *RpmPkgManager) isStaticAnalysis() bool {
@@ -286,8 +422,12 @@ func (rpm *RpmPkgManager) isStaticAnalysis() bool {
 
 	rpm.static = false
 
-	// check if the rpm command exists, e.g it is not available on tar backend
-	c, err := rpm.conn.RunCommand("command -v rpm")
+	// check if the rpm command runs, e.g it is not available on tar backend.
+	// The probe runs rpm itself. `command -v rpm` runs the shell builtin
+	// `command`, which sudo cannot run ("sudo: command: command not found"),
+	// so every scan with --sudo fell back to the static rpmdb read, which has
+	// no update check: every package read as up to date.
+	c, err := rpm.conn.RunCommand(rpmProbeCommand)
 	if err != nil || c.ExitStatus != 0 {
 		log.Debug().Msg("mql[packages]> fallback to static rpm package manager")
 		rpm.static = true
@@ -296,7 +436,7 @@ func (rpm *RpmPkgManager) isStaticAnalysis() bool {
 	// the root problem is that the docker transport (for running containers) cannot easily get the exit code so
 	// we cannot always rely on that, a running photon container return non-zero exit code but it will be -1 on the system
 	// we probably cannot fix this easily, see dockers approach:
-	// https://docs.docker.com/engine/reference/commandline/attach/#get-the-exit-code-of-the-containers-command
+	// https://docs.docker.com/reference/cli/docker/container/attach/#get-the-exit-code-of-the-containers-command
 	if c != nil {
 		rpmCmdPath, err := io.ReadAll(c.Stdout)
 		if err != nil || len(rpmCmdPath) == 0 {
@@ -318,18 +458,23 @@ func (rpm *RpmPkgManager) List() ([]Package, error) {
 	if err != nil {
 		return nil, err
 	}
-	return markPinned(pkgs, rpm.lockedPackages()), nil
+	store, lockErr := rpm.lockedPackages()
+	var locks lockSet
+	if store != nil {
+		locks = store.bind(pkgs)
+	}
+	return markPinned(pkgs, locks, lockErr), nil
 }
 
 // lockedPackages reads the versionlock store. Overridden by SusePkgManager,
 // which locks through zypper instead.
-func (rpm *RpmPkgManager) lockedPackages() lockedNames {
+func (rpm *RpmPkgManager) lockedPackages() (versionlockStore, error) {
 	return readVersionlock(rpm.conn.FileSystem())
 }
 
 // lockedPackages reads zypper's lock store. SUSE has no versionlock plugin, so
 // reading the dnf paths there would always come back empty.
-func (spm *SusePkgManager) lockedPackages() lockedNames {
+func (spm *SusePkgManager) lockedPackages() (zypperLocks, error) {
 	return readZypperLocks(spm.conn.FileSystem())
 }
 
@@ -348,7 +493,8 @@ func (spm *SusePkgManager) List() ([]Package, error) {
 	if err != nil {
 		return nil, err
 	}
-	return markPinned(pkgs, spm.lockedPackages()), nil
+	locks, lockErr := spm.lockedPackages()
+	return markPinned(pkgs, locks, lockErr), nil
 }
 
 func (rpm *RpmPkgManager) Available() (map[string]PackageUpdate, error) {
@@ -363,49 +509,190 @@ func (rpm *RpmPkgManager) queryFormat() string {
 	modularity := ""
 	// Not all rpm based distros support modules, only query when applicable, otherwise we get an error
 	if modularitySupportedByPlatform(rpm.platform) {
-		modularity = "__%{MODULARITYLABEL}"
+		modularity = rpmFieldSep + "%{MODULARITYLABEL}"
 	}
 	// this format should work everywhere
 	// fall-back to epoch instead of epochnum for 6 ish platforms, latest 6 platforms also support epochnum, but we
 	// save 1 call by not detecting the available keyword via rpm --querytags
-	format := "%{NAME} %{EPOCH}:%{VERSION}-%{RELEASE} %{ARCH}__%{VENDOR}__%{SUMMARY}__%{LICENSE}__%{INSTALLTIME}" + modularity + "\\n"
+	format := "%{NAME} %{EPOCH}:%{VERSION}-%{RELEASE} %{ARCH}" + rpmFieldSep + "%{VENDOR}" + rpmFieldSep + "%{SUMMARY}" + rpmFieldSep + "%{LICENSE}" + rpmFieldSep + "%{INSTALLTIME}" + rpmFieldSep + rpmSourceTag + "%{SOURCERPM}" + modularity + "\\n"
 
 	// ATTENTION: EPOCHNUM is only available since later version of rpm in RedHat 6 and Suse 12
 	// we can only expect if for rhel 7+, therefore we need to run an extra test
 	// be aware that this method is also used for non-redhat systems like suse
 	i, err := strconv.ParseInt(rpm.platform.Version, 0, 32)
-	if err == nil && (rpm.platform.Name == "centos" || rpm.platform.Name == "redhat") && i >= 7 {
-		format = "%{NAME} %{EPOCHNUM}:%{VERSION}-%{RELEASE} %{ARCH}__%{VENDOR}__%{SUMMARY}__%{LICENSE}__%{INSTALLTIME}" + modularity + "\\n"
+	if err == nil && (rpm.platform.Name == "centos" || rpm.platform.Name == "centos-stream" || rpm.platform.Name == "redhat") && i >= 7 {
+		format = "%{NAME} %{EPOCHNUM}:%{VERSION}-%{RELEASE} %{ARCH}" + rpmFieldSep + "%{VENDOR}" + rpmFieldSep + "%{SUMMARY}" + rpmFieldSep + "%{LICENSE}" + rpmFieldSep + "%{INSTALLTIME}" + rpmFieldSep + rpmSourceTag + "%{SOURCERPM}" + modularity + "\\n"
 	}
 
 	return format
 }
 
+// rpmUTF8Locale runs rpm in a UTF-8 locale. Under C or POSIX, the locale of a
+// container exec or a non-interactive SSH session, rpm 4.18 prints every
+// non-ASCII character of a header as "?" (liblzma5's summary reads
+// "Lempel?Ziv?Markov"). rpm on a system without the C.UTF-8 locale (CentOS 7)
+// ignores the variable and prints the same output as without it.
+const rpmUTF8Locale = "LC_ALL=C.UTF-8"
+
 func (rpm *RpmPkgManager) runtimeList() ([]Package, error) {
-	command := fmt.Sprintf("rpm -qa --queryformat '%s'", rpm.queryFormat())
+	command := fmt.Sprintf(rpmUTF8Locale+" rpm -qa --queryformat '%s'", rpm.queryFormat())
 	cmd, err := rpm.conn.RunCommand(command)
 	if err != nil {
 		return nil, errors.Wrap(err, "could not read rpm package list")
 	}
-	return ParseRpmPackages(rpm.platform, cmd.Stdout), nil
+	return ParseRpmPackages(rpm.purlPf(), cmd.Stdout), nil
 }
 
 // fetch all available packages, is that working with centos 6?
-func (rpm *RpmPkgManager) runtimeAvailable() (map[string]PackageUpdate, error) {
-	// python script:
-	// import sys;sys.path.insert(0, "/usr/share/yum-cli");import cli;list = cli.YumBaseCli().returnPkgLists(["updates"]);
-	// print ''.join(["{\"name\":\""+x.name+"\", \"available\":\""+x.evr+"\",\"arch\":\""+x.arch+"\",\"repo\":\""+x.repo.id+"\"}\n" for x in list.updates]);
-	script := "python -c 'import sys;sys.path.insert(0, \"/usr/share/yum-cli\");import cli;list = cli.YumBaseCli().returnPkgLists([\"updates\"]);print \"\".join([ \"{\\\"name\\\":\\\"\"+x.name+\"\\\",\\\"available\\\":\\\"\"+x.evr+\"\\\",\\\"arch\\\":\\\"\"+x.arch+\"\\\",\\\"repo\\\":\\\"\"+x.repo.id+\"\\\"}\\n\" for x in list.updates]);'"
+// rpmCheckUpdateCommand asks the package manager which updates are pending.
+//
+// It replaces a Python 2 snippet that imported yum's `cli` module from
+// /usr/share/yum-cli. Neither survives on a current rpm distro: RHEL 9 has no
+// python2 and no yum-cli, AlmaLinux 9 and Amazon Linux 2023 have no python at
+// all. The snippet therefore produced nothing and every package reported no
+// available update -- silently, because a failure here is logged at debug and
+// the list falls back to empty. Measured on 2026-09-18: RHEL 9 with 602
+// pending updates and AlmaLinux 9 with 56 both reported `outdated` 0.
+//
+// `check-update` is the supported interface on both, and yum keeps it as an
+// alias for compatibility, so one command covers dnf and yum hosts.
+//
+// yum 3 (RHEL and CentOS 7, Amazon Linux 2) takes the yum lock for
+// check-update when it runs as root, and by default waits for as long as
+// another yum holds it: yum-cron, an admin's `yum update`, PackageKit. The
+// scan then never finished. exit_on_lock makes it give up at once instead
+// ("Another app is currently holding the yum lock; exiting as configured by
+// exit_on_lock", exit status 1), which reads as a failed check. A yum that
+// does not know the option warns and runs the check as before. dnf takes no
+// lock for check-update.
+//
+// Exit status 100 means "updates are available" and 0 means "none"; any
+// other status is a failure, see parseRpmCheckUpdateResult.
+const rpmCheckUpdateCommand = "if command -v dnf >/dev/null 2>&1; then dnf -q check-update; else yum -q --setopt=exit_on_lock=True check-update; fi"
 
-	cmd, err := rpm.conn.RunCommand(script)
+// aixToolboxPathPrefix puts /opt/freeware/bin, where the AIX Toolbox installs
+// dnf and yum, on the PATH. It is not on root's PATH for a non-login command,
+// so a bare `dnf` exited 127 there and the rpm updates were never checked.
+const aixToolboxPathPrefix = "PATH=\"$PATH:/opt/freeware/bin\"; export PATH; "
+
+// checkUpdateCommand returns the check-update command for the platform.
+func (rpm *RpmPkgManager) checkUpdateCommand() string {
+	if rpm.platform != nil && rpm.platform.Name == "aix" {
+		return aixToolboxPathPrefix + rpmCheckUpdateCommand
+	}
+	return rpmCheckUpdateCommand
+}
+
+func (rpm *RpmPkgManager) runtimeAvailable() (map[string]PackageUpdate, error) {
+	cmd, err := rpm.conn.RunCommand(rpm.checkUpdateCommand())
 	if err != nil {
 		log.Debug().Err(err).Msg("mql[packages]> could not read rpm package updates")
-		return nil, errors.Wrap(err, "could not read rpm package update list")
+		return nil, fmt.Errorf("%w: %w", ErrUpdateCheckFailed, err)
 	}
-	return ParseRpmUpdates(cmd.Stdout)
+	return parseRpmCheckUpdateResult(cmd)
+}
+
+// rpmCheckUpdateMaxErr caps how much of dnf's stderr goes into the error.
+const rpmCheckUpdateMaxErr = 512
+
+// parseRpmCheckUpdateResult reads a finished check-update run. dnf and yum
+// exit 0 when nothing is pending and 100 when updates are; anything else
+// means the check failed. A repository whose metadata cannot be downloaded
+// fails the whole run (exit 1, and nothing on stdout): as non-root on RHEL 8
+// to 10 the RHUI client certificate is unreadable, and a repository that
+// requires a signature it does not carry fails as root too. Reading that empty
+// stdout as "no updates" reported every package as up to date.
+func parseRpmCheckUpdateResult(cmd *shared.Command) (map[string]PackageUpdate, error) {
+	switch cmd.ExitStatus {
+	case 0, 100:
+		return ParseRpmCheckUpdate(cmd.Stdout)
+	}
+	msg := ""
+	if cmd.Stderr != nil {
+		if b, err := io.ReadAll(io.LimitReader(cmd.Stderr, 64*1024)); err == nil {
+			msg = strings.TrimSpace(string(b))
+		}
+	}
+	if len(msg) > rpmCheckUpdateMaxErr {
+		msg = strings.ToValidUTF8(msg[:rpmCheckUpdateMaxErr], "") + "..."
+	}
+	if msg == "" {
+		return nil, fmt.Errorf("%w: check-update exited with status %d", ErrUpdateCheckFailed, cmd.ExitStatus)
+	}
+	return nil, fmt.Errorf("%w: check-update exited with status %d: %s", ErrUpdateCheckFailed, cmd.ExitStatus, msg)
+}
+
+// rpmDBPaths are where rpm keeps its database, in the order they are read.
+var rpmDBPaths = []string{
+	"/usr/lib/sysimage/rpm/Packages",     // used on opensuse container
+	"/usr/lib/sysimage/rpm/Packages.db",  // used on SLES bci-base container
+	"/usr/lib/sysimage/rpm/rpmdb.sqlite", // used on fedora 36+ and photon4
+	"/var/lib/rpm/rpmdb.sqlite",          // used on fedora 33-35 and mageia
+	"/var/lib/rpm/Packages",              // used on fedora 32
+	"/var/lib/rpm/Packages.db",           // used on openeuler
+	"/usr/share/rpm/rpmdb.sqlite",        // used on ostree images (fedora coreos, bootc, uBlue)
 }
 
 func (rpm *RpmPkgManager) staticList() ([]Package, error) {
+	fs := rpm.conn.FileSystem()
+	afs := &afero.Afero{Fs: fs}
+
+	var found []string
+	for _, path := range rpmDBPaths {
+		if ok, err := afs.Exists(path); err == nil && ok {
+			found = append(found, path)
+		}
+	}
+
+	if len(found) == 0 {
+		// Azure Linux and CBL-Mariner distroless images drop the rpm
+		// database and keep a manifest of what they installed.
+		if f, err := fs.Open(rpmManifestPath); err == nil {
+			defer f.Close()
+			log.Debug().Str("path", rpmManifestPath).Msg("found rpm manifest")
+			return parseRpmManifest(rpm.purlPf(), f)
+		}
+		// err was nil here, so errors.Wrap returned nil and an image without
+		// an rpm database listed no packages and no error
+		return nil, llx.NotFound(fmt.Errorf("could not find an rpm database on %s", rpm.platform.Name))
+	}
+
+	// The first database that exists is not necessarily the one rpm uses. The
+	// oraclelinux:9 image (Oracle Linux 9.8, rpm 4.16, %_dbpath /var/lib/rpm)
+	// also carries an rpmdb.sqlite under /usr/lib/sysimage/rpm that no package
+	// owns and that holds no packages; reading only that one made the whole
+	// inventory empty, with no error. A database with packages is the one in
+	// use. An empty one is the answer only when no other database has any, and
+	// an unreadable one is an error only when no other can be read.
+	var empty []Package
+	var firstErr error
+	for _, path := range found {
+		pkgs, err := rpm.readRpmDB(path)
+		if err != nil {
+			log.Debug().Err(err).Str("path", path).Msg("mql[packages]> could not read rpm database")
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		if len(pkgs) > 0 {
+			return pkgs, nil
+		}
+		log.Debug().Str("path", path).Msg("mql[packages]> rpm database has no packages")
+		if empty == nil {
+			empty = pkgs
+		}
+	}
+	if empty != nil {
+		return empty, nil
+	}
+	return nil, firstErr
+}
+
+// readRpmDB lists the packages in the rpm database at path on the target. The
+// database is copied to a local temp file first, because the rpmdb reader
+// needs a local path.
+func (rpm *RpmPkgManager) readRpmDB(path string) ([]Package, error) {
 	rpmTmpDir, err := os.MkdirTemp(os.TempDir(), "mondoo-rpmdb")
 	if err != nil {
 		return nil, errors.Wrap(err, "could not create local temp directory")
@@ -413,42 +700,14 @@ func (rpm *RpmPkgManager) staticList() ([]Package, error) {
 	log.Debug().Str("path", rpmTmpDir).Msg("mql[packages]> cache rpm library locally")
 	defer os.RemoveAll(rpmTmpDir)
 
-	fs := rpm.conn.FileSystem()
-	afs := &afero.Afero{Fs: fs}
-
-	// fetch rpm database file and store it in local tmp file
-	// iterate over file paths to check if one exists
-	files := []string{
-		"/usr/lib/sysimage/rpm/Packages",     // used on opensuse container
-		"/usr/lib/sysimage/rpm/Packages.db",  // used on SLES bci-base container
-		"/usr/lib/sysimage/rpm/rpmdb.sqlite", // used on fedora 36+ and photon4
-		"/var/lib/rpm/rpmdb.sqlite",          // used on fedora 33-35 and mageia
-		"/var/lib/rpm/Packages",              // used on fedora 32
-		"/var/lib/rpm/Packages.db",           // used on openeuler
-		"/usr/share/rpm/rpmdb.sqlite",        // used on ostree images (fedora coreos, bootc, uBlue)
-	}
-	var tmpRpmDBFile string
-	var detectedPath string
-	for i := range files {
-		ok, err := afs.Exists(files[i])
-		if err == nil && ok {
-			splitPath := strings.Split(files[i], "/")
-			tmpRpmDBFile = filepath.Join(rpmTmpDir, splitPath[len(splitPath)-1])
-			detectedPath = files[i]
-			break
-		}
-	}
-
-	if len(detectedPath) == 0 {
-		return nil, errors.Wrap(err, "could not find rpm packages location on : "+rpm.platform.Name)
-	}
-	log.Debug().Str("path", detectedPath).Msg("found rpm packages location")
-
-	f, err := fs.Open(detectedPath)
+	log.Debug().Str("path", path).Msg("found rpm packages location")
+	f, err := rpm.conn.FileSystem().Open(path)
 	if err != nil {
 		return nil, errors.Wrap(err, "could not fetch rpm package list")
 	}
 	defer f.Close()
+
+	tmpRpmDBFile := filepath.Join(rpmTmpDir, filepath.Base(path))
 	fWriter, err := os.Create(tmpRpmDBFile)
 	if err != nil {
 		log.Error().Err(err).Msg("mql[packages]> could not create tmp file for rpm database")
@@ -473,16 +732,95 @@ func (rpm *RpmPkgManager) staticList() ([]Package, error) {
 	}
 
 	resultList := []Package{}
+	owners := NewPythonOwnership(OwnershipComplete)
 	for _, pkg := range pkgList {
-		resultList = append(resultList, newRpmPackageFromDB(rpm.platform, pkg, detectedPath))
+		resultList = append(resultList, newRpmPackageFromDB(rpm.purlPf(), pkg, path))
+		if !addRpmDBPythonOwners(owners, pkg) {
+			// a header whose file tables do not line up: its paths are
+			// unknown, so a missing path can no longer be called not owned
+			owners.Downgrade(OwnershipPartial)
+		}
 	}
-
+	if len(resultList) > 0 {
+		rpm.staticOwnersMu.Lock()
+		rpm.staticOwners = owners
+		rpm.staticOwnersMu.Unlock()
+	}
 	return resultList, nil
 }
 
-// TODO: Available() not implemented for RpmFileSystemManager
-// for now this is not an error since we can easily determine available packages
+// addRpmDBPythonOwners records the Python metadata paths of one rpmdb entry.
+// It walks the directory and base name tables itself instead of calling
+// InstalledFileNames, which would build a string for every file of every
+// package; a package without a dist-info or egg-info directory or file costs
+// one scan of its directory names and one of its base names.
+func addRpmDBPythonOwners(owners *PythonOwnership, pkg *rpmdb.PackageInfo) (ok bool) {
+	if len(pkg.DirNames) == 0 && len(pkg.BaseNames) == 0 && len(pkg.DirIndexes) == 0 {
+		return true // a package without files
+	}
+	if len(pkg.DirNames) == 0 || len(pkg.DirIndexes) != len(pkg.BaseNames) {
+		return false
+	}
+	dirHit := make([]bool, len(pkg.DirNames))
+	for i, d := range pkg.DirNames {
+		if strings.Contains(d, ".dist-info/") || strings.Contains(d, ".egg-info/") || strings.HasSuffix(d, ".dist-info") || strings.HasSuffix(d, ".egg-info") {
+			dirHit[i] = true
+		}
+	}
+	ok = true
+	for i, b := range pkg.BaseNames {
+		idx := int(pkg.DirIndexes[i])
+		if idx < 0 || idx >= len(pkg.DirNames) {
+			ok = false
+			continue
+		}
+		if dirHit[idx] || strings.HasSuffix(b, ".dist-info") || strings.HasSuffix(b, ".egg-info") {
+			if p := pkg.DirNames[idx] + b; IsPythonMetadataPath(p) {
+				owners.Add(p, pkg.Name)
+			}
+		}
+	}
+	return ok
+}
+
+// PythonMetadataOwners implements PythonOwnerResolver. When rpm runs it asks
+// once for every owned dist-info and egg-info path. When it cannot run (an
+// image, a snapshot, a host without the rpm binary) it returns what the rpmdb
+// read already collected; with no database read the answer is unavailable.
+func (rpm *RpmPkgManager) PythonMetadataOwners(_ []Package) (*PythonOwnership, error) {
+	if rpm.isStaticAnalysis() {
+		rpm.staticOwnersMu.Lock()
+		defer rpm.staticOwnersMu.Unlock()
+		if rpm.staticOwners == nil {
+			return UnavailablePythonOwnership(), nil
+		}
+		return rpm.staticOwners, nil
+	}
+	cmd, err := rpm.conn.RunCommand(rpmPythonOwnersCmd)
+	if err != nil {
+		return UnavailablePythonOwnership(), err
+	}
+	// The pipe hides rpm's own exit status, so rpm's failure shows as output
+	// on stderr. grep exits 1 when nothing matches, which is a valid answer.
+	if stderr := strings.TrimSpace(readCommandOutput(cmd.Stderr)); stderr != "" || cmd.ExitStatus > 1 {
+		return UnavailablePythonOwnership(), fmt.Errorf("rpm file listing failed (exit %d): %s", cmd.ExitStatus, firstLine(stderr))
+	}
+	idx, ok := ParseRpmPythonOwners(readCommandOutput(cmd.Stdout))
+	if !ok {
+		return UnavailablePythonOwnership(), errors.New("rpm did not report a successful exit, the file listing may be truncated")
+	}
+	return idx, nil
+}
+
+// staticAvailable is the update check when rpm cannot be run, so there is
+// none. An image or a filesystem has no package manager to ask, and reports
+// no newer version, as it always has. A host that can run commands but where
+// rpm did not run cannot say which updates are pending: an empty map there
+// read as "every package is up to date".
 func (rpm *RpmPkgManager) staticAvailable() (map[string]PackageUpdate, error) {
+	if rpm.conn.Capabilities().Has(shared.Capability_RunCommand) {
+		return nil, fmt.Errorf("%w: the rpm command could not be run on this host", ErrUpdateCheckFailed)
+	}
 	return map[string]PackageUpdate{}, nil
 }
 
@@ -580,17 +918,23 @@ type SusePkgManager struct {
 	RpmPkgManager
 }
 
+func (spm *SusePkgManager) Name() string {
+	return "Zypper Package Manager"
+}
+
 func (spm *SusePkgManager) Available() (map[string]PackageUpdate, error) {
 	if spm.isStaticAnalysis() {
 		return spm.staticAvailable()
 	}
-	cmd, err := spm.conn.RunCommand("zypper -n --xmlout list-updates")
+	cmd, err := spm.conn.RunCommand(zypperListUpdatesCommand)
 	if err != nil {
 		log.Debug().Err(err).Msg("mql[packages]> could not read package updates")
-		return nil, fmt.Errorf("could not read rpm package update list")
+		return nil, fmt.Errorf("%w: %w", ErrUpdateCheckFailed, err)
 	}
-	return ParseZypperUpdates(cmd.Stdout)
+	return parseZypperListUpdatesResult(cmd)
 }
+
+const zypperListUpdatesCommand = "zypper -n --xmlout list-updates"
 
 // modularitySupportedByPlatform checks if the platform supports modularity
 // Not every rpm based distro supports modules.
@@ -600,8 +944,10 @@ func (spm *SusePkgManager) Available() (map[string]PackageUpdate, error) {
 func modularitySupportedByPlatform(platform *inventory.Platform) bool {
 	supported := false
 
+	// The names are the detector's platform names, not os-release IDs: Rocky Linux
+	// is "rockylinux" (its os-release ID "rocky" is renamed during detection).
 	switch platform.Name {
-	case "oraclelinux", "almalinux", "redhat", "centos", "rocky":
+	case "oraclelinux", "almalinux", "redhat", "centos", "centos-stream", "rockylinux":
 		// The window is [8, 10): modularity was introduced with RHEL 8 and
 		// removed again in RHEL 10. Do not widen it. On RHEL 7 and older rpm is
 		// 4.11, which has no %{MODULARITYLABEL} tag: it writes an error per

@@ -105,6 +105,13 @@ var Platforms = []*plugin.PlatformInfo{
 		Runtime: objectRuntimes,
 	},
 	{
+		Name:    "k8s-gateway",
+		Title:   "Kubernetes Gateway",
+		Family:  []string{"k8s", "k8s-gateway"},
+		Kind:    []string{"k8s-object"},
+		Runtime: objectRuntimes,
+	},
+	{
 		Name:    "k8s-service",
 		Title:   "Kubernetes Service",
 		Family:  []string{"k8s", "k8s-service"},

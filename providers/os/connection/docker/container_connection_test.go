@@ -10,17 +10,18 @@ import (
 	"os"
 	"testing"
 
-	"github.com/moby/moby/client"
-
+	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/google/uuid"
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/network"
+	"github.com/moby/moby/client"
 	specs "github.com/opencontainers/image-spec/specs-go/v1"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/tar"
+	dockerDiscovery "go.mondoo.com/mql/providers/os/resources/discovery/docker_engine"
 )
 
 // The two TestAssetNameForRemoteImages* tests below use a tag reference
@@ -182,4 +183,47 @@ func TestDockerContainerConnection(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotNil(t, cmd)
 	assert.Equal(t, 0, cmd.ExitStatus)
+}
+
+// An amd64 image running under emulation on an arm64 Docker Desktop reported
+// the daemon's arm64, so its packages got arm64 purls and matched the wrong
+// advisories. The image's architecture wins.
+func TestContainerArchitecture(t *testing.T) {
+	assert.Equal(t, "amd64", containerArchitecture("amd64", "", "arm64"),
+		"a multi-platform image inspects with no architecture; the manifest names it")
+	assert.Equal(t, "amd64", containerArchitecture("", "amd64", "arm64"))
+	assert.Equal(t, "arm64", containerArchitecture("", "", "arm64"), "the daemon's is the fallback")
+	assert.Equal(t, "", containerArchitecture("", "", ""))
+}
+
+func TestShellMissing(t *testing.T) {
+	// docker exec into gcr.io/distroless/static-debian12
+	assert.True(t, shellMissing(127, "OCI runtime exec failed: exec failed: unable to start container process: exec: \"/bin/sh\": stat /bin/sh: no such file or directory\r\n"))
+	assert.True(t, shellMissing(126, "OCI runtime exec failed: exec failed: unable to start container process: exec: \"/bin/sh\": permission denied\r\n"))
+	// an amd64 image's shell on an arm64 host without emulation
+	assert.True(t, shellMissing(255, "exec /bin/sh: exec format error\n"))
+	assert.False(t, shellMissing(255, "ssh: connect to host"))
+	// the shell ran, and a command in it was not found
+	assert.False(t, shellMissing(127, "/bin/sh: 1: nonexistent: not found\n"))
+	assert.False(t, shellMissing(0, ""))
+	assert.False(t, shellMissing(1, "exec failed"))
+}
+
+// Synthetic: platform fields as the engine's image inspect reports them.
+func TestLocalImagePlatformMatches(t *testing.T) {
+	ii := dockerDiscovery.ImageInfo{OS: "linux", Architecture: "arm64", Variant: "v8"}
+	assert.True(t, localImagePlatformMatches(ii, v1.Platform{OS: "linux", Architecture: "arm64"}))
+	assert.True(t, localImagePlatformMatches(ii, v1.Platform{OS: "linux", Architecture: "arm64", Variant: "v8"}))
+	assert.False(t, localImagePlatformMatches(ii, v1.Platform{OS: "linux", Architecture: "amd64"}))
+	assert.False(t, localImagePlatformMatches(ii, v1.Platform{OS: "linux", Architecture: "arm64", Variant: "v7"}))
+}
+
+// Synthetic: image IDs as docker prints them (full, short, prefixed).
+func TestIsLocalImageID(t *testing.T) {
+	id := "sha256:9a02d613f3a6f1a3fa9d23b0e3c2e3c3a2f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8"
+	assert.True(t, isLocalImageID(id, id))
+	assert.True(t, isLocalImageID("9a02d613f3a6", id))
+	assert.True(t, isLocalImageID("sha256:9a02d613f3a6", id))
+	assert.False(t, isLocalImageID("alpine:3", id))
+	assert.False(t, isLocalImageID("", id))
 }

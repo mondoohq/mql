@@ -4,16 +4,21 @@
 package resources
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
+	"io/fs"
 	"runtime"
 	"strings"
 	"sync"
 
+	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/registry"
 	"go.mondoo.com/mql/providers/os/resources/firefox"
+	"go.mondoo.com/mql/providers/os/resources/plist"
 	"go.mondoo.com/mql/providers/os/resources/powershell"
 	"go.mondoo.com/ranger-rpc/codes"
 	"go.mondoo.com/ranger-rpc/status"
@@ -69,7 +74,7 @@ func (f *mqlFirefoxPolicies) resolve() ([]firefox.Source, *mqlFile, error) {
 	platform := firefoxPlatform(conn)
 
 	// Lowest precedence first: the policy file.
-	fileRes, params, err := f.readPolicyFile(platform)
+	fileRes, params, err := f.readPolicyFile(conn, platform)
 	if err != nil {
 		f.err = err
 		return nil, nil, err
@@ -102,7 +107,59 @@ func (f *mqlFirefoxPolicies) resolve() ([]firefox.Source, *mqlFile, error) {
 		}
 	}
 
+	// On macOS the org.mozilla.firefox preferences take the registry's place.
+	if platform == "darwin" {
+		prefSources, err := f.readPreferences()
+		if err != nil {
+			f.err = err
+			return nil, nil, err
+		}
+		f.policySources = append(f.policySources, prefSources...)
+	}
+
 	return f.policySources, f.policyFile, nil
+}
+
+// readPreferences reads the org.mozilla.firefox preference files that carry
+// policy on macOS, in increasing order of precedence, and returns one source
+// per file that declares a policy. Firefox ignores them all unless
+// EnterprisePoliciesEnabled is true, so they then contribute nothing.
+func (f *mqlFirefoxPolicies) readPreferences() ([]firefox.Source, error) {
+	afs := connectionAfs(f.MqlRuntime)
+	var paths []string
+	var layers []map[string]any
+	for _, p := range firefox.DarwinPreferenceFiles {
+		data, err := afs.ReadFile(p)
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			if errors.Is(err, fs.ErrPermission) {
+				if !plugin.StructuredErrors() {
+					log.Debug().Err(err).Str("path", p).Msg("firefox.policies> cannot read preferences")
+					continue
+				}
+				return nil, llx.Forbidden(err)
+			}
+			return nil, err
+		}
+		prefs, err := plist.Decode(bytes.NewReader(data))
+		if err != nil {
+			return nil, llx.MalformedData(fmt.Errorf("cannot parse %s: %w", p, err))
+		}
+		paths = append(paths, p)
+		layers = append(layers, prefs)
+	}
+	if !firefox.PreferencesEnabled(layers) {
+		return nil, nil
+	}
+	var res []firefox.Source
+	for i, layer := range layers {
+		if params := firefox.ParsePreferences(layer); params != nil {
+			res = append(res, firefox.Source{Kind: firefox.KindPreferences, Path: paths[i], Params: params})
+		}
+	}
+	return res, nil
 }
 
 // firefoxPlatform reduces the asset's platform to the three policy layouts that
@@ -136,18 +193,18 @@ func firefoxPlatform(conn shared.Connection) string {
 // that an administrator deployed a policy file is worth reporting on its own,
 // and because permission and ownership checks compose onto the file resource
 // and stay useful for a file whose contents are empty.
-func (f *mqlFirefoxPolicies) readPolicyFile(platform string) (*mqlFile, map[string]any, error) {
-	for _, candidate := range firefox.PolicyFileCandidates(platform) {
-		raw, err := CreateResource(f.MqlRuntime, "file", map[string]*llx.RawData{
-			"path": llx.StringData(candidate),
-		})
+func (f *mqlFirefoxPolicies) readPolicyFile(conn shared.Connection, platform string) (*mqlFile, map[string]any, error) {
+	candidates := firefox.PolicyFileCandidates(platform)
+	if platform == "linux" {
+		candidates = firefox.LinuxPolicyFileCandidates(f.linuxHost(conn))
+	}
+
+	for _, candidate := range candidates {
+		fileRes, exists, err := f.probeFile(candidate)
 		if err != nil {
 			return nil, nil, err
 		}
-		fileRes := raw.(*mqlFile)
-
-		exists := fileRes.GetExists()
-		if exists.Error != nil || !exists.Data {
+		if !exists {
 			continue
 		}
 
@@ -166,6 +223,49 @@ func (f *mqlFirefoxPolicies) readPolicyFile(platform string) (*mqlFile, map[stri
 		return fileRes, params, nil
 	}
 	return nil, nil, nil
+}
+
+// probeFile returns the file resource for path and whether it exists. A path
+// that cannot be stat'ed reads as absent, as it always has for the candidate
+// list: most hosts have none of these paths, and a non-root scan cannot look
+// inside other users' homes.
+func (f *mqlFirefoxPolicies) probeFile(path string) (*mqlFile, bool, error) {
+	raw, err := CreateResource(f.MqlRuntime, "file", map[string]*llx.RawData{
+		"path": llx.StringData(path),
+	})
+	if err != nil {
+		return nil, false, err
+	}
+	fileRes := raw.(*mqlFile)
+	exists := fileRes.GetExists()
+	return fileRes, exists.Error == nil && exists.Data, nil
+}
+
+// linuxHost answers firefox.LinuxPolicyFileCandidates' questions about which
+// Firefox installs this host has.
+func (f *mqlFirefoxPolicies) linuxHost(conn shared.Connection) firefox.LinuxHost {
+	host := firefox.LinuxHost{
+		Exists: func(path string) bool {
+			_, exists, err := f.probeFile(path)
+			return err == nil && exists
+		},
+		Homes: func() []string {
+			users, err := targetUserHomes(f.MqlRuntime)
+			if err != nil {
+				log.Debug().Err(err).Msg("firefox.policies> could not list user homes for flatpak installations")
+				return nil
+			}
+			homes := make([]string, 0, len(users))
+			for _, u := range users {
+				homes = append(homes, u.home)
+			}
+			return homes
+		},
+	}
+	if asset := conn.Asset(); asset != nil && asset.Platform != nil {
+		host.Arch = asset.Platform.Arch
+	}
+	return host
 }
 
 // readRegistryPolicies walks a Mozilla policy key and normalizes it into the
@@ -243,13 +343,15 @@ func (f *mqlFirefoxPolicies) readRegistryValues(path string) ([]firefox.Registry
 		if name.Error != nil || name.Data == "" {
 			continue
 		}
+		// a value that could not be read fails the read: skipping it would
+		// report its policy as not set
 		kind := prop.GetType()
 		if kind.Error != nil {
-			continue
+			return nil, kind.Error
 		}
 		data := prop.GetData()
 		if data.Error != nil {
-			continue
+			return nil, data.Error
 		}
 		res = append(res, firefox.RegistryValue{
 			Name: name.Data,
@@ -310,7 +412,7 @@ func (f *mqlFirefoxPolicies) readRegistryChildNames(conn shared.Connection, path
 	}
 
 	names := []string{}
-	for _, line := range strings.Split(stdout.Data, "\n") {
+	for line := range strings.SplitSeq(stdout.Data, "\n") {
 		name := strings.TrimSpace(line)
 		if name != "" {
 			names = append(names, name)

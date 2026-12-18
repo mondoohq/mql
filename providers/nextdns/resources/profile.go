@@ -6,6 +6,8 @@ package resources
 import (
 	"context"
 	"errors"
+	"slices"
+	"sort"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -56,6 +58,11 @@ type mqlNextdnsProfileInternal struct {
 	fetched atomic.Bool
 	lock    sync.Mutex
 	detail  *profileDetail
+
+	// cacheRole comes from the account's profile list. cacheRoleKnown marks it read,
+	// so a profile created from the list never lists again.
+	cacheRoleKnown bool
+	cacheRole      string
 }
 
 func (r *mqlNextdnsProfile) id() (string, error) {
@@ -95,6 +102,14 @@ type securityData struct {
 	Parking                 bool     `json:"parking"`
 	Csam                    bool     `json:"csam"`
 	Tlds                    []idItem `json:"tlds"`
+
+	AlgorithmicallyGeneratedDomains bool `json:"algorithmicallyGeneratedDomains"`
+	NewlyActiveDomains              bool `json:"newlyActiveDomains"`
+	FreeHostingDomains              bool `json:"freeHostingDomains"`
+	TunnelingEndpoints              bool `json:"tunnelingEndpoints"`
+	UntrustedCertificates           bool `json:"untrustedCertificates"`
+	DecentralizedWebGateways        bool `json:"decentralizedWebGateways"`
+	HighRiskTlds                    bool `json:"highRiskTlds"`
 }
 
 type privacyData struct {
@@ -102,6 +117,7 @@ type privacyData struct {
 	Natives           []idItem        `json:"natives"`
 	DisguisedTrackers bool            `json:"disguisedTrackers"`
 	AllowAffiliate    bool            `json:"allowAffiliate"`
+	RotatingAdDomains bool            `json:"rotatingAdDomains"`
 }
 
 type blocklistData struct {
@@ -137,6 +153,8 @@ type settingsData struct {
 	BlockPage   blockPageData   `json:"blockPage"`
 	Performance performanceData `json:"performance"`
 	Web3        bool            `json:"web3"`
+	Csam        bool            `json:"csam"`
+	Bav         bool            `json:"bav"`
 }
 
 type logsData struct {
@@ -243,6 +261,14 @@ func (r *mqlNextdnsProfile) security() (*mqlNextdnsProfileSecurity, error) {
 		"parking":                 llx.BoolData(s.Parking),
 		"csam":                    llx.BoolData(s.Csam),
 		"tlds":                    strArray(idItemsToStrings(s.Tlds)),
+
+		"algorithmicallyGeneratedDomains": llx.BoolData(s.AlgorithmicallyGeneratedDomains),
+		"newlyActiveDomains":              llx.BoolData(s.NewlyActiveDomains),
+		"freeHostingDomains":              llx.BoolData(s.FreeHostingDomains),
+		"tunnelingEndpoints":              llx.BoolData(s.TunnelingEndpoints),
+		"untrustedCertificates":           llx.BoolData(s.UntrustedCertificates),
+		"decentralizedWebGateways":        llx.BoolData(s.DecentralizedWebGateways),
+		"highRiskTlds":                    llx.BoolData(s.HighRiskTlds),
 	})
 	if err != nil {
 		return nil, err
@@ -277,6 +303,7 @@ func (r *mqlNextdnsProfile) privacy() (*mqlNextdnsProfilePrivacy, error) {
 		"__id":              llx.StringData(r.Id.Data + "/privacy"),
 		"disguisedTrackers": llx.BoolData(p.DisguisedTrackers),
 		"allowAffiliate":    llx.BoolData(p.AllowAffiliate),
+		"rotatingAdDomains": llx.BoolData(p.RotatingAdDomains),
 		"natives":           strArray(idItemsToStrings(p.Natives)),
 		"blocklists":        llx.ArrayData(blocklists, types.Resource("nextdns.profileBlocklist")),
 	})
@@ -315,7 +342,94 @@ func (r *mqlNextdnsProfile) parentalControl() (*mqlNextdnsProfileParentalControl
 	if err != nil {
 		return nil, err
 	}
-	return res.(*mqlNextdnsProfileParentalControl), nil
+	m := res.(*mqlNextdnsProfileParentalControl)
+	m.cacheProfileID = r.Id.Data
+	m.cacheTimes = pc.Recreation.Times
+	return m, nil
+}
+
+type mqlNextdnsProfileParentalControlInternal struct {
+	cacheProfileID string
+	cacheTimes     map[string]any
+}
+
+// weekdays orders recreation windows the way NextDNS lists them.
+var weekdays = []string{"monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"}
+
+// recreationWindowArgs maps the recreation schedule, keyed by weekday, into
+// one entry per weekday that has a window, Monday first. A weekday the API
+// does not know is appended after Sunday in name order, so nothing is lost.
+func recreationWindowArgs(profileID string, times map[string]any) []map[string]*llx.RawData {
+	days := make([]string, 0, len(times))
+	for _, d := range weekdays {
+		if _, ok := times[d]; ok {
+			days = append(days, d)
+		}
+	}
+	var extra []string
+	for d := range times {
+		if !slices.Contains(weekdays, d) {
+			extra = append(extra, d)
+		}
+	}
+	sort.Strings(extra)
+	days = append(days, extra...)
+
+	out := make([]map[string]*llx.RawData, 0, len(days))
+	for _, d := range days {
+		w, _ := times[d].(map[string]any)
+		start, _ := w["start"].(string)
+		end, _ := w["end"].(string)
+		out = append(out, map[string]*llx.RawData{
+			"__id":  llx.StringData(profileID + "/recreation/" + d),
+			"day":   llx.StringData(d),
+			"start": llx.StringData(start),
+			"end":   llx.StringData(end),
+		})
+	}
+	return out
+}
+
+func (r *mqlNextdnsProfileParentalControl) recreationWindows() ([]any, error) {
+	windows := recreationWindowArgs(r.cacheProfileID, r.cacheTimes)
+	out := make([]any, 0, len(windows))
+	for _, args := range windows {
+		res, err := CreateResource(r.MqlRuntime, "nextdns.profileRecreationWindow", args)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
+}
+
+// role reads the profile's role from the account's profile list. The single
+// profile response carries no role.
+func (r *mqlNextdnsProfile) role() (string, error) {
+	if !r.cacheRoleKnown {
+		conn := r.MqlRuntime.Connection.(*connection.NextdnsConnection)
+		profiles, err := listAccountProfiles(conn)
+		if err != nil {
+			return "", err
+		}
+		r.cacheRole, r.cacheRoleKnown = roleOf(profiles, r.Id.Data)
+	}
+	if !r.cacheRoleKnown || r.cacheRole == "" {
+		r.Role.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return r.cacheRole, nil
+}
+
+// roleOf finds the role of the profile with the given id. The second result
+// is false when the profile is not in the list.
+func roleOf(profiles []profileData, id string) (string, bool) {
+	for _, p := range profiles {
+		if p.ID == id {
+			return p.Role, true
+		}
+	}
+	return "", false
 }
 
 // pcRules builds the shared {id, active, recreation} rule resources used for
@@ -355,6 +469,8 @@ func (r *mqlNextdnsProfile) settings() (*mqlNextdnsProfileSettings, error) {
 		"cacheBoost":       llx.BoolData(s.Performance.CacheBoost),
 		"cnameFlattening":  llx.BoolData(s.Performance.CnameFlattening),
 		"web3":             llx.BoolData(s.Web3),
+		"csam":             llx.BoolData(s.Csam),
+		"bav":              llx.BoolData(s.Bav),
 	})
 	if err != nil {
 		return nil, err

@@ -65,6 +65,71 @@ func TestCommandProviderWindows(t *testing.T) {
 	})
 }
 
+// TestCommandProviderWindowsNestedDocument reads IMDS documents whose objects
+// sit three levels deep (loadbalancer.publicIpAddresses[0],
+// network.interface[0].ipv4). With ConvertTo-Json's default depth of 2 the
+// scripts printed those as "@{frontendIpAddress=...}" strings.
+func TestCommandProviderWindowsNestedDocument(t *testing.T) {
+	// The fixture is keyed by the exact command, so a script without
+	// -Depth finds no output here and fails the test.
+	for _, script := range []string{metadataIdentityScriptWindows, loadbalancerMetadataScriptWindows} {
+		assert.Contains(t, script, "ConvertTo-Json -Depth 100 -Compress")
+	}
+
+	// Measured: Windows 10 Pro 22H2 Azure VM, 2026-12-05 (placeholders for identifiers).
+	conn, err := mock.New(0, &inventory.Asset{}, mock.WithPath("./testdata/metadata_windows_nested.toml"))
+	require.NoError(t, err)
+	platform, ok := detector.DetectOS(conn)
+	require.True(t, ok)
+
+	metadata := commandInstanceMetadata{conn: conn, platform: platform}
+	ident, err := metadata.Identify()
+	require.NoError(t, err)
+	assert.Equal(t, "//platformid.api.mondoo.app/runtime/azure/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/example-rg/providers/microsoft.compute/virtualmachines/examplevm", ident.InstanceID)
+
+	raw, err := metadata.RawMetadata()
+	require.NoError(t, err)
+	var doc struct {
+		Instance struct {
+			Compute struct {
+				StorageProfile struct {
+					ImageReference struct {
+						ExactVersion string `json:"exactVersion"`
+					} `json:"imageReference"`
+				} `json:"storageProfile"`
+			} `json:"compute"`
+			Network struct {
+				Interface []struct {
+					Ipv4 struct {
+						IPAddress []struct {
+							PrivateIPAddress string `json:"privateIpAddress"`
+						} `json:"ipAddress"`
+					} `json:"ipv4"`
+				} `json:"interface"`
+			} `json:"network"`
+		} `json:"instance"`
+		Loadbalancer struct {
+			Loadbalancer struct {
+				PublicIPAddresses []struct {
+					FrontendIPAddress string `json:"frontendIpAddress"`
+					PrivateIPAddress  string `json:"privateIpAddress"`
+				} `json:"publicIpAddresses"`
+			} `json:"loadbalancer"`
+		} `json:"loadbalancer"`
+	}
+	data, err := json.Marshal(raw)
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(data, &doc))
+
+	assert.Equal(t, "19045.6456.251117", doc.Instance.Compute.StorageProfile.ImageReference.ExactVersion)
+	require.Len(t, doc.Instance.Network.Interface, 1)
+	require.Len(t, doc.Instance.Network.Interface[0].Ipv4.IPAddress, 1)
+	assert.Equal(t, "10.0.0.4", doc.Instance.Network.Interface[0].Ipv4.IPAddress[0].PrivateIPAddress)
+	require.Len(t, doc.Loadbalancer.Loadbalancer.PublicIPAddresses, 1)
+	assert.Equal(t, "203.0.113.10", doc.Loadbalancer.Loadbalancer.PublicIPAddresses[0].FrontendIPAddress)
+	assert.Equal(t, "10.0.0.4", doc.Loadbalancer.Loadbalancer.PublicIPAddresses[0].PrivateIPAddress)
+}
+
 func TestCommandProviderLinuxNoLoadbalancerInformation(t *testing.T) {
 	conn, err := mock.New(0, &inventory.Asset{}, mock.WithPath("./testdata/metadata_linux_no_loadbalancer_info.toml"))
 	require.NoError(t, err)

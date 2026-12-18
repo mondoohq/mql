@@ -5,11 +5,16 @@ package resources
 
 import (
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"testing"
 
+	"github.com/BurntSushi/toml"
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // createTestCodexConfig creates a temporary directory tree mimicking an OpenAI Codex
@@ -27,8 +32,21 @@ func createTestCodexConfig(t *testing.T) string {
 		"last_refresh": "2026-04-01T12:00:00Z"
 	}`)
 
+	// Installed plugins live under plugins/cache/<marketplace>/<plugin>/<version>
+	// and load only when config.toml enables them.
+	writeTestFile(t, dir, "config.toml", `
+[plugins."github@openai-curated"]
+enabled = true
+
+[plugins."cloudflare@openai-curated"]
+enabled = true
+
+[plugins."slack@openai-curated"]
+enabled = true
+`)
+
 	// Plugin: github (with .codex-plugin/plugin.json, .app.json, skills)
-	githubPluginDir := filepath.Join(".tmp", "plugins", "plugins", "github")
+	githubPluginDir := filepath.Join("plugins", "cache", "openai-curated", "github", "0.1.0")
 	mkdirAllTest(t, dir, filepath.Join(githubPluginDir, ".codex-plugin"))
 	mkdirAllTest(t, dir, filepath.Join(githubPluginDir, "skills", "gh-fix-ci"))
 	mkdirAllTest(t, dir, filepath.Join(githubPluginDir, "skills", "github"))
@@ -63,9 +81,10 @@ description: Debug and fix failing CI checks.
 # Fix CI
 `)
 
-	// Plugin: cloudflare (with .mcp.json, hooks.json)
-	cfPluginDir := filepath.Join(".tmp", "plugins", "plugins", "cloudflare")
+	// Plugin: cloudflare (with .mcp.json, hooks/hooks.json)
+	cfPluginDir := filepath.Join("plugins", "cache", "openai-curated", "cloudflare", "0.2.0")
 	mkdirAllTest(t, dir, filepath.Join(cfPluginDir, ".codex-plugin"))
+	mkdirAllTest(t, dir, filepath.Join(cfPluginDir, "hooks"))
 
 	writeTestFile(t, dir, filepath.Join(cfPluginDir, ".codex-plugin", "plugin.json"), `{
 		"name": "cloudflare",
@@ -91,12 +110,12 @@ description: Debug and fix failing CI checks.
 			}
 		}
 	}`)
-	writeTestFile(t, dir, filepath.Join(cfPluginDir, "hooks.json"), `{
+	writeTestFile(t, dir, filepath.Join(cfPluginDir, "hooks", "hooks.json"), `{
 		"hooks": {"PostToolUse": []}
 	}`)
 
 	// Plugin: slack (minimal, with .app.json only)
-	slackPluginDir := filepath.Join(".tmp", "plugins", "plugins", "slack")
+	slackPluginDir := filepath.Join("plugins", "cache", "openai-curated", "slack", "local")
 	mkdirAllTest(t, dir, slackPluginDir)
 	writeTestFile(t, dir, filepath.Join(slackPluginDir, ".app.json"), `{
 		"apps": {
@@ -133,7 +152,7 @@ func TestCodexAuthParsing(t *testing.T) {
 func TestCodexPluginParsing(t *testing.T) {
 	afs := testAfero()
 	dir := createTestCodexConfig(t)
-	pluginDir := filepath.Join(dir, ".tmp", "plugins", "plugins", "github")
+	pluginDir := filepath.Join(dir, "plugins", "cache", "openai-curated", "github", "0.1.0")
 
 	var pj codexPluginJSON
 	err := readJSONFileAfero(afs, pluginDir, ".codex-plugin/plugin.json", &pj)
@@ -147,10 +166,29 @@ func TestCodexPluginParsing(t *testing.T) {
 	assert.Equal(t, []string{"Interactive", "Write"}, pj.Interface.Capabilities)
 }
 
+// Synthetic: plugin layouts built from codex-rs/core-plugins/src/loader.rs
+// (default hooks/hooks.json, manifest `hooks` entry); no installed plugin
+// showed these.
+func TestCodexPluginHasHooks(t *testing.T) {
+	afs := &afero.Afero{Fs: afero.NewMemMapFs()}
+	require.NoError(t, afs.WriteFile("/p/default/hooks/hooks.json", []byte(`{"hooks":{}}`), 0o644))
+	require.NoError(t, afs.WriteFile("/p/rootfile/hooks.json", []byte(`{"hooks":{}}`), 0o644))
+	require.NoError(t, afs.MkdirAll("/p/none", 0o755))
+
+	assert.True(t, codexPluginHasHooks(afs, "/p/default", nil), "default hooks/hooks.json")
+	assert.False(t, codexPluginHasHooks(afs, "/p/rootfile", nil), "a hooks.json at the plugin root is not read by Codex")
+	assert.False(t, codexPluginHasHooks(afs, "/p/none", nil))
+	assert.False(t, codexPluginHasHooks(afs, "/p/none", json.RawMessage(`null`)))
+	assert.True(t, codexPluginHasHooks(afs, "/p/none", json.RawMessage(`"./config/hooks.json"`)), "manifest path")
+	assert.True(t, codexPluginHasHooks(afs, "/p/none", json.RawMessage(`["./a.json", "./b.json"]`)), "manifest paths")
+	assert.True(t, codexPluginHasHooks(afs, "/p/none", json.RawMessage(`{"PreToolUse": []}`)), "inline hooks")
+	assert.False(t, codexPluginHasHooks(afs, "/p/default", json.RawMessage(`[]`)), "an empty manifest entry replaces the default file")
+}
+
 func TestCodexMcpServerParsing(t *testing.T) {
 	afs := testAfero()
 	dir := createTestCodexConfig(t)
-	cfDir := filepath.Join(dir, ".tmp", "plugins", "plugins", "cloudflare")
+	cfDir := filepath.Join(dir, "plugins", "cache", "openai-curated", "cloudflare", "0.2.0")
 
 	data, err := afs.ReadFile(filepath.Join(cfDir, ".mcp.json"))
 	require.NoError(t, err)
@@ -177,7 +215,7 @@ func TestCodexMcpServerParsing(t *testing.T) {
 func TestCodexConnectorParsing(t *testing.T) {
 	afs := testAfero()
 	dir := createTestCodexConfig(t)
-	githubDir := filepath.Join(dir, ".tmp", "plugins", "plugins", "github")
+	githubDir := filepath.Join(dir, "plugins", "cache", "openai-curated", "github", "0.1.0")
 
 	var appConfig struct {
 		Apps map[string]struct {
@@ -190,75 +228,49 @@ func TestCodexConnectorParsing(t *testing.T) {
 	assert.Equal(t, "connector_abc123", appConfig.Apps["github"].ID)
 }
 
-func TestCodexPluginDiscovery(t *testing.T) {
-	afs := testAfero()
-	dir := createTestCodexConfig(t)
-	pluginsDir := filepath.Join(dir, ".tmp", "plugins", "plugins")
-
-	entries, err := afs.ReadDir(pluginsDir)
-	require.NoError(t, err)
-
-	var names []string
-	for _, e := range entries {
-		if e.IsDir() {
-			names = append(names, e.Name())
-		}
+func TestCodexSkillDirs(t *testing.T) {
+	mem := afero.NewMemMapFs()
+	for _, d := range []string{
+		"/home/u/.codex/skills/my-skill",           // user-installed
+		"/home/u/.codex/skills/other-skill",        // user-installed
+		"/home/u/.codex/skills/.system/imagegen",   // bundled with Codex
+		"/home/u/.codex/skills/.cache/not-a-skill", // hidden, not a skill dir
+		"/home/u/.codex/plugins/cache/openai-curated/github/0.1.0/skills/gh-fix-ci",
+		"/home/u/.codex/plugins/cache/openai-curated/empty/0.1.0",              // plugin without skills
+		"/home/u/.codex/plugins/cache/openai-curated/figma/1.0.0/skills/figma", // installed, disabled
+		"/home/u/.codex/.tmp/plugins/plugins/vercel/skills/deploy",             // catalog, not installed
+	} {
+		require.NoError(t, mem.MkdirAll(d, 0o755))
 	}
-	assert.Contains(t, names, "github")
-	assert.Contains(t, names, "cloudflare")
-	assert.Contains(t, names, "slack")
+	require.NoError(t, afero.WriteFile(mem, "/home/u/.codex/config.toml", []byte(`
+[plugins."github@openai-curated"]
+enabled = true
+[plugins."empty@openai-curated"]
+enabled = true
+[plugins."figma@openai-curated"]
+enabled = false
+`), 0o644))
+	// A file directly under skills/ is not a skill directory.
+	require.NoError(t, afero.WriteFile(mem, "/home/u/.codex/skills/README.md", []byte("x"), 0o644))
+
+	got := codexSkillDirs(&afero.Afero{Fs: mem}, "/home/u/.codex")
+	assert.Equal(t, []codexSkillDir{
+		{name: "my-skill", path: "/home/u/.codex/skills/my-skill"},
+		{name: "other-skill", path: "/home/u/.codex/skills/other-skill"},
+		{name: "imagegen", path: "/home/u/.codex/skills/.system/imagegen", plugin: "system"},
+		{name: "gh-fix-ci", path: "/home/u/.codex/plugins/cache/openai-curated/github/0.1.0/skills/gh-fix-ci", plugin: "github"},
+	}, got)
 }
 
-func TestCodexPluginHasMcpAndHooks(t *testing.T) {
-	afs := testAfero()
-	dir := createTestCodexConfig(t)
-	cfDir := filepath.Join(dir, ".tmp", "plugins", "plugins", "cloudflare")
-	githubDir := filepath.Join(dir, ".tmp", "plugins", "plugins", "github")
-
-	exists, _ := afs.Exists(filepath.Join(cfDir, ".mcp.json"))
-	assert.True(t, exists, "cloudflare should have .mcp.json")
-
-	exists, _ = afs.Exists(filepath.Join(cfDir, "hooks.json"))
-	assert.True(t, exists, "cloudflare should have hooks.json")
-
-	exists, _ = afs.Exists(filepath.Join(githubDir, ".mcp.json"))
-	assert.False(t, exists, "github should not have .mcp.json")
-
-	exists, _ = afs.Exists(filepath.Join(githubDir, "hooks.json"))
-	assert.False(t, exists, "github should not have hooks.json")
-}
-
-func TestCodexSkillDiscovery(t *testing.T) {
-	afs := testAfero()
-	dir := createTestCodexConfig(t)
-
-	// System skills
-	systemDir := filepath.Join(dir, "skills", ".system")
-	entries, err := afs.ReadDir(systemDir)
-	require.NoError(t, err)
-	require.Len(t, entries, 1)
-	assert.Equal(t, "imagegen", entries[0].Name())
-
-	// Plugin skills
-	githubSkillsDir := filepath.Join(dir, ".tmp", "plugins", "plugins", "github", "skills")
-	skillEntries, err := afs.ReadDir(githubSkillsDir)
-	require.NoError(t, err)
-
-	var skillNames []string
-	for _, e := range skillEntries {
-		if e.IsDir() {
-			skillNames = append(skillNames, e.Name())
-		}
-	}
-	assert.Contains(t, skillNames, "github")
-	assert.Contains(t, skillNames, "gh-fix-ci")
+func TestCodexSkillDirsMissingConfigDir(t *testing.T) {
+	assert.Empty(t, codexSkillDirs(&afero.Afero{Fs: afero.NewMemMapFs()}, "/home/u/.codex"))
 }
 
 func TestCodexSkillParsing(t *testing.T) {
 	afs := testAfero()
 	dir := createTestCodexConfig(t)
 
-	skillPath := filepath.Join(dir, ".tmp", "plugins", "plugins", "github", "skills", "github", "SKILL.md")
+	skillPath := filepath.Join(dir, "plugins", "cache", "openai-curated", "github", "0.1.0", "skills", "github", "SKILL.md")
 	data, err := afs.ReadFile(skillPath)
 	require.NoError(t, err)
 
@@ -279,18 +291,23 @@ func TestCodexConfigIntegration(t *testing.T) {
 	assert.Equal(t, "test-account-uuid", auth.Tokens.AccountID)
 
 	// Plugins with metadata
-	pluginsDir := filepath.Join(dir, ".tmp", "plugins", "plugins")
+	plugins := codexEnabledPlugins(afs, dir)
+	require.Len(t, plugins, 3)
+	pluginDir := map[string]string{}
+	for _, p := range plugins {
+		pluginDir[p.name] = p.path
+	}
 
 	// github plugin
 	var ghPlugin codexPluginJSON
-	require.NoError(t, readJSONFileAfero(afs, filepath.Join(pluginsDir, "github"), ".codex-plugin/plugin.json", &ghPlugin))
+	require.NoError(t, readJSONFileAfero(afs, pluginDir["github"], ".codex-plugin/plugin.json", &ghPlugin))
 	assert.Equal(t, "0.1.0", ghPlugin.Version)
 
 	// cloudflare plugin has MCP
 	var mcpConfig struct {
 		McpServers map[string]codexMcpServerEntry `json:"mcpServers"`
 	}
-	mcpData, err := afs.ReadFile(filepath.Join(pluginsDir, "cloudflare", ".mcp.json"))
+	mcpData, err := afs.ReadFile(filepath.Join(pluginDir["cloudflare"], ".mcp.json"))
 	require.NoError(t, err)
 	require.NoError(t, json.Unmarshal(mcpData, &mcpConfig))
 	assert.Len(t, mcpConfig.McpServers, 2)
@@ -301,7 +318,7 @@ func TestCodexConfigIntegration(t *testing.T) {
 			ID string `json:"id"`
 		} `json:"apps"`
 	}
-	require.NoError(t, readJSONFileAfero(afs, filepath.Join(pluginsDir, "github"), ".app.json", &ghApp))
+	require.NoError(t, readJSONFileAfero(afs, pluginDir["github"], ".app.json", &ghApp))
 	assert.Equal(t, "connector_abc123", ghApp.Apps["github"].ID)
 
 	var slackApp struct {
@@ -309,7 +326,7 @@ func TestCodexConfigIntegration(t *testing.T) {
 			ID string `json:"id"`
 		} `json:"apps"`
 	}
-	require.NoError(t, readJSONFileAfero(afs, filepath.Join(pluginsDir, "slack"), ".app.json", &slackApp))
+	require.NoError(t, readJSONFileAfero(afs, pluginDir["slack"], ".app.json", &slackApp))
 	assert.Equal(t, "asdk_app_slack123", slackApp.Apps["slack"].ID)
 
 	// System skill
@@ -336,4 +353,209 @@ func TestCodexSessionCwd(t *testing.T) {
 
 	// missing file -> empty
 	assert.Equal(t, "", codexSessionCwd(afs, filepath.Join(dir, "missing.jsonl")))
+}
+
+// Codex configures MCP servers as `[mcp_servers.<name>]` tables in config.toml.
+// Layout as Codex writes it on Windows, including a literal-string project key.
+func TestCodexConfigMcpServers(t *testing.T) {
+	var cfg codexConfig
+	_, err := toml.Decode(`model = "gpt-5-codex"
+model_provider = "openai"
+[projects.'C:\Users\alice\src\api-backend']
+trust_level = "trusted"
+[mcp_servers.memory]
+command = "npx"
+args = ["-y", "@modelcontextprotocol/server-memory"]
+[mcp_servers.sequential-thinking]
+command = "npx"
+args = ["-y", "@modelcontextprotocol/server-sequential-thinking"]
+env = { DEBUG = "1" }
+[mcp_servers.docs]
+url = "https://mcp.example.com/mcp"
+`, &cfg)
+	require.NoError(t, err)
+
+	assert.Equal(t, "gpt-5-codex", cfg.Model)
+	require.Len(t, cfg.McpServers, 3)
+	assert.Equal(t, "npx", cfg.McpServers["memory"].Command)
+	assert.Equal(t, []string{"-y", "@modelcontextprotocol/server-memory"}, cfg.McpServers["memory"].Args)
+	assert.Empty(t, cfg.McpServers["memory"].Env)
+	assert.Equal(t, map[string]string{"DEBUG": "1"}, cfg.McpServers["sequential-thinking"].Env)
+	assert.Equal(t, "https://mcp.example.com/mcp", cfg.McpServers["docs"].URL)
+	assert.Equal(t, mcpTransportHTTP, deriveMcpTransport("", cfg.McpServers["docs"].Command, cfg.McpServers["docs"].URL))
+}
+
+// Synthetic: a config.toml written from the Codex config reference; no target
+// showed this. Header and environment variable names are read from every key
+// that carries them, and values never reach the result.
+func TestCodexTomlMcpServerNamesAndState(t *testing.T) {
+	var cfg codexConfig
+	_, err := toml.Decode(`
+[mcp_servers.remote]
+url = "https://mcp.example.com/mcp"
+http_headers = { "X-Team" = "platform" }
+env_http_headers = { "Authorization" = "MCP_TOKEN" }
+enabled = false
+
+[mcp_servers.local]
+command = "npx"
+args = ["-y", "@modelcontextprotocol/server-github@1.2.3"]
+env = { "ZED" = "secret-z", "GITHUB_TOKEN" = "secret-g" }
+env_vars = ["HOME_DIR", { name = "AWS_PROFILE", source = "local" }]
+
+[mcp_servers.bearer]
+url = "https://mcp.example.com/mcp"
+bearer_token_env_var = "MCP_BEARER"
+`, &cfg)
+	require.NoError(t, err)
+
+	remote := cfg.McpServers["remote"]
+	assert.Equal(t, []string{"Authorization", "X-Team"}, remote.headerNames())
+	assert.True(t, remote.hasHeaders())
+	assert.False(t, remote.enabled())
+
+	local := cfg.McpServers["local"]
+	assert.Equal(t, []string{"AWS_PROFILE", "GITHUB_TOKEN", "HOME_DIR", "ZED"}, local.envNames())
+	assert.Empty(t, local.headerNames())
+	assert.False(t, local.hasHeaders())
+	assert.True(t, local.enabled(), "a server without enabled is on")
+
+	bearer := cfg.McpServers["bearer"]
+	assert.True(t, bearer.hasHeaders(), "a bearer token is sent as a header")
+	assert.Empty(t, bearer.headerNames())
+}
+
+// Measured: Ubuntu 27.04 daily with codex-cli 0.176.0, 2026-12-10, the
+// ubuntu user's ~/.codex/config.toml (names replaced, proxy arguments left
+// out). Fails if hasEnv counts only env: env_vars passes FETCH_USER_AGENT to
+// the server, envNames
+// listed it, and openai.codex.mcpServers.none(hasEnv) passed. The table form
+// of env_vars, env alone, and neither are synthetic.
+func TestOpenaiCodexMcpServerHasEnv(t *testing.T) {
+	rt := newAIToolsTestRuntime(t, map[string]string{
+		"/home/ubuntu/.codex/config.toml": `
+[mcp_servers.fetch]
+command = "uvx"
+args = ["mcp-server-fetch", "--user-agent", "example/1.0"]
+env_vars = ["FETCH_USER_AGENT"]
+
+[mcp_servers.table]
+command = "npx"
+env_vars = [{ name = "AWS_PROFILE", source = "local" }]
+
+[mcp_servers.env]
+command = "npx"
+env = { "GITHUB_TOKEN" = "secret-g" }
+
+[mcp_servers.none]
+command = "npx"
+`,
+	})
+	codex, err := NewResource(rt, "openai.codex", map[string]*llx.RawData{
+		"configPath": llx.StringData("/home/ubuntu/.codex"),
+	})
+	require.NoError(t, err)
+	servers := codex.(*mqlOpenaiCodex).GetMcpServers()
+	require.NoError(t, servers.Error)
+
+	got := map[string]bool{}
+	names := map[string][]any{}
+	for _, s := range servers.Data {
+		srv := s.(*mqlOpenaiCodexMcpServer)
+		got[srv.Name.Data] = srv.HasEnv.Data
+		names[srv.Name.Data] = srv.EnvNames.Data
+	}
+	assert.Equal(t, map[string]bool{
+		"fetch": true,
+		"table": true,
+		"env":   true,
+		"none":  false,
+	}, got)
+	assert.Equal(t, []any{"FETCH_USER_AGENT"}, names["fetch"])
+}
+
+// Codex loads the "local" version of a plugin when present, otherwise the highest.
+func TestCodexActiveVersion(t *testing.T) {
+	v := func(names ...string) []subdirEntry {
+		out := make([]subdirEntry, len(names))
+		for i, n := range names {
+			out[i] = subdirEntry{name: n, path: "/p/" + n}
+		}
+		return out
+	}
+	assert.Equal(t, "1.10.0", codexActiveVersion(v("1.2.0", "1.10.0", "1.9.1")).name)
+	assert.Equal(t, "local", codexActiveVersion(v("2.0.0", "local")).name)
+	assert.Equal(t, "0.1.0", codexActiveVersion(v("0.1.0")).name)
+}
+
+// A plugin key that would leave plugins/cache is ignored.
+func TestCodexEnabledPluginsRejectsTraversal(t *testing.T) {
+	mem := afero.NewMemMapFs()
+	require.NoError(t, mem.MkdirAll("/home/u/.codex/plugins/cache/m/ok/1.0.0", 0o755))
+	require.NoError(t, afero.WriteFile(mem, "/home/u/.codex/config.toml", []byte(`
+[plugins."ok@m"]
+enabled = true
+[plugins."..@m"]
+enabled = true
+[plugins."x@../../.."]
+enabled = true
+`), 0o644))
+	got := codexEnabledPlugins(&afero.Afero{Fs: mem}, "/home/u/.codex")
+	assert.Equal(t, []subdirEntry{{name: "ok", path: "/home/u/.codex/plugins/cache/m/ok/1.0.0"}}, got)
+}
+
+func TestOpenaiCodexChildrenPerUser(t *testing.T) {
+	files := perUserFiles(map[string]string{
+		"/home/{u}/.codex/config.toml":                                         "[mcp_servers.fs]\ncommand = \"{u}-cmd\"\n\n[plugins.\"github@openai-curated\"]\nenabled = true\n",
+		"/home/{u}/.codex/plugins/cache/openai-curated/github/1.0.0/.mcp.json": `{"mcpServers":{"gh":{"command":"{u}-plugin-cmd"}}}`,
+		"/home/{u}/.codex/plugins/cache/openai-curated/github/1.0.0/.app.json": `{"apps":{"github":{"id":"{u}-connector"}}}`,
+	})
+	// Only alice's plugin ships hooks.
+	files["/home/alice/.codex/plugins/cache/openai-curated/github/1.0.0/hooks/hooks.json"] = "{}"
+	rt := newAIToolsTestRuntime(t, files)
+
+	assertPerUser(t, childValues(t, rt, "openai.codex", ".codex", func(p plugin.Resource) (string, string, error) {
+		l := p.(*mqlOpenaiCodex).GetMcpServers()
+		if l.Error != nil {
+			return "", "", l.Error
+		}
+		for _, raw := range l.Data {
+			s := raw.(*mqlOpenaiCodexMcpServer)
+			if s.Name.Data == "fs" {
+				return s.MqlID(), s.Command.Data, nil
+			}
+		}
+		return "", "", fmt.Errorf("fs server missing")
+	}), "%s-cmd")
+	assertPerUser(t, childValues(t, rt, "openai.codex", ".codex", func(p plugin.Resource) (string, string, error) {
+		l := p.(*mqlOpenaiCodex).GetMcpServers()
+		if l.Error != nil {
+			return "", "", l.Error
+		}
+		for _, raw := range l.Data {
+			s := raw.(*mqlOpenaiCodexMcpServer)
+			if s.Name.Data == "gh" {
+				return s.MqlID(), s.Command.Data, nil
+			}
+		}
+		return "", "", fmt.Errorf("gh server missing")
+	}), "%s-plugin-cmd")
+	assertPerUser(t, childValues(t, rt, "openai.codex", ".codex", func(p plugin.Resource) (string, string, error) {
+		l := p.(*mqlOpenaiCodex).GetConnectors()
+		s, err := only[*mqlOpenaiCodexConnector](t, l.Data, l.Error)
+		if err != nil {
+			return "", "", err
+		}
+		return s.MqlID(), s.Id.Data, nil
+	}), "%s-connector")
+
+	hooks := childValues(t, rt, "openai.codex", ".codex", func(p plugin.Resource) (string, string, error) {
+		l := p.(*mqlOpenaiCodex).GetPlugins()
+		s, err := only[*mqlOpenaiCodexPlugin](t, l.Data, l.Error)
+		if err != nil {
+			return "", "", err
+		}
+		return s.MqlID(), fmt.Sprint(s.HasHooks.Data), nil
+	})
+	assert.Equal(t, map[string]string{"ubuntu": "false", "alice": "true"}, hooks)
 }

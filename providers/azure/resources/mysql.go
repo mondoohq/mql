@@ -168,10 +168,10 @@ func (a *mqlAzureSubscriptionMySqlService) flexibleServers() ([]any, error) {
 				version = string(*dbServer.Properties.Version)
 			}
 
-			var publicNetworkAccess string
+			var publicNetworkAccess *string
 			if dbServer.Properties != nil {
 				if dbServer.Properties.Network != nil && dbServer.Properties.Network.PublicNetworkAccess != nil {
-					publicNetworkAccess = string(*dbServer.Properties.Network.PublicNetworkAccess)
+					publicNetworkAccess = enumStringPtr(dbServer.Properties.Network.PublicNetworkAccess)
 				}
 			}
 
@@ -213,7 +213,12 @@ func (a *mqlAzureSubscriptionMySqlService) flexibleServers() ([]any, error) {
 			}
 
 			var fullVersion, storageRedundancy, maintenancePatchStrategy *string
-			var databasePort, backupIntervalHours *int32
+			var databasePort, backupIntervalHours, storageSizeGB, storageIops *int32
+			var skuName, skuTier *string
+			if dbServer.SKU != nil {
+				skuName = dbServer.SKU.Name
+				skuTier = stringEnumPtr(dbServer.SKU.Tier)
+			}
 			var storageAutoIoScaling, storageLogOnDisk *bool
 			if dbServer.Properties != nil {
 				fullVersion = dbServer.Properties.FullVersion
@@ -223,6 +228,8 @@ func (a *mqlAzureSubscriptionMySqlService) flexibleServers() ([]any, error) {
 				}
 				if dbServer.Properties.Storage != nil {
 					storageRedundancy = (*string)(dbServer.Properties.Storage.StorageRedundancy)
+					storageSizeGB = dbServer.Properties.Storage.StorageSizeGB
+					storageIops = dbServer.Properties.Storage.Iops
 					if dbServer.Properties.Storage.AutoIoScaling != nil {
 						v := *dbServer.Properties.Storage.AutoIoScaling == flexible.EnableStatusEnumEnabled
 						storageAutoIoScaling = &v
@@ -282,7 +289,7 @@ func (a *mqlAzureSubscriptionMySqlService) flexibleServers() ([]any, error) {
 					"type":                     llx.StringDataPtr(dbServer.Type),
 					"properties":               llx.DictData(properties),
 					"version":                  llx.StringData(version),
-					"publicNetworkAccess":      llx.StringData(publicNetworkAccess),
+					"publicNetworkAccess":      llx.StringDataPtr(publicNetworkAccess),
 					"dataEncryptionType":       llx.StringData(dataEncryptionType),
 					"backupRetentionDays":      llx.IntData(backupRetentionDays),
 					"geoRedundantBackup":       llx.StringData(geoRedundantBackup),
@@ -296,6 +303,10 @@ func (a *mqlAzureSubscriptionMySqlService) flexibleServers() ([]any, error) {
 					"storageAutoIoScaling":     llx.BoolDataPtr(storageAutoIoScaling),
 					"storageLogOnDisk":         llx.BoolDataPtr(storageLogOnDisk),
 					"storageRedundancy":        llx.StringDataPtr(storageRedundancy),
+					"storageSizeGB":            llx.IntDataPtr(storageSizeGB),
+					"storageIops":              llx.IntDataPtr(storageIops),
+					"skuName":                  llx.StringDataPtr(skuName),
+					"skuTier":                  llx.StringDataPtr(skuTier),
 					"backupIntervalHours":      llx.IntDataPtr(backupIntervalHours),
 					"maintenancePatchStrategy": llx.StringDataPtr(maintenancePatchStrategy),
 
@@ -983,4 +994,9 @@ func initAzureSubscriptionMySqlServiceFlexibleServer(runtime *plugin.Runtime, ar
 	}
 
 	return nil, nil, errors.New("azure mysql flexible server does not exist")
+}
+
+func (a *mqlAzureSubscriptionMySqlServiceFlexibleServer) diagnosticSettings() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
+	return getDiagnosticSettings(a.Id.Data, a.MqlRuntime, conn)
 }

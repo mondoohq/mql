@@ -1,11 +1,13 @@
 {
   "provider": "azure",
-  "version": "13.36.0",
-  "generated_at": "2026-09-05T18:22:29-07:00",
+  "version": "14.23.0",
+  "generated_at": "2026-12-11T15:14:01-08:00",
   "permissions": [
     "Microsoft.Advisor/recommendations/read",
     "Microsoft.ApiManagement/service/apis/policies/read",
     "Microsoft.ApiManagement/service/apis/read",
+    "Microsoft.ApiManagement/service/backends/read",
+    "Microsoft.ApiManagement/service/certificates/read",
     "Microsoft.ApiManagement/service/namedValues/read",
     "Microsoft.ApiManagement/service/policies/read",
     "Microsoft.ApiManagement/service/products/policies/read",
@@ -22,8 +24,9 @@
     "Microsoft.App/managedEnvironments/maintenanceConfigurations/read",
     "Microsoft.App/managedEnvironments/privateEndpointConnections/read",
     "Microsoft.App/managedEnvironments/read",
-    "Microsoft.Appconfiguration/configurationStores/read",
-    "Microsoft.Authorization/classicAdministrators/read",
+    "Microsoft.App/sandboxGroups/read",
+    "Microsoft.App/sandboxGroups/vnetConnections/read",
+    "Microsoft.AppConfiguration/configurationStores/read",
     "Microsoft.Authorization/denyAssignments/read",
     "Microsoft.Authorization/locks/read",
     "Microsoft.Authorization/roleAssignmentSchedules/read",
@@ -31,34 +34,46 @@
     "Microsoft.Authorization/roleDefinitions/read",
     "Microsoft.Authorization/roleEligibilitySchedules/read",
     "Microsoft.Authorization/roleManagementPolicies/read",
-    "Microsoft.Automation/account/read",
-    "Microsoft.Automation/certificate/read",
-    "Microsoft.Automation/credential/read",
-    "Microsoft.Automation/variable/read",
+    "Microsoft.Automation/automationAccounts/certificates/read",
+    "Microsoft.Automation/automationAccounts/credentials/read",
+    "Microsoft.Automation/automationAccounts/hybridRunbookWorkerGroups/read",
+    "Microsoft.Automation/automationAccounts/read",
+    "Microsoft.Automation/automationAccounts/runbooks/read",
+    "Microsoft.Automation/automationAccounts/variables/read",
+    "Microsoft.Automation/automationAccounts/webhooks/read",
     "Microsoft.Batch/batchAccounts/pools/read",
     "Microsoft.Batch/batchAccounts/read",
+    "Microsoft.BotService/botServices/channels/read",
+    "Microsoft.BotService/botServices/connections/read",
+    "Microsoft.BotService/botServices/read",
+    "Microsoft.Cache/redis/accessPolicies/read",
+    "Microsoft.Cache/redis/accessPolicyAssignments/read",
     "Microsoft.Cache/redis/firewallRules/read",
     "Microsoft.Cache/redis/patchSchedules/read",
-    "Microsoft.Cdn/profiles/afdendpoints/read",
-    "Microsoft.Cdn/profiles/afdendpoints/routes/read",
-    "Microsoft.Cdn/profiles/customdomains/read",
-    "Microsoft.Cdn/profiles/origingroups/origins/read",
-    "Microsoft.Cdn/profiles/origingroups/read",
-    "Microsoft.Cdn/profiles/read",
-    "Microsoft.Cdn/profiles/securitypolicies/read",
+    "Microsoft.Cache/redis/read",
+    "Microsoft.Cache/redisEnterprise/databases/read",
+    "Microsoft.Cache/redisEnterprise/read",
+    "Microsoft.CognitiveServices/accounts/capabilityHosts/read",
     "Microsoft.CognitiveServices/accounts/connections/read",
     "Microsoft.CognitiveServices/accounts/defenderForAISettings/read",
     "Microsoft.CognitiveServices/accounts/deployments/read",
+    "Microsoft.CognitiveServices/accounts/encryptionScopes/read",
+    "Microsoft.CognitiveServices/accounts/managedNetworks/outboundRules/read",
+    "Microsoft.CognitiveServices/accounts/managedNetworks/read",
+    "Microsoft.CognitiveServices/accounts/models/read",
+    "Microsoft.CognitiveServices/accounts/networkSecurityPerimeterConfigurations/read",
+    "Microsoft.CognitiveServices/accounts/projects/applications/agentDeployments/read",
+    "Microsoft.CognitiveServices/accounts/projects/applications/read",
+    "Microsoft.CognitiveServices/accounts/projects/capabilityHosts/read",
     "Microsoft.CognitiveServices/accounts/projects/connections/read",
     "Microsoft.CognitiveServices/accounts/projects/read",
+    "Microsoft.CognitiveServices/accounts/raiBlocklists/raiBlocklistItems/read",
+    "Microsoft.CognitiveServices/accounts/raiBlocklists/read",
     "Microsoft.CognitiveServices/accounts/raiPolicies/read",
-    "Microsoft.CognitiveServices/accounts/raiTopics/read",
-    "Microsoft.Cognitiveservices/accountCapabilityHosts/read",
-    "Microsoft.Cognitiveservices/accounts/read",
-    "Microsoft.Cognitiveservices/encryptionScopes/read",
-    "Microsoft.Cognitiveservices/projectCapabilityHosts/read",
-    "Microsoft.Cognitiveservices/raiBlocklistItems/read",
-    "Microsoft.Cognitiveservices/raiBlocklists/read",
+    "Microsoft.CognitiveServices/accounts/raiToolLabels/read",
+    "Microsoft.CognitiveServices/accounts/raitopics/read",
+    "Microsoft.CognitiveServices/accounts/read",
+    "Microsoft.CognitiveServices/raiExternalSafetyProviders/read",
     "Microsoft.Compute/diskAccesses/read",
     "Microsoft.Compute/diskEncryptionSets/read",
     "Microsoft.Compute/disks/read",
@@ -74,6 +89,7 @@
     "Microsoft.Compute/virtualMachineScaleSets/read",
     "Microsoft.Compute/virtualMachineScaleSets/virtualMachines/read",
     "Microsoft.Compute/virtualMachines/read",
+    "Microsoft.Compute/virtualMachines/runCommands/read",
     "Microsoft.ContainerInstance/containerGroups/read",
     "Microsoft.ContainerRegistry/registries/cacheRules/read",
     "Microsoft.ContainerRegistry/registries/connectedRegistries/read",
@@ -83,13 +99,17 @@
     "Microsoft.ContainerRegistry/registries/scopeMaps/read",
     "Microsoft.ContainerRegistry/registries/tokens/read",
     "Microsoft.ContainerRegistry/registries/webhooks/read",
-    "Microsoft.ContainerService/identityBindings/read",
     "Microsoft.ContainerService/managedClusters/agentPools/read",
+    "Microsoft.ContainerService/managedClusters/identityBindings/read",
     "Microsoft.ContainerService/managedClusters/read",
-    "Microsoft.ContainerService/trustedAccessRoleBindings/read",
-    "Microsoft.DBforMySQL/advancedThreatProtectionSettings/read",
-    "Microsoft.DBforMySQL/azureADAdministrators/read",
-    "Microsoft.DBforMySQL/privateEndpointConnections/read",
+    "Microsoft.ContainerService/managedClusters/trustedAccessRoleBindings/read",
+    "Microsoft.DBforMySQL/flexibleServers/administrators/read",
+    "Microsoft.DBforMySQL/flexibleServers/advancedThreatProtectionSettings/read",
+    "Microsoft.DBforMySQL/flexibleServers/configurations/read",
+    "Microsoft.DBforMySQL/flexibleServers/databases/read",
+    "Microsoft.DBforMySQL/flexibleServers/firewallRules/read",
+    "Microsoft.DBforMySQL/flexibleServers/privateEndpointConnections/read",
+    "Microsoft.DBforMySQL/flexibleServers/read",
     "Microsoft.DBforMySQL/servers/configurations/read",
     "Microsoft.DBforMySQL/servers/databases/read",
     "Microsoft.DBforMySQL/servers/firewallRules/read",
@@ -100,114 +120,131 @@
     "Microsoft.DBforPostgreSQL/flexibleServers/firewallRules/read",
     "Microsoft.DBforPostgreSQL/flexibleServers/privateEndpointConnections/read",
     "Microsoft.DBforPostgreSQL/flexibleServers/read",
-    "Microsoft.DBforPostgreSQL/serverGroupsv2/read",
     "Microsoft.DataBox/jobs/read",
-    "Microsoft.DataFactory/factories/integrationruntimes/read",
+    "Microsoft.DataFactory/factories/integrationRuntimes/read",
     "Microsoft.DataFactory/factories/linkedservices/read",
-    "Microsoft.DataFactory/factories/managedvirtualnetworks/managedprivateendpoints/read",
-    "Microsoft.DataFactory/factories/managedvirtualnetworks/read",
+    "Microsoft.DataFactory/factories/managedVirtualNetworks/managedPrivateEndpoints/read",
+    "Microsoft.DataFactory/factories/managedVirtualNetworks/read",
+    "Microsoft.DataFactory/factories/privateEndpointConnections/read",
     "Microsoft.DataFactory/factories/read",
+    "Microsoft.DataProtection/backupVaults/backupInstances/read",
+    "Microsoft.DataProtection/backupVaults/backupInstances/recoveryPoints/read",
+    "Microsoft.DataProtection/backupVaults/backupPolicies/read",
+    "Microsoft.DataProtection/backupVaults/backupResourceGuardProxies/read",
     "Microsoft.DataProtection/backupVaults/read",
+    "Microsoft.DataProtection/subscriptions/resourceGroups/providers/resourceGuards/read",
     "Microsoft.Databricks/workspaces/read",
     "Microsoft.DesktopVirtualization/hostPools/read",
-    "Microsoft.Devices/resource/read",
-    "Microsoft.DocumentDB/databaseAccounts/cassandraRoleAssignments/read",
-    "Microsoft.DocumentDB/databaseAccounts/cassandraRoleDefinitions/read",
-    "Microsoft.DocumentDB/databaseAccounts/gremlinRoleAssignments/read",
-    "Microsoft.DocumentDB/databaseAccounts/gremlinRoleDefinitions/read",
-    "Microsoft.DocumentDB/databaseAccounts/mongoMIRoleAssignments/read",
-    "Microsoft.DocumentDB/databaseAccounts/mongoMIRoleDefinitions/read",
+    "Microsoft.Devices/IotHubs/certificates/read",
+    "Microsoft.Devices/IotHubs/read",
     "Microsoft.DocumentDB/databaseAccounts/privateEndpointConnections/read",
     "Microsoft.DocumentDB/databaseAccounts/read",
     "Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers/read",
+    "Microsoft.DocumentDB/databaseAccounts/sqlDatabases/read",
     "Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments/read",
     "Microsoft.DocumentDB/databaseAccounts/sqlRoleDefinitions/read",
-    "Microsoft.DocumentDB/databaseAccounts/tableRoleAssignments/read",
-    "Microsoft.DocumentDB/databaseAccounts/tableRoleDefinitions/read",
     "Microsoft.DocumentDB/mongoClusters/read",
     "Microsoft.ElasticSan/elasticSans/read",
-    "Microsoft.ElasticSan/elasticSans/volumeGroups/read",
+    "Microsoft.ElasticSan/elasticSans/volumegroups/read",
     "Microsoft.EventGrid/domains/eventSubscriptions/read",
     "Microsoft.EventGrid/domains/read",
+    "Microsoft.EventGrid/namespaces/caCertificates/read",
     "Microsoft.EventGrid/namespaces/read",
     "Microsoft.EventGrid/systemTopics/eventSubscriptions/read",
     "Microsoft.EventGrid/systemTopics/read",
     "Microsoft.EventGrid/topics/eventSubscriptions/read",
     "Microsoft.EventGrid/topics/read",
+    "Microsoft.EventHub/namespaces/authorizationRules/read",
+    "Microsoft.EventHub/namespaces/eventhubs/authorizationRules/read",
     "Microsoft.EventHub/namespaces/eventhubs/consumergroups/read",
     "Microsoft.EventHub/namespaces/eventhubs/read",
     "Microsoft.EventHub/namespaces/read",
     "Microsoft.FileShares/fileShares/read",
-    "Microsoft.FileShares/fileShares/snapshots/read",
     "Microsoft.HybridCompute/machines/extensions/read",
     "Microsoft.HybridCompute/machines/read",
     "Microsoft.Insights/actionGroups/read",
     "Microsoft.Insights/activityLogAlerts/read",
-    "Microsoft.Insights/activityLogs/read",
     "Microsoft.Insights/components/read",
     "Microsoft.Insights/diagnosticSettings/read",
-    "Microsoft.Insights/diagnosticSettingsCategory/read",
-    "Microsoft.Insights/logProfiles/read",
+    "Microsoft.Insights/diagnosticSettingsCategories/read",
+    "Microsoft.Insights/eventtypes/values/Read",
+    "Microsoft.Insights/logprofiles/read",
     "Microsoft.Insights/metricAlerts/read",
+    "Microsoft.Insights/privateLinkScopes/read",
+    "Microsoft.Insights/privateLinkScopes/scopedResources/read",
     "Microsoft.Insights/scheduledQueryRules/read",
-    "Microsoft.KeyVault/managedHsms/read",
+    "Microsoft.KeyVault/managedHSMs/read",
     "Microsoft.KeyVault/vaults/read",
-    "Microsoft.Kusto/clusterPrincipalAssignments/read",
+    "Microsoft.Kusto/clusters/databases/dataConnections/read",
+    "Microsoft.Kusto/clusters/databases/principalAssignments/read",
+    "Microsoft.Kusto/clusters/databases/read",
+    "Microsoft.Kusto/clusters/listCalloutPolicies/action",
+    "Microsoft.Kusto/clusters/managedPrivateEndpoints/read",
+    "Microsoft.Kusto/clusters/principalAssignments/read",
+    "Microsoft.Kusto/clusters/privateEndpointConnections/read",
     "Microsoft.Kusto/clusters/read",
-    "Microsoft.Kusto/dataConnections/read",
-    "Microsoft.Kusto/databasePrincipalAssignments/read",
-    "Microsoft.Kusto/databases/read",
-    "Microsoft.Kusto/managedPrivateEndpoints/read",
-    "Microsoft.Kusto/privateEndpointConnections/read",
     "Microsoft.Logic/workflows/read",
-    "Microsoft.MachineLearningServices/batchDeployments/read",
-    "Microsoft.MachineLearningServices/batchEndpoints/read",
-    "Microsoft.MachineLearningServices/datastores/read",
-    "Microsoft.MachineLearningServices/workspaceConnections/read",
+    "Microsoft.MachineLearningServices/registries/read",
+    "Microsoft.MachineLearningServices/workspaces/batchEndpoints/deployments/read",
+    "Microsoft.MachineLearningServices/workspaces/batchEndpoints/read",
     "Microsoft.MachineLearningServices/workspaces/computes/read",
+    "Microsoft.MachineLearningServices/workspaces/connections/read",
+    "Microsoft.MachineLearningServices/workspaces/datastores/read",
     "Microsoft.MachineLearningServices/workspaces/models/read",
     "Microsoft.MachineLearningServices/workspaces/onlineEndpoints/deployments/read",
     "Microsoft.MachineLearningServices/workspaces/onlineEndpoints/read",
     "Microsoft.MachineLearningServices/workspaces/read",
     "Microsoft.MachineLearningServices/workspaces/serverlessEndpoints/read",
-    "Microsoft.ManagedIdentity/federatedIdentityCredentials/read",
+    "Microsoft.ManagedIdentity/userAssignedIdentities/federatedIdentityCredentials/read",
     "Microsoft.ManagedIdentity/userAssignedIdentities/read",
-    "Microsoft.Managedservices/registrationAssignments/read",
-    "Microsoft.Managedservices/registrationDefinitions/read",
-    "Microsoft.Management/managementGroups/read",
+    "Microsoft.ManagedServices/registrationAssignments/read",
+    "Microsoft.ManagedServices/registrationDefinitions/read",
+    "Microsoft.Management/getEntities/action",
+    "Microsoft.Management/managementGroups/settings/read",
     "Microsoft.NetApp/netAppAccounts/capacityPools/read",
     "Microsoft.NetApp/netAppAccounts/capacityPools/volumes/read",
     "Microsoft.NetApp/netAppAccounts/read",
     "Microsoft.Network/ApplicationGatewayWebApplicationFirewallPolicies/read",
-    "Microsoft.Network/adminRuleCollections/read",
-    "Microsoft.Network/adminRules/read",
+    "Microsoft.Network/ExpressRoutePorts/read",
+    "Microsoft.Network/FrontDoorWebApplicationFirewallPolicies/read",
+    "Microsoft.Network/IpAllocations/read",
+    "Microsoft.Network/applicationGatewayAvailableSslOptions/predefinedPolicies/read",
     "Microsoft.Network/applicationGateways/read",
     "Microsoft.Network/applicationSecurityGroups/read",
     "Microsoft.Network/azureFirewalls/read",
     "Microsoft.Network/bastionHosts/read",
     "Microsoft.Network/connections/read",
-    "Microsoft.Network/connectivityConfigurations/read",
-    "Microsoft.Network/customIPPrefixes/read",
+    "Microsoft.Network/customIpPrefixes/read",
+    "Microsoft.Network/ddosCustomPolicies/read",
     "Microsoft.Network/ddosProtectionPlans/read",
+    "Microsoft.Network/dnsZones/recordsets/read",
     "Microsoft.Network/dnszones/read",
-    "Microsoft.Network/dnszones/recordsets/read",
     "Microsoft.Network/expressRouteCircuits/authorizations/read",
     "Microsoft.Network/expressRouteCircuits/peerings/read",
     "Microsoft.Network/expressRouteCircuits/read",
     "Microsoft.Network/expressRouteGateways/read",
-    "Microsoft.Network/expressRoutePorts/read",
+    "Microsoft.Network/expressRouteLags/authorizations/read",
+    "Microsoft.Network/expressRouteLags/read",
     "Microsoft.Network/firewallPolicies/read",
-    "Microsoft.Network/firewallPolicyRuleCollectionGroups/read",
-    "Microsoft.Network/frontdoorWebApplicationFirewallPolicies/read",
-    "Microsoft.Network/groups/read",
-    "Microsoft.Network/iPAllocations/read",
-    "Microsoft.Network/iPGroups/read",
+    "Microsoft.Network/firewallPolicies/ruleCollectionGroups/read",
+    "Microsoft.Network/ipGroups/read",
     "Microsoft.Network/loadBalancers/read",
     "Microsoft.Network/localNetworkGateways/read",
-    "Microsoft.Network/managers/read",
     "Microsoft.Network/natGateways/read",
     "Microsoft.Network/networkInterfaces/read",
+    "Microsoft.Network/networkManagers/connectivityConfigurations/read",
+    "Microsoft.Network/networkManagers/networkGroups/read",
+    "Microsoft.Network/networkManagers/networkGroups/staticMembers/read",
+    "Microsoft.Network/networkManagers/read",
+    "Microsoft.Network/networkManagers/securityAdminConfigurations/read",
+    "Microsoft.Network/networkManagers/securityAdminConfigurations/ruleCollections/read",
+    "Microsoft.Network/networkManagers/securityAdminConfigurations/ruleCollections/rules/read",
     "Microsoft.Network/networkSecurityGroups/read",
+    "Microsoft.Network/networkSecurityPerimeters/profiles/accessRules/read",
+    "Microsoft.Network/networkSecurityPerimeters/profiles/read",
+    "Microsoft.Network/networkSecurityPerimeters/read",
+    "Microsoft.Network/networkSecurityPerimeters/resourceAssociations/read",
+    "Microsoft.Network/networkVirtualAppliances/read",
     "Microsoft.Network/networkWatchers/connectionMonitors/read",
     "Microsoft.Network/networkWatchers/flowLogs/read",
     "Microsoft.Network/networkWatchers/packetCaptures/read",
@@ -216,26 +253,19 @@
     "Microsoft.Network/privateDnsZones/virtualNetworkLinks/read",
     "Microsoft.Network/privateEndpoints/privateDnsZoneGroups/read",
     "Microsoft.Network/privateEndpoints/read",
+    "Microsoft.Network/privateLinkServices/privateEndpointConnections/read",
     "Microsoft.Network/privateLinkServices/read",
     "Microsoft.Network/publicIPAddresses/read",
     "Microsoft.Network/publicIPPrefixes/read",
     "Microsoft.Network/routeFilters/read",
     "Microsoft.Network/routeTables/read",
-    "Microsoft.Network/securityAdminConfigurations/read",
-    "Microsoft.Network/securityPerimeterAccessRules/read",
-    "Microsoft.Network/securityPerimeterAssociations/read",
-    "Microsoft.Network/securityPerimeterProfiles/read",
-    "Microsoft.Network/securityPerimeters/read",
     "Microsoft.Network/serviceEndpointPolicies/read",
-    "Microsoft.Network/staticMembers/read",
-    "Microsoft.Network/trafficManagerProfiles/read",
-    "Microsoft.Network/vPNGateways/read",
-    "Microsoft.Network/vPNServerConfigurations/read",
-    "Microsoft.Network/vPNSites/read",
-    "Microsoft.Network/virtualAppliances/read",
+    "Microsoft.Network/trafficmanagerprofiles/read",
     "Microsoft.Network/virtualHubs/hubRouteTables/read",
     "Microsoft.Network/virtualHubs/hubVirtualNetworkConnections/read",
     "Microsoft.Network/virtualHubs/read",
+    "Microsoft.Network/virtualNetworkAppliances/capabilities/read",
+    "Microsoft.Network/virtualNetworkAppliances/read",
     "Microsoft.Network/virtualNetworkGateways/read",
     "Microsoft.Network/virtualNetworkTaps/read",
     "Microsoft.Network/virtualNetworks/read",
@@ -243,54 +273,68 @@
     "Microsoft.Network/virtualNetworks/virtualNetworkPeerings/read",
     "Microsoft.Network/virtualRouters/read",
     "Microsoft.Network/virtualWans/read",
-    "Microsoft.OperationalInsights/querypacks/read",
-    "Microsoft.OperationalInsights/workspaces/dataexports/read",
-    "Microsoft.OperationalInsights/workspaces/linkedservices/read",
+    "Microsoft.Network/vpnGateways/read",
+    "Microsoft.Network/vpnServerConfigurations/read",
+    "Microsoft.Network/vpnSites/read",
+    "Microsoft.OperationalInsights/queryPacks/queries/read",
+    "Microsoft.OperationalInsights/queryPacks/read",
+    "Microsoft.OperationalInsights/workspaces/dataExports/read",
+    "Microsoft.OperationalInsights/workspaces/linkedServices/read",
+    "Microsoft.OperationalInsights/workspaces/networkSecurityPerimeterConfigurations/read",
     "Microsoft.OperationalInsights/workspaces/read",
-    "Microsoft.OperationalInsights/workspaces/savedSearches/read",
     "Microsoft.OperationalInsights/workspaces/tables/read",
-    "Microsoft.Policyinsights/policyStates/read",
+    "Microsoft.PolicyInsights/attestations/read",
+    "Microsoft.PolicyInsights/policyStates/queryResults/action",
+    "Microsoft.PolicyInsights/remediations/read",
     "Microsoft.Purview/accounts/read",
-    "Microsoft.RecoveryServices/Vaults/backupPolicies/read",
-    "Microsoft.RecoveryServices/Vaults/backupProtectedItems/read",
     "Microsoft.RecoveryServices/Vaults/backupconfig/read",
-    "Microsoft.RecoveryServices/deletedVaults/read",
+    "Microsoft.RecoveryServices/locations/deletedVaults/read",
+    "Microsoft.RecoveryServices/vaults/backupPolicies/read",
+    "Microsoft.RecoveryServices/vaults/backupProtectedItems/read",
     "Microsoft.RecoveryServices/vaults/read",
     "Microsoft.Resources/deployments/read",
-    "Microsoft.Resources/resources/read",
+    "Microsoft.Resources/subscriptions/locations/read",
     "Microsoft.Resources/subscriptions/read",
-    "Microsoft.Resources/subscriptions/resourceGroups/read",
+    "Microsoft.Resources/subscriptions/resourcegroups/read",
+    "Microsoft.Resources/subscriptions/resourcegroups/resources/read",
+    "Microsoft.Resources/subscriptions/resources/read",
+    "Microsoft.Search/searchServices/networkSecurityPerimeterConfigurations/read",
     "Microsoft.Search/searchServices/read",
     "Microsoft.Security/alerts/read",
     "Microsoft.Security/alertsSuppressionRules/read",
     "Microsoft.Security/apiCollections/read",
+    "Microsoft.Security/assessments/governanceAssignments/read",
     "Microsoft.Security/assessments/read",
-    "Microsoft.Security/autoProvisioningSettings/read",
+    "Microsoft.Security/assessments/subAssessments/read",
     "Microsoft.Security/automations/read",
-    "Microsoft.Security/contacts/read",
     "Microsoft.Security/defenderForStorageSettings/read",
+    "Microsoft.Security/governanceRules/read",
     "Microsoft.Security/jitNetworkAccessPolicies/read",
     "Microsoft.Security/pricings/read",
-    "Microsoft.Security/regulatoryComplianceControls/read",
-    "Microsoft.Security/regulatoryComplianceStandards/read",
     "Microsoft.Security/secureScoreControls/read",
     "Microsoft.Security/secureScores/read",
+    "Microsoft.Security/securityContacts/read",
     "Microsoft.Security/settings/read",
-    "Microsoft.Security/subAssessments/read",
     "Microsoft.Security/workspaceSettings/read",
-    "Microsoft.Securityinsights/alertRules/read",
-    "Microsoft.Securityinsights/automationRules/read",
-    "Microsoft.Securityinsights/dataConnectors/read",
-    "Microsoft.Securityinsights/incidents/read",
-    "Microsoft.Securityinsights/watchlists/read",
+    "Microsoft.SecurityInsights/alertRules/read",
+    "Microsoft.SecurityInsights/automationRules/read",
+    "Microsoft.SecurityInsights/dataConnectors/read",
+    "Microsoft.SecurityInsights/incidents/read",
+    "Microsoft.SecurityInsights/watchlists/read",
+    "Microsoft.ServiceBus/namespaces/AuthorizationRules/read",
+    "Microsoft.ServiceBus/namespaces/queues/authorizationRules/read",
     "Microsoft.ServiceBus/namespaces/queues/read",
     "Microsoft.ServiceBus/namespaces/read",
+    "Microsoft.ServiceBus/namespaces/topics/authorizationRules/read",
     "Microsoft.ServiceBus/namespaces/topics/read",
     "Microsoft.ServiceBus/namespaces/topics/subscriptions/read",
     "Microsoft.ServiceFabric/clusters/read",
-    "Microsoft.Signalr/signalr/read",
+    "Microsoft.SignalRService/signalR/read",
+    "Microsoft.SignalRService/webPubSub/read",
     "Microsoft.Sql/managedInstances/databases/read",
     "Microsoft.Sql/managedInstances/read",
+    "Microsoft.Sql/managedInstances/securityAlertPolicies/read",
+    "Microsoft.Sql/managedInstances/vulnerabilityAssessments/read",
     "Microsoft.Sql/servers/administrators/read",
     "Microsoft.Sql/servers/advancedThreatProtectionSettings/read",
     "Microsoft.Sql/servers/auditingSettings/read",
@@ -336,17 +380,26 @@
     "Microsoft.Storage/storageAccounts/read",
     "Microsoft.Storage/storageAccounts/tableServices/tables/read",
     "Microsoft.StorageCache/amlFilesystems/read",
+    "Microsoft.Subscription/Policies/default/read",
+    "Microsoft.Synapse/workspaces/administrators/read",
+    "Microsoft.Synapse/workspaces/auditingSettings/read",
+    "Microsoft.Synapse/workspaces/bigDataPools/read",
+    "Microsoft.Synapse/workspaces/dedicatedSQLminimalTlsSettings/read",
     "Microsoft.Synapse/workspaces/firewallRules/read",
     "Microsoft.Synapse/workspaces/read",
+    "Microsoft.Synapse/workspaces/securityAlertPolicies/read",
     "Microsoft.Synapse/workspaces/sqlPools/auditingSettings/read",
     "Microsoft.Synapse/workspaces/sqlPools/read",
     "Microsoft.Synapse/workspaces/sqlPools/transparentDataEncryption/read",
+    "Microsoft.Synapse/workspaces/vulnerabilityAssessments/read",
     "Microsoft.Web/certificates/read",
     "Microsoft.Web/hostingEnvironments/read",
     "Microsoft.Web/serverfarms/read",
+    "Microsoft.Web/sites/functions/read",
+    "Microsoft.Web/sites/hostNameBindings/read",
     "Microsoft.Web/sites/read",
-    "Microsoft.Web/staticSites/read",
-    "Microsoft.Webpubsub/webpubsub/read"
+    "Microsoft.Web/sites/slots/read",
+    "Microsoft.Web/staticSites/read"
   ],
   "details": [
     {
@@ -366,6 +419,18 @@
       "service": "Microsoft.ApiManagement",
       "action": "NewListByServicePager",
       "source_file": "apimanagement_depth.go"
+    },
+    {
+      "permission": "Microsoft.ApiManagement/service/backends/read",
+      "service": "Microsoft.ApiManagement",
+      "action": "NewListByServicePager",
+      "source_file": "apimanagement_backends.go"
+    },
+    {
+      "permission": "Microsoft.ApiManagement/service/certificates/read",
+      "service": "Microsoft.ApiManagement",
+      "action": "NewListByServicePager",
+      "source_file": "apimanagement_certificates.go"
     },
     {
       "permission": "Microsoft.ApiManagement/service/namedValues/read",
@@ -464,16 +529,22 @@
       "source_file": "appcontainers.go"
     },
     {
-      "permission": "Microsoft.Appconfiguration/configurationStores/read",
-      "service": "Microsoft.Appconfiguration",
-      "action": "NewListPager",
-      "source_file": "appconfiguration.go"
+      "permission": "Microsoft.App/sandboxGroups/read",
+      "service": "Microsoft.App",
+      "action": "NewListBySubscriptionPager",
+      "source_file": "appcontainers_sandboxgroups.go"
     },
     {
-      "permission": "Microsoft.Authorization/classicAdministrators/read",
-      "service": "Microsoft.Authorization",
+      "permission": "Microsoft.App/sandboxGroups/vnetConnections/read",
+      "service": "Microsoft.App",
+      "action": "NewListBySandboxGroupPager",
+      "source_file": "appcontainers_sandboxgroups.go"
+    },
+    {
+      "permission": "Microsoft.AppConfiguration/configurationStores/read",
+      "service": "Microsoft.AppConfiguration",
       "action": "NewListPager",
-      "source_file": "iam.go"
+      "source_file": "appconfiguration.go"
     },
     {
       "permission": "Microsoft.Authorization/denyAssignments/read",
@@ -483,7 +554,7 @@
     },
     {
       "permission": "Microsoft.Authorization/locks/read",
-      "service": "Microsoft.Resources",
+      "service": "Microsoft.Authorization",
       "action": "NewListAtSubscriptionLevelPager",
       "source_file": "locks.go"
     },
@@ -524,28 +595,46 @@
       "source_file": "iam_pim.go"
     },
     {
-      "permission": "Microsoft.Automation/account/read",
-      "service": "Microsoft.Automation",
-      "action": "NewListPager",
-      "source_file": "automation.go"
-    },
-    {
-      "permission": "Microsoft.Automation/certificate/read",
+      "permission": "Microsoft.Automation/automationAccounts/certificates/read",
       "service": "Microsoft.Automation",
       "action": "NewListByAutomationAccountPager",
       "source_file": "automation.go"
     },
     {
-      "permission": "Microsoft.Automation/credential/read",
+      "permission": "Microsoft.Automation/automationAccounts/credentials/read",
       "service": "Microsoft.Automation",
       "action": "NewListByAutomationAccountPager",
       "source_file": "automation.go"
     },
     {
-      "permission": "Microsoft.Automation/variable/read",
+      "permission": "Microsoft.Automation/automationAccounts/hybridRunbookWorkerGroups/read",
+      "service": "Microsoft.Automation",
+      "action": "NewListByAutomationAccountPager",
+      "source_file": "automation_runbooks.go"
+    },
+    {
+      "permission": "Microsoft.Automation/automationAccounts/read",
+      "service": "Microsoft.Automation",
+      "action": "Get",
+      "source_file": "automation.go"
+    },
+    {
+      "permission": "Microsoft.Automation/automationAccounts/runbooks/read",
+      "service": "Microsoft.Automation",
+      "action": "Get",
+      "source_file": "automation_runbooks.go"
+    },
+    {
+      "permission": "Microsoft.Automation/automationAccounts/variables/read",
       "service": "Microsoft.Automation",
       "action": "NewListByAutomationAccountPager",
       "source_file": "automation.go"
+    },
+    {
+      "permission": "Microsoft.Automation/automationAccounts/webhooks/read",
+      "service": "Microsoft.Automation",
+      "action": "NewListByAutomationAccountPager",
+      "source_file": "automation_runbooks.go"
     },
     {
       "permission": "Microsoft.Batch/batchAccounts/pools/read",
@@ -560,6 +649,36 @@
       "source_file": "batch.go"
     },
     {
+      "permission": "Microsoft.BotService/botServices/channels/read",
+      "service": "Microsoft.BotService",
+      "action": "NewListByResourceGroupPager",
+      "source_file": "botservice.go"
+    },
+    {
+      "permission": "Microsoft.BotService/botServices/connections/read",
+      "service": "Microsoft.BotService",
+      "action": "NewListByBotServicePager",
+      "source_file": "botservice.go"
+    },
+    {
+      "permission": "Microsoft.BotService/botServices/read",
+      "service": "Microsoft.BotService",
+      "action": "NewListPager",
+      "source_file": "botservice.go"
+    },
+    {
+      "permission": "Microsoft.Cache/redis/accessPolicies/read",
+      "service": "Microsoft.Cache",
+      "action": "NewListPager",
+      "source_file": "redis.go"
+    },
+    {
+      "permission": "Microsoft.Cache/redis/accessPolicyAssignments/read",
+      "service": "Microsoft.Cache",
+      "action": "NewListPager",
+      "source_file": "redis.go"
+    },
+    {
       "permission": "Microsoft.Cache/redis/firewallRules/read",
       "service": "Microsoft.Cache",
       "action": "NewListPager",
@@ -572,130 +691,148 @@
       "source_file": "redis.go"
     },
     {
-      "permission": "Microsoft.Cdn/profiles/afdendpoints/read",
-      "service": "Microsoft.Cdn",
-      "action": "NewListByProfilePager",
-      "source_file": "frontdoor.go"
+      "permission": "Microsoft.Cache/redis/read",
+      "service": "Microsoft.Cache",
+      "action": "NewListBySubscriptionPager",
+      "source_file": "redis.go"
     },
     {
-      "permission": "Microsoft.Cdn/profiles/afdendpoints/routes/read",
-      "service": "Microsoft.Cdn",
-      "action": "NewListByEndpointPager",
-      "source_file": "frontdoor.go"
+      "permission": "Microsoft.Cache/redisEnterprise/databases/read",
+      "service": "Microsoft.Cache",
+      "action": "NewListByClusterPager",
+      "source_file": "redis_enterprise.go"
     },
     {
-      "permission": "Microsoft.Cdn/profiles/customdomains/read",
-      "service": "Microsoft.Cdn",
-      "action": "NewListByProfilePager",
-      "source_file": "frontdoor.go"
-    },
-    {
-      "permission": "Microsoft.Cdn/profiles/origingroups/origins/read",
-      "service": "Microsoft.Cdn",
-      "action": "NewListByOriginGroupPager",
-      "source_file": "frontdoor.go"
-    },
-    {
-      "permission": "Microsoft.Cdn/profiles/origingroups/read",
-      "service": "Microsoft.Cdn",
-      "action": "NewListByProfilePager",
-      "source_file": "frontdoor.go"
-    },
-    {
-      "permission": "Microsoft.Cdn/profiles/read",
-      "service": "Microsoft.Cdn",
+      "permission": "Microsoft.Cache/redisEnterprise/read",
+      "service": "Microsoft.Cache",
       "action": "NewListPager",
-      "source_file": "frontdoor.go"
+      "source_file": "redis_enterprise.go"
     },
     {
-      "permission": "Microsoft.Cdn/profiles/securitypolicies/read",
-      "service": "Microsoft.Cdn",
-      "action": "NewListByProfilePager",
-      "source_file": "frontdoor.go"
+      "permission": "Microsoft.CognitiveServices/accounts/capabilityHosts/read",
+      "service": "Microsoft.CognitiveServices",
+      "action": "NewListPager",
+      "source_file": "cognitiveservices_catalog.go"
     },
     {
       "permission": "Microsoft.CognitiveServices/accounts/connections/read",
-      "service": "Microsoft.Cognitiveservices",
+      "service": "Microsoft.CognitiveServices",
       "action": "NewListPager",
       "source_file": "cognitiveservices.go"
     },
     {
       "permission": "Microsoft.CognitiveServices/accounts/defenderForAISettings/read",
-      "service": "Microsoft.Cognitiveservices",
+      "service": "Microsoft.CognitiveServices",
       "action": "NewListPager",
       "source_file": "cognitiveservices.go"
     },
     {
       "permission": "Microsoft.CognitiveServices/accounts/deployments/read",
-      "service": "Microsoft.Cognitiveservices",
+      "service": "Microsoft.CognitiveServices",
       "action": "NewListPager",
       "source_file": "cognitiveservices.go"
     },
     {
+      "permission": "Microsoft.CognitiveServices/accounts/encryptionScopes/read",
+      "service": "Microsoft.CognitiveServices",
+      "action": "NewListPager",
+      "source_file": "cognitiveservices_catalog.go"
+    },
+    {
+      "permission": "Microsoft.CognitiveServices/accounts/managedNetworks/outboundRules/read",
+      "service": "Microsoft.CognitiveServices",
+      "action": "NewListPager",
+      "source_file": "cognitiveservices_foundry.go"
+    },
+    {
+      "permission": "Microsoft.CognitiveServices/accounts/managedNetworks/read",
+      "service": "Microsoft.CognitiveServices",
+      "action": "NewListPager",
+      "source_file": "cognitiveservices_foundry.go"
+    },
+    {
+      "permission": "Microsoft.CognitiveServices/accounts/models/read",
+      "service": "Microsoft.CognitiveServices",
+      "action": "NewListModelsPager",
+      "source_file": "cognitiveservices_catalog.go"
+    },
+    {
+      "permission": "Microsoft.CognitiveServices/accounts/networkSecurityPerimeterConfigurations/read",
+      "service": "Microsoft.CognitiveServices",
+      "action": "NewListPager",
+      "source_file": "cognitiveservices.go"
+    },
+    {
+      "permission": "Microsoft.CognitiveServices/accounts/projects/applications/agentDeployments/read",
+      "service": "Microsoft.CognitiveServices",
+      "action": "NewListPager",
+      "source_file": "cognitiveservices_foundry.go"
+    },
+    {
+      "permission": "Microsoft.CognitiveServices/accounts/projects/applications/read",
+      "service": "Microsoft.CognitiveServices",
+      "action": "NewListPager",
+      "source_file": "cognitiveservices_foundry.go"
+    },
+    {
+      "permission": "Microsoft.CognitiveServices/accounts/projects/capabilityHosts/read",
+      "service": "Microsoft.CognitiveServices",
+      "action": "NewListPager",
+      "source_file": "cognitiveservices_catalog.go"
+    },
+    {
       "permission": "Microsoft.CognitiveServices/accounts/projects/connections/read",
-      "service": "Microsoft.Cognitiveservices",
+      "service": "Microsoft.CognitiveServices",
       "action": "NewListPager",
       "source_file": "cognitiveservices.go"
     },
     {
       "permission": "Microsoft.CognitiveServices/accounts/projects/read",
-      "service": "Microsoft.Cognitiveservices",
+      "service": "Microsoft.CognitiveServices",
       "action": "NewListPager",
       "source_file": "cognitiveservices.go"
+    },
+    {
+      "permission": "Microsoft.CognitiveServices/accounts/raiBlocklists/raiBlocklistItems/read",
+      "service": "Microsoft.CognitiveServices",
+      "action": "NewListPager",
+      "source_file": "cognitiveservices_catalog.go"
+    },
+    {
+      "permission": "Microsoft.CognitiveServices/accounts/raiBlocklists/read",
+      "service": "Microsoft.CognitiveServices",
+      "action": "NewListPager",
+      "source_file": "cognitiveservices_catalog.go"
     },
     {
       "permission": "Microsoft.CognitiveServices/accounts/raiPolicies/read",
-      "service": "Microsoft.Cognitiveservices",
+      "service": "Microsoft.CognitiveServices",
       "action": "NewListPager",
       "source_file": "cognitiveservices.go"
     },
     {
-      "permission": "Microsoft.CognitiveServices/accounts/raiTopics/read",
-      "service": "Microsoft.Cognitiveservices",
+      "permission": "Microsoft.CognitiveServices/accounts/raiToolLabels/read",
+      "service": "Microsoft.CognitiveServices",
+      "action": "NewListPager",
+      "source_file": "cognitiveservices_foundry.go"
+    },
+    {
+      "permission": "Microsoft.CognitiveServices/accounts/raitopics/read",
+      "service": "Microsoft.CognitiveServices",
       "action": "Get",
       "source_file": "cognitiveservices.go"
     },
     {
-      "permission": "Microsoft.Cognitiveservices/accountCapabilityHosts/read",
-      "service": "Microsoft.Cognitiveservices",
-      "action": "NewListPager",
-      "source_file": "cognitiveservices_catalog.go"
-    },
-    {
-      "permission": "Microsoft.Cognitiveservices/accounts/read",
-      "service": "Microsoft.Cognitiveservices",
+      "permission": "Microsoft.CognitiveServices/accounts/read",
+      "service": "Microsoft.CognitiveServices",
       "action": "NewListPager",
       "source_file": "cognitiveservices.go"
     },
     {
-      "permission": "Microsoft.Cognitiveservices/accounts/read",
-      "service": "Microsoft.Cognitiveservices",
-      "action": "NewListModelsPager",
-      "source_file": "cognitiveservices_catalog.go"
-    },
-    {
-      "permission": "Microsoft.Cognitiveservices/encryptionScopes/read",
-      "service": "Microsoft.Cognitiveservices",
+      "permission": "Microsoft.CognitiveServices/raiExternalSafetyProviders/read",
+      "service": "Microsoft.CognitiveServices",
       "action": "NewListPager",
-      "source_file": "cognitiveservices_catalog.go"
-    },
-    {
-      "permission": "Microsoft.Cognitiveservices/projectCapabilityHosts/read",
-      "service": "Microsoft.Cognitiveservices",
-      "action": "NewListPager",
-      "source_file": "cognitiveservices_catalog.go"
-    },
-    {
-      "permission": "Microsoft.Cognitiveservices/raiBlocklistItems/read",
-      "service": "Microsoft.Cognitiveservices",
-      "action": "NewListPager",
-      "source_file": "cognitiveservices_catalog.go"
-    },
-    {
-      "permission": "Microsoft.Cognitiveservices/raiBlocklists/read",
-      "service": "Microsoft.Cognitiveservices",
-      "action": "NewListPager",
-      "source_file": "cognitiveservices_catalog.go"
+      "source_file": "cognitiveservices_foundry.go"
     },
     {
       "permission": "Microsoft.Compute/diskAccesses/read",
@@ -788,6 +925,12 @@
       "source_file": "compute.go"
     },
     {
+      "permission": "Microsoft.Compute/virtualMachines/runCommands/read",
+      "service": "Microsoft.Compute",
+      "action": "NewListByVirtualMachinePager",
+      "source_file": "compute_runcommands.go"
+    },
+    {
       "permission": "Microsoft.ContainerInstance/containerGroups/read",
       "service": "Microsoft.ContainerInstance",
       "action": "NewListPager",
@@ -842,15 +985,15 @@
       "source_file": "containerregistry.go"
     },
     {
-      "permission": "Microsoft.ContainerService/identityBindings/read",
-      "service": "Microsoft.ContainerService",
-      "action": "NewListByManagedClusterPager",
-      "source_file": "aks.go"
-    },
-    {
       "permission": "Microsoft.ContainerService/managedClusters/agentPools/read",
       "service": "Microsoft.ContainerService",
       "action": "NewListPager",
+      "source_file": "aks.go"
+    },
+    {
+      "permission": "Microsoft.ContainerService/managedClusters/identityBindings/read",
+      "service": "Microsoft.ContainerService",
+      "action": "NewListByManagedClusterPager",
       "source_file": "aks.go"
     },
     {
@@ -860,33 +1003,57 @@
       "source_file": "aks.go"
     },
     {
-      "permission": "Microsoft.ContainerService/trustedAccessRoleBindings/read",
+      "permission": "Microsoft.ContainerService/managedClusters/trustedAccessRoleBindings/read",
       "service": "Microsoft.ContainerService",
       "action": "NewListPager",
       "source_file": "aks_access.go"
     },
     {
-      "permission": "Microsoft.DBforMySQL/advancedThreatProtectionSettings/read",
-      "service": "Microsoft.DBforMySQL",
-      "action": "Get",
-      "source_file": "mysql.go"
-    },
-    {
-      "permission": "Microsoft.DBforMySQL/azureADAdministrators/read",
+      "permission": "Microsoft.DBforMySQL/flexibleServers/administrators/read",
       "service": "Microsoft.DBforMySQL",
       "action": "NewListByServerPager",
       "source_file": "mysql.go"
     },
     {
-      "permission": "Microsoft.DBforMySQL/privateEndpointConnections/read",
+      "permission": "Microsoft.DBforMySQL/flexibleServers/advancedThreatProtectionSettings/read",
+      "service": "Microsoft.DBforMySQL",
+      "action": "Get",
+      "source_file": "mysql.go"
+    },
+    {
+      "permission": "Microsoft.DBforMySQL/flexibleServers/configurations/read",
+      "service": "Microsoft.DBforMySQL",
+      "action": "Get",
+      "source_file": "mysql.go"
+    },
+    {
+      "permission": "Microsoft.DBforMySQL/flexibleServers/databases/read",
+      "service": "Microsoft.DBforMySQL",
+      "action": "NewListByServerPager",
+      "source_file": "mysql.go"
+    },
+    {
+      "permission": "Microsoft.DBforMySQL/flexibleServers/firewallRules/read",
+      "service": "Microsoft.DBforMySQL",
+      "action": "NewListByServerPager",
+      "source_file": "mysql.go"
+    },
+    {
+      "permission": "Microsoft.DBforMySQL/flexibleServers/privateEndpointConnections/read",
       "service": "Microsoft.DBforMySQL",
       "action": "ListByServer",
       "source_file": "mysql.go"
     },
     {
+      "permission": "Microsoft.DBforMySQL/flexibleServers/read",
+      "service": "Microsoft.DBforMySQL",
+      "action": "NewListPager",
+      "source_file": "mysql.go"
+    },
+    {
       "permission": "Microsoft.DBforMySQL/servers/configurations/read",
       "service": "Microsoft.DBforMySQL",
-      "action": "Get",
+      "action": "NewListByServerPager",
       "source_file": "mysql.go"
     },
     {
@@ -916,7 +1083,7 @@
     {
       "permission": "Microsoft.DBforPostgreSQL/flexibleServers/configurations/read",
       "service": "Microsoft.DBforPostgreSQL",
-      "action": "NewListByServerPager",
+      "action": "Get",
       "source_file": "postgresql.go"
     },
     {
@@ -944,19 +1111,13 @@
       "source_file": "postgresql.go"
     },
     {
-      "permission": "Microsoft.DBforPostgreSQL/serverGroupsv2/read",
-      "service": "Microsoft.DBforPostgreSQL",
-      "action": "NewListPager",
-      "source_file": "cosmosdb.go"
-    },
-    {
       "permission": "Microsoft.DataBox/jobs/read",
       "service": "Microsoft.DataBox",
       "action": "Get",
       "source_file": "databox.go"
     },
     {
-      "permission": "Microsoft.DataFactory/factories/integrationruntimes/read",
+      "permission": "Microsoft.DataFactory/factories/integrationRuntimes/read",
       "service": "Microsoft.DataFactory",
       "action": "NewListByFactoryPager",
       "source_file": "datafactory_extras.go"
@@ -968,13 +1129,19 @@
       "source_file": "datafactory_extras.go"
     },
     {
-      "permission": "Microsoft.DataFactory/factories/managedvirtualnetworks/managedprivateendpoints/read",
+      "permission": "Microsoft.DataFactory/factories/managedVirtualNetworks/managedPrivateEndpoints/read",
       "service": "Microsoft.DataFactory",
       "action": "NewListByFactoryPager",
       "source_file": "datafactory_extras.go"
     },
     {
-      "permission": "Microsoft.DataFactory/factories/managedvirtualnetworks/read",
+      "permission": "Microsoft.DataFactory/factories/managedVirtualNetworks/read",
+      "service": "Microsoft.DataFactory",
+      "action": "NewListByFactoryPager",
+      "source_file": "datafactory_extras.go"
+    },
+    {
+      "permission": "Microsoft.DataFactory/factories/privateEndpointConnections/read",
       "service": "Microsoft.DataFactory",
       "action": "NewListByFactoryPager",
       "source_file": "datafactory_extras.go"
@@ -986,10 +1153,40 @@
       "source_file": "datafactory.go"
     },
     {
+      "permission": "Microsoft.DataProtection/backupVaults/backupInstances/read",
+      "service": "Microsoft.DataProtection",
+      "action": "NewListPager",
+      "source_file": "dataprotection_instances.go"
+    },
+    {
+      "permission": "Microsoft.DataProtection/backupVaults/backupInstances/recoveryPoints/read",
+      "service": "Microsoft.DataProtection",
+      "action": "NewListPager",
+      "source_file": "dataprotection_instances.go"
+    },
+    {
+      "permission": "Microsoft.DataProtection/backupVaults/backupPolicies/read",
+      "service": "Microsoft.DataProtection",
+      "action": "NewListPager",
+      "source_file": "dataprotection_instances.go"
+    },
+    {
+      "permission": "Microsoft.DataProtection/backupVaults/backupResourceGuardProxies/read",
+      "service": "Microsoft.DataProtection",
+      "action": "NewListPager",
+      "source_file": "dataprotection_instances.go"
+    },
+    {
       "permission": "Microsoft.DataProtection/backupVaults/read",
       "service": "Microsoft.DataProtection",
       "action": "NewGetInSubscriptionPager",
       "source_file": "dataprotection.go"
+    },
+    {
+      "permission": "Microsoft.DataProtection/subscriptions/resourceGroups/providers/resourceGuards/read",
+      "service": "Microsoft.DataProtection",
+      "action": "Get",
+      "source_file": "dataprotection_instances.go"
     },
     {
       "permission": "Microsoft.Databricks/workspaces/read",
@@ -1004,46 +1201,16 @@
       "source_file": "desktopvirtualization.go"
     },
     {
-      "permission": "Microsoft.Devices/resource/read",
+      "permission": "Microsoft.Devices/IotHubs/certificates/read",
       "service": "Microsoft.Devices",
-      "action": "NewListBySubscriptionPager",
+      "action": "ListByIotHub",
       "source_file": "iot.go"
     },
     {
-      "permission": "Microsoft.DocumentDB/databaseAccounts/cassandraRoleAssignments/read",
-      "service": "Microsoft.DocumentDB",
-      "action": "NewListCassandraRoleAssignmentsPager",
-      "source_file": "cosmosdb_rbac.go"
-    },
-    {
-      "permission": "Microsoft.DocumentDB/databaseAccounts/cassandraRoleDefinitions/read",
-      "service": "Microsoft.DocumentDB",
-      "action": "NewListCassandraRoleDefinitionsPager",
-      "source_file": "cosmosdb_rbac.go"
-    },
-    {
-      "permission": "Microsoft.DocumentDB/databaseAccounts/gremlinRoleAssignments/read",
-      "service": "Microsoft.DocumentDB",
-      "action": "NewListGremlinRoleAssignmentsPager",
-      "source_file": "cosmosdb_rbac.go"
-    },
-    {
-      "permission": "Microsoft.DocumentDB/databaseAccounts/gremlinRoleDefinitions/read",
-      "service": "Microsoft.DocumentDB",
-      "action": "NewListGremlinRoleDefinitionsPager",
-      "source_file": "cosmosdb_rbac.go"
-    },
-    {
-      "permission": "Microsoft.DocumentDB/databaseAccounts/mongoMIRoleAssignments/read",
-      "service": "Microsoft.DocumentDB",
-      "action": "NewListMongoMIRoleAssignmentsPager",
-      "source_file": "cosmosdb_rbac.go"
-    },
-    {
-      "permission": "Microsoft.DocumentDB/databaseAccounts/mongoMIRoleDefinitions/read",
-      "service": "Microsoft.DocumentDB",
-      "action": "NewListMongoMIRoleDefinitionsPager",
-      "source_file": "cosmosdb_rbac.go"
+      "permission": "Microsoft.Devices/IotHubs/read",
+      "service": "Microsoft.Devices",
+      "action": "NewListBySubscriptionPager",
+      "source_file": "iot.go"
     },
     {
       "permission": "Microsoft.DocumentDB/databaseAccounts/privateEndpointConnections/read",
@@ -1064,6 +1231,12 @@
       "source_file": "cosmosdb_extras.go"
     },
     {
+      "permission": "Microsoft.DocumentDB/databaseAccounts/sqlDatabases/read",
+      "service": "Microsoft.DocumentDB",
+      "action": "NewListSQLDatabasesPager",
+      "source_file": "cosmosdb_extras.go"
+    },
+    {
       "permission": "Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments/read",
       "service": "Microsoft.DocumentDB",
       "action": "NewListSQLRoleAssignmentsPager",
@@ -1076,20 +1249,8 @@
       "source_file": "cosmosdb.go"
     },
     {
-      "permission": "Microsoft.DocumentDB/databaseAccounts/tableRoleAssignments/read",
-      "service": "Microsoft.DocumentDB",
-      "action": "NewListTableRoleAssignmentsPager",
-      "source_file": "cosmosdb_rbac.go"
-    },
-    {
-      "permission": "Microsoft.DocumentDB/databaseAccounts/tableRoleDefinitions/read",
-      "service": "Microsoft.DocumentDB",
-      "action": "NewListTableRoleDefinitionsPager",
-      "source_file": "cosmosdb_rbac.go"
-    },
-    {
       "permission": "Microsoft.DocumentDB/mongoClusters/read",
-      "service": "Microsoft.Mongocluster",
+      "service": "Microsoft.DocumentDB",
       "action": "NewListPager",
       "source_file": "cosmosdb.go"
     },
@@ -1100,7 +1261,7 @@
       "source_file": "elasticsan.go"
     },
     {
-      "permission": "Microsoft.ElasticSan/elasticSans/volumeGroups/read",
+      "permission": "Microsoft.ElasticSan/elasticSans/volumegroups/read",
       "service": "Microsoft.ElasticSan",
       "action": "NewListByElasticSanPager",
       "source_file": "elasticsan.go"
@@ -1116,6 +1277,12 @@
       "service": "Microsoft.EventGrid",
       "action": "NewListBySubscriptionPager",
       "source_file": "eventgrid.go"
+    },
+    {
+      "permission": "Microsoft.EventGrid/namespaces/caCertificates/read",
+      "service": "Microsoft.EventGrid",
+      "action": "NewListByNamespacePager",
+      "source_file": "eventgrid_subscriptions.go"
     },
     {
       "permission": "Microsoft.EventGrid/namespaces/read",
@@ -1148,6 +1315,18 @@
       "source_file": "eventgrid.go"
     },
     {
+      "permission": "Microsoft.EventHub/namespaces/authorizationRules/read",
+      "service": "Microsoft.EventHub",
+      "action": "NewListAuthorizationRulesPager",
+      "source_file": "eventhub.go"
+    },
+    {
+      "permission": "Microsoft.EventHub/namespaces/eventhubs/authorizationRules/read",
+      "service": "Microsoft.EventHub",
+      "action": "NewListAuthorizationRulesPager",
+      "source_file": "eventhub.go"
+    },
+    {
       "permission": "Microsoft.EventHub/namespaces/eventhubs/consumergroups/read",
       "service": "Microsoft.EventHub",
       "action": "NewListByEventHubPager",
@@ -1156,25 +1335,19 @@
     {
       "permission": "Microsoft.EventHub/namespaces/eventhubs/read",
       "service": "Microsoft.EventHub",
-      "action": "NewListAuthorizationRulesPager",
+      "action": "NewListByNamespacePager",
       "source_file": "eventhub.go"
     },
     {
       "permission": "Microsoft.EventHub/namespaces/read",
       "service": "Microsoft.EventHub",
-      "action": "NewListAuthorizationRulesPager",
+      "action": "NewListPager",
       "source_file": "eventhub.go"
     },
     {
       "permission": "Microsoft.FileShares/fileShares/read",
       "service": "Microsoft.FileShares",
       "action": "NewListBySubscriptionPager",
-      "source_file": "fileshares.go"
-    },
-    {
-      "permission": "Microsoft.FileShares/fileShares/snapshots/read",
-      "service": "Microsoft.FileShares",
-      "action": "NewListByFileSharePager",
       "source_file": "fileshares.go"
     },
     {
@@ -1202,12 +1375,6 @@
       "source_file": "monitor.go"
     },
     {
-      "permission": "Microsoft.Insights/activityLogs/read",
-      "service": "Microsoft.Insights",
-      "action": "NewListPager",
-      "source_file": "monitor.go"
-    },
-    {
       "permission": "Microsoft.Insights/components/read",
       "service": "Microsoft.Insights",
       "action": "Get",
@@ -1220,13 +1387,19 @@
       "source_file": "monitor.go"
     },
     {
-      "permission": "Microsoft.Insights/diagnosticSettingsCategory/read",
+      "permission": "Microsoft.Insights/diagnosticSettingsCategories/read",
       "service": "Microsoft.Insights",
       "action": "NewListPager",
       "source_file": "monitor.go"
     },
     {
-      "permission": "Microsoft.Insights/logProfiles/read",
+      "permission": "Microsoft.Insights/eventtypes/values/Read",
+      "service": "Microsoft.Insights",
+      "action": "NewListPager",
+      "source_file": "monitor.go"
+    },
+    {
+      "permission": "Microsoft.Insights/logprofiles/read",
       "service": "Microsoft.Insights",
       "action": "NewListPager",
       "source_file": "monitor.go"
@@ -1238,13 +1411,25 @@
       "source_file": "monitor.go"
     },
     {
+      "permission": "Microsoft.Insights/privateLinkScopes/read",
+      "service": "Microsoft.Insights",
+      "action": "Get",
+      "source_file": "monitor_privatelinkscopes.go"
+    },
+    {
+      "permission": "Microsoft.Insights/privateLinkScopes/scopedResources/read",
+      "service": "Microsoft.Insights",
+      "action": "NewListByPrivateLinkScopePager",
+      "source_file": "monitor_privatelinkscopes.go"
+    },
+    {
       "permission": "Microsoft.Insights/scheduledQueryRules/read",
       "service": "Microsoft.Insights",
       "action": "NewListBySubscriptionPager",
       "source_file": "monitor.go"
     },
     {
-      "permission": "Microsoft.KeyVault/managedHsms/read",
+      "permission": "Microsoft.KeyVault/managedHSMs/read",
       "service": "Microsoft.KeyVault",
       "action": "NewListBySubscriptionPager",
       "source_file": "keyvault.go"
@@ -1256,7 +1441,43 @@
       "source_file": "keyvault.go"
     },
     {
-      "permission": "Microsoft.Kusto/clusterPrincipalAssignments/read",
+      "permission": "Microsoft.Kusto/clusters/databases/dataConnections/read",
+      "service": "Microsoft.Kusto",
+      "action": "NewListByDatabasePager",
+      "source_file": "kusto.go"
+    },
+    {
+      "permission": "Microsoft.Kusto/clusters/databases/principalAssignments/read",
+      "service": "Microsoft.Kusto",
+      "action": "NewListPager",
+      "source_file": "kusto.go"
+    },
+    {
+      "permission": "Microsoft.Kusto/clusters/databases/read",
+      "service": "Microsoft.Kusto",
+      "action": "NewListByClusterPager",
+      "source_file": "kusto.go"
+    },
+    {
+      "permission": "Microsoft.Kusto/clusters/listCalloutPolicies/action",
+      "service": "Microsoft.Kusto",
+      "action": "NewListCalloutPoliciesPager",
+      "source_file": "kusto.go"
+    },
+    {
+      "permission": "Microsoft.Kusto/clusters/managedPrivateEndpoints/read",
+      "service": "Microsoft.Kusto",
+      "action": "NewListPager",
+      "source_file": "kusto.go"
+    },
+    {
+      "permission": "Microsoft.Kusto/clusters/principalAssignments/read",
+      "service": "Microsoft.Kusto",
+      "action": "NewListPager",
+      "source_file": "kusto.go"
+    },
+    {
+      "permission": "Microsoft.Kusto/clusters/privateEndpointConnections/read",
       "service": "Microsoft.Kusto",
       "action": "NewListPager",
       "source_file": "kusto.go"
@@ -1268,61 +1489,25 @@
       "source_file": "kusto.go"
     },
     {
-      "permission": "Microsoft.Kusto/dataConnections/read",
-      "service": "Microsoft.Kusto",
-      "action": "NewListByDatabasePager",
-      "source_file": "kusto.go"
-    },
-    {
-      "permission": "Microsoft.Kusto/databasePrincipalAssignments/read",
-      "service": "Microsoft.Kusto",
-      "action": "NewListPager",
-      "source_file": "kusto.go"
-    },
-    {
-      "permission": "Microsoft.Kusto/databases/read",
-      "service": "Microsoft.Kusto",
-      "action": "NewListByClusterPager",
-      "source_file": "kusto.go"
-    },
-    {
-      "permission": "Microsoft.Kusto/managedPrivateEndpoints/read",
-      "service": "Microsoft.Kusto",
-      "action": "NewListPager",
-      "source_file": "kusto.go"
-    },
-    {
-      "permission": "Microsoft.Kusto/privateEndpointConnections/read",
-      "service": "Microsoft.Kusto",
-      "action": "NewListPager",
-      "source_file": "kusto.go"
-    },
-    {
       "permission": "Microsoft.Logic/workflows/read",
       "service": "Microsoft.Logic",
       "action": "NewListBySubscriptionPager",
       "source_file": "logic.go"
     },
     {
-      "permission": "Microsoft.MachineLearningServices/batchDeployments/read",
+      "permission": "Microsoft.MachineLearningServices/registries/read",
+      "service": "Microsoft.MachineLearningServices",
+      "action": "NewListBySubscriptionPager",
+      "source_file": "machinelearning_registries.go"
+    },
+    {
+      "permission": "Microsoft.MachineLearningServices/workspaces/batchEndpoints/deployments/read",
       "service": "Microsoft.MachineLearningServices",
       "action": "NewListPager",
       "source_file": "machinelearning_data.go"
     },
     {
-      "permission": "Microsoft.MachineLearningServices/batchEndpoints/read",
-      "service": "Microsoft.MachineLearningServices",
-      "action": "NewListPager",
-      "source_file": "machinelearning_data.go"
-    },
-    {
-      "permission": "Microsoft.MachineLearningServices/datastores/read",
-      "service": "Microsoft.MachineLearningServices",
-      "action": "NewListPager",
-      "source_file": "machinelearning_data.go"
-    },
-    {
-      "permission": "Microsoft.MachineLearningServices/workspaceConnections/read",
+      "permission": "Microsoft.MachineLearningServices/workspaces/batchEndpoints/read",
       "service": "Microsoft.MachineLearningServices",
       "action": "NewListPager",
       "source_file": "machinelearning_data.go"
@@ -1332,6 +1517,18 @@
       "service": "Microsoft.MachineLearningServices",
       "action": "NewListPager",
       "source_file": "machinelearning.go"
+    },
+    {
+      "permission": "Microsoft.MachineLearningServices/workspaces/connections/read",
+      "service": "Microsoft.MachineLearningServices",
+      "action": "NewListPager",
+      "source_file": "machinelearning_data.go"
+    },
+    {
+      "permission": "Microsoft.MachineLearningServices/workspaces/datastores/read",
+      "service": "Microsoft.MachineLearningServices",
+      "action": "NewListPager",
+      "source_file": "machinelearning_data.go"
     },
     {
       "permission": "Microsoft.MachineLearningServices/workspaces/models/read",
@@ -1364,7 +1561,7 @@
       "source_file": "machinelearning.go"
     },
     {
-      "permission": "Microsoft.ManagedIdentity/federatedIdentityCredentials/read",
+      "permission": "Microsoft.ManagedIdentity/userAssignedIdentities/federatedIdentityCredentials/read",
       "service": "Microsoft.ManagedIdentity",
       "action": "NewListPager",
       "source_file": "iam.go"
@@ -1376,22 +1573,28 @@
       "source_file": "iam.go"
     },
     {
-      "permission": "Microsoft.Managedservices/registrationAssignments/read",
-      "service": "Microsoft.Managedservices",
+      "permission": "Microsoft.ManagedServices/registrationAssignments/read",
+      "service": "Microsoft.ManagedServices",
       "action": "NewListPager",
       "source_file": "lighthouse.go"
     },
     {
-      "permission": "Microsoft.Managedservices/registrationDefinitions/read",
-      "service": "Microsoft.Managedservices",
+      "permission": "Microsoft.ManagedServices/registrationDefinitions/read",
+      "service": "Microsoft.ManagedServices",
       "action": "NewListPager",
       "source_file": "lighthouse.go"
     },
     {
-      "permission": "Microsoft.Management/managementGroups/read",
+      "permission": "Microsoft.Management/getEntities/action",
       "service": "Microsoft.Management",
       "action": "NewListPager",
       "source_file": "managementgroups.go"
+    },
+    {
+      "permission": "Microsoft.Management/managementGroups/settings/read",
+      "service": "Microsoft.Management",
+      "action": "Get",
+      "source_file": "tenant_settings.go"
     },
     {
       "permission": "Microsoft.NetApp/netAppAccounts/capacityPools/read",
@@ -1418,16 +1621,28 @@
       "source_file": "network.go"
     },
     {
-      "permission": "Microsoft.Network/adminRuleCollections/read",
+      "permission": "Microsoft.Network/ExpressRoutePorts/read",
       "service": "Microsoft.Network",
       "action": "NewListPager",
-      "source_file": "network_avnm.go"
+      "source_file": "network_connectivity.go"
     },
     {
-      "permission": "Microsoft.Network/adminRules/read",
+      "permission": "Microsoft.Network/FrontDoorWebApplicationFirewallPolicies/read",
       "service": "Microsoft.Network",
-      "action": "NewListPager",
-      "source_file": "network_avnm.go"
+      "action": "Get",
+      "source_file": "frontdoor_waf.go"
+    },
+    {
+      "permission": "Microsoft.Network/IpAllocations/read",
+      "service": "Microsoft.Network",
+      "action": "Get",
+      "source_file": "network_ip_prefixes.go"
+    },
+    {
+      "permission": "Microsoft.Network/applicationGatewayAvailableSslOptions/predefinedPolicies/read",
+      "service": "Microsoft.Network",
+      "action": "NewListAvailableSSLPredefinedPoliciesPager",
+      "source_file": "network.go"
     },
     {
       "permission": "Microsoft.Network/applicationGateways/read",
@@ -1466,16 +1681,16 @@
       "source_file": "network.go"
     },
     {
-      "permission": "Microsoft.Network/connectivityConfigurations/read",
-      "service": "Microsoft.Network",
-      "action": "NewListPager",
-      "source_file": "network_avnm.go"
-    },
-    {
-      "permission": "Microsoft.Network/customIPPrefixes/read",
+      "permission": "Microsoft.Network/customIpPrefixes/read",
       "service": "Microsoft.Network",
       "action": "Get",
       "source_file": "network_ip_prefixes.go"
+    },
+    {
+      "permission": "Microsoft.Network/ddosCustomPolicies/read",
+      "service": "Microsoft.Network",
+      "action": "Get",
+      "source_file": "network_ddos_custom_policy.go"
     },
     {
       "permission": "Microsoft.Network/ddosProtectionPlans/read",
@@ -1484,15 +1699,15 @@
       "source_file": "network.go"
     },
     {
-      "permission": "Microsoft.Network/dnszones/read",
-      "service": "Microsoft.Dns",
-      "action": "NewListPager",
+      "permission": "Microsoft.Network/dnsZones/recordsets/read",
+      "service": "Microsoft.Network",
+      "action": "NewListByDNSZonePager",
       "source_file": "dns.go"
     },
     {
-      "permission": "Microsoft.Network/dnszones/recordsets/read",
-      "service": "Microsoft.Dns",
-      "action": "NewListByDNSZonePager",
+      "permission": "Microsoft.Network/dnszones/read",
+      "service": "Microsoft.Network",
+      "action": "NewListPager",
       "source_file": "dns.go"
     },
     {
@@ -1520,10 +1735,16 @@
       "source_file": "network_connectivity.go"
     },
     {
-      "permission": "Microsoft.Network/expressRoutePorts/read",
+      "permission": "Microsoft.Network/expressRouteLags/authorizations/read",
       "service": "Microsoft.Network",
       "action": "NewListPager",
-      "source_file": "network_connectivity.go"
+      "source_file": "network_expressroute_lag.go"
+    },
+    {
+      "permission": "Microsoft.Network/expressRouteLags/read",
+      "service": "Microsoft.Network",
+      "action": "NewListPager",
+      "source_file": "network_expressroute_lag.go"
     },
     {
       "permission": "Microsoft.Network/firewallPolicies/read",
@@ -1538,31 +1759,13 @@
       "source_file": "network_expansion.go"
     },
     {
-      "permission": "Microsoft.Network/firewallPolicyRuleCollectionGroups/read",
+      "permission": "Microsoft.Network/firewallPolicies/ruleCollectionGroups/read",
       "service": "Microsoft.Network",
       "action": "NewListPager",
       "source_file": "network.go"
     },
     {
-      "permission": "Microsoft.Network/frontdoorWebApplicationFirewallPolicies/read",
-      "service": "Microsoft.Network",
-      "action": "Get",
-      "source_file": "frontdoor_waf.go"
-    },
-    {
-      "permission": "Microsoft.Network/groups/read",
-      "service": "Microsoft.Network",
-      "action": "Get",
-      "source_file": "network_avnm.go"
-    },
-    {
-      "permission": "Microsoft.Network/iPAllocations/read",
-      "service": "Microsoft.Network",
-      "action": "Get",
-      "source_file": "network_ip_prefixes.go"
-    },
-    {
-      "permission": "Microsoft.Network/iPGroups/read",
+      "permission": "Microsoft.Network/ipGroups/read",
       "service": "Microsoft.Network",
       "action": "Get",
       "source_file": "network_ipgroup.go"
@@ -1578,12 +1781,6 @@
       "service": "Microsoft.Network",
       "action": "Get",
       "source_file": "network.go"
-    },
-    {
-      "permission": "Microsoft.Network/managers/read",
-      "service": "Microsoft.Network",
-      "action": "NewListBySubscriptionPager",
-      "source_file": "network_avnm.go"
     },
     {
       "permission": "Microsoft.Network/natGateways/read",
@@ -1604,10 +1801,82 @@
       "source_file": "network.go"
     },
     {
+      "permission": "Microsoft.Network/networkManagers/connectivityConfigurations/read",
+      "service": "Microsoft.Network",
+      "action": "NewListPager",
+      "source_file": "network_avnm.go"
+    },
+    {
+      "permission": "Microsoft.Network/networkManagers/networkGroups/read",
+      "service": "Microsoft.Network",
+      "action": "Get",
+      "source_file": "network_avnm.go"
+    },
+    {
+      "permission": "Microsoft.Network/networkManagers/networkGroups/staticMembers/read",
+      "service": "Microsoft.Network",
+      "action": "NewListPager",
+      "source_file": "network_avnm.go"
+    },
+    {
+      "permission": "Microsoft.Network/networkManagers/read",
+      "service": "Microsoft.Network",
+      "action": "NewListBySubscriptionPager",
+      "source_file": "network_avnm.go"
+    },
+    {
+      "permission": "Microsoft.Network/networkManagers/securityAdminConfigurations/read",
+      "service": "Microsoft.Network",
+      "action": "NewListPager",
+      "source_file": "network_avnm.go"
+    },
+    {
+      "permission": "Microsoft.Network/networkManagers/securityAdminConfigurations/ruleCollections/read",
+      "service": "Microsoft.Network",
+      "action": "NewListPager",
+      "source_file": "network_avnm.go"
+    },
+    {
+      "permission": "Microsoft.Network/networkManagers/securityAdminConfigurations/ruleCollections/rules/read",
+      "service": "Microsoft.Network",
+      "action": "NewListPager",
+      "source_file": "network_avnm.go"
+    },
+    {
       "permission": "Microsoft.Network/networkSecurityGroups/read",
       "service": "Microsoft.Network",
       "action": "NewListAllPager",
       "source_file": "network.go"
+    },
+    {
+      "permission": "Microsoft.Network/networkSecurityPerimeters/profiles/accessRules/read",
+      "service": "Microsoft.Network",
+      "action": "NewListPager",
+      "source_file": "network_perimeter.go"
+    },
+    {
+      "permission": "Microsoft.Network/networkSecurityPerimeters/profiles/read",
+      "service": "Microsoft.Network",
+      "action": "Get",
+      "source_file": "network_perimeter.go"
+    },
+    {
+      "permission": "Microsoft.Network/networkSecurityPerimeters/read",
+      "service": "Microsoft.Network",
+      "action": "NewListBySubscriptionPager",
+      "source_file": "network_perimeter.go"
+    },
+    {
+      "permission": "Microsoft.Network/networkSecurityPerimeters/resourceAssociations/read",
+      "service": "Microsoft.Network",
+      "action": "NewListPager",
+      "source_file": "network_perimeter.go"
+    },
+    {
+      "permission": "Microsoft.Network/networkVirtualAppliances/read",
+      "service": "Microsoft.Network",
+      "action": "NewListPager",
+      "source_file": "network_virtual_appliances.go"
     },
     {
       "permission": "Microsoft.Network/networkWatchers/connectionMonitors/read",
@@ -1635,13 +1904,13 @@
     },
     {
       "permission": "Microsoft.Network/privateDnsZones/read",
-      "service": "Microsoft.Privatedns",
+      "service": "Microsoft.Network",
       "action": "Get",
       "source_file": "dns.go"
     },
     {
       "permission": "Microsoft.Network/privateDnsZones/virtualNetworkLinks/read",
-      "service": "Microsoft.Privatedns",
+      "service": "Microsoft.Network",
       "action": "NewListPager",
       "source_file": "dns.go"
     },
@@ -1655,6 +1924,12 @@
       "permission": "Microsoft.Network/privateEndpoints/read",
       "service": "Microsoft.Network",
       "action": "Get",
+      "source_file": "network.go"
+    },
+    {
+      "permission": "Microsoft.Network/privateLinkServices/privateEndpointConnections/read",
+      "service": "Microsoft.Network",
+      "action": "NewListPrivateEndpointConnectionsPager",
       "source_file": "network.go"
     },
     {
@@ -1700,76 +1975,16 @@
       "source_file": "network.go"
     },
     {
-      "permission": "Microsoft.Network/securityAdminConfigurations/read",
-      "service": "Microsoft.Network",
-      "action": "NewListPager",
-      "source_file": "network_avnm.go"
-    },
-    {
-      "permission": "Microsoft.Network/securityPerimeterAccessRules/read",
-      "service": "Microsoft.Network",
-      "action": "NewListPager",
-      "source_file": "network_perimeter.go"
-    },
-    {
-      "permission": "Microsoft.Network/securityPerimeterAssociations/read",
-      "service": "Microsoft.Network",
-      "action": "NewListPager",
-      "source_file": "network_perimeter.go"
-    },
-    {
-      "permission": "Microsoft.Network/securityPerimeterProfiles/read",
-      "service": "Microsoft.Network",
-      "action": "Get",
-      "source_file": "network_perimeter.go"
-    },
-    {
-      "permission": "Microsoft.Network/securityPerimeters/read",
-      "service": "Microsoft.Network",
-      "action": "NewListBySubscriptionPager",
-      "source_file": "network_perimeter.go"
-    },
-    {
       "permission": "Microsoft.Network/serviceEndpointPolicies/read",
       "service": "Microsoft.Network",
       "action": "NewListPager",
       "source_file": "network.go"
     },
     {
-      "permission": "Microsoft.Network/staticMembers/read",
+      "permission": "Microsoft.Network/trafficmanagerprofiles/read",
       "service": "Microsoft.Network",
-      "action": "NewListPager",
-      "source_file": "network_avnm.go"
-    },
-    {
-      "permission": "Microsoft.Network/trafficManagerProfiles/read",
-      "service": "Microsoft.Trafficmanager",
       "action": "NewListBySubscriptionPager",
       "source_file": "network_expansion.go"
-    },
-    {
-      "permission": "Microsoft.Network/vPNGateways/read",
-      "service": "Microsoft.Network",
-      "action": "NewListPager",
-      "source_file": "network_connectivity.go"
-    },
-    {
-      "permission": "Microsoft.Network/vPNServerConfigurations/read",
-      "service": "Microsoft.Network",
-      "action": "NewListPager",
-      "source_file": "network_connectivity.go"
-    },
-    {
-      "permission": "Microsoft.Network/vPNSites/read",
-      "service": "Microsoft.Network",
-      "action": "Get",
-      "source_file": "network_expansion.go"
-    },
-    {
-      "permission": "Microsoft.Network/virtualAppliances/read",
-      "service": "Microsoft.Network",
-      "action": "NewListPager",
-      "source_file": "network_virtual_appliances.go"
     },
     {
       "permission": "Microsoft.Network/virtualHubs/hubRouteTables/read",
@@ -1788,6 +2003,18 @@
       "service": "Microsoft.Network",
       "action": "Get",
       "source_file": "network_expansion.go"
+    },
+    {
+      "permission": "Microsoft.Network/virtualNetworkAppliances/capabilities/read",
+      "service": "Microsoft.Network",
+      "action": "NewListPager",
+      "source_file": "network_vnet_appliances.go"
+    },
+    {
+      "permission": "Microsoft.Network/virtualNetworkAppliances/read",
+      "service": "Microsoft.Network",
+      "action": "NewListAllPager",
+      "source_file": "network_vnet_appliances.go"
     },
     {
       "permission": "Microsoft.Network/virtualNetworkGateways/read",
@@ -1832,21 +2059,51 @@
       "source_file": "network_expansion.go"
     },
     {
-      "permission": "Microsoft.OperationalInsights/querypacks/read",
+      "permission": "Microsoft.Network/vpnGateways/read",
+      "service": "Microsoft.Network",
+      "action": "NewListPager",
+      "source_file": "network_connectivity.go"
+    },
+    {
+      "permission": "Microsoft.Network/vpnServerConfigurations/read",
+      "service": "Microsoft.Network",
+      "action": "NewListPager",
+      "source_file": "network_connectivity.go"
+    },
+    {
+      "permission": "Microsoft.Network/vpnSites/read",
+      "service": "Microsoft.Network",
+      "action": "Get",
+      "source_file": "network_expansion.go"
+    },
+    {
+      "permission": "Microsoft.OperationalInsights/queryPacks/queries/read",
       "service": "Microsoft.OperationalInsights",
       "action": "NewListPager",
       "source_file": "loganalytics.go"
     },
     {
-      "permission": "Microsoft.OperationalInsights/workspaces/dataexports/read",
+      "permission": "Microsoft.OperationalInsights/queryPacks/read",
+      "service": "Microsoft.OperationalInsights",
+      "action": "NewListPager",
+      "source_file": "loganalytics.go"
+    },
+    {
+      "permission": "Microsoft.OperationalInsights/workspaces/dataExports/read",
       "service": "Microsoft.OperationalInsights",
       "action": "NewListByWorkspacePager",
       "source_file": "loganalytics.go"
     },
     {
-      "permission": "Microsoft.OperationalInsights/workspaces/linkedservices/read",
+      "permission": "Microsoft.OperationalInsights/workspaces/linkedServices/read",
       "service": "Microsoft.OperationalInsights",
       "action": "NewListByWorkspacePager",
+      "source_file": "loganalytics.go"
+    },
+    {
+      "permission": "Microsoft.OperationalInsights/workspaces/networkSecurityPerimeterConfigurations/read",
+      "service": "Microsoft.OperationalInsights",
+      "action": "NewListNSPPager",
       "source_file": "loganalytics.go"
     },
     {
@@ -1862,22 +2119,28 @@
       "source_file": "sentinel.go"
     },
     {
-      "permission": "Microsoft.OperationalInsights/workspaces/savedSearches/read",
-      "service": "Microsoft.OperationalInsights",
-      "action": "NewListPager",
-      "source_file": "loganalytics.go"
-    },
-    {
       "permission": "Microsoft.OperationalInsights/workspaces/tables/read",
       "service": "Microsoft.OperationalInsights",
       "action": "NewListByWorkspacePager",
       "source_file": "loganalytics.go"
     },
     {
-      "permission": "Microsoft.Policyinsights/policyStates/read",
-      "service": "Microsoft.Policyinsights",
+      "permission": "Microsoft.PolicyInsights/attestations/read",
+      "service": "Microsoft.PolicyInsights",
+      "action": "NewListForSubscriptionPager",
+      "source_file": "policy_remediations.go"
+    },
+    {
+      "permission": "Microsoft.PolicyInsights/policyStates/queryResults/action",
+      "service": "Microsoft.PolicyInsights",
       "action": "NewListQueryResultsForSubscriptionPager",
       "source_file": "policy.go"
+    },
+    {
+      "permission": "Microsoft.PolicyInsights/remediations/read",
+      "service": "Microsoft.PolicyInsights",
+      "action": "NewListForSubscriptionPager",
+      "source_file": "policy_remediations.go"
     },
     {
       "permission": "Microsoft.Purview/accounts/read",
@@ -1886,27 +2149,27 @@
       "source_file": "purview.go"
     },
     {
-      "permission": "Microsoft.RecoveryServices/Vaults/backupPolicies/read",
-      "service": "Microsoft.RecoveryServices",
-      "action": "NewListPager",
-      "source_file": "recoveryservices.go"
-    },
-    {
-      "permission": "Microsoft.RecoveryServices/Vaults/backupProtectedItems/read",
-      "service": "Microsoft.RecoveryServices",
-      "action": "NewListPager",
-      "source_file": "recoveryservices.go"
-    },
-    {
       "permission": "Microsoft.RecoveryServices/Vaults/backupconfig/read",
       "service": "Microsoft.RecoveryServices",
       "action": "Get",
       "source_file": "recoveryservices.go"
     },
     {
-      "permission": "Microsoft.RecoveryServices/deletedVaults/read",
+      "permission": "Microsoft.RecoveryServices/locations/deletedVaults/read",
       "service": "Microsoft.RecoveryServices",
       "action": "NewListBySubscriptionIDPager",
+      "source_file": "recoveryservices.go"
+    },
+    {
+      "permission": "Microsoft.RecoveryServices/vaults/backupPolicies/read",
+      "service": "Microsoft.RecoveryServices",
+      "action": "NewListPager",
+      "source_file": "recoveryservices.go"
+    },
+    {
+      "permission": "Microsoft.RecoveryServices/vaults/backupProtectedItems/read",
+      "service": "Microsoft.RecoveryServices",
+      "action": "NewListPager",
       "source_file": "recoveryservices.go"
     },
     {
@@ -1922,16 +2185,16 @@
       "source_file": "deployments.go"
     },
     {
-      "permission": "Microsoft.Resources/resources/read",
+      "permission": "Microsoft.Resources/subscriptions/locations/read",
       "service": "Microsoft.Resources",
-      "action": "NewListPager",
-      "source_file": "discovery.go"
+      "action": "NewListLocationsPager",
+      "source_file": "locations.go"
     },
     {
-      "permission": "Microsoft.Resources/resources/read",
+      "permission": "Microsoft.Resources/subscriptions/locations/read",
       "service": "Microsoft.Resources",
-      "action": "NewListPager",
-      "source_file": "resources.go"
+      "action": "NewListLocationsPager",
+      "source_file": "recoveryservices.go"
     },
     {
       "permission": "Microsoft.Resources/subscriptions/read",
@@ -1940,16 +2203,34 @@
       "source_file": "client_subscriptions.go"
     },
     {
-      "permission": "Microsoft.Resources/subscriptions/read",
-      "service": "Microsoft.Resources",
-      "action": "NewListLocationsPager",
-      "source_file": "recoveryservices.go"
-    },
-    {
-      "permission": "Microsoft.Resources/subscriptions/resourceGroups/read",
+      "permission": "Microsoft.Resources/subscriptions/resourcegroups/read",
       "service": "Microsoft.Resources",
       "action": "NewListPager",
       "source_file": "resource_groups.go"
+    },
+    {
+      "permission": "Microsoft.Resources/subscriptions/resourcegroups/resources/read",
+      "service": "Microsoft.Resources",
+      "action": "NewListByResourceGroupPager",
+      "source_file": "resource_context.go"
+    },
+    {
+      "permission": "Microsoft.Resources/subscriptions/resources/read",
+      "service": "Microsoft.Resources",
+      "action": "NewListPager",
+      "source_file": "discovery.go"
+    },
+    {
+      "permission": "Microsoft.Resources/subscriptions/resources/read",
+      "service": "Microsoft.Resources",
+      "action": "NewListPager",
+      "source_file": "resources.go"
+    },
+    {
+      "permission": "Microsoft.Search/searchServices/networkSecurityPerimeterConfigurations/read",
+      "service": "Microsoft.Search",
+      "action": "NewListByServicePager",
+      "source_file": "search.go"
     },
     {
       "permission": "Microsoft.Search/searchServices/read",
@@ -1976,25 +2257,25 @@
       "source_file": "cloud_defender.go"
     },
     {
+      "permission": "Microsoft.Security/assessments/governanceAssignments/read",
+      "service": "Microsoft.Security",
+      "action": "NewListPager",
+      "source_file": "cloud_defender_governance.go"
+    },
+    {
       "permission": "Microsoft.Security/assessments/read",
       "service": "Microsoft.Security",
       "action": "NewListPager",
       "source_file": "cloud_defender.go"
     },
     {
-      "permission": "Microsoft.Security/autoProvisioningSettings/read",
-      "service": "Microsoft.Security",
-      "action": "Get",
-      "source_file": "cloud_defender.go"
-    },
-    {
-      "permission": "Microsoft.Security/automations/read",
+      "permission": "Microsoft.Security/assessments/subAssessments/read",
       "service": "Microsoft.Security",
       "action": "NewListPager",
       "source_file": "cloud_defender.go"
     },
     {
-      "permission": "Microsoft.Security/contacts/read",
+      "permission": "Microsoft.Security/automations/read",
       "service": "Microsoft.Security",
       "action": "NewListPager",
       "source_file": "cloud_defender.go"
@@ -2006,6 +2287,12 @@
       "source_file": "storage_extras.go"
     },
     {
+      "permission": "Microsoft.Security/governanceRules/read",
+      "service": "Microsoft.Security",
+      "action": "NewListPager",
+      "source_file": "cloud_defender_governance.go"
+    },
+    {
       "permission": "Microsoft.Security/jitNetworkAccessPolicies/read",
       "service": "Microsoft.Security",
       "action": "NewListPager",
@@ -2015,18 +2302,6 @@
       "permission": "Microsoft.Security/pricings/read",
       "service": "Microsoft.Security",
       "action": "Get",
-      "source_file": "cloud_defender.go"
-    },
-    {
-      "permission": "Microsoft.Security/regulatoryComplianceControls/read",
-      "service": "Microsoft.Security",
-      "action": "NewListPager",
-      "source_file": "cloud_defender.go"
-    },
-    {
-      "permission": "Microsoft.Security/regulatoryComplianceStandards/read",
-      "service": "Microsoft.Security",
-      "action": "NewListPager",
       "source_file": "cloud_defender.go"
     },
     {
@@ -2042,15 +2317,15 @@
       "source_file": "cloud_defender.go"
     },
     {
-      "permission": "Microsoft.Security/settings/read",
+      "permission": "Microsoft.Security/securityContacts/read",
       "service": "Microsoft.Security",
-      "action": "Get",
+      "action": "NewListPager",
       "source_file": "cloud_defender.go"
     },
     {
-      "permission": "Microsoft.Security/subAssessments/read",
+      "permission": "Microsoft.Security/settings/read",
       "service": "Microsoft.Security",
-      "action": "NewListPager",
+      "action": "Get",
       "source_file": "cloud_defender.go"
     },
     {
@@ -2060,43 +2335,67 @@
       "source_file": "cloud_defender.go"
     },
     {
-      "permission": "Microsoft.Securityinsights/alertRules/read",
-      "service": "Microsoft.Securityinsights",
+      "permission": "Microsoft.SecurityInsights/alertRules/read",
+      "service": "Microsoft.SecurityInsights",
       "action": "NewListPager",
       "source_file": "sentinel.go"
     },
     {
-      "permission": "Microsoft.Securityinsights/automationRules/read",
-      "service": "Microsoft.Securityinsights",
+      "permission": "Microsoft.SecurityInsights/automationRules/read",
+      "service": "Microsoft.SecurityInsights",
       "action": "NewListPager",
       "source_file": "sentinel.go"
     },
     {
-      "permission": "Microsoft.Securityinsights/dataConnectors/read",
-      "service": "Microsoft.Securityinsights",
+      "permission": "Microsoft.SecurityInsights/dataConnectors/read",
+      "service": "Microsoft.SecurityInsights",
       "action": "NewListPager",
       "source_file": "sentinel.go"
     },
     {
-      "permission": "Microsoft.Securityinsights/incidents/read",
-      "service": "Microsoft.Securityinsights",
+      "permission": "Microsoft.SecurityInsights/dataConnectors/read",
+      "service": "Microsoft.SecurityInsights",
+      "action": "NewListPager",
+      "source_file": "sentinel_dataconnectors.go"
+    },
+    {
+      "permission": "Microsoft.SecurityInsights/incidents/read",
+      "service": "Microsoft.SecurityInsights",
       "action": "NewListPager",
       "source_file": "sentinel.go"
     },
     {
-      "permission": "Microsoft.Securityinsights/watchlists/read",
-      "service": "Microsoft.Securityinsights",
+      "permission": "Microsoft.SecurityInsights/watchlists/read",
+      "service": "Microsoft.SecurityInsights",
       "action": "NewListPager",
       "source_file": "sentinel.go"
     },
     {
-      "permission": "Microsoft.ServiceBus/namespaces/queues/read",
+      "permission": "Microsoft.ServiceBus/namespaces/AuthorizationRules/read",
       "service": "Microsoft.ServiceBus",
       "action": "NewListAuthorizationRulesPager",
       "source_file": "servicebus.go"
     },
     {
+      "permission": "Microsoft.ServiceBus/namespaces/queues/authorizationRules/read",
+      "service": "Microsoft.ServiceBus",
+      "action": "NewListAuthorizationRulesPager",
+      "source_file": "servicebus.go"
+    },
+    {
+      "permission": "Microsoft.ServiceBus/namespaces/queues/read",
+      "service": "Microsoft.ServiceBus",
+      "action": "NewListByNamespacePager",
+      "source_file": "servicebus.go"
+    },
+    {
       "permission": "Microsoft.ServiceBus/namespaces/read",
+      "service": "Microsoft.ServiceBus",
+      "action": "NewListPager",
+      "source_file": "servicebus.go"
+    },
+    {
+      "permission": "Microsoft.ServiceBus/namespaces/topics/authorizationRules/read",
       "service": "Microsoft.ServiceBus",
       "action": "NewListAuthorizationRulesPager",
       "source_file": "servicebus.go"
@@ -2104,7 +2403,7 @@
     {
       "permission": "Microsoft.ServiceBus/namespaces/topics/read",
       "service": "Microsoft.ServiceBus",
-      "action": "NewListAuthorizationRulesPager",
+      "action": "NewListByNamespacePager",
       "source_file": "servicebus.go"
     },
     {
@@ -2120,8 +2419,14 @@
       "source_file": "servicefabric.go"
     },
     {
-      "permission": "Microsoft.Signalr/signalr/read",
-      "service": "Microsoft.Signalr",
+      "permission": "Microsoft.SignalRService/signalR/read",
+      "service": "Microsoft.SignalRService",
+      "action": "NewListBySubscriptionPager",
+      "source_file": "signalr.go"
+    },
+    {
+      "permission": "Microsoft.SignalRService/webPubSub/read",
+      "service": "Microsoft.SignalRService",
       "action": "NewListBySubscriptionPager",
       "source_file": "signalr.go"
     },
@@ -2135,6 +2440,18 @@
       "permission": "Microsoft.Sql/managedInstances/read",
       "service": "Microsoft.Sql",
       "action": "NewListPager",
+      "source_file": "sql_managedinstance.go"
+    },
+    {
+      "permission": "Microsoft.Sql/managedInstances/securityAlertPolicies/read",
+      "service": "Microsoft.Sql",
+      "action": "Get",
+      "source_file": "sql_managedinstance.go"
+    },
+    {
+      "permission": "Microsoft.Sql/managedInstances/vulnerabilityAssessments/read",
+      "service": "Microsoft.Sql",
+      "action": "Get",
       "source_file": "sql_managedinstance.go"
     },
     {
@@ -2408,6 +2725,36 @@
       "source_file": "storagecache.go"
     },
     {
+      "permission": "Microsoft.Subscription/Policies/default/read",
+      "service": "Microsoft.Subscription",
+      "action": "GetPolicyForTenant",
+      "source_file": "tenant_settings.go"
+    },
+    {
+      "permission": "Microsoft.Synapse/workspaces/administrators/read",
+      "service": "Microsoft.Synapse",
+      "action": "Get",
+      "source_file": "synapse_security.go"
+    },
+    {
+      "permission": "Microsoft.Synapse/workspaces/auditingSettings/read",
+      "service": "Microsoft.Synapse",
+      "action": "Get",
+      "source_file": "synapse_security.go"
+    },
+    {
+      "permission": "Microsoft.Synapse/workspaces/bigDataPools/read",
+      "service": "Microsoft.Synapse",
+      "action": "NewListByWorkspacePager",
+      "source_file": "synapse_security.go"
+    },
+    {
+      "permission": "Microsoft.Synapse/workspaces/dedicatedSQLminimalTlsSettings/read",
+      "service": "Microsoft.Synapse",
+      "action": "Get",
+      "source_file": "synapse_security.go"
+    },
+    {
       "permission": "Microsoft.Synapse/workspaces/firewallRules/read",
       "service": "Microsoft.Synapse",
       "action": "NewListByWorkspacePager",
@@ -2418,6 +2765,12 @@
       "service": "Microsoft.Synapse",
       "action": "NewListPager",
       "source_file": "synapse.go"
+    },
+    {
+      "permission": "Microsoft.Synapse/workspaces/securityAlertPolicies/read",
+      "service": "Microsoft.Synapse",
+      "action": "Get",
+      "source_file": "synapse_security.go"
     },
     {
       "permission": "Microsoft.Synapse/workspaces/sqlPools/auditingSettings/read",
@@ -2433,6 +2786,12 @@
     },
     {
       "permission": "Microsoft.Synapse/workspaces/sqlPools/transparentDataEncryption/read",
+      "service": "Microsoft.Synapse",
+      "action": "Get",
+      "source_file": "synapse_security.go"
+    },
+    {
+      "permission": "Microsoft.Synapse/workspaces/vulnerabilityAssessments/read",
       "service": "Microsoft.Synapse",
       "action": "Get",
       "source_file": "synapse_security.go"
@@ -2456,15 +2815,39 @@
       "source_file": "web.go"
     },
     {
-      "permission": "Microsoft.Web/sites/read",
+      "permission": "Microsoft.Web/sites/functions/read",
       "service": "Microsoft.Web",
       "action": "NewListFunctionsPager",
       "source_file": "functions.go"
     },
     {
-      "permission": "Microsoft.Web/sites/read",
+      "permission": "Microsoft.Web/sites/functions/read",
       "service": "Microsoft.Web",
       "action": "NewListFunctionsPager",
+      "source_file": "web.go"
+    },
+    {
+      "permission": "Microsoft.Web/sites/hostNameBindings/read",
+      "service": "Microsoft.Web",
+      "action": "NewListHostNameBindingsPager",
+      "source_file": "web.go"
+    },
+    {
+      "permission": "Microsoft.Web/sites/read",
+      "service": "Microsoft.Web",
+      "action": "NewListPager",
+      "source_file": "functions.go"
+    },
+    {
+      "permission": "Microsoft.Web/sites/read",
+      "service": "Microsoft.Web",
+      "action": "NewListPager",
+      "source_file": "web.go"
+    },
+    {
+      "permission": "Microsoft.Web/sites/slots/read",
+      "service": "Microsoft.Web",
+      "action": "NewListSlotsPager",
       "source_file": "web.go"
     },
     {
@@ -2472,12 +2855,6 @@
       "service": "Microsoft.Web",
       "action": "NewListPager",
       "source_file": "web_staticsites.go"
-    },
-    {
-      "permission": "Microsoft.Webpubsub/webpubsub/read",
-      "service": "Microsoft.Webpubsub",
-      "action": "NewListBySubscriptionPager",
-      "source_file": "signalr.go"
     }
   ]
 }

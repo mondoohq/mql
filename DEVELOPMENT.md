@@ -94,6 +94,57 @@ After that step `go test ./...` builds. To run the core suite the way CI does, u
 make test/go
 ```
 
+### CI scope and performance
+
+Provider checks compare PRs against their merge base and pushes against the
+push's `before` commit. `scripts/changed-providers.sh` emits an explicit all,
+scoped, or empty selection. Shared implementation changes (including the
+compiler, runtime, SDK and builtin providers) require all providers; scoped
+changes include transitive consumers found in Go imports and declared peer
+dependencies. Missing Git history selects all providers. Root test-only changes
+and their fixtures keep the core checks without starting provider jobs.
+
+Full provider runs use at most four weighted shards. Their inventory comes from
+`make providers/ci-list`, so compile-only providers retain their checks. Unit
+tests generate schemas without packaging standalone binaries; integration
+tests still build the binaries they launch. The `go-test-providers` aggregate
+check stays stable across empty, scoped and full runs. Manual Code Test and
+Generated Code Test runs select all providers.
+
+To inspect a plan or test the CI helpers locally:
+
+```bash
+BASE_SHA=origin/main bash scripts/changed-providers.sh
+ALL=true python3 scripts/provider_ci.py plan
+make providers/test-unit/network
+python3 -m unittest discover -s scripts -p '*_test.py'
+bats -r .github/scripts/tests
+```
+
+Scheduling weights in `scripts/provider_ci.py` and
+`.github/scripts/provider-release-build-plan.sh` record their measured source
+runs. Refresh them after material changes to providers or runner capacity.
+Release dispatch inputs bound provider concurrency to 1-16 (default 4) and
+architecture concurrency to 1-4 (default 1). Increase those only after measuring
+CPU and memory use; each Go build already uses parallel compilation.
+
+Provider releases use XZ level 6 by default, with levels 3 and 9 available on
+dispatch. A local benchmark of the 40,555,922-byte mql binary (Darwin arm64,
+XZ 5.8.4, 2026-12-13) took 7.64 seconds at level 6 versus 13.30 seconds at
+level 9; archives were 9,489,920 and 9,378,332 bytes respectively. This measures
+compression only, not the complete release pipeline.
+
+GitHub-hosted jobs cache Go modules/build outputs and lint analysis separately.
+ARC jobs retain the runner's shared module cache and `GOCACHEPROG`; they do not
+upload a second archive of the same Go cache. ARC test and provider-release
+checkouts use step-scoped HTTP/1.1: the 2026-12-13 run 49143511629 stalled for
+10 minutes on an HTTP/2 CANCEL/early EOF, then fetched successfully on retry.
+The setting uses Git's runtime configuration environment variables, without
+changing the runner's global configuration.
+
+CI tool versions are pinned in
+the Makefile, and each target installs only the tools it needs.
+
 ## Debug providers
 
 `mql` uses a plugin mechanism. Each provider has its own go modules. This ensures that dependencies are only used on
@@ -234,6 +285,7 @@ use (
    ./mql/providers/auth0
    ./mql/providers/aws
    ./mql/providers/azure
+   ./mql/providers/azuredevops
    ./mql/providers/bitbucket
    ./mql/providers/bitwarden
    ./mql/providers/cassandra
@@ -242,12 +294,16 @@ use (
    ./mql/providers/clickhousedb
    ./mql/providers/cloudflare
    ./mql/providers/cloudformation
+   ./mql/providers/cockroachdb
+   ./mql/providers/codesphere
    ./mql/providers/databricks
    ./mql/providers/datadog
    ./mql/providers/depsdev
    ./mql/providers/digitalocean
    ./mql/providers/dropbox
    ./mql/providers/elasticsearch
+   ./mql/providers/exoscale
+   ./mql/providers/fastly
    ./mql/providers/gcp
    ./mql/providers/github
    ./mql/providers/gitlab
@@ -256,9 +312,11 @@ use (
    ./mql/providers/hcp
    ./mql/providers/hetzner
    ./mql/providers/huggingface
+   ./mql/providers/ibm
    ./mql/providers/ipinfo
    ./mql/providers/ipmi
    ./mql/providers/iru
+   ./mql/providers/jenkins
    ./mql/providers/jumpcloud
    ./mql/providers/k8s
    ./mql/providers/keycloak
@@ -269,6 +327,7 @@ use (
    ./mql/providers/ms365
    ./mql/providers/mssql
    ./mql/providers/mysqldb
+   ./mql/providers/n8n
    ./mql/providers/neon
    ./mql/providers/netlify
    ./mql/providers/nextdns
@@ -291,14 +350,18 @@ use (
    ./mql/providers/slack
    ./mql/providers/snowflake
    ./mql/providers/stackit
+   ./mql/providers/supabase
    ./mql/providers/tailscale
+   ./mql/providers/talos
    ./mql/providers/terraform
+   ./mql/providers/vault
    ./mql/providers/vcd
    ./mql/providers/vercel
    ./mql/providers/vllm
    ./mql/providers/vsphere
    ./mql/providers/weaviate
    ./cnspec
+   ./mql/providers/yugabyte
    ./mql/providers/zoom
 )
 ```
@@ -347,6 +410,44 @@ AssetUrlTrees: []*inventory.AssetUrlBranch{
 
 The build emits the tree into `providers/<your-provider>/dist/<your-provider>.json`; check it with `make providers/build/<your-provider>` and grep for `AssetUrlTrees` in the dist json. Mention the resulting URL shape in the provider's `README.md` so reviewers know what asset paths to expect.
 
+## Architecture overview
+
+```
+mql/
+├── cli/                    # CLI commands and execution runtime
+├── mql/                    # MQL executor (high-level query interface)
+├── mqlc/                   # MQL compiler (parses MQL to bytecode)
+├── llx/                    # Low-level execution engine (bytecode VM)
+├── providers/              # Provider coordinator and built-in providers
+├── providers-sdk/v1/       # SDK for building provider plugins
+├── explorer/               # Query bundles, packs, and execution orchestration
+├── content/                # Built-in query packs and policies
+├── apps/mql/               # Main mql CLI application
+└── apps/mql/cmd/           # CLI command implementations (shell in cli/shell/, output formats in cli/reporter/)
+```
+
+**Query execution.** MQL string → `mqlc.Compile()` → `llx.CodeBundle` (protobuf bytecode + metadata) → wrapped in
+`explorer.ExecutionQuery` → run by `executor.Executor` against the runtime → `llx.RawResult`. The layers are **MQL**
+(`mql/`, high-level executor), **MQLC** (`mqlc/`, compiles text to bytecode) and **LLX** (`llx/`, the bytecode VM).
+
+**Providers** are gRPC plugins (hashicorp/go-plugin), each its own Go module so dependency trees stay separate and
+binaries small. The **core provider** (`asset`, `time`, `regex`) is always compiled in; the others are external
+binaries loaded at runtime, and can be made builtin for debugging via `providers.yaml` (see [Debug providers](#debug-providers)).
+`providers.Coordinator` spawns each as a subprocess; each implements `ParseCLI()`/`Connect()`/`GetData()`/
+`StoreData()`/`Disconnect()`; `providers.Runtime` manages them per asset, and they can discover child assets (K8s → pods).
+
+**Field resolution.** The compiler requests a field → `provider.GetData(connection, resource, field, args)` → backend
+fetch (cloud API, SSH, …) → `llx.Primitive` → `llx.RawData`, cached in the executor. Field access is lazy: only the
+fields a query touches are fetched.
+
+**Code generation.** Three steps feed the build: protobuf (`.proto` → `.pb.go`), resources (`.lr` → `.lr.go`,
+`.lr.versions`, `.resources.json`, `.permissions.json`), and provider config (`providers.yaml` → `builtin_dev.go`).
+`make mql/generate` runs all three; `make providers/mqlr` builds the resource generator for a single-provider run.
+
+**Provider layout.** Each provider under `providers/<name>/` has `config/` (provider configuration), `connection/`
+(connection management and auth), `provider/` (ParseCLI, Connect, GetData), `resources/` (implementations and `.lr`
+files), `main.go` (binary entry point) and `gen/main.go` (generates the CLI configuration JSON).
+
 ## Providers development best practices
 
 The more time we spend building providers, the more we learn how to do better in the future. Here we describe learnings
@@ -359,6 +460,10 @@ are not just for code readers — the code generator emits them as the `title`/`
 generated `*.resources.json`, which is what powers our user-facing docs and IDE autocomplete. A field with no comment
 ends up as an empty entry in the docs.
 
+The parser enforces the comment's shape: either a single title line, or a title, one blank `//` line, and a multi-line
+description. Titles are capped at 150 characters, may not start with "deprecated", and descriptions may not start with
+`Deprecated.` or `Deprecated:`. The full set of enforced and stylistic rules is in `AGENTS.md` §2 Step 1.
+
 Write the comment for someone who has never seen the provider's Go code:
 
 - **Describe what it represents, not how it's implemented.** "Static IP address reserved for a project" is useful;
@@ -369,12 +474,16 @@ Write the comment for someone who has never seen the provider's Go code:
   settings" beats a bare "GitHub resource".
 - **Match the SDK/API vocabulary** that someone reading docs would search for (e.g., "Amazon S3 bucket lifecycle rule",
   not "lifecycle entry on the bucket").
-- **For deprecated fields**, prefix the comment with `DEPRECATED:` and name the replacement (see the `@maturity`
-  section in `CLAUDE.md`).
+- **For deprecated fields**, mark them `@maturity("deprecated")` and open the description with
+  `Deprecated in favor of ...` or `Deprecated, please use ...`. The title stays a plain noun phrase; a title or
+  description that starts with "deprecated" is rejected at parse time (see `AGENTS.md` §5).
+- **No em dashes** in `.lr` files. Use a period, comma, parentheses, or colon.
 
 ```lr
-// Snowflake Data Cloud — entry point for inspecting accounts, users, roles, grants, databases,
-// warehouses, shares, and network/password/session policies
+// Snowflake Data Cloud
+//
+// Entry point for inspecting accounts, users, roles, grants, databases,
+// warehouses, shares, and network/password/session policies.
 snowflake {
   // Role currently in use for this Snowflake session
   currentRole() string
@@ -530,6 +639,25 @@ func (g *mqlGcpProjectComputeServiceAddress) network() (*mqlGcpProjectComputeSer
 
 ```
 
+## Query deadlines
+
+The graph builder's query timeout (five minutes by default) covers synchronous
+resource creation, provider field reads, and waiting for the query's datapoints.
+Stopping the execution manager also cancels the active query. Results arriving
+after cancellation are discarded.
+
+`llx.ContextRuntime` binds one query's context without changing shared runtime
+state. The host runtime carries it through provider reads and writes; the gRPC
+client sends the deadline to the provider. Providers can implement the optional
+`plugin.ContextDataReader` and `plugin.ContextDataWriter` interfaces to receive it.
+The existing provider interface and wire format remain compatible.
+
+A deadline bounds the host's wait even for a legacy provider, but cannot forcibly
+stop arbitrary Go code. A legacy in-process call can keep its worker until it
+returns, and an older provider may continue its backend operation after the RPC
+is cancelled. Transport and I/O implementations therefore also need their own
+finite budgets and cancellation cleanup.
+
 ## Metrics (Prometheus + Grafana)
 
 When debugging `mql`, you can monitor and profile memory and CPU usage using [Prometheus](https://prometheus.io/) and [Grafana](https://grafana.com/). The setup provides visibility into application performance metrics and allows us to diagnose bottlenecks, memory leaks, and high CPU usage.
@@ -545,7 +673,7 @@ When debugging `mql`, you can monitor and profile memory and CPU usage using [Pr
 1. Install `prometheus` from https://prometheus.io/download/ (macOS: `brew install prometheus`)
 1. Start both, Prometheus and Grafana with `make metrics/start`
 1. **(one time only)** Create a Grafana Dashboard
-    1. Open Grafana at <!-- markdown-link-check-disable --> http://localhost:3000 <!-- markdown-link-check-enable -->
+    1. Open Grafana at http://localhost:3000
     1. Add Prometheus as a data source (URL: `http://host.docker.internal:9009`)
     1. Use an existing Go profiling dashboard from [Grafana](https://grafana.com/grafana/dashboards/) dashboards e.g. [10826](https://grafana.com/grafana/dashboards/10826-go-metrics/)
 1. Run `mql` with `DEBUG=1` e.g. `DEBUG=1 mql run local -c "asset { name }"`

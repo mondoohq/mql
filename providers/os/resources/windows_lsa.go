@@ -5,6 +5,7 @@ package resources
 
 import (
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -29,6 +30,10 @@ const (
 	lsaWDigestPath        = `HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\SecurityProviders\WDigest`
 	lsaNetlogonPath       = `HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\Netlogon\Parameters`
 	lsaNetlogonPolicyPath = `HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Netlogon\Parameters`
+	// lsaSystemPolicyPath is where the "Configure LSASS to run as a protected
+	// process" group policy writes RunAsPPL. Windows honors the policy value over
+	// the one under the Lsa key, so it is read first (see lsaRunAsPpl).
+	lsaSystemPolicyPath = `HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\System`
 )
 
 // Registry locations of the hardening controls that live outside the Lsa key
@@ -57,6 +62,11 @@ const (
 	lsaNtdsPath           = `HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\NTDS\Parameters`
 	lsaLdapClientPath     = `HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\LDAP`
 )
+
+// lsaSamPath is the Security Accounts Manager key. The SAM runs inside the LSA
+// process (lsass.exe), and its password-policy switches such as
+// RelaxMinimumPasswordLengthLimits live here rather than under Lsa.
+const lsaSamPath = `HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\SAM`
 
 // Bits of the Kerberos SupportedEncryptionTypes bitmask. Only the well-known
 // encryption types are decoded; the remaining high bits are reserved for future
@@ -134,9 +144,32 @@ func regBoolPtr(items map[string]registry.RegistryKeyItem, name string) *bool {
 	return nil
 }
 
+// regEnumBoolPtr decodes a policy DWORD whose values are an enumeration rather
+// than a 0/1 toggle (for example 1 = Enabled, 2 = Disabled), where regBoolPtr's
+// non-zero test would read the disabling value as true. It returns true for
+// trueValue, false for any of falseValues, and nil when the value is absent or
+// holds a value outside both sets, so a value the enumeration does not define
+// never reads as a confident answer.
+func regEnumBoolPtr(items map[string]registry.RegistryKeyItem, name string, trueValue int64, falseValues ...int64) *bool {
+	v := regIntPtr(items, name)
+	if v == nil {
+		return nil
+	}
+	if *v == trueValue {
+		res := true
+		return &res
+	}
+	if slices.Contains(falseValues, *v) {
+		res := false
+		return &res
+	}
+	return nil
+}
+
 // lsaValues holds the extracted top-level Lsa values as nullable pointers.
 // On/off settings are bools; graded settings are int64s.
 type lsaValues struct {
+	CrashOnAuditFail            *int64
 	DisableDomainCreds          *bool
 	EveryoneIncludesAnonymous   *bool
 	ForceGuest                  *bool
@@ -156,6 +189,7 @@ type lsaValues struct {
 // Pure function for unit testing.
 func computeLsa(items map[string]registry.RegistryKeyItem) lsaValues {
 	return lsaValues{
+		CrashOnAuditFail:            regIntPtr(items, "CrashOnAuditFail"),
 		DisableDomainCreds:          regBoolPtr(items, "DisableDomainCreds"),
 		EveryoneIncludesAnonymous:   regBoolPtr(items, "EveryoneIncludesAnonymous"),
 		ForceGuest:                  regBoolPtr(items, "ForceGuest"),
@@ -232,6 +266,18 @@ func computeLsaSecureChannel(netlogon, netlogonPolicy map[string]registry.Regist
 	}
 }
 
+// lsaRunAsPpl returns the effective LSA protection level. A RunAsPPL value set
+// by the "Configure LSASS to run as a protected process" group policy takes
+// precedence over the value under the Lsa key; without the policy value the
+// Lsa key decides. Pure function for unit testing.
+func lsaRunAsPpl(lsa, systemPolicy map[string]registry.RegistryKeyItem) *int64 {
+	if v := regIntPtr(systemPolicy, "RunAsPPL"); v != nil {
+		return v
+	}
+	return regIntPtr(lsa, "RunAsPPL")
+}
+
+func (r *mqlWindowsLsa) crashOnAuditFail() (int64, error)           { return 0, r.populate() }
 func (r *mqlWindowsLsa) disableDomainCreds() (bool, error)          { return false, r.populate() }
 func (r *mqlWindowsLsa) everyoneIncludesAnonymous() (bool, error)   { return false, r.populate() }
 func (r *mqlWindowsLsa) forceGuest() (bool, error)                  { return false, r.populate() }
@@ -255,7 +301,13 @@ func (r *mqlWindowsLsa) populate() error {
 		return err
 	}
 	v := computeLsa(items)
+	systemPolicy, err := r.readLsaKey(lsaSystemPolicyPath)
+	if err != nil {
+		return err
+	}
+	v.RunAsPpl = lsaRunAsPpl(items, systemPolicy)
 
+	r.CrashOnAuditFail = intFieldPtr(v.CrashOnAuditFail)
 	r.DisableDomainCreds = boolFieldPtr(v.DisableDomainCreds)
 	r.EveryoneIncludesAnonymous = boolFieldPtr(v.EveryoneIncludesAnonymous)
 	r.ForceGuest = boolFieldPtr(v.ForceGuest)
@@ -424,6 +476,23 @@ func (r *mqlWindowsLsa) fipsAlgorithmPolicyEnabled() (bool, error) {
 		return false, err
 	}
 	r.FipsAlgorithmPolicyEnabled = boolFieldPtr(computeLsaFips(items))
+	return false, nil
+}
+
+// computeLsaSam extracts the RelaxMinimumPasswordLengthLimits switch from the
+// Control\SAM key. Nil when the value is absent, which is the state of a host
+// that never enabled the setting, so the 14-character cap applies. Pure
+// function for unit testing.
+func computeLsaSam(sam map[string]registry.RegistryKeyItem) *bool {
+	return regBoolPtr(sam, "RelaxMinimumPasswordLengthLimits")
+}
+
+func (r *mqlWindowsLsa) relaxMinimumPasswordLengthLimits() (bool, error) {
+	items, err := r.readLsaKey(lsaSamPath)
+	if err != nil {
+		return false, err
+	}
+	r.RelaxMinimumPasswordLengthLimits = boolFieldPtr(computeLsaSam(items))
 	return false, nil
 }
 

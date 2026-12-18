@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -89,6 +90,10 @@ func resolveLastInstalledUpdate(runtime *plugin.Runtime) (*updates.LastInstalled
 	var update *updates.LastInstalledUpdate
 	var err error
 	switch {
+	case asset.Platform.IsFamily("suse"):
+		// zypper writes no dnf transaction log; libzypp's own history,
+		// which names the zypper command of every run, answers instead.
+		update, err = updates.ResolveLastInstalledUpdate(conn)
 	case isRpmPlatform(asset.Platform):
 		update, err = lastInstalledRpm(runtime, conn, asset.Platform)
 	case asset.Platform.Name == "windows":
@@ -196,15 +201,15 @@ func isImageBasedRpmPlatform(pf *inventory.Platform) bool {
 var rpmVendorAnchors = []string{"glibc", "bash", "coreutils", "systemd", "filesystem"}
 
 // lastInstalledRpm takes the newest vendor package upgrade recorded in dnf's
-// rpm transaction log.
+// rpm transaction log, or in dnf5's transaction history.
 //
 // The rpm database itself cannot answer. It records one %{INSTALLTIME} per
 // package, and that time reads the same for an upgrade and for an operator
 // installing a vendor rpm for the first time, so `dnf install vim` would make
 // the machine look freshly patched. The transaction log is what separates the
 // two: dnf writes an Upgrade/Upgraded line pair only when a package moved to
-// a newer build. A platform that keeps no such log (SUSE's zypper, yum-era
-// RHEL, Photon's tdnf) reads null rather than borrowing the install-time
+// a newer build. A platform that keeps no such log (yum-era RHEL, Photon's
+// tdnf) reads null rather than borrowing the install-time
 // answer, because "installed recently" is not "updated recently".
 //
 // The vendor match is what makes the timestamp mean patch state. Without it a
@@ -220,10 +225,13 @@ func lastInstalledRpm(runtime *plugin.Runtime, conn shared.Connection, pf *inven
 		return nil, nil
 	}
 
-	// Without the transaction log there is no upgrade evidence to attribute,
-	// so skip the package listing the attribution would need. This is what a
-	// SUSE or Photon host answers: their package managers never write it.
-	if !updates.DnfRpmLogPresent(conn.FileSystem()) {
+	// Without the transaction log or dnf5's history there is no upgrade
+	// evidence to attribute, so skip the package listing the attribution
+	// would need. This is what a SUSE or Photon host answers: their package
+	// managers never write either.
+	hasRpmLog := updates.DnfRpmLogPresent(conn.FileSystem())
+	hasDnf5 := updates.Dnf5Present(conn.FileSystem())
+	if !hasRpmLog && !hasDnf5 {
 		return nil, nil
 	}
 
@@ -243,7 +251,29 @@ func lastInstalledRpm(runtime *plugin.Runtime, conn shared.Connection, pf *inven
 		// unattributable answer is not a coarser answer, it is none.
 		return nil, nil
 	}
-	return updates.LastInstalledRpm(conn.FileSystem(), isVendor)
+
+	// A host upgraded to dnf5 (Fedora 41 and later) keeps the rpm log dnf 4
+	// wrote before, and dnf5 records its own transactions only in its
+	// history. The newer of the two is the answer.
+	installedVersions := rpmInstalledVersions(list.Data)
+
+	var newest *updates.LastInstalledUpdate
+	if hasRpmLog {
+		newest, err = updates.LastInstalledRpm(conn.FileSystem(), isVendor, installedVersions)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if hasDnf5 {
+		fromDnf5, err := updates.LastInstalledDnf5(conn, isVendor, installedVersions)
+		if err != nil {
+			return nil, err
+		}
+		if fromDnf5 != nil && (newest == nil || fromDnf5.Time.After(newest.Time)) {
+			newest = fromDnf5
+		}
+	}
+	return newest, nil
 }
 
 // rpmVendorPackageMatcher returns a predicate reporting whether a package name
@@ -275,6 +305,21 @@ func rpmVendorPackageMatcher(list []any) func(name string) bool {
 	return func(name string) bool { return vendorPackages[name] }
 }
 
+// rpmInstalledVersions returns a function that lists the versions of an rpm
+// package the database holds. Kernels are installed side by side, so a name
+// can have several.
+func rpmInstalledVersions(list []any) func(name string) []string {
+	versions := map[string][]string{}
+	for i := range list {
+		pkg, ok := list[i].(*mqlPackage)
+		if !ok || pkg.Format.Data != packages.RpmPkgFormat {
+			continue
+		}
+		versions[pkg.Name.Data] = append(versions[pkg.Name.Data], pkg.Version.Data)
+	}
+	return func(name string) []string { return versions[name] }
+}
+
 // rpmOSVendors returns the set of vendor strings the anchor packages carry on
 // this asset.
 func rpmOSVendors(list []any) map[string]struct{} {
@@ -285,13 +330,7 @@ func rpmOSVendors(list []any) map[string]struct{} {
 			continue
 		}
 		name := pkg.Name.Data
-		anchor := false
-		for _, a := range rpmVendorAnchors {
-			if name == a {
-				anchor = true
-				break
-			}
-		}
+		anchor := slices.Contains(rpmVendorAnchors, name)
 		if !anchor {
 			continue
 		}
@@ -325,33 +364,37 @@ func lastInstalledWindows(runtime *plugin.Runtime) (*updates.LastInstalledUpdate
 
 	installed := wu.GetInstalled()
 	if installed.Error != nil {
-		// A connection that cannot reach the agent history has no answer, and
-		// no answer is null rather than an error: one Windows host that cannot
-		// run PowerShell must not fail a fleet query. Log it, because without
-		// that a permission problem or a blocked PowerShell looks identical to
-		// a host that genuinely has no history.
+		// The agent refusing the caller is a refusal, and a refusal is an
+		// error (a standard user reads E_ACCESSDENIED on Windows 11).
+		if plugin.StructuredErrors() && llx.KindOf(installed.Error) == llx.ErrorKind_ERROR_KIND_FORBIDDEN {
+			return nil, installed.Error
+		}
+		// Any other connection that cannot reach the agent history has no
+		// answer, and no answer is null rather than an error: one Windows host
+		// that cannot run PowerShell must not fail a fleet query. Log it,
+		// because without that a permission problem or a blocked PowerShell
+		// looks identical to a host that genuinely has no history.
 		log.Debug().Err(installed.Error).
 			Msg("mql[os.lastUpdate]> windows update agent history unavailable")
 		return nil, nil
 	}
 
-	var newest time.Time
+	candidates := make([]windows.OSUpdateCandidate, 0, len(installed.Data))
 	for i := range installed.Data {
 		entry, ok := installed.Data[i].(*mqlWindowsUpdateEntry)
 		if !ok {
 			continue
 		}
-		if !windows.IsOperatingSystemUpdate(entryCategories(entry), entry.Title.Data) {
-			continue
-		}
-		date := entry.Date.Data
-		if date == nil || date.IsZero() {
-			continue
-		}
-		if date.After(newest) {
-			newest = *date
-		}
+		candidates = append(candidates, windows.OSUpdateCandidate{
+			Categories:     entryCategories(entry),
+			Classification: entry.Classification.Data,
+			Title:          entry.Title.Data,
+			CBSPackage:     entry.cbsPackage,
+			CBSReleaseType: entry.cbsReleaseType,
+			Date:           entry.Date.Data,
+		})
 	}
+	newest := windows.NewestOperatingSystemUpdate(candidates)
 
 	if newest.IsZero() {
 		return nil, nil
@@ -378,11 +421,8 @@ func entryCategories(entry *mqlWindowsUpdateEntry) []string {
 // can still land here is the few minutes of clock skew inside that tolerance,
 // which clamps to zero rather than rendering a negative age.
 func lastUpdateAge(installed time.Time) *time.Time {
-	age := time.Now().Unix() - installed.Unix()
-	if age < 0 {
-		age = 0
-	}
-	return MqlTime(llx.DurationToTime(age))
+	age := max(time.Now().Unix()-installed.Unix(), 0)
+	return new(llx.DurationToTime(age))
 }
 
 func (p *mqlOs) lastUpdate() (*time.Time, error) {
@@ -396,7 +436,7 @@ func (p *mqlOs) lastUpdate() (*time.Time, error) {
 		p.LastUpdate.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
-	return MqlTime(update.Time), nil
+	return new(update.Time), nil
 }
 
 func (p *mqlOs) lastUpdateAge() (*time.Time, error) {
@@ -432,7 +472,7 @@ func (p *mqlOsBase) lastUpdate() (*time.Time, error) {
 		p.LastUpdate.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
-	return MqlTime(update.Time), nil
+	return new(update.Time), nil
 }
 
 func (p *mqlOsBase) lastUpdateAge() (*time.Time, error) {

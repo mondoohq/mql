@@ -4,20 +4,24 @@
 package resources
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
+	"unicode"
 
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/resources/purl"
 	"go.mondoo.com/mql/types"
 	"sigs.k8s.io/yaml"
 )
@@ -25,6 +29,13 @@ import (
 // initConfigPath is a shared init helper for resources that resolve a
 // configPath from the target's home directory (e.g. claude.code, openai.codex).
 func initConfigPath(runtime *plugin.Runtime, args map[string]*llx.RawData, resourceName, defaultDir string) (map[string]*llx.RawData, plugin.Resource, error) {
+	return initOSConfigPath(runtime, args, resourceName, func(string) string { return defaultDir })
+}
+
+// initOSConfigPath is initConfigPath for tools whose configuration directory
+// depends on the target's OS. defaultDir maps the OS family (see
+// targetOSFamily) to the directory relative to the user's home.
+func initOSConfigPath(runtime *plugin.Runtime, args map[string]*llx.RawData, resourceName string, defaultDir func(osFamily string) string) (map[string]*llx.RawData, plugin.Resource, error) {
 	if x, ok := args["configPath"]; ok {
 		path, ok := x.Value.(string)
 		if !ok {
@@ -41,10 +52,83 @@ func initConfigPath(runtime *plugin.Runtime, args map[string]*llx.RawData, resou
 		if err != nil {
 			return nil, nil, err
 		}
-		args["configPath"] = llx.StringData(filepath.Join(home, defaultDir))
+		osFamily := runtimeOSFamily(runtime)
+		args["configPath"] = llx.StringData(targetPathJoin(osFamily, home, defaultDir(osFamily)))
 	}
 
 	return args, nil, nil
+}
+
+// runtimeOSFamily is targetOSFamily for a runtime, "" when it has no OS
+// connection.
+func runtimeOSFamily(runtime *plugin.Runtime) string {
+	if conn, ok := runtime.Connection.(shared.Connection); ok {
+		return targetOSFamily(conn)
+	}
+	return ""
+}
+
+// targetPathJoin joins elem onto base with the separator of the target OS
+// family (see targetOSFamily), not the scanner's: a Windows target gets
+// backslashes, a Linux or macOS target forward slashes. Elements may use
+// either separator, and `.` and `..` resolve as path.Join does. An unknown
+// family joins with the scanner's separator.
+func targetPathJoin(osFamily, base string, elem ...string) string {
+	switch osFamily {
+	case "windows":
+		isSep := func(r rune) bool { return r == '/' || r == '\\' }
+		var parts []string
+		for _, p := range append([]string{base}, elem...) {
+			for _, part := range strings.FieldsFunc(p, isSep) {
+				switch part {
+				case ".":
+				case "..":
+					// Never step above the drive or the UNC server.
+					if len(parts) > 1 {
+						parts = parts[:len(parts)-1]
+					}
+				default:
+					parts = append(parts, part)
+				}
+			}
+		}
+		joined := strings.Join(parts, `\`)
+		if strings.HasPrefix(base, `\\`) || strings.HasPrefix(base, "//") {
+			return `\\` + joined
+		}
+		return joined
+	case "linux", "darwin":
+		return path.Join(append([]string{base}, elem...)...)
+	}
+	return filepath.Join(append([]string{base}, elem...)...)
+}
+
+// childPath joins name onto dir in the dir's own spelling: a Windows path
+// (drive letter or UNC prefix) gets a backslash whatever the scanner's OS,
+// any other path the scanner's separator.
+func childPath(dir, name string) string {
+	if isWindowsStylePath(dir) {
+		return strings.TrimRight(dir, `\/`) + `\` + name
+	}
+	return filepath.Join(dir, name)
+}
+
+// isWindowsStylePath reports whether p is an absolute Windows path:
+// `C:\...`, `C:/...` or a UNC path `\\server\share`.
+func isWindowsStylePath(p string) bool {
+	if strings.HasPrefix(p, `\\`) {
+		return true
+	}
+	if len(p) < 3 || p[1] != ':' || (p[2] != '\\' && p[2] != '/') {
+		return false
+	}
+	c := p[0] | 0x20
+	return c >= 'a' && c <= 'z'
+}
+
+// runtimePathJoin is targetPathJoin for the runtime's target.
+func runtimePathJoin(runtime *plugin.Runtime, base string, elem ...string) string {
+	return targetPathJoin(runtimeOSFamily(runtime), base, elem...)
 }
 
 // connectionAfs returns an afero.Afero wrapping the connection's filesystem.
@@ -63,7 +147,7 @@ func listSubdirsAfero(afs *afero.Afero, dir string) ([]subdirEntry, error) {
 
 	var result []subdirEntry
 	for _, entry := range entries {
-		fullPath := filepath.Join(dir, entry.Name())
+		fullPath := childPath(dir, entry.Name())
 		// Stat follows symlinks; ReadDir returns Lstat info where
 		// symlinked directories report IsDir()==false.
 		info, err := afs.Stat(fullPath)
@@ -82,10 +166,22 @@ type subdirEntry struct {
 
 // readJSONFileAfero reads and unmarshals a JSON file relative to a base directory
 // using the provided afero filesystem (which may be remote via SSH, container, etc.).
-func readJSONFileAfero(afs *afero.Afero, baseDir string, relPath string, v interface{}) error {
-	data, err := afs.ReadFile(filepath.Join(baseDir, relPath))
+func readJSONFileAfero(afs *afero.Afero, baseDir string, relPath string, v any) error {
+	data, err := readBoundedRegularFile(afs, filepath.Join(baseDir, relPath), maxConfigFileSize)
 	if err != nil {
 		return err
+	}
+	return unmarshalJSONConfig(data, v)
+}
+
+// unmarshalJSONConfig parses an AI tool's JSON config file. An empty or
+// whitespace-only file is an empty config, not a malformed one: tools create
+// the file before anything is configured (Antigravity writes a zero-byte
+// mcp_config.json), and json.Unmarshal rejects empty input with "unexpected end
+// of JSON input", which would turn "no MCP servers" into an error.
+func unmarshalJSONConfig(data []byte, v any) error {
+	if len(bytes.TrimSpace(data)) == 0 {
+		return nil
 	}
 	return json.Unmarshal(data, v)
 }
@@ -110,6 +206,16 @@ func contentSHA256(s string) string {
 	return hex.EncodeToString(h[:])
 }
 
+// aiChildID builds the cache id of a child resource of an AI tool instance.
+// Several instances of a tool (one per user's configPath) can appear in one
+// query, and their children often share names (an MCP server called
+// "filesystem", a rule called "style"). The resource cache returns the first
+// instance for a repeated id, so an id without the parent's configPath would
+// report one user's values for another user's child.
+func aiChildID(kind, configPath string, keys ...string) string {
+	return kind + "/" + configPath + "/" + strings.Join(keys, "/")
+}
+
 // Skill parsing types and functions shared by claude.code and openai.codex.
 
 type skillInfo struct {
@@ -122,10 +228,83 @@ type skillInfo struct {
 }
 
 type skillFrontmatter struct {
-	Name         string `json:"name" yaml:"name"`
-	Description  string `json:"description" yaml:"description"`
-	AllowedTools string `json:"allowed-tools" yaml:"allowed-tools"`
-	ArgumentHint string `json:"argument-hint" yaml:"argument-hint"`
+	Name         string          `json:"name" yaml:"name"`
+	Description  string          `json:"description" yaml:"description"`
+	AllowedTools skillToolsField `json:"allowed-tools" yaml:"allowed-tools"`
+	ArgumentHint string          `json:"argument-hint" yaml:"argument-hint"`
+}
+
+// skillToolsField holds the allowed-tools frontmatter value. The Agent Skills
+// specification (agentskills.io) defines it as a space-delimited string
+// ("Bash(git:*) Bash(jq:*) Read"); Claude Code also accepts a comma-separated
+// string ("Read, Grep, Glob") and a YAML list.
+type skillToolsField []string
+
+func (t *skillToolsField) UnmarshalJSON(data []byte) error {
+	var list []string
+	if err := json.Unmarshal(data, &list); err == nil {
+		var tools []string
+		for _, item := range list {
+			if item = strings.TrimSpace(item); item != "" {
+				tools = append(tools, item)
+			}
+		}
+		*t = tools
+		return nil
+	}
+	var str string
+	if err := json.Unmarshal(data, &str); err != nil {
+		return err
+	}
+	*t = splitSkillTools(str)
+	return nil
+}
+
+// splitSkillTools splits an allowed-tools string on whitespace and commas,
+// keeping a parenthesized argument intact so a rule such as
+// "Bash(git status:*)" stays one tool.
+func splitSkillTools(s string) []string {
+	var tools []string
+	var cur strings.Builder
+	depth := 0
+	flush := func() {
+		if tool := strings.TrimSpace(cur.String()); tool != "" {
+			tools = append(tools, tool)
+		}
+		cur.Reset()
+	}
+	for _, r := range s {
+		switch {
+		case r == '(':
+			depth++
+		case r == ')' && depth > 0:
+			depth--
+		case depth == 0 && (r == ',' || unicode.IsSpace(r)):
+			flush()
+			continue
+		}
+		cur.WriteRune(r)
+	}
+	flush()
+	return tools
+}
+
+// skillFrontmatterBlock returns the YAML between the opening and closing
+// "---" lines of a SKILL.md file, tolerating a UTF-8 byte order mark and CRLF
+// line endings. ok is false when the file has no frontmatter.
+func skillFrontmatterBlock(content string) (string, bool) {
+	content = strings.TrimPrefix(content, "\ufeff")
+	content = strings.ReplaceAll(content, "\r\n", "\n")
+	lines := strings.Split(content, "\n")
+	if len(lines) == 0 || strings.TrimRight(lines[0], " \t") != "---" {
+		return "", false
+	}
+	for i := 1; i < len(lines); i++ {
+		if strings.TrimRight(lines[i], " \t") == "---" {
+			return strings.Join(lines[1:i], "\n"), true
+		}
+	}
+	return "", false
 }
 
 func parseSkillMd(name, sourcePath, content string) skillInfo {
@@ -135,19 +314,14 @@ func parseSkillMd(name, sourcePath, content string) skillInfo {
 		content: content,
 	}
 
-	// Extract YAML frontmatter between --- delimiters
-	if !strings.HasPrefix(content, "---\n") {
+	frontmatter, ok := skillFrontmatterBlock(content)
+	if !ok {
 		return info
 	}
 
-	endIdx := strings.Index(content[4:], "\n---")
-	if endIdx == -1 {
-		return info
-	}
-
-	frontmatter := content[4 : 4+endIdx]
 	var fm skillFrontmatter
 	if err := yaml.Unmarshal([]byte(frontmatter), &fm); err != nil {
+		log.Debug().Err(err).Str("path", sourcePath).Msg("could not parse SKILL.md frontmatter")
 		return info
 	}
 
@@ -156,16 +330,7 @@ func parseSkillMd(name, sourcePath, content string) skillInfo {
 	}
 	info.description = fm.Description
 	info.argumentHint = fm.ArgumentHint
-
-	// allowed-tools is a comma-separated string in both Claude Code and Codex SKILL.md files
-	if fm.AllowedTools != "" {
-		for _, tool := range strings.Split(fm.AllowedTools, ",") {
-			tool = strings.TrimSpace(tool)
-			if tool != "" {
-				info.allowedTools = append(info.allowedTools, tool)
-			}
-		}
-	}
+	info.allowedTools = fm.AllowedTools
 
 	return info
 }
@@ -179,8 +344,7 @@ func targetHomeDir(runtime *plugin.Runtime) (string, error) {
 		return "", err
 	}
 
-	conn := runtime.Connection.(shared.Connection)
-	loggedIn, _ := loggedInUsers(runtime, conn)
+	loggedIn, _ := loggedInUsers(runtime)
 
 	var fallback string
 	for _, u := range users {
@@ -215,7 +379,7 @@ func collectSkillFiles(afs *afero.Afero, skillsDirs []string) []skillInfo {
 		}
 
 		for _, dir := range subdirs {
-			skillPath := filepath.Join(dir.path, "SKILL.md")
+			skillPath := childPath(dir.path, "SKILL.md")
 			if _, ok := seen[skillPath]; ok {
 				continue
 			}
@@ -235,12 +399,12 @@ func collectSkillFiles(afs *afero.Afero, skillsDirs []string) []skillInfo {
 // readSkillsFromDirs reads SKILL.md files across skillsDirs and returns them as
 // MQL resources of resourceType, keyed by source path so same-named skills from
 // different users are all reported.
-func readSkillsFromDirs(runtime *plugin.Runtime, skillsDirs []string, resourceType string) ([]interface{}, error) {
+func readSkillsFromDirs(runtime *plugin.Runtime, skillsDirs []string, resourceType string) ([]any, error) {
 	skills := collectSkillFiles(connectionAfs(runtime), skillsDirs)
 
-	result := make([]interface{}, 0, len(skills))
+	result := make([]any, 0, len(skills))
 	for _, skill := range skills {
-		allowedToolsAny := make([]interface{}, len(skill.allowedTools))
+		allowedToolsAny := make([]any, len(skill.allowedTools))
 		for i, t := range skill.allowedTools {
 			allowedToolsAny[i] = t
 		}
@@ -268,57 +432,73 @@ func readSkillsFromDirs(runtime *plugin.Runtime, skillsDirs []string, resourceTy
 // some enumerated user — it returns homeRelDir under every user's home, deduped.
 // Otherwise (a custom configPath override, or no users could be enumerated) it
 // returns just overrideDir, honoring the override exactly.
-func resolvePerUserDirs(runtime *plugin.Runtime, configPath, defaultConfigDir, homeRelDir, overrideDir string) []string {
+func resolvePerUserDirs(runtime *plugin.Runtime, configPath, defaultConfigDir, homeRelDir, overrideDir string) ([]string, error) {
+	return resolvePerUserDirList(runtime, configPath, defaultConfigDir, []string{homeRelDir}, []string{overrideDir})
+}
+
+// resolvePerUserDirList is resolvePerUserDirs for a tool that reads several
+// directories: every homeRelDirs entry under every user's home for a default
+// configPath, else overrideDirs. Paths are joined with the target's separator.
+func resolvePerUserDirList(runtime *plugin.Runtime, configPath, defaultConfigDir string, homeRelDirs, overrideDirs []string) ([]string, error) {
+	// An override outside the default layout cannot refer to a per-user
+	// default. Honor it without enumerating profiles or accounts.
+	normalized := slashPath(configPath)
+	defaultSuffix := "/" + strings.Trim(strings.ReplaceAll(defaultConfigDir, `\`, "/"), "/")
+	if !strings.HasSuffix(normalized, defaultSuffix) {
+		return overrideDirs, nil
+	}
 	users, err := targetUserHomes(runtime)
 	if err != nil {
-		log.Debug().Err(err).Msg("cannot enumerate users; using configPath only")
-		return []string{overrideDir}
+		return nil, err
 	}
 
 	// Detect the default case first so the per-user list is built only when used.
 	// No match (including an empty user list) means a custom override.
+	osFamily := runtimeOSFamily(runtime)
 	isDefault := false
 	for _, u := range users {
-		if filepath.Join(u.home, defaultConfigDir) == configPath {
+		if slashPath(targetPathJoin(osFamily, u.home, defaultConfigDir)) == normalized {
 			isDefault = true
 			break
 		}
 	}
 	if !isDefault {
-		return []string{overrideDir}
+		return overrideDirs, nil
 	}
 
 	seen := map[string]struct{}{}
 	var dirs []string
 	for _, u := range users {
-		d := filepath.Join(u.home, homeRelDir)
-		if _, ok := seen[d]; ok {
-			continue
+		for _, rel := range homeRelDirs {
+			d := targetPathJoin(osFamily, u.home, rel)
+			if _, ok := seen[d]; ok {
+				continue
+			}
+			seen[d] = struct{}{}
+			dirs = append(dirs, d)
 		}
-		seen[d] = struct{}{}
-		dirs = append(dirs, d)
 	}
-	return dirs
+	return dirs, nil
+}
+
+// slashPath spells p with forward slashes and no trailing separator, so a
+// path compares equal whichever separator built it.
+func slashPath(p string) string {
+	return strings.TrimRight(strings.ReplaceAll(p, `\`, "/"), "/")
 }
 
 // agentSkills reads an agent's skills across every user, honoring a configPath
 // override. For agents whose skills sit at a fixed path under each home.
-func agentSkills(runtime *plugin.Runtime, resourceType, configPath, defaultConfigDir, homeRelSkillsDir, overrideSkillsDir string) ([]interface{}, error) {
-	dirs := resolvePerUserDirs(runtime, configPath, defaultConfigDir, homeRelSkillsDir, overrideSkillsDir)
-	return readSkillsFromDirs(runtime, dirs, resourceType)
+func agentSkills(runtime *plugin.Runtime, resourceType, configPath, defaultConfigDir, homeRelSkillsDir, overrideSkillsDir string) ([]any, error) {
+	return agentSkillsFromDirs(runtime, resourceType, configPath, defaultConfigDir, []string{homeRelSkillsDir}, []string{overrideSkillsDir})
 }
 
-// skillsAllUsers reads skills from homeRelSkillsDir under every user's home, for
-// agents whose skills location is independent of configPath (e.g. Copilot).
-func skillsAllUsers(runtime *plugin.Runtime, homeRelSkillsDir, resourceType string) ([]interface{}, error) {
-	users, err := targetUserHomes(runtime)
+// agentSkillsFromDirs is agentSkills for an agent that reads skills from
+// several directories under each home.
+func agentSkillsFromDirs(runtime *plugin.Runtime, resourceType, configPath, defaultConfigDir string, homeRelSkillsDirs, overrideSkillsDirs []string) ([]any, error) {
+	dirs, err := resolvePerUserDirList(runtime, configPath, defaultConfigDir, homeRelSkillsDirs, overrideSkillsDirs)
 	if err != nil {
-		log.Debug().Err(err).Msg("cannot enumerate users for AI agent skills")
-		return nil, nil
-	}
-	dirs := make([]string, 0, len(users))
-	for _, u := range users {
-		dirs = append(dirs, filepath.Join(u.home, homeRelSkillsDir))
+		return nil, err
 	}
 	return readSkillsFromDirs(runtime, dirs, resourceType)
 }
@@ -339,10 +519,10 @@ type gitRepoResult struct {
 // working-tree root so multiple paths inside one checkout collapse to one repo.
 // It is shared by the AI agent resources (claude.code, openai.codex, cursor,
 // windsurf, zed) whose repos() derive git repositories from project paths.
-func gitReposFromPaths(runtime *plugin.Runtime, resourceName string, paths []string) ([]interface{}, error) {
+func gitReposFromPaths(runtime *plugin.Runtime, resourceName string, paths []string) ([]any, error) {
 	afs := connectionAfs(runtime)
 	seen := map[string]struct{}{}
-	var result []interface{}
+	var result []any
 	for _, p := range paths {
 		if p == "" {
 			continue
@@ -500,7 +680,7 @@ func parseGitRemotes(afs *afero.Afero, configPath string) map[string]string {
 
 	remotes := map[string]string{}
 	var currentRemote string
-	for _, rawLine := range strings.Split(string(data), "\n") {
+	for rawLine := range strings.SplitSeq(string(data), "\n") {
 		line := strings.TrimSpace(rawLine)
 		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
 			continue
@@ -522,7 +702,7 @@ func parseGitRemotes(afs *afero.Afero, configPath string) map[string]string {
 			continue
 		}
 		if strings.TrimSpace(key) == "url" {
-			remotes[currentRemote] = strings.TrimSpace(value)
+			remotes[currentRemote] = redactURL(strings.TrimSpace(value))
 		}
 	}
 	return remotes
@@ -558,8 +738,8 @@ func parseGitRemoteURL(remote string) (host string, name string) {
 	case strings.Contains(remote, "://"):
 		// scheme://[user@]host[:port]/path
 		rest = remote[strings.Index(remote, "://")+3:]
-		if at := strings.LastIndex(rest, "@"); at != -1 {
-			rest = rest[at+1:]
+		if _, after, ok := strings.CutLast(rest, "@"); ok {
+			rest = after
 		}
 		slash := strings.Index(rest, "/")
 		if slash == -1 {
@@ -639,7 +819,13 @@ func skillPURL(afs *afero.Afero, sourcePath string) string {
 	if sha == "" {
 		return ""
 	}
-	return "pkg:github/" + org + "/" + repo + "@" + sha[:12] + "?skill=" + filepath.Base(skillDir)
+	// Rendered through the purl encoder rather than concatenated: the skill
+	// directory name is an arbitrary name off disk, and a "&", "?" or space in
+	// it would otherwise split the qualifier or terminate the purl.
+	return purl.NewPackageURL(nil, purl.TypeGithub, repo, sha[:12],
+		purl.WithNamespace(org),
+		purl.WithQualifiers(map[string]string{"skill": filepath.Base(skillDir)}),
+	).String()
 }
 
 // resolveGitHeadSha resolves the commit sha HEAD points at using only file
@@ -688,7 +874,7 @@ func packedRefSha(afs *afero.Afero, packedRefsPath, ref string) string {
 	if err != nil {
 		return ""
 	}
-	for _, rawLine := range strings.Split(string(data), "\n") {
+	for rawLine := range strings.SplitSeq(string(data), "\n") {
 		line := strings.TrimSpace(rawLine)
 		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, "^") {
 			continue
@@ -737,15 +923,14 @@ func vscodeUserDataDir(home, osFamily, appName string) string {
 // from User/globalStorage/storage.json, stripping the file:// scheme.
 // Multi-root workspaces (a `workspace` key pointing at a .code-workspace file)
 // are not expanded. Unreadable stores are skipped.
-func vscodeWorkspaceFolders(runtime *plugin.Runtime, appName string) []string {
+func vscodeWorkspaceFolders(runtime *plugin.Runtime, appName string) ([]string, error) {
 	conn := runtime.Connection.(shared.Connection)
 	osFamily := targetOSFamily(conn)
 	afs := connectionAfs(runtime)
 
 	users, err := targetUserHomes(runtime)
 	if err != nil {
-		log.Debug().Err(err).Msg("cannot enumerate users for editor workspaces")
-		return nil
+		return nil, err
 	}
 
 	seen := map[string]struct{}{}
@@ -792,7 +977,7 @@ func vscodeWorkspaceFolders(runtime *plugin.Runtime, appName string) []string {
 			}
 		}
 	}
-	return folders
+	return folders, nil
 }
 
 // fileURIToPath converts a file:// URI to a local filesystem path, decoding

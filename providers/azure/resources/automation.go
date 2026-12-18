@@ -5,11 +5,15 @@ package resources
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
+	"sync"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/arm"
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
+	azruntime "github.com/Azure/azure-sdk-for-go/sdk/azcore/runtime"
 	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/automation/armautomation"
 	"github.com/rs/zerolog/log"
 
@@ -92,37 +96,19 @@ func (a *mqlAzureSubscriptionAutomationService) accounts() ([]any, error) {
 }
 
 func automationAccountToMql(runtime *plugin.Runtime, acct *armautomation.Account) (*mqlAzureSubscriptionAutomationServiceAccount, error) {
-	// Properties is a nullable pointer; guard before reading SKU (the nil guard
-	// for the remaining property reads is already below).
-	var acctSKU *armautomation.SKU
-	if acct.Properties != nil {
-		acctSKU = acct.Properties.SKU
-	}
-	sku, err := convert.JsonToDict(acctSKU)
-	if err != nil {
-		return nil, err
-	}
 	identity, err := convert.JsonToDict(acct.Identity)
 	if err != nil {
 		return nil, err
 	}
 
-	var state, cmkKeySource, cmkKeyName, cmkKeyVaultURI string
-	var publicNetworkAccess, disableLocalAuth bool
+	var publicNetworkAccess *bool
+	var disableLocalAuth bool
 	var creationTime, lastModifiedTime *llx.RawData
 	if p := acct.Properties; p != nil {
-		state = string(convert.ToValue(p.State))
-		publicNetworkAccess = convert.ToValue(p.PublicNetworkAccess)
+		publicNetworkAccess = p.PublicNetworkAccess
 		disableLocalAuth = convert.ToValue(p.DisableLocalAuth)
 		creationTime = llx.TimeDataPtr(p.CreationTime)
 		lastModifiedTime = llx.TimeDataPtr(p.LastModifiedTime)
-		if enc := p.Encryption; enc != nil {
-			cmkKeySource = string(convert.ToValue(enc.KeySource))
-			if kv := enc.KeyVaultProperties; kv != nil {
-				cmkKeyName = convert.ToValue(kv.KeyName)
-				cmkKeyVaultURI = convert.ToValue(kv.KeyvaultURI)
-			}
-		}
 	}
 	if creationTime == nil {
 		creationTime = llx.NilData
@@ -136,22 +122,12 @@ func automationAccountToMql(runtime *plugin.Runtime, acct *armautomation.Account
 		"name":                llx.StringDataPtr(acct.Name),
 		"location":            llx.StringDataPtr(acct.Location),
 		"tags":                llx.MapData(convert.PtrMapStrToInterface(acct.Tags), types.String),
-		"sku":                 llx.DictData(sku),
 		"identity":            llx.DictData(identity),
-		"state":               llx.StringData(state),
-		"publicNetworkAccess": llx.BoolData(publicNetworkAccess),
+		"publicNetworkAccess": llx.BoolDataPtr(publicNetworkAccess),
 		"disableLocalAuth":    llx.BoolData(disableLocalAuth),
-		"cmkKeySource":        llx.StringData(cmkKeySource),
-		"cmkKeyName":          llx.StringData(cmkKeyName),
-		"cmkKeyVaultUri":      llx.StringData(cmkKeyVaultURI),
 		"creationTime":        creationTime,
 		"lastModifiedTime":    lastModifiedTime,
 	}
-	skuVal := orZero(acctSKU)
-	if err := setSkuData(runtime, accountArgs, skuName(skuVal.Name), skuFamily(skuVal.Family), skuCapacity(skuVal.Capacity)); err != nil {
-		return nil, err
-	}
-
 	acctIdentity := orZero(acct.Identity)
 	if err := setResourceIdentity(runtime, accountArgs, sortedUserAssignedIdentityIDs(acctIdentity.UserAssignedIdentities),
 		identityType(acctIdentity.Type), identityPrincipalId(acctIdentity.PrincipalID), identityTenantId(acctIdentity.TenantID)); err != nil {
@@ -173,6 +149,141 @@ func automationAccountToMql(runtime *plugin.Runtime, acct *armautomation.Account
 
 type mqlAzureSubscriptionAutomationServiceAccountInternal struct {
 	cacheSystemData any
+	detailOnce      sync.Once
+	detail          automationAccountDetail
+	detailErr       error
+}
+
+// automationAccountDetail is the part of an Automation account that only the
+// single-account GET returns: the list omits sku, state and encryption. It is
+// decoded from the raw body because the service spells the key vault block
+// "keyvaultProperties" while the SDK only accepts "keyVaultProperties" and
+// drops it; encoding/json matches keys case-insensitively.
+type automationAccountDetail struct {
+	Properties struct {
+		SKU        *armautomation.SKU `json:"sku"`
+		State      string             `json:"state"`
+		Encryption struct {
+			KeySource          string `json:"keySource"`
+			KeyVaultProperties struct {
+				KeyName     string `json:"keyName"`
+				KeyVersion  string `json:"keyVersion"`
+				KeyvaultURI string `json:"keyvaultUri"`
+			} `json:"keyVaultProperties"`
+		} `json:"encryption"`
+	} `json:"properties"`
+}
+
+func decodeAutomationAccountDetail(body []byte) (automationAccountDetail, error) {
+	var d automationAccountDetail
+	err := json.Unmarshal(body, &d)
+	return d, err
+}
+
+func (a *mqlAzureSubscriptionAutomationServiceAccount) fetchDetail() (*automationAccountDetail, error) {
+	a.detailOnce.Do(func() {
+		a.detailErr = a.loadDetail()
+	})
+	return &a.detail, a.detailErr
+}
+
+func (a *mqlAzureSubscriptionAutomationServiceAccount) loadDetail() error {
+	conn, ok := a.MqlRuntime.Connection.(*connection.AzureConnection)
+	if !ok {
+		return errors.New("invalid connection provided, it is not an Azure connection")
+	}
+	resourceID, err := ParseResourceID(a.Id.Data)
+	if err != nil {
+		return err
+	}
+	name, err := resourceID.Component("automationAccounts")
+	if err != nil {
+		return err
+	}
+	client, err := armautomation.NewAccountClient(resourceID.SubscriptionID, conn.Token(), &arm.ClientOptions{
+		ClientOptions: conn.ClientOptions(),
+	})
+	if err != nil {
+		return err
+	}
+	var raw *http.Response
+	ctx := policy.WithCaptureResponse(context.Background(), &raw)
+	if _, err := client.Get(ctx, resourceID.ResourceGroup, name, nil); err != nil {
+		return err
+	}
+	body, err := azruntime.Payload(raw)
+	if err != nil {
+		return err
+	}
+	a.detail, err = decodeAutomationAccountDetail(body)
+	return err
+}
+
+func (a *mqlAzureSubscriptionAutomationServiceAccount) sku() (map[string]any, error) {
+	d, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	return convert.JsonToDict(d.Properties.SKU)
+}
+
+func (a *mqlAzureSubscriptionAutomationServiceAccount) skuData() (*mqlAzureSubscriptionResourceSku, error) {
+	d, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	sku := orZero(d.Properties.SKU)
+	data, err := skuDataFor(a.MqlRuntime, a.Id.Data, skuName(sku.Name), skuFamily(sku.Family), skuCapacity(sku.Capacity))
+	if err != nil {
+		return nil, err
+	}
+	res, ok := data.Value.(*mqlAzureSubscriptionResourceSku)
+	if !ok {
+		a.SkuData.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return res, nil
+}
+
+func (a *mqlAzureSubscriptionAutomationServiceAccount) state() (string, error) {
+	d, err := a.fetchDetail()
+	if err != nil {
+		return "", err
+	}
+	return d.Properties.State, nil
+}
+
+func (a *mqlAzureSubscriptionAutomationServiceAccount) cmkKeySource() (string, error) {
+	d, err := a.fetchDetail()
+	if err != nil {
+		return "", err
+	}
+	return d.Properties.Encryption.KeySource, nil
+}
+
+func (a *mqlAzureSubscriptionAutomationServiceAccount) cmkKeyName() (string, error) {
+	d, err := a.fetchDetail()
+	if err != nil {
+		return "", err
+	}
+	return d.Properties.Encryption.KeyVaultProperties.KeyName, nil
+}
+
+func (a *mqlAzureSubscriptionAutomationServiceAccount) cmkKeyVaultUri() (string, error) {
+	d, err := a.fetchDetail()
+	if err != nil {
+		return "", err
+	}
+	return d.Properties.Encryption.KeyVaultProperties.KeyvaultURI, nil
+}
+
+func (a *mqlAzureSubscriptionAutomationServiceAccount) cmkKey() (*mqlAzureSubscriptionKeyVaultServiceKey, error) {
+	d, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	kv := d.Properties.Encryption.KeyVaultProperties
+	return keyVaultKeyField(a.MqlRuntime, keyVaultKeyURI(kv.KeyvaultURI, kv.KeyName, kv.KeyVersion), &a.CmkKey)
 }
 
 type mqlAzureSubscriptionAutomationServiceAccountVariableInternal struct {

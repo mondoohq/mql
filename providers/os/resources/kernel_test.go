@@ -4,11 +4,15 @@
 package resources
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/os/connection/mock"
 )
 
 func TestDebianImageKernelName(t *testing.T) {
@@ -35,10 +39,24 @@ func TestDebianImageKernelName(t *testing.T) {
 		// Bare name, no release and no trailing dash.
 		{"linux-image", "", false, "bare metapackage"},
 
-		// Unsigned builds: ubuntu puts the marker in front of the release,
-		// debian appends it, so only ubuntu needs the prefix stripped.
+		// Unsigned builds boot as the plain release, which is what uname -r
+		// reports: ubuntu puts the marker in front of the release, debian
+		// appends it.
 		{"linux-image-unsigned-6.17.0-1019-aws", "6.17.0-1019-aws", true, "ubuntu unsigned"},
-		{"linux-image-5.10.0-46-cloud-amd64-unsigned", "5.10.0-46-cloud-amd64-unsigned", true, "debian unsigned"},
+		{"linux-image-5.10.0-46-cloud-amd64-unsigned", "5.10.0-46-cloud-amd64", true, "debian unsigned"},
+		// Measured: apt-cache pkgnames on Debian 12 and 13 containers, 2026-12-04.
+		{"linux-image-6.1.0-47-cloud-arm64-unsigned", "6.1.0-47-cloud-arm64", true, "debian 12 unsigned"},
+		{"linux-image-6.12.107+deb13-arm64-16k-unsigned", "6.12.107+deb13-arm64-16k", true, "debian 13 unsigned"},
+
+		// Debug-symbol packages name a release but hold no kernel.
+		// Measured: apt-cache pkgnames on Debian 12 and 13 containers, 2026-12-04.
+		{"linux-image-6.1.0-47-arm64-dbg", "", false, "debian 12 dbg"},
+		{"linux-image-6.12.107+deb13-cloud-arm64-dbg", "", false, "debian 13 dbg"},
+		// Synthetic: Ubuntu ddebs archive names; no container had it configured.
+		{"linux-image-6.17.0-1019-aws-dbgsym", "", false, "ubuntu dbgsym"},
+		{"linux-image-unsigned-6.17.0-1019-aws-dbgsym", "", false, "ubuntu unsigned dbgsym"},
+		// Debian's dbg metapackage was already dropped by the digit check.
+		{"linux-image-cloud-amd64-dbg", "", false, "debian dbg metapackage"},
 
 		// Neighbours that share the prefix but hold no kernel.
 		{"linux-image-extra-virtual", "", false, "extra metapackage"},
@@ -68,6 +86,11 @@ func TestDebianImageKernelNameMatchesRunning(t *testing.T) {
 	// why it looked like a second kernel. It must not be considered at all.
 	_, ok = debianImageKernelName("linux-image-cloud-amd64")
 	assert.False(t, ok, "the metapackage is never a kernel, matching or not")
+
+	// Debian's unsigned build of the running release is the running kernel.
+	name, ok = debianImageKernelName("linux-image-" + running + "-unsigned")
+	assert.True(t, ok)
+	assert.Equal(t, running, name, "the unsigned image is the running kernel")
 }
 
 // TestParseModprobeConfig locks down the modprobe.d parser used by the
@@ -77,6 +100,10 @@ func TestDebianImageKernelNameMatchesRunning(t *testing.T) {
 // to tolerate — `exec /bin/false`, leading whitespace, comments mid-line,
 // and unrelated directives (alias, options, softdep) that must be ignored
 // without poisoning a sibling module's rule.
+//
+// Rules are keyed on the normalized module name, so a config written with
+// dashes (which is what CIS remediations tell admins to write) is found by
+// a query spelling the module with underscores, and the other way round.
 func TestParseModprobeConfig(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -94,42 +121,42 @@ func TestParseModprobeConfig(t *testing.T) {
 			name:    "install short-circuit to /bin/true",
 			content: "install usb-storage /bin/true\n",
 			want: map[string]modprobeRule{
-				"usb-storage": {installBypass: true},
+				"usb_storage": {installBypass: true},
 			},
 		},
 		{
 			name:    "install short-circuit to /bin/false",
 			content: "install usb-storage /bin/false\n",
 			want: map[string]modprobeRule{
-				"usb-storage": {installBypass: true},
+				"usb_storage": {installBypass: true},
 			},
 		},
 		{
 			name:    "install short-circuit to /usr/bin/true",
 			content: "install usb-storage /usr/bin/true\n",
 			want: map[string]modprobeRule{
-				"usb-storage": {installBypass: true},
+				"usb_storage": {installBypass: true},
 			},
 		},
 		{
 			name:    "install short-circuit to /usr/bin/false",
 			content: "install usb-storage /usr/bin/false\n",
 			want: map[string]modprobeRule{
-				"usb-storage": {installBypass: true},
+				"usb_storage": {installBypass: true},
 			},
 		},
 		{
 			name:    "install via exec wrapper to /bin/false",
 			content: "install usb-storage exec /bin/false\n",
 			want: map[string]modprobeRule{
-				"usb-storage": {installBypass: true},
+				"usb_storage": {installBypass: true},
 			},
 		},
 		{
 			name:    "install via exec wrapper to /usr/bin/false",
 			content: "install usb-storage exec /usr/bin/false\n",
 			want: map[string]modprobeRule{
-				"usb-storage": {installBypass: true},
+				"usb_storage": {installBypass: true},
 			},
 		},
 		{
@@ -161,7 +188,7 @@ install jffs2 /bin/true
 `,
 			want: map[string]modprobeRule{
 				"cramfs":      {blacklisted: true},
-				"usb-storage": {installBypass: true},
+				"usb_storage": {installBypass: true},
 				"freevxfs":    {blacklisted: true},
 				"jffs2":       {installBypass: true},
 			},
@@ -172,7 +199,7 @@ install jffs2 /bin/true
 install usb-storage /bin/false
 `,
 			want: map[string]modprobeRule{
-				"usb-storage": {blacklisted: true, installBypass: true},
+				"usb_storage": {blacklisted: true, installBypass: true},
 			},
 		},
 		{
@@ -180,7 +207,7 @@ install usb-storage /bin/false
 			content: "  blacklist cramfs\n\tinstall usb-storage\t/bin/false\n  \t blacklist  freevxfs \n",
 			want: map[string]modprobeRule{
 				"cramfs":      {blacklisted: true},
-				"usb-storage": {installBypass: true},
+				"usb_storage": {installBypass: true},
 				"freevxfs":    {blacklisted: true},
 			},
 		},
@@ -210,6 +237,33 @@ blacklist cramfs
 			name:    "empty content yields empty map",
 			content: "",
 			want:    map[string]modprobeRule{},
+		},
+		{
+			// CIS 1.1.1.9 remediation writes the dashed spelling, while
+			// lsmod and /proc/modules report firewire_core.
+			name:    "dashed blacklist is keyed on the underscore name",
+			content: "blacklist firewire-core\n",
+			want: map[string]modprobeRule{
+				"firewire_core": {blacklisted: true},
+			},
+		},
+		{
+			name:    "dashed install bypass is keyed on the underscore name",
+			content: "install firewire-core /bin/false\n",
+			want: map[string]modprobeRule{
+				"firewire_core": {installBypass: true},
+			},
+		},
+		{
+			// The same module written both ways across files is one rule,
+			// not two half-populated ones.
+			name: "dashed and underscore spellings merge into one rule",
+			content: `blacklist firewire-core
+install firewire_core /bin/false
+`,
+			want: map[string]modprobeRule{
+				"firewire_core": {blacklisted: true, installBypass: true},
+			},
 		},
 	}
 
@@ -395,6 +449,40 @@ func TestSuseKernelMatchesRunning(t *testing.T) {
 		runningKernel  string
 		expectedResult bool
 	}{
+		// Measured: openSUSE Leap 15.6 repo, 2026-12-04. rpm -qp of the
+		// kernel-default and kernel-default-base rpms against the
+		// /lib/modules/<release> directory each one ships.
+		{
+			name:           "leap 15.6 kernel-default matches its module release",
+			pkgVersion:     "6.4.0-150600.23.103.1",
+			pkgName:        "kernel-default",
+			runningKernel:  "6.4.0-150600.23.103-default",
+			expectedResult: true,
+		},
+		{
+			name:           "leap 15.6 kernel-default-base matches its module release",
+			pkgVersion:     "6.4.0-150600.23.103.1.150600.12.48.1",
+			pkgName:        "kernel-default-base",
+			runningKernel:  "6.4.0-150600.23.103-default",
+			expectedResult: true,
+		},
+		// Synthetic: a kernel-default-base build that is not the running one.
+		{
+			name:           "kernel-default-base at another release does not match",
+			pkgVersion:     "6.4.0-150600.23.10.1.150600.12.48.1",
+			pkgName:        "kernel-default-base",
+			runningKernel:  "6.4.0-150600.23.103-default",
+			expectedResult: false,
+		},
+		// Measured: openSUSE Leap 16.0, 2026-12-04. rpm -q kernel-default
+		// after zypper install, against ls /usr/lib/modules.
+		{
+			name:           "leap 16.0 kernel-default matches its module release",
+			pkgVersion:     "6.12.0-160000.41.1",
+			pkgName:        "kernel-default",
+			runningKernel:  "6.12.0-160000.41-default",
+			expectedResult: true,
+		},
 		{
 			name:           "kernel-default matches running with extra release segment",
 			pkgVersion:     "4.12.14-122.23.1",
@@ -422,6 +510,29 @@ func TestSuseKernelMatchesRunning(t *testing.T) {
 			pkgName:        "kernel-default",
 			runningKernel:  "4.12.14-122.23-default",
 			expectedResult: true,
+		},
+		// Synthetic: a running release that is a string prefix of another
+		// installed release; no target showed this pair.
+		{
+			name:           "running 160000.3 does not match installed 160000.35.1",
+			pkgVersion:     "6.12.0-160000.35.1",
+			pkgName:        "kernel-default",
+			runningKernel:  "6.12.0-160000.3-default",
+			expectedResult: false,
+		},
+		{
+			name:           "running 160000.3 matches installed 160000.3.1",
+			pkgVersion:     "6.12.0-160000.3.1",
+			pkgName:        "kernel-default",
+			runningKernel:  "6.12.0-160000.3-default",
+			expectedResult: true,
+		},
+		{
+			name:           "running 122.2 does not match installed 122.23.1",
+			pkgVersion:     "4.12.14-122.23.1",
+			pkgName:        "kernel-default",
+			runningKernel:  "4.12.14-122.2-default",
+			expectedResult: false,
 		},
 		{
 			name:           "empty running-kernel string never matches",
@@ -685,6 +796,34 @@ func TestArchKernelMatchesRunning(t *testing.T) {
 	}
 }
 
+func TestAlpineKernelMatchesRunning(t *testing.T) {
+	cases := []struct {
+		name           string
+		pkgVersion     string
+		pkgName        string
+		runningKernel  string
+		expectedResult bool
+	}{
+		{"lts package against the lts kernel it installs", "6.6.142-r0", "linux-lts", "6.6.142-0-lts", true},
+		{"virt package against the virt kernel it installs", "6.6.142-r0", "linux-virt", "6.6.142-0-virt", true},
+		{"same version, other flavor running", "6.6.142-r0", "linux-virt", "6.6.142-0-lts", false},
+		{"an older lts still running after an upgrade", "6.6.142-r0", "linux-lts", "6.6.139-0-lts", false},
+		{"apk revision must match the uname revision", "6.6.142-r1", "linux-lts", "6.6.142-0-lts", false},
+		{"a two-digit revision", "6.6.142-r12", "linux-lts", "6.6.142-12-lts", true},
+		{"edge flavor", "6.12.4-r0", "linux-edge", "6.12.4-0-edge", true},
+		{"a container reports the host kernel", "6.6.142-r0", "linux-lts", "7.0.12-linuxkit", false},
+		{"no revision in the package version", "6.6.142", "linux-lts", "6.6.142-0-lts", false},
+		{"running-kernel string is empty (kernel.info unavailable)", "6.6.142-r0", "linux-lts", "", false},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := alpineKernelMatchesRunning(tc.pkgVersion, tc.pkgName, tc.runningKernel)
+			assert.Equal(t, tc.expectedResult, got)
+		})
+	}
+}
+
 // TestDpkgStatusIsInstalled locks down the dpkg status gate behind the
 // debian branch of kernel.installed. The case that motivated it was found
 // on Linux Mint: a kernel removed but not purged keeps its
@@ -789,6 +928,58 @@ func TestKernelFilters(t *testing.T) {
 			want:          KernelVersion{Name: "linux-lts", Version: "6.6.67-1", Running: true},
 		},
 
+		// --- alpine ---
+		// Shaped on alpine:3.20 (aarch64) with linux-lts and linux-virt installed:
+		// both at 6.6.142-r0, modules in /lib/modules/6.6.142-0-lts and
+		// /lib/modules/6.6.142-0-virt.
+		{
+			name:          "alpine: the booted lts kernel is marked running",
+			filter:        alpineKernelVersion,
+			pkg:           kernelPackage{Name: "linux-lts", Version: "6.6.142-r0"},
+			runningKernel: "6.6.142-0-lts",
+			wantOK:        true,
+			want:          KernelVersion{Name: "linux-lts", Version: "6.6.142-r0", Running: true},
+		},
+		{
+			name:          "alpine: another installed flavor at the same version is not running",
+			filter:        alpineKernelVersion,
+			pkg:           kernelPackage{Name: "linux-virt", Version: "6.6.142-r0"},
+			runningKernel: "6.6.142-0-lts",
+			wantOK:        true,
+			want:          KernelVersion{Name: "linux-virt", Version: "6.6.142-r0", Running: false},
+		},
+		{
+			// In a container uname reports the host kernel, so no installed
+			// package is the running one. That is the true answer, not a miss.
+			name:          "alpine: in a container the host kernel runs, not an installed one",
+			filter:        alpineKernelVersion,
+			pkg:           kernelPackage{Name: "linux-lts", Version: "6.6.142-r0"},
+			runningKernel: "7.0.12-linuxkit",
+			wantOK:        true,
+			want:          KernelVersion{Name: "linux-lts", Version: "6.6.142-r0", Running: false},
+		},
+		{
+			name:          "alpine: linux-lts-dev is not a kernel",
+			filter:        alpineKernelVersion,
+			pkg:           kernelPackage{Name: "linux-lts-dev", Version: "6.6.142-r0"},
+			runningKernel: "6.6.142-0-lts",
+			wantOK:        false,
+		},
+		{
+			name:          "alpine: linux-firmware-none is not a kernel",
+			filter:        alpineKernelVersion,
+			pkg:           kernelPackage{Name: "linux-firmware-none", Version: "20240811-r0"},
+			runningKernel: "6.6.142-0-lts",
+			wantOK:        false,
+		},
+		{
+			name:          "alpine: linux-headers is not a kernel",
+			filter:        alpineKernelVersion,
+			pkg:           kernelPackage{Name: "linux-headers", Version: "6.6-r0"},
+			runningKernel: "6.6.142-0-lts",
+			wantOK:        false,
+		},
+
 		// --- debian (status gate is new, naming is regression) ---
 		{
 			name:          "debian: install ok installed is accepted and marked running",
@@ -884,6 +1075,53 @@ func TestKernelFilters(t *testing.T) {
 			want:          KernelVersion{Name: "kernel", Version: "1:6.1.170-210.320.amzn2023", Running: true},
 		},
 
+		{
+			// Amazon Linux 2023 names the kernel for its series, epoch 1
+			name:          "redhat: amazonlinux kernel6.12",
+			filter:        redhatKernelVersion,
+			pkg:           kernelPackage{Name: "kernel6.12", Version: "1:6.12.110-135.202.amzn2023", Arch: "x86_64"},
+			runningKernel: "6.12.110-135.202.amzn2023.x86_64",
+			wantOK:        true,
+			want:          KernelVersion{Name: "kernel6.12", Version: "1:6.12.110-135.202.amzn2023", Running: true},
+		},
+		{
+			name:          "redhat: amazonlinux 2027 kernel7.2",
+			filter:        redhatKernelVersion,
+			pkg:           kernelPackage{Name: "kernel7.2", Version: "1:7.2.4-4.107.amzn2027", Arch: "x86_64"},
+			runningKernel: "7.2.4-4.107.amzn2027.x86_64",
+			wantOK:        true,
+			want:          KernelVersion{Name: "kernel7.2", Version: "1:7.2.4-4.107.amzn2027", Running: true},
+		},
+		{
+			name:          "redhat: amazonlinux kernel6.12-tools is not a kernel",
+			filter:        redhatKernelVersion,
+			pkg:           kernelPackage{Name: "kernel6.12-tools", Version: "6.12.110-135.202.amzn2023", Arch: "x86_64"},
+			runningKernel: "6.12.110-135.202.amzn2023.x86_64",
+			wantOK:        false,
+		},
+		{
+			name:          "redhat: kernel-srpm-macros is not a kernel",
+			filter:        redhatKernelVersion,
+			pkg:           kernelPackage{Name: "kernel-srpm-macros", Version: "1.0-14.amzn2023.0.3", Arch: "noarch"},
+			runningKernel: "6.12.110-135.202.amzn2023.x86_64",
+			wantOK:        false,
+		},
+		{
+			name:          "redhat: kernel-core without the kernel metapackage (Fedora Cloud 44)",
+			filter:        redhatKernelVersion,
+			pkg:           kernelPackage{Name: "kernel-core", Version: "7.2.8-200.fc44", Arch: "x86_64"},
+			runningKernel: "7.2.8-200.fc44.x86_64",
+			wantOK:        true,
+			want:          KernelVersion{Name: "kernel-core", Version: "7.2.8-200.fc44", Running: true},
+		},
+		{
+			name:          "redhat: kernel-modules-core is not a kernel",
+			filter:        redhatKernelVersion,
+			pkg:           kernelPackage{Name: "kernel-modules-core", Version: "7.2.8-200.fc44", Arch: "x86_64"},
+			runningKernel: "7.2.8-200.fc44.x86_64",
+			wantOK:        false,
+		},
+
 		// --- oraclelinux (regression) ---
 		{
 			name:          "oraclelinux: the UEK kernel is recognised",
@@ -933,6 +1171,63 @@ func TestKernelFilters(t *testing.T) {
 			runningKernel: "4.19.97-1.ph3",
 			wantOK:        false,
 		},
+		{
+			name:          "photon: linux-api-headers is not a kernel",
+			filter:        photonKernelVersion,
+			pkg:           kernelPackage{Name: "linux-api-headers", Version: "6.1.79-6.ph5"},
+			runningKernel: "6.12.111-1.ph5-esx",
+			wantOK:        false,
+		},
+		{
+			name:          "photon: linux-esx-devel is not a kernel",
+			filter:        photonKernelVersion,
+			pkg:           kernelPackage{Name: "linux-esx-devel", Version: "6.12.111-1.ph5"},
+			runningKernel: "6.12.111-1.ph5-esx",
+			wantOK:        false,
+		},
+		{
+			name:          "photon: linux-devel is not a kernel",
+			filter:        photonKernelVersion,
+			pkg:           kernelPackage{Name: "linux-devel", Version: "6.12.111-1.ph5"},
+			runningKernel: "6.12.111-1.ph5-esx",
+			wantOK:        false,
+		},
+		{
+			name:          "photon: linux-docs is not a kernel",
+			filter:        photonKernelVersion,
+			pkg:           kernelPackage{Name: "linux-docs", Version: "6.12.111-1.ph5"},
+			runningKernel: "6.12.111-1.ph5-esx",
+			wantOK:        false,
+		},
+		{
+			name:          "photon: linux-drivers-gpu is not a kernel",
+			filter:        photonKernelVersion,
+			pkg:           kernelPackage{Name: "linux-drivers-gpu", Version: "6.12.111-1.ph5"},
+			runningKernel: "6.12.111-1.ph5-esx",
+			wantOK:        false,
+		},
+		{
+			name:          "photon: linux-tools is not a kernel",
+			filter:        photonKernelVersion,
+			pkg:           kernelPackage{Name: "linux-tools", Version: "6.12.111-1.ph5"},
+			runningKernel: "6.12.111-1.ph5-esx",
+			wantOK:        false,
+		},
+		{
+			name:          "photon: linux-firmware is not a kernel",
+			filter:        photonKernelVersion,
+			pkg:           kernelPackage{Name: "linux-firmware", Version: "20240521-1.ph5"},
+			runningKernel: "6.12.111-1.ph5-esx",
+			wantOK:        false,
+		},
+		{
+			name:          "photon: the rt flavor is recognised",
+			filter:        photonKernelVersion,
+			pkg:           kernelPackage{Name: "linux-rt", Version: "6.1.83-1.ph5"},
+			runningKernel: "6.1.83-1.ph5-rt",
+			wantOK:        true,
+			want:          KernelVersion{Name: "linux-rt", Version: "6.1.83-1.ph5-rt", Running: true},
+		},
 
 		// --- suse (regression) ---
 		{
@@ -956,6 +1251,142 @@ func TestKernelFilters(t *testing.T) {
 			filter:        suseKernelVersion,
 			pkg:           kernelPackage{Name: "kernel", Version: "4.12.14-122.23.1"},
 			runningKernel: "4.12.14-122.23-default",
+			wantOK:        false,
+		},
+
+		// --- azure linux / cbl-mariner ---
+		// Azure Linux 3.0 VM: uname -r 6.6.150.1-1.azl3 with kernel,
+		// kernel-hwe and kernel-mshv installed.
+		{
+			name:          "azurelinux: the booted kernel is marked running",
+			filter:        azureLinuxKernelVersion,
+			pkg:           kernelPackage{Name: "kernel", Version: "6.6.150.1-1.azl3", Arch: "x86_64"},
+			runningKernel: "6.6.150.1-1.azl3",
+			wantOK:        true,
+			want:          KernelVersion{Name: "kernel", Version: "6.6.150.1-1.azl3", Running: true},
+		},
+		{
+			name:          "azurelinux: kernel-hwe is a kernel, not running",
+			filter:        azureLinuxKernelVersion,
+			pkg:           kernelPackage{Name: "kernel-hwe", Version: "6.18.43.1-2.azl3", Arch: "x86_64"},
+			runningKernel: "6.6.150.1-1.azl3",
+			wantOK:        true,
+			want:          KernelVersion{Name: "kernel-hwe", Version: "6.18.43.1-2.azl3", Running: false},
+		},
+		{
+			name:          "azurelinux: kernel-mshv is a kernel",
+			filter:        azureLinuxKernelVersion,
+			pkg:           kernelPackage{Name: "kernel-mshv", Version: "6.6.137.mshv2-2.azl3", Arch: "x86_64"},
+			runningKernel: "6.6.137.mshv2-2.azl3",
+			wantOK:        true,
+			want:          KernelVersion{Name: "kernel-mshv", Version: "6.6.137.mshv2-2.azl3", Running: true},
+		},
+		{
+			name:          "azurelinux: kernel-uvm is a utility VM guest kernel, not the host's",
+			filter:        azureLinuxKernelVersion,
+			pkg:           kernelPackage{Name: "kernel-uvm", Version: "6.6.137.mshv1-1.azl3", Arch: "x86_64"},
+			runningKernel: "6.6.150.1-1.azl3",
+			wantOK:        false,
+		},
+		{
+			name:          "azurelinux: kernel-headers is not a kernel",
+			filter:        azureLinuxKernelVersion,
+			pkg:           kernelPackage{Name: "kernel-headers", Version: "6.6.150.1-1.azl3", Arch: "noarch"},
+			runningKernel: "6.6.150.1-1.azl3",
+			wantOK:        false,
+		},
+		{
+			// CBL-Mariner 2.0 container after `tdnf install kernel`:
+			// /lib/modules/5.15.202.1-1.cm2
+			name:          "mariner: the running release has no arch suffix",
+			filter:        azureLinuxKernelVersion,
+			pkg:           kernelPackage{Name: "kernel", Version: "5.15.202.1-1.cm2", Arch: "x86_64"},
+			runningKernel: "5.15.202.1-1.cm2",
+			wantOK:        true,
+			want:          KernelVersion{Name: "kernel", Version: "5.15.202.1-1.cm2", Running: true},
+		},
+
+		// --- mageia ---
+		// Mageia 9 container after installing kernel-desktop, kernel-server
+		// and kernel-linus: /lib/modules holds 6.6.141-desktop-1.mga9,
+		// 6.6.141-server-1.mga9 and 6.6.141-1.mga9.
+		{
+			name:          "mageia: kernel-desktop is marked running",
+			filter:        mageiaKernelVersion,
+			pkg:           kernelPackage{Name: "kernel-desktop", Version: "6.6.141-1.mga9", Arch: "x86_64"},
+			runningKernel: "6.6.141-desktop-1.mga9",
+			wantOK:        true,
+			want:          KernelVersion{Name: "kernel-desktop", Version: "6.6.141-1.mga9", Running: true},
+		},
+		{
+			name:          "mageia: kernel-server of the same version is not the desktop kernel",
+			filter:        mageiaKernelVersion,
+			pkg:           kernelPackage{Name: "kernel-server", Version: "6.6.141-1.mga9", Arch: "x86_64"},
+			runningKernel: "6.6.141-desktop-1.mga9",
+			wantOK:        true,
+			want:          KernelVersion{Name: "kernel-server", Version: "6.6.141-1.mga9", Running: false},
+		},
+		{
+			name:          "mageia: kernel-linus carries no flavor in the running release",
+			filter:        mageiaKernelVersion,
+			pkg:           kernelPackage{Name: "kernel-linus", Version: "6.6.141-1.mga9", Arch: "x86_64"},
+			runningKernel: "6.6.141-1.mga9",
+			wantOK:        true,
+			want:          KernelVersion{Name: "kernel-linus", Version: "6.6.141-1.mga9", Running: true},
+		},
+		{
+			name:          "mageia: the -latest metapackage is not a kernel",
+			filter:        mageiaKernelVersion,
+			pkg:           kernelPackage{Name: "kernel-desktop-latest", Version: "6.6.141-1.mga9", Arch: "x86_64"},
+			runningKernel: "6.6.141-desktop-1.mga9",
+			wantOK:        false,
+		},
+		{
+			name:          "mageia: kernel-firmware is not a kernel",
+			filter:        mageiaKernelVersion,
+			pkg:           kernelPackage{Name: "kernel-firmware", Version: "20250509-1.mga9", Arch: "noarch"},
+			runningKernel: "6.6.141-desktop-1.mga9",
+			wantOK:        false,
+		},
+
+		// --- void ---
+		// void-glibc container after `xbps-install linux linux-lts`:
+		// /usr/lib/modules holds 6.12.112_1 and 6.18.55_1.
+		{
+			name:          "void: the series package of the running kernel is marked running",
+			filter:        voidKernelVersion,
+			pkg:           kernelPackage{Name: "linux6.12", Version: "6.12.112_1"},
+			runningKernel: "6.12.112_1",
+			wantOK:        true,
+			want:          KernelVersion{Name: "linux6.12", Version: "6.12.112_1", Running: true},
+		},
+		{
+			name:          "void: another series is a kernel, not running",
+			filter:        voidKernelVersion,
+			pkg:           kernelPackage{Name: "linux6.18", Version: "6.18.55_1"},
+			runningKernel: "6.12.112_1",
+			wantOK:        true,
+			want:          KernelVersion{Name: "linux6.18", Version: "6.18.55_1", Running: false},
+		},
+		{
+			name:          "void: the linux metapackage is not a kernel",
+			filter:        voidKernelVersion,
+			pkg:           kernelPackage{Name: "linux", Version: "6.18_1"},
+			runningKernel: "6.18.55_1",
+			wantOK:        false,
+		},
+		{
+			name:          "void: the linux-lts metapackage is not a kernel",
+			filter:        voidKernelVersion,
+			pkg:           kernelPackage{Name: "linux-lts", Version: "6.12_1"},
+			runningKernel: "6.12.112_1",
+			wantOK:        false,
+		},
+		{
+			name:          "void: a series headers package is not a kernel",
+			filter:        voidKernelVersion,
+			pkg:           kernelPackage{Name: "linux6.12-headers", Version: "6.12.112_1"},
+			runningKernel: "6.12.112_1",
 			wantOK:        false,
 		},
 	}
@@ -1028,9 +1459,29 @@ func TestKernelFilterForPlatform(t *testing.T) {
 			supported: true,
 		},
 		{
-			name:      "alpine has no kernel-package filter and must not answer with an empty list",
+			name:      "alpine",
 			platform:  &inventory.Platform{Name: "alpine", Family: []string{"linux", "unix", "os"}},
-			supported: false,
+			supported: true,
+		},
+		{
+			name:      "openeuler rides the euler family",
+			platform:  &inventory.Platform{Name: "openeuler", Family: []string{"euler", "linux", "unix", "os"}},
+			supported: true,
+		},
+		{
+			name:      "azurelinux",
+			platform:  &inventory.Platform{Name: "azurelinux", Family: []string{"linux", "unix", "os"}},
+			supported: true,
+		},
+		{
+			name:      "mariner",
+			platform:  &inventory.Platform{Name: "mariner", Family: []string{"linux", "unix", "os"}},
+			supported: true,
+		},
+		{
+			name:      "mageia",
+			platform:  &inventory.Platform{Name: "mageia", Family: []string{"linux", "unix", "os"}},
+			supported: true,
 		},
 		{
 			name:      "gentoo has no kernel-package filter and must not answer with an empty list",
@@ -1058,6 +1509,73 @@ func TestKernelFilterForPlatform(t *testing.T) {
 			} else {
 				assert.Nil(t, filter)
 			}
+		})
+	}
+}
+
+// TestKernelFilterForPlatformPicksTheRightFilter runs the dispatched filter
+// over a kernel package and running release captured from each platform, so
+// a platform routed to a filter that reads its packages wrongly (no kernel
+// found, or none marked running) fails here and not only on a live host.
+func TestKernelFilterForPlatformPicksTheRightFilter(t *testing.T) {
+	cases := []struct {
+		name          string
+		platform      *inventory.Platform
+		pkg           kernelPackage
+		runningKernel string
+	}{
+		{
+			// openEuler 24.03 container after `dnf install kernel`:
+			// /lib/modules/6.6.0-145.0.13.139.oe2403.x86_64
+			name:          "openeuler",
+			platform:      &inventory.Platform{Name: "openeuler", Family: []string{"euler", "linux", "unix", "os"}},
+			pkg:           kernelPackage{Name: "kernel", Version: "6.6.0-145.0.13.139.oe2403", Arch: "x86_64"},
+			runningKernel: "6.6.0-145.0.13.139.oe2403.x86_64",
+		},
+		{
+			// Azure Linux 3.0 VM, uname -r
+			name:          "azurelinux",
+			platform:      &inventory.Platform{Name: "azurelinux", Family: []string{"linux", "unix", "os"}},
+			pkg:           kernelPackage{Name: "kernel", Version: "6.6.150.1-1.azl3", Arch: "x86_64"},
+			runningKernel: "6.6.150.1-1.azl3",
+		},
+		{
+			// CBL-Mariner 2.0 container after `tdnf install kernel`
+			name:          "mariner",
+			platform:      &inventory.Platform{Name: "mariner", Family: []string{"linux", "unix", "os"}},
+			pkg:           kernelPackage{Name: "kernel", Version: "5.15.202.1-1.cm2", Arch: "x86_64"},
+			runningKernel: "5.15.202.1-1.cm2",
+		},
+		{
+			// Mageia 9 container after `dnf install kernel-desktop-latest`
+			name:          "mageia",
+			platform:      &inventory.Platform{Name: "mageia", Family: []string{"linux", "unix", "os"}},
+			pkg:           kernelPackage{Name: "kernel-desktop", Version: "6.6.141-1.mga9", Arch: "x86_64"},
+			runningKernel: "6.6.141-desktop-1.mga9",
+		},
+		{
+			// void-glibc container after `xbps-install linux`
+			name:          "void",
+			platform:      &inventory.Platform{Name: "void", Family: []string{"linux", "unix", "os"}},
+			pkg:           kernelPackage{Name: "linux6.18", Version: "6.18.55_1"},
+			runningKernel: "6.18.55_1",
+		},
+		{
+			// Rocky Linux 9 EC2 instance: pinned so the redhat path is unchanged
+			name:          "rocky",
+			platform:      &inventory.Platform{Name: "rocky", Family: []string{"redhat", "linux", "unix", "os"}},
+			pkg:           kernelPackage{Name: "kernel", Version: "5.14.0-687.15.1.el9_8", Arch: "x86_64"},
+			runningKernel: "5.14.0-687.15.1.el9_8.x86_64",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			filter, ok := kernelFilterForPlatform(tc.platform)
+			require.True(t, ok)
+			got, ok := filter(tc.pkg, tc.runningKernel)
+			require.True(t, ok, "the platform's kernel package must be recognised")
+			assert.Equal(t, KernelVersion{Name: tc.pkg.Name, Version: tc.pkg.Version, Running: true}, got)
 		})
 	}
 }
@@ -1093,11 +1611,6 @@ func TestKernelInstalledFilterSeparatesUnsupportedFromNotLinux(t *testing.T) {
 		},
 		{
 			name:     "a linux with no filter is an error, not an empty answer",
-			platform: &inventory.Platform{Name: "alpine", Family: []string{"linux", "unix", "os"}},
-			wantErr:  true,
-		},
-		{
-			name:     "gentoo likewise",
 			platform: &inventory.Platform{Name: "gentoo", Family: []string{"linux", "unix", "os"}},
 			wantErr:  true,
 		},
@@ -1225,4 +1738,134 @@ func TestSuseKernelNameWithRunningMatch(t *testing.T) {
 			assert.Equal(t, test.wantRunning, suseKernelMatchesRunning(test.version, name, running))
 		})
 	}
+}
+
+// TestLookupModprobeRule covers the query side of the dash/underscore
+// equivalence: whichever spelling the admin wrote in modprobe.d, a
+// `kernel.module("...")` query written with the other spelling must find
+// the rule. Dropping the normalization from the lookup makes the first two
+// subtests report an unrestricted module on a hardened host.
+func TestLookupModprobeRule(t *testing.T) {
+	rules := map[string]modprobeRule{
+		"firewire_core": {blacklisted: true, installBypass: true},
+		"usb_storage":   {blacklisted: true},
+	}
+
+	cases := []struct {
+		name string
+		want modprobeRule
+	}{
+		{"firewire-core", modprobeRule{blacklisted: true, installBypass: true}},
+		{"firewire_core", modprobeRule{blacklisted: true, installBypass: true}},
+		{"usb-storage", modprobeRule{blacklisted: true}},
+		{"cramfs", modprobeRule{}},
+		{"", modprobeRule{}},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, lookupModprobeRule(rules, tc.name))
+		})
+	}
+}
+
+// /proc/modules lists usb_storage; a policy written as
+// kernel.module("usb-storage") must find it.
+func TestKernelLoadedModuleNormalizesName(t *testing.T) {
+	loaded := func(name string) *mqlKernelModule {
+		return &mqlKernelModule{Name: plugin.TValue[string]{Data: name, State: plugin.StateIsSet}}
+	}
+	usbStorage := loaded("usb_storage")
+	k := &mqlKernel{}
+	require.NoError(t, k.refreshCache([]any{usbStorage, loaded("nf_conntrack")}))
+
+	for _, name := range []string{"usb_storage", "usb-storage"} {
+		got, ok := k.loadedModule(name)
+		require.Truef(t, ok, "%s not found", name)
+		assert.Same(t, usbStorage, got)
+	}
+
+	_, ok := k.loadedModule("cramfs")
+	assert.False(t, ok)
+}
+
+// rpm -qa 'kernel*' on the RHEL 8 sweep host after a kernel upgrade lists
+// kernel and kernel-core for both builds; Fedora Cloud 44 only has
+// kernel-core.
+func TestDropKernelCoreShadowedByKernel(t *testing.T) {
+	rhel8 := []KernelVersion{
+		{Name: "kernel", Version: "4.18.0-553.158.1.el8_10", Running: true},
+		{Name: "kernel", Version: "4.18.0-553.170.1.el8_10"},
+		{Name: "kernel-core", Version: "4.18.0-553.158.1.el8_10", Running: true},
+		{Name: "kernel-core", Version: "4.18.0-553.170.1.el8_10"},
+	}
+	assert.Equal(t, []KernelVersion{
+		{Name: "kernel", Version: "4.18.0-553.158.1.el8_10", Running: true},
+		{Name: "kernel", Version: "4.18.0-553.170.1.el8_10"},
+	}, dropKernelCoreShadowedByKernel(rhel8))
+
+	fedora := []KernelVersion{
+		{Name: "kernel-core", Version: "7.2.8-200.fc44", Running: true},
+		{Name: "kernel-core", Version: "7.2.8-999.200.fc44"},
+	}
+	assert.Equal(t, fedora, dropKernelCoreShadowedByKernel(fedora))
+
+	got := dropKernelCoreShadowedByKernel(nil)
+	assert.NotNil(t, got)
+	assert.Empty(t, got)
+}
+
+// An image or a disk snapshot runs no kernel. installed lists its kernels as
+// not running instead of failing on the missing kernel.info.
+func TestKernelInstalledRunningVersionWithoutCommands(t *testing.T) {
+	conn, err := mock.New(0, &inventory.Asset{Platform: &inventory.Platform{Name: "debian", Family: []string{"debian", "linux", "unix"}}})
+	require.NoError(t, err)
+
+	k := &mqlKernel{MqlRuntime: &plugin.Runtime{Connection: &noCommandConnection{Connection: conn}}}
+	version, err := k.installedRunningVersion(&noCommandConnection{Connection: conn})
+	require.NoError(t, err)
+	assert.Equal(t, "", version)
+
+	// a running system that cannot tell its kernel is still an error
+	k = &mqlKernel{MqlRuntime: &plugin.Runtime{Connection: conn}}
+	k.Info = plugin.TValue[any]{State: plugin.StateIsSet, Error: errors.New("uname failed")}
+	_, err = k.installedRunningVersion(conn)
+	assert.Error(t, err)
+
+	// with the kernel known, a matching package is the running one
+	kv, ok := debianKernelVersion(kernelPackage{Name: "linux-image-6.1.0-41-arm64", Version: "6.1.158-1", Status: "install ok installed"}, "")
+	require.True(t, ok)
+	assert.False(t, kv.Running)
+}
+
+// Measured: SLES 16.1, `sysctl -a` as a non-root user, 2026-12-05: the
+// readable keys on stdout, kernel.cad_pid and vm.mmap_rnd_bits among those
+// stderr reported "permission denied on key".
+func TestKernelParametersResult(t *testing.T) {
+	params := map[string]string{"kernel.randomize_va_space": "2"}
+	denied := []string{"vm.mmap_rnd_bits", "kernel.cad_pid"}
+
+	t.Run("v13 behavior", func(t *testing.T) {
+		withStructuredErrors(t, false)
+		res, err := kernelParametersResult(params, denied)
+		require.NoError(t, err)
+		assert.Equal(t, map[string]any{"kernel.randomize_va_space": "2"}, res)
+	})
+
+	t.Run("structured errors", func(t *testing.T) {
+		withStructuredErrors(t, true)
+		res, err := kernelParametersResult(params, denied)
+		assert.Equal(t, map[string]any{"kernel.randomize_va_space": "2"}, res)
+		gaps, ok := llx.CoverageGapsOf(err)
+		require.True(t, ok, "a partial result, got %v", err)
+		require.Len(t, gaps, 1)
+		assert.True(t, errors.Is(gaps[0], llx.ErrForbidden))
+		assert.Contains(t, gaps[0].Error(), "kernel.cad_pid, vm.mmap_rnd_bits")
+	})
+
+	t.Run("structured errors, nothing denied", func(t *testing.T) {
+		withStructuredErrors(t, true)
+		_, err := kernelParametersResult(params, nil)
+		assert.NoError(t, err)
+	})
 }

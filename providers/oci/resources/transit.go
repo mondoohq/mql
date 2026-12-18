@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/oracle/oci-go-sdk/v65/common"
 	"github.com/oracle/oci-go-sdk/v65/core"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
@@ -39,7 +38,7 @@ func (o *mqlOciNetwork) drgs() ([]any, error) {
 
 			drgs, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]core.Drg, *string, error) {
 				response, err := svc.ListDrgs(ctx, core.ListDrgsRequest{
-					CompartmentId: common.String(compartmentID),
+					CompartmentId: new(compartmentID),
 					Page:          page,
 				})
 				if err != nil {
@@ -116,6 +115,16 @@ func (o *mqlOciNetworkDrg) compartment() (*mqlOciCompartment, error) {
 	return resolveOciCompartment(o.MqlRuntime, o.cacheCompartmentID, &o.Compartment)
 }
 
+// drgCompartment returns the compartment holding the DRG's attachments. An
+// attachment is always created in its DRG's compartment, so listing anywhere
+// else, such as the tenancy root for a DRG in a child compartment, finds none.
+func (o *mqlOciNetworkDrg) drgCompartment(tenancyID string) string {
+	if o.cacheCompartmentID != "" {
+		return o.cacheCompartmentID
+	}
+	return tenancyID
+}
+
 func (o *mqlOciNetworkDrg) drgRegion() string {
 	if o.cacheRegion != "" {
 		return o.cacheRegion
@@ -138,8 +147,8 @@ func (o *mqlOciNetworkDrg) attachments() ([]any, error) {
 		// exists to expose, and the reason the ipsecConnection/virtualCircuit
 		// accessors below could never resolve.
 		response, err := svc.ListDrgAttachments(ctx, core.ListDrgAttachmentsRequest{
-			CompartmentId:  common.String(conn.TenantID()),
-			DrgId:          common.String(o.Id.Data),
+			CompartmentId:  new(o.drgCompartment(conn.TenantID())),
+			DrgId:          new(o.Id.Data),
 			AttachmentType: core.ListDrgAttachmentsAttachmentTypeAll,
 			Page:           page,
 		})
@@ -198,15 +207,16 @@ func (o *mqlOciNetworkDrg) newDrgAttachment(att core.DrgAttachment) (*mqlOciNetw
 	}
 
 	mqlInstance, err := createOciResourceInCompartment(o.MqlRuntime, "oci.network.drgAttachment", stringValue(att.CompartmentId), map[string]*llx.RawData{
-		"id":             llx.StringDataPtr(att.Id),
-		"name":           llx.StringDataPtr(att.DisplayName),
-		"networkType":    llx.StringData(networkType),
-		"networkId":      llx.StringData(networkID),
-		"isCrossTenancy": llx.BoolDataPtr(att.IsCrossTenancy),
-		"state":          llx.StringData(string(att.LifecycleState)),
-		"created":        llx.TimeDataPtr(created),
-		"freeformTags":   llx.MapData(strMapToAny(att.FreeformTags), types.String),
-		"definedTags":    llx.MapData(definedTagsToAny(att.DefinedTags), types.Any),
+		"id":                             llx.StringDataPtr(att.Id),
+		"name":                           llx.StringDataPtr(att.DisplayName),
+		"networkType":                    llx.StringData(networkType),
+		"networkId":                      llx.StringData(networkID),
+		"isCrossTenancy":                 llx.BoolDataPtr(att.IsCrossTenancy),
+		"state":                          llx.StringData(string(att.LifecycleState)),
+		"created":                        llx.TimeDataPtr(created),
+		"freeformTags":                   llx.MapData(strMapToAny(att.FreeformTags), types.String),
+		"definedTags":                    llx.MapData(definedTagsToAny(att.DefinedTags), types.Any),
+		"preservesOriginalRoutesWithNat": llx.BoolDataPtr(att.DoesPreserveOriginalRoutesWithNat),
 	})
 	if err != nil {
 		return nil, err
@@ -218,6 +228,8 @@ func (o *mqlOciNetworkDrg) newDrgAttachment(att core.DrgAttachment) (*mqlOciNetw
 	}
 	mqlAtt.cacheIpsecConnectionID = ipsecConnID
 	mqlAtt.cacheVirtualCircuitID = virtualCircuitID
+	mqlAtt.cacheDrgNatPolicyID = stringValue(att.DrgNatPolicyId)
+	mqlAtt.cacheDrgRouteTableID = stringValue(att.DrgRouteTableId)
 	return mqlAtt, nil
 }
 
@@ -229,10 +241,12 @@ func (o *mqlOciNetworkDrg) remotePeeringConnections() ([]any, error) {
 	}
 	ctx := context.Background()
 
+	// Listed in the DRG's compartment, where its peering connections are
+	// created, rather than the tenancy root.
 	rpcs, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]core.RemotePeeringConnection, *string, error) {
 		response, err := svc.ListRemotePeeringConnections(ctx, core.ListRemotePeeringConnectionsRequest{
-			CompartmentId: common.String(conn.TenantID()),
-			DrgId:         common.String(o.Id.Data),
+			CompartmentId: new(o.drgCompartment(conn.TenantID())),
+			DrgId:         new(o.Id.Data),
 			Page:          page,
 		})
 		if err != nil {
@@ -283,6 +297,8 @@ type mqlOciNetworkDrgAttachmentInternal struct {
 	cacheVcnID             string
 	cacheIpsecConnectionID string
 	cacheVirtualCircuitID  string
+	cacheDrgNatPolicyID    string
+	cacheDrgRouteTableID   string
 }
 
 func (o *mqlOciNetworkDrgAttachment) id() (string, error) {
@@ -401,7 +417,7 @@ func (o *mqlOciNetwork) localPeeringGateways() ([]any, error) {
 
 			lpgs, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]core.LocalPeeringGateway, *string, error) {
 				response, err := svc.ListLocalPeeringGateways(ctx, core.ListLocalPeeringGatewaysRequest{
-					CompartmentId: common.String(compartmentID),
+					CompartmentId: new(compartmentID),
 					Page:          page,
 				})
 				if err != nil {
@@ -550,7 +566,7 @@ func (o *mqlOciNetwork) serviceGateways() ([]any, error) {
 
 			sgws, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]core.ServiceGateway, *string, error) {
 				response, err := svc.ListServiceGateways(ctx, core.ListServiceGatewaysRequest{
-					CompartmentId: common.String(compartmentID),
+					CompartmentId: new(compartmentID),
 					Page:          page,
 				})
 				if err != nil {
@@ -681,7 +697,7 @@ func (o *mqlOciNetworkServiceGateway) services() ([]any, error) {
 		if !isOcid(sid) {
 			continue
 		}
-		response, err := svc.GetService(ctx, core.GetServiceRequest{ServiceId: common.String(sid)})
+		response, err := svc.GetService(ctx, core.GetServiceRequest{ServiceId: new(sid)})
 		if err != nil {
 			return nil, err
 		}

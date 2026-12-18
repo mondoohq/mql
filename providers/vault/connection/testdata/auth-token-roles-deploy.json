@@ -1,0 +1,38 @@
+{
+  "request_id": "695aaf7f-275a-2c61-f60e-3afa1634b584",
+  "lease_id": "",
+  "renewable": false,
+  "lease_duration": 0,
+  "data": {
+    "allowed_entity_aliases": [
+      "svc-*"
+    ],
+    "allowed_policies": [],
+    "allowed_policies_glob": [
+      "app-*"
+    ],
+    "disallowed_policies": [
+      "root"
+    ],
+    "disallowed_policies_glob": [
+      "admin-*"
+    ],
+    "explicit_max_ttl": 0,
+    "name": "deploy",
+    "orphan": false,
+    "path_suffix": "",
+    "period": 0,
+    "renewable": false,
+    "token_bound_cidrs": [
+      "10.0.0.0/8"
+    ],
+    "token_explicit_max_ttl": 28800,
+    "token_no_default_policy": true,
+    "token_period": 0,
+    "token_type": "service"
+  },
+  "wrap_info": null,
+  "warnings": null,
+  "auth": null,
+  "mount_type": "token"
+}

@@ -10,12 +10,13 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/arm"
-	compute "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/compute/armcompute/v8"
-	network "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/network/armnetwork/v11"
+	compute "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/compute/armcompute/v9"
+	network "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/network/armnetwork/v12"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -52,6 +53,15 @@ func vmOsType(props *compute.VirtualMachineProperties) *string {
 		return nil
 	}
 	return stringEnumPtr(props.StorageProfile.OSDisk.OSType)
+}
+
+// vmFlexPreferredSize returns the preferred VM size from the VM's flex
+// profile, or nil when the VM has no flex profile.
+func vmFlexPreferredSize(props *compute.VirtualMachineProperties) *string {
+	if props == nil || props.FlexProfile == nil {
+		return nil
+	}
+	return props.FlexProfile.PreferredVMSize
 }
 
 // powerStatePrefix marks the instance-view status codes that carry the VM's
@@ -282,6 +292,7 @@ func vmToMql(runtime *plugin.Runtime, vm compute.VirtualMachine) (*mqlAzureSubsc
 		"computerName":                  llx.StringDataPtr(computerName),
 		"adminUsername":                 llx.StringDataPtr(adminUsername),
 		"licenseType":                   llx.StringDataPtr(licenseType),
+		"flexProfilePreferredVmSize":    llx.StringDataPtr(vmFlexPreferredSize(vm.Properties)),
 		"managedBy":                     llx.StringDataPtr(vm.ManagedBy),
 		"vmId":                          llx.StringDataPtr(vmId),
 		"provisioningState":             llx.StringDataPtr(provisioningState),
@@ -292,6 +303,7 @@ func vmToMql(runtime *plugin.Runtime, vm compute.VirtualMachine) (*mqlAzureSubsc
 		"provisionVMAgent":              llx.BoolDataPtr(provisionVMAgent),
 		"enableAutomaticUpdates":        llx.BoolDataPtr(enableAutomaticUpdates),
 		"patchMode":                     llx.StringData(patchMode),
+		"patchAssessmentMode":           llx.StringDataPtr(vmPatchAssessmentMode(vm.Properties)),
 		"imageReference":                llx.ResourceData(mqlImageRef, mqlImageRef.MqlName()),
 		"bootDiagnosticsEnabled":        llx.BoolData(bootDiagnosticsEnabled),
 		"bootDiagnosticsStorageUri":     llx.StringData(bootDiagnosticsStorageUri),
@@ -307,11 +319,18 @@ func vmToMql(runtime *plugin.Runtime, vm compute.VirtualMachine) (*mqlAzureSubsc
 		return nil, err
 	}
 
+	placement := vmPlacementFields(vm.Properties)
+	vmArgs["vmSize"] = llx.StringDataPtr(placement.vmSize)
+	vmArgs["priority"] = llx.StringDataPtr(placement.priority)
+	vmArgs["evictionPolicy"] = llx.StringDataPtr(placement.evictionPolicy)
+
 	res, err := CreateResource(runtime, "azure.subscription.computeService.vm", vmArgs)
 	if err != nil {
 		return nil, err
 	}
 	mqlVm := res.(*mqlAzureSubscriptionComputeServiceVm)
+	mqlVm.cacheDedicatedHostId = placement.dedicatedHostID
+	mqlVm.cacheDedicatedHostGroupId = placement.dedicatedHostGroupID
 	mqlVm.cacheSystemData = systemDataDict
 	mqlVm.cacheUserAssignedIdentityIds = userAssignedIdentityIds
 	mqlVm.cacheCertificateSourceVaultIds = guestAccess.certificateSourceVaultIDs
@@ -328,34 +347,59 @@ func (a *mqlAzureSubscriptionComputeServiceVm) systemAssignedIdentity() (*mqlAzu
 }
 
 func (a *mqlAzureSubscriptionComputeServiceVm) state() (string, error) {
-	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
-	// id is a Azure resource ID
-	id := a.Id.Data
-	resourceID, err := ParseResourceID(id)
+	view, err := a.fetchInstanceView()
 	if err != nil {
 		return "", err
 	}
+	return getState(*view), nil
+}
 
+// fetchInstanceView reads the VM's instance view once and shares it between
+// the power state and the patch assessment fields, so asking for several of
+// them costs a single API call.
+func (a *mqlAzureSubscriptionComputeServiceVm) fetchInstanceView() (*compute.VirtualMachineInstanceView, error) {
+	if a.instanceViewLoaded.Load() {
+		return a.instanceView, a.instanceViewErr
+	}
+	a.instanceViewMu.Lock()
+	defer a.instanceViewMu.Unlock()
+	if a.instanceViewLoaded.Load() {
+		return a.instanceView, a.instanceViewErr
+	}
+
+	view, err := a.loadInstanceView()
+	a.instanceView = view
+	a.instanceViewErr = err
+	a.instanceViewLoaded.Store(true)
+	return view, err
+}
+
+func (a *mqlAzureSubscriptionComputeServiceVm) loadInstanceView() (*compute.VirtualMachineInstanceView, error) {
+	conn, ok := a.MqlRuntime.Connection.(*connection.AzureConnection)
+	if !ok {
+		return nil, errors.New("invalid connection provided, it is not an Azure connection")
+	}
+	// id is a Azure resource ID
+	resourceID, err := ParseResourceID(a.Id.Data)
+	if err != nil {
+		return nil, err
+	}
 	vm, err := resourceID.Component("virtualMachines")
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 
-	ctx := context.Background()
-	token := conn.Token()
-
-	client, err := compute.NewVirtualMachinesClient(resourceID.SubscriptionID, token, &arm.ClientOptions{
+	client, err := compute.NewVirtualMachinesClient(resourceID.SubscriptionID, conn.Token(), &arm.ClientOptions{
 		ClientOptions: conn.ClientOptions(),
 	})
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-
-	view, err := client.InstanceView(ctx, resourceID.ResourceGroup, vm, &compute.VirtualMachinesClientInstanceViewOptions{})
+	view, err := client.InstanceView(context.Background(), resourceID.ResourceGroup, vm, &compute.VirtualMachinesClientInstanceViewOptions{})
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	return getState(view.VirtualMachineInstanceView), nil
+	return &view.VirtualMachineInstanceView, nil
 }
 
 func (a *mqlAzureSubscriptionComputeServiceVm) isRunning() (bool, error) {
@@ -367,6 +411,11 @@ func (a *mqlAzureSubscriptionComputeServiceVm) isRunning() (bool, error) {
 }
 
 type mqlAzureSubscriptionComputeServiceVmInternal struct {
+	instanceViewMu     sync.Mutex
+	instanceViewLoaded atomic.Bool
+	instanceView       *compute.VirtualMachineInstanceView
+	instanceViewErr    error
+
 	extensionsOnce               sync.Once
 	extensionsList               []*compute.VirtualMachineExtension
 	extensionsError              error
@@ -375,6 +424,8 @@ type mqlAzureSubscriptionComputeServiceVmInternal struct {
 
 	cacheCertificateSourceVaultIds []string
 	cacheEncryptionIdentityId      string
+	cacheDedicatedHostId           string
+	cacheDedicatedHostGroupId      string
 }
 
 func (a *mqlAzureSubscriptionComputeServiceVm) fetchExtensions() ([]*compute.VirtualMachineExtension, error) {
@@ -404,11 +455,11 @@ func (a *mqlAzureSubscriptionComputeServiceVm) fetchExtensions() ([]*compute.Vir
 		resp, err := client.List(context.Background(), resourceID.ResourceGroup, vm, &compute.VirtualMachineExtensionsClientListOptions{})
 		if err != nil {
 			var respErr *azcore.ResponseError
-			if errors.As(err, &respErr) && respErr.StatusCode == http.StatusForbidden {
+			if errors.As(err, &respErr) && respErr.StatusCode == http.StatusForbidden && !plugin.StructuredErrors() {
 				log.Warn().Str("vm", a.Id.Data).Err(err).Msg("could not list VM extensions due to access denied")
 				return
 			}
-			a.extensionsError = err
+			a.extensionsError = classifyAzureRefusal(err, "Microsoft.Compute/virtualMachines/extensions/read")
 			return
 		}
 		a.extensionsList = resp.Value
@@ -1239,6 +1290,19 @@ type mqlAzureSubscriptionComputeServiceDiskEncryptionSetInternal struct {
 
 func (a *mqlAzureSubscriptionComputeServiceDiskEncryptionSet) systemMetadata() (*mqlAzureSubscriptionSystemData, error) {
 	return systemMetadataFromRaw(a.MqlRuntime, a.Id.Data, a.cacheSystemData, &a.SystemMetadata)
+}
+
+func (a *mqlAzureSubscriptionComputeServiceDiskEncryptionSet) activeKey() (*mqlAzureSubscriptionKeyVaultServiceKey, error) {
+	return keyVaultKeyField(a.MqlRuntime, a.ActiveKeyUrl.Data, &a.ActiveKey)
+}
+
+func (a *mqlAzureSubscriptionComputeServiceDiskEncryptionSet) activeKeyVault() (*mqlAzureSubscriptionKeyVaultServiceVault, error) {
+	if a.ActiveKeySourceVaultId.Data != "" {
+		return newKeyVaultVaultResource(a.MqlRuntime, a.ActiveKeySourceVaultId.Data, &a.ActiveKeyVault)
+	}
+	// ARM leaves activeKey.sourceVault out when the vault is in the same
+	// subscription; the vault is then the one the key URL points at.
+	return keyVaultByName(a.MqlRuntime, keyVaultNameFromKeyURL(a.ActiveKeyUrl.Data), &a.ActiveKeyVault)
 }
 
 type mqlAzureSubscriptionComputeServiceDiskAccessInternal struct {

@@ -98,8 +98,23 @@ func (r *mqlProxmoxVm) bios() (string, error) {
 	return b, nil
 }
 
-func (r *mqlProxmoxVm) bootOrder() (string, error)   { return r.cfgStr("boot") }
-func (r *mqlProxmoxVm) agent() (bool, error)         { return r.cfgBool("agent") }
+func (r *mqlProxmoxVm) bootOrder() (string, error) { return r.cfgStr("boot") }
+
+// agent reads the `agent` line, which is a property string whose positional
+// value is `enabled`: `1`, `enabled=1`, and `1,fstrim_cloned_disks=1` all
+// mean the agent is on. Comparing the whole line against "1" reports every
+// agent configured with an option as disabled.
+func (r *mqlProxmoxVm) agent() (bool, error) {
+	props, found, err := r.cfgProps("agent", "enabled")
+	if err != nil || !found {
+		return false, err
+	}
+	if v := connection.PropBool(props, "enabled"); v != nil {
+		return *v, nil
+	}
+	return false, nil
+}
+
 func (r *mqlProxmoxVm) protection() (bool, error)    { return r.cfgBool("protection") }
 func (r *mqlProxmoxVm) description() (string, error) { return r.cfgStr("description") }
 func (r *mqlProxmoxVm) lock() (string, error)        { return r.cfgStr("lock") }
@@ -211,8 +226,10 @@ func (r *mqlProxmoxVm) tags() ([]any, error) {
 	return result, nil
 }
 
+// pool resolves the guest's resource pool. Membership is recorded on the pool,
+// not in the guest config, so it is read from the cluster resource listing.
 func (r *mqlProxmoxVm) pool() (*mqlProxmoxPool, error) {
-	id, err := r.cfgStr("pool")
+	id, err := vmConn(r).GuestPool(int(r.Id.Data))
 	if err != nil {
 		return nil, err
 	}
@@ -274,8 +291,8 @@ func (r *mqlProxmoxVm) disks() ([]any, error) {
 			continue
 		}
 		disk := parseVMDiskConfig(key, valStr)
-		disk["__id"] = llx.StringData(fmt.Sprintf("proxmox.vm.disk/%d/%s", r.Id.Data, key))
-		res, err := CreateResource(r.MqlRuntime, "proxmox.vm.disk", disk)
+		disk["__id"] = llx.StringData(fmt.Sprintf("proxmox.vm.virtualDisk/%d/%s", r.Id.Data, key))
+		res, err := CreateResource(r.MqlRuntime, "proxmox.vm.virtualDisk", disk)
 		if err != nil {
 			return nil, err
 		}

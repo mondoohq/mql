@@ -386,6 +386,32 @@ func TestNullResources(t *testing.T) {
 	})
 }
 
+// A block on a field that names no resource has no value, and a condition
+// written as that block does not hold. A file that does not exist has no
+// permissions, so no rule about its permissions is met: all and any are
+// false, none is true, as they are for the field read without a block. A null
+// resource used to count as true here, so all and any held and none did not.
+func TestBlockOnANullResourceIsNotACondition(t *testing.T) {
+	rt := runtime()
+	answer := func(query string) any {
+		bundle, err := mqlc.Compile(query, nil, mqlc.NewConfigFrom(rt, testutils.Features))
+		require.NoError(t, err)
+		res, err := exec.ExecuteCode(rt, bundle, nil, testutils.Features)
+		require.NoError(t, err)
+		data := res[bundle.CodeV2.Checksums[bundle.CodeV2.Entrypoints()[0]]].Data
+		require.NoError(t, data.Error, query)
+		return data.Value
+	}
+
+	// Synthetic: a null resource, the permissions of a file the mock does not
+	// have.
+	const files = `[file("/does/not/exist")]`
+	assert.Equal(t, false, answer(files+`.all(permissions.user_readable == true)`), "the field, without a block")
+	assert.Equal(t, false, answer(files+`.all(permissions { user_readable == true })`))
+	assert.Equal(t, false, answer(files+`.any(permissions { user_readable == true })`))
+	assert.Equal(t, true, answer(files+`.none(permissions { user_readable == true })`))
+}
+
 func TestNamedFunctions(t *testing.T) {
 	x := testutils.InitTester(testutils.LinuxMock())
 	x.TestSimple(t, []testutils.SimpleTest{
@@ -420,17 +446,17 @@ func TestDictContains(t *testing.T) {
 	x.TestSimple(t, []testutils.SimpleTest{
 		{
 			Code:        "muser.dict.nonexisting.contains('abc')",
-			ResultIndex: 3,
+			ResultIndex: 1,
 			Expectation: false,
 		},
 		{
 			Code:        "muser.dict.string.contains(muser.dict.string2)",
-			ResultIndex: 3,
+			ResultIndex: 1,
 			Expectation: false,
 		},
 		{
 			Code:        "muser.dict.string.contains(muser.dict.string)",
-			ResultIndex: 3,
+			ResultIndex: 1,
 			Expectation: true,
 		},
 		{
@@ -523,8 +549,14 @@ func TestAndShortCircuiting(t *testing.T) {
 	x := testutils.InitTester(testutils.LinuxMock())
 	x.TestSimple(t, []testutils.SimpleTest{
 		{
+			// The value asserted here is the statement's own. What the case
+			// proves is the absence next to it: `muser.error` errors whenever it
+			// runs, and TestSimple requires no error, so a right side that ran
+			// would fail this. It used to read the null that the executor seeds
+			// in place of the skipped operand's datapoint; the operands of a
+			// combinator are no longer collected at all (issue 10723).
 			Code:        "false && muser.error",
-			Expectation: nil,
+			Expectation: false,
 		},
 		{
 			Code:  "true && muser.error",

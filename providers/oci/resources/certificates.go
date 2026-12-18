@@ -8,8 +8,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/oracle/oci-go-sdk/v65/certificates"
 	"github.com/oracle/oci-go-sdk/v65/certificatesmanagement"
-	"github.com/oracle/oci-go-sdk/v65/common"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -41,7 +41,7 @@ func (o *mqlOciCertificates) certificates() ([]any, error) {
 
 			items, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]certificatesmanagement.CertificateSummary, *string, error) {
 				response, err := svc.ListCertificates(ctx, certificatesmanagement.ListCertificatesRequest{
-					CompartmentId: common.String(compartmentID),
+					CompartmentId: new(compartmentID),
 					Page:          page,
 				})
 				if err != nil {
@@ -113,6 +113,7 @@ func (o *mqlOciCertificates) certificates() ([]any, error) {
 				}
 				mqlCert := mqlInstance.(*mqlOciCertificatesCertificate)
 				mqlCert.cacheIssuerCaID = stringValue(c.IssuerCertificateAuthorityId)
+				mqlCert.cacheRegion = region
 				res = append(res, mqlCert)
 			}
 			return res, nil
@@ -122,6 +123,35 @@ func (o *mqlOciCertificates) certificates() ([]any, error) {
 type mqlOciCertificatesCertificateInternal struct {
 	ociCompartmentRef
 	cacheIssuerCaID string
+	cacheRegion     string
+}
+
+// certificates reads the current version's public content from the
+// Certificates data plane. The private key is never requested.
+func (o *mqlOciCertificatesCertificate) certificates() ([]any, error) {
+	if !ociStateHasContent(o.State.Data) || o.cacheRegion == "" {
+		return []any{}, nil
+	}
+	conn := o.MqlRuntime.Connection.(*connection.OciConnection)
+	svc, err := conn.CertificatesClient(o.cacheRegion)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := svc.GetCertificateBundle(context.Background(), certificates.GetCertificateBundleRequest{
+		CertificateId:         new(o.Id.Data),
+		Stage:                 certificates.GetCertificateBundleStageCurrent,
+		CertificateBundleType: certificates.GetCertificateBundleCertificateBundleTypePublicOnly,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if resp.CertificateBundle == nil {
+		return []any{}, nil
+	}
+	return ociNetworkCertificates(o.MqlRuntime, ociCertificateBundle(
+		stringValue(resp.GetCertificatePem()),
+		stringValue(resp.GetCertChainPem()),
+	))
 }
 
 func (o *mqlOciCertificatesCertificate) id() (string, error) {
@@ -216,7 +246,7 @@ func (o *mqlOciCertificates) certificateAuthorities() ([]any, error) {
 
 			items, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]certificatesmanagement.CertificateAuthoritySummary, *string, error) {
 				response, err := svc.ListCertificateAuthorities(ctx, certificatesmanagement.ListCertificateAuthoritiesRequest{
-					CompartmentId: common.String(compartmentID),
+					CompartmentId: new(compartmentID),
 					Page:          page,
 				})
 				if err != nil {
@@ -275,6 +305,7 @@ func (o *mqlOciCertificates) certificateAuthorities() ([]any, error) {
 				mqlCa := mqlInstance.(*mqlOciCertificatesCertificateAuthority)
 				mqlCa.cacheIssuerCaID = stringValue(ca.IssuerCertificateAuthorityId)
 				mqlCa.cacheKmsKeyID = stringValue(ca.KmsKeyId)
+				mqlCa.cacheRegion = region
 				res = append(res, mqlCa)
 			}
 			return res, nil
@@ -285,6 +316,31 @@ type mqlOciCertificatesCertificateAuthorityInternal struct {
 	ociCompartmentRef
 	cacheIssuerCaID string
 	cacheKmsKeyID   string
+	cacheRegion     string
+}
+
+// certificates reads the current CA certificate and its chain from the
+// Certificates data plane.
+func (o *mqlOciCertificatesCertificateAuthority) certificates() ([]any, error) {
+	if !ociStateHasContent(o.State.Data) || o.cacheRegion == "" {
+		return []any{}, nil
+	}
+	conn := o.MqlRuntime.Connection.(*connection.OciConnection)
+	svc, err := conn.CertificatesClient(o.cacheRegion)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := svc.GetCertificateAuthorityBundle(context.Background(), certificates.GetCertificateAuthorityBundleRequest{
+		CertificateAuthorityId: new(o.Id.Data),
+		Stage:                  certificates.GetCertificateAuthorityBundleStageCurrent,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return ociNetworkCertificates(o.MqlRuntime, ociCertificateBundle(
+		stringValue(resp.CertificatePem),
+		stringValue(resp.CertChainPem),
+	))
 }
 
 func (o *mqlOciCertificatesCertificateAuthority) id() (string, error) {
@@ -369,7 +425,7 @@ func (o *mqlOciCertificates) caBundles() ([]any, error) {
 
 			items, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]certificatesmanagement.CaBundleSummary, *string, error) {
 				response, err := svc.ListCaBundles(ctx, certificatesmanagement.ListCaBundlesRequest{
-					CompartmentId: common.String(compartmentID),
+					CompartmentId: new(compartmentID),
 					Page:          page,
 				})
 				if err != nil {
@@ -402,6 +458,7 @@ func (o *mqlOciCertificates) caBundles() ([]any, error) {
 				if err != nil {
 					return nil, err
 				}
+				mqlInstance.(*mqlOciCertificatesCaBundle).cacheRegion = region
 				res = append(res, mqlInstance)
 			}
 			return res, nil
@@ -458,4 +515,24 @@ func sanSliceToAny(sans []certificatesmanagement.CertificateSubjectAlternativeNa
 
 type mqlOciCertificatesCaBundleInternal struct {
 	ociCompartmentRef
+	cacheRegion string
+}
+
+// certificates reads the bundle's PEM from the Certificates data plane.
+func (o *mqlOciCertificatesCaBundle) certificates() ([]any, error) {
+	if !ociStateHasContent(o.State.Data) || o.cacheRegion == "" {
+		return []any{}, nil
+	}
+	conn := o.MqlRuntime.Connection.(*connection.OciConnection)
+	svc, err := conn.CertificatesClient(o.cacheRegion)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := svc.GetCaBundle(context.Background(), certificates.GetCaBundleRequest{
+		CaBundleId: new(o.Id.Data),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return ociNetworkCertificates(o.MqlRuntime, ociCertificateBundle(stringValue(resp.CaBundlePem)))
 }

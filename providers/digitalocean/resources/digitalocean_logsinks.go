@@ -11,7 +11,7 @@ import (
 	"go.mondoo.com/mql/providers/digitalocean/connection"
 )
 
-func (r *mqlDigitaloceanDatabase) logsinks() ([]interface{}, error) {
+func (r *mqlDigitaloceanDatabase) logsinks() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
 
@@ -23,7 +23,7 @@ func (r *mqlDigitaloceanDatabase) logsinks() ([]interface{}, error) {
 		return nil, err
 	}
 
-	all := make([]interface{}, 0, len(sinks))
+	all := make([]any, 0, len(sinks))
 	for i := range sinks {
 		args, err := logsinkArgs(databaseID, &sinks[i])
 		if err != nil {
@@ -32,6 +32,11 @@ func (r *mqlDigitaloceanDatabase) logsinks() ([]interface{}, error) {
 		res, err := CreateResource(r.MqlRuntime, "digitalocean.database.logsink", args)
 		if err != nil {
 			return nil, err
+		}
+		if cfg := sinks[i].Config; cfg != nil {
+			sink := res.(*mqlDigitaloceanDatabaseLogsink)
+			sink.cacheCA = cfg.CA
+			sink.cacheCert = cfg.Cert
 		}
 		all = append(all, res)
 	}
@@ -43,8 +48,10 @@ func (r *mqlDigitaloceanDatabase) logsinks() ([]interface{}, error) {
 // The transport settings a sink does not use stay empty, and the two numeric
 // settings stay null when the API reports no value: port 0 and a retention of
 // 0 days are both readings an audit would act on, and neither is what "the
-// API did not say" means. The CA, client key, and client certificate the sink
-// is configured with are credentials and are deliberately dropped.
+// API did not say" means. The client key the sink is configured with is a
+// credential and is deliberately dropped, and so is a password embedded in
+// the sink URL. The CA and client certificates are public and are parsed by
+// caCertificates() and clientCertificates().
 func logsinkArgs(databaseID string, s *godo.DatabaseLogsink) (map[string]*llx.RawData, error) {
 	id, err := resourceID("digitalocean.database.logsink", databaseID, s.ID)
 	if err != nil {
@@ -62,7 +69,7 @@ func logsinkArgs(databaseID string, s *godo.DatabaseLogsink) (map[string]*llx.Ra
 	)
 	if cfg := s.Config; cfg != nil {
 		server = cfg.Server
-		url = cfg.URL
+		url = redactURLPassword(cfg.URL)
 		format = cfg.Format
 		indexPrefix = cfg.IndexPrefix
 		tlsEnabled = cfg.TLS

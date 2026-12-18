@@ -4,10 +4,17 @@
 package resources
 
 import (
+	"encoding/json"
+	"errors"
+	"net/http"
 	"testing"
 	"time"
 
+	"github.com/okta/okta-sdk-golang/v6/okta"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/types"
 )
 
 func TestResolveOktaResourceTarget(t *testing.T) {
@@ -102,8 +109,8 @@ func TestOktaRoleIdFromPermissionsHref(t *testing.T) {
 
 func TestOktaLinkHref(t *testing.T) {
 	assert.Equal(t, "https://x/api/v1/groups/g1",
-		oktaLinkHref(map[string]interface{}{"href": "https://x/api/v1/groups/g1"}))
-	assert.Equal(t, "", oktaLinkHref(map[string]interface{}{"noHref": "x"}))
+		oktaLinkHref(map[string]any{"href": "https://x/api/v1/groups/g1"}))
+	assert.Equal(t, "", oktaLinkHref(map[string]any{"noHref": "x"}))
 	assert.Equal(t, "", oktaLinkHref("not-a-map"))
 	assert.Equal(t, "", oktaLinkHref(nil))
 }
@@ -191,14 +198,60 @@ func TestOktaStrFrom(t *testing.T) {
 	assert.Equal(t, "", oktaStrFrom(props["absent"]), "a missing key reads empty")
 }
 
-func TestOktaAnySliceFrom(t *testing.T) {
+// TestOktaStrPtrFrom covers key properties the generated models no longer
+// declare (status, alg, x5t). Okta omits them from some key listings, and an
+// omitted property must read null, not an empty string.
+func TestOktaStrPtrFrom(t *testing.T) {
 	t.Parallel()
 
+	// Synthetic: property shapes as they arrive in AdditionalProperties.
+	props := map[string]any{"status": "ACTIVE", "count": float64(3), "nil": nil}
+	if got := oktaStrPtrFrom(props["status"]); assert.NotNil(t, got) {
+		assert.Equal(t, "ACTIVE", *got)
+	}
+	assert.Nil(t, oktaStrPtrFrom(props["count"]), "a non-string must not be coerced")
+	assert.Nil(t, oktaStrPtrFrom(props["nil"]))
+	assert.Nil(t, oktaStrPtrFrom(props["absent"]), "a missing key reads null")
+
+	// Documented: one entry of the Okta management API example response for
+	// GET /api/v1/idps/{idpId}/credentials/keys. It carries no status, alg,
+	// key_ops or x5t, so those fields must read null.
+	var key okta.IdPKeyCredential
+	err := json.Unmarshal([]byte(`{
+		"created": "2015-12-10T18:56:23.000Z",
+		"expiresAt": "2017-12-10T18:56:22.000Z",
+		"x5c": ["MIIDqDCCApCgAwIBAgIGAVGNQFX5MA0GCSqGSIb3DQEBBQUA"],
+		"kid": "akm5hvbbevE341ovl0h7",
+		"kty": "RSA",
+		"use": "sig",
+		"x5t#S256": "5GOpy9CQVtfvBmu2T8BHvpKE4OGtC3BuS046t7p9pps"
+	}`), &key)
+	if assert.NoError(t, err) {
+		assert.Equal(t, "5GOpy9CQVtfvBmu2T8BHvpKE4OGtC3BuS046t7p9pps", oktaStr(key.X5tS256))
+		for _, prop := range []string{"status", "alg", "x5t"} {
+			assert.Nil(t, oktaStrPtrFrom(key.AdditionalProperties[prop]), prop)
+		}
+		assert.Nil(t, oktaStrListDataFrom(key.AdditionalProperties["key_ops"]).Value)
+	}
+}
+
+// TestOktaStrListDataFrom covers the key_ops read: a list is passed through,
+// an absent or non-list value reports null instead of an empty list.
+func TestOktaStrListDataFrom(t *testing.T) {
+	t.Parallel()
+
+	// Synthetic: property shapes as they arrive in AdditionalProperties.
 	props := map[string]any{"key_ops": []any{"sign", "verify"}, "scalar": "sign"}
-	assert.Equal(t, []any{"sign", "verify"}, oktaAnySliceFrom(props["key_ops"]))
-	assert.Equal(t, []any{}, oktaAnySliceFrom(props["scalar"]),
-		"a non-list must yield an empty list, never a panic")
-	assert.Equal(t, []any{}, oktaAnySliceFrom(props["absent"]))
+
+	got := oktaStrListDataFrom(props["key_ops"])
+	assert.Equal(t, types.Array(types.String), got.Type)
+	assert.Equal(t, []any{"sign", "verify"}, got.Value)
+
+	for _, key := range []string{"scalar", "absent"} {
+		got := oktaStrListDataFrom(props[key])
+		assert.Equal(t, types.Array(types.String), got.Type, key)
+		assert.Nil(t, got.Value, key)
+	}
 }
 
 // TestOktaStringMapFrom covers the inline-hook metadata read. A nested value
@@ -237,4 +290,52 @@ func TestOktaInt64(t *testing.T) {
 			assert.Equal(t, int64(n), *got)
 		}
 	}
+}
+
+func TestOktaClassifiedError(t *testing.T) {
+	// Synthetic: canned responses through the real SDK client; the error
+	// bodies follow Okta's documented error model.
+	tests := []struct {
+		name   string
+		rt     stubRoundTripper
+		want   error
+		scoped bool
+	}{
+		{"403 is forbidden", stubRoundTripper{status: http.StatusForbidden, body: `{"errorCode":"E0000006"}`}, llx.ErrForbidden, true},
+		{"410 is gone", stubRoundTripper{status: http.StatusGone, body: `{}`}, llx.ErrGone, false},
+		{"401 E0000015 is not applicable", stubRoundTripper{status: http.StatusUnauthorized, body: `{"errorCode":"E0000015"}`}, llx.ErrNotApplicable, false},
+		{"401 invalid token is unauthenticated", stubRoundTripper{status: http.StatusUnauthorized, body: `{"errorCode":"E0000011"}`}, llx.ErrUnauthenticated, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			resp, err := oktaCall(t, tt.rt)
+			require.Error(t, err)
+			got := oktaClassifiedError(resp, err, "okta.idps.read")
+			assert.ErrorIs(t, got, tt.want)
+			if tt.scoped {
+				var lerr *llx.Error
+				require.True(t, errors.As(got, &lerr))
+				assert.Equal(t, []string{"okta.idps.read"}, lerr.Permissions)
+			}
+		})
+	}
+
+	t.Run("404 and 500 stay unclassified", func(t *testing.T) {
+		for _, status := range []int{http.StatusNotFound, http.StatusInternalServerError} {
+			resp, err := oktaCall(t, stubRoundTripper{status: status, body: `{}`})
+			require.Error(t, err)
+			assert.Same(t, err, oktaClassifiedError(resp, err, "okta.idps.read"))
+		}
+	})
+
+	t.Run("transport error stays unclassified", func(t *testing.T) {
+		resp, err := oktaCall(t, stubRoundTripper{transportErr: errors.New("connection refused")})
+		require.Error(t, err)
+		assert.Equal(t, err, oktaClassifiedError(resp, err, "okta.idps.read"))
+		assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, llx.KindOf(oktaClassifiedError(resp, err, "okta.idps.read")))
+	})
+
+	t.Run("nil error", func(t *testing.T) {
+		assert.NoError(t, oktaClassifiedError(nil, nil, "okta.idps.read"))
+	})
 }

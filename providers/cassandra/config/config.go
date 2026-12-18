@@ -14,7 +14,7 @@ var Config = plugin.Provider{
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root:    "cassandra",
 	ID:      "go.mondoo.com/mql/providers/cassandra",
-	Version: "13.0.2",
+	Version: "14.1.1",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
@@ -26,6 +26,9 @@ var Config = plugin.Provider{
 			Name:  "cassandra",
 			Use:   "cassandra [host]",
 			Short: "an Apache Cassandra cluster",
+			// The positional host; without MaxArgs the CLI rejects it as an
+			// unknown command.
+			MaxArgs: 1,
 			Long: `Use the cassandra provider to query an Apache Cassandra cluster.
 
 The provider connects over CQL and runs read-only queries against the system

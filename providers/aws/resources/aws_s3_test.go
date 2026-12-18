@@ -12,6 +12,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/aws/arn"
 	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
+	s3controltypes "github.com/aws/aws-sdk-go-v2/service/s3control/types"
 	"github.com/aws/smithy-go"
 	smithyhttp "github.com/aws/smithy-go/transport/http"
 	"github.com/stretchr/testify/assert"
@@ -78,6 +79,51 @@ func TestIsS3BucketInaccessible(t *testing.T) {
 }
 
 // pabConfig builds a Block Public Access configuration with all four flags set.
+func TestMergePublicAccessBlocks(t *testing.T) {
+	// Synthetic: a setting is on when either the bucket or the account has it.
+	account := &s3controltypes.PublicAccessBlockConfiguration{RestrictPublicBuckets: aws.Bool(true), IgnorePublicAcls: aws.Bool(false)}
+	got := mergePublicAccessBlocks(pabConfig(false, false, true, false), account)
+	assert.Equal(t, pabConfig(false, false, true, true), got)
+
+	assert.Nil(t, mergePublicAccessBlocks(nil, nil))
+	assert.Equal(t, pabConfig(false, false, false, true), mergePublicAccessBlocks(nil, account),
+		"the account setting applies to a bucket without its own")
+	assert.Equal(t, pabConfig(true, false, false, false), mergePublicAccessBlocks(pabConfig(true, false, false, false), nil),
+		"an unread account setting leaves the bucket's own")
+
+	// A public policy on a bucket with no block of its own is neutralized by
+	// the account's RestrictPublicBuckets.
+	assert.True(t, s3BucketIsPublic(nil, true, false))
+	assert.False(t, s3BucketIsPublic(mergePublicAccessBlocks(nil, account), true, false))
+}
+
+func TestS3PublicVerdict(t *testing.T) {
+	// Synthetic: every combination of an unread signal with the setting that
+	// would suppress it.
+	cases := []struct {
+		name                   string
+		pab                    *s3types.PublicAccessBlockConfiguration
+		policyKnown, policyPub bool
+		aclKnown, aclPub       bool
+		want                   tribool
+	}{
+		{"both read, nothing public", nil, true, false, true, false, triFalse},
+		{"public policy, ACL unread", nil, true, true, false, false, triTrue},
+		{"policy not public, ACL unread", nil, true, false, false, false, triUnknown},
+		{"policy not public, ACL unread but ignored", pabConfig(false, false, true, false), true, false, false, false, triFalse},
+		{"policy unread, ACL not public", nil, false, false, true, false, triUnknown},
+		{"policy unread but restricted, ACL not public", pabConfig(false, false, false, true), false, false, true, false, triFalse},
+		{"public ACL, policy unread", nil, false, false, true, true, triTrue},
+		{"nothing read", nil, false, false, false, false, triUnknown},
+		{"nothing read, both suppressed", pabConfig(false, false, true, true), false, false, false, false, triFalse},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			assert.Equal(t, c.want, s3PublicVerdict(c.pab, c.policyKnown, c.policyPub, c.aclKnown, c.aclPub))
+		})
+	}
+}
+
 func pabConfig(blockAcls, blockPolicy, ignoreAcls, restrictBuckets bool) *s3types.PublicAccessBlockConfiguration {
 	return &s3types.PublicAccessBlockConfiguration{
 		BlockPublicAcls:       aws.Bool(blockAcls),

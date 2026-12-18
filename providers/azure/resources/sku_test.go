@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	armautomation "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/automation/armautomation"
-	armbatch "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/batch/armbatch/v4"
-	compute "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/compute/armcompute/v8"
+	armbatch "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/batch/armbatch/v5"
+	compute "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/compute/armcompute/v9"
 	armredis "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/redis/armredis/v4"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -32,7 +32,7 @@ func TestSkuFieldsPublishOnlyTheMembersPassed(t *testing.T) {
 		sku := armredis.SKU{
 			Name:     ptr(armredis.SKUNamePremium),
 			Family:   ptr(armredis.SKUFamilyP),
-			Capacity: ptr(int32(3)),
+			Capacity: new(int32(3)),
 		}
 		args := skuFields(skuName(sku.Name), skuFamily(sku.Family), skuCapacity(sku.Capacity))
 
@@ -55,8 +55,8 @@ func TestSkuFieldsPublishOnlyTheMembersPassed(t *testing.T) {
 	// armcompute types Capacity as *int64 where nearly every other service
 	// types it *int32; both have to land on the same int64 field.
 	t.Run("capacity is published from either width", func(t *testing.T) {
-		wide := skuFields(skuCapacity(ptr(int64(12))))
-		narrow := skuFields(skuCapacity(ptr(int32(12))))
+		wide := skuFields(skuCapacity(new(int64(12))))
+		narrow := skuFields(skuCapacity(new(int32(12))))
 
 		assert.Equal(t, int64(12), wide["capacity"].Value)
 		assert.Equal(t, int64(12), narrow["capacity"].Value)
@@ -82,15 +82,20 @@ func TestSetSkuRef(t *testing.T) {
 	t.Run("a reported SKU is keyed off the parent", func(t *testing.T) {
 		runtime := azureTestRuntime()
 		args := map[string]*llx.RawData{"id": llx.StringData("/subscriptions/s/rg/disks/one")}
-		require.NoError(t, setSkuData(runtime, args, skuName(ptr("Premium_LRS")), skuTier(ptr("Premium"))))
+		require.NoError(t, setSkuData(runtime, args, skuName(new("Premium_LRS")), skuTier(new("Premium"))))
 
 		res, ok := args["skuData"].Value.(*mqlAzureSubscriptionResourceSku)
 		require.True(t, ok, "skuData should hold a resourceSku")
 		assert.Equal(t, "/subscriptions/s/rg/disks/one/sku", res.MqlID())
 		assert.Equal(t, "Premium_LRS", res.GetName().Data)
 		assert.Equal(t, "Premium", res.GetTier().Data)
-		// Nothing passed for size, so it never becomes an empty string.
-		assert.True(t, res.Size.State&plugin.StateIsNull != 0 || res.Size.Data == "")
+		// Nothing passed for size, family, model or capacity: each is set and
+		// null, neither an empty value nor a field the provider never answered.
+		for name, state := range map[string]plugin.State{
+			"size": res.Size.State, "family": res.Family.State, "model": res.Model.State, "capacity": res.Capacity.State,
+		} {
+			assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, state, name)
+		}
 	})
 
 	t.Run("a resource with no SKU reports null, not an empty SKU", func(t *testing.T) {
@@ -107,7 +112,7 @@ func TestSetSkuRef(t *testing.T) {
 	t.Run("a parent with no key is an error, not a shared cache row", func(t *testing.T) {
 		runtime := azureTestRuntime()
 		args := map[string]*llx.RawData{}
-		assert.Error(t, setSkuData(runtime, args, skuName(ptr("Standard"))))
+		assert.Error(t, setSkuData(runtime, args, skuName(new("Standard"))))
 	})
 }
 
@@ -115,8 +120,8 @@ func TestIdentityFieldsPublishOnlyTheMembersPassed(t *testing.T) {
 	t.Run("the shared shape publishes all three scalars", func(t *testing.T) {
 		identity := compute.VirtualMachineIdentity{
 			Type:        ptr(compute.ResourceIdentityTypeSystemAssignedUserAssigned),
-			PrincipalID: ptr("principal-1"),
-			TenantID:    ptr("tenant-1"),
+			PrincipalID: new("principal-1"),
+			TenantID:    new("tenant-1"),
 			UserAssignedIdentities: map[string]*compute.UserAssignedIdentitiesValue{
 				"/subscriptions/s/b": {},
 				"/subscriptions/s/a": {},
@@ -182,8 +187,8 @@ func TestSetIdentityRef(t *testing.T) {
 		require.True(t, ok, "resourceIdentity should hold a resourceIdentity")
 		assert.Equal(t, "/pools/one/identity", res.MqlID())
 		assert.Equal(t, "UserAssigned", res.GetType().Data)
-		assert.Equal(t, "", res.PrincipalId.Data)
-		assert.NotEqual(t, 0, res.PrincipalId.State&plugin.StateIsNull)
+		assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, res.PrincipalId.State)
+		assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, res.TenantId.State)
 		assert.Equal(t, []string{"/subscriptions/s/a"}, res.cacheUserAssignedIdentityIds)
 	})
 
@@ -213,4 +218,24 @@ func TestSetIdentityRef(t *testing.T) {
 		require.True(t, ok)
 		assert.Equal(t, []string{"/subscriptions/s/a"}, res.cacheUserAssignedIdentityIds)
 	})
+}
+
+func roleAssignmentWithID(id string) *mqlAzureSubscriptionAuthorizationServiceRoleAssignment {
+	return &mqlAzureSubscriptionAuthorizationServiceRoleAssignment{
+		Id: plugin.TValue[string]{Data: id, State: plugin.StateIsSet},
+	}
+}
+
+func TestMergeRoleAssignments(t *testing.T) {
+	// Synthetic: one resource whose system-assigned identity and two
+	// user-assigned identities each hold grants; no target showed a duplicate.
+	ra1 := roleAssignmentWithID("/subscriptions/s/providers/Microsoft.Authorization/roleAssignments/1")
+	ra2 := roleAssignmentWithID("/subscriptions/s/providers/Microsoft.Authorization/roleAssignments/2")
+	ra2Upper := roleAssignmentWithID("/SUBSCRIPTIONS/s/providers/Microsoft.Authorization/roleAssignments/2")
+	ra3 := roleAssignmentWithID("/subscriptions/s/providers/Microsoft.Authorization/roleAssignments/3")
+
+	got := mergeRoleAssignments([]any{ra1}, []any{ra2, ra3}, []any{ra2Upper, "not-an-assignment"})
+	assert.Equal(t, []any{ra1, ra2, ra3}, got)
+
+	assert.Empty(t, mergeRoleAssignments(nil, []any{}))
 }

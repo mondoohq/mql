@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/vmware/govmomi/vim25/mo"
+	"github.com/vmware/govmomi/vim25/types"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/vsphere/connection"
 	"go.mondoo.com/mql/providers/vsphere/resources/resourceclient"
@@ -48,11 +49,7 @@ func (v *mqlVsphereVm) advancedSettings() (map[string]any, error) {
 // encryption key via the kmsClusters map on the cached inventory; null when
 // the VM isn't encrypted or the provider isn't in the registered list.
 func (v *mqlVsphereVm) kmsCluster() (*mqlVsphereKmsCluster, error) {
-	if v.vm == nil || v.vm.Config == nil || v.vm.Config.KeyId == nil || v.vm.Config.KeyId.ProviderId == nil {
-		v.KmsCluster.State = plugin.StateIsNull | plugin.StateIsSet
-		return nil, nil
-	}
-	providerId := v.vm.Config.KeyId.ProviderId.Id
+	_, providerId := vmCryptoKeyIds(v.vm)
 	if providerId == "" {
 		v.KmsCluster.State = plugin.StateIsNull | plugin.StateIsSet
 		return nil, nil
@@ -66,4 +63,79 @@ func (v *mqlVsphereVm) kmsCluster() (*mqlVsphereKmsCluster, error) {
 	}
 	v.KmsCluster.State = plugin.StateIsNull | plugin.StateIsSet
 	return nil, nil
+}
+
+// encryptionKey returns the key that encrypts this VM; null when the VM is
+// not encrypted.
+func (v *mqlVsphereVm) encryptionKey() (*mqlVsphereEncryptionKey, error) {
+	keyId, providerId := vmCryptoKeyIds(v.vm)
+	if keyId == "" {
+		v.EncryptionKey.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return newEncryptionKey(v.MqlRuntime, keyId, providerId)
+}
+
+// vmCryptoKeyIds returns the key and provider IDs of the VM's encryption key,
+// both empty when the VM is not encrypted.
+func vmCryptoKeyIds(vm *mo.VirtualMachine) (keyId, providerId string) {
+	if vm == nil || vm.Config == nil || vm.Config.KeyId == nil {
+		return "", ""
+	}
+	keyId = vm.Config.KeyId.KeyId
+	if vm.Config.KeyId.ProviderId != nil {
+		providerId = vm.Config.KeyId.ProviderId.Id
+	}
+	return keyId, providerId
+}
+
+// vmConfigSettings holds scalar VM configuration fields read from
+// VirtualMachineConfigInfo. A nil pointer means vCenter did not report the
+// value, which surfaces as null rather than an invented default.
+type vmConfigSettings struct {
+	hardwareVersion    *string
+	guestId            *string
+	migrateEncryption  *string
+	ftEncryptionMode   *string
+	loggingEnabled     *bool
+	toolsUpgradePolicy *string
+	// Confidential computing settings. sev, sevSnp and tdx are nil when the
+	// API version predates the setting; sgxEnabled is nil only without a
+	// config; sgxRequireAttestation is nil unless vSGX is configured and
+	// the API version reports it.
+	sevEnabled            *bool
+	sevSnpEnabled         *bool
+	tdxEnabled            *bool
+	sgxEnabled            *bool
+	sgxRequireAttestation *bool
+}
+
+func vmConfigSettingsFrom(cfg *types.VirtualMachineConfigInfo) vmConfigSettings {
+	if cfg == nil {
+		return vmConfigSettings{}
+	}
+	toolsUpgradePolicy := ""
+	if cfg.Tools != nil {
+		toolsUpgradePolicy = cfg.Tools.ToolsUpgradePolicy
+	}
+	// vSGX is on when the VM has an enclave page cache (EPC); an sgxInfo
+	// with a zero EPC size does not give the guest any enclave memory.
+	sgxEnabled := cfg.SgxInfo != nil && cfg.SgxInfo.EpcSize > 0
+	var sgxRequireAttestation *bool
+	if sgxEnabled {
+		sgxRequireAttestation = cfg.SgxInfo.RequireAttestation
+	}
+	return vmConfigSettings{
+		hardwareVersion:       &cfg.Version,
+		guestId:               &cfg.GuestId,
+		migrateEncryption:     &cfg.MigrateEncryption,
+		ftEncryptionMode:      &cfg.FtEncryptionMode,
+		loggingEnabled:        cfg.Flags.EnableLogging,
+		toolsUpgradePolicy:    &toolsUpgradePolicy,
+		sevEnabled:            cfg.SevEnabled,
+		sevSnpEnabled:         cfg.SevSnpEnabled,
+		tdxEnabled:            cfg.TdxEnabled,
+		sgxEnabled:            &sgxEnabled,
+		sgxRequireAttestation: sgxRequireAttestation,
+	}
 }

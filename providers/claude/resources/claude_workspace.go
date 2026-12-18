@@ -7,13 +7,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"strings"
+	"maps"
 	"time"
 
-	"github.com/anthropics/anthropic-sdk-go"
+	"github.com/anthropics/anthropic-sdk-go/v2"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/claude/connection"
+	"go.mondoo.com/mql/types"
 )
 
 func parseTime(s string) (time.Time, error) {
@@ -28,11 +29,11 @@ func conn(runtime *plugin.Runtime) *connection.ClaudeConnection {
 }
 
 func requireAdmin(runtime *plugin.Runtime) (*connection.AdminClient, error) {
-	c := conn(runtime)
-	if c.AdminToken() == "" {
-		return nil, fmt.Errorf("admin API key required: set --admin-token or ANTHROPIC_ADMIN_API_KEY")
+	client := conn(runtime).AdminClient()
+	if client == nil {
+		return nil, errAdminCredentialRequired
 	}
-	return connection.NewAdminClient(c.AdminToken(), c.Host()), nil
+	return client, nil
 }
 
 // identifiedResource is any generated resource carrying a public id field,
@@ -43,7 +44,7 @@ type identifiedResource interface {
 
 // findByID returns the entry of list carrying the given id. Callers get a typed
 // zero value and false when no entry matches.
-func findByID[T identifiedResource](list []interface{}, id string) (T, bool) {
+func findByID[T identifiedResource](list []any, id string) (T, bool) {
 	var zero T
 	for _, item := range list {
 		entry, ok := item.(T)
@@ -57,7 +58,7 @@ func findByID[T identifiedResource](list []interface{}, id string) (T, bool) {
 // claudeChildren reads one of the lists hanging off the shared claude resource
 // through its memoized accessor, so resolving references on every row of a
 // result set costs a single list call.
-func claudeChildren(runtime *plugin.Runtime, get func(*mqlClaude) *plugin.TValue[[]interface{}]) ([]interface{}, error) {
+func claudeChildren(runtime *plugin.Runtime, get func(*mqlClaude) *plugin.TValue[[]any]) ([]any, error) {
 	res, err := CreateResource(runtime, "claude", map[string]*llx.RawData{})
 	if err != nil {
 		return nil, err
@@ -71,7 +72,7 @@ func claudeChildren(runtime *plugin.Runtime, get func(*mqlClaude) *plugin.TValue
 
 // lookupClaudeChild resolves a reference against one of those lists. An empty
 // id resolves to nothing without listing at all.
-func lookupClaudeChild[T identifiedResource](runtime *plugin.Runtime, id string, get func(*mqlClaude) *plugin.TValue[[]interface{}]) (T, bool, error) {
+func lookupClaudeChild[T identifiedResource](runtime *plugin.Runtime, id string, get func(*mqlClaude) *plugin.TValue[[]any]) (T, bool, error) {
 	var zero T
 	if id == "" {
 		return zero, false, nil
@@ -88,7 +89,7 @@ func lookupClaudeChild[T identifiedResource](runtime *plugin.Runtime, id string,
 
 // lookupOrganizationChild resolves a reference against one of the lists hanging
 // off the shared claude.organization resource, with the same memoization.
-func lookupOrganizationChild[T identifiedResource](runtime *plugin.Runtime, id string, get func(*mqlClaudeOrganization) *plugin.TValue[[]interface{}]) (T, bool, error) {
+func lookupOrganizationChild[T identifiedResource](runtime *plugin.Runtime, id string, get func(*mqlClaudeOrganization) *plugin.TValue[[]any]) (T, bool, error) {
 	var zero T
 	if id == "" {
 		return zero, false, nil
@@ -109,8 +110,8 @@ func lookupOrganizationChild[T identifiedResource](runtime *plugin.Runtime, id s
 
 // toInterfaceMap converts an API string map into the interface map llx expects
 // for a map[string]string field.
-func toInterfaceMap(m map[string]string) map[string]interface{} {
-	res := make(map[string]interface{}, len(m))
+func toInterfaceMap(m map[string]string) map[string]any {
+	res := make(map[string]any, len(m))
 	for k, v := range m {
 		res[k] = v
 	}
@@ -119,8 +120,8 @@ func toInterfaceMap(m map[string]string) map[string]interface{} {
 
 // toInterfaceSlice converts an API string slice into the interface slice llx
 // expects for a []string field.
-func toInterfaceSlice(s []string) []interface{} {
-	res := make([]interface{}, len(s))
+func toInterfaceSlice(s []string) []any {
+	res := make([]any, len(s))
 	for i, v := range s {
 		res[i] = v
 	}
@@ -129,35 +130,59 @@ func toInterfaceSlice(s []string) []interface{} {
 
 // rawJSONToDict decodes a raw API JSON fragment into the JSON-native values a
 // dict field accepts. An absent fragment decodes to nil, which renders as null.
-func rawJSONToDict(raw string) (interface{}, error) {
+func rawJSONToDict(raw string) (any, error) {
 	if raw == "" || raw == "null" {
 		return nil, nil
 	}
-	var res interface{}
+	var res any
 	if err := json.Unmarshal([]byte(raw), &res); err != nil {
 		return nil, err
 	}
 	return res, nil
 }
 
-// parseFamily derives the model family from the model id, because the Models
-// API does not return one. The family follows the `claude-` prefix, either
-// directly (`claude-sonnet-5`) or after a version in the older scheme
-// (`claude-3-5-sonnet-20241022`), so it is the first segment that does not
-// start with a digit. Deriving the value instead of matching a fixed list of
-// families keeps a newly released one from silently reporting as empty.
-func parseFamily(id string) string {
-	rest, ok := strings.CutPrefix(id, "claude-")
-	if !ok {
-		return ""
+// modelArgs maps a Models API entry onto claude.model arguments. The family is
+// the API's model line, which is null for a model in no line; the API asks
+// clients not to infer it from the id. The lifecycle timestamps decode a JSON
+// null into the zero time, so they go through nullableTime.
+func modelArgs(m anthropic.ModelInfo) (map[string]*llx.RawData, error) {
+	strategies, err := supportedCapabilityKeys(m.Capabilities.ContextManagement.RawJSON())
+	if err != nil {
+		return nil, llx.MalformedData(fmt.Errorf("model %s context management: %w", m.ID, err))
 	}
-	for seg := range strings.SplitSeq(rest, "-") {
-		if seg == "" || (seg[0] >= '0' && seg[0] <= '9') {
-			continue
-		}
-		return seg
+	effortLevels, err := supportedCapabilityKeys(m.Capabilities.Effort.RawJSON())
+	if err != nil {
+		return nil, llx.MalformedData(fmt.Errorf("model %s effort: %w", m.ID, err))
 	}
-	return ""
+
+	return map[string]*llx.RawData{
+		"contextManagementSupported":  llx.BoolData(m.Capabilities.ContextManagement.Supported),
+		"contextManagementStrategies": llx.ArrayData(strategies, types.String),
+		"effortSupported":             llx.BoolData(m.Capabilities.Effort.Supported),
+		"effortLevels":                llx.ArrayData(effortLevels, types.String),
+		"serverToolsSupported":        llx.BoolData(m.Capabilities.ServerTools.Supported),
+		"webSearchToolSupported":      llx.BoolData(m.Capabilities.ServerTools.WebSearch.Supported),
+		"codeExecutionToolSupported":  llx.BoolData(m.Capabilities.ServerTools.CodeExecution.Supported),
+		"__id":                        llx.StringData(m.ID),
+		"id":                          llx.StringData(m.ID),
+		"displayName":                 llx.StringData(m.DisplayName),
+		"vendor":                      llx.StringData("Anthropic"),
+		"family":                      llx.StringDataPtr(nullableString(string(m.Line))),
+		"type":                        llx.StringData("model"),
+		"createdAt":                   llx.TimeDataPtr(nullableTime(m.CreatedAt)),
+		"maxInputTokens":              llx.IntData(m.MaxInputTokens),
+		"maxTokens":                   llx.IntData(m.MaxTokens),
+		"batchSupported":              llx.BoolData(m.Capabilities.Batch.Supported),
+		"citationsSupported":          llx.BoolData(m.Capabilities.Citations.Supported),
+		"codeExecutionSupported":      llx.BoolData(m.Capabilities.CodeExecution.Supported),
+		"imageInputSupported":         llx.BoolData(m.Capabilities.ImageInput.Supported),
+		"pdfInputSupported":           llx.BoolData(m.Capabilities.PDFInput.Supported),
+		"structuredOutputsSupported":  llx.BoolData(m.Capabilities.StructuredOutputs.Supported),
+		"thinkingSupported":           llx.BoolData(m.Capabilities.Thinking.Supported),
+		"lifecycle":                   llx.StringDataPtr(nullableString(string(m.Lifecycle))),
+		"deprecatedAt":                llx.TimeDataPtr(nullableTime(m.DeprecatedAt)),
+		"retiresAt":                   llx.TimeDataPtr(nullableTime(m.RetiresAt)),
+	}, nil
 }
 
 // claude
@@ -170,34 +195,19 @@ func (r *mqlClaude) host() (string, error) {
 	return conn(r.MqlRuntime).Host(), nil
 }
 
-func (r *mqlClaude) models() ([]interface{}, error) {
+func (r *mqlClaude) models() ([]any, error) {
 	c := conn(r.MqlRuntime)
 	client := c.Client()
 
 	pager := client.Models.ListAutoPaging(context.Background(), anthropic.ModelListParams{})
 
-	var res []interface{}
+	var res []any
 	for pager.Next() {
-		m := pager.Current()
-
-		mqlModel, err := CreateResource(r.MqlRuntime, "claude.model", map[string]*llx.RawData{
-			"__id":                       llx.StringData(m.ID),
-			"id":                         llx.StringData(m.ID),
-			"displayName":                llx.StringData(m.DisplayName),
-			"vendor":                     llx.StringData("Anthropic"),
-			"family":                     llx.StringData(parseFamily(m.ID)),
-			"type":                       llx.StringData("model"),
-			"createdAt":                  llx.TimeData(m.CreatedAt),
-			"maxInputTokens":             llx.IntData(m.MaxInputTokens),
-			"maxTokens":                  llx.IntData(m.MaxTokens),
-			"batchSupported":             llx.BoolData(m.Capabilities.Batch.Supported),
-			"citationsSupported":         llx.BoolData(m.Capabilities.Citations.Supported),
-			"codeExecutionSupported":     llx.BoolData(m.Capabilities.CodeExecution.Supported),
-			"imageInputSupported":        llx.BoolData(m.Capabilities.ImageInput.Supported),
-			"pdfInputSupported":          llx.BoolData(m.Capabilities.PDFInput.Supported),
-			"structuredOutputsSupported": llx.BoolData(m.Capabilities.StructuredOutputs.Supported),
-			"thinkingSupported":          llx.BoolData(m.Capabilities.Thinking.Supported),
-		})
+		args, err := modelArgs(pager.Current())
+		if err != nil {
+			return nil, err
+		}
+		mqlModel, err := CreateResource(r.MqlRuntime, "claude.model", args)
 		if err != nil {
 			return nil, err
 		}
@@ -233,22 +243,11 @@ func initClaudeModel(runtime *plugin.Runtime, args map[string]*llx.RawData) (map
 		return nil, nil, fmt.Errorf("getting model %q: %w", id, err)
 	}
 
-	args["__id"] = llx.StringData(m.ID)
-	args["id"] = llx.StringData(m.ID)
-	args["displayName"] = llx.StringData(m.DisplayName)
-	args["vendor"] = llx.StringData("Anthropic")
-	args["family"] = llx.StringData(parseFamily(m.ID))
-	args["type"] = llx.StringData("model")
-	args["createdAt"] = llx.TimeData(m.CreatedAt)
-	args["maxInputTokens"] = llx.IntData(m.MaxInputTokens)
-	args["maxTokens"] = llx.IntData(m.MaxTokens)
-	args["batchSupported"] = llx.BoolData(m.Capabilities.Batch.Supported)
-	args["citationsSupported"] = llx.BoolData(m.Capabilities.Citations.Supported)
-	args["codeExecutionSupported"] = llx.BoolData(m.Capabilities.CodeExecution.Supported)
-	args["imageInputSupported"] = llx.BoolData(m.Capabilities.ImageInput.Supported)
-	args["pdfInputSupported"] = llx.BoolData(m.Capabilities.PDFInput.Supported)
-	args["structuredOutputsSupported"] = llx.BoolData(m.Capabilities.StructuredOutputs.Supported)
-	args["thinkingSupported"] = llx.BoolData(m.Capabilities.Thinking.Supported)
+	modelFields, err := modelArgs(*m)
+	if err != nil {
+		return nil, nil, err
+	}
+	maps.Copy(args, modelFields)
 
 	return args, nil, nil
 }

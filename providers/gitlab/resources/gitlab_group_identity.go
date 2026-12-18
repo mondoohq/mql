@@ -13,7 +13,7 @@ import (
 	"go.mondoo.com/mql/providers/gitlab/connection"
 	"go.mondoo.com/mql/types"
 
-	gitlab "gitlab.com/gitlab-org/api/client-go/v2"
+	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 )
 
 // This file models identity at group scope: the credentials individual members
@@ -21,22 +21,12 @@ import (
 // it trusts for SSH, the identity-provider links behind its membership, and the
 // requests waiting to join it.
 //
-// Most of these endpoints are Ultimate-only and owner-only. GitLab answers 403
-// or 404 rather than distinguishing "not licensed" from "not permitted", and in
-// both cases the honest result is an empty list rather than a failed scan --
-// see isTierOrPermissionGated.
+// Most of these endpoints are Ultimate-only and owner-only. A 401 or 404
+// reads as an empty result; a 403 means the caller's role is too low and is a
+// refusal (see tierGatedError).
 //
 // Token secrets are not modeled. PersonalAccessToken.Token carries a live
 // credential on some responses and is omitted everywhere.
-
-// isTierOrPermissionGated reports whether a failed request should degrade to an
-// empty result. GitLab returns 403 when the caller's role is too low and 404
-// when the feature is not licensed (and sometimes the reverse), so neither code
-// can be read as "this definitely does not exist" -- but both mean the caller
-// cannot see the data, which is not a scan failure.
-func isTierOrPermissionGated(resp *gitlab.Response) bool {
-	return resp != nil && (resp.StatusCode == 401 || resp.StatusCode == 403 || resp.StatusCode == 404)
-}
 
 //
 // Enterprise user credentials
@@ -71,15 +61,15 @@ func (g *mqlGitlabGroup) enterpriseAccessTokens() ([]any, error) {
 	page := int64(1)
 	for {
 		tokens, resp, err := conn.Client().GroupCredentials.ListGroupPersonalAccessTokens(groupID, &gitlab.ListGroupPersonalAccessTokensOptions{
-			ListOptions: gitlab.ListOptions{Page: page, PerPage: gitlabPerPage},
+			Page: page, PerPage: gitlabPerPage,
 		})
 		if err != nil {
-			if isTierOrPermissionGated(resp) {
-				log.Debug().Int("group", groupID).
-					Msg("gitlab> enterprise access tokens unavailable for this tier or token")
-				return []any{}, nil
+			if err = tierGatedError(err); err != nil {
+				return nil, err
 			}
-			return nil, err
+			log.Debug().Int("group", groupID).
+				Msg("gitlab> enterprise access tokens unavailable for this tier or token")
+			return []any{}, nil
 		}
 		all = append(all, tokens...)
 		if resp.NextPage == 0 {
@@ -91,15 +81,18 @@ func (g *mqlGitlabGroup) enterpriseAccessTokens() ([]any, error) {
 	res := make([]any, 0, len(all))
 	for _, token := range all {
 		mqlToken, err := CreateResource(g.MqlRuntime, "gitlab.group.enterpriseAccessToken", map[string]*llx.RawData{
-			"id":          llx.IntData(token.ID),
-			"name":        llx.StringData(token.Name),
-			"description": llx.StringData(token.Description),
-			"scopes":      llx.ArrayData(convert.SliceAnyToInterface(token.Scopes), types.String),
-			"active":      llx.BoolData(token.Active),
-			"revoked":     llx.BoolData(token.Revoked),
-			"createdAt":   llx.TimeDataPtr(token.CreatedAt),
-			"expiresAt":   llx.TimeDataPtr(isoTimePtr(token.ExpiresAt)),
-			"lastUsedAt":  llx.TimeDataPtr(token.LastUsedAt),
+			"__id": llx.StringData(groupScopedID("gitlab.group.enterpriseAccessToken", g.Id.Data, strconv.FormatInt(token.ID, 10))),
+			// The enterprise user token listing does not report granular scopes.
+			"granularScopes": llx.NilData,
+			"id":             llx.IntData(token.ID),
+			"name":           llx.StringData(token.Name),
+			"description":    llx.StringData(token.Description),
+			"scopes":         llx.ArrayData(convert.SliceAnyToInterface(token.Scopes), types.String),
+			"active":         llx.BoolData(token.Active),
+			"revoked":        llx.BoolData(token.Revoked),
+			"createdAt":      llx.TimeDataPtr(token.CreatedAt),
+			"expiresAt":      llx.TimeDataPtr(isoTimePtr(token.ExpiresAt)),
+			"lastUsedAt":     llx.TimeDataPtr(token.LastUsedAt),
 		})
 		if err != nil {
 			return nil, err
@@ -141,15 +134,15 @@ func (g *mqlGitlabGroup) enterpriseSshKeys() ([]any, error) {
 	page := int64(1)
 	for {
 		keys, resp, err := conn.Client().GroupCredentials.ListGroupSSHKeys(groupID, &gitlab.ListGroupSSHKeysOptions{
-			ListOptions: gitlab.ListOptions{Page: page, PerPage: gitlabPerPage},
+			Page: page, PerPage: gitlabPerPage,
 		})
 		if err != nil {
-			if isTierOrPermissionGated(resp) {
-				log.Debug().Int("group", groupID).
-					Msg("gitlab> enterprise SSH keys unavailable for this tier or token")
-				return []any{}, nil
+			if err = tierGatedError(err); err != nil {
+				return nil, err
 			}
-			return nil, err
+			log.Debug().Int("group", groupID).
+				Msg("gitlab> enterprise SSH keys unavailable for this tier or token")
+			return []any{}, nil
 		}
 		all = append(all, keys...)
 		if resp.NextPage == 0 {
@@ -161,6 +154,7 @@ func (g *mqlGitlabGroup) enterpriseSshKeys() ([]any, error) {
 	res := make([]any, 0, len(all))
 	for _, key := range all {
 		mqlKey, err := CreateResource(g.MqlRuntime, "gitlab.group.enterpriseSshKey", map[string]*llx.RawData{
+			"__id":       llx.StringData(groupScopedID("gitlab.group.enterpriseSshKey", g.Id.Data, strconv.FormatInt(key.ID, 10))),
 			"id":         llx.IntData(key.ID),
 			"title":      llx.StringData(key.Title),
 			"createdAt":  llx.TimeDataPtr(key.CreatedAt),
@@ -204,15 +198,15 @@ func (a *mqlGitlabGroupServiceAccount) accessTokens() ([]any, error) {
 	for {
 		tokens, resp, err := conn.Client().Groups.ListServiceAccountPersonalAccessTokens(int(a.groupID), a.Id.Data,
 			&gitlab.ListServiceAccountPersonalAccessTokensOptions{
-				ListOptions: gitlab.ListOptions{Page: page, PerPage: gitlabPerPage},
+				Page: page, PerPage: gitlabPerPage,
 			})
 		if err != nil {
-			if isTierOrPermissionGated(resp) {
-				log.Debug().Int64("serviceAccount", a.Id.Data).
-					Msg("gitlab> service account tokens unavailable for this tier or token")
-				return []any{}, nil
+			if err = tierGatedError(err); err != nil {
+				return nil, err
 			}
-			return nil, err
+			log.Debug().Int64("serviceAccount", a.Id.Data).
+				Msg("gitlab> service account tokens unavailable for this tier or token")
+			return []any{}, nil
 		}
 		all = append(all, tokens...)
 		if resp.NextPage == 0 {
@@ -223,17 +217,23 @@ func (a *mqlGitlabGroupServiceAccount) accessTokens() ([]any, error) {
 
 	res := make([]any, 0, len(all))
 	for _, token := range all {
+		granularScopes, err := granularScopesData(a.MqlRuntime, token.ID, token.GranularScopes)
+		if err != nil {
+			return nil, err
+		}
 		// Token is intentionally omitted: it carries a live credential.
 		mqlToken, err := CreateResource(a.MqlRuntime, "gitlab.group.enterpriseAccessToken", map[string]*llx.RawData{
-			"id":          llx.IntData(token.ID),
-			"name":        llx.StringData(token.Name),
-			"description": llx.StringData(token.Description),
-			"scopes":      llx.ArrayData(convert.SliceAnyToInterface(token.Scopes), types.String),
-			"active":      llx.BoolData(token.Active),
-			"revoked":     llx.BoolData(token.Revoked),
-			"createdAt":   llx.TimeDataPtr(token.CreatedAt),
-			"expiresAt":   llx.TimeDataPtr(isoTimePtr(token.ExpiresAt)),
-			"lastUsedAt":  llx.TimeDataPtr(token.LastUsedAt),
+			"__id":           llx.StringData(groupScopedID("gitlab.group.enterpriseAccessToken", a.groupID, strconv.FormatInt(token.ID, 10))),
+			"granularScopes": granularScopes,
+			"id":             llx.IntData(token.ID),
+			"name":           llx.StringData(token.Name),
+			"description":    llx.StringData(token.Description),
+			"scopes":         llx.ArrayData(convert.SliceAnyToInterface(token.Scopes), types.String),
+			"active":         llx.BoolData(token.Active),
+			"revoked":        llx.BoolData(token.Revoked),
+			"createdAt":      llx.TimeDataPtr(token.CreatedAt),
+			"expiresAt":      llx.TimeDataPtr(isoTimePtr(token.ExpiresAt)),
+			"lastUsedAt":     llx.TimeDataPtr(token.LastUsedAt),
 		})
 		if err != nil {
 			return nil, err
@@ -258,15 +258,15 @@ func (g *mqlGitlabGroup) serviceAccounts() ([]any, error) {
 	page := int64(1)
 	for {
 		accounts, resp, err := conn.Client().Groups.ListServiceAccounts(groupID, &gitlab.ListServiceAccountsOptions{
-			ListOptions: gitlab.ListOptions{Page: page, PerPage: gitlabPerPage},
+			Page: page, PerPage: gitlabPerPage,
 		})
 		if err != nil {
-			if isTierOrPermissionGated(resp) {
-				log.Debug().Int("group", groupID).
-					Msg("gitlab> service accounts unavailable for this tier or token")
-				return []any{}, nil
+			if err = tierGatedError(err); err != nil {
+				return nil, err
 			}
-			return nil, err
+			log.Debug().Int("group", groupID).
+				Msg("gitlab> service accounts unavailable for this tier or token")
+			return []any{}, nil
 		}
 		all = append(all, accounts...)
 		if resp.NextPage == 0 {
@@ -278,6 +278,7 @@ func (g *mqlGitlabGroup) serviceAccounts() ([]any, error) {
 	res := make([]any, 0, len(all))
 	for _, account := range all {
 		mqlAccount, err := CreateResource(g.MqlRuntime, "gitlab.group.serviceAccount", map[string]*llx.RawData{
+			"__id":     llx.StringData(groupScopedID("gitlab.group.serviceAccount", g.Id.Data, strconv.FormatInt(account.ID, 10))),
 			"id":       llx.IntData(account.ID),
 			"name":     llx.StringData(account.Name),
 			"username": llx.StringData(account.UserName),
@@ -318,12 +319,12 @@ func (g *mqlGitlabGroup) sshCertificates() ([]any, error) {
 	for {
 		certificates, resp, err := conn.Client().GroupSSHCertificates.ListGroupSSHCertificates(groupID, nextOpts...)
 		if err != nil {
-			if isTierOrPermissionGated(resp) {
-				log.Debug().Int("group", groupID).
-					Msg("gitlab> SSH certificate authorities unavailable for this tier or token")
-				return []any{}, nil
+			if err = tierGatedError(err); err != nil {
+				return nil, err
 			}
-			return nil, err
+			log.Debug().Int("group", groupID).
+				Msg("gitlab> SSH certificate authorities unavailable for this tier or token")
+			return []any{}, nil
 		}
 		all = append(all, certificates...)
 		next, hasNext := gitlab.WithNext(resp)
@@ -335,10 +336,14 @@ func (g *mqlGitlabGroup) sshCertificates() ([]any, error) {
 
 	res := make([]any, 0, len(all))
 	for _, certificate := range all {
+		algorithm, bits := sshKeyArgs(certificate.Key)
 		mqlCertificate, err := CreateResource(g.MqlRuntime, "gitlab.group.sshCertificate", map[string]*llx.RawData{
+			"__id":      llx.StringData(groupScopedID("gitlab.group.sshCertificate", g.Id.Data, strconv.FormatInt(certificate.ID, 10))),
 			"id":        llx.IntData(certificate.ID),
 			"title":     llx.StringData(certificate.Title),
 			"key":       llx.StringData(certificate.Key),
+			"algorithm": algorithm,
+			"bits":      bits,
 			"createdAt": llx.TimeDataPtr(certificate.CreatedAt),
 		})
 		if err != nil {
@@ -368,6 +373,20 @@ type mqlGitlabGroupScimIdentityInternal struct {
 	cacheUserID int64
 }
 
+func (i *mqlGitlabGroupScimIdentity) group() (*mqlGitlabGroup, error) {
+	if i.groupID <= 0 {
+		i.Group.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := NewResource(i.MqlRuntime, "gitlab.group", map[string]*llx.RawData{
+		"id": llx.IntData(i.groupID),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlGitlabGroup), nil
+}
+
 func (i *mqlGitlabGroupScimIdentity) user() (*mqlGitlabUser, error) {
 	if i.cacheUserID <= 0 {
 		i.User.State = plugin.StateIsSet | plugin.StateIsNull
@@ -385,19 +404,21 @@ func (g *mqlGitlabGroup) scimIdentities() ([]any, error) {
 
 	// The endpoint returns every identity in one response; it takes no
 	// pagination options.
-	identities, resp, err := conn.Client().GroupSCIM.GetSCIMIdentitiesForGroup(groupID)
+	identities, _, err := conn.Client().GroupSCIM.GetSCIMIdentitiesForGroup(groupID)
 	if err != nil {
-		if isTierOrPermissionGated(resp) {
-			log.Debug().Int("group", groupID).
-				Msg("gitlab> SCIM identities unavailable for this tier or token")
-			return []any{}, nil
+		if err = tierGatedError(err); err != nil {
+			return nil, err
 		}
-		return nil, err
+		log.Debug().Int("group", groupID).
+			Msg("gitlab> SCIM identities unavailable for this tier or token")
+		return []any{}, nil
 	}
 
 	res := make([]any, 0, len(identities))
 	for _, identity := range identities {
 		mqlIdentity, err := CreateResource(g.MqlRuntime, "gitlab.group.scimIdentity", map[string]*llx.RawData{
+			"__id": llx.StringData(groupScopedID("gitlab.group.scimIdentity", g.Id.Data,
+				strconv.FormatInt(identity.UserID, 10), identity.ExternalUID)),
 			"externalUid": llx.StringData(identity.ExternalUID),
 			"active":      llx.BoolData(identity.Active),
 		})
@@ -450,7 +471,9 @@ func (g *mqlGitlabGroup) accessRequests() ([]any, error) {
 
 	res := make([]any, 0, len(requests))
 	for _, request := range requests {
-		mqlRequest, err := CreateResource(g.MqlRuntime, "gitlab.group.accessRequest", accessRequestFields(request))
+		fields := accessRequestFields(request)
+		fields["__id"] = llx.StringData(groupScopedID("gitlab.group.accessRequest", g.Id.Data, strconv.FormatInt(request.ID, 10)))
+		mqlRequest, err := CreateResource(g.MqlRuntime, "gitlab.group.accessRequest", fields)
 		if err != nil {
 			return nil, err
 		}
@@ -492,7 +515,9 @@ func (p *mqlGitlabProject) accessRequests() ([]any, error) {
 
 	res := make([]any, 0, len(requests))
 	for _, request := range requests {
-		mqlRequest, err := CreateResource(p.MqlRuntime, "gitlab.project.accessRequest", accessRequestFields(request))
+		fields := accessRequestFields(request)
+		fields["__id"] = llx.StringData(projectScopedID("gitlab.project.accessRequest", p.Id.Data, strconv.FormatInt(request.ID, 10)))
+		mqlRequest, err := CreateResource(p.MqlRuntime, "gitlab.project.accessRequest", fields)
 		if err != nil {
 			return nil, err
 		}
@@ -514,15 +539,15 @@ func listAccessRequests(
 	page := int64(1)
 	for {
 		requests, resp, err := list(&gitlab.ListAccessRequestsOptions{
-			ListOptions: gitlab.ListOptions{Page: page, PerPage: gitlabPerPage},
+			Page: page, PerPage: gitlabPerPage,
 		})
 		if err != nil {
-			if isTierOrPermissionGated(resp) {
-				log.Debug().Str("scope", scope).Int64("id", scopeID).
-					Msg("gitlab> access requests unavailable for this token")
-				return nil, nil
+			if err = tierGatedError(err); err != nil {
+				return nil, err
 			}
-			return nil, err
+			log.Debug().Str("scope", scope).Int64("id", scopeID).
+				Msg("gitlab> access requests unavailable for this token")
+			return nil, nil
 		}
 		all = append(all, requests...)
 		if resp.NextPage == 0 {

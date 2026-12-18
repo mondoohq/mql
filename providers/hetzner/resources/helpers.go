@@ -30,8 +30,7 @@ func translateHcloudError(err error) error {
 	if err == nil {
 		return nil
 	}
-	var hErr hcloud.Error
-	if errors.As(err, &hErr) {
+	if hErr, ok := errors.AsType[hcloud.Error](err); ok {
 		switch hErr.Code {
 		case hcloud.ErrorCodeNotFound:
 			// A collection endpoint answering 404 means the product is not
@@ -56,8 +55,7 @@ func isRemovedAPIEndpoint(err error) bool {
 	if err == nil {
 		return false
 	}
-	var hErr hcloud.Error
-	if errors.As(err, &hErr) {
+	if hErr, ok := errors.AsType[hcloud.Error](err); ok {
 		return hErr.Code == hcloud.ErrorDeprecatedAPIEndpoint
 	}
 	return false
@@ -69,6 +67,38 @@ func conn(runtime *plugin.Runtime) *connection.HetznerConnection {
 
 func ctx() context.Context {
 	return context.Background()
+}
+
+// requireIDArg reads the numeric id an init looks its resource up by.
+//
+// Without one there is nothing to look up. Handing the args back unchanged
+// would have the runtime build the resource from them anyway: a blank
+// resource whose fields are all unset, which every query then reads as null
+// with no word of why. That covers a bare `hetzner.server`, a lookup keyed on
+// a field the init does not search by, like `hetzner.server(name: "web")`,
+// and an id of the wrong type.
+func requireIDArg(args map[string]*llx.RawData, resource string) (int64, error) {
+	if id, ok := idArg(args, "id"); ok {
+		return id, nil
+	}
+	return 0, missingIDErr(resource)
+}
+
+// assetIDArg resolves the id of a resource that can also be a discovered
+// child asset: the id argument when one is given, otherwise the id discovery
+// stamped on the connection under option.
+func assetIDArg(runtime *plugin.Runtime, args map[string]*llx.RawData, option, resource string) (int64, error) {
+	if id, ok := idArg(args, "id"); ok {
+		return id, nil
+	}
+	if id, ok := connection.AssetID(conn(runtime).Conf, option); ok {
+		return id, nil
+	}
+	return 0, missingIDErr(resource)
+}
+
+func missingIDErr(resource string) error {
+	return fmt.Errorf("hetzner.%s requires a numeric id, for example hetzner.%s(id: 12345)", resource, resource)
 }
 
 // paginate accumulates all pages of an hcloud list endpoint. It retries from
@@ -255,6 +285,11 @@ func idArg(args map[string]*llx.RawData, key string) (int64, bool) {
 	return n, true
 }
 
+// errResourceNotFound marks an init that was given an id Hetzner does not
+// know. It lets a caller holding a reference that may outlive its target tell
+// "that resource is gone" apart from a failed lookup.
+var errResourceNotFound = errors.New("not found")
+
 func notFoundErr(resource string, id int64) error {
-	return fmt.Errorf("hetzner %s not found: %d", resource, id)
+	return fmt.Errorf("hetzner %s %w: %d", resource, errResourceNotFound, id)
 }

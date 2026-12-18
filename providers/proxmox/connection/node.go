@@ -116,14 +116,12 @@ type NodeStatus struct {
 	PVEVer   string   `json:"pveversion"`
 	Uptime   int64    `json:"uptime"`
 	LoadAvg  []string `json:"loadavg"`
-	// BootInfo reports the running kernel image and what would boot
-	// on the next reboot. When the two differ a kernel package has
-	// been installed but the host hasn't picked it up yet.
+	// BootInfo reports the firmware the node booted through and, on EFI,
+	// whether Secure Boot is on. It does not name the kernel the node boots
+	// next; no status field does.
 	BootInfo struct {
-		Mode          string `json:"mode"`
-		SecureBoot    int    `json:"secureboot"`
-		CurrentKernel string `json:"current-kernel"`
-		BootKernel    string `json:"boot-kernel"`
+		Mode       string  `json:"mode"`
+		SecureBoot PveBool `json:"secureboot"`
 	} `json:"boot-info"`
 }
 
@@ -191,7 +189,7 @@ type ServiceInfo struct {
 	Name          string `json:"name"`
 	State         string `json:"state"`
 	Description   string `json:"desc"`
-	UnitFileState string `json:"unit-file-state"`
+	UnitFileState string `json:"unit-state"`
 }
 
 func (c *PveConnection) GetNodeServices(node string) ([]ServiceInfo, error) {
@@ -226,16 +224,22 @@ func (c *PveConnection) GetNodeTime(node string) (*TimeInfo, error) {
 // Node certificates
 // ---------------------------------------------------------------------------
 
+// CertInfo is one entry of /nodes/{node}/certificates/info. PVE leaves out
+// notbefore/notafter when it cannot parse a validity date, and
+// public-key-type/public-key-bits when it cannot load the public key, so
+// those are pointers: an absent value must not read as 1970 or as a
+// zero-bit key.
 type CertInfo struct {
 	Filename      string   `json:"filename"`
 	Fingerprint   string   `json:"fingerprint"`
 	Issuer        string   `json:"issuer"`
-	NotAfter      int64    `json:"notafter"`
-	NotBefore     int64    `json:"notbefore"`
-	PublicKeyBits int      `json:"public-key-bits"`
-	PublicKeyType string   `json:"public-key-type"`
+	NotAfter      *int64   `json:"notafter"`
+	NotBefore     *int64   `json:"notbefore"`
+	PublicKeyBits *int64   `json:"public-key-bits"`
+	PublicKeyType *string  `json:"public-key-type"`
 	San           []string `json:"san"`
 	Subject       string   `json:"subject"`
+	Pem           string   `json:"pem"`
 }
 
 func (c *PveConnection) GetNodeCertificates(node string) ([]CertInfo, error) {

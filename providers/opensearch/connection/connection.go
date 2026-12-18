@@ -5,6 +5,7 @@ package connection
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,7 +16,7 @@ import (
 	"strconv"
 	"sync"
 
-	opensearch "github.com/opensearch-project/opensearch-go/v4"
+	opensearch "github.com/opensearch-project/opensearch-go/v5"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
@@ -41,6 +42,10 @@ type OpensearchConnection struct {
 	clientOnce sync.Once
 	client     *opensearch.Client
 	clientErr  error
+
+	tlsMu       sync.Mutex
+	tlsObserved bool
+	tlsState    *tls.ConnectionState
 }
 
 func NewOpensearchConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*OpensearchConnection, error) {
@@ -118,11 +123,17 @@ func (c *OpensearchConnection) Context() context.Context {
 // Client returns the shared OpenSearch client, dialing on first use.
 func (c *OpensearchConnection) Client() (*opensearch.Client, error) {
 	c.clientOnce.Do(func() {
+		// Talk to the configured address only. opensearch-go v5 otherwise
+		// discovers nodes on start (GET /_nodes/http) and routes to their
+		// publish addresses, which are often unreachable from the scanner
+		// when the cluster sits behind a load balancer or proxy.
+		discoverNodes := false
 		cfg := opensearch.Config{
-			Addresses:          []string{c.address()},
-			Username:           c.user,
-			Password:           c.password,
-			InsecureSkipVerify: c.tlsInsecure,
+			Addresses:            []string{c.address()},
+			Username:             c.user,
+			Password:             c.password,
+			InsecureSkipVerify:   c.tlsInsecure,
+			DiscoverNodesOnStart: &discoverNodes,
 		}
 		if c.tlsCA != "" {
 			pem, err := os.ReadFile(c.tlsCA)
@@ -156,14 +167,16 @@ func (c *OpensearchConnection) Get(path string, out any) error {
 	}
 	req.Header.Set("Accept", "application/json")
 
-	res, err := client.Perform(req)
+	res, err := client.Request(req)
 	if err != nil {
 		return err
 	}
 	defer res.Body.Close()
+	c.recordTLS(res.TLS)
 
 	if res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden {
-		return &PermissionError{Path: path, StatusCode: res.StatusCode}
+		body, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
+		return &PermissionError{Path: path, StatusCode: res.StatusCode, Reason: errorReason(body)}
 	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		body, _ := io.ReadAll(io.LimitReader(res.Body, 2048))
@@ -180,10 +193,37 @@ func (c *OpensearchConnection) Get(path string, out any) error {
 type PermissionError struct {
 	Path       string
 	StatusCode int
+	// Reason is the cluster's own explanation of the refusal.
+	Reason string
 }
 
 func (e *PermissionError) Error() string {
+	if e.Reason != "" {
+		return fmt.Sprintf("opensearch GET %s: not authorized (status %d): %s", e.Path, e.StatusCode, e.Reason)
+	}
 	return fmt.Sprintf("opensearch GET %s: not authorized (status %d)", e.Path, e.StatusCode)
+}
+
+// errorReason extracts the explanation from an OpenSearch error body. The
+// security REST API answers {"status":"FORBIDDEN","message":"No permission to
+// access REST API: ..."}; the core APIs answer {"error":{"reason":"no
+// permissions for [cluster:monitor/health] ..."}}. It returns "" for any other
+// body.
+func errorReason(body []byte) string {
+	var e struct {
+		Error   json.RawMessage `json:"error"`
+		Message string          `json:"message"`
+	}
+	if json.Unmarshal(body, &e) != nil {
+		return ""
+	}
+	var nested struct {
+		Reason string `json:"reason"`
+	}
+	if len(e.Error) > 0 && json.Unmarshal(e.Error, &nested) == nil && nested.Reason != "" {
+		return nested.Reason
+	}
+	return e.Message
 }
 
 // IsPermissionError reports whether err is an authorization failure, including

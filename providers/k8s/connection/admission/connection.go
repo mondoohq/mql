@@ -6,12 +6,14 @@ package admission
 import (
 	"bytes"
 	"encoding/base64"
+	"errors"
 	"fmt"
 
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/k8s/connection/shared"
+	"go.mondoo.com/mql/providers/k8s/connection/shared/distro"
 	"go.mondoo.com/mql/providers/k8s/connection/shared/resources"
 	admission "k8s.io/api/admission/v1"
 	"k8s.io/apimachinery/pkg/version"
@@ -66,6 +68,11 @@ func (c *Connection) ServerVersion() *version.Info {
 	return nil
 }
 
+// Distro is unknown: there is no API server.
+func (c *Connection) Distro() *distro.Result {
+	return &distro.Result{Name: distro.Unknown, Evidence: map[string]distro.Evidence{}}
+}
+
 func (c *Connection) SupportedResourceTypes() (*resources.ApiResourceIndex, error) {
 	return c.ManifestParser.SupportedResourceTypes()
 }
@@ -90,6 +97,15 @@ func (c *Connection) AssetId() (string, error) {
 	reviews, err := c.AdmissionReviews()
 	if err != nil {
 		return "", err
+	}
+
+	// The platform ID is built from the request UID, so a review without a
+	// request or without a UID cannot be identified.
+	if reviews[0].Request == nil {
+		return "", errors.New("admission review has no request")
+	}
+	if reviews[0].Request.UID == "" {
+		return "", errors.New("admission review request has no uid")
 	}
 
 	return shared.NewPlatformId(string(reviews[0].Request.UID)), nil

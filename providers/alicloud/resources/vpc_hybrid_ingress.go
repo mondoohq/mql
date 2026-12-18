@@ -67,8 +67,8 @@ func (r *mqlAlicloudVpc) sslVpnServers() ([]any, error) {
 		collected := int32(0)
 		for {
 			resp, err := client.DescribeSslVpnServers(&vpcclient.DescribeSslVpnServersRequest{
-				RegionId:   tea.String(region),
-				PageNumber: tea.Int32(pageNumber),
+				RegionId:   new(region),
+				PageNumber: new(pageNumber),
 				PageSize:   tea.Int32(vpcHybridPageSize),
 			})
 			if err != nil {
@@ -201,9 +201,9 @@ func (r *mqlAlicloudVpcSslVpnServer) clientCerts() ([]any, error) {
 	collected := int32(0)
 	for {
 		resp, err := client.DescribeSslVpnClientCerts(&vpcclient.DescribeSslVpnClientCertsRequest{
-			RegionId:       tea.String(r.region),
-			SslVpnServerId: tea.String(r.SslVpnServerId.Data),
-			PageNumber:     tea.Int32(pageNumber),
+			RegionId:       new(r.region),
+			SslVpnServerId: new(r.SslVpnServerId.Data),
+			PageNumber:     new(pageNumber),
 			PageSize:       tea.Int32(vpcHybridPageSize),
 		})
 		if err != nil {
@@ -274,8 +274,8 @@ func (r *mqlAlicloudVpc) customerGateways() ([]any, error) {
 		collected := int32(0)
 		for {
 			resp, err := client.DescribeCustomerGateways(&vpcclient.DescribeCustomerGatewaysRequest{
-				RegionId:   tea.String(region),
-				PageNumber: tea.Int32(pageNumber),
+				RegionId:   new(region),
+				PageNumber: new(pageNumber),
 				PageSize:   tea.Int32(vpcHybridPageSize),
 			})
 			if err != nil {
@@ -330,33 +330,41 @@ func (r *mqlAlicloudVpc) customerGateways() ([]any, error) {
 	return res, nil
 }
 
-// customerGateway resolves the remote end of the tunnel out of the account-wide
-// customer gateway listing.
-func (r *mqlAlicloudVpcVpnConnection) customerGateway() (*mqlAlicloudVpcCustomerGateway, error) {
-	wanted := r.CustomerGatewayId.Data
+// lookupCustomerGateway finds a customer gateway by id in the account-wide
+// listing, which is fetched once and cached, so a connection or tunnel resolves
+// its remote end without a call of its own. It returns nil when the id is
+// empty, when the listing cannot be read, and when no gateway carries the id.
+func lookupCustomerGateway(runtime *plugin.Runtime, wanted string) *mqlAlicloudVpcCustomerGateway {
 	if wanted == "" {
-		r.CustomerGateway.State = plugin.StateIsSet | plugin.StateIsNull
-		return nil, nil
+		return nil
 	}
-	vpc, err := CreateResource(r.MqlRuntime, "alicloud.vpc", map[string]*llx.RawData{})
+	vpc, err := CreateResource(runtime, "alicloud.vpc", map[string]*llx.RawData{})
 	if err != nil {
-		r.CustomerGateway.State = plugin.StateIsSet | plugin.StateIsNull
-		return nil, nil
+		return nil
 	}
 	gateways := vpc.(*mqlAlicloudVpc).GetCustomerGateways()
 	if gateways.Error != nil {
 		log.Debug().Err(gateways.Error).Msg("alicloud> could not resolve a VPN customer gateway")
-		r.CustomerGateway.State = plugin.StateIsSet | plugin.StateIsNull
-		return nil, nil
+		return nil
 	}
 	for _, entry := range gateways.Data {
 		gateway, ok := entry.(*mqlAlicloudVpcCustomerGateway)
 		if ok && gateway.CustomerGatewayId.Data == wanted {
-			return gateway, nil
+			return gateway
 		}
 	}
-	r.CustomerGateway.State = plugin.StateIsSet | plugin.StateIsNull
-	return nil, nil
+	return nil
+}
+
+// customerGateway resolves the remote end of the tunnel out of the account-wide
+// customer gateway listing.
+func (r *mqlAlicloudVpcVpnConnection) customerGateway() (*mqlAlicloudVpcCustomerGateway, error) {
+	gateway := lookupCustomerGateway(r.MqlRuntime, r.CustomerGatewayId.Data)
+	if gateway == nil {
+		r.CustomerGateway.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return gateway, nil
 }
 
 // ---------------------------------------------------------------------------
@@ -398,8 +406,8 @@ func (r *mqlAlicloudVpc) physicalConnections() ([]any, error) {
 		collected := int32(0)
 		for {
 			resp, err := client.DescribePhysicalConnections(&vpcclient.DescribePhysicalConnectionsRequest{
-				RegionId:   tea.String(region),
-				PageNumber: tea.Int32(pageNumber),
+				RegionId:   new(region),
+				PageNumber: new(pageNumber),
 				PageSize:   tea.Int32(vpcHybridPageSize),
 			})
 			if err != nil {
@@ -482,8 +490,8 @@ func (r *mqlAlicloudVpc) virtualBorderRouters() ([]any, error) {
 		collected := int32(0)
 		for {
 			resp, err := client.DescribeVirtualBorderRouters(&vpcclient.DescribeVirtualBorderRoutersRequest{
-				RegionId:   tea.String(region),
-				PageNumber: tea.Int32(pageNumber),
+				RegionId:   new(region),
+				PageNumber: new(pageNumber),
 				PageSize:   tea.Int32(vpcHybridPageSize),
 			})
 			if err != nil {

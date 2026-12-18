@@ -1,0 +1,30 @@
+[
+  {
+    "config": {
+      "address": "0.0.0.0:8200",
+      "tls_cert_file": "/c/c.pem",
+      "tls_disable_client_certs": "true",
+      "tls_key_file": "/c/k.pem",
+      "tls_min_version": "tls13"
+    },
+    "type": "tcp"
+  },
+  {
+    "config": {
+      "address": "0.0.0.0:8300",
+      "tls_disable": "1",
+      "x_forwarded_for_authorized_addrs": "10.0.0.0/8"
+    },
+    "type": "tcp"
+  },
+  {
+    "config": {
+      "address": "0.0.0.0:8400",
+      "tls_cert_file": "/c/c.pem",
+      "tls_cipher_suites": "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256",
+      "tls_disable": false,
+      "tls_key_file": "/c/k.pem"
+    },
+    "type": "tcp"
+  }
+]

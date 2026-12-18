@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -489,6 +490,7 @@ func newMqlAwsAthenaDataCatalog(runtime *plugin.Runtime, region string, catalog 
 }
 
 type mqlAwsAthenaDataCatalogInternal struct {
+	lazyTags
 	fetchedDetail bool
 	cachedDesc    string
 	// detailUnavailable records that GetDataCatalog has nothing to describe for
@@ -526,6 +528,16 @@ func athenaCatalogHasNoDetail(err error) bool {
 		return false
 	}
 	return strings.Contains(apiErr.ErrorMessage(), "was not found")
+}
+
+// athenaCatalogHasNoTags reports a ListTagsForResource error that means the
+// catalog has no taggable resource behind its ARN. The built-in AwsDataCatalog
+// is listed in every region, but Athena answers ListTagsForResource for its ARN
+// with ResourceNotFoundException "Could not find valid resource from ARN". It
+// carries no tags, so the answer is an empty map rather than an error that
+// fails the whole catalog list.
+func athenaCatalogHasNoTags(err error) bool {
+	return isResourceNotFoundError(err)
 }
 
 func (a *mqlAwsAthenaDataCatalog) fetchDetail() error {
@@ -695,8 +707,7 @@ func listNamedQueryIDs(ctx context.Context, svc *athena.Client, region, workgrou
 					Msg("not permitted to list the named queries of this workgroup")
 				return nil, nil
 			}
-			var invalid *athena_types.InvalidRequestException
-			if errors.As(err, &invalid) {
+			if _, ok := errors.AsType[*athena_types.InvalidRequestException](err); ok {
 				log.Debug().Str("region", region).Str("workgroup", workgroup).
 					Msg("workgroup no longer available while listing named queries")
 				return nil, nil
@@ -1032,4 +1043,71 @@ func athenaColumnsToDict(cols []athena_types.Column) []any {
 
 type mqlAwsAthenaNamedQueryInternal struct {
 	cacheWorkGroup string
+}
+
+type mqlAwsAthenaCapacityReservationInternal struct {
+	lazyTags
+}
+
+func (a *mqlAwsAthenaDataCatalog) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		arnField := a.GetArn()
+		if arnField.Error != nil {
+			return nil, arnField.Error
+		}
+		arn := arnField.Data
+		conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+		svc := conn.Athena(a.Region.Data)
+		tags := map[string]any{}
+		var nextToken *string
+		for {
+			resp, err := svc.ListTagsForResource(context.Background(), &athena.ListTagsForResourceInput{ResourceARN: &arn, NextToken: nextToken})
+			if err != nil {
+				if athenaCatalogHasNoTags(err) {
+					return map[string]any{}, nil
+				}
+				if Is400AccessDeniedError(err) {
+					if plugin.StructuredErrors() {
+						return nil, llx.Forbidden(err, llx.WithPermissions("athena:ListTagsForResource"))
+					}
+					return nil, errTagsUnreadable
+				}
+				return nil, err
+			}
+			maps.Copy(tags, tagsToMap(resp.Tags, func(t athena_types.Tag) *string { return t.Key }, func(t athena_types.Tag) *string { return t.Value }))
+			if resp.NextToken == nil {
+				break
+			}
+			nextToken = resp.NextToken
+		}
+		return tags, nil
+	})
+}
+
+func (a *mqlAwsAthenaCapacityReservation) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		arn := a.Arn.Data
+		conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+		svc := conn.Athena(a.Region.Data)
+		tags := map[string]any{}
+		var nextToken *string
+		for {
+			resp, err := svc.ListTagsForResource(context.Background(), &athena.ListTagsForResourceInput{ResourceARN: &arn, NextToken: nextToken})
+			if err != nil {
+				if Is400AccessDeniedError(err) {
+					if plugin.StructuredErrors() {
+						return nil, llx.Forbidden(err, llx.WithPermissions("athena:ListTagsForResource"))
+					}
+					return nil, errTagsUnreadable
+				}
+				return nil, err
+			}
+			maps.Copy(tags, tagsToMap(resp.Tags, func(t athena_types.Tag) *string { return t.Key }, func(t athena_types.Tag) *string { return t.Value }))
+			if resp.NextToken == nil {
+				break
+			}
+			nextToken = resp.NextToken
+		}
+		return tags, nil
+	})
 }

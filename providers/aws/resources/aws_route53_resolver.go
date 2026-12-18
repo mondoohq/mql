@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/aws/arn"
@@ -39,6 +40,7 @@ func (a *mqlAwsRoute53) resolver() (*mqlAwsRoute53Resolver, error) {
 // ----- Resolver endpoints -----
 
 type mqlAwsRoute53ResolverEndpointInternal struct {
+	lazyTags
 	securityGroupIdHandler
 	region    string
 	accountID string
@@ -75,7 +77,6 @@ func (a *mqlAwsRoute53Resolver) endpointTasks(conn *connection.AwsConnection) []
 	accountID := conn.AccountId()
 
 	for _, region := range regions {
-		region := region
 		f := func() (jobpool.JobResult, error) {
 			log.Debug().Str("region", region).Msg("route53resolver>endpoints>list")
 			svc := conn.Route53Resolver(region)
@@ -91,7 +92,6 @@ func (a *mqlAwsRoute53Resolver) endpointTasks(conn *connection.AwsConnection) []
 					return nil, err
 				}
 				for _, endpoint := range page.ResolverEndpoints {
-					endpoint := endpoint
 					mqlEndpoint, err := newMqlAwsRoute53ResolverEndpoint(a.MqlRuntime, region, accountID, &endpoint)
 					if err != nil {
 						return nil, err
@@ -199,6 +199,7 @@ func (a *mqlAwsRoute53ResolverEndpoint) ipAddresses() ([]any, error) {
 // ----- Resolver rules -----
 
 type mqlAwsRoute53ResolverRuleInternal struct {
+	lazyTags
 	region string
 }
 
@@ -232,7 +233,6 @@ func (a *mqlAwsRoute53Resolver) ruleTasks(conn *connection.AwsConnection) []*job
 	}
 
 	for _, region := range regions {
-		region := region
 		f := func() (jobpool.JobResult, error) {
 			log.Debug().Str("region", region).Msg("route53resolver>rules>list")
 			svc := conn.Route53Resolver(region)
@@ -248,7 +248,6 @@ func (a *mqlAwsRoute53Resolver) ruleTasks(conn *connection.AwsConnection) []*job
 					return nil, err
 				}
 				for _, rule := range page.ResolverRules {
-					rule := rule
 					mqlRule, err := newMqlAwsRoute53ResolverRule(a.MqlRuntime, region, &rule)
 					if err != nil {
 						return nil, err
@@ -351,7 +350,6 @@ func (a *mqlAwsRoute53Resolver) ruleAssociationTasks(conn *connection.AwsConnect
 	}
 
 	for _, region := range regions {
-		region := region
 		f := func() (jobpool.JobResult, error) {
 			log.Debug().Str("region", region).Msg("route53resolver>ruleAssociations>list")
 			svc := conn.Route53Resolver(region)
@@ -453,7 +451,6 @@ func (a *mqlAwsRoute53Resolver) queryLogConfigTasks(conn *connection.AwsConnecti
 	}
 
 	for _, region := range regions {
-		region := region
 		f := func() (jobpool.JobResult, error) {
 			log.Debug().Str("region", region).Msg("route53resolver>queryLogConfigs>list")
 			svc := conn.Route53Resolver(region)
@@ -587,7 +584,6 @@ func (a *mqlAwsRoute53Resolver) queryLogConfigAssociationTasks(conn *connection.
 	}
 
 	for _, region := range regions {
-		region := region
 		f := func() (jobpool.JobResult, error) {
 			log.Debug().Str("region", region).Msg("route53resolver>queryLogConfigAssociations>list")
 			svc := conn.Route53Resolver(region)
@@ -661,6 +657,7 @@ func (a *mqlAwsRoute53ResolverQueryLogConfigAssociation) vpc() (*mqlAwsVpc, erro
 // ----- DNS Firewall rule groups -----
 
 type mqlAwsRoute53ResolverFirewallRuleGroupInternal struct {
+	lazyTags
 	region string
 }
 
@@ -694,7 +691,6 @@ func (a *mqlAwsRoute53Resolver) firewallRuleGroupTasks(conn *connection.AwsConne
 	}
 
 	for _, region := range regions {
-		region := region
 		f := func() (jobpool.JobResult, error) {
 			log.Debug().Str("region", region).Msg("route53resolver>firewallRuleGroups>list")
 			svc := conn.Route53Resolver(region)
@@ -710,7 +706,6 @@ func (a *mqlAwsRoute53Resolver) firewallRuleGroupTasks(conn *connection.AwsConne
 					return nil, err
 				}
 				for _, meta := range page.FirewallRuleGroups {
-					meta := meta
 					mqlGroup, err := fetchAndCreateFirewallRuleGroup(a.MqlRuntime, conn, region, &meta)
 					if err != nil {
 						return nil, err
@@ -802,7 +797,8 @@ func newMqlAwsRoute53ResolverFirewallRuleGroup(runtime *plugin.Runtime, region s
 }
 
 type mqlAwsRoute53ResolverFirewallRuleInternal struct {
-	region string
+	region                         string
+	cacheAutoAllowlistDomainListId string
 }
 
 func (a *mqlAwsRoute53ResolverFirewallRuleGroup) firewallRules() ([]any, error) {
@@ -867,7 +863,20 @@ func newMqlAwsRoute53ResolverFirewallRule(runtime *plugin.Runtime, region string
 	}
 	mqlRule := resource.(*mqlAwsRoute53ResolverFirewallRule)
 	mqlRule.region = region
+	if rule.FirewallRuleType != nil && rule.FirewallRuleType.AutoAllowlist != nil {
+		mqlRule.cacheAutoAllowlistDomainListId = convert.ToValue(rule.FirewallRuleType.AutoAllowlist.AutoAllowlistFirewallDomainListId)
+	}
 	return mqlRule, nil
+}
+
+func (a *mqlAwsRoute53ResolverFirewallRule) autoAllowlistDomainList() (*mqlAwsRoute53ResolverFirewallDomainList, error) {
+	domainListID := a.cacheAutoAllowlistDomainListId
+	if domainListID == "" {
+		a.AutoAllowlistDomainList.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	return fetchAndCreateFirewallDomainList(a.MqlRuntime, conn, a.region, &resolvertypes.FirewallDomainListMetadata{Id: &domainListID})
 }
 
 // firewallRuleTypeToDict flattens the FirewallRuleType union into a dict
@@ -891,6 +900,19 @@ func firewallRuleTypeToDict(rt *resolvertypes.FirewallRuleType) any {
 	if rt.FirewallAdvancedThreatCategory != nil {
 		out["firewallAdvancedThreatCategory"] = map[string]any{
 			"category": convert.ToValue(rt.FirewallAdvancedThreatCategory.Category),
+		}
+	}
+	if aa := rt.AutoAllowlist; aa != nil {
+		// Optional members read null rather than 0 or "", so a rule with no
+		// import source is not reported as importing from an empty id.
+		var hours any
+		if aa.InitialDataTimeframeHours != nil {
+			hours = int64(*aa.InitialDataTimeframeHours)
+		}
+		out["autoAllowlist"] = map[string]any{
+			"initialDataTimeframeHours":         hours,
+			"autoAllowlistFirewallDomainListId": optionalString(aa.AutoAllowlistFirewallDomainListId),
+			"importFromFirewallDomainListId":    optionalString(aa.ImportFromFirewallDomainListId),
 		}
 	}
 	if len(out) == 0 {
@@ -941,7 +963,6 @@ func (a *mqlAwsRoute53Resolver) firewallRuleGroupAssociationTasks(conn *connecti
 	}
 
 	for _, region := range regions {
-		region := region
 		f := func() (jobpool.JobResult, error) {
 			log.Debug().Str("region", region).Msg("route53resolver>firewallRuleGroupAssociations>list")
 			svc := conn.Route53Resolver(region)
@@ -1054,7 +1075,6 @@ func (a *mqlAwsRoute53Resolver) firewallDomainListTasks(conn *connection.AwsConn
 	}
 
 	for _, region := range regions {
-		region := region
 		f := func() (jobpool.JobResult, error) {
 			log.Debug().Str("region", region).Msg("route53resolver>firewallDomainLists>list")
 			svc := conn.Route53Resolver(region)
@@ -1070,7 +1090,6 @@ func (a *mqlAwsRoute53Resolver) firewallDomainListTasks(conn *connection.AwsConn
 					return nil, err
 				}
 				for _, meta := range page.FirewallDomainLists {
-					meta := meta
 					mqlList, err := fetchAndCreateFirewallDomainList(a.MqlRuntime, conn, region, &meta)
 					if err != nil {
 						return nil, err
@@ -1103,59 +1122,92 @@ func fetchAndCreateFirewallDomainList(runtime *plugin.Runtime, conn *connection.
 	if resp == nil || resp.FirewallDomainList == nil {
 		return newMqlAwsRoute53ResolverFirewallDomainListFromMeta(runtime, region, meta)
 	}
-	return newMqlAwsRoute53ResolverFirewallDomainList(runtime, region, resp.FirewallDomainList)
+	// The AutoAllowlist owner ids come with both the list metadata and the
+	// GetFirewallDomainList response; prefer the response and fall back to the
+	// metadata, which is all a lookup by id alone has.
+	ruleGroupId := resp.FirewallRuleGroupId
+	if ruleGroupId == nil {
+		ruleGroupId = meta.FirewallRuleGroupId
+	}
+	threatProtectionId := resp.FirewallThreatProtectionId
+	if threatProtectionId == nil {
+		threatProtectionId = meta.FirewallThreatProtectionId
+	}
+	return newMqlAwsRoute53ResolverFirewallDomainList(runtime, region, resp.FirewallDomainList, ruleGroupId, threatProtectionId)
 }
 
 func newMqlAwsRoute53ResolverFirewallDomainListFromMeta(runtime *plugin.Runtime, region string, meta *resolvertypes.FirewallDomainListMetadata) (*mqlAwsRoute53ResolverFirewallDomainList, error) {
 	id := convert.ToValue(meta.Id)
 	resource, err := CreateResource(runtime, "aws.route53.resolver.firewallDomainList", map[string]*llx.RawData{
-		"__id":             llx.StringData(region + "/" + id),
-		"id":               llx.StringData(id),
-		"arn":              llx.StringData(convert.ToValue(meta.Arn)),
-		"name":             llx.StringData(convert.ToValue(meta.Name)),
-		"region":           llx.StringData(region),
-		"domainCount":      llx.IntData(0),
-		"category":         llx.StringData(convert.ToValue(meta.Category)),
-		"managedListType":  llx.StringData(string(meta.ManagedListType)),
-		"status":           llx.StringData(""),
-		"statusMessage":    llx.StringData(""),
-		"managedOwnerName": llx.StringData(convert.ToValue(meta.ManagedOwnerName)),
-		"creationTime":     llx.StringData(""),
-		"modificationTime": llx.StringData(""),
-		"creatorRequestId": llx.StringData(convert.ToValue(meta.CreatorRequestId)),
+		"__id":            llx.StringData(region + "/" + id),
+		"id":              llx.StringData(id),
+		"arn":             llx.StringData(convert.ToValue(meta.Arn)),
+		"name":            llx.StringData(convert.ToValue(meta.Name)),
+		"region":          llx.StringData(region),
+		"domainCount":     llx.IntData(0),
+		"category":        llx.StringData(convert.ToValue(meta.Category)),
+		"managedListType": llx.StringData(string(meta.ManagedListType)),
+		// The list metadata carries a status only for AutoAllowlist lists.
+		"status":                     llx.StringData(string(meta.Status)),
+		"firewallThreatProtectionId": llx.StringDataPtr(meta.FirewallThreatProtectionId),
+		"statusMessage":              llx.StringData(""),
+		"managedOwnerName":           llx.StringData(convert.ToValue(meta.ManagedOwnerName)),
+		"creationTime":               llx.StringData(""),
+		"modificationTime":           llx.StringData(""),
+		"creatorRequestId":           llx.StringData(convert.ToValue(meta.CreatorRequestId)),
 	})
 	if err != nil {
 		return nil, err
 	}
-	return resource.(*mqlAwsRoute53ResolverFirewallDomainList), nil
+	mqlList := resource.(*mqlAwsRoute53ResolverFirewallDomainList)
+	mqlList.cacheFirewallRuleGroupId = convert.ToValue(meta.FirewallRuleGroupId)
+	return mqlList, nil
 }
 
-func newMqlAwsRoute53ResolverFirewallDomainList(runtime *plugin.Runtime, region string, list *resolvertypes.FirewallDomainList) (*mqlAwsRoute53ResolverFirewallDomainList, error) {
+func newMqlAwsRoute53ResolverFirewallDomainList(runtime *plugin.Runtime, region string, list *resolvertypes.FirewallDomainList, ruleGroupId, threatProtectionId *string) (*mqlAwsRoute53ResolverFirewallDomainList, error) {
 	id := convert.ToValue(list.Id)
 	domainCount := int64(0)
 	if list.DomainCount != nil {
 		domainCount = int64(*list.DomainCount)
 	}
 	resource, err := CreateResource(runtime, "aws.route53.resolver.firewallDomainList", map[string]*llx.RawData{
-		"__id":             llx.StringData(region + "/" + id),
-		"id":               llx.StringData(id),
-		"arn":              llx.StringData(convert.ToValue(list.Arn)),
-		"name":             llx.StringData(convert.ToValue(list.Name)),
-		"region":           llx.StringData(region),
-		"domainCount":      llx.IntData(domainCount),
-		"category":         llx.StringData(convert.ToValue(list.Category)),
-		"managedListType":  llx.StringData(string(list.ManagedListType)),
-		"status":           llx.StringData(string(list.Status)),
-		"statusMessage":    llx.StringData(convert.ToValue(list.StatusMessage)),
-		"managedOwnerName": llx.StringData(convert.ToValue(list.ManagedOwnerName)),
-		"creationTime":     llx.StringData(convert.ToValue(list.CreationTime)),
-		"modificationTime": llx.StringData(convert.ToValue(list.ModificationTime)),
-		"creatorRequestId": llx.StringData(convert.ToValue(list.CreatorRequestId)),
+		"__id":                       llx.StringData(region + "/" + id),
+		"id":                         llx.StringData(id),
+		"arn":                        llx.StringData(convert.ToValue(list.Arn)),
+		"name":                       llx.StringData(convert.ToValue(list.Name)),
+		"region":                     llx.StringData(region),
+		"domainCount":                llx.IntData(domainCount),
+		"category":                   llx.StringData(convert.ToValue(list.Category)),
+		"managedListType":            llx.StringData(string(list.ManagedListType)),
+		"status":                     llx.StringData(string(list.Status)),
+		"statusMessage":              llx.StringData(convert.ToValue(list.StatusMessage)),
+		"managedOwnerName":           llx.StringData(convert.ToValue(list.ManagedOwnerName)),
+		"creationTime":               llx.StringData(convert.ToValue(list.CreationTime)),
+		"modificationTime":           llx.StringData(convert.ToValue(list.ModificationTime)),
+		"creatorRequestId":           llx.StringData(convert.ToValue(list.CreatorRequestId)),
+		"firewallThreatProtectionId": llx.StringDataPtr(threatProtectionId),
 	})
 	if err != nil {
 		return nil, err
 	}
-	return resource.(*mqlAwsRoute53ResolverFirewallDomainList), nil
+	mqlList := resource.(*mqlAwsRoute53ResolverFirewallDomainList)
+	mqlList.cacheFirewallRuleGroupId = convert.ToValue(ruleGroupId)
+	return mqlList, nil
+}
+
+func (a *mqlAwsRoute53ResolverFirewallDomainList) firewallRuleGroup() (*mqlAwsRoute53ResolverFirewallRuleGroup, error) {
+	groupId := a.cacheFirewallRuleGroupId
+	if groupId == "" {
+		a.FirewallRuleGroup.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := NewResource(a.MqlRuntime, "aws.route53.resolver.firewallRuleGroup", map[string]*llx.RawData{
+		"id": llx.StringData(groupId),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsRoute53ResolverFirewallRuleGroup), nil
 }
 
 func (a *mqlAwsRoute53ResolverFirewallDomainList) domains() ([]any, error) {
@@ -1215,7 +1267,6 @@ func (a *mqlAwsRoute53Resolver) firewallConfigTasks(conn *connection.AwsConnecti
 	}
 
 	for _, region := range regions {
-		region := region
 		f := func() (jobpool.JobResult, error) {
 			log.Debug().Str("region", region).Msg("route53resolver>firewallConfigs>list")
 			svc := conn.Route53Resolver(region)
@@ -1388,5 +1439,78 @@ type mqlAwsRoute53ResolverRuleAssociationInternal struct {
 }
 
 type mqlAwsRoute53ResolverFirewallRuleGroupAssociationInternal struct {
+	lazyTags
 	cacheVpcId string
+}
+
+type mqlAwsRoute53ResolverQueryLogConfigInternal struct {
+	lazyTags
+}
+
+type mqlAwsRoute53ResolverFirewallDomainListInternal struct {
+	lazyTags
+	cacheFirewallRuleGroupId string
+}
+
+func (a *mqlAwsRoute53ResolverEndpoint) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		return route53ResolverTags(a.MqlRuntime, a.Region.Data, a.Arn.Data)
+	})
+}
+
+func (a *mqlAwsRoute53ResolverRule) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		return route53ResolverTags(a.MqlRuntime, a.Region.Data, a.Arn.Data)
+	})
+}
+
+func (a *mqlAwsRoute53ResolverQueryLogConfig) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		return route53ResolverTags(a.MqlRuntime, a.Region.Data, a.Arn.Data)
+	})
+}
+
+func (a *mqlAwsRoute53ResolverFirewallRuleGroup) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		return route53ResolverTags(a.MqlRuntime, a.Region.Data, a.Arn.Data)
+	})
+}
+
+func (a *mqlAwsRoute53ResolverFirewallRuleGroupAssociation) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		return route53ResolverTags(a.MqlRuntime, a.Region.Data, a.Arn.Data)
+	})
+}
+
+func (a *mqlAwsRoute53ResolverFirewallDomainList) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		return route53ResolverTags(a.MqlRuntime, a.Region.Data, a.Arn.Data)
+	})
+}
+
+// route53ResolverTags lists the tags on a Route 53 Resolver resource by ARN,
+// following NextToken until every page is read.
+func route53ResolverTags(runtime *plugin.Runtime, region string, resourceArn string) (map[string]any, error) {
+	conn := runtime.Connection.(*connection.AwsConnection)
+	svc := conn.Route53Resolver(region)
+	tags := map[string]any{}
+	paginator := route53resolver.NewListTagsForResourcePaginator(svc, &route53resolver.ListTagsForResourceInput{
+		ResourceArn: &resourceArn,
+	})
+	for paginator.HasMorePages() {
+		page, err := paginator.NextPage(context.Background())
+		if err != nil {
+			if Is400AccessDeniedError(err) {
+				if plugin.StructuredErrors() {
+					return nil, llx.Forbidden(err, llx.WithPermissions("route53resolver:ListTagsForResource"))
+				}
+				return nil, errTagsUnreadable
+			}
+			return nil, err
+		}
+		maps.Copy(tags, tagsToMap(page.Tags,
+			func(t resolvertypes.Tag) *string { return t.Key },
+			func(t resolvertypes.Tag) *string { return t.Value }))
+	}
+	return tags, nil
 }

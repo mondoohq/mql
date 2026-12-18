@@ -45,7 +45,10 @@ func TestParseWindowsAcl(t *testing.T) {
 	assert.Equal(t, "S-1-5-7", deny.Sid)
 	assert.Equal(t, "Deny", deny.Type)
 	assert.False(t, deny.IsAllow())
-	assert.True(t, deny.AllowsFullControl(), "the entry covers full control, it just denies it")
+	assert.Equal(t, AclFullControl, deny.Mask)
+	assert.False(t, deny.AllowsFullControl(), "the entry denies full control, it grants nothing")
+	assert.False(t, deny.AllowsWrite())
+	assert.False(t, deny.AllowsRead())
 }
 
 // The rights label cannot be used for assertions, and this is the evidence.
@@ -207,13 +210,23 @@ func TestWindowsAclEntryPredicates(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			e := WindowsAclEntry{Mask: tc.mask}
+			e := WindowsAclEntry{Type: "Allow", Mask: tc.mask}
 			assert.Equal(t, tc.read, e.AllowsRead(), "AllowsRead")
 			assert.Equal(t, tc.write, e.AllowsWrite(), "AllowsWrite")
 			assert.Equal(t, tc.execute, e.AllowsExecute(), "AllowsExecute")
 			assert.Equal(t, tc.del, e.AllowsDelete(), "AllowsDelete")
 			assert.Equal(t, tc.full, e.AllowsFullControl(), "AllowsFullControl")
 			assert.Equal(t, tc.permissionChange, e.AllowsPermissionChange(), "AllowsPermissionChange")
+
+			// The same mask on a deny entry grants nothing: a check such as
+			// entries.where(allowsWrite) must not list a denied principal.
+			deny := WindowsAclEntry{Type: "Deny", Mask: tc.mask}
+			assert.False(t, deny.AllowsRead(), "deny AllowsRead")
+			assert.False(t, deny.AllowsWrite(), "deny AllowsWrite")
+			assert.False(t, deny.AllowsExecute(), "deny AllowsExecute")
+			assert.False(t, deny.AllowsDelete(), "deny AllowsDelete")
+			assert.False(t, deny.AllowsFullControl(), "deny AllowsFullControl")
+			assert.False(t, deny.AllowsPermissionChange(), "deny AllowsPermissionChange")
 		})
 	}
 }
@@ -282,6 +295,26 @@ func TestAclScriptQuotesThePath(t *testing.T) {
 
 	// The script has to fit on a Windows command line once encoded.
 	assert.Less(t, len(powershell.Encode(AclScript(strings.Repeat("a", 260)))), 8191)
+	assert.Less(t, len(powershell.Encode(AclAuditScript(strings.Repeat("a", 260)))), 8191)
+}
+
+// The SID comes from the entry itself and the name is translated from it.
+// Translating the rendered name back to a SID fails for APPLICATION PACKAGE
+// AUTHORITY\ALL APPLICATION PACKAGES (S-1-15-2-1) and ALL RESTRICTED
+// APPLICATION PACKAGES (S-1-15-2-2), which left their sid empty.
+func TestAclScriptsReadSids(t *testing.T) {
+	for name, script := range map[string]string{
+		"access": AclScript(`C:\x`),
+		"audit":  AclAuditScript(`C:\x`),
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.Contains(t, script, `($true,$true,[System.Security.Principal.SecurityIdentifier])|ForEach-Object{`)
+			assert.Contains(t, script, `$s=[string]$_.IdentityReference.Value`)
+			assert.Contains(t, script, `.Translate([System.Security.Principal.NTAccount])`)
+			assert.NotContains(t, script, `Translate([System.Security.Principal.SecurityIdentifier])`)
+			assert.Contains(t, script, `Identity=$n;Sid=$s;`)
+		})
+	}
 }
 
 // A directory with no entries at all is not the same as a directory anyone can
@@ -297,20 +330,20 @@ func TestParseWindowsAclEmptyAccess(t *testing.T) {
 	assert.True(t, acl.Protected)
 }
 
-// An entry whose account cannot be translated to a SID, an orphaned entry left
-// behind by a deleted account, is still reported with its raw identity rather
-// than being dropped from the list.
+// An entry whose SID no longer resolves to an account name, an orphaned entry
+// left behind by a deleted account, is still reported, with the SID as its
+// identity, rather than being dropped from the list.
 func TestParseWindowsAclUnresolvableIdentity(t *testing.T) {
 	acl, err := ParseWindowsAcl(strings.NewReader(`{
 		"Path":"C:\\x","Owner":"BUILTIN\\Administrators","Group":"","Sddl":"","Protected":false,"OwnerSid":"",
 		"Access":[
-		{"Identity":"S-1-5-21-1111111111-2222222222-3333333333-1013","Sid":"","Type":"Allow","Rights":"FullControl","Mask":2032127,"Inherited":false,"InheritanceFlags":"None","PropagationFlags":"None"},
+		{"Identity":"S-1-5-21-1111111111-2222222222-3333333333-1013","Sid":"S-1-5-21-1111111111-2222222222-3333333333-1013","Type":"Allow","Rights":"FullControl","Mask":2032127,"Inherited":false,"InheritanceFlags":"None","PropagationFlags":"None"},
 		{"Identity":"BUILTIN\\Administrators","Sid":"S-1-5-32-544","Type":"Allow","Rights":"FullControl","Mask":2032127,"Inherited":false,"InheritanceFlags":"None","PropagationFlags":"None"}]
 	}`))
 	require.NoError(t, err)
 
 	require.Len(t, acl.Access, 2, "an unresolvable account must not shorten the list")
-	assert.Empty(t, acl.Access[0].Sid)
+	assert.Equal(t, "S-1-5-21-1111111111-2222222222-3333333333-1013", acl.Access[0].Sid)
 	assert.Equal(t, "S-1-5-21-1111111111-2222222222-3333333333-1013", acl.Access[0].Identity)
 	// It still counts as a writer, so an audit sees the orphaned grant.
 	assert.Contains(t, acl.AllowedWritePrincipals(), "S-1-5-21-1111111111-2222222222-3333333333-1013")
@@ -440,4 +473,167 @@ func TestAclAuditScript(t *testing.T) {
 	// $a.Audit is empty on every object
 	assert.Contains(t, script, "-Audit")
 	assert.LessOrEqual(t, len(script), PSMaxScriptLength)
+}
+
+// The stock C:\Windows\System32\config ACL is the same four entries in every
+// language, but three of the four names are localized, and on a desktop
+// installed from an English image and switched to French the names are a mix
+// of both. An audit comparing names passes in one language only; the SIDs are
+// identical everywhere.
+func TestAllowedWritePrincipalSidsAreLanguageIndependent(t *testing.T) {
+	const trustedInstaller = "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464"
+	wantSids := []string{"S-1-3-0", "S-1-5-18", "S-1-5-32-544", trustedInstaller}
+
+	tests := []struct {
+		fixture   string
+		wantNames []string
+	}{
+		{
+			// Measured: Windows Server 2025 26100.33822 en-US, 2026-12-05.
+			fixture:   "acl-config-server-en.json",
+			wantNames: []string{`CREATOR OWNER`, `NT AUTHORITY\SYSTEM`, `BUILTIN\Administrators`, `NT SERVICE\TrustedInstaller`},
+		},
+		{
+			// Measured: Windows Server 2025 26100.33822 fr-FR, 2026-12-05.
+			fixture:   "acl-config-server-fr.json",
+			wantNames: []string{`CREATEUR PROPRIETAIRE`, `AUTORITE NT\Système`, `BUILTIN\Administrateurs`, `NT SERVICE\TrustedInstaller`},
+		},
+		{
+			// Measured: Windows 11 26H2 26300.9974, en-US image switched to
+			// fr-FR, 2026-12-05. Administrators stays English, the well-known
+			// SIDs translate to French.
+			fixture:   "acl-config-desktop-fr.json",
+			wantNames: []string{`CREATEUR PROPRIETAIRE`, `AUTORITE NT\Système`, `BUILTIN\Administrators`, `NT SERVICE\TrustedInstaller`},
+		},
+		{
+			// Measured: Windows Server 2025 26100.33822 de-DE, 2026-12-05.
+			fixture:   "acl-config-server-de.json",
+			wantNames: []string{`ERSTELLER-BESITZER`, `NT-AUTORITÄT\SYSTEM`, `VORDEFINIERT\Administratoren`, `NT SERVICE\TrustedInstaller`},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.fixture, func(t *testing.T) {
+			acl := loadAcl(t, tc.fixture)
+			assert.False(t, acl.Registry)
+			assert.Equal(t, tc.wantNames, acl.AllowedWritePrincipals())
+			assert.Equal(t, wantSids, acl.AllowedWritePrincipalSids())
+		})
+	}
+}
+
+// A principal holding several write entries is listed once, and a deny entry
+// never contributes its SID.
+func TestAllowedWritePrincipalSidsDedupAndDeny(t *testing.T) {
+	// Measured: Windows Server 2022, the acl-directory.json fixture above.
+	acl := loadAcl(t, "acl-directory.json")
+	got := acl.AllowedWritePrincipalSids()
+	assert.NotContains(t, got, "S-1-5-7", "ANONYMOUS LOGON only holds a deny entry")
+	count := 0
+	for _, s := range got {
+		if s == "S-1-5-11" {
+			count++
+		}
+	}
+	assert.Equal(t, 1, count, "Authenticated Users holds two allow entries and is listed once")
+	assert.Contains(t, got, "S-1-5-32-545", "BUILTIN\\Users holds Modify")
+}
+
+// A registry key carries RegistryRights masks. Read with the file masks,
+// ReadKey (0x20019) looks like a write because KEY_NOTIFY (0x10) is the bit
+// FileSystemRights calls WriteExtendedAttributes, and KEY_ALL_ACCESS
+// (0xF003F) is not FullControl because it lacks Synchronize.
+func TestWindowsAclRegistryKey(t *testing.T) {
+	const capability = "S-1-15-3-1024-1065365936-1281604716-3511738428-1654721687-432734479-3232135806-4053264122-3456934681"
+	for _, fixture := range []string{
+		// Measured: Windows Server 2025 26100.33822 en-US, 2026-12-05,
+		// HKLM:\SYSTEM\CurrentControlSet\Control\Lsa.
+		"acl-registry-lsa-en.json",
+		// Measured: Windows Server 2025 26100.33822 fr-FR, 2026-12-05, same key.
+		"acl-registry-lsa-fr.json",
+	} {
+		t.Run(fixture, func(t *testing.T) {
+			acl := loadAcl(t, fixture)
+			assert.True(t, acl.Registry)
+			assert.Equal(t, `HKLM:\SYSTEM\CurrentControlSet\Control\Lsa`, acl.Path)
+			assert.Equal(t, "S-1-5-18", acl.OwnerSid)
+			require.Len(t, acl.Access, 6)
+
+			assert.Equal(t, []string{"S-1-3-0", "S-1-5-18", "S-1-5-32-544"}, acl.AllowedWritePrincipalSids())
+
+			for _, e := range acl.Access {
+				switch e.Sid {
+				case "S-1-3-0", "S-1-5-18", "S-1-5-32-544":
+					assert.Equal(t, AclKeyFullControl, e.Mask, e.Sid)
+					assert.True(t, e.AllowsFullControl(), e.Sid)
+					assert.True(t, e.AllowsWrite(), e.Sid)
+					assert.True(t, e.AllowsRead(), e.Sid)
+					assert.True(t, e.AllowsDelete(), e.Sid)
+					assert.True(t, e.AllowsPermissionChange(), e.Sid)
+				case "S-1-5-32-545", "S-1-15-2-1", capability:
+					assert.Equal(t, "ReadKey", e.Rights, e.Sid)
+					assert.Equal(t, int64(0x20019), e.Mask, e.Sid)
+					assert.True(t, e.AllowsRead(), e.Sid)
+					assert.False(t, e.AllowsWrite(), e.Sid)
+					assert.False(t, e.AllowsExecute(), e.Sid)
+					assert.False(t, e.AllowsDelete(), e.Sid)
+					assert.False(t, e.AllowsFullControl(), e.Sid)
+					assert.False(t, e.AllowsPermissionChange(), e.Sid)
+				default:
+					t.Errorf("unexpected entry %s", e.Sid)
+				}
+			}
+		})
+	}
+}
+
+func TestWindowsAclRegistryEntryPredicates(t *testing.T) {
+	// Synthetic: single registry rights and generic masks; the measured keys
+	// only carry FullControl and ReadKey.
+	tests := []struct {
+		name    string
+		mask    int64
+		read    bool
+		write   bool
+		execute bool
+		del     bool
+		full    bool
+	}{
+		{name: "QueryValues", mask: AclKeyQueryValues, read: true},
+		{name: "EnumerateSubKeys", mask: AclKeyEnumerateSubKeys, read: true},
+		{name: "Notify", mask: AclKeyNotify, read: true},
+		{name: "SetValue", mask: AclKeySetValue, write: true},
+		{name: "CreateSubKey", mask: AclKeyCreateSubKey, write: true},
+		{name: "CreateLink", mask: AclKeyCreateLink, write: true},
+		{name: "Delete", mask: AclDelete, write: true, del: true},
+		// 0x2001F = ReadKey | SetValue | CreateSubKey.
+		{name: "ReadKey plus SetValue and CreateSubKey", mask: 0x2001F, read: true, write: true},
+		{name: "GenericRead", mask: AclGenericRead, read: true},
+		{name: "GenericWrite", mask: AclGenericWrite, write: true},
+		{name: "GenericAll", mask: AclGenericAll, read: true, write: true, execute: true, del: true, full: true},
+		// The file FullControl mask includes every key right, so it is full
+		// control on a key too.
+		{name: "file FullControl bits", mask: AclFullControl, read: true, write: true, del: true, full: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			e := WindowsAclEntry{Type: "Allow", Mask: tc.mask, Registry: true}
+			assert.Equal(t, tc.read, e.AllowsRead(), "AllowsRead")
+			assert.Equal(t, tc.write, e.AllowsWrite(), "AllowsWrite")
+			assert.Equal(t, tc.execute, e.AllowsExecute(), "AllowsExecute")
+			assert.Equal(t, tc.del, e.AllowsDelete(), "AllowsDelete")
+			assert.Equal(t, tc.full, e.AllowsFullControl(), "AllowsFullControl")
+		})
+	}
+}
+
+// Windows PowerShell 5.1's Get-Acl -LiteralPath answers "Cannot find path
+// 'HKEY_LOCAL_MACHINE\...'" for every registry key, so a registry path has to
+// be read through the key, and its mask from RegistryRights.
+func TestAclScriptReadsRegistryKeysThroughTheKey(t *testing.T) {
+	script := AclScript(`HKLM:\SYSTEM\CurrentControlSet\Control\Lsa`)
+	assert.Contains(t, script, `$r=$v.Name -eq 'Registry'`)
+	assert.Contains(t, script, `if($r){$a=(Get-Item -LiteralPath $p).GetAccessControl()}else{$a=Get-Acl -LiteralPath $p}`)
+	assert.Contains(t, script, `$m=if($r){$_.RegistryRights}else{$_.FileSystemRights}`)
+	assert.Contains(t, script, `Registry=$r;`)
+	assert.NotContains(t, script, `Get-Acl -Path`, "-Path expands wildcards in the key name")
 }

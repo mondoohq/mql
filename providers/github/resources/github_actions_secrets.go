@@ -6,7 +6,7 @@ package resources
 import (
 	"fmt"
 
-	"github.com/google/go-github/v91/github"
+	"github.com/google/go-github/v93/github"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -91,8 +91,8 @@ func (g *mqlGithubOrganization) secrets() ([]any, error) {
 			"repositoryName":          llx.StringData(""),
 			"repositoryOwner":         llx.StringData(""),
 			"environmentName":         llx.StringData(""),
-			"createdAt":               llx.TimeData(s.CreatedAt.Time),
-			"updatedAt":               llx.TimeData(s.UpdatedAt.Time),
+			"createdAt":               llx.TimeDataPtr(githubTimeValue(s.CreatedAt)),
+			"updatedAt":               llx.TimeDataPtr(githubTimeValue(s.UpdatedAt)),
 			"visibility":              llx.StringData(s.Visibility),
 			"selectedRepositoriesUrl": llx.StringData(s.SelectedRepositoriesURL),
 		}
@@ -192,8 +192,8 @@ func (g *mqlGithubRepository) secrets() ([]any, error) {
 			"repositoryName":          llx.StringData(repo),
 			"repositoryOwner":         llx.StringData(owner),
 			"environmentName":         llx.StringData(""),
-			"createdAt":               llx.TimeData(s.CreatedAt.Time),
-			"updatedAt":               llx.TimeData(s.UpdatedAt.Time),
+			"createdAt":               llx.TimeDataPtr(githubTimeValue(s.CreatedAt)),
+			"updatedAt":               llx.TimeDataPtr(githubTimeValue(s.UpdatedAt)),
 			"visibility":              llx.StringData(""),
 			"selectedRepositoriesUrl": llx.StringData(""),
 		}
@@ -292,8 +292,8 @@ func (g *mqlGithubEnvironment) secrets() ([]any, error) {
 			"repositoryName":          llx.StringData(repo),
 			"repositoryOwner":         llx.StringData(owner),
 			"environmentName":         llx.StringData(envName),
-			"createdAt":               llx.TimeData(s.CreatedAt.Time),
-			"updatedAt":               llx.TimeData(s.UpdatedAt.Time),
+			"createdAt":               llx.TimeDataPtr(githubTimeValue(s.CreatedAt)),
+			"updatedAt":               llx.TimeDataPtr(githubTimeValue(s.UpdatedAt)),
 			"visibility":              llx.StringData(""),
 			"selectedRepositoriesUrl": llx.StringData(""),
 		}

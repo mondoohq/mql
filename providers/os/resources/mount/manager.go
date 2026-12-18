@@ -14,6 +14,16 @@ type MountPoint struct {
 	MountPoint string
 	FSType     string
 	Options    map[string]string
+	// Unmounted is true for an access path that carries no file system, such
+	// as a Windows drive letter assigned to an empty optical drive, and for an
+	// entry read from /etc/fstab rather than from the running system.
+	Unmounted bool
+	// Overmounted is true for a mount hidden by a later mount on the same
+	// path. It is still mounted, but the path shows the later mount.
+	Overmounted bool
+	// Usage is the capacity of the mount when the listing itself carries it
+	// (Windows). It is nil where capacity comes from df, or was not measured.
+	Usage *DfEntry
 }
 
 type OperatingSystemMountManager interface {
@@ -29,7 +39,13 @@ func ResolveManager(conn shared.Connection) (OperatingSystemMountManager, error)
 		return nil, errors.New("missing platform information")
 	}
 
-	if pf.IsFamily("linux") {
+	if pf.Name == "solaris" {
+		mm = &SolarisMountManager{conn: conn}
+	} else if pf.Name == "aix" {
+		mm = &AixMountManager{conn: conn}
+	} else if pf.IsFamily("windows") {
+		mm = &WindowsMountManager{conn: conn}
+	} else if pf.IsFamily("linux") {
 		mm = &LinuxMountManager{conn: conn}
 	} else if pf.IsFamily("unix") {
 		mm = &UnixMountManager{conn: conn}
@@ -111,4 +127,56 @@ func (s *UnixMountManager) List() ([]MountPoint, error) {
 	}
 
 	return ParseUnixMountCmd(cmd.Stdout), nil
+}
+
+type SolarisMountManager struct {
+	conn shared.Connection
+}
+
+func (s *SolarisMountManager) Name() string {
+	return "Solaris Mount Manager"
+}
+
+func (s *SolarisMountManager) List() ([]MountPoint, error) {
+	cmd, err := s.conn.RunCommand("mount -v")
+	if err != nil {
+		return nil, errors.Wrap(err, "could not run mount command")
+	}
+	if cmd.ExitStatus != 0 {
+		return nil, errors.Newf("the mount command exited with %d", cmd.ExitStatus)
+	}
+
+	mounts := ParseSolarisMountCmd(cmd.Stdout)
+	// A running system always has a root mount, so an empty result means the
+	// output was not understood, not that nothing is mounted.
+	if len(mounts) == 0 {
+		return nil, errors.New("the mount command reported no mounts")
+	}
+	return mounts, nil
+}
+
+type AixMountManager struct {
+	conn shared.Connection
+}
+
+func (s *AixMountManager) Name() string {
+	return "AIX Mount Manager"
+}
+
+func (s *AixMountManager) List() ([]MountPoint, error) {
+	cmd, err := s.conn.RunCommand("mount")
+	if err != nil {
+		return nil, errors.Wrap(err, "could not run mount command")
+	}
+	if cmd.ExitStatus != 0 {
+		return nil, errors.Newf("the mount command exited with %d", cmd.ExitStatus)
+	}
+
+	mounts := ParseAixMountCmd(cmd.Stdout)
+	// A running system always has a root mount, so an empty result means the
+	// output was not understood, not that nothing is mounted.
+	if len(mounts) == 0 {
+		return nil, errors.New("the mount command reported no mounts")
+	}
+	return mounts, nil
 }

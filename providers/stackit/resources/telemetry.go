@@ -6,7 +6,7 @@ package resources
 import (
 	"time"
 
-	tlink "github.com/stackitcloud/stackit-sdk-go/services/telemetrylink/v1betaapi"
+	tlink "github.com/stackitcloud/stackit-sdk-go/services/telemetrylink/v1api"
 	trouter "github.com/stackitcloud/stackit-sdk-go/services/telemetryrouter/v1betaapi"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -52,7 +52,7 @@ func (r *mqlStackitTelemetry) routers() ([]any, error) {
 		resp, err := req.Execute()
 		if err != nil {
 			if isAccessDenied(err) {
-				return []any{}, nil
+				return deniedList(err)
 			}
 			return nil, err
 		}
@@ -92,7 +92,7 @@ func (r *mqlStackitTelemetryRouter) destinations() ([]any, error) {
 		resp, err := req.Execute()
 		if err != nil {
 			if isAccessDenied(err) {
-				return []any{}, nil
+				return deniedList(err)
 			}
 			return nil, err
 		}
@@ -168,7 +168,7 @@ func (r *mqlStackitTelemetryRouter) accessTokens() ([]any, error) {
 		resp, err := req.Execute()
 		if err != nil {
 			if isAccessDenied(err) {
-				return []any{}, nil
+				return deniedList(err)
 			}
 			return nil, err
 		}
@@ -236,6 +236,7 @@ func telemetryLinkArgs(l *tlink.TelemetryLinkResponse) map[string]*llx.RawData {
 		"status":      llx.StringData(string(l.GetStatus())),
 		"region":      llx.StringData(l.GetRegionId()),
 		"createdAt":   llx.TimeDataPtr(telemetryTime(l.GetCreateTimeOk())),
+		"labels":      stringMapData(l.GetResourceLabels()),
 	}
 }
 
@@ -247,9 +248,16 @@ func (r *mqlStackitTelemetry) link() (*mqlStackitTelemetryLink, error) {
 	}
 	resp, err := client.DefaultAPI.GetProjectTelemetryLink(bgctx(), c.ProjectID(), c.Region()).Execute()
 	if err != nil {
-		if isAccessDenied(err) || isNotFound(err) {
+		if isNotFound(err) {
 			r.Link.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
+		}
+		if isAccessDenied(err) {
+			if !plugin.StructuredErrors() {
+				r.Link.State = plugin.StateIsSet | plugin.StateIsNull
+				return nil, nil
+			}
+			return nil, refusal(err)
 		}
 		return nil, err
 	}

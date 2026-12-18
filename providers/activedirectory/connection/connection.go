@@ -210,7 +210,7 @@ type ActiveDirectoryConnection struct {
 	domainFunctionalLevel string
 	forestFunctionalLevel string
 	cacheMu               sync.RWMutex
-	cache                 map[string]interface{}
+	cache                 map[string]any
 
 	// SMB probe state. Lazy-initialized on first SMB-backed field access.
 	// sync.Once (not CachedFetch) because failed probes must not retry.
@@ -287,7 +287,7 @@ func NewActiveDirectoryConnection(id uint32, asset *inventory.Asset, conf *inven
 		ldapConn:   ldapConn,
 		dcHost:     dcHost,
 		transport:  transport,
-		cache:      make(map[string]interface{}),
+		cache:      make(map[string]any),
 	}
 
 	// Override baseDN: --base-dn takes precedence, then --domain, then RootDSE auto-detection.
@@ -500,10 +500,11 @@ func enrichKerberosBindError(err error, servicePrincipal, krb5confDesc string, o
 			"binding token (ensure --dc is the DC's certificate hostname and the TLS connection "+
 			"terminates at the DC, not a proxy/load balancer): %w", servicePrincipal, err)
 
-	// AD error 80090308 (SEC_E_INVALID_TOKEN) with data 57 means the DC requires
-	// LDAP signing and/or channel binding for SASL binds. Over TLS we now supply
-	// a channel binding, so a remaining failure most often points at LDAP
-	// signing enforcement on a non-TLS transport.
+	// AD error 80090308 (SEC_E_INVALID_TOKEN) with data 57 means the DC rejected
+	// the AP-REQ itself. A missing mutual-required AP option causes it (set
+	// since go-ldap issue #536 surfaced it; see newAPREQMechToken), and it has
+	// been attributed to LDAP signing enforcement on a non-TLS transport. A
+	// missing or wrong channel binding is 80090346 instead, handled above.
 	case strings.Contains(msg, "80090308"):
 		if !overTLS {
 			return fmt.Errorf("GSSAPI bind to %s failed: the domain controller requires LDAP signing "+
@@ -682,8 +683,8 @@ func domainFromHost(host string) string {
 // ("user", "REALM"). If no '@' is present, realm is empty and the
 // gokrb5 client uses the default realm from krb5.conf.
 func splitPrincipal(upn string) (string, string) {
-	if idx := strings.LastIndex(upn, "@"); idx >= 0 {
-		return upn[:idx], upn[idx+1:]
+	if before, after, ok := strings.CutLast(upn, "@"); ok {
+		return before, after
 	}
 	return upn, ""
 }
@@ -1018,7 +1019,7 @@ func (c *ActiveDirectoryConnection) ProbeLDAPSigning() (bool, error) {
 
 // CachedFetch returns a cached value for the given key, computing it via fn
 // on first access. Concurrent callers block on the write if the key is absent.
-func (c *ActiveDirectoryConnection) CachedFetch(key string, fn func() (interface{}, error)) (interface{}, error) {
+func (c *ActiveDirectoryConnection) CachedFetch(key string, fn func() (any, error)) (any, error) {
 	c.cacheMu.RLock()
 	if v, ok := c.cache[key]; ok {
 		c.cacheMu.RUnlock()

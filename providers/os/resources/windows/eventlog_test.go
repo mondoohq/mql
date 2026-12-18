@@ -134,3 +134,12 @@ func TestExpandWindowsPath(t *testing.T) {
 		assert.Equal(t, `%SystemRoot%\a.evtx`, expandWindowsPath(`%SystemRoot%\a.evtx`, ""))
 	})
 }
+
+func TestEventLogMode(t *testing.T) {
+	// Synthetic: the mapping .NET's EventLogConfiguration.LogMode documents.
+	// TestNativeEventLogChannelMatchesPowerShell checks it on real channels.
+	assert.Equal(t, "Circular", eventLogMode(false, false))
+	assert.Equal(t, "Retain", eventLogMode(true, false))
+	assert.Equal(t, "AutoBackup", eventLogMode(true, true))
+	assert.Equal(t, "AutoBackup", eventLogMode(false, true))
+}

@@ -8,7 +8,6 @@ import (
 	"errors"
 	"time"
 
-	"github.com/oracle/oci-go-sdk/v65/common"
 	"github.com/oracle/oci-go-sdk/v65/core"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
@@ -75,7 +74,7 @@ func (o *mqlOciCompute) instances() ([]any, error) {
 					created = &instance.TimeCreated.Time
 				}
 
-				metadata := make(map[string]interface{}, len(instance.Metadata))
+				metadata := make(map[string]any, len(instance.Metadata))
 				for k, v := range instance.Metadata {
 					metadata[k] = v
 				}
@@ -207,7 +206,7 @@ func (o *mqlOciCompute) instances() ([]any, error) {
 func (o *mqlOciCompute) getComputeInstancesForRegion(ctx context.Context, computeClient *core.ComputeClient, compartmentID string) ([]core.Instance, error) {
 	instances, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]core.Instance, *string, error) {
 		request := core.ListInstancesRequest{
-			CompartmentId: common.String(compartmentID),
+			CompartmentId: new(compartmentID),
 			Page:          page,
 		}
 
@@ -313,6 +312,7 @@ func (o *mqlOciComputeInstance) launchConfig() (*mqlOciComputeLaunchConfig, erro
 		"networkType":                   llx.StringData(string(lo.NetworkType)),
 		"remoteDataVolumeType":          llx.StringData(string(lo.RemoteDataVolumeType)),
 		"pvEncryptionInTransitEnabled":  llx.BoolDataPtr(lo.IsPvEncryptionInTransitEnabled),
+		"encryptionInTransitEnabled":    llx.BoolDataPtr(lo.IsEncryptionInTransitEnabled),
 		"consistentVolumeNamingEnabled": llx.BoolDataPtr(lo.IsConsistentVolumeNamingEnabled),
 	})
 	if err != nil {
@@ -441,8 +441,8 @@ func (o *mqlOciComputeInstance) vnics() ([]any, error) {
 
 	attachments, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]core.VnicAttachment, *string, error) {
 		response, err := computeSvc.ListVnicAttachments(ctx, core.ListVnicAttachmentsRequest{
-			CompartmentId: common.String(compartmentID),
-			InstanceId:    common.String(o.Id.Data),
+			CompartmentId: new(compartmentID),
+			InstanceId:    new(o.Id.Data),
 			Page:          page,
 		})
 		if err != nil {
@@ -542,7 +542,9 @@ func (o *mqlOciCompute) images() ([]any, error) {
 		return nil, err
 	}
 
-	return ociCollect(o.MqlRuntime, ociScopeTenancyRoot,
+	// Platform images are returned from every compartment that is asked,
+	// so they would repeat once per compartment.
+	items, err := ociCollect(o.MqlRuntime, ociScopeAllCompartments,
 		func(ctx context.Context, region string, compartmentID string) ([]any, error) {
 			log.Debug().Msgf("calling oci with region %s", region)
 
@@ -557,7 +559,7 @@ func (o *mqlOciCompute) images() ([]any, error) {
 			}
 
 			var res []any
-			images, err := o.getComputeImagesForRegion(ctx, svc, conn.TenantID())
+			images, err := o.getComputeImagesForRegion(ctx, svc, compartmentID)
 			if err != nil {
 				return nil, err
 			}
@@ -597,12 +599,16 @@ func (o *mqlOciCompute) images() ([]any, error) {
 
 			return res, nil
 		})
+	if err != nil {
+		return nil, err
+	}
+	return ociDedupeByID(items), nil
 }
 
 func (o *mqlOciCompute) getComputeImagesForRegion(ctx context.Context, computeClient *core.ComputeClient, compartmentID string) ([]core.Image, error) {
 	images, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]core.Image, *string, error) {
 		request := core.ListImagesRequest{
-			CompartmentId: common.String(compartmentID),
+			CompartmentId: new(compartmentID),
 			Page:          page,
 		}
 
@@ -630,7 +636,7 @@ func (o *mqlOciComputeImage) id() (string, error) {
 func (o *mqlOciCompute) blockVolumes() ([]any, error) {
 	conn := o.MqlRuntime.Connection.(*connection.OciConnection)
 
-	return ociCollect(o.MqlRuntime, ociScopeTenancyRoot,
+	return ociCollect(o.MqlRuntime, ociScopeAllCompartments,
 		func(ctx context.Context, region string, compartmentID string) ([]any, error) {
 			log.Debug().Msgf("calling oci with region %s", region)
 
@@ -640,7 +646,7 @@ func (o *mqlOciCompute) blockVolumes() ([]any, error) {
 			}
 
 			var res []any
-			volumes, err := o.getBlockVolumesForRegion(ctx, svc, conn.TenantID())
+			volumes, err := o.getBlockVolumesForRegion(ctx, svc, compartmentID)
 			if err != nil {
 				return nil, err
 			}
@@ -682,6 +688,8 @@ func (o *mqlOciCompute) blockVolumes() ([]any, error) {
 				mqlBV := mqlInstance.(*mqlOciComputeBlockVolume)
 				mqlBV.cacheKmsKeyID = stringValue(vol.KmsKeyId)
 				mqlBV.cacheSourceVolumeID = sourceVolumeID
+				mqlBV.cacheRegion = region
+				mqlBV.cacheVolumeGroupID = stringValue(vol.VolumeGroupId)
 				res = append(res, mqlBV)
 			}
 
@@ -692,7 +700,7 @@ func (o *mqlOciCompute) blockVolumes() ([]any, error) {
 func (o *mqlOciCompute) getBlockVolumesForRegion(ctx context.Context, client *core.BlockstorageClient, compartmentID string) ([]core.Volume, error) {
 	volumes, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]core.Volume, *string, error) {
 		request := core.ListVolumesRequest{
-			CompartmentId: common.String(compartmentID),
+			CompartmentId: new(compartmentID),
 			Page:          page,
 		}
 
@@ -713,6 +721,8 @@ type mqlOciComputeBlockVolumeInternal struct {
 	ociCompartmentRef
 	cacheKmsKeyID       string
 	cacheSourceVolumeID string
+	cacheRegion         string
+	cacheVolumeGroupID  string
 }
 
 func (o *mqlOciComputeBlockVolume) id() (string, error) {
@@ -736,7 +746,7 @@ func (o *mqlOciComputeBlockVolume) kmsKey() (*mqlOciKmsKey, error) {
 func (o *mqlOciCompute) bootVolumes() ([]any, error) {
 	conn := o.MqlRuntime.Connection.(*connection.OciConnection)
 
-	return ociCollect(o.MqlRuntime, ociScopeTenancyRoot,
+	return ociCollect(o.MqlRuntime, ociScopeAllCompartments,
 		func(ctx context.Context, region string, compartmentID string) ([]any, error) {
 			log.Debug().Msgf("calling oci with region %s", region)
 
@@ -746,7 +756,7 @@ func (o *mqlOciCompute) bootVolumes() ([]any, error) {
 			}
 
 			var res []any
-			bootVols, err := o.getBootVolumesForRegion(ctx, svc, conn.TenantID())
+			bootVols, err := o.getBootVolumesForRegion(ctx, svc, compartmentID)
 			if err != nil {
 				return nil, err
 			}
@@ -786,6 +796,8 @@ func (o *mqlOciCompute) bootVolumes() ([]any, error) {
 				mqlBV.cacheImageID = stringValue(bv.ImageId)
 				mqlBV.cacheKmsKeyID = stringValue(bv.KmsKeyId)
 				mqlBV.cacheSourceBootVolumeID = sourceBootVolumeID
+				mqlBV.cacheRegion = region
+				mqlBV.cacheVolumeGroupID = stringValue(bv.VolumeGroupId)
 				res = append(res, mqlBV)
 			}
 
@@ -796,7 +808,7 @@ func (o *mqlOciCompute) bootVolumes() ([]any, error) {
 func (o *mqlOciCompute) getBootVolumesForRegion(ctx context.Context, client *core.BlockstorageClient, compartmentID string) ([]core.BootVolume, error) {
 	bootVolumes, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]core.BootVolume, *string, error) {
 		request := core.ListBootVolumesRequest{
-			CompartmentId: common.String(compartmentID),
+			CompartmentId: new(compartmentID),
 			Page:          page,
 		}
 
@@ -818,6 +830,8 @@ type mqlOciComputeBootVolumeInternal struct {
 	cacheImageID            string
 	cacheKmsKeyID           string
 	cacheSourceBootVolumeID string
+	cacheRegion             string
+	cacheVolumeGroupID      string
 }
 
 func (o *mqlOciComputeBootVolume) id() (string, error) {

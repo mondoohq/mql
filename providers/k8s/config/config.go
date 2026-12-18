@@ -17,7 +17,7 @@ var Config = plugin.Provider{
 	// reports the concrete kind through ConnectRes.Root.
 	Root:    "k8s",
 	ID:      "go.mondoo.com/mql/providers/k8s",
-	Version: "13.10.0",
+	Version: "14.10.0",
 	Requires: []plugin.ProviderDep{
 		// Every root carries `asset`, which core owns, so rooting this provider
 		// makes core a peer it calls (ADR 042).
@@ -31,6 +31,15 @@ var Config = plugin.Provider{
 	// concurrent asset scans reach the API server rather than queueing locally.
 	// Kept at 8 so a small control plane's API Priority and Fairness has room.
 	DefaultParallelism: 8,
+	// Broad on purpose: a glob cannot settle what a YAML file is, so the probe
+	// is what says no. The manifest connection rejects a folder holding no
+	// Kubernetes objects (ADR 045).
+	Targets: []plugin.TargetOptIn{
+		{
+			Target: "iac", Discovery: "k8s", ConnType: provider.ConnectionType, Auto: true,
+			Match: []plugin.Matcher{{Glob: "*.yaml"}, {Glob: "*.yml"}},
+		},
+	},
 	Connectors: []plugin.Connector{
 		{
 			Name:    "k8s",
@@ -56,9 +65,11 @@ Examples:
 				resources.DiscoveryCronJobs,
 				resources.DiscoveryDaemonSets,
 				resources.DiscoveryDeployments,
+				resources.DiscoveryGateways,
 				resources.DiscoveryIngresses,
 				resources.DiscoveryJobs,
 				resources.DiscoveryNamespaces,
+				resources.DiscoveryNodes,
 				resources.DiscoveryPods,
 				resources.DiscoveryReplicaSets,
 				resources.DiscoveryServices,
@@ -94,6 +105,12 @@ Examples:
 					Type:    plugin.FlagType_String,
 					Default: "",
 					Desc:    "Only include Kubernetes objects matching the label selector; for container image discovery this matches the pod that references the image",
+				},
+				{
+					Long:    "inherit-namespace-labels",
+					Type:    plugin.FlagType_String,
+					Default: "",
+					Desc:    "Copy the namespace labels whose keys match this comma-separated list (glob supported) onto every workload discovered in that namespace; a label the workload already carries is kept",
 				},
 				{
 					Long:    "container-proxy",

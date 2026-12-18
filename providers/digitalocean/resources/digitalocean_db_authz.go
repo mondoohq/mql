@@ -4,7 +4,12 @@
 package resources
 
 import (
+	"strconv"
+
 	"github.com/digitalocean/godo"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/types"
 )
 
 // Managed database users carry engine-specific authorization alongside the
@@ -83,4 +88,77 @@ func databaseUserMongoRole(u *godo.DatabaseUser) string {
 		return ""
 	}
 	return u.Settings.MongoUserSettings.Role
+}
+
+// databaseUserKafkaGrantArgs maps one Kafka topic grant. DigitalOcean gives
+// each grant its own id; a grant without one falls back to its position, so
+// two grants on the same topic never share a cache key.
+func databaseUserKafkaGrantArgs(databaseID, userName string, pos int, acl *godo.KafkaACL) (map[string]*llx.RawData, error) {
+	key := acl.ID
+	if key == "" {
+		key = "#" + strconv.Itoa(pos)
+	}
+	id, err := resourceID("digitalocean.database.user.kafkaAcl", databaseID, userName, key)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]*llx.RawData{
+		"__id":       llx.StringData(id),
+		"id":         stringOrNull(acl.ID),
+		"topic":      llx.StringData(acl.Topic),
+		"permission": llx.StringData(acl.Permission),
+	}, nil
+}
+
+// databaseUserOpenSearchGrantArgs maps one OpenSearch index grant. Grants
+// carry no id, so the position keys them.
+func databaseUserOpenSearchGrantArgs(databaseID, userName string, pos int, acl *godo.OpenSearchACL) (map[string]*llx.RawData, error) {
+	id, err := resourceID("digitalocean.database.user.opensearchAcl", databaseID, userName, strconv.Itoa(pos))
+	if err != nil {
+		return nil, err
+	}
+	return map[string]*llx.RawData{
+		"__id":       llx.StringData(id),
+		"index":      llx.StringData(acl.Index),
+		"permission": llx.StringData(acl.Permission),
+	}, nil
+}
+
+// databaseUserGrants builds the typed Kafka and OpenSearch grant resources of
+// a user. Both lists are empty on every other engine.
+func databaseUserGrants(runtime *plugin.Runtime, databaseID string, u *godo.DatabaseUser) (kafka, opensearch *llx.RawData, err error) {
+	kafkaList := []any{}
+	osList := []any{}
+	if u.Settings != nil {
+		for i, acl := range u.Settings.ACL {
+			if acl == nil {
+				continue
+			}
+			args, err := databaseUserKafkaGrantArgs(databaseID, u.Name, i, acl)
+			if err != nil {
+				return nil, nil, err
+			}
+			res, err := CreateResource(runtime, "digitalocean.database.user.kafkaAcl", args)
+			if err != nil {
+				return nil, nil, err
+			}
+			kafkaList = append(kafkaList, res)
+		}
+		for i, acl := range u.Settings.OpenSearchACL {
+			if acl == nil {
+				continue
+			}
+			args, err := databaseUserOpenSearchGrantArgs(databaseID, u.Name, i, acl)
+			if err != nil {
+				return nil, nil, err
+			}
+			res, err := CreateResource(runtime, "digitalocean.database.user.opensearchAcl", args)
+			if err != nil {
+				return nil, nil, err
+			}
+			osList = append(osList, res)
+		}
+	}
+	return llx.ArrayData(kafkaList, types.Resource("digitalocean.database.user.kafkaAcl")),
+		llx.ArrayData(osList, types.Resource("digitalocean.database.user.opensearchAcl")), nil
 }

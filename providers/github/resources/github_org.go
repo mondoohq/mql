@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/go-github/v91/github"
+	"github.com/google/go-github/v93/github"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/logger"
@@ -120,6 +120,10 @@ func initGithubOrganization(runtime *plugin.Runtime, args map[string]*llx.RawDat
 	args["membersCanCreateTeams"] = llx.BoolData(convert.ToValue(org.MembersCanCreateTeams))
 	args["membersCanViewDependencyInsights"] = llx.BoolData(convert.ToValue(org.MembersCanViewDependencyInsights))
 	args["defaultRepositoryBranch"] = llx.StringDataPtr(org.DefaultRepositoryBranch)
+	args["deployKeysEnabledForRepositories"] = llx.BoolDataPtr(org.DeployKeysEnabledForRepositories)
+	args["secretScanningPushProtectionCustomLinkEnabled"] = llx.BoolDataPtr(org.SecretScanningPushProtectionCustomLinkEnabled)
+	args["secretScanningPushProtectionCustomLink"] = llx.StringDataPtr(org.SecretScanningPushProtectionCustomLink)
+	args["archivedAt"] = llx.TimeDataPtr(githubTimestamp(org.ArchivedAt))
 
 	return args, nil, nil
 }
@@ -154,14 +158,15 @@ func (g *mqlGithubOrganization) customProperties() ([]any, error) {
 		}
 
 		r, err := CreateResource(g.MqlRuntime, "github.organization.customProperty", map[string]*llx.RawData{
-			"name":             llx.StringDataPtr(property.PropertyName),
-			"description":      llx.StringDataPtr(property.Description),
-			"sourceType":       llx.StringDataPtr(property.SourceType),
-			"valueType":        llx.StringData(string(property.ValueType)),
-			"required":         llx.BoolDataPtr(property.Required),
-			"defaultValue":     llx.StringData(defaultValue),
-			"allowedValues":    llx.ArrayData(convert.SliceAnyToInterface[string](property.AllowedValues), types.String),
-			"valuesEditableBy": llx.StringDataPtr(property.ValuesEditableBy),
+			"name":                  llx.StringDataPtr(property.PropertyName),
+			"description":           llx.StringDataPtr(property.Description),
+			"sourceType":            llx.StringDataPtr(property.SourceType),
+			"valueType":             llx.StringData(string(property.ValueType)),
+			"required":              llx.BoolDataPtr(property.Required),
+			"requireExplicitValues": llx.BoolDataPtr(property.RequireExplicitValues),
+			"defaultValue":          llx.StringData(defaultValue),
+			"allowedValues":         llx.ArrayData(convert.SliceAnyToInterface[string](property.AllowedValues), types.String),
+			"valuesEditableBy":      llx.StringDataPtr(property.ValuesEditableBy),
 		})
 		if err != nil {
 			return nil, err
@@ -180,7 +185,7 @@ func (g *mqlGithubOrganization) members() ([]any, error) {
 	orgLogin := g.Login.Data
 
 	listOpts := &github.ListMembersOptions{
-		ListOptions: github.ListOptions{PerPage: paginationPerPage},
+		PerPage: paginationPerPage,
 	}
 	var allMembers []*github.User
 	for {
@@ -223,7 +228,7 @@ func (g *mqlGithubOrganization) outsideCollaborators() ([]any, error) {
 	orgLogin := g.Login.Data
 
 	listOpts := &github.ListOutsideCollaboratorsOptions{
-		ListOptions: github.ListOptions{PerPage: paginationPerPage},
+		PerPage: paginationPerPage,
 	}
 	var allUsers []*github.User
 	for {
@@ -265,8 +270,8 @@ func (g *mqlGithubOrganization) owners() ([]any, error) {
 	orgLogin := g.Login.Data
 
 	listOpts := &github.ListMembersOptions{
-		ListOptions: github.ListOptions{PerPage: paginationPerPage},
-		Role:        "admin",
+		PerPage: paginationPerPage,
+		Role:    "admin",
 	}
 	var allMembers []*github.User
 	for {
@@ -352,16 +357,7 @@ func (g *mqlGithubOrganization) teams() ([]any, error) {
 	res := []any{}
 	for i := range allTeams {
 		team := allTeams[i]
-		r, err := CreateResource(g.MqlRuntime, "github.team", map[string]*llx.RawData{
-			"id":                llx.IntDataPtr(team.ID),
-			"name":              llx.StringDataPtr(team.Name),
-			"description":       llx.StringDataPtr(team.Description),
-			"slug":              llx.StringDataPtr(team.Slug),
-			"privacy":           llx.StringDataPtr(team.Privacy),
-			"defaultPermission": llx.StringDataPtr(team.Permission),
-			"type":              llx.StringDataPtr(team.Type),
-			"organization":      llx.ResourceData(g, g.MqlName()),
-		})
+		r, err := newMqlGithubTeam(g.MqlRuntime, team, llx.ResourceData(g, g.MqlName()), true)
 		if err != nil {
 			return nil, err
 		}
@@ -381,11 +377,9 @@ func (g *mqlGithubOrganization) repositories() ([]any, error) {
 	}
 	orgLogin := g.Login.Data
 	listOpts := &github.RepositoryListByOrgOptions{
-		ListOptions: github.ListOptions{
-			PerPage: paginationPerPage,
-			Page:    1,
-		},
-		Type: "all",
+		PerPage: paginationPerPage,
+		Page:    1,
+		Type:    "all",
 	}
 
 	log.Debug().
@@ -542,8 +536,8 @@ func (g *mqlGithubOrganization) packages() ([]any, error) {
 	res := []any{}
 	for i := range pkgTypes {
 		listOpts := &github.PackageListOptions{
-			ListOptions: github.ListOptions{PerPage: paginationPerPage},
-			PackageType: github.String(pkgTypes[i]),
+			PerPage:     paginationPerPage,
+			PackageType: new(pkgTypes[i]),
 		}
 
 		var allPackages []*github.Package
@@ -640,7 +634,7 @@ func (g *mqlGithubPackage) repository() (*mqlGithubRepository, error) {
 	if err != nil {
 		return nil, err
 	}
-	return newMqlGithubRepository(g.MqlRuntime, repo)
+	return newMqlGithubRepositoryFromGet(g.MqlRuntime, repo)
 }
 
 func (g *mqlGithubOrganization) installations() ([]any, error) {
@@ -764,7 +758,7 @@ func (g *mqlGithubOrganization) actionsSettings() (*mqlGithubOrganizationActions
 
 	res, err := CreateResource(g.MqlRuntime, "github.organizationActionsSettings", map[string]*llx.RawData{
 		"__id":                         llx.StringData("github.organizationActionsSettings/" + orgLogin),
-		"enabledRepositories":          llx.StringDataPtr(perms.EnabledRepositories),
+		"enabledRepositories":          llx.StringData(perms.EnabledRepositories),
 		"allowedActions":               llx.StringDataPtr(perms.AllowedActions),
 		"shaPinningRequired":           llx.BoolDataPtr(perms.SHAPinningRequired),
 		"defaultWorkflowPermissions":   llx.StringData(defaultWfPerms),

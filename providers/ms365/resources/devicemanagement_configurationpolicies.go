@@ -5,10 +5,14 @@ package resources
 
 import (
 	"context"
+	"net/http"
+
+	abstractions "github.com/microsoft/kiota-abstractions-go"
 
 	betadm "github.com/microsoftgraph/msgraph-beta-sdk-go/devicemanagement"
 	betamodels "github.com/microsoftgraph/msgraph-beta-sdk-go/models"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers/ms365/connection"
 	"go.mondoo.com/mql/types"
@@ -43,6 +47,9 @@ func (a *mqlMicrosoftDevicemanagement) configurationPolicies() ([]any, error) {
 		return nil, err
 	}
 
+	// the template ids of this list are the batch peers for templatePublisher
+	templatePeerIDs := configurationPolicyTemplateIDs(policies)
+
 	res := []any{}
 	for _, p := range policies {
 		// skip policies without an id; their cache key would collide
@@ -70,15 +77,107 @@ func (a *mqlMicrosoftDevicemanagement) configurationPolicies() ([]any, error) {
 				"templateId":           llx.StringDataPtr(templateId),
 				"templateDisplayName":  llx.StringDataPtr(templateDisplayName),
 				"templateFamily":       llx.StringDataPtr(templateFamily),
-				"createdDateTime":      llx.TimeDataPtr(p.GetCreatedDateTime()),
-				"lastModifiedDateTime": llx.TimeDataPtr(p.GetLastModifiedDateTime()),
+				"createdDateTime":      graphTimeData(p.GetCreatedDateTime()),
+				"lastModifiedDateTime": graphTimeData(p.GetLastModifiedDateTime()),
 			})
 		if err != nil {
 			return nil, err
 		}
+		if cp := mqlPolicy.(*mqlMicrosoftDevicemanagementConfigurationPolicy); cp.templatePeerIDs == nil {
+			cp.templatePeerIDs = templatePeerIDs
+		}
 		res = append(res, mqlPolicy)
 	}
 	return res, nil
+}
+
+type mqlMicrosoftDevicemanagementConfigurationPolicyInternal struct {
+	// distinct template ids of the list this policy was first created from;
+	// templatePublisher reads those templates together
+	templatePeerIDs []string
+}
+
+// configurationPolicyTemplateIDs returns the distinct, non-empty template ids
+// the policies were created from, in list order.
+func configurationPolicyTemplateIDs(policies []betamodels.DeviceManagementConfigurationPolicyable) []string {
+	ids := []string{}
+	seen := map[string]bool{}
+	for _, p := range policies {
+		if p == nil || p.GetTemplateReference() == nil {
+			continue
+		}
+		id := convert.ToValue(p.GetTemplateReference().GetTemplateId())
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		ids = append(ids, id)
+	}
+	return ids
+}
+
+// templatePublisher reads the publisher of the policy's template. The policy
+// only references its template, so the templates of every listed policy are
+// read in one batched request. A policy without a template, or whose template
+// no longer exists, reads null.
+func (p *mqlMicrosoftDevicemanagementConfigurationPolicy) templatePublisher() (string, error) {
+	if p.TemplateId.Data == "" {
+		p.TemplatePublisher.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	res, err := CreateResource(p.MqlRuntime, "microsoft.devicemanagement", nil)
+	if err != nil {
+		return "", err
+	}
+	dm := res.(*mqlMicrosoftDevicemanagement)
+	v, err := dm.configTemplatePublishers.resolve(p.TemplateId.Data, p.templatePeerIDs, dm.loadConfigurationPolicyTemplatePublishers)
+	if err != nil {
+		return "", err
+	}
+	publisher, ok := v.(string)
+	if !ok {
+		p.TemplatePublisher.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return publisher, nil
+}
+
+// loadConfigurationPolicyTemplatePublishers reads the publisher of the given
+// configuration policy templates in one batched Graph (beta) request.
+func (a *mqlMicrosoftDevicemanagement) loadConfigurationPolicyTemplatePublishers(ids []string) (map[string]any, map[string]error, error) {
+	conn := a.MqlRuntime.Connection.(*connection.Ms365Connection)
+	graphClient, err := conn.BetaGraphClient()
+	if err != nil {
+		return nil, nil, err
+	}
+	ctx := context.Background()
+	cfg := &betadm.ConfigurationPolicyTemplatesDeviceManagementConfigurationPolicyTemplateItemRequestBuilderGetRequestConfiguration{
+		QueryParameters: &betadm.ConfigurationPolicyTemplatesDeviceManagementConfigurationPolicyTemplateItemRequestBuilderGetQueryParameters{
+			Select: []string{"id", "templatePublisher"},
+		},
+	}
+	build := func(id string) (*abstractions.RequestInformation, error) {
+		return graphClient.DeviceManagement().ConfigurationPolicyTemplates().
+			ByDeviceManagementConfigurationPolicyTemplateId(id).ToGetRequestInformation(ctx, cfg)
+	}
+	data := make(map[string]any, len(ids))
+	errs, statuses, err := batchEach(ctx, graphClient.GetAdapter(), ids, build, betamodels.CreateDeviceManagementConfigurationPolicyTemplateFromDiscriminatorValue,
+		func(id string, t betamodels.DeviceManagementConfigurationPolicyTemplateable) error {
+			if publisher := t.GetTemplatePublisher(); publisher != nil {
+				data[id] = *publisher
+			}
+			return nil
+		})
+	if err != nil {
+		return nil, nil, err
+	}
+	for id, code := range statuses {
+		if code == http.StatusNotFound {
+			delete(data, id)
+			delete(errs, id)
+		}
+	}
+	return data, errs, nil
 }
 
 // settings loads the individual configured settings of a configuration policy,
@@ -113,23 +212,30 @@ func (p *mqlMicrosoftDevicemanagementConfigurationPolicy) settings() ([]any, err
 }
 
 // flattenConfigurationSetting reduces a polymorphic setting instance to a
-// dictionary with its settingDefinitionId, settingType, and a best-effort
-// value. Group-collection settings nest arbitrarily deep, so their value is
-// left null and only the type is reported.
+// dictionary with its settingDefinitionId, settingType, a best-effort value,
+// and the nested settings under it as children, in the same shape.
+//
+// Most real configuration sits below the top level: a choice setting such as
+// "enable BitLocker" carries the dependent options as children of the selected
+// value, and a group setting holds its members as children. A group collection
+// (for example a list of firewall rules) has one groupInstance child per
+// configured instance, whose children are that instance's settings.
 func flattenConfigurationSetting(inst betamodels.DeviceManagementConfigurationSettingInstanceable) map[string]any {
 	d := map[string]any{}
 	if inst == nil {
 		return d
 	}
 	d["settingDefinitionId"] = convert.ToValue(inst.GetSettingDefinitionId())
-	// always present so consumers can rely on the key across all setting types
+	// always present so consumers can rely on the keys across all setting types
 	d["value"] = nil
+	children := []any{}
 
 	switch v := inst.(type) {
 	case betamodels.DeviceManagementConfigurationChoiceSettingInstanceable:
 		d["settingType"] = "choice"
 		if cv := v.GetChoiceSettingValue(); cv != nil {
 			d["value"] = convert.ToValue(cv.GetValue())
+			children = appendConfigurationSettings(children, cv.GetChildren())
 		}
 	case betamodels.DeviceManagementConfigurationSimpleSettingInstanceable:
 		d["settingType"] = "simple"
@@ -138,7 +244,11 @@ func flattenConfigurationSetting(inst betamodels.DeviceManagementConfigurationSe
 		d["settingType"] = "choiceCollection"
 		vals := []any{}
 		for _, cv := range v.GetChoiceSettingCollectionValue() {
+			if cv == nil {
+				continue
+			}
 			vals = append(vals, convert.ToValue(cv.GetValue()))
+			children = appendConfigurationSettings(children, cv.GetChildren())
 		}
 		d["value"] = vals
 	case betamodels.DeviceManagementConfigurationSimpleSettingCollectionInstanceable:
@@ -148,12 +258,40 @@ func flattenConfigurationSetting(inst betamodels.DeviceManagementConfigurationSe
 			vals = append(vals, simpleConfigurationSettingValue(sv))
 		}
 		d["value"] = vals
+	case betamodels.DeviceManagementConfigurationGroupSettingInstanceable:
+		d["settingType"] = "group"
+		if gv := v.GetGroupSettingValue(); gv != nil {
+			children = appendConfigurationSettings(children, gv.GetChildren())
+		}
 	case betamodels.DeviceManagementConfigurationGroupSettingCollectionInstanceable:
 		d["settingType"] = "groupCollection"
+		for _, gv := range v.GetGroupSettingCollectionValue() {
+			if gv == nil {
+				continue
+			}
+			children = append(children, map[string]any{
+				"settingDefinitionId": d["settingDefinitionId"],
+				"settingType":         "groupInstance",
+				"value":               nil,
+				"children":            appendConfigurationSettings([]any{}, gv.GetChildren()),
+			})
+		}
 	default:
 		d["settingType"] = "unknown"
 	}
+	d["children"] = children
 	return d
+}
+
+// appendConfigurationSettings flattens each nested setting instance onto dst.
+func appendConfigurationSettings(dst []any, insts []betamodels.DeviceManagementConfigurationSettingInstanceable) []any {
+	for _, child := range insts {
+		if child == nil {
+			continue
+		}
+		dst = append(dst, flattenConfigurationSetting(child))
+	}
+	return dst
 }
 
 func simpleConfigurationSettingValue(sv betamodels.DeviceManagementConfigurationSimpleSettingValueable) any {

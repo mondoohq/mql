@@ -5,6 +5,7 @@ package connection
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 
@@ -33,6 +34,7 @@ type LoadedChart struct {
 	Chart          *chart.Chart
 	ProvenanceData []byte // raw .prov contents; nil when none was fetched
 	ArchiveSHA256  string // hex sha256 of the fetched archive; "" for local charts
+	Source         ChartSource
 }
 
 type HelmConnection struct {
@@ -42,7 +44,11 @@ type HelmConnection struct {
 	path       string
 	charts     []LoadedChart
 	renderOpts RenderOptions
+	userValues map[string]any
 	closer     func()
+	// cloneRoot is the directory a git connection cloned into, "" for a
+	// path the user gave.
+	cloneRoot string
 }
 
 func NewHelmConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*HelmConnection, error) {
@@ -68,6 +74,14 @@ func NewHelmConnection(id uint32, asset *inventory.Asset, conf *inventory.Config
 
 	cc := asset.Connections[0]
 	conn.renderOpts = parseRenderOptions(cc.Options)
+	// Read the values files and parse the --set overrides once, up front: a
+	// missing file or a malformed override fails the connection instead of
+	// every rendered field later.
+	userValues, err := MergeValues(conn.renderOpts)
+	if err != nil {
+		return nil, err
+	}
+	conn.userValues = userValues
 
 	// When discovered from a git repository (e.g. by the GitHub provider) the
 	// asset carries the repo URL plus a repo-relative path to the chart
@@ -81,6 +95,7 @@ func NewHelmConnection(id uint32, asset *inventory.Asset, conf *inventory.Config
 			return nil, err
 		}
 		conn.closer = closer
+		conn.cloneRoot = clonePath
 		helmPath = filepath.Join(clonePath, helmPath)
 	}
 
@@ -101,7 +116,7 @@ func NewHelmConnection(id uint32, asset *inventory.Asset, conf *inventory.Config
 		return nil, err
 	}
 	if len(charts) == 0 {
-		return nil, errors.New("no Helm charts found at " + fetched.localPath)
+		return nil, fmt.Errorf("no Helm charts found at %s: %w", fetched.localPath, plugin.ErrNoMatch)
 	}
 
 	// A remote fetch resolves to exactly one chart archive, so its
@@ -111,10 +126,19 @@ func NewHelmConnection(id uint32, asset *inventory.Asset, conf *inventory.Config
 		charts[0].ProvenanceData = fetched.provData
 		charts[0].ArchiveSHA256 = fetched.archiveSHA256
 	}
+	for i := range charts {
+		charts[i].Source = fetched.source
+	}
 	conn.charts = charts
 
 	cleanupClone = false
 	return conn, nil
+}
+
+// CloneRoot is the directory a git connection cloned into, or "" when the
+// connection reads a path the user gave.
+func (c *HelmConnection) CloneRoot() string {
+	return c.cloneRoot
 }
 
 // Close cleans up any temporary directory created by a git clone.
@@ -137,6 +161,12 @@ func (c *HelmConnection) Asset() *inventory.Asset {
 // layer's __id collision-free across same-name charts.
 func (c *HelmConnection) Charts() []LoadedChart {
 	return c.charts
+}
+
+// UserValues returns the merged -f/--set overrides the charts render with.
+// The map is shared: callers must copy it before changing it.
+func (c *HelmConnection) UserValues() map[string]any {
+	return c.userValues
 }
 
 func (c *HelmConnection) Path() string {

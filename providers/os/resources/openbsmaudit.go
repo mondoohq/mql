@@ -111,17 +111,7 @@ func (s *mqlOpenBSMAudit) dir(params map[string]any) (string, error) {
 }
 
 func (s *mqlOpenBSMAudit) flags(params map[string]any) ([]any, error) {
-	if val, ok := params["flags"]; ok {
-		if strVal, ok := val.(string); ok {
-			flags := strings.Split(strVal, ",")
-			result := make([]any, len(flags))
-			for i, flag := range flags {
-				result[i] = strings.TrimSpace(flag)
-			}
-			return result, nil
-		}
-	}
-	return []any{}, nil
+	return auditControlList(params, "flags"), nil
 }
 
 func (s *mqlOpenBSMAudit) minfree(params map[string]any) (int64, error) {
@@ -136,31 +126,11 @@ func (s *mqlOpenBSMAudit) minfree(params map[string]any) (int64, error) {
 }
 
 func (s *mqlOpenBSMAudit) naflags(params map[string]any) ([]any, error) {
-	if val, ok := params["naflags"]; ok {
-		if strVal, ok := val.(string); ok {
-			flags := strings.Split(strVal, ",")
-			result := make([]any, len(flags))
-			for i, flag := range flags {
-				result[i] = strings.TrimSpace(flag)
-			}
-			return result, nil
-		}
-	}
-	return []any{}, nil
+	return auditControlList(params, "naflags"), nil
 }
 
 func (s *mqlOpenBSMAudit) policy(params map[string]any) ([]any, error) {
-	if val, ok := params["policy"]; ok {
-		if strVal, ok := val.(string); ok {
-			policies := strings.Split(strVal, ",")
-			result := make([]any, len(policies))
-			for i, policy := range policies {
-				result[i] = strings.TrimSpace(policy)
-			}
-			return result, nil
-		}
-	}
-	return []any{}, nil
+	return auditControlList(params, "policy"), nil
 }
 
 func (s *mqlOpenBSMAudit) filesz(params map[string]any) (string, error) {
@@ -182,69 +152,30 @@ func (s *mqlOpenBSMAudit) expireAfter(params map[string]any) (string, error) {
 }
 
 func (s *mqlOpenBSMAudit) superuserSetSflagsMask(params map[string]any) ([]any, error) {
-	if val, ok := params["superuser-set-sflags-mask"]; ok {
-		if strVal, ok := val.(string); ok {
-			if strVal == "" {
-				return []any{}, nil
-			}
-			flags := strings.Split(strVal, ",")
-			result := make([]any, len(flags))
-			for i, flag := range flags {
-				result[i] = strings.TrimSpace(flag)
-			}
-			return result, nil
-		}
-	}
-	return []any{}, nil
+	return auditControlList(params, "superuser-set-sflags-mask"), nil
 }
 
 func (s *mqlOpenBSMAudit) superuserClearSflagsMask(params map[string]any) ([]any, error) {
-	if val, ok := params["superuser-clear-sflags-mask"]; ok {
-		if strVal, ok := val.(string); ok {
-			if strVal == "" {
-				return []any{}, nil
-			}
-			flags := strings.Split(strVal, ",")
-			result := make([]any, len(flags))
-			for i, flag := range flags {
-				result[i] = strings.TrimSpace(flag)
-			}
-			return result, nil
-		}
-	}
-	return []any{}, nil
+	return auditControlList(params, "superuser-clear-sflags-mask"), nil
 }
 
 func (s *mqlOpenBSMAudit) memberSetSflagsMask(params map[string]any) ([]any, error) {
-	if val, ok := params["member-set-sflags-mask"]; ok {
-		if strVal, ok := val.(string); ok {
-			if strVal == "" {
-				return []any{}, nil
-			}
-			flags := strings.Split(strVal, ",")
-			result := make([]any, len(flags))
-			for i, flag := range flags {
-				result[i] = strings.TrimSpace(flag)
-			}
-			return result, nil
-		}
-	}
-	return []any{}, nil
+	return auditControlList(params, "member-set-sflags-mask"), nil
 }
 
 func (s *mqlOpenBSMAudit) memberClearSflagsMask(params map[string]any) ([]any, error) {
-	if val, ok := params["member-clear-sflags-mask"]; ok {
-		if strVal, ok := val.(string); ok {
-			if strVal == "" {
-				return []any{}, nil
-			}
-			flags := strings.Split(strVal, ",")
-			result := make([]any, len(flags))
-			for i, flag := range flags {
-				result[i] = strings.TrimSpace(flag)
-			}
-			return result, nil
+	return auditControlList(params, "member-clear-sflags-mask"), nil
+}
+
+// auditControlList splits a comma-separated audit_control value. Empty
+// entries are dropped, so `flags:` with no value is an empty list.
+func auditControlList(params map[string]any, key string) []any {
+	strVal, _ := params[key].(string)
+	result := []any{}
+	for _, entry := range strings.Split(strVal, ",") {
+		if entry = strings.TrimSpace(entry); entry != "" {
+			result = append(result, entry)
 		}
 	}
-	return []any{}, nil
+	return result
 }

@@ -4,6 +4,8 @@
 package resources
 
 import (
+	"encoding/json"
+	"github.com/hetznercloud/hcloud-go/v2/hcloud/schema"
 	"net"
 	"testing"
 
@@ -111,4 +113,29 @@ func TestNetworkRouteID(t *testing.T) {
 		networkRouteID(7, "0.0.0.0/0"),
 		networkRouteID(8, "0.0.0.0/0"),
 	)
+}
+
+func TestNetworkSubnetArgs(t *testing.T) {
+	var in schema.Network
+	// Measured: the cloud subnet of a us-west network, from hcloud network
+	// describe, 2026-12-10.
+	// Synthetic: the vswitch subnet; no target has a vSwitch.
+	require.NoError(t, json.Unmarshal([]byte(`{"id":11,"subnets":[
+		{"type":"cloud","ip_range":"10.0.0.0/24","network_zone":"us-west","gateway":"10.0.0.1"},
+		{"type":"vswitch","ip_range":"10.0.1.0/24","network_zone":"eu-central","gateway":"10.0.1.1","vswitch_id":1000}]}`), &in))
+	n := hcloud.NetworkFromSchema(in)
+	require.Len(t, n.Subnets, 2)
+
+	cloud := networkSubnetArgs(n.ID, n.Subnets[0])
+	assert.Equal(t, "hetzner.network/11/subnet/10.0.0.0/24", cloud["__id"].Value)
+	assert.Equal(t, "cloud", cloud["type"].Value)
+	assert.Equal(t, "10.0.0.0/24", cloud["ipRange"].Value)
+	assert.Equal(t, "us-west", cloud["networkZone"].Value)
+	assert.Equal(t, "10.0.0.1", cloud["gateway"].Value)
+	assert.Equal(t, int64(0), cloud["vswitchId"].Value)
+
+	vswitch := networkSubnetArgs(n.ID, n.Subnets[1])
+	assert.Equal(t, "vswitch", vswitch["type"].Value)
+	assert.Equal(t, int64(1000), vswitch["vswitchId"].Value)
+	assert.NotEqual(t, cloud["__id"].Value, vswitch["__id"].Value)
 }

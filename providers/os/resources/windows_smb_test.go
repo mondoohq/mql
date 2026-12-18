@@ -4,11 +4,16 @@
 package resources
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers/os/connection/mock"
 	"go.mondoo.com/mql/providers/os/registry"
+	"go.mondoo.com/mql/providers/os/resources/powershell"
+	"go.mondoo.com/mql/providers/os/resources/windows"
 )
 
 // multiSz builds a registry item map entry holding a REG_MULTI_SZ value.
@@ -254,6 +259,47 @@ func TestWindowsSmbSingletonsAreReachableByTheirOwnPath(t *testing.T) {
 
 			assert.NotNil(t, factory.Init,
 				"%s resolves to the resource, not the field, so without an Init every field reads null", path)
+		})
+	}
+}
+
+// Synthetic: which of the two readers answers; the share names only mark the
+// source.
+func TestReadSmb(t *testing.T) {
+	native := func() ([]windows.WindowsSmbShare, error) {
+		return []windows.WindowsSmbShare{{Name: "native"}}, nil
+	}
+	failing := func() ([]windows.WindowsSmbShare, error) { return nil, errors.New("wmi failed") }
+	works := &mock.Command{Stdout: `{"Name":"powershell"}`}
+	denied := &mock.Command{Stderr: "Access denied", ExitStatus: 1}
+
+	for name, tc := range map[string]struct {
+		useNative  bool
+		native     func() ([]windows.WindowsSmbShare, error)
+		powershell *mock.Command
+		want       string
+		wantErr    string
+	}{
+		"native":                           {true, native, denied, "native", ""},
+		"native failed":                    {true, failing, works, "powershell", ""},
+		"both failed, PowerShell's error":  {true, failing, denied, "", "Access denied"},
+		"native off":                       {false, native, works, "powershell", ""},
+		"native off, PowerShell is denied": {false, native, denied, "", "Access denied"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			conn, err := mock.New(0, &inventory.Asset{Platform: windowsPlatform}, mock.WithData(&mock.TomlData{
+				Commands: map[string]*mock.Command{powershell.Encode(windows.SMB_SHARES): tc.powershell},
+			}))
+			require.NoError(t, err)
+
+			shares, err := readSmb(conn, tc.useNative, tc.native, windows.SMB_SHARES, windows.ParseWindowsSmbShares)
+			if tc.wantErr != "" {
+				require.ErrorContains(t, err, tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			require.Len(t, shares, 1)
+			assert.Equal(t, tc.want, shares[0].Name)
 		})
 	}
 }

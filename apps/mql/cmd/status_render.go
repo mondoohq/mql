@@ -5,6 +5,7 @@ package cmd
 
 import (
 	"fmt"
+	"go.mondoo.com/mql/cli/config"
 	"net/url"
 	"strconv"
 	"strings"
@@ -164,11 +165,34 @@ func (s Status) renderMql(b *strings.Builder, st styler) {
 		st.row(b, "Config", st.dim("defaults — no config file loaded"))
 	}
 	st.row(b, "Updates", s.Client.UpdatesURL)
+
+	// Always shown, dimmed when it is the default -- the same shape as the
+	// Config row above, which reports "no config file loaded" rather than
+	// disappearing.
+	//
+	// Hiding the stable case makes an absent row ambiguous, and the ambiguity
+	// lands in exactly the conversation this is for: a missing Channel could
+	// mean the machine is on stable, or that it is running a binary old enough
+	// not to report a channel at all. Those need different answers.
+	switch s.Client.UpdateChannel {
+	case config.ChannelPreview:
+		st.row(b, "Channel", st.value(config.ChannelPreview)+"  "+st.dim("· pre-releases"))
+	default:
+		st.row(b, "Channel", st.dim(config.ChannelStable+" — the default"))
+	}
 }
 
 func (s Status) renderPlatform(b *strings.Builder, st styler) {
 	st.section(b, "Mondoo Platform")
 	st.row(b, "Endpoint", s.Upstream.API.Endpoint)
+	switch {
+	case s.Client.Proxy != "":
+		st.row(b, "Proxy", st.value(s.Client.Proxy)+"  "+st.dim("("+s.Client.ProxySource+")"))
+	case s.Client.ProxyNote != "":
+		st.row(b, "Proxy", st.dim("none — direct connection")+"  "+st.warn("⚠ "+s.Client.ProxyNote))
+	default:
+		st.row(b, "Proxy", st.dim("none — direct connection"))
+	}
 
 	statusStr := st.bad(s.Upstream.API.Status)
 	if s.Upstream.API.Status == "SERVING" {

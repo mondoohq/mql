@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	alb "github.com/stackitcloud/stackit-sdk-go/services/alb/v2api"
-	albwaf "github.com/stackitcloud/stackit-sdk-go/services/albwaf/v1betaapi"
+	albwaf "github.com/stackitcloud/stackit-sdk-go/services/albwaf/v1api"
 	loadbalancer "github.com/stackitcloud/stackit-sdk-go/services/loadbalancer/v2api"
 )
 
@@ -71,6 +71,48 @@ func TestLbOptionReaders(t *testing.T) {
 	}
 }
 
+// TestLbAccessLogs pins the tri-state reading of options.accessLogs through
+// both SDK option models: an explicit false must read false, and an omitted
+// setting must read null rather than the API default.
+func TestLbAccessLogs(t *testing.T) {
+	// Synthetic: payload shapes follow the SDK's LoadBalancerOptions JSON
+	// tags (loadbalancer v1.17.0, alb v0.20.0); no live balancer showed these.
+	albOptionsDict := func(payload string) any {
+		var opts alb.LoadBalancerOptions
+		if err := json.Unmarshal([]byte(payload), &opts); err != nil {
+			t.Fatalf("decoding alb options: %v", err)
+		}
+		return toDict(opts)
+	}
+	decoders := map[string]func(string) any{
+		"loadbalancer": func(p string) any { return optionsDict(t, p) },
+		"alb":          albOptionsDict,
+	}
+	cases := []struct {
+		name        string
+		payload     string
+		want        bool
+		wantPresent bool
+	}{
+		{"enabled", `{"accessLogs": true}`, true, true},
+		{"explicitly disabled", `{"accessLogs": false, "ephemeralAddress": true}`, false, true},
+		{"absent", `{"ephemeralAddress": true}`, false, false},
+	}
+	for sdk, decode := range decoders {
+		for _, tc := range cases {
+			t.Run(sdk+"/"+tc.name, func(t *testing.T) {
+				v, ok := lbAccessLogs(decode(tc.payload))
+				if ok != tc.wantPresent || v != tc.want {
+					t.Fatalf("accessLogs = (%v, %v), want (%v, %v)", v, ok, tc.want, tc.wantPresent)
+				}
+			})
+		}
+	}
+	if _, ok := lbAccessLogs(nil); ok {
+		t.Fatal("nil options must not report a value")
+	}
+}
+
 // TestPoolHealthCheckTls pins the tri-state reading of the health-check TLS
 // flags: a pool without an HTTP health check, or one whose check omits the
 // tls block, must read null on both rather than a false that asserts the
@@ -86,8 +128,8 @@ func TestPoolHealthCheckTls(t *testing.T) {
 
 	t.Run("tls on, validation skipped", func(t *testing.T) {
 		enabled, skip := poolHealthCheckTls(decode(`{"name": "p", "activeHealthCheck": {"httpHealthChecks": {"path": "/healthz", "tls": {"enabled": true, "skipCertificateValidation": true}}}}`))
-		assertBoolPtr(t, "healthCheckTlsEnabled", enabled, boolPtr(true))
-		assertBoolPtr(t, "healthCheckSkipCertificateValidation", skip, boolPtr(true))
+		assertBoolPtr(t, "healthCheckTlsEnabled", enabled, new(true))
+		assertBoolPtr(t, "healthCheckSkipCertificateValidation", skip, new(true))
 	})
 	t.Run("tls block omitted reads null", func(t *testing.T) {
 		enabled, skip := poolHealthCheckTls(decode(`{"name": "p", "activeHealthCheck": {"httpHealthChecks": {"path": "/healthz"}}}`))
@@ -100,7 +142,7 @@ func TestPoolHealthCheckTls(t *testing.T) {
 		assertBoolPtr(t, "healthCheckSkipCertificateValidation", skip, nil)
 	})
 	t.Run("session persistence", func(t *testing.T) {
-		assertBoolPtr(t, "sessionPersistenceSourceIp", poolSessionPersistenceSourceIp(decode(`{"name": "p", "sessionPersistence": {"useSourceIpAddress": true}}`)), boolPtr(true))
+		assertBoolPtr(t, "sessionPersistenceSourceIp", poolSessionPersistenceSourceIp(decode(`{"name": "p", "sessionPersistence": {"useSourceIpAddress": true}}`)), new(true))
 		assertBoolPtr(t, "sessionPersistenceSourceIp absent", poolSessionPersistenceSourceIp(decode(`{"name": "p"}`)), nil)
 	})
 	t.Run("nil pool", func(t *testing.T) {

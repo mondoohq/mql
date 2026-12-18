@@ -4,10 +4,14 @@
 package resources
 
 import (
+	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/ansible/connection"
@@ -15,8 +19,13 @@ import (
 
 func newProjectRuntime(t *testing.T) *plugin.Runtime {
 	t.Helper()
+	return newProjectRuntimeAt(t, "./testdata/project")
+}
+
+func newProjectRuntimeAt(t *testing.T, dir string) *plugin.Runtime {
+	t.Helper()
 	asset := &inventory.Asset{Connections: []*inventory.Config{{
-		Options: map[string]string{"path": "./testdata/project"},
+		Options: map[string]string{"path": dir},
 	}}}
 	conn, err := connection.NewAnsibleConnection(1, asset, &inventory.Config{})
 	require.NoError(t, err)
@@ -241,6 +250,144 @@ func TestProjectManifest(t *testing.T) {
 	assert.Equal(t, "1.0.0", manifest.Version.Data)
 }
 
+func TestProjectManifestMetadata(t *testing.T) {
+	rt := newProjectRuntime(t)
+	proj := &mqlAnsibleProject{MqlRuntime: rt}
+
+	m, err := proj.manifest()
+	require.NoError(t, err)
+	require.NotNil(t, m)
+	assert.Equal(t, "Roles and playbooks for an nginx web tier.", m.Description.Data)
+	assert.Equal(t, []any{"Example Maintainers <maintainers@example.com>"}, m.Authors.Data)
+	assert.Equal(t, []any{"GPL-3.0-or-later"}, m.License.Data)
+	assert.Equal(t, "", m.LicenseFile.Data)
+	assert.Equal(t, "https://git.example.com/example/webstack", m.Repository.Data)
+	assert.Equal(t, "https://git.example.com/example/webstack", m.Homepage.Data)
+	assert.Equal(t, "https://git.example.com/example/webstack/issues", m.Issues.Data)
+	assert.Equal(t, "https://docs.example.com/webstack", m.Documentation.Data)
+	assert.Equal(t, []any{"web", "nginx"}, m.Tags.Data)
+	assert.Equal(t, map[string]any{"community.general": ">=8.0.0", "ansible.posix": "*"}, m.Dependencies.Data)
+	assert.Equal(t, []any{"molecule", "*.tar.gz"}, m.BuildIgnore.Data)
+
+	ra, err := proj.requiresAnsible()
+	require.NoError(t, err)
+	assert.Equal(t, ">=2.16.0", ra)
+}
+
+func TestProjectExecutionEnvironment(t *testing.T) {
+	rt := newProjectRuntime(t)
+	proj := &mqlAnsibleProject{MqlRuntime: rt}
+
+	ee, err := proj.executionEnvironment()
+	require.NoError(t, err)
+	require.NotNil(t, ee)
+	assert.Equal(t, "execution-environment.yml", filepath.Base(ee.Path.Data))
+	assert.Equal(t, int64(3), ee.Version.Data)
+	assert.Equal(t, "quay.io/centos/centos:stream9", ee.BaseImage.Data)
+	assert.Equal(t, "ansible-core==2.16.14", ee.AnsibleCore.Data)
+	assert.Equal(t, "ansible-runner", ee.AnsibleRunner.Data)
+	assert.Equal(t, []any{"jmespath", "netaddr"}, ee.PythonRequirements.Data)
+	assert.Equal(t, "", ee.PythonRequirementsFile.Data)
+	assert.Equal(t, "bindep.txt", ee.SystemRequirementsFile.Data)
+	assert.Equal(t, "requirements.yml", ee.GalaxyRequirementsFile.Data)
+	assert.Nil(t, ee.GalaxyRequirements.Data)
+
+	nav, err := proj.navigator()
+	require.NoError(t, err)
+	require.NotNil(t, nav)
+	assert.Equal(t, "registry.example.com/webstack-ee:1.4.0", nav.ExecutionEnvironmentImage.Data)
+	assert.Equal(t, true, nav.ExecutionEnvironmentEnabled.Data)
+	assert.Equal(t, "missing", nav.PullPolicy.Data)
+}
+
+func TestProjectLint(t *testing.T) {
+	rt := newProjectRuntime(t)
+	proj := &mqlAnsibleProject{MqlRuntime: rt}
+
+	lint, err := proj.lint()
+	require.NoError(t, err)
+	require.NotNil(t, lint)
+	assert.Equal(t, ".ansible-lint", filepath.Base(lint.Path.Data))
+	assert.Equal(t, "production", lint.Profile.Data)
+	assert.Equal(t, []any{"yaml[line-length]"}, lint.SkipList.Data)
+	assert.Equal(t, []any{"experimental"}, lint.WarnList.Data)
+	assert.Equal(t, []any{"molecule/"}, lint.ExcludePaths.Data)
+	assert.Equal(t, true, lint.Offline.Data)
+}
+
+// writeProject creates a project holding one playbook plus the given files.
+func writeProject(t *testing.T, files map[string]string) string {
+	t.Helper()
+	dir := t.TempDir()
+	if _, ok := files["site.yml"]; !ok {
+		files["site.yml"] = "- hosts: all\n  tasks:\n    - ping:\n"
+	}
+	for rel, content := range files {
+		p := filepath.Join(dir, rel)
+		require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o755))
+		require.NoError(t, os.WriteFile(p, []byte(content), 0o644))
+	}
+	return dir
+}
+
+// A project without the metadata files reports each as null, not as an
+// empty resource.
+func TestProjectMetadataAbsent(t *testing.T) {
+	rt := newProjectRuntimeAt(t, writeProject(t, map[string]string{}))
+	proj := &mqlAnsibleProject{MqlRuntime: rt}
+
+	m, err := proj.manifest()
+	require.NoError(t, err)
+	assert.Nil(t, m)
+
+	_, err = proj.requiresAnsible()
+	require.NoError(t, err)
+	assert.True(t, proj.RequiresAnsible.IsNull())
+
+	ee, err := proj.executionEnvironment()
+	require.NoError(t, err)
+	assert.Nil(t, ee)
+	assert.True(t, proj.ExecutionEnvironment.IsNull())
+
+	nav, err := proj.navigator()
+	require.NoError(t, err)
+	assert.Nil(t, nav)
+	assert.True(t, proj.Navigator.IsNull())
+
+	lint, err := proj.lint()
+	require.NoError(t, err)
+	assert.Nil(t, lint)
+	assert.True(t, proj.Lint.IsNull())
+}
+
+// A metadata file that does not parse fails its own field with a
+// malformed-data error and leaves the rest of the project readable.
+func TestProjectMetadataMalformed(t *testing.T) {
+	rt := newProjectRuntimeAt(t, writeProject(t, map[string]string{
+		"galaxy.yml":                "namespace: [acme\n",
+		"meta/runtime.yml":          "requires_ansible: [\n",
+		"execution-environment.yml": "version: three\n",
+		"ansible-navigator.yml":     "- ansible-navigator\n",
+		".ansible-lint":             "skip_list: [\n",
+	}))
+	proj := &mqlAnsibleProject{MqlRuntime: rt}
+
+	_, err := proj.manifest()
+	assert.True(t, errors.Is(err, llx.ErrMalformedData), "manifest: %v", err)
+	_, err = proj.requiresAnsible()
+	assert.True(t, errors.Is(err, llx.ErrMalformedData), "requiresAnsible: %v", err)
+	_, err = proj.executionEnvironment()
+	assert.True(t, errors.Is(err, llx.ErrMalformedData), "executionEnvironment: %v", err)
+	_, err = proj.navigator()
+	assert.True(t, errors.Is(err, llx.ErrMalformedData), "navigator: %v", err)
+	_, err = proj.lint()
+	assert.True(t, errors.Is(err, llx.ErrMalformedData), "lint: %v", err)
+
+	playbooks, err := proj.playbooks()
+	require.NoError(t, err)
+	assert.Len(t, playbooks, 1)
+}
+
 func TestProjectInlineVaultVars(t *testing.T) {
 	rt := newProjectRuntime(t)
 	proj := &mqlAnsibleProject{MqlRuntime: rt}
@@ -250,11 +397,24 @@ func TestProjectInlineVaultVars(t *testing.T) {
 
 	vars, err := vault.variables()
 	require.NoError(t, err)
-	require.Len(t, vars, 1)
+	require.Len(t, vars, 2)
 
-	vv := vars[0].(*mqlAnsibleVaultVariable)
+	// Measured: ansible-vault encrypt_string --vault-id prod@<file>,
+	// ansible-core 2.19.14, 2026-12-09.
+	tok := vars[0].(*mqlAnsibleVaultVariable)
+	assert.Equal(t, "api_token", tok.Key.Data)
+	assert.Contains(t, tok.File.Data, "webservers.yml")
+	assert.Equal(t, "1.2", tok.Format.Data)
+	assert.Equal(t, "AES256", tok.Cipher.Data)
+	assert.Equal(t, "prod", tok.VaultId.Data)
+
+	// Synthetic: a 1.1 payload carries no vault-id label.
+	vv := vars[1].(*mqlAnsibleVaultVariable)
 	assert.Equal(t, "db_password", vv.Key.Data)
 	assert.Contains(t, vv.File.Data, "webservers.yml")
+	assert.Equal(t, "1.1", vv.Format.Data)
+	assert.Equal(t, "AES256", vv.Cipher.Data)
+	assert.Equal(t, "", vv.VaultId.Data)
 }
 
 func TestProjectVaultId(t *testing.T) {
@@ -302,26 +462,6 @@ func TestProjectImportedTasks(t *testing.T) {
 	assert.Equal(t, "Install base packages", imported[0].(*mqlAnsibleTask).Name.Data)
 }
 
-// A crafted import/include reference must not escape the analysis root, so the
-// provider cannot be tricked into reading arbitrary host files.
-func TestResolveRefPathContainment(t *testing.T) {
-	root := "/project"
-	cases := []struct {
-		baseDir, ref string
-		want         string
-	}{
-		{"/project", "tasks/setup.yml", "/project/tasks/setup.yml"},
-		{"/project/roles/web/tasks", "../handlers/main.yml", "/project/roles/web/handlers/main.yml"},
-		{"/project", "/etc/shadow", ""},
-		{"/project", "../../etc/passwd", ""},
-		{"/project", "../outside.yml", ""},
-		{"/project", "{{ role_path }}/tasks.yml", ""},
-	}
-	for _, c := range cases {
-		assert.Equal(t, c.want, resolveRefPath(c.baseDir, root, c.ref), "baseDir=%q ref=%q", c.baseDir, c.ref)
-	}
-}
-
 func TestProjectInventory(t *testing.T) {
 	rt := newProjectRuntime(t)
 	proj := &mqlAnsibleProject{MqlRuntime: rt}
@@ -335,7 +475,9 @@ func TestProjectInventory(t *testing.T) {
 
 	webservers := findGroup(t, groups, "webservers")
 	assert.ElementsMatch(t, []any{"web1.example.com", "web2.example.com"}, webservers.Hosts.Data)
-	assert.Equal(t, "80", webservers.Vars.Data["http_port"])
+	// An INI value is read like Python's literal_eval, as Ansible does, so
+	// http_port=80 is the integer 80.
+	assert.Equal(t, int64(80), webservers.Vars.Data["http_port"])
 
 	production := findGroup(t, groups, "production")
 	assert.Contains(t, production.Children.Data, "webservers")
@@ -427,4 +569,46 @@ func TestProjectVault(t *testing.T) {
 	vf := files[0].(*mqlAnsibleVaultFile)
 	assert.Equal(t, "1.1", vf.Format.Data)
 	assert.Equal(t, "AES256", vf.Cipher.Data)
+}
+
+// Synthetic: duplicate mapping keys, which yaml.v3 rejects; no target showed
+// this. The role, the playbook and the inventory stay listed, and each broken
+// file fails only the field it feeds, with a malformed-data error.
+func TestProjectKeepsMalformedFiles(t *testing.T) {
+	rt := newProjectRuntimeAt(t, writeProject(t, map[string]string{
+		"broken.yml":                  "- hosts: a\n  hosts: b\n",
+		"roles/web/tasks/main.yml":    "- name: a\n  name: b\n  ping:\n",
+		"roles/web/defaults/main.yml": "port: 1\nport: 2\n",
+		"roles/web/vars/main.yml":     "user: www\n",
+		"inventory.yml":               "all:\n  hosts:\n    h1:\n    h1:\n",
+	}))
+	proj := &mqlAnsibleProject{MqlRuntime: rt}
+
+	playbooks, err := proj.playbooks()
+	require.NoError(t, err)
+	require.Len(t, playbooks, 2)
+	for _, pb := range playbooks {
+		pb := pb.(*mqlAnsiblePlaybook)
+		_, err := pb.plays()
+		if filepath.Base(pb.Path.Data) == "broken.yml" {
+			assert.True(t, errors.Is(err, llx.ErrMalformedData), "broken.yml: %v", err)
+		} else {
+			assert.NoError(t, err)
+		}
+	}
+
+	roles, err := proj.roles()
+	require.NoError(t, err)
+	role := findRole(t, roles, "web")
+	_, err = role.tasks()
+	assert.True(t, errors.Is(err, llx.ErrMalformedData), "tasks: %v", err)
+	assert.True(t, errors.Is(role.Defaults.Error, llx.ErrMalformedData), "defaults: %v", role.Defaults.Error)
+	assert.NoError(t, role.Vars.Error)
+	assert.Equal(t, map[string]any{"user": "www"}, role.Vars.Data)
+
+	inv, err := proj.inventory()
+	require.NoError(t, err)
+	require.NotNil(t, inv)
+	_, err = inv.hosts()
+	assert.True(t, errors.Is(err, llx.ErrMalformedData), "hosts: %v", err)
 }

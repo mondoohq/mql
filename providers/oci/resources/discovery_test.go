@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // TestDiscoveryPlatformIDFormat pins the platform id every discovery target
@@ -259,6 +260,18 @@ func TestGetDiscoveryTargetsResolvesAliases(t *testing.T) {
 		}
 	})
 
+	t.Run("resources is every API resource without the tenancy", func(t *testing.T) {
+		got := getDiscoveryTargets(conf(DiscoveryResources))
+		gotSet := slices.Clone(got)
+		slices.Sort(gotSet)
+		if !slices.Equal(gotSet, AllAPIResources) {
+			t.Errorf("got %v, want AllAPIResources %v", got, AllAPIResources)
+		}
+		if slices.Contains(got, DiscoveryTenancy) {
+			t.Errorf("resources must not include %q: %v", DiscoveryTenancy, got)
+		}
+	})
+
 	t.Run("explicit targets pass through", func(t *testing.T) {
 		// Set equality, for the same reason the auto case above uses it: this
 		// path also ends in stringx.DedupStringArray, whose result comes out of
@@ -302,5 +315,110 @@ func TestTagsToLabels(t *testing.T) {
 	got := tagsToLabels(map[string]any{"env": "prod", "count": 3})
 	if len(got) != 1 || got["env"] != "prod" {
 		t.Errorf("got %v, want only the string-valued tag", got)
+	}
+}
+
+// TestDiscoveryGone pins which lifecycle states discovery skips: those of a
+// resource that is deleted or being deleted, in any case OCI spells them, and
+// not those of one that still exists (an inactive user, a secret scheduled
+// for deletion, a resource that failed to provision) or that has no state.
+func TestDiscoveryGone(t *testing.T) {
+	for _, s := range []string{"DELETED", "DELETING", "TERMINATED", "TERMINATING", "deleted"} {
+		if !ociDiscoveryGone(s) {
+			t.Errorf("ociDiscoveryGone(%q) = false, want true", s)
+		}
+	}
+	for _, s := range []string{"", "ACTIVE", "AVAILABLE", "INACTIVE", "CREATING", "UPDATING", "FAILED", "PENDING_DELETION", "SCHEDULING_DELETION"} {
+		if ociDiscoveryGone(s) {
+			t.Errorf("ociDiscoveryGone(%q) = true, want false", s)
+		}
+	}
+}
+
+// TestDiscoveryExtractCarriesState checks that a target's extractor hands the
+// lifecycle state to discover(), which skips the resource on it: a deleted OCI
+// Cache cluster keeps its tags, so a tag filter alone would still pick it.
+func TestDiscoveryExtractCarriesState(t *testing.T) {
+	target := ociDiscoveryTargetsByName[DiscoveryRedisClusters]
+	obj, ok := target.Extract(&mqlOciRedisCluster{
+		Id:           plugin.TValue[string]{Data: "ocid1.rediscluster.oc1..example", State: plugin.StateIsSet},
+		Name:         plugin.TValue[string]{Data: "cache", State: plugin.StateIsSet},
+		State:        plugin.TValue[string]{Data: "DELETED", State: plugin.StateIsSet},
+		FreeformTags: plugin.TValue[map[string]any]{Data: map[string]any{"env": "prod"}, State: plugin.StateIsSet},
+	})
+	if !ok {
+		t.Fatal("the redis-clusters extractor rejected an oci.redis.cluster")
+	}
+	if obj.state != "DELETED" || !ociDiscoveryGone(obj.state) {
+		t.Errorf("extracted state %q, want DELETED, which discovery skips", obj.state)
+	}
+}
+
+// TestRootPlatformIDs pins when the root asset is an asset. With discovery it
+// gets no platform id, so the scan scans what discovery returns and nothing
+// else: `resources` leaves the tenancy out, and `auto` brings it back through
+// the tenancy target. Without discovery the root is the tenancy.
+func TestRootPlatformIDs(t *testing.T) {
+	const tenant = "ocid1.tenancy.oc1..aaaaexample"
+	withTargets := func(targets ...string) *inventory.Config {
+		return &inventory.Config{Discover: &inventory.Discovery{Targets: targets}}
+	}
+
+	if got := RootPlatformIDs(withTargets(), tenant); !slices.Equal(got, []string{TenancyPlatformID(tenant)}) {
+		t.Errorf("without discovery: got %v, want the tenancy platform id", got)
+	}
+	if got := RootPlatformIDs(&inventory.Config{}, tenant); len(got) != 1 {
+		t.Errorf("with no discovery config: got %v, want the tenancy platform id", got)
+	}
+	for _, target := range []string{DiscoveryAuto, DiscoveryResources, DiscoveryUsers} {
+		if got := RootPlatformIDs(withTargets(target), tenant); got != nil {
+			t.Errorf("with --discover %s: got %v, want none", target, got)
+		}
+	}
+}
+
+// TestTenancyAsset checks the asset the tenancy target emits. It must keep the
+// platform id the root asset used to carry, or every tenancy scanned before
+// becomes a new asset upstream, and it must not discover again.
+func TestTenancyAsset(t *testing.T) {
+	const tenant = "ocid1.tenancy.oc1..aaaaexample"
+	conf := &inventory.Config{
+		Id:       7,
+		Type:     "oci",
+		Host:     "oci",
+		Options:  map[string]string{"compartments": "prod", "region": "us-ashburn-1"},
+		Discover: &inventory.Discovery{Targets: []string{DiscoveryAuto}},
+	}
+
+	asset := tenancyAsset(conf, tenant, "OCI Tenant acme")
+
+	wantID := "//platformid.api.mondoo.app/runtime/oci/" + tenant
+	if !slices.Equal(asset.PlatformIds, []string{wantID}) {
+		t.Errorf("platform ids: got %v, want [%s]", asset.PlatformIds, wantID)
+	}
+	if asset.Name != "OCI Tenant acme" {
+		t.Errorf("name: got %q", asset.Name)
+	}
+	if asset.Platform.GetName() != "oci" {
+		t.Errorf("platform: got %q, want oci", asset.Platform.GetName())
+	}
+	if len(asset.Connections) != 1 {
+		t.Fatalf("got %d connections, want 1", len(asset.Connections))
+	}
+	c := asset.Connections[0]
+	if c.PlatformId != wantID {
+		t.Errorf("connection platform id: got %q, want %q", c.PlatformId, wantID)
+	}
+	if len(c.GetDiscover().GetTargets()) != 0 {
+		t.Errorf("the tenancy asset must not discover again: %v", c.GetDiscover().GetTargets())
+	}
+	if c.ParentConnectionId != conf.Id {
+		t.Errorf("parent connection: got %d, want %d", c.ParentConnectionId, conf.Id)
+	}
+	if c.Options["compartments"] != "prod" {
+		t.Errorf("the tenancy asset must keep the root's filters: %v", c.Options)
+	}
+	if len(conf.GetDiscover().GetTargets()) != 1 {
+		t.Errorf("building the asset changed the root config: %v", conf.GetDiscover().GetTargets())
 	}
 }

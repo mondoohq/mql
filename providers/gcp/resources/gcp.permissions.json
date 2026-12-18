@@ -1,9 +1,17 @@
 {
   "provider": "gcp",
-  "version": "13.37.0",
-  "generated_at": "2026-09-07T10:41:15-07:00",
+  "version": "14.20.1",
+  "generated_at": "2026-12-15T17:47:53-08:00",
   "permissions": [
     "accessapproval.settings.get",
+    "agentidentity.authProviders.getIamPolicy",
+    "agentidentity.authProviders.list",
+    "agentidentity.locations.list",
+    "agentregistry.agents.list",
+    "agentregistry.bindings.list",
+    "agentregistry.endpoints.list",
+    "agentregistry.locations.list",
+    "agentregistry.mcpServers.list",
     "aiplatform.batchPredictionJobs.list",
     "aiplatform.cachedContents.list",
     "aiplatform.customJobs.get",
@@ -11,34 +19,50 @@
     "aiplatform.datasets.list",
     "aiplatform.deploymentResourcePools.list",
     "aiplatform.endpoints.get",
+    "aiplatform.endpoints.getIamPolicy",
     "aiplatform.endpoints.list",
+    "aiplatform.featureGroups.getIamPolicy",
     "aiplatform.featureGroups.list",
+    "aiplatform.featureOnlineStores.getIamPolicy",
     "aiplatform.featureOnlineStores.list",
+    "aiplatform.featureViewSyncs.list",
+    "aiplatform.featureViews.getIamPolicy",
+    "aiplatform.featureViews.list",
     "aiplatform.hyperparameterTuningJobs.list",
+    "aiplatform.indexEndpoints.get",
     "aiplatform.indexEndpoints.list",
     "aiplatform.indexes.list",
+    "aiplatform.locations.list",
     "aiplatform.metadataStores.list",
     "aiplatform.modelDeploymentMonitoringJobs.list",
     "aiplatform.models.get",
-    "aiplatform.models.getIamPolicy",
     "aiplatform.models.list",
     "aiplatform.notebookExecutionJobs.list",
     "aiplatform.notebookRuntimeTemplates.get",
     "aiplatform.notebookRuntimeTemplates.getIamPolicy",
     "aiplatform.notebookRuntimeTemplates.list",
+    "aiplatform.notebookRuntimes.get",
     "aiplatform.notebookRuntimes.list",
     "aiplatform.persistentResources.list",
     "aiplatform.pipelineJobs.get",
     "aiplatform.pipelineJobs.list",
     "aiplatform.ragCorpora.list",
+    "aiplatform.ragEngineConfigs.get",
+    "aiplatform.ragFiles.list",
+    "aiplatform.reasoningEngines.get",
+    "aiplatform.reasoningEngines.getIamPolicy",
     "aiplatform.reasoningEngines.list",
     "aiplatform.schedules.get",
     "aiplatform.schedules.list",
+    "aiplatform.sessions.list",
+    "aiplatform.specialistPools.list",
     "aiplatform.tensorboards.list",
     "aiplatform.trainingPipelines.list",
     "aiplatform.tuningJobs.list",
+    "alloydb.backups.get",
     "alloydb.backups.list",
     "alloydb.clusters.list",
+    "alloydb.databases.list",
     "alloydb.instances.list",
     "alloydb.users.list",
     "apikeys.keys.list",
@@ -50,8 +74,15 @@
     "backupdr.backupVaults.list",
     "backupdr.bvdataSources.list",
     "backupdr.managementServers.list",
+    "backupdr.restoreTemplates.list",
+    "backupdr.restoreVerificationPlanAssociations.list",
+    "backupdr.restoreVerificationPlans.list",
     "batch.jobs.list",
+    "bigquery.bireservations.get",
+    "bigquery.capacityCommitments.list",
+    "bigquery.connections.getIamPolicy",
     "bigquery.connections.list",
+    "bigquery.reservationAssignments.list",
     "bigquery.reservations.list",
     "bigtable.appProfiles.list",
     "binaryauthorization.attestors.list",
@@ -65,17 +96,26 @@
     "certificatemanager.dnsauthorizations.get",
     "certificatemanager.dnsauthorizations.list",
     "certificatemanager.trustconfigs.list",
+    "ces.agents.list",
+    "ces.appVersions.list",
+    "ces.apps.list",
+    "ces.deployments.list",
+    "ces.guardrails.list",
+    "ces.locations.list",
+    "ces.tools.list",
+    "ces.toolsets.list",
     "cloudasset.assets.analyzeIamPolicy",
     "cloudasset.assets.searchAllIamPolicies",
     "cloudasset.assets.searchAllResources",
     "cloudbuild.builds.list",
+    "cloudbuild.integrations.list",
+    "cloudbuild.locations.list",
     "cloudbuild.workerpools.list",
     "clouddeploy.deliveryPipelines.list",
     "clouddeploy.releases.list",
     "clouddeploy.targets.list",
     "cloudfunctions.functions.getIamPolicy",
     "cloudfunctions.functions.list",
-    "cloudidentity.groups.getsecuritysettings",
     "cloudkms.cryptoKeyVersions.list",
     "cloudkms.cryptoKeys.get",
     "cloudkms.cryptoKeys.getIamPolicy",
@@ -90,10 +130,19 @@
     "cloudsql.backupRuns.list",
     "cloudsql.databases.list",
     "cloudsql.instances.list",
+    "cloudsql.instances.listServerCas",
+    "cloudsql.instances.listServerCertificates",
     "cloudsql.sslCerts.list",
     "cloudsql.users.list",
+    "cloudtasks.cmekConfig.get",
     "cloudtasks.queues.getIamPolicy",
     "cloudtasks.queues.list",
+    "cloudtranslate.adaptiveMtDatasets.list",
+    "cloudtranslate.adaptiveMtFiles.list",
+    "cloudtranslate.customModels.list",
+    "cloudtranslate.datasets.list",
+    "cloudtranslate.glossaries.list",
+    "cloudtranslate.locations.list",
     "composer.environments.list",
     "compute.addresses.list",
     "compute.backendBuckets.list",
@@ -109,9 +158,13 @@
     "compute.instanceGroupManagers.list",
     "compute.instanceGroups.list",
     "compute.instanceTemplates.list",
+    "compute.instances.getEffectiveFirewalls",
+    "compute.instances.getIamPolicy",
     "compute.instances.list",
     "compute.interconnectAttachments.list",
     "compute.interconnects.list",
+    "compute.machineImages.getIamPolicy",
+    "compute.machineImages.list",
     "compute.machineTypes.get",
     "compute.machineTypes.list",
     "compute.networkEndpointGroups.list",
@@ -120,6 +173,8 @@
     "compute.packetMirrorings.list",
     "compute.projects.get",
     "compute.publicAdvertisedPrefixes.list",
+    "compute.regionFirewallPolicies.get",
+    "compute.regionFirewallPolicies.list",
     "compute.regionSecurityPolicies.get",
     "compute.regions.get",
     "compute.regions.list",
@@ -133,6 +188,7 @@
     "compute.sslCertificates.list",
     "compute.sslPolicies.list",
     "compute.storagePools.list",
+    "compute.subnetworks.getIamPolicy",
     "compute.targetHttpProxies.list",
     "compute.targetHttpsProxies.list",
     "compute.targetPools.list",
@@ -143,8 +199,25 @@
     "compute.vpnTunnels.list",
     "compute.zones.get",
     "compute.zones.list",
+    "contactcenterinsights.analysisRules.list",
+    "contactcenterinsights.assessmentRules.list",
+    "contactcenterinsights.authorizedViewSets.list",
+    "contactcenterinsights.authorizedViews.getIamPolicy",
+    "contactcenterinsights.authorizedViews.list",
+    "contactcenterinsights.datasets.list",
+    "contactcenterinsights.encryptionSpecs.get",
+    "contactcenterinsights.issueModels.list",
+    "contactcenterinsights.issues.list",
+    "contactcenterinsights.phraseMatchers.list",
+    "contactcenterinsights.qaQuestionTags.list",
+    "contactcenterinsights.qaScorecardRevisions.list",
+    "contactcenterinsights.qaScorecards.list",
+    "contactcenterinsights.settings.get",
+    "contactcenterinsights.views.list",
+    "container.clusters.get",
     "container.clusters.list",
     "containeranalysis.occurrences.list",
+    "dataflow.jobs.get",
     "dataflow.jobs.list",
     "dataplex.assets.list",
     "dataplex.lakes.list",
@@ -155,21 +228,55 @@
     "dataproc.jobs.list",
     "datastore.backupSchedules.list",
     "datastore.databases.list",
-    "datastore.indexes.list",
+    "datastore.schemas.list",
     "datastream.connectionProfiles.get",
     "datastream.connectionProfiles.list",
     "datastream.privateConnections.get",
     "datastream.privateConnections.list",
     "datastream.routes.list",
     "datastream.streams.list",
+    "dialogflow.agents.get",
+    "dialogflow.agents.list",
+    "dialogflow.deployments.list",
+    "dialogflow.environments.list",
+    "dialogflow.experiments.list",
+    "dialogflow.flows.list",
+    "dialogflow.generators.list",
+    "dialogflow.playbooks.list",
+    "dialogflow.securitySettings.list",
+    "dialogflow.tools.list",
+    "dialogflow.versions.list",
+    "dialogflow.webhooks.list",
+    "discoveryengine.aclConfigs.get",
+    "discoveryengine.assistants.list",
+    "discoveryengine.cmekConfigs.list",
+    "discoveryengine.collections.getIamPolicy",
+    "discoveryengine.controls.list",
+    "discoveryengine.dataConnectors.get",
     "discoveryengine.dataStores.get",
+    "discoveryengine.dataStores.getIamPolicy",
     "discoveryengine.dataStores.list",
+    "discoveryengine.dataStores.listCustomModels",
+    "discoveryengine.engines.get",
+    "discoveryengine.engines.getIamPolicy",
     "discoveryengine.engines.list",
+    "discoveryengine.identityMappingStores.get",
+    "discoveryengine.identityMappingStores.list",
+    "discoveryengine.licenseConfigs.list",
+    "discoveryengine.servingConfigs.list",
+    "discoveryengine.sitemaps.fetch",
+    "discoveryengine.targetSites.list",
+    "discoveryengine.userStores.get",
+    "discoveryengine.userStores.listUserLicenses",
+    "discoveryengine.widgetConfigs.get",
     "dlp.columnDataProfiles.list",
     "dlp.connections.list",
+    "dlp.contentPolicies.get",
     "dlp.contentPolicies.list",
+    "dlp.deidentifyTemplates.get",
     "dlp.deidentifyTemplates.list",
     "dlp.fileStoreProfiles.list",
+    "dlp.inspectTemplates.get",
     "dlp.inspectTemplates.list",
     "dlp.jobTriggers.list",
     "dlp.jobs.list",
@@ -190,19 +297,20 @@
     "eventarc.channels.list",
     "eventarc.triggers.list",
     "file.instances.list",
+    "firebaserules.releases.list",
+    "firebaserules.rulesets.get",
+    "firebaserules.rulesets.list",
     "gkebackup.backupPlans.list",
     "gkebackup.restorePlans.list",
     "iam.denypolicies.list",
-    "iam.policyBindings.list",
-    "iam.principalAccessBoundaryPolicies.list",
+    "iam.googleapis.com/workloadIdentityPoolProviders.list",
+    "iam.googleapis.com/workloadIdentityPools.list",
+    "iam.policybindings.list",
+    "iam.principalaccessboundarypolicies.list",
     "iam.roles.list",
     "iam.serviceAccountKeys.list",
     "iam.serviceAccounts.getIamPolicy",
     "iam.serviceAccounts.list",
-    "iam.workforcePoolProviders.list",
-    "iam.workforcePools.list",
-    "iam.workloadIdentityPoolProviders.list",
-    "iam.workloadIdentityPools.list",
     "iap.projects.getSettings",
     "iap.tunnelDestGroups.list",
     "iap.web.getIamPolicy",
@@ -221,7 +329,9 @@
     "memorystore.backups.list",
     "memorystore.instances.get",
     "memorystore.instances.list",
+    "memorystore.locations.get",
     "modelarmor.floorSettings.get",
+    "modelarmor.locations.list",
     "modelarmor.templates.get",
     "modelarmor.templates.list",
     "monitoring.alertPolicies.list",
@@ -233,15 +343,24 @@
     "monitoring.uptimeCheckConfigs.list",
     "networkconnectivity.hubs.list",
     "networkconnectivity.spokes.list",
-    "networkmanagement.connectivityTests.list",
+    "networkmanagement.connectivitytests.list",
     "networksecurity.addressGroups.list",
     "networksecurity.authorizationPolicies.list",
     "networksecurity.clientTlsPolicies.list",
+    "networksecurity.firewallEndpointAssociations.list",
+    "networksecurity.firewallEndpoints.get",
+    "networksecurity.firewallEndpoints.list",
+    "networksecurity.gatewaySecurityPolicies.list",
+    "networksecurity.gatewaySecurityPolicyRules.list",
+    "networksecurity.locations.list",
     "networksecurity.securityProfileGroups.list",
     "networksecurity.securityProfiles.list",
     "networksecurity.serverTlsPolicies.list",
     "networksecurity.tlsInspectionPolicies.list",
     "networksecurity.urlLists.list",
+    "notebooks.instances.get",
+    "notebooks.instances.getIamPolicy",
+    "notebooks.instances.list",
     "orgpolicy.constraints.list",
     "orgpolicy.policies.list",
     "orgpolicy.policy.get",
@@ -261,19 +380,31 @@
     "pubsub.schemas.get",
     "pubsub.schemas.list",
     "redis.backups.list",
+    "redis.clusters.get",
     "redis.clusters.list",
     "redis.instances.list",
+    "redis.locations.get",
+    "resourcemanager.hierarchyNodes.listTagBindings",
     "resourcemanager.projects.get",
     "resourcemanager.projects.getIamPolicy",
-    "resourcemanager.resourceTagBindings.list",
+    "resourcemanager.tagKeys.get",
+    "resourcemanager.tagKeys.getIamPolicy",
+    "resourcemanager.tagKeys.list",
+    "resourcemanager.tagValues.get",
+    "resourcemanager.tagValues.getIamPolicy",
+    "resourcemanager.tagValues.list",
     "run.jobs.getIamPolicy",
     "run.jobs.list",
     "run.operations.list",
     "run.services.getIamPolicy",
     "run.services.list",
+    "secretmanager.backups.list",
+    "secretmanager.locations.list",
     "secretmanager.secrets.getIamPolicy",
     "secretmanager.secrets.list",
     "secretmanager.versions.list",
+    "securitycenter.effectivesecurityhealthanalyticscustommodules.list",
+    "securitycentermanagement.effectiveEventThreatDetectionCustomModules.list",
     "serviceusage.services.get",
     "serviceusage.services.list",
     "source.repos.list",
@@ -287,11 +418,20 @@
     "spanner.instancePartitions.list",
     "spanner.instances.getIamPolicy",
     "spanner.instances.list",
+    "speech.config.get",
+    "speech.customClasses.list",
+    "speech.locations.list",
+    "speech.phraseSets.list",
+    "speech.recognizers.list",
     "storage.buckets.get",
     "storage.buckets.getIamPolicy",
     "storage.buckets.list",
     "storage.buckets.listEffectiveTags",
     "storage.hmacKeys.list",
+    "tpu.acceleratortypes.list",
+    "tpu.locations.list",
+    "tpu.nodes.list",
+    "tpu.runtimeversions.list",
     "workflows.workflows.list"
   ],
   "details": [
@@ -300,6 +440,54 @@
       "service": "accessapproval",
       "action": "GetAccessApprovalSettings",
       "source_file": "access_approval.go"
+    },
+    {
+      "permission": "agentidentity.authProviders.getIamPolicy",
+      "service": "agentidentity",
+      "action": "AuthProviders.GetIamPolicy",
+      "source_file": "agentidentity.go"
+    },
+    {
+      "permission": "agentidentity.authProviders.list",
+      "service": "agentidentity",
+      "action": "AuthProviders.List",
+      "source_file": "agentidentity.go"
+    },
+    {
+      "permission": "agentidentity.locations.list",
+      "service": "agentidentity",
+      "action": "Locations.List",
+      "source_file": "agentidentity.go"
+    },
+    {
+      "permission": "agentregistry.agents.list",
+      "service": "agentregistry",
+      "action": "Agents.List",
+      "source_file": "agentregistry.go"
+    },
+    {
+      "permission": "agentregistry.bindings.list",
+      "service": "agentregistry",
+      "action": "Bindings.List",
+      "source_file": "agentregistry.go"
+    },
+    {
+      "permission": "agentregistry.endpoints.list",
+      "service": "agentregistry",
+      "action": "Endpoints.List",
+      "source_file": "agentregistry.go"
+    },
+    {
+      "permission": "agentregistry.locations.list",
+      "service": "agentregistry",
+      "action": "Locations.List",
+      "source_file": "agentregistry.go"
+    },
+    {
+      "permission": "agentregistry.mcpServers.list",
+      "service": "agentregistry",
+      "action": "McpServers.List",
+      "source_file": "agentregistry.go"
     },
     {
       "permission": "aiplatform.batchPredictionJobs.list",
@@ -344,9 +532,21 @@
       "source_file": "vertexai.go"
     },
     {
+      "permission": "aiplatform.endpoints.getIamPolicy",
+      "service": "aiplatform",
+      "action": "GetIamPolicy",
+      "source_file": "vertexai.go"
+    },
+    {
       "permission": "aiplatform.endpoints.list",
       "service": "aiplatform",
       "action": "ListEndpoints",
+      "source_file": "vertexai.go"
+    },
+    {
+      "permission": "aiplatform.featureGroups.getIamPolicy",
+      "service": "aiplatform",
+      "action": "GetIamPolicy",
       "source_file": "vertexai.go"
     },
     {
@@ -356,15 +556,45 @@
       "source_file": "vertexai.go"
     },
     {
+      "permission": "aiplatform.featureOnlineStores.getIamPolicy",
+      "service": "aiplatform",
+      "action": "GetIamPolicy",
+      "source_file": "vertexai.go"
+    },
+    {
       "permission": "aiplatform.featureOnlineStores.list",
       "service": "aiplatform",
       "action": "ListFeatureOnlineStores",
       "source_file": "vertexai.go"
     },
     {
+      "permission": "aiplatform.featureViewSyncs.list",
+      "service": "aiplatform",
+      "action": "ListFeatureViewSyncs",
+      "source_file": "vertexai_agentplatform.go"
+    },
+    {
+      "permission": "aiplatform.featureViews.getIamPolicy",
+      "service": "aiplatform",
+      "action": "GetIamPolicy",
+      "source_file": "vertexai_agentplatform.go"
+    },
+    {
+      "permission": "aiplatform.featureViews.list",
+      "service": "aiplatform",
+      "action": "ListFeatureViews",
+      "source_file": "vertexai_agentplatform.go"
+    },
+    {
       "permission": "aiplatform.hyperparameterTuningJobs.list",
       "service": "aiplatform",
       "action": "ListHyperparameterTuningJobs",
+      "source_file": "vertexai.go"
+    },
+    {
+      "permission": "aiplatform.indexEndpoints.get",
+      "service": "aiplatform",
+      "action": "GetIndexEndpoint",
       "source_file": "vertexai.go"
     },
     {
@@ -377,6 +607,12 @@
       "permission": "aiplatform.indexes.list",
       "service": "aiplatform",
       "action": "ListIndexes",
+      "source_file": "vertexai.go"
+    },
+    {
+      "permission": "aiplatform.locations.list",
+      "service": "aiplatform",
+      "action": "ListLocations",
       "source_file": "vertexai.go"
     },
     {
@@ -395,12 +631,6 @@
       "permission": "aiplatform.models.get",
       "service": "aiplatform",
       "action": "GetModel",
-      "source_file": "vertexai.go"
-    },
-    {
-      "permission": "aiplatform.models.getIamPolicy",
-      "service": "aiplatform",
-      "action": "GetIamPolicy",
       "source_file": "vertexai.go"
     },
     {
@@ -434,6 +664,12 @@
       "source_file": "vertexai.go"
     },
     {
+      "permission": "aiplatform.notebookRuntimes.get",
+      "service": "aiplatform",
+      "action": "GetNotebookRuntime",
+      "source_file": "vertexai.go"
+    },
+    {
       "permission": "aiplatform.notebookRuntimes.list",
       "service": "aiplatform",
       "action": "ListNotebookRuntimes",
@@ -464,6 +700,30 @@
       "source_file": "vertexai.go"
     },
     {
+      "permission": "aiplatform.ragEngineConfigs.get",
+      "service": "aiplatform",
+      "action": "GetRagEngineConfig",
+      "source_file": "vertexai_agentplatform.go"
+    },
+    {
+      "permission": "aiplatform.ragFiles.list",
+      "service": "aiplatform",
+      "action": "ListRagFiles",
+      "source_file": "vertexai_agentplatform.go"
+    },
+    {
+      "permission": "aiplatform.reasoningEngines.get",
+      "service": "aiplatform",
+      "action": "ReasoningEngines.Get",
+      "source_file": "vertexai.go"
+    },
+    {
+      "permission": "aiplatform.reasoningEngines.getIamPolicy",
+      "service": "aiplatform",
+      "action": "GetIamPolicy",
+      "source_file": "vertexai.go"
+    },
+    {
       "permission": "aiplatform.reasoningEngines.list",
       "service": "aiplatform",
       "action": "ListReasoningEngines",
@@ -480,6 +740,18 @@
       "service": "aiplatform",
       "action": "ListSchedules",
       "source_file": "vertexai.go"
+    },
+    {
+      "permission": "aiplatform.sessions.list",
+      "service": "aiplatform",
+      "action": "ListSessions",
+      "source_file": "vertexai_agentplatform.go"
+    },
+    {
+      "permission": "aiplatform.specialistPools.list",
+      "service": "aiplatform",
+      "action": "ListSpecialistPools",
+      "source_file": "vertexai_agentplatform.go"
     },
     {
       "permission": "aiplatform.tensorboards.list",
@@ -500,6 +772,12 @@
       "source_file": "vertexai.go"
     },
     {
+      "permission": "alloydb.backups.get",
+      "service": "alloydb",
+      "action": "GetBackup",
+      "source_file": "alloydb.go"
+    },
+    {
       "permission": "alloydb.backups.list",
       "service": "alloydb",
       "action": "ListBackups",
@@ -509,6 +787,12 @@
       "permission": "alloydb.clusters.list",
       "service": "alloydb",
       "action": "ListClusters",
+      "source_file": "alloydb.go"
+    },
+    {
+      "permission": "alloydb.databases.list",
+      "service": "alloydb",
+      "action": "ListDatabases",
       "source_file": "alloydb.go"
     },
     {
@@ -554,6 +838,20 @@
       "source_file": "artifactregistry.go"
     },
     {
+      "permission": "assuredworkloads.violations.list",
+      "service": "assuredworkloads",
+      "action": "Violations.List",
+      "source_file": "assured_workloads.go",
+      "scope": "org"
+    },
+    {
+      "permission": "assuredworkloads.workload.list",
+      "service": "assuredworkloads",
+      "action": "Workloads.List",
+      "source_file": "assured_workloads.go",
+      "scope": "org"
+    },
+    {
       "permission": "backupdr.backupPlans.list",
       "service": "backupdr",
       "action": "ListBackupPlans",
@@ -578,16 +876,58 @@
       "source_file": "backupdr.go"
     },
     {
+      "permission": "backupdr.restoreTemplates.list",
+      "service": "backupdr",
+      "action": "ListRestoreTemplates",
+      "source_file": "backupdr.go"
+    },
+    {
+      "permission": "backupdr.restoreVerificationPlanAssociations.list",
+      "service": "backupdr",
+      "action": "ListRestoreVerificationPlanAssociations",
+      "source_file": "backupdr.go"
+    },
+    {
+      "permission": "backupdr.restoreVerificationPlans.list",
+      "service": "backupdr",
+      "action": "ListRestoreVerificationPlans",
+      "source_file": "backupdr.go"
+    },
+    {
       "permission": "batch.jobs.list",
       "service": "batch",
       "action": "ListJobs",
       "source_file": "batch.go"
     },
     {
+      "permission": "bigquery.bireservations.get",
+      "service": "bigquery",
+      "action": "GetBiReservation",
+      "source_file": "bigquery_reservation.go"
+    },
+    {
+      "permission": "bigquery.capacityCommitments.list",
+      "service": "bigquery",
+      "action": "ListCapacityCommitments",
+      "source_file": "bigquery_reservation.go"
+    },
+    {
+      "permission": "bigquery.connections.getIamPolicy",
+      "service": "bigquery",
+      "action": "GetIamPolicy",
+      "source_file": "bigquery_connection.go"
+    },
+    {
       "permission": "bigquery.connections.list",
       "service": "bigquery",
       "action": "ListConnections",
       "source_file": "bigquery_connection.go"
+    },
+    {
+      "permission": "bigquery.reservationAssignments.list",
+      "service": "bigquery",
+      "action": "ListAssignments",
+      "source_file": "bigquery_reservation.go"
     },
     {
       "permission": "bigquery.reservations.list",
@@ -668,6 +1008,54 @@
       "source_file": "certificatemanager.go"
     },
     {
+      "permission": "ces.agents.list",
+      "service": "ces",
+      "action": "Agents.List",
+      "source_file": "ces.go"
+    },
+    {
+      "permission": "ces.appVersions.list",
+      "service": "ces",
+      "action": "Versions.List",
+      "source_file": "ces.go"
+    },
+    {
+      "permission": "ces.apps.list",
+      "service": "ces",
+      "action": "Apps.List",
+      "source_file": "ces.go"
+    },
+    {
+      "permission": "ces.deployments.list",
+      "service": "ces",
+      "action": "Deployments.List",
+      "source_file": "ces.go"
+    },
+    {
+      "permission": "ces.guardrails.list",
+      "service": "ces",
+      "action": "Guardrails.List",
+      "source_file": "ces.go"
+    },
+    {
+      "permission": "ces.locations.list",
+      "service": "ces",
+      "action": "Locations.List",
+      "source_file": "ces.go"
+    },
+    {
+      "permission": "ces.tools.list",
+      "service": "ces",
+      "action": "Tools.List",
+      "source_file": "ces.go"
+    },
+    {
+      "permission": "ces.toolsets.list",
+      "service": "ces",
+      "action": "Toolsets.List",
+      "source_file": "ces.go"
+    },
+    {
       "permission": "cloudasset.assets.analyzeIamPolicy",
       "service": "cloudasset",
       "action": "AnalyzeIamPolicy",
@@ -689,6 +1077,18 @@
       "permission": "cloudbuild.builds.list",
       "service": "cloudbuild",
       "action": "ListBuilds",
+      "source_file": "cloudbuild.go"
+    },
+    {
+      "permission": "cloudbuild.integrations.list",
+      "service": "cloudbuild",
+      "action": "ListBitbucketServerConfigs",
+      "source_file": "cloudbuild_host_configs.go"
+    },
+    {
+      "permission": "cloudbuild.locations.list",
+      "service": "cloudbuild",
+      "action": "Locations.List",
       "source_file": "cloudbuild.go"
     },
     {
@@ -738,12 +1138,6 @@
       "service": "cloudfunctions",
       "action": "ListFunctions",
       "source_file": "cloud_functions_v2.go"
-    },
-    {
-      "permission": "cloudidentity.groups.getsecuritysettings",
-      "service": "cloudidentity",
-      "action": "Groups.GetSecuritySettings",
-      "source_file": "cloudidentity.go"
     },
     {
       "permission": "cloudkms.cryptoKeyVersions.list",
@@ -830,6 +1224,18 @@
       "source_file": "sql.go"
     },
     {
+      "permission": "cloudsql.instances.listServerCas",
+      "service": "cloudsql",
+      "action": "Instances.ListServerCas",
+      "source_file": "sql.go"
+    },
+    {
+      "permission": "cloudsql.instances.listServerCertificates",
+      "service": "cloudsql",
+      "action": "Instances.ListServerCertificates",
+      "source_file": "sql.go"
+    },
+    {
       "permission": "cloudsql.sslCerts.list",
       "service": "cloudsql",
       "action": "SslCerts.List",
@@ -842,6 +1248,12 @@
       "source_file": "sql.go"
     },
     {
+      "permission": "cloudtasks.cmekConfig.get",
+      "service": "cloudtasks",
+      "action": "GetCmekConfig",
+      "source_file": "cloudtasks.go"
+    },
+    {
       "permission": "cloudtasks.queues.getIamPolicy",
       "service": "cloudtasks",
       "action": "GetIamPolicy",
@@ -852,6 +1264,42 @@
       "service": "cloudtasks",
       "action": "ListQueues",
       "source_file": "cloudtasks.go"
+    },
+    {
+      "permission": "cloudtranslate.adaptiveMtDatasets.list",
+      "service": "cloudtranslate",
+      "action": "AdaptiveMtDatasets.List",
+      "source_file": "translation.go"
+    },
+    {
+      "permission": "cloudtranslate.adaptiveMtFiles.list",
+      "service": "cloudtranslate",
+      "action": "AdaptiveMtFiles.List",
+      "source_file": "translation.go"
+    },
+    {
+      "permission": "cloudtranslate.customModels.list",
+      "service": "cloudtranslate",
+      "action": "Models.List",
+      "source_file": "translation.go"
+    },
+    {
+      "permission": "cloudtranslate.datasets.list",
+      "service": "cloudtranslate",
+      "action": "Datasets.List",
+      "source_file": "translation.go"
+    },
+    {
+      "permission": "cloudtranslate.glossaries.list",
+      "service": "cloudtranslate",
+      "action": "Glossaries.List",
+      "source_file": "translation.go"
+    },
+    {
+      "permission": "cloudtranslate.locations.list",
+      "service": "cloudtranslate",
+      "action": "Locations.List",
+      "source_file": "translation.go"
     },
     {
       "permission": "composer.environments.list",
@@ -956,6 +1404,18 @@
       "source_file": "compute_instance_templates.go"
     },
     {
+      "permission": "compute.instances.getEffectiveFirewalls",
+      "service": "compute",
+      "action": "Instances.GetEffectiveFirewalls",
+      "source_file": "compute.go"
+    },
+    {
+      "permission": "compute.instances.getIamPolicy",
+      "service": "compute",
+      "action": "Instances.GetIamPolicy",
+      "source_file": "compute.go"
+    },
+    {
       "permission": "compute.instances.list",
       "service": "compute",
       "action": "Instances.AggregatedList",
@@ -972,6 +1432,18 @@
       "service": "compute",
       "action": "Interconnects.List",
       "source_file": "compute_networking.go"
+    },
+    {
+      "permission": "compute.machineImages.getIamPolicy",
+      "service": "compute",
+      "action": "MachineImages.GetIamPolicy",
+      "source_file": "compute_machine_images.go"
+    },
+    {
+      "permission": "compute.machineImages.list",
+      "service": "compute",
+      "action": "MachineImages.List",
+      "source_file": "compute_machine_images.go"
     },
     {
       "permission": "compute.machineTypes.get",
@@ -1026,6 +1498,18 @@
       "service": "compute",
       "action": "PublicAdvertisedPrefixes.List",
       "source_file": "compute_networking.go"
+    },
+    {
+      "permission": "compute.regionFirewallPolicies.get",
+      "service": "compute",
+      "action": "RegionNetworkFirewallPolicies.Get",
+      "source_file": "compute_instance_groups_firewall_policies.go"
+    },
+    {
+      "permission": "compute.regionFirewallPolicies.list",
+      "service": "compute",
+      "action": "NetworkFirewallPolicies.AggregatedList",
+      "source_file": "compute_instance_groups_firewall_policies.go"
     },
     {
       "permission": "compute.regionSecurityPolicies.get",
@@ -1130,6 +1614,12 @@
       "source_file": "compute.go"
     },
     {
+      "permission": "compute.subnetworks.getIamPolicy",
+      "service": "compute",
+      "action": "Subnetworks.GetIamPolicy",
+      "source_file": "compute.go"
+    },
+    {
       "permission": "compute.targetHttpProxies.list",
       "service": "compute",
       "action": "TargetHttpProxies.AggregatedList",
@@ -1208,6 +1698,102 @@
       "source_file": "osconfig.go"
     },
     {
+      "permission": "contactcenterinsights.analysisRules.list",
+      "service": "contactcenterinsights",
+      "action": "AnalysisRules.List",
+      "source_file": "contactcenterinsights.go"
+    },
+    {
+      "permission": "contactcenterinsights.assessmentRules.list",
+      "service": "contactcenterinsights",
+      "action": "AssessmentRules.List",
+      "source_file": "contactcenterinsights.go"
+    },
+    {
+      "permission": "contactcenterinsights.authorizedViewSets.list",
+      "service": "contactcenterinsights",
+      "action": "AuthorizedViewSets.List",
+      "source_file": "contactcenterinsights.go"
+    },
+    {
+      "permission": "contactcenterinsights.authorizedViews.getIamPolicy",
+      "service": "contactcenterinsights",
+      "action": "AuthorizedViews.GetIamPolicy",
+      "source_file": "contactcenterinsights.go"
+    },
+    {
+      "permission": "contactcenterinsights.authorizedViews.list",
+      "service": "contactcenterinsights",
+      "action": "AuthorizedViews.List",
+      "source_file": "contactcenterinsights.go"
+    },
+    {
+      "permission": "contactcenterinsights.datasets.list",
+      "service": "contactcenterinsights",
+      "action": "Datasets.List",
+      "source_file": "contactcenterinsights.go"
+    },
+    {
+      "permission": "contactcenterinsights.encryptionSpecs.get",
+      "service": "contactcenterinsights",
+      "action": "Locations.GetEncryptionSpec",
+      "source_file": "contactcenterinsights.go"
+    },
+    {
+      "permission": "contactcenterinsights.issueModels.list",
+      "service": "contactcenterinsights",
+      "action": "IssueModels.List",
+      "source_file": "contactcenterinsights.go"
+    },
+    {
+      "permission": "contactcenterinsights.issues.list",
+      "service": "contactcenterinsights",
+      "action": "Issues.List",
+      "source_file": "contactcenterinsights.go"
+    },
+    {
+      "permission": "contactcenterinsights.phraseMatchers.list",
+      "service": "contactcenterinsights",
+      "action": "PhraseMatchers.List",
+      "source_file": "contactcenterinsights.go"
+    },
+    {
+      "permission": "contactcenterinsights.qaQuestionTags.list",
+      "service": "contactcenterinsights",
+      "action": "QaQuestionTags.List",
+      "source_file": "contactcenterinsights.go"
+    },
+    {
+      "permission": "contactcenterinsights.qaScorecardRevisions.list",
+      "service": "contactcenterinsights",
+      "action": "Revisions.List",
+      "source_file": "contactcenterinsights.go"
+    },
+    {
+      "permission": "contactcenterinsights.qaScorecards.list",
+      "service": "contactcenterinsights",
+      "action": "QaScorecards.List",
+      "source_file": "contactcenterinsights.go"
+    },
+    {
+      "permission": "contactcenterinsights.settings.get",
+      "service": "contactcenterinsights",
+      "action": "Locations.GetSettings",
+      "source_file": "contactcenterinsights.go"
+    },
+    {
+      "permission": "contactcenterinsights.views.list",
+      "service": "contactcenterinsights",
+      "action": "Views.List",
+      "source_file": "contactcenterinsights.go"
+    },
+    {
+      "permission": "container.clusters.get",
+      "service": "container",
+      "action": "FetchClusterUpgradeInfo",
+      "source_file": "gke.go"
+    },
+    {
       "permission": "container.clusters.list",
       "service": "container",
       "action": "ListClusters",
@@ -1218,6 +1804,12 @@
       "service": "containeranalysis",
       "action": "GetGrafeasClient",
       "source_file": "container_analysis.go"
+    },
+    {
+      "permission": "dataflow.jobs.get",
+      "service": "dataflow",
+      "action": "Jobs.Get",
+      "source_file": "dataflow.go"
     },
     {
       "permission": "dataflow.jobs.list",
@@ -1280,7 +1872,7 @@
       "source_file": "firestore.go"
     },
     {
-      "permission": "datastore.indexes.list",
+      "permission": "datastore.schemas.list",
       "service": "datastore",
       "action": "ListIndexes",
       "source_file": "firestore.go"
@@ -1322,10 +1914,130 @@
       "source_file": "datastream.go"
     },
     {
+      "permission": "dialogflow.agents.get",
+      "service": "dialogflow",
+      "action": "GetGenerativeSettings",
+      "source_file": "dialogflowcx.go"
+    },
+    {
+      "permission": "dialogflow.agents.list",
+      "service": "dialogflow",
+      "action": "ListAgents",
+      "source_file": "dialogflowcx.go"
+    },
+    {
+      "permission": "dialogflow.deployments.list",
+      "service": "dialogflow",
+      "action": "ListDeployments",
+      "source_file": "dialogflowcx.go"
+    },
+    {
+      "permission": "dialogflow.environments.list",
+      "service": "dialogflow",
+      "action": "ListEnvironments",
+      "source_file": "dialogflowcx.go"
+    },
+    {
+      "permission": "dialogflow.experiments.list",
+      "service": "dialogflow",
+      "action": "ListExperiments",
+      "source_file": "dialogflowcx.go"
+    },
+    {
+      "permission": "dialogflow.flows.list",
+      "service": "dialogflow",
+      "action": "ListFlows",
+      "source_file": "dialogflowcx.go"
+    },
+    {
+      "permission": "dialogflow.generators.list",
+      "service": "dialogflow",
+      "action": "ListGenerators",
+      "source_file": "dialogflowcx.go"
+    },
+    {
+      "permission": "dialogflow.playbooks.list",
+      "service": "dialogflow",
+      "action": "ListPlaybooks",
+      "source_file": "dialogflowcx.go"
+    },
+    {
+      "permission": "dialogflow.securitySettings.list",
+      "service": "dialogflow",
+      "action": "ListSecuritySettings",
+      "source_file": "dialogflowcx.go"
+    },
+    {
+      "permission": "dialogflow.tools.list",
+      "service": "dialogflow",
+      "action": "ListTools",
+      "source_file": "dialogflowcx.go"
+    },
+    {
+      "permission": "dialogflow.versions.list",
+      "service": "dialogflow",
+      "action": "ListVersions",
+      "source_file": "dialogflowcx.go"
+    },
+    {
+      "permission": "dialogflow.webhooks.list",
+      "service": "dialogflow",
+      "action": "ListWebhooks",
+      "source_file": "dialogflowcx.go"
+    },
+    {
+      "permission": "discoveryengine.aclConfigs.get",
+      "service": "discoveryengine",
+      "action": "GetAclConfig",
+      "source_file": "discoveryengine_admin.go"
+    },
+    {
+      "permission": "discoveryengine.assistants.list",
+      "service": "discoveryengine",
+      "action": "ListAssistants",
+      "source_file": "discoveryengine.go"
+    },
+    {
+      "permission": "discoveryengine.cmekConfigs.list",
+      "service": "discoveryengine",
+      "action": "ListCmekConfigs",
+      "source_file": "discoveryengine_admin.go"
+    },
+    {
+      "permission": "discoveryengine.collections.getIamPolicy",
+      "service": "discoveryengine",
+      "action": "GetIamPolicy",
+      "source_file": "discoveryengine_admin.go"
+    },
+    {
+      "permission": "discoveryengine.controls.list",
+      "service": "discoveryengine",
+      "action": "ListControls",
+      "source_file": "discoveryengine_admin.go"
+    },
+    {
+      "permission": "discoveryengine.dataConnectors.get",
+      "service": "discoveryengine",
+      "action": "GetDataConnector",
+      "source_file": "discoveryengine_admin.go"
+    },
+    {
       "permission": "discoveryengine.dataStores.get",
       "service": "discoveryengine",
       "action": "GetDataStore",
       "source_file": "discoveryengine.go"
+    },
+    {
+      "permission": "discoveryengine.dataStores.get",
+      "service": "discoveryengine",
+      "action": "GetDataStore",
+      "source_file": "discoveryengine_admin.go"
+    },
+    {
+      "permission": "discoveryengine.dataStores.getIamPolicy",
+      "service": "discoveryengine",
+      "action": "GetIamPolicy",
+      "source_file": "discoveryengine_admin.go"
     },
     {
       "permission": "discoveryengine.dataStores.list",
@@ -1334,9 +2046,81 @@
       "source_file": "discoveryengine.go"
     },
     {
+      "permission": "discoveryengine.dataStores.listCustomModels",
+      "service": "discoveryengine",
+      "action": "ListCustomModels",
+      "source_file": "discoveryengine_admin.go"
+    },
+    {
+      "permission": "discoveryengine.engines.get",
+      "service": "discoveryengine",
+      "action": "GetEngine",
+      "source_file": "discoveryengine.go"
+    },
+    {
+      "permission": "discoveryengine.engines.getIamPolicy",
+      "service": "discoveryengine",
+      "action": "GetIamPolicy",
+      "source_file": "discoveryengine.go"
+    },
+    {
       "permission": "discoveryengine.engines.list",
       "service": "discoveryengine",
       "action": "ListEngines",
+      "source_file": "discoveryengine.go"
+    },
+    {
+      "permission": "discoveryengine.identityMappingStores.get",
+      "service": "discoveryengine",
+      "action": "GetIdentityMappingStore",
+      "source_file": "discoveryengine_admin.go"
+    },
+    {
+      "permission": "discoveryengine.identityMappingStores.list",
+      "service": "discoveryengine",
+      "action": "ListIdentityMappingStores",
+      "source_file": "discoveryengine_admin.go"
+    },
+    {
+      "permission": "discoveryengine.licenseConfigs.list",
+      "service": "discoveryengine",
+      "action": "ListLicenseConfigs",
+      "source_file": "discoveryengine_admin.go"
+    },
+    {
+      "permission": "discoveryengine.servingConfigs.list",
+      "service": "discoveryengine",
+      "action": "ListServingConfigs",
+      "source_file": "discoveryengine_admin.go"
+    },
+    {
+      "permission": "discoveryengine.sitemaps.fetch",
+      "service": "discoveryengine",
+      "action": "FetchSitemaps",
+      "source_file": "discoveryengine_admin.go"
+    },
+    {
+      "permission": "discoveryengine.targetSites.list",
+      "service": "discoveryengine",
+      "action": "ListTargetSites",
+      "source_file": "discoveryengine_admin.go"
+    },
+    {
+      "permission": "discoveryengine.userStores.get",
+      "service": "discoveryengine",
+      "action": "GetUserStore",
+      "source_file": "discoveryengine_admin.go"
+    },
+    {
+      "permission": "discoveryengine.userStores.listUserLicenses",
+      "service": "discoveryengine",
+      "action": "ListLicenseConfigsUsageStats",
+      "source_file": "discoveryengine_admin.go"
+    },
+    {
+      "permission": "discoveryengine.widgetConfigs.get",
+      "service": "discoveryengine",
+      "action": "GetWidgetConfig",
       "source_file": "discoveryengine.go"
     },
     {
@@ -1352,10 +2136,28 @@
       "source_file": "dlp.go"
     },
     {
+      "permission": "dlp.contentPolicies.get",
+      "service": "dlp",
+      "action": "GetContentPolicy",
+      "source_file": "dlp.go"
+    },
+    {
       "permission": "dlp.contentPolicies.list",
       "service": "dlp",
       "action": "ListContentPolicies",
       "source_file": "dlp.go"
+    },
+    {
+      "permission": "dlp.deidentifyTemplates.get",
+      "service": "dlp",
+      "action": "GetDeidentifyTemplate",
+      "source_file": "dlp.go"
+    },
+    {
+      "permission": "dlp.deidentifyTemplates.get",
+      "service": "dlp",
+      "action": "GetDeidentifyTemplate",
+      "source_file": "modelarmor.go"
     },
     {
       "permission": "dlp.deidentifyTemplates.list",
@@ -1368,6 +2170,18 @@
       "service": "dlp",
       "action": "ListFileStoreDataProfiles",
       "source_file": "dlp.go"
+    },
+    {
+      "permission": "dlp.inspectTemplates.get",
+      "service": "dlp",
+      "action": "GetInspectTemplate",
+      "source_file": "dlp.go"
+    },
+    {
+      "permission": "dlp.inspectTemplates.get",
+      "service": "dlp",
+      "action": "GetInspectTemplate",
+      "source_file": "modelarmor.go"
     },
     {
       "permission": "dlp.inspectTemplates.list",
@@ -1490,6 +2304,24 @@
       "source_file": "filestore.go"
     },
     {
+      "permission": "firebaserules.releases.list",
+      "service": "firebaserules",
+      "action": "Releases.List",
+      "source_file": "firebaserules.go"
+    },
+    {
+      "permission": "firebaserules.rulesets.get",
+      "service": "firebaserules",
+      "action": "Rulesets.Get",
+      "source_file": "firebaserules.go"
+    },
+    {
+      "permission": "firebaserules.rulesets.list",
+      "service": "firebaserules",
+      "action": "Rulesets.List",
+      "source_file": "firebaserules.go"
+    },
+    {
       "permission": "gkebackup.backupPlans.list",
       "service": "gkebackup",
       "action": "ListBackupPlans",
@@ -1508,13 +2340,39 @@
       "source_file": "iam.go"
     },
     {
-      "permission": "iam.policyBindings.list",
+      "permission": "iam.googleapis.com/workforcePoolProviders.list",
+      "service": "iam",
+      "action": "WorkforcePools.Providers.List",
+      "source_file": "iam_workforce.go",
+      "scope": "org"
+    },
+    {
+      "permission": "iam.googleapis.com/workforcePools.list",
+      "service": "iam",
+      "action": "WorkforcePools.List",
+      "source_file": "iam_workforce.go",
+      "scope": "org"
+    },
+    {
+      "permission": "iam.googleapis.com/workloadIdentityPoolProviders.list",
+      "service": "iam",
+      "action": "WorkloadIdentityPools.Providers.List",
+      "source_file": "iam_workload_identity.go"
+    },
+    {
+      "permission": "iam.googleapis.com/workloadIdentityPools.list",
+      "service": "iam",
+      "action": "WorkloadIdentityPools.List",
+      "source_file": "iam_workload_identity.go"
+    },
+    {
+      "permission": "iam.policybindings.list",
       "service": "iam",
       "action": "ListPolicyBindings",
       "source_file": "iam_pab.go"
     },
     {
-      "permission": "iam.principalAccessBoundaryPolicies.list",
+      "permission": "iam.principalaccessboundarypolicies.list",
       "service": "iam",
       "action": "ListPrincipalAccessBoundaryPolicies",
       "source_file": "iam_pab.go"
@@ -1542,30 +2400,6 @@
       "service": "iam",
       "action": "ListServiceAccounts",
       "source_file": "iam.go"
-    },
-    {
-      "permission": "iam.workforcePoolProviders.list",
-      "service": "iam",
-      "action": "WorkforcePools.Providers.List",
-      "source_file": "iam_workforce.go"
-    },
-    {
-      "permission": "iam.workforcePools.list",
-      "service": "iam",
-      "action": "WorkforcePools.List",
-      "source_file": "iam_workforce.go"
-    },
-    {
-      "permission": "iam.workloadIdentityPoolProviders.list",
-      "service": "iam",
-      "action": "WorkloadIdentityPools.Providers.List",
-      "source_file": "iam_workload_identity.go"
-    },
-    {
-      "permission": "iam.workloadIdentityPools.list",
-      "service": "iam",
-      "action": "WorkloadIdentityPools.List",
-      "source_file": "iam_workload_identity.go"
     },
     {
       "permission": "iap.projects.getSettings",
@@ -1672,7 +2506,7 @@
     {
       "permission": "memorystore.instances.get",
       "service": "memorystore",
-      "action": "GetInstance",
+      "action": "GetCertificateAuthority",
       "source_file": "memorystore.go"
     },
     {
@@ -1682,9 +2516,21 @@
       "source_file": "memorystore.go"
     },
     {
+      "permission": "memorystore.locations.get",
+      "service": "memorystore",
+      "action": "GetSharedRegionalCertificateAuthority",
+      "source_file": "memorystore.go"
+    },
+    {
       "permission": "modelarmor.floorSettings.get",
       "service": "modelarmor",
       "action": "GetFloorSetting",
+      "source_file": "modelarmor.go"
+    },
+    {
+      "permission": "modelarmor.locations.list",
+      "service": "modelarmor",
+      "action": "ListLocations",
       "source_file": "modelarmor.go"
     },
     {
@@ -1754,7 +2600,7 @@
       "source_file": "network_connectivity.go"
     },
     {
-      "permission": "networkmanagement.connectivityTests.list",
+      "permission": "networkmanagement.connectivitytests.list",
       "service": "networkmanagement",
       "action": "ListConnectivityTests",
       "source_file": "network_management.go"
@@ -1776,6 +2622,42 @@
       "service": "networksecurity",
       "action": "ClientTlsPolicies.List",
       "source_file": "networksecurity.go"
+    },
+    {
+      "permission": "networksecurity.firewallEndpointAssociations.list",
+      "service": "networksecurity",
+      "action": "FirewallEndpointAssociations.List",
+      "source_file": "networksecurity_ngfw.go"
+    },
+    {
+      "permission": "networksecurity.firewallEndpoints.get",
+      "service": "networksecurity",
+      "action": "FirewallEndpoints.Get",
+      "source_file": "networksecurity_ngfw.go"
+    },
+    {
+      "permission": "networksecurity.firewallEndpoints.list",
+      "service": "networksecurity",
+      "action": "FirewallEndpoints.List",
+      "source_file": "networksecurity_ngfw.go"
+    },
+    {
+      "permission": "networksecurity.gatewaySecurityPolicies.list",
+      "service": "networksecurity",
+      "action": "GatewaySecurityPolicies.List",
+      "source_file": "networksecurity_ngfw.go"
+    },
+    {
+      "permission": "networksecurity.gatewaySecurityPolicyRules.list",
+      "service": "networksecurity",
+      "action": "Rules.List",
+      "source_file": "networksecurity_ngfw.go"
+    },
+    {
+      "permission": "networksecurity.locations.list",
+      "service": "networksecurity",
+      "action": "Locations.List",
+      "source_file": "networksecurity_ngfw.go"
     },
     {
       "permission": "networksecurity.securityProfileGroups.list",
@@ -1806,6 +2688,24 @@
       "service": "networksecurity",
       "action": "UrlLists.List",
       "source_file": "networksecurity.go"
+    },
+    {
+      "permission": "notebooks.instances.get",
+      "service": "notebooks",
+      "action": "Instances.Get",
+      "source_file": "workbench.go"
+    },
+    {
+      "permission": "notebooks.instances.getIamPolicy",
+      "service": "notebooks",
+      "action": "Instances.GetIamPolicy",
+      "source_file": "workbench.go"
+    },
+    {
+      "permission": "notebooks.instances.list",
+      "service": "notebooks",
+      "action": "Instances.List",
+      "source_file": "workbench.go"
     },
     {
       "permission": "orgpolicy.constraints.list",
@@ -1929,6 +2829,12 @@
       "source_file": "redis.go"
     },
     {
+      "permission": "redis.clusters.get",
+      "service": "redis",
+      "action": "GetClusterCertificateAuthority",
+      "source_file": "redis.go"
+    },
+    {
       "permission": "redis.clusters.list",
       "service": "redis",
       "action": "ListClusters",
@@ -1939,6 +2845,19 @@
       "service": "redis",
       "action": "ListInstances",
       "source_file": "redis.go"
+    },
+    {
+      "permission": "redis.locations.get",
+      "service": "redis",
+      "action": "GetSharedRegionalCertificateAuthority",
+      "source_file": "redis.go"
+    },
+    {
+      "permission": "resourcemanager.boundaries.list",
+      "service": "resourcemanager",
+      "action": "Boundaries.List",
+      "source_file": "resourcemanager_boundaries.go",
+      "scope": "org"
     },
     {
       "permission": "resourcemanager.folders.get",
@@ -1960,6 +2879,12 @@
       "action": "Folders.List",
       "source_file": "folder.go",
       "scope": "org"
+    },
+    {
+      "permission": "resourcemanager.hierarchyNodes.listTagBindings",
+      "service": "resourcemanager",
+      "action": "TagBindings.List",
+      "source_file": "project.go"
     },
     {
       "permission": "resourcemanager.organizations.get",
@@ -2015,10 +2940,52 @@
       "scope": "org"
     },
     {
-      "permission": "resourcemanager.resourceTagBindings.list",
+      "permission": "resourcemanager.tagKeys.get",
       "service": "resourcemanager",
-      "action": "TagBindings.List",
-      "source_file": "project.go"
+      "action": "TagKeys.GetNamespaced",
+      "source_file": "resourcemanager_boundaries.go"
+    },
+    {
+      "permission": "resourcemanager.tagKeys.get",
+      "service": "resourcemanager",
+      "action": "TagKeys.Get",
+      "source_file": "resourcemanager_tags.go"
+    },
+    {
+      "permission": "resourcemanager.tagKeys.getIamPolicy",
+      "service": "resourcemanager",
+      "action": "TagKeys.GetIamPolicy",
+      "source_file": "resourcemanager_tags.go"
+    },
+    {
+      "permission": "resourcemanager.tagKeys.list",
+      "service": "resourcemanager",
+      "action": "TagKeys.List",
+      "source_file": "resourcemanager_tags.go"
+    },
+    {
+      "permission": "resourcemanager.tagValues.get",
+      "service": "resourcemanager",
+      "action": "TagValues.GetNamespaced",
+      "source_file": "resourcemanager_boundaries.go"
+    },
+    {
+      "permission": "resourcemanager.tagValues.get",
+      "service": "resourcemanager",
+      "action": "TagValues.Get",
+      "source_file": "resourcemanager_tags.go"
+    },
+    {
+      "permission": "resourcemanager.tagValues.getIamPolicy",
+      "service": "resourcemanager",
+      "action": "TagValues.GetIamPolicy",
+      "source_file": "resourcemanager_tags.go"
+    },
+    {
+      "permission": "resourcemanager.tagValues.list",
+      "service": "resourcemanager",
+      "action": "TagValues.List",
+      "source_file": "resourcemanager_tags.go"
     },
     {
       "permission": "run.jobs.getIamPolicy",
@@ -2051,6 +3018,18 @@
       "source_file": "cloudrun.go"
     },
     {
+      "permission": "secretmanager.backups.list",
+      "service": "secretmanager",
+      "action": "ListBackups",
+      "source_file": "secretmanager.go"
+    },
+    {
+      "permission": "secretmanager.locations.list",
+      "service": "secretmanager",
+      "action": "ListLocations",
+      "source_file": "secretmanager.go"
+    },
+    {
       "permission": "secretmanager.secrets.getIamPolicy",
       "service": "secretmanager",
       "action": "GetIamPolicy",
@@ -2067,6 +3046,18 @@
       "service": "secretmanager",
       "action": "ListSecretVersions",
       "source_file": "secretmanager.go"
+    },
+    {
+      "permission": "securitycenter.effectivesecurityhealthanalyticscustommodules.list",
+      "service": "securitycenter",
+      "action": "ListEffectiveSecurityHealthAnalyticsCustomModules",
+      "source_file": "securitycenter_custom_modules.go"
+    },
+    {
+      "permission": "securitycentermanagement.effectiveEventThreatDetectionCustomModules.list",
+      "service": "securitycenter",
+      "action": "ListEffectiveEventThreatDetectionCustomModules",
+      "source_file": "securitycenter_custom_modules.go"
     },
     {
       "permission": "serviceusage.services.get",
@@ -2147,6 +3138,36 @@
       "source_file": "spanner.go"
     },
     {
+      "permission": "speech.config.get",
+      "service": "speech",
+      "action": "GetConfig",
+      "source_file": "speech.go"
+    },
+    {
+      "permission": "speech.customClasses.list",
+      "service": "speech",
+      "action": "ListCustomClasses",
+      "source_file": "speech.go"
+    },
+    {
+      "permission": "speech.locations.list",
+      "service": "speech",
+      "action": "ListLocations",
+      "source_file": "speech.go"
+    },
+    {
+      "permission": "speech.phraseSets.list",
+      "service": "speech",
+      "action": "ListPhraseSets",
+      "source_file": "speech.go"
+    },
+    {
+      "permission": "speech.recognizers.list",
+      "service": "speech",
+      "action": "ListRecognizers",
+      "source_file": "speech.go"
+    },
+    {
       "permission": "storage.buckets.get",
       "service": "storage",
       "action": "Buckets.Get",
@@ -2177,6 +3198,30 @@
       "source_file": "storage_hmac.go"
     },
     {
+      "permission": "tpu.acceleratortypes.list",
+      "service": "tpu",
+      "action": "AcceleratorTypes.List",
+      "source_file": "tpu.go"
+    },
+    {
+      "permission": "tpu.locations.list",
+      "service": "tpu",
+      "action": "Locations.List",
+      "source_file": "tpu.go"
+    },
+    {
+      "permission": "tpu.nodes.list",
+      "service": "tpu",
+      "action": "Nodes.List",
+      "source_file": "tpu.go"
+    },
+    {
+      "permission": "tpu.runtimeversions.list",
+      "service": "tpu",
+      "action": "RuntimeVersions.List",
+      "source_file": "tpu.go"
+    },
+    {
       "permission": "workflows.workflows.list",
       "service": "workflows",
       "action": "Workflows.List",
@@ -2184,7 +3229,12 @@
     }
   ],
   "org_level_permissions": [
+    "assuredworkloads.violations.list",
+    "assuredworkloads.workload.list",
+    "iam.googleapis.com/workforcePoolProviders.list",
+    "iam.googleapis.com/workforcePools.list",
     "orgpolicy.customConstraints.list",
+    "resourcemanager.boundaries.list",
     "resourcemanager.folders.get",
     "resourcemanager.folders.getIamPolicy",
     "resourcemanager.folders.list",

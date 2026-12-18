@@ -7,6 +7,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"path/filepath"
+	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -55,11 +59,12 @@ func (t *mqlTerraform) files() ([]any, error) {
 		return []any{}, nil
 	}
 
-	var mqlTerraformFiles []any
-	files := parser.Files()
-	for path := range files {
+	mqlTerraformFiles := []any{}
+	// Sorted: the parser holds the files in a map, so ranging it directly
+	// listed them in a different order on every scan.
+	for _, path := range slices.Sorted(maps.Keys(parser.Files())) {
 		mqlTerraformFile, err := CreateResource(t.MqlRuntime, "terraform.file", map[string]*llx.RawData{
-			"path": llx.StringData(path),
+			"path": llx.StringData(conn.RepositoryPath(path)),
 		})
 		if err != nil {
 			return nil, err
@@ -72,11 +77,12 @@ func (t *mqlTerraform) files() ([]any, error) {
 
 func (t *mqlTerraform) tfvars() (any, error) {
 	conn := t.MqlRuntime.Connection.(*connection.Connection)
-	// .tfvars files hold the raw input values for variables, so they are
-	// surfaced verbatim here — we intentionally pass a nil eval context rather
-	// than resolving var.*/local.* references. (Variable resolution against
-	// these values happens in arguments() via the connection's eval context.)
-	return hclAttributesToDict(conn.TfVars(), nil)
+	// .tfvars files hold the raw input values for variables. Terraform reads
+	// them without an evaluation context, so they are surfaced the same way: a
+	// JSON string such as "${var.x}" is that literal string, and nothing is
+	// resolved or called. (Variable resolution against these values happens
+	// in arguments() via the connection's eval context.)
+	return hclLiteralAttributesToDict(conn.TfVars())
 }
 
 func (t *mqlTerraform) modules() ([]any, error) {
@@ -87,11 +93,18 @@ func (t *mqlTerraform) modules() ([]any, error) {
 		return nil, nil
 	}
 
-	var mqlModules []any
+	mqlModules := []any{}
 	for i := range manifest.Records {
 		record := manifest.Records[i]
+		// Every modules.json carries a record for the root module itself, with
+		// an empty key and source. It is the configuration under scan, not a
+		// module it references.
+		if record.Key == "" {
+			continue
+		}
 
 		r, err := CreateResource(t.MqlRuntime, "terraform.module", map[string]*llx.RawData{
+			"__id":    llx.StringData(moduleRecordID(record)),
 			"key":     llx.StringData(record.Key),
 			"source":  llx.StringData(record.SourceAddr),
 			"version": llx.StringData(record.Version),
@@ -137,10 +150,24 @@ func (t *mqlTerraform) ensureCache() error {
 	conn, ok := t.MqlRuntime.Connection.(*connection.Connection)
 	if ok && conn != nil {
 		if parser := conn.Parser(); parser != nil {
-			files := parser.Files()
+			// Override files merged in: an object an override file changes is
+			// one block holding the values Terraform applies, not two.
+			files := conn.ModuleFiles()
+			// Sort the paths before building the block list. The files are a
+			// Go map, so ranging it directly randomizes block order per process
+			// — and several accessors take a last-writer-wins value while
+			// iterating (terraform.settings.backend most visibly). A policy
+			// asserting backend["type"] == "s3" against a configuration with two
+			// `terraform {}` blocks therefore passed or failed by coin flip.
+			paths := make([]string, 0, len(files))
 			for k := range files {
+				paths = append(paths, k)
+			}
+			sort.Strings(paths)
+
+			for _, k := range paths {
 				f := files[k]
-				bs, err := listHclBlocks(t.MqlRuntime, f.Body, f)
+				bs, err := listHclBlocks(t.MqlRuntime, f.Body, f, "")
 				if err != nil {
 					return err
 				}
@@ -182,29 +209,46 @@ func (t *mqlTerraform) ensureCache() error {
 		}
 
 		// labels must be pre-initialized
-		name := block.terraformID()
-		t.blocksByName[name] = block
+		key := block.blockKey()
+		if key == "" {
+			// Label-less blocks (terraform {}, locals {}, moved {}) have no
+			// identity of their own. Mapping them all to one empty key made
+			// every one of them report every other one's edges as related.
+			continue
+		}
+		t.blocksByName[key] = block
 	}
 
 	// We need blocks by name before we can jump into
 	// related blocks, because we need to access them
 	// via their name
+	edges := map[string]map[*mqlTerraformBlock]struct{}{}
+	addEdge := func(key string, to *mqlTerraformBlock) {
+		set, ok := edges[key]
+		if !ok {
+			set = map[*mqlTerraformBlock]struct{}{}
+			edges[key] = set
+		}
+		if _, dup := set[to]; dup {
+			return
+		}
+		set[to] = struct{}{}
+		t.relatedBlocks[key] = append(t.relatedBlocks[key], to)
+	}
+
 	for i := range blocks {
 		block := blocks[i].(*mqlTerraformBlock)
-		name := block.terraformID()
-
-		rel, err := listRelatedBlocks(t, block.block.Data.Body)
-		if err != nil {
-			return err
+		key := block.blockKey()
+		if key == "" {
+			continue
 		}
 
-		// connect from this block to all related blocks...
-		t.relatedBlocks[name] = append(t.relatedBlocks[name], rel...)
-		// ... and also connect the inverse (related to this block)
-		for i := range rel {
-			relBlock := rel[i]
-			relName := relBlock.terraformID()
-			t.relatedBlocks[relName] = append(t.relatedBlocks[relName], block)
+		rel := listRelatedBlocks(t, block)
+		for j := range rel {
+			// connect from this block to all related blocks...
+			addEdge(key, rel[j])
+			// ... and also connect the inverse (related to this block)
+			addEdge(rel[j].blockKey(), block)
 		}
 	}
 
@@ -212,29 +256,127 @@ func (t *mqlTerraform) ensureCache() error {
 	return nil
 }
 
-func listRelatedBlocks(t *mqlTerraform, rawBody any) ([]*mqlTerraformBlock, error) {
-	var res []*mqlTerraformBlock
-	switch body := rawBody.(type) {
-	case *hclsyntax.Body:
-		for _, v := range body.Attributes {
-			refs := getReferences(v.Expr, &hcl.EvalContext{
-				Functions: hclFunctions(),
-			})
-			// we need the resource name and its ID at least
-			if len(refs) < 2 {
-				continue
-			}
-
-			refName := strings.Join(refs[0:2], "\x00")
-			if t.blocksByName[refName] == nil { // do not add nil blocks
-				continue
-			}
-			res = append(res, t.blocksByName[refName])
-		}
-	case hcl.Body:
-		return nil, errors.New("cannot yet list related blocks for regular hcl Body")
+// listRelatedBlocks collects the blocks a block's body references.
+//
+// It walks nested blocks as well as top-level attributes (an `ingress { ... }`
+// rule naming a security group is the canonical reference shape and was
+// previously invisible), and it uses hcl.Expression.Variables(), which returns
+// every traversal in an expression tree — so references buried in templates,
+// function calls, lists and conditionals are found too.
+func listRelatedBlocks(t *mqlTerraform, block *mqlTerraformBlock) []*mqlTerraformBlock {
+	if block.block.State != plugin.StateIsSet || block.block.Data == nil {
+		return nil
 	}
-	return res, nil
+	body, ok := block.block.Data.Body.(*hclsyntax.Body)
+	if !ok {
+		// JSON-syntax (.tf.json) bodies carry no typed expression tree, so they
+		// contribute no related edges. This has to degrade rather than fail:
+		// ensureCache is the single entry point behind blocks(), providers(),
+		// datasources(), variables(), outputs(), terraform.resources and
+		// terraform.settings, so one unsupported body used to break every
+		// terraform.* accessor on the asset — including for the native .tf
+		// files beside it.
+		return nil
+	}
+
+	dir := block.blockDir()
+	var res []*mqlTerraformBlock
+	seen := map[*mqlTerraformBlock]struct{}{}
+
+	var walk func(b *hclsyntax.Body)
+	walk = func(b *hclsyntax.Body) {
+		for _, attr := range b.Attributes {
+			for _, traversal := range attr.Expr.Variables() {
+				key := referenceKey(dir, traversalNames(traversal))
+				if key == "" {
+					continue
+				}
+				ref := t.blocksByName[key]
+				if ref == nil || ref == block {
+					continue
+				}
+				if _, dup := seen[ref]; dup {
+					continue
+				}
+				seen[ref] = struct{}{}
+				res = append(res, ref)
+			}
+		}
+		for _, nested := range b.Blocks {
+			walk(nested.Body)
+		}
+	}
+	walk(body)
+
+	return res
+}
+
+// traversalNames renders the leading name path of a traversal
+// (`data.aws_subnet.ec2[x].zone` -> data, aws_subnet, ec2). An index step ends
+// the path, since anything past it addresses into a value rather than naming a
+// block.
+func traversalNames(traversal hcl.Traversal) []string {
+	res := make([]string, 0, len(traversal))
+	for _, step := range traversal {
+		switch v := step.(type) {
+		case hcl.TraverseRoot:
+			res = append(res, v.Name)
+		case hcl.TraverseAttr:
+			res = append(res, v.Name)
+		default:
+			return res
+		}
+	}
+	return res
+}
+
+// blockGraphKey builds the identity a block is tracked under in the block
+// graph: the directory that declares it, its block type, and its labels.
+//
+// The directory matters because it is Terraform's module boundary. The
+// connection walks the whole tree, so a root `main.tf` and a
+// `modules/vpc/main.tf` that both declare `resource "aws_s3_bucket" "this"`
+// used to share one key — and both buckets then reported the same related
+// list containing both modules' policies, so "every bucket has a policy" could
+// pass for a bucket that has none.
+func blockGraphKey(dir, blockType string, labels ...string) string {
+	return dir + "\x00" + blockType + "\x00" + strings.Join(labels, "\x00")
+}
+
+// referenceKey turns a reference traversal into the graph key of the block it
+// points at, or "" when it does not name a block we track.
+func referenceKey(dir string, names []string) string {
+	if len(names) == 0 {
+		return ""
+	}
+	switch names[0] {
+	case "data":
+		// data.<type>.<name>
+		if len(names) < 3 {
+			return ""
+		}
+		return blockGraphKey(dir, "data", names[1], names[2])
+	case "module":
+		if len(names) < 2 {
+			return ""
+		}
+		return blockGraphKey(dir, "module", names[1])
+	case "var":
+		if len(names) < 2 {
+			return ""
+		}
+		return blockGraphKey(dir, "variable", names[1])
+	case "local", "count", "each", "self", "path", "terraform":
+		// locals live in a label-less `locals` block that has no identity of
+		// its own; the rest are not blocks at all.
+		return ""
+	default:
+		// <type>.<name> for a managed resource
+		if len(names) < 2 {
+			return ""
+		}
+		return blockGraphKey(dir, "resource", names[0], names[1])
+	}
 }
 
 func (t *mqlTerraform) providers() ([]any, error) {
@@ -301,15 +443,80 @@ func extractHclCodeSnippet(file *hcl.File, fileRange hcl.Range) string {
 	return sb.String()
 }
 
+// blockID is the __id of a terraform.block: the file and position of the
+// block's type keyword. In native syntax that position is unique to the block.
+//
+// In JSON syntax it is not: every block under one property shares the range of
+// that property, so all resources of a .tf.json file had the position of its
+// "resource" key and the resource cache returned the first one for all of
+// them. A JSON block also carries the position of its own body, the closing
+// brace of the object that holds it, which tells it apart from every other
+// block of the file. Native ids stay as they were, so they are stable across
+// versions.
+func blockID(conn *connection.Connection, block *hcl.Block) string {
+	id := "terraform.block/" + conn.RepositoryPath(block.TypeRange.Filename) + "/" +
+		strconv.Itoa(block.TypeRange.Start.Line) + "/" + strconv.Itoa(block.TypeRange.Start.Column)
+	base := connection.BaseBody(block.Body)
+	if _, native := base.(*hclsyntax.Body); native {
+		return id
+	}
+	body := base.MissingItemRange()
+	return id + "/body/" + strconv.Itoa(body.Start.Line) + "/" + strconv.Itoa(body.Start.Column)
+}
+
+// blockEnd is the position just past the block's body: the closing brace in
+// both syntaxes. It falls back to the end of the block header when the body
+// does not say where it ends.
+func blockEnd(block *hcl.Block) hcl.Pos {
+	switch body := connection.BaseBody(block.Body).(type) {
+	case *hclsyntax.Body:
+		if body.SrcRange.Filename == block.DefRange.Filename {
+			return body.SrcRange.End
+		}
+	case nil:
+	default:
+		// A JSON object body's missing-item range is its closing brace.
+		r := body.MissingItemRange()
+		if r.Filename == block.DefRange.Filename && r.End.Byte >= block.DefRange.Start.Byte {
+			return r.End
+		}
+	}
+	return block.DefRange.End
+}
+
+// sourceFile returns the parsed file at path, as read from disk.
+func sourceFile(conn *connection.Connection, path string) *hcl.File {
+	parser := conn.Parser()
+	if parser == nil {
+		return nil
+	}
+	return parser.Files()[path]
+}
+
 func newMqlHclBlock(runtime *plugin.Runtime, block *hcl.Block, file *hcl.File) (plugin.Resource, error) {
-	start, end, err := newFilePosRange(runtime, block.TypeRange)
+	conn := runtime.Connection.(*connection.Connection)
+	// A nested block merged in from an override file is in that file, not in
+	// the file of the block that holds it.
+	if f := sourceFile(conn, block.DefRange.Filename); f != nil {
+		file = f
+	}
+
+	// The block starts at its header: the type keyword in native syntax, and
+	// the opening brace of its object in JSON syntax, where the type is a
+	// property shared by every block of that type.
+	start, end, err := newFilePosRange(runtime, hcl.Range{
+		Filename: block.DefRange.Filename,
+		Start:    block.DefRange.Start,
+		End:      blockEnd(block),
+	})
 	if err != nil {
 		return nil, err
 	}
 
-	snippet := extractHclCodeSnippet(file, block.TypeRange)
+	snippet := extractHclCodeSnippet(file, block.DefRange)
 
 	res, err := CreateResource(runtime, "terraform.block", map[string]*llx.RawData{
+		"__id":    llx.StringData(blockID(conn, block)),
 		"type":    llx.StringData(block.Type),
 		"labels":  llx.ArrayData(llx.TArr2Raw(block.Labels), types.String),
 		"start":   llx.ResourceData(start, "terraform.fileposition"),
@@ -320,12 +527,23 @@ func newMqlHclBlock(runtime *plugin.Runtime, block *hcl.Block, file *hcl.File) (
 		return nil, err
 	}
 	r := res.(*mqlTerraformBlock)
-	r.block = plugin.TValue[*hcl.Block]{State: plugin.StateIsSet, Data: block}
-	r.cachedFile = plugin.TValue[*hcl.File]{State: plugin.StateIsSet, Data: file}
-	return r, err
+	// CreateResource returns the ALREADY CACHED instance when the __id matches,
+	// so this stamping runs on a shared struct: two goroutines reaching the same
+	// block through terraform.blocks and terraform.file(path).blocks used to
+	// write these fields concurrently. Stamp exactly once, which also publishes
+	// the writes to every later reader of the cached instance.
+	r.stampOnce.Do(func() {
+		r.block = plugin.TValue[*hcl.Block]{State: plugin.StateIsSet, Data: block}
+		r.cachedFile = plugin.TValue[*hcl.File]{State: plugin.StateIsSet, Data: file}
+	})
+	return r, nil
 }
 
 type mqlTerraformBlockInternal struct {
+	// stampOnce guards the one-time population of the fields below, which
+	// happens after CreateResource and therefore possibly on a shared,
+	// already-cached instance.
+	stampOnce  sync.Once
 	block      plugin.TValue[*hcl.Block]
 	cachedFile plugin.TValue[*hcl.File]
 }
@@ -369,7 +587,7 @@ func (r *mqlTerraformContext) content(path string, rnge llx.Range) (string, erro
 	if files == nil {
 		return "", errors.New("missing terraform files in cache")
 	}
-	file := files[path]
+	file := files[conn.SourcePath(path)]
 	if file == nil {
 		return "", errors.New("failed to get contents for terraform file '" + path + "'")
 	}
@@ -395,25 +613,21 @@ func (g *mqlTerraformBlock) context() (*mqlTerraformContext, error) {
 	if files == nil {
 		return nil, errors.New("missing terraform files in cache")
 	}
+	// The parser's files are keyed by their path on disk; only the reported
+	// path is the one in the repository.
 	file := files[block.DefRange.Filename]
 	if file == nil {
 		return nil, errors.New("failed to get contents for terraform file '" + block.DefRange.Filename + "'")
 	}
 
-	endLine := block.DefRange.End.Line
-	endColumn := block.DefRange.End.Column
-	if body, ok := block.Body.(*hclsyntax.Body); ok && body != nil {
-		if body.SrcRange.Filename == block.DefRange.Filename {
-			endLine = body.SrcRange.End.Line
-			endColumn = body.SrcRange.End.Column
-		}
-	}
+	end := blockEnd(block)
+	endLine, endColumn := end.Line, end.Column
 
 	rnge := llx.NewRange().AddLineColumnRange(uint32(block.DefRange.Start.Line), uint32(endLine), uint32(block.DefRange.Start.Column), uint32(endColumn))
 	content := rnge.ExtractString(string(file.Bytes), llx.DefaultExtractConfig)
 
 	cobj, err := CreateResource(runtime, "terraform.context", map[string]*llx.RawData{
-		"path":    llx.StringData(block.DefRange.Filename),
+		"path":    llx.StringData(conn.RepositoryPath(block.DefRange.Filename)),
 		"range":   llx.RangeData(rnge),
 		"content": llx.StringData(content),
 	})
@@ -424,7 +638,7 @@ func (g *mqlTerraformBlock) context() (*mqlTerraformContext, error) {
 	return cobj.(*mqlTerraformContext), nil
 }
 
-func (g *mqlTerraformBlock) terraformID() string {
+func (g *mqlTerraformBlock) blockLabels() []string {
 	labels := g.Labels.Data
 	var namearr []string
 	for i := range labels {
@@ -432,7 +646,26 @@ func (g *mqlTerraformBlock) terraformID() string {
 			namearr = append(namearr, s)
 		}
 	}
-	return strings.Join(namearr, "\x00")
+	return namearr
+}
+
+// blockDir returns the directory of the file declaring this block, which is
+// the Terraform module the block belongs to.
+func (g *mqlTerraformBlock) blockDir() string {
+	if g.block.State != plugin.StateIsSet || g.block.Data == nil {
+		return ""
+	}
+	return filepath.Dir(g.block.Data.DefRange.Filename)
+}
+
+// blockKey is this block's identity in the terraform singleton's block graph.
+// It returns "" for label-less blocks, which have no identity to key on.
+func (g *mqlTerraformBlock) blockKey() string {
+	labels := g.blockLabels()
+	if len(labels) == 0 {
+		return ""
+	}
+	return blockGraphKey(g.blockDir(), g.Type.Data, labels...)
 }
 
 func (t *mqlTerraformBlock) nameLabel() (string, error) {
@@ -502,12 +735,17 @@ func initTerraformResources(runtime *plugin.Runtime, args map[string]*llx.RawDat
 	// terraform.resources("...") selector instances (mondoohq/mql#8966).
 	id := "terraform.resources"
 	if matchResource != nil || matchName != nil {
+		// Qualify each component by the argument key it came from.
+		// RawData.String() renders a string identically whichever key it came
+		// from, so hashing the bare values made terraform.resources(resource: X)
+		// and terraform.resources(name: X) share a cache key and the second
+		// query silently return the first one's list.
 		s := checksums.New
 		if matchResource != nil {
-			s = s.Add(resourceArg.String())
+			s = s.Add("resource").Add(resourceArg.String())
 		}
 		if matchName != nil {
-			s = s.Add(nameArg.String())
+			s = s.Add("name").Add(nameArg.String())
 		}
 		id = s.String()
 	}
@@ -561,8 +799,7 @@ func (t *mqlTerraformBlock) attributes() (map[string]any, error) {
 		return nil, errors.New("cannot get hcl block")
 	}
 
-	// do not handle diag information here, it also throws errors for blocks nearby
-	attributes, _ := hclBlock.Body.JustAttributes()
+	attributes := blockAttributes(hclBlock)
 	return hclAttributesToDict(attributes, t.evalContext())
 }
 
@@ -576,7 +813,28 @@ func (t *mqlTerraformBlock) evalContext() *hcl.EvalContext {
 	if !ok || conn == nil {
 		return nil
 	}
+	// Each directory is a module with its own variables and locals.
+	if t.block.State == plugin.StateIsSet && t.block.Data != nil {
+		return conn.VariableEvalContextForDir(t.blockDir())
+	}
 	return conn.VariableEvalContext()
+}
+
+// settingsEvalContext returns the evaluation context for a block nested in a
+// `terraform {}` block (backend, required_providers). OpenTofu 1.8+ evaluates
+// variables and locals there. Terraform rejects them in native syntax, so a
+// native block that uses them is only valid for OpenTofu and is resolved too.
+// In JSON syntax Terraform reads "${var.env}" as a literal string, so a JSON
+// block is resolved only in an OpenTofu configuration.
+func (t *mqlTerraformBlock) settingsEvalContext(nested *hcl.Block) *hcl.EvalContext {
+	if _, native := nested.Body.(*hclsyntax.Body); native {
+		return t.evalContext()
+	}
+	conn, ok := t.MqlRuntime.Connection.(*connection.Connection)
+	if !ok || conn == nil || conn.Dialect() != connection.DialectOpenTofu {
+		return nil
+	}
+	return t.evalContext()
 }
 
 func (t *mqlTerraformBlock) arguments() (map[string]any, error) {
@@ -590,8 +848,7 @@ func (t *mqlTerraformBlock) arguments() (map[string]any, error) {
 		return nil, errors.New("cannot get hcl block")
 	}
 
-	// do not handle diag information here, it also throws errors for blocks nearby
-	attributes, _ := hclBlock.Body.JustAttributes()
+	attributes := blockAttributes(hclBlock)
 	return hclResolvedAttributesToDict(attributes, t.evalContext())
 }
 
@@ -610,8 +867,79 @@ func (t *mqlTerraformBlock) argumentReferences() (map[string]any, error) {
 		return nil, errors.New("cannot get hcl block")
 	}
 
-	attributes, _ := hclBlock.Body.JustAttributes()
+	attributes := blockAttributes(hclBlock)
 	return hclResolvedAttributesToDict(attributes, nil)
+}
+
+// childBlocksOnlySchema returns the nested-block part of the schema that splits
+// a body of blockType that is not native syntax, or nil when its nested blocks
+// aren't known. The attributes of the schema are left out so that
+// PartialContent leaves them in the remaining body. See
+// connection.ChildBlockSchema.
+func childBlocksOnlySchema(blockType string, body hcl.Body) *hcl.BodySchema {
+	schema := connection.ChildBlockSchema(blockType, body)
+	if schema == nil || len(schema.Blocks) == 0 {
+		return nil
+	}
+	return &hcl.BodySchema{Blocks: schema.Blocks}
+}
+
+// blockAttributes returns the arguments of a block. In native syntax that is
+// what JustAttributes returns. A JSON body can't tell an argument from a
+// nested block, so JustAttributes also returns its nested blocks (backend and
+// required_providers of a `terraform {}` block) as arguments; the nested
+// blocks known for the block's type are split off first, so both syntaxes
+// return the same arguments.
+func blockAttributes(hb *hcl.Block) hcl.Attributes {
+	body := hb.Body
+	if _, native := body.(*hclsyntax.Body); !native {
+		if schema := childBlocksOnlySchema(hb.Type, body); schema != nil {
+			if _, remain, _ := body.PartialContent(schema); remain != nil {
+				body = remain
+			}
+		}
+	}
+	// do not handle diag information here, it also throws errors for blocks nearby
+	attributes, _ := body.JustAttributes()
+	return attributes
+}
+
+// bodyToValuesDict folds a block body of either syntax into the values dict.
+func bodyToValuesDict(rawBody hcl.Body, blockType string, ctx *hcl.EvalContext) (map[string]any, error) {
+	if _, native := rawBody.(*hclsyntax.Body); native {
+		return hclBodyToValuesDict(rawBody, ctx)
+	}
+	return jsonBodyToValuesDict(rawBody, blockType, ctx)
+}
+
+// jsonBodyToValuesDict is hclBodyToValuesDict for a body that is not native
+// syntax (a JSON-syntax body, or a block merged with an override file in the
+// other syntax): the nested blocks known for blockType become lists of maps
+// keyed by block type, like in native syntax, and everything else is an
+// argument.
+func jsonBodyToValuesDict(rawBody hcl.Body, blockType string, ctx *hcl.EvalContext) (map[string]any, error) {
+	schema := childBlocksOnlySchema(blockType, rawBody)
+	if schema == nil {
+		attributes, _ := rawBody.JustAttributes()
+		return hclResolvedAttributesToDict(attributes, ctx)
+	}
+	content, remain, _ := rawBody.PartialContent(schema)
+	attributes, _ := remain.JustAttributes()
+	dict, err := hclResolvedAttributesToDict(attributes, ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, b := range content.Blocks {
+		for _, nb := range normalizeHclBlock(b) {
+			child, err := bodyToValuesDict(nb.Body, nb.Type, ctx)
+			if err != nil {
+				return nil, err
+			}
+			existing, _ := dict[nb.Type].([]any)
+			dict[nb.Type] = append(existing, child)
+		}
+	}
+	return dict, nil
 }
 
 // hclBodyToValuesDict folds an HCL block body into a single dict in the same
@@ -639,9 +967,7 @@ func hclBodyToValuesDict(rawBody hcl.Body, ctx *hcl.EvalContext) (map[string]any
 	if err != nil {
 		return nil, err
 	}
-	for k, v := range resolved {
-		dict[k] = v
-	}
+	maps.Copy(dict, resolved)
 
 	for _, block := range body.Blocks {
 		// Expand `dynamic "X"` blocks into the `X` blocks they generate, exactly
@@ -672,7 +998,7 @@ func (t *mqlTerraformBlock) values() (map[string]any, error) {
 		}
 		return nil, errors.New("cannot get hcl block")
 	}
-	return hclBodyToValuesDict(t.block.Data.Body, t.evalContext())
+	return bodyToValuesDict(t.block.Data.Body, t.block.Data.Type, t.evalContext())
 }
 
 // hclEvalContextOrDefault returns ctx when it carries resolved variable/local
@@ -705,6 +1031,21 @@ func hclAttributesToDict(attributes map[string]*hcl.Attribute, ctx *hcl.EvalCont
 		}
 	}
 
+	return dict, nil
+}
+
+// hclLiteralAttributesToDict is hclAttributesToDict without an evaluation
+// context, the way Terraform reads a .tfvars file: no variable is resolved and
+// no function is called, and a JSON string is never a template.
+func hclLiteralAttributesToDict(attributes map[string]*hcl.Attribute) (map[string]any, error) {
+	dict := map[string]any{}
+	for k := range attributes {
+		val, _ := attributes[k].Expr.Value(nil)
+		dict[k] = map[string]any{
+			"value": getCtyValue(attributes[k].Expr, nil),
+			"type":  typeexpr.TypeString(val.Type()),
+		}
+	}
 	return dict, nil
 }
 
@@ -807,24 +1148,41 @@ func getCtyValue(expr hcl.Expression, ctx *hcl.EvalContext) any {
 		// TODO: are we sure we want to do this?
 		return strings.Join(res, ".")
 	case *hclsyntax.FunctionCallExpr:
-		results := []any{}
-		subVal, err := t.Value(ctx)
-		if err == nil && subVal.Type() == cty.String {
-			if t.Name == "jsonencode" {
-				// Decode into `any` so both a JSON object (`jsonencode({...})`)
-				// and a JSON array (`jsonencode([...])`) resolve. Unmarshalling
-				// into a map[string]any silently failed for a top-level array,
-				// leaving the argument empty so a check iterating the encoded
-				// list saw nothing and passed vacuously. appendCtyResult keeps
-				// the object case list-wrapped while flattening a decoded list
-				// into the result so it stays iterable.
-				var res any
-				if err := json.Unmarshal([]byte(subVal.AsString()), &res); err == nil {
-					appendCtyResult(&results, res)
+		// AsString panics on a null AND on an unknown value, and an unknown one
+		// reaches here whenever the function resolves but an argument does not
+		// (`jsonencode(<unknown>)` returns cty.UnknownVal with no diagnostic at
+		// all). Guard on known/non-null before touching the value.
+		if subVal, diags := t.Value(ctx); !diags.HasErrors() && subVal.IsKnown() && !subVal.IsNull() {
+			if subVal.Type() == cty.String {
+				results := []any{}
+				if t.Name == "jsonencode" {
+					// Decode into `any` so both a JSON object (`jsonencode({...})`)
+					// and a JSON array (`jsonencode([...])`) resolve. Unmarshalling
+					// into a map[string]any silently failed for a top-level array,
+					// leaving the argument empty so a check iterating the encoded
+					// list saw nothing and passed vacuously. appendCtyResult keeps
+					// the object case list-wrapped while flattening a decoded list
+					// into the result so it stays iterable.
+					var res any
+					if err := json.Unmarshal([]byte(subVal.AsString()), &res); err == nil {
+						appendCtyResult(&results, res)
+					}
+					return results
 				}
-			} else {
 				results = append(results, subVal.AsString())
+				return results
 			}
+			return ctyValueToGo(subVal)
+		}
+		// The function table registers only a small set of pure functions, so
+		// `format`, `merge`, `join`, `lookup`, `try`, `coalesce`, ... all fail
+		// with "Call to unknown function". Surface what the arguments reference,
+		// the way ConditionalExpr does, rather than returning an empty list: a
+		// tag-governance check reading arguments["tags"] on a
+		// `merge(var.common_tags, {...})` value otherwise saw nothing at all.
+		results := []any{}
+		for _, arg := range t.Args {
+			appendCtyResult(&results, getCtyValue(arg, ctx))
 		}
 		return results
 	case *hclsyntax.ConditionalExpr:
@@ -846,6 +1204,9 @@ func getCtyValue(expr hcl.Expression, ctx *hcl.EvalContext) any {
 		appendCtyResult(&results, getCtyValue(t.FalseResult, ctx))
 		return results
 	case *hclsyntax.ForExpr:
+		if val, diags := t.Value(ctx); !diags.HasErrors() && val.IsKnown() && !val.IsNull() {
+			return ctyValueToGo(val)
+		}
 		results := []any{}
 		appendCtyResult(&results, getCtyValue(t.CollExpr, ctx))
 		if t.KeyExpr != nil {
@@ -857,11 +1218,21 @@ func getCtyValue(expr hcl.Expression, ctx *hcl.EvalContext) any {
 		}
 		return results
 	case *hclsyntax.IndexExpr:
+		if val, diags := t.Value(ctx); !diags.HasErrors() && val.IsKnown() && !val.IsNull() {
+			return ctyValueToGo(val)
+		}
 		results := []any{}
 		appendCtyResult(&results, getCtyValue(t.Collection, ctx))
 		appendCtyResult(&results, getCtyValue(t.Key, ctx))
 		return results
 	case *hclsyntax.BinaryOpExpr:
+		// Evaluate the operation so the RESULT is surfaced, not the operands.
+		// `8080 + 1` read as [8080, 1] and `8080 > 80` as [8080, 80], which
+		// defeats every scalar comparison a policy writes against them.
+		// ConditionalExpr and UnaryOpExpr already did this; these arms did not.
+		if val, diags := t.Value(ctx); !diags.HasErrors() && val.IsKnown() && !val.IsNull() {
+			return ctyValueToGo(val)
+		}
 		results := []any{}
 		appendCtyResult(&results, getCtyValue(t.LHS, ctx))
 		appendCtyResult(&results, getCtyValue(t.RHS, ctx))
@@ -877,6 +1248,9 @@ func getCtyValue(expr hcl.Expression, ctx *hcl.EvalContext) any {
 		}
 		return getCtyValue(t.Val, ctx)
 	case *hclsyntax.SplatExpr:
+		if val, diags := t.Value(ctx); !diags.HasErrors() && val.IsKnown() && !val.IsNull() {
+			return ctyValueToGo(val)
+		}
 		results := []any{}
 		appendCtyResult(&results, getCtyValue(t.Source, ctx))
 		appendCtyResult(&results, getCtyValue(t.Each, ctx))
@@ -943,7 +1317,7 @@ func getCtyValue(expr hcl.Expression, ctx *hcl.EvalContext) any {
 		// single string. Attempt that first; otherwise fall back to surfacing the
 		// individual parts/references below (the historical behavior when off).
 		if ctx != nil && len(ctx.Variables) > 0 {
-			if subVal, diags := t.Value(ctx); !diags.HasErrors() && subVal.Type() == cty.String {
+			if subVal, diags := t.Value(ctx); !diags.HasErrors() && subVal.IsKnown() && !subVal.IsNull() && subVal.Type() == cty.String {
 				return subVal.AsString()
 			}
 		}
@@ -989,31 +1363,28 @@ func getCtyValue(expr hcl.Expression, ctx *hcl.EvalContext) any {
 		v := getCtyValue(t.Expression, ctx)
 		return v
 	default:
-		log.Warn().Msgf("unknown type %T", t)
-		return nil
+		return getNonNativeCtyValue(expr, ctx)
 	}
 }
 
-func getReferences(expr hcl.Expression, ctx *hcl.EvalContext) []string {
-	switch t := expr.(type) {
-	case *hclsyntax.ScopeTraversalExpr:
-		traversal := t.Variables()
-		res := []string{}
-		for i := range traversal {
-			tr := traversal[i]
-			for j := range tr {
-				switch v := tr[j].(type) {
-				case hcl.TraverseRoot:
-					res = append(res, v.Name)
-				case hcl.TraverseAttr:
-					res = append(res, v.Name)
-				}
-			}
+// getNonNativeCtyValue resolves an expression that isn't native HCL syntax,
+// above all the expressions of JSON-syntax files (.tf.json, .tofu.json). It
+// evaluates the expression against ctx, so a "${var.env}" template resolves
+// like its native counterpart. When that fails (an unresolved reference, an
+// unknown function), it falls back to the value read without a context, where
+// JSON strings stay literal: "state/${var.env}.tfstate" is returned as
+// written.
+func getNonNativeCtyValue(expr hcl.Expression, ctx *hcl.EvalContext) any {
+	if ctx != nil {
+		if val, diags := expr.Value(ctx); !diags.HasErrors() && val.IsWhollyKnown() {
+			return ctyValueToGo(val)
 		}
-		return res
-	default:
-		return nil
 	}
+	if val, diags := expr.Value(nil); !diags.HasErrors() && val.IsWhollyKnown() {
+		return ctyValueToGo(val)
+	}
+	log.Debug().Msgf("cannot resolve expression of type %T", expr)
+	return nil
 }
 
 func GetKeyString(key any) string {
@@ -1076,10 +1447,13 @@ func (g *mqlTerraformBlock) blocks() ([]any, error) {
 		return nil, errors.New("cannot get hcl file")
 	}
 
-	return listHclBlocks(g.MqlRuntime, hclBlock.Body, hclFile)
+	return listHclBlocks(g.MqlRuntime, hclBlock.Body, hclFile, hclBlock.Type)
 }
 
-func listHclBlocks(runtime *plugin.Runtime, rawBody any, file *hcl.File) ([]any, error) {
+// listHclBlocks lists the blocks of a body. parentType is the type of the
+// block that owns the body, or "" for the top level of a file; JSON-syntax
+// bodies need it to know which properties are nested blocks.
+func listHclBlocks(runtime *plugin.Runtime, rawBody any, file *hcl.File, parentType string) ([]any, error) {
 	var mqlHclBlocks []any
 
 	switch body := rawBody.(type) {
@@ -1094,19 +1468,25 @@ func listHclBlocks(runtime *plugin.Runtime, rawBody any, file *hcl.File) ([]any,
 			}
 		}
 	case hcl.Body:
-		// Native-syntax .tf files (where `dynamic "x" {}` blocks are written)
-		// always parse to *hclsyntax.Body above, so normalizeHclSyntaxBlock only
-		// needs to run there. This branch handles JSON-syntax HCL and plan/state
-		// bodies, which do not carry native `dynamic` blocks (JSON encodes them
-		// differently and PartialContent's typed schema would not surface them),
-		// so no normalization is applied here.
-		content, _, _ := body.PartialContent(connection.TerraformSchema_1)
+		// JSON-syntax bodies, and blocks merged with an override file in the
+		// other syntax. Such a body only splits into blocks against a schema:
+		// the one known for its owning block type, plus the nested block types
+		// the native parts of a merged block declare. A JSON block type without
+		// a known schema (resource, data, ...) has no nested blocks. A native
+		// part can hold `dynamic` blocks, which are expanded as above.
+		schema := connection.ChildBlockSchema(parentType, body)
+		if schema == nil {
+			return []any{}, nil
+		}
+		content, _, _ := body.PartialContent(schema)
 		for i := range content.Blocks {
-			mqlBlock, err := newMqlHclBlock(runtime, content.Blocks[i], file)
-			if err != nil {
-				return nil, err
+			for _, hb := range normalizeHclBlock(content.Blocks[i]) {
+				mqlBlock, err := newMqlHclBlock(runtime, hb, file)
+				if err != nil {
+					return nil, err
+				}
+				mqlHclBlocks = append(mqlHclBlocks, mqlBlock)
 			}
-			mqlHclBlocks = append(mqlHclBlocks, mqlBlock)
 		}
 	default:
 		return nil, errors.New("unsupported hcl block type")
@@ -1145,6 +1525,30 @@ func normalizeHclSyntaxBlock(block *hclsyntax.Block) []*hcl.Block {
 	return out
 }
 
+// normalizeHclBlock is normalizeHclSyntaxBlock for a block reached through a
+// schema. Only a block with a native-syntax body can be a `dynamic` block to
+// expand; any other block is returned unchanged.
+func normalizeHclBlock(block *hcl.Block) []*hcl.Block {
+	body, native := block.Body.(*hclsyntax.Body)
+	if !native || block.Type != "dynamic" || len(block.Labels) != 1 {
+		return []*hcl.Block{block}
+	}
+	var out []*hcl.Block
+	for _, inner := range body.Blocks {
+		if inner.Type != "content" {
+			continue
+		}
+		hb := inner.AsHCLBlock()
+		hb.Type = block.Labels[0]
+		hb.Labels = nil
+		out = append(out, hb)
+	}
+	if len(out) == 0 {
+		return []*hcl.Block{block}
+	}
+	return out
+}
+
 func (g *mqlTerraformBlock) related() ([]any, error) {
 	// The related-block graph is built once by the terraform singleton's
 	// ensureCache; look this block up in it.
@@ -1160,7 +1564,7 @@ func (g *mqlTerraformBlock) related() ([]any, error) {
 
 	terraform.lock.Lock()
 	defer terraform.lock.Unlock()
-	related := terraform.relatedBlocks[g.terraformID()]
+	related := terraform.relatedBlocks[g.blockKey()]
 	res := make([]any, len(related))
 	for i := range related {
 		res[i] = related[i]
@@ -1169,8 +1573,9 @@ func (g *mqlTerraformBlock) related() ([]any, error) {
 }
 
 func newFilePosRange(runtime *plugin.Runtime, r hcl.Range) (plugin.Resource, plugin.Resource, error) {
+	path := runtime.Connection.(*connection.Connection).RepositoryPath(r.Filename)
 	start, err := CreateResource(runtime, "terraform.fileposition", map[string]*llx.RawData{
-		"path":   llx.StringData(r.Filename),
+		"path":   llx.StringData(path),
 		"line":   llx.IntData(int64(r.Start.Line)),
 		"column": llx.IntData(int64(r.Start.Column)),
 		"byte":   llx.IntData(int64(r.Start.Byte)),
@@ -1180,7 +1585,7 @@ func newFilePosRange(runtime *plugin.Runtime, r hcl.Range) (plugin.Resource, plu
 	}
 
 	end, err := CreateResource(runtime, "terraform.fileposition", map[string]*llx.RawData{
-		"path":   llx.StringData(r.Filename),
+		"path":   llx.StringData(path),
 		"line":   llx.IntData(int64(r.End.Line)),
 		"column": llx.IntData(int64(r.End.Column)),
 		"byte":   llx.IntData(int64(r.End.Byte)),
@@ -1214,25 +1619,65 @@ func (t *mqlTerraformFile) blocks() ([]any, error) {
 		return []any{}, nil
 	}
 
-	files := parser.Files()
-	file, ok := files[p]
+	files := conn.ModuleFiles()
+	file, ok := files[conn.SourcePath(p)]
 	if !ok || file == nil {
-		// The requested path isn't a parsed HCL file (unknown path, .tf.json,
-		// or case mismatch); there are no blocks to list rather than a panic.
-		return []any{}, nil
+		// The requested path isn't a configuration file of this asset (an
+		// unknown path, a case mismatch). An empty list would read as a file
+		// that declares nothing, which every "no block in this file does X"
+		// check passes.
+		return nil, llx.NotFound(fmt.Errorf("terraform.file %q is not a configuration file of this asset", p))
 	}
-	return listHclBlocks(t.MqlRuntime, file.Body, file)
+	return listHclBlocks(t.MqlRuntime, file.Body, file, "")
 }
 
 func (t *mqlTerraformModule) id() (string, error) {
-	// FIXME: Do we need to check .Error first?
 	k := t.Key.Data
 	v := t.Version.Data
 	return "terraform.module/key/" + k + "/version/" + v, nil
 }
 
+// moduleRecordID is the __id of the terraform.module for a modules.json
+// record. A monorepo holds one manifest per root module, and two of them may
+// both call a module "vpc", so a record outside the scanned directory's own
+// manifest is qualified by the root module it belongs to. A record of the
+// scanned directory keeps the id id() computes.
+func moduleRecordID(record connection.Record) string {
+	id := "terraform.module/key/" + record.Key + "/version/" + record.Version
+	if record.ManifestDir == "" || record.ManifestDir == "." {
+		return id
+	}
+	return "terraform.module/root/" + record.ManifestDir + "/key/" + record.Key + "/version/" + record.Version
+}
+
+// moduleCallDir returns the directory that holds the `module` block calling
+// the module record describes, and the name of that block. Keys of nested
+// module calls are dotted ("network.subnets"): the block is `module
+// "subnets"` in the directory of the module "network" of the same root
+// module.
+func moduleCallDir(conn *connection.Connection, records []connection.Record, record connection.Record) (string, string, bool) {
+	root := filepath.Join(conn.RootDir(), filepath.FromSlash(record.ManifestDir))
+	parentKey, name := "", record.Key
+	if i := strings.LastIndex(record.Key, "."); i >= 0 {
+		parentKey, name = record.Key[:i], record.Key[i+1:]
+	}
+	if parentKey == "" {
+		return filepath.Clean(root), name, true
+	}
+	for _, parent := range records {
+		if parent.ManifestDir != record.ManifestDir || parent.Key != parentKey {
+			continue
+		}
+		dir := filepath.FromSlash(parent.Dir)
+		if !filepath.IsAbs(dir) {
+			dir = filepath.Join(root, dir)
+		}
+		return filepath.Clean(dir), name, true
+	}
+	return "", "", false
+}
+
 func (t *mqlTerraformModule) block() (*mqlTerraformBlock, error) {
-	key := t.Key.Data
 	conn := t.MqlRuntime.Connection.(*connection.Connection)
 
 	// plan and state assets have no HCL parser; there is no backing block.
@@ -1242,33 +1687,52 @@ func (t *mqlTerraformModule) block() (*mqlTerraformBlock, error) {
 		return nil, nil
 	}
 
-	files := parser.Files()
-
-	var mqlHclBlock *mqlTerraformBlock
-	for k := range files {
-		f := files[k]
-		blocks, err := listHclBlocks(t.MqlRuntime, f.Body, f)
-		if err != nil {
-			return nil, err
-		}
-
-		for i := range blocks {
-			b := blocks[i].(*mqlTerraformBlock)
-			blockType := b.Type.Data
-			namedlabel := b.NameLabel.Data
-
-			if blockType == "module" && namedlabel == key {
-				mqlHclBlock = b
-			}
+	// Find the manifest record this module was created from, which says which
+	// root module it belongs to.
+	var records []connection.Record
+	if manifest := conn.ModulesManifest(); manifest != nil {
+		records = manifest.Records
+	}
+	record := connection.Record{Key: t.Key.Data, Version: t.Version.Data, ManifestDir: "."}
+	for i := range records {
+		if moduleRecordID(records[i]) == t.__id {
+			record = records[i]
+			break
 		}
 	}
 
-	if mqlHclBlock == nil {
+	dir, name, ok := moduleCallDir(conn, records, record)
+	if !ok {
 		t.Block.State = plugin.StateIsNull | plugin.StateIsSet
 		return nil, nil
 	}
 
-	return mqlHclBlock, nil
+	o, err := CreateResource(t.MqlRuntime, "terraform", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	tf := o.(*mqlTerraform)
+	if err := tf.ensureCache(); err != nil {
+		return nil, err
+	}
+	tf.lock.Lock()
+	blocks := tf.allBlocks
+	tf.lock.Unlock()
+
+	// The block list is sorted by file, so the first match is the same block
+	// on every scan.
+	for i := range blocks {
+		b := blocks[i].(*mqlTerraformBlock)
+		if b.Type.Data != "module" || b.blockDir() != dir {
+			continue
+		}
+		if labels := b.blockLabels(); len(labels) > 0 && labels[0] == name {
+			return b, nil
+		}
+	}
+
+	t.Block.State = plugin.StateIsNull | plugin.StateIsSet
+	return nil, nil
 }
 
 func initTerraformSettings(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -1292,24 +1756,49 @@ func initTerraformSettings(runtime *plugin.Runtime, args map[string]*llx.RawData
 		return nil, &mqlTerraformSettings{
 			Block:             plugin.TValue[*mqlTerraformBlock]{State: plugin.StateIsSet | plugin.StateIsNull},
 			RequiredProviders: plugin.TValue[[]any]{State: plugin.StateIsSet, Data: []any{}},
-			Backend:           plugin.TValue[any]{State: plugin.StateIsSet, Data: []any{}},
+			Backend:           plugin.TValue[any]{State: plugin.StateIsSet, Data: map[string]any{}},
 		}, nil
 	}
 
-	// The block `terraform {}` can be defined multiple times but we don't support that yet,
-	// we will point to the first block and collect all the settings from all blocks to give
-	// as much information as possible back
-	args["block"] = llx.ResourceData(blocks[0], "terraform.block")
+	// A module can split its settings over several `terraform {}` blocks, and
+	// the walk also finds those of child modules and other stacks. The settings
+	// block and the backend both come from the root module: the scanned
+	// directory, or the first directory by path that has a terraform block when
+	// the scanned directory has none. Terraform ignores the backend of a child
+	// module. The blocks are sorted by file, so the choice is the same on every
+	// scan. The required providers of every block are listed.
+	settingsDir := blocks[0].blockDir()
+	if conn, ok := runtime.Connection.(*connection.Connection); ok && conn != nil {
+		rootDir := filepath.Clean(conn.RootDir())
+		for _, b := range blocks {
+			if b.blockDir() == rootDir {
+				settingsDir = rootDir
+				break
+			}
+		}
+	}
+	for _, b := range blocks {
+		if b.blockDir() == settingsDir {
+			args["block"] = llx.ResourceData(b, "terraform.block")
+			break
+		}
+	}
+	backendSet := false
 	requiredProviders := []any{}
+	// The same requirement declared in several files (the root and a local
+	// module both pinning hashicorp/aws "~> 5.0") would show up as identical
+	// entries that nothing tells apart, so list each requirement once.
+	seenProviders := map[string]struct{}{}
 	args["backend"] = llx.DictData(map[string]any{})
 
 	for _, settingsBlock := range blocks {
 		if settingsBlock.block.State == plugin.StateIsSet {
 			hb := settingsBlock.block.Data
-			requireProviderBlock := getBlockByName(hb, "required_providers")
-			if requireProviderBlock != nil {
+			// Each required_providers block of a terraform block counts, not
+			// just the first.
+			for _, requireProviderBlock := range getBlocksByName(hb, "required_providers") {
 				attributes, _ := requireProviderBlock.Body.JustAttributes()
-				dict, err := hclResolvedAttributesToDict(attributes, nil)
+				dict, err := hclResolvedAttributesToDict(attributes, settingsBlock.settingsEvalContext(requireProviderBlock))
 				if err != nil {
 					return nil, nil, err
 				}
@@ -1327,8 +1816,21 @@ func initTerraformSettings(runtime *plugin.Runtime, args map[string]*llx.RawData
 						// Shorthand syntax: aws = "~> 3.74"
 						version = v
 					}
+					seenKey := name + "\x00" + source + "\x00" + version
+					if _, ok := seenProviders[seenKey]; ok {
+						continue
+					}
+					seenProviders[seenKey] = struct{}{}
+					// Qualify the cache key by the file that declares the
+					// constraint. This init deliberately collects the
+					// required_providers of EVERY `terraform {}` block in the
+					// tree, so keying on the provider name alone made a root
+					// `aws = "~> 3.0"` and a modules/vpc `aws = "~> 5.0"` hash
+					// to one entry — the list then held the first one twice and
+					// the module's constraint was invisible to a pin check.
 					r, err := CreateResource(runtime, "terraform.settings.requiredProvider",
 						map[string]*llx.RawData{
+							"__id":    llx.StringData("terraform.settings.requiredProvider/" + hb.DefRange.Filename + "/" + name),
 							"name":    llx.StringData(name),
 							"source":  llx.StringData(source),
 							"version": llx.StringData(version),
@@ -1342,9 +1844,10 @@ func initTerraformSettings(runtime *plugin.Runtime, args map[string]*llx.RawData
 			}
 
 			backendBlock := getBlockByName(hb, "backend")
-			if backendBlock != nil {
+			if backendBlock != nil && !backendSet && settingsBlock.blockDir() == settingsDir {
+				backendSet = true
 				attributes, _ := backendBlock.Body.JustAttributes()
-				dict, err := hclResolvedAttributesToDict(attributes, nil)
+				dict, err := hclResolvedAttributesToDict(attributes, settingsBlock.settingsEvalContext(backendBlock))
 				if err != nil {
 					return nil, nil, err
 				}
@@ -1365,13 +1868,23 @@ func (r *mqlTerraformSettingsRequiredProvider) id() (string, error) {
 }
 
 func getBlockByName(hb *hcl.Block, name string) *hcl.Block {
+	if blocks := getBlocksByName(hb, name); len(blocks) > 0 {
+		return blocks[0]
+	}
+	return nil
+}
+
+// getBlocksByName returns every nested block of hb with the given type, in
+// declaration order.
+func getBlocksByName(hb *hcl.Block, name string) []*hcl.Block {
+	var res []*hcl.Block
 	rawBody := hb.Body
 	switch body := rawBody.(type) {
 	case *hclsyntax.Body:
 		for i := range body.Blocks {
 			b := body.Blocks[i].AsHCLBlock()
 			if b.Type == name {
-				return b
+				res = append(res, b)
 			}
 		}
 	case hcl.Body:
@@ -1380,16 +1893,23 @@ func getBlockByName(hb *hcl.Block, name string) *hcl.Block {
 		// needs to run there. This branch handles JSON-syntax HCL and plan/state
 		// bodies, which do not carry native `dynamic` blocks (JSON encodes them
 		// differently and PartialContent's typed schema would not surface them),
-		// so no normalization is applied here.
-		content, _, _ := body.PartialContent(connection.TerraformSchema_1)
+		// so no normalization is applied here. The body must be split with
+		// the schema of hb's own type: the top-level file schema has no
+		// required_providers or backend block, so it found neither in a JSON
+		// `terraform {}` block.
+		schema := connection.ChildBlockSchema(hb.Type, body)
+		if schema == nil {
+			return nil
+		}
+		content, _, _ := body.PartialContent(schema)
 		for i := range content.Blocks {
 			b := content.Blocks[i]
 			if b.Type == name {
-				return b
+				res = append(res, b)
 			}
 		}
 	}
-	return nil
+	return res
 }
 
 // initTerraformBlock provides initialization for terraform.block resource

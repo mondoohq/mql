@@ -1,0 +1,219 @@
+[
+  {
+    "AutoRemove": false,
+    "Command": null,
+    "CreatedAt": "2 seconds ago",
+    "CIDFile": "",
+    "Exited": false,
+    "ExitedAt": -62135596800,
+    "ExitCode": 0,
+    "ExposedPorts": null,
+    "Id": "22082c1d9e9c399deaf2cddf590e4b4c51ca78634969d4d2e6f44c0355768938",
+    "Image": "",
+    "ImageID": "",
+    "IsInfra": true,
+    "Labels": null,
+    "Mounts": [],
+    "Names": [
+      "c87dc27c1f3d-infra"
+    ],
+    "Namespaces": {
+      
+    },
+    "Networks": [
+      "g08net"
+    ],
+    "Pid": 127,
+    "Pod": "c87dc27c1f3d062d3b02fee1b6195be08eb5d41b6ca724bca1d4832b56cb00c8",
+    "PodName": "",
+    "Ports": null,
+    "Restarts": 0,
+    "Size": null,
+    "StartedAt": 1796401303,
+    "State": "running",
+    "Status": "Up Less than a second",
+    "Created": 1796401300
+  },
+  {
+    "AutoRemove": false,
+    "Command": [
+      "sleep",
+      "1d"
+    ],
+    "CreatedAt": "Less than a second ago",
+    "CIDFile": "",
+    "Exited": false,
+    "ExitedAt": -62135596800,
+    "ExitCode": 0,
+    "ExposedPorts": null,
+    "Id": "73f3692ca7e2d145d34955adbf3d3f14f3d35e7255309fa5ca57fc4c0bbc60f2",
+    "Image": "docker.io/library/busybox:latest",
+    "ImageID": "d2482869a6b838d3b4c9cad0c8085c06277909482771eb525d298fc3a7d07927",
+    "IsInfra": false,
+    "Labels": null,
+    "Mounts": [],
+    "Names": [
+      "member"
+    ],
+    "Namespaces": {
+      
+    },
+    "Networks": [],
+    "Pid": 132,
+    "Pod": "c87dc27c1f3d062d3b02fee1b6195be08eb5d41b6ca724bca1d4832b56cb00c8",
+    "PodName": "",
+    "Ports": null,
+    "Restarts": 0,
+    "Size": null,
+    "StartedAt": 1796401303,
+    "State": "running",
+    "Status": "Up Less than a second",
+    "Created": 1796401303
+  },
+  {
+    "AutoRemove": false,
+    "Command": [
+      "sleep",
+      "1d"
+    ],
+    "CreatedAt": "Less than a second ago",
+    "CIDFile": "",
+    "Exited": false,
+    "ExitedAt": -62135596800,
+    "ExitCode": 0,
+    "ExposedPorts": null,
+    "Id": "d26b5014ca4325a52cd063498aefca255cdfb7fd805c6c041f08b474e78b3470",
+    "Image": "docker.io/library/busybox:latest",
+    "ImageID": "d2482869a6b838d3b4c9cad0c8085c06277909482771eb525d298fc3a7d07927",
+    "IsInfra": false,
+    "Labels": null,
+    "Mounts": [],
+    "Names": [
+      "hostnet"
+    ],
+    "Namespaces": {
+      
+    },
+    "Networks": [],
+    "Pid": 152,
+    "Pod": "",
+    "PodName": "",
+    "Ports": null,
+    "Restarts": 0,
+    "Size": null,
+    "StartedAt": 1796401303,
+    "State": "running",
+    "Status": "Up Less than a second",
+    "Created": 1796401303
+  },
+  {
+    "AutoRemove": false,
+    "Command": [
+      "sleep",
+      "1d"
+    ],
+    "CreatedAt": "Less than a second ago",
+    "CIDFile": "",
+    "Exited": false,
+    "ExitedAt": -62135596800,
+    "ExitCode": 0,
+    "ExposedPorts": null,
+    "Id": "c8143372e941685c5eca517b83833552768452b5e561c954c280aabdcb66ef3d",
+    "Image": "docker.io/library/busybox:latest",
+    "ImageID": "d2482869a6b838d3b4c9cad0c8085c06277909482771eb525d298fc3a7d07927",
+    "IsInfra": false,
+    "Labels": null,
+    "Mounts": [],
+    "Names": [
+      "base"
+    ],
+    "Namespaces": {
+      
+    },
+    "Networks": [
+      "g08net"
+    ],
+    "Pid": 181,
+    "Pod": "",
+    "PodName": "",
+    "Ports": null,
+    "Restarts": 0,
+    "Size": null,
+    "StartedAt": 1796401303,
+    "State": "running",
+    "Status": "Up Less than a second",
+    "Created": 1796401303
+  },
+  {
+    "AutoRemove": false,
+    "Command": [
+      "sleep",
+      "1d"
+    ],
+    "CreatedAt": "Less than a second ago",
+    "CIDFile": "",
+    "Exited": false,
+    "ExitedAt": -62135596800,
+    "ExitCode": 0,
+    "ExposedPorts": null,
+    "Id": "ba3a565a85d33e8ea887a36aa4112ba222088a5c4869974e8c3564397aa74366",
+    "Image": "docker.io/library/busybox:latest",
+    "ImageID": "d2482869a6b838d3b4c9cad0c8085c06277909482771eb525d298fc3a7d07927",
+    "IsInfra": false,
+    "Labels": null,
+    "Mounts": [],
+    "Names": [
+      "c1"
+    ],
+    "Namespaces": {
+      
+    },
+    "Networks": [],
+    "Pid": 200,
+    "Pod": "",
+    "PodName": "",
+    "Ports": null,
+    "Restarts": 0,
+    "Size": null,
+    "StartedAt": 1796401303,
+    "State": "running",
+    "Status": "Up Less than a second",
+    "Created": 1796401303
+  },
+  {
+    "AutoRemove": false,
+    "Command": [
+      "sleep",
+      "1d"
+    ],
+    "CreatedAt": "Less than a second ago",
+    "CIDFile": "",
+    "Exited": false,
+    "ExitedAt": -62135596800,
+    "ExitCode": 0,
+    "ExposedPorts": null,
+    "Id": "72133746cc719ebfd57cea8eaebc437f87d09df7c3e3e83ec3c532800372e20d",
+    "Image": "docker.io/library/busybox:latest",
+    "ImageID": "d2482869a6b838d3b4c9cad0c8085c06277909482771eb525d298fc3a7d07927",
+    "IsInfra": false,
+    "Labels": null,
+    "Mounts": [],
+    "Names": [
+      "c2"
+    ],
+    "Namespaces": {
+      
+    },
+    "Networks": [],
+    "Pid": 221,
+    "Pod": "",
+    "PodName": "",
+    "Ports": null,
+    "Restarts": 0,
+    "Size": null,
+    "StartedAt": 1796401303,
+    "State": "running",
+    "Status": "Up Less than a second",
+    "Created": 1796401303
+  }
+]

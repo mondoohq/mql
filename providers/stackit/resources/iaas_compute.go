@@ -28,7 +28,7 @@ func (r *mqlStackit) backups() ([]any, error) {
 	resp, err := client.DefaultAPI.ListBackups(bgctx(), c.ProjectID(), c.Region()).Execute()
 	if err != nil {
 		if isAccessDenied(err) {
-			return []any{}, nil
+			return deniedList(err)
 		}
 		return nil, err
 	}
@@ -99,16 +99,7 @@ func (r *mqlStackitBackup) volume() (*mqlStackitVolume, error) {
 }
 
 func (r *mqlStackitBackup) snapshot() (*mqlStackitSnapshot, error) {
-	if r.cacheSnapshotId == "" {
-		return markNull[mqlStackitSnapshot](&r.Snapshot)
-	}
-	res, err := NewResource(r.MqlRuntime, "stackit.snapshot", map[string]*llx.RawData{
-		"id": llx.StringData(r.cacheSnapshotId),
-	})
-	if err != nil {
-		return nil, err
-	}
-	return res.(*mqlStackitSnapshot), nil
+	return refByKey(r.MqlRuntime, "stackit.snapshot", "id", r.cacheSnapshotId, &r.Snapshot)
 }
 
 type mqlStackitAffinityGroupInternal struct {
@@ -129,7 +120,7 @@ func (r *mqlStackit) affinityGroups() ([]any, error) {
 	resp, err := client.DefaultAPI.ListAffinityGroups(bgctx(), c.ProjectID(), c.Region()).Execute()
 	if err != nil {
 		if isAccessDenied(err) {
-			return []any{}, nil
+			return deniedList(err)
 		}
 		return nil, err
 	}

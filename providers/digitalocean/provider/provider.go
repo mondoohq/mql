@@ -6,6 +6,7 @@ package provider
 import (
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"slices"
 
@@ -83,7 +84,8 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 
 	// Discovery expands the account into specific child assets
 	// (databases, Kubernetes clusters, load balancers, firewalls,
-	// Spaces buckets, and GradientAI agents). Default to "auto" so a
+	// Spaces buckets, GradientAI agents, App Platform apps, and
+	// Functions namespaces). Default to "auto" so a
 	// plain `digitalocean` scan surfaces per-resource assets alongside
 	// the account.
 	discoverTargets := []string{connection.DiscoveryAuto}
@@ -95,9 +97,7 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 	}
 	conf.Discover = &inventory.Discovery{Targets: discoverTargets}
 
-	for k, v := range parseFlagsToFiltersOpts(flags) {
-		conf.Options[k] = v
-	}
+	maps.Copy(conf.Options, parseFlagsToFiltersOpts(flags))
 
 	asset := inventory.Asset{
 		Connections: []*inventory.Config{conf},
@@ -200,7 +200,12 @@ func (s *Service) detect(asset *inventory.Asset, conn *connection.DigitaloceanCo
 	}
 
 	asset.Id = conn.Conf.Type
-	asset.Name = "DigitalOcean Account"
+	if asset.Name == "" {
+		asset.Name = conn.AccountName()
+	}
+	if asset.Name == "" {
+		asset.Name = "DigitalOcean"
+	}
 	asset.Platform = connection.AccountPlatform()
 	asset.PlatformIds = []string{connection.NewAccountIdentifier(conn.AccountUUID())}
 	return nil

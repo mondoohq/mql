@@ -33,6 +33,8 @@ func TestPipeSourceType(t *testing.T) {
 		{"dynamodb via ARN only", "arn:aws:dynamodb:us-east-1:111:table/foo/stream/2024", nil, "dynamodbStream"},
 		{"mq via ARN only", "arn:aws:mq:us-east-1:111:broker:foo:b-uuid", nil, "activeMQ"},
 		{"kafka via ARN only", "arn:aws:kafka:us-east-1:111:cluster/foo/uuid", nil, "msk"},
+		{"sqs via aws-us-gov ARN", "arn:aws-us-gov:sqs:us-gov-west-1:111:my-queue", nil, "sqs"},
+		{"kinesis via aws-cn ARN", "arn:aws-cn:kinesis:cn-north-1:111:stream/foo", nil, "kinesisStream"},
 
 		// Empty / unknown
 		{"empty ARN, nil params", "", nil, "unknown"},
@@ -165,7 +167,7 @@ func TestPipeFilterCriteriaFromDescribe(t *testing.T) {
 	})
 	t.Run("returns the criteria when present", func(t *testing.T) {
 		fc := &pipes_types.FilterCriteria{
-			Filters: []pipes_types.Filter{{Pattern: ptr(`{"source":["aws.s3"]}`)}},
+			Filters: []pipes_types.Filter{{Pattern: new(`{"source":["aws.s3"]}`)}},
 		}
 		got := pipeFilterCriteriaFromDescribe(&pipes.DescribePipeOutput{
 			SourceParameters: &pipes_types.PipeSourceParameters{FilterCriteria: fc},
@@ -174,4 +176,5 @@ func TestPipeFilterCriteriaFromDescribe(t *testing.T) {
 	})
 }
 
-func ptr[T any](v T) *T { return &v }
+//go:fix inline
+func ptr[T any](v T) *T { return new(v) }

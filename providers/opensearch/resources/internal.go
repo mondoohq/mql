@@ -9,3 +9,9 @@ package resources
 type mqlOpensearchRoleInternal struct {
 	cacheRole *osRole
 }
+
+// mqlOpensearchNodeInternal shares one nodes stats read among the nodes of a
+// listing, so reading indexing pressure on every node costs one request.
+type mqlOpensearchNodeInternal struct {
+	cacheStats *nodeIndexingPressure
+}

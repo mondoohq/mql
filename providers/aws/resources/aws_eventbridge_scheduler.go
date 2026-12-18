@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws/arn"
 	"github.com/aws/aws-sdk-go-v2/service/scheduler"
 	scheduler_types "github.com/aws/aws-sdk-go-v2/service/scheduler/types"
 	"github.com/rs/zerolog/log"
@@ -353,30 +354,31 @@ func (a *mqlAwsEventbridgeSchedule) target() (*mqlAwsEventbridgeScheduleTarget, 
 }
 
 // scheduleTargetType discriminates the target type for audit queries. Order
-// matters: more specific ARN prefixes (universal target) first.
+// matters: the universal target, a scheduler ARN, comes first.
 func scheduleTargetType(arnVal string, t *scheduler_types.Target) string {
+	svc := arnService(arnVal)
 	switch {
-	case strings.HasPrefix(arnVal, "arn:aws:scheduler:::aws-sdk:"):
+	case isUniversalTargetArn(arnVal):
 		return "universal"
-	case strings.HasPrefix(arnVal, "arn:aws:lambda:"):
+	case svc == "lambda":
 		return "lambda"
-	case strings.HasPrefix(arnVal, "arn:aws:sqs:"):
+	case svc == "sqs":
 		return "sqs"
-	case strings.HasPrefix(arnVal, "arn:aws:sns:"):
+	case svc == "sns":
 		return "sns"
-	case strings.HasPrefix(arnVal, "arn:aws:states:"):
+	case svc == "states":
 		return "stepFunction"
-	case strings.HasPrefix(arnVal, "arn:aws:kinesis:"):
+	case svc == "kinesis":
 		return "kinesis"
-	case strings.HasPrefix(arnVal, "arn:aws:firehose:"):
+	case svc == "firehose":
 		return "firehose"
-	case strings.HasPrefix(arnVal, "arn:aws:ecs:"):
+	case svc == "ecs":
 		return "ecs"
-	case strings.HasPrefix(arnVal, "arn:aws:events:"):
+	case svc == "events":
 		return "eventBridge"
-	case strings.HasPrefix(arnVal, "arn:aws:sagemaker:") && strings.Contains(arnVal, ":pipeline/"):
+	case svc == "sagemaker" && strings.Contains(arnVal, ":pipeline/"):
 		return "sagemakerPipeline"
-	case strings.HasPrefix(arnVal, "arn:aws:codebuild:"):
+	case svc == "codebuild":
 		return "codebuild"
 	}
 	if t != nil {
@@ -662,7 +664,7 @@ func (a *mqlAwsEventbridgeScheduleTarget) universalTarget() (*mqlAwsEventbridgeS
 		return nil, nil
 	}
 	arnVal := *a.cacheTarget.Arn
-	if !strings.HasPrefix(arnVal, "arn:aws:scheduler:::aws-sdk:") {
+	if !isUniversalTargetArn(arnVal) {
 		a.UniversalTarget.State = plugin.StateIsNull | plugin.StateIsSet
 		return nil, nil
 	}
@@ -678,15 +680,32 @@ func (a *mqlAwsEventbridgeScheduleTarget) universalTarget() (*mqlAwsEventbridgeS
 	return res.(*mqlAwsEventbridgeScheduleTargetUniversalTarget), nil
 }
 
+// universalTargetResource returns the aws-sdk:<service>:<action> resource of a
+// universal target ARN (arn:<partition>:scheduler:::aws-sdk:<service>:<action>)
+// in any partition, and whether arnVal is one.
+func universalTargetResource(arnVal string) (string, bool) {
+	parsed, err := arn.Parse(arnVal)
+	if err != nil || parsed.Service != "scheduler" || parsed.Region != "" || parsed.AccountID != "" {
+		return "", false
+	}
+	return strings.CutPrefix(parsed.Resource, "aws-sdk:")
+}
+
+// isUniversalTargetArn reports whether arnVal is an EventBridge Scheduler
+// universal target ARN in any partition.
+func isUniversalTargetArn(arnVal string) bool {
+	_, ok := universalTargetResource(arnVal)
+	return ok
+}
+
 // parseUniversalTargetArn extracts (service, action) from
-// arn:aws:scheduler:::aws-sdk:<service>:<action>. On malformed input both
-// return values are empty strings — caller can detect and report.
+// arn:<partition>:scheduler:::aws-sdk:<service>:<action>. On malformed input
+// both return values are empty strings, so the caller can detect and report.
 func parseUniversalTargetArn(arnVal string) (service, action string) {
-	const prefix = "arn:aws:scheduler:::aws-sdk:"
-	if !strings.HasPrefix(arnVal, prefix) {
+	rest, ok := universalTargetResource(arnVal)
+	if !ok {
 		return "", ""
 	}
-	rest := strings.TrimPrefix(arnVal, prefix)
 	idx := strings.Index(rest, ":")
 	if idx <= 0 || idx == len(rest)-1 {
 		return "", ""

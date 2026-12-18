@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/mssql"
 option go_package = "go.mondoo.com/mql/providers/mssql/resources"
@@ -25,7 +26,11 @@ mssql @root {}
 // service identity (`serviceAccount`, `servicePrincipalNames`), and the full
 // set of server principals, permissions, databases, credentials, linked
 // servers, proxy accounts, and audits. Surface-area sp_configure options are
-// available through `configurations`.
+// available through `configurations`. `serverCertificates`,
+// `negotiatedTlsVersion`, `negotiatedCipherSuite`,
+// `negotiatedKeyExchangeGroup`, and `isConnectionEncrypted` describe the TLS
+// session of the scan's own connection, for example
+// `mssql.server.serverCertificates.first.signingAlgorithm`.
 mssql.server @defaults("name version edition") {
   // Configured instance name reported by SERVERPROPERTY('ServerName')
   name string
@@ -52,8 +57,15 @@ mssql.server @defaults("name version edition") {
   versionBanner string
   // Product version number, for example 16.0.1000.6
   productVersion @maturity("deprecated") @replaced_by("asset.version") string
-  // Service pack or cumulative update level
+  // Service pack level, for example RTM or SP1
+  //
+  // The release level without the cumulative update, so an RTM-CU27 build
+  // reads RTM. Read productUpdateLevel for the cumulative update.
   productLevel string
+  // Cumulative update level, for example CU27
+  //
+  // Null when no cumulative update is installed on the release level.
+  productUpdateLevel string
   // Product edition, for example Enterprise or Developer
   edition string
   // Whether the instance is part of a failover cluster
@@ -70,6 +82,58 @@ mssql.server @defaults("name version edition") {
   // xp_instance_regread. Null when the value cannot be read (for example on
   // Linux or without sufficient privileges) rather than a misleading false.
   forceEncryption() bool
+  // Whether the server requires TDS 8.0 strict encryption (Force Strict Encryption)
+  //
+  // Reads the SuperSocketNetLib\ForceStrictEncryption registry value via
+  // xp_instance_regread. When true, clients must connect with encrypt=strict,
+  // which runs TLS on the socket before any TDS traffic. Null when the value
+  // cannot be read (for example on Linux or without sufficient privileges).
+  forceStrictEncryption() bool
+  // Thumbprint of the certificate the instance is configured to use for TLS
+  //
+  // SHA-1 thumbprint of the certificate in the Windows certificate store,
+  // read from the SuperSocketNetLib\Certificate registry value via
+  // xp_instance_regread, in upper case. Null when no certificate is configured
+  // (the instance then uses a self-signed certificate it generates at startup)
+  // or the value cannot be read.
+  certificateThumbprint() string
+  // Certificate chain the server presented to the scan
+  //
+  // Certificates from the TLS handshake of the scan's own connection, leaf
+  // first, with their key algorithm and size, signature algorithm, and
+  // validity. Null when the connection is not encrypted (encrypt disabled) or
+  // uses Microsoft Entra ID token authentication.
+  serverCertificates() []network.certificate
+  // TLS protocol version of the scan's connection
+  //
+  // Version negotiated with the server, for example "TLS 1.2" or "TLS 1.3".
+  // Null when the connection is not encrypted or uses Microsoft Entra ID
+  // token authentication.
+  negotiatedTlsVersion() string
+  // TLS cipher suite of the scan's connection
+  //
+  // IANA name of the cipher suite negotiated with the server, for example
+  // "TLS_AES_256_GCM_SHA384" or "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384". Null
+  // when the connection is not encrypted or uses Microsoft Entra ID token
+  // authentication.
+  negotiatedCipherSuite() string
+  // TLS key exchange group of the scan's connection
+  //
+  // IANA name of the named group negotiated with the server over TLS 1.3, for
+  // example "X25519MLKEM768", "x25519", or "secp384r1". The scan offers the
+  // hybrid post-quantum group X25519MLKEM768 alongside the classical groups,
+  // so a classical group means the server did not select the hybrid one. Null
+  // when the connection is not encrypted, uses Microsoft Entra ID token
+  // authentication, or is a TLS 1.2 session, whose key exchange is classical
+  // whatever the group.
+  negotiatedKeyExchangeGroup() string
+  // Whether the scan's connection is encrypted after login
+  //
+  // The encrypt_option of the scan's own session in sys.dm_exec_connections.
+  // False when only the login exchange was encrypted (encrypt optional against
+  // a server that does not force encryption), even though a TLS session was
+  // negotiated for the login.
+  isConnectionEncrypted() bool
   // Extended Protection for Authentication (EPA) setting
   //
   // One of Off, Allowed, or Required. Allowed and Required both defend against
@@ -240,18 +304,28 @@ mssql.serverRole @defaults("name") {
 //
 // A single row from sys.server_permissions or sys.database_permissions
 // describing a permission granted or denied to a principal. `state` is GRANT,
-// DENY, or GRANT_WITH_GRANT, `permissionName` is the permission (for example
-// CONTROL SERVER or CONNECT), and `class` names the securable class the
-// permission applies to.
+// DENY, or GRANT_WITH_GRANT_OPTION, `permissionName` is the permission (for
+// example CONTROL SERVER or CONNECT), `class` names the securable class the
+// permission applies to, and `securableName` the securable itself, for example
+// the login an IMPERSONATE applies to.
 mssql.permission @defaults("permissionName state") {
   // Permission name, for example CONTROL SERVER, IMPERSONATE, or CONNECT
   permissionName string
-  // Grant state: GRANT, DENY, or GRANT_WITH_GRANT
+  // Grant state: GRANT, DENY, or GRANT_WITH_GRANT_OPTION
   state string
   // Securable class, for example SERVER, DATABASE, or OBJECT_OR_COLUMN
   class string
-  // Name of the principal the permission applies to
+  // Name of the principal the permission is granted or denied to
   granteeName string
+  // Name of the securable the permission applies to
+  //
+  // Empty for the server itself, the database name for a DATABASE-class
+  // permission, schema.object for an object, and the principal, endpoint,
+  // schema, assembly, type, or key name for those classes, for example "sa"
+  // for IMPERSONATE ON LOGIN::sa.
+  securableName string
+  // Column a column-level permission applies to, empty otherwise
+  columnName string
 }
 
 // SQL Server database
@@ -260,8 +334,8 @@ mssql.permission @defaults("permissionName state") {
 // principals (users and roles), and securable objects. Exposes ownership
 // (`ownerName`), security-relevant flags (`isTrustworthy`, `isEncrypted` for
 // TDE, `containment`, `isAutoCloseOn`), and the database principals,
-// permissions, scoped credentials, encryption keys, and CLR assemblies it
-// contains. Selected by `name`, for example
+// permissions, scoped credentials, encryption keys, certificates, and CLR
+// assemblies it contains. Selected by `name`, for example
 // `mssql.server.databases.where(name == "msdb").first`.
 mssql.database @defaults("name") {
   // Database name
@@ -273,6 +347,8 @@ mssql.database @defaults("name") {
   // Canonical SID (S-1-5-...) of the database owner
   ownerSid string
   // Principal id of the database owner within the instance
+  //
+  // Null when the owner is not visible to the scanning login.
   ownerPrincipalId int
   // When the database was created
   createDate time
@@ -289,12 +365,19 @@ mssql.database @defaults("name") {
   // if the owner is highly privileged.
   isTrustworthy bool
   // Whether Transparent Data Encryption (TDE) is enabled
+  //
+  // encryptionKey has the key TDE encrypts the database with, its algorithm,
+  // and what protects it.
   isEncrypted bool
   // Whether AUTO_CLOSE is on
   isAutoCloseOn bool
   // Containment mode: NONE or PARTIAL
   containment string
   // Database state, for example ONLINE or OFFLINE
+  //
+  // The principals, permissions, keys, and other catalog collections of a
+  // database that is not ONLINE cannot be read and return an error; filter on
+  // stateDesc == "ONLINE" to leave such databases out.
   stateDesc string
   // Whether Service Broker is enabled
   isBrokerEnabled bool
@@ -312,6 +395,16 @@ mssql.database @defaults("name") {
   symmetricKeys() []mssql.symmetricKey
   // Asymmetric keys defined in the database
   asymmetricKeys() []mssql.asymmetricKey
+  // Certificates stored in the database
+  //
+  // The certificates of the master database protect database encryption keys
+  // (TDE) and backup encryption; those of a user database sign modules or
+  // map to users.
+  certificates() []mssql.certificate
+  // Database encryption key (TDE)
+  //
+  // Null when the database has no database encryption key.
+  encryptionKey() mssql.databaseEncryptionKey
   // CLR assemblies registered in the database
   clrAssemblies() []mssql.clrAssembly
   // Database-level audit specifications
@@ -535,7 +628,7 @@ mssql.audit @defaults("name isEnabled") {
 // A server-level or database-level specification (sys.server_audit_specifications
 // or sys.database_audit_specifications) that binds a set of audited actions to
 // an audit. `auditName` names the parent audit, `isEnabled` reports whether the
-// specification is active, and `details` lists the audited action groups.
+// specification is active, and `actionGroups` and `auditedActions` list what it audits.
 mssql.auditSpecification @defaults("name isEnabled") {
   // Specification name
   name string
@@ -546,8 +639,16 @@ mssql.auditSpecification @defaults("name isEnabled") {
   // Audited action groups mapped to their state
   //
   // Keys are audited action group names (for example SUCCESSFUL_LOGIN_GROUP or
-  // FAILED_LOGIN_GROUP) and values are the recorded audit-action state.
+  // FAILED_LOGIN_GROUP) and values are the recorded audit-action state. An
+  // action audited on several objects appears once, with the state of only
+  // one of those rows; read auditedActions for the per-object entries.
   actionGroups map[string]string
+  // Audited actions, one entry per row of the specification
+  //
+  // An action group by name, for example FAILED_LOGIN_GROUP, and an
+  // object-level action as written in the specification, for example
+  // "SELECT ON OBJECT::dbo.t1 BY public".
+  auditedActions []string
 }
 
 // SQL Server symmetric key
@@ -578,6 +679,101 @@ mssql.asymmetricKey @defaults("name algorithm") {
   algorithm string
   // Key length in bits
   keyLength int
+}
+
+// SQL Server certificate
+//
+// A certificate (sys.certificates) stored in a database, selected by `name`.
+// Reports the subject, issuer, serial number, SHA-1 `thumbprint`, validity
+// (`startDate`, `expiryDate`), key length, and how the private key is
+// protected (`privateKeyEncryptionType`, `privateKeyLastBackupDate`).
+// `certificate` parses the X.509 certificate itself, with its public key
+// algorithm and signature algorithm, for example
+// `mssql.server.databases.where(name == "master").first.certificates.where(name == "TDECert").first.certificate.signingAlgorithm`.
+mssql.certificate @defaults("name subject expiryDate") {
+  // Certificate name, unique within the database
+  name string
+  // Certificate id within the database
+  certificateId int
+  // Subject of the certificate
+  subject string
+  // Name of the certificate issuer
+  issuerName string
+  // Serial number of the certificate, as SQL Server reports it
+  serialNumber string
+  // SHA-1 thumbprint of the certificate, in upper-case hex
+  //
+  // The value the encryptor thumbprint of a database encryption key or a
+  // backup set names, for example 971DDFC4A8CFBF08603556E8DA5C411F0C752B7B.
+  thumbprint string
+  // Start of the certificate's validity period
+  startDate time
+  // End of the certificate's validity period
+  expiryDate time
+  // Length of the certificate's key in bits
+  //
+  // Null before SQL Server 2016, which does not report it.
+  keyLength int
+  // How the private key is protected
+  //
+  // One of ENCRYPTED_BY_MASTER_KEY, ENCRYPTED_BY_PASSWORD, or NO_PRIVATE_KEY.
+  privateKeyEncryptionType string
+  // When the private key was last exported in a backup
+  //
+  // Null when the private key has never been backed up.
+  privateKeyLastBackupDate time
+  // Whether the certificate is used to start encrypted Service Broker dialogs
+  isActiveForBeginDialog bool
+  // X.509 certificate
+  //
+  // The certificate parsed from the DER that CERTENCODED returns. Null when
+  // SQL Server returns no encoded certificate for it.
+  certificate() network.certificate
+}
+
+// SQL Server database encryption key
+//
+// The key (sys.dm_database_encryption_keys) that Transparent Data Encryption
+// (TDE) encrypts a database with. Reports the encryption state, the key's
+// algorithm and length, and what protects the key: `encryptorType`, with the
+// protecting certificate in master as `encryptorCertificate` or the
+// protecting asymmetric key in master as `encryptorAsymmetricKey`. The dates
+// show when the key was created, regenerated, and last protected, for example
+// `mssql.server.databases.where(isEncrypted).all(encryptionKey.keyAlgorithm == "AES" && encryptionKey.keyLength >= 256)`.
+mssql.databaseEncryptionKey @defaults("encryptionState keyAlgorithm keyLength") {
+  // Encryption state of the database
+  //
+  // One of NONE, UNENCRYPTED, ENCRYPTION_IN_PROGRESS, ENCRYPTED,
+  // KEY_CHANGE_IN_PROGRESS, DECRYPTION_IN_PROGRESS, or
+  // PROTECTION_CHANGE_IN_PROGRESS.
+  encryptionState string
+  // Encryption algorithm of the key: AES or TRIPLE_DES_3KEY
+  keyAlgorithm string
+  // Length of the key in bits
+  keyLength int
+  // Type of the key's encryptor: CERTIFICATE or ASYMMETRIC KEY
+  encryptorType string
+  // Certificate in master that protects the key
+  //
+  // Null when an asymmetric key protects the key, or when no certificate in
+  // master has the encryptor thumbprint.
+  encryptorCertificate() mssql.certificate
+  // Asymmetric key in master that protects the key
+  //
+  // Null when a certificate protects the key, or when no asymmetric key in
+  // master has the encryptor thumbprint, as for the key SQL Server manages
+  // for tempdb.
+  encryptorAsymmetricKey() mssql.asymmetricKey
+  // When the key was created
+  createDate time
+  // When the key was last regenerated
+  regenerateDate time
+  // When the key's encryptor was last set
+  //
+  // Null when SQL Server reports no date.
+  setDate time
+  // When the key was last opened
+  openedDate time
 }
 
 // SQL Server backup record

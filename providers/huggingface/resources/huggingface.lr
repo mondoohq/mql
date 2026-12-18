@@ -12,7 +12,7 @@ option root = "huggingface"
 // Hugging Face account reachable through the configured API token, and
 // the entry point for auditing everything that token can access: the
 // authenticated user, organization memberships, models, datasets,
-// Spaces, webhooks, and inference endpoints. Query it to inventory
+// Spaces, webhooks, inference endpoints, and jobs. Query it to inventory
 // hosted AI assets and to understand the reach of the credential in use.
 huggingface @defaults("user.name") @root {
   // Authenticated user
@@ -29,6 +29,13 @@ huggingface @defaults("user.name") @root {
   webhooks() []huggingface.webhook
   // Inference endpoints for the authenticated user
   inferenceEndpoints() []huggingface.inferenceEndpoint
+  // Jobs in the namespace
+  //
+  // Every job the namespace has run or is running, including finished and
+  // canceled ones the Hub still lists.
+  jobs() []huggingface.job
+  // Scheduled jobs in the namespace
+  scheduledJobs() []huggingface.scheduledJob
 }
 
 // Hugging Face user account
@@ -68,6 +75,157 @@ huggingface.organization @defaults("name") {
   // Authenticated user's role in this organization
   roleInOrg string
   isEnterprise bool
+  // Subscription plan of the organization
+  //
+  // One of team, enterprise, plus, or academia. Null when the Hub reports no
+  // plan, as on a free organization.
+  plan string
+  // Security restrictions on the credential in use for this organization
+  //
+  // Restrictions the organization applies to the current credential when it
+  // reads the organization's data. Entries are mfa (two-factor
+  // authentication), sso (single sign-on), ip (address allowlist),
+  // token-policy (token approval policy), and token-revoked (an administrator
+  // withdrew the token's access). Null when the Hub did not report the list.
+  securityRestrictions []string
+  // Members of the organization
+  //
+  // Includes external collaborators when the credential belongs to an
+  // organization administrator.
+  members() []huggingface.organization.member
+  // Network security settings of the organization
+  networkSecurity() huggingface.organization.networkSecuritySettings
+  // Access tokens held by members of the organization
+  memberTokens() []huggingface.organization.memberToken
+}
+
+// Member of a Hugging Face organization
+//
+// One account in the organization with its organization role, whether it has
+// two-factor authentication enabled, whether it is an external collaborator,
+// and the resource groups it belongs to. Use it to find members without
+// two-factor authentication, or administrators who should not be.
+private huggingface.organization.member @defaults("name role") {
+  // Hub user ID of the member
+  id string
+  // Username of the member
+  name string
+  fullname string
+  // Role in the organization
+  //
+  // One of admin, write, contributor, read, or no_access.
+  role string
+  // Whether the member has two-factor authentication enabled
+  //
+  // Null when the Hub did not report it, which is not the same as disabled.
+  twoFaEnabled bool
+  // Whether the member is an external collaborator rather than a full member
+  //
+  // Null when the Hub did not report it.
+  isExternalCollaborator bool
+  // Email address the member verified through the organization's single sign-on
+  //
+  // Reported on Team and Enterprise organizations to organization
+  // administrators. Null otherwise.
+  verifiedEmail string
+  // Resource groups the member belongs to
+  resourceGroups []huggingface.organization.member.resourceGroup
+}
+
+// Resource group membership of a Hugging Face organization member
+//
+// One resource group a member belongs to, with the role the member holds in it
+// and the role assigned to the member there.
+private huggingface.organization.member.resourceGroup @defaults("name role") {
+  // Resource group ID
+  id string
+  // Resource group name
+  name string
+  // Role the member holds in the resource group
+  //
+  // One of admin, write, contributor, read, or no_access.
+  role string
+  // Role assigned to the member in the resource group
+  //
+  // One of admin, write, contributor, read, no_access, or inherit.
+  assignedRole string
+}
+
+// Network security settings of a Hugging Face organization
+//
+// Organization-wide network controls: whether authentication is enforced,
+// whether access is limited to the CIDR ranges in ipRanges, and the content
+// rules that block or allow kinds of repositories. Available on Team and
+// Enterprise organizations. The field reads null when the plan lacks the
+// feature or the credential cannot read the settings.
+private huggingface.organization.networkSecuritySettings @defaults("enforceAuth enforceIpRestriction") {
+  // Whether the organization enforces authentication
+  enforceAuth bool
+  // Whether access is limited to the ranges in ipRanges
+  enforceIpRestriction bool
+  // CIDR ranges declared for the organization
+  ipRanges []string
+  // Whether ipRanges match the CIDR ranges an administrator validated
+  areCidrRangesApproved bool
+  // Content rules that block kinds of repositories
+  blockedContents []huggingface.organization.contentRule
+  // Content rules that allow kinds of repositories
+  allowedContents []huggingface.organization.contentRule
+}
+
+// Content rule in Hugging Face organization network security settings
+//
+// One rule naming a kind of repository and the scope it matches.
+private huggingface.organization.contentRule @defaults("resource scope") {
+  // Kind of repository the rule applies to
+  //
+  // One of dataset, model, space, bucket, kernel, container, or * for every
+  // kind.
+  resource string
+  // Scope the rule matches
+  scope string
+}
+
+// Access token of a Hugging Face organization member
+//
+// One access token held by a member of the organization: its role, when it
+// was created and last used, the member who owns it, its status in the
+// organization's token approval flow, and the permissions a fineGrained token
+// holds on the organization and its repositories. Token values are never
+// exposed. Available on Team and Enterprise organizations; revoked tokens are
+// not listed.
+private huggingface.organization.memberToken @defaults("displayName role") {
+  // Token ID
+  id string
+  // Name the owner gave the token
+  //
+  // Reported by organizations that require administrator approval of member
+  // tokens. Null otherwise.
+  displayName string
+  // Token role
+  //
+  // One of read, write, or fineGrained. A read or write token reaches
+  // everything its owner can reach.
+  role string
+  // When the token was created or last rotated
+  createdAt time
+  // When the token last authenticated a request
+  //
+  // Null on a token that has never been used.
+  lastUsedAt time
+  // Member who owns the token
+  //
+  // Null when the owner is not among the organization's listed members.
+  owner() huggingface.organization.member
+  // Status of the token in the organization's approval flow
+  //
+  // One of pending, approved, denied, or revoked. Null when the organization
+  // does not require approval and the token's access was never revoked.
+  authorizationStatus string
+  // Permissions a fineGrained token holds on the organization and its repositories
+  //
+  // Null on read and write tokens, whose access is not a permission list.
+  scopedPermissions []huggingface.accessToken.scope
 }
 
 // Hugging Face access token
@@ -85,6 +243,10 @@ huggingface.accessToken @defaults("displayName role") {
   // One of read, write, or fineGrained.
   role string
   createdAt time
+  // When the token expires
+  //
+  // Null on a token that never expires.
+  expiresAt time
   // Whether the token can download from gated (access-restricted) repositories
   canReadGatedRepos bool
   // Global permissions granted to the token
@@ -138,6 +300,13 @@ huggingface.model @defaults("id author") {
   lastModified time
   // Whether the model requires access approval
   gated bool
+  // How access to the model is granted
+  //
+  // One of false when the model is ungated, auto when any account that accepts
+  // the terms is admitted straight away, or manual when a repository owner
+  // reviews each request. Null when the Hub did not report the setting, which
+  // is not the same as ungated.
+  gatedMode string
   disabled bool
   license() string
   // Parsed YAML frontmatter from the model card (datasets, language, metrics, base_model, etc.)
@@ -152,6 +321,88 @@ huggingface.model @defaults("id author") {
   // single `rfilename` key holding the file path relative to the
   // repository root.
   siblings() []dict
+  // Malware and unsafe-serialization scan of the model files
+  securityStatus() huggingface.repositoryScan
+  // Trusted publishers allowed to act on the model
+  //
+  // Empty when the credential cannot read the repository settings.
+  trustedPublishers() []huggingface.trustedPublisher
+  // Pending and accepted requests for access to the model
+  //
+  // Empty on a model that is not gated, and when the credential cannot read
+  // the requests.
+  accessRequests() []huggingface.accessRequest
+  // Third-party inference providers serving the model
+  //
+  // Empty when no inference provider serves the model.
+  inferenceProviders() []huggingface.model.inferenceProvider
+  // Parameters in the safetensors weights
+  //
+  // Null when the model has no safetensors weights.
+  parameterCount() int
+  // Parameters in the safetensors weights per data type
+  //
+  // Keyed by data type, for example BF16 or F32. Null when the model has no
+  // safetensors weights.
+  parameterDtypes() map[string]int
+  // Architecture recorded in the GGUF weights
+  //
+  // For example llama. Null when the model has no GGUF weights.
+  ggufArchitecture() string
+  // Context length recorded in the GGUF weights
+  //
+  // Null when the model has no GGUF weights.
+  ggufContextLength() int
+  // Parameters in the GGUF weights
+  //
+  // Null when the model has no GGUF weights.
+  ggufParameterCount() int
+  // Size in bytes of the GGUF files
+  //
+  // Null when the model has no GGUF weights.
+  ggufFileSize() int
+  // How the model derives from its base models
+  //
+  // One of adapter, finetune, merge, or quantized. Null when the model names
+  // no base model.
+  baseModelRelation() string
+  // Models this model derives from
+  //
+  // Read from the base_model entry of the model card. A base model that no
+  // longer exists, or that the credential cannot see, is left out.
+  baseModels() []huggingface.model
+  // ID of the organization resource group the model belongs to
+  //
+  // Null when the model is in no resource group.
+  resourceGroupId() string
+  // Name of the organization resource group the model belongs to
+  //
+  // Null when the model is in no resource group.
+  resourceGroupName() string
+  // Storage in bytes the repository uses across all revisions
+  usedStorage() int
+}
+
+// Inference provider serving a Hugging Face model
+//
+// One third-party provider that serves the model through Hugging Face
+// inference providers, with the provider's own ID for the model, the status
+// of the mapping, and the task it serves.
+private huggingface.model.inferenceProvider @defaults("provider status") {
+  // Provider name
+  //
+  // For example together, fireworks-ai, or amazon-bedrock.
+  provider string
+  // Provider's own ID for the model
+  providerModelId string
+  // Status of the mapping
+  //
+  // One of live or staging.
+  status string
+  // Task the provider serves the model for
+  //
+  // For example conversational or text-generation.
+  task string
 }
 
 // Hugging Face dataset repository
@@ -167,9 +418,53 @@ huggingface.dataset @defaults("id") {
   description string
   tags []string
   author string
+  // Downloads recorded in the last 30 days
   downloads int
+  // Downloads recorded since the dataset was created
+  downloadsAllTime int
   likes int
   private bool
+  // Whether the dataset requires access approval
+  gated bool
+  // How access to the dataset is granted
+  //
+  // One of false when the dataset is ungated, auto when any account that
+  // accepts the terms is admitted straight away, or manual when a repository
+  // owner reviews each request. Null when the Hub did not report the setting,
+  // which is not the same as ungated.
+  gatedMode string
+  // Whether the dataset has been disabled by the Hub
+  disabled bool
+  createdAt time
+  lastModified time
+  // Git SHA of the current revision
+  sha string
+  // Malware and unsafe-serialization scan of the dataset files
+  securityStatus() huggingface.repositoryScan
+  // Trusted publishers allowed to act on the dataset
+  //
+  // Empty when the credential cannot read the repository settings.
+  trustedPublishers() []huggingface.trustedPublisher
+  // Pending and accepted requests for access to the dataset
+  //
+  // Empty on a dataset that is not gated, and when the credential cannot read
+  // the requests.
+  accessRequests() []huggingface.accessRequest
+  // License declared in the dataset card
+  //
+  // For example mit or apache-2.0. A card that lists several licenses gives
+  // them joined with a comma. Empty when the card declares none.
+  license string
+  // Parsed YAML front matter of the dataset card
+  cardData dict
+  // ID of the organization resource group the dataset belongs to
+  //
+  // Null when the dataset is in no resource group.
+  resourceGroupId string
+  // Name of the organization resource group the dataset belongs to
+  //
+  // Null when the dataset is in no resource group.
+  resourceGroupName string
 }
 
 // Hugging Face Space application
@@ -187,6 +482,243 @@ huggingface.space @defaults("id") {
   author string
   likes int
   private bool
+  // Stack that runs the Space
+  //
+  // One of gradio, streamlit, docker, or static. A docker Space runs an image
+  // the author controls, so it is not limited to the hosted app frameworks.
+  sdk string
+  // Region the Space runs in
+  //
+  // For example us or eu. A Space pinned to eu keeps its data and traffic in
+  // the European Union.
+  region string
+  // Host label the Space is served from under hf.space
+  subdomain string
+  // Whether the Space has been disabled by the Hub
+  disabled bool
+  createdAt time
+  lastModified time
+  // Git SHA of the current revision
+  sha string
+  // Execution state of the container serving the Space
+  runtime() huggingface.space.runtimeStatus
+  // Malware and unsafe-serialization scan of the Space files
+  securityStatus() huggingface.repositoryScan
+  // Trusted publishers allowed to act on the Space
+  //
+  // Empty when the credential cannot read the repository settings.
+  trustedPublishers() []huggingface.trustedPublisher
+  // License declared in the Space README
+  //
+  // For example mit or apache-2.0. A card that lists several licenses gives
+  // them joined with a comma. Empty when the card declares none.
+  license string
+  // Parsed YAML front matter of the Space README
+  cardData dict
+  // ID of the organization resource group the Space belongs to
+  //
+  // Null when the Space is in no resource group.
+  resourceGroupId string
+  // Name of the organization resource group the Space belongs to
+  //
+  // Null when the Space is in no resource group.
+  resourceGroupName string
+  // Secrets set on the Space
+  //
+  // Names, descriptions, and update times only; secret values are never
+  // exposed. Reading them needs write access to the Space.
+  secrets() []huggingface.space.secret
+}
+
+// Secret of a Hugging Face Space
+//
+// One secret environment variable set on a Space: its name, the description
+// the owner gave it, and when it was last changed. The value is never exposed.
+private huggingface.space.secret @defaults("name") {
+  // Name of the secret environment variable
+  name string
+  // Description the owner gave the secret
+  //
+  // Null when the owner gave none.
+  description string
+  // When the secret was last changed
+  updatedAt time
+}
+
+// Trusted publisher of a Hugging Face repository
+//
+// External identity, such as a CI workflow, that may exchange an identity
+// token from its issuer for access to a repository without a stored Hub
+// token. The issuerUrl names the identity provider, claims lists what the
+// identity token must carry, and permissions lists what a matching identity
+// may do. A prefix rule on a claim admits every identity whose claim starts
+// with that value, so a short prefix can admit more workflows than intended.
+private huggingface.trustedPublisher @defaults("issuerUrl") {
+  // Trusted publisher ID
+  id string
+  // URL of the identity token issuer
+  issuerUrl string
+  // Claims an identity token must carry
+  //
+  // Keyed by claim name. Each value has a `kind` of eq (the claim must equal
+  // `value`) or prefix (the claim must start with `value`).
+  claims dict
+  // Permissions granted on the repository
+  //
+  // For example repo.content.read or repo.content.write.
+  permissions []string
+  // Further capabilities granted
+  //
+  // For example inference-api or request-gated-repos.
+  capabilities []string
+  // Name of the account that configured the trusted publisher
+  configuredBy string
+  createdAt time
+  // When the trusted publisher was last used
+  //
+  // Null when it has never been used.
+  lastUsedAt time
+}
+
+// Access request on a gated Hugging Face repository
+//
+// One request by an account to reach a gated model or dataset: who asked, the
+// status of the request, who granted it, and when it was made and reviewed.
+private huggingface.accessRequest @defaults("user status") {
+  // Access request ID
+  id string
+  // Username of the requester
+  //
+  // Null when the requester does not share their profile.
+  user string
+  // Request status
+  //
+  // One of pending or accepted.
+  status string
+  // Username of the account that granted access
+  //
+  // Null on a pending request and when the Hub reports no grantor.
+  grantedBy string
+  // When access was requested
+  requestedAt time
+  // When the request was reviewed
+  //
+  // Null on a request nobody has reviewed.
+  reviewedAt time
+}
+
+// Runtime state of a Hugging Face Space
+//
+// Execution state of the container serving a Space: the lifecycle stage, the
+// hardware it runs on and the hardware it was configured with, the replica
+// counts, the idle timeout after which it sleeps, whether developer mode is
+// on, and the domains it answers on. A Space with devMode enabled accepts SSH
+// into the running container, so leaving it on for a Space that serves real
+// traffic hands out a shell on the workload.
+private huggingface.space.runtimeStatus @defaults("stage currentHardware") {
+  // Lifecycle stage of the Space container
+  //
+  // Stages seen from the Hub include RUNNING, RUNNING_BUILDING,
+  // RUNNING_APP_STARTING, APP_STARTING, BUILDING, SLEEPING, PAUSED,
+  // RUNTIME_ERROR, BUILD_ERROR, CONFIG_ERROR, and NO_APP_FILE. The Hub adds
+  // stages as the platform changes, so treat the list as open.
+  stage string
+  // Hardware flavor the Space is running on
+  //
+  // For example cpu-basic, cpu-upgrade, zero-a10g, or l40sx1. Null while the
+  // Space is not running, which is not the same as running on the free tier.
+  currentHardware string
+  // Hardware flavor the Space is configured to use
+  //
+  // Null when no flavor has been requested.
+  requestedHardware string
+  // Replicas currently serving the Space
+  //
+  // Null while the Space is not running.
+  currentReplicas int
+  // Replicas the Space is configured to run
+  //
+  // Null when the Space scales automatically and no fixed count is set; see
+  // autoscaling.
+  requestedReplicas int
+  // Whether the Space scales its replica count automatically
+  autoscaling bool
+  // Idle seconds after which the Space sleeps
+  //
+  // Null on a Space that never sleeps. Zero would mean it sleeps immediately,
+  // so the two are kept apart.
+  gcTimeout int
+  // Whether developer mode is enabled
+  //
+  // Developer mode opens SSH access into the running container. Null when the
+  // Hub did not report the setting, which is not the same as off.
+  devMode bool
+  // Domains the Space answers on
+  domains []huggingface.space.domain
+  // Price in US dollars per minute of the hardware the Space is running on
+  //
+  // Null while the Space is not running, or when the Hub lists no price for
+  // the flavor.
+  currentHardwareCostPerMinute() float
+  // Price in US dollars per minute of the hardware the Space is configured to use
+  //
+  // Null when no flavor has been requested, or when the Hub lists no price for
+  // the flavor.
+  requestedHardwareCostPerMinute() float
+}
+
+// Domain a Hugging Face Space answers on
+//
+// One hostname bound to a Space together with the provisioning stage of that
+// binding. Every Space has a generated hf.space domain; further entries are
+// custom domains the owner attached.
+private huggingface.space.domain @defaults("domain stage") {
+  // Fully qualified domain name
+  domain string
+  // Provisioning stage of the domain
+  //
+  // For example READY when the domain serves traffic, or EXPIRED_CHALLENGE
+  // when its certificate validation lapsed and was never renewed.
+  stage string
+}
+
+// Security scan of a Hugging Face repository
+//
+// Verdict of the Hub's automated scan over the files in a model, dataset, or
+// Space repository, combining antivirus detection with analysis of the imports
+// a pickle-serialized file would execute. The scansDone field reports whether
+// the scan finished: a newly created or recently updated repository reports
+// false with an empty filesWithIssues, so a check that reads only
+// filesWithIssues passes on a repository nothing has looked at yet. Assert
+// scansDone alongside the file list.
+private huggingface.repositoryScan @defaults("scansDone") {
+  // Whether the Hub has finished scanning the repository
+  //
+  // False while a scan is outstanding. An empty filesWithIssues is evidence of
+  // a clean repository only when this is true.
+  scansDone bool
+  // Files the scan reported a finding on
+  //
+  // Empty when the repository is clean, and also empty while scansDone is
+  // false. Clean files are not listed.
+  filesWithIssues []huggingface.repositoryScan.file
+}
+
+// File flagged by a repository security scan
+//
+// One file the Hub's scan reported a finding on, located by path within the
+// repository and graded by level.
+private huggingface.repositoryScan.file @defaults("path level") {
+  // Path of the file relative to the repository root
+  path string
+  // Severity the scan assigned to the finding
+  //
+  // Levels the Hub reports on a flagged file are caution, suspicious, and
+  // unsafe. An unsafe verdict on a pickle-serialized file means loading the
+  // repository executes the code that file carries, so a model marked unsafe
+  // runs attacker-chosen code the moment it is loaded. Clean, queued, and
+  // unscanned files are not listed at all.
+  level string
 }
 
 // Hugging Face webhook
@@ -213,6 +745,25 @@ huggingface.webhook @defaults("id webhookUrl") {
   // "org", or "user") and a `name` (the repository ID or namespace,
   // for example "openai/whisper").
   watched []dict
+  // Whether a secret is configured for the webhook
+  //
+  // The receiver can check the secret to confirm a delivery came from the
+  // Hub. The secret value is never exposed. Null when the Hub did not report
+  // the setting.
+  hasSecret bool
+  // When the webhook last fired
+  //
+  // Null on a webhook that has never fired.
+  lastTriggerAt time
+  // Docker image of the job the webhook launches
+  //
+  // Null when the webhook launches no job, or launches one from a Space.
+  jobDockerImage string
+  // Space the job launched by the webhook runs from
+  //
+  // Null when the webhook launches no job, the job runs a Docker image, or the
+  // Space is not among the Spaces listed for the account.
+  jobSpace() huggingface.space
 }
 
 // Hugging Face inference endpoint
@@ -223,6 +774,10 @@ huggingface.webhook @defaults("id webhookUrl") {
 // can audit which models are exposed, whether a deployment is healthy
 // or scaled to zero, and where inference traffic is served from.
 huggingface.inferenceEndpoint @defaults("name status") {
+  // Endpoint identifier
+  //
+  // The namespace and the endpoint name joined by a slash, for example
+  // `acme/chat`.
   id string
   name string
   // Model ID deployed on this endpoint
@@ -235,4 +790,257 @@ huggingface.inferenceEndpoint @defaults("name status") {
   endpointUrl string
   createdAt time
   updatedAt time
+  // Who can reach the endpoint
+  //
+  // One of public (reachable from the internet without authentication),
+  // authenticated (reachable from the internet with a Hugging Face token), or
+  // private (reachable only over a private network connection).
+  type string
+  // Model deployed on the endpoint
+  //
+  // Null when the deployed repository is not a model the credential can read.
+  deployedModel() huggingface.model
+  // Revision of the deployed model
+  //
+  // Git commit SHA or branch name. Null when the endpoint follows the default
+  // branch.
+  revision string
+  // Cloud vendor hosting the endpoint
+  //
+  // For example aws, azure, or gcp.
+  vendor string
+  // Cloud region hosting the endpoint
+  //
+  // For example us-east-1.
+  region string
+  // Compute instance type of each replica
+  //
+  // For example intel-spr or nvidia-a10g.
+  instanceType string
+  // Minimum number of replicas
+  //
+  // Zero lets the endpoint scale to zero when idle.
+  minReplica int
+  // Maximum number of replicas
+  maxReplica int
+  // When the endpoint last served a request or started running
+  //
+  // Null on an endpoint that has never been active.
+  lastUsedAt time
+  // Name of the account that created the endpoint
+  createdBy string
+  // Name of the account that last updated the endpoint
+  updatedBy string
+  // Names of the secret environment variables set on the endpoint
+  //
+  // Secret values are never exposed.
+  secretNames []string
+  // Hardware accelerator of each replica
+  //
+  // One of cpu, gpu, neuron, or zero_gpu.
+  accelerator string
+  // Instance size of each replica
+  //
+  // For example x1 or x4.
+  instanceSize string
+  // Idle minutes after which the endpoint scales to zero
+  //
+  // Applies only when minReplica is zero. Null when not set.
+  scaleToZeroTimeout int
+  // Metric autoscaling follows
+  //
+  // One of hardwareUsage (utilization percent), pendingRequests, or
+  // inferenceLoad (KV cache use and queued requests of a vLLM or SGLang
+  // server). Null when no metric is set.
+  scalingMetric string
+  // Threshold of the autoscaling metric
+  //
+  // Null for inferenceLoad, whose targets are not a single number, and when no
+  // metric is set.
+  scalingThreshold float
+  // Inference task the endpoint serves
+  //
+  // For example text-generation or feature-extraction.
+  task string
+  // Kind of container serving the model
+  //
+  // For example huggingface, tgi, tei, vLLM, sGLang, llamacpp, or custom. A
+  // custom container runs an image the account supplied.
+  imageType string
+  // URL of the container image
+  //
+  // Registry credentials of a custom container are never exposed.
+  imageUrl string
+  // VPC endpoint service name of a private endpoint
+  //
+  // The AWS PrivateLink service clients connect through. Null on public and
+  // authenticated endpoints, and before the service is provisioned.
+  privateServiceName string
+  // Whether identical requests are answered from a response cache
+  //
+  // Null when the endpoint does not report the setting.
+  cacheHttpResponses bool
+  // Tags on the endpoint
+  tags []string
+}
+
+// Hugging Face job
+//
+// Compute job run on Hugging Face infrastructure from a Docker image or a
+// Space: the image it runs, the hardware flavor, the lifecycle stage, who
+// started it and what triggered it, the names of the secrets it receives, the
+// ports it exposes, and whether it accepts SSH. A port listed in publicPorts
+// is reachable from the internet without a Hugging Face token. Environment
+// values are never exposed.
+huggingface.job @defaults("id stage") {
+  // Job ID
+  id string
+  // When the job was created
+  createdAt time
+  // When the job started running
+  //
+  // Null while the job is still scheduling.
+  startedAt time
+  // When the job finished
+  //
+  // Null while the job is scheduling or running.
+  finishedAt time
+  // Docker image the job runs
+  //
+  // Null when the job runs from a Space.
+  dockerImage string
+  // ID of the Space whose image the job runs
+  //
+  // For example `acme/runner`. Null when the job runs a Docker image. The
+  // Space can belong to another account.
+  spaceId string
+  // Space the job runs from
+  //
+  // Null when the job runs a Docker image, or the Space is not among the
+  // Spaces listed for the account.
+  space() huggingface.space
+  // Hardware flavor
+  //
+  // For example cpu-basic, a10g-small, or h200x8.
+  flavor string
+  // Name of the user or organization that owns the job
+  owner string
+  // Name of the user who created the job
+  createdBy string
+  // Kind of trigger that started the job
+  //
+  // One of user, org, scheduled-job, duplicated-job, or webhook.
+  initiatorType string
+  // Name of the user or organization that started the job
+  //
+  // Null when a scheduled job, another job, or a webhook started it.
+  initiatorName string
+  // Scheduled job that started this job
+  //
+  // Null when the job was not started by a schedule, or the scheduled job is
+  // no longer listed.
+  scheduledJob() huggingface.scheduledJob
+  // Webhook that started this job
+  //
+  // Null when the job was not started by a webhook, or the webhook is not
+  // among those listed for the account.
+  webhook() huggingface.webhook
+  // Job this job was duplicated from
+  //
+  // Null when the job is not a duplicate, or the original is no longer listed.
+  duplicatedFrom() huggingface.job
+  // Labels attached to the job
+  labels map[string]string
+  // Names of the secret environment variables passed to the job
+  //
+  // Secret values are never exposed.
+  secretNames []string
+  // Ports the job serves through the Jobs proxy
+  //
+  // Includes the ports in publicPorts. Reaching the others needs a Hugging
+  // Face token with read access to the namespace.
+  exposedPorts []int
+  // Exposed ports reachable without authentication
+  publicPorts []int
+  // SSH endpoint of the job
+  //
+  // Set only on a job started with SSH access, which accepts connections from
+  // accounts with write access to the namespace. Null otherwise.
+  sshUrl string
+  // Run time limit in seconds
+  //
+  // Null when the job has no limit.
+  timeout int
+  // Lifecycle stage
+  //
+  // One of SCHEDULING, RUNNING, COMPLETED, CANCELED, ERROR, or DELETED.
+  stage string
+  // Message explaining the stage
+  //
+  // For example the reason a job failed. Null when the Hub gave none.
+  statusMessage string
+}
+
+// Hugging Face scheduled job
+//
+// Job specification the Hub runs on a schedule: the cron schedule, whether
+// the schedule is suspended, whether runs may overlap, the last job it
+// started and when it runs next, and the image, hardware flavor, secret names,
+// and exposed ports of each job it starts. Environment values are never
+// exposed.
+huggingface.scheduledJob @defaults("id schedule") {
+  // Scheduled job ID
+  id string
+  // When the scheduled job was created
+  createdAt time
+  // Schedule the jobs run on
+  //
+  // A cron expression such as `0 9 * * 1`, or one of @annually, @yearly,
+  // @monthly, @weekly, @daily, or @hourly.
+  schedule string
+  // Whether the schedule is suspended
+  suspend bool
+  // Whether a new run may start while the previous one is still running
+  concurrency bool
+  // Last job the schedule started
+  //
+  // Null before the first run, or when that job is no longer listed.
+  lastJob() huggingface.job
+  // When the schedule last started a job
+  //
+  // Null before the first run.
+  lastJobAt time
+  // When the schedule starts its next job
+  nextJobRunAt time
+  // Name of the user or organization that owns the scheduled job
+  owner string
+  // Docker image each job runs
+  //
+  // Null when the jobs run from a Space.
+  dockerImage string
+  // ID of the Space whose image each job runs
+  //
+  // Null when the jobs run a Docker image.
+  spaceId string
+  // Space each job runs from
+  //
+  // Null when the jobs run a Docker image, or the Space is not among the
+  // Spaces listed for the account.
+  space() huggingface.space
+  // Hardware flavor of each job
+  flavor string
+  // Labels attached to each job
+  labels map[string]string
+  // Names of the secret environment variables passed to each job
+  //
+  // Secret values are never exposed.
+  secretNames []string
+  // Ports each job serves through the Jobs proxy
+  exposedPorts []int
+  // Exposed ports reachable without authentication
+  publicPorts []int
+  // Run time limit of each job in seconds
+  //
+  // Null when the jobs have no limit.
+  timeout int
 }

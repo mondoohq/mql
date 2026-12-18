@@ -95,7 +95,7 @@ func getServiceName(platformName string) string {
 		return "sagemaker"
 	case "aws-sagemaker-domain":
 		return "sagemaker"
-	case "aws-sagemaker-model":
+	case "aws-sagemaker-model", "aws-sagemaker-endpoint":
 		return "sagemaker"
 	case "aws-ec2-instance":
 		return "ec2"
@@ -105,7 +105,7 @@ func getServiceName(platformName string) string {
 		return "ecr"
 	case "aws-ecr-repository":
 		return "ecr"
-	case "aws-ecs-taskdefinition":
+	case "aws-ecs-cluster", "aws-ecs-taskdefinition":
 		return "ecs"
 	case "aws-route53-hostedzone":
 		return "route53"
@@ -147,6 +147,11 @@ func getServiceName(platformName string) string {
 		return "sns"
 	case "aws-sqs-queue":
 		return "sqs"
+	case "aws-bedrock-agent", "aws-bedrock-guardrail", "aws-bedrock-knowledgebase",
+		"aws-bedrock-custommodel", "aws-bedrock-importedmodel":
+		return "bedrock"
+	case "aws-bedrock-agentcore-gateway", "aws-bedrock-agentcore-runtime":
+		return "bedrock-agentcore"
 	}
 	return "other"
 }

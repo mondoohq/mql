@@ -17,10 +17,14 @@ import (
 // The MQL type names exposed as public consts for ease of reference.
 const (
 	ResourceStackit                                        string = "stackit"
+	ResourceStackitUfw                                     string = "stackit.ufw"
+	ResourceStackitUfwRule                                 string = "stackit.ufw.rule"
 	ResourceStackitProject                                 string = "stackit.project"
+	ResourceStackitProjectQuota                            string = "stackit.project.quota"
 	ResourceStackitOrganization                            string = "stackit.organization"
 	ResourceStackitFolder                                  string = "stackit.folder"
 	ResourceStackitServer                                  string = "stackit.server"
+	ResourceStackitServerAttachedVolume                    string = "stackit.server.attachedVolume"
 	ResourceStackitVolume                                  string = "stackit.volume"
 	ResourceStackitSnapshot                                string = "stackit.snapshot"
 	ResourceStackitBackup                                  string = "stackit.backup"
@@ -28,6 +32,7 @@ const (
 	ResourceStackitImage                                   string = "stackit.image"
 	ResourceStackitNetwork                                 string = "stackit.network"
 	ResourceStackitRoutingTable                            string = "stackit.routingTable"
+	ResourceStackitRoutingTableRoute                       string = "stackit.routingTable.route"
 	ResourceStackitNic                                     string = "stackit.nic"
 	ResourceStackitPublicIp                                string = "stackit.publicIp"
 	ResourceStackitSecurityGroup                           string = "stackit.securityGroup"
@@ -46,12 +51,15 @@ const (
 	ResourceStackitLoadBalancerTargetPool                  string = "stackit.loadBalancer.targetPool"
 	ResourceStackitSke                                     string = "stackit.ske"
 	ResourceStackitSkeCluster                              string = "stackit.ske.cluster"
+	ResourceStackitSkeClusterStatusError                   string = "stackit.ske.cluster.statusError"
 	ResourceStackitSkeClusterNodePool                      string = "stackit.ske.cluster.nodePool"
 	ResourceStackitObjectStorage                           string = "stackit.objectStorage"
 	ResourceStackitObjectStorageCredentialsGroup           string = "stackit.objectStorage.credentialsGroup"
 	ResourceStackitObjectStorageAccessKey                  string = "stackit.objectStorage.accessKey"
 	ResourceStackitObjectStorageBucket                     string = "stackit.objectStorage.bucket"
 	ResourceStackitSfs                                     string = "stackit.sfs"
+	ResourceStackitSfsSnapshotPolicy                       string = "stackit.sfs.snapshotPolicy"
+	ResourceStackitSfsSnapshotPolicySchedule               string = "stackit.sfs.snapshotPolicy.schedule"
 	ResourceStackitSfsResourcePool                         string = "stackit.sfs.resourcePool"
 	ResourceStackitSfsShare                                string = "stackit.sfs.share"
 	ResourceStackitSfsExportPolicy                         string = "stackit.sfs.exportPolicy"
@@ -62,6 +70,7 @@ const (
 	ResourceStackitDnsRecordSet                            string = "stackit.dns.recordSet"
 	ResourceStackitPostgresFlex                            string = "stackit.postgresFlex"
 	ResourceStackitPostgresFlexInstance                    string = "stackit.postgresFlex.instance"
+	ResourceStackitPostgresFlexInstanceParameter           string = "stackit.postgresFlex.instance.parameter"
 	ResourceStackitPostgresFlexInstanceUser                string = "stackit.postgresFlex.instance.user"
 	ResourceStackitPostgresFlexInstanceBackup              string = "stackit.postgresFlex.instance.backup"
 	ResourceStackitMongoDbFlex                             string = "stackit.mongoDbFlex"
@@ -104,6 +113,9 @@ const (
 	ResourceStackitSecretsManagerApproleSecretId           string = "stackit.secretsManager.approle.secretId"
 	ResourceStackitObservability                           string = "stackit.observability"
 	ResourceStackitObservabilityInstance                   string = "stackit.observability.instance"
+	ResourceStackitObservabilityAlertReceiver              string = "stackit.observability.alertReceiver"
+	ResourceStackitObservabilityCredential                 string = "stackit.observability.credential"
+	ResourceStackitObservabilityScrapeConfig               string = "stackit.observability.scrapeConfig"
 	ResourceStackitTelemetry                               string = "stackit.telemetry"
 	ResourceStackitTelemetryRouter                         string = "stackit.telemetry.router"
 	ResourceStackitTelemetryRouterDestination              string = "stackit.telemetry.router.destination"
@@ -112,7 +124,11 @@ const (
 	ResourceStackitModelServing                            string = "stackit.modelServing"
 	ResourceStackitModelServingToken                       string = "stackit.modelServing.token"
 	ResourceStackitModelServingModel                       string = "stackit.modelServing.model"
+	ResourceStackitModelExperiments                        string = "stackit.modelExperiments"
+	ResourceStackitModelExperimentsInstance                string = "stackit.modelExperiments.instance"
+	ResourceStackitModelExperimentsInstanceToken           string = "stackit.modelExperiments.instance.token"
 	ResourceStackitServiceAccount                          string = "stackit.serviceAccount"
+	ResourceStackitServiceAccountKey                       string = "stackit.serviceAccount.key"
 	ResourceStackitServiceAccountFederatedIdentityProvider string = "stackit.serviceAccount.federatedIdentityProvider"
 	ResourceStackitCertificate                             string = "stackit.certificate"
 	ResourceStackitAlbLoadBalancer                         string = "stackit.alb.loadBalancer"
@@ -133,9 +149,27 @@ const (
 	ResourceStackitIamRole                                 string = "stackit.iam.role"
 	ResourceStackitVpn                                     string = "stackit.vpn"
 	ResourceStackitVpnGateway                              string = "stackit.vpn.gateway"
+	ResourceStackitVpnGatewayBgpFilter                     string = "stackit.vpn.gateway.bgpFilter"
+	ResourceStackitVpnGatewayBgpFilterRule                 string = "stackit.vpn.gateway.bgpFilter.rule"
 	ResourceStackitVpnGatewayBgpPeer                       string = "stackit.vpn.gateway.bgpPeer"
 	ResourceStackitVpnGatewayConnection                    string = "stackit.vpn.gateway.connection"
 	ResourceStackitVpnTunnel                               string = "stackit.vpn.tunnel"
+	ResourceStackitCdn                                     string = "stackit.cdn"
+	ResourceStackitCdnDistribution                         string = "stackit.cdn.distribution"
+	ResourceStackitCdnDistributionDomain                   string = "stackit.cdn.distribution.domain"
+	ResourceStackitGit                                     string = "stackit.git"
+	ResourceStackitGitInstance                             string = "stackit.git.instance"
+	ResourceStackitGitAuthentication                       string = "stackit.git.authentication"
+	ResourceStackitLogs                                    string = "stackit.logs"
+	ResourceStackitLogsInstance                            string = "stackit.logs.instance"
+	ResourceStackitLogsAccessToken                         string = "stackit.logs.accessToken"
+	ResourceStackitLogsAccessPolicy                        string = "stackit.logs.accessPolicy"
+	ResourceStackitValkey                                  string = "stackit.valkey"
+	ResourceStackitValkeyInstance                          string = "stackit.valkey.instance"
+	ResourceStackitValkeyInstanceBackup                    string = "stackit.valkey.instance.backup"
+	ResourceStackitValkeyOffering                          string = "stackit.valkey.offering"
+	ResourceStackitValkeyOfferingPlan                      string = "stackit.valkey.offering.plan"
+	ResourceStackitServiceEnablement                       string = "stackit.serviceEnablement"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -146,9 +180,21 @@ func init() {
 			// to override args, implement: initStackit(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createStackit,
 		},
+		"stackit.ufw": {
+			// to override args, implement: initStackitUfw(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createStackitUfw,
+		},
+		"stackit.ufw.rule": {
+			// to override args, implement: initStackitUfwRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createStackitUfwRule,
+		},
 		"stackit.project": {
 			// to override args, implement: initStackitProject(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createStackitProject,
+		},
+		"stackit.project.quota": {
+			// to override args, implement: initStackitProjectQuota(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createStackitProjectQuota,
 		},
 		"stackit.organization": {
 			Init:   initStackitOrganization,
@@ -161,6 +207,10 @@ func init() {
 		"stackit.server": {
 			Init:   initStackitServer,
 			Create: createStackitServer,
+		},
+		"stackit.server.attachedVolume": {
+			// to override args, implement: initStackitServerAttachedVolume(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createStackitServerAttachedVolume,
 		},
 		"stackit.volume": {
 			Init:   initStackitVolume,
@@ -189,6 +239,10 @@ func init() {
 		"stackit.routingTable": {
 			// to override args, implement: initStackitRoutingTable(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createStackitRoutingTable,
+		},
+		"stackit.routingTable.route": {
+			// to override args, implement: initStackitRoutingTableRoute(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createStackitRoutingTableRoute,
 		},
 		"stackit.nic": {
 			// to override args, implement: initStackitNic(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -262,6 +316,10 @@ func init() {
 			Init:   initStackitSkeCluster,
 			Create: createStackitSkeCluster,
 		},
+		"stackit.ske.cluster.statusError": {
+			// to override args, implement: initStackitSkeClusterStatusError(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createStackitSkeClusterStatusError,
+		},
 		"stackit.ske.cluster.nodePool": {
 			// to override args, implement: initStackitSkeClusterNodePool(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createStackitSkeClusterNodePool,
@@ -285,6 +343,14 @@ func init() {
 		"stackit.sfs": {
 			// to override args, implement: initStackitSfs(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createStackitSfs,
+		},
+		"stackit.sfs.snapshotPolicy": {
+			// to override args, implement: initStackitSfsSnapshotPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createStackitSfsSnapshotPolicy,
+		},
+		"stackit.sfs.snapshotPolicy.schedule": {
+			// to override args, implement: initStackitSfsSnapshotPolicySchedule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createStackitSfsSnapshotPolicySchedule,
 		},
 		"stackit.sfs.resourcePool": {
 			Init:   initStackitSfsResourcePool,
@@ -325,6 +391,10 @@ func init() {
 		"stackit.postgresFlex.instance": {
 			Init:   initStackitPostgresFlexInstance,
 			Create: createStackitPostgresFlexInstance,
+		},
+		"stackit.postgresFlex.instance.parameter": {
+			// to override args, implement: initStackitPostgresFlexInstanceParameter(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createStackitPostgresFlexInstanceParameter,
 		},
 		"stackit.postgresFlex.instance.user": {
 			// to override args, implement: initStackitPostgresFlexInstanceUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -494,6 +564,18 @@ func init() {
 			Init:   initStackitObservabilityInstance,
 			Create: createStackitObservabilityInstance,
 		},
+		"stackit.observability.alertReceiver": {
+			// to override args, implement: initStackitObservabilityAlertReceiver(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createStackitObservabilityAlertReceiver,
+		},
+		"stackit.observability.credential": {
+			// to override args, implement: initStackitObservabilityCredential(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createStackitObservabilityCredential,
+		},
+		"stackit.observability.scrapeConfig": {
+			// to override args, implement: initStackitObservabilityScrapeConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createStackitObservabilityScrapeConfig,
+		},
 		"stackit.telemetry": {
 			// to override args, implement: initStackitTelemetry(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createStackitTelemetry,
@@ -526,9 +608,25 @@ func init() {
 			// to override args, implement: initStackitModelServingModel(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createStackitModelServingModel,
 		},
+		"stackit.modelExperiments": {
+			// to override args, implement: initStackitModelExperiments(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createStackitModelExperiments,
+		},
+		"stackit.modelExperiments.instance": {
+			// to override args, implement: initStackitModelExperimentsInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createStackitModelExperimentsInstance,
+		},
+		"stackit.modelExperiments.instance.token": {
+			// to override args, implement: initStackitModelExperimentsInstanceToken(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createStackitModelExperimentsInstanceToken,
+		},
 		"stackit.serviceAccount": {
 			Init:   initStackitServiceAccount,
 			Create: createStackitServiceAccount,
+		},
+		"stackit.serviceAccount.key": {
+			// to override args, implement: initStackitServiceAccountKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createStackitServiceAccountKey,
 		},
 		"stackit.serviceAccount.federatedIdentityProvider": {
 			// to override args, implement: initStackitServiceAccountFederatedIdentityProvider(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -610,6 +708,14 @@ func init() {
 			Init:   initStackitVpnGateway,
 			Create: createStackitVpnGateway,
 		},
+		"stackit.vpn.gateway.bgpFilter": {
+			// to override args, implement: initStackitVpnGatewayBgpFilter(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createStackitVpnGatewayBgpFilter,
+		},
+		"stackit.vpn.gateway.bgpFilter.rule": {
+			// to override args, implement: initStackitVpnGatewayBgpFilterRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createStackitVpnGatewayBgpFilterRule,
+		},
 		"stackit.vpn.gateway.bgpPeer": {
 			// to override args, implement: initStackitVpnGatewayBgpPeer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createStackitVpnGatewayBgpPeer,
@@ -621,6 +727,70 @@ func init() {
 		"stackit.vpn.tunnel": {
 			// to override args, implement: initStackitVpnTunnel(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createStackitVpnTunnel,
+		},
+		"stackit.cdn": {
+			// to override args, implement: initStackitCdn(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createStackitCdn,
+		},
+		"stackit.cdn.distribution": {
+			// to override args, implement: initStackitCdnDistribution(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createStackitCdnDistribution,
+		},
+		"stackit.cdn.distribution.domain": {
+			// to override args, implement: initStackitCdnDistributionDomain(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createStackitCdnDistributionDomain,
+		},
+		"stackit.git": {
+			// to override args, implement: initStackitGit(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createStackitGit,
+		},
+		"stackit.git.instance": {
+			// to override args, implement: initStackitGitInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createStackitGitInstance,
+		},
+		"stackit.git.authentication": {
+			// to override args, implement: initStackitGitAuthentication(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createStackitGitAuthentication,
+		},
+		"stackit.logs": {
+			// to override args, implement: initStackitLogs(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createStackitLogs,
+		},
+		"stackit.logs.instance": {
+			// to override args, implement: initStackitLogsInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createStackitLogsInstance,
+		},
+		"stackit.logs.accessToken": {
+			// to override args, implement: initStackitLogsAccessToken(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createStackitLogsAccessToken,
+		},
+		"stackit.logs.accessPolicy": {
+			// to override args, implement: initStackitLogsAccessPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createStackitLogsAccessPolicy,
+		},
+		"stackit.valkey": {
+			// to override args, implement: initStackitValkey(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createStackitValkey,
+		},
+		"stackit.valkey.instance": {
+			Init:   initStackitValkeyInstance,
+			Create: createStackitValkeyInstance,
+		},
+		"stackit.valkey.instance.backup": {
+			// to override args, implement: initStackitValkeyInstanceBackup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createStackitValkeyInstanceBackup,
+		},
+		"stackit.valkey.offering": {
+			// to override args, implement: initStackitValkeyOffering(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createStackitValkeyOffering,
+		},
+		"stackit.valkey.offering.plan": {
+			// to override args, implement: initStackitValkeyOfferingPlan(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createStackitValkeyOfferingPlan,
+		},
+		"stackit.serviceEnablement": {
+			// to override args, implement: initStackitServiceEnablement(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createStackitServiceEnablement,
 		},
 	}
 }
@@ -786,6 +956,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"stackit.modelServing": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackit).GetModelServing()).ToDataRes(types.Resource("stackit.modelServing"))
 	},
+	"stackit.modelExperiments": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackit).GetModelExperiments()).ToDataRes(types.Resource("stackit.modelExperiments"))
+	},
 	"stackit.vpn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackit).GetVpn()).ToDataRes(types.Resource("stackit.vpn"))
 	},
@@ -806,6 +979,87 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"stackit.iam": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackit).GetIam()).ToDataRes(types.Resource("stackit.iam"))
+	},
+	"stackit.cdn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackit).GetCdn()).ToDataRes(types.Resource("stackit.cdn"))
+	},
+	"stackit.git": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackit).GetGit()).ToDataRes(types.Resource("stackit.git"))
+	},
+	"stackit.logs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackit).GetLogs()).ToDataRes(types.Resource("stackit.logs"))
+	},
+	"stackit.valkey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackit).GetValkey()).ToDataRes(types.Resource("stackit.valkey"))
+	},
+	"stackit.serviceEnablements": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackit).GetServiceEnablements()).ToDataRes(types.Array(types.Resource("stackit.serviceEnablement")))
+	},
+	"stackit.ufw": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackit).GetUfw()).ToDataRes(types.Resource("stackit.ufw"))
+	},
+	"stackit.ufw.rules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitUfw).GetRules()).ToDataRes(types.Array(types.Resource("stackit.ufw.rule")))
+	},
+	"stackit.ufw.rule.refId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitUfwRule).GetRefId()).ToDataRes(types.String)
+	},
+	"stackit.ufw.rule.product": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitUfwRule).GetProduct()).ToDataRes(types.String)
+	},
+	"stackit.ufw.rule.instanceId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitUfwRule).GetInstanceId()).ToDataRes(types.String)
+	},
+	"stackit.ufw.rule.instanceName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitUfwRule).GetInstanceName()).ToDataRes(types.String)
+	},
+	"stackit.ufw.rule.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitUfwRule).GetType()).ToDataRes(types.String)
+	},
+	"stackit.ufw.rule.direction": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitUfwRule).GetDirection()).ToDataRes(types.String)
+	},
+	"stackit.ufw.rule.sourceIp": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitUfwRule).GetSourceIp()).ToDataRes(types.String)
+	},
+	"stackit.ufw.rule.ipRange": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitUfwRule).GetIpRange()).ToDataRes(types.String)
+	},
+	"stackit.ufw.rule.destination": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitUfwRule).GetDestination()).ToDataRes(types.String)
+	},
+	"stackit.ufw.rule.portRange": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitUfwRule).GetPortRange()).ToDataRes(types.String)
+	},
+	"stackit.ufw.rule.protocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitUfwRule).GetProtocol()).ToDataRes(types.String)
+	},
+	"stackit.ufw.rule.etherType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitUfwRule).GetEtherType()).ToDataRes(types.String)
+	},
+	"stackit.ufw.rule.stateful": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitUfwRule).GetStateful()).ToDataRes(types.Bool)
+	},
+	"stackit.ufw.rule.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitUfwRule).GetStatus()).ToDataRes(types.String)
+	},
+	"stackit.ufw.rule.errorMessage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitUfwRule).GetErrorMessage()).ToDataRes(types.String)
+	},
+	"stackit.ufw.rule.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitUfwRule).GetDescription()).ToDataRes(types.String)
+	},
+	"stackit.ufw.rule.offset": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitUfwRule).GetOffset()).ToDataRes(types.Int)
+	},
+	"stackit.ufw.rule.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitUfwRule).GetRegion()).ToDataRes(types.String)
+	},
+	"stackit.ufw.rule.securityGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitUfwRule).GetSecurityGroup()).ToDataRes(types.Resource("stackit.securityGroup"))
+	},
+	"stackit.ufw.rule.remoteSecurityGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitUfwRule).GetRemoteSecurityGroup()).ToDataRes(types.Resource("stackit.securityGroup"))
 	},
 	"stackit.project.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitProject).GetId()).ToDataRes(types.String)
@@ -840,6 +1094,30 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"stackit.project.folders": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitProject).GetFolders()).ToDataRes(types.Array(types.Resource("stackit.folder")))
 	},
+	"stackit.project.internetAccess": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitProject).GetInternetAccess()).ToDataRes(types.Bool)
+	},
+	"stackit.project.projectType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitProject).GetProjectType()).ToDataRes(types.String)
+	},
+	"stackit.project.vpcId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitProject).GetVpcId()).ToDataRes(types.String)
+	},
+	"stackit.project.quotas": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitProject).GetQuotas()).ToDataRes(types.Array(types.Resource("stackit.project.quota")))
+	},
+	"stackit.project.publicIpRanges": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitProject).GetPublicIpRanges()).ToDataRes(types.Array(types.String))
+	},
+	"stackit.project.quota.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitProjectQuota).GetName()).ToDataRes(types.String)
+	},
+	"stackit.project.quota.limit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitProjectQuota).GetLimit()).ToDataRes(types.Int)
+	},
+	"stackit.project.quota.usage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitProjectQuota).GetUsage()).ToDataRes(types.Int)
+	},
 	"stackit.organization.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitOrganization).GetId()).ToDataRes(types.String)
 	},
@@ -861,6 +1139,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"stackit.organization.updateTime": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitOrganization).GetUpdateTime()).ToDataRes(types.Time)
 	},
+	"stackit.organization.members": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitOrganization).GetMembers()).ToDataRes(types.Array(types.Resource("stackit.iam.member")))
+	},
 	"stackit.folder.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitFolder).GetId()).ToDataRes(types.String)
 	},
@@ -878,6 +1159,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"stackit.folder.updateTime": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitFolder).GetUpdateTime()).ToDataRes(types.Time)
+	},
+	"stackit.folder.members": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitFolder).GetMembers()).ToDataRes(types.Array(types.Resource("stackit.iam.member")))
 	},
 	"stackit.server.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitServer).GetId()).ToDataRes(types.String)
@@ -930,6 +1214,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"stackit.server.volumes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitServer).GetVolumes()).ToDataRes(types.Array(types.Resource("stackit.volume")))
 	},
+	"stackit.server.attachedVolumes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitServer).GetAttachedVolumes()).ToDataRes(types.Array(types.Resource("stackit.server.attachedVolume")))
+	},
 	"stackit.server.bootVolumeDeleteOnTermination": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitServer).GetBootVolumeDeleteOnTermination()).ToDataRes(types.Bool)
 	},
@@ -953,6 +1240,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"stackit.server.agentProvisioned": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitServer).GetAgentProvisioned()).ToDataRes(types.Bool)
+	},
+	"stackit.server.vmMonitoring": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitServer).GetVmMonitoring()).ToDataRes(types.Bool)
 	},
 	"stackit.server.backups": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitServer).GetBackups()).ToDataRes(types.Array(types.Resource("stackit.server.backup")))
@@ -981,6 +1271,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"stackit.server.metadata": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitServer).GetMetadata()).ToDataRes(types.Map(types.String, types.String))
 	},
+	"stackit.server.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitServer).GetProject()).ToDataRes(types.Resource("stackit.project"))
+	},
+	"stackit.server.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitServer).GetRegion()).ToDataRes(types.String)
+	},
+	"stackit.server.affinityGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitServer).GetAffinityGroup()).ToDataRes(types.Resource("stackit.affinityGroup"))
+	},
+	"stackit.server.attachedVolume.volume": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitServerAttachedVolume).GetVolume()).ToDataRes(types.Resource("stackit.volume"))
+	},
+	"stackit.server.attachedVolume.deleteOnTermination": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitServerAttachedVolume).GetDeleteOnTermination()).ToDataRes(types.Bool)
+	},
 	"stackit.volume.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitVolume).GetId()).ToDataRes(types.String)
 	},
@@ -1004,6 +1309,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"stackit.volume.bootable": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitVolume).GetBootable()).ToDataRes(types.Bool)
+	},
+	"stackit.volume.secureBoot": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitVolume).GetSecureBoot()).ToDataRes(types.Bool)
+	},
+	"stackit.volume.uefi": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitVolume).GetUefi()).ToDataRes(types.Bool)
 	},
 	"stackit.volume.imageId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitVolume).GetImageId()).ToDataRes(types.String)
@@ -1085,6 +1396,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"stackit.snapshot.volume": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitSnapshot).GetVolume()).ToDataRes(types.Resource("stackit.volume"))
+	},
+	"stackit.snapshot.encrypted": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSnapshot).GetEncrypted()).ToDataRes(types.Bool)
 	},
 	"stackit.snapshot.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitSnapshot).GetCreatedAt()).ToDataRes(types.Time)
@@ -1175,6 +1489,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"stackit.image.config": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitImage).GetConfig()).ToDataRes(types.Dict)
+	},
+	"stackit.image.secureBoot": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitImage).GetSecureBoot()).ToDataRes(types.Bool)
+	},
+	"stackit.image.uefi": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitImage).GetUefi()).ToDataRes(types.Bool)
 	},
 	"stackit.image.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitImage).GetCreatedAt()).ToDataRes(types.Time)
@@ -1275,6 +1595,39 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"stackit.routingTable.labels": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitRoutingTable).GetLabels()).ToDataRes(types.Map(types.String, types.String))
 	},
+	"stackit.routingTable.routes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitRoutingTable).GetRoutes()).ToDataRes(types.Array(types.Resource("stackit.routingTable.route")))
+	},
+	"stackit.routingTable.route.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitRoutingTableRoute).GetId()).ToDataRes(types.String)
+	},
+	"stackit.routingTable.route.destination": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitRoutingTableRoute).GetDestination()).ToDataRes(types.String)
+	},
+	"stackit.routingTable.route.destinationType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitRoutingTableRoute).GetDestinationType()).ToDataRes(types.String)
+	},
+	"stackit.routingTable.route.destinationPrefixListId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitRoutingTableRoute).GetDestinationPrefixListId()).ToDataRes(types.String)
+	},
+	"stackit.routingTable.route.nexthopType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitRoutingTableRoute).GetNexthopType()).ToDataRes(types.String)
+	},
+	"stackit.routingTable.route.nexthopValue": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitRoutingTableRoute).GetNexthopValue()).ToDataRes(types.String)
+	},
+	"stackit.routingTable.route.nexthopInternet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitRoutingTableRoute).GetNexthopInternet()).ToDataRes(types.Bool)
+	},
+	"stackit.routingTable.route.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitRoutingTableRoute).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"stackit.routingTable.route.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitRoutingTableRoute).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"stackit.routingTable.route.labels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitRoutingTableRoute).GetLabels()).ToDataRes(types.Map(types.String, types.String))
+	},
 	"stackit.nic.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitNic).GetId()).ToDataRes(types.String)
 	},
@@ -1329,6 +1682,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"stackit.publicIp.networkInterfaceId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitPublicIp).GetNetworkInterfaceId()).ToDataRes(types.String)
 	},
+	"stackit.publicIp.networkInterface": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitPublicIp).GetNetworkInterface()).ToDataRes(types.Resource("stackit.nic"))
+	},
+	"stackit.publicIp.server": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitPublicIp).GetServer()).ToDataRes(types.Resource("stackit.server"))
+	},
 	"stackit.publicIp.labels": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitPublicIp).GetLabels()).ToDataRes(types.Map(types.String, types.String))
 	},
@@ -1355,6 +1714,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"stackit.securityGroup.rules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitSecurityGroup).GetRules()).ToDataRes(types.Array(types.Resource("stackit.securityGroup.rule")))
+	},
+	"stackit.securityGroup.networkInterfaces": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSecurityGroup).GetNetworkInterfaces()).ToDataRes(types.Array(types.Resource("stackit.nic")))
 	},
 	"stackit.securityGroup.rule.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitSecurityGroupRule).GetId()).ToDataRes(types.String)
@@ -1392,8 +1754,17 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"stackit.securityGroup.rule.remoteSecurityGroupId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitSecurityGroupRule).GetRemoteSecurityGroupId()).ToDataRes(types.String)
 	},
+	"stackit.securityGroup.rule.remoteSecurityGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSecurityGroupRule).GetRemoteSecurityGroup()).ToDataRes(types.Resource("stackit.securityGroup"))
+	},
+	"stackit.securityGroup.rule.openToInternet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSecurityGroupRule).GetOpenToInternet()).ToDataRes(types.Bool)
+	},
 	"stackit.securityGroup.rule.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitSecurityGroupRule).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"stackit.securityGroup.rule.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSecurityGroupRule).GetUpdatedAt()).ToDataRes(types.Time)
 	},
 	"stackit.network.exposure.internetReachable": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitNetworkExposure).GetInternetReachable()).ToDataRes(types.Bool)
@@ -1593,6 +1964,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"stackit.keyPair.publicKey": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitKeyPair).GetPublicKey()).ToDataRes(types.String)
 	},
+	"stackit.keyPair.algorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitKeyPair).GetAlgorithm()).ToDataRes(types.String)
+	},
+	"stackit.keyPair.bits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitKeyPair).GetBits()).ToDataRes(types.Int)
+	},
+	"stackit.keyPair.fingerprintSha256": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitKeyPair).GetFingerprintSha256()).ToDataRes(types.String)
+	},
 	"stackit.keyPair.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitKeyPair).GetCreatedAt()).ToDataRes(types.Time)
 	},
@@ -1659,11 +2039,20 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"stackit.loadBalancer.ephemeralAddress": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitLoadBalancer).GetEphemeralAddress()).ToDataRes(types.Bool)
 	},
+	"stackit.loadBalancer.accessLogs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitLoadBalancer).GetAccessLogs()).ToDataRes(types.Bool)
+	},
 	"stackit.loadBalancer.observabilityLogsPushUrl": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitLoadBalancer).GetObservabilityLogsPushUrl()).ToDataRes(types.String)
 	},
 	"stackit.loadBalancer.observabilityMetricsPushUrl": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitLoadBalancer).GetObservabilityMetricsPushUrl()).ToDataRes(types.String)
+	},
+	"stackit.loadBalancer.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitLoadBalancer).GetProject()).ToDataRes(types.Resource("stackit.project"))
+	},
+	"stackit.loadBalancer.attachedNetworks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitLoadBalancer).GetAttachedNetworks()).ToDataRes(types.Array(types.Resource("stackit.network")))
 	},
 	"stackit.loadBalancer.listener.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitLoadBalancerListener).GetName()).ToDataRes(types.String)
@@ -1815,11 +2204,44 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"stackit.ske.cluster.controlPlaneAccessScope": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitSkeCluster).GetControlPlaneAccessScope()).ToDataRes(types.String)
 	},
+	"stackit.ske.cluster.internetReachable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSkeCluster).GetInternetReachable()).ToDataRes(types.Bool)
+	},
 	"stackit.ske.cluster.kubernetesExpirationDate": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitSkeCluster).GetKubernetesExpirationDate()).ToDataRes(types.Time)
 	},
 	"stackit.ske.cluster.networkRef": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitSkeCluster).GetNetworkRef()).ToDataRes(types.Resource("stackit.network"))
+	},
+	"stackit.ske.cluster.hibernated": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSkeCluster).GetHibernated()).ToDataRes(types.Bool)
+	},
+	"stackit.ske.cluster.errors": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSkeCluster).GetErrors()).ToDataRes(types.Array(types.Resource("stackit.ske.cluster.statusError")))
+	},
+	"stackit.ske.cluster.maintenanceWindowStart": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSkeCluster).GetMaintenanceWindowStart()).ToDataRes(types.Time)
+	},
+	"stackit.ske.cluster.maintenanceWindowEnd": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSkeCluster).GetMaintenanceWindowEnd()).ToDataRes(types.Time)
+	},
+	"stackit.ske.cluster.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSkeCluster).GetProject()).ToDataRes(types.Resource("stackit.project"))
+	},
+	"stackit.ske.cluster.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSkeCluster).GetRegion()).ToDataRes(types.String)
+	},
+	"stackit.ske.cluster.nodeAddressRanges": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSkeCluster).GetNodeAddressRanges()).ToDataRes(types.Array(types.String))
+	},
+	"stackit.ske.cluster.serviceAddressRanges": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSkeCluster).GetServiceAddressRanges()).ToDataRes(types.Array(types.String))
+	},
+	"stackit.ske.cluster.statusError.code": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSkeClusterStatusError).GetCode()).ToDataRes(types.String)
+	},
+	"stackit.ske.cluster.statusError.message": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSkeClusterStatusError).GetMessage()).ToDataRes(types.String)
 	},
 	"stackit.ske.cluster.nodePool.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitSkeClusterNodePool).GetName()).ToDataRes(types.String)
@@ -1884,6 +2306,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"stackit.objectStorage.credentialsGroups": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitObjectStorage).GetCredentialsGroups()).ToDataRes(types.Array(types.Resource("stackit.objectStorage.credentialsGroup")))
 	},
+	"stackit.objectStorage.complianceLockMaxRetentionDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObjectStorage).GetComplianceLockMaxRetentionDays()).ToDataRes(types.Int)
+	},
+	"stackit.objectStorage.scope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObjectStorage).GetScope()).ToDataRes(types.String)
+	},
 	"stackit.objectStorage.credentialsGroup.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitObjectStorageCredentialsGroup).GetId()).ToDataRes(types.String)
 	},
@@ -1929,6 +2357,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"stackit.objectStorage.bucket.defaultRetentionMode": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitObjectStorageBucket).GetDefaultRetentionMode()).ToDataRes(types.String)
 	},
+	"stackit.objectStorage.bucket.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObjectStorageBucket).GetProject()).ToDataRes(types.Resource("stackit.project"))
+	},
 	"stackit.sfs.resourcePools": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitSfs).GetResourcePools()).ToDataRes(types.Array(types.Resource("stackit.sfs.resourcePool")))
 	},
@@ -1937,6 +2368,51 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"stackit.sfs.lockId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitSfs).GetLockId()).ToDataRes(types.String)
+	},
+	"stackit.sfs.snapshotPolicies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSfs).GetSnapshotPolicies()).ToDataRes(types.Array(types.Resource("stackit.sfs.snapshotPolicy")))
+	},
+	"stackit.sfs.snapshotPolicy.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSfsSnapshotPolicy).GetId()).ToDataRes(types.String)
+	},
+	"stackit.sfs.snapshotPolicy.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSfsSnapshotPolicy).GetName()).ToDataRes(types.String)
+	},
+	"stackit.sfs.snapshotPolicy.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSfsSnapshotPolicy).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"stackit.sfs.snapshotPolicy.comment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSfsSnapshotPolicy).GetComment()).ToDataRes(types.String)
+	},
+	"stackit.sfs.snapshotPolicy.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSfsSnapshotPolicy).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"stackit.sfs.snapshotPolicy.schedules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSfsSnapshotPolicy).GetSchedules()).ToDataRes(types.Array(types.Resource("stackit.sfs.snapshotPolicy.schedule")))
+	},
+	"stackit.sfs.snapshotPolicy.resourcePools": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSfsSnapshotPolicy).GetResourcePools()).ToDataRes(types.Array(types.Resource("stackit.sfs.resourcePool")))
+	},
+	"stackit.sfs.snapshotPolicy.schedule.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSfsSnapshotPolicySchedule).GetId()).ToDataRes(types.String)
+	},
+	"stackit.sfs.snapshotPolicy.schedule.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSfsSnapshotPolicySchedule).GetName()).ToDataRes(types.String)
+	},
+	"stackit.sfs.snapshotPolicy.schedule.interval": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSfsSnapshotPolicySchedule).GetInterval()).ToDataRes(types.String)
+	},
+	"stackit.sfs.snapshotPolicy.schedule.prefix": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSfsSnapshotPolicySchedule).GetPrefix()).ToDataRes(types.String)
+	},
+	"stackit.sfs.snapshotPolicy.schedule.retentionCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSfsSnapshotPolicySchedule).GetRetentionCount()).ToDataRes(types.Int)
+	},
+	"stackit.sfs.snapshotPolicy.schedule.retentionPeriod": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSfsSnapshotPolicySchedule).GetRetentionPeriod()).ToDataRes(types.String)
+	},
+	"stackit.sfs.snapshotPolicy.schedule.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSfsSnapshotPolicySchedule).GetCreatedAt()).ToDataRes(types.Time)
 	},
 	"stackit.sfs.resourcePool.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitSfsResourcePool).GetId()).ToDataRes(types.String)
@@ -1991,6 +2467,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"stackit.sfs.resourcePool.snapshotPolicyName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitSfsResourcePool).GetSnapshotPolicyName()).ToDataRes(types.String)
+	},
+	"stackit.sfs.resourcePool.snapshotPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSfsResourcePool).GetSnapshotPolicy()).ToDataRes(types.Resource("stackit.sfs.snapshotPolicy"))
 	},
 	"stackit.sfs.resourcePool.labels": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitSfsResourcePool).GetLabels()).ToDataRes(types.Map(types.String, types.String))
@@ -2157,6 +2636,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"stackit.dns.zone.recordSets": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitDnsZone).GetRecordSets()).ToDataRes(types.Array(types.Resource("stackit.dns.recordSet")))
 	},
+	"stackit.dns.zone.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitDnsZone).GetName()).ToDataRes(types.String)
+	},
+	"stackit.dns.zone.active": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitDnsZone).GetActive()).ToDataRes(types.Bool)
+	},
+	"stackit.dns.zone.errorMessage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitDnsZone).GetErrorMessage()).ToDataRes(types.String)
+	},
+	"stackit.dns.zone.updateStartedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitDnsZone).GetUpdateStartedAt()).ToDataRes(types.Time)
+	},
+	"stackit.dns.zone.updateFinishedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitDnsZone).GetUpdateFinishedAt()).ToDataRes(types.Time)
+	},
+	"stackit.dns.zone.observabilityInstance": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitDnsZone).GetObservabilityInstance()).ToDataRes(types.Resource("stackit.observability.instance"))
+	},
+	"stackit.dns.zone.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitDnsZone).GetProject()).ToDataRes(types.Resource("stackit.project"))
+	},
 	"stackit.dns.recordSet.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitDnsRecordSet).GetId()).ToDataRes(types.String)
 	},
@@ -2244,6 +2744,84 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"stackit.postgresFlex.instance.backups": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitPostgresFlexInstance).GetBackups()).ToDataRes(types.Array(types.Resource("stackit.postgresFlex.instance.backup")))
 	},
+	"stackit.postgresFlex.instance.accessScope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitPostgresFlexInstance).GetAccessScope()).ToDataRes(types.String)
+	},
+	"stackit.postgresFlex.instance.encryptionKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitPostgresFlexInstance).GetEncryptionKey()).ToDataRes(types.Resource("stackit.kms.key"))
+	},
+	"stackit.postgresFlex.instance.encryptionKeyRing": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitPostgresFlexInstance).GetEncryptionKeyRing()).ToDataRes(types.Resource("stackit.kms.keyRing"))
+	},
+	"stackit.postgresFlex.instance.encryptionKeyVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitPostgresFlexInstance).GetEncryptionKeyVersion()).ToDataRes(types.Int)
+	},
+	"stackit.postgresFlex.instance.encryptionKeyServiceAccount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitPostgresFlexInstance).GetEncryptionKeyServiceAccount()).ToDataRes(types.Resource("stackit.serviceAccount"))
+	},
+	"stackit.postgresFlex.instance.labels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitPostgresFlexInstance).GetLabels()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"stackit.postgresFlex.instance.deletable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitPostgresFlexInstance).GetDeletable()).ToDataRes(types.Bool)
+	},
+	"stackit.postgresFlex.instance.backupRetentionDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitPostgresFlexInstance).GetBackupRetentionDays()).ToDataRes(types.Int)
+	},
+	"stackit.postgresFlex.instance.parameters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitPostgresFlexInstance).GetParameters()).ToDataRes(types.Array(types.Resource("stackit.postgresFlex.instance.parameter")))
+	},
+	"stackit.postgresFlex.instance.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitPostgresFlexInstance).GetProject()).ToDataRes(types.Resource("stackit.project"))
+	},
+	"stackit.postgresFlex.instance.instanceAddress": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitPostgresFlexInstance).GetInstanceAddress()).ToDataRes(types.String)
+	},
+	"stackit.postgresFlex.instance.routerAddress": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitPostgresFlexInstance).GetRouterAddress()).ToDataRes(types.String)
+	},
+	"stackit.postgresFlex.instance.connectionHost": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitPostgresFlexInstance).GetConnectionHost()).ToDataRes(types.String)
+	},
+	"stackit.postgresFlex.instance.connectionPort": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitPostgresFlexInstance).GetConnectionPort()).ToDataRes(types.Int)
+	},
+	"stackit.postgresFlex.instance.parameter.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitPostgresFlexInstanceParameter).GetName()).ToDataRes(types.String)
+	},
+	"stackit.postgresFlex.instance.parameter.value": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitPostgresFlexInstanceParameter).GetValue()).ToDataRes(types.String)
+	},
+	"stackit.postgresFlex.instance.parameter.defaultValue": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitPostgresFlexInstanceParameter).GetDefaultValue()).ToDataRes(types.String)
+	},
+	"stackit.postgresFlex.instance.parameter.resetValue": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitPostgresFlexInstanceParameter).GetResetValue()).ToDataRes(types.String)
+	},
+	"stackit.postgresFlex.instance.parameter.pendingRestart": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitPostgresFlexInstanceParameter).GetPendingRestart()).ToDataRes(types.Bool)
+	},
+	"stackit.postgresFlex.instance.parameter.context": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitPostgresFlexInstanceParameter).GetContext()).ToDataRes(types.String)
+	},
+	"stackit.postgresFlex.instance.parameter.dataType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitPostgresFlexInstanceParameter).GetDataType()).ToDataRes(types.String)
+	},
+	"stackit.postgresFlex.instance.parameter.unit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitPostgresFlexInstanceParameter).GetUnit()).ToDataRes(types.String)
+	},
+	"stackit.postgresFlex.instance.parameter.editable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitPostgresFlexInstanceParameter).GetEditable()).ToDataRes(types.Bool)
+	},
+	"stackit.postgresFlex.instance.parameter.minValue": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitPostgresFlexInstanceParameter).GetMinValue()).ToDataRes(types.String)
+	},
+	"stackit.postgresFlex.instance.parameter.maxValue": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitPostgresFlexInstanceParameter).GetMaxValue()).ToDataRes(types.String)
+	},
+	"stackit.postgresFlex.instance.parameter.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitPostgresFlexInstanceParameter).GetDescription()).ToDataRes(types.String)
+	},
 	"stackit.postgresFlex.instance.user.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitPostgresFlexInstanceUser).GetId()).ToDataRes(types.String)
 	},
@@ -2327,6 +2905,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"stackit.mongoDbFlex.instance.backups": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitMongoDbFlexInstance).GetBackups()).ToDataRes(types.Array(types.Resource("stackit.mongoDbFlex.instance.backup")))
+	},
+	"stackit.mongoDbFlex.instance.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitMongoDbFlexInstance).GetProject()).ToDataRes(types.Resource("stackit.project"))
 	},
 	"stackit.mongoDbFlex.instance.user.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitMongoDbFlexInstanceUser).GetId()).ToDataRes(types.String)
@@ -2420,6 +3001,36 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"stackit.sqlServerFlex.instance.backups": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitSqlServerFlexInstance).GetBackups()).ToDataRes(types.Array(types.Resource("stackit.sqlServerFlex.instance.backup")))
+	},
+	"stackit.sqlServerFlex.instance.accessScope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSqlServerFlexInstance).GetAccessScope()).ToDataRes(types.String)
+	},
+	"stackit.sqlServerFlex.instance.encryptionKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSqlServerFlexInstance).GetEncryptionKey()).ToDataRes(types.Resource("stackit.kms.key"))
+	},
+	"stackit.sqlServerFlex.instance.encryptionKeyRing": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSqlServerFlexInstance).GetEncryptionKeyRing()).ToDataRes(types.Resource("stackit.kms.keyRing"))
+	},
+	"stackit.sqlServerFlex.instance.encryptionKeyVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSqlServerFlexInstance).GetEncryptionKeyVersion()).ToDataRes(types.Int)
+	},
+	"stackit.sqlServerFlex.instance.encryptionKeyServiceAccount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSqlServerFlexInstance).GetEncryptionKeyServiceAccount()).ToDataRes(types.Resource("stackit.serviceAccount"))
+	},
+	"stackit.sqlServerFlex.instance.labels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSqlServerFlexInstance).GetLabels()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"stackit.sqlServerFlex.instance.deletable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSqlServerFlexInstance).GetDeletable()).ToDataRes(types.Bool)
+	},
+	"stackit.sqlServerFlex.instance.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSqlServerFlexInstance).GetProject()).ToDataRes(types.Resource("stackit.project"))
+	},
+	"stackit.sqlServerFlex.instance.instanceAddress": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSqlServerFlexInstance).GetInstanceAddress()).ToDataRes(types.String)
+	},
+	"stackit.sqlServerFlex.instance.routerAddress": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSqlServerFlexInstance).GetRouterAddress()).ToDataRes(types.String)
 	},
 	"stackit.sqlServerFlex.instance.user.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitSqlServerFlexInstanceUser).GetId()).ToDataRes(types.String)
@@ -2558,6 +3169,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"stackit.openSearch.instance.tlsCiphers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitOpenSearchInstance).GetTlsCiphers()).ToDataRes(types.Array(types.String))
+	},
+	"stackit.openSearch.instance.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitOpenSearchInstance).GetProject()).ToDataRes(types.Resource("stackit.project"))
 	},
 	"stackit.openSearch.instance.backup.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitOpenSearchInstanceBackup).GetId()).ToDataRes(types.String)
@@ -2702,6 +3316,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"stackit.mariaDb.instance.internetReachable": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitMariaDbInstance).GetInternetReachable()).ToDataRes(types.Bool)
+	},
+	"stackit.mariaDb.instance.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitMariaDbInstance).GetProject()).ToDataRes(types.Resource("stackit.project"))
 	},
 	"stackit.mariaDb.instance.backup.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitMariaDbInstanceBackup).GetId()).ToDataRes(types.String)
@@ -2868,6 +3485,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"stackit.redis.instance.tlsCiphersuites": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitRedisInstance).GetTlsCiphersuites()).ToDataRes(types.String)
 	},
+	"stackit.redis.instance.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitRedisInstance).GetProject()).ToDataRes(types.Resource("stackit.project"))
+	},
 	"stackit.redis.instance.backup.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitRedisInstanceBackup).GetId()).ToDataRes(types.String)
 	},
@@ -3021,6 +3641,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"stackit.rabbitMq.instance.tlsCiphers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitRabbitMqInstance).GetTlsCiphers()).ToDataRes(types.Array(types.String))
 	},
+	"stackit.rabbitMq.instance.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitRabbitMqInstance).GetProject()).ToDataRes(types.Resource("stackit.project"))
+	},
 	"stackit.rabbitMq.instance.backup.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitRabbitMqInstanceBackup).GetId()).ToDataRes(types.String)
 	},
@@ -3123,6 +3746,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"stackit.logMe.instance.state": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitLogMeInstance).GetState()).ToDataRes(types.String)
 	},
+	"stackit.logMe.instance.instanceStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitLogMeInstance).GetInstanceStatus()).ToDataRes(types.String)
+	},
 	"stackit.logMe.instance.lastOperationType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitLogMeInstance).GetLastOperationType()).ToDataRes(types.String)
 	},
@@ -3156,6 +3782,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"stackit.logMe.instance.backups": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitLogMeInstance).GetBackups()).ToDataRes(types.Array(types.Resource("stackit.logMe.instance.backup")))
 	},
+	"stackit.logMe.instance.automaticUpdatesEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitLogMeInstance).GetAutomaticUpdatesEnabled()).ToDataRes(types.Bool)
+	},
+	"stackit.logMe.instance.availableUpdates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitLogMeInstance).GetAvailableUpdates()).ToDataRes(types.Int)
+	},
 	"stackit.logMe.instance.offering": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitLogMeInstance).GetOffering()).ToDataRes(types.Resource("stackit.logMe.offering"))
 	},
@@ -3188,6 +3820,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"stackit.logMe.instance.opensearchTlsCiphers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitLogMeInstance).GetOpensearchTlsCiphers()).ToDataRes(types.Array(types.String))
+	},
+	"stackit.logMe.instance.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitLogMeInstance).GetProject()).ToDataRes(types.Resource("stackit.project"))
 	},
 	"stackit.logMe.instance.backup.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitLogMeInstanceBackup).GetId()).ToDataRes(types.String)
@@ -3297,6 +3932,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"stackit.secretsManager.instance.encryptionKeyServiceAccount": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitSecretsManagerInstance).GetEncryptionKeyServiceAccount()).ToDataRes(types.Resource("stackit.serviceAccount"))
 	},
+	"stackit.secretsManager.instance.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSecretsManagerInstance).GetProject()).ToDataRes(types.Resource("stackit.project"))
+	},
+	"stackit.secretsManager.instance.updateStartedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSecretsManagerInstance).GetUpdateStartedAt()).ToDataRes(types.Time)
+	},
+	"stackit.secretsManager.instance.updateFinishedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSecretsManagerInstance).GetUpdateFinishedAt()).ToDataRes(types.Time)
+	},
+	"stackit.secretsManager.instance.internetReachable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSecretsManagerInstance).GetInternetReachable()).ToDataRes(types.Bool)
+	},
 	"stackit.secretsManager.user.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitSecretsManagerUser).GetId()).ToDataRes(types.String)
 	},
@@ -3402,6 +4049,132 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"stackit.observability.instance.grafanaGenericOauthAllowAssignAdmin": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitObservabilityInstance).GetGrafanaGenericOauthAllowAssignAdmin()).ToDataRes(types.Bool)
 	},
+	"stackit.observability.instance.grafanaAdminEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObservabilityInstance).GetGrafanaAdminEnabled()).ToDataRes(types.Bool)
+	},
+	"stackit.observability.instance.grafanaGenericOauthRoleAttributeStrict": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObservabilityInstance).GetGrafanaGenericOauthRoleAttributeStrict()).ToDataRes(types.Bool)
+	},
+	"stackit.observability.instance.grafanaGenericOauthUsePkce": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObservabilityInstance).GetGrafanaGenericOauthUsePkce()).ToDataRes(types.Bool)
+	},
+	"stackit.observability.instance.alertReceivers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObservabilityInstance).GetAlertReceivers()).ToDataRes(types.Array(types.Resource("stackit.observability.alertReceiver")))
+	},
+	"stackit.observability.instance.alertGroupCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObservabilityInstance).GetAlertGroupCount()).ToDataRes(types.Int)
+	},
+	"stackit.observability.instance.alertRuleCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObservabilityInstance).GetAlertRuleCount()).ToDataRes(types.Int)
+	},
+	"stackit.observability.instance.credentials": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObservabilityInstance).GetCredentials()).ToDataRes(types.Array(types.Resource("stackit.observability.credential")))
+	},
+	"stackit.observability.instance.scrapeConfigs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObservabilityInstance).GetScrapeConfigs()).ToDataRes(types.Array(types.Resource("stackit.observability.scrapeConfig")))
+	},
+	"stackit.observability.instance.metricsRetentionRaw": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObservabilityInstance).GetMetricsRetentionRaw()).ToDataRes(types.String)
+	},
+	"stackit.observability.instance.metricsRetention5m": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObservabilityInstance).GetMetricsRetention5m()).ToDataRes(types.String)
+	},
+	"stackit.observability.instance.metricsRetention1h": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObservabilityInstance).GetMetricsRetention1h()).ToDataRes(types.String)
+	},
+	"stackit.observability.instance.logsRetention": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObservabilityInstance).GetLogsRetention()).ToDataRes(types.String)
+	},
+	"stackit.observability.instance.tracesRetention": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObservabilityInstance).GetTracesRetention()).ToDataRes(types.String)
+	},
+	"stackit.observability.instance.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObservabilityInstance).GetProject()).ToDataRes(types.Resource("stackit.project"))
+	},
+	"stackit.observability.instance.grafanaUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObservabilityInstance).GetGrafanaUrl()).ToDataRes(types.String)
+	},
+	"stackit.observability.instance.metricsUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObservabilityInstance).GetMetricsUrl()).ToDataRes(types.String)
+	},
+	"stackit.observability.instance.pushMetricsUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObservabilityInstance).GetPushMetricsUrl()).ToDataRes(types.String)
+	},
+	"stackit.observability.instance.logsPushUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObservabilityInstance).GetLogsPushUrl()).ToDataRes(types.String)
+	},
+	"stackit.observability.instance.alertingUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObservabilityInstance).GetAlertingUrl()).ToDataRes(types.String)
+	},
+	"stackit.observability.instance.internetReachable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObservabilityInstance).GetInternetReachable()).ToDataRes(types.Bool)
+	},
+	"stackit.observability.alertReceiver.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObservabilityAlertReceiver).GetName()).ToDataRes(types.String)
+	},
+	"stackit.observability.alertReceiver.types": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObservabilityAlertReceiver).GetTypes()).ToDataRes(types.Array(types.String))
+	},
+	"stackit.observability.alertReceiver.emailTo": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObservabilityAlertReceiver).GetEmailTo()).ToDataRes(types.Array(types.String))
+	},
+	"stackit.observability.alertReceiver.webhookSchemes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObservabilityAlertReceiver).GetWebhookSchemes()).ToDataRes(types.Array(types.String))
+	},
+	"stackit.observability.alertReceiver.sendResolved": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObservabilityAlertReceiver).GetSendResolved()).ToDataRes(types.Bool)
+	},
+	"stackit.observability.credential.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObservabilityCredential).GetId()).ToDataRes(types.String)
+	},
+	"stackit.observability.credential.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObservabilityCredential).GetName()).ToDataRes(types.String)
+	},
+	"stackit.observability.credential.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObservabilityCredential).GetDescription()).ToDataRes(types.String)
+	},
+	"stackit.observability.scrapeConfig.jobName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObservabilityScrapeConfig).GetJobName()).ToDataRes(types.String)
+	},
+	"stackit.observability.scrapeConfig.scheme": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObservabilityScrapeConfig).GetScheme()).ToDataRes(types.String)
+	},
+	"stackit.observability.scrapeConfig.metricsPath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObservabilityScrapeConfig).GetMetricsPath()).ToDataRes(types.String)
+	},
+	"stackit.observability.scrapeConfig.scrapeInterval": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObservabilityScrapeConfig).GetScrapeInterval()).ToDataRes(types.String)
+	},
+	"stackit.observability.scrapeConfig.scrapeTimeout": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObservabilityScrapeConfig).GetScrapeTimeout()).ToDataRes(types.String)
+	},
+	"stackit.observability.scrapeConfig.sampleLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObservabilityScrapeConfig).GetSampleLimit()).ToDataRes(types.Int)
+	},
+	"stackit.observability.scrapeConfig.honorLabels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObservabilityScrapeConfig).GetHonorLabels()).ToDataRes(types.Bool)
+	},
+	"stackit.observability.scrapeConfig.honorTimestamps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObservabilityScrapeConfig).GetHonorTimestamps()).ToDataRes(types.Bool)
+	},
+	"stackit.observability.scrapeConfig.insecureSkipVerify": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObservabilityScrapeConfig).GetInsecureSkipVerify()).ToDataRes(types.Bool)
+	},
+	"stackit.observability.scrapeConfig.basicAuthConfigured": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObservabilityScrapeConfig).GetBasicAuthConfigured()).ToDataRes(types.Bool)
+	},
+	"stackit.observability.scrapeConfig.bearerTokenConfigured": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObservabilityScrapeConfig).GetBearerTokenConfigured()).ToDataRes(types.Bool)
+	},
+	"stackit.observability.scrapeConfig.oauth2Configured": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObservabilityScrapeConfig).GetOauth2Configured()).ToDataRes(types.Bool)
+	},
+	"stackit.observability.scrapeConfig.targets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObservabilityScrapeConfig).GetTargets()).ToDataRes(types.Array(types.String))
+	},
+	"stackit.observability.scrapeConfig.serviceDiscoveryUrls": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitObservabilityScrapeConfig).GetServiceDiscoveryUrls()).ToDataRes(types.Array(types.String))
+	},
 	"stackit.telemetry.routers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitTelemetry).GetRouters()).ToDataRes(types.Array(types.Resource("stackit.telemetry.router")))
 	},
@@ -3498,6 +4271,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"stackit.telemetry.link.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitTelemetryLink).GetCreatedAt()).ToDataRes(types.Time)
 	},
+	"stackit.telemetry.link.labels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitTelemetryLink).GetLabels()).ToDataRes(types.Map(types.String, types.String))
+	},
 	"stackit.telemetry.link.router": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitTelemetryLink).GetRouter()).ToDataRes(types.Resource("stackit.telemetry.router"))
 	},
@@ -3524,6 +4300,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"stackit.modelServing.token.validUntil": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitModelServingToken).GetValidUntil()).ToDataRes(types.Time)
+	},
+	"stackit.modelServing.token.labels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitModelServingToken).GetLabels()).ToDataRes(types.Map(types.String, types.String))
 	},
 	"stackit.modelServing.model.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitModelServingModel).GetId()).ToDataRes(types.String)
@@ -3555,6 +4334,63 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"stackit.modelServing.model.skus": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitModelServingModel).GetSkus()).ToDataRes(types.Array(types.Dict))
 	},
+	"stackit.modelExperiments.instances": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitModelExperiments).GetInstances()).ToDataRes(types.Array(types.Resource("stackit.modelExperiments.instance")))
+	},
+	"stackit.modelExperiments.instance.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitModelExperimentsInstance).GetId()).ToDataRes(types.String)
+	},
+	"stackit.modelExperiments.instance.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitModelExperimentsInstance).GetName()).ToDataRes(types.String)
+	},
+	"stackit.modelExperiments.instance.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitModelExperimentsInstance).GetDescription()).ToDataRes(types.String)
+	},
+	"stackit.modelExperiments.instance.url": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitModelExperimentsInstance).GetUrl()).ToDataRes(types.String)
+	},
+	"stackit.modelExperiments.instance.bucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitModelExperimentsInstance).GetBucket()).ToDataRes(types.Resource("stackit.objectStorage.bucket"))
+	},
+	"stackit.modelExperiments.instance.deletedExperimentRetention": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitModelExperimentsInstance).GetDeletedExperimentRetention()).ToDataRes(types.String)
+	},
+	"stackit.modelExperiments.instance.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitModelExperimentsInstance).GetState()).ToDataRes(types.String)
+	},
+	"stackit.modelExperiments.instance.errorMessage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitModelExperimentsInstance).GetErrorMessage()).ToDataRes(types.String)
+	},
+	"stackit.modelExperiments.instance.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitModelExperimentsInstance).GetRegion()).ToDataRes(types.String)
+	},
+	"stackit.modelExperiments.instance.labels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitModelExperimentsInstance).GetLabels()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"stackit.modelExperiments.instance.tokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitModelExperimentsInstance).GetTokens()).ToDataRes(types.Array(types.Resource("stackit.modelExperiments.instance.token")))
+	},
+	"stackit.modelExperiments.instance.token.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitModelExperimentsInstanceToken).GetId()).ToDataRes(types.String)
+	},
+	"stackit.modelExperiments.instance.token.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitModelExperimentsInstanceToken).GetName()).ToDataRes(types.String)
+	},
+	"stackit.modelExperiments.instance.token.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitModelExperimentsInstanceToken).GetDescription()).ToDataRes(types.String)
+	},
+	"stackit.modelExperiments.instance.token.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitModelExperimentsInstanceToken).GetState()).ToDataRes(types.String)
+	},
+	"stackit.modelExperiments.instance.token.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitModelExperimentsInstanceToken).GetRegion()).ToDataRes(types.String)
+	},
+	"stackit.modelExperiments.instance.token.validUntil": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitModelExperimentsInstanceToken).GetValidUntil()).ToDataRes(types.Time)
+	},
+	"stackit.modelExperiments.instance.token.labels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitModelExperimentsInstanceToken).GetLabels()).ToDataRes(types.Map(types.String, types.String))
+	},
 	"stackit.serviceAccount.email": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitServiceAccount).GetEmail()).ToDataRes(types.String)
 	},
@@ -3573,6 +4409,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"stackit.serviceAccount.keys": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitServiceAccount).GetKeys()).ToDataRes(types.Array(types.Dict))
 	},
+	"stackit.serviceAccount.accessKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitServiceAccount).GetAccessKeys()).ToDataRes(types.Array(types.Resource("stackit.serviceAccount.key")))
+	},
 	"stackit.serviceAccount.federatedIdentityProviders": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitServiceAccount).GetFederatedIdentityProviders()).ToDataRes(types.Array(types.Resource("stackit.serviceAccount.federatedIdentityProvider")))
 	},
@@ -3581,6 +4420,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"stackit.serviceAccount.memberships": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitServiceAccount).GetMemberships()).ToDataRes(types.Array(types.Resource("stackit.iam.membership")))
+	},
+	"stackit.serviceAccount.key.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitServiceAccountKey).GetId()).ToDataRes(types.String)
+	},
+	"stackit.serviceAccount.key.active": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitServiceAccountKey).GetActive()).ToDataRes(types.Bool)
+	},
+	"stackit.serviceAccount.key.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitServiceAccountKey).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"stackit.serviceAccount.key.validUntil": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitServiceAccountKey).GetValidUntil()).ToDataRes(types.Time)
+	},
+	"stackit.serviceAccount.key.keyType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitServiceAccountKey).GetKeyType()).ToDataRes(types.String)
+	},
+	"stackit.serviceAccount.key.keyOrigin": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitServiceAccountKey).GetKeyOrigin()).ToDataRes(types.String)
+	},
+	"stackit.serviceAccount.key.keyAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitServiceAccountKey).GetKeyAlgorithm()).ToDataRes(types.String)
 	},
 	"stackit.serviceAccount.federatedIdentityProvider.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitServiceAccountFederatedIdentityProvider).GetId()).ToDataRes(types.String)
@@ -3732,6 +4592,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"stackit.alb.loadBalancer.ephemeralAddress": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitAlbLoadBalancer).GetEphemeralAddress()).ToDataRes(types.Bool)
 	},
+	"stackit.alb.loadBalancer.accessLogs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitAlbLoadBalancer).GetAccessLogs()).ToDataRes(types.Bool)
+	},
 	"stackit.alb.loadBalancer.observabilityLogsPushUrl": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitAlbLoadBalancer).GetObservabilityLogsPushUrl()).ToDataRes(types.String)
 	},
@@ -3746,6 +4609,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"stackit.alb.loadBalancer.insecureTargetPools": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitAlbLoadBalancer).GetInsecureTargetPools()).ToDataRes(types.Array(types.String))
+	},
+	"stackit.alb.loadBalancer.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitAlbLoadBalancer).GetProject()).ToDataRes(types.Resource("stackit.project"))
+	},
+	"stackit.alb.loadBalancer.attachedNetworks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitAlbLoadBalancer).GetAttachedNetworks()).ToDataRes(types.Array(types.Resource("stackit.network")))
 	},
 	"stackit.alb.waf.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitAlbWaf).GetName()).ToDataRes(types.String)
@@ -3984,6 +4853,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"stackit.iam.member.role": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitIamMember).GetRole()).ToDataRes(types.String)
 	},
+	"stackit.iam.member.resourceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitIamMember).GetResourceType()).ToDataRes(types.String)
+	},
+	"stackit.iam.member.resourceId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitIamMember).GetResourceId()).ToDataRes(types.String)
+	},
 	"stackit.iam.member.roleDetails": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitIamMember).GetRoleDetails()).ToDataRes(types.Resource("stackit.iam.role"))
 	},
@@ -4070,6 +4945,57 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"stackit.vpn.gateway.bgpPeers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitVpnGateway).GetBgpPeers()).ToDataRes(types.Array(types.Resource("stackit.vpn.gateway.bgpPeer")))
+	},
+	"stackit.vpn.gateway.networkPrefix": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitVpnGateway).GetNetworkPrefix()).ToDataRes(types.String)
+	},
+	"stackit.vpn.gateway.routingTable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitVpnGateway).GetRoutingTable()).ToDataRes(types.Resource("stackit.routingTable"))
+	},
+	"stackit.vpn.gateway.bgpFilters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitVpnGateway).GetBgpFilters()).ToDataRes(types.Array(types.Resource("stackit.vpn.gateway.bgpFilter")))
+	},
+	"stackit.vpn.gateway.bgpFilter.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitVpnGatewayBgpFilter).GetId()).ToDataRes(types.String)
+	},
+	"stackit.vpn.gateway.bgpFilter.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitVpnGatewayBgpFilter).GetName()).ToDataRes(types.String)
+	},
+	"stackit.vpn.gateway.bgpFilter.rules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitVpnGatewayBgpFilter).GetRules()).ToDataRes(types.Array(types.Resource("stackit.vpn.gateway.bgpFilter.rule")))
+	},
+	"stackit.vpn.gateway.bgpFilter.rule.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitVpnGatewayBgpFilterRule).GetId()).ToDataRes(types.String)
+	},
+	"stackit.vpn.gateway.bgpFilter.rule.sequence": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitVpnGatewayBgpFilterRule).GetSequence()).ToDataRes(types.Int)
+	},
+	"stackit.vpn.gateway.bgpFilter.rule.action": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitVpnGatewayBgpFilterRule).GetAction()).ToDataRes(types.String)
+	},
+	"stackit.vpn.gateway.bgpFilter.rule.prefixes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitVpnGatewayBgpFilterRule).GetPrefixes()).ToDataRes(types.Array(types.String))
+	},
+	"stackit.vpn.gateway.bgpFilter.rule.minPrefixLength": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitVpnGatewayBgpFilterRule).GetMinPrefixLength()).ToDataRes(types.Int)
+	},
+	"stackit.vpn.gateway.bgpFilter.rule.maxPrefixLength": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitVpnGatewayBgpFilterRule).GetMaxPrefixLength()).ToDataRes(types.Int)
+	},
+	"stackit.vpn.gateway.bgpFilter.rule.communities": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitVpnGatewayBgpFilterRule).GetCommunities()).ToDataRes(types.Array(types.String))
+	},
+	"stackit.vpn.gateway.bgpFilter.rule.asPathContainsAny": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitVpnGatewayBgpFilterRule).GetAsPathContainsAny()).ToDataRes(types.Array(types.Int))
+	},
+	"stackit.vpn.gateway.bgpFilter.rule.firstAsn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitVpnGatewayBgpFilterRule).GetFirstAsn()).ToDataRes(types.Int)
+	},
+	"stackit.vpn.gateway.bgpFilter.rule.peer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitVpnGatewayBgpFilterRule).GetPeer()).ToDataRes(types.String)
+	},
+	"stackit.vpn.gateway.bgpFilter.rule.localPreference": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitVpnGatewayBgpFilterRule).GetLocalPreference()).ToDataRes(types.Int)
 	},
 	"stackit.vpn.gateway.bgpPeer.tunnel": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitVpnGatewayBgpPeer).GetTunnel()).ToDataRes(types.String)
@@ -4193,6 +5119,456 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"stackit.vpn.tunnel.negotiatedPhase2Encapsulation": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitVpnTunnel).GetNegotiatedPhase2Encapsulation()).ToDataRes(types.String)
+	},
+	"stackit.vpn.tunnel.inboundFilter": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitVpnTunnel).GetInboundFilter()).ToDataRes(types.Resource("stackit.vpn.gateway.bgpFilter"))
+	},
+	"stackit.cdn.distributions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdn).GetDistributions()).ToDataRes(types.Array(types.Resource("stackit.cdn.distribution")))
+	},
+	"stackit.cdn.distribution.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetId()).ToDataRes(types.String)
+	},
+	"stackit.cdn.distribution.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetStatus()).ToDataRes(types.String)
+	},
+	"stackit.cdn.distribution.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"stackit.cdn.distribution.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"stackit.cdn.distribution.errors": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetErrors()).ToDataRes(types.Array(types.String))
+	},
+	"stackit.cdn.distribution.labels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetLabels()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"stackit.cdn.distribution.backendType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetBackendType()).ToDataRes(types.String)
+	},
+	"stackit.cdn.distribution.originUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetOriginUrl()).ToDataRes(types.String)
+	},
+	"stackit.cdn.distribution.originRequestHeaderNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetOriginRequestHeaderNames()).ToDataRes(types.Array(types.String))
+	},
+	"stackit.cdn.distribution.bucketUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetBucketUrl()).ToDataRes(types.String)
+	},
+	"stackit.cdn.distribution.bucketRegion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetBucketRegion()).ToDataRes(types.String)
+	},
+	"stackit.cdn.distribution.tls10Enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetTls10Enabled()).ToDataRes(types.Bool)
+	},
+	"stackit.cdn.distribution.tls11Enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetTls11Enabled()).ToDataRes(types.Bool)
+	},
+	"stackit.cdn.distribution.wafMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetWafMode()).ToDataRes(types.String)
+	},
+	"stackit.cdn.distribution.wafType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetWafType()).ToDataRes(types.String)
+	},
+	"stackit.cdn.distribution.wafParanoiaLevel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetWafParanoiaLevel()).ToDataRes(types.String)
+	},
+	"stackit.cdn.distribution.wafDisabledRuleIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetWafDisabledRuleIds()).ToDataRes(types.Array(types.String))
+	},
+	"stackit.cdn.distribution.wafDisabledRuleGroupIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetWafDisabledRuleGroupIds()).ToDataRes(types.Array(types.String))
+	},
+	"stackit.cdn.distribution.wafDisabledRuleCollectionIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetWafDisabledRuleCollectionIds()).ToDataRes(types.Array(types.String))
+	},
+	"stackit.cdn.distribution.wafLogOnlyRuleIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetWafLogOnlyRuleIds()).ToDataRes(types.Array(types.String))
+	},
+	"stackit.cdn.distribution.wafAllowedHttpMethods": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetWafAllowedHttpMethods()).ToDataRes(types.Array(types.String))
+	},
+	"stackit.cdn.distribution.blockedCountries": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetBlockedCountries()).ToDataRes(types.Array(types.String))
+	},
+	"stackit.cdn.distribution.blockedIps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetBlockedIps()).ToDataRes(types.Array(types.String))
+	},
+	"stackit.cdn.distribution.regions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetRegions()).ToDataRes(types.Array(types.String))
+	},
+	"stackit.cdn.distribution.logSinkType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetLogSinkType()).ToDataRes(types.String)
+	},
+	"stackit.cdn.distribution.logSinkPushUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetLogSinkPushUrl()).ToDataRes(types.String)
+	},
+	"stackit.cdn.distribution.forwardHostHeader": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetForwardHostHeader()).ToDataRes(types.Bool)
+	},
+	"stackit.cdn.distribution.monthlyLimitBytes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetMonthlyLimitBytes()).ToDataRes(types.Int)
+	},
+	"stackit.cdn.distribution.defaultRootObject": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetDefaultRootObject()).ToDataRes(types.String)
+	},
+	"stackit.cdn.distribution.custom404ErrorResponse": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetCustom404ErrorResponse()).ToDataRes(types.String)
+	},
+	"stackit.cdn.distribution.domains": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetDomains()).ToDataRes(types.Array(types.Resource("stackit.cdn.distribution.domain")))
+	},
+	"stackit.cdn.distribution.domain.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistributionDomain).GetName()).ToDataRes(types.String)
+	},
+	"stackit.cdn.distribution.domain.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistributionDomain).GetType()).ToDataRes(types.String)
+	},
+	"stackit.cdn.distribution.domain.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistributionDomain).GetStatus()).ToDataRes(types.String)
+	},
+	"stackit.cdn.distribution.domain.certificateType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistributionDomain).GetCertificateType()).ToDataRes(types.String)
+	},
+	"stackit.cdn.distribution.domain.errors": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistributionDomain).GetErrors()).ToDataRes(types.Array(types.String))
+	},
+	"stackit.git.instances": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitGit).GetInstances()).ToDataRes(types.Array(types.Resource("stackit.git.instance")))
+	},
+	"stackit.git.instance.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitGitInstance).GetId()).ToDataRes(types.String)
+	},
+	"stackit.git.instance.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitGitInstance).GetName()).ToDataRes(types.String)
+	},
+	"stackit.git.instance.url": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitGitInstance).GetUrl()).ToDataRes(types.String)
+	},
+	"stackit.git.instance.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitGitInstance).GetState()).ToDataRes(types.String)
+	},
+	"stackit.git.instance.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitGitInstance).GetVersion()).ToDataRes(types.String)
+	},
+	"stackit.git.instance.flavor": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitGitInstance).GetFlavor()).ToDataRes(types.String)
+	},
+	"stackit.git.instance.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitGitInstance).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"stackit.git.instance.acl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitGitInstance).GetAcl()).ToDataRes(types.Array(types.String))
+	},
+	"stackit.git.instance.localLoginEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitGitInstance).GetLocalLoginEnabled()).ToDataRes(types.Bool)
+	},
+	"stackit.git.instance.commitSignaturesEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitGitInstance).GetCommitSignaturesEnabled()).ToDataRes(types.Bool)
+	},
+	"stackit.git.instance.defaultEmailNotifications": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitGitInstance).GetDefaultEmailNotifications()).ToDataRes(types.String)
+	},
+	"stackit.git.instance.authentications": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitGitInstance).GetAuthentications()).ToDataRes(types.Array(types.Resource("stackit.git.authentication")))
+	},
+	"stackit.git.authentication.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitGitAuthentication).GetId()).ToDataRes(types.String)
+	},
+	"stackit.git.authentication.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitGitAuthentication).GetName()).ToDataRes(types.String)
+	},
+	"stackit.git.authentication.provider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitGitAuthentication).GetProvider()).ToDataRes(types.String)
+	},
+	"stackit.git.authentication.autoDiscoverUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitGitAuthentication).GetAutoDiscoverUrl()).ToDataRes(types.String)
+	},
+	"stackit.git.authentication.clientId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitGitAuthentication).GetClientId()).ToDataRes(types.String)
+	},
+	"stackit.git.authentication.scopes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitGitAuthentication).GetScopes()).ToDataRes(types.Array(types.String))
+	},
+	"stackit.git.authentication.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitGitAuthentication).GetStatus()).ToDataRes(types.String)
+	},
+	"stackit.git.authentication.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitGitAuthentication).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"stackit.logs.instances": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitLogs).GetInstances()).ToDataRes(types.Array(types.Resource("stackit.logs.instance")))
+	},
+	"stackit.logs.instance.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitLogsInstance).GetId()).ToDataRes(types.String)
+	},
+	"stackit.logs.instance.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitLogsInstance).GetName()).ToDataRes(types.String)
+	},
+	"stackit.logs.instance.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitLogsInstance).GetDescription()).ToDataRes(types.String)
+	},
+	"stackit.logs.instance.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitLogsInstance).GetStatus()).ToDataRes(types.String)
+	},
+	"stackit.logs.instance.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitLogsInstance).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"stackit.logs.instance.retentionDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitLogsInstance).GetRetentionDays()).ToDataRes(types.Int)
+	},
+	"stackit.logs.instance.acl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitLogsInstance).GetAcl()).ToDataRes(types.Array(types.String))
+	},
+	"stackit.logs.instance.ingestUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitLogsInstance).GetIngestUrl()).ToDataRes(types.String)
+	},
+	"stackit.logs.instance.ingestOtlpUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitLogsInstance).GetIngestOtlpUrl()).ToDataRes(types.String)
+	},
+	"stackit.logs.instance.queryUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitLogsInstance).GetQueryUrl()).ToDataRes(types.String)
+	},
+	"stackit.logs.instance.queryRangeUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitLogsInstance).GetQueryRangeUrl()).ToDataRes(types.String)
+	},
+	"stackit.logs.instance.datasourceUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitLogsInstance).GetDatasourceUrl()).ToDataRes(types.String)
+	},
+	"stackit.logs.instance.accessTokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitLogsInstance).GetAccessTokens()).ToDataRes(types.Array(types.Resource("stackit.logs.accessToken")))
+	},
+	"stackit.logs.instance.accessPolicies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitLogsInstance).GetAccessPolicies()).ToDataRes(types.Array(types.Resource("stackit.logs.accessPolicy")))
+	},
+	"stackit.logs.accessToken.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitLogsAccessToken).GetId()).ToDataRes(types.String)
+	},
+	"stackit.logs.accessToken.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitLogsAccessToken).GetName()).ToDataRes(types.String)
+	},
+	"stackit.logs.accessToken.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitLogsAccessToken).GetDescription()).ToDataRes(types.String)
+	},
+	"stackit.logs.accessToken.creator": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitLogsAccessToken).GetCreator()).ToDataRes(types.String)
+	},
+	"stackit.logs.accessToken.permissions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitLogsAccessToken).GetPermissions()).ToDataRes(types.Array(types.String))
+	},
+	"stackit.logs.accessToken.expires": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitLogsAccessToken).GetExpires()).ToDataRes(types.Bool)
+	},
+	"stackit.logs.accessToken.validUntil": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitLogsAccessToken).GetValidUntil()).ToDataRes(types.Time)
+	},
+	"stackit.logs.accessToken.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitLogsAccessToken).GetStatus()).ToDataRes(types.String)
+	},
+	"stackit.logs.accessPolicy.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitLogsAccessPolicy).GetId()).ToDataRes(types.String)
+	},
+	"stackit.logs.accessPolicy.email": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitLogsAccessPolicy).GetEmail()).ToDataRes(types.String)
+	},
+	"stackit.logs.accessPolicy.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitLogsAccessPolicy).GetDescription()).ToDataRes(types.String)
+	},
+	"stackit.logs.accessPolicy.permissions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitLogsAccessPolicy).GetPermissions()).ToDataRes(types.Array(types.String))
+	},
+	"stackit.logs.accessPolicy.serviceAccount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitLogsAccessPolicy).GetServiceAccount()).ToDataRes(types.Resource("stackit.serviceAccount"))
+	},
+	"stackit.valkey.instances": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkey).GetInstances()).ToDataRes(types.Array(types.Resource("stackit.valkey.instance")))
+	},
+	"stackit.valkey.offerings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkey).GetOfferings()).ToDataRes(types.Array(types.Resource("stackit.valkey.offering")))
+	},
+	"stackit.valkey.instance.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyInstance).GetId()).ToDataRes(types.String)
+	},
+	"stackit.valkey.instance.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyInstance).GetName()).ToDataRes(types.String)
+	},
+	"stackit.valkey.instance.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyInstance).GetStatus()).ToDataRes(types.String)
+	},
+	"stackit.valkey.instance.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyInstance).GetState()).ToDataRes(types.String)
+	},
+	"stackit.valkey.instance.lastOperationType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyInstance).GetLastOperationType()).ToDataRes(types.String)
+	},
+	"stackit.valkey.instance.lastOperationDescription": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyInstance).GetLastOperationDescription()).ToDataRes(types.String)
+	},
+	"stackit.valkey.instance.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyInstance).GetRegion()).ToDataRes(types.String)
+	},
+	"stackit.valkey.instance.planName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyInstance).GetPlanName()).ToDataRes(types.String)
+	},
+	"stackit.valkey.instance.planId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyInstance).GetPlanId()).ToDataRes(types.String)
+	},
+	"stackit.valkey.instance.offeringName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyInstance).GetOfferingName()).ToDataRes(types.String)
+	},
+	"stackit.valkey.instance.offeringVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyInstance).GetOfferingVersion()).ToDataRes(types.String)
+	},
+	"stackit.valkey.instance.cfGuid": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyInstance).GetCfGuid()).ToDataRes(types.String)
+	},
+	"stackit.valkey.instance.cfOrganizationGuid": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyInstance).GetCfOrganizationGuid()).ToDataRes(types.String)
+	},
+	"stackit.valkey.instance.cfSpaceGuid": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyInstance).GetCfSpaceGuid()).ToDataRes(types.String)
+	},
+	"stackit.valkey.instance.dashboardUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyInstance).GetDashboardUrl()).ToDataRes(types.String)
+	},
+	"stackit.valkey.instance.imageUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyInstance).GetImageUrl()).ToDataRes(types.String)
+	},
+	"stackit.valkey.instance.sgwAcl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyInstance).GetSgwAcl()).ToDataRes(types.Array(types.String))
+	},
+	"stackit.valkey.instance.internetReachable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyInstance).GetInternetReachable()).ToDataRes(types.Bool)
+	},
+	"stackit.valkey.instance.syslog": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyInstance).GetSyslog()).ToDataRes(types.Array(types.String))
+	},
+	"stackit.valkey.instance.graphite": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyInstance).GetGraphite()).ToDataRes(types.String)
+	},
+	"stackit.valkey.instance.monitoringEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyInstance).GetMonitoringEnabled()).ToDataRes(types.Bool)
+	},
+	"stackit.valkey.instance.monitoringInstance": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyInstance).GetMonitoringInstance()).ToDataRes(types.Resource("stackit.observability.instance"))
+	},
+	"stackit.valkey.instance.maxDiskThreshold": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyInstance).GetMaxDiskThreshold()).ToDataRes(types.Int)
+	},
+	"stackit.valkey.instance.snapshot": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyInstance).GetSnapshot()).ToDataRes(types.String)
+	},
+	"stackit.valkey.instance.maxmemoryPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyInstance).GetMaxmemoryPolicy()).ToDataRes(types.String)
+	},
+	"stackit.valkey.instance.notifyKeyspaceEvents": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyInstance).GetNotifyKeyspaceEvents()).ToDataRes(types.String)
+	},
+	"stackit.valkey.instance.maxClients": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyInstance).GetMaxClients()).ToDataRes(types.Int)
+	},
+	"stackit.valkey.instance.minReplicasToWrite": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyInstance).GetMinReplicasToWrite()).ToDataRes(types.Int)
+	},
+	"stackit.valkey.instance.backups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyInstance).GetBackups()).ToDataRes(types.Array(types.Resource("stackit.valkey.instance.backup")))
+	},
+	"stackit.valkey.instance.offering": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyInstance).GetOffering()).ToDataRes(types.Resource("stackit.valkey.offering"))
+	},
+	"stackit.valkey.instance.plan": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyInstance).GetPlan()).ToDataRes(types.Resource("stackit.valkey.offering.plan"))
+	},
+	"stackit.valkey.instance.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyInstance).GetProject()).ToDataRes(types.Resource("stackit.project"))
+	},
+	"stackit.valkey.instance.backup.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyInstanceBackup).GetId()).ToDataRes(types.String)
+	},
+	"stackit.valkey.instance.backup.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyInstanceBackup).GetStatus()).ToDataRes(types.String)
+	},
+	"stackit.valkey.instance.backup.size": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyInstanceBackup).GetSize()).ToDataRes(types.Int)
+	},
+	"stackit.valkey.instance.backup.downloadable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyInstanceBackup).GetDownloadable()).ToDataRes(types.Bool)
+	},
+	"stackit.valkey.instance.backup.triggeredAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyInstanceBackup).GetTriggeredAt()).ToDataRes(types.Time)
+	},
+	"stackit.valkey.instance.backup.finishedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyInstanceBackup).GetFinishedAt()).ToDataRes(types.Time)
+	},
+	"stackit.valkey.offering.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyOffering).GetName()).ToDataRes(types.String)
+	},
+	"stackit.valkey.offering.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyOffering).GetVersion()).ToDataRes(types.String)
+	},
+	"stackit.valkey.offering.latest": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyOffering).GetLatest()).ToDataRes(types.Bool)
+	},
+	"stackit.valkey.offering.lifecycle": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyOffering).GetLifecycle()).ToDataRes(types.String)
+	},
+	"stackit.valkey.offering.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyOffering).GetDescription()).ToDataRes(types.String)
+	},
+	"stackit.valkey.offering.documentationUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyOffering).GetDocumentationUrl()).ToDataRes(types.String)
+	},
+	"stackit.valkey.offering.quotaCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyOffering).GetQuotaCount()).ToDataRes(types.Int)
+	},
+	"stackit.valkey.offering.plans": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyOffering).GetPlans()).ToDataRes(types.Array(types.Resource("stackit.valkey.offering.plan")))
+	},
+	"stackit.valkey.offering.plan.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyOfferingPlan).GetId()).ToDataRes(types.String)
+	},
+	"stackit.valkey.offering.plan.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyOfferingPlan).GetName()).ToDataRes(types.String)
+	},
+	"stackit.valkey.offering.plan.skuName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyOfferingPlan).GetSkuName()).ToDataRes(types.String)
+	},
+	"stackit.valkey.offering.plan.free": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyOfferingPlan).GetFree()).ToDataRes(types.Bool)
+	},
+	"stackit.valkey.offering.plan.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitValkeyOfferingPlan).GetDescription()).ToDataRes(types.String)
+	},
+	"stackit.serviceEnablement.serviceId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitServiceEnablement).GetServiceId()).ToDataRes(types.String)
+	},
+	"stackit.serviceEnablement.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitServiceEnablement).GetState()).ToDataRes(types.String)
+	},
+	"stackit.serviceEnablement.enablement": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitServiceEnablement).GetEnablement()).ToDataRes(types.String)
+	},
+	"stackit.serviceEnablement.scope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitServiceEnablement).GetScope()).ToDataRes(types.String)
+	},
+	"stackit.serviceEnablement.lifecycle": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitServiceEnablement).GetLifecycle()).ToDataRes(types.String)
+	},
+	"stackit.serviceEnablement.labels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitServiceEnablement).GetLabels()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"stackit.serviceEnablement.errorAction": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitServiceEnablement).GetErrorAction()).ToDataRes(types.String)
+	},
+	"stackit.serviceEnablement.errorReason": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitServiceEnablement).GetErrorReason()).ToDataRes(types.String)
+	},
+	"stackit.serviceEnablement.hardDependencies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitServiceEnablement).GetHardDependencies()).ToDataRes(types.Array(types.Resource("stackit.serviceEnablement")))
+	},
+	"stackit.serviceEnablement.softDependencies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitServiceEnablement).GetSoftDependencies()).ToDataRes(types.Array(types.Resource("stackit.serviceEnablement")))
 	},
 }
 
@@ -4334,6 +5710,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlStackit).ModelServing, ok = plugin.RawToTValue[*mqlStackitModelServing](v.Value, v.Error)
 		return
 	},
+	"stackit.modelExperiments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackit).ModelExperiments, ok = plugin.RawToTValue[*mqlStackitModelExperiments](v.Value, v.Error)
+		return
+	},
 	"stackit.vpn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackit).Vpn, ok = plugin.RawToTValue[*mqlStackitVpn](v.Value, v.Error)
 		return
@@ -4360,6 +5740,122 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"stackit.iam": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackit).Iam, ok = plugin.RawToTValue[*mqlStackitIam](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackit).Cdn, ok = plugin.RawToTValue[*mqlStackitCdn](v.Value, v.Error)
+		return
+	},
+	"stackit.git": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackit).Git, ok = plugin.RawToTValue[*mqlStackitGit](v.Value, v.Error)
+		return
+	},
+	"stackit.logs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackit).Logs, ok = plugin.RawToTValue[*mqlStackitLogs](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackit).Valkey, ok = plugin.RawToTValue[*mqlStackitValkey](v.Value, v.Error)
+		return
+	},
+	"stackit.serviceEnablements": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackit).ServiceEnablements, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.ufw": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackit).Ufw, ok = plugin.RawToTValue[*mqlStackitUfw](v.Value, v.Error)
+		return
+	},
+	"stackit.ufw.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitUfw).__id, ok = v.Value.(string)
+		return
+	},
+	"stackit.ufw.rules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitUfw).Rules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.ufw.rule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitUfwRule).__id, ok = v.Value.(string)
+		return
+	},
+	"stackit.ufw.rule.refId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitUfwRule).RefId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.ufw.rule.product": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitUfwRule).Product, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.ufw.rule.instanceId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitUfwRule).InstanceId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.ufw.rule.instanceName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitUfwRule).InstanceName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.ufw.rule.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitUfwRule).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.ufw.rule.direction": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitUfwRule).Direction, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.ufw.rule.sourceIp": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitUfwRule).SourceIp, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.ufw.rule.ipRange": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitUfwRule).IpRange, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.ufw.rule.destination": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitUfwRule).Destination, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.ufw.rule.portRange": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitUfwRule).PortRange, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.ufw.rule.protocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitUfwRule).Protocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.ufw.rule.etherType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitUfwRule).EtherType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.ufw.rule.stateful": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitUfwRule).Stateful, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"stackit.ufw.rule.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitUfwRule).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.ufw.rule.errorMessage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitUfwRule).ErrorMessage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.ufw.rule.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitUfwRule).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.ufw.rule.offset": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitUfwRule).Offset, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"stackit.ufw.rule.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitUfwRule).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.ufw.rule.securityGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitUfwRule).SecurityGroup, ok = plugin.RawToTValue[*mqlStackitSecurityGroup](v.Value, v.Error)
+		return
+	},
+	"stackit.ufw.rule.remoteSecurityGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitUfwRule).RemoteSecurityGroup, ok = plugin.RawToTValue[*mqlStackitSecurityGroup](v.Value, v.Error)
 		return
 	},
 	"stackit.project.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -4410,6 +5906,42 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlStackitProject).Folders, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"stackit.project.internetAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitProject).InternetAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"stackit.project.projectType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitProject).ProjectType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.project.vpcId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitProject).VpcId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.project.quotas": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitProject).Quotas, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.project.publicIpRanges": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitProject).PublicIpRanges, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.project.quota.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitProjectQuota).__id, ok = v.Value.(string)
+		return
+	},
+	"stackit.project.quota.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitProjectQuota).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.project.quota.limit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitProjectQuota).Limit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"stackit.project.quota.usage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitProjectQuota).Usage, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
 	"stackit.organization.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitOrganization).__id, ok = v.Value.(string)
 		return
@@ -4442,6 +5974,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlStackitOrganization).UpdateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"stackit.organization.members": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitOrganization).Members, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"stackit.folder.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitFolder).__id, ok = v.Value.(string)
 		return
@@ -4468,6 +6004,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"stackit.folder.updateTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitFolder).UpdateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"stackit.folder.members": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitFolder).Members, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"stackit.server.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -4542,6 +6082,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlStackitServer).Volumes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"stackit.server.attachedVolumes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitServer).AttachedVolumes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"stackit.server.bootVolumeDeleteOnTermination": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitServer).BootVolumeDeleteOnTermination, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -4572,6 +6116,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"stackit.server.agentProvisioned": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitServer).AgentProvisioned, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"stackit.server.vmMonitoring": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitServer).VmMonitoring, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"stackit.server.backups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -4610,6 +6158,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlStackitServer).Metadata, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"stackit.server.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitServer).Project, ok = plugin.RawToTValue[*mqlStackitProject](v.Value, v.Error)
+		return
+	},
+	"stackit.server.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitServer).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.server.affinityGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitServer).AffinityGroup, ok = plugin.RawToTValue[*mqlStackitAffinityGroup](v.Value, v.Error)
+		return
+	},
+	"stackit.server.attachedVolume.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitServerAttachedVolume).__id, ok = v.Value.(string)
+		return
+	},
+	"stackit.server.attachedVolume.volume": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitServerAttachedVolume).Volume, ok = plugin.RawToTValue[*mqlStackitVolume](v.Value, v.Error)
+		return
+	},
+	"stackit.server.attachedVolume.deleteOnTermination": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitServerAttachedVolume).DeleteOnTermination, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"stackit.volume.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitVolume).__id, ok = v.Value.(string)
 		return
@@ -4644,6 +6216,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"stackit.volume.bootable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitVolume).Bootable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"stackit.volume.secureBoot": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitVolume).SecureBoot, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"stackit.volume.uefi": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitVolume).Uefi, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"stackit.volume.imageId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -4756,6 +6336,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"stackit.snapshot.volume": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitSnapshot).Volume, ok = plugin.RawToTValue[*mqlStackitVolume](v.Value, v.Error)
+		return
+	},
+	"stackit.snapshot.encrypted": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSnapshot).Encrypted, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"stackit.snapshot.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -4888,6 +6472,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"stackit.image.config": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitImage).Config, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"stackit.image.secureBoot": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitImage).SecureBoot, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"stackit.image.uefi": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitImage).Uefi, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"stackit.image.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5030,6 +6622,54 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlStackitRoutingTable).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"stackit.routingTable.routes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitRoutingTable).Routes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.routingTable.route.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitRoutingTableRoute).__id, ok = v.Value.(string)
+		return
+	},
+	"stackit.routingTable.route.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitRoutingTableRoute).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.routingTable.route.destination": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitRoutingTableRoute).Destination, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.routingTable.route.destinationType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitRoutingTableRoute).DestinationType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.routingTable.route.destinationPrefixListId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitRoutingTableRoute).DestinationPrefixListId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.routingTable.route.nexthopType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitRoutingTableRoute).NexthopType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.routingTable.route.nexthopValue": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitRoutingTableRoute).NexthopValue, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.routingTable.route.nexthopInternet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitRoutingTableRoute).NexthopInternet, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"stackit.routingTable.route.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitRoutingTableRoute).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"stackit.routingTable.route.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitRoutingTableRoute).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"stackit.routingTable.route.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitRoutingTableRoute).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
 	"stackit.nic.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitNic).__id, ok = v.Value.(string)
 		return
@@ -5110,6 +6750,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlStackitPublicIp).NetworkInterfaceId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"stackit.publicIp.networkInterface": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitPublicIp).NetworkInterface, ok = plugin.RawToTValue[*mqlStackitNic](v.Value, v.Error)
+		return
+	},
+	"stackit.publicIp.server": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitPublicIp).Server, ok = plugin.RawToTValue[*mqlStackitServer](v.Value, v.Error)
+		return
+	},
 	"stackit.publicIp.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitPublicIp).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
@@ -5148,6 +6796,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"stackit.securityGroup.rules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitSecurityGroup).Rules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.securityGroup.networkInterfaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSecurityGroup).NetworkInterfaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"stackit.securityGroup.rule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5202,8 +6854,20 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlStackitSecurityGroupRule).RemoteSecurityGroupId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"stackit.securityGroup.rule.remoteSecurityGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSecurityGroupRule).RemoteSecurityGroup, ok = plugin.RawToTValue[*mqlStackitSecurityGroup](v.Value, v.Error)
+		return
+	},
+	"stackit.securityGroup.rule.openToInternet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSecurityGroupRule).OpenToInternet, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"stackit.securityGroup.rule.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitSecurityGroupRule).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"stackit.securityGroup.rule.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSecurityGroupRule).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"stackit.network.exposure.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5506,6 +7170,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlStackitKeyPair).PublicKey, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"stackit.keyPair.algorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitKeyPair).Algorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.keyPair.bits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitKeyPair).Bits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"stackit.keyPair.fingerprintSha256": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitKeyPair).FingerprintSha256, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"stackit.keyPair.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitKeyPair).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
@@ -5598,12 +7274,24 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlStackitLoadBalancer).EphemeralAddress, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"stackit.loadBalancer.accessLogs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitLoadBalancer).AccessLogs, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"stackit.loadBalancer.observabilityLogsPushUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitLoadBalancer).ObservabilityLogsPushUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"stackit.loadBalancer.observabilityMetricsPushUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitLoadBalancer).ObservabilityMetricsPushUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.loadBalancer.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitLoadBalancer).Project, ok = plugin.RawToTValue[*mqlStackitProject](v.Value, v.Error)
+		return
+	},
+	"stackit.loadBalancer.attachedNetworks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitLoadBalancer).AttachedNetworks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"stackit.loadBalancer.listener.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5822,12 +7510,60 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlStackitSkeCluster).ControlPlaneAccessScope, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"stackit.ske.cluster.internetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSkeCluster).InternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"stackit.ske.cluster.kubernetesExpirationDate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitSkeCluster).KubernetesExpirationDate, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"stackit.ske.cluster.networkRef": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitSkeCluster).NetworkRef, ok = plugin.RawToTValue[*mqlStackitNetwork](v.Value, v.Error)
+		return
+	},
+	"stackit.ske.cluster.hibernated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSkeCluster).Hibernated, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"stackit.ske.cluster.errors": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSkeCluster).Errors, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.ske.cluster.maintenanceWindowStart": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSkeCluster).MaintenanceWindowStart, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"stackit.ske.cluster.maintenanceWindowEnd": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSkeCluster).MaintenanceWindowEnd, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"stackit.ske.cluster.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSkeCluster).Project, ok = plugin.RawToTValue[*mqlStackitProject](v.Value, v.Error)
+		return
+	},
+	"stackit.ske.cluster.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSkeCluster).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.ske.cluster.nodeAddressRanges": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSkeCluster).NodeAddressRanges, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.ske.cluster.serviceAddressRanges": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSkeCluster).ServiceAddressRanges, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.ske.cluster.statusError.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSkeClusterStatusError).__id, ok = v.Value.(string)
+		return
+	},
+	"stackit.ske.cluster.statusError.code": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSkeClusterStatusError).Code, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.ske.cluster.statusError.message": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSkeClusterStatusError).Message, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"stackit.ske.cluster.nodePool.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5922,6 +7658,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlStackitObjectStorage).CredentialsGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"stackit.objectStorage.complianceLockMaxRetentionDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObjectStorage).ComplianceLockMaxRetentionDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"stackit.objectStorage.scope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObjectStorage).Scope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"stackit.objectStorage.credentialsGroup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitObjectStorageCredentialsGroup).__id, ok = v.Value.(string)
 		return
@@ -5994,6 +7738,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlStackitObjectStorageBucket).DefaultRetentionMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"stackit.objectStorage.bucket.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObjectStorageBucket).Project, ok = plugin.RawToTValue[*mqlStackitProject](v.Value, v.Error)
+		return
+	},
 	"stackit.sfs.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitSfs).__id, ok = v.Value.(string)
 		return
@@ -6008,6 +7756,74 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"stackit.sfs.lockId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitSfs).LockId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.sfs.snapshotPolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSfs).SnapshotPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.sfs.snapshotPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSfsSnapshotPolicy).__id, ok = v.Value.(string)
+		return
+	},
+	"stackit.sfs.snapshotPolicy.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSfsSnapshotPolicy).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.sfs.snapshotPolicy.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSfsSnapshotPolicy).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.sfs.snapshotPolicy.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSfsSnapshotPolicy).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"stackit.sfs.snapshotPolicy.comment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSfsSnapshotPolicy).Comment, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.sfs.snapshotPolicy.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSfsSnapshotPolicy).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"stackit.sfs.snapshotPolicy.schedules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSfsSnapshotPolicy).Schedules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.sfs.snapshotPolicy.resourcePools": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSfsSnapshotPolicy).ResourcePools, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.sfs.snapshotPolicy.schedule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSfsSnapshotPolicySchedule).__id, ok = v.Value.(string)
+		return
+	},
+	"stackit.sfs.snapshotPolicy.schedule.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSfsSnapshotPolicySchedule).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.sfs.snapshotPolicy.schedule.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSfsSnapshotPolicySchedule).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.sfs.snapshotPolicy.schedule.interval": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSfsSnapshotPolicySchedule).Interval, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.sfs.snapshotPolicy.schedule.prefix": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSfsSnapshotPolicySchedule).Prefix, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.sfs.snapshotPolicy.schedule.retentionCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSfsSnapshotPolicySchedule).RetentionCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"stackit.sfs.snapshotPolicy.schedule.retentionPeriod": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSfsSnapshotPolicySchedule).RetentionPeriod, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.sfs.snapshotPolicy.schedule.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSfsSnapshotPolicySchedule).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"stackit.sfs.resourcePool.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -6084,6 +7900,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"stackit.sfs.resourcePool.snapshotPolicyName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitSfsResourcePool).SnapshotPolicyName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.sfs.resourcePool.snapshotPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSfsResourcePool).SnapshotPolicy, ok = plugin.RawToTValue[*mqlStackitSfsSnapshotPolicy](v.Value, v.Error)
 		return
 	},
 	"stackit.sfs.resourcePool.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -6330,6 +8150,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlStackitDnsZone).RecordSets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"stackit.dns.zone.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitDnsZone).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.dns.zone.active": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitDnsZone).Active, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"stackit.dns.zone.errorMessage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitDnsZone).ErrorMessage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.dns.zone.updateStartedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitDnsZone).UpdateStartedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"stackit.dns.zone.updateFinishedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitDnsZone).UpdateFinishedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"stackit.dns.zone.observabilityInstance": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitDnsZone).ObservabilityInstance, ok = plugin.RawToTValue[*mqlStackitObservabilityInstance](v.Value, v.Error)
+		return
+	},
+	"stackit.dns.zone.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitDnsZone).Project, ok = plugin.RawToTValue[*mqlStackitProject](v.Value, v.Error)
+		return
+	},
 	"stackit.dns.recordSet.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitDnsRecordSet).__id, ok = v.Value.(string)
 		return
@@ -6458,6 +8306,114 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlStackitPostgresFlexInstance).Backups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"stackit.postgresFlex.instance.accessScope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitPostgresFlexInstance).AccessScope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.postgresFlex.instance.encryptionKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitPostgresFlexInstance).EncryptionKey, ok = plugin.RawToTValue[*mqlStackitKmsKey](v.Value, v.Error)
+		return
+	},
+	"stackit.postgresFlex.instance.encryptionKeyRing": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitPostgresFlexInstance).EncryptionKeyRing, ok = plugin.RawToTValue[*mqlStackitKmsKeyRing](v.Value, v.Error)
+		return
+	},
+	"stackit.postgresFlex.instance.encryptionKeyVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitPostgresFlexInstance).EncryptionKeyVersion, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"stackit.postgresFlex.instance.encryptionKeyServiceAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitPostgresFlexInstance).EncryptionKeyServiceAccount, ok = plugin.RawToTValue[*mqlStackitServiceAccount](v.Value, v.Error)
+		return
+	},
+	"stackit.postgresFlex.instance.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitPostgresFlexInstance).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"stackit.postgresFlex.instance.deletable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitPostgresFlexInstance).Deletable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"stackit.postgresFlex.instance.backupRetentionDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitPostgresFlexInstance).BackupRetentionDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"stackit.postgresFlex.instance.parameters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitPostgresFlexInstance).Parameters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.postgresFlex.instance.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitPostgresFlexInstance).Project, ok = plugin.RawToTValue[*mqlStackitProject](v.Value, v.Error)
+		return
+	},
+	"stackit.postgresFlex.instance.instanceAddress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitPostgresFlexInstance).InstanceAddress, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.postgresFlex.instance.routerAddress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitPostgresFlexInstance).RouterAddress, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.postgresFlex.instance.connectionHost": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitPostgresFlexInstance).ConnectionHost, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.postgresFlex.instance.connectionPort": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitPostgresFlexInstance).ConnectionPort, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"stackit.postgresFlex.instance.parameter.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitPostgresFlexInstanceParameter).__id, ok = v.Value.(string)
+		return
+	},
+	"stackit.postgresFlex.instance.parameter.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitPostgresFlexInstanceParameter).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.postgresFlex.instance.parameter.value": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitPostgresFlexInstanceParameter).Value, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.postgresFlex.instance.parameter.defaultValue": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitPostgresFlexInstanceParameter).DefaultValue, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.postgresFlex.instance.parameter.resetValue": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitPostgresFlexInstanceParameter).ResetValue, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.postgresFlex.instance.parameter.pendingRestart": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitPostgresFlexInstanceParameter).PendingRestart, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"stackit.postgresFlex.instance.parameter.context": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitPostgresFlexInstanceParameter).Context, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.postgresFlex.instance.parameter.dataType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitPostgresFlexInstanceParameter).DataType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.postgresFlex.instance.parameter.unit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitPostgresFlexInstanceParameter).Unit, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.postgresFlex.instance.parameter.editable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitPostgresFlexInstanceParameter).Editable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"stackit.postgresFlex.instance.parameter.minValue": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitPostgresFlexInstanceParameter).MinValue, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.postgresFlex.instance.parameter.maxValue": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitPostgresFlexInstanceParameter).MaxValue, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.postgresFlex.instance.parameter.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitPostgresFlexInstanceParameter).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"stackit.postgresFlex.instance.user.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitPostgresFlexInstanceUser).__id, ok = v.Value.(string)
 		return
@@ -6584,6 +8540,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"stackit.mongoDbFlex.instance.backups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitMongoDbFlexInstance).Backups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.mongoDbFlex.instance.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitMongoDbFlexInstance).Project, ok = plugin.RawToTValue[*mqlStackitProject](v.Value, v.Error)
 		return
 	},
 	"stackit.mongoDbFlex.instance.user.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -6724,6 +8684,46 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"stackit.sqlServerFlex.instance.backups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitSqlServerFlexInstance).Backups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.sqlServerFlex.instance.accessScope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSqlServerFlexInstance).AccessScope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.sqlServerFlex.instance.encryptionKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSqlServerFlexInstance).EncryptionKey, ok = plugin.RawToTValue[*mqlStackitKmsKey](v.Value, v.Error)
+		return
+	},
+	"stackit.sqlServerFlex.instance.encryptionKeyRing": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSqlServerFlexInstance).EncryptionKeyRing, ok = plugin.RawToTValue[*mqlStackitKmsKeyRing](v.Value, v.Error)
+		return
+	},
+	"stackit.sqlServerFlex.instance.encryptionKeyVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSqlServerFlexInstance).EncryptionKeyVersion, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"stackit.sqlServerFlex.instance.encryptionKeyServiceAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSqlServerFlexInstance).EncryptionKeyServiceAccount, ok = plugin.RawToTValue[*mqlStackitServiceAccount](v.Value, v.Error)
+		return
+	},
+	"stackit.sqlServerFlex.instance.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSqlServerFlexInstance).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"stackit.sqlServerFlex.instance.deletable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSqlServerFlexInstance).Deletable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"stackit.sqlServerFlex.instance.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSqlServerFlexInstance).Project, ok = plugin.RawToTValue[*mqlStackitProject](v.Value, v.Error)
+		return
+	},
+	"stackit.sqlServerFlex.instance.instanceAddress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSqlServerFlexInstance).InstanceAddress, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.sqlServerFlex.instance.routerAddress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSqlServerFlexInstance).RouterAddress, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"stackit.sqlServerFlex.instance.user.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -6924,6 +8924,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"stackit.openSearch.instance.tlsCiphers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitOpenSearchInstance).TlsCiphers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.openSearch.instance.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitOpenSearchInstance).Project, ok = plugin.RawToTValue[*mqlStackitProject](v.Value, v.Error)
 		return
 	},
 	"stackit.openSearch.instance.backup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -7136,6 +9140,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"stackit.mariaDb.instance.internetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitMariaDbInstance).InternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"stackit.mariaDb.instance.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitMariaDbInstance).Project, ok = plugin.RawToTValue[*mqlStackitProject](v.Value, v.Error)
 		return
 	},
 	"stackit.mariaDb.instance.backup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -7378,6 +9386,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlStackitRedisInstance).TlsCiphersuites, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"stackit.redis.instance.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitRedisInstance).Project, ok = plugin.RawToTValue[*mqlStackitProject](v.Value, v.Error)
+		return
+	},
 	"stackit.redis.instance.backup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitRedisInstanceBackup).__id, ok = v.Value.(string)
 		return
@@ -7602,6 +9614,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlStackitRabbitMqInstance).TlsCiphers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"stackit.rabbitMq.instance.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitRabbitMqInstance).Project, ok = plugin.RawToTValue[*mqlStackitProject](v.Value, v.Error)
+		return
+	},
 	"stackit.rabbitMq.instance.backup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitRabbitMqInstanceBackup).__id, ok = v.Value.(string)
 		return
@@ -7758,6 +9774,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlStackitLogMeInstance).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"stackit.logMe.instance.instanceStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitLogMeInstance).InstanceStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"stackit.logMe.instance.lastOperationType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitLogMeInstance).LastOperationType, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -7802,6 +9822,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlStackitLogMeInstance).Backups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"stackit.logMe.instance.automaticUpdatesEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitLogMeInstance).AutomaticUpdatesEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"stackit.logMe.instance.availableUpdates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitLogMeInstance).AvailableUpdates, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
 	"stackit.logMe.instance.offering": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitLogMeInstance).Offering, ok = plugin.RawToTValue[*mqlStackitLogMeOffering](v.Value, v.Error)
 		return
@@ -7844,6 +9872,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"stackit.logMe.instance.opensearchTlsCiphers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitLogMeInstance).OpensearchTlsCiphers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.logMe.instance.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitLogMeInstance).Project, ok = plugin.RawToTValue[*mqlStackitProject](v.Value, v.Error)
 		return
 	},
 	"stackit.logMe.instance.backup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -8010,6 +10042,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlStackitSecretsManagerInstance).EncryptionKeyServiceAccount, ok = plugin.RawToTValue[*mqlStackitServiceAccount](v.Value, v.Error)
 		return
 	},
+	"stackit.secretsManager.instance.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSecretsManagerInstance).Project, ok = plugin.RawToTValue[*mqlStackitProject](v.Value, v.Error)
+		return
+	},
+	"stackit.secretsManager.instance.updateStartedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSecretsManagerInstance).UpdateStartedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"stackit.secretsManager.instance.updateFinishedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSecretsManagerInstance).UpdateFinishedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"stackit.secretsManager.instance.internetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSecretsManagerInstance).InternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"stackit.secretsManager.user.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitSecretsManagerUser).__id, ok = v.Value.(string)
 		return
@@ -8170,6 +10218,186 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlStackitObservabilityInstance).GrafanaGenericOauthAllowAssignAdmin, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"stackit.observability.instance.grafanaAdminEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityInstance).GrafanaAdminEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"stackit.observability.instance.grafanaGenericOauthRoleAttributeStrict": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityInstance).GrafanaGenericOauthRoleAttributeStrict, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"stackit.observability.instance.grafanaGenericOauthUsePkce": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityInstance).GrafanaGenericOauthUsePkce, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"stackit.observability.instance.alertReceivers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityInstance).AlertReceivers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.observability.instance.alertGroupCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityInstance).AlertGroupCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"stackit.observability.instance.alertRuleCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityInstance).AlertRuleCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"stackit.observability.instance.credentials": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityInstance).Credentials, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.observability.instance.scrapeConfigs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityInstance).ScrapeConfigs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.observability.instance.metricsRetentionRaw": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityInstance).MetricsRetentionRaw, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.observability.instance.metricsRetention5m": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityInstance).MetricsRetention5m, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.observability.instance.metricsRetention1h": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityInstance).MetricsRetention1h, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.observability.instance.logsRetention": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityInstance).LogsRetention, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.observability.instance.tracesRetention": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityInstance).TracesRetention, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.observability.instance.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityInstance).Project, ok = plugin.RawToTValue[*mqlStackitProject](v.Value, v.Error)
+		return
+	},
+	"stackit.observability.instance.grafanaUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityInstance).GrafanaUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.observability.instance.metricsUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityInstance).MetricsUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.observability.instance.pushMetricsUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityInstance).PushMetricsUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.observability.instance.logsPushUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityInstance).LogsPushUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.observability.instance.alertingUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityInstance).AlertingUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.observability.instance.internetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityInstance).InternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"stackit.observability.alertReceiver.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityAlertReceiver).__id, ok = v.Value.(string)
+		return
+	},
+	"stackit.observability.alertReceiver.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityAlertReceiver).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.observability.alertReceiver.types": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityAlertReceiver).Types, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.observability.alertReceiver.emailTo": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityAlertReceiver).EmailTo, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.observability.alertReceiver.webhookSchemes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityAlertReceiver).WebhookSchemes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.observability.alertReceiver.sendResolved": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityAlertReceiver).SendResolved, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"stackit.observability.credential.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityCredential).__id, ok = v.Value.(string)
+		return
+	},
+	"stackit.observability.credential.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityCredential).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.observability.credential.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityCredential).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.observability.credential.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityCredential).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.observability.scrapeConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityScrapeConfig).__id, ok = v.Value.(string)
+		return
+	},
+	"stackit.observability.scrapeConfig.jobName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityScrapeConfig).JobName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.observability.scrapeConfig.scheme": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityScrapeConfig).Scheme, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.observability.scrapeConfig.metricsPath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityScrapeConfig).MetricsPath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.observability.scrapeConfig.scrapeInterval": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityScrapeConfig).ScrapeInterval, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.observability.scrapeConfig.scrapeTimeout": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityScrapeConfig).ScrapeTimeout, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.observability.scrapeConfig.sampleLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityScrapeConfig).SampleLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"stackit.observability.scrapeConfig.honorLabels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityScrapeConfig).HonorLabels, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"stackit.observability.scrapeConfig.honorTimestamps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityScrapeConfig).HonorTimestamps, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"stackit.observability.scrapeConfig.insecureSkipVerify": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityScrapeConfig).InsecureSkipVerify, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"stackit.observability.scrapeConfig.basicAuthConfigured": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityScrapeConfig).BasicAuthConfigured, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"stackit.observability.scrapeConfig.bearerTokenConfigured": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityScrapeConfig).BearerTokenConfigured, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"stackit.observability.scrapeConfig.oauth2Configured": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityScrapeConfig).Oauth2Configured, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"stackit.observability.scrapeConfig.targets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityScrapeConfig).Targets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.observability.scrapeConfig.serviceDiscoveryUrls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitObservabilityScrapeConfig).ServiceDiscoveryUrls, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"stackit.telemetry.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitTelemetry).__id, ok = v.Value.(string)
 		return
@@ -8318,6 +10546,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlStackitTelemetryLink).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"stackit.telemetry.link.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitTelemetryLink).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
 	"stackit.telemetry.link.router": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitTelemetryLink).Router, ok = plugin.RawToTValue[*mqlStackitTelemetryRouter](v.Value, v.Error)
 		return
@@ -8360,6 +10592,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"stackit.modelServing.token.validUntil": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitModelServingToken).ValidUntil, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"stackit.modelServing.token.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitModelServingToken).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 	"stackit.modelServing.model.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -8406,6 +10642,94 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlStackitModelServingModel).Skus, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"stackit.modelExperiments.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitModelExperiments).__id, ok = v.Value.(string)
+		return
+	},
+	"stackit.modelExperiments.instances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitModelExperiments).Instances, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.modelExperiments.instance.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitModelExperimentsInstance).__id, ok = v.Value.(string)
+		return
+	},
+	"stackit.modelExperiments.instance.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitModelExperimentsInstance).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.modelExperiments.instance.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitModelExperimentsInstance).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.modelExperiments.instance.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitModelExperimentsInstance).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.modelExperiments.instance.url": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitModelExperimentsInstance).Url, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.modelExperiments.instance.bucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitModelExperimentsInstance).Bucket, ok = plugin.RawToTValue[*mqlStackitObjectStorageBucket](v.Value, v.Error)
+		return
+	},
+	"stackit.modelExperiments.instance.deletedExperimentRetention": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitModelExperimentsInstance).DeletedExperimentRetention, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.modelExperiments.instance.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitModelExperimentsInstance).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.modelExperiments.instance.errorMessage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitModelExperimentsInstance).ErrorMessage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.modelExperiments.instance.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitModelExperimentsInstance).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.modelExperiments.instance.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitModelExperimentsInstance).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"stackit.modelExperiments.instance.tokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitModelExperimentsInstance).Tokens, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.modelExperiments.instance.token.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitModelExperimentsInstanceToken).__id, ok = v.Value.(string)
+		return
+	},
+	"stackit.modelExperiments.instance.token.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitModelExperimentsInstanceToken).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.modelExperiments.instance.token.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitModelExperimentsInstanceToken).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.modelExperiments.instance.token.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitModelExperimentsInstanceToken).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.modelExperiments.instance.token.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitModelExperimentsInstanceToken).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.modelExperiments.instance.token.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitModelExperimentsInstanceToken).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.modelExperiments.instance.token.validUntil": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitModelExperimentsInstanceToken).ValidUntil, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"stackit.modelExperiments.instance.token.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitModelExperimentsInstanceToken).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
 	"stackit.serviceAccount.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitServiceAccount).__id, ok = v.Value.(string)
 		return
@@ -8434,6 +10758,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlStackitServiceAccount).Keys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"stackit.serviceAccount.accessKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitServiceAccount).AccessKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"stackit.serviceAccount.federatedIdentityProviders": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitServiceAccount).FederatedIdentityProviders, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -8444,6 +10772,38 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"stackit.serviceAccount.memberships": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitServiceAccount).Memberships, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.serviceAccount.key.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitServiceAccountKey).__id, ok = v.Value.(string)
+		return
+	},
+	"stackit.serviceAccount.key.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitServiceAccountKey).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.serviceAccount.key.active": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitServiceAccountKey).Active, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"stackit.serviceAccount.key.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitServiceAccountKey).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"stackit.serviceAccount.key.validUntil": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitServiceAccountKey).ValidUntil, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"stackit.serviceAccount.key.keyType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitServiceAccountKey).KeyType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.serviceAccount.key.keyOrigin": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitServiceAccountKey).KeyOrigin, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.serviceAccount.key.keyAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitServiceAccountKey).KeyAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"stackit.serviceAccount.federatedIdentityProvider.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -8658,6 +11018,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlStackitAlbLoadBalancer).EphemeralAddress, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"stackit.alb.loadBalancer.accessLogs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitAlbLoadBalancer).AccessLogs, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"stackit.alb.loadBalancer.observabilityLogsPushUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitAlbLoadBalancer).ObservabilityLogsPushUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -8676,6 +11040,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"stackit.alb.loadBalancer.insecureTargetPools": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitAlbLoadBalancer).InsecureTargetPools, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.alb.loadBalancer.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitAlbLoadBalancer).Project, ok = plugin.RawToTValue[*mqlStackitProject](v.Value, v.Error)
+		return
+	},
+	"stackit.alb.loadBalancer.attachedNetworks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitAlbLoadBalancer).AttachedNetworks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"stackit.alb.waf.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -9046,6 +11418,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlStackitIamMember).Role, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"stackit.iam.member.resourceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitIamMember).ResourceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.iam.member.resourceId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitIamMember).ResourceId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"stackit.iam.member.roleDetails": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitIamMember).RoleDetails, ok = plugin.RawToTValue[*mqlStackitIamRole](v.Value, v.Error)
 		return
@@ -9176,6 +11556,82 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"stackit.vpn.gateway.bgpPeers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitVpnGateway).BgpPeers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.vpn.gateway.networkPrefix": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitVpnGateway).NetworkPrefix, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.vpn.gateway.routingTable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitVpnGateway).RoutingTable, ok = plugin.RawToTValue[*mqlStackitRoutingTable](v.Value, v.Error)
+		return
+	},
+	"stackit.vpn.gateway.bgpFilters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitVpnGateway).BgpFilters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.vpn.gateway.bgpFilter.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitVpnGatewayBgpFilter).__id, ok = v.Value.(string)
+		return
+	},
+	"stackit.vpn.gateway.bgpFilter.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitVpnGatewayBgpFilter).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.vpn.gateway.bgpFilter.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitVpnGatewayBgpFilter).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.vpn.gateway.bgpFilter.rules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitVpnGatewayBgpFilter).Rules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.vpn.gateway.bgpFilter.rule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitVpnGatewayBgpFilterRule).__id, ok = v.Value.(string)
+		return
+	},
+	"stackit.vpn.gateway.bgpFilter.rule.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitVpnGatewayBgpFilterRule).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.vpn.gateway.bgpFilter.rule.sequence": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitVpnGatewayBgpFilterRule).Sequence, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"stackit.vpn.gateway.bgpFilter.rule.action": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitVpnGatewayBgpFilterRule).Action, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.vpn.gateway.bgpFilter.rule.prefixes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitVpnGatewayBgpFilterRule).Prefixes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.vpn.gateway.bgpFilter.rule.minPrefixLength": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitVpnGatewayBgpFilterRule).MinPrefixLength, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"stackit.vpn.gateway.bgpFilter.rule.maxPrefixLength": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitVpnGatewayBgpFilterRule).MaxPrefixLength, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"stackit.vpn.gateway.bgpFilter.rule.communities": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitVpnGatewayBgpFilterRule).Communities, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.vpn.gateway.bgpFilter.rule.asPathContainsAny": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitVpnGatewayBgpFilterRule).AsPathContainsAny, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.vpn.gateway.bgpFilter.rule.firstAsn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitVpnGatewayBgpFilterRule).FirstAsn, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"stackit.vpn.gateway.bgpFilter.rule.peer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitVpnGatewayBgpFilterRule).Peer, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.vpn.gateway.bgpFilter.rule.localPreference": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitVpnGatewayBgpFilterRule).LocalPreference, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"stackit.vpn.gateway.bgpPeer.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -9354,6 +11810,670 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlStackitVpnTunnel).NegotiatedPhase2Encapsulation, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"stackit.vpn.tunnel.inboundFilter": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitVpnTunnel).InboundFilter, ok = plugin.RawToTValue[*mqlStackitVpnGatewayBgpFilter](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdn).__id, ok = v.Value.(string)
+		return
+	},
+	"stackit.cdn.distributions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdn).Distributions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).__id, ok = v.Value.(string)
+		return
+	},
+	"stackit.cdn.distribution.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.errors": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).Errors, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.backendType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).BackendType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.originUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).OriginUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.originRequestHeaderNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).OriginRequestHeaderNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.bucketUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).BucketUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.bucketRegion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).BucketRegion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.tls10Enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).Tls10Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.tls11Enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).Tls11Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.wafMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).WafMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.wafType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).WafType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.wafParanoiaLevel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).WafParanoiaLevel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.wafDisabledRuleIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).WafDisabledRuleIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.wafDisabledRuleGroupIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).WafDisabledRuleGroupIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.wafDisabledRuleCollectionIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).WafDisabledRuleCollectionIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.wafLogOnlyRuleIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).WafLogOnlyRuleIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.wafAllowedHttpMethods": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).WafAllowedHttpMethods, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.blockedCountries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).BlockedCountries, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.blockedIps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).BlockedIps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.regions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).Regions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.logSinkType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).LogSinkType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.logSinkPushUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).LogSinkPushUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.forwardHostHeader": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).ForwardHostHeader, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.monthlyLimitBytes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).MonthlyLimitBytes, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.defaultRootObject": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).DefaultRootObject, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.custom404ErrorResponse": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).Custom404ErrorResponse, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.domains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).Domains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.domain.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistributionDomain).__id, ok = v.Value.(string)
+		return
+	},
+	"stackit.cdn.distribution.domain.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistributionDomain).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.domain.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistributionDomain).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.domain.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistributionDomain).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.domain.certificateType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistributionDomain).CertificateType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.domain.errors": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistributionDomain).Errors, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.git.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitGit).__id, ok = v.Value.(string)
+		return
+	},
+	"stackit.git.instances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitGit).Instances, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.git.instance.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitGitInstance).__id, ok = v.Value.(string)
+		return
+	},
+	"stackit.git.instance.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitGitInstance).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.git.instance.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitGitInstance).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.git.instance.url": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitGitInstance).Url, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.git.instance.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitGitInstance).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.git.instance.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitGitInstance).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.git.instance.flavor": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitGitInstance).Flavor, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.git.instance.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitGitInstance).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"stackit.git.instance.acl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitGitInstance).Acl, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.git.instance.localLoginEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitGitInstance).LocalLoginEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"stackit.git.instance.commitSignaturesEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitGitInstance).CommitSignaturesEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"stackit.git.instance.defaultEmailNotifications": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitGitInstance).DefaultEmailNotifications, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.git.instance.authentications": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitGitInstance).Authentications, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.git.authentication.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitGitAuthentication).__id, ok = v.Value.(string)
+		return
+	},
+	"stackit.git.authentication.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitGitAuthentication).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.git.authentication.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitGitAuthentication).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.git.authentication.provider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitGitAuthentication).Provider, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.git.authentication.autoDiscoverUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitGitAuthentication).AutoDiscoverUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.git.authentication.clientId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitGitAuthentication).ClientId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.git.authentication.scopes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitGitAuthentication).Scopes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.git.authentication.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitGitAuthentication).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.git.authentication.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitGitAuthentication).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"stackit.logs.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitLogs).__id, ok = v.Value.(string)
+		return
+	},
+	"stackit.logs.instances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitLogs).Instances, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.logs.instance.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitLogsInstance).__id, ok = v.Value.(string)
+		return
+	},
+	"stackit.logs.instance.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitLogsInstance).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.logs.instance.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitLogsInstance).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.logs.instance.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitLogsInstance).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.logs.instance.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitLogsInstance).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.logs.instance.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitLogsInstance).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"stackit.logs.instance.retentionDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitLogsInstance).RetentionDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"stackit.logs.instance.acl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitLogsInstance).Acl, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.logs.instance.ingestUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitLogsInstance).IngestUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.logs.instance.ingestOtlpUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitLogsInstance).IngestOtlpUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.logs.instance.queryUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitLogsInstance).QueryUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.logs.instance.queryRangeUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitLogsInstance).QueryRangeUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.logs.instance.datasourceUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitLogsInstance).DatasourceUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.logs.instance.accessTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitLogsInstance).AccessTokens, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.logs.instance.accessPolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitLogsInstance).AccessPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.logs.accessToken.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitLogsAccessToken).__id, ok = v.Value.(string)
+		return
+	},
+	"stackit.logs.accessToken.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitLogsAccessToken).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.logs.accessToken.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitLogsAccessToken).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.logs.accessToken.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitLogsAccessToken).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.logs.accessToken.creator": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitLogsAccessToken).Creator, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.logs.accessToken.permissions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitLogsAccessToken).Permissions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.logs.accessToken.expires": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitLogsAccessToken).Expires, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"stackit.logs.accessToken.validUntil": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitLogsAccessToken).ValidUntil, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"stackit.logs.accessToken.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitLogsAccessToken).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.logs.accessPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitLogsAccessPolicy).__id, ok = v.Value.(string)
+		return
+	},
+	"stackit.logs.accessPolicy.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitLogsAccessPolicy).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.logs.accessPolicy.email": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitLogsAccessPolicy).Email, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.logs.accessPolicy.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitLogsAccessPolicy).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.logs.accessPolicy.permissions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitLogsAccessPolicy).Permissions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.logs.accessPolicy.serviceAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitLogsAccessPolicy).ServiceAccount, ok = plugin.RawToTValue[*mqlStackitServiceAccount](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkey).__id, ok = v.Value.(string)
+		return
+	},
+	"stackit.valkey.instances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkey).Instances, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.offerings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkey).Offerings, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.instance.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyInstance).__id, ok = v.Value.(string)
+		return
+	},
+	"stackit.valkey.instance.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyInstance).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.instance.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyInstance).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.instance.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyInstance).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.instance.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyInstance).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.instance.lastOperationType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyInstance).LastOperationType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.instance.lastOperationDescription": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyInstance).LastOperationDescription, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.instance.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyInstance).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.instance.planName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyInstance).PlanName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.instance.planId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyInstance).PlanId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.instance.offeringName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyInstance).OfferingName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.instance.offeringVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyInstance).OfferingVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.instance.cfGuid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyInstance).CfGuid, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.instance.cfOrganizationGuid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyInstance).CfOrganizationGuid, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.instance.cfSpaceGuid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyInstance).CfSpaceGuid, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.instance.dashboardUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyInstance).DashboardUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.instance.imageUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyInstance).ImageUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.instance.sgwAcl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyInstance).SgwAcl, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.instance.internetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyInstance).InternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.instance.syslog": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyInstance).Syslog, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.instance.graphite": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyInstance).Graphite, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.instance.monitoringEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyInstance).MonitoringEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.instance.monitoringInstance": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyInstance).MonitoringInstance, ok = plugin.RawToTValue[*mqlStackitObservabilityInstance](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.instance.maxDiskThreshold": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyInstance).MaxDiskThreshold, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.instance.snapshot": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyInstance).Snapshot, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.instance.maxmemoryPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyInstance).MaxmemoryPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.instance.notifyKeyspaceEvents": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyInstance).NotifyKeyspaceEvents, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.instance.maxClients": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyInstance).MaxClients, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.instance.minReplicasToWrite": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyInstance).MinReplicasToWrite, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.instance.backups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyInstance).Backups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.instance.offering": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyInstance).Offering, ok = plugin.RawToTValue[*mqlStackitValkeyOffering](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.instance.plan": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyInstance).Plan, ok = plugin.RawToTValue[*mqlStackitValkeyOfferingPlan](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.instance.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyInstance).Project, ok = plugin.RawToTValue[*mqlStackitProject](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.instance.backup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyInstanceBackup).__id, ok = v.Value.(string)
+		return
+	},
+	"stackit.valkey.instance.backup.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyInstanceBackup).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.instance.backup.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyInstanceBackup).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.instance.backup.size": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyInstanceBackup).Size, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.instance.backup.downloadable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyInstanceBackup).Downloadable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.instance.backup.triggeredAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyInstanceBackup).TriggeredAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.instance.backup.finishedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyInstanceBackup).FinishedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.offering.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyOffering).__id, ok = v.Value.(string)
+		return
+	},
+	"stackit.valkey.offering.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyOffering).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.offering.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyOffering).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.offering.latest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyOffering).Latest, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.offering.lifecycle": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyOffering).Lifecycle, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.offering.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyOffering).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.offering.documentationUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyOffering).DocumentationUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.offering.quotaCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyOffering).QuotaCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.offering.plans": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyOffering).Plans, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.offering.plan.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyOfferingPlan).__id, ok = v.Value.(string)
+		return
+	},
+	"stackit.valkey.offering.plan.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyOfferingPlan).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.offering.plan.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyOfferingPlan).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.offering.plan.skuName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyOfferingPlan).SkuName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.offering.plan.free": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyOfferingPlan).Free, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"stackit.valkey.offering.plan.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitValkeyOfferingPlan).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.serviceEnablement.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitServiceEnablement).__id, ok = v.Value.(string)
+		return
+	},
+	"stackit.serviceEnablement.serviceId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitServiceEnablement).ServiceId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.serviceEnablement.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitServiceEnablement).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.serviceEnablement.enablement": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitServiceEnablement).Enablement, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.serviceEnablement.scope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitServiceEnablement).Scope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.serviceEnablement.lifecycle": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitServiceEnablement).Lifecycle, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.serviceEnablement.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitServiceEnablement).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"stackit.serviceEnablement.errorAction": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitServiceEnablement).ErrorAction, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.serviceEnablement.errorReason": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitServiceEnablement).ErrorReason, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.serviceEnablement.hardDependencies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitServiceEnablement).HardDependencies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.serviceEnablement.softDependencies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitServiceEnablement).SoftDependencies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 }
 
 func SetData(resource plugin.Resource, field string, val *llx.RawData) error {
@@ -9414,6 +12534,7 @@ type mqlStackit struct {
 	Observability        plugin.TValue[*mqlStackitObservability]
 	Telemetry            plugin.TValue[*mqlStackitTelemetry]
 	ModelServing         plugin.TValue[*mqlStackitModelServing]
+	ModelExperiments     plugin.TValue[*mqlStackitModelExperiments]
 	Vpn                  plugin.TValue[*mqlStackitVpn]
 	ServiceAccounts      plugin.TValue[[]any]
 	Certificates         plugin.TValue[[]any]
@@ -9421,6 +12542,12 @@ type mqlStackit struct {
 	AlbWafs              plugin.TValue[[]any]
 	Kms                  plugin.TValue[*mqlStackitKms]
 	Iam                  plugin.TValue[*mqlStackitIam]
+	Cdn                  plugin.TValue[*mqlStackitCdn]
+	Git                  plugin.TValue[*mqlStackitGit]
+	Logs                 plugin.TValue[*mqlStackitLogs]
+	Valkey               plugin.TValue[*mqlStackitValkey]
+	ServiceEnablements   plugin.TValue[[]any]
+	Ufw                  plugin.TValue[*mqlStackitUfw]
 }
 
 // createStackit creates a new instance of this resource
@@ -9946,6 +13073,22 @@ func (c *mqlStackit) GetModelServing() *plugin.TValue[*mqlStackitModelServing] {
 	})
 }
 
+func (c *mqlStackit) GetModelExperiments() *plugin.TValue[*mqlStackitModelExperiments] {
+	return plugin.GetOrCompute[*mqlStackitModelExperiments](&c.ModelExperiments, func() (*mqlStackitModelExperiments, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit", c.__id, "modelExperiments")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitModelExperiments), nil
+			}
+		}
+
+		return c.modelExperiments()
+	})
+}
+
 func (c *mqlStackit) GetVpn() *plugin.TValue[*mqlStackitVpn] {
 	return plugin.GetOrCompute[*mqlStackitVpn](&c.Vpn, func() (*mqlStackitVpn, error) {
 		if c.MqlRuntime.HasRecording {
@@ -10058,6 +13201,321 @@ func (c *mqlStackit) GetIam() *plugin.TValue[*mqlStackitIam] {
 	})
 }
 
+func (c *mqlStackit) GetCdn() *plugin.TValue[*mqlStackitCdn] {
+	return plugin.GetOrCompute[*mqlStackitCdn](&c.Cdn, func() (*mqlStackitCdn, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit", c.__id, "cdn")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitCdn), nil
+			}
+		}
+
+		return c.cdn()
+	})
+}
+
+func (c *mqlStackit) GetGit() *plugin.TValue[*mqlStackitGit] {
+	return plugin.GetOrCompute[*mqlStackitGit](&c.Git, func() (*mqlStackitGit, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit", c.__id, "git")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitGit), nil
+			}
+		}
+
+		return c.git()
+	})
+}
+
+func (c *mqlStackit) GetLogs() *plugin.TValue[*mqlStackitLogs] {
+	return plugin.GetOrCompute[*mqlStackitLogs](&c.Logs, func() (*mqlStackitLogs, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit", c.__id, "logs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitLogs), nil
+			}
+		}
+
+		return c.logs()
+	})
+}
+
+func (c *mqlStackit) GetValkey() *plugin.TValue[*mqlStackitValkey] {
+	return plugin.GetOrCompute[*mqlStackitValkey](&c.Valkey, func() (*mqlStackitValkey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit", c.__id, "valkey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitValkey), nil
+			}
+		}
+
+		return c.valkey()
+	})
+}
+
+func (c *mqlStackit) GetServiceEnablements() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ServiceEnablements, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit", c.__id, "serviceEnablements")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.serviceEnablements()
+	})
+}
+
+func (c *mqlStackit) GetUfw() *plugin.TValue[*mqlStackitUfw] {
+	return plugin.GetOrCompute[*mqlStackitUfw](&c.Ufw, func() (*mqlStackitUfw, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit", c.__id, "ufw")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitUfw), nil
+			}
+		}
+
+		return c.ufw()
+	})
+}
+
+// mqlStackitUfw for the stackit.ufw resource
+type mqlStackitUfw struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlStackitUfwInternal it will be used here
+	Rules plugin.TValue[[]any]
+}
+
+// createStackitUfw creates a new instance of this resource
+func createStackitUfw(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlStackitUfw{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("stackit.ufw", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlStackitUfw) MqlName() string {
+	return "stackit.ufw"
+}
+
+func (c *mqlStackitUfw) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlStackitUfw) GetRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Rules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.ufw", c.__id, "rules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.rules()
+	})
+}
+
+// mqlStackitUfwRule for the stackit.ufw.rule resource
+type mqlStackitUfwRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlStackitUfwRuleInternal
+	RefId               plugin.TValue[string]
+	Product             plugin.TValue[string]
+	InstanceId          plugin.TValue[string]
+	InstanceName        plugin.TValue[string]
+	Type                plugin.TValue[string]
+	Direction           plugin.TValue[string]
+	SourceIp            plugin.TValue[string]
+	IpRange             plugin.TValue[string]
+	Destination         plugin.TValue[string]
+	PortRange           plugin.TValue[string]
+	Protocol            plugin.TValue[string]
+	EtherType           plugin.TValue[string]
+	Stateful            plugin.TValue[bool]
+	Status              plugin.TValue[string]
+	ErrorMessage        plugin.TValue[string]
+	Description         plugin.TValue[string]
+	Offset              plugin.TValue[int64]
+	Region              plugin.TValue[string]
+	SecurityGroup       plugin.TValue[*mqlStackitSecurityGroup]
+	RemoteSecurityGroup plugin.TValue[*mqlStackitSecurityGroup]
+}
+
+// createStackitUfwRule creates a new instance of this resource
+func createStackitUfwRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlStackitUfwRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("stackit.ufw.rule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlStackitUfwRule) MqlName() string {
+	return "stackit.ufw.rule"
+}
+
+func (c *mqlStackitUfwRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlStackitUfwRule) GetRefId() *plugin.TValue[string] {
+	return &c.RefId
+}
+
+func (c *mqlStackitUfwRule) GetProduct() *plugin.TValue[string] {
+	return &c.Product
+}
+
+func (c *mqlStackitUfwRule) GetInstanceId() *plugin.TValue[string] {
+	return &c.InstanceId
+}
+
+func (c *mqlStackitUfwRule) GetInstanceName() *plugin.TValue[string] {
+	return &c.InstanceName
+}
+
+func (c *mqlStackitUfwRule) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlStackitUfwRule) GetDirection() *plugin.TValue[string] {
+	return &c.Direction
+}
+
+func (c *mqlStackitUfwRule) GetSourceIp() *plugin.TValue[string] {
+	return &c.SourceIp
+}
+
+func (c *mqlStackitUfwRule) GetIpRange() *plugin.TValue[string] {
+	return &c.IpRange
+}
+
+func (c *mqlStackitUfwRule) GetDestination() *plugin.TValue[string] {
+	return &c.Destination
+}
+
+func (c *mqlStackitUfwRule) GetPortRange() *plugin.TValue[string] {
+	return &c.PortRange
+}
+
+func (c *mqlStackitUfwRule) GetProtocol() *plugin.TValue[string] {
+	return &c.Protocol
+}
+
+func (c *mqlStackitUfwRule) GetEtherType() *plugin.TValue[string] {
+	return &c.EtherType
+}
+
+func (c *mqlStackitUfwRule) GetStateful() *plugin.TValue[bool] {
+	return &c.Stateful
+}
+
+func (c *mqlStackitUfwRule) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlStackitUfwRule) GetErrorMessage() *plugin.TValue[string] {
+	return &c.ErrorMessage
+}
+
+func (c *mqlStackitUfwRule) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlStackitUfwRule) GetOffset() *plugin.TValue[int64] {
+	return &c.Offset
+}
+
+func (c *mqlStackitUfwRule) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlStackitUfwRule) GetSecurityGroup() *plugin.TValue[*mqlStackitSecurityGroup] {
+	return plugin.GetOrCompute[*mqlStackitSecurityGroup](&c.SecurityGroup, func() (*mqlStackitSecurityGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.ufw.rule", c.__id, "securityGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitSecurityGroup), nil
+			}
+		}
+
+		return c.securityGroup()
+	})
+}
+
+func (c *mqlStackitUfwRule) GetRemoteSecurityGroup() *plugin.TValue[*mqlStackitSecurityGroup] {
+	return plugin.GetOrCompute[*mqlStackitSecurityGroup](&c.RemoteSecurityGroup, func() (*mqlStackitSecurityGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.ufw.rule", c.__id, "remoteSecurityGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitSecurityGroup), nil
+			}
+		}
+
+		return c.remoteSecurityGroup()
+	})
+}
+
 // mqlStackitProject for the stackit.project resource
 type mqlStackitProject struct {
 	MqlRuntime *plugin.Runtime
@@ -10074,6 +13532,11 @@ type mqlStackitProject struct {
 	Labels         plugin.TValue[map[string]any]
 	Organization   plugin.TValue[*mqlStackitOrganization]
 	Folders        plugin.TValue[[]any]
+	InternetAccess plugin.TValue[bool]
+	ProjectType    plugin.TValue[string]
+	VpcId          plugin.TValue[string]
+	Quotas         plugin.TValue[[]any]
+	PublicIpRanges plugin.TValue[[]any]
 }
 
 // createStackitProject creates a new instance of this resource
@@ -10181,6 +13644,100 @@ func (c *mqlStackitProject) GetFolders() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlStackitProject) GetInternetAccess() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.InternetAccess, func() (bool, error) {
+		return c.internetAccess()
+	})
+}
+
+func (c *mqlStackitProject) GetProjectType() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ProjectType, func() (string, error) {
+		return c.projectType()
+	})
+}
+
+func (c *mqlStackitProject) GetVpcId() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.VpcId, func() (string, error) {
+		return c.vpcId()
+	})
+}
+
+func (c *mqlStackitProject) GetQuotas() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Quotas, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.project", c.__id, "quotas")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.quotas()
+	})
+}
+
+func (c *mqlStackitProject) GetPublicIpRanges() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PublicIpRanges, func() ([]any, error) {
+		return c.publicIpRanges()
+	})
+}
+
+// mqlStackitProjectQuota for the stackit.project.quota resource
+type mqlStackitProjectQuota struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlStackitProjectQuotaInternal it will be used here
+	Name  plugin.TValue[string]
+	Limit plugin.TValue[int64]
+	Usage plugin.TValue[int64]
+}
+
+// createStackitProjectQuota creates a new instance of this resource
+func createStackitProjectQuota(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlStackitProjectQuota{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("stackit.project.quota", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlStackitProjectQuota) MqlName() string {
+	return "stackit.project.quota"
+}
+
+func (c *mqlStackitProjectQuota) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlStackitProjectQuota) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlStackitProjectQuota) GetLimit() *plugin.TValue[int64] {
+	return &c.Limit
+}
+
+func (c *mqlStackitProjectQuota) GetUsage() *plugin.TValue[int64] {
+	return &c.Usage
+}
+
 // mqlStackitOrganization for the stackit.organization resource
 type mqlStackitOrganization struct {
 	MqlRuntime *plugin.Runtime
@@ -10193,6 +13750,7 @@ type mqlStackitOrganization struct {
 	Labels         plugin.TValue[map[string]any]
 	CreationTime   plugin.TValue[*time.Time]
 	UpdateTime     plugin.TValue[*time.Time]
+	Members        plugin.TValue[[]any]
 }
 
 // createStackitOrganization creates a new instance of this resource
@@ -10268,6 +13826,22 @@ func (c *mqlStackitOrganization) GetUpdateTime() *plugin.TValue[*time.Time] {
 	})
 }
 
+func (c *mqlStackitOrganization) GetMembers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Members, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.organization", c.__id, "members")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.members()
+	})
+}
+
 // mqlStackitFolder for the stackit.folder resource
 type mqlStackitFolder struct {
 	MqlRuntime *plugin.Runtime
@@ -10279,6 +13853,7 @@ type mqlStackitFolder struct {
 	Labels       plugin.TValue[map[string]any]
 	CreationTime plugin.TValue[*time.Time]
 	UpdateTime   plugin.TValue[*time.Time]
+	Members      plugin.TValue[[]any]
 }
 
 // createStackitFolder creates a new instance of this resource
@@ -10348,6 +13923,22 @@ func (c *mqlStackitFolder) GetUpdateTime() *plugin.TValue[*time.Time] {
 	})
 }
 
+func (c *mqlStackitFolder) GetMembers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Members, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.folder", c.__id, "members")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.members()
+	})
+}
+
 // mqlStackitServer for the stackit.server resource
 type mqlStackitServer struct {
 	MqlRuntime *plugin.Runtime
@@ -10370,6 +13961,7 @@ type mqlStackitServer struct {
 	Image                         plugin.TValue[*mqlStackitImage]
 	VolumeIds                     plugin.TValue[[]any]
 	Volumes                       plugin.TValue[[]any]
+	AttachedVolumes               plugin.TValue[[]any]
 	BootVolumeDeleteOnTermination plugin.TValue[bool]
 	BootVolume                    plugin.TValue[*mqlStackitVolume]
 	SecurityGroupIds              plugin.TValue[[]any]
@@ -10378,6 +13970,7 @@ type mqlStackitServer struct {
 	ServiceAccounts               plugin.TValue[[]any]
 	NetworkInterfaces             plugin.TValue[[]any]
 	AgentProvisioned              plugin.TValue[bool]
+	VmMonitoring                  plugin.TValue[bool]
 	Backups                       plugin.TValue[[]any]
 	BackupSchedules               plugin.TValue[[]any]
 	Updates                       plugin.TValue[[]any]
@@ -10387,6 +13980,9 @@ type mqlStackitServer struct {
 	UserData                      plugin.TValue[string]
 	Labels                        plugin.TValue[map[string]any]
 	Metadata                      plugin.TValue[map[string]any]
+	Project                       plugin.TValue[*mqlStackitProject]
+	Region                        plugin.TValue[string]
+	AffinityGroup                 plugin.TValue[*mqlStackitAffinityGroup]
 }
 
 // createStackitServer creates a new instance of this resource
@@ -10530,6 +14126,22 @@ func (c *mqlStackitServer) GetVolumes() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlStackitServer) GetAttachedVolumes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AttachedVolumes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.server", c.__id, "attachedVolumes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.attachedVolumes()
+	})
+}
+
 func (c *mqlStackitServer) GetBootVolumeDeleteOnTermination() *plugin.TValue[bool] {
 	return &c.BootVolumeDeleteOnTermination
 }
@@ -10622,6 +14234,10 @@ func (c *mqlStackitServer) GetAgentProvisioned() *plugin.TValue[bool] {
 	return &c.AgentProvisioned
 }
 
+func (c *mqlStackitServer) GetVmMonitoring() *plugin.TValue[bool] {
+	return &c.VmMonitoring
+}
+
 func (c *mqlStackitServer) GetBackups() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Backups, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -10710,6 +14326,103 @@ func (c *mqlStackitServer) GetMetadata() *plugin.TValue[map[string]any] {
 	return &c.Metadata
 }
 
+func (c *mqlStackitServer) GetProject() *plugin.TValue[*mqlStackitProject] {
+	return plugin.GetOrCompute[*mqlStackitProject](&c.Project, func() (*mqlStackitProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.server", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
+func (c *mqlStackitServer) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlStackitServer) GetAffinityGroup() *plugin.TValue[*mqlStackitAffinityGroup] {
+	return plugin.GetOrCompute[*mqlStackitAffinityGroup](&c.AffinityGroup, func() (*mqlStackitAffinityGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.server", c.__id, "affinityGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitAffinityGroup), nil
+			}
+		}
+
+		return c.affinityGroup()
+	})
+}
+
+// mqlStackitServerAttachedVolume for the stackit.server.attachedVolume resource
+type mqlStackitServerAttachedVolume struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlStackitServerAttachedVolumeInternal
+	Volume              plugin.TValue[*mqlStackitVolume]
+	DeleteOnTermination plugin.TValue[bool]
+}
+
+// createStackitServerAttachedVolume creates a new instance of this resource
+func createStackitServerAttachedVolume(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlStackitServerAttachedVolume{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("stackit.server.attachedVolume", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlStackitServerAttachedVolume) MqlName() string {
+	return "stackit.server.attachedVolume"
+}
+
+func (c *mqlStackitServerAttachedVolume) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlStackitServerAttachedVolume) GetVolume() *plugin.TValue[*mqlStackitVolume] {
+	return plugin.GetOrCompute[*mqlStackitVolume](&c.Volume, func() (*mqlStackitVolume, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.server.attachedVolume", c.__id, "volume")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitVolume), nil
+			}
+		}
+
+		return c.volume()
+	})
+}
+
+func (c *mqlStackitServerAttachedVolume) GetDeleteOnTermination() *plugin.TValue[bool] {
+	return &c.DeleteOnTermination
+}
+
 // mqlStackitVolume for the stackit.volume resource
 type mqlStackitVolume struct {
 	MqlRuntime *plugin.Runtime
@@ -10723,6 +14436,8 @@ type mqlStackitVolume struct {
 	AvailabilityZone            plugin.TValue[string]
 	PerformanceClass            plugin.TValue[string]
 	Bootable                    plugin.TValue[bool]
+	SecureBoot                  plugin.TValue[bool]
+	Uefi                        plugin.TValue[bool]
 	ImageId                     plugin.TValue[string]
 	Image                       plugin.TValue[*mqlStackitImage]
 	SourceSnapshotId            plugin.TValue[string]
@@ -10812,6 +14527,14 @@ func (c *mqlStackitVolume) GetPerformanceClass() *plugin.TValue[string] {
 
 func (c *mqlStackitVolume) GetBootable() *plugin.TValue[bool] {
 	return &c.Bootable
+}
+
+func (c *mqlStackitVolume) GetSecureBoot() *plugin.TValue[bool] {
+	return &c.SecureBoot
+}
+
+func (c *mqlStackitVolume) GetUefi() *plugin.TValue[bool] {
+	return &c.Uefi
 }
 
 func (c *mqlStackitVolume) GetImageId() *plugin.TValue[string] {
@@ -11014,6 +14737,7 @@ type mqlStackitSnapshot struct {
 	AvailabilityZone plugin.TValue[string]
 	VolumeId         plugin.TValue[string]
 	Volume           plugin.TValue[*mqlStackitVolume]
+	Encrypted        plugin.TValue[bool]
 	CreatedAt        plugin.TValue[*time.Time]
 	UpdatedAt        plugin.TValue[*time.Time]
 	Labels           plugin.TValue[map[string]any]
@@ -11094,6 +14818,10 @@ func (c *mqlStackitSnapshot) GetVolume() *plugin.TValue[*mqlStackitVolume] {
 
 		return c.volume()
 	})
+}
+
+func (c *mqlStackitSnapshot) GetEncrypted() *plugin.TValue[bool] {
+	return &c.Encrypted
 }
 
 func (c *mqlStackitSnapshot) GetCreatedAt() *plugin.TValue[*time.Time] {
@@ -11328,6 +15056,8 @@ type mqlStackitImage struct {
 	Scope                  plugin.TValue[string]
 	Checksum               plugin.TValue[any]
 	Config                 plugin.TValue[any]
+	SecureBoot             plugin.TValue[bool]
+	Uefi                   plugin.TValue[bool]
 	CreatedAt              plugin.TValue[*time.Time]
 	UpdatedAt              plugin.TValue[*time.Time]
 	Labels                 plugin.TValue[map[string]any]
@@ -11414,6 +15144,14 @@ func (c *mqlStackitImage) GetChecksum() *plugin.TValue[any] {
 
 func (c *mqlStackitImage) GetConfig() *plugin.TValue[any] {
 	return &c.Config
+}
+
+func (c *mqlStackitImage) GetSecureBoot() *plugin.TValue[bool] {
+	return &c.SecureBoot
+}
+
+func (c *mqlStackitImage) GetUefi() *plugin.TValue[bool] {
+	return &c.Uefi
 }
 
 func (c *mqlStackitImage) GetCreatedAt() *plugin.TValue[*time.Time] {
@@ -11617,6 +15355,7 @@ type mqlStackitRoutingTable struct {
 	CreatedAt     plugin.TValue[*time.Time]
 	UpdatedAt     plugin.TValue[*time.Time]
 	Labels        plugin.TValue[map[string]any]
+	Routes        plugin.TValue[[]any]
 }
 
 // createStackitRoutingTable creates a new instance of this resource
@@ -11689,6 +15428,111 @@ func (c *mqlStackitRoutingTable) GetUpdatedAt() *plugin.TValue[*time.Time] {
 }
 
 func (c *mqlStackitRoutingTable) GetLabels() *plugin.TValue[map[string]any] {
+	return &c.Labels
+}
+
+func (c *mqlStackitRoutingTable) GetRoutes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Routes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.routingTable", c.__id, "routes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.routes()
+	})
+}
+
+// mqlStackitRoutingTableRoute for the stackit.routingTable.route resource
+type mqlStackitRoutingTableRoute struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlStackitRoutingTableRouteInternal it will be used here
+	Id                      plugin.TValue[string]
+	Destination             plugin.TValue[string]
+	DestinationType         plugin.TValue[string]
+	DestinationPrefixListId plugin.TValue[string]
+	NexthopType             plugin.TValue[string]
+	NexthopValue            plugin.TValue[string]
+	NexthopInternet         plugin.TValue[bool]
+	CreatedAt               plugin.TValue[*time.Time]
+	UpdatedAt               plugin.TValue[*time.Time]
+	Labels                  plugin.TValue[map[string]any]
+}
+
+// createStackitRoutingTableRoute creates a new instance of this resource
+func createStackitRoutingTableRoute(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlStackitRoutingTableRoute{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("stackit.routingTable.route", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlStackitRoutingTableRoute) MqlName() string {
+	return "stackit.routingTable.route"
+}
+
+func (c *mqlStackitRoutingTableRoute) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlStackitRoutingTableRoute) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlStackitRoutingTableRoute) GetDestination() *plugin.TValue[string] {
+	return &c.Destination
+}
+
+func (c *mqlStackitRoutingTableRoute) GetDestinationType() *plugin.TValue[string] {
+	return &c.DestinationType
+}
+
+func (c *mqlStackitRoutingTableRoute) GetDestinationPrefixListId() *plugin.TValue[string] {
+	return &c.DestinationPrefixListId
+}
+
+func (c *mqlStackitRoutingTableRoute) GetNexthopType() *plugin.TValue[string] {
+	return &c.NexthopType
+}
+
+func (c *mqlStackitRoutingTableRoute) GetNexthopValue() *plugin.TValue[string] {
+	return &c.NexthopValue
+}
+
+func (c *mqlStackitRoutingTableRoute) GetNexthopInternet() *plugin.TValue[bool] {
+	return &c.NexthopInternet
+}
+
+func (c *mqlStackitRoutingTableRoute) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlStackitRoutingTableRoute) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlStackitRoutingTableRoute) GetLabels() *plugin.TValue[map[string]any] {
 	return &c.Labels
 }
 
@@ -11843,6 +15687,8 @@ type mqlStackitPublicIp struct {
 	Id                 plugin.TValue[string]
 	Ip                 plugin.TValue[string]
 	NetworkInterfaceId plugin.TValue[string]
+	NetworkInterface   plugin.TValue[*mqlStackitNic]
+	Server             plugin.TValue[*mqlStackitServer]
 	Labels             plugin.TValue[map[string]any]
 }
 
@@ -11895,6 +15741,38 @@ func (c *mqlStackitPublicIp) GetNetworkInterfaceId() *plugin.TValue[string] {
 	return &c.NetworkInterfaceId
 }
 
+func (c *mqlStackitPublicIp) GetNetworkInterface() *plugin.TValue[*mqlStackitNic] {
+	return plugin.GetOrCompute[*mqlStackitNic](&c.NetworkInterface, func() (*mqlStackitNic, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.publicIp", c.__id, "networkInterface")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitNic), nil
+			}
+		}
+
+		return c.networkInterface()
+	})
+}
+
+func (c *mqlStackitPublicIp) GetServer() *plugin.TValue[*mqlStackitServer] {
+	return plugin.GetOrCompute[*mqlStackitServer](&c.Server, func() (*mqlStackitServer, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.publicIp", c.__id, "server")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitServer), nil
+			}
+		}
+
+		return c.server()
+	})
+}
+
 func (c *mqlStackitPublicIp) GetLabels() *plugin.TValue[map[string]any] {
 	return &c.Labels
 }
@@ -11904,14 +15782,15 @@ type mqlStackitSecurityGroup struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlStackitSecurityGroupInternal
-	Id          plugin.TValue[string]
-	Name        plugin.TValue[string]
-	Description plugin.TValue[string]
-	Stateful    plugin.TValue[bool]
-	CreatedAt   plugin.TValue[*time.Time]
-	UpdatedAt   plugin.TValue[*time.Time]
-	Labels      plugin.TValue[map[string]any]
-	Rules       plugin.TValue[[]any]
+	Id                plugin.TValue[string]
+	Name              plugin.TValue[string]
+	Description       plugin.TValue[string]
+	Stateful          plugin.TValue[bool]
+	CreatedAt         plugin.TValue[*time.Time]
+	UpdatedAt         plugin.TValue[*time.Time]
+	Labels            plugin.TValue[map[string]any]
+	Rules             plugin.TValue[[]any]
+	NetworkInterfaces plugin.TValue[[]any]
 }
 
 // createStackitSecurityGroup creates a new instance of this resource
@@ -11995,6 +15874,22 @@ func (c *mqlStackitSecurityGroup) GetRules() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlStackitSecurityGroup) GetNetworkInterfaces() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.NetworkInterfaces, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.securityGroup", c.__id, "networkInterfaces")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.networkInterfaces()
+	})
+}
+
 // mqlStackitSecurityGroupRule for the stackit.securityGroup.rule resource
 type mqlStackitSecurityGroupRule struct {
 	MqlRuntime *plugin.Runtime
@@ -12012,7 +15907,10 @@ type mqlStackitSecurityGroupRule struct {
 	PortRangeMax          plugin.TValue[int64]
 	IpRange               plugin.TValue[string]
 	RemoteSecurityGroupId plugin.TValue[string]
+	RemoteSecurityGroup   plugin.TValue[*mqlStackitSecurityGroup]
+	OpenToInternet        plugin.TValue[bool]
 	CreatedAt             plugin.TValue[*time.Time]
+	UpdatedAt             plugin.TValue[*time.Time]
 }
 
 // createStackitSecurityGroupRule creates a new instance of this resource
@@ -12100,8 +15998,34 @@ func (c *mqlStackitSecurityGroupRule) GetRemoteSecurityGroupId() *plugin.TValue[
 	return &c.RemoteSecurityGroupId
 }
 
+func (c *mqlStackitSecurityGroupRule) GetRemoteSecurityGroup() *plugin.TValue[*mqlStackitSecurityGroup] {
+	return plugin.GetOrCompute[*mqlStackitSecurityGroup](&c.RemoteSecurityGroup, func() (*mqlStackitSecurityGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.securityGroup.rule", c.__id, "remoteSecurityGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitSecurityGroup), nil
+			}
+		}
+
+		return c.remoteSecurityGroup()
+	})
+}
+
+func (c *mqlStackitSecurityGroupRule) GetOpenToInternet() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.OpenToInternet, func() (bool, error) {
+		return c.openToInternet()
+	})
+}
+
 func (c *mqlStackitSecurityGroupRule) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
+}
+
+func (c *mqlStackitSecurityGroupRule) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
 }
 
 // mqlStackitNetworkExposure for the stackit.network.exposure resource
@@ -12874,12 +16798,15 @@ type mqlStackitKeyPair struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlStackitKeyPairInternal it will be used here
-	Name        plugin.TValue[string]
-	Fingerprint plugin.TValue[string]
-	PublicKey   plugin.TValue[string]
-	CreatedAt   plugin.TValue[*time.Time]
-	UpdatedAt   plugin.TValue[*time.Time]
-	Labels      plugin.TValue[map[string]any]
+	Name              plugin.TValue[string]
+	Fingerprint       plugin.TValue[string]
+	PublicKey         plugin.TValue[string]
+	Algorithm         plugin.TValue[string]
+	Bits              plugin.TValue[int64]
+	FingerprintSha256 plugin.TValue[string]
+	CreatedAt         plugin.TValue[*time.Time]
+	UpdatedAt         plugin.TValue[*time.Time]
+	Labels            plugin.TValue[map[string]any]
 }
 
 // createStackitKeyPair creates a new instance of this resource
@@ -12931,6 +16858,18 @@ func (c *mqlStackitKeyPair) GetPublicKey() *plugin.TValue[string] {
 	return &c.PublicKey
 }
 
+func (c *mqlStackitKeyPair) GetAlgorithm() *plugin.TValue[string] {
+	return &c.Algorithm
+}
+
+func (c *mqlStackitKeyPair) GetBits() *plugin.TValue[int64] {
+	return &c.Bits
+}
+
+func (c *mqlStackitKeyPair) GetFingerprintSha256() *plugin.TValue[string] {
+	return &c.FingerprintSha256
+}
+
 func (c *mqlStackitKeyPair) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
 }
@@ -12967,8 +16906,11 @@ type mqlStackitLoadBalancer struct {
 	Exposure                             plugin.TValue[*mqlStackitNetworkExposure]
 	AllowedSourceRanges                  plugin.TValue[[]any]
 	EphemeralAddress                     plugin.TValue[bool]
+	AccessLogs                           plugin.TValue[bool]
 	ObservabilityLogsPushUrl             plugin.TValue[string]
 	ObservabilityMetricsPushUrl          plugin.TValue[string]
+	Project                              plugin.TValue[*mqlStackitProject]
+	AttachedNetworks                     plugin.TValue[[]any]
 }
 
 // createStackitLoadBalancer creates a new instance of this resource
@@ -13148,6 +17090,12 @@ func (c *mqlStackitLoadBalancer) GetEphemeralAddress() *plugin.TValue[bool] {
 	})
 }
 
+func (c *mqlStackitLoadBalancer) GetAccessLogs() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AccessLogs, func() (bool, error) {
+		return c.accessLogs()
+	})
+}
+
 func (c *mqlStackitLoadBalancer) GetObservabilityLogsPushUrl() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.ObservabilityLogsPushUrl, func() (string, error) {
 		return c.observabilityLogsPushUrl()
@@ -13157,6 +17105,38 @@ func (c *mqlStackitLoadBalancer) GetObservabilityLogsPushUrl() *plugin.TValue[st
 func (c *mqlStackitLoadBalancer) GetObservabilityMetricsPushUrl() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.ObservabilityMetricsPushUrl, func() (string, error) {
 		return c.observabilityMetricsPushUrl()
+	})
+}
+
+func (c *mqlStackitLoadBalancer) GetProject() *plugin.TValue[*mqlStackitProject] {
+	return plugin.GetOrCompute[*mqlStackitProject](&c.Project, func() (*mqlStackitProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.loadBalancer", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
+func (c *mqlStackitLoadBalancer) GetAttachedNetworks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AttachedNetworks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.loadBalancer", c.__id, "attachedNetworks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.attachedNetworks()
 	})
 }
 
@@ -13435,8 +17415,17 @@ type mqlStackitSkeCluster struct {
 	ApplicationLoadBalancerEnabled   plugin.TValue[bool]
 	Labels                           plugin.TValue[map[string]any]
 	ControlPlaneAccessScope          plugin.TValue[string]
+	InternetReachable                plugin.TValue[bool]
 	KubernetesExpirationDate         plugin.TValue[*time.Time]
 	NetworkRef                       plugin.TValue[*mqlStackitNetwork]
+	Hibernated                       plugin.TValue[bool]
+	Errors                           plugin.TValue[[]any]
+	MaintenanceWindowStart           plugin.TValue[*time.Time]
+	MaintenanceWindowEnd             plugin.TValue[*time.Time]
+	Project                          plugin.TValue[*mqlStackitProject]
+	Region                           plugin.TValue[string]
+	NodeAddressRanges                plugin.TValue[[]any]
+	ServiceAddressRanges             plugin.TValue[[]any]
 }
 
 // createStackitSkeCluster creates a new instance of this resource
@@ -13624,6 +17613,12 @@ func (c *mqlStackitSkeCluster) GetControlPlaneAccessScope() *plugin.TValue[strin
 	return &c.ControlPlaneAccessScope
 }
 
+func (c *mqlStackitSkeCluster) GetInternetReachable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.InternetReachable, func() (bool, error) {
+		return c.internetReachable()
+	})
+}
+
 func (c *mqlStackitSkeCluster) GetKubernetesExpirationDate() *plugin.TValue[*time.Time] {
 	return &c.KubernetesExpirationDate
 }
@@ -13642,6 +17637,111 @@ func (c *mqlStackitSkeCluster) GetNetworkRef() *plugin.TValue[*mqlStackitNetwork
 
 		return c.networkRef()
 	})
+}
+
+func (c *mqlStackitSkeCluster) GetHibernated() *plugin.TValue[bool] {
+	return &c.Hibernated
+}
+
+func (c *mqlStackitSkeCluster) GetErrors() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Errors, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.ske.cluster", c.__id, "errors")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.errors()
+	})
+}
+
+func (c *mqlStackitSkeCluster) GetMaintenanceWindowStart() *plugin.TValue[*time.Time] {
+	return &c.MaintenanceWindowStart
+}
+
+func (c *mqlStackitSkeCluster) GetMaintenanceWindowEnd() *plugin.TValue[*time.Time] {
+	return &c.MaintenanceWindowEnd
+}
+
+func (c *mqlStackitSkeCluster) GetProject() *plugin.TValue[*mqlStackitProject] {
+	return plugin.GetOrCompute[*mqlStackitProject](&c.Project, func() (*mqlStackitProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.ske.cluster", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
+func (c *mqlStackitSkeCluster) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlStackitSkeCluster) GetNodeAddressRanges() *plugin.TValue[[]any] {
+	return &c.NodeAddressRanges
+}
+
+func (c *mqlStackitSkeCluster) GetServiceAddressRanges() *plugin.TValue[[]any] {
+	return &c.ServiceAddressRanges
+}
+
+// mqlStackitSkeClusterStatusError for the stackit.ske.cluster.statusError resource
+type mqlStackitSkeClusterStatusError struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlStackitSkeClusterStatusErrorInternal it will be used here
+	Code    plugin.TValue[string]
+	Message plugin.TValue[string]
+}
+
+// createStackitSkeClusterStatusError creates a new instance of this resource
+func createStackitSkeClusterStatusError(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlStackitSkeClusterStatusError{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("stackit.ske.cluster.statusError", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlStackitSkeClusterStatusError) MqlName() string {
+	return "stackit.ske.cluster.statusError"
+}
+
+func (c *mqlStackitSkeClusterStatusError) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlStackitSkeClusterStatusError) GetCode() *plugin.TValue[string] {
+	return &c.Code
+}
+
+func (c *mqlStackitSkeClusterStatusError) GetMessage() *plugin.TValue[string] {
+	return &c.Message
 }
 
 // mqlStackitSkeClusterNodePool for the stackit.ske.cluster.nodePool resource
@@ -13788,8 +17888,10 @@ type mqlStackitObjectStorage struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlStackitObjectStorageInternal it will be used here
-	Buckets           plugin.TValue[[]any]
-	CredentialsGroups plugin.TValue[[]any]
+	Buckets                        plugin.TValue[[]any]
+	CredentialsGroups              plugin.TValue[[]any]
+	ComplianceLockMaxRetentionDays plugin.TValue[int64]
+	Scope                          plugin.TValue[string]
 }
 
 // createStackitObjectStorage creates a new instance of this resource
@@ -13858,6 +17960,18 @@ func (c *mqlStackitObjectStorage) GetCredentialsGroups() *plugin.TValue[[]any] {
 		}
 
 		return c.credentialsGroups()
+	})
+}
+
+func (c *mqlStackitObjectStorage) GetComplianceLockMaxRetentionDays() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.ComplianceLockMaxRetentionDays, func() (int64, error) {
+		return c.complianceLockMaxRetentionDays()
+	})
+}
+
+func (c *mqlStackitObjectStorage) GetScope() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Scope, func() (string, error) {
+		return c.scope()
 	})
 }
 
@@ -14020,6 +18134,7 @@ type mqlStackitObjectStorageBucket struct {
 	ObjectLockEnabled     plugin.TValue[bool]
 	DefaultRetentionDays  plugin.TValue[int64]
 	DefaultRetentionMode  plugin.TValue[string]
+	Project               plugin.TValue[*mqlStackitProject]
 }
 
 // createStackitObjectStorageBucket creates a new instance of this resource
@@ -14091,14 +18206,31 @@ func (c *mqlStackitObjectStorageBucket) GetDefaultRetentionMode() *plugin.TValue
 	})
 }
 
+func (c *mqlStackitObjectStorageBucket) GetProject() *plugin.TValue[*mqlStackitProject] {
+	return plugin.GetOrCompute[*mqlStackitProject](&c.Project, func() (*mqlStackitProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.objectStorage.bucket", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
 // mqlStackitSfs for the stackit.sfs resource
 type mqlStackitSfs struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlStackitSfsInternal it will be used here
-	ResourcePools  plugin.TValue[[]any]
-	ExportPolicies plugin.TValue[[]any]
-	LockId         plugin.TValue[string]
+	ResourcePools    plugin.TValue[[]any]
+	ExportPolicies   plugin.TValue[[]any]
+	LockId           plugin.TValue[string]
+	SnapshotPolicies plugin.TValue[[]any]
 }
 
 // createStackitSfs creates a new instance of this resource
@@ -14171,6 +18303,199 @@ func (c *mqlStackitSfs) GetLockId() *plugin.TValue[string] {
 	})
 }
 
+func (c *mqlStackitSfs) GetSnapshotPolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SnapshotPolicies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.sfs", c.__id, "snapshotPolicies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.snapshotPolicies()
+	})
+}
+
+// mqlStackitSfsSnapshotPolicy for the stackit.sfs.snapshotPolicy resource
+type mqlStackitSfsSnapshotPolicy struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlStackitSfsSnapshotPolicyInternal
+	Id            plugin.TValue[string]
+	Name          plugin.TValue[string]
+	Enabled       plugin.TValue[bool]
+	Comment       plugin.TValue[string]
+	CreatedAt     plugin.TValue[*time.Time]
+	Schedules     plugin.TValue[[]any]
+	ResourcePools plugin.TValue[[]any]
+}
+
+// createStackitSfsSnapshotPolicy creates a new instance of this resource
+func createStackitSfsSnapshotPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlStackitSfsSnapshotPolicy{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("stackit.sfs.snapshotPolicy", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlStackitSfsSnapshotPolicy) MqlName() string {
+	return "stackit.sfs.snapshotPolicy"
+}
+
+func (c *mqlStackitSfsSnapshotPolicy) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlStackitSfsSnapshotPolicy) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlStackitSfsSnapshotPolicy) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlStackitSfsSnapshotPolicy) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlStackitSfsSnapshotPolicy) GetComment() *plugin.TValue[string] {
+	return &c.Comment
+}
+
+func (c *mqlStackitSfsSnapshotPolicy) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlStackitSfsSnapshotPolicy) GetSchedules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Schedules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.sfs.snapshotPolicy", c.__id, "schedules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.schedules()
+	})
+}
+
+func (c *mqlStackitSfsSnapshotPolicy) GetResourcePools() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ResourcePools, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.sfs.snapshotPolicy", c.__id, "resourcePools")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.resourcePools()
+	})
+}
+
+// mqlStackitSfsSnapshotPolicySchedule for the stackit.sfs.snapshotPolicy.schedule resource
+type mqlStackitSfsSnapshotPolicySchedule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlStackitSfsSnapshotPolicyScheduleInternal it will be used here
+	Id              plugin.TValue[string]
+	Name            plugin.TValue[string]
+	Interval        plugin.TValue[string]
+	Prefix          plugin.TValue[string]
+	RetentionCount  plugin.TValue[int64]
+	RetentionPeriod plugin.TValue[string]
+	CreatedAt       plugin.TValue[*time.Time]
+}
+
+// createStackitSfsSnapshotPolicySchedule creates a new instance of this resource
+func createStackitSfsSnapshotPolicySchedule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlStackitSfsSnapshotPolicySchedule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("stackit.sfs.snapshotPolicy.schedule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlStackitSfsSnapshotPolicySchedule) MqlName() string {
+	return "stackit.sfs.snapshotPolicy.schedule"
+}
+
+func (c *mqlStackitSfsSnapshotPolicySchedule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlStackitSfsSnapshotPolicySchedule) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlStackitSfsSnapshotPolicySchedule) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlStackitSfsSnapshotPolicySchedule) GetInterval() *plugin.TValue[string] {
+	return &c.Interval
+}
+
+func (c *mqlStackitSfsSnapshotPolicySchedule) GetPrefix() *plugin.TValue[string] {
+	return &c.Prefix
+}
+
+func (c *mqlStackitSfsSnapshotPolicySchedule) GetRetentionCount() *plugin.TValue[int64] {
+	return &c.RetentionCount
+}
+
+func (c *mqlStackitSfsSnapshotPolicySchedule) GetRetentionPeriod() *plugin.TValue[string] {
+	return &c.RetentionPeriod
+}
+
+func (c *mqlStackitSfsSnapshotPolicySchedule) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
 // mqlStackitSfsResourcePool for the stackit.sfs.resourcePool resource
 type mqlStackitSfsResourcePool struct {
 	MqlRuntime *plugin.Runtime
@@ -14194,6 +18519,7 @@ type mqlStackitSfsResourcePool struct {
 	SnapshotsAreVisible        plugin.TValue[bool]
 	SnapshotPolicyId           plugin.TValue[string]
 	SnapshotPolicyName         plugin.TValue[string]
+	SnapshotPolicy             plugin.TValue[*mqlStackitSfsSnapshotPolicy]
 	Labels                     plugin.TValue[map[string]any]
 	CreatedAt                  plugin.TValue[*time.Time]
 	Shares                     plugin.TValue[[]any]
@@ -14313,6 +18639,22 @@ func (c *mqlStackitSfsResourcePool) GetSnapshotPolicyId() *plugin.TValue[string]
 
 func (c *mqlStackitSfsResourcePool) GetSnapshotPolicyName() *plugin.TValue[string] {
 	return &c.SnapshotPolicyName
+}
+
+func (c *mqlStackitSfsResourcePool) GetSnapshotPolicy() *plugin.TValue[*mqlStackitSfsSnapshotPolicy] {
+	return plugin.GetOrCompute[*mqlStackitSfsSnapshotPolicy](&c.SnapshotPolicy, func() (*mqlStackitSfsSnapshotPolicy, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.sfs.resourcePool", c.__id, "snapshotPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitSfsSnapshotPolicy), nil
+			}
+		}
+
+		return c.snapshotPolicy()
+	})
 }
 
 func (c *mqlStackitSfsResourcePool) GetLabels() *plugin.TValue[map[string]any] {
@@ -14755,29 +19097,36 @@ func (c *mqlStackitDns) GetZones() *plugin.TValue[[]any] {
 type mqlStackitDnsZone struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlStackitDnsZoneInternal it will be used here
-	Id                 plugin.TValue[string]
-	DnsName            plugin.TValue[string]
-	Description        plugin.TValue[string]
-	Type               plugin.TValue[string]
-	Visibility         plugin.TValue[string]
-	State              plugin.TValue[string]
-	DefaultTtl         plugin.TValue[int64]
-	ContactEmail       plugin.TValue[string]
-	SerialNumber       plugin.TValue[int64]
-	PrimaryNameServer  plugin.TValue[string]
-	ExpireTime         plugin.TValue[int64]
-	RefreshTime        plugin.TValue[int64]
-	RetryTime          plugin.TValue[int64]
-	NegativeCache      plugin.TValue[int64]
-	RecordCount        plugin.TValue[int64]
-	Acl                plugin.TValue[string]
-	Primaries          plugin.TValue[[]any]
-	IsReverseZone      plugin.TValue[bool]
-	CreationStartedAt  plugin.TValue[*time.Time]
-	CreationFinishedAt plugin.TValue[*time.Time]
-	Labels             plugin.TValue[map[string]any]
-	RecordSets         plugin.TValue[[]any]
+	mqlStackitDnsZoneInternal
+	Id                    plugin.TValue[string]
+	DnsName               plugin.TValue[string]
+	Description           plugin.TValue[string]
+	Type                  plugin.TValue[string]
+	Visibility            plugin.TValue[string]
+	State                 plugin.TValue[string]
+	DefaultTtl            plugin.TValue[int64]
+	ContactEmail          plugin.TValue[string]
+	SerialNumber          plugin.TValue[int64]
+	PrimaryNameServer     plugin.TValue[string]
+	ExpireTime            plugin.TValue[int64]
+	RefreshTime           plugin.TValue[int64]
+	RetryTime             plugin.TValue[int64]
+	NegativeCache         plugin.TValue[int64]
+	RecordCount           plugin.TValue[int64]
+	Acl                   plugin.TValue[string]
+	Primaries             plugin.TValue[[]any]
+	IsReverseZone         plugin.TValue[bool]
+	CreationStartedAt     plugin.TValue[*time.Time]
+	CreationFinishedAt    plugin.TValue[*time.Time]
+	Labels                plugin.TValue[map[string]any]
+	RecordSets            plugin.TValue[[]any]
+	Name                  plugin.TValue[string]
+	Active                plugin.TValue[bool]
+	ErrorMessage          plugin.TValue[string]
+	UpdateStartedAt       plugin.TValue[*time.Time]
+	UpdateFinishedAt      plugin.TValue[*time.Time]
+	ObservabilityInstance plugin.TValue[*mqlStackitObservabilityInstance]
+	Project               plugin.TValue[*mqlStackitProject]
 }
 
 // createStackitDnsZone creates a new instance of this resource
@@ -14914,6 +19263,58 @@ func (c *mqlStackitDnsZone) GetRecordSets() *plugin.TValue[[]any] {
 		}
 
 		return c.recordSets()
+	})
+}
+
+func (c *mqlStackitDnsZone) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlStackitDnsZone) GetActive() *plugin.TValue[bool] {
+	return &c.Active
+}
+
+func (c *mqlStackitDnsZone) GetErrorMessage() *plugin.TValue[string] {
+	return &c.ErrorMessage
+}
+
+func (c *mqlStackitDnsZone) GetUpdateStartedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdateStartedAt
+}
+
+func (c *mqlStackitDnsZone) GetUpdateFinishedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdateFinishedAt
+}
+
+func (c *mqlStackitDnsZone) GetObservabilityInstance() *plugin.TValue[*mqlStackitObservabilityInstance] {
+	return plugin.GetOrCompute[*mqlStackitObservabilityInstance](&c.ObservabilityInstance, func() (*mqlStackitObservabilityInstance, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.dns.zone", c.__id, "observabilityInstance")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitObservabilityInstance), nil
+			}
+		}
+
+		return c.observabilityInstance()
+	})
+}
+
+func (c *mqlStackitDnsZone) GetProject() *plugin.TValue[*mqlStackitProject] {
+	return plugin.GetOrCompute[*mqlStackitProject](&c.Project, func() (*mqlStackitProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.dns.zone", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitProject), nil
+			}
+		}
+
+		return c.project()
 	})
 }
 
@@ -15111,20 +19512,34 @@ type mqlStackitPostgresFlexInstance struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlStackitPostgresFlexInstanceInternal
-	Id                plugin.TValue[string]
-	Name              plugin.TValue[string]
-	Status            plugin.TValue[string]
-	Region            plugin.TValue[string]
-	Version           plugin.TValue[string]
-	Flavor            plugin.TValue[any]
-	Acl               plugin.TValue[[]any]
-	Replicas          plugin.TValue[int64]
-	Storage           plugin.TValue[any]
-	BackupSchedule    plugin.TValue[string]
-	Options           plugin.TValue[map[string]any]
-	InternetReachable plugin.TValue[bool]
-	Users             plugin.TValue[[]any]
-	Backups           plugin.TValue[[]any]
+	Id                          plugin.TValue[string]
+	Name                        plugin.TValue[string]
+	Status                      plugin.TValue[string]
+	Region                      plugin.TValue[string]
+	Version                     plugin.TValue[string]
+	Flavor                      plugin.TValue[any]
+	Acl                         plugin.TValue[[]any]
+	Replicas                    plugin.TValue[int64]
+	Storage                     plugin.TValue[any]
+	BackupSchedule              plugin.TValue[string]
+	Options                     plugin.TValue[map[string]any]
+	InternetReachable           plugin.TValue[bool]
+	Users                       plugin.TValue[[]any]
+	Backups                     plugin.TValue[[]any]
+	AccessScope                 plugin.TValue[string]
+	EncryptionKey               plugin.TValue[*mqlStackitKmsKey]
+	EncryptionKeyRing           plugin.TValue[*mqlStackitKmsKeyRing]
+	EncryptionKeyVersion        plugin.TValue[int64]
+	EncryptionKeyServiceAccount plugin.TValue[*mqlStackitServiceAccount]
+	Labels                      plugin.TValue[map[string]any]
+	Deletable                   plugin.TValue[bool]
+	BackupRetentionDays         plugin.TValue[int64]
+	Parameters                  plugin.TValue[[]any]
+	Project                     plugin.TValue[*mqlStackitProject]
+	InstanceAddress             plugin.TValue[string]
+	RouterAddress               plugin.TValue[string]
+	ConnectionHost              plugin.TValue[string]
+	ConnectionPort              plugin.TValue[int64]
 }
 
 // createStackitPostgresFlexInstance creates a new instance of this resource
@@ -15258,6 +19673,239 @@ func (c *mqlStackitPostgresFlexInstance) GetBackups() *plugin.TValue[[]any] {
 
 		return c.backups()
 	})
+}
+
+func (c *mqlStackitPostgresFlexInstance) GetAccessScope() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.AccessScope, func() (string, error) {
+		return c.accessScope()
+	})
+}
+
+func (c *mqlStackitPostgresFlexInstance) GetEncryptionKey() *plugin.TValue[*mqlStackitKmsKey] {
+	return plugin.GetOrCompute[*mqlStackitKmsKey](&c.EncryptionKey, func() (*mqlStackitKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.postgresFlex.instance", c.__id, "encryptionKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitKmsKey), nil
+			}
+		}
+
+		return c.encryptionKey()
+	})
+}
+
+func (c *mqlStackitPostgresFlexInstance) GetEncryptionKeyRing() *plugin.TValue[*mqlStackitKmsKeyRing] {
+	return plugin.GetOrCompute[*mqlStackitKmsKeyRing](&c.EncryptionKeyRing, func() (*mqlStackitKmsKeyRing, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.postgresFlex.instance", c.__id, "encryptionKeyRing")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitKmsKeyRing), nil
+			}
+		}
+
+		return c.encryptionKeyRing()
+	})
+}
+
+func (c *mqlStackitPostgresFlexInstance) GetEncryptionKeyVersion() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.EncryptionKeyVersion, func() (int64, error) {
+		return c.encryptionKeyVersion()
+	})
+}
+
+func (c *mqlStackitPostgresFlexInstance) GetEncryptionKeyServiceAccount() *plugin.TValue[*mqlStackitServiceAccount] {
+	return plugin.GetOrCompute[*mqlStackitServiceAccount](&c.EncryptionKeyServiceAccount, func() (*mqlStackitServiceAccount, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.postgresFlex.instance", c.__id, "encryptionKeyServiceAccount")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitServiceAccount), nil
+			}
+		}
+
+		return c.encryptionKeyServiceAccount()
+	})
+}
+
+func (c *mqlStackitPostgresFlexInstance) GetLabels() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Labels, func() (map[string]any, error) {
+		return c.labels()
+	})
+}
+
+func (c *mqlStackitPostgresFlexInstance) GetDeletable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Deletable, func() (bool, error) {
+		return c.deletable()
+	})
+}
+
+func (c *mqlStackitPostgresFlexInstance) GetBackupRetentionDays() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.BackupRetentionDays, func() (int64, error) {
+		return c.backupRetentionDays()
+	})
+}
+
+func (c *mqlStackitPostgresFlexInstance) GetParameters() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Parameters, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.postgresFlex.instance", c.__id, "parameters")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.parameters()
+	})
+}
+
+func (c *mqlStackitPostgresFlexInstance) GetProject() *plugin.TValue[*mqlStackitProject] {
+	return plugin.GetOrCompute[*mqlStackitProject](&c.Project, func() (*mqlStackitProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.postgresFlex.instance", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
+func (c *mqlStackitPostgresFlexInstance) GetInstanceAddress() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.InstanceAddress, func() (string, error) {
+		return c.instanceAddress()
+	})
+}
+
+func (c *mqlStackitPostgresFlexInstance) GetRouterAddress() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.RouterAddress, func() (string, error) {
+		return c.routerAddress()
+	})
+}
+
+func (c *mqlStackitPostgresFlexInstance) GetConnectionHost() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ConnectionHost, func() (string, error) {
+		return c.connectionHost()
+	})
+}
+
+func (c *mqlStackitPostgresFlexInstance) GetConnectionPort() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.ConnectionPort, func() (int64, error) {
+		return c.connectionPort()
+	})
+}
+
+// mqlStackitPostgresFlexInstanceParameter for the stackit.postgresFlex.instance.parameter resource
+type mqlStackitPostgresFlexInstanceParameter struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlStackitPostgresFlexInstanceParameterInternal it will be used here
+	Name           plugin.TValue[string]
+	Value          plugin.TValue[string]
+	DefaultValue   plugin.TValue[string]
+	ResetValue     plugin.TValue[string]
+	PendingRestart plugin.TValue[bool]
+	Context        plugin.TValue[string]
+	DataType       plugin.TValue[string]
+	Unit           plugin.TValue[string]
+	Editable       plugin.TValue[bool]
+	MinValue       plugin.TValue[string]
+	MaxValue       plugin.TValue[string]
+	Description    plugin.TValue[string]
+}
+
+// createStackitPostgresFlexInstanceParameter creates a new instance of this resource
+func createStackitPostgresFlexInstanceParameter(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlStackitPostgresFlexInstanceParameter{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("stackit.postgresFlex.instance.parameter", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlStackitPostgresFlexInstanceParameter) MqlName() string {
+	return "stackit.postgresFlex.instance.parameter"
+}
+
+func (c *mqlStackitPostgresFlexInstanceParameter) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlStackitPostgresFlexInstanceParameter) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlStackitPostgresFlexInstanceParameter) GetValue() *plugin.TValue[string] {
+	return &c.Value
+}
+
+func (c *mqlStackitPostgresFlexInstanceParameter) GetDefaultValue() *plugin.TValue[string] {
+	return &c.DefaultValue
+}
+
+func (c *mqlStackitPostgresFlexInstanceParameter) GetResetValue() *plugin.TValue[string] {
+	return &c.ResetValue
+}
+
+func (c *mqlStackitPostgresFlexInstanceParameter) GetPendingRestart() *plugin.TValue[bool] {
+	return &c.PendingRestart
+}
+
+func (c *mqlStackitPostgresFlexInstanceParameter) GetContext() *plugin.TValue[string] {
+	return &c.Context
+}
+
+func (c *mqlStackitPostgresFlexInstanceParameter) GetDataType() *plugin.TValue[string] {
+	return &c.DataType
+}
+
+func (c *mqlStackitPostgresFlexInstanceParameter) GetUnit() *plugin.TValue[string] {
+	return &c.Unit
+}
+
+func (c *mqlStackitPostgresFlexInstanceParameter) GetEditable() *plugin.TValue[bool] {
+	return &c.Editable
+}
+
+func (c *mqlStackitPostgresFlexInstanceParameter) GetMinValue() *plugin.TValue[string] {
+	return &c.MinValue
+}
+
+func (c *mqlStackitPostgresFlexInstanceParameter) GetMaxValue() *plugin.TValue[string] {
+	return &c.MaxValue
+}
+
+func (c *mqlStackitPostgresFlexInstanceParameter) GetDescription() *plugin.TValue[string] {
+	return &c.Description
 }
 
 // mqlStackitPostgresFlexInstanceUser for the stackit.postgresFlex.instance.user resource
@@ -15491,6 +20139,7 @@ type mqlStackitMongoDbFlexInstance struct {
 	InternetReachable plugin.TValue[bool]
 	Users             plugin.TValue[[]any]
 	Backups           plugin.TValue[[]any]
+	Project           plugin.TValue[*mqlStackitProject]
 }
 
 // createStackitMongoDbFlexInstance creates a new instance of this resource
@@ -15623,6 +20272,22 @@ func (c *mqlStackitMongoDbFlexInstance) GetBackups() *plugin.TValue[[]any] {
 		}
 
 		return c.backups()
+	})
+}
+
+func (c *mqlStackitMongoDbFlexInstance) GetProject() *plugin.TValue[*mqlStackitProject] {
+	return plugin.GetOrCompute[*mqlStackitProject](&c.Project, func() (*mqlStackitProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.mongoDbFlex.instance", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitProject), nil
+			}
+		}
+
+		return c.project()
 	})
 }
 
@@ -15845,22 +20510,32 @@ type mqlStackitSqlServerFlexInstance struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlStackitSqlServerFlexInstanceInternal
-	Id                  plugin.TValue[string]
-	Name                plugin.TValue[string]
-	Status              plugin.TValue[string]
-	Region              plugin.TValue[string]
-	Version             plugin.TValue[string]
-	Flavor              plugin.TValue[any]
-	Acl                 plugin.TValue[[]any]
-	Replicas            plugin.TValue[int64]
-	Storage             plugin.TValue[any]
-	BackupSchedule      plugin.TValue[string]
-	Options             plugin.TValue[map[string]any]
-	Edition             plugin.TValue[string]
-	BackupRetentionDays plugin.TValue[int64]
-	InternetReachable   plugin.TValue[bool]
-	Users               plugin.TValue[[]any]
-	Backups             plugin.TValue[[]any]
+	Id                          plugin.TValue[string]
+	Name                        plugin.TValue[string]
+	Status                      plugin.TValue[string]
+	Region                      plugin.TValue[string]
+	Version                     plugin.TValue[string]
+	Flavor                      plugin.TValue[any]
+	Acl                         plugin.TValue[[]any]
+	Replicas                    plugin.TValue[int64]
+	Storage                     plugin.TValue[any]
+	BackupSchedule              plugin.TValue[string]
+	Options                     plugin.TValue[map[string]any]
+	Edition                     plugin.TValue[string]
+	BackupRetentionDays         plugin.TValue[int64]
+	InternetReachable           plugin.TValue[bool]
+	Users                       plugin.TValue[[]any]
+	Backups                     plugin.TValue[[]any]
+	AccessScope                 plugin.TValue[string]
+	EncryptionKey               plugin.TValue[*mqlStackitKmsKey]
+	EncryptionKeyRing           plugin.TValue[*mqlStackitKmsKeyRing]
+	EncryptionKeyVersion        plugin.TValue[int64]
+	EncryptionKeyServiceAccount plugin.TValue[*mqlStackitServiceAccount]
+	Labels                      plugin.TValue[map[string]any]
+	Deletable                   plugin.TValue[bool]
+	Project                     plugin.TValue[*mqlStackitProject]
+	InstanceAddress             plugin.TValue[string]
+	RouterAddress               plugin.TValue[string]
 }
 
 // createStackitSqlServerFlexInstance creates a new instance of this resource
@@ -16005,6 +20680,106 @@ func (c *mqlStackitSqlServerFlexInstance) GetBackups() *plugin.TValue[[]any] {
 		}
 
 		return c.backups()
+	})
+}
+
+func (c *mqlStackitSqlServerFlexInstance) GetAccessScope() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.AccessScope, func() (string, error) {
+		return c.accessScope()
+	})
+}
+
+func (c *mqlStackitSqlServerFlexInstance) GetEncryptionKey() *plugin.TValue[*mqlStackitKmsKey] {
+	return plugin.GetOrCompute[*mqlStackitKmsKey](&c.EncryptionKey, func() (*mqlStackitKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.sqlServerFlex.instance", c.__id, "encryptionKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitKmsKey), nil
+			}
+		}
+
+		return c.encryptionKey()
+	})
+}
+
+func (c *mqlStackitSqlServerFlexInstance) GetEncryptionKeyRing() *plugin.TValue[*mqlStackitKmsKeyRing] {
+	return plugin.GetOrCompute[*mqlStackitKmsKeyRing](&c.EncryptionKeyRing, func() (*mqlStackitKmsKeyRing, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.sqlServerFlex.instance", c.__id, "encryptionKeyRing")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitKmsKeyRing), nil
+			}
+		}
+
+		return c.encryptionKeyRing()
+	})
+}
+
+func (c *mqlStackitSqlServerFlexInstance) GetEncryptionKeyVersion() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.EncryptionKeyVersion, func() (int64, error) {
+		return c.encryptionKeyVersion()
+	})
+}
+
+func (c *mqlStackitSqlServerFlexInstance) GetEncryptionKeyServiceAccount() *plugin.TValue[*mqlStackitServiceAccount] {
+	return plugin.GetOrCompute[*mqlStackitServiceAccount](&c.EncryptionKeyServiceAccount, func() (*mqlStackitServiceAccount, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.sqlServerFlex.instance", c.__id, "encryptionKeyServiceAccount")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitServiceAccount), nil
+			}
+		}
+
+		return c.encryptionKeyServiceAccount()
+	})
+}
+
+func (c *mqlStackitSqlServerFlexInstance) GetLabels() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Labels, func() (map[string]any, error) {
+		return c.labels()
+	})
+}
+
+func (c *mqlStackitSqlServerFlexInstance) GetDeletable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Deletable, func() (bool, error) {
+		return c.deletable()
+	})
+}
+
+func (c *mqlStackitSqlServerFlexInstance) GetProject() *plugin.TValue[*mqlStackitProject] {
+	return plugin.GetOrCompute[*mqlStackitProject](&c.Project, func() (*mqlStackitProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.sqlServerFlex.instance", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
+func (c *mqlStackitSqlServerFlexInstance) GetInstanceAddress() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.InstanceAddress, func() (string, error) {
+		return c.instanceAddress()
+	})
+}
+
+func (c *mqlStackitSqlServerFlexInstance) GetRouterAddress() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.RouterAddress, func() (string, error) {
+		return c.routerAddress()
 	})
 }
 
@@ -16277,6 +21052,7 @@ type mqlStackitOpenSearchInstance struct {
 	InternetReachable        plugin.TValue[bool]
 	TlsProtocols             plugin.TValue[[]any]
 	TlsCiphers               plugin.TValue[[]any]
+	Project                  plugin.TValue[*mqlStackitProject]
 }
 
 // createStackitOpenSearchInstance creates a new instance of this resource
@@ -16499,6 +21275,22 @@ func (c *mqlStackitOpenSearchInstance) GetTlsProtocols() *plugin.TValue[[]any] {
 func (c *mqlStackitOpenSearchInstance) GetTlsCiphers() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.TlsCiphers, func() ([]any, error) {
 		return c.tlsCiphers()
+	})
+}
+
+func (c *mqlStackitOpenSearchInstance) GetProject() *plugin.TValue[*mqlStackitProject] {
+	return plugin.GetOrCompute[*mqlStackitProject](&c.Project, func() (*mqlStackitProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.openSearch.instance", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitProject), nil
+			}
+		}
+
+		return c.project()
 	})
 }
 
@@ -16836,6 +21628,7 @@ type mqlStackitMariaDbInstance struct {
 	Offering                 plugin.TValue[*mqlStackitMariaDbOffering]
 	Plan                     plugin.TValue[*mqlStackitMariaDbOfferingPlan]
 	InternetReachable        plugin.TValue[bool]
+	Project                  plugin.TValue[*mqlStackitProject]
 }
 
 // createStackitMariaDbInstance creates a new instance of this resource
@@ -17040,6 +21833,22 @@ func (c *mqlStackitMariaDbInstance) GetPlan() *plugin.TValue[*mqlStackitMariaDbO
 func (c *mqlStackitMariaDbInstance) GetInternetReachable() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.InternetReachable, func() (bool, error) {
 		return c.internetReachable()
+	})
+}
+
+func (c *mqlStackitMariaDbInstance) GetProject() *plugin.TValue[*mqlStackitProject] {
+	return plugin.GetOrCompute[*mqlStackitProject](&c.Project, func() (*mqlStackitProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.mariaDb.instance", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitProject), nil
+			}
+		}
+
+		return c.project()
 	})
 }
 
@@ -17384,6 +22193,7 @@ type mqlStackitRedisInstance struct {
 	TlsProtocols             plugin.TValue[[]any]
 	TlsCiphers               plugin.TValue[[]any]
 	TlsCiphersuites          plugin.TValue[string]
+	Project                  plugin.TValue[*mqlStackitProject]
 }
 
 // createStackitRedisInstance creates a new instance of this resource
@@ -17630,6 +22440,22 @@ func (c *mqlStackitRedisInstance) GetTlsCiphers() *plugin.TValue[[]any] {
 func (c *mqlStackitRedisInstance) GetTlsCiphersuites() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.TlsCiphersuites, func() (string, error) {
 		return c.tlsCiphersuites()
+	})
+}
+
+func (c *mqlStackitRedisInstance) GetProject() *plugin.TValue[*mqlStackitProject] {
+	return plugin.GetOrCompute[*mqlStackitProject](&c.Project, func() (*mqlStackitProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.redis.instance", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitProject), nil
+			}
+		}
+
+		return c.project()
 	})
 }
 
@@ -17970,6 +22796,7 @@ type mqlStackitRabbitMqInstance struct {
 	InternetReachable        plugin.TValue[bool]
 	TlsProtocols             plugin.TValue[[]any]
 	TlsCiphers               plugin.TValue[[]any]
+	Project                  plugin.TValue[*mqlStackitProject]
 }
 
 // createStackitRabbitMqInstance creates a new instance of this resource
@@ -18192,6 +23019,22 @@ func (c *mqlStackitRabbitMqInstance) GetTlsProtocols() *plugin.TValue[[]any] {
 func (c *mqlStackitRabbitMqInstance) GetTlsCiphers() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.TlsCiphers, func() ([]any, error) {
 		return c.tlsCiphers()
+	})
+}
+
+func (c *mqlStackitRabbitMqInstance) GetProject() *plugin.TValue[*mqlStackitProject] {
+	return plugin.GetOrCompute[*mqlStackitProject](&c.Project, func() (*mqlStackitProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.rabbitMq.instance", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitProject), nil
+			}
+		}
+
+		return c.project()
 	})
 }
 
@@ -18496,7 +23339,7 @@ func (c *mqlStackitLogMe) GetOfferings() *plugin.TValue[[]any] {
 type mqlStackitLogMeInstance struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlStackitLogMeInstanceInternal it will be used here
+	mqlStackitLogMeInstanceInternal
 	Id                       plugin.TValue[string]
 	Name                     plugin.TValue[string]
 	Status                   plugin.TValue[string]
@@ -18510,6 +23353,7 @@ type mqlStackitLogMeInstance struct {
 	ImageUrl                 plugin.TValue[string]
 	Parameters               plugin.TValue[any]
 	State                    plugin.TValue[string]
+	InstanceStatus           plugin.TValue[string]
 	LastOperationType        plugin.TValue[string]
 	LastOperationDescription plugin.TValue[string]
 	Region                   plugin.TValue[string]
@@ -18521,6 +23365,8 @@ type mqlStackitLogMeInstance struct {
 	MonitoringInstance       plugin.TValue[*mqlStackitObservabilityInstance]
 	MaxDiskThreshold         plugin.TValue[int64]
 	Backups                  plugin.TValue[[]any]
+	AutomaticUpdatesEnabled  plugin.TValue[bool]
+	AvailableUpdates         plugin.TValue[int64]
 	Offering                 plugin.TValue[*mqlStackitLogMeOffering]
 	Plan                     plugin.TValue[*mqlStackitLogMeOfferingPlan]
 	FluentdTcpPort           plugin.TValue[int64]
@@ -18532,6 +23378,7 @@ type mqlStackitLogMeInstance struct {
 	FluentdTlsCiphers        plugin.TValue[string]
 	OpensearchTlsProtocols   plugin.TValue[[]any]
 	OpensearchTlsCiphers     plugin.TValue[[]any]
+	Project                  plugin.TValue[*mqlStackitProject]
 }
 
 // createStackitLogMeInstance creates a new instance of this resource
@@ -18623,6 +23470,10 @@ func (c *mqlStackitLogMeInstance) GetState() *plugin.TValue[string] {
 	return &c.State
 }
 
+func (c *mqlStackitLogMeInstance) GetInstanceStatus() *plugin.TValue[string] {
+	return &c.InstanceStatus
+}
+
 func (c *mqlStackitLogMeInstance) GetLastOperationType() *plugin.TValue[string] {
 	return &c.LastOperationType
 }
@@ -18698,6 +23549,18 @@ func (c *mqlStackitLogMeInstance) GetBackups() *plugin.TValue[[]any] {
 		}
 
 		return c.backups()
+	})
+}
+
+func (c *mqlStackitLogMeInstance) GetAutomaticUpdatesEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AutomaticUpdatesEnabled, func() (bool, error) {
+		return c.automaticUpdatesEnabled()
+	})
+}
+
+func (c *mqlStackitLogMeInstance) GetAvailableUpdates() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.AvailableUpdates, func() (int64, error) {
+		return c.availableUpdates()
 	})
 }
 
@@ -18784,6 +23647,22 @@ func (c *mqlStackitLogMeInstance) GetOpensearchTlsProtocols() *plugin.TValue[[]a
 func (c *mqlStackitLogMeInstance) GetOpensearchTlsCiphers() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.OpensearchTlsCiphers, func() ([]any, error) {
 		return c.opensearchTlsCiphers()
+	})
+}
+
+func (c *mqlStackitLogMeInstance) GetProject() *plugin.TValue[*mqlStackitProject] {
+	return plugin.GetOrCompute[*mqlStackitProject](&c.Project, func() (*mqlStackitProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.logMe.instance", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitProject), nil
+			}
+		}
+
+		return c.project()
 	})
 }
 
@@ -19093,6 +23972,10 @@ type mqlStackitSecretsManagerInstance struct {
 	EncryptionKeyVersionNumber  plugin.TValue[int64]
 	EncryptionKeyVersion        plugin.TValue[*mqlStackitKmsKeyVersion]
 	EncryptionKeyServiceAccount plugin.TValue[*mqlStackitServiceAccount]
+	Project                     plugin.TValue[*mqlStackitProject]
+	UpdateStartedAt             plugin.TValue[*time.Time]
+	UpdateFinishedAt            plugin.TValue[*time.Time]
+	InternetReachable           plugin.TValue[bool]
 }
 
 // createStackitSecretsManagerInstance creates a new instance of this resource
@@ -19267,6 +24150,36 @@ func (c *mqlStackitSecretsManagerInstance) GetEncryptionKeyServiceAccount() *plu
 		}
 
 		return c.encryptionKeyServiceAccount()
+	})
+}
+
+func (c *mqlStackitSecretsManagerInstance) GetProject() *plugin.TValue[*mqlStackitProject] {
+	return plugin.GetOrCompute[*mqlStackitProject](&c.Project, func() (*mqlStackitProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.secretsManager.instance", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
+func (c *mqlStackitSecretsManagerInstance) GetUpdateStartedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdateStartedAt
+}
+
+func (c *mqlStackitSecretsManagerInstance) GetUpdateFinishedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdateFinishedAt
+}
+
+func (c *mqlStackitSecretsManagerInstance) GetInternetReachable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.InternetReachable, func() (bool, error) {
+		return c.internetReachable()
 	})
 }
 
@@ -19589,20 +24502,40 @@ type mqlStackitObservabilityInstance struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlStackitObservabilityInstanceInternal
-	Id                                  plugin.TValue[string]
-	Name                                plugin.TValue[string]
-	Status                              plugin.TValue[string]
-	PlanName                            plugin.TValue[string]
-	OfferingName                        plugin.TValue[string]
-	PlanId                              plugin.TValue[string]
-	DashboardUrl                        plugin.TValue[string]
-	Parameters                          plugin.TValue[any]
-	IsUpdatable                         plugin.TValue[bool]
-	Acl                                 plugin.TValue[[]any]
-	GrafanaPublicReadAccess             plugin.TValue[bool]
-	GrafanaUseStackitSso                plugin.TValue[bool]
-	GrafanaGenericOauthEnabled          plugin.TValue[bool]
-	GrafanaGenericOauthAllowAssignAdmin plugin.TValue[bool]
+	Id                                     plugin.TValue[string]
+	Name                                   plugin.TValue[string]
+	Status                                 plugin.TValue[string]
+	PlanName                               plugin.TValue[string]
+	OfferingName                           plugin.TValue[string]
+	PlanId                                 plugin.TValue[string]
+	DashboardUrl                           plugin.TValue[string]
+	Parameters                             plugin.TValue[any]
+	IsUpdatable                            plugin.TValue[bool]
+	Acl                                    plugin.TValue[[]any]
+	GrafanaPublicReadAccess                plugin.TValue[bool]
+	GrafanaUseStackitSso                   plugin.TValue[bool]
+	GrafanaGenericOauthEnabled             plugin.TValue[bool]
+	GrafanaGenericOauthAllowAssignAdmin    plugin.TValue[bool]
+	GrafanaAdminEnabled                    plugin.TValue[bool]
+	GrafanaGenericOauthRoleAttributeStrict plugin.TValue[bool]
+	GrafanaGenericOauthUsePkce             plugin.TValue[bool]
+	AlertReceivers                         plugin.TValue[[]any]
+	AlertGroupCount                        plugin.TValue[int64]
+	AlertRuleCount                         plugin.TValue[int64]
+	Credentials                            plugin.TValue[[]any]
+	ScrapeConfigs                          plugin.TValue[[]any]
+	MetricsRetentionRaw                    plugin.TValue[string]
+	MetricsRetention5m                     plugin.TValue[string]
+	MetricsRetention1h                     plugin.TValue[string]
+	LogsRetention                          plugin.TValue[string]
+	TracesRetention                        plugin.TValue[string]
+	Project                                plugin.TValue[*mqlStackitProject]
+	GrafanaUrl                             plugin.TValue[string]
+	MetricsUrl                             plugin.TValue[string]
+	PushMetricsUrl                         plugin.TValue[string]
+	LogsPushUrl                            plugin.TValue[string]
+	AlertingUrl                            plugin.TValue[string]
+	InternetReachable                      plugin.TValue[bool]
 }
 
 // createStackitObservabilityInstance creates a new instance of this resource
@@ -19714,6 +24647,393 @@ func (c *mqlStackitObservabilityInstance) GetGrafanaGenericOauthAllowAssignAdmin
 	return plugin.GetOrCompute[bool](&c.GrafanaGenericOauthAllowAssignAdmin, func() (bool, error) {
 		return c.grafanaGenericOauthAllowAssignAdmin()
 	})
+}
+
+func (c *mqlStackitObservabilityInstance) GetGrafanaAdminEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.GrafanaAdminEnabled, func() (bool, error) {
+		return c.grafanaAdminEnabled()
+	})
+}
+
+func (c *mqlStackitObservabilityInstance) GetGrafanaGenericOauthRoleAttributeStrict() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.GrafanaGenericOauthRoleAttributeStrict, func() (bool, error) {
+		return c.grafanaGenericOauthRoleAttributeStrict()
+	})
+}
+
+func (c *mqlStackitObservabilityInstance) GetGrafanaGenericOauthUsePkce() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.GrafanaGenericOauthUsePkce, func() (bool, error) {
+		return c.grafanaGenericOauthUsePkce()
+	})
+}
+
+func (c *mqlStackitObservabilityInstance) GetAlertReceivers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AlertReceivers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.observability.instance", c.__id, "alertReceivers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.alertReceivers()
+	})
+}
+
+func (c *mqlStackitObservabilityInstance) GetAlertGroupCount() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.AlertGroupCount, func() (int64, error) {
+		return c.alertGroupCount()
+	})
+}
+
+func (c *mqlStackitObservabilityInstance) GetAlertRuleCount() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.AlertRuleCount, func() (int64, error) {
+		return c.alertRuleCount()
+	})
+}
+
+func (c *mqlStackitObservabilityInstance) GetCredentials() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Credentials, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.observability.instance", c.__id, "credentials")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.credentials()
+	})
+}
+
+func (c *mqlStackitObservabilityInstance) GetScrapeConfigs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ScrapeConfigs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.observability.instance", c.__id, "scrapeConfigs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.scrapeConfigs()
+	})
+}
+
+func (c *mqlStackitObservabilityInstance) GetMetricsRetentionRaw() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.MetricsRetentionRaw, func() (string, error) {
+		return c.metricsRetentionRaw()
+	})
+}
+
+func (c *mqlStackitObservabilityInstance) GetMetricsRetention5m() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.MetricsRetention5m, func() (string, error) {
+		return c.metricsRetention5m()
+	})
+}
+
+func (c *mqlStackitObservabilityInstance) GetMetricsRetention1h() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.MetricsRetention1h, func() (string, error) {
+		return c.metricsRetention1h()
+	})
+}
+
+func (c *mqlStackitObservabilityInstance) GetLogsRetention() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.LogsRetention, func() (string, error) {
+		return c.logsRetention()
+	})
+}
+
+func (c *mqlStackitObservabilityInstance) GetTracesRetention() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.TracesRetention, func() (string, error) {
+		return c.tracesRetention()
+	})
+}
+
+func (c *mqlStackitObservabilityInstance) GetProject() *plugin.TValue[*mqlStackitProject] {
+	return plugin.GetOrCompute[*mqlStackitProject](&c.Project, func() (*mqlStackitProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.observability.instance", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
+func (c *mqlStackitObservabilityInstance) GetGrafanaUrl() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.GrafanaUrl, func() (string, error) {
+		return c.grafanaUrl()
+	})
+}
+
+func (c *mqlStackitObservabilityInstance) GetMetricsUrl() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.MetricsUrl, func() (string, error) {
+		return c.metricsUrl()
+	})
+}
+
+func (c *mqlStackitObservabilityInstance) GetPushMetricsUrl() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.PushMetricsUrl, func() (string, error) {
+		return c.pushMetricsUrl()
+	})
+}
+
+func (c *mqlStackitObservabilityInstance) GetLogsPushUrl() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.LogsPushUrl, func() (string, error) {
+		return c.logsPushUrl()
+	})
+}
+
+func (c *mqlStackitObservabilityInstance) GetAlertingUrl() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.AlertingUrl, func() (string, error) {
+		return c.alertingUrl()
+	})
+}
+
+func (c *mqlStackitObservabilityInstance) GetInternetReachable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.InternetReachable, func() (bool, error) {
+		return c.internetReachable()
+	})
+}
+
+// mqlStackitObservabilityAlertReceiver for the stackit.observability.alertReceiver resource
+type mqlStackitObservabilityAlertReceiver struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlStackitObservabilityAlertReceiverInternal it will be used here
+	Name           plugin.TValue[string]
+	Types          plugin.TValue[[]any]
+	EmailTo        plugin.TValue[[]any]
+	WebhookSchemes plugin.TValue[[]any]
+	SendResolved   plugin.TValue[bool]
+}
+
+// createStackitObservabilityAlertReceiver creates a new instance of this resource
+func createStackitObservabilityAlertReceiver(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlStackitObservabilityAlertReceiver{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("stackit.observability.alertReceiver", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlStackitObservabilityAlertReceiver) MqlName() string {
+	return "stackit.observability.alertReceiver"
+}
+
+func (c *mqlStackitObservabilityAlertReceiver) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlStackitObservabilityAlertReceiver) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlStackitObservabilityAlertReceiver) GetTypes() *plugin.TValue[[]any] {
+	return &c.Types
+}
+
+func (c *mqlStackitObservabilityAlertReceiver) GetEmailTo() *plugin.TValue[[]any] {
+	return &c.EmailTo
+}
+
+func (c *mqlStackitObservabilityAlertReceiver) GetWebhookSchemes() *plugin.TValue[[]any] {
+	return &c.WebhookSchemes
+}
+
+func (c *mqlStackitObservabilityAlertReceiver) GetSendResolved() *plugin.TValue[bool] {
+	return &c.SendResolved
+}
+
+// mqlStackitObservabilityCredential for the stackit.observability.credential resource
+type mqlStackitObservabilityCredential struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlStackitObservabilityCredentialInternal it will be used here
+	Id          plugin.TValue[string]
+	Name        plugin.TValue[string]
+	Description plugin.TValue[string]
+}
+
+// createStackitObservabilityCredential creates a new instance of this resource
+func createStackitObservabilityCredential(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlStackitObservabilityCredential{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("stackit.observability.credential", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlStackitObservabilityCredential) MqlName() string {
+	return "stackit.observability.credential"
+}
+
+func (c *mqlStackitObservabilityCredential) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlStackitObservabilityCredential) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlStackitObservabilityCredential) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlStackitObservabilityCredential) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+// mqlStackitObservabilityScrapeConfig for the stackit.observability.scrapeConfig resource
+type mqlStackitObservabilityScrapeConfig struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlStackitObservabilityScrapeConfigInternal it will be used here
+	JobName               plugin.TValue[string]
+	Scheme                plugin.TValue[string]
+	MetricsPath           plugin.TValue[string]
+	ScrapeInterval        plugin.TValue[string]
+	ScrapeTimeout         plugin.TValue[string]
+	SampleLimit           plugin.TValue[int64]
+	HonorLabels           plugin.TValue[bool]
+	HonorTimestamps       plugin.TValue[bool]
+	InsecureSkipVerify    plugin.TValue[bool]
+	BasicAuthConfigured   plugin.TValue[bool]
+	BearerTokenConfigured plugin.TValue[bool]
+	Oauth2Configured      plugin.TValue[bool]
+	Targets               plugin.TValue[[]any]
+	ServiceDiscoveryUrls  plugin.TValue[[]any]
+}
+
+// createStackitObservabilityScrapeConfig creates a new instance of this resource
+func createStackitObservabilityScrapeConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlStackitObservabilityScrapeConfig{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("stackit.observability.scrapeConfig", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlStackitObservabilityScrapeConfig) MqlName() string {
+	return "stackit.observability.scrapeConfig"
+}
+
+func (c *mqlStackitObservabilityScrapeConfig) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlStackitObservabilityScrapeConfig) GetJobName() *plugin.TValue[string] {
+	return &c.JobName
+}
+
+func (c *mqlStackitObservabilityScrapeConfig) GetScheme() *plugin.TValue[string] {
+	return &c.Scheme
+}
+
+func (c *mqlStackitObservabilityScrapeConfig) GetMetricsPath() *plugin.TValue[string] {
+	return &c.MetricsPath
+}
+
+func (c *mqlStackitObservabilityScrapeConfig) GetScrapeInterval() *plugin.TValue[string] {
+	return &c.ScrapeInterval
+}
+
+func (c *mqlStackitObservabilityScrapeConfig) GetScrapeTimeout() *plugin.TValue[string] {
+	return &c.ScrapeTimeout
+}
+
+func (c *mqlStackitObservabilityScrapeConfig) GetSampleLimit() *plugin.TValue[int64] {
+	return &c.SampleLimit
+}
+
+func (c *mqlStackitObservabilityScrapeConfig) GetHonorLabels() *plugin.TValue[bool] {
+	return &c.HonorLabels
+}
+
+func (c *mqlStackitObservabilityScrapeConfig) GetHonorTimestamps() *plugin.TValue[bool] {
+	return &c.HonorTimestamps
+}
+
+func (c *mqlStackitObservabilityScrapeConfig) GetInsecureSkipVerify() *plugin.TValue[bool] {
+	return &c.InsecureSkipVerify
+}
+
+func (c *mqlStackitObservabilityScrapeConfig) GetBasicAuthConfigured() *plugin.TValue[bool] {
+	return &c.BasicAuthConfigured
+}
+
+func (c *mqlStackitObservabilityScrapeConfig) GetBearerTokenConfigured() *plugin.TValue[bool] {
+	return &c.BearerTokenConfigured
+}
+
+func (c *mqlStackitObservabilityScrapeConfig) GetOauth2Configured() *plugin.TValue[bool] {
+	return &c.Oauth2Configured
+}
+
+func (c *mqlStackitObservabilityScrapeConfig) GetTargets() *plugin.TValue[[]any] {
+	return &c.Targets
+}
+
+func (c *mqlStackitObservabilityScrapeConfig) GetServiceDiscoveryUrls() *plugin.TValue[[]any] {
+	return &c.ServiceDiscoveryUrls
 }
 
 // mqlStackitTelemetry for the stackit.telemetry resource
@@ -20072,6 +25392,7 @@ type mqlStackitTelemetryLink struct {
 	Status      plugin.TValue[string]
 	Region      plugin.TValue[string]
 	CreatedAt   plugin.TValue[*time.Time]
+	Labels      plugin.TValue[map[string]any]
 	Router      plugin.TValue[*mqlStackitTelemetryRouter]
 }
 
@@ -20138,6 +25459,10 @@ func (c *mqlStackitTelemetryLink) GetRegion() *plugin.TValue[string] {
 
 func (c *mqlStackitTelemetryLink) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
+}
+
+func (c *mqlStackitTelemetryLink) GetLabels() *plugin.TValue[map[string]any] {
+	return &c.Labels
 }
 
 func (c *mqlStackitTelemetryLink) GetRouter() *plugin.TValue[*mqlStackitTelemetryRouter] {
@@ -20240,6 +25565,7 @@ type mqlStackitModelServingToken struct {
 	State       plugin.TValue[string]
 	Region      plugin.TValue[string]
 	ValidUntil  plugin.TValue[*time.Time]
+	Labels      plugin.TValue[map[string]any]
 }
 
 // createStackitModelServingToken creates a new instance of this resource
@@ -20301,6 +25627,10 @@ func (c *mqlStackitModelServingToken) GetRegion() *plugin.TValue[string] {
 
 func (c *mqlStackitModelServingToken) GetValidUntil() *plugin.TValue[*time.Time] {
 	return &c.ValidUntil
+}
+
+func (c *mqlStackitModelServingToken) GetLabels() *plugin.TValue[map[string]any] {
+	return &c.Labels
 }
 
 // mqlStackitModelServingModel for the stackit.modelServing.model resource
@@ -20397,6 +25727,259 @@ func (c *mqlStackitModelServingModel) GetSkus() *plugin.TValue[[]any] {
 	return &c.Skus
 }
 
+// mqlStackitModelExperiments for the stackit.modelExperiments resource
+type mqlStackitModelExperiments struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlStackitModelExperimentsInternal it will be used here
+	Instances plugin.TValue[[]any]
+}
+
+// createStackitModelExperiments creates a new instance of this resource
+func createStackitModelExperiments(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlStackitModelExperiments{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("stackit.modelExperiments", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlStackitModelExperiments) MqlName() string {
+	return "stackit.modelExperiments"
+}
+
+func (c *mqlStackitModelExperiments) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlStackitModelExperiments) GetInstances() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Instances, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.modelExperiments", c.__id, "instances")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.instances()
+	})
+}
+
+// mqlStackitModelExperimentsInstance for the stackit.modelExperiments.instance resource
+type mqlStackitModelExperimentsInstance struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlStackitModelExperimentsInstanceInternal
+	Id                         plugin.TValue[string]
+	Name                       plugin.TValue[string]
+	Description                plugin.TValue[string]
+	Url                        plugin.TValue[string]
+	Bucket                     plugin.TValue[*mqlStackitObjectStorageBucket]
+	DeletedExperimentRetention plugin.TValue[string]
+	State                      plugin.TValue[string]
+	ErrorMessage               plugin.TValue[string]
+	Region                     plugin.TValue[string]
+	Labels                     plugin.TValue[map[string]any]
+	Tokens                     plugin.TValue[[]any]
+}
+
+// createStackitModelExperimentsInstance creates a new instance of this resource
+func createStackitModelExperimentsInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlStackitModelExperimentsInstance{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("stackit.modelExperiments.instance", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlStackitModelExperimentsInstance) MqlName() string {
+	return "stackit.modelExperiments.instance"
+}
+
+func (c *mqlStackitModelExperimentsInstance) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlStackitModelExperimentsInstance) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlStackitModelExperimentsInstance) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlStackitModelExperimentsInstance) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlStackitModelExperimentsInstance) GetUrl() *plugin.TValue[string] {
+	return &c.Url
+}
+
+func (c *mqlStackitModelExperimentsInstance) GetBucket() *plugin.TValue[*mqlStackitObjectStorageBucket] {
+	return plugin.GetOrCompute[*mqlStackitObjectStorageBucket](&c.Bucket, func() (*mqlStackitObjectStorageBucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.modelExperiments.instance", c.__id, "bucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitObjectStorageBucket), nil
+			}
+		}
+
+		return c.bucket()
+	})
+}
+
+func (c *mqlStackitModelExperimentsInstance) GetDeletedExperimentRetention() *plugin.TValue[string] {
+	return &c.DeletedExperimentRetention
+}
+
+func (c *mqlStackitModelExperimentsInstance) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlStackitModelExperimentsInstance) GetErrorMessage() *plugin.TValue[string] {
+	return &c.ErrorMessage
+}
+
+func (c *mqlStackitModelExperimentsInstance) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlStackitModelExperimentsInstance) GetLabels() *plugin.TValue[map[string]any] {
+	return &c.Labels
+}
+
+func (c *mqlStackitModelExperimentsInstance) GetTokens() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Tokens, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.modelExperiments.instance", c.__id, "tokens")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.tokens()
+	})
+}
+
+// mqlStackitModelExperimentsInstanceToken for the stackit.modelExperiments.instance.token resource
+type mqlStackitModelExperimentsInstanceToken struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlStackitModelExperimentsInstanceTokenInternal it will be used here
+	Id          plugin.TValue[string]
+	Name        plugin.TValue[string]
+	Description plugin.TValue[string]
+	State       plugin.TValue[string]
+	Region      plugin.TValue[string]
+	ValidUntil  plugin.TValue[*time.Time]
+	Labels      plugin.TValue[map[string]any]
+}
+
+// createStackitModelExperimentsInstanceToken creates a new instance of this resource
+func createStackitModelExperimentsInstanceToken(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlStackitModelExperimentsInstanceToken{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("stackit.modelExperiments.instance.token", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlStackitModelExperimentsInstanceToken) MqlName() string {
+	return "stackit.modelExperiments.instance.token"
+}
+
+func (c *mqlStackitModelExperimentsInstanceToken) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlStackitModelExperimentsInstanceToken) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlStackitModelExperimentsInstanceToken) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlStackitModelExperimentsInstanceToken) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlStackitModelExperimentsInstanceToken) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlStackitModelExperimentsInstanceToken) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlStackitModelExperimentsInstanceToken) GetValidUntil() *plugin.TValue[*time.Time] {
+	return &c.ValidUntil
+}
+
+func (c *mqlStackitModelExperimentsInstanceToken) GetLabels() *plugin.TValue[map[string]any] {
+	return &c.Labels
+}
+
 // mqlStackitServiceAccount for the stackit.serviceAccount resource
 type mqlStackitServiceAccount struct {
 	MqlRuntime *plugin.Runtime
@@ -20408,6 +25991,7 @@ type mqlStackitServiceAccount struct {
 	Internal                   plugin.TValue[bool]
 	AccessTokens               plugin.TValue[[]any]
 	Keys                       plugin.TValue[[]any]
+	AccessKeys                 plugin.TValue[[]any]
 	FederatedIdentityProviders plugin.TValue[[]any]
 	RoleBindings               plugin.TValue[[]any]
 	Memberships                plugin.TValue[[]any]
@@ -20478,6 +26062,22 @@ func (c *mqlStackitServiceAccount) GetKeys() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlStackitServiceAccount) GetAccessKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AccessKeys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.serviceAccount", c.__id, "accessKeys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.accessKeys()
+	})
+}
+
 func (c *mqlStackitServiceAccount) GetFederatedIdentityProviders() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.FederatedIdentityProviders, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -20524,6 +26124,80 @@ func (c *mqlStackitServiceAccount) GetMemberships() *plugin.TValue[[]any] {
 
 		return c.memberships()
 	})
+}
+
+// mqlStackitServiceAccountKey for the stackit.serviceAccount.key resource
+type mqlStackitServiceAccountKey struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlStackitServiceAccountKeyInternal it will be used here
+	Id           plugin.TValue[string]
+	Active       plugin.TValue[bool]
+	CreatedAt    plugin.TValue[*time.Time]
+	ValidUntil   plugin.TValue[*time.Time]
+	KeyType      plugin.TValue[string]
+	KeyOrigin    plugin.TValue[string]
+	KeyAlgorithm plugin.TValue[string]
+}
+
+// createStackitServiceAccountKey creates a new instance of this resource
+func createStackitServiceAccountKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlStackitServiceAccountKey{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("stackit.serviceAccount.key", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlStackitServiceAccountKey) MqlName() string {
+	return "stackit.serviceAccount.key"
+}
+
+func (c *mqlStackitServiceAccountKey) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlStackitServiceAccountKey) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlStackitServiceAccountKey) GetActive() *plugin.TValue[bool] {
+	return &c.Active
+}
+
+func (c *mqlStackitServiceAccountKey) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlStackitServiceAccountKey) GetValidUntil() *plugin.TValue[*time.Time] {
+	return &c.ValidUntil
+}
+
+func (c *mqlStackitServiceAccountKey) GetKeyType() *plugin.TValue[string] {
+	return &c.KeyType
+}
+
+func (c *mqlStackitServiceAccountKey) GetKeyOrigin() *plugin.TValue[string] {
+	return &c.KeyOrigin
+}
+
+func (c *mqlStackitServiceAccountKey) GetKeyAlgorithm() *plugin.TValue[string] {
+	return &c.KeyAlgorithm
 }
 
 // mqlStackitServiceAccountFederatedIdentityProvider for the stackit.serviceAccount.federatedIdentityProvider resource
@@ -20792,11 +26466,14 @@ type mqlStackitAlbLoadBalancer struct {
 	Wafs                                 plugin.TValue[[]any]
 	AllowedSourceRanges                  plugin.TValue[[]any]
 	EphemeralAddress                     plugin.TValue[bool]
+	AccessLogs                           plugin.TValue[bool]
 	ObservabilityLogsPushUrl             plugin.TValue[string]
 	ObservabilityMetricsPushUrl          plugin.TValue[string]
 	Certificates                         plugin.TValue[[]any]
 	PlaintextListenerPorts               plugin.TValue[[]any]
 	InsecureTargetPools                  plugin.TValue[[]any]
+	Project                              plugin.TValue[*mqlStackitProject]
+	AttachedNetworks                     plugin.TValue[[]any]
 }
 
 // createStackitAlbLoadBalancer creates a new instance of this resource
@@ -20972,6 +26649,12 @@ func (c *mqlStackitAlbLoadBalancer) GetEphemeralAddress() *plugin.TValue[bool] {
 	})
 }
 
+func (c *mqlStackitAlbLoadBalancer) GetAccessLogs() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AccessLogs, func() (bool, error) {
+		return c.accessLogs()
+	})
+}
+
 func (c *mqlStackitAlbLoadBalancer) GetObservabilityLogsPushUrl() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.ObservabilityLogsPushUrl, func() (string, error) {
 		return c.observabilityLogsPushUrl()
@@ -21009,6 +26692,38 @@ func (c *mqlStackitAlbLoadBalancer) GetPlaintextListenerPorts() *plugin.TValue[[
 func (c *mqlStackitAlbLoadBalancer) GetInsecureTargetPools() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.InsecureTargetPools, func() ([]any, error) {
 		return c.insecureTargetPools()
+	})
+}
+
+func (c *mqlStackitAlbLoadBalancer) GetProject() *plugin.TValue[*mqlStackitProject] {
+	return plugin.GetOrCompute[*mqlStackitProject](&c.Project, func() (*mqlStackitProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.alb.loadBalancer", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
+func (c *mqlStackitAlbLoadBalancer) GetAttachedNetworks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AttachedNetworks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.alb.loadBalancer", c.__id, "attachedNetworks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.attachedNetworks()
 	})
 }
 
@@ -22115,6 +27830,8 @@ type mqlStackitIamMember struct {
 	// optional: if you define mqlStackitIamMemberInternal it will be used here
 	Subject        plugin.TValue[string]
 	Role           plugin.TValue[string]
+	ResourceType   plugin.TValue[string]
+	ResourceId     plugin.TValue[string]
 	RoleDetails    plugin.TValue[*mqlStackitIamRole]
 	ServiceAccount plugin.TValue[*mqlStackitServiceAccount]
 }
@@ -22162,6 +27879,14 @@ func (c *mqlStackitIamMember) GetSubject() *plugin.TValue[string] {
 
 func (c *mqlStackitIamMember) GetRole() *plugin.TValue[string] {
 	return &c.Role
+}
+
+func (c *mqlStackitIamMember) GetResourceType() *plugin.TValue[string] {
+	return &c.ResourceType
+}
+
+func (c *mqlStackitIamMember) GetResourceId() *plugin.TValue[string] {
+	return &c.ResourceId
 }
 
 func (c *mqlStackitIamMember) GetRoleDetails() *plugin.TValue[*mqlStackitIamRole] {
@@ -22431,6 +28156,9 @@ type mqlStackitVpnGateway struct {
 	PublicIps                   plugin.TValue[[]any]
 	ErrorMessage                plugin.TValue[string]
 	BgpPeers                    plugin.TValue[[]any]
+	NetworkPrefix               plugin.TValue[string]
+	RoutingTable                plugin.TValue[*mqlStackitRoutingTable]
+	BgpFilters                  plugin.TValue[[]any]
 }
 
 // createStackitVpnGateway creates a new instance of this resource
@@ -22552,6 +28280,202 @@ func (c *mqlStackitVpnGateway) GetBgpPeers() *plugin.TValue[[]any] {
 
 		return c.bgpPeers()
 	})
+}
+
+func (c *mqlStackitVpnGateway) GetNetworkPrefix() *plugin.TValue[string] {
+	return &c.NetworkPrefix
+}
+
+func (c *mqlStackitVpnGateway) GetRoutingTable() *plugin.TValue[*mqlStackitRoutingTable] {
+	return plugin.GetOrCompute[*mqlStackitRoutingTable](&c.RoutingTable, func() (*mqlStackitRoutingTable, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.vpn.gateway", c.__id, "routingTable")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitRoutingTable), nil
+			}
+		}
+
+		return c.routingTable()
+	})
+}
+
+func (c *mqlStackitVpnGateway) GetBgpFilters() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.BgpFilters, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.vpn.gateway", c.__id, "bgpFilters")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.bgpFilters()
+	})
+}
+
+// mqlStackitVpnGatewayBgpFilter for the stackit.vpn.gateway.bgpFilter resource
+type mqlStackitVpnGatewayBgpFilter struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlStackitVpnGatewayBgpFilterInternal
+	Id    plugin.TValue[string]
+	Name  plugin.TValue[string]
+	Rules plugin.TValue[[]any]
+}
+
+// createStackitVpnGatewayBgpFilter creates a new instance of this resource
+func createStackitVpnGatewayBgpFilter(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlStackitVpnGatewayBgpFilter{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("stackit.vpn.gateway.bgpFilter", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlStackitVpnGatewayBgpFilter) MqlName() string {
+	return "stackit.vpn.gateway.bgpFilter"
+}
+
+func (c *mqlStackitVpnGatewayBgpFilter) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlStackitVpnGatewayBgpFilter) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlStackitVpnGatewayBgpFilter) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlStackitVpnGatewayBgpFilter) GetRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Rules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.vpn.gateway.bgpFilter", c.__id, "rules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.rules()
+	})
+}
+
+// mqlStackitVpnGatewayBgpFilterRule for the stackit.vpn.gateway.bgpFilter.rule resource
+type mqlStackitVpnGatewayBgpFilterRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlStackitVpnGatewayBgpFilterRuleInternal it will be used here
+	Id                plugin.TValue[string]
+	Sequence          plugin.TValue[int64]
+	Action            plugin.TValue[string]
+	Prefixes          plugin.TValue[[]any]
+	MinPrefixLength   plugin.TValue[int64]
+	MaxPrefixLength   plugin.TValue[int64]
+	Communities       plugin.TValue[[]any]
+	AsPathContainsAny plugin.TValue[[]any]
+	FirstAsn          plugin.TValue[int64]
+	Peer              plugin.TValue[string]
+	LocalPreference   plugin.TValue[int64]
+}
+
+// createStackitVpnGatewayBgpFilterRule creates a new instance of this resource
+func createStackitVpnGatewayBgpFilterRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlStackitVpnGatewayBgpFilterRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("stackit.vpn.gateway.bgpFilter.rule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlStackitVpnGatewayBgpFilterRule) MqlName() string {
+	return "stackit.vpn.gateway.bgpFilter.rule"
+}
+
+func (c *mqlStackitVpnGatewayBgpFilterRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlStackitVpnGatewayBgpFilterRule) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlStackitVpnGatewayBgpFilterRule) GetSequence() *plugin.TValue[int64] {
+	return &c.Sequence
+}
+
+func (c *mqlStackitVpnGatewayBgpFilterRule) GetAction() *plugin.TValue[string] {
+	return &c.Action
+}
+
+func (c *mqlStackitVpnGatewayBgpFilterRule) GetPrefixes() *plugin.TValue[[]any] {
+	return &c.Prefixes
+}
+
+func (c *mqlStackitVpnGatewayBgpFilterRule) GetMinPrefixLength() *plugin.TValue[int64] {
+	return &c.MinPrefixLength
+}
+
+func (c *mqlStackitVpnGatewayBgpFilterRule) GetMaxPrefixLength() *plugin.TValue[int64] {
+	return &c.MaxPrefixLength
+}
+
+func (c *mqlStackitVpnGatewayBgpFilterRule) GetCommunities() *plugin.TValue[[]any] {
+	return &c.Communities
+}
+
+func (c *mqlStackitVpnGatewayBgpFilterRule) GetAsPathContainsAny() *plugin.TValue[[]any] {
+	return &c.AsPathContainsAny
+}
+
+func (c *mqlStackitVpnGatewayBgpFilterRule) GetFirstAsn() *plugin.TValue[int64] {
+	return &c.FirstAsn
+}
+
+func (c *mqlStackitVpnGatewayBgpFilterRule) GetPeer() *plugin.TValue[string] {
+	return &c.Peer
+}
+
+func (c *mqlStackitVpnGatewayBgpFilterRule) GetLocalPreference() *plugin.TValue[int64] {
+	return &c.LocalPreference
 }
 
 // mqlStackitVpnGatewayBgpPeer for the stackit.vpn.gateway.bgpPeer resource
@@ -22770,6 +28694,7 @@ type mqlStackitVpnTunnel struct {
 	NegotiatedPhase2EncryptionAlgorithm plugin.TValue[string]
 	NegotiatedPhase2IntegrityAlgorithm  plugin.TValue[string]
 	NegotiatedPhase2Encapsulation       plugin.TValue[string]
+	InboundFilter                       plugin.TValue[*mqlStackitVpnGatewayBgpFilter]
 }
 
 // createStackitVpnTunnel creates a new instance of this resource
@@ -22917,5 +28842,1668 @@ func (c *mqlStackitVpnTunnel) GetNegotiatedPhase2IntegrityAlgorithm() *plugin.TV
 func (c *mqlStackitVpnTunnel) GetNegotiatedPhase2Encapsulation() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.NegotiatedPhase2Encapsulation, func() (string, error) {
 		return c.negotiatedPhase2Encapsulation()
+	})
+}
+
+func (c *mqlStackitVpnTunnel) GetInboundFilter() *plugin.TValue[*mqlStackitVpnGatewayBgpFilter] {
+	return plugin.GetOrCompute[*mqlStackitVpnGatewayBgpFilter](&c.InboundFilter, func() (*mqlStackitVpnGatewayBgpFilter, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.vpn.tunnel", c.__id, "inboundFilter")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitVpnGatewayBgpFilter), nil
+			}
+		}
+
+		return c.inboundFilter()
+	})
+}
+
+// mqlStackitCdn for the stackit.cdn resource
+type mqlStackitCdn struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlStackitCdnInternal it will be used here
+	Distributions plugin.TValue[[]any]
+}
+
+// createStackitCdn creates a new instance of this resource
+func createStackitCdn(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlStackitCdn{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("stackit.cdn", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlStackitCdn) MqlName() string {
+	return "stackit.cdn"
+}
+
+func (c *mqlStackitCdn) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlStackitCdn) GetDistributions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Distributions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.cdn", c.__id, "distributions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.distributions()
+	})
+}
+
+// mqlStackitCdnDistribution for the stackit.cdn.distribution resource
+type mqlStackitCdnDistribution struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlStackitCdnDistributionInternal
+	Id                           plugin.TValue[string]
+	Status                       plugin.TValue[string]
+	CreatedAt                    plugin.TValue[*time.Time]
+	UpdatedAt                    plugin.TValue[*time.Time]
+	Errors                       plugin.TValue[[]any]
+	Labels                       plugin.TValue[map[string]any]
+	BackendType                  plugin.TValue[string]
+	OriginUrl                    plugin.TValue[string]
+	OriginRequestHeaderNames     plugin.TValue[[]any]
+	BucketUrl                    plugin.TValue[string]
+	BucketRegion                 plugin.TValue[string]
+	Tls10Enabled                 plugin.TValue[bool]
+	Tls11Enabled                 plugin.TValue[bool]
+	WafMode                      plugin.TValue[string]
+	WafType                      plugin.TValue[string]
+	WafParanoiaLevel             plugin.TValue[string]
+	WafDisabledRuleIds           plugin.TValue[[]any]
+	WafDisabledRuleGroupIds      plugin.TValue[[]any]
+	WafDisabledRuleCollectionIds plugin.TValue[[]any]
+	WafLogOnlyRuleIds            plugin.TValue[[]any]
+	WafAllowedHttpMethods        plugin.TValue[[]any]
+	BlockedCountries             plugin.TValue[[]any]
+	BlockedIps                   plugin.TValue[[]any]
+	Regions                      plugin.TValue[[]any]
+	LogSinkType                  plugin.TValue[string]
+	LogSinkPushUrl               plugin.TValue[string]
+	ForwardHostHeader            plugin.TValue[bool]
+	MonthlyLimitBytes            plugin.TValue[int64]
+	DefaultRootObject            plugin.TValue[string]
+	Custom404ErrorResponse       plugin.TValue[string]
+	Domains                      plugin.TValue[[]any]
+}
+
+// createStackitCdnDistribution creates a new instance of this resource
+func createStackitCdnDistribution(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlStackitCdnDistribution{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("stackit.cdn.distribution", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlStackitCdnDistribution) MqlName() string {
+	return "stackit.cdn.distribution"
+}
+
+func (c *mqlStackitCdnDistribution) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlStackitCdnDistribution) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlStackitCdnDistribution) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlStackitCdnDistribution) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlStackitCdnDistribution) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlStackitCdnDistribution) GetErrors() *plugin.TValue[[]any] {
+	return &c.Errors
+}
+
+func (c *mqlStackitCdnDistribution) GetLabels() *plugin.TValue[map[string]any] {
+	return &c.Labels
+}
+
+func (c *mqlStackitCdnDistribution) GetBackendType() *plugin.TValue[string] {
+	return &c.BackendType
+}
+
+func (c *mqlStackitCdnDistribution) GetOriginUrl() *plugin.TValue[string] {
+	return &c.OriginUrl
+}
+
+func (c *mqlStackitCdnDistribution) GetOriginRequestHeaderNames() *plugin.TValue[[]any] {
+	return &c.OriginRequestHeaderNames
+}
+
+func (c *mqlStackitCdnDistribution) GetBucketUrl() *plugin.TValue[string] {
+	return &c.BucketUrl
+}
+
+func (c *mqlStackitCdnDistribution) GetBucketRegion() *plugin.TValue[string] {
+	return &c.BucketRegion
+}
+
+func (c *mqlStackitCdnDistribution) GetTls10Enabled() *plugin.TValue[bool] {
+	return &c.Tls10Enabled
+}
+
+func (c *mqlStackitCdnDistribution) GetTls11Enabled() *plugin.TValue[bool] {
+	return &c.Tls11Enabled
+}
+
+func (c *mqlStackitCdnDistribution) GetWafMode() *plugin.TValue[string] {
+	return &c.WafMode
+}
+
+func (c *mqlStackitCdnDistribution) GetWafType() *plugin.TValue[string] {
+	return &c.WafType
+}
+
+func (c *mqlStackitCdnDistribution) GetWafParanoiaLevel() *plugin.TValue[string] {
+	return &c.WafParanoiaLevel
+}
+
+func (c *mqlStackitCdnDistribution) GetWafDisabledRuleIds() *plugin.TValue[[]any] {
+	return &c.WafDisabledRuleIds
+}
+
+func (c *mqlStackitCdnDistribution) GetWafDisabledRuleGroupIds() *plugin.TValue[[]any] {
+	return &c.WafDisabledRuleGroupIds
+}
+
+func (c *mqlStackitCdnDistribution) GetWafDisabledRuleCollectionIds() *plugin.TValue[[]any] {
+	return &c.WafDisabledRuleCollectionIds
+}
+
+func (c *mqlStackitCdnDistribution) GetWafLogOnlyRuleIds() *plugin.TValue[[]any] {
+	return &c.WafLogOnlyRuleIds
+}
+
+func (c *mqlStackitCdnDistribution) GetWafAllowedHttpMethods() *plugin.TValue[[]any] {
+	return &c.WafAllowedHttpMethods
+}
+
+func (c *mqlStackitCdnDistribution) GetBlockedCountries() *plugin.TValue[[]any] {
+	return &c.BlockedCountries
+}
+
+func (c *mqlStackitCdnDistribution) GetBlockedIps() *plugin.TValue[[]any] {
+	return &c.BlockedIps
+}
+
+func (c *mqlStackitCdnDistribution) GetRegions() *plugin.TValue[[]any] {
+	return &c.Regions
+}
+
+func (c *mqlStackitCdnDistribution) GetLogSinkType() *plugin.TValue[string] {
+	return &c.LogSinkType
+}
+
+func (c *mqlStackitCdnDistribution) GetLogSinkPushUrl() *plugin.TValue[string] {
+	return &c.LogSinkPushUrl
+}
+
+func (c *mqlStackitCdnDistribution) GetForwardHostHeader() *plugin.TValue[bool] {
+	return &c.ForwardHostHeader
+}
+
+func (c *mqlStackitCdnDistribution) GetMonthlyLimitBytes() *plugin.TValue[int64] {
+	return &c.MonthlyLimitBytes
+}
+
+func (c *mqlStackitCdnDistribution) GetDefaultRootObject() *plugin.TValue[string] {
+	return &c.DefaultRootObject
+}
+
+func (c *mqlStackitCdnDistribution) GetCustom404ErrorResponse() *plugin.TValue[string] {
+	return &c.Custom404ErrorResponse
+}
+
+func (c *mqlStackitCdnDistribution) GetDomains() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Domains, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.cdn.distribution", c.__id, "domains")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.domains()
+	})
+}
+
+// mqlStackitCdnDistributionDomain for the stackit.cdn.distribution.domain resource
+type mqlStackitCdnDistributionDomain struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlStackitCdnDistributionDomainInternal it will be used here
+	Name            plugin.TValue[string]
+	Type            plugin.TValue[string]
+	Status          plugin.TValue[string]
+	CertificateType plugin.TValue[string]
+	Errors          plugin.TValue[[]any]
+}
+
+// createStackitCdnDistributionDomain creates a new instance of this resource
+func createStackitCdnDistributionDomain(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlStackitCdnDistributionDomain{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("stackit.cdn.distribution.domain", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlStackitCdnDistributionDomain) MqlName() string {
+	return "stackit.cdn.distribution.domain"
+}
+
+func (c *mqlStackitCdnDistributionDomain) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlStackitCdnDistributionDomain) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlStackitCdnDistributionDomain) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlStackitCdnDistributionDomain) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlStackitCdnDistributionDomain) GetCertificateType() *plugin.TValue[string] {
+	return &c.CertificateType
+}
+
+func (c *mqlStackitCdnDistributionDomain) GetErrors() *plugin.TValue[[]any] {
+	return &c.Errors
+}
+
+// mqlStackitGit for the stackit.git resource
+type mqlStackitGit struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlStackitGitInternal it will be used here
+	Instances plugin.TValue[[]any]
+}
+
+// createStackitGit creates a new instance of this resource
+func createStackitGit(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlStackitGit{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("stackit.git", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlStackitGit) MqlName() string {
+	return "stackit.git"
+}
+
+func (c *mqlStackitGit) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlStackitGit) GetInstances() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Instances, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.git", c.__id, "instances")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.instances()
+	})
+}
+
+// mqlStackitGitInstance for the stackit.git.instance resource
+type mqlStackitGitInstance struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlStackitGitInstanceInternal it will be used here
+	Id                        plugin.TValue[string]
+	Name                      plugin.TValue[string]
+	Url                       plugin.TValue[string]
+	State                     plugin.TValue[string]
+	Version                   plugin.TValue[string]
+	Flavor                    plugin.TValue[string]
+	CreatedAt                 plugin.TValue[*time.Time]
+	Acl                       plugin.TValue[[]any]
+	LocalLoginEnabled         plugin.TValue[bool]
+	CommitSignaturesEnabled   plugin.TValue[bool]
+	DefaultEmailNotifications plugin.TValue[string]
+	Authentications           plugin.TValue[[]any]
+}
+
+// createStackitGitInstance creates a new instance of this resource
+func createStackitGitInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlStackitGitInstance{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("stackit.git.instance", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlStackitGitInstance) MqlName() string {
+	return "stackit.git.instance"
+}
+
+func (c *mqlStackitGitInstance) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlStackitGitInstance) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlStackitGitInstance) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlStackitGitInstance) GetUrl() *plugin.TValue[string] {
+	return &c.Url
+}
+
+func (c *mqlStackitGitInstance) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlStackitGitInstance) GetVersion() *plugin.TValue[string] {
+	return &c.Version
+}
+
+func (c *mqlStackitGitInstance) GetFlavor() *plugin.TValue[string] {
+	return &c.Flavor
+}
+
+func (c *mqlStackitGitInstance) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlStackitGitInstance) GetAcl() *plugin.TValue[[]any] {
+	return &c.Acl
+}
+
+func (c *mqlStackitGitInstance) GetLocalLoginEnabled() *plugin.TValue[bool] {
+	return &c.LocalLoginEnabled
+}
+
+func (c *mqlStackitGitInstance) GetCommitSignaturesEnabled() *plugin.TValue[bool] {
+	return &c.CommitSignaturesEnabled
+}
+
+func (c *mqlStackitGitInstance) GetDefaultEmailNotifications() *plugin.TValue[string] {
+	return &c.DefaultEmailNotifications
+}
+
+func (c *mqlStackitGitInstance) GetAuthentications() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Authentications, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.git.instance", c.__id, "authentications")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.authentications()
+	})
+}
+
+// mqlStackitGitAuthentication for the stackit.git.authentication resource
+type mqlStackitGitAuthentication struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlStackitGitAuthenticationInternal it will be used here
+	Id              plugin.TValue[string]
+	Name            plugin.TValue[string]
+	Provider        plugin.TValue[string]
+	AutoDiscoverUrl plugin.TValue[string]
+	ClientId        plugin.TValue[string]
+	Scopes          plugin.TValue[[]any]
+	Status          plugin.TValue[string]
+	CreatedAt       plugin.TValue[*time.Time]
+}
+
+// createStackitGitAuthentication creates a new instance of this resource
+func createStackitGitAuthentication(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlStackitGitAuthentication{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("stackit.git.authentication", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlStackitGitAuthentication) MqlName() string {
+	return "stackit.git.authentication"
+}
+
+func (c *mqlStackitGitAuthentication) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlStackitGitAuthentication) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlStackitGitAuthentication) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlStackitGitAuthentication) GetProvider() *plugin.TValue[string] {
+	return &c.Provider
+}
+
+func (c *mqlStackitGitAuthentication) GetAutoDiscoverUrl() *plugin.TValue[string] {
+	return &c.AutoDiscoverUrl
+}
+
+func (c *mqlStackitGitAuthentication) GetClientId() *plugin.TValue[string] {
+	return &c.ClientId
+}
+
+func (c *mqlStackitGitAuthentication) GetScopes() *plugin.TValue[[]any] {
+	return &c.Scopes
+}
+
+func (c *mqlStackitGitAuthentication) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlStackitGitAuthentication) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+// mqlStackitLogs for the stackit.logs resource
+type mqlStackitLogs struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlStackitLogsInternal it will be used here
+	Instances plugin.TValue[[]any]
+}
+
+// createStackitLogs creates a new instance of this resource
+func createStackitLogs(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlStackitLogs{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("stackit.logs", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlStackitLogs) MqlName() string {
+	return "stackit.logs"
+}
+
+func (c *mqlStackitLogs) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlStackitLogs) GetInstances() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Instances, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.logs", c.__id, "instances")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.instances()
+	})
+}
+
+// mqlStackitLogsInstance for the stackit.logs.instance resource
+type mqlStackitLogsInstance struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlStackitLogsInstanceInternal it will be used here
+	Id             plugin.TValue[string]
+	Name           plugin.TValue[string]
+	Description    plugin.TValue[string]
+	Status         plugin.TValue[string]
+	CreatedAt      plugin.TValue[*time.Time]
+	RetentionDays  plugin.TValue[int64]
+	Acl            plugin.TValue[[]any]
+	IngestUrl      plugin.TValue[string]
+	IngestOtlpUrl  plugin.TValue[string]
+	QueryUrl       plugin.TValue[string]
+	QueryRangeUrl  plugin.TValue[string]
+	DatasourceUrl  plugin.TValue[string]
+	AccessTokens   plugin.TValue[[]any]
+	AccessPolicies plugin.TValue[[]any]
+}
+
+// createStackitLogsInstance creates a new instance of this resource
+func createStackitLogsInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlStackitLogsInstance{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("stackit.logs.instance", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlStackitLogsInstance) MqlName() string {
+	return "stackit.logs.instance"
+}
+
+func (c *mqlStackitLogsInstance) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlStackitLogsInstance) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlStackitLogsInstance) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlStackitLogsInstance) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlStackitLogsInstance) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlStackitLogsInstance) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlStackitLogsInstance) GetRetentionDays() *plugin.TValue[int64] {
+	return &c.RetentionDays
+}
+
+func (c *mqlStackitLogsInstance) GetAcl() *plugin.TValue[[]any] {
+	return &c.Acl
+}
+
+func (c *mqlStackitLogsInstance) GetIngestUrl() *plugin.TValue[string] {
+	return &c.IngestUrl
+}
+
+func (c *mqlStackitLogsInstance) GetIngestOtlpUrl() *plugin.TValue[string] {
+	return &c.IngestOtlpUrl
+}
+
+func (c *mqlStackitLogsInstance) GetQueryUrl() *plugin.TValue[string] {
+	return &c.QueryUrl
+}
+
+func (c *mqlStackitLogsInstance) GetQueryRangeUrl() *plugin.TValue[string] {
+	return &c.QueryRangeUrl
+}
+
+func (c *mqlStackitLogsInstance) GetDatasourceUrl() *plugin.TValue[string] {
+	return &c.DatasourceUrl
+}
+
+func (c *mqlStackitLogsInstance) GetAccessTokens() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AccessTokens, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.logs.instance", c.__id, "accessTokens")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.accessTokens()
+	})
+}
+
+func (c *mqlStackitLogsInstance) GetAccessPolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AccessPolicies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.logs.instance", c.__id, "accessPolicies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.accessPolicies()
+	})
+}
+
+// mqlStackitLogsAccessToken for the stackit.logs.accessToken resource
+type mqlStackitLogsAccessToken struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlStackitLogsAccessTokenInternal it will be used here
+	Id          plugin.TValue[string]
+	Name        plugin.TValue[string]
+	Description plugin.TValue[string]
+	Creator     plugin.TValue[string]
+	Permissions plugin.TValue[[]any]
+	Expires     plugin.TValue[bool]
+	ValidUntil  plugin.TValue[*time.Time]
+	Status      plugin.TValue[string]
+}
+
+// createStackitLogsAccessToken creates a new instance of this resource
+func createStackitLogsAccessToken(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlStackitLogsAccessToken{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("stackit.logs.accessToken", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlStackitLogsAccessToken) MqlName() string {
+	return "stackit.logs.accessToken"
+}
+
+func (c *mqlStackitLogsAccessToken) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlStackitLogsAccessToken) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlStackitLogsAccessToken) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlStackitLogsAccessToken) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlStackitLogsAccessToken) GetCreator() *plugin.TValue[string] {
+	return &c.Creator
+}
+
+func (c *mqlStackitLogsAccessToken) GetPermissions() *plugin.TValue[[]any] {
+	return &c.Permissions
+}
+
+func (c *mqlStackitLogsAccessToken) GetExpires() *plugin.TValue[bool] {
+	return &c.Expires
+}
+
+func (c *mqlStackitLogsAccessToken) GetValidUntil() *plugin.TValue[*time.Time] {
+	return &c.ValidUntil
+}
+
+func (c *mqlStackitLogsAccessToken) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+// mqlStackitLogsAccessPolicy for the stackit.logs.accessPolicy resource
+type mqlStackitLogsAccessPolicy struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlStackitLogsAccessPolicyInternal it will be used here
+	Id             plugin.TValue[string]
+	Email          plugin.TValue[string]
+	Description    plugin.TValue[string]
+	Permissions    plugin.TValue[[]any]
+	ServiceAccount plugin.TValue[*mqlStackitServiceAccount]
+}
+
+// createStackitLogsAccessPolicy creates a new instance of this resource
+func createStackitLogsAccessPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlStackitLogsAccessPolicy{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("stackit.logs.accessPolicy", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlStackitLogsAccessPolicy) MqlName() string {
+	return "stackit.logs.accessPolicy"
+}
+
+func (c *mqlStackitLogsAccessPolicy) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlStackitLogsAccessPolicy) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlStackitLogsAccessPolicy) GetEmail() *plugin.TValue[string] {
+	return &c.Email
+}
+
+func (c *mqlStackitLogsAccessPolicy) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlStackitLogsAccessPolicy) GetPermissions() *plugin.TValue[[]any] {
+	return &c.Permissions
+}
+
+func (c *mqlStackitLogsAccessPolicy) GetServiceAccount() *plugin.TValue[*mqlStackitServiceAccount] {
+	return plugin.GetOrCompute[*mqlStackitServiceAccount](&c.ServiceAccount, func() (*mqlStackitServiceAccount, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.logs.accessPolicy", c.__id, "serviceAccount")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitServiceAccount), nil
+			}
+		}
+
+		return c.serviceAccount()
+	})
+}
+
+// mqlStackitValkey for the stackit.valkey resource
+type mqlStackitValkey struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlStackitValkeyInternal
+	Instances plugin.TValue[[]any]
+	Offerings plugin.TValue[[]any]
+}
+
+// createStackitValkey creates a new instance of this resource
+func createStackitValkey(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlStackitValkey{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("stackit.valkey", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlStackitValkey) MqlName() string {
+	return "stackit.valkey"
+}
+
+func (c *mqlStackitValkey) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlStackitValkey) GetInstances() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Instances, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.valkey", c.__id, "instances")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.instances()
+	})
+}
+
+func (c *mqlStackitValkey) GetOfferings() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Offerings, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.valkey", c.__id, "offerings")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.offerings()
+	})
+}
+
+// mqlStackitValkeyInstance for the stackit.valkey.instance resource
+type mqlStackitValkeyInstance struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlStackitValkeyInstanceInternal
+	Id                       plugin.TValue[string]
+	Name                     plugin.TValue[string]
+	Status                   plugin.TValue[string]
+	State                    plugin.TValue[string]
+	LastOperationType        plugin.TValue[string]
+	LastOperationDescription plugin.TValue[string]
+	Region                   plugin.TValue[string]
+	PlanName                 plugin.TValue[string]
+	PlanId                   plugin.TValue[string]
+	OfferingName             plugin.TValue[string]
+	OfferingVersion          plugin.TValue[string]
+	CfGuid                   plugin.TValue[string]
+	CfOrganizationGuid       plugin.TValue[string]
+	CfSpaceGuid              plugin.TValue[string]
+	DashboardUrl             plugin.TValue[string]
+	ImageUrl                 plugin.TValue[string]
+	SgwAcl                   plugin.TValue[[]any]
+	InternetReachable        plugin.TValue[bool]
+	Syslog                   plugin.TValue[[]any]
+	Graphite                 plugin.TValue[string]
+	MonitoringEnabled        plugin.TValue[bool]
+	MonitoringInstance       plugin.TValue[*mqlStackitObservabilityInstance]
+	MaxDiskThreshold         plugin.TValue[int64]
+	Snapshot                 plugin.TValue[string]
+	MaxmemoryPolicy          plugin.TValue[string]
+	NotifyKeyspaceEvents     plugin.TValue[string]
+	MaxClients               plugin.TValue[int64]
+	MinReplicasToWrite       plugin.TValue[int64]
+	Backups                  plugin.TValue[[]any]
+	Offering                 plugin.TValue[*mqlStackitValkeyOffering]
+	Plan                     plugin.TValue[*mqlStackitValkeyOfferingPlan]
+	Project                  plugin.TValue[*mqlStackitProject]
+}
+
+// createStackitValkeyInstance creates a new instance of this resource
+func createStackitValkeyInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlStackitValkeyInstance{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("stackit.valkey.instance", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlStackitValkeyInstance) MqlName() string {
+	return "stackit.valkey.instance"
+}
+
+func (c *mqlStackitValkeyInstance) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlStackitValkeyInstance) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlStackitValkeyInstance) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlStackitValkeyInstance) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlStackitValkeyInstance) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlStackitValkeyInstance) GetLastOperationType() *plugin.TValue[string] {
+	return &c.LastOperationType
+}
+
+func (c *mqlStackitValkeyInstance) GetLastOperationDescription() *plugin.TValue[string] {
+	return &c.LastOperationDescription
+}
+
+func (c *mqlStackitValkeyInstance) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlStackitValkeyInstance) GetPlanName() *plugin.TValue[string] {
+	return &c.PlanName
+}
+
+func (c *mqlStackitValkeyInstance) GetPlanId() *plugin.TValue[string] {
+	return &c.PlanId
+}
+
+func (c *mqlStackitValkeyInstance) GetOfferingName() *plugin.TValue[string] {
+	return &c.OfferingName
+}
+
+func (c *mqlStackitValkeyInstance) GetOfferingVersion() *plugin.TValue[string] {
+	return &c.OfferingVersion
+}
+
+func (c *mqlStackitValkeyInstance) GetCfGuid() *plugin.TValue[string] {
+	return &c.CfGuid
+}
+
+func (c *mqlStackitValkeyInstance) GetCfOrganizationGuid() *plugin.TValue[string] {
+	return &c.CfOrganizationGuid
+}
+
+func (c *mqlStackitValkeyInstance) GetCfSpaceGuid() *plugin.TValue[string] {
+	return &c.CfSpaceGuid
+}
+
+func (c *mqlStackitValkeyInstance) GetDashboardUrl() *plugin.TValue[string] {
+	return &c.DashboardUrl
+}
+
+func (c *mqlStackitValkeyInstance) GetImageUrl() *plugin.TValue[string] {
+	return &c.ImageUrl
+}
+
+func (c *mqlStackitValkeyInstance) GetSgwAcl() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SgwAcl, func() ([]any, error) {
+		return c.sgwAcl()
+	})
+}
+
+func (c *mqlStackitValkeyInstance) GetInternetReachable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.InternetReachable, func() (bool, error) {
+		return c.internetReachable()
+	})
+}
+
+func (c *mqlStackitValkeyInstance) GetSyslog() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Syslog, func() ([]any, error) {
+		return c.syslog()
+	})
+}
+
+func (c *mqlStackitValkeyInstance) GetGraphite() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Graphite, func() (string, error) {
+		return c.graphite()
+	})
+}
+
+func (c *mqlStackitValkeyInstance) GetMonitoringEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.MonitoringEnabled, func() (bool, error) {
+		return c.monitoringEnabled()
+	})
+}
+
+func (c *mqlStackitValkeyInstance) GetMonitoringInstance() *plugin.TValue[*mqlStackitObservabilityInstance] {
+	return plugin.GetOrCompute[*mqlStackitObservabilityInstance](&c.MonitoringInstance, func() (*mqlStackitObservabilityInstance, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.valkey.instance", c.__id, "monitoringInstance")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitObservabilityInstance), nil
+			}
+		}
+
+		return c.monitoringInstance()
+	})
+}
+
+func (c *mqlStackitValkeyInstance) GetMaxDiskThreshold() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.MaxDiskThreshold, func() (int64, error) {
+		return c.maxDiskThreshold()
+	})
+}
+
+func (c *mqlStackitValkeyInstance) GetSnapshot() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Snapshot, func() (string, error) {
+		return c.snapshot()
+	})
+}
+
+func (c *mqlStackitValkeyInstance) GetMaxmemoryPolicy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.MaxmemoryPolicy, func() (string, error) {
+		return c.maxmemoryPolicy()
+	})
+}
+
+func (c *mqlStackitValkeyInstance) GetNotifyKeyspaceEvents() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.NotifyKeyspaceEvents, func() (string, error) {
+		return c.notifyKeyspaceEvents()
+	})
+}
+
+func (c *mqlStackitValkeyInstance) GetMaxClients() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.MaxClients, func() (int64, error) {
+		return c.maxClients()
+	})
+}
+
+func (c *mqlStackitValkeyInstance) GetMinReplicasToWrite() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.MinReplicasToWrite, func() (int64, error) {
+		return c.minReplicasToWrite()
+	})
+}
+
+func (c *mqlStackitValkeyInstance) GetBackups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Backups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.valkey.instance", c.__id, "backups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.backups()
+	})
+}
+
+func (c *mqlStackitValkeyInstance) GetOffering() *plugin.TValue[*mqlStackitValkeyOffering] {
+	return plugin.GetOrCompute[*mqlStackitValkeyOffering](&c.Offering, func() (*mqlStackitValkeyOffering, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.valkey.instance", c.__id, "offering")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitValkeyOffering), nil
+			}
+		}
+
+		return c.offering()
+	})
+}
+
+func (c *mqlStackitValkeyInstance) GetPlan() *plugin.TValue[*mqlStackitValkeyOfferingPlan] {
+	return plugin.GetOrCompute[*mqlStackitValkeyOfferingPlan](&c.Plan, func() (*mqlStackitValkeyOfferingPlan, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.valkey.instance", c.__id, "plan")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitValkeyOfferingPlan), nil
+			}
+		}
+
+		return c.plan()
+	})
+}
+
+func (c *mqlStackitValkeyInstance) GetProject() *plugin.TValue[*mqlStackitProject] {
+	return plugin.GetOrCompute[*mqlStackitProject](&c.Project, func() (*mqlStackitProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.valkey.instance", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlStackitProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
+// mqlStackitValkeyInstanceBackup for the stackit.valkey.instance.backup resource
+type mqlStackitValkeyInstanceBackup struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlStackitValkeyInstanceBackupInternal it will be used here
+	Id           plugin.TValue[string]
+	Status       plugin.TValue[string]
+	Size         plugin.TValue[int64]
+	Downloadable plugin.TValue[bool]
+	TriggeredAt  plugin.TValue[*time.Time]
+	FinishedAt   plugin.TValue[*time.Time]
+}
+
+// createStackitValkeyInstanceBackup creates a new instance of this resource
+func createStackitValkeyInstanceBackup(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlStackitValkeyInstanceBackup{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("stackit.valkey.instance.backup", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlStackitValkeyInstanceBackup) MqlName() string {
+	return "stackit.valkey.instance.backup"
+}
+
+func (c *mqlStackitValkeyInstanceBackup) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlStackitValkeyInstanceBackup) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlStackitValkeyInstanceBackup) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlStackitValkeyInstanceBackup) GetSize() *plugin.TValue[int64] {
+	return &c.Size
+}
+
+func (c *mqlStackitValkeyInstanceBackup) GetDownloadable() *plugin.TValue[bool] {
+	return &c.Downloadable
+}
+
+func (c *mqlStackitValkeyInstanceBackup) GetTriggeredAt() *plugin.TValue[*time.Time] {
+	return &c.TriggeredAt
+}
+
+func (c *mqlStackitValkeyInstanceBackup) GetFinishedAt() *plugin.TValue[*time.Time] {
+	return &c.FinishedAt
+}
+
+// mqlStackitValkeyOffering for the stackit.valkey.offering resource
+type mqlStackitValkeyOffering struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlStackitValkeyOfferingInternal
+	Name             plugin.TValue[string]
+	Version          plugin.TValue[string]
+	Latest           plugin.TValue[bool]
+	Lifecycle        plugin.TValue[string]
+	Description      plugin.TValue[string]
+	DocumentationUrl plugin.TValue[string]
+	QuotaCount       plugin.TValue[int64]
+	Plans            plugin.TValue[[]any]
+}
+
+// createStackitValkeyOffering creates a new instance of this resource
+func createStackitValkeyOffering(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlStackitValkeyOffering{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("stackit.valkey.offering", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlStackitValkeyOffering) MqlName() string {
+	return "stackit.valkey.offering"
+}
+
+func (c *mqlStackitValkeyOffering) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlStackitValkeyOffering) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlStackitValkeyOffering) GetVersion() *plugin.TValue[string] {
+	return &c.Version
+}
+
+func (c *mqlStackitValkeyOffering) GetLatest() *plugin.TValue[bool] {
+	return &c.Latest
+}
+
+func (c *mqlStackitValkeyOffering) GetLifecycle() *plugin.TValue[string] {
+	return &c.Lifecycle
+}
+
+func (c *mqlStackitValkeyOffering) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlStackitValkeyOffering) GetDocumentationUrl() *plugin.TValue[string] {
+	return &c.DocumentationUrl
+}
+
+func (c *mqlStackitValkeyOffering) GetQuotaCount() *plugin.TValue[int64] {
+	return &c.QuotaCount
+}
+
+func (c *mqlStackitValkeyOffering) GetPlans() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Plans, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.valkey.offering", c.__id, "plans")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.plans()
+	})
+}
+
+// mqlStackitValkeyOfferingPlan for the stackit.valkey.offering.plan resource
+type mqlStackitValkeyOfferingPlan struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlStackitValkeyOfferingPlanInternal it will be used here
+	Id          plugin.TValue[string]
+	Name        plugin.TValue[string]
+	SkuName     plugin.TValue[string]
+	Free        plugin.TValue[bool]
+	Description plugin.TValue[string]
+}
+
+// createStackitValkeyOfferingPlan creates a new instance of this resource
+func createStackitValkeyOfferingPlan(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlStackitValkeyOfferingPlan{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("stackit.valkey.offering.plan", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlStackitValkeyOfferingPlan) MqlName() string {
+	return "stackit.valkey.offering.plan"
+}
+
+func (c *mqlStackitValkeyOfferingPlan) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlStackitValkeyOfferingPlan) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlStackitValkeyOfferingPlan) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlStackitValkeyOfferingPlan) GetSkuName() *plugin.TValue[string] {
+	return &c.SkuName
+}
+
+func (c *mqlStackitValkeyOfferingPlan) GetFree() *plugin.TValue[bool] {
+	return &c.Free
+}
+
+func (c *mqlStackitValkeyOfferingPlan) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+// mqlStackitServiceEnablement for the stackit.serviceEnablement resource
+type mqlStackitServiceEnablement struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlStackitServiceEnablementInternal
+	ServiceId        plugin.TValue[string]
+	State            plugin.TValue[string]
+	Enablement       plugin.TValue[string]
+	Scope            plugin.TValue[string]
+	Lifecycle        plugin.TValue[string]
+	Labels           plugin.TValue[map[string]any]
+	ErrorAction      plugin.TValue[string]
+	ErrorReason      plugin.TValue[string]
+	HardDependencies plugin.TValue[[]any]
+	SoftDependencies plugin.TValue[[]any]
+}
+
+// createStackitServiceEnablement creates a new instance of this resource
+func createStackitServiceEnablement(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlStackitServiceEnablement{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("stackit.serviceEnablement", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlStackitServiceEnablement) MqlName() string {
+	return "stackit.serviceEnablement"
+}
+
+func (c *mqlStackitServiceEnablement) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlStackitServiceEnablement) GetServiceId() *plugin.TValue[string] {
+	return &c.ServiceId
+}
+
+func (c *mqlStackitServiceEnablement) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlStackitServiceEnablement) GetEnablement() *plugin.TValue[string] {
+	return &c.Enablement
+}
+
+func (c *mqlStackitServiceEnablement) GetScope() *plugin.TValue[string] {
+	return &c.Scope
+}
+
+func (c *mqlStackitServiceEnablement) GetLifecycle() *plugin.TValue[string] {
+	return &c.Lifecycle
+}
+
+func (c *mqlStackitServiceEnablement) GetLabels() *plugin.TValue[map[string]any] {
+	return &c.Labels
+}
+
+func (c *mqlStackitServiceEnablement) GetErrorAction() *plugin.TValue[string] {
+	return &c.ErrorAction
+}
+
+func (c *mqlStackitServiceEnablement) GetErrorReason() *plugin.TValue[string] {
+	return &c.ErrorReason
+}
+
+func (c *mqlStackitServiceEnablement) GetHardDependencies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.HardDependencies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.serviceEnablement", c.__id, "hardDependencies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.hardDependencies()
+	})
+}
+
+func (c *mqlStackitServiceEnablement) GetSoftDependencies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SoftDependencies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.serviceEnablement", c.__id, "softDependencies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.softDependencies()
 	})
 }

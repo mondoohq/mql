@@ -7,11 +7,15 @@ import (
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/json"
 	"encoding/pem"
+	"github.com/hetznercloud/hcloud-go/v2/hcloud"
+	"github.com/hetznercloud/hcloud-go/v2/hcloud/schema"
 	"math/big"
 	"testing"
 	"time"
@@ -69,6 +73,18 @@ func TestParseCertificatePEM(t *testing.T) {
 		assert.Equal(t, "Ed25519", got.keyAlgorithm)
 		assert.Equal(t, int64(256), got.keyBits)
 		assert.Equal(t, "Ed25519", got.signatureAlgorithm)
+	})
+
+	// Synthetic: an ML-DSA-65 certificate, which crypto/x509 parses from Go 1.27;
+	// no target showed one.
+	t.Run("ml-dsa-65 self-signed", func(t *testing.T) {
+		pqKey, err := mldsa.GenerateKey(mldsa.MLDSA65())
+		require.NoError(t, err)
+		got := parseCertificatePEM(selfSignedPEM(t, pqKey.Public(), pqKey, "pq.example.com"))
+		assert.Equal(t, "ML-DSA", got.keyAlgorithm)
+		assert.Equal(t, int64(15616), got.keyBits)
+		assert.Equal(t, "ML-DSA-65", got.signatureAlgorithm)
+		assert.True(t, got.selfSigned)
 	})
 
 	t.Run("ca-signed leaf is not self-signed", func(t *testing.T) {
@@ -149,5 +165,32 @@ func TestParseCertificatePEM(t *testing.T) {
 	t.Run("valid PEM wrapping non-certificate DER", func(t *testing.T) {
 		junk := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: []byte("garbage")}))
 		assert.Equal(t, parsedCertificate{}, parseCertificatePEM(junk))
+	})
+}
+
+func TestCertificateManagedStatusArgs(t *testing.T) {
+	decode := func(t *testing.T, body string) *hcloud.Certificate {
+		var in schema.Certificate
+		require.NoError(t, json.Unmarshal([]byte(body), &in))
+		return hcloud.CertificateFromSchema(in)
+	}
+
+	// Synthetic: a managed certificate whose renewal failed, in the API's
+	// certificate shape; no target showed this.
+	t.Run("managed with failed renewal", func(t *testing.T) {
+		cert := decode(t, `{"id":7,"type":"managed","status":{"issuance":"completed","renewal":"failed",
+			"error":{"code":"dns_zone_not_found","message":"DNS zone not found"}}}`)
+		args := certificateManagedStatusArgs(cert.ID, cert.Status)
+		require.NotNil(t, args)
+		assert.Equal(t, "hetzner.certificate/7/managedStatus", args["__id"].Value)
+		assert.Equal(t, "completed", args["issuance"].Value)
+		assert.Equal(t, "failed", args["renewal"].Value)
+		assert.Contains(t, args["error"].Value, "DNS zone not found")
+	})
+
+	// Synthetic: an uploaded certificate carries no status object.
+	t.Run("uploaded has no status", func(t *testing.T) {
+		cert := decode(t, `{"id":8,"type":"uploaded","status":null}`)
+		assert.Nil(t, certificateManagedStatusArgs(cert.ID, cert.Status))
 	})
 }

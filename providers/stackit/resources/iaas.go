@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"maps"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -11,6 +12,7 @@ import (
 	iaas "github.com/stackitcloud/stackit-sdk-go/services/iaas/v2api"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/util/sshutil"
 )
 
 // ------------------------- servers -------------------------
@@ -26,14 +28,14 @@ func (r *mqlStackit) servers() ([]any, error) {
 	resp, err := client.DefaultAPI.ListServers(bgctx(), c.ProjectID(), c.Region()).Details(true).Execute()
 	if err != nil {
 		if isAccessDenied(err) {
-			return []any{}, nil
+			return deniedList(err)
 		}
 		return nil, err
 	}
 	items, _ := resp.GetItemsOk()
 	out := make([]any, 0, len(items))
 	for i := range items {
-		res, err := buildServer(r.MqlRuntime, &items[i])
+		res, err := buildServer(r.MqlRuntime, &items[i], c.Region())
 		if err != nil {
 			return nil, err
 		}
@@ -53,23 +55,24 @@ type mqlStackitServerInternal struct {
 	// cacheBootVolumeID is the volume the server boots from, resolved by
 	// bootVolume(). Empty when the server boots straight from an image.
 	cacheBootVolumeID string
+	// cacheAffinityGroupID is the affinity group the server is placed in,
+	// resolved by affinityGroup(). Empty when it is in none.
+	cacheAffinityGroupID string
+}
+
+// affinityGroup resolves the affinity group the server was placed in. Null
+// when the server is in none, or when the group no longer exists.
+func (r *mqlStackitServer) affinityGroup() (*mqlStackitAffinityGroup, error) {
+	return refByKey(r.MqlRuntime, "stackit.affinityGroup", "id", r.cacheAffinityGroupID, &r.AffinityGroup)
 }
 
 // bootVolume resolves the volume that holds the server's root disk, so a
 // check can ask about the OS disk specifically (its encryption key, its
 // image, whether it is a clone) rather than about the undifferentiated set
-// in volumes. Null when the server boots straight from an image.
+// in volumes. Null when the server boots straight from an image, or when
+// the volume no longer exists.
 func (r *mqlStackitServer) bootVolume() (*mqlStackitVolume, error) {
-	if r.cacheBootVolumeID == "" {
-		return markNull[mqlStackitVolume](&r.BootVolume)
-	}
-	res, err := NewResource(r.MqlRuntime, "stackit.volume", map[string]*llx.RawData{
-		"id": llx.StringData(r.cacheBootVolumeID),
-	})
-	if err != nil {
-		return nil, err
-	}
-	return res.(*mqlStackitVolume), nil
+	return refByKey(r.MqlRuntime, "stackit.volume", "id", r.cacheBootVolumeID, &r.BootVolume)
 }
 
 // serverAgentProvisioned reports whether the STACKIT server agent is
@@ -97,6 +100,23 @@ func serverAgentProvisioned(s *iaas.Server) *bool {
 	return provisioned
 }
 
+// serverVmMonitoring reports whether VM monitoring through the server agent
+// is enabled, or nil when the API reports no setting for it.
+func serverVmMonitoring(s *iaas.Server) *bool {
+	if s == nil {
+		return nil
+	}
+	agent, ok := s.GetAgentOk()
+	if !ok || agent == nil {
+		return nil
+	}
+	monitoring, ok := agent.GetVmMonitoringOk()
+	if !ok {
+		return nil
+	}
+	return monitoring
+}
+
 // serverBootVolumeDeleteOnTermination reports whether the boot volume is
 // deleted along with the server, or nil when the server has no boot volume or
 // the API reports no setting for it.
@@ -120,7 +140,7 @@ func serverBootVolumeDeleteOnTermination(s *iaas.Server) *bool {
 	return deleteOnTermination
 }
 
-func buildServer(runtime *plugin.Runtime, s *iaas.Server) (plugin.Resource, error) {
+func buildServer(runtime *plugin.Runtime, s *iaas.Server, region string) (plugin.Resource, error) {
 	nics := []any{}
 	if v, ok := s.GetNicsOk(); ok {
 		for _, n := range v {
@@ -156,6 +176,7 @@ func buildServer(runtime *plugin.Runtime, s *iaas.Server) (plugin.Resource, erro
 		"powerStatus":      llx.StringData(s.GetPowerStatus()),
 		"machineType":      llx.StringData(s.GetMachineType()),
 		"availabilityZone": llx.StringData(s.GetAvailabilityZone()),
+		"region":           llx.StringData(region),
 		"createdAt":        llx.TimeDataPtr(timeOrNil(createdAt, ok1)),
 		"launchedAt":       llx.TimeDataPtr(timeOrNil(launchedAt, ok2)),
 		"updatedAt":        llx.TimeDataPtr(timeOrNil(updatedAt, ok3)),
@@ -166,6 +187,7 @@ func buildServer(runtime *plugin.Runtime, s *iaas.Server) (plugin.Resource, erro
 		"volumeIds":        strSliceData(s.GetVolumes()),
 		"securityGroupIds": strSliceData(s.GetSecurityGroups()),
 		"agentProvisioned": llx.BoolDataPtr(serverAgentProvisioned(s)),
+		"vmMonitoring":     llx.BoolDataPtr(serverVmMonitoring(s)),
 		"bootVolumeDeleteOnTermination": llx.BoolDataPtr(
 			serverBootVolumeDeleteOnTermination(s)),
 		"userData": llx.StringData(string(s.GetUserData())),
@@ -182,6 +204,7 @@ func buildServer(runtime *plugin.Runtime, s *iaas.Server) (plugin.Resource, erro
 	}
 	mqlServer.cacheServiceAccountMails = s.GetServiceAccountMails()
 	mqlServer.cacheNics = nics
+	mqlServer.cacheAffinityGroupID = s.GetAffinityGroup()
 	return res, nil
 }
 
@@ -206,7 +229,7 @@ func initStackitServer(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 	if err != nil {
 		return nil, nil, err
 	}
-	res, err := buildServer(runtime, s)
+	res, err := buildServer(runtime, s, c.Region())
 	if err != nil {
 		return nil, nil, err
 	}
@@ -214,47 +237,21 @@ func initStackitServer(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 }
 
 func (r *mqlStackitServer) image() (*mqlStackitImage, error) {
-	if r.ImageId.Data == "" {
-		return markNull[mqlStackitImage](&r.Image)
-	}
-	res, err := NewResource(r.MqlRuntime, "stackit.image", map[string]*llx.RawData{
-		"id": llx.StringData(r.ImageId.Data),
-	})
-	if err != nil {
-		return nil, err
-	}
-	return res.(*mqlStackitImage), nil
+	return refByKey(r.MqlRuntime, "stackit.image", "id", r.ImageId.Data, &r.Image)
 }
 
 func (r *mqlStackitServer) keyPair() (*mqlStackitKeyPair, error) {
-	if r.KeypairName.Data == "" {
-		return markNull[mqlStackitKeyPair](&r.KeyPair)
-	}
-	res, err := NewResource(r.MqlRuntime, "stackit.keyPair", map[string]*llx.RawData{
-		"name": llx.StringData(r.KeypairName.Data),
-	})
-	if err != nil {
-		return nil, err
-	}
-	return res.(*mqlStackitKeyPair), nil
+	return refByKey(r.MqlRuntime, "stackit.keyPair", "name", r.KeypairName.Data, &r.KeyPair)
 }
 
 func (r *mqlStackitServer) volumes() ([]any, error) {
-	out := make([]any, 0, len(r.VolumeIds.Data))
+	ids := make([]string, 0, len(r.VolumeIds.Data))
 	for _, raw := range r.VolumeIds.Data {
-		id, ok := raw.(string)
-		if !ok || id == "" {
-			continue
+		if id, ok := raw.(string); ok {
+			ids = append(ids, id)
 		}
-		v, err := NewResource(r.MqlRuntime, "stackit.volume", map[string]*llx.RawData{
-			"id": llx.StringData(id),
-		})
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, v)
 	}
-	return out, nil
+	return volumeRefs(r.MqlRuntime, ids)
 }
 
 func (r *mqlStackitServer) securityGroups() ([]any, error) {
@@ -337,7 +334,7 @@ func (r *mqlStackit) volumes() ([]any, error) {
 	resp, err := client.DefaultAPI.ListVolumes(bgctx(), c.ProjectID(), c.Region()).Execute()
 	if err != nil {
 		if isAccessDenied(err) {
-			return []any{}, nil
+			return deniedList(err)
 		}
 		return nil, err
 	}
@@ -458,6 +455,9 @@ func buildVolume(runtime *plugin.Runtime, v *iaas.Volume) (plugin.Resource, erro
 		"labels":                 labelData(v.GetLabels()),
 		"encryptionKeyProjectId": llx.StringData(enc.projectID),
 	}
+	secureBoot, uefi := imageConfigBootFlags(v.GetImageConfigOk())
+	args["secureBoot"] = llx.BoolDataPtr(secureBoot)
+	args["uefi"] = llx.BoolDataPtr(uefi)
 	res, err := CreateResource(runtime, "stackit.volume", args)
 	if err != nil {
 		return nil, err
@@ -496,16 +496,7 @@ func (r *mqlStackitVolume) id() (string, error) {
 }
 
 func (r *mqlStackitVolume) sourceVolume() (*mqlStackitVolume, error) {
-	if r.cacheSourceVolumeID == "" {
-		return markNull[mqlStackitVolume](&r.SourceVolume)
-	}
-	res, err := NewResource(r.MqlRuntime, "stackit.volume", map[string]*llx.RawData{
-		"id": llx.StringData(r.cacheSourceVolumeID),
-	})
-	if err != nil {
-		return nil, err
-	}
-	return res.(*mqlStackitVolume), nil
+	return refByKey(r.MqlRuntime, "stackit.volume", "id", r.cacheSourceVolumeID, &r.SourceVolume)
 }
 
 func initStackitVolume(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -530,55 +521,19 @@ func initStackitVolume(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 }
 
 func (r *mqlStackitVolume) image() (*mqlStackitImage, error) {
-	if r.ImageId.Data == "" {
-		return markNull[mqlStackitImage](&r.Image)
-	}
-	res, err := NewResource(r.MqlRuntime, "stackit.image", map[string]*llx.RawData{
-		"id": llx.StringData(r.ImageId.Data),
-	})
-	if err != nil {
-		return nil, err
-	}
-	return res.(*mqlStackitImage), nil
+	return refByKey(r.MqlRuntime, "stackit.image", "id", r.ImageId.Data, &r.Image)
 }
 
 func (r *mqlStackitVolume) server() (*mqlStackitServer, error) {
-	if r.ServerId.Data == "" {
-		return markNull[mqlStackitServer](&r.Server)
-	}
-	res, err := NewResource(r.MqlRuntime, "stackit.server", map[string]*llx.RawData{
-		"id": llx.StringData(r.ServerId.Data),
-	})
-	if err != nil {
-		return nil, err
-	}
-	return res.(*mqlStackitServer), nil
+	return refByKey(r.MqlRuntime, "stackit.server", "id", r.ServerId.Data, &r.Server)
 }
 
 func (r *mqlStackitVolume) sourceSnapshot() (*mqlStackitSnapshot, error) {
-	if r.SourceSnapshotId.Data == "" {
-		return markNull[mqlStackitSnapshot](&r.SourceSnapshot)
-	}
-	res, err := NewResource(r.MqlRuntime, "stackit.snapshot", map[string]*llx.RawData{
-		"id": llx.StringData(r.SourceSnapshotId.Data),
-	})
-	if err != nil {
-		return nil, err
-	}
-	return res.(*mqlStackitSnapshot), nil
+	return refByKey(r.MqlRuntime, "stackit.snapshot", "id", r.SourceSnapshotId.Data, &r.SourceSnapshot)
 }
 
 func (r *mqlStackitVolume) sourceBackup() (*mqlStackitBackup, error) {
-	if r.SourceBackupId.Data == "" {
-		return markNull[mqlStackitBackup](&r.SourceBackup)
-	}
-	res, err := NewResource(r.MqlRuntime, "stackit.backup", map[string]*llx.RawData{
-		"id": llx.StringData(r.SourceBackupId.Data),
-	})
-	if err != nil {
-		return nil, err
-	}
-	return res.(*mqlStackitBackup), nil
+	return refByKey(r.MqlRuntime, "stackit.backup", "id", r.SourceBackupId.Data, &r.SourceBackup)
 }
 
 // encryptionKey resolves the customer-managed key that wraps the volume's
@@ -631,7 +586,7 @@ func (r *mqlStackit) snapshots() ([]any, error) {
 	resp, err := client.DefaultAPI.ListSnapshotsInProject(bgctx(), c.ProjectID(), c.Region()).Execute()
 	if err != nil {
 		if isAccessDenied(err) {
-			return []any{}, nil
+			return deniedList(err)
 		}
 		return nil, err
 	}
@@ -657,6 +612,7 @@ func buildSnapshot(runtime *plugin.Runtime, s *iaas.Snapshot) (plugin.Resource, 
 		"size":             llx.IntData(int64(s.GetSize())),
 		"availabilityZone": llx.StringData(s.GetAvailabilityZone()),
 		"volumeId":         llx.StringData(s.GetVolumeId()),
+		"encrypted":        llx.BoolDataPtr(s.Encrypted),
 		"createdAt":        llx.TimeDataPtr(timeOrNil(createdAt, ok1)),
 		"updatedAt":        llx.TimeDataPtr(timeOrNil(updatedAt, ok2)),
 		"labels":           labelData(s.GetLabels()),
@@ -690,16 +646,7 @@ func initStackitSnapshot(runtime *plugin.Runtime, args map[string]*llx.RawData) 
 }
 
 func (r *mqlStackitSnapshot) volume() (*mqlStackitVolume, error) {
-	if r.VolumeId.Data == "" {
-		return markNull[mqlStackitVolume](&r.Volume)
-	}
-	res, err := NewResource(r.MqlRuntime, "stackit.volume", map[string]*llx.RawData{
-		"id": llx.StringData(r.VolumeId.Data),
-	})
-	if err != nil {
-		return nil, err
-	}
-	return res.(*mqlStackitVolume), nil
+	return refByKey(r.MqlRuntime, "stackit.volume", "id", r.VolumeId.Data, &r.Volume)
 }
 
 // ------------------------- images -------------------------
@@ -713,7 +660,7 @@ func (r *mqlStackit) images() ([]any, error) {
 	resp, err := client.DefaultAPI.ListImages(bgctx(), c.ProjectID(), c.Region()).Execute()
 	if err != nil {
 		if isAccessDenied(err) {
-			return []any{}, nil
+			return deniedList(err)
 		}
 		return nil, err
 	}
@@ -774,7 +721,20 @@ func buildImage(runtime *plugin.Runtime, img *iaas.Image) (plugin.Resource, erro
 		"updatedAt":   llx.TimeDataPtr(timeOrNil(updatedAt, ok2)),
 		"labels":      labelData(img.GetLabels()),
 	}
+	secureBoot, uefi := imageConfigBootFlags(img.GetConfigOk())
+	args["secureBoot"] = llx.BoolDataPtr(secureBoot)
+	args["uefi"] = llx.BoolDataPtr(uefi)
 	return CreateResource(runtime, "stackit.image", args)
+}
+
+// imageConfigBootFlags reads the Secure Boot and UEFI flags of an image
+// configuration, nil for either one the configuration does not carry and for
+// both when there is no configuration.
+func imageConfigBootFlags(cfg *iaas.ImageConfig, ok bool) (secureBoot, uefi *bool) {
+	if !ok || cfg == nil {
+		return nil, nil
+	}
+	return optBool(cfg.GetSecureBootOk()), optBool(cfg.GetUefiOk())
 }
 
 func (r *mqlStackitImage) id() (string, error) {
@@ -808,9 +768,16 @@ func (r *mqlStackitImage) fetchShare() (*iaas.ImageShare, error) {
 	}
 	resp, err := client.DefaultAPI.GetImageShare(bgctx(), c.ProjectID(), c.Region(), r.Id.Data).Execute()
 	if err != nil {
-		if isAccessDenied(err) || isNotFound(err) {
+		if isNotFound(err) {
 			r.shareFetched.Store(true)
 			return nil, nil
+		}
+		if isAccessDenied(err) {
+			if !plugin.StructuredErrors() {
+				r.shareFetched.Store(true)
+				return nil, nil
+			}
+			return nil, refusal(err)
 		}
 		return nil, err
 	}
@@ -867,7 +834,7 @@ func (r *mqlStackit) networks() ([]any, error) {
 	resp, err := client.DefaultAPI.ListNetworks(bgctx(), c.ProjectID(), c.Region()).Execute()
 	if err != nil {
 		if isAccessDenied(err) {
-			return []any{}, nil
+			return deniedList(err)
 		}
 		return nil, err
 	}
@@ -1039,7 +1006,7 @@ func (r *mqlStackit) publicIps() ([]any, error) {
 	resp, err := client.DefaultAPI.ListPublicIPs(bgctx(), c.ProjectID(), c.Region()).Execute()
 	if err != nil {
 		if isAccessDenied(err) {
-			return []any{}, nil
+			return deniedList(err)
 		}
 		return nil, err
 	}
@@ -1101,7 +1068,7 @@ func (r *mqlStackit) securityGroups() ([]any, error) {
 	resp, err := client.DefaultAPI.ListSecurityGroups(bgctx(), c.ProjectID(), c.Region()).Execute()
 	if err != nil {
 		if isAccessDenied(err) {
-			return []any{}, nil
+			return deniedList(err)
 		}
 		return nil, err
 	}
@@ -1187,7 +1154,7 @@ func (r *mqlStackitSecurityGroup) rules() ([]any, error) {
 		resp, err := client.DefaultAPI.ListSecurityGroupRules(bgctx(), c.ProjectID(), c.Region(), r.Id.Data).Execute()
 		if err != nil {
 			if isAccessDenied(err) {
-				return []any{}, nil
+				return deniedList(err)
 			}
 			return nil, err
 		}
@@ -1229,6 +1196,7 @@ func securityGroupRuleArgs(securityGroupID string, rule *iaas.SecurityGroupRule)
 	}
 
 	createdAt, okCreated := rule.GetCreatedAtOk()
+	updatedAt, okUpdated := rule.GetUpdatedAtOk()
 
 	return map[string]*llx.RawData{
 		"id":                    llx.StringData(rule.GetId()),
@@ -1244,6 +1212,7 @@ func securityGroupRuleArgs(securityGroupID string, rule *iaas.SecurityGroupRule)
 		"ipRange":               llx.StringData(rule.GetIpRange()),
 		"remoteSecurityGroupId": llx.StringData(rule.GetRemoteSecurityGroupId()),
 		"createdAt":             llx.TimeDataPtr(timeOrNil(createdAt, okCreated)),
+		"updatedAt":             llx.TimeDataPtr(timeOrNil(updatedAt, okUpdated)),
 	}
 }
 
@@ -1276,7 +1245,7 @@ func (r *mqlStackit) keyPairs() ([]any, error) {
 	resp, err := client.DefaultAPI.ListKeyPairs(bgctx()).Execute()
 	if err != nil {
 		if isAccessDenied(err) {
-			return []any{}, nil
+			return deniedList(err)
 		}
 		return nil, err
 	}
@@ -1303,7 +1272,27 @@ func buildKeyPair(runtime *plugin.Runtime, kp *iaas.Keypair) (plugin.Resource, e
 		"updatedAt":   llx.TimeDataPtr(timeOrNil(updatedAt, ok2)),
 		"labels":      labelData(kp.GetLabels()),
 	}
+	maps.Copy(args, keyPairPublicKeyArgs(kp.GetPublicKey()))
 	return CreateResource(runtime, "stackit.keyPair", args)
+}
+
+// keyPairPublicKeyArgs returns the algorithm, bits and fingerprintSha256
+// fields parsed from a key pair's OpenSSH public key. All three are null when
+// the key cannot be parsed, and bits is null for a key type with no known size.
+func keyPairPublicKeyArgs(publicKey string) map[string]*llx.RawData {
+	var algorithm, fingerprint *string
+	var bits *int64
+	if key, ok := sshutil.ParsePublicKeyLine(publicKey); ok {
+		algorithm, fingerprint = &key.Algorithm, &key.Fingerprint
+		if key.Bits != 0 {
+			bits = &key.Bits
+		}
+	}
+	return map[string]*llx.RawData{
+		"algorithm":         llx.StringDataPtr(algorithm),
+		"bits":              llx.IntDataPtr(bits),
+		"fingerprintSha256": llx.StringDataPtr(fingerprint),
+	}
 }
 
 func (r *mqlStackitKeyPair) id() (string, error) {

@@ -22,9 +22,11 @@ import (
 	"go.mondoo.com/mql/types"
 )
 
-// defaultJavaPaths are searched for pom.xml, gradle.lockfile, and JAR files.
-// Only top-level files in these directories are scanned; use java.packages(path: "/specific/dir")
-// for recursive or targeted scanning.
+// defaultJavaPaths are searched for pom.xml, gradle.lockfile, and Java
+// archives (JAR, WAR, EAR).
+// Only top-level files in these directories are scanned, except in
+// defaultJavaArchiveTrees; use java.packages(path: "/specific/dir") for
+// targeted scanning.
 var defaultJavaPaths = []string{
 	// Common deployment locations
 	"/app",
@@ -35,6 +37,24 @@ var defaultJavaPaths = []string{
 	"/usr/src/app",
 	"/home/*/app",
 }
+
+// defaultJavaArchiveTrees are default paths whose subdirectories are searched
+// for JAR files as well, down to javaArchiveSearchDepth. SUSE, Fedora and RHEL
+// install packaged jars in the JPackage layout, one subdirectory per package
+// (/usr/share/java/log4j/log4j-core.jar). The other default paths are
+// application directories, often holding node_modules or vendor trees with
+// thousands of entries, which cost a round trip each over SSH.
+var defaultJavaArchiveTrees = []string{
+	"/usr/share/java",
+}
+
+// javaArchiveSearchDepth is how many levels of subdirectories below a search
+// directory are scanned for archives. One covers the JPackage layout SUSE,
+// Fedora and RHEL install packaged jars in (/usr/share/java/log4j/log4j-core.jar)
+// and keeps the walk to one listing per subdirectory: only the entries of the
+// search directory itself are stat'ed, and over SSH with --sudo every stat is
+// a command of its own.
+const javaArchiveSearchDepth = 1
 
 func initJavaPackages(_ *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	if x, ok := args["path"]; ok {
@@ -88,39 +108,7 @@ func (r *mqlJavaPackages) gatherData() error {
 		transitiveDeps = t
 		filePaths = f
 	} else {
-		// Search default locations
-		for _, searchPath := range defaultJavaPaths {
-			// Look for pom.xml
-			matches, err := afero.Glob(fs, filepath.Join(searchPath, "pom.xml"))
-			if err == nil {
-				for _, match := range matches {
-					_, d, t, f := collectJavaPackages(afs, match)
-					directDeps = append(directDeps, d...)
-					transitiveDeps = append(transitiveDeps, t...)
-					filePaths = append(filePaths, f...)
-				}
-			}
-
-			// Look for gradle.lockfile
-			matches, err = afero.Glob(fs, filepath.Join(searchPath, "gradle.lockfile"))
-			if err == nil {
-				for _, match := range matches {
-					_, _, t, f := collectJavaPackages(afs, match)
-					transitiveDeps = append(transitiveDeps, t...)
-					filePaths = append(filePaths, f...)
-				}
-			}
-
-			// Look for JAR files
-			matches, err = afero.Glob(fs, filepath.Join(searchPath, "*.jar"))
-			if err == nil {
-				for _, match := range matches {
-					_, _, t, f := collectJavaPackages(afs, match)
-					transitiveDeps = append(transitiveDeps, t...)
-					filePaths = append(filePaths, f...)
-				}
-			}
-		}
+		directDeps, transitiveDeps, filePaths = collectJavaDefaults(afs, defaultJavaPaths)
 	}
 
 	// Sort packages
@@ -140,8 +128,10 @@ func (r *mqlJavaPackages) gatherData() error {
 
 	// Set list as the union of all packages (transitive already includes direct
 	// for most formats; for JAR scanning, packages go into transitiveDeps only).
-	// Deduplicate by name@version.
-	allPkgs := deduplicatePackages(append(transitiveDeps, directDeps...))
+	// A package is listed once per file it was found in, so every copy of a
+	// jar is reported.
+	allPkgs := append(transitiveDeps, directDeps...)
+	allPkgs = deduplicatePackages(allPkgs, resolveTruststorePaths(conn, javaEvidenceFiles(allPkgs)))
 	slices.SortFunc(allPkgs, languages.SortFn)
 	allResources, err := newJavaPackageList(r.MqlRuntime, allPkgs)
 	if err != nil {
@@ -171,6 +161,98 @@ func (r *mqlJavaPackages) gatherData() error {
 
 	r.fetched = true
 	return nil
+}
+
+// collectJavaDefaults searches the default locations: pom.xml,
+// gradle.lockfile and Java archives in each directory, and archives in the
+// subdirectories of defaultJavaArchiveTrees.
+func collectJavaDefaults(afs *afero.Afero, searchPaths []string) ([]*languages.Package, []*languages.Package, []string) {
+	var directDeps []*languages.Package
+	var transitiveDeps []*languages.Package
+	var filePaths []string
+
+	for _, searchPath := range searchPaths {
+		// Look for pom.xml
+		matches, err := afero.Glob(afs.Fs, filepath.Join(searchPath, "pom.xml"))
+		if err == nil {
+			for _, match := range matches {
+				_, d, t, f := collectJavaPackages(afs, match)
+				directDeps = append(directDeps, d...)
+				transitiveDeps = append(transitiveDeps, t...)
+				filePaths = append(filePaths, f...)
+			}
+		}
+
+		// Look for gradle.lockfile
+		matches, err = afero.Glob(afs.Fs, filepath.Join(searchPath, "gradle.lockfile"))
+		if err == nil {
+			for _, match := range matches {
+				_, _, t, f := collectJavaPackages(afs, match)
+				transitiveDeps = append(transitiveDeps, t...)
+				filePaths = append(filePaths, f...)
+			}
+		}
+
+		// Look for archives: JAR, WAR, EAR and the other extensions the path
+		// scan reads, in any case
+		dirs, err := afero.Glob(afs.Fs, searchPath)
+		if err != nil {
+			continue
+		}
+		depth := 0
+		if slices.Contains(defaultJavaArchiveTrees, searchPath) {
+			depth = javaArchiveSearchDepth
+		}
+		for _, dir := range dirs {
+			for _, match := range findJavaArchives(afs, dir, depth, jarscanner.IsArchive) {
+				_, _, t, f := collectJavaPackages(afs, match)
+				transitiveDeps = append(transitiveDeps, t...)
+				filePaths = append(filePaths, f...)
+			}
+		}
+	}
+
+	return directDeps, transitiveDeps, filePaths
+}
+
+// findJavaArchives lists the files in dir whose names match, then those in
+// its subdirectories down to depth levels, in name order.
+//
+// Names are read without a stat per entry, and only an entry that does not
+// match and could still be descended into is stat'ed: over SSH with --sudo
+// every stat is a command of its own, and directories such as
+// /usr/local/lib/python3.x/site-packages hold hundreds of entries.
+func findJavaArchives(afs *afero.Afero, dir string, depth int, match func(name string) bool) []string {
+	f, err := afs.Open(dir)
+	if err != nil {
+		return nil
+	}
+	names, err := f.Readdirnames(-1)
+	f.Close()
+	if err != nil {
+		return nil
+	}
+	slices.Sort(names)
+
+	var res []string
+	var subdirs []string
+	for _, name := range names {
+		p := filepath.Join(dir, name)
+		if match(name) {
+			res = append(res, p)
+			continue
+		}
+		if depth == 0 {
+			continue
+		}
+		if isDir, err := afs.IsDir(p); err == nil && isDir {
+			subdirs = append(subdirs, p)
+		}
+	}
+	for _, sub := range subdirs {
+		res = append(res, findJavaArchives(afs, sub, depth-1, match)...)
+	}
+	return res
 }
 
 // collectJavaPackages parses Java package metadata from a given path.
@@ -224,18 +306,11 @@ func collectJavaFromDir(afs *afero.Afero, dir string) (*languages.Package, []*la
 		files = append(files, f...)
 	}
 
-	// Scan JAR files in the directory
-	entries, err := afs.ReadDir(dir)
-	if err == nil {
-		for _, entry := range entries {
-			if entry.IsDir() || !jarscanner.IsArchive(entry.Name()) {
-				continue
-			}
-			jarPath := filepath.Join(dir, entry.Name())
-			_, _, t, f := collectFromArchive(afs, jarPath)
-			transitive = append(transitive, t...)
-			files = append(files, f...)
-		}
+	// Scan JAR files in the directory and its subdirectories
+	for _, jarPath := range findJavaArchives(afs, dir, javaArchiveSearchDepth, jarscanner.IsArchive) {
+		_, _, t, f := collectFromArchive(afs, jarPath)
+		transitive = append(transitive, t...)
+		files = append(files, f...)
 	}
 
 	return root, direct, transitive, files
@@ -290,16 +365,67 @@ func collectFromArchive(afs *afero.Afero, path string) (*languages.Package, []*l
 	return nil, nil, packages, []string{path}
 }
 
-// deduplicatePackages removes duplicate packages by name@version.
-func deduplicatePackages(pkgs []*languages.Package) []*languages.Package {
-	seen := make(map[string]bool)
-	var result []*languages.Package
+// javaPackageFile is the path of the file a package was found in, as it is
+// reported in its files: the archive, pom.xml or gradle.lockfile. A jar nested
+// in another archive is named as <archive>!<entry>.
+func javaPackageFile(pkg *languages.Package) string {
+	if len(pkg.EvidenceList) == 0 || pkg.EvidenceList[0] == nil {
+		return ""
+	}
+	return pkg.EvidenceList[0].Value
+}
+
+// javaEvidenceFiles lists the files on disk the packages were found in, once
+// each: for a nested jar, the outermost archive.
+func javaEvidenceFiles(pkgs []*languages.Package) []string {
+	seen := map[string]struct{}{}
+	var res []string
 	for _, pkg := range pkgs {
-		key := pkg.Name + "@" + pkg.Version
-		if seen[key] {
+		file, _, _ := strings.Cut(javaPackageFile(pkg), "!")
+		if file == "" {
 			continue
 		}
-		seen[key] = true
+		if _, ok := seen[file]; ok {
+			continue
+		}
+		seen[file] = struct{}{}
+		res = append(res, file)
+	}
+	return res
+}
+
+// deduplicatePackages keeps one package per name, version and file it was
+// found in. The same name and version in two files are two copies of the
+// artifact, and both are kept. What is dropped is the same package reported
+// twice for one file: a pom.xml dependency is in both its direct and its
+// transitive list, and a jar reached under two names through a symlink is
+// scanned once per name.
+//
+// realPaths maps a file to the path it resolves to once symlinks are followed;
+// a file missing from it is taken as it is. Of the names that resolve to the
+// same file, the one that is not a link is kept.
+func deduplicatePackages(pkgs []*languages.Package, realPaths map[string]string) []*languages.Package {
+	idx := make(map[string]int)
+	var result []*languages.Package
+	for _, pkg := range pkgs {
+		file, entry, nested := strings.Cut(javaPackageFile(pkg), "!")
+		realFile := file
+		if r, ok := realPaths[file]; ok {
+			realFile = r
+		}
+		key := pkg.Name + "@" + pkg.Version + "\x00" + realFile
+		if nested {
+			key += "!" + entry
+		}
+		if i, ok := idx[key]; ok {
+			// Prefer the file's own name over a link to it.
+			keptFile, _, _ := strings.Cut(javaPackageFile(result[i]), "!")
+			if keptFile != realFile && file == realFile {
+				result[i] = pkg
+			}
+			continue
+		}
+		idx[key] = len(result)
 		result = append(result, pkg)
 	}
 	return result

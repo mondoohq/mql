@@ -4,36 +4,48 @@
 package resources
 
 import (
+	"bytes"
 	"strings"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
-	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/plist"
 	"go.mondoo.com/mql/types"
 )
 
+const systemExtensionsDbPath = "/Library/SystemExtensions/db.plist"
+
 func (m *mqlMacos) systemExtensions() ([]any, error) {
-	conn := m.MqlRuntime.Connection.(shared.Connection)
-
-	f, err := conn.FileSystem().Open("/Library/SystemExtensions/db.plist")
+	res, err := NewResource(m.MqlRuntime, "file", map[string]*llx.RawData{
+		"path": llx.StringData(systemExtensionsDbPath),
+	})
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	f := res.(*mqlFile)
+	exists := f.GetExists()
+	if exists.Error != nil {
+		return nil, exists.Error
+	}
+	// macOS creates the database when the first system extension is
+	// activated; without it there are none.
+	if !exists.Data {
+		return []any{}, nil
+	}
+	content := f.GetContent()
+	if content.Error != nil {
+		return nil, content.Error
+	}
 
-	systemExtensionDb, err := plist.Decode(f)
+	extensions, extensionPolicies, err := parseSystemExtensionsDb([]byte(content.Data))
 	if err != nil {
 		return nil, err
 	}
-
-	extensions := systemExtensionDb["extensions"].([]any)
-	extensionPolicies := systemExtensionDb["extensionPolicies"].([]any)
 
 	list := []any{}
 	for i := range extensions {
-		ex, err := newMacosSystemExtension(m.MqlRuntime, extensions[i].(map[string]any), extensionPolicies)
+		ex, err := newMacosSystemExtension(m.MqlRuntime, extensions[i], extensionPolicies)
 		if err != nil {
 			return nil, err
 		}
@@ -41,6 +53,24 @@ func (m *mqlMacos) systemExtensions() ([]any, error) {
 	}
 
 	return list, nil
+}
+
+// parseSystemExtensionsDb returns the extensions and extension policies of
+// /Library/SystemExtensions/db.plist. Entries that are not dicts are skipped.
+func parseSystemExtensionsDb(data []byte) ([]map[string]any, []any, error) {
+	db, err := plist.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, nil, err
+	}
+	rawExtensions, _ := db["extensions"].([]any)
+	extensionPolicies, _ := db["extensionPolicies"].([]any)
+	extensions := make([]map[string]any, 0, len(rawExtensions))
+	for i := range rawExtensions {
+		if ex, ok := rawExtensions[i].(map[string]any); ok {
+			extensions = append(extensions, ex)
+		}
+	}
+	return extensions, extensionPolicies, nil
 }
 
 func newMacosSystemExtension(runtime *plugin.Runtime, extension plist.Data, extensionPolicies []any) (*mqlMacosSystemExtension, error) {

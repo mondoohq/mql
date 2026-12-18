@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -81,11 +82,11 @@ func identifierProvider(schema resources.ResourcesSchema, id string) string {
 	}
 	name := id
 	for {
-		i := strings.LastIndexByte(name, '.')
-		if i <= 0 {
+		before, _, ok := strings.CutLast(name, ".")
+		if !ok || before == "" {
 			return ""
 		}
-		name = name[:i]
+		name = before
 		if info := schema.Lookup(name); info != nil && info.Provider != "" {
 			return info.Provider
 		}
@@ -244,6 +245,10 @@ type varmap struct {
 	blockref uint64
 	parent   *varmap
 	vars     map[string]variable
+	// assigned holds the refs of every `name = value` in this scope, including
+	// the ones a later assignment to the same name shadowed. A definition is
+	// never a result of its own.
+	assigned map[uint64]struct{}
 }
 
 func newvarmap(blockref uint64, parent *varmap) *varmap {
@@ -251,6 +256,7 @@ func newvarmap(blockref uint64, parent *varmap) *varmap {
 		blockref: blockref,
 		parent:   parent,
 		vars:     map[string]variable{},
+		assigned: map[uint64]struct{}{},
 	}
 }
 
@@ -268,8 +274,10 @@ func (vm *varmap) add(name string, v variable) {
 	vm.vars[name] = v
 }
 
-func (vm *varmap) len() int {
-	return len(vm.vars)
+// assign adds a variable the user defined with `name = value`
+func (vm *varmap) assign(name string, v variable) {
+	vm.vars[name] = v
+	vm.assigned[v.ref] = struct{}{}
 }
 
 type CompilerConfig struct {
@@ -284,6 +292,14 @@ type CompilerConfig struct {
 	// is set per compile. Off by default, which reproduces today's behavior
 	// exactly: nothing is marked and the runtime keeps propagating null.
 	Strict bool
+
+	// FieldValues limits the values of a field, by the label of the field as
+	// the compiler writes it for a result, for example "asset.platform". The compile fails when the MQL uses such a
+	// field with a raw value that is not one of them: in an operator, in
+	// contains, in, notIn, and in the contains functions of a list. Empty by
+	// default: the compiler then accepts each value, as it always did. A lint
+	// uses it to find a name that no provider sets.
+	FieldValues map[string]FieldValues
 
 	// Translations is the downgrade catalog of the loaded providers, and
 	// DowngradeFloor the oldest version of each provider this compile should
@@ -324,6 +340,13 @@ type CompilerConfig struct {
 	// reachable only through resources marked `@global`, and a compile without a
 	// root is an error rather than a silent fall back to global resolution.
 	RootedNamespace bool
+
+	// Cache lets this compile use the compile cache (see cache.go). It is for
+	// a caller that knows it compiles the same queries many times against one
+	// schema, such as a scan of many assets; a caller that compiles a query
+	// once leaves it off and keeps nothing it will not use again.
+	// MQL_COMPILE_CACHE turns the cache on for every compile of the process.
+	Cache bool
 }
 
 func (c *CompilerConfig) EnableStats() {
@@ -1292,8 +1315,17 @@ func (c *compiler) resourceArgs(resource *resources.ResourceInfo, args []*parser
 	res := make([]*llx.Primitive, len(args)*2)
 	for idx := range args {
 		arg := args[idx]
-		field, ok := resource.Fields[arg.Name]
-		if !ok {
+		// A named argument is either a field or one of the resource's init
+		// parameters, e.g. sudoers(path: "/etc/sudoers"), where path is not a
+		// field but the init signature takes it.
+		var ft types.Type
+		isInitArg := false
+		if field, ok := resource.Fields[arg.Name]; ok {
+			ft = types.Type(field.Type)
+		} else if initArg := findInitArg(resource.Init, arg.Name); initArg != nil {
+			ft = types.Type(initArg.Type)
+			isInitArg = true
+		} else {
 			return nil, errors.New("resource " + resource.Name + " does not have a field named " + arg.Name)
 		}
 
@@ -1307,8 +1339,14 @@ func (c *compiler) resourceArgs(resource *resources.ResourceInfo, args []*parser
 			return nil, err
 		}
 
-		ft := types.Type(field.Type)
-		if vt != ft {
+		// Init parameters follow the same type rules as positional arguments
+		// (see unnamedArgs): any type is accepted for an `any` parameter, and
+		// a dict is accepted for a string, which LLX casts.
+		typeOK := vt == ft
+		if !typeOK && isInitArg {
+			typeOK = ft == types.Any || (vt == types.Dict && ft == types.String)
+		}
+		if !typeOK {
 			return nil, errors.New("Wrong type for field " + arg.Name + " in resource " + resource.Name + ": expected " + ft.Label() + ", got " + vt.Label())
 		}
 
@@ -1317,6 +1355,20 @@ func (c *compiler) resourceArgs(resource *resources.ResourceInfo, args []*parser
 	}
 
 	return res, nil
+}
+
+// findInitArg returns the init parameter with the given name, or nil if the
+// resource has no init signature or no such parameter.
+func findInitArg(init *resources.Init, name string) *resources.TypedArg {
+	if init == nil {
+		return nil
+	}
+	for _, arg := range init.Args {
+		if arg != nil && arg.Name == name {
+			return arg
+		}
+	}
+	return nil
 }
 
 func (c *compiler) compileBuiltinFunction(h *compileHandler, id string, binding *variable, call *parser.Call) (types.Type, error) {
@@ -1443,7 +1495,13 @@ func (c *compiler) compileBoundIdentifierWithMqlCtx(id string, binding *variable
 					if call != nil && len(call.Function) > 0 {
 						realResource := c.Schema.Lookup(typ.ResourceName())
 						if realResource == nil {
-							return true, types.Nil, errors.New("could not find resource " + typ.ResourceName())
+							// Classified rather than bare (ADR 046): downstream
+							// this means the asset went away mid-scan, and
+							// cnspec reads it today by matching the message
+							// prefix. The message is unchanged so that match
+							// keeps working until it reads the kind instead.
+							return true, types.Nil, llx.AssetVanished(
+								errors.New("could not find resource " + typ.ResourceName()))
 						}
 						args, err := c.resourceArgs(realResource, call.Function)
 						if err != nil {
@@ -1894,10 +1952,8 @@ func (c *compiler) noteIfUnrooted(resource *resources.ResourceInfo) {
 		return
 	}
 
-	for _, existing := range c.Result.UnrootedResources {
-		if existing == resource.Id {
-			return
-		}
+	if slices.Contains(c.Result.UnrootedResources, resource.Id) {
+		return
 	}
 	c.Result.UnrootedResources = append(c.Result.UnrootedResources, resource.Id)
 }
@@ -2095,9 +2151,14 @@ func (c *compiler) compileIdentifier(id string, callBinding *variable, calls []*
 		}
 	}
 
-	found, restCalls, typ, err = c.compileResource(id, calls)
+	// Kept out of restCalls: compileResource reports a miss as `false, nil, ...`,
+	// and assigning that into restCalls threw away the rest of the chain for
+	// every branch below - `params { a.b.c }` compiled to `params["a"]` and
+	// answered with the whole subtree under "a".
+	var resourceCalls []*parser.Call
+	found, resourceCalls, typ, err = c.compileResource(id, calls)
 	if found {
-		return restCalls, typ, err
+		return resourceCalls, typ, err
 	}
 
 	// Support easy accessors for dicts and maps, e.g:
@@ -2315,6 +2376,16 @@ func (c *compiler) compileOperand(operand *parser.Operand) (*llx.Primitive, erro
 		// special case for empty: there's no ref for an empty value
 		// since we're not really referencing anything
 		res = llx.EmptyPrimitive
+		// So there is nothing to call anything on either. `empty.length`
+		// gets here, and so does `x == empty` with a next line that starts
+		// with `[`, which goes on with this one.
+		if len(calls) > 0 {
+			what := "a field"
+			if calls[0].Accessor != nil {
+				what = "an element"
+			}
+			return nil, errors.New("cannot ask for " + what + " of `empty`")
+		}
 	} else {
 		id := *operand.Value.Ident
 		orgcalls := calls
@@ -2640,6 +2711,7 @@ func (c *compiler) compileExpressions(expressions []*parser.Expression) error {
 
 func (c *compiler) postCompile() {
 	code := c.Result.CodeV2
+
 	// Use index-based loop instead of range so that blocks appended by
 	// expandResourceFields (nested @defaults) are visited in the same pass.
 	for i := 0; i < len(code.Blocks); i++ {
@@ -2662,9 +2734,20 @@ func (c *compiler) postCompile() {
 				continue
 			}
 
+			// A variable definition is not a result: updateEntrypoints removes
+			// it after this pass, and expanding it first would replace its ref,
+			// so `x = file(...)` was evaluated with the file's default fields and
+			// scored. An assessment in a variable (`x = users.all(...)`) still
+			// expands: that only adds the failing items' default fields as a
+			// datapoint.
+			if block == c.block {
+				if _, ok := c.vars.assigned[ref]; ok && !isAssessment(chunk.Id) {
+					continue
+				}
+			}
+
 			chunk, typ, ref := c.expandListResource(chunk, ref)
-			switch chunk.Id {
-			case "$one", "$all", "$none", "$any":
+			if isAssessment(chunk.Id) {
 				// default fields
 				ref = chunk.Function.Binding
 				chunk := code.Chunk(ref)
@@ -2680,11 +2763,20 @@ func (c *compiler) postCompile() {
 					block.Datapoints = append(block.Datapoints, autoExpandRef)
 					c.addValueFieldChunks(ref, autoExpandRef)
 				}
-			default:
+			} else {
 				c.expandResourceFields(chunk, typ, ref)
 			}
 		}
 	}
+}
+
+// isAssessment is true for the chunk IDs of .one/.all/.none/.any
+func isAssessment(id string) bool {
+	switch id {
+	case "$one", "$all", "$none", "$any":
+		return true
+	}
+	return false
 }
 
 // addValueFieldChunks takes the value fields of the assessment and adds them to the
@@ -2825,8 +2917,8 @@ func (c *compiler) addValueFieldChunks(ref uint64, autoExpandRef uint64) {
 	// for the predicate(s) of the .all()/.none()/... function
 	var assessmentBlock *llx.Block
 	// find the referenced block for the where function
-	for i := len(whereChunk.Function.Args) - 1; i >= 0; i-- {
-		arg := whereChunk.Function.Args[i]
+	for _, arg := range slices.Backward(whereChunk.Function.Args) {
+
 		if types.Type(arg.Type).Underlying() == types.FunctionLike {
 			raw := arg.RawData()
 			blockRef := raw.Value.(uint64)
@@ -2873,9 +2965,18 @@ func (c *compiler) addValueFieldChunks(ref uint64, autoExpandRef uint64) {
 		return true
 	})
 
+	leafFieldsOnly := c.Features.IsActive(mql.AssessmentLeafFields)
 	visitTreeNodes(&assessmentBlockTree, assessmentBlockTree.nodes[0], make([]string, 0, 16), func(tree *fieldTree, node *fieldTreeNode, path []string) {
 		// add the node to the assessment block tree
 		chunkAdded := addToTree(&defaultFieldsBlockTree, path, defaultFieldsRef, defaultFieldsBlock, node.chunk)
+		// A resource the predicate only passes through (authMethods in
+		// authMethods.registrationDetails) stays in the block as the binding of
+		// its children but is not an entrypoint: postCompile expands every
+		// resource entrypoint with its @defaults, which would run fields the
+		// check never asked for, for every failing item.
+		if leafFieldsOnly && len(node.children) != 0 && types.Type(node.chunk.Function.GetType()).IsResource() {
+			return
+		}
 		if chunkAdded && node.chunk.Function != nil {
 			defaultFieldsBlock.Entrypoints = append(defaultFieldsBlock.Entrypoints, (defaultFieldsRef&0xFFFFFFFF00000000)|uint64(len(defaultFieldsBlock.Chunks)))
 		}
@@ -3002,21 +3103,10 @@ func (c *compiler) updateEntrypoints() {
 	code := c.Result.CodeV2
 
 	// 1. efficiently remove variable definitions from entrypoints
-	varsByRef := make(map[uint64]variable, c.vars.len())
-	for name, v := range c.vars.vars {
-		if name == "_" {
-			// We need to filter this out. It wasn't an assignment declared by the
-			// user. We will re-introduce it conceptually once we tackle context
-			// information for blocks.
-			continue
-		}
-		varsByRef[v.ref] = v
-	}
-
 	max := len(c.block.Entrypoints)
 	for i := 0; i < max; {
 		ref := c.block.Entrypoints[i]
-		if _, ok := varsByRef[ref]; ok {
+		if _, ok := c.vars.assigned[ref]; ok {
 			c.block.Entrypoints[i], c.block.Entrypoints[max-1] = c.block.Entrypoints[max-1], c.block.Entrypoints[i]
 			max--
 		} else {
@@ -3054,9 +3144,7 @@ func (c *compiler) updateEntrypoints() {
 		res[idx] = ref
 		idx++
 	}
-	sort.Slice(res, func(i, j int) bool {
-		return res[i] < res[j]
-	})
+	slices.Sort(res)
 	c.block.Datapoints = append(c.block.Datapoints, res...)
 	// E.g. in the case of .all(...)/.none(...)/... queries, we have two datapoints bound to the list of resources:
 	// - one with the resource ids
@@ -3066,13 +3154,7 @@ func (c *compiler) updateEntrypoints() {
 	for _, ref := range c.block.Datapoints {
 		chunk := code.Chunk(ref)
 		if chunk.Function != nil {
-			found := false
-			for i := range c.block.Datapoints {
-				if c.block.Datapoints[i] == chunk.Function.Binding {
-					found = true
-					break
-				}
-			}
+			found := slices.Contains(c.block.Datapoints, chunk.Function.Binding)
 			if found {
 				updatedDatapoints = append(updatedDatapoints, ref)
 			}
@@ -3212,6 +3294,13 @@ func Compile(input string, props PropsHandler, conf CompilerConfig) (*llx.CodeBu
 		}
 	}()
 
+	key, cacheable := compileCacheKey(input, conf)
+	if cacheable {
+		if res := cachedCompile(key, props); res != nil {
+			return res, nil
+		}
+	}
+
 	res, err := compile(input, props, conf)
 	if err != nil {
 		return res, err
@@ -3221,5 +3310,8 @@ func Compile(input string, props PropsHandler, conf CompilerConfig) (*llx.CodeBu
 		return res, errors.New("failed to compile: received an unspecified empty code structure")
 	}
 
+	if cacheable {
+		storeCompile(key, res)
+	}
 	return res, nil
 }

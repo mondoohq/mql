@@ -49,7 +49,7 @@ func init() {
 			string("==" + types.Dict):         {f: chunkEqFalseV2, Label: "=="},
 			string("!=" + types.Dict):         {f: chunkNeqTrueV2, Label: "!="},
 			string("==" + types.Empty):        {f: chunkEqTrueV2, Label: "=="},
-			string("!=" + types.Empty):        {f: chunkNeqTrueV2, Label: "!="},
+			string("!=" + types.Empty):        {f: chunkNeqFalseV2, Label: "!="},
 			string("==" + types.ArrayLike):    {f: chunkEqFalseV2, Label: "=="},
 			string("!=" + types.ArrayLike):    {f: chunkNeqTrueV2, Label: "!="},
 			string("==" + types.MapLike):      {f: chunkEqFalseV2, Label: "=="},
@@ -254,7 +254,7 @@ func init() {
 			string("&&" + types.ArrayLike):           {f: floatAndArrayV2, Label: "&&"},
 			string("||" + types.ArrayLike):           {f: floatOrArrayV2, Label: "||"},
 			string("&&" + types.MapLike):             {f: floatAndMapV2, Label: "&&"},
-			string("||" + types.MapLike):             {f: floatOrMapV2, Label: "&&"},
+			string("||" + types.MapLike):             {f: floatOrMapV2, Label: "||"},
 			string("inRange"):                        {f: floatInRange, Label: "inRange"},
 		},
 		types.String: {
@@ -326,7 +326,7 @@ func init() {
 			string("&&" + types.ArrayLike):           {f: stringAndArrayV2, Label: "&&"},
 			string("||" + types.ArrayLike):           {f: stringOrArrayV2, Label: "||"},
 			string("&&" + types.MapLike):             {f: stringAndMapV2, Label: "&&"},
-			string("||" + types.MapLike):             {f: stringOrMapV2, Label: "&&"},
+			string("||" + types.MapLike):             {f: stringOrMapV2, Label: "||"},
 			string("+" + types.String):               {f: stringPlusStringV2, Label: "+"},
 			// fields
 			string("contains" + types.String):              {f: stringContainsString, Label: "contains"},
@@ -348,6 +348,7 @@ func init() {
 			string("lines"):     {f: stringLinesV2, Label: "lines"},
 			string("split"):     {f: stringSplitV2, Label: "split"},
 			string("trim"):      {f: stringTrimV2, Label: "trim"},
+			string("json"):      {f: stringJsonV2, Label: "json"},
 		},
 		types.StringSlice: {
 			// TODO: implement the remaining calls for this type
@@ -376,7 +377,7 @@ func init() {
 			string("==" + types.Regex):               {f: stringCmpStringV2, Label: "=="},
 			string("!=" + types.Regex):               {f: stringNotStringV2, Label: "!="},
 			string("==" + types.Bool):                {f: chunkEqFalseV2, Label: "=="},
-			string("!=" + types.Bool):                {f: chunkNeqFalseV2, Label: "!="},
+			string("!=" + types.Bool):                {f: chunkNeqTrueV2, Label: "!="},
 			string("==" + types.Int):                 {f: regexCmpIntV2, Label: "=="},
 			string("!=" + types.Int):                 {f: regexNotIntV2, Label: "!="},
 			string("==" + types.Float):               {f: regexCmpFloatV2, Label: "=="},
@@ -412,7 +413,7 @@ func init() {
 			string("&&" + types.ArrayLike):           {f: regexAndArrayV2, Label: "&&"},
 			string("||" + types.ArrayLike):           {f: regexOrArrayV2, Label: "||"},
 			string("&&" + types.MapLike):             {f: regexAndMapV2, Label: "&&"},
-			string("||" + types.MapLike):             {f: regexOrMapV2, Label: "&&"},
+			string("||" + types.MapLike):             {f: regexOrMapV2, Label: "||"},
 		},
 		types.Time: {
 			string("==" + types.Nil):       {f: timeCmpNilV2, Label: "=="},
@@ -558,6 +559,7 @@ func init() {
 			"lines":                           {f: dictLinesV2, Label: "lines"},
 			"split":                           {f: dictSplitV2, Label: "split"},
 			"trim":                            {f: dictTrimV2, Label: "trim"},
+			"json":                            {f: dictJsonV2, Label: "json"},
 			"keys":                            {f: dictKeysV2, Label: "keys"},
 			"values":                          {f: dictValuesV2, Label: "values"},
 			"where":                           {f: dictWhere, Label: "where"},
@@ -603,6 +605,7 @@ func init() {
 			string("<=" + types.String):  {f: versionLTEversion, Label: "<="},
 			string(">=" + types.String):  {f: versionGTEversion, Label: ">="},
 			"epoch":                      {f: versionEpoch},
+			"stripEpoch":                 {f: versionStripEpoch},
 			"inRange":                    {f: versionInRange, Label: "inRange"},
 		},
 		types.IP: {
@@ -745,8 +748,8 @@ func init() {
 			"==" + string(types.Empty): {f: mapCmpEmpty},
 			"!=" + string(types.Empty): {f: mapNotEmpty},
 			// {}T -- T
-			string("&&" + types.Bool):      {f: chunkEqFalseV2, Label: "&&"},
-			string("||" + types.Bool):      {f: chunkNeqTrueV2, Label: "||"},
+			string("&&" + types.Bool):      {f: mapAndBoolV2, Label: "&&"},
+			string("||" + types.Bool):      {f: mapOrBoolV2, Label: "||"},
 			string("&&" + types.Int):       {f: mapAndIntV2, Label: "&&"},
 			string("||" + types.Int):       {f: mapOrIntV2, Label: "||"},
 			string("&&" + types.Float):     {f: mapAndFloatV2, Label: "&&"},
@@ -781,8 +784,10 @@ func init() {
 				return e.runBlock(bind, chunk.Function.Args[0], chunk.Function.Args[1:], ref)
 			}},
 			// TODO: [#32] unique builtin fields that need a long-term support in LR
-			string(types.Resource("parse") + ".date"):     {f: resourceDateV2},
-			string(types.Resource("parse") + ".duration"): {f: resourceDuration},
+			string(types.Resource("parse") + ".date"):               {f: resourceDateV2},
+			string(types.Resource("parse") + ".duration"):           {f: resourceDuration},
+			string(types.Resource("file.permissions") + ".atMost"):  {f: filePermissionsAtMost},
+			string(types.Resource("file.permissions") + ".atLeast"): {f: filePermissionsAtLeast},
 		},
 	}
 
@@ -864,6 +869,13 @@ func runResourceFunction(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint
 
 	// watch this field in the resource
 	err := rt.WatchAndUpdate(rr, chunk.Id, wid, func(fieldData any, fieldError error) {
+		// A partial field arrives as the error, the way a provider returns it
+		// (ADR 046 §8): the value stands and the gaps ride beside it.
+		coverageGaps, _ := CoverageGapsOf(fieldError)
+		if coverageGaps != nil {
+			fieldError = nil
+		}
+
 		// A field can be missing from the schema when the compiled bundle and
 		// the loaded provider disagree (e.g. the provider was updated at runtime
 		// independently of the bundle version). Fall back to Unset rather than
@@ -889,9 +901,10 @@ func runResourceFunction(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint
 		// A resource answered by a foreign runtime lives in that asset's tree,
 		// so the next chunk in the chain has to keep asking the same runtime.
 		data := shortCircuitNull(chunk, &RawData{
-			Type:  fieldType,
-			Value: bindResourceValues(fieldData, foreign),
-			Error: fieldError,
+			Type:         fieldType,
+			Value:        bindResourceValues(fieldData, foreign),
+			Error:        fieldError,
+			CoverageGaps: coverageGaps,
 		})
 		e.cache.Store(ref, &stepCache{
 			Result: data,
@@ -899,7 +912,7 @@ func runResourceFunction(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint
 
 		codeID, ok := e.callbackPoints[ref]
 		if ok {
-			e.callback(&RawResult{Data: data, CodeID: codeID})
+			e.callback(&RawResult{Data: e.resultWithCoverageGaps(ref, data), CodeID: codeID})
 		}
 
 		if fieldError != nil {
@@ -1065,6 +1078,17 @@ func (e *blockExecutor) resolveNullBinding(bind *RawData, chunk *Chunk) (*RawDat
 		typ = bind.Type
 	}
 
+	// A walk towards a dotted key is mid-lookup, not null, so the next key
+	// lookup has to run for the path to resolve (see dictWalk). Only a key
+	// lookup continues one; anything else reading through this null is reading
+	// through a null, and a `?` upstream ends the walk rather than widening its
+	// guard. Sits below the non-strict return, so a default compile never
+	// reaches it.
+	if bind.dictPath != nil && !bind.ShortCircuited &&
+		(chunk.Id == "[]" || chunk.Id == "[]?") {
+		return nil, false
+	}
+
 	// A required link errors - unless the null reaching it was produced by an
 	// upstream `?`, which passes through every downstream link untouched. That
 	// pass-through is the short circuit: `a?.b.c` yields null when `a` is null
@@ -1103,7 +1127,7 @@ func shortCircuitNull(chunk *Chunk, res *RawData) *RawData {
 	if chunk.Function.GetNullability() != Function_NULLABILITY_OPTIONAL {
 		return res
 	}
-	return &RawData{Type: res.Type, ShortCircuited: true}
+	return &RawData{Type: res.Type, CoverageGaps: res.CoverageGaps, ShortCircuited: true}
 }
 
 // this is called for objects that call a function

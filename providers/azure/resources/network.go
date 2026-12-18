@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -27,7 +28,7 @@ import (
 	"go.mondoo.com/mql/utils/stringx"
 	"golang.org/x/sync/errgroup"
 
-	network "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/network/armnetwork/v11"
+	network "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/network/armnetwork/v12"
 )
 
 func (a *mqlAzureSubscriptionNetworkService) id() (string, error) {
@@ -341,6 +342,10 @@ func (a *mqlAzureSubscriptionNetworkServiceInterface) vm() (*mqlAzureSubscriptio
 type effectiveNsgGroup struct {
 	nsgID string
 	rules []map[string]any
+	// adminRules marks an entry that holds Azure Virtual Network Manager
+	// security admin rules rather than a network security group: Azure lists
+	// it with an empty networkSecurityGroup and a networkManager association.
+	adminRules bool
 }
 
 // effectiveNsgGroupsCached fetches the NIC's effective NSGs, memoizing the
@@ -528,16 +533,35 @@ func (a *mqlAzureSubscriptionNetworkServiceInterface) fetchEffectiveNsgGroups() 
 		return nil, false, fmt.Errorf("effective NSG list returned %d: %s", httpResp.StatusCode, string(body))
 	}
 
+	groups, err := decodeEffectiveNsgGroups(httpResp.Body)
+	if err != nil {
+		return nil, false, err
+	}
+	return groups, true, nil
+}
+
+// decodeEffectiveNsgGroups reads the body of a NIC's
+// effectiveNetworkSecurityGroups call. Besides one entry per network security
+// group on the subnet and the NIC, Azure lists the security admin rules an
+// Azure Virtual Network Manager applies as an entry of their own, with an empty
+// networkSecurityGroup and a networkManager association; such an entry is
+// marked adminRules.
+func decodeEffectiveNsgGroups(body io.Reader) ([]effectiveNsgGroup, error) {
 	var payload struct {
 		Value []struct {
 			NetworkSecurityGroup struct {
 				ID string `json:"id"`
 			} `json:"networkSecurityGroup"`
+			Association struct {
+				NetworkManager *struct {
+					ID string `json:"id"`
+				} `json:"networkManager"`
+			} `json:"association"`
 			EffectiveSecurityRules []map[string]any `json:"effectiveSecurityRules"`
 		} `json:"value"`
 	}
-	if err := json.NewDecoder(httpResp.Body).Decode(&payload); err != nil {
-		return nil, false, err
+	if err := json.NewDecoder(body).Decode(&payload); err != nil {
+		return nil, err
 	}
 
 	groups := make([]effectiveNsgGroup, 0, len(payload.Value))
@@ -549,9 +573,13 @@ func (a *mqlAzureSubscriptionNetworkServiceInterface) fetchEffectiveNsgGroups() 
 			}
 			rules = append(rules, rule)
 		}
-		groups = append(groups, effectiveNsgGroup{nsgID: ensg.NetworkSecurityGroup.ID, rules: rules})
+		groups = append(groups, effectiveNsgGroup{
+			nsgID:      ensg.NetworkSecurityGroup.ID,
+			rules:      rules,
+			adminRules: ensg.NetworkSecurityGroup.ID == "" && ensg.Association.NetworkManager != nil,
+		})
 	}
-	return groups, true, nil
+	return groups, nil
 }
 
 func (a *mqlAzureSubscriptionNetworkServiceWatcher) flowLogs() ([]any, error) {
@@ -828,7 +856,7 @@ func (a *mqlAzureSubscriptionNetworkServiceLoadBalancer) frontendIpConfigs() ([]
 		isPublic := false
 		var privateIpAddress string
 		var ddosCustomPolicyId string
-		var publicIpAddressIDPtr, subnetIDPtr *string
+		var publicIpAddressIDPtr, subnetIDPtr, ddosCustomPolicyIDPtr *string
 		var enableConnectionTracking *bool
 		if ipConfig.Properties != nil {
 			enableConnectionTracking = ipConfig.Properties.EnableConnectionTracking
@@ -843,7 +871,8 @@ func (a *mqlAzureSubscriptionNetworkServiceLoadBalancer) frontendIpConfigs() ([]
 				privateIpAddress = *ipConfig.Properties.PrivateIPAddress
 			}
 			if ds := ipConfig.Properties.DdosSettings; ds != nil && ds.DdosCustomPolicy != nil {
-				ddosCustomPolicyId = convert.ToValue(ds.DdosCustomPolicy.ID)
+				ddosCustomPolicyIDPtr = ds.DdosCustomPolicy.ID
+				ddosCustomPolicyId = convert.ToValue(ddosCustomPolicyIDPtr)
 			}
 		}
 
@@ -867,6 +896,7 @@ func (a *mqlAzureSubscriptionNetworkServiceLoadBalancer) frontendIpConfigs() ([]
 		fic := mqlIpConfig.(*mqlAzureSubscriptionNetworkServiceFrontendIpConfig)
 		fic.cachePublicIpAddressID = publicIpAddressIDPtr
 		fic.cacheSubnetID = subnetIDPtr
+		fic.cacheDdosCustomPolicyID = ddosCustomPolicyIDPtr
 		res = append(res, mqlIpConfig)
 	}
 	return res, nil
@@ -1867,6 +1897,8 @@ func (a *mqlAzureSubscriptionNetworkService) virtualNetworkGateways() ([]any, er
 				}
 				vpnClientAuthTypes := []any{}
 				vpnClientAddressPool := []any{}
+				vpnClientProtocols := []any{}
+				vpnClientRevoked := map[string]any{}
 				var aadTenant, aadAudience, aadIssuer string
 				radiusConfigured := false
 				if vc := vng.Properties.VPNClientConfiguration; vc != nil {
@@ -1878,6 +1910,12 @@ func (a *mqlAzureSubscriptionNetworkService) virtualNetworkGateways() ([]any, er
 					if vc.VPNClientAddressPool != nil {
 						vpnClientAddressPool = strPtrsToAny(vc.VPNClientAddressPool.AddressPrefixes)
 					}
+					for _, p := range vc.VPNClientProtocols {
+						if p != nil {
+							vpnClientProtocols = append(vpnClientProtocols, string(*p))
+						}
+					}
+					vpnClientRevoked = vnetGatewayRevokedCertificateThumbprints(vc.VPNClientRevokedCertificates)
 					aadTenant = convert.ToValue(vc.AADTenant)
 					aadAudience = convert.ToValue(vc.AADAudience)
 					aadIssuer = convert.ToValue(vc.AADIssuer)
@@ -1885,6 +1923,8 @@ func (a *mqlAzureSubscriptionNetworkService) virtualNetworkGateways() ([]any, er
 				}
 				args["vpnClientAuthenticationTypes"] = llx.ArrayData(vpnClientAuthTypes, types.String)
 				args["vpnClientAddressPool"] = llx.ArrayData(vpnClientAddressPool, types.String)
+				args["vpnClientProtocols"] = llx.ArrayData(vpnClientProtocols, types.String)
+				args["vpnClientRevokedCertificates"] = llx.MapData(vpnClientRevoked, types.String)
 				args["aadTenant"] = llx.StringData(aadTenant)
 				args["aadAudience"] = llx.StringData(aadAudience)
 				args["aadIssuer"] = llx.StringData(aadIssuer)
@@ -3261,14 +3301,17 @@ func (a *mqlAzureSubscriptionNetworkServiceVirtualNetworkGateway) connections() 
 			if err != nil {
 				return nil, err
 			}
+			authType, inboundSubject := vnetGatewayConnectionAuthentication(cn.Properties)
 			args := map[string]*llx.RawData{
-				"id":         llx.StringDataPtr(cn.ID),
-				"type":       llx.StringDataPtr(cn.Type),
-				"name":       llx.StringDataPtr(cn.Name),
-				"etag":       llx.StringDataPtr(cn.Etag),
-				"location":   llx.StringDataPtr(cn.Location),
-				"tags":       llx.MapData(convert.PtrMapStrToInterface(cn.Tags), types.String),
-				"properties": llx.DictData(props),
+				"id":                                llx.StringDataPtr(cn.ID),
+				"type":                              llx.StringDataPtr(cn.Type),
+				"name":                              llx.StringDataPtr(cn.Name),
+				"etag":                              llx.StringDataPtr(cn.Etag),
+				"location":                          llx.StringDataPtr(cn.Location),
+				"tags":                              llx.MapData(convert.PtrMapStrToInterface(cn.Tags), types.String),
+				"properties":                        llx.DictData(props),
+				"authenticationType":                llx.StringData(authType),
+				"inboundAuthCertificateSubjectName": llx.StringData(inboundSubject),
 			}
 			if cn.Properties != nil {
 				args["connectionType"] = llx.StringDataPtr((*string)(cn.Properties.ConnectionType))
@@ -3738,10 +3781,11 @@ func azureAppGatewayToMql(runtime *plugin.Runtime, ag network.ApplicationGateway
 	if err != nil {
 		return nil, err
 	}
-	var sslPolicyType, sslMinProtocolVersion string
+	var sslPolicyType, sslPolicyName, sslMinProtocolVersion string
 	sslCipherSuites := []any{}
 	if ag.Properties != nil {
-		sslPolicyType, _, sslMinProtocolVersion, sslCipherSuites = azureAppGatewaySSLPolicyFields(ag.Properties.SSLPolicy)
+		sslPolicyType, sslPolicyName, sslMinProtocolVersion, sslCipherSuites = azureAppGatewaySSLPolicyFields(ag.Properties.SSLPolicy)
+		sslMinProtocolVersion, sslCipherSuites = resolveAppGwPredefinedSSLPolicy(runtime, ag.ID, sslPolicyType, sslPolicyName, sslMinProtocolVersion, sslCipherSuites)
 	}
 
 	// Build frontend-port lookup so listeners can resolve their bound port,
@@ -3917,6 +3961,7 @@ func azureAppGatewayToMql(runtime *plugin.Runtime, ag network.ApplicationGateway
 		"etag":                      llx.StringDataPtr(ag.Etag),
 		"properties":                llx.DictData(props),
 		"sslPolicyType":             llx.StringData(sslPolicyType),
+		"sslPolicyName":             llx.StringData(sslPolicyName),
 		"sslMinProtocolVersion":     llx.StringData(sslMinProtocolVersion),
 		"sslCipherSuites":           llx.ArrayData(sslCipherSuites, types.String),
 		"listeners":                 llx.ArrayData(listeners, types.Resource("azure.subscription.networkService.applicationGateway.listener")),
@@ -3940,7 +3985,29 @@ func azureAppGatewayToMql(runtime *plugin.Runtime, ag network.ApplicationGateway
 		"autoscaleMinCapacity":           llx.IntDataPtr(autoscaleMinCapacity),
 		"autoscaleMaxCapacity":           llx.IntDataPtr(autoscaleMaxCapacity),
 		"resourceGuid":                   llx.StringDataPtr(resourceGuid),
+		"zones":                          llx.ArrayData(strPtrsToAny(ag.Zones), types.String),
 	}
+	var skuName, skuTier, provisioningState, deploymentTier *string
+	var capacity *int32
+	var confidentialComputeEnabled *bool
+	if ag.Properties != nil {
+		provisioningState = stringEnumPtr(ag.Properties.ProvisioningState)
+		deploymentTier = stringEnumPtr(ag.Properties.DeploymentTier)
+		confidentialComputeEnabled = ag.Properties.EnableConfidentialCompute
+		if sku := ag.Properties.SKU; sku != nil {
+			skuName = stringEnumPtr(sku.Name)
+			skuTier = stringEnumPtr(sku.Tier)
+			// An autoscaling gateway reports no capacity; a fixed-size one
+			// reports its instance count.
+			capacity = sku.Capacity
+		}
+	}
+	args["skuName"] = llx.StringDataPtr(skuName)
+	args["skuTier"] = llx.StringDataPtr(skuTier)
+	args["capacity"] = llx.IntDataPtr(capacity)
+	args["provisioningState"] = llx.StringDataPtr(provisioningState)
+	args["deploymentTier"] = llx.StringDataPtr(deploymentTier)
+	args["confidentialComputeEnabled"] = llx.BoolDataPtr(confidentialComputeEnabled)
 
 	mqlAg, err := CreateResource(runtime, "azure.subscription.networkService.applicationGateway", args)
 	if err != nil {
@@ -3952,14 +4019,22 @@ func azureAppGatewayToMql(runtime *plugin.Runtime, ag network.ApplicationGateway
 	if ag.Properties != nil {
 		res.cacheGatewayIPConfigs = ag.Properties.GatewayIPConfigurations
 		res.cacheWafConfiguration = ag.Properties.WebApplicationFirewallConfiguration
+		res.cachePrivateEndpointConnections = ag.Properties.PrivateEndpointConnections
+		res.cacheBackendAddressPools = ag.Properties.BackendAddressPools
+		res.cacheRequestRoutingRules = ag.Properties.RequestRoutingRules
 	}
+	res.cacheProperties = ag.Properties
 	return res, nil
 }
 
 type mqlAzureSubscriptionNetworkServiceApplicationGatewayInternal struct {
-	cacheUserAssignedIdentityIds []string
-	cacheGatewayIPConfigs        []*network.ApplicationGatewayIPConfiguration
-	cacheWafConfiguration        *network.ApplicationGatewayWebApplicationFirewallConfiguration
+	cacheProperties                 *network.ApplicationGatewayPropertiesFormat
+	cacheUserAssignedIdentityIds    []string
+	cacheGatewayIPConfigs           []*network.ApplicationGatewayIPConfiguration
+	cacheWafConfiguration           *network.ApplicationGatewayWebApplicationFirewallConfiguration
+	cachePrivateEndpointConnections []*network.ApplicationGatewayPrivateEndpointConnection
+	cacheBackendAddressPools        []*network.ApplicationGatewayBackendAddressPool
+	cacheRequestRoutingRules        []*network.ApplicationGatewayRequestRoutingRule
 }
 
 // userAssignedIdentities resolves the typed user-assigned managed identities
@@ -4191,6 +4266,217 @@ func azureAppGatewaySSLPolicyFields(sp *network.ApplicationGatewaySSLPolicy) (po
 	return
 }
 
+// applyPredefinedSSLPolicy fills in the minimum protocol version and cipher
+// suites of a Predefined SSL policy. Azure returns only the policy name for
+// those; the values it stands for come from the subscription's list of
+// predefined policies. Policies of any other type, or ones that already carry
+// their values, are returned unchanged.
+func applyPredefinedSSLPolicy(policyType, policyName, minProto string, ciphers []any, predefined map[string]*network.ApplicationGatewaySSLPredefinedPolicy) (string, []any) {
+	if !strings.EqualFold(policyType, string(network.ApplicationGatewaySSLPolicyTypePredefined)) ||
+		policyName == "" || minProto != "" || len(ciphers) > 0 {
+		return minProto, ciphers
+	}
+	pol, ok := predefined[strings.ToLower(policyName)]
+	if !ok || pol == nil || pol.Properties == nil {
+		return minProto, ciphers
+	}
+	if pol.Properties.MinProtocolVersion != nil {
+		minProto = string(*pol.Properties.MinProtocolVersion)
+	}
+	resolved := []any{}
+	for _, cs := range pol.Properties.CipherSuites {
+		if cs != nil {
+			resolved = append(resolved, string(*cs))
+		}
+	}
+	return minProto, resolved
+}
+
+// predefinedSSLPolicyIndex keys predefined SSL policies by lower-cased name.
+func predefinedSSLPolicyIndex(policies []*network.ApplicationGatewaySSLPredefinedPolicy) map[string]*network.ApplicationGatewaySSLPredefinedPolicy {
+	res := make(map[string]*network.ApplicationGatewaySSLPredefinedPolicy, len(policies))
+	for _, p := range policies {
+		if p == nil || p.Name == nil {
+			continue
+		}
+		res[strings.ToLower(*p.Name)] = p
+	}
+	return res
+}
+
+// appGwPredefinedSSLPolicies holds a subscription's predefined application
+// gateway SSL policies, listed once and shared by every gateway and SSL
+// profile of that subscription. It lives in the runtime's resource cache.
+type appGwPredefinedSSLPolicies struct {
+	key      string
+	once     sync.Once
+	list     []*network.ApplicationGatewaySSLPredefinedPolicy
+	policies map[string]*network.ApplicationGatewaySSLPredefinedPolicy
+	err      error
+}
+
+func (c *appGwPredefinedSSLPolicies) MqlName() string { return c.key }
+func (*appGwPredefinedSSLPolicies) MqlID() string     { return "" }
+
+var appGwPredefinedSSLPoliciesMu sync.Mutex
+
+func appGwPredefinedSSLPoliciesOf(runtime *plugin.Runtime, subId string) *appGwPredefinedSSLPolicies {
+	// The key cannot collide with a cached resource, which is keyed by a
+	// resource name, a NUL, and an id.
+	key := "\x00azure.appGwPredefinedSslPolicies\x00" + strings.ToLower(subId)
+	if res, ok := runtime.Resources.Get(key); ok {
+		return res.(*appGwPredefinedSSLPolicies)
+	}
+	appGwPredefinedSSLPoliciesMu.Lock()
+	defer appGwPredefinedSSLPoliciesMu.Unlock()
+	if res, ok := runtime.Resources.Get(key); ok {
+		return res.(*appGwPredefinedSSLPolicies)
+	}
+	c := &appGwPredefinedSSLPolicies{key: key}
+	runtime.Resources.Set(key, c)
+	return c
+}
+
+func (c *appGwPredefinedSSLPolicies) load(runtime *plugin.Runtime, subId string) (map[string]*network.ApplicationGatewaySSLPredefinedPolicy, error) {
+	c.once.Do(func() {
+		conn := runtime.Connection.(*connection.AzureConnection)
+		client, err := network.NewApplicationGatewaysClient(subId, conn.Token(), &arm.ClientOptions{
+			ClientOptions: conn.ClientOptions(),
+		})
+		if err != nil {
+			c.err = err
+			return
+		}
+		all := []*network.ApplicationGatewaySSLPredefinedPolicy{}
+		pager := client.NewListAvailableSSLPredefinedPoliciesPager(nil)
+		for pager.More() {
+			page, err := pager.NextPage(context.Background())
+			if err != nil {
+				c.err = err
+				return
+			}
+			all = append(all, page.Value...)
+		}
+		c.list = all
+		c.policies = predefinedSSLPolicyIndex(all)
+	})
+	return c.policies, c.err
+}
+
+const appGwPredefinedSSLPoliciesPermission = "Microsoft.Network/applicationGatewayAvailableSslOptions/predefinedPolicies/read"
+
+// predefinedSSLPolicyArgs returns the resource arguments of a predefined SSL
+// policy. The id falls back to the subscription and name when Azure returns
+// none, so two policies never share a cache entry.
+func predefinedSSLPolicyArgs(subId string, p *network.ApplicationGatewaySSLPredefinedPolicy) map[string]*llx.RawData {
+	name := convert.ToValue(p.Name)
+	id := convert.ToValue(p.ID)
+	if id == "" {
+		id = "/subscriptions/" + subId + "/providers/Microsoft.Network/ApplicationGatewayAvailableSslOptions/default/ApplicationGatewaySslPredefinedPolicy/" + name
+	}
+	var minProto *string
+	ciphers := []any{}
+	if p.Properties != nil {
+		minProto = stringEnumPtr(p.Properties.MinProtocolVersion)
+		for _, cs := range p.Properties.CipherSuites {
+			if cs != nil {
+				ciphers = append(ciphers, string(*cs))
+			}
+		}
+	}
+	return map[string]*llx.RawData{
+		"__id":               llx.StringData(id),
+		"id":                 llx.StringData(id),
+		"name":               llx.StringData(name),
+		"minProtocolVersion": llx.StringDataPtr(minProto),
+		"cipherSuites":       llx.ArrayData(ciphers, types.String),
+	}
+}
+
+func newAppGwSslPredefinedPolicy(runtime *plugin.Runtime, subId string, p *network.ApplicationGatewaySSLPredefinedPolicy) (*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy, error) {
+	res, err := CreateResource(runtime, "azure.subscription.networkService.applicationGatewaySslPredefinedPolicy", predefinedSSLPolicyArgs(subId, p))
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy), nil
+}
+
+func (a *mqlAzureSubscriptionNetworkService) applicationGatewaySslPredefinedPolicies() ([]any, error) {
+	subId := a.SubscriptionId.Data
+	cache := appGwPredefinedSSLPoliciesOf(a.MqlRuntime, subId)
+	if _, err := cache.load(a.MqlRuntime, subId); err != nil {
+		return nil, classifyAzureRefusal(err, appGwPredefinedSSLPoliciesPermission)
+	}
+	res := []any{}
+	for _, p := range cache.list {
+		if p == nil || p.Name == nil {
+			continue
+		}
+		mqlPolicy, err := newAppGwSslPredefinedPolicy(a.MqlRuntime, subId, p)
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, mqlPolicy)
+	}
+	return res, nil
+}
+
+// appGwSslPredefinedPolicyOf returns the predefined SSL policy that a gateway
+// or SSL profile with the given ARM id uses. It is null when the policy is not
+// of type Predefined, names no policy, or names one Azure does not list.
+func appGwSslPredefinedPolicyOf(runtime *plugin.Runtime, field *plugin.TValue[*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy], id, policyType, policyName string) (*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy, error) {
+	if !strings.EqualFold(policyType, string(network.ApplicationGatewaySSLPolicyTypePredefined)) || policyName == "" {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	azureId, err := ParseResourceID(id)
+	if err != nil {
+		return nil, err
+	}
+	if azureId.SubscriptionID == "" {
+		return nil, fmt.Errorf("no subscription in application gateway id %q", id)
+	}
+	predefined, err := appGwPredefinedSSLPoliciesOf(runtime, azureId.SubscriptionID).load(runtime, azureId.SubscriptionID)
+	if err != nil {
+		return nil, classifyAzureRefusal(err, appGwPredefinedSSLPoliciesPermission)
+	}
+	p, ok := predefined[strings.ToLower(policyName)]
+	if !ok || p == nil {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return newAppGwSslPredefinedPolicy(runtime, azureId.SubscriptionID, p)
+}
+
+func (a *mqlAzureSubscriptionNetworkServiceApplicationGateway) sslPredefinedPolicy() (*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy, error) {
+	return appGwSslPredefinedPolicyOf(a.MqlRuntime, &a.SslPredefinedPolicy, a.Id.Data, a.SslPolicyType.Data, a.SslPolicyName.Data)
+}
+
+func (a *mqlAzureSubscriptionNetworkServiceApplicationGatewaySslProfile) sslPredefinedPolicy() (*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy, error) {
+	return appGwSslPredefinedPolicyOf(a.MqlRuntime, &a.SslPredefinedPolicy, a.Id.Data, a.SslPolicyType.Data, a.SslPolicyName.Data)
+}
+
+// resolveAppGwPredefinedSSLPolicy resolves the values of a Predefined SSL
+// policy for the gateway or SSL profile with the given ARM id. The list of
+// predefined policies is fetched only when such a policy is found. When it
+// cannot be read, the values stay as Azure returned them.
+func resolveAppGwPredefinedSSLPolicy(runtime *plugin.Runtime, id *string, policyType, policyName, minProto string, ciphers []any) (string, []any) {
+	if !strings.EqualFold(policyType, string(network.ApplicationGatewaySSLPolicyTypePredefined)) ||
+		policyName == "" || minProto != "" || len(ciphers) > 0 || id == nil {
+		return minProto, ciphers
+	}
+	azureId, err := ParseResourceID(*id)
+	if err != nil || azureId.SubscriptionID == "" {
+		return minProto, ciphers
+	}
+	predefined, err := appGwPredefinedSSLPoliciesOf(runtime, azureId.SubscriptionID).load(runtime, azureId.SubscriptionID)
+	if err != nil {
+		log.Warn().Err(err).Str("subscription", azureId.SubscriptionID).Msg("azure> could not list predefined application gateway SSL policies")
+		return minProto, ciphers
+	}
+	return applyPredefinedSSLPolicy(policyType, policyName, minProto, ciphers, predefined)
+}
+
 func azureAppGatewayBackendHttpSettingsToMql(runtime *plugin.Runtime, s *network.ApplicationGatewayBackendHTTPSettings, trustedRootCertNames map[string]string) (*mqlAzureSubscriptionNetworkServiceApplicationGatewayBackendHttpSettings, error) {
 	protocol := ""
 	hostName := ""
@@ -4272,6 +4558,14 @@ func (a *mqlAzureSubscriptionNetworkServiceApplicationGatewayBackendHttpSettings
 	return a.Id.Data, nil
 }
 
+// trustedRootCertificates resolves the settings' trusted root certificate IDs
+// among the parent gateway's trusted root certificates, which the gateway
+// creates with its backend HTTP settings.
+func (a *mqlAzureSubscriptionNetworkServiceApplicationGatewayBackendHttpSettings) trustedRootCertificates() ([]any, error) {
+	return appGatewayCachedResources(a.MqlRuntime, ResourceAzureSubscriptionNetworkServiceApplicationGatewayTrustedRootCertificate,
+		"trusted root certificate", a.TrustedRootCertificateIds.Data)
+}
+
 func azureAppGatewaySSLProfileToMql(runtime *plugin.Runtime, p *network.ApplicationGatewaySSLProfile, trustedClientCertNames map[string]string) (*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslProfile, error) {
 	provisioningState := ""
 	verifyClientAuthMode := ""
@@ -4283,6 +4577,7 @@ func azureAppGatewaySSLProfileToMql(runtime *plugin.Runtime, p *network.Applicat
 	if p.Properties != nil {
 		props := p.Properties
 		policyType, policyName, minProto, ciphers = azureAppGatewaySSLPolicyFields(props.SSLPolicy)
+		minProto, ciphers = resolveAppGwPredefinedSSLPolicy(runtime, p.ID, policyType, policyName, minProto, ciphers)
 		if props.ClientAuthConfiguration != nil {
 			cac := props.ClientAuthConfiguration
 			if cac.VerifyClientAuthMode != nil {
@@ -4331,6 +4626,34 @@ func azureAppGatewaySSLProfileToMql(runtime *plugin.Runtime, p *network.Applicat
 
 func (a *mqlAzureSubscriptionNetworkServiceApplicationGatewaySslProfile) id() (string, error) {
 	return a.Id.Data, nil
+}
+
+// trustedClientCertificates resolves the profile's trusted client certificate
+// IDs among the parent gateway's trusted client certificates, which the gateway
+// creates with its SSL profiles.
+func (a *mqlAzureSubscriptionNetworkServiceApplicationGatewaySslProfile) trustedClientCertificates() ([]any, error) {
+	return appGatewayCachedResources(a.MqlRuntime, ResourceAzureSubscriptionNetworkServiceApplicationGatewayTrustedClientCertificate,
+		"trusted client certificate", a.TrustedClientCertificateIds.Data)
+}
+
+// appGatewayCachedResources looks up sub-resources of an application gateway
+// by ARM ID. The gateway creates all of its sub-resources when it is listed,
+// so a reference that is not cached points outside the gateway, which ARM does
+// not allow; it is reported as an error rather than dropped.
+func appGatewayCachedResources(runtime *plugin.Runtime, resourceName, what string, ids []any) ([]any, error) {
+	res := make([]any, 0, len(ids))
+	for _, raw := range ids {
+		id, ok := raw.(string)
+		if !ok || id == "" {
+			continue
+		}
+		r := cachedResource(runtime, resourceName, id)
+		if r == nil {
+			return nil, fmt.Errorf("application gateway %s %q not found", what, id)
+		}
+		res = append(res, r)
+	}
+	return res, nil
 }
 
 func azureAppGatewayTrustedRootCertToMql(runtime *plugin.Runtime, c *network.ApplicationGatewayTrustedRootCertificate) (*mqlAzureSubscriptionNetworkServiceApplicationGatewayTrustedRootCertificate, error) {
@@ -4522,7 +4845,11 @@ func azureFirewallToMql(runtime *plugin.Runtime, fw network.AzureFirewall) (*mql
 		return nil, err
 	}
 	var fwSkuTier, fwSkuName, fwProvisioningState, fwThreatIntelMode, fwAfcServiceEndpoint *string
+	var fwAiSecurityAddOn *bool
+	var fwTcpIdleTimeout *int32
 	if fw.Properties != nil {
+		fwAiSecurityAddOn = fw.Properties.AiSecurityAddOn
+		fwTcpIdleTimeout = fw.Properties.TCPIdleTimeoutInMinutes
 		fwProvisioningState = (*string)(fw.Properties.ProvisioningState)
 		fwThreatIntelMode = (*string)(fw.Properties.ThreatIntelMode)
 		if fw.Properties.SKU != nil {
@@ -4534,19 +4861,25 @@ func azureFirewallToMql(runtime *plugin.Runtime, fw network.AzureFirewall) (*mql
 		}
 	}
 	args := map[string]*llx.RawData{
-		"id":                 llx.StringDataPtr(fw.ID),
-		"name":               llx.StringDataPtr(fw.Name),
-		"type":               llx.StringDataPtr(fw.Type),
-		"location":           llx.StringDataPtr(fw.Location),
-		"tags":               llx.MapData(convert.PtrMapStrToInterface(fw.Tags), types.String),
-		"etag":               llx.StringDataPtr(fw.Etag),
-		"properties":         llx.DictData(props),
-		"skuTier":            llx.StringDataPtr(fwSkuTier),
-		"skuName":            llx.StringDataPtr(fwSkuName),
-		"provisioningState":  llx.StringDataPtr(fwProvisioningState),
-		"threatIntelMode":    llx.StringDataPtr(fwThreatIntelMode),
-		"afcServiceEndpoint": llx.StringDataPtr(fwAfcServiceEndpoint),
+		"id":                      llx.StringDataPtr(fw.ID),
+		"name":                    llx.StringDataPtr(fw.Name),
+		"type":                    llx.StringDataPtr(fw.Type),
+		"location":                llx.StringDataPtr(fw.Location),
+		"tags":                    llx.MapData(convert.PtrMapStrToInterface(fw.Tags), types.String),
+		"etag":                    llx.StringDataPtr(fw.Etag),
+		"properties":              llx.DictData(props),
+		"skuTier":                 llx.StringDataPtr(fwSkuTier),
+		"skuName":                 llx.StringDataPtr(fwSkuName),
+		"provisioningState":       llx.StringDataPtr(fwProvisioningState),
+		"threatIntelMode":         llx.StringDataPtr(fwThreatIntelMode),
+		"afcServiceEndpoint":      llx.StringDataPtr(fwAfcServiceEndpoint),
+		"aiSecurityAddOn":         llx.BoolDataPtr(fwAiSecurityAddOn),
+		"tcpIdleTimeoutInMinutes": llx.IntDataPtr(fwTcpIdleTimeout),
+		"zones":                   llx.ArrayData(strPtrsToAny(fw.Zones), types.String),
 	}
+	hub := firewallHubFields(fw.Properties)
+	args["hubPublicIpAddresses"] = llx.ArrayData(hub.publicIPs, types.String)
+	args["hubPrivateIpAddress"] = llx.StringDataPtr(hub.privateIP)
 	mqlFw, err := CreateResource(runtime, "azure.subscription.networkService.firewall", args)
 	if err != nil {
 		return nil, err
@@ -4554,6 +4887,65 @@ func azureFirewallToMql(runtime *plugin.Runtime, fw network.AzureFirewall) (*mql
 	fwRes := mqlFw.(*mqlAzureSubscriptionNetworkServiceFirewall)
 	fwRes.cacheProperties = fw.Properties
 	return fwRes, nil
+}
+
+// firewallHub holds the addresses and references of a firewall deployed into
+// a virtual hub, plus the IP groups its rules reference.
+type firewallHub struct {
+	publicIPs    []any
+	privateIP    *string
+	virtualHubID string
+	ipGroupIDs   []string
+}
+
+// firewallHubFields reads the hub addresses, the virtual hub, and the IP
+// groups from the firewall's properties. A firewall in a virtual network has
+// no hub addresses, so publicIPs is empty and privateIP nil.
+func firewallHubFields(p *network.AzureFirewallPropertiesFormat) firewallHub {
+	res := firewallHub{publicIPs: []any{}}
+	if p == nil {
+		return res
+	}
+	if h := p.HubIPAddresses; h != nil {
+		res.privateIP = h.PrivateIPAddress
+		if h.PublicIPs != nil {
+			for _, a := range h.PublicIPs.Addresses {
+				if a != nil && a.Address != nil {
+					res.publicIPs = append(res.publicIPs, *a.Address)
+				}
+			}
+		}
+	}
+	if p.VirtualHub != nil && p.VirtualHub.ID != nil {
+		res.virtualHubID = *p.VirtualHub.ID
+	}
+	for _, g := range p.IPGroups {
+		if g != nil && g.ID != nil && *g.ID != "" {
+			res.ipGroupIDs = append(res.ipGroupIDs, *g.ID)
+		}
+	}
+	return res
+}
+
+// virtualHub resolves the virtual hub a secured-hub firewall is deployed into.
+func (a *mqlAzureSubscriptionNetworkServiceFirewall) virtualHub() (*mqlAzureSubscriptionNetworkServiceVirtualHub, error) {
+	id := firewallHubFields(a.cacheProperties).virtualHubID
+	if id == "" {
+		a.VirtualHub.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	r, err := NewResource(a.MqlRuntime, ResourceAzureSubscriptionNetworkServiceVirtualHub,
+		map[string]*llx.RawData{"id": llx.StringData(id)})
+	if err != nil {
+		return nil, err
+	}
+	return r.(*mqlAzureSubscriptionNetworkServiceVirtualHub), nil
+}
+
+// ipGroups resolves the IP groups the firewall's rules reference.
+func (a *mqlAzureSubscriptionNetworkServiceFirewall) ipGroups() ([]any, error) {
+	return azureResourceRefsByID(a.MqlRuntime, ResourceAzureSubscriptionNetworkServiceIpGroup,
+		firewallHubFields(a.cacheProperties).ipGroupIDs)
 }
 
 func (a *mqlAzureSubscriptionNetworkServiceFirewall) ipConfigurations() ([]any, error) {
@@ -4841,21 +5233,32 @@ func azureFirewallPolicyToMql(runtime *plugin.Runtime, fwp network.FirewallPolic
 
 func azureIpToMql(runtime *plugin.Runtime, ip network.PublicIPAddress) (*mqlAzureSubscriptionNetworkServiceIpAddress, error) {
 	var ipAllocationMethod, ipVersion, ddosProtectionMode, associatedResourceId string
-	var ipAddr, publicIpPrefixId, natGatewayId *string
+	var ipAddr, publicIpPrefixId, natGatewayId, ddosCustomPolicyId *string
+	var fqdn, reverseFqdn, domainNameLabel *string
 	var upgradedToV2 *bool
 	var idleTimeoutInMinutes int64
 	ipTags := []any{}
 	if ip.Properties != nil {
 		ipAddr = ip.Properties.IPAddress
 		upgradedToV2 = ip.Properties.UpgradedToV2
+		if ds := ip.Properties.DNSSettings; ds != nil {
+			fqdn = ds.Fqdn
+			reverseFqdn = ds.ReverseFqdn
+			domainNameLabel = ds.DomainNameLabel
+		}
 		if ip.Properties.PublicIPAllocationMethod != nil {
 			ipAllocationMethod = string(*ip.Properties.PublicIPAllocationMethod)
 		}
 		if ip.Properties.PublicIPAddressVersion != nil {
 			ipVersion = string(*ip.Properties.PublicIPAddressVersion)
 		}
-		if ip.Properties.DdosSettings != nil && ip.Properties.DdosSettings.ProtectionMode != nil {
-			ddosProtectionMode = string(*ip.Properties.DdosSettings.ProtectionMode)
+		if ds := ip.Properties.DdosSettings; ds != nil {
+			if ds.ProtectionMode != nil {
+				ddosProtectionMode = string(*ds.ProtectionMode)
+			}
+			if ds.DdosCustomPolicy != nil {
+				ddosCustomPolicyId = ds.DdosCustomPolicy.ID
+			}
 		}
 		if ip.Properties.IPConfiguration != nil && ip.Properties.IPConfiguration.ID != nil {
 			associatedResourceId = *ip.Properties.IPConfiguration.ID
@@ -4900,6 +5303,9 @@ func azureIpToMql(runtime *plugin.Runtime, ip network.PublicIPAddress) (*mqlAzur
 			"ipAddress":            llx.StringDataPtr(ipAddr),
 			"ipAllocationMethod":   llx.StringData(ipAllocationMethod),
 			"ipVersion":            llx.StringData(ipVersion),
+			"fqdn":                 llx.StringDataPtr(fqdn),
+			"reverseFqdn":          llx.StringDataPtr(reverseFqdn),
+			"domainNameLabel":      llx.StringDataPtr(domainNameLabel),
 			"zones":                llx.ArrayData(zones, types.String),
 			"ddosProtectionMode":   llx.StringData(ddosProtectionMode),
 			"associatedResourceId": llx.StringData(associatedResourceId),
@@ -4915,12 +5321,114 @@ func azureIpToMql(runtime *plugin.Runtime, ip network.PublicIPAddress) (*mqlAzur
 	mqlIp := mqlAzure.(*mqlAzureSubscriptionNetworkServiceIpAddress)
 	mqlIp.cachePublicIpPrefixID = publicIpPrefixId
 	mqlIp.cacheNatGatewayID = natGatewayId
+	mqlIp.cacheDdosCustomPolicyID = ddosCustomPolicyId
 	return mqlIp, nil
 }
 
+// collectFrontendPublicIps resolves the public IP of each frontend IP
+// configuration through the frontend's own accessor and keeps the distinct
+// internet-facing addresses. An internal frontend resolves to nil and is
+// skipped; an address bound to several frontends is returned once. Resolution
+// goes through the frontend accessor, which reuses the shared init cache, so
+// the same public IP is fetched once per scan however many frontends reach it.
+func collectFrontendPublicIps(frontends []any, resolve func(any) (*mqlAzureSubscriptionNetworkServiceIpAddress, error)) ([]any, error) {
+	seen := map[string]struct{}{}
+	out := []any{}
+	for _, fe := range frontends {
+		ip, err := resolve(fe)
+		if err != nil {
+			return nil, err
+		}
+		if ip == nil {
+			continue
+		}
+		id := ip.Id.Data
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		out = append(out, ip)
+	}
+	return out, nil
+}
+
+// publicIpAddresses lists the public IP addresses bound to the load balancer's
+// internet-facing frontends, so the internet-facing addresses are one hop from
+// the load balancer rather than reached through each frontend IP configuration.
+func (a *mqlAzureSubscriptionNetworkServiceLoadBalancer) publicIpAddresses() ([]any, error) {
+	frontends := a.GetFrontendIpConfigs()
+	if frontends.Error != nil {
+		return nil, frontends.Error
+	}
+	return collectFrontendPublicIps(frontends.Data, func(fe any) (*mqlAzureSubscriptionNetworkServiceIpAddress, error) {
+		return fe.(*mqlAzureSubscriptionNetworkServiceFrontendIpConfig).publicIpAddress()
+	})
+}
+
+// publicIpAddresses lists the public IP addresses bound to the application
+// gateway's internet-facing frontends.
+func (a *mqlAzureSubscriptionNetworkServiceApplicationGateway) publicIpAddresses() ([]any, error) {
+	frontends := a.GetFrontendIpConfigs()
+	if frontends.Error != nil {
+		return nil, frontends.Error
+	}
+	return collectFrontendPublicIps(frontends.Data, func(fe any) (*mqlAzureSubscriptionNetworkServiceIpAddress, error) {
+		return fe.(*mqlAzureSubscriptionNetworkServiceApplicationGatewayFrontendIpConfig).publicIpAddress()
+	})
+}
+
+// appGatewayExposure reports whether an application gateway has a frontend IP
+// configuration with a public IP address, and whether a listener (HTTP or the
+// TCP/TLS kind) is bound to one of those public frontends. Frontends are
+// matched by ARM resource ID, which Azure compares case-insensitively.
+func appGatewayExposure(props *network.ApplicationGatewayPropertiesFormat) (public, reachable bool) {
+	publicFrontends := map[string]bool{}
+	for _, fc := range props.FrontendIPConfigurations {
+		if fc == nil || fc.ID == nil || fc.Properties == nil || fc.Properties.PublicIPAddress == nil {
+			continue
+		}
+		if pip := fc.Properties.PublicIPAddress.ID; pip != nil && *pip != "" {
+			publicFrontends[strings.ToLower(*fc.ID)] = true
+		}
+	}
+	boundToPublic := func(frontend *network.SubResource) bool {
+		return frontend != nil && frontend.ID != nil && publicFrontends[strings.ToLower(*frontend.ID)]
+	}
+	for _, l := range props.HTTPListeners {
+		if l != nil && l.Properties != nil && boundToPublic(l.Properties.FrontendIPConfiguration) {
+			reachable = true
+		}
+	}
+	for _, l := range props.Listeners {
+		if l != nil && l.Properties != nil && boundToPublic(l.Properties.FrontendIPConfiguration) {
+			reachable = true
+		}
+	}
+	return len(publicFrontends) > 0, reachable
+}
+
+func (a *mqlAzureSubscriptionNetworkServiceApplicationGateway) publicNetworkAccess() (bool, error) {
+	if a.cacheProperties == nil {
+		a.PublicNetworkAccess.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	public, _ := appGatewayExposure(a.cacheProperties)
+	return public, nil
+}
+
+func (a *mqlAzureSubscriptionNetworkServiceApplicationGateway) internetReachable() (bool, error) {
+	if a.cacheProperties == nil {
+		a.InternetReachable.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	_, reachable := appGatewayExposure(a.cacheProperties)
+	return reachable, nil
+}
+
 type mqlAzureSubscriptionNetworkServiceIpAddressInternal struct {
-	cachePublicIpPrefixID *string
-	cacheNatGatewayID     *string
+	cachePublicIpPrefixID   *string
+	cacheNatGatewayID       *string
+	cacheDdosCustomPolicyID *string
 }
 
 func (a *mqlAzureSubscriptionNetworkServiceIpAddress) natGateway() (*mqlAzureSubscriptionNetworkServiceNatGateway, error) {
@@ -5429,6 +5937,7 @@ func azureInterfaceToMql(runtime *plugin.Runtime, iface network.Interface) (*mql
 
 	var enableIPForwarding, enableAcceleratedNetworking, primary *llx.RawData
 	var disableTcpStateTracking *llx.RawData
+	var networkAdapterIndex *int32
 	var networkSecurityGroupId, internalDnsNameLabel string
 	var nicType, auxiliaryMode, auxiliarySku, migrationPhase string
 	var privateEndpointId, privateLinkServiceId, resourceGuid string
@@ -5445,6 +5954,7 @@ func azureInterfaceToMql(runtime *plugin.Runtime, iface network.Interface) (*mql
 		auxiliaryMode = convert.ToValue(stringEnumPtr(iface.Properties.AuxiliaryMode))
 		auxiliarySku = convert.ToValue(stringEnumPtr(iface.Properties.AuxiliarySKU))
 		migrationPhase = convert.ToValue(stringEnumPtr(iface.Properties.MigrationPhase))
+		networkAdapterIndex = iface.Properties.NetworkAdapterIndex
 		if iface.Properties.ResourceGUID != nil {
 			resourceGuid = *iface.Properties.ResourceGUID
 		}
@@ -5536,6 +6046,7 @@ func azureInterfaceToMql(runtime *plugin.Runtime, iface network.Interface) (*mql
 			"migrationPhase":              llx.StringData(migrationPhase),
 			"hostedWorkloads":             llx.ArrayData(hostedWorkloads, types.String),
 			"resourceGuid":                llx.StringData(resourceGuid),
+			"networkAdapterIndex":         llx.IntDataPtr(networkAdapterIndex),
 		})
 	if err != nil {
 		return nil, err
@@ -5647,15 +6158,23 @@ func azureSecGroupToMql(runtime *plugin.Runtime, secGroup network.SecurityGroup)
 			return nil, err
 		}
 	}
+	var provisioningState *string
+	var flushConnection *bool
+	if p := secGroup.Properties; p != nil {
+		provisioningState = stringEnumPtr(p.ProvisioningState)
+		flushConnection = p.FlushConnection
+	}
 	res, err := CreateResource(runtime, "azure.subscription.networkService.securityGroup",
 		map[string]*llx.RawData{
-			"id":         llx.StringDataPtr(secGroup.ID),
-			"name":       llx.StringDataPtr(secGroup.Name),
-			"location":   llx.StringDataPtr(secGroup.Location),
-			"tags":       llx.MapData(convert.PtrMapStrToInterface(secGroup.Tags), types.String),
-			"type":       llx.StringDataPtr(secGroup.Type),
-			"etag":       llx.StringDataPtr(secGroup.Etag),
-			"properties": llx.DictData(properties),
+			"id":                llx.StringDataPtr(secGroup.ID),
+			"name":              llx.StringDataPtr(secGroup.Name),
+			"location":          llx.StringDataPtr(secGroup.Location),
+			"tags":              llx.MapData(convert.PtrMapStrToInterface(secGroup.Tags), types.String),
+			"type":              llx.StringDataPtr(secGroup.Type),
+			"etag":              llx.StringDataPtr(secGroup.Etag),
+			"properties":        llx.DictData(properties),
+			"provisioningState": llx.StringDataPtr(provisioningState),
+			"flushConnection":   llx.BoolDataPtr(flushConnection),
 		})
 	if err != nil {
 		return nil, err
@@ -5994,8 +6513,7 @@ func azureAppSecurityGroupToMql(runtime *plugin.Runtime, asg network.Application
 	// so consumers don't see name=null on otherwise-valid typed references.
 	name := asg.Name
 	if (name == nil || *name == "") && asg.ID != nil {
-		if i := strings.LastIndex(*asg.ID, "/"); i >= 0 && i+1 < len(*asg.ID) {
-			n := (*asg.ID)[i+1:]
+		if _, n, ok := strings.CutLast(*asg.ID, "/"); ok && n != "" {
 			name = &n
 		}
 	}
@@ -6463,6 +6981,14 @@ type mqlAzureSubscriptionNetworkServiceFirewallPolicyInternal struct {
 	cacheIntrusionDetection *network.FirewallPolicyIntrusionDetection
 }
 
+func (a *mqlAzureSubscriptionNetworkServiceFirewallPolicy) transportSecurityKeyVaultSecret() (*mqlAzureSubscriptionKeyVaultServiceSecret, error) {
+	if a.TransportSecurityKeyVaultSecretId.Data == "" {
+		a.TransportSecurityKeyVaultSecret.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return newKeyVaultSecretResource(a.MqlRuntime, a.TransportSecurityKeyVaultSecretId.Data)
+}
+
 func (a *mqlAzureSubscriptionNetworkServiceFirewallPolicy) intrusionDetectionMode() (string, error) {
 	if a.cacheIntrusionDetection == nil || a.cacheIntrusionDetection.Mode == nil {
 		return "", nil
@@ -6633,6 +7159,54 @@ type mqlAzureSubscriptionNetworkServiceVirtualNetworkGatewayConnectionInternal s
 	cacheProperties *network.VirtualNetworkGatewayConnectionPropertiesFormat
 }
 
+// vnetGatewayConnectionAuthentication returns the IKE authentication type and
+// the subject name a certificate-authenticated peer must present. Both are
+// empty when the connection does not set them.
+func vnetGatewayConnectionAuthentication(props *network.VirtualNetworkGatewayConnectionPropertiesFormat) (authType, inboundSubject string) {
+	if props == nil {
+		return "", ""
+	}
+	if props.AuthenticationType != nil {
+		authType = string(*props.AuthenticationType)
+	}
+	if ca := props.CertificateAuthentication; ca != nil {
+		inboundSubject = convert.ToValue(ca.InboundAuthCertificateSubjectName)
+	}
+	return authType, inboundSubject
+}
+
+// inboundAuthCertificateChain decodes the certificates a certificate-
+// authenticated peer's certificate must chain to.
+func (a *mqlAzureSubscriptionNetworkServiceVirtualNetworkGatewayConnection) inboundAuthCertificateChain() ([]any, error) {
+	res := []any{}
+	if a.cacheProperties == nil || a.cacheProperties.CertificateAuthentication == nil {
+		return res, nil
+	}
+	for _, c := range a.cacheProperties.CertificateAuthentication.InboundAuthCertificateChain {
+		if c == nil {
+			continue
+		}
+		certs, err := azureCertificateResources(a.MqlRuntime, *c)
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, certs...)
+	}
+	return res, nil
+}
+
+func (a *mqlAzureSubscriptionNetworkServiceVirtualNetworkGatewayConnection) outboundAuthCertificateSecret() (*mqlAzureSubscriptionKeyVaultServiceSecret, error) {
+	var secretID string
+	if a.cacheProperties != nil && a.cacheProperties.CertificateAuthentication != nil {
+		secretID = convert.ToValue(a.cacheProperties.CertificateAuthentication.OutboundAuthCertificate)
+	}
+	if secretID == "" {
+		a.OutboundAuthCertificateSecret.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return newKeyVaultSecretResource(a.MqlRuntime, secretID)
+}
+
 func (a *mqlAzureSubscriptionNetworkServiceVirtualNetworkGatewayConnection) localNetworkGateway2() (*mqlAzureSubscriptionNetworkServiceLocalNetworkGateway, error) {
 	if a.cacheProperties == nil || a.cacheProperties.LocalNetworkGateway2 == nil || a.cacheProperties.LocalNetworkGateway2.ID == nil {
 		a.LocalNetworkGateway2.State = plugin.StateIsSet | plugin.StateIsNull
@@ -6666,11 +7240,19 @@ func (a *mqlAzureSubscriptionNetworkServiceVirtualNetworkGatewayConnectionIpsecP
 }
 
 func (a *mqlAzureSubscriptionNetworkServiceVirtualNetworkGatewayConnection) ipsecPolicies() ([]any, error) {
-	res := []any{}
 	if a.cacheProperties == nil {
-		return res, nil
+		return []any{}, nil
 	}
-	for i, policy := range a.cacheProperties.IPSecPolicies {
+	return ipsecPolicyResources(a.MqlRuntime, a.Id.Data+"/ipsecPolicies", a.cacheProperties.IPSecPolicies)
+}
+
+// ipsecPolicyResources maps custom IPsec/IKE policies to ipsecPolicy
+// resources. Each policy's id is idPrefix plus its position, so policies of
+// different parents, and of the different lists of one parent, never share an
+// id.
+func ipsecPolicyResources(runtime *plugin.Runtime, idPrefix string, policies []*network.IPSecPolicy) ([]any, error) {
+	res := []any{}
+	for i, policy := range policies {
 		if policy == nil {
 			continue
 		}
@@ -6681,8 +7263,8 @@ func (a *mqlAzureSubscriptionNetworkServiceVirtualNetworkGatewayConnection) ipse
 		if policy.SaDataSizeKilobytes != nil {
 			saDataSizeKilobytes = int64(*policy.SaDataSizeKilobytes)
 		}
-		mqlPolicy, err := CreateResource(a.MqlRuntime, "azure.subscription.networkService.virtualNetworkGateway.connection.ipsecPolicy", map[string]*llx.RawData{
-			"id":                  llx.StringData(fmt.Sprintf("%s/ipsecPolicies/%d", a.Id.Data, i)),
+		mqlPolicy, err := CreateResource(runtime, "azure.subscription.networkService.virtualNetworkGateway.connection.ipsecPolicy", map[string]*llx.RawData{
+			"id":                  llx.StringData(fmt.Sprintf("%s/%d", idPrefix, i)),
 			"ikeEncryption":       llx.StringDataPtr((*string)(policy.IkeEncryption)),
 			"ikeIntegrity":        llx.StringDataPtr((*string)(policy.IkeIntegrity)),
 			"ipsecEncryption":     llx.StringDataPtr((*string)(policy.IPSecEncryption)),
@@ -6704,38 +7286,47 @@ func (a *mqlAzureSubscriptionNetworkServiceVirtualNetworkGatewayConnection) ipse
 // point-to-site VPN clients. Returns an empty list when the gateway has no
 // point-to-site configuration or uses Azure default cryptography.
 func (a *mqlAzureSubscriptionNetworkServiceVirtualNetworkGateway) vpnClientIpsecPolicies() ([]any, error) {
+	if a.cacheProperties == nil || a.cacheProperties.VPNClientConfiguration == nil {
+		return []any{}, nil
+	}
+	return ipsecPolicyResources(a.MqlRuntime, a.Id.Data+"/vpnClientIpsecPolicies", a.cacheProperties.VPNClientConfiguration.VPNClientIPSecPolicies)
+}
+
+// vpnClientRootCertificates decodes the point-to-site root certificates that
+// client certificates must chain to.
+func (a *mqlAzureSubscriptionNetworkServiceVirtualNetworkGateway) vpnClientRootCertificates() ([]any, error) {
 	res := []any{}
 	if a.cacheProperties == nil || a.cacheProperties.VPNClientConfiguration == nil {
 		return res, nil
 	}
-	for i, policy := range a.cacheProperties.VPNClientConfiguration.VPNClientIPSecPolicies {
-		if policy == nil {
+	for _, rc := range a.cacheProperties.VPNClientConfiguration.VPNClientRootCertificates {
+		if rc == nil || rc.Properties == nil {
 			continue
 		}
-		var saLifeTimeSeconds, saDataSizeKilobytes int64
-		if policy.SaLifeTimeSeconds != nil {
-			saLifeTimeSeconds = int64(*policy.SaLifeTimeSeconds)
-		}
-		if policy.SaDataSizeKilobytes != nil {
-			saDataSizeKilobytes = int64(*policy.SaDataSizeKilobytes)
-		}
-		mqlPolicy, err := CreateResource(a.MqlRuntime, "azure.subscription.networkService.virtualNetworkGateway.connection.ipsecPolicy", map[string]*llx.RawData{
-			"id":                  llx.StringData(fmt.Sprintf("%s/vpnClientIpsecPolicies/%d", a.Id.Data, i)),
-			"ikeEncryption":       llx.StringDataPtr((*string)(policy.IkeEncryption)),
-			"ikeIntegrity":        llx.StringDataPtr((*string)(policy.IkeIntegrity)),
-			"ipsecEncryption":     llx.StringDataPtr((*string)(policy.IPSecEncryption)),
-			"ipsecIntegrity":      llx.StringDataPtr((*string)(policy.IPSecIntegrity)),
-			"dhGroup":             llx.StringDataPtr((*string)(policy.DhGroup)),
-			"pfsGroup":            llx.StringDataPtr((*string)(policy.PfsGroup)),
-			"saLifeTimeSeconds":   llx.IntData(saLifeTimeSeconds),
-			"saDataSizeKilobytes": llx.IntData(saDataSizeKilobytes),
-		})
+		certs, err := azureCertificateResources(a.MqlRuntime, convert.ToValue(rc.Properties.PublicCertData))
 		if err != nil {
 			return nil, err
 		}
-		res = append(res, mqlPolicy)
+		res = append(res, certs...)
 	}
 	return res, nil
+}
+
+// vnetGatewayRevokedCertificateThumbprints maps each revoked point-to-site
+// client certificate's name to its thumbprint.
+func vnetGatewayRevokedCertificateThumbprints(certs []*network.VPNClientRevokedCertificate) map[string]any {
+	res := map[string]any{}
+	for _, c := range certs {
+		if c == nil || c.Name == nil {
+			continue
+		}
+		thumbprint := ""
+		if c.Properties != nil {
+			thumbprint = convert.ToValue(c.Properties.Thumbprint)
+		}
+		res[*c.Name] = thumbprint
+	}
+	return res
 }
 
 func (a *mqlAzureSubscriptionNetworkServiceVirtualNetworkGateway) gatewayDefaultSite() (*mqlAzureSubscriptionNetworkServiceLocalNetworkGateway, error) {
@@ -6913,4 +7504,461 @@ func initAzureSubscriptionNetworkServiceApplicationGateway(runtime *plugin.Runti
 		ResourceAzureSubscriptionNetworkService,
 		func(s *mqlAzureSubscriptionNetworkService) *plugin.TValue[[]any] { return s.GetApplicationGateways() },
 		ResourceAzureSubscriptionNetworkServiceApplicationGateway)
+}
+
+func (a *mqlAzureSubscriptionNetworkServiceFirewall) diagnosticSettings() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
+	return getDiagnosticSettings(a.Id.Data, a.MqlRuntime, conn)
+}
+
+func (a *mqlAzureSubscriptionNetworkServiceApplicationGateway) diagnosticSettings() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
+	return getDiagnosticSettings(a.Id.Data, a.MqlRuntime, conn)
+}
+
+func (a *mqlAzureSubscriptionNetworkServiceSecurityGroup) diagnosticSettings() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
+	return getDiagnosticSettings(a.Id.Data, a.MqlRuntime, conn)
+}
+
+func (a *mqlAzureSubscriptionNetworkServiceVirtualNetwork) diagnosticSettings() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
+	return getDiagnosticSettings(a.Id.Data, a.MqlRuntime, conn)
+}
+
+// privateEndpointConnections returns the private endpoint connections to the
+// gateway's private link frontends, from the gateway's own properties.
+func (a *mqlAzureSubscriptionNetworkServiceApplicationGateway) privateEndpointConnections() ([]any, error) {
+	return azurePrivateEndpointConnectionsToMql(a.MqlRuntime, a.cachePrivateEndpointConnections)
+}
+
+type mqlAzureSubscriptionNetworkServiceApplicationGatewayBackendAddressPoolInternal struct {
+	cacheBackendIpConfigIds []string
+}
+
+// appGatewayBackendPool holds the members of one application gateway backend
+// address pool.
+type appGatewayBackendPool struct {
+	ipAddresses       []any
+	fqdns             []any
+	ipConfigIDs       []string
+	provisioningState *string
+}
+
+// appGatewayBackendPoolFields splits a backend pool's members into IP
+// addresses, FQDNs, and the IDs of standalone network interface IP
+// configurations. Members on scale set instances are left out, since those
+// network interfaces are not modeled as standalone interfaces.
+func appGatewayBackendPoolFields(p *network.ApplicationGatewayBackendAddressPoolPropertiesFormat) appGatewayBackendPool {
+	res := appGatewayBackendPool{ipAddresses: []any{}, fqdns: []any{}}
+	if p == nil {
+		return res
+	}
+	res.provisioningState = stringEnumPtr(p.ProvisioningState)
+	for _, addr := range p.BackendAddresses {
+		if addr == nil {
+			continue
+		}
+		if addr.IPAddress != nil && *addr.IPAddress != "" {
+			res.ipAddresses = append(res.ipAddresses, *addr.IPAddress)
+		}
+		if addr.Fqdn != nil && *addr.Fqdn != "" {
+			res.fqdns = append(res.fqdns, *addr.Fqdn)
+		}
+	}
+	for _, cfg := range p.BackendIPConfigurations {
+		if cfg == nil || cfg.ID == nil || *cfg.ID == "" {
+			continue
+		}
+		if strings.Contains(strings.ToLower(*cfg.ID), "/virtualmachinescalesets/") {
+			continue
+		}
+		res.ipConfigIDs = append(res.ipConfigIDs, *cfg.ID)
+	}
+	return res
+}
+
+// backendAddressPools returns the gateway's backend address pools.
+func (a *mqlAzureSubscriptionNetworkServiceApplicationGateway) backendAddressPools() ([]any, error) {
+	res := []any{}
+	for _, pool := range a.cacheBackendAddressPools {
+		if pool == nil || pool.ID == nil {
+			continue
+		}
+		fields := appGatewayBackendPoolFields(pool.Properties)
+		r, err := CreateResource(a.MqlRuntime, ResourceAzureSubscriptionNetworkServiceApplicationGatewayBackendAddressPool,
+			map[string]*llx.RawData{
+				"id":                llx.StringDataPtr(pool.ID),
+				"name":              llx.StringDataPtr(pool.Name),
+				"ipAddresses":       llx.ArrayData(fields.ipAddresses, types.String),
+				"fqdns":             llx.ArrayData(fields.fqdns, types.String),
+				"provisioningState": llx.StringDataPtr(fields.provisioningState),
+			})
+		if err != nil {
+			return nil, err
+		}
+		r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewayBackendAddressPool).cacheBackendIpConfigIds = fields.ipConfigIDs
+		res = append(res, r)
+	}
+	return res, nil
+}
+
+func (a *mqlAzureSubscriptionNetworkServiceApplicationGatewayBackendAddressPool) id() (string, error) {
+	return a.Id.Data, nil
+}
+
+// nicIDFromIPConfigID returns the ARM ID of the network interface that holds
+// the IP configuration with the given ARM ID, or "" when the ID has no
+// "/ipConfigurations/" segment.
+func nicIDFromIPConfigID(ipConfigID string) string {
+	i := strings.LastIndex(strings.ToLower(ipConfigID), "/ipconfigurations/")
+	if i <= 0 {
+		return ""
+	}
+	return ipConfigID[:i]
+}
+
+// backendIpConfigurations resolves the pool's network interface IP
+// configurations through their network interfaces.
+func (a *mqlAzureSubscriptionNetworkServiceApplicationGatewayBackendAddressPool) backendIpConfigurations() ([]any, error) {
+	res := []any{}
+	for _, cfgID := range a.cacheBackendIpConfigIds {
+		nicID := nicIDFromIPConfigID(cfgID)
+		if nicID == "" {
+			continue
+		}
+		nic, err := NewResource(a.MqlRuntime, ResourceAzureSubscriptionNetworkServiceInterface,
+			map[string]*llx.RawData{"id": llx.StringData(nicID)})
+		if err != nil {
+			return nil, err
+		}
+		cfgs := nic.(*mqlAzureSubscriptionNetworkServiceInterface).GetIpConfigs()
+		if cfgs.Error != nil {
+			return nil, cfgs.Error
+		}
+		found := false
+		for _, c := range cfgs.Data {
+			cfg, ok := c.(*mqlAzureSubscriptionNetworkServiceInterfaceIpConfiguration)
+			if ok && strings.EqualFold(cfg.Id.Data, cfgID) {
+				res = append(res, cfg)
+				found = true
+				break
+			}
+		}
+		if !found {
+			return nil, fmt.Errorf("network interface IP configuration %q not found", cfgID)
+		}
+	}
+	return res, nil
+}
+
+type mqlAzureSubscriptionNetworkServiceApplicationGatewayRequestRoutingRuleInternal struct {
+	cacheListener            *mqlAzureSubscriptionNetworkServiceApplicationGatewayListener
+	cacheBackendAddressPool  *mqlAzureSubscriptionNetworkServiceApplicationGatewayBackendAddressPool
+	cacheBackendHttpSettings *mqlAzureSubscriptionNetworkServiceApplicationGatewayBackendHttpSettings
+}
+
+// resourcesByID indexes a list of resources by their lower-cased ARM ID.
+func resourcesByID[T azureListedResource](list []any) map[string]T {
+	res := map[string]T{}
+	for _, item := range list {
+		r, ok := item.(T)
+		if ok {
+			res[strings.ToLower(r.GetId().Data)] = r
+		}
+	}
+	return res
+}
+
+// requestRoutingRules returns the gateway's request routing rules, each linked
+// to the listener, backend pool, and backend HTTP settings it references.
+func (a *mqlAzureSubscriptionNetworkServiceApplicationGateway) requestRoutingRules() ([]any, error) {
+	pools := a.GetBackendAddressPools()
+	if pools.Error != nil {
+		return nil, pools.Error
+	}
+	listenerList := a.GetListeners()
+	if listenerList.Error != nil {
+		return nil, listenerList.Error
+	}
+	settingsList := a.GetBackendHttpSettings()
+	if settingsList.Error != nil {
+		return nil, settingsList.Error
+	}
+	listeners := resourcesByID[*mqlAzureSubscriptionNetworkServiceApplicationGatewayListener](listenerList.Data)
+	settings := resourcesByID[*mqlAzureSubscriptionNetworkServiceApplicationGatewayBackendHttpSettings](settingsList.Data)
+	poolsByID := resourcesByID[*mqlAzureSubscriptionNetworkServiceApplicationGatewayBackendAddressPool](pools.Data)
+
+	res := []any{}
+	for _, rule := range a.cacheRequestRoutingRules {
+		if rule == nil || rule.ID == nil {
+			continue
+		}
+		var ruleType, provisioningState *string
+		var priority *int32
+		var listenerID, poolID, settingsID string
+		if p := rule.Properties; p != nil {
+			ruleType = stringEnumPtr(p.RuleType)
+			provisioningState = stringEnumPtr(p.ProvisioningState)
+			priority = p.Priority
+			listenerID = strings.ToLower(subResourceID(p.HTTPListener))
+			poolID = strings.ToLower(subResourceID(p.BackendAddressPool))
+			settingsID = strings.ToLower(subResourceID(p.BackendHTTPSettings))
+		}
+		r, err := CreateResource(a.MqlRuntime, ResourceAzureSubscriptionNetworkServiceApplicationGatewayRequestRoutingRule,
+			map[string]*llx.RawData{
+				"id":                llx.StringDataPtr(rule.ID),
+				"name":              llx.StringDataPtr(rule.Name),
+				"ruleType":          llx.StringDataPtr(ruleType),
+				"priority":          llx.IntDataPtr(priority),
+				"provisioningState": llx.StringDataPtr(provisioningState),
+			})
+		if err != nil {
+			return nil, err
+		}
+		mqlRule := r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewayRequestRoutingRule)
+		mqlRule.cacheListener = listeners[listenerID]
+		mqlRule.cacheBackendAddressPool = poolsByID[poolID]
+		mqlRule.cacheBackendHttpSettings = settings[settingsID]
+		res = append(res, mqlRule)
+	}
+	return res, nil
+}
+
+func (a *mqlAzureSubscriptionNetworkServiceApplicationGatewayRequestRoutingRule) id() (string, error) {
+	return a.Id.Data, nil
+}
+
+func (a *mqlAzureSubscriptionNetworkServiceApplicationGatewayRequestRoutingRule) listener() (*mqlAzureSubscriptionNetworkServiceApplicationGatewayListener, error) {
+	if a.cacheListener == nil {
+		a.Listener.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return a.cacheListener, nil
+}
+
+func (a *mqlAzureSubscriptionNetworkServiceApplicationGatewayRequestRoutingRule) backendAddressPool() (*mqlAzureSubscriptionNetworkServiceApplicationGatewayBackendAddressPool, error) {
+	if a.cacheBackendAddressPool == nil {
+		a.BackendAddressPool.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return a.cacheBackendAddressPool, nil
+}
+
+func (a *mqlAzureSubscriptionNetworkServiceApplicationGatewayRequestRoutingRule) backendHttpSettings() (*mqlAzureSubscriptionNetworkServiceApplicationGatewayBackendHttpSettings, error) {
+	if a.cacheBackendHttpSettings == nil {
+		a.BackendHttpSettings.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return a.cacheBackendHttpSettings, nil
+}
+
+// sslCertificate resolves the listener's SSL certificate among the parent
+// gateway's certificates, which the gateway creates with its listeners.
+func (a *mqlAzureSubscriptionNetworkServiceApplicationGatewayListener) sslCertificate() (*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslCertificate, error) {
+	if a.SslCertificateId.Data == "" {
+		a.SslCertificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	r := cachedResource(a.MqlRuntime, ResourceAzureSubscriptionNetworkServiceApplicationGatewaySslCertificate, a.SslCertificateId.Data)
+	if r == nil {
+		return nil, fmt.Errorf("application gateway SSL certificate %q not found", a.SslCertificateId.Data)
+	}
+	return r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslCertificate), nil
+}
+
+// sslProfile resolves the listener's SSL profile among the parent gateway's
+// profiles, which the gateway creates with its listeners.
+func (a *mqlAzureSubscriptionNetworkServiceApplicationGatewayListener) sslProfile() (*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslProfile, error) {
+	if a.SslProfileId.Data == "" {
+		a.SslProfile.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	r := cachedResource(a.MqlRuntime, ResourceAzureSubscriptionNetworkServiceApplicationGatewaySslProfile, a.SslProfileId.Data)
+	if r == nil {
+		return nil, fmt.Errorf("application gateway SSL profile %q not found", a.SslProfileId.Data)
+	}
+	return r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslProfile), nil
+}
+
+// certificates decodes the PKCS #7 bundle the gateway returns in
+// publicCertData.
+func (a *mqlAzureSubscriptionNetworkServiceApplicationGatewaySslCertificate) certificates() ([]any, error) {
+	return azureCertificateResources(a.MqlRuntime, a.PublicCertData.Data)
+}
+
+func (a *mqlAzureSubscriptionNetworkServiceApplicationGatewayTrustedRootCertificate) certificates() ([]any, error) {
+	return azureCertificateResources(a.MqlRuntime, a.Data.Data)
+}
+
+func (a *mqlAzureSubscriptionNetworkServiceApplicationGatewayTrustedClientCertificate) certificates() ([]any, error) {
+	return azureCertificateResources(a.MqlRuntime, a.Data.Data)
+}
+
+// securityRuleAsRuleMap renders a configured security rule in the shape the
+// exposure evaluators read (the keys of an effective security rule), so a
+// group's own rules are judged by the same code as a network interface's
+// effective rules.
+func securityRuleAsRuleMap(p *network.SecurityRulePropertiesFormat) map[string]any {
+	m := map[string]any{}
+	if p == nil {
+		return m
+	}
+	strList := func(in []*string) []any {
+		out := []any{}
+		for _, s := range in {
+			if s != nil {
+				out = append(out, *s)
+			}
+		}
+		return out
+	}
+	if p.Direction != nil {
+		m["direction"] = string(*p.Direction)
+	}
+	if p.Access != nil {
+		m["access"] = string(*p.Access)
+	}
+	if p.Protocol != nil {
+		m["protocol"] = string(*p.Protocol)
+	}
+	if p.Priority != nil {
+		m["priority"] = int(*p.Priority)
+	}
+	if p.SourceAddressPrefix != nil {
+		m["sourceAddressPrefix"] = *p.SourceAddressPrefix
+	}
+	m["sourceAddressPrefixes"] = append(strList(p.SourceAddressPrefixes), asgIDs(p.SourceApplicationSecurityGroups)...)
+	if p.DestinationAddressPrefix != nil {
+		m["destinationAddressPrefix"] = *p.DestinationAddressPrefix
+	}
+	m["destinationAddressPrefixes"] = append(strList(p.DestinationAddressPrefixes), asgIDs(p.DestinationApplicationSecurityGroups)...)
+	if p.DestinationPortRange != nil {
+		m["destinationPortRange"] = *p.DestinationPortRange
+	}
+	m["destinationPortRanges"] = strList(p.DestinationPortRanges)
+	return m
+}
+
+// asgIDs returns the ARM IDs of a rule's application security groups. A rule
+// names its sources or destinations either as address prefixes or as
+// application security groups, so the IDs go into the prefix lists: a
+// destination naming groups is then never read as "*", and a Deny aimed at
+// groups shadows only an Allow aimed at the same groups. As sources the IDs
+// parse as no address, so they admit no internet address and a Deny from them
+// denies none.
+func asgIDs(groups []*network.ApplicationSecurityGroup) []any {
+	out := []any{}
+	for _, g := range groups {
+		if g != nil && g.ID != nil && *g.ID != "" {
+			out = append(out, *g.ID)
+		}
+	}
+	return out
+}
+
+// internetIngress judges the group's custom and default rules together and
+// returns the rules that open it to the internet.
+func (a *mqlAzureSubscriptionNetworkServiceSecurityGroup) internetIngress() ([]any, error) {
+	custom := a.GetSecurityRules()
+	if custom.Error != nil {
+		return nil, custom.Error
+	}
+	defaults := a.GetDefaultSecurityRules()
+	if defaults.Error != nil {
+		return nil, defaults.Error
+	}
+	all := append(append([]any{}, custom.Data...), defaults.Data...)
+	ruleMaps := make([]map[string]any, 0, len(all))
+	rules := make([]*mqlAzureSubscriptionNetworkServiceSecurityrule, 0, len(all))
+	for _, r := range all {
+		rule, ok := r.(*mqlAzureSubscriptionNetworkServiceSecurityrule)
+		if !ok {
+			continue
+		}
+		m := securityRuleAsRuleMap(rule.cacheProperties)
+		m[nsgRuleIndexKey] = len(rules)
+		rules = append(rules, rule)
+		ruleMaps = append(ruleMaps, m)
+	}
+	_, open := nsgAllowsInternetIngress(ruleMaps)
+	res := []any{}
+	for _, m := range open {
+		// A rule that takes part in an open port only through its neighbors,
+		// such as the default AllowVnetInBound, admits no internet address
+		// itself and is left out.
+		if !sourcesAdmitPublicAddress(ruleSourcePrefixes(m)) {
+			continue
+		}
+		if i, ok := m[nsgRuleIndexKey].(int); ok && i >= 0 && i < len(rules) {
+			res = append(res, rules[i])
+		}
+	}
+	return res, nil
+}
+
+// nonPublicPrefixes are the ranges no internet client can come from: private,
+// shared, loopback, link-local and unique local addresses.
+var nonPublicPrefixes = []netip.Prefix{
+	netip.MustParsePrefix("10.0.0.0/8"),
+	netip.MustParsePrefix("172.16.0.0/12"),
+	netip.MustParsePrefix("192.168.0.0/16"),
+	netip.MustParsePrefix("100.64.0.0/10"),
+	netip.MustParsePrefix("127.0.0.0/8"),
+	netip.MustParsePrefix("169.254.0.0/16"),
+	netip.MustParsePrefix("fc00::/7"),
+	netip.MustParsePrefix("fe80::/10"),
+	netip.MustParsePrefix("::1/128"),
+}
+
+// sourcesAdmitPublicAddress reports whether a rule's sources admit at least one
+// internet address: an any-source tag, or an address or prefix that is not
+// wholly inside a private or otherwise non-public range. Service tags other
+// than Internet (VirtualNetwork, AzureLoadBalancer) admit none.
+func sourcesAdmitPublicAddress(prefixes []string) bool {
+	for _, e := range sourceEntries(prefixes) {
+		s := strings.TrimSpace(e)
+		var pfx netip.Prefix
+		if strings.Contains(s, "/") {
+			p, err := netip.ParsePrefix(s)
+			if err != nil {
+				continue
+			}
+			pfx = p.Masked()
+		} else {
+			a, err := netip.ParseAddr(s)
+			if err != nil {
+				continue
+			}
+			pfx = netip.PrefixFrom(a, a.BitLen())
+		}
+		inside := false
+		for _, np := range nonPublicPrefixes {
+			if np.Addr().Is4() == pfx.Addr().Is4() && np.Bits() <= pfx.Bits() && np.Contains(pfx.Addr()) {
+				inside = true
+				break
+			}
+		}
+		if !inside {
+			return true
+		}
+	}
+	return false
+}
+
+// nsgRuleIndexKey tags each rule map with its position, so the rules the
+// evaluator returns can be mapped back to the rule resources. The evaluator
+// reads only the rule keys it knows and ignores this one.
+const nsgRuleIndexKey = "__ruleIndex"
+
+func (a *mqlAzureSubscriptionNetworkServiceSecurityGroup) internetIngressRules() ([]any, error) {
+	return a.internetIngress()
+}
+
+func (a *mqlAzureSubscriptionNetworkServiceSecurityGroup) allowsInternetIngress() (bool, error) {
+	rules := a.GetInternetIngressRules()
+	if rules.Error != nil {
+		return false, rules.Error
+	}
+	return len(rules.Data) > 0, nil
 }

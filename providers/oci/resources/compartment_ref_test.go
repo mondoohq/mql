@@ -21,9 +21,9 @@ func testRuntime() *plugin.Runtime {
 
 func testCompartment(id, name string) identity.Compartment {
 	return identity.Compartment{
-		Id:             common.String(id),
-		Name:           common.String(name),
-		Description:    common.String(name + " compartment"),
+		Id:             new(id),
+		Name:           new(name),
+		Description:    new(name + " compartment"),
 		LifecycleState: identity.CompartmentLifecycleStateActive,
 	}
 }
@@ -314,6 +314,7 @@ func TestHelperTargetsEmbedCompartmentRef(t *testing.T) {
 	var _ ociCompartmentSetter = (*mqlOciNetworkCrossConnect)(nil)              // oci.network.crossConnect
 	var _ ociCompartmentSetter = (*mqlOciNetworkDrg)(nil)                       // oci.network.drg
 	var _ ociCompartmentSetter = (*mqlOciNetworkDrgAttachment)(nil)             // oci.network.drgAttachment
+	var _ ociCompartmentSetter = (*mqlOciNetworkDrgNatPolicy)(nil)              // oci.network.drgNatPolicy
 	var _ ociCompartmentSetter = (*mqlOciNetworkInternetGateway)(nil)           // oci.network.internetGateway
 	var _ ociCompartmentSetter = (*mqlOciNetworkIpsecConnection)(nil)           // oci.network.ipsecConnection
 	var _ ociCompartmentSetter = (*mqlOciNetworkIpsecConnectionTunnel)(nil)     // oci.network.ipsecConnectionTunnel
@@ -335,6 +336,9 @@ func TestHelperTargetsEmbedCompartmentRef(t *testing.T) {
 	var _ ociCompartmentSetter = (*mqlOciOkeNodePool)(nil)                      // oci.oke.nodePool
 	var _ ociCompartmentSetter = (*mqlOciOnsTopic)(nil)                         // oci.ons.topic
 	var _ ociCompartmentSetter = (*mqlOciRedisCluster)(nil)                     // oci.redis.cluster
+	var _ ociCompartmentSetter = (*mqlOciIntegrationInstance)(nil)              // oci.integration.instance
+	var _ ociCompartmentSetter = (*mqlOciAnalyticsInstance)(nil)                // oci.analytics.instance
+	var _ ociCompartmentSetter = (*mqlOciIdentityTagDefault)(nil)               // oci.identity.tagDefault
 	var _ ociCompartmentSetter = (*mqlOciVaultSecret)(nil)                      // oci.vault.secret
 	var _ ociCompartmentSetter = (*mqlOciWafFirewall)(nil)                      // oci.waf.firewall
 	var _ ociCompartmentSetter = (*mqlOciWafPolicy)(nil)                        // oci.waf.policy

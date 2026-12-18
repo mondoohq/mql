@@ -13,7 +13,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	gitlab "gitlab.com/gitlab-org/api/client-go/v2"
+	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/gitlab/connection"
@@ -47,15 +47,22 @@ func (r *mqlGitlabProjectRunner) loadDetails() (*gitlab.RunnerDetails, error) {
 		conn := r.MqlRuntime.Connection.(*connection.GitLabConnection)
 		details, resp, err := conn.Client().Runners.GetRunnerDetails(int(r.Id.Data))
 		// ListProjectRunners includes instance-wide shared runners, but
-		// GET /runners/:id requires admin (or ownership) for those. Degrading
-		// keeps `runners { runUntagged }` usable on a project-scoped token;
-		// the accessors already return explicit false/zero when details are
-		// absent, so a miss fails an assertion rather than passing it.
-		if err != nil && resp != nil && (resp.StatusCode == 401 || resp.StatusCode == 403 || resp.StatusCode == 404) {
-			gitlabRunnerScopeWarn.Do(func() {
-				log.Warn().Int("status", resp.StatusCode).
-					Msg("gitlab token cannot read /runners/:id; runner detail fields will report zero values")
-			})
+		// GET /runners/:id requires admin (or ownership) for those. A 403 is
+		// a refusal when structured errors are on. Without them, and for a
+		// 401 or 404, the details are absent and the accessors return
+		// explicit false/zero, so a miss fails an assertion rather than
+		// passing it.
+		if err != nil {
+			if err = tierGatedError(err); err != nil {
+				r.details, r.detailsErr = nil, err
+				return
+			}
+			if resp != nil {
+				gitlabRunnerScopeWarn.Do(func() {
+					log.Warn().Int("status", resp.StatusCode).
+						Msg("gitlab token cannot read /runners/:id; runner detail fields will report zero values")
+				})
+			}
 			r.details, r.detailsErr = nil, nil
 			return
 		}
@@ -175,19 +182,19 @@ func (p *mqlGitlabProject) codeowners() (*mqlGitlabProjectCodeowners, error) {
 	var content []byte
 	var foundPath string
 	for _, path := range codeownersCandidatePaths {
-		body, resp, err := conn.Client().RepositoryFiles.GetRawFile(projectID, path, opts)
+		body, _, err := conn.Client().RepositoryFiles.GetRawFile(projectID, path, opts)
 		if err == nil {
 			content = body
 			foundPath = path
 			break
 		}
-		// 403 means the token cannot read this repository at all; keep
-		// probing the remaining candidates and fall through to present=false
-		// rather than failing the whole resource graph mid-group-scan.
-		if resp != nil && (resp.StatusCode == 404 || resp.StatusCode == 403) {
-			continue
+		// 404 means the file is not at this path; keep probing the remaining
+		// candidates and fall through to present=false. A 403 means the token
+		// cannot read this repository at all, which is a refusal when
+		// structured errors are on and reads like a 404 without them.
+		if err = gatedError(err); err != nil {
+			return nil, err
 		}
-		return nil, err
 	}
 
 	rules := parseCodeowners(string(content))
@@ -515,11 +522,11 @@ func parseGIDInt(gid string) int64 {
 	if gid == "" {
 		return 0
 	}
-	idx := strings.LastIndex(gid, "/")
-	if idx < 0 || idx >= len(gid)-1 {
+	_, after, ok := strings.CutLast(gid, "/")
+	if !ok || after == "" {
 		return 0
 	}
-	n, _ := strconv.ParseInt(gid[idx+1:], 10, 64)
+	n, _ := strconv.ParseInt(after, 10, 64)
 	return n
 }
 

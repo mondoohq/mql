@@ -4,10 +4,13 @@
 package cat
 
 import (
+	"io"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/cockroachdb/errors"
+	"github.com/kballard/go-shellquote"
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
 	"go.mondoo.com/mql/providers/os/connection/local/statutil"
@@ -25,8 +28,21 @@ func New(cmdRunner CommandRunner) *Fs {
 	}
 }
 
+// NewCached is New with stats kept for the life of the file system (see
+// statutil.NewCached), for a connection that lives for one scan.
+func NewCached(cmdRunner CommandRunner) *Fs {
+	return &Fs{
+		commandRunner: cmdRunner,
+		statter:       statutil.NewCached(cmdRunner),
+	}
+}
+
 type statter interface {
 	Stat(name string) (os.FileInfo, error)
+}
+
+type lstatter interface {
+	Lstat(name string) (os.FileInfo, error)
 }
 
 type Fs struct {
@@ -70,8 +86,47 @@ func (cat *Fs) Open(name string) (afero.File, error) {
 
 var NotImplemented = errors.New("not implemented")
 
+// Stat follows symlinks the way os.Stat does: a dangling symlink does not
+// exist.
 func (cat *Fs) Stat(name string) (os.FileInfo, error) {
 	return cat.statter.Stat(name)
+}
+
+// Lstat reports a dangling symlink as the link itself, as os.Lstat does. Any
+// other symlink is reported with the target's metadata and fs.ModeSymlink.
+func (cat *Fs) Lstat(name string) (os.FileInfo, error) {
+	if l, ok := cat.statter.(lstatter); ok {
+		return l.Lstat(name)
+	}
+	return cat.statter.Stat(name)
+}
+
+// ReadlinkIfPossible returns the target of a symbolic link, read with the
+// target's readlink command.
+func (cat *Fs) ReadlinkIfPossible(name string) (string, error) {
+	arg := name
+	if strings.HasPrefix(arg, "-") {
+		arg = "./" + arg
+	}
+	cmd, err := cat.commandRunner.RunCommand(shellquote.Join("readlink", arg))
+	if err != nil {
+		return "", &os.PathError{Op: "readlink", Path: name, Err: err}
+	}
+	out, err := io.ReadAll(cmd.Stdout)
+	if err != nil {
+		return "", &os.PathError{Op: "readlink", Path: name, Err: err}
+	}
+	if cmd.ExitStatus != 0 {
+		return "", &os.PathError{Op: "readlink", Path: name, Err: os.ErrInvalid}
+	}
+	return strings.TrimSuffix(string(out), "\n"), nil
+}
+
+// LstatIfPossible satisfies afero.Lstater, so afero.Walk and FileInfo see a
+// dangling symlink instead of an error.
+func (cat *Fs) LstatIfPossible(name string) (os.FileInfo, bool, error) {
+	fi, err := cat.Lstat(name)
+	return fi, true, err
 }
 
 func (cat *Fs) Create(name string) (afero.File, error) {

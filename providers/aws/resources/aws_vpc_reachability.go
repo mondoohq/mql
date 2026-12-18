@@ -3,25 +3,68 @@
 
 package resources
 
-import "strings"
+import (
+	"strings"
+
+	"go.mondoo.com/mql/llx"
+)
+
+// tribool is a three-valued truth value: a fact that was read to be true, a
+// fact that was read to be false, or a fact that could not be read. Exposure
+// combines several reads, and a read that failed to resolve must not decide the
+// verdict in either direction.
+type tribool int
+
+const (
+	triFalse tribool = iota
+	triUnknown
+	triTrue
+)
+
+func triFromBool(b bool) tribool {
+	if b {
+		return triTrue
+	}
+	return triFalse
+}
+
+// and is the three-valued conjunction: false when either side is false, unknown
+// when neither is false and either is unknown, true otherwise.
+func (t tribool) and(o tribool) tribool {
+	if t == triFalse || o == triFalse {
+		return triFalse
+	}
+	if t == triUnknown || o == triUnknown {
+		return triUnknown
+	}
+	return triTrue
+}
+
+// or is the three-valued disjunction: true when either side is true, unknown
+// when neither is true and either is unknown, false otherwise.
+func (t tribool) or(o tribool) tribool {
+	if t == triTrue || o == triTrue {
+		return triTrue
+	}
+	if t == triUnknown || o == triUnknown {
+		return triUnknown
+	}
+	return triFalse
+}
+
+// rawData returns the value as a nullable boolean.
+func (t tribool) rawData() *llx.RawData {
+	if t == triUnknown {
+		return llx.NilData
+	}
+	return llx.BoolData(t == triTrue)
+}
 
 // internetGatewayIdPrefix identifies an internet gateway in a route's
 // polymorphic gatewayId. Egress-only internet gateways use "eigw-" and are
 // deliberately not matched: they carry outbound IPv6 traffic only, so a subnet
 // whose default route points at one is not reachable from the internet.
 const internetGatewayIdPrefix = "igw-"
-
-// routeIsDefault reports whether a single route's destination matches every
-// address, for either address family. A default route is what carries traffic
-// with no more specific match, so it is the one that decides internet
-// reachability.
-//
-// A route table can also cover every address with a pair of half-routes rather
-// than one default route, which no single destination identifies. That case is
-// routesReachInternet's, not this function's.
-func routeIsDefault(ipv4Cidr, ipv6Cidr string) bool {
-	return ipv4Cidr == "0.0.0.0/0" || ipv6Cidr == "::/0"
-}
 
 // The two halves of the split default, per address family. A pair of them
 // covers the whole address space between them and carries traffic with no more
@@ -46,18 +89,30 @@ type internetRoute struct {
 
 // routesReachInternet reports whether a set of active routes sends
 // unmatched traffic to an internet gateway, by a default route or by both
-// halves of a split default. Only routes that already point at an internet
-// gateway are considered, so two halves pointing at different targets do not
-// combine into one.
+// halves of a split default, for either address family. Only routes that
+// already point at an internet gateway are considered, so two halves pointing
+// at different targets do not combine into one.
 func routesReachInternet(routes []internetRoute) bool {
+	ipv4, ipv6 := routesReachInternetByFamily(routes)
+	return ipv4 || ipv6
+}
+
+// routesReachInternetByFamily is routesReachInternet per address family. A
+// subnet with a default IPv4 route to an internet gateway and no IPv6 route to
+// one is public for IPv4 traffic only: an IPv6 packet from the internet has no
+// route back through the gateway.
+func routesReachInternetByFamily(routes []internetRoute) (ipv4 bool, ipv6 bool) {
 	var ipv4Lower, ipv4Upper, ipv6Lower, ipv6Upper bool
 
 	for _, route := range routes {
 		if !hasInternetGatewayPrefix(route.gatewayId) {
 			continue
 		}
-		if routeIsDefault(route.ipv4Cidr, route.ipv6Cidr) {
-			return true
+		if route.ipv4Cidr == "0.0.0.0/0" {
+			ipv4 = true
+		}
+		if route.ipv6Cidr == "::/0" {
+			ipv6 = true
 		}
 		switch route.ipv4Cidr {
 		case splitDefaultIpv4LowerHalf:
@@ -73,7 +128,7 @@ func routesReachInternet(routes []internetRoute) bool {
 		}
 	}
 
-	return (ipv4Lower && ipv4Upper) || (ipv6Lower && ipv6Upper)
+	return ipv4 || (ipv4Lower && ipv4Upper), ipv6 || (ipv6Lower && ipv6Upper)
 }
 
 // hasInternetGatewayPrefix reports whether a route's polymorphic gatewayId names
@@ -100,25 +155,37 @@ func blockModeStopsIngress(mode string) bool {
 // matches what AWS actually applies to traffic. A blackholed route is skipped:
 // it matches traffic and then discards it, which is the opposite of reachable.
 func (a *mqlAwsVpcSubnet) isPublic() (bool, error) {
+	ipv4, ipv6, err := subnetInternetIngress(a)
+	if err != nil {
+		return false, err
+	}
+	return ipv4.or(ipv6) == triTrue, nil
+}
+
+// subnetInternetIngress reports, per address family, whether inbound internet
+// traffic can reach the subnet through an internet gateway. The result is
+// unknown when the subnet's route table could not be resolved, because a
+// missing route table is not evidence that no route exists.
+func subnetInternetIngress(a *mqlAwsVpcSubnet) (ipv4 tribool, ipv6 tribool, err error) {
 	blockMode := a.GetInternetGatewayBlockMode()
 	if blockMode.Error != nil {
-		return false, blockMode.Error
+		return triFalse, triFalse, blockMode.Error
 	}
 	if blockModeStopsIngress(blockMode.Data) {
-		return false, nil
+		return triFalse, triFalse, nil
 	}
 
 	routeTable := a.GetRouteTable()
 	if routeTable.Error != nil {
-		return false, routeTable.Error
+		return triFalse, triFalse, routeTable.Error
 	}
 	if routeTable.Data == nil {
-		return false, nil
+		return triUnknown, triUnknown, nil
 	}
 
 	routes := routeTable.Data.GetRouteEntries()
 	if routes.Error != nil {
-		return false, routes.Error
+		return triFalse, triFalse, routes.Error
 	}
 
 	active := make([]internetRoute, 0, len(routes.Data))
@@ -129,7 +196,7 @@ func (a *mqlAwsVpcSubnet) isPublic() (bool, error) {
 		}
 		state := route.GetState()
 		if state.Error != nil {
-			return false, state.Error
+			return triFalse, triFalse, state.Error
 		}
 		if !strings.EqualFold(state.Data, "active") {
 			continue
@@ -137,15 +204,15 @@ func (a *mqlAwsVpcSubnet) isPublic() (bool, error) {
 
 		ipv4 := route.GetDestinationCidrBlock()
 		if ipv4.Error != nil {
-			return false, ipv4.Error
+			return triFalse, triFalse, ipv4.Error
 		}
 		ipv6 := route.GetDestinationIpv6CidrBlock()
 		if ipv6.Error != nil {
-			return false, ipv6.Error
+			return triFalse, triFalse, ipv6.Error
 		}
 		gatewayId := route.GetGatewayId()
 		if gatewayId.Error != nil {
-			return false, gatewayId.Error
+			return triFalse, triFalse, gatewayId.Error
 		}
 
 		active = append(active, internetRoute{
@@ -155,5 +222,6 @@ func (a *mqlAwsVpcSubnet) isPublic() (bool, error) {
 		})
 	}
 
-	return routesReachInternet(active), nil
+	v4, v6 := routesReachInternetByFamily(active)
+	return triFromBool(v4), triFromBool(v6), nil
 }

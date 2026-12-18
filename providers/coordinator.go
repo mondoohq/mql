@@ -4,10 +4,16 @@
 package providers
 
 import (
+	"fmt"
 	"maps"
 	"math"
+	"os"
 	"os/exec"
+	"path/filepath"
+	"regexp"
+	"runtime"
 	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/cockroachdb/errors"
@@ -16,11 +22,13 @@ import (
 	"github.com/muesli/termenv"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
+	"go.mondoo.com/mql"
 	"go.mondoo.com/mql/logger"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	pp "go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/recording"
 	"go.mondoo.com/mql/providers-sdk/v1/resources"
+	"go.mondoo.com/mql/providers-sdk/v1/upstream/health"
 	coreconf "go.mondoo.com/mql/providers/core/config"
 )
 
@@ -90,6 +98,13 @@ type coordinator struct {
 	// scans in an ABBA deadlock; see TestCoordinatorSchemaLockOrder.
 	mutex  sync.Mutex
 	schema extensibleSchema
+
+	// reportedStartFailures remembers which providers already had a start
+	// failure reported to the Mondoo Platform, so a broken provider that is
+	// retried on every asset of an inventory reports once per process, not
+	// once per asset. Guarded by mutex; initialized lazily so bare
+	// &coordinator{} literals (tests) stay valid.
+	reportedStartFailures map[string]struct{}
 }
 
 type builtinProvider struct {
@@ -129,6 +144,7 @@ func (c *coordinator) newRuntime() *Runtime {
 		coordinator:     c,
 		providers:       map[string]*ConnectedProvider{},
 		recording:       recording.Null{},
+		fields:          newFieldCache(),
 		shutdownTimeout: defaultShutdownTimeout,
 		AutoUpdate: UpdateProvidersConfig{
 			Enabled: true,
@@ -150,9 +166,7 @@ func (c *coordinator) NewRuntimeFrom(parent *Runtime) *Runtime {
 	res.UpstreamConfig = parent.UpstreamConfig
 	res.AutoUpdate = parent.AutoUpdate
 	res.recording = parent.Recording()
-	for k, v := range parent.providers {
-		res.providers[k] = v
-	}
+	maps.Copy(res.providers, parent.providers)
 	return res
 }
 
@@ -202,17 +216,26 @@ func (c *coordinator) unsafeGetAssetRuntime(asset *inventory.Asset) *Runtime {
 	return nil
 }
 
-// Returns true if we were able to set the runtime index for this asset,
-// i.e. if either the MRN and/or its platform IDs were identified.
+// unsafeSetAssetRuntime registers a runtime under its asset's MRN and
+// platform ids. An id another open runtime is registered under stays that
+// runtime's: a second runtime for the same asset does not take the first
+// one's place. It reports whether the runtime is registered under any id; one
+// that is not stays among the unprocessed runtimes, where the providers it
+// uses still count as used.
 func (c *coordinator) unsafeSetAssetRuntime(asset *inventory.Asset, runtime *Runtime) bool {
 	found := false
-	if asset.Mrn != "" {
-		c.runtimes[asset.Mrn] = runtime
+	set := func(key string) {
+		if other := c.runtimes[key]; other != nil && other != runtime && !other.isClosed {
+			return
+		}
+		c.runtimes[key] = runtime
 		found = true
 	}
+	if asset.Mrn != "" {
+		set(asset.Mrn)
+	}
 	for _, id := range asset.PlatformIds {
-		c.runtimes[id] = runtime
-		found = true
+		set(id)
 	}
 	return found
 }
@@ -224,10 +247,19 @@ func (c *coordinator) RemoveRuntime(runtime *Runtime) {
 	defer c.mutex.Unlock()
 	c.unsafeRefreshRuntimes()
 
-	if runtime.asset() != nil {
-		delete(c.runtimes, runtime.asset().Mrn)
-		for _, id := range runtime.asset().PlatformIds {
-			delete(c.runtimes, id)
+	// Only what is registered as this runtime is removed: another runtime
+	// for the same asset keeps its place.
+	if asset := runtime.asset(); asset != nil {
+		unset := func(key string) {
+			if c.runtimes[key] == runtime {
+				delete(c.runtimes, key)
+			}
+		}
+		if asset.Mrn != "" {
+			unset(asset.Mrn)
+		}
+		for _, id := range asset.PlatformIds {
+			unset(id)
 		}
 	}
 
@@ -268,17 +300,229 @@ func (c *coordinator) RemoveRuntime(runtime *Runtime) {
 }
 
 func (c *coordinator) GetRunningProvider(id string, update UpdateProvidersConfig) (*RunningProvider, error) {
+	return c.getRunningProvider(id, update, nil)
+}
+
+// addProviderTo starts the provider, or reuses its running instance, and
+// connects it to the runtime before the coordinator lock is released.
+//
+// Done in two steps, GetRunningProvider and then AddConnectedProvider, a
+// RemoveRuntime of another runtime could run in between. It shuts down every
+// provider that no runtime has connected, so it would kill the provider this
+// runtime had just started, and the scan would fail with a provider crash
+// (`uptime=1ms trigger=local-kill`).
+//
+// Lock order: RemoveRuntime already takes the runtime's lock while holding the
+// coordinator's, and the runtime's lock never wraps a coordinator call.
+func (c *coordinator) addProviderTo(r *Runtime, id string) (*ConnectedProvider, error) {
+	var res *ConnectedProvider
+	_, err := c.getRunningProvider(id, r.AutoUpdate, func(running *RunningProvider) {
+		res = &ConnectedProvider{Instance: running}
+		r.AddConnectedProvider(res)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res, nil
+}
+
+// testHookProviderPicked, when set by a test, runs right after
+// getRunningProvider has picked the provider instance, still under the
+// coordinator lock.
+var testHookProviderPicked func()
+
+// getRunningProvider returns the running instance of a provider, starting it
+// if needed. When connect is set, it is called with the instance while the
+// coordinator lock is still held.
+func (c *coordinator) getRunningProvider(id string, update UpdateProvidersConfig, connect func(*RunningProvider)) (*RunningProvider, error) {
 	c.mutex.Lock()
-	defer c.mutex.Unlock()
 	running := c.runningByID[id]
+	var err error
 	if running == nil {
-		var err error
 		running, err = c.unsafeStartProvider(id, update)
-		if err != nil {
-			return nil, err
+	}
+	if err == nil {
+		if testHookProviderPicked != nil {
+			testHookProviderPicked()
+		}
+		if connect != nil {
+			connect(running)
 		}
 	}
+
+	// Decide under the lock whether this is the provider's first start
+	// failure; the report itself (a synchronous HTTP call) runs after the
+	// unlock so it never stalls other providers' starts.
+	firstFailure := false
+	if err != nil {
+		if c.reportedStartFailures == nil {
+			c.reportedStartFailures = map[string]struct{}{}
+		}
+		if _, reported := c.reportedStartFailures[id]; !reported {
+			c.reportedStartFailures[id] = struct{}{}
+			firstFailure = true
+		}
+	}
+	c.mutex.Unlock()
+
+	if err != nil {
+		if firstFailure {
+			c.reportProviderStartFailure(id, err)
+		}
+		return nil, err
+	}
 	return running, nil
+}
+
+// sendProviderStartFailureFn is a seam over health.ReportError so tests can
+// observe what gets reported without a configured service account or a live
+// network call. health.ReportError swallows its own errors and returns
+// nothing, and it no-ops when no service account is configured.
+var sendProviderStartFailureFn = func(errMsg string, tags map[string]string) {
+	health.ReportError("mql", mql.Version, mql.Build, errMsg, health.WithTags(tags))
+}
+
+// reportProviderStartFailure reports a provider that never came up to the
+// Mondoo Platform, tagged so the platform classifies it as a dedicated
+// provider_start.failed record instead of a generic error report
+// (server#22011). Without this, a provider whose go-plugin subprocess fails
+// the initial handshake — killed binary, wrong architecture, missing
+// libraries — is invisible fleet-wide. Called once per provider per process
+// (see reportedStartFailures) and without coordinator locks held.
+func (c *coordinator) reportProviderStartFailure(id string, err error) {
+	name := id
+	version := ""
+	providerPath := ""
+	if provider, ok := c.lookupProvider(id); ok {
+		if provider.Name != "" {
+			name = provider.Name
+		}
+		version = provider.Version
+		providerPath = provider.Path
+	}
+	tags := map[string]string{
+		health.TagReportKind: health.ReportKindProviderStartFailure,
+		health.TagProvider:   name,
+		health.TagOS:         runtime.GOOS,
+		health.TagArch:       runtime.GOARCH,
+	}
+	if version != "" {
+		tags[health.TagProviderVersion] = version
+	}
+	if kind := classifyProviderStartFailure(err.Error()); kind != "" {
+		tags[health.TagFailureKind] = kind
+	}
+	home, _ := os.UserHomeDir()
+	msg := scrubStartFailureReport("failed to start provider '"+name+"': "+err.Error(), providerPath, home)
+	sendProviderStartFailureFn(msg, tags)
+}
+
+// ownerGroupNameRe matches the bracketed user/group names in go-plugin's
+// "Additional notes about plugin" block ("Owner: 501 [jsmith] (current: 501
+// [jsmith])"), keeping the numeric ids.
+var ownerGroupNameRe = regexp.MustCompile(`\b((?:Owner|Group|current): -?[0-9]+) \[[^\]]*\]`)
+
+// scrubStartFailureReport redacts host-identifying detail from a start
+// failure report before it is sent upstream: the provider's install path
+// (which on a user install sits under the home directory and names the
+// user — in the fork/exec error and in go-plugin's "Path:" note), the home
+// directory anywhere else in the message (e.g. in dynamic linker stderr
+// lines), and the local user/group names go-plugin prints. The numeric
+// ids and everything diagnostic stay. The local log line is NOT scrubbed —
+// the operator debugging their own host wants the real paths.
+func scrubStartFailureReport(msg, providerPath, home string) string {
+	// The provider path first: it usually sits under home, and replacing
+	// home first would break the match.
+	if providerPath != "" {
+		msg = strings.ReplaceAll(msg, providerPath, "<providers>/"+filepath.Base(providerPath))
+	}
+	if home != "" {
+		msg = strings.ReplaceAll(msg, home, "~")
+	}
+	return ownerGroupNameRe.ReplaceAllString(msg, "$1")
+}
+
+// enrichStartFailure attaches what was observed of a failed subprocess start
+// — exit disposition and a stderr tail — to the error itself, so both the
+// local log line and the platform report carry it. The dynamic linker's
+// "cannot open shared object file" lines land in stderr, which is the whole
+// diagnosis for the missing-libraries cause. Wraps with %w so the original
+// chain (e.g. os.ErrNotExist under a fork/exec failure) stays reachable for
+// errors.Is/As; returns the error unchanged when nothing was observed.
+func enrichStartFailure(err error, ps *os.ProcessState, stderr []string) error {
+	diag := startFailureDiagnostics(ps, stderr)
+	if diag == "" {
+		return err
+	}
+	return fmt.Errorf("%w%s", err, diag)
+}
+
+// startFailureDiagnostics renders what was observed of a plugin subprocess
+// that failed to start: its exit disposition when it ran at all, and a
+// bounded tail of its stderr. Returns "" when nothing was observed, so a
+// binary that never started adds no noise.
+func startFailureDiagnostics(ps *os.ProcessState, stderr []string) string {
+	var sb strings.Builder
+	if ps != nil {
+		sb.WriteString("\n[exit=")
+		sb.WriteString(formatExitStatus(ps))
+		if rss := maxRSSBytes(ps); rss > 0 {
+			sb.WriteString(" max_rss=")
+			sb.WriteString(strconv.FormatInt(rss, 10))
+		}
+		sb.WriteString("]")
+	}
+	if len(stderr) > 0 {
+		// Keep the LAST lines: with a line budget, what the process printed
+		// just before it died says more than its startup banner.
+		const maxTail = 20
+		truncated := false
+		if len(stderr) > maxTail {
+			stderr = stderr[len(stderr)-maxTail:]
+			truncated = true
+		}
+		sb.WriteString("\nplugin stderr:")
+		if truncated {
+			sb.WriteString("\n... (truncated)")
+		}
+		for _, line := range stderr {
+			sb.WriteString("\n")
+			sb.WriteString(line)
+		}
+	}
+	return sb.String()
+}
+
+// classifyProviderStartFailure maps a start failure's error text to a coarse
+// failure kind for the platform's provider_start.failed record. It matches
+// the Unix os/exec error shapes (gated on "fork/exec" so a file error from,
+// say, reading a resources json is not mistaken for a binary problem) and
+// go-plugin's handshake messages. Anything it does not recognize stays
+// unclassified ("") — the full message travels with the report either way,
+// and a wrong kind is worse than none.
+func classifyProviderStartFailure(msg string) string {
+	if strings.Contains(msg, "fork/exec") {
+		switch {
+		case strings.Contains(msg, "exec format error"):
+			return "exec_format"
+		case strings.Contains(msg, "permission denied"):
+			return "permission"
+		case strings.Contains(msg, "no such file or directory"):
+			return "missing_binary"
+		}
+		return "exec"
+	}
+	switch {
+	case strings.Contains(msg, "Unrecognized remote plugin message"):
+		return "handshake"
+	case strings.Contains(msg, "timeout while waiting for plugin to start"):
+		return "timeout"
+	case strings.Contains(msg, "installed schema-only"):
+		return "incomplete_install"
+	case strings.Contains(msg, "cannot find provider"):
+		return "not_installed"
+	}
+	return ""
 }
 
 // lookupProvider reads a single entry from the published snapshot. Callers on
@@ -326,7 +570,8 @@ func (c *coordinator) unsafeStartProvider(id string, update UpdateProvidersConfi
 	if x, ok := builtinProviders[id]; ok {
 		// We don't warn for core providers, which are the only providers
 		// built into the binary (for now).
-		if id != BuiltinCoreID && id != mockProvider.ID && id != sbomProvider.ID && id != recordingProviderInstance.ID {
+		if id != BuiltinCoreID && id != mockProvider.ID && id != sbomProvider.ID &&
+			id != recordingProviderInstance.ID && id != iacProvider.ID {
 			log.Warn().Msg("using builtin provider for " + x.Config.Name)
 		}
 		if id == mockProvider.ID {
@@ -405,10 +650,18 @@ func (c *coordinator) unsafeStartProvider(id string, update UpdateProvidersConfi
 		return nil, errors.Wrap(err, "failed to start provider "+id)
 	}
 
+	// lastCmd remembers the subprocess of the most recent connect attempt so
+	// the initial-start failure path below can report how it ended. Written
+	// again by reconnect attempts later, but only read here, before the
+	// supervised provider exists.
+	var lastCmd *exec.Cmd
+
 	connectFunc := func() (pp.ProviderPlugin, *plugin.Client, error) {
 		pluginCmd := exec.Command(provider.binPath(), []string{"run_as_plugin", "--log-level", zerolog.GlobalLevel().String()}...)
+		lastCmd = pluginCmd
 
 		addColorConfig(pluginCmd)
+		addProxyConfig(pluginCmd)
 
 		pluginLogger := &hclogger{Logger: log.Logger}
 		pluginLogger.SetLevel(hclog.Warn)
@@ -420,7 +673,7 @@ func (c *coordinator) unsafeStartProvider(id string, update UpdateProvidersConfi
 				plugin.ProtocolNetRPC, plugin.ProtocolGRPC,
 			},
 			Logger:   pluginLogger,
-			Stderr:   crashLog,
+			Stderr:   newProviderOutputWriter(crashLog, provider, pluginCmd),
 			MinPort:  ports.Min,
 			MaxPort:  ports.Max,
 			AutoMTLS: providerTransportUsesMTLS(),
@@ -447,12 +700,20 @@ func (c *coordinator) unsafeStartProvider(id string, update UpdateProvidersConfi
 		// diagnostics still need to report.
 		procTracker.track(client, pluginCmd)
 
+		// connectFunc runs for the first start and for every restart, so a
+		// provider started or restarted while diagnostics are on joins them.
+		startDiagnosticsOnNewProcess(raw.(pp.ProviderPlugin), provider.Name)
+
 		return raw.(pp.ProviderPlugin), client, nil
 	}
 
 	plug, client, err := connectFunc()
 	if err != nil {
-		return nil, err
+		var ps *os.ProcessState
+		if lastCmd != nil {
+			ps = lastCmd.ProcessState
+		}
+		return nil, enrichStartFailure(err, ps, crashLog.Snapshot())
 	}
 
 	c.schema.Add(provider.ID, provider.Schema)
@@ -520,10 +781,11 @@ func (c *coordinator) Shutdown() {
 }
 
 func (c *coordinator) DeactivateProviderDiscovery() {
-	// Setting this to the max int means this value will always be larger than
-	// any real timestamp for the last installation time of a provider.
+	// Setting these to the max int means they are never behind the
+	// LastProviderInstall generation, so the schema never reloads from disk.
 	c.schema.sync.Lock()
 	c.schema.lastRefreshed = math.MaxInt64
+	c.schema.checkedInstall = math.MaxInt64
 	c.schema.sync.Unlock()
 }
 

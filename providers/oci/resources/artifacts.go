@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/oracle/oci-go-sdk/v65/artifacts"
-	"github.com/oracle/oci-go-sdk/v65/common"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
@@ -53,7 +52,7 @@ func (o *mqlOciArtifacts) containerConfiguration() (*artifacts.ContainerConfigur
 			return nil, err
 		}
 		resp, err := svc.GetContainerConfiguration(context.Background(), artifacts.GetContainerConfigurationRequest{
-			CompartmentId: common.String(conn.TenantID()),
+			CompartmentId: new(conn.TenantID()),
 		})
 		if err != nil {
 			return nil, err
@@ -101,7 +100,7 @@ func (o *mqlOciArtifacts) containerRepositories() ([]any, error) {
 
 			items, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]artifacts.ContainerRepositorySummary, *string, error) {
 				resp, err := svc.ListContainerRepositories(ctx, artifacts.ListContainerRepositoriesRequest{
-					CompartmentId: common.String(compartmentID),
+					CompartmentId: new(compartmentID),
 					Page:          page,
 				})
 				if err != nil {
@@ -117,21 +116,7 @@ func (o *mqlOciArtifacts) containerRepositories() ([]any, error) {
 			for i := range items {
 				repository := items[i]
 
-				mqlRepository, err := CreateResource(o.MqlRuntime, "oci.artifacts.containerRepository", map[string]*llx.RawData{
-					"id":                llx.StringDataPtr(repository.Id),
-					"name":              llx.StringDataPtr(repository.DisplayName),
-					"namespace":         llx.StringDataPtr(repository.Namespace),
-					"isPublic":          llx.BoolDataPtr(repository.IsPublic),
-					"imageCount":        ociOptionalInt(repository.ImageCount),
-					"layerCount":        ociOptionalInt(repository.LayerCount),
-					"layersSizeInBytes": llx.IntDataPtr(repository.LayersSizeInBytes),
-					"billableSizeInGBs": llx.IntDataPtr(repository.BillableSizeInGBs),
-					"state":             llx.StringData(string(repository.LifecycleState)),
-					"created":           sdkTimeData(repository.TimeCreated),
-					"freeformTags":      llx.MapData(strMapToAny(repository.FreeformTags), types.String),
-					"definedTags":       llx.MapData(definedTagsToAny(repository.DefinedTags), types.Any),
-					"systemTags":        llx.MapData(definedTagsToAny(repository.SystemTags), types.Dict),
-				})
+				mqlRepository, err := CreateResource(o.MqlRuntime, "oci.artifacts.containerRepository", ociContainerRepositoryFields(repository))
 				if err != nil {
 					return nil, err
 				}
@@ -142,6 +127,37 @@ func (o *mqlOciArtifacts) containerRepositories() ([]any, error) {
 			}
 			return res, nil
 		})
+}
+
+// ociContainerRepositoryFields flattens a repository listing entry into the
+// resource's static fields.
+func ociContainerRepositoryFields(repository artifacts.ContainerRepositorySummary) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"id":                llx.StringDataPtr(repository.Id),
+		"name":              llx.StringDataPtr(repository.DisplayName),
+		"namespace":         llx.StringDataPtr(repository.Namespace),
+		"isPublic":          llx.BoolDataPtr(repository.IsPublic),
+		"imageCount":        ociOptionalInt(repository.ImageCount),
+		"layerCount":        ociOptionalInt(repository.LayerCount),
+		"layersSizeInBytes": llx.IntDataPtr(repository.LayersSizeInBytes),
+		"billableSizeInGBs": llx.IntDataPtr(repository.BillableSizeInGBs),
+		"state":             llx.StringData(string(repository.LifecycleState)),
+		"created":           sdkTimeData(repository.TimeCreated),
+		"freeformTags":      llx.MapData(strMapToAny(repository.FreeformTags), types.String),
+		"definedTags":       llx.MapData(definedTagsToAny(repository.DefinedTags), types.Any),
+		"systemTags":        llx.MapData(definedTagsToAny(repository.SystemTags), types.Dict),
+		"repositoryType":    ociContainerRepositoryTypeData(repository.RepositoryType),
+		"isTopLevel":        llx.BoolDataPtr(repository.IsTopLevel),
+	}
+}
+
+// ociContainerRepositoryTypeData reports the repository type, null when the
+// service omits it. An empty string would read as a type no repository has.
+func ociContainerRepositoryTypeData(t artifacts.ContainerRepositoryRepositoryTypeEnum) *llx.RawData {
+	if t == "" {
+		return llx.NilData
+	}
+	return llx.StringData(string(t))
 }
 
 func (o *mqlOciArtifactsContainerRepository) id() (string, error) {
@@ -166,7 +182,7 @@ func (o *mqlOciArtifactsContainerRepository) fetchDetail() (*artifacts.Container
 			return nil, err
 		}
 		resp, err := svc.GetContainerRepository(context.Background(), artifacts.GetContainerRepositoryRequest{
-			RepositoryId: common.String(o.Id.Data),
+			RepositoryId: new(o.Id.Data),
 		})
 		if err != nil {
 			return nil, err
@@ -204,6 +220,59 @@ func (o *mqlOciArtifactsContainerRepository) timeLastPushed() (*time.Time, error
 		return nil, nil
 	}
 	return &detail.TimeLastPushed.Time, nil
+}
+
+// ociOptionalStringField reports v, marking field null when the service
+// returned no value. Only pull-through repositories carry upstream settings,
+// and "" on every other repository would make an empty string mean both
+// "not a cache" and "a cache with no URL".
+func ociOptionalStringField(field *plugin.TValue[string], v *string) string {
+	if v == nil || *v == "" {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return ""
+	}
+	return *v
+}
+
+func (o *mqlOciArtifactsContainerRepository) upstreamUrl() (string, error) {
+	detail, err := o.fetchDetail()
+	if err != nil {
+		return "", err
+	}
+	return ociOptionalStringField(&o.UpstreamUrl, detail.UpstreamUrl), nil
+}
+
+func (o *mqlOciArtifactsContainerRepository) upstreamUsername() (string, error) {
+	detail, err := o.fetchDetail()
+	if err != nil {
+		return "", err
+	}
+	return ociOptionalStringField(&o.UpstreamUsername, detail.UpstreamUsername), nil
+}
+
+func (o *mqlOciArtifactsContainerRepository) upstreamSecret() (*mqlOciVaultSecret, error) {
+	detail, err := o.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	return resolveRef(o.MqlRuntime, "oci.vault.secret", ociContainerRepositoryUpstreamSecretID(detail), &o.UpstreamSecret)
+}
+
+// ociContainerRepositoryUpstreamSecretID reports the OCID of the vault secret
+// holding the upstream password, or "" when there is none to resolve.
+func ociContainerRepositoryUpstreamSecretID(detail *artifacts.ContainerRepository) string {
+	if detail == nil {
+		return ""
+	}
+	return ocidOrEmpty(stringValue(detail.UpstreamSecretId))
+}
+
+func (o *mqlOciArtifactsContainerRepository) multiRegionPeers() ([]any, error) {
+	detail, err := o.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	return stringsToAny(detail.MultiRegionPeers), nil
 }
 
 // images returns the images stored in this repository.
@@ -300,7 +369,7 @@ func (o *mqlOciArtifacts) containerImages() ([]any, error) {
 
 			items, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]artifacts.ContainerImageSummary, *string, error) {
 				resp, err := svc.ListContainerImages(ctx, artifacts.ListContainerImagesRequest{
-					CompartmentId: common.String(compartmentID),
+					CompartmentId: new(compartmentID),
 					Page:          page,
 				})
 				if err != nil {
@@ -378,7 +447,7 @@ func (o *mqlOciArtifactsContainerImage) fetchDetail() (*artifacts.ContainerImage
 			return nil, err
 		}
 		resp, err := svc.GetContainerImage(context.Background(), artifacts.GetContainerImageRequest{
-			ImageId: common.String(o.Id.Data),
+			ImageId: new(o.Id.Data),
 		})
 		if err != nil {
 			return nil, err
@@ -452,6 +521,15 @@ type mqlOciArtifactsContainerImageSignatureInternal struct {
 	cacheKmsKeyID      string
 }
 
+func (o *mqlOciArtifactsContainerImageSignature) kmsKeyVersion() (*mqlOciKmsKeyVersion, error) {
+	versionID := ocidOrEmpty(o.KmsKeyVersionId.Data)
+	if versionID == "" {
+		o.KmsKeyVersion.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return resolveOciKmsKeyVersion(*o.GetKmsKey(), versionID, &o.KmsKeyVersion)
+}
+
 func (o *mqlOciArtifacts) containerImageSignatures() ([]any, error) {
 	conn := o.MqlRuntime.Connection.(*connection.OciConnection)
 
@@ -464,7 +542,7 @@ func (o *mqlOciArtifacts) containerImageSignatures() ([]any, error) {
 
 			items, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]artifacts.ContainerImageSignatureSummary, *string, error) {
 				resp, err := svc.ListContainerImageSignatures(ctx, artifacts.ListContainerImageSignaturesRequest{
-					CompartmentId: common.String(compartmentID),
+					CompartmentId: new(compartmentID),
 					Page:          page,
 				})
 				if err != nil {
@@ -542,7 +620,7 @@ func (o *mqlOciArtifacts) repositories() ([]any, error) {
 
 			items, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]artifacts.RepositorySummary, *string, error) {
 				resp, err := svc.ListRepositories(ctx, artifacts.ListRepositoriesRequest{
-					CompartmentId: common.String(compartmentID),
+					CompartmentId: new(compartmentID),
 					Page:          page,
 				})
 				if err != nil {
@@ -622,8 +700,8 @@ func (o *mqlOciArtifactsRepository) artifacts() ([]any, error) {
 	ctx := context.Background()
 	items, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]artifacts.GenericArtifactSummary, *string, error) {
 		resp, err := svc.ListGenericArtifacts(ctx, artifacts.ListGenericArtifactsRequest{
-			CompartmentId: common.String(o.cacheCompartmentID),
-			RepositoryId:  common.String(o.Id.Data),
+			CompartmentId: new(o.cacheCompartmentID),
+			RepositoryId:  new(o.Id.Data),
 			Page:          page,
 		})
 		if err != nil {

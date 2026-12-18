@@ -1,0 +1,1 @@
+{"request_id":"f2b8fa06-6900-a456-55b0-e9606bc97f37","lease_id":"","renewable":false,"lease_duration":0,"data":{"crl_distribution_points":[],"delta_crl_distribution_points":[],"enable_templating":false,"issuing_certificates":[],"ocsp_servers":[]},"wrap_info":null,"warnings":null,"auth":null,"mount_type":"pki"}

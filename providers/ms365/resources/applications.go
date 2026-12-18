@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
@@ -167,31 +166,9 @@ func newMqlMicrosoftApplication(runtime *plugin.Runtime, app models.Applicationa
 		nativeAuthenticationApisEnabled = &val
 	}
 
-	mqlAppRoleList := []any{}
-	appRoles := app.GetAppRoles()
-	for i := range appRoles {
-		appRole := appRoles[i]
-
-		uuid := appRole.GetId()
-		if uuid == nil {
-			log.Debug().Msg("appRole ID is nil")
-			continue
-		}
-
-		mqlAppRoleResource, err := CreateResource(runtime, "microsoft.application.role",
-			map[string]*llx.RawData{
-				"__id":               llx.StringData(uuid.String()),
-				"id":                 llx.StringData(uuid.String()),
-				"name":               llx.StringDataPtr(appRole.GetDisplayName()),
-				"description":        llx.StringDataPtr(appRole.GetDescription()),
-				"value":              llx.StringDataPtr(appRole.GetValue()),
-				"allowedMemberTypes": llx.ArrayData(convert.SliceAnyToInterface(appRole.GetAllowedMemberTypes()), types.String),
-				"isEnabled":          llx.BoolDataPtr(appRole.GetIsEnabled()),
-			})
-		if err != nil {
-			return nil, err
-		}
-		mqlAppRoleList = append(mqlAppRoleList, mqlAppRoleResource)
+	mqlAppRoleList, err := newMqlMicrosoftApplicationRoles(runtime, convert.ToValue(app.GetId()), app.GetAppRoles())
+	if err != nil {
+		return nil, err
 	}
 
 	mqlResource, err := CreateResource(runtime, "microsoft.application",
@@ -200,7 +177,7 @@ func newMqlMicrosoftApplication(runtime *plugin.Runtime, app models.Applicationa
 			"id":                                llx.StringDataPtr(app.GetId()),
 			"appId":                             llx.StringDataPtr(app.GetAppId()),
 			"applicationTemplateId":             llx.StringDataPtr(app.GetApplicationTemplateId()),
-			"createdAt":                         llx.TimeDataPtr(app.GetCreatedDateTime()),
+			"createdAt":                         graphTimeData(app.GetCreatedDateTime()),
 			"disabledByMicrosoftStatus":         llx.StringDataPtr(app.GetDisabledByMicrosoftStatus()),
 			"groupMembershipClaims":             llx.StringDataPtr(app.GetGroupMembershipClaims()),
 			"name":                              llx.StringDataPtr(app.GetDisplayName()),
@@ -235,7 +212,18 @@ func newMqlMicrosoftApplication(runtime *plugin.Runtime, app models.Applicationa
 	if err != nil {
 		return nil, err
 	}
-	return mqlResource.(*mqlMicrosoftApplication), nil
+	res := mqlResource.(*mqlMicrosoftApplication)
+	if res.certKeys == nil {
+		res.certKeys = applicationKeyCredentials(runtime, res.Id.Data)
+	}
+	attachKeyCredentialKeys(res.certKeys, certificates)
+	return res, nil
+}
+
+type mqlMicrosoftApplicationInternal struct {
+	// certKeys holds the certificate data of the key credentials, read on
+	// first use and shared by all of them
+	certKeys *keyCredentialKeys
 }
 
 func initMicrosoftApplication(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -288,9 +276,7 @@ func fetchApplicationIdByName(runtime *plugin.Runtime, name string) (*string, er
 		return nil, err
 	}
 
-	// OData escapes embedded single quotes by doubling them, not URL-escaping;
-	// the SDK handles URL encoding of the final filter string.
-	filter := fmt.Sprintf("displayName eq '%s'", strings.ReplaceAll(name, "'", "''"))
+	filter := odataEqFilter("displayName", name)
 	ctx := context.Background()
 	resp, err := graphClient.Applications().Get(ctx, &applications.ApplicationsRequestBuilderGetRequestConfiguration{
 		QueryParameters: &applications.ApplicationsRequestBuilderGetQueryParameters{
@@ -422,45 +408,57 @@ func (a *mqlMicrosoftApplication) owners() ([]any, error) {
 		return nil, err
 	}
 
-	res := []any{}
-	for _, owner := range owners {
-		ownerId := owner.GetId()
-		if ownerId == nil {
-			continue
-		}
+	return newMqlOwnerUsers(mqlMicrosoftResource, userOwners(owners))
+}
 
+// newMqlOwnerUsers turns the user owners of an application or service
+// principal into microsoft.user resources, reusing a user that is already
+// indexed.
+func newMqlOwnerUsers(ms *mqlMicrosoft, users []models.Userable) ([]any, error) {
+	res := []any{}
+	for _, user := range users {
 		// if the user is already indexed, we can reuse it
-		userResource, ok := mqlMicrosoftResource.userById(*ownerId)
-		if ok {
+		if userResource, ok := ms.userById(*user.GetId()); ok {
 			res = append(res, userResource)
 			continue
 		}
 
-		// When the owner is a user, build the resource from the data
-		// already on the response — avoids a second Graph round-trip via
-		// initMicrosoftUser when callers read common user fields.
-		if user, ok := owner.(models.Userable); ok {
-			newUser, err := newMqlMicrosoftUser(a.MqlRuntime, user)
-			if err != nil {
-				return nil, err
-			}
-			mqlMicrosoftResource.indexUser(newUser)
-			res = append(res, newUser)
-			continue
-		}
-
-		// non-user owners (groups, service principals) fall back to the
-		// lazy reference so the framework can resolve them on demand.
-		newUserResource, err := a.MqlRuntime.NewResource(a.MqlRuntime, "microsoft.user", map[string]*llx.RawData{
-			"id": llx.StringDataPtr(ownerId),
-		})
+		// Build the resource from the data already on the response, which
+		// avoids a second Graph round-trip via initMicrosoftUser when callers
+		// read common user fields.
+		newUser, err := newMqlMicrosoftUser(ms.MqlRuntime, user)
 		if err != nil {
 			return nil, err
 		}
-		mqlMicrosoftResource.indexUser(newUserResource.(*mqlMicrosoftUser))
-		res = append(res, newUserResource)
+		ms.indexUser(newUser)
+		res = append(res, newUser)
 	}
 	return res, nil
+}
+
+// userOwners returns the owners that are users. An application can also be
+// owned by a service principal, which is common for apps created by
+// automation. Such an owner is not a microsoft.user: resolving its id as one
+// asks Graph for /users/{id}, which fails with not found and would fail the
+// whole owners list, so it is skipped.
+func userOwners(owners []models.DirectoryObjectable) []models.Userable {
+	res := make([]models.Userable, 0, len(owners))
+	for _, owner := range owners {
+		if owner == nil || owner.GetId() == nil {
+			continue
+		}
+		user, ok := owner.(models.Userable)
+		if !ok {
+			odataType := ""
+			if t := owner.GetOdataType(); t != nil {
+				odataType = *t
+			}
+			log.Debug().Str("owner", *owner.GetId()).Str("type", odataType).Msg("skipping application owner that is not a user")
+			continue
+		}
+		res = append(res, user)
+	}
+	return res
 }
 
 // newMqlMicrosoftKeyCredential creates a new mqlMicrosoftKeyCredential resource
@@ -479,9 +477,9 @@ func newMqlMicrosoftKeyCredential(runtime *plugin.Runtime, app models.KeyCredent
 			"usage":         llx.StringDataPtr(app.GetUsage()),
 			"thumbprint":    llx.StringData(base64.StdEncoding.EncodeToString(app.GetCustomKeyIdentifier())),
 			"type":          llx.StringDataPtr(app.GetTypeEscaped()),
-			"expires":       llx.TimeDataPtr(endDate),
+			"expires":       graphTimeData(endDate),
 			"expired":       llx.BoolData(expired),
-			"startDateTime": llx.TimeDataPtr(app.GetStartDateTime()),
+			"startDateTime": graphTimeData(app.GetStartDateTime()),
 		})
 	if err != nil {
 		return nil, err
@@ -503,12 +501,156 @@ func newMqlMicrosoftPasswordCredential(runtime *plugin.Runtime, app models.Passw
 			"keyId":         llx.StringData(app.GetKeyId().String()),
 			"description":   llx.StringDataPtr(app.GetDisplayName()),
 			"hint":          llx.StringDataPtr(app.GetHint()),
-			"expires":       llx.TimeDataPtr(endDate),
+			"expires":       graphTimeData(endDate),
 			"expired":       llx.BoolData(expired),
-			"startDateTime": llx.TimeDataPtr(app.GetStartDateTime()),
+			"startDateTime": graphTimeData(app.GetStartDateTime()),
 		})
 	if err != nil {
 		return nil, err
 	}
 	return mqlResource.(*mqlMicrosoftPasswordCredential), nil
+}
+
+// https://learn.microsoft.com/en-us/graph/api/federatedidentitycredential-list?view=graph-rest-1.0
+func (a *mqlMicrosoftApplication) federatedIdentityCredentials() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.Ms365Connection)
+	graphClient, err := conn.GraphClient()
+	if err != nil {
+		return nil, err
+	}
+
+	ctx := context.Background()
+	resp, err := graphClient.Applications().ByApplicationId(a.Id.Data).FederatedIdentityCredentials().Get(ctx, nil)
+	if err != nil {
+		return nil, classifyGraphError(err, "Application.Read.All")
+	}
+	creds, err := iterate[models.FederatedIdentityCredentialable](ctx, resp, graphClient.GetAdapter(), models.CreateFederatedIdentityCredentialCollectionResponseFromDiscriminatorValue)
+	if err != nil {
+		return nil, classifyGraphError(err, "Application.Read.All")
+	}
+	return newMqlFederatedIdentityCredentials(a.MqlRuntime, a.Id.Data, creds)
+}
+
+// newMqlFederatedIdentityCredentials builds the federated identity credentials
+// of one application or service principal. A credential's id is only unique
+// within its parent, so the parent's object id is part of the resource id.
+func newMqlFederatedIdentityCredentials(runtime *plugin.Runtime, parentId string, creds []models.FederatedIdentityCredentialable) ([]any, error) {
+	res := []any{}
+	for _, cred := range creds {
+		if cred == nil || cred.GetId() == nil {
+			continue
+		}
+		audiences := []any{}
+		for _, aud := range cred.GetAudiences() {
+			audiences = append(audiences, aud)
+		}
+		mqlCred, err := CreateResource(runtime, "microsoft.application.federatedIdentityCredential", map[string]*llx.RawData{
+			"__id":        llx.StringData(parentId + "/federatedIdentityCredentials/" + *cred.GetId()),
+			"id":          llx.StringDataPtr(cred.GetId()),
+			"name":        llx.StringDataPtr(cred.GetName()),
+			"issuer":      llx.StringDataPtr(cred.GetIssuer()),
+			"subject":     llx.StringDataPtr(cred.GetSubject()),
+			"audiences":   llx.ArrayData(audiences, types.String),
+			"description": llx.StringDataPtr(cred.GetDescription()),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, mqlCred)
+	}
+	return res, nil
+}
+
+// https://learn.microsoft.com/en-us/graph/api/resources/appmanagementpolicy?view=graph-rest-1.0
+func (a *mqlMicrosoftApplication) appManagementPolicies() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.Ms365Connection)
+	graphClient, err := conn.GraphClient()
+	if err != nil {
+		return nil, err
+	}
+
+	ctx := context.Background()
+	resp, err := graphClient.Applications().ByApplicationId(a.Id.Data).AppManagementPolicies().Get(ctx, nil)
+	if err != nil {
+		return nil, classifyGraphError(err, "Application.Read.All", "Policy.Read.All")
+	}
+	policies, err := iterate[models.AppManagementPolicyable](ctx, resp, graphClient.GetAdapter(), models.CreateAppManagementPolicyCollectionResponseFromDiscriminatorValue)
+	if err != nil {
+		return nil, classifyGraphError(err, "Application.Read.All", "Policy.Read.All")
+	}
+	return newMqlAppManagementPolicies(a.MqlRuntime, policies)
+}
+
+// newMqlMicrosoftApplicationRoles creates the app roles published by an
+// application or service principal. Microsoft reuses appRole UUIDs across
+// different resource service principals with different text, so the resource
+// is keyed on the parent's object ID; the public id stays the role UUID.
+func newMqlMicrosoftApplicationRoles(runtime *plugin.Runtime, parentID string, appRoles []models.AppRoleable) ([]any, error) {
+	list := []any{}
+	for _, appRole := range appRoles {
+		uuid := appRole.GetId()
+		if uuid == nil {
+			log.Debug().Msg("appRole ID is nil")
+			continue
+		}
+
+		mqlAppRoleResource, err := CreateResource(runtime, "microsoft.application.role",
+			map[string]*llx.RawData{
+				"__id":               llx.StringData(parentID + "/appRoles/" + uuid.String()),
+				"id":                 llx.StringData(uuid.String()),
+				"name":               llx.StringDataPtr(appRole.GetDisplayName()),
+				"description":        llx.StringDataPtr(appRole.GetDescription()),
+				"value":              llx.StringDataPtr(appRole.GetValue()),
+				"allowedMemberTypes": llx.ArrayData(convert.SliceAnyToInterface(appRole.GetAllowedMemberTypes()), types.String),
+				"isEnabled":          llx.BoolDataPtr(appRole.GetIsEnabled()),
+			})
+		if err != nil {
+			return nil, err
+		}
+		list = append(list, mqlAppRoleResource)
+	}
+	return list, nil
+}
+
+func (a *mqlMicrosoftApplication) ownerServicePrincipals() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.Ms365Connection)
+	graphClient, err := conn.GraphClient()
+	if err != nil {
+		return nil, err
+	}
+	ctx := context.Background()
+	resp, err := graphClient.Applications().ByApplicationId(a.GetId().Data).Owners().GraphServicePrincipal().Get(ctx,
+		&applications.ItemOwnersGraphServicePrincipalRequestBuilderGetRequestConfiguration{
+			QueryParameters: &applications.ItemOwnersGraphServicePrincipalRequestBuilderGetQueryParameters{Select: []string{"id"}},
+		})
+	if err != nil {
+		return nil, classifyGraphError(err, "Application.Read.All")
+	}
+	return servicePrincipalsFromCollection(ctx, a.MqlRuntime, graphClient, resp)
+}
+
+// tokenEncryptionKey resolves the token encryption key ID to the application's
+// key credential with that key ID.
+func (a *mqlMicrosoftApplication) tokenEncryptionKey() (*mqlMicrosoftKeyCredential, error) {
+	cred := keyCredentialByKeyID(a.Certificates.Data, a.TokenEncryptionKeyId.Data)
+	if cred == nil {
+		a.TokenEncryptionKey.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return cred, nil
+}
+
+// keyCredentialByKeyID returns the key credential with this key ID, compared
+// case-insensitively, or nil when the ID is empty or none matches.
+func keyCredentialByKeyID(creds []any, keyID string) *mqlMicrosoftKeyCredential {
+	if keyID == "" {
+		return nil
+	}
+	for _, c := range creds {
+		cred, ok := c.(*mqlMicrosoftKeyCredential)
+		if ok && strings.EqualFold(cred.KeyId.Data, keyID) {
+			return cred
+		}
+	}
+	return nil
 }

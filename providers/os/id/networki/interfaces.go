@@ -31,6 +31,12 @@ type neti struct {
 func Interfaces(conn shared.Connection, pf *inventory.Platform) ([]Interface, error) {
 	n := &neti{conn, pf}
 
+	if pf.Name == "solaris" {
+		return n.detectSolarisInterfaces()
+	}
+	if pf.Name == "aix" {
+		return n.detectAixInterfaces()
+	}
 	if pf.IsFamily(inventory.FAMILY_LINUX) {
 		return n.detectLinuxInterfaces()
 	}
@@ -68,6 +74,7 @@ func (n *neti) RunCommand(commandString string) (string, error) {
 
 type Interface struct {
 	Name        string      `json:"name"`
+	DisplayName string      `json:"display_name"`
 	MACAddress  string      `json:"mac_address"`
 	Vendor      string      `json:"vendor"`
 	IPAddresses []IPAddress `json:"ip_addresses"`
@@ -75,18 +82,46 @@ type Interface struct {
 	Flags       []string    `json:"flags"`
 	Active      *bool       `json:"active"`
 	Virtual     *bool       `json:"virtual"`
+	// MACErr is set when the system withheld the interface's address, so
+	// MACAddress and Vendor are unknown rather than empty.
+	MACErr error `json:"-"`
 
 	enrichments enrichmentFn
 }
 type enrichmentFn func(in *Interface)
+
+// redactedMAC is the address macOS 27 prints for every interface and neighbor
+// when an unprivileged process it does not trust runs ifconfig, ndp or arp:
+// a placeholder, not the hardware's address. The same tools show the real
+// addresses to root and to a user's SSH shell.
+const redactedMAC = "02:00:00:00:00:00"
+
+// ErrLinkLayerRedacted reports that the system withheld link-layer addresses
+// from the scan.
+var ErrLinkLayerRedacted = errors.New("macOS withheld link-layer addresses from this process (each read " + redactedMAC + "); scan as root to read them")
+
+// isRedactedMAC reports whether mac is macOS's privacy placeholder.
+func isRedactedMAC(mac string) bool {
+	return normalizeMAC(mac) == redactedMAC
+}
 
 // SetMAC is the recommended way to configure the MAC address of
 // the interface since it uses it to populate the Vendor field.
 func (i *Interface) SetMAC(mac string) {
 	if mac != "" {
 		i.MACAddress = strings.ReplaceAll(mac, "-", ":")
-		i.Vendor = oui.Vendor(i.MACAddress)
+		// An all-zero address (loopback, tunnels) is no address, and its
+		// 00:00:00 prefix would otherwise read as XEROX's OUI.
+		if !isZeroMAC(i.MACAddress) {
+			i.Vendor = oui.Vendor(i.MACAddress)
+		}
 	}
+}
+
+// isZeroMAC reports whether every hex digit of a colon-separated hardware
+// address is zero.
+func isZeroMAC(mac string) bool {
+	return strings.Trim(mac, "0:") == ""
 }
 
 // AddOrUpdateInterfaces adds or updates one or many network interfaces
@@ -125,6 +160,9 @@ func mergeInterfaces(i1, i2 Interface) Interface {
 
 	if i1.Name == "" {
 		i1.Name = i2.Name
+	}
+	if i1.DisplayName == "" {
+		i1.DisplayName = i2.DisplayName
 	}
 	if i1.MACAddress == "" {
 		i1.SetMAC(i2.MACAddress)
@@ -175,8 +213,8 @@ func FindInterface(interfaces []Interface, iinterface Interface) int {
 // baseInterfaceName strips the peer suffix (@ifN) from interface names.
 // For example, "eth0@if103" returns "eth0", while "enX0" returns "enX0".
 func baseInterfaceName(name string) string {
-	if i := strings.Index(name, "@"); i != -1 {
-		return name[:i]
+	if before, _, ok := strings.Cut(name, "@"); ok {
+		return before
 	}
 	return name
 }

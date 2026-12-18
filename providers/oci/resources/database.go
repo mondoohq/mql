@@ -5,6 +5,7 @@ package resources
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/oracle/oci-go-sdk/v65/common"
@@ -37,7 +38,7 @@ func (o *mqlOciDatabase) dbSystems() ([]any, error) {
 
 			items, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]database.DbSystemSummary, *string, error) {
 				response, err := svc.ListDbSystems(ctx, database.ListDbSystemsRequest{
-					CompartmentId: common.String(compartmentID),
+					CompartmentId: new(compartmentID),
 					Page:          page,
 				})
 				if err != nil {
@@ -100,6 +101,7 @@ func (o *mqlOciDatabase) dbSystems() ([]any, error) {
 					"systemTags":           llx.MapData(definedTagsToAny(s.SystemTags), types.Dict),
 
 					"sshPublicKeys":              llx.ArrayData(convert.SliceAnyToInterface(s.SshPublicKeys), types.String),
+					"sshAuthorizedKeys":          llx.ArrayData(parseAuthorizedKeys(strings.Join(s.SshPublicKeys, "\n")), types.Dict),
 					"faultDomains":               llx.ArrayData(convert.SliceAnyToInterface(s.FaultDomains), types.String),
 					"osVersion":                  llx.StringDataPtr(s.OsVersion),
 					"timeZone":                   llx.StringDataPtr(s.TimeZone),
@@ -259,7 +261,7 @@ func (o *mqlOciDatabase) autonomousDatabases() ([]any, error) {
 
 			items, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]database.AutonomousDatabaseSummary, *string, error) {
 				response, err := svc.ListAutonomousDatabases(ctx, database.ListAutonomousDatabasesRequest{
-					CompartmentId: common.String(compartmentID),
+					CompartmentId: new(compartmentID),
 					Page:          page,
 				})
 				if err != nil {
@@ -299,6 +301,12 @@ func (o *mqlOciDatabase) autonomousDatabases() ([]any, error) {
 				ltb := longTermBackupArgs(a.LongTermBackupSchedule, a.NextLongTermBackupTimeStamp)
 				smw := scheduledMaintenanceWindowArgs(a.ScheduledMaintenanceWindow, a.TimeScheduledMaintenanceWindowUpdate)
 
+				encryptionKey := adbEncryptionKeyFromDetails(a.EncryptionKey, nil)
+				var encryptionKeyProvider *string
+				if encryptionKey != nil {
+					encryptionKeyProvider = &encryptionKey.provider
+				}
+
 				mqlInstance, err := createOciResourceInCompartment(o.MqlRuntime, "oci.database.autonomousDatabase", stringValue(a.CompartmentId), map[string]*llx.RawData{
 					"id":                                   llx.StringDataPtr(a.Id),
 					"name":                                 llx.StringDataPtr(a.DisplayName),
@@ -314,6 +322,7 @@ func (o *mqlOciDatabase) autonomousDatabases() ([]any, error) {
 					"isAccessControlEnabled":               llx.BoolDataPtr(a.IsAccessControlEnabled),
 					"whitelistedIps":                       llx.ArrayData(convert.SliceAnyToInterface(a.WhitelistedIps), types.String),
 					"standbyWhitelistedIps":                llx.ArrayData(convert.SliceAnyToInterface(a.StandbyWhitelistedIps), types.String),
+					"arePrimaryWhitelistedIpsUsed":         llx.BoolDataPtr(a.ArePrimaryWhitelistedIpsUsed),
 					"isAutoScalingEnabled":                 llx.BoolDataPtr(a.IsAutoScalingEnabled),
 					"isLocalDataGuardEnabled":              llx.BoolDataPtr(a.IsLocalDataGuardEnabled),
 					"isRemoteDataGuardEnabled":             llx.BoolDataPtr(a.IsRemoteDataGuardEnabled),
@@ -335,6 +344,7 @@ func (o *mqlOciDatabase) autonomousDatabases() ([]any, error) {
 					"openMode":                             llx.StringData(string(a.OpenMode)),
 					"permissionLevel":                      llx.StringData(string(a.PermissionLevel)),
 					"licenseModel":                         llx.StringData(string(a.LicenseModel)),
+					"encryptionKeyProvider":                llx.StringDataPtr(encryptionKeyProvider),
 					"privateEndpointIp":                    llx.StringDataPtr(a.PrivateEndpointIp),
 					"privateEndpointLabel":                 llx.StringDataPtr(a.PrivateEndpointLabel),
 					"connectionUrls":                       llx.DictData(connectionUrls),
@@ -356,6 +366,9 @@ func (o *mqlOciDatabase) autonomousDatabases() ([]any, error) {
 				mqlAdb.cacheSourceID = stringValue(a.SourceId)
 				mqlAdb.cacheConnectionUrls = a.ConnectionUrls
 				mqlAdb.cachePublicConnectionUrls = a.PublicConnectionUrls
+				mqlAdb.cachePublicEndpoint = stringValue(a.PublicEndpoint)
+				mqlAdb.cacheEncryptionKey = encryptionKey
+				mqlAdb.cacheEncryptionKeyHistory = adbEncryptionKeyHistory(a.EncryptionKeyHistoryEntry)
 				res = append(res, mqlAdb)
 			}
 
@@ -372,6 +385,9 @@ type mqlOciDatabaseAutonomousDatabaseInternal struct {
 	cacheSourceID             string
 	cacheConnectionUrls       *database.AutonomousDatabaseConnectionUrls
 	cachePublicConnectionUrls *database.AutonomousDatabaseConnectionUrls
+	cachePublicEndpoint       string
+	cacheEncryptionKey        *adbEncryptionKey
+	cacheEncryptionKeyHistory []*adbEncryptionKey
 }
 
 // newOciAutonomousDatabaseConsoleUrls builds one console-URL resource. The
@@ -390,6 +406,8 @@ func newOciAutonomousDatabaseConsoleUrls(runtime *plugin.Runtime, dbID, endpoint
 		"ordsUrl":                          llx.StringDataPtr(urls.OrdsUrl),
 		"databaseTransformsUrl":            llx.StringDataPtr(urls.DatabaseTransformsUrl),
 		"spatialStudioUrl":                 llx.StringDataPtr(urls.SpatialStudioUrl),
+		"mcpUrl":                           llx.StringDataPtr(urls.McpUrl),
+		"a2aUrl":                           llx.StringDataPtr(urls.A2aUrl),
 	})
 	if err != nil {
 		return nil, err
@@ -475,7 +493,7 @@ func (o *mqlOciDatabase) backups() ([]any, error) {
 
 			items, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]database.BackupSummary, *string, error) {
 				response, err := svc.ListBackups(ctx, database.ListBackupsRequest{
-					CompartmentId: common.String(compartmentID),
+					CompartmentId: new(compartmentID),
 					Page:          page,
 				})
 				if err != nil {
@@ -489,54 +507,63 @@ func (o *mqlOciDatabase) backups() ([]any, error) {
 
 			var res []any
 			for i := range items {
-				b := items[i]
-
-				var started, ended, expiry *time.Time
-				if b.TimeStarted != nil {
-					started = &b.TimeStarted.Time
-				}
-				if b.TimeEnded != nil {
-					ended = &b.TimeEnded.Time
-				}
-				if b.TimeExpiryScheduled != nil {
-					expiry = &b.TimeExpiryScheduled.Time
-				}
-
-				var sizeGBs float64
-				if b.DatabaseSizeInGBs != nil {
-					sizeGBs = *b.DatabaseSizeInGBs
-				}
-
-				mqlInstance, err := createOciResourceInCompartment(o.MqlRuntime, "oci.database.backup", stringValue(b.CompartmentId), map[string]*llx.RawData{
-					"id":                       llx.StringDataPtr(b.Id),
-					"name":                     llx.StringDataPtr(b.DisplayName),
-					"databaseId":               llx.StringDataPtr(b.DatabaseId),
-					"availabilityDomain":       llx.StringDataPtr(b.AvailabilityDomain),
-					"type":                     llx.StringData(string(b.Type)),
-					"backupDestinationType":    llx.StringData(string(b.BackupDestinationType)),
-					"databaseSizeInGBs":        llx.FloatData(sizeGBs),
-					"databaseEdition":          llx.StringData(string(b.DatabaseEdition)),
-					"version":                  llx.StringDataPtr(b.Version),
-					"shape":                    llx.StringDataPtr(b.Shape),
-					"isUsingOracleManagedKeys": llx.BoolDataPtr(b.IsUsingOracleManagedKeys),
-					"retentionPeriodInDays":    llx.IntData(intValue(b.RetentionPeriodInDays)),
-					"retentionPeriodInYears":   llx.IntData(intValue(b.RetentionPeriodInYears)),
-					"timeExpiryScheduled":      llx.TimeDataPtr(expiry),
-					"state":                    llx.StringData(string(b.LifecycleState)),
-					"timeStarted":              llx.TimeDataPtr(started),
-					"timeEnded":                llx.TimeDataPtr(ended),
-				})
+				mqlBackup, err := newOciDatabaseBackup(o.MqlRuntime, items[i])
 				if err != nil {
 					return nil, err
 				}
-				mqlBackup := mqlInstance.(*mqlOciDatabaseBackup)
-				mqlBackup.cacheKmsKeyID = stringValue(b.KmsKeyId)
-				mqlBackup.cacheVaultID = stringValue(b.VaultId)
 				res = append(res, mqlBackup)
 			}
 
 			return res, nil
 		})
+}
+
+// newOciDatabaseBackup creates the resource for a backup summary. Both the
+// service-wide backup list and a database's own backups build it, so the two
+// paths share one cache entry per backup.
+func newOciDatabaseBackup(runtime *plugin.Runtime, b database.BackupSummary) (*mqlOciDatabaseBackup, error) {
+	var started, ended, expiry *time.Time
+	if b.TimeStarted != nil {
+		started = &b.TimeStarted.Time
+	}
+	if b.TimeEnded != nil {
+		ended = &b.TimeEnded.Time
+	}
+	if b.TimeExpiryScheduled != nil {
+		expiry = &b.TimeExpiryScheduled.Time
+	}
+
+	var sizeGBs float64
+	if b.DatabaseSizeInGBs != nil {
+		sizeGBs = *b.DatabaseSizeInGBs
+	}
+
+	mqlInstance, err := createOciResourceInCompartment(runtime, "oci.database.backup", stringValue(b.CompartmentId), map[string]*llx.RawData{
+		"id":                       llx.StringDataPtr(b.Id),
+		"name":                     llx.StringDataPtr(b.DisplayName),
+		"databaseId":               llx.StringDataPtr(b.DatabaseId),
+		"availabilityDomain":       llx.StringDataPtr(b.AvailabilityDomain),
+		"type":                     llx.StringData(string(b.Type)),
+		"backupDestinationType":    llx.StringData(string(b.BackupDestinationType)),
+		"databaseSizeInGBs":        llx.FloatData(sizeGBs),
+		"databaseEdition":          llx.StringData(string(b.DatabaseEdition)),
+		"version":                  llx.StringDataPtr(b.Version),
+		"shape":                    llx.StringDataPtr(b.Shape),
+		"isUsingOracleManagedKeys": llx.BoolDataPtr(b.IsUsingOracleManagedKeys),
+		"retentionPeriodInDays":    llx.IntData(intValue(b.RetentionPeriodInDays)),
+		"retentionPeriodInYears":   llx.IntData(intValue(b.RetentionPeriodInYears)),
+		"timeExpiryScheduled":      llx.TimeDataPtr(expiry),
+		"state":                    llx.StringData(string(b.LifecycleState)),
+		"timeStarted":              llx.TimeDataPtr(started),
+		"timeEnded":                llx.TimeDataPtr(ended),
+	})
+	if err != nil {
+		return nil, err
+	}
+	mqlBackup := mqlInstance.(*mqlOciDatabaseBackup)
+	mqlBackup.cacheKmsKeyID = stringValue(b.KmsKeyId)
+	mqlBackup.cacheVaultID = stringValue(b.VaultId)
+	return mqlBackup, nil
 }
 
 type mqlOciDatabaseBackupInternal struct {
@@ -593,7 +620,7 @@ func (o *mqlOciDatabase) autonomousDatabaseBackups() ([]any, error) {
 
 			items, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]database.AutonomousDatabaseBackupSummary, *string, error) {
 				response, err := svc.ListAutonomousDatabaseBackups(ctx, database.ListAutonomousDatabaseBackupsRequest{
-					CompartmentId: common.String(compartmentID),
+					CompartmentId: new(compartmentID),
 					Page:          page,
 				})
 				if err != nil {

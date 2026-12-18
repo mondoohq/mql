@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/postgresdb"
 option go_package = "go.mondoo.com/mql/providers/postgresdb/resources"
@@ -20,8 +21,14 @@ postgresdb @root {}
 // A single PostgreSQL server (database cluster). Exposes the server version
 // and, through `settings`, every runtime parameter (the source for most
 // logging, connection, and TLS hardening checks). The most security-relevant
-// settings are surfaced directly: `ssl`, `passwordEncryption`, and
-// `listenAddresses`. Cluster-wide principals and objects are reachable through
+// settings are surfaced directly: `ssl`, `passwordEncryption`,
+// `listenAddresses`, and the TLS policy (`sslMinProtocolVersion`,
+// `sslMaxProtocolVersion`, `sslCiphers`, `sslTls13Ciphers`, `sslGroups`).
+// `serverCertificates`, `negotiatedTlsVersion`, `negotiatedCipherSuite`, and
+// `negotiatedKeyExchangeGroup` describe the TLS session of the scan's own
+// connection, for example
+// `postgresdb.instance.serverCertificates.first.publicKeyAlgorithm`.
+// Cluster-wide principals and objects are reachable through
 // `roles`, `databases`, `tablespaces`, `extensions`, `hbaRules`,
 // `foreignServers`, and the replication collections.
 postgresdb.instance @defaults("versionBanner") {
@@ -50,7 +57,139 @@ postgresdb.instance @defaults("versionBanner") {
   passwordEncryption string
   // Value of the `listen_addresses` setting
   listenAddresses string
+  // Minimum TLS protocol version the server accepts (ssl_min_protocol_version)
+  //
+  // One of TLSv1, TLSv1.1, TLSv1.2, or TLSv1.3. PostgreSQL 12 and later.
+  // Superuser-only: other roles need membership in pg_read_all_settings.
+  sslMinProtocolVersion() string
+  // Maximum TLS protocol version the server accepts (ssl_max_protocol_version)
+  //
+  // One of TLSv1, TLSv1.1, TLSv1.2, or TLSv1.3. Empty when unset, which
+  // allows the highest version the SSL library supports. PostgreSQL 12 and
+  // later. Superuser-only: other roles need membership in pg_read_all_settings.
+  sslMaxProtocolVersion() string
+  // Cipher list for TLS 1.2 and earlier (ssl_ciphers)
+  //
+  // An OpenSSL cipher string, for example `HIGH:MEDIUM:+3DES:!aNULL`, the
+  // default. TLS 1.3 cipher suites are set by sslTls13Ciphers.
+  // Superuser-only: other roles need membership in pg_read_all_settings.
+  sslCiphers() string
+  // TLS 1.3 cipher suites the server offers (ssl_tls13_ciphers)
+  //
+  // Suite names in the order OpenSSL reads them, for example
+  // `["TLS_AES_256_GCM_SHA384", "TLS_CHACHA20_POLY1305_SHA256"]`. Empty when
+  // unset, which leaves the SSL library's default suites in place.
+  // PostgreSQL 18 and later. Superuser-only: other roles need membership in
+  // pg_read_all_settings.
+  sslTls13Ciphers() []string
+  // TLS key exchange groups the server offers
+  //
+  // The ssl_groups setting on PostgreSQL 18 and later, or ssl_ecdh_curve, its
+  // name before PostgreSQL 18. Entries are the group names in the order
+  // OpenSSL reads them, for example `["X25519MLKEM768", "X25519",
+  // "prime256v1"]`. The default is X25519 and prime256v1 on PostgreSQL 18, and
+  // prime256v1 before. Superuser-only: other roles need membership in
+  // pg_read_all_settings.
+  sslGroups() []string
+  // Whether the server's cipher preference order wins over the client's (ssl_prefer_server_ciphers)
+  sslPreferServerCiphers() bool
+  // SSL library the server was built with (ssl_library)
+  //
+  // For example `OpenSSL`. Empty when the server was built without TLS
+  // support. PostgreSQL 12 and later.
+  sslLibrary() string
+  // Certificate chain the server presented to the scan
+  //
+  // Certificates from the TLS handshake of the scan's own connection, leaf
+  // first, with their key algorithm and size, signature algorithm, and
+  // validity. Null when the connection is not encrypted (sslmode disable, or
+  // sslmode prefer against a server that does not offer TLS).
+  serverCertificates() []network.certificate
+  // TLS protocol version of the scan's connection
+  //
+  // Version negotiated with the server, for example "TLS 1.2" or "TLS 1.3".
+  // Null when the connection is not encrypted.
+  negotiatedTlsVersion() string
+  // TLS cipher suite of the scan's connection
+  //
+  // IANA name of the cipher suite negotiated with the server, for example
+  // "TLS_AES_128_GCM_SHA256" or "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384". Null
+  // when the connection is not encrypted.
+  negotiatedCipherSuite() string
+  // TLS key exchange group of the scan's connection
+  //
+  // IANA name of the named group negotiated with the server, for example
+  // "X25519MLKEM768", "x25519", "secp256r1", or "secp384r1". The scan offers
+  // the hybrid post-quantum group X25519MLKEM768 alongside the classical
+  // groups, so a classical group means the server did not select the hybrid
+  // one. Null when the connection is not encrypted, and for a TLS 1.2 session
+  // with RSA key exchange, which uses no named group.
+  negotiatedKeyExchangeGroup() string
+  // Client connections and the TLS session each negotiated
+  //
+  // One entry per client connection to the server, from pg_stat_ssl joined
+  // with pg_stat_activity: whether it uses TLS, the protocol version, cipher,
+  // and key size it negotiated, the client certificate it presented, and the
+  // role, address, and application behind it. Lists which clients connect
+  // without TLS or still negotiate TLS 1.2, for example
+  // `postgresdb.instance.sslConnections.where(ssl == false)`. Requires
+  // superuser or membership in pg_read_all_stats: any other role sees only
+  // its own connections, so it gets a permission error instead of a partial
+  // list. PostgreSQL 9.5 and later.
+  sslConnections() []postgresdb.sslConnection
+  // Installation directories and build options (pg_config)
+  //
+  // Every row of pg_config, keyed by its name, for example SHAREDIR, PKGLIBDIR,
+  // CONFIGURE, or VERSION. Only superusers can read pg_config; other roles get
+  // a permission error.
+  pgConfig() map[string]string
+  // Shared data directory (SHAREDIR in pg_config)
+  //
+  // Extension control and script files live in its `extension` subdirectory,
+  // so the directory to check for ownership and permissions is
+  // shareDir + "/extension". Requires superuser.
+  shareDir() string
+  // Directory of the server's loadable modules (PKGLIBDIR in pg_config)
+  //
+  // Extensions and preloaded libraries are loaded from here. Requires
+  // superuser.
+  pkgLibDir() string
+  // Directory of the server's executables (BINDIR in pg_config)
+  //
+  // Requires superuser.
+  binDir() string
+  // Directory of the client libraries (LIBDIR in pg_config)
+  //
+  // Requires superuser.
+  libDir() string
+  // System-wide configuration directory of the client tools (SYSCONFDIR in pg_config)
+  //
+  // Requires superuser.
+  sysConfDir() string
+  // Version of the control file format (pg_control_version)
+  controlVersion() int
+  // Version of the system catalog layout (catalog_version_no)
+  catalogVersion() int
+  // Time the control file was last written
+  controlLastModified() time
+  // Write-ahead log location of the latest checkpoint
+  checkpointLsn() string
+  // Time of the latest checkpoint
+  checkpointTime() time
+  // Data page checksum version set when the cluster was initialized
+  //
+  // 0 means data checksums are disabled. Any other value means initdb ran
+  // with checksums enabled (`initdb --data-checksums`) or they were enabled
+  // later with pg_checksums.
+  dataChecksumVersion() int
+  // Size of a write-ahead log segment file in bytes, fixed when the cluster was initialized
+  walSegmentSize() int
+  // Size of a data page in bytes, fixed when the server was built
+  blockSize() int
   // Runtime configuration parameters (pg_settings)
+  //
+  // Parameters marked superuser-only are visible only to superusers and
+  // members of pg_read_all_settings; other roles get a permission error.
   settings() []postgresdb.setting
   // Cluster roles (login and group roles)
   roles() []postgresdb.role
@@ -58,7 +197,7 @@ postgresdb.instance @defaults("versionBanner") {
   databases() []postgresdb.database
   // Tablespaces defined on the server
   tablespaces() []postgresdb.tablespace
-  // Host-based authentication rules (pg_hba_file_rules)
+  // Host-based authentication rules (pg_hba_file_rules), in evaluation order
   hbaRules() []postgresdb.hbaRule
   // Replication slots on the server
   replicationSlots() []postgresdb.replicationSlot
@@ -74,8 +213,7 @@ postgresdb.instance @defaults("versionBanner") {
 // `createDb`, `bypassRLS`, `isReplication`), login state (`canLogin`,
 // `connectionLimit`, `validUntil`), and role membership through `memberOf`
 // and `members`. `passwordType` reports how the role's password is stored
-// (scram-sha-256, md5, or none) and is null when the session role cannot read
-// pg_authid.
+// (scram-sha-256, md5, or none) and requires a superuser session.
 postgresdb.role @defaults("name") {
   // Role name
   name string
@@ -98,11 +236,14 @@ postgresdb.role @defaults("name") {
   // Maximum number of concurrent connections, or -1 for no limit
   connectionLimit int
   // Time after which the role's password is no longer valid
+  //
+  // Null when the password never expires (no VALID UNTIL, or VALID UNTIL
+  // 'infinity').
   validUntil time
   // How the role's password is stored
   //
-  // One of scram-sha-256, md5, or none (no password set). Null when the session
-  // role lacks the privilege to read pg_authid.
+  // One of scram-sha-256, md5, or none (no password set). Only a superuser can
+  // read pg_authid, where this is stored; other roles get a permission error.
   passwordType string
   // Roles this role is a direct member of
   memberOf() []postgresdb.role
@@ -138,7 +279,7 @@ postgresdb.database @defaults("name") {
   allowConnections bool
   // Maximum number of concurrent connections, or -1 for no limit
   connectionLimit int
-  // Access privileges granted on the database (from the datacl)
+  // Access privileges on the database, including the built-in default grants when datacl is null
   privileges() []postgresdb.privilege
   // Schemas in the database
   schemas() []postgresdb.schema
@@ -173,7 +314,7 @@ postgresdb.schema @defaults("name") {
   oid int
   // Role that owns the schema
   owner() postgresdb.role
-  // Access privileges granted on the schema (from the nspacl)
+  // Access privileges on the schema, including the built-in default grants when nspacl is null
   privileges() []postgresdb.privilege
   // Tables, views, and other relations in the schema
   tables() []postgresdb.table
@@ -201,10 +342,33 @@ postgresdb.table @defaults("schema name kind") {
   rowSecurityEnabled bool
   // Whether row-level security is forced for the relation's owner
   rowSecurityForced bool
-  // Access privileges granted on the relation (from the relacl)
+  // Access privileges on the relation, including the built-in default grants when relacl is null
   privileges() []postgresdb.privilege
   // Row-level security policies attached to the relation
   policies() []postgresdb.rlsPolicy
+  // Columns of the relation
+  //
+  // Name, position, declared type, nullability and comment of each user column,
+  // in position order. Dropped and system columns are left out. No column value
+  // is read.
+  columns() []postgresdb.table.column
+}
+
+// Column of a PostgreSQL relation
+private postgresdb.table.column @defaults("name typeName") {
+  // Column name
+  name string
+  // Position of the column in the relation, starting at 1
+  //
+  // A column removed with DROP COLUMN leaves a gap, so the positions after it
+  // are not consecutive.
+  position int
+  // Declared type of the column, for example character varying(255) or numeric(10,2)
+  typeName string
+  // Whether the column accepts null values
+  nullable bool
+  // Comment on the column, empty when none is set
+  comment string
 }
 
 // PostgreSQL row-level security policy
@@ -248,7 +412,7 @@ postgresdb.function @defaults("name schema") {
   isSecurityDefiner bool
   // Role that owns the function
   owner() postgresdb.role
-  // Access privileges granted on the function (from the proacl)
+  // Access privileges on the function, including the built-in default grants when proacl is null
   privileges() []postgresdb.privilege
 }
 
@@ -301,7 +465,12 @@ postgresdb.setting @defaults("name setting") {
 // authenticate. `authMethod` is the security-relevant field: a value of
 // `trust` allows connections with no authentication.
 postgresdb.hbaRule @defaults("type authMethod") {
-  // Line number of the rule in the configuration file
+  // Configuration file the rule was read from
+  //
+  // pg_hba.conf or a file it includes. Empty on servers before PostgreSQL 16,
+  // which report no file.
+  file string
+  // Line number of the rule in its configuration file
   lineNumber int
   // Connection type: local, host, hostssl, or hostnossl
   type string
@@ -350,7 +519,7 @@ postgresdb.tablespace @defaults("name") {
   owner() postgresdb.role
   // Filesystem location of the tablespace
   location string
-  // Access privileges granted on the tablespace (from the spcacl)
+  // Access privileges on the tablespace, including the built-in default grants when spcacl is null
   privileges() []postgresdb.privilege
 }
 
@@ -382,12 +551,71 @@ postgresdb.foreignServer @defaults("name") {
 // against a foreign server. `options` may contain a remote user name; secret
 // values are not exposed.
 postgresdb.userMapping @defaults("role") {
-  // Local role the mapping applies to, or PUBLIC
+  // Local role the mapping applies to
+  //
+  // A role name, or `public` for a mapping that applies to every role.
   role string
   // Foreign server the mapping targets
   server string
   // Non-secret options of the mapping
+  //
+  // PostgreSQL shows a mapping's options only to the mapped role, to the
+  // server owner for a `public` mapping, and to superusers. For any other role
+  // the list is empty, the same as a mapping without options.
   options []string
+}
+
+// TLS state of a client connection
+//
+// One client backend in pg_stat_ssl, joined with pg_stat_activity on `pid`.
+// `ssl` says whether the connection uses TLS; `version`, `cipher`, and `bits`
+// are what it negotiated, for example "TLSv1.3", "TLS_AES_256_GCM_SHA384",
+// and 256. `clientDn`, `clientSerial`, and `issuerDn` describe the client
+// certificate, when one was presented. `user`, `clientAddress`, and
+// `applicationName` identify who is connected, for example
+// `postgresdb.instance.sslConnections.where(ssl && version != "TLSv1.3") { user.name clientAddress }`.
+postgresdb.sslConnection @defaults("pid ssl version cipher") {
+  // Process ID of the backend serving the connection
+  pid int
+  // Whether the connection uses TLS
+  ssl bool
+  // TLS protocol version, for example TLSv1.2 or TLSv1.3
+  //
+  // Null when the connection does not use TLS.
+  version string
+  // Name of the TLS cipher in use, as OpenSSL reports it
+  //
+  // For example TLS_AES_256_GCM_SHA384 or ECDHE-RSA-AES256-GCM-SHA384. Null
+  // when the connection does not use TLS.
+  cipher string
+  // Number of bits in the encryption algorithm
+  //
+  // Null when the connection does not use TLS.
+  bits int
+  // Distinguished name of the client certificate
+  //
+  // Null when the connection does not use TLS or the client sent no
+  // certificate. The server truncates it at NAMEDATALEN (64 bytes in a
+  // standard build).
+  clientDn string
+  // Serial number of the client certificate, in decimal
+  //
+  // Null when the connection does not use TLS or the client sent no
+  // certificate. PostgreSQL 12 and later.
+  clientSerial string
+  // Distinguished name of the issuer of the client certificate
+  //
+  // Null when the connection does not use TLS or the client sent no
+  // certificate. PostgreSQL 12 and later.
+  issuerDn string
+  // Role the connection is logged in as
+  user() postgresdb.role
+  // IP address of the client
+  //
+  // Null for a connection over a Unix-domain socket.
+  clientAddress string
+  // Application name the client set (application_name)
+  applicationName string
 }
 
 // PostgreSQL replication slot

@@ -7,6 +7,9 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/gophercloud/gophercloud/v2"
+	"github.com/gophercloud/gophercloud/v2/openstack/identity/v3/projects"
+	"github.com/gophercloud/gophercloud/v2/pagination"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -113,4 +116,30 @@ func TestRoleAssignmentEntryScopeUnknown(t *testing.T) {
 	scopeType, scopeID := a.scope()
 	assert.Empty(t, scopeType)
 	assert.Empty(t, scopeID)
+}
+
+func TestProjectImmutable(t *testing.T) {
+	// Synthetic: a /v3/projects list shaped like the Keystone API reference,
+	// with the immutable option set, cleared, and absent.
+	raw := `{"projects": [
+		{"id": "p-locked", "options": {"immutable": true}},
+		{"id": "p-cleared", "options": {"immutable": false}},
+		{"id": "p-empty", "options": {}},
+		{"id": "p-none"}
+	], "links": {}}`
+	var body map[string]any
+	require.NoError(t, json.Unmarshal([]byte(raw), &body))
+	page := projects.ProjectPage{LinkedPageBase: pagination.LinkedPageBase{
+		PageResult: pagination.PageResult{Result: gophercloud.Result{Body: body}},
+	}}
+	items, err := projects.ExtractProjects(page)
+	require.NoError(t, err)
+	require.Len(t, items, 4)
+
+	assert.True(t, projectImmutable(items[0].Options))
+	assert.False(t, projectImmutable(items[1].Options))
+	assert.False(t, projectImmutable(items[2].Options))
+	assert.False(t, projectImmutable(items[3].Options))
+	// Synthetic: a non-bool value is not read as immutable.
+	assert.False(t, projectImmutable(map[projects.Option]any{projects.Immutable: "true"}))
 }

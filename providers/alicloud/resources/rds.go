@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	rdsclient "github.com/alibabacloud-go/rds-20140815/v16/client"
+	rdsclient "github.com/alibabacloud-go/rds-20140815/v17/client"
 	tea "github.com/alibabacloud-go/tea/tea"
 
 	"go.mondoo.com/mql/llx"
@@ -100,10 +100,60 @@ type mqlAlicloudRdsInstanceInternal struct {
 	sslLock sync.Mutex
 	sslDone bool
 	ssl     *rdsclient.DescribeDBInstanceSSLResponseBody
+	sslErr  error
 
 	tdeLock sync.Mutex
 	tdeDone bool
 	tde     *rdsclient.DescribeDBInstanceTDEResponseBody
+
+	operatorLock sync.Mutex
+	operator     *rdsOperatorPermission
+
+	backupLock   sync.Mutex
+	backupPolicy *rdsBackupPolicy
+
+	netLock  sync.Mutex
+	netDone  bool
+	netInfos []*rdsclient.DescribeDBInstanceNetInfoResponseBodyDBInstanceNetInfosDBInstanceNetInfo
+}
+
+// rdsOperatorPermission is the access an account has granted Alibaba Cloud
+// technical support to one RDS instance, decoded from DescribeOperatorPermission.
+type rdsOperatorPermission struct {
+	privileges []string
+	created    *time.Time
+	expires    *time.Time
+}
+
+// rdsOperatorPermissionFrom decodes a DescribeOperatorPermission response. The
+// API reports the privileges as one comma-separated string such as
+// "Control,Data"; an instance with no grant reports no privileges, which
+// decodes to an empty list and null times.
+func rdsOperatorPermissionFrom(body *rdsclient.DescribeOperatorPermissionResponseBody) *rdsOperatorPermission {
+	res := &rdsOperatorPermission{privileges: []string{}}
+	if body == nil {
+		return res
+	}
+	if body.Privileges != nil {
+		for p := range strings.SplitSeq(*body.Privileges, ",") {
+			if p = strings.TrimSpace(p); p != "" {
+				res.privileges = append(res.privileges, p)
+			}
+		}
+	}
+	res.created = parseAlicloudTime(body.CreatedTime)
+	res.expires = parseAlicloudTime(body.ExpiredTime)
+	return res
+}
+
+// active reports whether the grant is in effect at now: it names at least one
+// privilege and has not expired. A grant without an expiry time is in effect,
+// so a check for no standing support access fails on it rather than passing.
+func (p *rdsOperatorPermission) active(now time.Time) bool {
+	if p == nil || len(p.privileges) == 0 {
+		return false
+	}
+	return p.expires == nil || p.expires.After(now)
 }
 
 func (r *mqlAlicloudRds) instances() ([]any, error) {
@@ -124,9 +174,9 @@ func (r *mqlAlicloudRds) instances() ([]any, error) {
 		pageSize := int32(100)
 		for {
 			resp, err := client.DescribeDBInstances(&rdsclient.DescribeDBInstancesRequest{
-				RegionId:   tea.String(region),
-				PageNumber: tea.Int32(pageNumber),
-				PageSize:   tea.Int32(pageSize),
+				RegionId:   new(region),
+				PageNumber: new(pageNumber),
+				PageSize:   new(pageSize),
 			})
 			if err != nil {
 				// A region may not have RDS enabled or the credential may lack
@@ -264,8 +314,8 @@ func initAlicloudRdsInstance(runtime *plugin.Runtime, args map[string]*llx.RawDa
 		return nil, nil, err
 	}
 	resp, err := client.DescribeDBInstances(&rdsclient.DescribeDBInstancesRequest{
-		RegionId:     tea.String(region),
-		DBInstanceId: tea.String(dbInstanceID),
+		RegionId:     new(region),
+		DBInstanceId: new(dbInstanceID),
 	})
 	if err != nil {
 		return nil, nil, err
@@ -306,7 +356,7 @@ func (r *mqlAlicloudRdsInstance) fetchAttribute() *rdsclient.DescribeDBInstanceA
 		return nil
 	}
 	resp, err := client.DescribeDBInstanceAttribute(&rdsclient.DescribeDBInstanceAttributeRequest{
-		DBInstanceId: tea.String(r.instanceId),
+		DBInstanceId: new(r.instanceId),
 	})
 	if err != nil || resp == nil || resp.Body == nil || resp.Body.Items == nil {
 		return nil
@@ -371,6 +421,68 @@ func (r *mqlAlicloudRdsInstance) readOnlyStatus() (string, error) {
 	return tea.StringValue(attr.ReadOnlyStatus), nil
 }
 
+// fetchOperatorPermission loads the access granted to Alibaba Cloud technical
+// support with one DescribeOperatorPermission call shared by the four operator
+// fields. A failed call is returned as a classified error and not cached, so an
+// unreadable grant never reads as "no grant".
+func (r *mqlAlicloudRdsInstance) fetchOperatorPermission() (*rdsOperatorPermission, error) {
+	r.operatorLock.Lock()
+	defer r.operatorLock.Unlock()
+	if r.operator != nil {
+		return r.operator, nil
+	}
+
+	conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
+	client, err := conn.RdsClient(r.region)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.DescribeOperatorPermission(&rdsclient.DescribeOperatorPermissionRequest{
+		DBInstanceId: new(r.instanceId),
+	})
+	if err != nil {
+		return nil, classifyAlicloudError(err, "rds:DescribeOperatorPermission")
+	}
+	var body *rdsclient.DescribeOperatorPermissionResponseBody
+	if resp != nil {
+		body = resp.Body
+	}
+	r.operator = rdsOperatorPermissionFrom(body)
+	return r.operator, nil
+}
+
+func (r *mqlAlicloudRdsInstance) operatorPrivileges() ([]any, error) {
+	op, err := r.fetchOperatorPermission()
+	if err != nil {
+		return nil, err
+	}
+	return stringsToAny(op.privileges), nil
+}
+
+func (r *mqlAlicloudRdsInstance) operatorPrivilegesCreateTime() (*time.Time, error) {
+	op, err := r.fetchOperatorPermission()
+	if err != nil {
+		return nil, err
+	}
+	return op.created, nil
+}
+
+func (r *mqlAlicloudRdsInstance) operatorPrivilegesExpireTime() (*time.Time, error) {
+	op, err := r.fetchOperatorPermission()
+	if err != nil {
+		return nil, err
+	}
+	return op.expires, nil
+}
+
+func (r *mqlAlicloudRdsInstance) operatorAccessActive() (bool, error) {
+	op, err := r.fetchOperatorPermission()
+	if err != nil {
+		return false, err
+	}
+	return op.active(time.Now()), nil
+}
+
 func (r *mqlAlicloudRdsInstance) dbInstanceStorage() (int64, error) {
 	attr := r.fetchAttribute()
 	if attr == nil {
@@ -398,8 +510,8 @@ func (r *mqlAlicloudRdsInstance) tags() (map[string]any, error) {
 		return map[string]any{}, nil
 	}
 	resp, err := client.DescribeTags(&rdsclient.DescribeTagsRequest{
-		RegionId:     tea.String(r.region),
-		DBInstanceId: tea.String(r.instanceId),
+		RegionId:     new(r.region),
+		DBInstanceId: new(r.instanceId),
 	})
 	if err != nil || resp == nil || resp.Body == nil || resp.Body.Items == nil {
 		return map[string]any{}, nil
@@ -415,33 +527,42 @@ func (r *mqlAlicloudRdsInstance) tags() (map[string]any, error) {
 }
 
 // fetchSSL lazily loads the per-instance DescribeDBInstanceSSL detail and
-// caches it. Returns nil when the call fails, so callers fall back to their
-// safe default.
-func (r *mqlAlicloudRdsInstance) fetchSSL() *rdsclient.DescribeDBInstanceSSLResponseBody {
+// caches it together with the error of the call. The body is nil when the call
+// fails or returns nothing. sslEnabled and sslExpireTime ignore the error and
+// fall back to their safe default; the other SSL fields return it.
+func (r *mqlAlicloudRdsInstance) fetchSSL() (*rdsclient.DescribeDBInstanceSSLResponseBody, error) {
 	r.sslLock.Lock()
 	defer r.sslLock.Unlock()
 	if r.sslDone {
-		return r.ssl
+		return r.ssl, r.sslErr
 	}
 	r.sslDone = true
 
 	conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
 	client, err := conn.RdsClient(r.region)
 	if err != nil {
-		return nil
+		r.sslErr = err
+		return nil, err
 	}
 	resp, err := client.DescribeDBInstanceSSL(&rdsclient.DescribeDBInstanceSSLRequest{
-		DBInstanceId: tea.String(r.instanceId),
+		DBInstanceId: new(r.instanceId),
 	})
-	if err != nil || resp == nil || resp.Body == nil {
-		return nil
+	if err != nil {
+		r.sslErr = err
+		return nil, err
 	}
+	if resp == nil || resp.Body == nil {
+		return nil, nil
+	}
+	// the server certificate's private key comes with the response and is
+	// never kept
+	resp.Body.ServerKey = nil
 	r.ssl = resp.Body
-	return r.ssl
+	return r.ssl, nil
 }
 
 func (r *mqlAlicloudRdsInstance) sslEnabled() (bool, error) {
-	ssl := r.fetchSSL()
+	ssl, _ := r.fetchSSL()
 	if ssl == nil || ssl.SSLEnabled == nil {
 		return false, nil
 	}
@@ -455,11 +576,104 @@ func (r *mqlAlicloudRdsInstance) sslEnabled() (bool, error) {
 }
 
 func (r *mqlAlicloudRdsInstance) sslExpireTime() (*time.Time, error) {
-	ssl := r.fetchSSL()
+	ssl, _ := r.fetchSSL()
 	if ssl == nil {
 		return nil, nil
 	}
 	return rdsParseTime(ssl.SSLExpireTime), nil
+}
+
+// rdsOptionalString returns the trimmed value, or nil when the API omitted it
+// or sent it empty.
+func rdsOptionalString(v *string) *string {
+	if v == nil {
+		return nil
+	}
+	s := strings.TrimSpace(*v)
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+func (r *mqlAlicloudRdsInstance) tlsVersion() (string, error) {
+	ssl, err := r.fetchSSL()
+	if err != nil {
+		return "", err
+	}
+	var v *string
+	if ssl != nil {
+		v = rdsOptionalString(ssl.TlsVersion)
+	}
+	if v == nil {
+		r.TlsVersion.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *v, nil
+}
+
+// forceEncryption decodes ForceEncryption, which the API documents as 1
+// (enabled) or 0 (disabled) and returns for SQL Server only.
+func (r *mqlAlicloudRdsInstance) forceEncryption() (bool, error) {
+	ssl, err := r.fetchSSL()
+	if err != nil {
+		return false, err
+	}
+	var v *bool
+	if ssl != nil {
+		v = rdsTwoState(ssl.ForceEncryption)
+	}
+	if v == nil {
+		r.ForceEncryption.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *v, nil
+}
+
+func (r *mqlAlicloudRdsInstance) caType() (string, error) {
+	ssl, err := r.fetchSSL()
+	if err != nil {
+		return "", err
+	}
+	var v *string
+	if ssl != nil {
+		v = rdsOptionalString(ssl.CAType)
+	}
+	if v == nil {
+		r.CaType.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *v, nil
+}
+
+func (r *mqlAlicloudRdsInstance) clientCaEnabled() (bool, error) {
+	ssl, err := r.fetchSSL()
+	if err != nil {
+		return false, err
+	}
+	if ssl == nil {
+		r.ClientCaEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return rdsOptionalString(ssl.ClientCACert) != nil, nil
+}
+
+// sslRequiresUpdate decodes RequireUpdate, which MySQL and SQL Server report
+// as Yes/No and PostgreSQL as 1/0.
+func (r *mqlAlicloudRdsInstance) sslRequiresUpdate() (bool, error) {
+	ssl, err := r.fetchSSL()
+	if err != nil {
+		return false, err
+	}
+	var v *bool
+	if ssl != nil {
+		v = rdsTwoState(ssl.RequireUpdate)
+	}
+	if v == nil {
+		r.SslRequiresUpdate.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *v, nil
 }
 
 // fetchTDE lazily loads the per-instance DescribeDBInstanceTDE detail and
@@ -481,7 +695,7 @@ func (r *mqlAlicloudRdsInstance) fetchTDE() *rdsclient.DescribeDBInstanceTDEResp
 		return nil
 	}
 	resp, err := client.DescribeDBInstanceTDE(&rdsclient.DescribeDBInstanceTDERequest{
-		DBInstanceId: tea.String(r.instanceId),
+		DBInstanceId: new(r.instanceId),
 	})
 	if err != nil || resp == nil || resp.Body == nil {
 		return nil
@@ -534,7 +748,7 @@ func (r *mqlAlicloudRdsInstance) sqlAuditEnabled() (bool, error) {
 		return false, nil
 	}
 	resp, err := client.DescribeSQLCollectorPolicy(&rdsclient.DescribeSQLCollectorPolicyRequest{
-		DBInstanceId: tea.String(r.instanceId),
+		DBInstanceId: new(r.instanceId),
 	})
 	if err != nil || resp == nil || resp.Body == nil {
 		return false, nil
@@ -552,7 +766,7 @@ func (r *mqlAlicloudRdsInstance) sqlAuditRetentionDays() (int64, error) {
 		return 0, nil
 	}
 	resp, err := client.DescribeSQLCollectorRetention(&rdsclient.DescribeSQLCollectorRetentionRequest{
-		DBInstanceId: tea.String(r.instanceId),
+		DBInstanceId: new(r.instanceId),
 	})
 	if err != nil || resp == nil || resp.Body == nil {
 		return 0, nil
@@ -572,7 +786,7 @@ func (r *mqlAlicloudRdsInstance) parameters() (map[string]any, error) {
 		return nil, err
 	}
 	resp, err := client.DescribeParameters(&rdsclient.DescribeParametersRequest{
-		DBInstanceId: tea.String(r.instanceId),
+		DBInstanceId: new(r.instanceId),
 	})
 	if err != nil {
 		return nil, err
@@ -590,7 +804,7 @@ func (r *mqlAlicloudRdsInstance) securityIPList() ([]any, error) {
 		return nil, err
 	}
 	resp, err := client.DescribeDBInstanceIPArrayList(&rdsclient.DescribeDBInstanceIPArrayListRequest{
-		DBInstanceId: tea.String(r.instanceId),
+		DBInstanceId: new(r.instanceId),
 	})
 	// Propagate a real fetch error rather than returning an empty list: a
 	// swallowed error here reads as a locked-down (empty) whitelist and lets an
@@ -607,7 +821,7 @@ func (r *mqlAlicloudRdsInstance) securityIPList() ([]any, error) {
 		if arr == nil || arr.SecurityIPList == nil {
 			continue
 		}
-		for _, ip := range strings.Split(*arr.SecurityIPList, ",") {
+		for ip := range strings.SplitSeq(*arr.SecurityIPList, ",") {
 			ip = strings.TrimSpace(ip)
 			if ip != "" {
 				res = append(res, ip)
@@ -615,6 +829,102 @@ func (r *mqlAlicloudRdsInstance) securityIPList() ([]any, error) {
 		}
 	}
 	return res, nil
+}
+
+// rdsPublicConnectionStrings returns the connection strings of an instance's
+// internet-facing endpoints, as DescribeDBInstanceNetInfo lists them. The API
+// reports the IP type as Public for an internet-facing endpoint, and as Inner
+// (classic network) or Private (VPC) for internal ones.
+func rdsPublicConnectionStrings(infos []*rdsclient.DescribeDBInstanceNetInfoResponseBodyDBInstanceNetInfosDBInstanceNetInfo) []string {
+	res := []string{}
+	for _, info := range infos {
+		if info == nil || !strings.EqualFold(strings.TrimSpace(tea.StringValue(info.IPType)), "Public") {
+			continue
+		}
+		res = append(res, tea.StringValue(info.ConnectionString))
+	}
+	return res
+}
+
+// rdsHasPublicEndpoint reports whether any of an instance's endpoints is an
+// internet-facing one.
+func rdsHasPublicEndpoint(infos []*rdsclient.DescribeDBInstanceNetInfoResponseBodyDBInstanceNetInfosDBInstanceNetInfo) bool {
+	return len(rdsPublicConnectionStrings(infos)) > 0
+}
+
+// fetchNetInfo memoizes DescribeDBInstanceNetInfo, which backs
+// publicNetworkAccess and publicConnectionStrings. A nil list with a nil error
+// means the API returned no endpoint list. Errors are not cached.
+func (r *mqlAlicloudRdsInstance) fetchNetInfo() ([]*rdsclient.DescribeDBInstanceNetInfoResponseBodyDBInstanceNetInfosDBInstanceNetInfo, error) {
+	r.netLock.Lock()
+	defer r.netLock.Unlock()
+	if r.netDone {
+		return r.netInfos, nil
+	}
+	conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
+	client, err := conn.RdsClient(r.region)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.DescribeDBInstanceNetInfo(&rdsclient.DescribeDBInstanceNetInfoRequest{
+		DBInstanceId: new(r.instanceId),
+	})
+	if err != nil {
+		return nil, classifyAlicloudError(err, "rds:DescribeDBInstanceNetInfo")
+	}
+	if resp != nil && resp.Body != nil && resp.Body.DBInstanceNetInfos != nil {
+		r.netInfos = resp.Body.DBInstanceNetInfos.DBInstanceNetInfo
+		if r.netInfos == nil {
+			r.netInfos = []*rdsclient.DescribeDBInstanceNetInfoResponseBodyDBInstanceNetInfosDBInstanceNetInfo{}
+		}
+	}
+	r.netDone = true
+	return r.netInfos, nil
+}
+
+func (r *mqlAlicloudRdsInstance) publicNetworkAccess() (bool, error) {
+	infos, err := r.fetchNetInfo()
+	if err != nil {
+		return false, err
+	}
+	if infos == nil {
+		r.PublicNetworkAccess.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return rdsHasPublicEndpoint(infos), nil
+}
+
+func (r *mqlAlicloudRdsInstance) publicConnectionStrings() ([]any, error) {
+	infos, err := r.fetchNetInfo()
+	if err != nil {
+		return nil, err
+	}
+	if infos == nil {
+		r.PublicConnectionStrings.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return stringsToAny(rdsPublicConnectionStrings(infos)), nil
+}
+
+// internetReachable combines the public endpoint with the IP whitelist. The
+// whitelist is read only when the instance has a public endpoint.
+func (r *mqlAlicloudRdsInstance) internetReachable() (bool, error) {
+	public := r.GetPublicNetworkAccess()
+	if public.Error != nil {
+		return false, public.Error
+	}
+	if public.IsNull() {
+		r.InternetReachable.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	if !public.Data {
+		return false, nil
+	}
+	whitelist := r.GetSecurityIPList()
+	if whitelist.Error != nil {
+		return false, whitelist.Error
+	}
+	return whitelistAdmitsInternet(whitelistEntries(whitelist.Data)), nil
 }
 
 func (r *mqlAlicloudRdsInstance) vpc() (*mqlAlicloudVpcNetwork, error) {
@@ -631,6 +941,46 @@ func (r *mqlAlicloudRdsInstance) vswitch() (*mqlAlicloudVpcVswitch, error) {
 		return nil, nil
 	}
 	return resolveVpcVswitch(r.MqlRuntime, r.cacheRegion, r.cacheVswitchID)
+}
+
+// rdsPeerInstance reads the instance id and region of a disaster recovery
+// replica or warm standby from the DescribeDBInstanceAttribute detail. The peer
+// may live in another region; when the detail names none, it is assumed to
+// share the instance's own region. An empty id means no peer is configured.
+func rdsPeerInstance(insName, peerRegion *string, ownRegion string) (string, string) {
+	id := strings.TrimSpace(tea.StringValue(insName))
+	if id == "" {
+		return "", ""
+	}
+	region := strings.TrimSpace(tea.StringValue(peerRegion))
+	if region == "" {
+		region = ownRegion
+	}
+	return id, region
+}
+
+func (r *mqlAlicloudRdsInstance) drReplicaInstance() (*mqlAlicloudRdsInstance, error) {
+	var id, region string
+	if attr := r.fetchAttribute(); attr != nil && attr.DrReplicaInfo != nil {
+		id, region = rdsPeerInstance(attr.DrReplicaInfo.InsName, attr.DrReplicaInfo.Region, r.region)
+	}
+	if id == "" {
+		r.DrReplicaInstance.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return resolveRdsInstance(r.MqlRuntime, region, id)
+}
+
+func (r *mqlAlicloudRdsInstance) warmStandbyInstance() (*mqlAlicloudRdsInstance, error) {
+	var id, region string
+	if attr := r.fetchAttribute(); attr != nil && attr.WarmStandbyInfo != nil {
+		id, region = rdsPeerInstance(attr.WarmStandbyInfo.InsName, attr.WarmStandbyInfo.Region, r.region)
+	}
+	if id == "" {
+		r.WarmStandbyInstance.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return resolveRdsInstance(r.MqlRuntime, region, id)
 }
 
 func (r *mqlAlicloudRdsInstance) masterInstance() (*mqlAlicloudRdsInstance, error) {
@@ -659,7 +1009,7 @@ func (r *mqlAlicloudRdsInstance) fetchSecurityGroupIds() ([]any, error) {
 		return []any{}, nil
 	}
 	resp, err := client.DescribeSecurityGroupConfiguration(&rdsclient.DescribeSecurityGroupConfigurationRequest{
-		DBInstanceId: tea.String(r.instanceId),
+		DBInstanceId: new(r.instanceId),
 	})
 	if err != nil || resp == nil || resp.Body == nil || resp.Body.Items == nil {
 		return []any{}, nil
@@ -672,4 +1022,332 @@ func (r *mqlAlicloudRdsInstance) fetchSecurityGroupIds() ([]any, error) {
 		res = append(res, *rel.SecurityGroupId)
 	}
 	return res, nil
+}
+
+// rdsBackupPolicy is the backup policy of one RDS instance, decoded from
+// DescribeBackupPolicy. Each pointer is nil when the instance does not report
+// the setting, which the fields surface as null rather than as false or 0.
+type rdsBackupPolicy struct {
+	immutableBackupEnabled     *bool
+	backupRetentionDays        *int64
+	preferredBackupPeriod      []string
+	preferredBackupTime        string
+	logBackupEnabled           *bool
+	logBackupRetentionDays     *int64
+	localLogRetentionHours     *int64
+	highSpaceUsageProtection   *bool
+	pitrEnabled                *bool
+	pitrRetentionDays          *int64
+	backupMethod               string
+	backupCompressed           *bool
+	archiveBackupRetentionDays *int64
+	releasedBackupKeepPolicy   string
+
+	highFrequencyBackupRetentionDays *int64
+	incrementalBackupRetentionDays   *int64
+	publicDownloadDisabled           *bool
+}
+
+// rdsTwoState decodes an on/off setting that the RDS API returns as a string.
+// The backup policy alone spells it three ways: Enable/Disable,
+// Enable/Disabled, and 1/0, and the SSL detail adds Yes/No. A nil, empty, or
+// unrecognised value is nil, so the field reads null instead of claiming a
+// state nobody reported.
+func rdsTwoState(v *string) *bool {
+	if v == nil {
+		return nil
+	}
+	switch strings.ToLower(strings.TrimSpace(*v)) {
+	case "enable", "enabled", "1", "true", "yes":
+		return new(true)
+	case "disable", "disabled", "0", "false", "no":
+		return new(false)
+	}
+	return nil
+}
+
+// rdsCompressed decodes CompressType, a numeric code where 0 means no
+// compression and every other documented value (1, 2, 4, 8) names a
+// compression method. A nil, empty, negative, or non-numeric value is nil.
+func rdsCompressed(v *string) *bool {
+	if v == nil {
+		return nil
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(*v))
+	if err != nil || n < 0 {
+		return nil
+	}
+	return new(n != 0)
+}
+
+// rdsInt32 widens an optional int32 to an optional int64, keeping nil.
+func rdsInt32(v *int32) *int64 {
+	if v == nil {
+		return nil
+	}
+	return new(int64(*v))
+}
+
+// rdsIntString parses a count the API returns as a string. A nil, empty,
+// negative, or non-numeric value is nil.
+func rdsIntString(v *string) *int64 {
+	if v == nil {
+		return nil
+	}
+	n, err := strconv.ParseInt(strings.TrimSpace(*v), 10, 64)
+	if err != nil || n < 0 {
+		return nil
+	}
+	return &n
+}
+
+// rdsBackupPolicyFrom decodes a DescribeBackupPolicy response. Log backup is
+// read from EnableBackupLog (1/0) and falls back to BackupLog
+// (Enable/Disabled), which carries the same setting in another spelling.
+func rdsBackupPolicyFrom(body *rdsclient.DescribeBackupPolicyResponseBody) *rdsBackupPolicy {
+	res := &rdsBackupPolicy{preferredBackupPeriod: []string{}}
+	if body == nil {
+		return res
+	}
+	res.immutableBackupEnabled = body.EnableImmutableBackup
+	res.backupRetentionDays = rdsInt32(body.BackupRetentionPeriod)
+	if body.PreferredBackupPeriod != nil {
+		for day := range strings.SplitSeq(*body.PreferredBackupPeriod, ",") {
+			if day = strings.TrimSpace(day); day != "" {
+				res.preferredBackupPeriod = append(res.preferredBackupPeriod, day)
+			}
+		}
+	}
+	res.preferredBackupTime = tea.StringValue(body.PreferredBackupTime)
+	res.logBackupEnabled = rdsTwoState(body.EnableBackupLog)
+	if res.logBackupEnabled == nil {
+		res.logBackupEnabled = rdsTwoState(body.BackupLog)
+	}
+	res.logBackupRetentionDays = rdsInt32(body.LogBackupRetentionPeriod)
+	res.localLogRetentionHours = rdsInt32(body.LocalLogRetentionHours)
+	res.highSpaceUsageProtection = rdsTwoState(body.HighSpaceUsageProtection)
+	res.pitrEnabled = body.EnablePitrProtection
+	res.pitrRetentionDays = rdsInt32(body.PitrRetentionPeriod)
+	res.backupMethod = tea.StringValue(body.BackupMethod)
+	res.backupCompressed = rdsCompressed(body.CompressType)
+	res.archiveBackupRetentionDays = rdsIntString(body.ArchiveBackupRetentionPeriod)
+	res.releasedBackupKeepPolicy = tea.StringValue(body.ReleasedKeepPolicy)
+	res.highFrequencyBackupRetentionDays = rdsInt32(body.HighFrequencyBackupRetentionPeriod)
+	res.incrementalBackupRetentionDays = rdsInt32(body.IncrementBackupRetentionPeriod)
+	res.publicDownloadDisabled = body.DisablePublicAccess
+	return res
+}
+
+func (r *mqlAlicloudRdsInstance) highFrequencyBackupRetentionDays() (int64, error) {
+	p, err := r.fetchBackupPolicy()
+	if err != nil {
+		return 0, err
+	}
+	return rdsOptionalInt(&r.HighFrequencyBackupRetentionDays, p.highFrequencyBackupRetentionDays)
+}
+
+func (r *mqlAlicloudRdsInstance) incrementalBackupRetentionDays() (int64, error) {
+	p, err := r.fetchBackupPolicy()
+	if err != nil {
+		return 0, err
+	}
+	return rdsOptionalInt(&r.IncrementalBackupRetentionDays, p.incrementalBackupRetentionDays)
+}
+
+func (r *mqlAlicloudRdsInstance) backupPublicDownloadDisabled() (bool, error) {
+	p, err := r.fetchBackupPolicy()
+	if err != nil {
+		return false, err
+	}
+	return rdsOptionalBool(&r.BackupPublicDownloadDisabled, p.publicDownloadDisabled)
+}
+
+// fetchBackupPolicy loads the instance's backup policy with one
+// DescribeBackupPolicy call shared by every backup field. A failed call is
+// returned as a classified error and not cached, so an unreadable policy never
+// reads as "backups off".
+func (r *mqlAlicloudRdsInstance) fetchBackupPolicy() (*rdsBackupPolicy, error) {
+	r.backupLock.Lock()
+	defer r.backupLock.Unlock()
+	if r.backupPolicy != nil {
+		return r.backupPolicy, nil
+	}
+
+	conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
+	client, err := conn.RdsClient(r.region)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.DescribeBackupPolicy(&rdsclient.DescribeBackupPolicyRequest{
+		DBInstanceId: new(r.instanceId),
+	})
+	if err != nil {
+		return nil, classifyAlicloudError(err, "rds:DescribeBackupPolicy")
+	}
+	var body *rdsclient.DescribeBackupPolicyResponseBody
+	if resp != nil {
+		body = resp.Body
+	}
+	r.backupPolicy = rdsBackupPolicyFrom(body)
+	return r.backupPolicy, nil
+}
+
+// rdsOptionalBool returns *v, or marks field null when v is nil.
+func rdsOptionalBool(field *plugin.TValue[bool], v *bool) (bool, error) {
+	if v == nil {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *v, nil
+}
+
+// rdsOptionalInt returns *v, or marks field null when v is nil.
+func rdsOptionalInt(field *plugin.TValue[int64], v *int64) (int64, error) {
+	if v == nil {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return *v, nil
+}
+
+func (r *mqlAlicloudRdsInstance) immutableBackupEnabled() (bool, error) {
+	p, err := r.fetchBackupPolicy()
+	if err != nil {
+		return false, err
+	}
+	return rdsOptionalBool(&r.ImmutableBackupEnabled, p.immutableBackupEnabled)
+}
+
+func (r *mqlAlicloudRdsInstance) backupRetentionDays() (int64, error) {
+	p, err := r.fetchBackupPolicy()
+	if err != nil {
+		return 0, err
+	}
+	return rdsOptionalInt(&r.BackupRetentionDays, p.backupRetentionDays)
+}
+
+func (r *mqlAlicloudRdsInstance) preferredBackupPeriod() ([]any, error) {
+	p, err := r.fetchBackupPolicy()
+	if err != nil {
+		return nil, err
+	}
+	return stringsToAny(p.preferredBackupPeriod), nil
+}
+
+func (r *mqlAlicloudRdsInstance) preferredBackupTime() (string, error) {
+	p, err := r.fetchBackupPolicy()
+	if err != nil {
+		return "", err
+	}
+	return p.preferredBackupTime, nil
+}
+
+func (r *mqlAlicloudRdsInstance) logBackupEnabled() (bool, error) {
+	p, err := r.fetchBackupPolicy()
+	if err != nil {
+		return false, err
+	}
+	return rdsOptionalBool(&r.LogBackupEnabled, p.logBackupEnabled)
+}
+
+func (r *mqlAlicloudRdsInstance) logBackupRetentionDays() (int64, error) {
+	p, err := r.fetchBackupPolicy()
+	if err != nil {
+		return 0, err
+	}
+	return rdsOptionalInt(&r.LogBackupRetentionDays, p.logBackupRetentionDays)
+}
+
+func (r *mqlAlicloudRdsInstance) localLogRetentionHours() (int64, error) {
+	p, err := r.fetchBackupPolicy()
+	if err != nil {
+		return 0, err
+	}
+	return rdsOptionalInt(&r.LocalLogRetentionHours, p.localLogRetentionHours)
+}
+
+func (r *mqlAlicloudRdsInstance) highSpaceUsageProtection() (bool, error) {
+	p, err := r.fetchBackupPolicy()
+	if err != nil {
+		return false, err
+	}
+	return rdsOptionalBool(&r.HighSpaceUsageProtection, p.highSpaceUsageProtection)
+}
+
+func (r *mqlAlicloudRdsInstance) pitrEnabled() (bool, error) {
+	p, err := r.fetchBackupPolicy()
+	if err != nil {
+		return false, err
+	}
+	return rdsOptionalBool(&r.PitrEnabled, p.pitrEnabled)
+}
+
+func (r *mqlAlicloudRdsInstance) pitrRetentionDays() (int64, error) {
+	p, err := r.fetchBackupPolicy()
+	if err != nil {
+		return 0, err
+	}
+	return rdsOptionalInt(&r.PitrRetentionDays, p.pitrRetentionDays)
+}
+
+func (r *mqlAlicloudRdsInstance) backupMethod() (string, error) {
+	p, err := r.fetchBackupPolicy()
+	if err != nil {
+		return "", err
+	}
+	return p.backupMethod, nil
+}
+
+func (r *mqlAlicloudRdsInstance) backupCompressed() (bool, error) {
+	p, err := r.fetchBackupPolicy()
+	if err != nil {
+		return false, err
+	}
+	return rdsOptionalBool(&r.BackupCompressed, p.backupCompressed)
+}
+
+func (r *mqlAlicloudRdsInstance) archiveBackupRetentionDays() (int64, error) {
+	p, err := r.fetchBackupPolicy()
+	if err != nil {
+		return 0, err
+	}
+	return rdsOptionalInt(&r.ArchiveBackupRetentionDays, p.archiveBackupRetentionDays)
+}
+
+func (r *mqlAlicloudRdsInstance) releasedBackupKeepPolicy() (string, error) {
+	p, err := r.fetchBackupPolicy()
+	if err != nil {
+		return "", err
+	}
+	return p.releasedBackupKeepPolicy, nil
+}
+
+func (r *mqlAlicloudRdsInstance) serverCertificate() (plugin.Resource, error) {
+	ssl, err := r.fetchSSL()
+	if err != nil {
+		return nil, err
+	}
+	var leaf plugin.Resource
+	if ssl != nil {
+		leaf, _, err = leafAndChain(r.MqlRuntime, tea.StringValue(ssl.ServerCert))
+		if err != nil {
+			return nil, err
+		}
+	}
+	if leaf == nil {
+		r.ServerCertificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return leaf, nil
+}
+
+func (r *mqlAlicloudRdsInstance) clientCaCertificates() ([]any, error) {
+	ssl, err := r.fetchSSL()
+	if err != nil {
+		return nil, err
+	}
+	if ssl == nil {
+		return []any{}, nil
+	}
+	return certificateList(r.MqlRuntime, tea.StringValue(ssl.ClientCACert))
 }

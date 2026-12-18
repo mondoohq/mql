@@ -48,7 +48,7 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 			assets = append(assets, childAsset(
 				connection.FirewallPlatform(),
 				c.NewFirewallIdentifier(idStr),
-				"Hetzner Firewall "+fw.Name,
+				fw.Name,
 				connection.OptionFirewall, idStr,
 			))
 		}
@@ -66,8 +66,26 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 			assets = append(assets, childAsset(
 				connection.LoadBalancerPlatform(),
 				c.NewLoadBalancerIdentifier(idStr),
-				"Hetzner Load Balancer "+lb.Name,
+				lb.Name,
 				connection.OptionLoadBalancer, idStr,
+			))
+		}
+	}
+
+	if stringx.Contains(targets, connection.DiscoveryStorageBoxes) {
+		items, err := paginate(func(opts hcloud.ListOpts) ([]*hcloud.StorageBox, *hcloud.Response, error) {
+			return c.Client().StorageBox.List(ctx(), hcloud.StorageBoxListOpts{ListOpts: opts})
+		})
+		if err != nil {
+			return nil, err
+		}
+		for _, sb := range items {
+			idStr := strconv.FormatInt(sb.ID, 10)
+			assets = append(assets, childAsset(
+				connection.StorageBoxPlatform(),
+				c.NewStorageBoxIdentifier(idStr),
+				sb.Name,
+				connection.OptionStorageBox, idStr,
 			))
 		}
 	}
@@ -95,6 +113,7 @@ func resolveDiscoveryTargets(targets []string) []string {
 		return []string{
 			connection.DiscoveryFirewalls,
 			connection.DiscoveryLoadBalancers,
+			connection.DiscoveryStorageBoxes,
 		}
 	}
 	return targets

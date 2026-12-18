@@ -4,6 +4,7 @@
 package services
 
 import (
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -57,6 +58,12 @@ func TestSystemdFSTimerManagerGet(t *testing.T) {
 	assert.Equal(t, "logrotate", timer.Name)
 	assert.Equal(t, "Daily rotation of log files", timer.Description)
 	assert.True(t, timer.Enabled)
+
+	// systemctl show resolves the unit name with its suffix too; off disk
+	// that name read as a missing timer
+	timer, err = mgr.Get("logrotate.timer")
+	require.NoError(t, err)
+	assert.Equal(t, "logrotate", timer.Name)
 }
 
 func TestSystemdFSTimerManagerGetNotFound(t *testing.T) {
@@ -95,4 +102,29 @@ func TestSystemdFSTimerManagerShowProperties(t *testing.T) {
 		_, err := mgr.ShowTimerProperties("nonexistent")
 		require.ErrorIs(t, err, ErrServiceNotFound)
 	})
+}
+
+// An alias timer is listed under its own name with the settings and state of
+// the timer it names, as `systemctl list-unit-files` lists it (dnf5-makecache
+// on Fedora 43).
+func TestSystemdFSTimerManagerListsAliases(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fixture needs Unix symlinks")
+	}
+	m := &SystemdFSTimerManager{Fs: mountedfs.NewMountedFs("testdata/systemd-states")}
+	timers, err := m.List()
+	require.NoError(t, err)
+	byName := map[string]*SystemdTimer{}
+	for _, timer := range timers {
+		byName[timer.Name] = timer
+	}
+	require.Contains(t, byName, "admin")
+	require.Contains(t, byName, "admin-alias")
+	assert.True(t, byName["admin"].Enabled)
+	assert.True(t, byName["admin-alias"].Enabled)
+	assert.Equal(t, "Admin timer", byName["admin-alias"].Description)
+
+	props, err := m.ShowTimerProperties("admin-alias")
+	require.NoError(t, err)
+	assert.Equal(t, "daily", props["OnCalendar"])
 }

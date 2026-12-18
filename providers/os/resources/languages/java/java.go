@@ -4,6 +4,7 @@
 package java
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/package-url/packageurl-go"
@@ -12,8 +13,18 @@ import (
 	"go.mondoo.com/mql/sbom"
 )
 
+// ArchiveExtensions are the file extensions of Java archives: JARs and the
+// formats built on them (web, enterprise, resource and plugin archives).
+var ArchiveExtensions = []string{".jar", ".war", ".ear", ".par", ".sar", ".nar", ".hpi", ".jpi"}
+
+// IsArchiveExtension reports whether ext, with its leading dot, is the
+// extension of a Java archive. Case is ignored.
+func IsArchiveExtension(ext string) bool {
+	return slices.Contains(ArchiveExtensions, strings.ToLower(ext))
+}
+
 // NewPackageUrl creates a Maven package URL for a given groupId, artifactId, and version.
-// See https://github.com/package-url/purl-spec/blob/master/PURL-TYPES.rst#maven
+// See https://github.com/package-url/purl-spec/blob/main/docs/types/definitions/maven-definition.md
 func NewPackageUrl(groupId, artifactId, version string) string {
 	return packageurl.NewPackageURL(
 		packageurl.TypeMaven,

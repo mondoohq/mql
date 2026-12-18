@@ -4,8 +4,11 @@
 package resources
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math/big"
@@ -32,7 +35,10 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/security/keyvault/azsecrets"
 )
 
-var keyvaultidRegex = regexp.MustCompile(`^(https:\/\/([^\/]*)\.(?:vault|managedhsm)\.azure\.net)\/(certificates|secrets|keys)\/([^\/]*)(?:\/([^\/]*)){0,1}$`)
+// The vault label is only letters, digits and hyphens, so the base URL can only
+// name a host under vault.azure.net or managedhsm.azure.net: a '#', '?', '@' or
+// ':' in it would make the host something else.
+var keyvaultidRegex = regexp.MustCompile(`^(https:\/\/([A-Za-z0-9-]+)\.(?:vault|managedhsm)\.azure\.net)\/(certificates|secrets|keys)\/([^\/]*)(?:\/([^\/]*)){0,1}$`)
 
 // isKeyRotateAction reports whether a key rotation policy lifetime action is a
 // "Rotate" action. Both the action wrapper and its inner Type are nullable
@@ -322,11 +328,12 @@ func (a *mqlAzureSubscriptionKeyVaultServiceVault) publicNetworkAccess() (string
 		return "", props.Error
 	}
 	propsDict := props.Data.(map[string]any)
-	val := propsDict["publicNetworkAccess"]
-	if val == nil {
+	val, ok := propsDict["publicNetworkAccess"].(string)
+	if !ok {
+		a.PublicNetworkAccess.State = plugin.StateIsSet | plugin.StateIsNull
 		return "", nil
 	}
-	return val.(string), nil
+	return val, nil
 }
 
 func (a *mqlAzureSubscriptionKeyVaultServiceVault) enabledForDeployment() (bool, error) {
@@ -696,6 +703,78 @@ func keyVaultSecretArgs(id string, secret *azsecrets.Secret) map[string]*llx.Raw
 		args["notBefore"] = llx.TimeDataPtr(attrs.NotBefore)
 	}
 	return args
+}
+
+// keyVaultCertificateIDForSecret returns the ID of the certificate that owns
+// a managed secret: the same vault, name and version under /certificates/.
+// It returns an empty string for a secret no certificate manages, or an ID
+// that is not a secret ID.
+func keyVaultCertificateIDForSecret(secretID string, managed bool) string {
+	if !managed {
+		return ""
+	}
+	kvid, err := parseKeyVaultId(secretID)
+	if err != nil || kvid.Type != "secrets" || kvid.Name == "" {
+		return ""
+	}
+	id := strings.TrimSuffix(kvid.BaseUrl, "/") + "/certificates/" + kvid.Name
+	if kvid.Version != "" {
+		id += "/" + kvid.Version
+	}
+	return id
+}
+
+// certificate resolves the Key Vault certificate a managed secret belongs to.
+func (a *mqlAzureSubscriptionKeyVaultServiceSecret) certificate() (*mqlAzureSubscriptionKeyVaultServiceCertificate, error) {
+	certID := keyVaultCertificateIDForSecret(a.Id.Data, a.Managed.Data)
+	if certID == "" {
+		a.Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	kvid, err := parseKeyVaultId(certID)
+	if err != nil {
+		return nil, err
+	}
+	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
+	client, err := azcertificates.NewClient(kvid.BaseUrl, conn.Token(), &azcertificates.ClientOptions{
+		ClientOptions: conn.ClientOptions(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.GetCertificate(context.Background(), kvid.Name, kvid.Version, nil)
+	if err != nil {
+		return nil, classifyAzureRefusal(err, "Microsoft.KeyVault/vaults/certificates/read")
+	}
+	attrs := resp.Attributes
+	if attrs == nil {
+		attrs = &azcertificates.CertificateAttributes{}
+	}
+	id := certID
+	if resp.ID != nil && *resp.ID != "" {
+		id = string(*resp.ID)
+	}
+	res, err := CreateResource(a.MqlRuntime, "azure.subscription.keyVaultService.certificate",
+		map[string]*llx.RawData{
+			"id":            llx.StringData(id),
+			"tags":          llx.MapData(convert.PtrMapStrToInterface(resp.Tags), types.String),
+			"enabled":       llx.BoolDataPtr(attrs.Enabled),
+			"created":       llx.TimeDataPtr(attrs.Created),
+			"updated":       llx.TimeDataPtr(attrs.Updated),
+			"expires":       llx.TimeDataPtr(attrs.Expires),
+			"notBefore":     llx.TimeDataPtr(attrs.NotBefore),
+			"recoveryLevel": llx.StringDataPtr((*string)(attrs.RecoveryLevel)),
+			"x5t":           llx.StringData(hex.EncodeToString(resp.X509Thumbprint)),
+		})
+	if err != nil {
+		return nil, err
+	}
+	cert := res.(*mqlAzureSubscriptionKeyVaultServiceCertificate)
+	// the bundle was just read: share it, so certificate, key and secret of
+	// the resource need no second call
+	bundle := resp.Certificate
+	cert.bundleOnce.Do(func() { cert.bundle = &bundle })
+	return cert, nil
 }
 
 func (a *mqlAzureSubscriptionKeyVaultServiceVault) diagnosticSettings() ([]any, error) {
@@ -1127,6 +1206,105 @@ func (a *mqlAzureSubscriptionKeyVaultServiceKey) curveName() (string, error) {
 	return "", nil
 }
 
+func (a *mqlAzureSubscriptionKeyVaultServiceKey) externalKeyId() (string, error) {
+	keyResp, err := a.fetchKeyDetails()
+	if err != nil {
+		return "", err
+	}
+	id := keyBundleExternalKeyID(&keyResp.KeyBundle)
+	if id == nil {
+		a.ExternalKeyId.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *id, nil
+}
+
+// keyBundleExternalKeyID returns the external key manager's identifier for the
+// key, or nil when Key Vault holds the key material itself.
+func keyBundleExternalKeyID(bundle *azkeys.KeyBundle) *string {
+	if bundle == nil || bundle.Attributes == nil || bundle.Attributes.ExternalKey == nil {
+		return nil
+	}
+	id := bundle.Attributes.ExternalKey.ID
+	if id == nil || *id == "" {
+		return nil
+	}
+	return id
+}
+
+func (a *mqlAzureSubscriptionKeyVaultServiceKey) exportable() (bool, error) {
+	keyResp, err := a.fetchKeyDetails()
+	if err != nil {
+		return false, err
+	}
+	// A key is exportable only when created so; Key Vault omits the attribute
+	// for keys that are not.
+	if keyResp.Attributes == nil {
+		return false, nil
+	}
+	return convert.ToValue(keyResp.Attributes.Exportable), nil
+}
+
+func (a *mqlAzureSubscriptionKeyVaultServiceKey) hsmPlatform() (string, error) {
+	keyResp, err := a.fetchKeyDetails()
+	if err != nil {
+		return "", err
+	}
+	if keyResp.Attributes == nil || keyResp.Attributes.HSMPlatform == nil || *keyResp.Attributes.HSMPlatform == "" {
+		a.HsmPlatform.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *keyResp.Attributes.HSMPlatform, nil
+}
+
+func (a *mqlAzureSubscriptionKeyVaultServiceKey) releasePolicy() (map[string]any, error) {
+	keyResp, err := a.fetchKeyDetails()
+	if err != nil {
+		return nil, err
+	}
+	policy, err := decodeKeyReleasePolicy(keyResp.ReleasePolicy)
+	if err != nil {
+		return nil, llx.MalformedData(err)
+	}
+	if policy == nil {
+		a.ReleasePolicy.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return policy, nil
+}
+
+func (a *mqlAzureSubscriptionKeyVaultServiceKey) releasePolicyImmutable() (bool, error) {
+	keyResp, err := a.fetchKeyDetails()
+	if err != nil {
+		return false, err
+	}
+	if !hasKeyReleasePolicy(keyResp.ReleasePolicy) {
+		a.ReleasePolicyImmutable.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return convert.ToValue(keyResp.ReleasePolicy.Immutable), nil
+}
+
+// hasKeyReleasePolicy reports whether a key carries a release policy. Key
+// Vault may return an empty policy object for a key without one.
+func hasKeyReleasePolicy(p *azkeys.KeyReleasePolicy) bool {
+	return p != nil && len(bytes.TrimSpace(p.EncodedPolicy)) > 0
+}
+
+// decodeKeyReleasePolicy parses the JSON policy document of a key release
+// policy. The SDK has already removed the base64url transport encoding, so
+// EncodedPolicy holds the JSON. Returns nil for a key without a policy.
+func decodeKeyReleasePolicy(p *azkeys.KeyReleasePolicy) (map[string]any, error) {
+	if !hasKeyReleasePolicy(p) {
+		return nil, nil
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(p.EncodedPolicy, &doc); err != nil {
+		return nil, fmt.Errorf("key release policy is not a JSON object: %w", err)
+	}
+	return doc, nil
+}
+
 func (a *mqlAzureSubscriptionKeyVaultServiceKey) keyOps() ([]any, error) {
 	keyResp, err := a.fetchKeyDetails()
 	if err != nil {
@@ -1299,7 +1477,7 @@ func (a *mqlAzureSubscriptionKeyVaultServiceKey) rotationPolicy() (*mqlAzureSubs
 
 	policyAttributes := llx.NilData
 	if attrs := policyResp.Attributes; attrs != nil {
-		const attributesResource = "azure.subscription.keyVaultService.key.rotationPolicyObject.attributes"
+		const attributesResource = "azure.subscription.keyVaultService.key.rotationPolicyObject.policyAttributes"
 		mqlAttrs, err := CreateResource(a.MqlRuntime, attributesResource, map[string]*llx.RawData{
 			"__id":       llx.StringData(id + "/rotationPolicy/attributes"),
 			"expiryTime": llx.StringDataPtr(attrs.ExpiryTime),
@@ -1413,6 +1591,73 @@ func (a *mqlAzureSubscriptionKeyVaultServiceCertificate) versions() ([]any, erro
 	return res, nil
 }
 
+type mqlAzureSubscriptionKeyVaultServiceCertificateInternal struct {
+	bundleOnce sync.Once
+	bundle     *azcertificates.Certificate
+	bundleErr  error
+}
+
+// fetchBundle reads the certificate bundle once and shares it between
+// certificate, key and secret. The list call that creates this resource
+// returns no CER bytes and no key or secret IDs.
+func (a *mqlAzureSubscriptionKeyVaultServiceCertificate) fetchBundle() (*azcertificates.Certificate, error) {
+	a.bundleOnce.Do(func() {
+		kvid, err := parseKeyVaultId(a.Id.Data)
+		if err != nil {
+			a.bundleErr = err
+			return
+		}
+		if kvid.Type != "certificates" {
+			a.bundleErr = errors.New("only certificate ids are supported")
+			return
+		}
+		conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
+		client, err := azcertificates.NewClient(kvid.BaseUrl, conn.Token(), &azcertificates.ClientOptions{
+			ClientOptions: conn.ClientOptions(),
+		})
+		if err != nil {
+			a.bundleErr = err
+			return
+		}
+		resp, err := client.GetCertificate(context.Background(), kvid.Name, kvid.Version, nil)
+		if err != nil {
+			a.bundleErr = classifyAzureRefusal(err, "Microsoft.KeyVault/vaults/certificates/read")
+			return
+		}
+		a.bundle = &resp.Certificate
+	})
+	return a.bundle, a.bundleErr
+}
+
+func (a *mqlAzureSubscriptionKeyVaultServiceCertificate) certificate() (plugin.Resource, error) {
+	bundle, err := a.fetchBundle()
+	if err != nil {
+		return nil, err
+	}
+	return azureCertificateResource(a.MqlRuntime, base64.StdEncoding.EncodeToString(bundle.CER), &a.Certificate)
+}
+
+func (a *mqlAzureSubscriptionKeyVaultServiceCertificate) key() (*mqlAzureSubscriptionKeyVaultServiceKey, error) {
+	bundle, err := a.fetchBundle()
+	if err != nil {
+		return nil, err
+	}
+	return keyVaultKeyField(a.MqlRuntime, string(convert.ToValue(bundle.KID)), &a.Key)
+}
+
+func (a *mqlAzureSubscriptionKeyVaultServiceCertificate) secret() (*mqlAzureSubscriptionKeyVaultServiceSecret, error) {
+	bundle, err := a.fetchBundle()
+	if err != nil {
+		return nil, err
+	}
+	secretID := string(convert.ToValue(bundle.SID))
+	if secretID == "" {
+		a.Secret.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return newKeyVaultSecretResource(a.MqlRuntime, secretID)
+}
+
 func (a *mqlAzureSubscriptionKeyVaultServiceCertificate) policy() (*mqlAzureSubscriptionKeyVaultServiceCertificatePolicy, error) {
 	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
 	id := a.Id.Data
@@ -1435,223 +1680,121 @@ func (a *mqlAzureSubscriptionKeyVaultServiceCertificate) policy() (*mqlAzureSubs
 	ctx := context.Background()
 	policyResp, err := client.GetCertificatePolicy(ctx, kvid.Name, nil)
 	if err != nil {
-		// Only treat 404 (not found) as "policy doesn't exist"
+		// A 404 means the certificate has no policy: report null rather than
+		// an empty policy that reads as one with no key type or issuer.
 		var respErr *azcore.ResponseError
 		if errors.As(err, &respErr) && respErr.StatusCode == http.StatusNotFound {
-			// Certificate policy doesn't exist, return empty resource
-			x509Props, err := CreateResource(a.MqlRuntime,
-				"azure.subscription.keyVaultService.certificate.policy.x509CertificateProperties",
-				map[string]*llx.RawData{
-					"__id":             llx.StringData(id + "/policy/x509CertificateProperties"),
-					"subject":          llx.StringData(""),
-					"validityInMonths": llx.IntData(0),
-					"keyUsage":         llx.ArrayData([]any{}, types.String),
-					"ekus":             llx.ArrayData([]any{}, types.String),
-					"sanDnsNames":      llx.ArrayData([]any{}, types.String),
-					"sanEmails":        llx.ArrayData([]any{}, types.String),
-					"sanUpns":          llx.ArrayData([]any{}, types.String),
-					"sanIpAddresses":   llx.ArrayData([]any{}, types.String),
-					"sanUris":          llx.ArrayData([]any{}, types.String),
-				},
-			)
-			if err != nil {
-				return nil, err
-			}
-
-			// Create empty key properties resource
-			keyProps, err := CreateResource(a.MqlRuntime,
-				"azure.subscription.keyVaultService.certificate.policy.keyProperties",
-				map[string]*llx.RawData{
-					"__id":       llx.StringData(id + "/policy/keyProperties"),
-					"curve":      llx.StringData(""),
-					"exportable": llx.BoolData(false),
-					"keySize":    llx.IntData(0),
-					"keyType":    llx.StringData(""),
-					"reuseKey":   llx.BoolData(false),
-				},
-			)
-			if err != nil {
-				return nil, err
-			}
-
-			// Create empty issuer parameters resource
-			issuerParams, err := CreateResource(a.MqlRuntime,
-				"azure.subscription.keyVaultService.certificate.policy.issuerParameters",
-				map[string]*llx.RawData{
-					"__id":                    llx.StringData(id + "/policy/issuerParameters"),
-					"certificateTransparency": llx.BoolData(false),
-					"certificateType":         llx.StringData(""),
-					"name":                    llx.StringData(""),
-				},
-			)
-			if err != nil {
-				return nil, err
-			}
-
-			resource, err := CreateResource(a.MqlRuntime,
-				"azure.subscription.keyVaultService.certificate.policy",
-				map[string]*llx.RawData{
-					"__id":                      llx.StringData(id + "/policy"),
-					"x509CertificateProperties": llx.ResourceData(x509Props, "azure.subscription.keyVaultService.certificate.policy.x509CertificateProperties"),
-					"keyProperties":             llx.ResourceData(keyProps, "azure.subscription.keyVaultService.certificate.policy.keyProperties"),
-					"issuerParameters":          llx.ResourceData(issuerParams, "azure.subscription.keyVaultService.certificate.policy.issuerParameters"),
-				},
-			)
-			if err != nil {
-				return nil, err
-			}
-			return resource.(*mqlAzureSubscriptionKeyVaultServiceCertificatePolicy), nil
+			a.Policy.State = plugin.StateIsSet | plugin.StateIsNull
+			return nil, nil
 		}
-		// Return the actual error for non-404 cases
 		return nil, err
 	}
 
-	// Extract X.509 properties
-	subject := ""
-	validityInMonths := int64(0)
-	keyUsage := []any{}
-	ekus := []any{}
-	sanDnsNames := []any{}
-	sanEmails := []any{}
-	sanUpns := []any{}
-	sanIpAddresses := []any{}
-	sanUris := []any{}
+	x509Args, keyArgs, issuerArgs := keyVaultCertificatePolicyArgs(id, policyResp.CertificatePolicy)
+	policyArgs := map[string]*llx.RawData{
+		"__id":                 llx.StringData(id + "/policy"),
+		"platformManagedUsage": keyVaultCertificatePlatformManagedUsage(policyResp.CertificatePolicy),
+	}
 
-	if policyResp.X509CertificateProperties != nil {
-		if policyResp.X509CertificateProperties.Subject != nil {
-			subject = *policyResp.X509CertificateProperties.Subject
+	// A section the policy does not carry stays unset, so its accessor
+	// reports null instead of a resource of zero values.
+	if x509Args != nil {
+		x509Props, err := CreateResource(a.MqlRuntime,
+			"azure.subscription.keyVaultService.certificate.policy.x509CertificateProperties", x509Args)
+		if err != nil {
+			return nil, err
 		}
-		if policyResp.X509CertificateProperties.ValidityInMonths != nil {
-			validityInMonths = int64(*policyResp.X509CertificateProperties.ValidityInMonths)
+		policyArgs["x509CertificateProperties"] = llx.ResourceData(x509Props, "azure.subscription.keyVaultService.certificate.policy.x509CertificateProperties")
+	}
+	if keyArgs != nil {
+		keyProps, err := CreateResource(a.MqlRuntime,
+			"azure.subscription.keyVaultService.certificate.policy.keyProperties", keyArgs)
+		if err != nil {
+			return nil, err
 		}
-		if policyResp.X509CertificateProperties.KeyUsage != nil {
-			for _, ku := range policyResp.X509CertificateProperties.KeyUsage {
-				if ku != nil {
-					keyUsage = append(keyUsage, string(*ku))
-				}
+		policyArgs["keyProperties"] = llx.ResourceData(keyProps, "azure.subscription.keyVaultService.certificate.policy.keyProperties")
+	}
+	if issuerArgs != nil {
+		issuerParams, err := CreateResource(a.MqlRuntime,
+			"azure.subscription.keyVaultService.certificate.policy.issuerParameters", issuerArgs)
+		if err != nil {
+			return nil, err
+		}
+		policyArgs["issuerParameters"] = llx.ResourceData(issuerParams, "azure.subscription.keyVaultService.certificate.policy.issuerParameters")
+	}
+
+	resource, err := CreateResource(a.MqlRuntime, "azure.subscription.keyVaultService.certificate.policy", policyArgs)
+	if err != nil {
+		return nil, err
+	}
+	return resource.(*mqlAzureSubscriptionKeyVaultServiceCertificatePolicy), nil
+}
+
+// keyVaultCertificatePolicyArgs builds the arguments of the x509 properties,
+// key properties and issuer parameters of a certificate policy. A section
+// absent from the policy returns nil. A value the policy leaves unset is null,
+// not zero: an EC key has no key size and an RSA key has no curve.
+func keyVaultCertificatePolicyArgs(id string, p azcertificates.CertificatePolicy) (x509Args, keyArgs, issuerArgs map[string]*llx.RawData) {
+	if x := p.X509CertificateProperties; x != nil {
+		keyUsage := []any{}
+		for _, ku := range x.KeyUsage {
+			if ku != nil {
+				keyUsage = append(keyUsage, string(*ku))
 			}
 		}
-		if policyResp.X509CertificateProperties.EnhancedKeyUsage != nil {
-			for _, eku := range policyResp.X509CertificateProperties.EnhancedKeyUsage {
-				if eku != nil {
-					ekus = append(ekus, *eku)
-				}
-			}
-		}
-		if san := policyResp.X509CertificateProperties.SubjectAlternativeNames; san != nil {
+		sanDnsNames, sanEmails, sanUpns, sanIpAddresses, sanUris := []any{}, []any{}, []any{}, []any{}, []any{}
+		if san := x.SubjectAlternativeNames; san != nil {
 			sanDnsNames = strPtrsToAny(san.DNSNames)
 			sanEmails = strPtrsToAny(san.Emails)
 			sanUpns = strPtrsToAny(san.UserPrincipalNames)
 			sanIpAddresses = strPtrsToAny(san.IPAddresses)
 			sanUris = strPtrsToAny(san.URIs)
 		}
-	}
-
-	// Create X.509 properties resource
-	x509Props, err := CreateResource(a.MqlRuntime,
-		"azure.subscription.keyVaultService.certificate.policy.x509CertificateProperties",
-		map[string]*llx.RawData{
+		x509Args = map[string]*llx.RawData{
 			"__id":             llx.StringData(id + "/policy/x509CertificateProperties"),
-			"subject":          llx.StringData(subject),
-			"validityInMonths": llx.IntData(validityInMonths),
+			"subject":          llx.StringDataPtr(x.Subject),
+			"validityInMonths": llx.IntDataPtr(x.ValidityInMonths),
 			"keyUsage":         llx.ArrayData(keyUsage, types.String),
-			"ekus":             llx.ArrayData(ekus, types.String),
+			"ekus":             llx.ArrayData(strPtrsToAny(x.EnhancedKeyUsage), types.String),
 			"sanDnsNames":      llx.ArrayData(sanDnsNames, types.String),
 			"sanEmails":        llx.ArrayData(sanEmails, types.String),
 			"sanUpns":          llx.ArrayData(sanUpns, types.String),
 			"sanIpAddresses":   llx.ArrayData(sanIpAddresses, types.String),
 			"sanUris":          llx.ArrayData(sanUris, types.String),
-		},
-	)
-	if err != nil {
-		return nil, err
-	}
-
-	// Extract key properties
-	curve := ""
-	exportable := false
-	keySize := int64(0)
-	keyType := ""
-	reuseKey := false
-
-	if policyResp.KeyProperties != nil {
-		if policyResp.KeyProperties.Curve != nil {
-			curve = string(*policyResp.KeyProperties.Curve)
-		}
-		if policyResp.KeyProperties.Exportable != nil {
-			exportable = *policyResp.KeyProperties.Exportable
-		}
-		if policyResp.KeyProperties.KeySize != nil {
-			keySize = int64(*policyResp.KeyProperties.KeySize)
-		}
-		if policyResp.KeyProperties.KeyType != nil {
-			keyType = string(*policyResp.KeyProperties.KeyType)
-		}
-		if policyResp.KeyProperties.ReuseKey != nil {
-			reuseKey = *policyResp.KeyProperties.ReuseKey
 		}
 	}
 
-	// Create key properties resource
-	keyProps, err := CreateResource(a.MqlRuntime,
-		"azure.subscription.keyVaultService.certificate.policy.keyProperties",
-		map[string]*llx.RawData{
+	if k := p.KeyProperties; k != nil {
+		keyArgs = map[string]*llx.RawData{
 			"__id":       llx.StringData(id + "/policy/keyProperties"),
-			"curve":      llx.StringData(curve),
-			"exportable": llx.BoolData(exportable),
-			"keySize":    llx.IntData(keySize),
-			"keyType":    llx.StringData(keyType),
-			"reuseKey":   llx.BoolData(reuseKey),
-		},
-	)
-	if err != nil {
-		return nil, err
-	}
-
-	// Extract issuer parameters
-	certificateTransparency := false
-	certificateType := ""
-	issuerName := ""
-
-	if policyResp.IssuerParameters != nil {
-		if policyResp.IssuerParameters.CertificateTransparency != nil {
-			certificateTransparency = *policyResp.IssuerParameters.CertificateTransparency
-		}
-		if policyResp.IssuerParameters.CertificateType != nil {
-			certificateType = *policyResp.IssuerParameters.CertificateType
-		}
-		if policyResp.IssuerParameters.Name != nil {
-			issuerName = *policyResp.IssuerParameters.Name
+			"curve":      llx.StringDataPtr(stringEnumPtr(k.Curve)),
+			"exportable": llx.BoolDataPtr(k.Exportable),
+			"keySize":    llx.IntDataPtr(k.KeySize),
+			"keyType":    llx.StringDataPtr(stringEnumPtr(k.KeyType)),
+			"reuseKey":   llx.BoolDataPtr(k.ReuseKey),
 		}
 	}
 
-	// Create issuer parameters resource
-	issuerParams, err := CreateResource(a.MqlRuntime,
-		"azure.subscription.keyVaultService.certificate.policy.issuerParameters",
-		map[string]*llx.RawData{
+	if ip := p.IssuerParameters; ip != nil {
+		issuerArgs = map[string]*llx.RawData{
 			"__id":                    llx.StringData(id + "/policy/issuerParameters"),
-			"certificateTransparency": llx.BoolData(certificateTransparency),
-			"certificateType":         llx.StringData(certificateType),
-			"name":                    llx.StringData(issuerName),
-		},
-	)
-	if err != nil {
-		return nil, err
+			"certificateTransparency": llx.BoolDataPtr(ip.CertificateTransparency),
+			"certificateType":         llx.StringDataPtr(ip.CertificateType),
+			"name":                    llx.StringDataPtr(ip.Name),
+		}
 	}
+	return x509Args, keyArgs, issuerArgs
+}
 
-	resource, err := CreateResource(a.MqlRuntime,
-		"azure.subscription.keyVaultService.certificate.policy",
-		map[string]*llx.RawData{
-			"__id":                      llx.StringData(id + "/policy"),
-			"x509CertificateProperties": llx.ResourceData(x509Props, "azure.subscription.keyVaultService.certificate.policy.x509CertificateProperties"),
-			"keyProperties":             llx.ResourceData(keyProps, "azure.subscription.keyVaultService.certificate.policy.keyProperties"),
-			"issuerParameters":          llx.ResourceData(issuerParams, "azure.subscription.keyVaultService.certificate.policy.issuerParameters"),
-		},
-	)
-	if err != nil {
-		return nil, err
+// keyVaultCertificatePlatformManagedUsage returns the usage of a
+// platform-managed certificate policy, null when the policy carries no
+// platformManaged section. The section's metadata has no defined schema, so it
+// is not exposed.
+func keyVaultCertificatePlatformManagedUsage(p azcertificates.CertificatePolicy) *llx.RawData {
+	if p.PlatformManaged == nil {
+		return llx.NilData
 	}
-	return resource.(*mqlAzureSubscriptionKeyVaultServiceCertificatePolicy), nil
+	return llx.StringDataPtr(p.PlatformManaged.CertificateUsage)
 }
 
 func (a *mqlAzureSubscriptionKeyVaultServiceCertificatePolicy) x509CertificateProperties() (*mqlAzureSubscriptionKeyVaultServiceCertificatePolicyX509CertificateProperties, error) {
@@ -2067,13 +2210,14 @@ func (a *mqlAzureSubscriptionKeyVaultService) managedHsms() ([]any, error) {
 			var hsmUri, provisioningState, tenantIdStr string
 			var enableSoftDelete, enablePurgeProtection *bool
 			var softDeleteRetentionInDays *int32
-			var publicNetworkAccess string
+			var publicNetworkAccess *string
 			var initialAdminObjectIds []any
 			var networkAcls map[string]any
 			var privateEndpointConns []*keyvault.MHSMPrivateEndpointConnectionItem
 			var scheduledPurgeDate *time.Time
 			regions := []any{}
 
+			var securityDomainActivationStatus, securityDomainActivationStatusMessage, statusMessage *string
 			if hsm.Properties != nil {
 				props := hsm.Properties
 				if props.HsmURI != nil {
@@ -2086,7 +2230,7 @@ func (a *mqlAzureSubscriptionKeyVaultService) managedHsms() ([]any, error) {
 				enablePurgeProtection = props.EnablePurgeProtection
 				softDeleteRetentionInDays = props.SoftDeleteRetentionInDays
 				if props.PublicNetworkAccess != nil {
-					publicNetworkAccess = string(*props.PublicNetworkAccess)
+					publicNetworkAccess = enumStringPtr(props.PublicNetworkAccess)
 				}
 				if props.TenantID != nil {
 					tenantIdStr = *props.TenantID
@@ -2104,6 +2248,11 @@ func (a *mqlAzureSubscriptionKeyVaultService) managedHsms() ([]any, error) {
 				}
 				privateEndpointConns = props.PrivateEndpointConnections
 				scheduledPurgeDate = props.ScheduledPurgeDate
+				statusMessage = props.StatusMessage
+				if sd := props.SecurityDomainProperties; sd != nil {
+					securityDomainActivationStatus = stringEnumPtr(sd.ActivationStatus)
+					securityDomainActivationStatusMessage = sd.ActivationStatusMessage
+				}
 				for _, r := range props.Regions {
 					if r == nil {
 						continue
@@ -2130,11 +2279,15 @@ func (a *mqlAzureSubscriptionKeyVaultService) managedHsms() ([]any, error) {
 					"enableSoftDelete":          llx.BoolDataPtr(enableSoftDelete),
 					"enablePurgeProtection":     llx.BoolDataPtr(enablePurgeProtection),
 					"softDeleteRetentionInDays": llx.IntDataPtr(softDeleteRetentionInDays),
-					"publicNetworkAccess":       llx.StringData(publicNetworkAccess),
+					"publicNetworkAccess":       llx.StringDataPtr(publicNetworkAccess),
 					"provisioningState":         llx.StringData(provisioningState),
 					"networkAcls":               llx.DictData(networkAcls),
 					"scheduledPurgeDate":        llx.TimeDataPtr(scheduledPurgeDate),
 					"regions":                   llx.ArrayData(regions, types.Dict),
+
+					"securityDomainActivationStatus":        llx.StringDataPtr(securityDomainActivationStatus),
+					"securityDomainActivationStatusMessage": llx.StringDataPtr(securityDomainActivationStatusMessage),
+					"statusMessage":                         llx.StringDataPtr(statusMessage),
 				})
 			if err != nil {
 				return nil, err
@@ -2306,4 +2459,53 @@ func keyVaultPageFault(field *plugin.TValue[[]any], collected []any, what string
 	}
 
 	return nil, err
+}
+
+func (a *mqlAzureSubscriptionKeyVaultServiceManagedHsm) diagnosticSettings() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
+	return getDiagnosticSettings(a.Id.Data, a.MqlRuntime, conn)
+}
+
+func (a *mqlAzureSubscriptionKeyVaultServiceVault) tenantId() (string, error) {
+	vault, err := a.fetchVault()
+	if err != nil {
+		return "", err
+	}
+	if vault.Properties == nil || vault.Properties.TenantID == nil {
+		a.TenantId.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *vault.Properties.TenantID, nil
+}
+
+func (a *mqlAzureSubscriptionKeyVaultServiceVault) provisioningState() (string, error) {
+	vault, err := a.fetchVault()
+	if err != nil {
+		return "", err
+	}
+	if vault.Properties == nil || vault.Properties.ProvisioningState == nil {
+		a.ProvisioningState.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return string(*vault.Properties.ProvisioningState), nil
+}
+
+func (a *mqlAzureSubscriptionKeyVaultServiceVaultNetworkAcls) virtualNetworkSubnets() ([]any, error) {
+	return azureResourceRefsByID(a.MqlRuntime, ResourceAzureSubscriptionNetworkServiceSubnet, anyStrings(a.VirtualNetworkSubnetIds.Data))
+}
+
+func (a *mqlAzureSubscriptionKeyVaultServiceManagedHsmNetworkRuleSet) virtualNetworkSubnets() ([]any, error) {
+	return azureResourceRefsByID(a.MqlRuntime, ResourceAzureSubscriptionNetworkServiceSubnet, anyStrings(a.VirtualNetworkSubnetIds.Data))
+}
+
+// anyStrings returns the string elements of an MQL string list, skipping any
+// element that is not a string.
+func anyStrings(list []any) []string {
+	res := make([]string, 0, len(list))
+	for _, v := range list {
+		if s, ok := v.(string); ok {
+			res = append(res, s)
+		}
+	}
+	return res
 }

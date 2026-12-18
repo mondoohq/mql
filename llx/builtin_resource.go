@@ -4,6 +4,8 @@
 package llx
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"regexp"
 	"strconv"
@@ -12,6 +14,7 @@ import (
 
 	"go.mondoo.com/mql/types"
 	"go.mondoo.com/mql/utils/timex"
+	"google.golang.org/protobuf/proto"
 )
 
 type Resource interface {
@@ -82,7 +85,7 @@ func _resourceWhereV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64,
 		}
 	}
 
-	err = e.runFunctionBlocks(argsList, blockRef, func(results []arrayBlockCallResult, errs []error) {
+	err = e.runFunctionBlocks(argsList, blockRef, ref, func(results []arrayBlockCallResult, errs []error) {
 		resList := []*Primitive{}
 		for i, res := range results {
 			isTruthy := res.isTruthy()
@@ -100,11 +103,12 @@ func _resourceWhereV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64,
 				copyFields = append(copyFields, k)
 			}
 		}
+		filtered := ArrayPrimitive(resList, ct)
 		args := map[string]*Primitive{
-			"list": ArrayPrimitive(resList, ct),
+			"list": filtered,
 		}
 
-		resResource, err := e.ctx.runtime.CloneResource(resource, blockId, copyFields, args)
+		resResource, err := filterResultResource(e.ctx.runtime, resource, blockId, copyFields, args, filtered)
 
 		var data *RawData
 		if err != nil {
@@ -132,6 +136,29 @@ func _resourceWhereV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64,
 	}
 
 	return nil, 0, nil
+}
+
+// filterResultResource stores the result of a where/whereNot call as a clone
+// of the filtered resource. The clone's id must name its content, not only the
+// filter block: the same block runs once per element when it sits inside
+// another block (`list { files.find(from: _).where(...) }`), and each run
+// filters a different source or keeps different items. With an id shared by
+// every run, each clone replaced the previous one in the provider, and any
+// cached field of the first clone answered for all of them. So the id adds
+// the source resource's id (the mandatory fields are copied from it) and a
+// digest of the filtered list to the block id.
+func filterResultResource(runtime Runtime, src Resource, blockId string, copyFields []string, args map[string]*Primitive, filtered *Primitive) (Resource, error) {
+	listBytes, err := proto.MarshalOptions{Deterministic: true}.Marshal(filtered)
+	if err != nil {
+		return nil, err
+	}
+	h := sha256.New()
+	h.Write([]byte(src.MqlID()))
+	h.Write([]byte{0})
+	h.Write(listBytes)
+	id := blockId + "/" + hex.EncodeToString(h.Sum(nil))
+
+	return runtime.CloneResource(src, id, copyFields, args)
 }
 
 func resourceWhereV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawData, uint64, error) {
@@ -179,7 +206,13 @@ func resourceMapV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*
 	if !ok || len(list) == 0 {
 		// When the input list is empty or not an array(e.g. embedding), return an empty array
 		// so downstream array operations (e.g., $all) can execute without error.
-		return &RawData{Type: types.Array(types.Unset), Value: []any{}}, 0, nil
+		// It is an empty list of what the block gives, which the compiler
+		// announced for this call: what follows is looked up by that type.
+		typ := types.Array(types.Unset)
+		if announced := types.Type(chunk.Function.Type); announced != "" && announced.IsArray() {
+			typ = announced
+		}
+		return &RawData{Type: typ, Value: []any{}}, 0, nil
 	}
 
 	arg1 := chunk.Function.Args[1]
@@ -205,7 +238,7 @@ func resourceMapV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*
 		}
 	}
 
-	err = e.runFunctionBlocks(argsList, fref, func(results []arrayBlockCallResult, errs []error) {
+	err = e.runFunctionBlocks(argsList, fref, ref, func(results []arrayBlockCallResult, errs []error) {
 		mappedType := types.Unset
 		resList := []any{}
 		f := e.ctx.code.Block(fref)
@@ -313,6 +346,55 @@ func resourceDuration(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64)
 	}
 
 	return TimeData(t), 0, nil
+}
+
+// permissionBits are the bits file.permissions.mode carries: the nine
+// rwx bits plus setuid, setgid and sticky.
+const permissionBits = 0o7777
+
+// permissionsAtMost reports whether mode sets no bit outside mask.
+func permissionsAtMost(mode int64, mask int64) bool {
+	return mode&permissionBits&^mask == 0
+}
+
+// permissionsAtLeast reports whether mode sets every bit of mask.
+func permissionsAtLeast(mode int64, mask int64) bool {
+	return mode&permissionBits&mask == mask
+}
+
+func filePermissionsAtMost(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawData, uint64, error) {
+	return filePermissionsMask(e, chunk, ref, permissionsAtMost)
+}
+
+func filePermissionsAtLeast(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawData, uint64, error) {
+	return filePermissionsMask(e, chunk, ref, permissionsAtLeast)
+}
+
+// filePermissionsMask evaluates a mask test against the mode the compiler
+// passes as the first argument. A null mode (no file, or no permissions read)
+// stays null, so the check fails instead of passing.
+func filePermissionsMask(e *blockExecutor, chunk *Chunk, ref uint64, test func(mode int64, mask int64) bool) (*RawData, uint64, error) {
+	if len(chunk.Function.Args) != 2 {
+		return nil, 0, errors.New("file.permissions mask test needs the mode and a mask")
+	}
+	args, rref, err := primitive2array(e, ref, chunk.Function.Args)
+	if err != nil || rref != 0 {
+		return nil, rref, err
+	}
+
+	mask, ok := args[1].(int64)
+	if !ok {
+		return nil, 0, errors.New("file.permissions mask must be an int")
+	}
+	if mask < 0 || mask > permissionBits {
+		return nil, 0, errors.New("file.permissions mask 0" + strconv.FormatInt(mask, 8) + " is outside the permission bits 0-07777")
+	}
+
+	mode, ok := args[0].(int64)
+	if !ok {
+		return &RawData{Type: types.Bool}, 0, nil
+	}
+	return BoolData(test(mode, mask)), 0, nil
 }
 
 // RuntimeBoundResource is a resource that names the runtime which answers its

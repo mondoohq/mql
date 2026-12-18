@@ -10,6 +10,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers/os/connection/mock"
 )
 
 func Test_parseIpRouteJSON(t *testing.T) {
@@ -674,4 +676,150 @@ func Test_parseLinuxIPv6RoutesFromProc(t *testing.T) {
 			assert.Equal(t, tt.expectedFlags, found.Flags, "Flags should match")
 		})
 	}
+}
+
+func linuxRoutesFromMock(t *testing.T, path string) []Route {
+	t.Helper()
+	pf := &inventory.Platform{Name: "linux", Family: []string{"linux", "unix", "os"}}
+	conn, err := mock.New(0, &inventory.Asset{Platform: pf}, mock.WithPath(path))
+	require.NoError(t, err)
+	routes, err := (&linuxRouteDetector{conn: conn, platform: pf}).List()
+	require.NoError(t, err)
+	return routes
+}
+
+func findRoute(t *testing.T, routes []Route, destination, iface string, metric int64) Route {
+	t.Helper()
+	for _, r := range routes {
+		if r.Destination == destination && r.Interface == iface && r.Metric == metric {
+			return r
+		}
+	}
+	require.Failf(t, "route not found", "%s dev %s metric %d", destination, iface, metric)
+	return Route{}
+}
+
+// The routes come from the proc fs, and ip adds what the proc fs does not
+// name. Every expected value below is what `ip -d -json route show table all`
+// printed on the host for that route.
+func TestLinuxRouteDetector_List_CentOSStream10(t *testing.T) {
+	// Measured: CentOS Stream 10, iproute2 7.0.0, EC2, 2026-12-05.
+	routes := linuxRoutesFromMock(t, "./testdata/linux_routes_centos-stream10.toml")
+	// The proc fs list stays what it was: 2 IPv4 routes and 7 IPv6 ones once
+	// the ff00::/8 and reject entries are left out.
+	require.Len(t, routes, 9)
+
+	def := findRoute(t, routes, "0.0.0.0/0", "ens5", 100)
+	assert.Equal(t, "172.17.2.1", def.Gateway)
+	assert.Equal(t, []string{"GATEWAY", "UP"}, def.Flags)
+	assert.Equal(t, "main", def.Table)
+	assert.Equal(t, "dhcp", def.Protocol)
+	assert.Equal(t, "global", def.Scope)
+	assert.Equal(t, "172.17.2.44", def.Source)
+	assert.Equal(t, "unicast", def.Type)
+
+	subnet := findRoute(t, routes, "172.17.2.0/24", "ens5", 100)
+	assert.Equal(t, "kernel", subnet.Protocol)
+	assert.Equal(t, "link", subnet.Scope)
+	assert.Equal(t, "172.17.2.44", subnet.Source)
+	assert.Equal(t, "unicast", subnet.Type)
+
+	// The IPv6 proc fs names no table; ip does.
+	ll := findRoute(t, routes, "fe80::/64", "ens5", 1024)
+	assert.Equal(t, "::", ll.Gateway)
+	assert.Equal(t, "main", ll.Table)
+	assert.Equal(t, "kernel", ll.Protocol)
+	assert.Equal(t, "unicast", ll.Type)
+	// ip reports no preferred source for it.
+	assert.Equal(t, "", ll.Source)
+
+	lo := findRoute(t, routes, "::1/128", "lo", 0)
+	assert.Equal(t, "local", lo.Table)
+	assert.Equal(t, "local", lo.Type)
+	assert.Equal(t, "kernel", lo.Protocol)
+}
+
+func TestLinuxRouteDetector_List_Ubuntu2610(t *testing.T) {
+	// Measured: Ubuntu 26.10, iproute2 7.2.0, EC2, 2026-12-05.
+	routes := linuxRoutesFromMock(t, "./testdata/linux_routes_ubuntu2610.toml")
+	require.Len(t, routes, 11)
+
+	def := findRoute(t, routes, "0.0.0.0/0", "ens5", 100)
+	assert.Equal(t, "dhcp", def.Protocol)
+	assert.Equal(t, "global", def.Scope)
+	assert.Equal(t, "172.17.2.184", def.Source)
+	assert.Equal(t, "unicast", def.Type)
+
+	// ip names host routes by their bare address; the proc fs writes /32.
+	host := findRoute(t, routes, "172.17.0.2/32", "ens5", 100)
+	assert.Equal(t, "172.17.2.1", host.Gateway)
+	assert.Equal(t, "dhcp", host.Protocol)
+	assert.Equal(t, "global", host.Scope)
+
+	gw := findRoute(t, routes, "172.17.2.1/32", "ens5", 100)
+	assert.Equal(t, "dhcp", gw.Protocol)
+	assert.Equal(t, "link", gw.Scope)
+
+	subnet := findRoute(t, routes, "172.17.2.0/24", "ens5", 100)
+	assert.Equal(t, "kernel", subnet.Protocol)
+	assert.Equal(t, "link", subnet.Scope)
+
+	local := findRoute(t, routes, "fe80::4ff:c0ff:fed5:c05d/128", "ens5", 0)
+	assert.Equal(t, "local", local.Table)
+	assert.Equal(t, "local", local.Type)
+}
+
+// iproute2 4.11 has no JSON output for routes, so only the proc fs answers
+// and the details it cannot know stay empty, which the resource turns into
+// null.
+func TestLinuxRouteDetector_List_CentOS7ProcOnly(t *testing.T) {
+	// Measured: CentOS Linux 7, iproute2 4.11, EC2, 2026-12-05, non-root.
+	routes := linuxRoutesFromMock(t, "./testdata/linux_routes_centos7.toml")
+	require.Len(t, routes, 9)
+
+	def := findRoute(t, routes, "0.0.0.0/0", "eth0", 0)
+	assert.Equal(t, "172.17.2.1", def.Gateway)
+	assert.Equal(t, "main", def.Table)
+	assert.Equal(t, "", def.Protocol)
+	assert.Equal(t, "", def.Scope)
+	assert.Equal(t, "", def.Source)
+	assert.Equal(t, "", def.Type)
+
+	ll := findRoute(t, routes, "fe80::/64", "eth0", 256)
+	assert.Equal(t, "", ll.Table)
+	assert.Equal(t, "", ll.Protocol)
+}
+
+func TestAddIPRouteDetails(t *testing.T) {
+	t.Run("same prefix in two tables leaves the differing fields empty", func(t *testing.T) {
+		// Synthetic: no target showed this; the IPv6 proc fs lists every
+		// table without naming it, so one entry can match two ip routes.
+		routes := []Route{{Destination: "2001:db8::/64", Gateway: "::", Interface: "eth1", Metric: 256}}
+		ipRoutes := []Route{
+			{Destination: "2001:db8::/64", Interface: "eth1", Metric: 256, Table: "main", Protocol: "kernel", Type: "unicast"},
+			{Destination: "2001:db8::/64", Interface: "eth1", Metric: 256, Table: "1005", Protocol: "static", Type: "unicast"},
+		}
+		addIPRouteDetails(routes, ipRoutes)
+		assert.Equal(t, "", routes[0].Table)
+		assert.Equal(t, "", routes[0].Protocol)
+		assert.Equal(t, "unicast", routes[0].Type)
+	})
+
+	t.Run("an IPv4 route only takes details from its own table", func(t *testing.T) {
+		// Synthetic: the same prefix in main and in a VRF table.
+		routes := []Route{{Destination: "0.0.0.0/0", Gateway: "192.0.2.1", Interface: "eth0", Metric: 0, Table: "main"}}
+		ipRoutes := []Route{
+			{Destination: "0.0.0.0", Gateway: "192.0.2.1", Interface: "eth0", Table: "1005", Protocol: "bgp"},
+			{Destination: "0.0.0.0", Gateway: "192.0.2.1", Interface: "eth0", Table: "main", Protocol: "static"},
+		}
+		addIPRouteDetails(routes, ipRoutes)
+		assert.Equal(t, "static", routes[0].Protocol)
+	})
+
+	t.Run("no matching ip route leaves the route as it is", func(t *testing.T) {
+		// Synthetic: a route that appeared between the two reads.
+		routes := []Route{{Destination: "10.0.0.0/8", Interface: "eth0", Table: "main"}}
+		addIPRouteDetails(routes, []Route{{Destination: "10.0.0.0/8", Interface: "eth1", Table: "main", Protocol: "kernel"}})
+		assert.Equal(t, "", routes[0].Protocol)
+	})
 }

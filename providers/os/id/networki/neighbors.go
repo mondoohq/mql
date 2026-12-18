@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/cockroachdb/errors"
+	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers/os/connection/shared"
@@ -151,13 +152,53 @@ func (n *neti) detectUnixNeighbors() ([]Neighbor, error) {
 		return nil, err
 	}
 	neighbors := parseArpAn(out)
+	arpEmpty := len(neighbors) == 0
 
 	// `arp` only exposes the IPv4 ARP table; IPv6 neighbors live in the NDP
 	// cache, which `ndp -an` prints. Best-effort — skip on error.
 	if ndpOut, ndpErr := n.RunCommand("ndp -an"); ndpErr == nil {
 		neighbors = append(neighbors, parseNdpAn(ndpOut)...)
 	}
+
+	// macOS 27 hides the tables from an unprivileged scan, and both tools
+	// still exit 0: arp prints nothing and ndp prints the placeholder for
+	// every address. A host on a network always has an ARP entry for its
+	// gateway, so an empty ARP table is checked against ifconfig, which shows
+	// the placeholder for the same reason.
+	if hasRedactedNeighbor(neighbors) || (arpEmpty && n.ifconfigRedacted()) {
+		return nil, ErrLinkLayerRedacted
+	}
 	return neighbors, nil
+}
+
+func hasRedactedNeighbor(neighbors []Neighbor) bool {
+	for i := range neighbors {
+		if isRedactedMAC(neighbors[i].MAC) {
+			return true
+		}
+	}
+	return false
+}
+
+// ifconfigEtherRegex matches the hardware address line of an ifconfig block.
+var ifconfigEtherRegex = regexp.MustCompile(`(?m)^\s+ether\s+(\S+)`)
+
+// ifconfigRedacted reports whether ifconfig shows the placeholder address.
+func (n *neti) ifconfigRedacted() bool {
+	out, err := n.RunCommand("ifconfig")
+	if err != nil {
+		return false
+	}
+	return ifconfigHasRedactedMAC(out)
+}
+
+func ifconfigHasRedactedMAC(out string) bool {
+	for _, m := range ifconfigEtherRegex.FindAllStringSubmatch(out, -1) {
+		if isRedactedMAC(m[1]) {
+			return true
+		}
+	}
+	return false
 }
 
 // arpUnixRegex matches `arp -an` output, e.g.
@@ -242,6 +283,20 @@ func parseNdpAn(out string) []Neighbor {
 // ── Windows ────────────────────────────────────────────────────────────────
 
 func (n *neti) detectWindowsNeighbors() ([]Neighbor, error) {
+	if shared.WindowsNative(n.connection) {
+		done := shared.NativeCall("network-neighbors")
+		neighbors, err := nativeWindowsNeighbors()
+		done(err)
+		if err == nil {
+			return neighbors, nil
+		}
+		shared.NativeFallback("network-neighbors", err)
+		log.Debug().Err(err).Msg("could not read the network neighbors natively, falling back to PowerShell")
+	}
+	return n.powershellNeighbors()
+}
+
+func (n *neti) powershellNeighbors() ([]Neighbor, error) {
 	// State is an enum; "$($_.State)" forces its label (e.g. Reachable).
 	cmd := `Get-NetNeighbor | Select-Object @{Name='Ip';Expression={$_.IPAddress}}, @{Name='Mac';Expression={$_.LinkLayerAddress}}, @{Name='Interface';Expression={$_.InterfaceAlias}}, @{Name='State';Expression={"$($_.State)"}} | ConvertTo-Json`
 	out, err := n.RunCommand(cmd)
@@ -272,6 +327,10 @@ func parseWindowsNeighbors(out string) ([]Neighbor, error) {
 	if err := json.Unmarshal([]byte(out), &entries); err != nil {
 		return nil, err
 	}
+	return windowsNeighbors(entries), nil
+}
+
+func windowsNeighbors(entries []winNeighborEntry) []Neighbor {
 	neighbors := make([]Neighbor, 0, len(entries))
 	for _, e := range entries {
 		if e.IP == "" {
@@ -284,5 +343,5 @@ func parseWindowsNeighbors(out string) ([]Neighbor, error) {
 			State:     strings.ToLower(e.State),
 		})
 	}
-	return neighbors, nil
+	return neighbors
 }

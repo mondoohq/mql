@@ -123,8 +123,13 @@ var regionalAccessors = map[string]func(*OciConnection, string) (endpointer, err
 	"NosqlClient":             func(c *OciConnection, r string) (endpointer, error) { return c.NosqlClient(r) },
 	"OpensearchClusterClient": func(c *OciConnection, r string) (endpointer, error) { return c.OpensearchClusterClient(r) },
 	"RedisClusterClient":      func(c *OciConnection, r string) (endpointer, error) { return c.RedisClusterClient(r) },
+	"OciCacheUserClient":      func(c *OciConnection, r string) (endpointer, error) { return c.OciCacheUserClient(r) },
 	"GoldenGateClient":        func(c *OciConnection, r string) (endpointer, error) { return c.GoldenGateClient(r) },
 	"DataSafeClient":          func(c *OciConnection, r string) (endpointer, error) { return c.DataSafeClient(r) },
+
+	// Integration and analytics
+	"IntegrationInstanceClient": func(c *OciConnection, r string) (endpointer, error) { return c.IntegrationInstanceClient(r) },
+	"AnalyticsClient":           func(c *OciConnection, r string) (endpointer, error) { return c.AnalyticsClient(r) },
 
 	// Messaging
 	"StreamAdminClient":              func(c *OciConnection, r string) (endpointer, error) { return c.StreamAdminClient(r) },
@@ -142,6 +147,11 @@ var regionalAccessors = map[string]func(*OciConnection, string) (endpointer, err
 	"WafClient":                 func(c *OciConnection, r string) (endpointer, error) { return c.WafClient(r) },
 	"DnsClient":                 func(c *OciConnection, r string) (endpointer, error) { return c.DnsClient(r) },
 	"BastionClient":             func(c *OciConnection, r string) (endpointer, error) { return c.BastionClient(r) },
+
+	// Operating system management
+	"OsManagementHubManagedInstanceClient": func(c *OciConnection, r string) (endpointer, error) {
+		return c.OsManagementHubManagedInstanceClient(r)
+	},
 
 	// Zero Trust Packet Routing and the security attributes its policies name.
 	// Both answer tenancy-wide, but they are built per region like everything
@@ -164,6 +174,7 @@ var regionalAccessors = map[string]func(*OciConnection, string) (endpointer, err
 	"KmsVaultClient":               func(c *OciConnection, r string) (endpointer, error) { return c.KmsVaultClient(r) },
 	"VaultsClient":                 func(c *OciConnection, r string) (endpointer, error) { return c.VaultsClient(r) },
 	"CertificatesManagementClient": func(c *OciConnection, r string) (endpointer, error) { return c.CertificatesManagementClient(r) },
+	"CertificatesClient":           func(c *OciConnection, r string) (endpointer, error) { return c.CertificatesClient(r) },
 
 	// Governance and observability
 	"AuditClient":                 func(c *OciConnection, r string) (endpointer, error) { return c.AuditClient(r) },

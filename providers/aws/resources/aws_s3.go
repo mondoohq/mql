@@ -254,6 +254,7 @@ func (a *mqlAwsS3Bucket) id() (string, error) {
 }
 
 type mqlAwsS3BucketAccessPointInternal struct {
+	lazyTags
 	region          string
 	accountID       string
 	cacheBucketName string
@@ -548,10 +549,8 @@ func isFalseConditionValue(v any) bool {
 	case string:
 		return strings.EqualFold(val, "false")
 	case []any:
-		for _, item := range val {
-			if isFalseConditionValue(item) {
-				return true
-			}
+		if slices.ContainsFunc(val, isFalseConditionValue) {
+			return true
 		}
 	}
 	return false
@@ -867,7 +866,7 @@ func (a *mqlAwsS3Bucket) owner() (map[string]any, error) {
 	return res, nil
 }
 
-// see https://docs.aws.amazon.com/AmazonS3/latest/dev/acl-overview.html
+// see https://docs.aws.amazon.com/AmazonS3/latest/userguide/acl-overview.html
 const (
 	s3AuthenticatedUsersGroup = "http://acs.amazonaws.com/groups/global/AuthenticatedUsers"
 	s3AllUsersGroup           = "http://acs.amazonaws.com/groups/global/AllUsers"
@@ -1000,11 +999,75 @@ func (a *mqlAwsS3Bucket) public() (bool, error) {
 		aclKnown = true
 	}
 
-	if !policyKnown && !aclKnown {
-		return markUnknown()
+	// The account-level Block Public Access applies to every bucket in the
+	// account on top of the bucket's own. A refused read keeps the bucket's
+	// answer rather than making it unknown.
+	var accountBlock *s3controltypes.PublicAccessBlockConfiguration
+	s3control, err := CreateResource(a.MqlRuntime, ResourceAwsS3control, map[string]*llx.RawData{})
+	if err != nil {
+		return false, err
+	}
+	// The account read is cached once per scan (sync.Once), so a transient
+	// failure leaves every bucket on its bucket-level settings for the rest of
+	// the scan. That errs toward reporting a bucket public.
+	accountBlock, err = s3control.(*mqlAwsS3control).fetchAccountPublicAccessBlock()
+	if err != nil {
+		log.Debug().Err(err).Msg("could not read the account Block Public Access; judging the bucket by its own")
+		accountBlock = nil
 	}
 
-	return s3BucketIsPublic(accessBlock, policyIsPublic, aclIsPublic), nil
+	switch s3PublicVerdict(mergePublicAccessBlocks(accessBlock, accountBlock), policyKnown, policyIsPublic, aclKnown, aclIsPublic) {
+	case triTrue:
+		return true, nil
+	case triFalse:
+		return false, nil
+	default:
+		return markUnknown()
+	}
+}
+
+// mergePublicAccessBlocks combines a bucket's Block Public Access with the
+// account's. S3 applies the most restrictive of the two, so a setting is on
+// when either has it on. Either may be nil, for a configuration that is absent
+// or could not be read.
+func mergePublicAccessBlocks(bucket *s3types.PublicAccessBlockConfiguration, account *s3controltypes.PublicAccessBlockConfiguration) *s3types.PublicAccessBlockConfiguration {
+	if bucket == nil && account == nil {
+		return nil
+	}
+	either := func(b, a *bool) *bool {
+		v := convert.ToValue(b) || convert.ToValue(a)
+		return &v
+	}
+	if bucket == nil {
+		bucket = &s3types.PublicAccessBlockConfiguration{}
+	}
+	if account == nil {
+		account = &s3controltypes.PublicAccessBlockConfiguration{}
+	}
+	return &s3types.PublicAccessBlockConfiguration{
+		BlockPublicAcls:       either(bucket.BlockPublicAcls, account.BlockPublicAcls),
+		BlockPublicPolicy:     either(bucket.BlockPublicPolicy, account.BlockPublicPolicy),
+		IgnorePublicAcls:      either(bucket.IgnorePublicAcls, account.IgnorePublicAcls),
+		RestrictPublicBuckets: either(bucket.RestrictPublicBuckets, account.RestrictPublicBuckets),
+	}
+}
+
+// s3PublicVerdict is s3BucketIsPublic with signals that may not have been
+// read. A public signal that Block Public Access does not neutralize makes the
+// bucket public. Otherwise the bucket is not public only when every signal
+// Block Public Access leaves in force was read: an unread ACL with
+// IgnorePublicAcls off, or an unread policy with RestrictPublicBuckets off,
+// could still make it public, so the verdict is unknown.
+func s3PublicVerdict(pab *s3types.PublicAccessBlockConfiguration, policyKnown, policyIsPublic, aclKnown, aclIsPublic bool) tribool {
+	if s3BucketIsPublic(pab, policyKnown && policyIsPublic, aclKnown && aclIsPublic) {
+		return triTrue
+	}
+	ignorePublicAcls := pab != nil && convert.ToValue(pab.IgnorePublicAcls)
+	restrictPublicBuckets := pab != nil && convert.ToValue(pab.RestrictPublicBuckets)
+	if (!aclKnown && !ignorePublicAcls) || (!policyKnown && !restrictPublicBuckets) {
+		return triUnknown
+	}
+	return triFalse
 }
 
 func (a *mqlAwsS3Bucket) cors() ([]any, error) {
@@ -1353,6 +1416,20 @@ func (a *mqlAwsS3Bucket) kmsKey() (*mqlAwsKmsKey, error) {
 	return mqlKey.(*mqlAwsKmsKey), nil
 }
 
+// s3BlockedEncryptionTypes lists the encryption types a rule blocks, or nil
+// when S3 reported no setting for the rule, so an unreported setting reads as
+// null rather than as nothing blocked.
+func s3BlockedEncryptionTypes(blocked *s3types.BlockedEncryptionTypes) []any {
+	if blocked == nil {
+		return nil
+	}
+	res := make([]any, 0, len(blocked.EncryptionType))
+	for _, t := range blocked.EncryptionType {
+		res = append(res, string(t))
+	}
+	return res
+}
+
 func (a *mqlAwsS3Bucket) encryptionRules() ([]any, error) {
 	bucketArn := a.Arn.Data
 
@@ -1384,6 +1461,11 @@ func (a *mqlAwsS3Bucket) encryptionRules() ([]any, error) {
 			"sseAlgorithm":     llx.StringData(sseAlgorithm),
 			"kmsMasterKeyId":   llx.StringData(kmsMasterKeyId),
 			"bucketKeyEnabled": llx.BoolData(bucketKeyEnabled),
+		}
+		if blocked := s3BlockedEncryptionTypes(rule.BlockedEncryptionTypes); blocked != nil {
+			args["blockedEncryptionTypes"] = llx.ArrayData(blocked, types.String)
+		} else {
+			args["blockedEncryptionTypes"] = llx.NilData
 		}
 
 		mqlRule, err := CreateResource(a.MqlRuntime, "aws.s3.bucket.encryptionRule", args)
@@ -1558,6 +1640,43 @@ func (a *mqlAwsS3Bucket) objectLockRetentionYears() (int64, error) {
 		return 0, nil
 	}
 	return int64(*retention.Years), nil
+}
+
+// defaultObjectLockEventHold returns the bucket's default event hold
+// duration, or nil when the default retention rule does not configure one.
+func (a *mqlAwsS3Bucket) defaultObjectLockEventHold() (*s3types.EventHoldDuration, error) {
+	retention, err := a.defaultObjectLockRetention()
+	if err != nil {
+		return nil, err
+	}
+	if retention == nil {
+		return nil, nil
+	}
+	return retention.DefaultEventHold, nil
+}
+
+func (a *mqlAwsS3Bucket) objectLockEventHoldDays() (int64, error) {
+	hold, err := a.defaultObjectLockEventHold()
+	if err != nil {
+		return 0, err
+	}
+	if hold == nil || hold.Days == nil {
+		a.ObjectLockEventHoldDays.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return int64(*hold.Days), nil
+}
+
+func (a *mqlAwsS3Bucket) objectLockEventHoldYears() (int64, error) {
+	hold, err := a.defaultObjectLockEventHold()
+	if err != nil {
+		return 0, err
+	}
+	if hold == nil || hold.Years == nil {
+		a.ObjectLockEventHoldYears.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return int64(*hold.Years), nil
 }
 
 func (a *mqlAwsS3Bucket) website() (*mqlAwsS3BucketWebsiteConfiguration, error) {
@@ -2217,4 +2336,28 @@ func isS3BucketInaccessible(err error) bool {
 		return true
 	}
 	return false
+}
+
+func (a *mqlAwsS3BucketAccessPoint) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+		svc := conn.S3Control(a.region)
+		apArn := a.Arn.Data
+		resp, err := svc.ListTagsForResource(context.Background(), &s3control.ListTagsForResourceInput{
+			AccountId:   aws.String(a.accountID),
+			ResourceArn: &apArn,
+		})
+		if err != nil {
+			if Is400AccessDeniedError(err) {
+				if plugin.StructuredErrors() {
+					return nil, llx.Forbidden(err, llx.WithPermissions("s3:ListTagsForResource"))
+				}
+				return nil, errTagsUnreadable
+			}
+			return nil, err
+		}
+		return tagsToMap(resp.Tags,
+			func(t s3controltypes.Tag) *string { return t.Key },
+			func(t s3controltypes.Tag) *string { return t.Value }), nil
+	})
 }

@@ -5,10 +5,9 @@ package resources
 
 import (
 	"context"
+	"maps"
 	"sync"
 
-	betamodels "github.com/microsoftgraph/msgraph-beta-sdk-go/models"
-	betareports "github.com/microsoftgraph/msgraph-beta-sdk-go/reports"
 	"github.com/microsoftgraph/msgraph-sdk-go/models"
 	"github.com/microsoftgraph/msgraph-sdk-go/reports"
 	"go.mondoo.com/mql/providers/ms365/connection"
@@ -17,25 +16,15 @@ import (
 var idxUsersById = &sync.RWMutex{}
 var idxDevicesById = &sync.RWMutex{}
 
-type mfaResp struct {
-	// holds the error if that is what the request returned
-	err    error
-	mfaMap map[string]bool
-}
-
 type mqlMicrosoftInternal struct {
 	permissionIndexer
 	// index users by id
 	idxUsersById map[string]*mqlMicrosoftUser
 	// index devices by id
 	idxDevicesById map[string]*mqlMicrosoftDevice
-	// guards mfaResp; ensures the MFA registration fetch only runs once
-	mfaOnce sync.Once
-	// the response when asking for the user registration details
-	mfaResp mfaResp
 	// guards regDetails; the whole tenant's registration details, fetched once
 	regOnce    sync.Once
-	regDetails map[string]models.UserRegistrationDetailsable
+	regDetails map[string]userRegistrationDetail
 	regErr     error
 	// per-user fields resolved in one batched Graph call on first access
 	userBatches userBatchCaches
@@ -43,23 +32,50 @@ type mqlMicrosoftInternal struct {
 	spBatches spBatchCaches
 	// per-user audit-log fields resolved in one batched Graph call
 	auditlogBatches auditlogBatchCaches
+	// directory role id to role template id, read once for administrative units
+	dirRoleTemplates directoryRoleTemplateCache
+	// tenant-wide LAPS and BitLocker escrow listings, fetched once
+	keyEscrow keyEscrowCache
+	// the tenant's subscribed SKUs, fetched once
+	subscribedSkus subscribedSkuCache
+	// the tenant's application credential sign-in activity report, fetched once
+	credentialSignIns credentialSignInCache
+	// the tenant's directory role assignments and eligibilities, indexed by
+	// the principals they apply to
+	directoryRoles directoryRoleIndex
+	// the PIM policies assigned to directory roles at the tenant scope, read
+	// once and indexed both ways
+	pimPolicies pimPolicyIndex
+	// the tenant's service principal sign-in activity report, fetched once
+	spSignInActivity spSignInActivityCache
+	// per-user licenseDetails, fetched for users whose servicePlans are queried
+	userLicenseDetails userLicenseDetailsCache
+	// the tenant's delegated permission grants, fetched once and indexed by
+	// the client service principal
+	oauthGrants oauthGrantCache
 }
 
 // userBatchCaches holds one cache per per-user field that is resolved through
 // the Graph $batch endpoint. The first accessor of a field triggers a single
 // batched fetch covering every indexed user; the rest read from the cache.
 type userBatchCaches struct {
-	settings       batchFieldCache
-	signInActivity batchFieldCache
-	authMethods    batchFieldCache
-	authRequires   batchFieldCache
-	licenseDetails batchFieldCache
+	settings          batchFieldCache
+	signInActivity    batchFieldCache
+	authMethods       batchFieldCache
+	authRequires      batchFieldCache
+	identityLifecycle batchFieldCache
+	memberOf          batchFieldCache
+	transitiveOf      batchFieldCache
 }
 
 // spBatchCaches holds one cache per per-service-principal field resolved
 // through the Graph $batch endpoint, working the same way as userBatchCaches.
 type spBatchCaches struct {
-	permissions batchFieldCache
+	agentLifecycle batchFieldCache
+	permissions    batchFieldCache
+	assignments    batchFieldCache
+	memberOf       batchFieldCache
+	transitiveOf   batchFieldCache
 }
 
 // auditlogBatchCaches holds one cache per per-user audit-log field resolved
@@ -125,12 +141,8 @@ func (c *batchFieldCache) resolve(
 		for _, id := range todo {
 			c.loaded[id] = true
 		}
-		for id, v := range data {
-			c.data[id] = v
-		}
-		for id, e := range errs {
-			c.errs[id] = e
-		}
+		maps.Copy(c.data, data)
+		maps.Copy(c.errs, errs)
 	}
 	if e := c.errs[key]; e != nil {
 		return nil, e
@@ -150,55 +162,6 @@ func (a *mqlMicrosoft) indexedUserIDs() []string {
 		ids = append(ids, id)
 	}
 	return ids
-}
-
-// loadMfaResp lazily fetches user MFA registration details from the beta
-// Graph API and caches the result on a.mfaResp. It's called on demand by
-// microsoft.user.mfaEnabled; the sync.Once ensures the whole-tenant fetch
-// runs only once no matter how many users' mfaEnabled is accessed.
-func (a *mqlMicrosoft) loadMfaResp() *mfaResp {
-	a.mfaOnce.Do(func() {
-		conn := a.MqlRuntime.Connection.(*connection.Ms365Connection)
-		betaClient, err := conn.BetaGraphClient()
-		if err != nil {
-			a.mfaResp = mfaResp{err: err}
-			return
-		}
-
-		ctx := context.Background()
-		top := int32(999)
-		resp, err := betaClient.
-			Reports().
-			AuthenticationMethods().
-			UserRegistrationDetails().
-			Get(ctx, &betareports.AuthenticationMethodsUserRegistrationDetailsRequestBuilderGetRequestConfiguration{
-				QueryParameters: &betareports.AuthenticationMethodsUserRegistrationDetailsRequestBuilderGetQueryParameters{
-					Top: &top,
-				},
-			})
-		// a failure here typically means the tenant lacks the required license;
-		// store the error so mfaEnabled can surface it but don't fail callers.
-		if err != nil {
-			a.mfaResp = mfaResp{err: err}
-			return
-		}
-
-		details, err := iterate[*betamodels.UserRegistrationDetails](ctx, resp, betaClient.GetAdapter(), betamodels.CreateUserRegistrationDetailsCollectionResponseFromDiscriminatorValue)
-		if err != nil {
-			a.mfaResp = mfaResp{err: err}
-			return
-		}
-
-		mfaMap := map[string]bool{}
-		for _, u := range details {
-			if u.GetId() == nil || u.GetIsMfaRegistered() == nil {
-				continue
-			}
-			mfaMap[*u.GetId()] = *u.GetIsMfaRegistered()
-		}
-		a.mfaResp = mfaResp{mfaMap: mfaMap}
-	})
-	return &a.mfaResp
 }
 
 // indexUser adds a user to the internal indexes. The map is created lazily
@@ -221,6 +184,32 @@ func (a *mqlMicrosoft) userById(id string) (*mqlMicrosoftUser, bool) {
 	}
 	res, ok := a.idxUsersById[id]
 	return res, ok
+}
+
+// listedUser returns the user with the given id from the tenant's user list,
+// or nil when the list has no such user. The list is fetched once per
+// runtime, and microsoft.users.list indexes every user it returns, so the
+// lookup is a map read. The scan only runs for a list value that did not come
+// from microsoft.users.list (a recording), and indexes the match.
+func (a *mqlMicrosoft) listedUser(id string) (*mqlMicrosoftUser, error) {
+	users := a.GetUsers()
+	if users.Error != nil {
+		return nil, users.Error
+	}
+	list := users.Data.GetList()
+	if list.Error != nil {
+		return nil, list.Error
+	}
+	if u, ok := a.userById(id); ok {
+		return u, nil
+	}
+	for _, entry := range list.Data {
+		if u, ok := entry.(*mqlMicrosoftUser); ok && u.Id.Data == id {
+			a.indexUser(u)
+			return u, nil
+		}
+	}
+	return nil, nil
 }
 
 // indexDevice adds a device to the internal indexes. The map is created lazily
@@ -255,10 +244,14 @@ func (a *mqlMicrosoft) deviceById(id string) (*mqlMicrosoftDevice, bool) {
 // collection Get alongside the per-item one, and Graph returns the same record
 // either way.
 //
-// Deliberately separate from loadMfaResp, which reads the same report through
-// the beta client for mfaEnabled only. Unifying them means moving mfaEnabled to
-// v1, which changes a field's data source and belongs in its own change.
-func (a *mqlMicrosoft) loadRegistrationDetails() (map[string]models.UserRegistrationDetailsable, error) {
+// The report has a row per user, so on a large tenant the kiota models are
+// too heavy to keep: each row is reduced to a userRegistrationDetail as its
+// page arrives.
+//
+// microsoft.user.mfaEnabled reads isMfaRegistered from the same index. It used
+// to read the report a second time through the beta client, which cost a large
+// tenant another full pass over every user's row.
+func (a *mqlMicrosoft) loadRegistrationDetails() (map[string]userRegistrationDetail, error) {
 	a.regOnce.Do(func() {
 		conn := a.MqlRuntime.Connection.(*connection.Ms365Connection)
 		graphClient, err := conn.GraphClient()
@@ -280,19 +273,18 @@ func (a *mqlMicrosoft) loadRegistrationDetails() (map[string]models.UserRegistra
 			return
 		}
 
-		details, err := iterate[models.UserRegistrationDetailsable](ctx, resp, graphClient.GetAdapter(),
-			models.CreateUserRegistrationDetailsCollectionResponseFromDiscriminatorValue)
+		idx := map[string]userRegistrationDetail{}
+		err = iterateEach(ctx, resp, graphClient.GetAdapter(),
+			models.CreateUserRegistrationDetailsCollectionResponseFromDiscriminatorValue,
+			func(d models.UserRegistrationDetailsable) error {
+				if d != nil && d.GetId() != nil {
+					idx[*d.GetId()] = newUserRegistrationDetail(d)
+				}
+				return nil
+			})
 		if err != nil {
 			a.regErr = transformError(err)
 			return
-		}
-
-		idx := make(map[string]models.UserRegistrationDetailsable, len(details))
-		for _, d := range details {
-			if d == nil || d.GetId() == nil {
-				continue
-			}
-			idx[*d.GetId()] = d
 		}
 		a.regDetails = idx
 	})

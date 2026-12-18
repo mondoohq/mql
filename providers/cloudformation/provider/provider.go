@@ -82,6 +82,9 @@ func (s *Service) Connect(req *plugin.ConnectReq, callback plugin.ProviderCallba
 		Name:      conn.Name(),
 		Asset:     req.Asset,
 		Inventory: nil,
+		// One template is one asset, and a repository holds many, so taking
+		// this file says nothing about the rest of the tree (ADR 045).
+		ContinueExploration: true,
 	}, nil
 }
 
@@ -132,7 +135,6 @@ func (s *Service) connect(req *plugin.ConnectReq, callback plugin.ProviderCallba
 
 func (s *Service) detect(asset *inventory.Asset, conn *connection.CloudformationConnection) error {
 	asset.Id = conn.Conf.Type
-	asset.Name = conn.Conf.Host
 
 	asset.Platform = &inventory.Platform{
 		TechnologyUrlSegments: []string{"iac", "cloudformation", "template"},
@@ -157,7 +159,17 @@ func (s *Service) detect(asset *inventory.Asset, conn *connection.Cloudformation
 			asset.Id = platformID
 			asset.Connections[0].PlatformId = platformID
 			asset.PlatformIds = []string{platformID}
-			asset.Name = "CloudFormation template " + name
+			if root := conn.CloneRoot(); root != "" {
+				if gc, found := plugin.ReadGitCheckout(root); found {
+					gc.SetLabels(asset)
+				}
+			}
+			// Only name an asset that has no name. A caller who passed --asset-name
+			// has already named this asset, and detection running afterwards must not
+			// take that back; identity still comes from the platform ID above.
+			if asset.Name == "" {
+				asset.Name = "CloudFormation template " + name
+			}
 			return nil
 		}
 	}
@@ -165,16 +177,38 @@ func (s *Service) detect(asset *inventory.Asset, conn *connection.Cloudformation
 	projectPath, ok := asset.Connections[0].Options["path"]
 	if ok {
 		absPath, _ := filepath.Abs(projectPath)
+		// A cloned repository holds the template at its repository-relative
+		// path, inside the clone.
+		gitPath := absPath
+		if root := conn.CloneRoot(); root != "" {
+			gitPath = filepath.Join(root, projectPath)
+		}
 		h := sha256.New()
 		h.Write([]byte(absPath))
 		hash := hex.EncodeToString(h.Sum(nil))
 		platformID := "//platformid.api.mondoo.app/runtime/cloudformation/hash/" + hash
+		name := parseNameFromPath(projectPath)
+		// A path inside a git checkout is identified by the repository it
+		// belongs to, not by where the checkout sits on disk, so the same
+		// repository checked out on two CI runners stays one asset.
+		if gc, found := plugin.ReadGitCheckout(gitPath); found {
+			if gc.HasRepository() {
+				platformID, name = gc.PlatformID("cloudformation"), gc.Name()
+			}
+			gc.SetLabels(asset)
+		}
 		asset.Connections[0].PlatformId = platformID
 		asset.PlatformIds = []string{platformID}
-		asset.Name = "CloudFormation template " + parseNameFromPath(projectPath)
+		if asset.Name == "" {
+			asset.Name = "CloudFormation template " + name
+		}
 		return nil
 	}
 
+	// Neither branch applied, so the connection host is all there is to go on.
+	if asset.Name == "" {
+		asset.Name = conn.Conf.Host
+	}
 	return nil
 }
 

@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"sync"
 
-	"github.com/google/go-github/v91/github"
+	"github.com/google/go-github/v93/github"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
@@ -29,6 +29,10 @@ type mqlGithubRepositoryActionsSettingsInternal struct {
 	allowlistOnce sync.Once
 	allowlist     *github.ActionsAllowed
 	allowlistErr  error
+
+	contributorApprovalSetting actionsSetting[github.ContributorApprovalPermissions]
+	forkPrWorkflowsSetting     actionsSetting[github.WorkflowsPermissions]
+	retentionSetting           actionsSetting[github.ArtifactPeriod]
 }
 
 type mqlGithubOrganizationActionsSettingsInternal struct {
@@ -37,6 +41,11 @@ type mqlGithubOrganizationActionsSettingsInternal struct {
 	allowlistOnce sync.Once
 	allowlist     *github.ActionsAllowed
 	allowlistErr  error
+
+	contributorApprovalSetting actionsSetting[github.ContributorApprovalPermissions]
+	forkPrWorkflowsSetting     actionsSetting[github.WorkflowsPermissions]
+	retentionSetting           actionsSetting[github.ArtifactPeriod]
+	selfHostedRunnersSetting   actionsSetting[github.SelfHostedRunnersSettingsOrganization]
 }
 
 // classifyAllowlistErr maps a refused or inapplicable allowlist read to "no
@@ -161,11 +170,11 @@ func (g *mqlGithubRepositoryActionsSettings) accessLevel() (string, error) {
 		g.AccessLevel.State = plugin.StateIsSet | plugin.StateIsNull
 		return "", nil
 	}
-	if level == nil || level.AccessLevel == nil {
+	if level == nil || level.AccessLevel == "" {
 		g.AccessLevel.State = plugin.StateIsSet | plugin.StateIsNull
 		return "", nil
 	}
-	return *level.AccessLevel, nil
+	return level.AccessLevel, nil
 }
 
 // ---------- organization ----------

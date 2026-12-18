@@ -7,6 +7,7 @@ package resources
 
 import (
 	"errors"
+	"time"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -15,12 +16,16 @@ import (
 
 // The MQL type names exposed as public consts for ease of reference.
 const (
-	ResourceWeaviateInstance       string = "weaviate.instance"
-	ResourceWeaviateCollection     string = "weaviate.collection"
-	ResourceWeaviateRole           string = "weaviate.role"
-	ResourceWeaviateRolePermission string = "weaviate.role.permission"
-	ResourceWeaviateUser           string = "weaviate.user"
-	ResourceWeaviateNode           string = "weaviate.node"
+	ResourceWeaviateInstance         string = "weaviate.instance"
+	ResourceWeaviateBackup           string = "weaviate.backup"
+	ResourceWeaviateAlias            string = "weaviate.alias"
+	ResourceWeaviateCollection       string = "weaviate.collection"
+	ResourceWeaviateCollectionTenant string = "weaviate.collection.tenant"
+	ResourceWeaviateRole             string = "weaviate.role"
+	ResourceWeaviateRolePermission   string = "weaviate.role.permission"
+	ResourceWeaviateUser             string = "weaviate.user"
+	ResourceWeaviateGroup            string = "weaviate.group"
+	ResourceWeaviateNode             string = "weaviate.node"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -31,9 +36,21 @@ func init() {
 			Init:   initWeaviateInstance,
 			Create: createWeaviateInstance,
 		},
+		"weaviate.backup": {
+			// to override args, implement: initWeaviateBackup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createWeaviateBackup,
+		},
+		"weaviate.alias": {
+			// to override args, implement: initWeaviateAlias(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createWeaviateAlias,
+		},
 		"weaviate.collection": {
 			// to override args, implement: initWeaviateCollection(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createWeaviateCollection,
+		},
+		"weaviate.collection.tenant": {
+			// to override args, implement: initWeaviateCollectionTenant(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createWeaviateCollectionTenant,
 		},
 		"weaviate.role": {
 			// to override args, implement: initWeaviateRole(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -46,6 +63,10 @@ func init() {
 		"weaviate.user": {
 			// to override args, implement: initWeaviateUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createWeaviateUser,
+		},
+		"weaviate.group": {
+			// to override args, implement: initWeaviateGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createWeaviateGroup,
 		},
 		"weaviate.node": {
 			// to override args, implement: initWeaviateNode(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -155,8 +176,47 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"weaviate.instance.users": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlWeaviateInstance).GetUsers()).ToDataRes(types.Array(types.Resource("weaviate.user")))
 	},
+	"weaviate.instance.groups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateInstance).GetGroups()).ToDataRes(types.Array(types.Resource("weaviate.group")))
+	},
 	"weaviate.instance.nodes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlWeaviateInstance).GetNodes()).ToDataRes(types.Array(types.Resource("weaviate.node")))
+	},
+	"weaviate.instance.backups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateInstance).GetBackups()).ToDataRes(types.Array(types.Resource("weaviate.backup")))
+	},
+	"weaviate.instance.aliases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateInstance).GetAliases()).ToDataRes(types.Array(types.Resource("weaviate.alias")))
+	},
+	"weaviate.backup.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateBackup).GetId()).ToDataRes(types.String)
+	},
+	"weaviate.backup.backend": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateBackup).GetBackend()).ToDataRes(types.String)
+	},
+	"weaviate.backup.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateBackup).GetStatus()).ToDataRes(types.String)
+	},
+	"weaviate.backup.startedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateBackup).GetStartedAt()).ToDataRes(types.Time)
+	},
+	"weaviate.backup.completedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateBackup).GetCompletedAt()).ToDataRes(types.Time)
+	},
+	"weaviate.backup.sizeGiB": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateBackup).GetSizeGiB()).ToDataRes(types.Float)
+	},
+	"weaviate.backup.collectionNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateBackup).GetCollectionNames()).ToDataRes(types.Array(types.String))
+	},
+	"weaviate.backup.collections": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateBackup).GetCollections()).ToDataRes(types.Array(types.Resource("weaviate.collection")))
+	},
+	"weaviate.alias.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateAlias).GetName()).ToDataRes(types.String)
+	},
+	"weaviate.alias.collection": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateAlias).GetCollection()).ToDataRes(types.Resource("weaviate.collection"))
 	},
 	"weaviate.collection.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlWeaviateCollection).GetName()).ToDataRes(types.String)
@@ -188,6 +248,60 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"weaviate.collection.vectorIndexType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlWeaviateCollection).GetVectorIndexType()).ToDataRes(types.String)
 	},
+	"weaviate.collection.generativeModule": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateCollection).GetGenerativeModule()).ToDataRes(types.String)
+	},
+	"weaviate.collection.rerankerModule": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateCollection).GetRerankerModule()).ToDataRes(types.String)
+	},
+	"weaviate.collection.moduleEndpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateCollection).GetModuleEndpoints()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"weaviate.collection.vectorizers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateCollection).GetVectorizers()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"weaviate.collection.generativeModel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateCollection).GetGenerativeModel()).ToDataRes(types.String)
+	},
+	"weaviate.collection.vectorizerModel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateCollection).GetVectorizerModel()).ToDataRes(types.String)
+	},
+	"weaviate.collection.vectorizerModels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateCollection).GetVectorizerModels()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"weaviate.collection.vectorIndexDistance": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateCollection).GetVectorIndexDistance()).ToDataRes(types.String)
+	},
+	"weaviate.collection.vectorIndexQuantization": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateCollection).GetVectorIndexQuantization()).ToDataRes(types.String)
+	},
+	"weaviate.collection.vectorIndexDistances": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateCollection).GetVectorIndexDistances()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"weaviate.collection.vectorIndexQuantizations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateCollection).GetVectorIndexQuantizations()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"weaviate.collection.objectTtlEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateCollection).GetObjectTtlEnabled()).ToDataRes(types.Bool)
+	},
+	"weaviate.collection.objectTtlDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateCollection).GetObjectTtlDefault()).ToDataRes(types.Int)
+	},
+	"weaviate.collection.objectTtlDeleteOn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateCollection).GetObjectTtlDeleteOn()).ToDataRes(types.String)
+	},
+	"weaviate.collection.replicationDeletionStrategy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateCollection).GetReplicationDeletionStrategy()).ToDataRes(types.String)
+	},
+	"weaviate.collection.tenants": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateCollection).GetTenants()).ToDataRes(types.Array(types.Resource("weaviate.collection.tenant")))
+	},
+	"weaviate.collection.tenant.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateCollectionTenant).GetName()).ToDataRes(types.String)
+	},
+	"weaviate.collection.tenant.activityStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateCollectionTenant).GetActivityStatus()).ToDataRes(types.String)
+	},
 	"weaviate.role.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlWeaviateRole).GetName()).ToDataRes(types.String)
 	},
@@ -200,11 +314,50 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"weaviate.role.assignedUsers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlWeaviateRole).GetAssignedUsers()).ToDataRes(types.Array(types.String))
 	},
+	"weaviate.role.assignedGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateRole).GetAssignedGroups()).ToDataRes(types.Array(types.Resource("weaviate.group")))
+	},
 	"weaviate.role.permission.action": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlWeaviateRolePermission).GetAction()).ToDataRes(types.String)
 	},
+	"weaviate.role.permission.domain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateRolePermission).GetDomain()).ToDataRes(types.String)
+	},
 	"weaviate.role.permission.collection": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlWeaviateRolePermission).GetCollection()).ToDataRes(types.String)
+	},
+	"weaviate.role.permission.scope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateRolePermission).GetScope()).ToDataRes(types.String)
+	},
+	"weaviate.role.permission.targetRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateRolePermission).GetTargetRole()).ToDataRes(types.String)
+	},
+	"weaviate.role.permission.group": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateRolePermission).GetGroup()).ToDataRes(types.String)
+	},
+	"weaviate.role.permission.groupType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateRolePermission).GetGroupType()).ToDataRes(types.String)
+	},
+	"weaviate.role.permission.alias": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateRolePermission).GetAlias()).ToDataRes(types.String)
+	},
+	"weaviate.role.permission.shard": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateRolePermission).GetShard()).ToDataRes(types.String)
+	},
+	"weaviate.role.permission.verbosity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateRolePermission).GetVerbosity()).ToDataRes(types.String)
+	},
+	"weaviate.role.permission.tenant": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateRolePermission).GetTenant()).ToDataRes(types.String)
+	},
+	"weaviate.role.permission.object": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateRolePermission).GetObject()).ToDataRes(types.String)
+	},
+	"weaviate.role.permission.targetUser": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateRolePermission).GetTargetUser()).ToDataRes(types.String)
+	},
+	"weaviate.role.permission.namespace": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateRolePermission).GetNamespace()).ToDataRes(types.String)
 	},
 	"weaviate.user.userId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlWeaviateUser).GetUserId()).ToDataRes(types.String)
@@ -215,8 +368,23 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"weaviate.user.active": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlWeaviateUser).GetActive()).ToDataRes(types.Bool)
 	},
+	"weaviate.user.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateUser).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"weaviate.user.lastUsedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateUser).GetLastUsedAt()).ToDataRes(types.Time)
+	},
 	"weaviate.user.roles": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlWeaviateUser).GetRoles()).ToDataRes(types.Array(types.Resource("weaviate.role")))
+	},
+	"weaviate.group.groupId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateGroup).GetGroupId()).ToDataRes(types.String)
+	},
+	"weaviate.group.groupType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateGroup).GetGroupType()).ToDataRes(types.String)
+	},
+	"weaviate.group.roles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateGroup).GetRoles()).ToDataRes(types.Array(types.Resource("weaviate.role")))
 	},
 	"weaviate.node.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlWeaviateNode).GetName()).ToDataRes(types.String)
@@ -235,6 +403,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"weaviate.node.objectCount": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlWeaviateNode).GetObjectCount()).ToDataRes(types.Int)
+	},
+	"weaviate.node.operationalMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateNode).GetOperationalMode()).ToDataRes(types.String)
 	},
 }
 
@@ -296,8 +467,68 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlWeaviateInstance).Users, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"weaviate.instance.groups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateInstance).Groups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"weaviate.instance.nodes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlWeaviateInstance).Nodes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"weaviate.instance.backups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateInstance).Backups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"weaviate.instance.aliases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateInstance).Aliases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"weaviate.backup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateBackup).__id, ok = v.Value.(string)
+		return
+	},
+	"weaviate.backup.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateBackup).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"weaviate.backup.backend": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateBackup).Backend, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"weaviate.backup.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateBackup).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"weaviate.backup.startedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateBackup).StartedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"weaviate.backup.completedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateBackup).CompletedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"weaviate.backup.sizeGiB": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateBackup).SizeGiB, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"weaviate.backup.collectionNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateBackup).CollectionNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"weaviate.backup.collections": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateBackup).Collections, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"weaviate.alias.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateAlias).__id, ok = v.Value.(string)
+		return
+	},
+	"weaviate.alias.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateAlias).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"weaviate.alias.collection": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateAlias).Collection, ok = plugin.RawToTValue[*mqlWeaviateCollection](v.Value, v.Error)
 		return
 	},
 	"weaviate.collection.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -344,6 +575,82 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlWeaviateCollection).VectorIndexType, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"weaviate.collection.generativeModule": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateCollection).GenerativeModule, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"weaviate.collection.rerankerModule": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateCollection).RerankerModule, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"weaviate.collection.moduleEndpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateCollection).ModuleEndpoints, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"weaviate.collection.vectorizers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateCollection).Vectorizers, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"weaviate.collection.generativeModel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateCollection).GenerativeModel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"weaviate.collection.vectorizerModel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateCollection).VectorizerModel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"weaviate.collection.vectorizerModels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateCollection).VectorizerModels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"weaviate.collection.vectorIndexDistance": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateCollection).VectorIndexDistance, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"weaviate.collection.vectorIndexQuantization": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateCollection).VectorIndexQuantization, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"weaviate.collection.vectorIndexDistances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateCollection).VectorIndexDistances, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"weaviate.collection.vectorIndexQuantizations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateCollection).VectorIndexQuantizations, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"weaviate.collection.objectTtlEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateCollection).ObjectTtlEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"weaviate.collection.objectTtlDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateCollection).ObjectTtlDefault, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"weaviate.collection.objectTtlDeleteOn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateCollection).ObjectTtlDeleteOn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"weaviate.collection.replicationDeletionStrategy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateCollection).ReplicationDeletionStrategy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"weaviate.collection.tenants": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateCollection).Tenants, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"weaviate.collection.tenant.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateCollectionTenant).__id, ok = v.Value.(string)
+		return
+	},
+	"weaviate.collection.tenant.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateCollectionTenant).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"weaviate.collection.tenant.activityStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateCollectionTenant).ActivityStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"weaviate.role.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlWeaviateRole).__id, ok = v.Value.(string)
 		return
@@ -364,6 +671,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlWeaviateRole).AssignedUsers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"weaviate.role.assignedGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateRole).AssignedGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"weaviate.role.permission.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlWeaviateRolePermission).__id, ok = v.Value.(string)
 		return
@@ -372,8 +683,56 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlWeaviateRolePermission).Action, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"weaviate.role.permission.domain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateRolePermission).Domain, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"weaviate.role.permission.collection": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlWeaviateRolePermission).Collection, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"weaviate.role.permission.scope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateRolePermission).Scope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"weaviate.role.permission.targetRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateRolePermission).TargetRole, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"weaviate.role.permission.group": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateRolePermission).Group, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"weaviate.role.permission.groupType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateRolePermission).GroupType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"weaviate.role.permission.alias": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateRolePermission).Alias, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"weaviate.role.permission.shard": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateRolePermission).Shard, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"weaviate.role.permission.verbosity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateRolePermission).Verbosity, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"weaviate.role.permission.tenant": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateRolePermission).Tenant, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"weaviate.role.permission.object": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateRolePermission).Object, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"weaviate.role.permission.targetUser": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateRolePermission).TargetUser, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"weaviate.role.permission.namespace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateRolePermission).Namespace, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"weaviate.user.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -392,8 +751,32 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlWeaviateUser).Active, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"weaviate.user.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateUser).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"weaviate.user.lastUsedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateUser).LastUsedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 	"weaviate.user.roles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlWeaviateUser).Roles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"weaviate.group.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateGroup).__id, ok = v.Value.(string)
+		return
+	},
+	"weaviate.group.groupId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateGroup).GroupId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"weaviate.group.groupType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateGroup).GroupType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"weaviate.group.roles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateGroup).Roles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"weaviate.node.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -422,6 +805,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"weaviate.node.objectCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlWeaviateNode).ObjectCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"weaviate.node.operationalMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateNode).OperationalMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 }
@@ -464,7 +851,10 @@ type mqlWeaviateInstance struct {
 	Collections            plugin.TValue[[]any]
 	Roles                  plugin.TValue[[]any]
 	Users                  plugin.TValue[[]any]
+	Groups                 plugin.TValue[[]any]
 	Nodes                  plugin.TValue[[]any]
+	Backups                plugin.TValue[[]any]
+	Aliases                plugin.TValue[[]any]
 }
 
 // createWeaviateInstance creates a new instance of this resource
@@ -579,6 +969,22 @@ func (c *mqlWeaviateInstance) GetUsers() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlWeaviateInstance) GetGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Groups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("weaviate.instance", c.__id, "groups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.groups()
+	})
+}
+
 func (c *mqlWeaviateInstance) GetNodes() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Nodes, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -595,21 +1001,221 @@ func (c *mqlWeaviateInstance) GetNodes() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlWeaviateInstance) GetBackups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Backups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("weaviate.instance", c.__id, "backups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.backups()
+	})
+}
+
+func (c *mqlWeaviateInstance) GetAliases() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Aliases, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("weaviate.instance", c.__id, "aliases")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.aliases()
+	})
+}
+
+// mqlWeaviateBackup for the weaviate.backup resource
+type mqlWeaviateBackup struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlWeaviateBackupInternal
+	Id              plugin.TValue[string]
+	Backend         plugin.TValue[string]
+	Status          plugin.TValue[string]
+	StartedAt       plugin.TValue[*time.Time]
+	CompletedAt     plugin.TValue[*time.Time]
+	SizeGiB         plugin.TValue[float64]
+	CollectionNames plugin.TValue[[]any]
+	Collections     plugin.TValue[[]any]
+}
+
+// createWeaviateBackup creates a new instance of this resource
+func createWeaviateBackup(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlWeaviateBackup{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("weaviate.backup", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlWeaviateBackup) MqlName() string {
+	return "weaviate.backup"
+}
+
+func (c *mqlWeaviateBackup) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlWeaviateBackup) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlWeaviateBackup) GetBackend() *plugin.TValue[string] {
+	return &c.Backend
+}
+
+func (c *mqlWeaviateBackup) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlWeaviateBackup) GetStartedAt() *plugin.TValue[*time.Time] {
+	return &c.StartedAt
+}
+
+func (c *mqlWeaviateBackup) GetCompletedAt() *plugin.TValue[*time.Time] {
+	return &c.CompletedAt
+}
+
+func (c *mqlWeaviateBackup) GetSizeGiB() *plugin.TValue[float64] {
+	return &c.SizeGiB
+}
+
+func (c *mqlWeaviateBackup) GetCollectionNames() *plugin.TValue[[]any] {
+	return &c.CollectionNames
+}
+
+func (c *mqlWeaviateBackup) GetCollections() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Collections, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("weaviate.backup", c.__id, "collections")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.collections()
+	})
+}
+
+// mqlWeaviateAlias for the weaviate.alias resource
+type mqlWeaviateAlias struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlWeaviateAliasInternal
+	Name       plugin.TValue[string]
+	Collection plugin.TValue[*mqlWeaviateCollection]
+}
+
+// createWeaviateAlias creates a new instance of this resource
+func createWeaviateAlias(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlWeaviateAlias{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("weaviate.alias", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlWeaviateAlias) MqlName() string {
+	return "weaviate.alias"
+}
+
+func (c *mqlWeaviateAlias) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlWeaviateAlias) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlWeaviateAlias) GetCollection() *plugin.TValue[*mqlWeaviateCollection] {
+	return plugin.GetOrCompute[*mqlWeaviateCollection](&c.Collection, func() (*mqlWeaviateCollection, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("weaviate.alias", c.__id, "collection")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlWeaviateCollection), nil
+			}
+		}
+
+		return c.collection()
+	})
+}
+
 // mqlWeaviateCollection for the weaviate.collection resource
 type mqlWeaviateCollection struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlWeaviateCollectionInternal it will be used here
-	Name                    plugin.TValue[string]
-	Description             plugin.TValue[string]
-	Vectorizer              plugin.TValue[string]
-	Modules                 plugin.TValue[[]any]
-	MultiTenancyEnabled     plugin.TValue[bool]
-	AutoTenantCreation      plugin.TValue[bool]
-	AutoTenantActivation    plugin.TValue[bool]
-	ReplicationFactor       plugin.TValue[int64]
-	AsyncReplicationEnabled plugin.TValue[bool]
-	VectorIndexType         plugin.TValue[string]
+	Name                        plugin.TValue[string]
+	Description                 plugin.TValue[string]
+	Vectorizer                  plugin.TValue[string]
+	Modules                     plugin.TValue[[]any]
+	MultiTenancyEnabled         plugin.TValue[bool]
+	AutoTenantCreation          plugin.TValue[bool]
+	AutoTenantActivation        plugin.TValue[bool]
+	ReplicationFactor           plugin.TValue[int64]
+	AsyncReplicationEnabled     plugin.TValue[bool]
+	VectorIndexType             plugin.TValue[string]
+	GenerativeModule            plugin.TValue[string]
+	RerankerModule              plugin.TValue[string]
+	ModuleEndpoints             plugin.TValue[map[string]any]
+	Vectorizers                 plugin.TValue[map[string]any]
+	GenerativeModel             plugin.TValue[string]
+	VectorizerModel             plugin.TValue[string]
+	VectorizerModels            plugin.TValue[map[string]any]
+	VectorIndexDistance         plugin.TValue[string]
+	VectorIndexQuantization     plugin.TValue[string]
+	VectorIndexDistances        plugin.TValue[map[string]any]
+	VectorIndexQuantizations    plugin.TValue[map[string]any]
+	ObjectTtlEnabled            plugin.TValue[bool]
+	ObjectTtlDefault            plugin.TValue[int64]
+	ObjectTtlDeleteOn           plugin.TValue[string]
+	ReplicationDeletionStrategy plugin.TValue[string]
+	Tenants                     plugin.TValue[[]any]
 }
 
 // createWeaviateCollection creates a new instance of this resource
@@ -684,15 +1290,141 @@ func (c *mqlWeaviateCollection) GetVectorIndexType() *plugin.TValue[string] {
 	return &c.VectorIndexType
 }
 
+func (c *mqlWeaviateCollection) GetGenerativeModule() *plugin.TValue[string] {
+	return &c.GenerativeModule
+}
+
+func (c *mqlWeaviateCollection) GetRerankerModule() *plugin.TValue[string] {
+	return &c.RerankerModule
+}
+
+func (c *mqlWeaviateCollection) GetModuleEndpoints() *plugin.TValue[map[string]any] {
+	return &c.ModuleEndpoints
+}
+
+func (c *mqlWeaviateCollection) GetVectorizers() *plugin.TValue[map[string]any] {
+	return &c.Vectorizers
+}
+
+func (c *mqlWeaviateCollection) GetGenerativeModel() *plugin.TValue[string] {
+	return &c.GenerativeModel
+}
+
+func (c *mqlWeaviateCollection) GetVectorizerModel() *plugin.TValue[string] {
+	return &c.VectorizerModel
+}
+
+func (c *mqlWeaviateCollection) GetVectorizerModels() *plugin.TValue[map[string]any] {
+	return &c.VectorizerModels
+}
+
+func (c *mqlWeaviateCollection) GetVectorIndexDistance() *plugin.TValue[string] {
+	return &c.VectorIndexDistance
+}
+
+func (c *mqlWeaviateCollection) GetVectorIndexQuantization() *plugin.TValue[string] {
+	return &c.VectorIndexQuantization
+}
+
+func (c *mqlWeaviateCollection) GetVectorIndexDistances() *plugin.TValue[map[string]any] {
+	return &c.VectorIndexDistances
+}
+
+func (c *mqlWeaviateCollection) GetVectorIndexQuantizations() *plugin.TValue[map[string]any] {
+	return &c.VectorIndexQuantizations
+}
+
+func (c *mqlWeaviateCollection) GetObjectTtlEnabled() *plugin.TValue[bool] {
+	return &c.ObjectTtlEnabled
+}
+
+func (c *mqlWeaviateCollection) GetObjectTtlDefault() *plugin.TValue[int64] {
+	return &c.ObjectTtlDefault
+}
+
+func (c *mqlWeaviateCollection) GetObjectTtlDeleteOn() *plugin.TValue[string] {
+	return &c.ObjectTtlDeleteOn
+}
+
+func (c *mqlWeaviateCollection) GetReplicationDeletionStrategy() *plugin.TValue[string] {
+	return &c.ReplicationDeletionStrategy
+}
+
+func (c *mqlWeaviateCollection) GetTenants() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Tenants, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("weaviate.collection", c.__id, "tenants")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.tenants()
+	})
+}
+
+// mqlWeaviateCollectionTenant for the weaviate.collection.tenant resource
+type mqlWeaviateCollectionTenant struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlWeaviateCollectionTenantInternal it will be used here
+	Name           plugin.TValue[string]
+	ActivityStatus plugin.TValue[string]
+}
+
+// createWeaviateCollectionTenant creates a new instance of this resource
+func createWeaviateCollectionTenant(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlWeaviateCollectionTenant{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("weaviate.collection.tenant", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlWeaviateCollectionTenant) MqlName() string {
+	return "weaviate.collection.tenant"
+}
+
+func (c *mqlWeaviateCollectionTenant) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlWeaviateCollectionTenant) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlWeaviateCollectionTenant) GetActivityStatus() *plugin.TValue[string] {
+	return &c.ActivityStatus
+}
+
 // mqlWeaviateRole for the weaviate.role resource
 type mqlWeaviateRole struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlWeaviateRoleInternal
-	Name          plugin.TValue[string]
-	IsBuiltin     plugin.TValue[bool]
-	Permissions   plugin.TValue[[]any]
-	AssignedUsers plugin.TValue[[]any]
+	Name           plugin.TValue[string]
+	IsBuiltin      plugin.TValue[bool]
+	Permissions    plugin.TValue[[]any]
+	AssignedUsers  plugin.TValue[[]any]
+	AssignedGroups plugin.TValue[[]any]
 }
 
 // createWeaviateRole creates a new instance of this resource
@@ -757,13 +1489,41 @@ func (c *mqlWeaviateRole) GetAssignedUsers() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlWeaviateRole) GetAssignedGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AssignedGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("weaviate.role", c.__id, "assignedGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.assignedGroups()
+	})
+}
+
 // mqlWeaviateRolePermission for the weaviate.role.permission resource
 type mqlWeaviateRolePermission struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlWeaviateRolePermissionInternal it will be used here
 	Action     plugin.TValue[string]
+	Domain     plugin.TValue[string]
 	Collection plugin.TValue[string]
+	Scope      plugin.TValue[string]
+	TargetRole plugin.TValue[string]
+	Group      plugin.TValue[string]
+	GroupType  plugin.TValue[string]
+	Alias      plugin.TValue[string]
+	Shard      plugin.TValue[string]
+	Verbosity  plugin.TValue[string]
+	Tenant     plugin.TValue[string]
+	Object     plugin.TValue[string]
+	TargetUser plugin.TValue[string]
+	Namespace  plugin.TValue[string]
 }
 
 // createWeaviateRolePermission creates a new instance of this resource
@@ -802,8 +1562,56 @@ func (c *mqlWeaviateRolePermission) GetAction() *plugin.TValue[string] {
 	return &c.Action
 }
 
+func (c *mqlWeaviateRolePermission) GetDomain() *plugin.TValue[string] {
+	return &c.Domain
+}
+
 func (c *mqlWeaviateRolePermission) GetCollection() *plugin.TValue[string] {
 	return &c.Collection
+}
+
+func (c *mqlWeaviateRolePermission) GetScope() *plugin.TValue[string] {
+	return &c.Scope
+}
+
+func (c *mqlWeaviateRolePermission) GetTargetRole() *plugin.TValue[string] {
+	return &c.TargetRole
+}
+
+func (c *mqlWeaviateRolePermission) GetGroup() *plugin.TValue[string] {
+	return &c.Group
+}
+
+func (c *mqlWeaviateRolePermission) GetGroupType() *plugin.TValue[string] {
+	return &c.GroupType
+}
+
+func (c *mqlWeaviateRolePermission) GetAlias() *plugin.TValue[string] {
+	return &c.Alias
+}
+
+func (c *mqlWeaviateRolePermission) GetShard() *plugin.TValue[string] {
+	return &c.Shard
+}
+
+func (c *mqlWeaviateRolePermission) GetVerbosity() *plugin.TValue[string] {
+	return &c.Verbosity
+}
+
+func (c *mqlWeaviateRolePermission) GetTenant() *plugin.TValue[string] {
+	return &c.Tenant
+}
+
+func (c *mqlWeaviateRolePermission) GetObject() *plugin.TValue[string] {
+	return &c.Object
+}
+
+func (c *mqlWeaviateRolePermission) GetTargetUser() *plugin.TValue[string] {
+	return &c.TargetUser
+}
+
+func (c *mqlWeaviateRolePermission) GetNamespace() *plugin.TValue[string] {
+	return &c.Namespace
 }
 
 // mqlWeaviateUser for the weaviate.user resource
@@ -811,10 +1619,12 @@ type mqlWeaviateUser struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlWeaviateUserInternal
-	UserId   plugin.TValue[string]
-	UserType plugin.TValue[string]
-	Active   plugin.TValue[bool]
-	Roles    plugin.TValue[[]any]
+	UserId     plugin.TValue[string]
+	UserType   plugin.TValue[string]
+	Active     plugin.TValue[bool]
+	CreatedAt  plugin.TValue[*time.Time]
+	LastUsedAt plugin.TValue[*time.Time]
+	Roles      plugin.TValue[[]any]
 }
 
 // createWeaviateUser creates a new instance of this resource
@@ -861,10 +1671,84 @@ func (c *mqlWeaviateUser) GetActive() *plugin.TValue[bool] {
 	return &c.Active
 }
 
+func (c *mqlWeaviateUser) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlWeaviateUser) GetLastUsedAt() *plugin.TValue[*time.Time] {
+	return &c.LastUsedAt
+}
+
 func (c *mqlWeaviateUser) GetRoles() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Roles, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
 			d, err := c.MqlRuntime.FieldResourceFromRecording("weaviate.user", c.__id, "roles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.roles()
+	})
+}
+
+// mqlWeaviateGroup for the weaviate.group resource
+type mqlWeaviateGroup struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlWeaviateGroupInternal it will be used here
+	GroupId   plugin.TValue[string]
+	GroupType plugin.TValue[string]
+	Roles     plugin.TValue[[]any]
+}
+
+// createWeaviateGroup creates a new instance of this resource
+func createWeaviateGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlWeaviateGroup{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("weaviate.group", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlWeaviateGroup) MqlName() string {
+	return "weaviate.group"
+}
+
+func (c *mqlWeaviateGroup) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlWeaviateGroup) GetGroupId() *plugin.TValue[string] {
+	return &c.GroupId
+}
+
+func (c *mqlWeaviateGroup) GetGroupType() *plugin.TValue[string] {
+	return &c.GroupType
+}
+
+func (c *mqlWeaviateGroup) GetRoles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Roles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("weaviate.group", c.__id, "roles")
 			if err != nil {
 				return nil, err
 			}
@@ -882,12 +1766,13 @@ type mqlWeaviateNode struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlWeaviateNodeInternal it will be used here
-	Name        plugin.TValue[string]
-	Status      plugin.TValue[string]
-	Version     plugin.TValue[string]
-	GitHash     plugin.TValue[string]
-	ShardCount  plugin.TValue[int64]
-	ObjectCount plugin.TValue[int64]
+	Name            plugin.TValue[string]
+	Status          plugin.TValue[string]
+	Version         plugin.TValue[string]
+	GitHash         plugin.TValue[string]
+	ShardCount      plugin.TValue[int64]
+	ObjectCount     plugin.TValue[int64]
+	OperationalMode plugin.TValue[string]
 }
 
 // createWeaviateNode creates a new instance of this resource
@@ -944,4 +1829,8 @@ func (c *mqlWeaviateNode) GetShardCount() *plugin.TValue[int64] {
 
 func (c *mqlWeaviateNode) GetObjectCount() *plugin.TValue[int64] {
 	return &c.ObjectCount
+}
+
+func (c *mqlWeaviateNode) GetOperationalMode() *plugin.TValue[string] {
+	return &c.OperationalMode
 }

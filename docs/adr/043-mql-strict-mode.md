@@ -98,8 +98,8 @@ what this ADR resumes. The remaining pieces are narrow: a mode to switch on,
 resource field access wired to it, and an opt-in that lets each piece of content
 choose.
 
-[pr6633]: https://github.com/mondoohq/cnquery/pull/6633
-[pr7079]: https://github.com/mondoohq/cnquery/pull/7079
+[pr6633]: https://github.com/mondoohq/mql/pull/6633
+[pr7079]: https://github.com/mondoohq/mql/pull/7079
 ## Decision
 
 Introduce **strict mode**: a compile-time mode in which *producing* null is legal
@@ -231,6 +231,10 @@ Strict mode governs **access chains only**. It does not touch:
   happens downstream of that null, not the decision to emit it — and by making the
   downstream consequence loud, it puts real pressure on the 771 AWS call sites to
   be revisited. That is intended, and it is the largest piece of follow-on work.
+  [ADR 046](046-structured-provider-errors.md) is that work, and it settles the
+  question in the direction this section anticipated: a refusal is reported as an
+  error carrying a kind, not as a null, so the nulls strict mode would otherwise
+  have to reason about are not produced in the first place.
 
 ### 4. Strictness is baked into the bytecode, per dereference
 

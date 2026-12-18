@@ -4,7 +4,10 @@
 package resources
 
 import (
+	"time"
+
 	"github.com/cockroachdb/errors"
+	"github.com/google/go-github/v93/github"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -64,6 +67,36 @@ func (g *mqlGithubRepository) pages() (*mqlGithubRepositoryPages, error) {
 		return nil, nil
 	}
 
+	args := pagesArgs(ownerLogin, repoName, pages)
+
+	res, err := CreateResource(g.MqlRuntime, "github.repository.pages", args)
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlGithubRepositoryPages), nil
+}
+
+// pagesCertificateExpiration reads the YYYY-MM-DD expiry date of a Pages HTTPS
+// certificate as midnight UTC. A missing certificate, a missing date and a date
+// in another format are null.
+func pagesCertificateExpiration(cert *github.PagesHTTPSCertificate) *time.Time {
+	if cert == nil || cert.ExpiresAt == nil {
+		return nil
+	}
+	t, err := time.Parse(time.DateOnly, *cert.ExpiresAt)
+	if err != nil {
+		log.Debug().Err(err).Str("expiresAt", *cert.ExpiresAt).Msg("unexpected GitHub Pages certificate expiry format")
+		return nil
+	}
+	return &t
+}
+
+// pagesArgs maps a Pages site onto the resource fields. The certificate fields
+// are null while GitHub has not provisioned a certificate (a site without a
+// custom domain never gets one), and sourceBranch/sourcePath are null for
+// workflow-built sites. They are set to typed nulls, not left out: a field the
+// provider never sets is reported by the runtime as a provider bug.
+func pagesArgs(ownerLogin, repoName string, pages *github.Pages) map[string]*llx.RawData {
 	args := map[string]*llx.RawData{
 		"__id":          llx.StringData("github.repository.pages/" + ownerLogin + "/" + repoName),
 		"url":           llx.StringDataPtr(pages.URL),
@@ -74,28 +107,24 @@ func (g *mqlGithubRepository) pages() (*mqlGithubRepositoryPages, error) {
 		"buildType":     llx.StringDataPtr(pages.BuildType),
 		"public":        llx.BoolData(pages.GetPublic()),
 		"httpsEnforced": llx.BoolData(pages.GetHTTPSEnforced()),
-	}
 
+		"httpsCertificateState":       llx.StringDataPtr(nil),
+		"httpsCertificateDescription": llx.StringDataPtr(nil),
+		"httpsCertificateDomains":     llx.NilData,
+		"httpsCertificateExpiresAt":   llx.StringDataPtr(nil),
+		"httpsCertificateExpiration":  llx.TimeDataPtr(pagesCertificateExpiration(pages.HTTPSCertificate)),
+		"sourceBranch":                llx.StringDataPtr(nil),
+		"sourcePath":                  llx.StringDataPtr(nil),
+	}
 	if cert := pages.HTTPSCertificate; cert != nil {
 		args["httpsCertificateState"] = llx.StringDataPtr(cert.State)
 		args["httpsCertificateDescription"] = llx.StringDataPtr(cert.Description)
 		args["httpsCertificateDomains"] = llx.ArrayData(convert.SliceAnyToInterface[string](cert.Domains), types.String)
 		args["httpsCertificateExpiresAt"] = llx.StringDataPtr(cert.ExpiresAt)
 	}
-	// When HTTPSCertificate is nil the API has not provisioned one yet; leave
-	// the four fields unset so they read as null rather than empty strings.
-
 	if src := pages.Source; src != nil {
 		args["sourceBranch"] = llx.StringDataPtr(src.Branch)
 		args["sourcePath"] = llx.StringDataPtr(src.Path)
 	}
-	// Source is nil for workflow-built sites; leave sourceBranch/sourcePath
-	// unset so consumers can distinguish "legacy build with no branch" from
-	// "workflow build" via null rather than empty string.
-
-	res, err := CreateResource(g.MqlRuntime, "github.repository.pages", args)
-	if err != nil {
-		return nil, err
-	}
-	return res.(*mqlGithubRepositoryPages), nil
+	return args
 }

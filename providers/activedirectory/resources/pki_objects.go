@@ -5,6 +5,7 @@ package resources
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/go-ldap/ldap/v3"
@@ -28,15 +29,15 @@ func pkiObjectClass(classes []string) string {
 		"msPKI-Enterprise-Oid":   true,
 		"cRLDistributionPoint":   true,
 	}
-	for i := len(classes) - 1; i >= 0; i-- {
-		if known[classes[i]] {
-			return classes[i]
+	for _, class := range slices.Backward(classes) {
+		if known[class] {
+			return class
 		}
 	}
 	return classes[len(classes)-1]
 }
 
-func (a *mqlActivedirectory) pkiObjects() ([]interface{}, error) {
+func (a *mqlActivedirectory) pkiObjects() ([]any, error) {
 	conn := a.MqlRuntime.Connection.(*connection.ActiveDirectoryConnection)
 
 	baseDN := fmt.Sprintf("CN=Public Key Services,CN=Services,%s", conn.ConfigDN())
@@ -51,6 +52,7 @@ func (a *mqlActivedirectory) pkiObjects() ([]interface{}, error) {
 		"nTSecurityDescriptor",
 		"whenCreated",
 		"whenChanged",
+		"cACertificate",
 	}
 
 	entries, err := connection.PagedSearch(conn.LDAPConn(), ldap.NewSearchRequest(
@@ -64,12 +66,12 @@ func (a *mqlActivedirectory) pkiObjects() ([]interface{}, error) {
 	if err != nil {
 		if ldap.IsErrorWithCode(err, ldap.LDAPResultNoSuchObject) {
 			log.Warn().Str("baseDN", baseDN).Msg("CN=Public Key Services not found, skipping PKI objects")
-			return []interface{}{}, nil
+			return []any{}, nil
 		}
 		return nil, fmt.Errorf("failed to query PKI objects: %w", err)
 	}
 
-	res := make([]interface{}, 0, len(entries))
+	res := make([]any, 0, len(entries))
 	for _, entry := range entries {
 		dn := connection.GetStringAttr(entry, "distinguishedName")
 
@@ -105,7 +107,7 @@ func (a *mqlActivedirectory) pkiObjects() ([]interface{}, error) {
 			isVulnESC5 = len(dangerousPrincipals) > 0
 		}
 
-		principalItems := make([]interface{}, len(dangerousPrincipals))
+		principalItems := make([]any, len(dangerousPrincipals))
 		for i, p := range dangerousPrincipals {
 			principalItems[i] = p
 		}
@@ -123,9 +125,22 @@ func (a *mqlActivedirectory) pkiObjects() ([]interface{}, error) {
 		if err != nil {
 			return nil, err
 		}
+		resource.(*mqlActivedirectoryPkiObject).cacheCACertificates = entry.GetRawAttributeValues("cACertificate")
 
 		res = append(res, resource)
 	}
 
 	return res, nil
+}
+
+type mqlActivedirectoryPkiObjectInternal struct {
+	cacheCACertificates [][]byte
+}
+
+func (a *mqlActivedirectoryPkiObject) certificates() ([]any, error) {
+	items, err := derCertificatesToResources(a.MqlRuntime, a.cacheCACertificates)
+	if err != nil {
+		return nil, fmt.Errorf("cACertificate of %q: %w", a.DistinguishedName.Data, err)
+	}
+	return items, nil
 }

@@ -4,7 +4,6 @@
 package resources
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -25,7 +24,7 @@ func (r *mqlWindsurf) id() (string, error) {
 	return "windsurf/" + r.ConfigPath.Data, nil
 }
 
-func (r *mqlWindsurf) rules() ([]interface{}, error) {
+func (r *mqlWindsurf) rules() ([]any, error) {
 	afs := connectionAfs(r.MqlRuntime)
 	memoriesDir := filepath.Join(r.ConfigPath.Data, "memories")
 
@@ -37,7 +36,7 @@ func (r *mqlWindsurf) rules() ([]interface{}, error) {
 		return nil, err
 	}
 
-	var result []interface{}
+	var result []any
 	for _, entry := range entries {
 		if entry.IsDir() {
 			continue
@@ -56,7 +55,7 @@ func (r *mqlWindsurf) rules() ([]interface{}, error) {
 
 		ruleName := strings.TrimSuffix(name, filepath.Ext(name))
 		res, err := NewResource(r.MqlRuntime, "windsurf.rule", map[string]*llx.RawData{
-			"__id":    llx.StringData("windsurf.rule/" + name),
+			"__id":    llx.StringData(aiChildID("windsurf.rule", r.ConfigPath.Data, name)),
 			"name":    llx.StringData(ruleName),
 			"content": llx.StringData(string(data)),
 			"source":  llx.StringData(rulePath),
@@ -69,12 +68,13 @@ func (r *mqlWindsurf) rules() ([]interface{}, error) {
 	return result, nil
 }
 
-func (r *mqlWindsurf) mcpServers() ([]interface{}, error) {
+func (r *mqlWindsurf) mcpServers() ([]any, error) {
 	afs := connectionAfs(r.MqlRuntime)
 	configDir := r.ConfigPath.Data
 
 	// Windsurf stores MCP config in mcp_config.json
-	data, err := afs.ReadFile(filepath.Join(configDir, "mcp_config.json"))
+	configFile := filepath.Join(configDir, "mcp_config.json")
+	data, err := afs.ReadFile(configFile)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, nil
@@ -83,26 +83,32 @@ func (r *mqlWindsurf) mcpServers() ([]interface{}, error) {
 	}
 
 	var config windsurfMCPConfig
-	if err := json.Unmarshal(data, &config); err != nil {
+	if err := unmarshalJSONConfig(data, &config); err != nil {
 		return nil, fmt.Errorf("failed to parse windsurf mcp_config.json: %w", err)
 	}
 
-	var result []interface{}
+	var result []any
 	for name, server := range config.McpServers {
 		url := server.URL
 		if url == "" {
 			url = server.ServerURL
 		}
 
-		res, err := NewResource(r.MqlRuntime, "windsurf.mcpServer", map[string]*llx.RawData{
-			"__id":    llx.StringData("windsurf.mcpServer/" + name),
+		fields := map[string]*llx.RawData{
+			"__id":    llx.StringData(aiChildID("windsurf.mcpServer", configDir, name)),
 			"name":    llx.StringData(name),
 			"type":    llx.StringData(deriveMcpTransport(server.Type, server.Command, url)),
 			"command": llx.StringData(server.Command),
-			"args":    strSliceToArrayData(server.Args),
-			"url":     llx.StringData(url),
+			"args":    mcpArgsData(server.Args),
+			"url":     llx.StringData(redactURL(url)),
 			"hasEnv":  llx.BoolData(len(server.Env) > 0),
-		})
+
+			"hasHeaders":  llx.BoolData(len(server.Headers) > 0),
+			"headerNames": mcpHeaderNamesData(mapKeys(server.Headers)),
+			"source":      llx.StringData(configFile),
+		}
+		setMcpServerShape(fields, server.Command, server.Args, url, mapKeys(server.Env))
+		res, err := NewResource(r.MqlRuntime, "windsurf.mcpServer", fields)
 		if err != nil {
 			return nil, err
 		}
@@ -111,7 +117,7 @@ func (r *mqlWindsurf) mcpServers() ([]interface{}, error) {
 	return result, nil
 }
 
-func (r *mqlWindsurf) skills() ([]interface{}, error) {
+func (r *mqlWindsurf) skills() ([]any, error) {
 	return agentSkills(r.MqlRuntime, "windsurf.skill", r.ConfigPath.Data, defaultWindsurfConfigDir,
 		filepath.Join(defaultWindsurfConfigDir, "skills"), filepath.Join(r.ConfigPath.Data, "skills"))
 }
@@ -122,8 +128,12 @@ func (r *mqlWindsurfRule) id() (string, error) {
 	return "windsurf.rule/" + r.Name.Data, nil
 }
 
-func (r *mqlWindsurf) repos() ([]interface{}, error) {
-	return gitReposFromPaths(r.MqlRuntime, "windsurf.repo", vscodeWorkspaceFolders(r.MqlRuntime, "Windsurf"))
+func (r *mqlWindsurf) repos() ([]any, error) {
+	folders, err := vscodeWorkspaceFolders(r.MqlRuntime, "Windsurf")
+	if err != nil {
+		return nil, err
+	}
+	return gitReposFromPaths(r.MqlRuntime, "windsurf.repo", folders)
 }
 
 func (r *mqlWindsurfRepo) id() (string, error) {
@@ -169,4 +179,5 @@ type windsurfMCPServer struct {
 	URL       string            `json:"url"`
 	ServerURL string            `json:"serverUrl"`
 	Env       map[string]string `json:"env"`
+	Headers   map[string]string `json:"headers"`
 }

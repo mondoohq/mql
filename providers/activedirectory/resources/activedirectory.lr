@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/activedirectory"
 option go_package = "go.mondoo.com/mql/providers/activedirectory/resources"
@@ -18,7 +19,9 @@ option root = "activedirectory"
 // objects under CN=Public Key Services), DNS-integrated zones, and the
 // hardening signals auditors check on the contacted DC: LDAP signing,
 // LDAP channel binding, SMB signing, SMBv1 still accepted, SMB3 encryption,
-// SMB null / guest sessions, the highest negotiated SMB dialect, plus
+// SMB null / guest sessions, the highest negotiated SMB dialect, the TLS
+// version, cipher suite, key exchange group, and certificate of the LDAP
+// connection, plus
 // metadata used by attack-path tooling (LAPS schema extension, machine-
 // account quota, AD Recycle Bin, schema version) and the dangerous-ACL
 // delegations across critical objects.
@@ -89,6 +92,34 @@ activedirectory @defaults("domain functionalLevel") @root {
   smbHighestDialect() string
   // Whether LDAP channel binding is required (LdapEnforceChannelBinding == 2 via remote registry)
   ldapChannelBindingRequired() bool
+  // TLS protocol version of the LDAP connection
+  //
+  // Version negotiated with the domain controller on the LDAPS or StartTLS
+  // connection, for example "TLS 1.2" or "TLS 1.3". The scan offers TLS 1.2
+  // and later, so this is the highest version both sides accept. Null when
+  // the connection uses plain LDAP.
+  ldapTlsVersion() string
+  // TLS cipher suite of the LDAP connection
+  //
+  // IANA name of the cipher suite negotiated with the domain controller, for
+  // example "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384" or "TLS_AES_256_GCM_SHA384".
+  // Null when the connection uses plain LDAP.
+  ldapTlsCipherSuite() string
+  // TLS key exchange group of the LDAP connection
+  //
+  // IANA name of the named group negotiated with the domain controller, for
+  // example "X25519MLKEM768", "x25519", "secp256r1", or "secp384r1". The scan
+  // offers the hybrid post-quantum group X25519MLKEM768 alongside the
+  // classical groups, so a classical group means the domain controller did
+  // not select the hybrid one. Null when the connection uses plain LDAP, or
+  // for a TLS 1.2 session with RSA key exchange, which uses no named group.
+  ldapTlsKeyExchangeGroup() string
+  // TLS certificate of the domain controller
+  //
+  // Leaf certificate the domain controller presented on the LDAP connection,
+  // with its subject, issuer, signature algorithm, key usage, and validity.
+  // Null when the connection uses plain LDAP.
+  ldapTlsCertificate() network.certificate
 }
 
 // Active Directory domain controller
@@ -258,6 +289,15 @@ activedirectory.user @defaults("sAMAccountName displayName enabled") {
   isStale bool
   // Group memberships (direct)
   memberOf []string
+  // Primary group RID
+  //
+  // Relative identifier of the account's primary group, for example 513 for
+  // Domain Users, 512 for Domain Admins, 519 for Enterprise Admins, or 518
+  // for Schema Admins. Primary group membership is a full membership but it
+  // never appears in memberOf and the account never appears in the group's
+  // member list, so a privileged value here is a group membership that a
+  // memberOf review will not show.
+  primaryGroupId int
   // Whether user is member of Domain Admins
   isDomainAdmin() bool
   // Whether user is member of Enterprise Admins
@@ -392,6 +432,14 @@ activedirectory.computer @defaults("name operatingSystem enabled") {
   constrainedDelegationTargets []string
   // Resource-based constrained delegation configured
   rbcd bool
+  // Resource-based constrained delegation trustees
+  //
+  // Security identifiers of the principals granted rights in the
+  // msDS-AllowedToActOnBehalfOfOtherIdentity security descriptor. These are
+  // the accounts that can request Kerberos service tickets to this host on
+  // behalf of any user, which is what makes a resource-based constrained
+  // delegation entry a finding. Empty when rbcd is false.
+  rbcdPrincipals []string
   // Service Principal Names
   servicePrincipalNames []string
   // Whether LAPS is deployed on this computer
@@ -526,10 +574,15 @@ activedirectory.trust @defaults("targetDomain trustType trustDirection") {
   // Whether selective authentication is used
   selectiveAuthentication bool
   // Whether the trust uses AES encryption
+  //
+  // True when msDS-SupportedEncryptionTypes on the trusted-domain object
+  // enables AES128 or AES256. When that attribute is not set, true when the
+  // trust attributes enable AES keys.
   aesEncryption bool
   // Whether the trust uses RC4 encryption (weak)
   //
-  // True when RC4 is negotiated for the trust. Windows trusts default to
+  // True when msDS-SupportedEncryptionTypes on the trusted-domain object
+  // enables RC4. When that attribute is not set, Windows trusts default to
   // RC4 unless AES keys are enabled on the trust, and MIT trusts report
   // RC4 from their own encryption flag.
   rc4Encryption bool
@@ -639,7 +692,7 @@ activedirectory.certificateTemplate @defaults("name") {
 // Single Enterprise CA enrollment-service entry: identity,
 // distinguished name, the DNS hostname of the CA server, CA type
 // (Enterprise Root, Enterprise Subordinate), the CA certificate
-// expiration, and the templates published on this CA. Surfaces the
+// and its expiration, and the templates published on this CA. Surfaces the
 // security-relevant ACLs and endpoints: whether any low-privileged
 // principal holds ManageCA or ManageCertificates rights (ESC7) along
 // with the principal list, whether the CA exposes HTTP (non-TLS)
@@ -654,14 +707,23 @@ activedirectory.certificateAuthority @defaults("name") {
   dnsHostname string
   // CA type
   //
-  // One of Enterprise Root (the CA certificate is self-signed),
+  // One of Enterprise Root (the CA certificate names itself as issuer),
   // Enterprise Subordinate (issued by another CA), or Enterprise when
-  // the CA certificate cannot be parsed to determine the role.
+  // the CA certificate is missing or cannot be parsed to determine the role.
   caType string
   // Certificate template CN names published on this CA
   certificateTemplates []string
   // CA certificate expiration
+  //
+  // Null when the CA certificate is missing or cannot be parsed.
   certificateExpiration time
+  // CA certificate
+  //
+  // The certificate the CA publishes in the cACertificate attribute of its
+  // enrollment service object, with its subject, issuer, validity, signature
+  // algorithm, and public key algorithm and size. Null when the object holds
+  // no certificate, an error when the value does not parse as a certificate.
+  certificate() network.certificate
   // Whether the CA is exposed to ESC7
   //
   // True when a low-privileged principal holds ManageCA,
@@ -690,8 +752,8 @@ activedirectory.certificateAuthority @defaults("name") {
 // Single PKI container or object below `CN=Public Key
 // Services,CN=Services,CN=Configuration` (NTAuthCertificates, AIA, the
 // Certificate Templates container, Enrollment Services, and similar):
-// name, distinguished name, primary object class, and lifecycle
-// timestamps. The `isVulnerableESC5` flag and `dangerousAclPrincipals`
+// name, distinguished name, primary object class, lifecycle timestamps,
+// and the CA certificates the object stores. The `isVulnerableESC5` flag and `dangerousAclPrincipals`
 // list highlight write-equivalent ACL grants on these objects, which
 // allow domain-wide AD CS takeover.
 activedirectory.pkiObject @defaults("name objectClass") {
@@ -726,6 +788,16 @@ activedirectory.pkiObject @defaults("name objectClass") {
   // GenericWrite on this object. A non-empty list is what sets
   // isVulnerableESC5.
   dangerousAclPrincipals []string
+  // CA certificates stored on the object
+  //
+  // The values of the object's cACertificate attribute, with their subject,
+  // issuer, validity, signature algorithm, and public key algorithm and size.
+  // On CN=NTAuthCertificates these are the CAs trusted to issue smart card and
+  // PKINIT logon certificates; under CN=Certification Authorities, the root CAs
+  // every domain member trusts; under CN=AIA, the published CA and cross
+  // certificates. Empty for objects that hold no certificate. Values that do
+  // not parse as certificates are left out; an error when none of them parses.
+  certificates() []network.certificate
 }
 
 // Active Directory-integrated DNS zone

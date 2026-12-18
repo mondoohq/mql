@@ -8,7 +8,16 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
+
+func TestKmsKeyFromRefEmptyRefIsNull(t *testing.T) {
+	var state plugin.State
+	key, err := kmsKeyFromRef(nil, "us-east-1", "", &state)
+	assert.NoError(t, err)
+	assert.Nil(t, key)
+	assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, state)
+}
 
 func TestNormalizeKmsKeyRef(t *testing.T) {
 	tests := []struct {

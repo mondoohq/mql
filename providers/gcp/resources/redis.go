@@ -218,7 +218,7 @@ func (g *mqlGcpProjectRedisServiceInstance) id() (string, error) {
 //
 // https://www.googleapis.com/auth/cloud-platform
 //
-// Docs https://cloud.google.com/memorystore/docs/redis/reference/rest/v1/projects.locations/list#authorization-scopes
+// Docs https://docs.cloud.google.com/memorystore/docs/redis/reference/rest/v1/projects.locations/list#authorization-scopes
 func (g *mqlGcpProjectRedisService) instances() ([]any, error) {
 	// when the service is not enabled, we return nil
 	enabled, err := g.isEnabled()
@@ -710,6 +710,7 @@ func (g *mqlGcpProjectRedisService) clusters() ([]any, error) {
 		mqlCluster, err := CreateResource(g.MqlRuntime, "gcp.project.redisService.cluster", map[string]*llx.RawData{
 			"projectId":                     llx.StringData(projectId),
 			"name":                          llx.StringData(cluster.Name),
+			"location":                      llx.StringData(locationFromResourceName(cluster.Name)),
 			"uid":                           llx.StringData(cluster.Uid),
 			"state":                         llx.StringData(cluster.State.String()),
 			"stateInfo":                     llx.DictData(stateInfo),
@@ -751,6 +752,9 @@ func (g *mqlGcpProjectRedisService) clusters() ([]any, error) {
 			"serverCaPool":                         llx.StringData(serverCaPool),
 			"pscServiceAttachments":                llx.ArrayData(pscServiceAttachments, types.Dict),
 			"asyncClusterEndpointsDeletionEnabled": llx.BoolDataPtr(cluster.AsyncClusterEndpointsDeletionEnabled),
+			"aclPolicy":                            llx.StringData(cluster.AclPolicy),
+			"aclPolicyAppliedRevision":             llx.StringData(cluster.GetAclPolicyInfo().GetAppliedAclPolicyRevision()),
+			"aclPolicyAppliedRevisionNumber":       llx.IntData(cluster.GetAclPolicyInfo().GetAppliedAclPolicyRevisionNumber()),
 		})
 		if err != nil {
 			return nil, err
@@ -1328,4 +1332,122 @@ func clusterConvertConnectionDetails(runtime *plugin.Runtime, projectId, cluster
 // isEnabled reports whether the API is enabled on this project.
 func (g *mqlGcpProjectRedisService) isEnabled() (bool, error) {
 	return g.resolveEnabled(g.MqlRuntime, g.ProjectId, service_redis)
+}
+
+func (c *mqlGcpProjectRedisServiceCluster) caPool() (*mqlGcpProjectCertificateAuthorityServiceCaPool, error) {
+	if c.ServerCaPool.Error != nil {
+		return nil, c.ServerCaPool.Error
+	}
+	pool, err := getCaPoolByName(c.MqlRuntime, c.ServerCaPool.Data, c.ProjectId.Data)
+	if err != nil {
+		return nil, err
+	}
+	if pool == nil {
+		c.CaPool.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return pool, nil
+}
+
+func (c *mqlGcpProjectRedisServiceInstanceServerCaCert) certificate() (plugin.Resource, error) {
+	if c.Cert.Error != nil {
+		return nil, c.Cert.Error
+	}
+	return certificateFromPem(c.MqlRuntime, &c.Certificate, fmt.Sprintf("Redis server CA certificate %q", c.SerialNumber.Data), c.Cert.Data)
+}
+
+// memorystoreCaSource says which certificate authority signs the server
+// certificates of a Memorystore instance or Redis cluster, read from its
+// server CA mode. The API reports the mode as GOOGLE_MANAGED_PER_INSTANCE_CA
+// or with a SERVER_CA_MODE_ prefix, depending on the enum alias.
+type memorystoreCaSource int
+
+const (
+	// memorystoreCaPerInstance is a Google-managed CA of the instance itself,
+	// which is also the default when the mode is unset.
+	memorystoreCaPerInstance memorystoreCaSource = iota
+	// memorystoreCaSharedRegional is the Google-managed CA shared by the region.
+	memorystoreCaSharedRegional
+	// memorystoreCaCustomerPool is a customer-managed Certificate Authority
+	// Service pool.
+	memorystoreCaCustomerPool
+)
+
+func memorystoreCaSourceOf(mode string) memorystoreCaSource {
+	switch {
+	case strings.HasSuffix(mode, "GOOGLE_MANAGED_SHARED_CA"):
+		return memorystoreCaSharedRegional
+	case strings.HasSuffix(mode, "CUSTOMER_MANAGED_CAS_CA"):
+		return memorystoreCaCustomerPool
+	}
+	return memorystoreCaPerInstance
+}
+
+// sharedRegionalCaName returns the name of the regional shared certificate
+// authority for the location of a regional resource name
+// (projects/{project}/locations/{location}/...). Returns "" when the name
+// carries no project or location.
+func sharedRegionalCaName(resourceName string) string {
+	parts := strings.Split(resourceName, "/")
+	if len(parts) < 4 || parts[0] != "projects" || parts[2] != "locations" || parts[1] == "" || parts[3] == "" {
+		return ""
+	}
+	return "projects/" + parts[1] + "/locations/" + parts[3] + "/sharedRegionalCertificateAuthority"
+}
+
+func (c *mqlGcpProjectRedisServiceCluster) serverCaCertificates() ([]any, error) {
+	if c.Name.Error != nil {
+		return nil, c.Name.Error
+	}
+	if c.ServerCaMode.Error != nil {
+		return nil, c.ServerCaMode.Error
+	}
+	source := memorystoreCaSourceOf(c.ServerCaMode.Data)
+	if source == memorystoreCaCustomerPool {
+		return []any{}, nil
+	}
+
+	conn := c.MqlRuntime.Connection.(*connection.GcpConnection)
+	creds, err := conn.Credentials(rediscluster.DefaultAuthScopes()...)
+	if err != nil {
+		return nil, err
+	}
+	ctx := context.Background()
+	clusterSvc, err := rediscluster.NewCloudRedisClusterClient(ctx, option.WithCredentials(creds), connection.GRPCClientTraceOption())
+	if err != nil {
+		return nil, err
+	}
+	defer clusterSvc.Close()
+
+	var pems []string
+	if source == memorystoreCaSharedRegional {
+		name := sharedRegionalCaName(c.Name.Data)
+		if name == "" {
+			return nil, fmt.Errorf("cannot derive the region of Redis cluster %q", c.Name.Data)
+		}
+		ca, err := clusterSvc.GetSharedRegionalCertificateAuthority(ctx, &clusterpb.GetSharedRegionalCertificateAuthorityRequest{Name: name})
+		if err != nil {
+			if rerr := classifyRefusal(err, "redis.locations.get"); rerr != nil {
+				return nil, rerr
+			}
+			return nil, err
+		}
+		for _, chain := range ca.GetManagedServerCa().GetCaCerts() {
+			pems = append(pems, chain.GetCertificates()...)
+		}
+	} else {
+		ca, err := clusterSvc.GetClusterCertificateAuthority(ctx, &clusterpb.GetClusterCertificateAuthorityRequest{
+			Name: c.Name.Data + "/certificateAuthority",
+		})
+		if err != nil {
+			if rerr := classifyRefusal(err, "redis.clusters.get"); rerr != nil {
+				return nil, rerr
+			}
+			return nil, err
+		}
+		for _, chain := range ca.GetManagedServerCa().GetCaCerts() {
+			pems = append(pems, chain.GetCertificates()...)
+		}
+	}
+	return certificatesFromPem(c.MqlRuntime, pems...)
 }

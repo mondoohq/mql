@@ -18,7 +18,7 @@ var Config = plugin.Provider{
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root:    "stackit",
 	ID:      "go.mondoo.com/mql/providers/stackit",
-	Version: "13.7.1",
+	Version: "14.8.0",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
@@ -64,6 +64,11 @@ You can also pass credentials via STACKIT environment variables
 				resources.DiscoveryRabbitMq,
 				resources.DiscoveryLogMe,
 				resources.DiscoverySecretsManager,
+				resources.DiscoveryValkey,
+				resources.DiscoveryLoadBalancers,
+				resources.DiscoveryAlbLoadBalancers,
+				resources.DiscoveryObservability,
+				resources.DiscoveryDnsZones,
 			},
 			Flags: []plugin.Flag{
 				{
@@ -139,6 +144,11 @@ You can also pass credentials via STACKIT environment variables
 						"rabbitmq":        nil,
 						"logme":           nil,
 						"secrets-manager": nil,
+						"valkey":          nil,
+						"load-balancer":   nil,
+						"alb":             nil,
+						"observability":   nil,
+						"dns":             nil,
 					},
 				},
 			},

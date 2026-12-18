@@ -64,9 +64,7 @@ func (s *Service) Connect(req *plugin.ConnectReq, callback plugin.ProviderCallba
 			pi.Apply(req.Asset.Platform)
 		}
 
-		req.Asset.PlatformIds = []string{
-			"//platformid.api.mondoo.com/runtime/proxmox/host/" + host,
-		}
+		req.Asset.PlatformIds = platformIDs(host)
 
 		return plugin.NewRuntime(
 			conn,
@@ -133,4 +131,15 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 			Connections: []*inventory.Config{conf},
 		},
 	}, nil
+}
+
+// platformIDs returns the platform ids of a Proxmox host asset. The first id
+// uses the platformid.api.mondoo.app domain like every other provider. The
+// second is the id earlier versions built under platformid.api.mondoo.com; it
+// stays so an asset scanned before keeps its identity.
+func platformIDs(host string) []string {
+	return []string{
+		"//platformid.api.mondoo.app/runtime/proxmox/host/" + host,
+		"//platformid.api.mondoo.com/runtime/proxmox/host/" + host,
+	}
 }

@@ -4,6 +4,7 @@
 package sudo_test
 
 import (
+	"os"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -113,6 +114,27 @@ Configure options: --prefix=/usr --with-pam
 `
 	got := sudo.ParseVersionOutput(out)
 	assert.False(t, got.PythonSupport, "no python signal should mean no python support")
+	assert.True(t, got.HasConfigureOptions)
+}
+
+// Measured: `sudo -V` of sudo 1.9.15p5 (sudo-1.9.15p5-150600.3.12.1) on SLES
+// 15 SP6 (registry.suse.com/bci/bci-base:15.6), 2026-12-04, run as root and
+// as an unprivileged user. sudo prints the Configure options line only to
+// root (src/sudo.c), so only the root output shows --enable-python.
+func TestParseVersionOutput_ConfigureOptionsRootOnly(t *testing.T) {
+	root, err := os.ReadFile("testdata/sles15sp6_root.txt")
+	require.NoError(t, err)
+	got := sudo.ParseVersionOutput(string(root))
+	assert.Equal(t, "1.9.15p5", got.Version)
+	assert.True(t, got.HasConfigureOptions)
+	assert.True(t, got.PythonSupport)
+
+	nonRoot, err := os.ReadFile("testdata/sles15sp6_nonroot.txt")
+	require.NoError(t, err)
+	got = sudo.ParseVersionOutput(string(nonRoot))
+	assert.Equal(t, "1.9.15p5", got.Version)
+	assert.False(t, got.HasConfigureOptions)
+	assert.False(t, got.PythonSupport)
 }
 
 func TestParseVersionOutput_IOPluginNormalization(t *testing.T) {
@@ -140,6 +162,7 @@ Sudoers audit plugin version 1.9.5p2
 	assert.Equal(t, "1.9.5p2", got.Version)
 	assert.Len(t, got.Plugins, 3) // policy + io + audit
 	assert.False(t, got.PythonSupport, "non-root output without python plugin = no support detected")
+	assert.False(t, got.HasConfigureOptions)
 }
 
 func TestParseVersionOutput_LegacySudo18(t *testing.T) {
@@ -233,6 +256,70 @@ func TestParseVisudoErrors_ColonFormat(t *testing.T) {
 	assert.Equal(t, "Invalid Defaults entry: badparam", errs[0].Message)
 }
 
+func TestParseVisudoErrors_SudoRsPosition(t *testing.T) {
+	// Measured: sudo-rs 0.2.13-0ubuntu1.2 on ubuntu:26.04, 2026-12-04,
+	// `visudo -c -f /tmp/t` on a file holding only the Defaults line.
+	out := `/tmp/t:1:10: syntax error: unknown setting: 'logfile'
+Defaults logfile="/var/log/sudo.log"
+         ^~~~~~~
+visudo: invalid sudoers file
+`
+	errs := sudo.ParseVisudoErrors(out)
+	require.Len(t, errs, 1)
+	assert.Equal(t, "/tmp/t", errs[0].File)
+	assert.Equal(t, 1, errs[0].Line)
+	assert.Equal(t, "syntax error: unknown setting: 'logfile'", errs[0].Message)
+}
+
+func TestParseVisudoErrors_SudoRsPathWithColonMessage(t *testing.T) {
+	// Synthetic: two sudo-rs errors, the second in an include whose message
+	// itself holds "a:1:2"; no target showed this.
+	out := `/etc/sudoers:3:1: syntax error: expected command
+/etc/sudoers.d/extra:12:5: syntax error: unknown host a:1:2
+`
+	errs := sudo.ParseVisudoErrors(out)
+	require.Len(t, errs, 2)
+	assert.Equal(t, "/etc/sudoers", errs[0].File)
+	assert.Equal(t, 3, errs[0].Line)
+	assert.Equal(t, "/etc/sudoers.d/extra", errs[1].File)
+	assert.Equal(t, 12, errs[1].Line)
+	assert.Equal(t, "syntax error: unknown host a:1:2", errs[1].Message)
+}
+
+func TestParseVisudoErrors_SudoRsElevatedReportsEachErrorOnce(t *testing.T) {
+	// Measured: Ubuntu 27.04 (daily, 2026-12-10), sudo-rs 0.2.14 as the sudo
+	// alternative. As root, `env LC_ALL=C /usr/sbin/visudo -c 2>&1` prints
+	// six errors. A scan elevated with sudo runs `sudo env LC_ALL=C
+	// /usr/sbin/visudo -c 2>&1`, and sudo-rs prints the same six problems,
+	// without the "syntax error: " prefix, before visudo-rs runs.
+	root, err := os.ReadFile("testdata/ubuntu2704_root_visudo.txt")
+	require.NoError(t, err)
+	elevated, err := os.ReadFile("testdata/ubuntu2704_sudo_rs_elevated_visudo.txt")
+	require.NoError(t, err)
+
+	want := sudo.ParseVisudoErrors(string(root))
+	require.Len(t, want, 6)
+	assert.Equal(t, sudo.ValidationError{
+		File: "/etc/sudoers.d/mqltest", Line: 7,
+		Message: "syntax error: unknown setting: 'requiretty'",
+	}, want[2])
+
+	assert.Equal(t, want, sudo.ParseVisudoErrors(string(elevated)))
+}
+
+func TestParseVisudoErrors_SudoRsDuplicates(t *testing.T) {
+	// Synthetic: visudo-rs's line before sudo-rs's, and a problem only
+	// sudo-rs printed; no target showed this order.
+	out := `/etc/sudoers.d/a:7:21: syntax error: unknown setting: 'requiretty'
+/etc/sudoers.d/a:7:21: unknown setting: 'requiretty'
+/etc/sudoers.d/a:8:20: unknown setting: 'logfile'
+`
+	assert.Equal(t, []sudo.ValidationError{
+		{File: "/etc/sudoers.d/a", Line: 7, Message: "syntax error: unknown setting: 'requiretty'"},
+		{File: "/etc/sudoers.d/a", Line: 8, Message: "unknown setting: 'logfile'"},
+	}, sudo.ParseVisudoErrors(out))
+}
+
 func TestParseVisudoErrors_MixedFormats(t *testing.T) {
 	// Both formats can appear in the same run (e.g., a syntax error in
 	// one included file and an unknown defaults entry in another).
@@ -324,4 +411,47 @@ Sudoers policy plugin version 1.9.5
 	got := sudo.ParseVersionOutput(out)
 	assert.Equal(t, "1.9.5", got.Version)
 	assert.Len(t, got.Plugins, 1)
+}
+
+// sudoRsVOutput is `sudo -V` on Ubuntu 26.04, where /usr/bin/sudo resolves
+// through update-alternatives to sudo-rs (/usr/lib/cargo/bin/sudo).
+const sudoRsVOutput = "sudo-rs 0.2.13-0ubuntu1.2\n"
+
+// ubuntu2404SudoVOutput is the head of `sudo -V` run as root on Ubuntu 24.04
+// (sudo 1.9.15p5), configure options elided.
+const ubuntu2404SudoVOutput = `Sudo version 1.9.15p5
+Configure options: --build=x86_64-linux-gnu --prefix=/usr --with-pam --with-logging=syslog
+Sudoers policy plugin version 1.9.15p5
+Sudoers file grammar version 50
+
+Sudoers path: /etc/sudoers
+Authentication methods: 'pam'
+`
+
+func TestParseVersionOutput_Implementation(t *testing.T) {
+	cases := []struct {
+		name     string
+		in       string
+		wantImpl string
+		wantVer  string
+	}{
+		{"sudo-rs on Ubuntu 26.04 drops package revision", sudoRsVOutput, sudo.ImplementationSudoRs, "0.2.13"},
+		{"sudo-rs upstream build", "sudo-rs 0.2.8\n", sudo.ImplementationSudoRs, "0.2.8"},
+		{"sudo on Ubuntu 24.04", ubuntu2404SudoVOutput, sudo.ImplementationSudo, "1.9.15p5"},
+		{"sudo on Debian 12", fullSudoVOutput, sudo.ImplementationSudo, "1.9.13p3"},
+		{"unrecognized banner", "nothing to see here\n", "", ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := sudo.ParseVersionOutput(c.in)
+			assert.Equal(t, c.wantImpl, got.Implementation)
+			assert.Equal(t, c.wantVer, got.Version)
+		})
+	}
+}
+
+func TestParseVersionOutput_SudoRsHasNoPlugins(t *testing.T) {
+	got := sudo.ParseVersionOutput(sudoRsVOutput)
+	assert.Empty(t, got.Plugins)
+	assert.False(t, got.PythonSupport)
 }

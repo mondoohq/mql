@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/rs/zerolog/log"
-	gitlab "gitlab.com/gitlab-org/api/client-go/v2"
+	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/gitlab/connection"
@@ -22,12 +22,12 @@ import (
 // the version and edition it runs.
 //
 // Everything here except gitlab.metadata needs an administrator token on a
-// self-managed instance. gitlab.com answers 403 for a normal account, and
-// older self-managed releases simply do not have some of these settings.
-// Neither case is a scan failure, and neither may be reported as "switched
-// off": a collection the token could not read is null, a collection that is
-// genuinely empty is an empty list, and a setting the instance never sent is
-// a null field.
+// self-managed instance. gitlab.com answers 403 for a normal account, which is
+// a refusal, and older self-managed releases simply do not have some of these
+// settings. Neither may be reported as "switched off": a collection the
+// token could not read is a refusal (null without structured errors), a
+// collection that is genuinely empty is an empty list, and a setting the
+// instance never sent is a null field.
 //
 // No secret material is modeled. Variable values, webhook tokens, and OAuth
 // client secrets are all omitted, and only their presence is reported where
@@ -75,6 +75,77 @@ type instanceSettingsPolicy struct {
 	// CI job token scope and package registry exposure
 	EnforceCIInboundJobTokenScopeEnabled   *bool `json:"enforce_ci_inbound_job_token_scope_enabled"`
 	PackageRegistryAllowAnyoneToPullOption *bool `json:"package_registry_allow_anyone_to_pull_option"`
+
+	// request rate limits and throttles
+	ThrottleUnauthenticatedAPIEnabled               *bool  `json:"throttle_unauthenticated_api_enabled"`
+	ThrottleUnauthenticatedAPIRequestsPerPeriod     *int64 `json:"throttle_unauthenticated_api_requests_per_period"`
+	ThrottleUnauthenticatedAPIPeriodInSeconds       *int64 `json:"throttle_unauthenticated_api_period_in_seconds"`
+	ThrottleAuthenticatedAPIEnabled                 *bool  `json:"throttle_authenticated_api_enabled"`
+	ThrottleAuthenticatedAPIRequestsPerPeriod       *int64 `json:"throttle_authenticated_api_requests_per_period"`
+	ThrottleAuthenticatedAPIPeriodInSeconds         *int64 `json:"throttle_authenticated_api_period_in_seconds"`
+	ThrottleUnauthenticatedWebEnabled               *bool  `json:"throttle_unauthenticated_web_enabled"`
+	ThrottleUnauthenticatedWebRequestsPerPeriod     *int64 `json:"throttle_unauthenticated_web_requests_per_period"`
+	ThrottleUnauthenticatedWebPeriodInSeconds       *int64 `json:"throttle_unauthenticated_web_period_in_seconds"`
+	ThrottleAuthenticatedWebEnabled                 *bool  `json:"throttle_authenticated_web_enabled"`
+	ThrottleAuthenticatedWebRequestsPerPeriod       *int64 `json:"throttle_authenticated_web_requests_per_period"`
+	ThrottleAuthenticatedWebPeriodInSeconds         *int64 `json:"throttle_authenticated_web_period_in_seconds"`
+	ThrottleUnauthenticatedGitHTTPEnabled           *bool  `json:"throttle_unauthenticated_git_http_enabled"`
+	ThrottleUnauthenticatedGitHTTPRequestsPerPeriod *int64 `json:"throttle_unauthenticated_git_http_requests_per_period"`
+	ThrottleUnauthenticatedGitHTTPPeriodInSeconds   *int64 `json:"throttle_unauthenticated_git_http_period_in_seconds"`
+	ThrottleAuthenticatedGitHTTPEnabled             *bool  `json:"throttle_authenticated_git_http_enabled"`
+	ThrottleAuthenticatedGitHTTPRequestsPerPeriod   *int64 `json:"throttle_authenticated_git_http_requests_per_period"`
+	ThrottleAuthenticatedGitHTTPPeriodInSeconds     *int64 `json:"throttle_authenticated_git_http_period_in_seconds"`
+	ThrottleAuthenticatedMCPEnabled                 *bool  `json:"throttle_authenticated_mcp_enabled"`
+	ThrottleAuthenticatedMCPRequestsPerPeriod       *int64 `json:"throttle_authenticated_mcp_requests_per_period"`
+	ThrottleAuthenticatedMCPPeriodInSeconds         *int64 `json:"throttle_authenticated_mcp_period_in_seconds"`
+	ThrottleProtectedPathsEnabled                   *bool  `json:"throttle_protected_paths_enabled"`
+	ThrottleProtectedPathsRequestsPerPeriod         *int64 `json:"throttle_protected_paths_requests_per_period"`
+	ThrottleProtectedPathsPeriodInSeconds           *int64 `json:"throttle_protected_paths_period_in_seconds"`
+	RawBlobRequestLimit                             *int64 `json:"raw_blob_request_limit"`
+	RawBlobRequestLimitUnauthenticated              *int64 `json:"raw_blob_request_limit_unauthenticated"`
+	AuditEventsAPILimit                             *int64 `json:"audit_events_api_limit"`
+
+	// visibility, sign-up, and account lifecycle
+	RestrictedVisibilityLevels      []string `json:"restricted_visibility_levels"`
+	DisablePersonalAccessTokens     *bool    `json:"disable_personal_access_tokens"`
+	MaxSSHKeyLifetime               *int64   `json:"max_ssh_key_lifetime"`
+	EmailConfirmationSetting        *string  `json:"email_confirmation_setting"`
+	UserDefaultExternal             *bool    `json:"user_default_external"`
+	DeleteUnconfirmedUsers          *bool    `json:"delete_unconfirmed_users"`
+	UnconfirmedUsersDeleteAfterDays *int64   `json:"unconfirmed_users_delete_after_days"`
+	EnforceTerms                    *bool    `json:"enforce_terms"`
+	DisableFeedToken                *bool    `json:"disable_feed_token"`
+
+	// merge request approval rules
+	PreventMergeRequestsAuthorApproval     *bool `json:"prevent_merge_requests_author_approval"`
+	PreventMergeRequestsCommittersApproval *bool `json:"prevent_merge_requests_committers_approval"`
+
+	// directory-driven membership
+	LockMembershipsToLDAP        *bool `json:"lock_memberships_to_ldap"`
+	LockMembershipsToSAML        *bool `json:"lock_memberships_to_saml"`
+	AllowGroupOwnersToManageLDAP *bool `json:"allow_group_owners_to_manage_ldap"`
+
+	// runners, outbound requests, and integrations
+	ValidRunnerRegistrars          []string `json:"valid_runner_registrars"`
+	DNSRebindingProtectionEnabled  *bool    `json:"dns_rebinding_protection_enabled"`
+	OutboundLocalRequestsAllowlist []string `json:"outbound_local_requests_whitelist"`
+	GloballyAllowedIPs             *string  `json:"globally_allowed_ips"`
+	AllowAllIntegrations           *bool    `json:"allow_all_integrations"`
+	AllowedIntegrations            []string `json:"allowed_integrations"`
+
+	// OAuth applications and resource access tokens
+	DisableAdminOAuthScopes                     *bool  `json:"disable_admin_oauth_scopes"`
+	UserOAuthApplications                       *bool  `json:"user_oauth_applications"`
+	InactiveResourceAccessTokensDeleteAfterDays *int64 `json:"inactive_resource_access_tokens_delete_after_days"`
+
+	// project creation, deletion, export, and import
+	DefaultProjectDeletionProtection     *bool                            `json:"default_project_deletion_protection"`
+	AllowProjectCreationForGuestAndBelow *bool                            `json:"allow_project_creation_for_guest_and_below"`
+	ProjectExportEnabled                 *bool                            `json:"project_export_enabled"`
+	BulkImportEnabled                    *bool                            `json:"bulk_import_enabled"`
+	SilentAdminExportsEnabled            *bool                            `json:"silent_admin_exports_enabled"`
+	SecretPushProtectionAvailable        *bool                            `json:"secret_push_protection_available"`
+	DefaultBranchProtectionDefaults      *gitlab.BranchProtectionDefaults `json:"default_branch_protection_defaults"`
 }
 
 // getInstanceSettings fetches GET /application/settings once and returns both
@@ -134,6 +205,78 @@ func setInstanceSettingsPolicyArgs(args map[string]*llx.RawData, p *instanceSett
 
 	args["enforceCiInboundJobTokenScopeEnabled"] = llx.BoolDataPtr(p.EnforceCIInboundJobTokenScopeEnabled)
 	args["packageRegistryAllowAnyoneToPullOption"] = llx.BoolDataPtr(p.PackageRegistryAllowAnyoneToPullOption)
+
+	args["throttleUnauthenticatedApiEnabled"] = llx.BoolDataPtr(p.ThrottleUnauthenticatedAPIEnabled)
+	args["throttleUnauthenticatedApiRequestsPerPeriod"] = llx.IntDataPtr(p.ThrottleUnauthenticatedAPIRequestsPerPeriod)
+	args["throttleUnauthenticatedApiPeriodInSeconds"] = llx.IntDataPtr(p.ThrottleUnauthenticatedAPIPeriodInSeconds)
+	args["throttleAuthenticatedApiEnabled"] = llx.BoolDataPtr(p.ThrottleAuthenticatedAPIEnabled)
+	args["throttleAuthenticatedApiRequestsPerPeriod"] = llx.IntDataPtr(p.ThrottleAuthenticatedAPIRequestsPerPeriod)
+	args["throttleAuthenticatedApiPeriodInSeconds"] = llx.IntDataPtr(p.ThrottleAuthenticatedAPIPeriodInSeconds)
+	args["throttleUnauthenticatedWebEnabled"] = llx.BoolDataPtr(p.ThrottleUnauthenticatedWebEnabled)
+	args["throttleUnauthenticatedWebRequestsPerPeriod"] = llx.IntDataPtr(p.ThrottleUnauthenticatedWebRequestsPerPeriod)
+	args["throttleUnauthenticatedWebPeriodInSeconds"] = llx.IntDataPtr(p.ThrottleUnauthenticatedWebPeriodInSeconds)
+	args["throttleAuthenticatedWebEnabled"] = llx.BoolDataPtr(p.ThrottleAuthenticatedWebEnabled)
+	args["throttleAuthenticatedWebRequestsPerPeriod"] = llx.IntDataPtr(p.ThrottleAuthenticatedWebRequestsPerPeriod)
+	args["throttleAuthenticatedWebPeriodInSeconds"] = llx.IntDataPtr(p.ThrottleAuthenticatedWebPeriodInSeconds)
+	args["throttleUnauthenticatedGitHttpEnabled"] = llx.BoolDataPtr(p.ThrottleUnauthenticatedGitHTTPEnabled)
+	args["throttleUnauthenticatedGitHttpRequestsPerPeriod"] = llx.IntDataPtr(p.ThrottleUnauthenticatedGitHTTPRequestsPerPeriod)
+	args["throttleUnauthenticatedGitHttpPeriodInSeconds"] = llx.IntDataPtr(p.ThrottleUnauthenticatedGitHTTPPeriodInSeconds)
+	args["throttleAuthenticatedGitHttpEnabled"] = llx.BoolDataPtr(p.ThrottleAuthenticatedGitHTTPEnabled)
+	args["throttleAuthenticatedGitHttpRequestsPerPeriod"] = llx.IntDataPtr(p.ThrottleAuthenticatedGitHTTPRequestsPerPeriod)
+	args["throttleAuthenticatedGitHttpPeriodInSeconds"] = llx.IntDataPtr(p.ThrottleAuthenticatedGitHTTPPeriodInSeconds)
+	args["throttleAuthenticatedMcpEnabled"] = llx.BoolDataPtr(p.ThrottleAuthenticatedMCPEnabled)
+	args["throttleAuthenticatedMcpRequestsPerPeriod"] = llx.IntDataPtr(p.ThrottleAuthenticatedMCPRequestsPerPeriod)
+	args["throttleAuthenticatedMcpPeriodInSeconds"] = llx.IntDataPtr(p.ThrottleAuthenticatedMCPPeriodInSeconds)
+	args["throttleProtectedPathsEnabled"] = llx.BoolDataPtr(p.ThrottleProtectedPathsEnabled)
+	args["throttleProtectedPathsRequestsPerPeriod"] = llx.IntDataPtr(p.ThrottleProtectedPathsRequestsPerPeriod)
+	args["throttleProtectedPathsPeriodInSeconds"] = llx.IntDataPtr(p.ThrottleProtectedPathsPeriodInSeconds)
+	args["rawBlobRequestLimit"] = llx.IntDataPtr(p.RawBlobRequestLimit)
+	args["rawBlobRequestLimitUnauthenticated"] = llx.IntDataPtr(p.RawBlobRequestLimitUnauthenticated)
+	args["auditEventsApiLimit"] = llx.IntDataPtr(p.AuditEventsAPILimit)
+
+	args["restrictedVisibilityLevels"] = stringsOrNull(p.RestrictedVisibilityLevels)
+	args["disablePersonalAccessTokens"] = llx.BoolDataPtr(p.DisablePersonalAccessTokens)
+	args["maxSshKeyLifetime"] = llx.IntDataPtr(p.MaxSSHKeyLifetime)
+	args["emailConfirmationSetting"] = llx.StringDataPtr(p.EmailConfirmationSetting)
+	args["userDefaultExternal"] = llx.BoolDataPtr(p.UserDefaultExternal)
+	args["deleteUnconfirmedUsers"] = llx.BoolDataPtr(p.DeleteUnconfirmedUsers)
+	args["unconfirmedUsersDeleteAfterDays"] = llx.IntDataPtr(p.UnconfirmedUsersDeleteAfterDays)
+	args["enforceTerms"] = llx.BoolDataPtr(p.EnforceTerms)
+	args["disableFeedToken"] = llx.BoolDataPtr(p.DisableFeedToken)
+
+	args["preventMergeRequestsAuthorApproval"] = llx.BoolDataPtr(p.PreventMergeRequestsAuthorApproval)
+	args["preventMergeRequestsCommittersApproval"] = llx.BoolDataPtr(p.PreventMergeRequestsCommittersApproval)
+
+	args["lockMembershipsToLdap"] = llx.BoolDataPtr(p.LockMembershipsToLDAP)
+	args["lockMembershipsToSaml"] = llx.BoolDataPtr(p.LockMembershipsToSAML)
+	args["allowGroupOwnersToManageLdap"] = llx.BoolDataPtr(p.AllowGroupOwnersToManageLDAP)
+
+	args["validRunnerRegistrars"] = stringsOrNull(p.ValidRunnerRegistrars)
+	args["dnsRebindingProtectionEnabled"] = llx.BoolDataPtr(p.DNSRebindingProtectionEnabled)
+	args["outboundLocalRequestsAllowlist"] = stringsOrNull(p.OutboundLocalRequestsAllowlist)
+	if p.GloballyAllowedIPs == nil {
+		args["globallyAllowedIps"] = llx.NilData
+	} else {
+		args["globallyAllowedIps"] = stringsOrNull(splitCommaList(*p.GloballyAllowedIPs))
+	}
+	args["allowAllIntegrations"] = llx.BoolDataPtr(p.AllowAllIntegrations)
+	args["allowedIntegrations"] = stringsOrNull(p.AllowedIntegrations)
+
+	args["disableAdminOauthScopes"] = llx.BoolDataPtr(p.DisableAdminOAuthScopes)
+	args["userOauthApplications"] = llx.BoolDataPtr(p.UserOAuthApplications)
+	args["inactiveResourceAccessTokensDeleteAfterDays"] = llx.IntDataPtr(p.InactiveResourceAccessTokensDeleteAfterDays)
+
+	args["defaultProjectDeletionProtection"] = llx.BoolDataPtr(p.DefaultProjectDeletionProtection)
+	args["allowProjectCreationForGuestAndBelow"] = llx.BoolDataPtr(p.AllowProjectCreationForGuestAndBelow)
+	args["projectExportEnabled"] = llx.BoolDataPtr(p.ProjectExportEnabled)
+	args["bulkImportEnabled"] = llx.BoolDataPtr(p.BulkImportEnabled)
+	args["silentAdminExportsEnabled"] = llx.BoolDataPtr(p.SilentAdminExportsEnabled)
+	args["secretPushProtectionAvailable"] = llx.BoolDataPtr(p.SecretPushProtectionAvailable)
+	if p.DefaultBranchProtectionDefaults == nil {
+		args["defaultBranchProtection"] = llx.NilData
+	} else {
+		args["defaultBranchProtection"] = llx.DictData(branchProtectionDefaultsToDict(p.DefaultBranchProtectionDefaults))
+	}
 }
 
 //
@@ -155,15 +298,15 @@ func (s *mqlGitlabSettings) variables() ([]any, error) {
 
 	for {
 		vars, resp, err := conn.Client().InstanceVariables.ListVariables(&gitlab.ListInstanceVariablesOptions{
-			ListOptions: gitlab.ListOptions{Page: page, PerPage: perPage},
+			Page: page, PerPage: perPage,
 		})
 		if err != nil {
-			if isTierOrPermissionGated(resp) {
-				log.Debug().Err(err).Msg("gitlab> cannot read instance CI/CD variables, reporting null")
-				s.Variables.State = plugin.StateIsSet | plugin.StateIsNull
-				return nil, nil
+			if err = tierGatedError(err); err != nil {
+				return nil, err
 			}
-			return nil, err
+			log.Debug().Err(err).Msg("gitlab> cannot read instance CI/CD variables, reporting null")
+			s.Variables.State = plugin.StateIsSet | plugin.StateIsNull
+			return nil, nil
 		}
 
 		all = append(all, vars...)
@@ -210,14 +353,14 @@ func (h *mqlGitlabSettingsSystemHook) id() (string, error) {
 func (s *mqlGitlabSettings) systemHooks() ([]any, error) {
 	conn := s.MqlRuntime.Connection.(*connection.GitLabConnection)
 
-	raw, resp, err := listRawPages(conn.Client(), "hooks", 50)
+	raw, _, err := listRawPages(conn.Client(), "hooks", 50)
 	if err != nil {
-		if isTierOrPermissionGated(resp) {
-			log.Debug().Err(err).Msg("gitlab> cannot read system hooks, reporting null")
-			s.SystemHooks.State = plugin.StateIsSet | plugin.StateIsNull
-			return nil, nil
+		if err = tierGatedError(err); err != nil {
+			return nil, err
 		}
-		return nil, err
+		log.Debug().Err(err).Msg("gitlab> cannot read system hooks, reporting null")
+		s.SystemHooks.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
 	}
 
 	all, presence, err := decodeHooks[gitlab.Hook](raw)
@@ -231,6 +374,10 @@ func (s *mqlGitlabSettings) systemHooks() ([]any, error) {
 		for _, v := range hook.URLVariables {
 			urlVariables[v.Key] = v.Value
 		}
+		customHeaders := map[string]any{}
+		for _, h := range hook.CustomHeaders {
+			customHeaders[h.Key] = h.Value
+		}
 
 		mqlHook, err := CreateResource(s.MqlRuntime, "gitlab.settings.systemHook", map[string]*llx.RawData{
 			"id":                     llx.IntData(hook.ID),
@@ -243,7 +390,14 @@ func (s *mqlGitlabSettings) systemHooks() ([]any, error) {
 			"mergeRequestsEvents":    llx.BoolData(hook.MergeRequestsEvents),
 			"repositoryUpdateEvents": llx.BoolDataPtr(presence[i].RepositoryUpdateEvents),
 			"tokenPresent":           llx.BoolDataPtr(presence[i].TokenPresent),
+			"signingTokenPresent":    llx.BoolDataPtr(presence[i].SigningTokenPresent),
 			"urlVariables":           llx.MapData(urlVariables, types.String),
+			"pushEventsBranchFilter": llx.StringData(hook.PushEventsBranchFilter),
+			"branchFilterStrategy":   llx.StringData(hook.BranchFilterStrategy),
+			"customWebhookTemplate":  llx.StringData(hook.CustomWebhookTemplate),
+			"customHeaders":          llx.MapData(customHeaders, types.String),
+			"alertStatus":            llx.StringData(hook.AlertStatus),
+			"disabledUntil":          llx.TimeDataPtr(hook.DisabledUntil),
 			"createdAt":              llx.TimeDataPtr(hook.CreatedAt),
 		})
 		if err != nil {
@@ -291,15 +445,15 @@ func (s *mqlGitlabSettings) applications() ([]any, error) {
 
 	for {
 		apps, resp, err := conn.Client().Applications.ListApplications(&gitlab.ListApplicationsOptions{
-			ListOptions: gitlab.ListOptions{Page: page, PerPage: perPage},
+			Page: page, PerPage: perPage,
 		})
 		if err != nil {
-			if isTierOrPermissionGated(resp) {
-				log.Debug().Err(err).Msg("gitlab> cannot read OAuth applications, reporting null")
-				s.Applications.State = plugin.StateIsSet | plugin.StateIsNull
-				return nil, nil
+			if err = tierGatedError(err); err != nil {
+				return nil, err
 			}
-			return nil, err
+			log.Debug().Err(err).Msg("gitlab> cannot read OAuth applications, reporting null")
+			s.Applications.State = plugin.StateIsSet | plugin.StateIsNull
+			return nil, nil
 		}
 
 		all = append(all, apps...)
@@ -316,26 +470,7 @@ func (s *mqlGitlabSettings) applications() ([]any, error) {
 			continue
 		}
 
-		// GitLab has not always returned scopes when listing applications, and
-		// an empty scope set is not a thing an OAuth application can have. Null
-		// says the instance did not tell us; a list says these are the scopes.
-		scopes := llx.NilData
-		if app.Scopes != nil {
-			entries := make([]any, 0, len(app.Scopes))
-			for _, scope := range app.Scopes {
-				entries = append(entries, scope)
-			}
-			scopes = llx.ArrayData(entries, types.String)
-		}
-
-		mqlApp, err := CreateResource(s.MqlRuntime, "gitlab.settings.application", map[string]*llx.RawData{
-			"id":           llx.IntData(app.ID),
-			"clientId":     llx.StringData(app.ApplicationID),
-			"name":         llx.StringData(app.ApplicationName),
-			"confidential": llx.BoolData(app.Confidential),
-			"redirectUris": llx.ArrayData(splitRedirectURIs(app.CallbackURL), types.String),
-			"scopes":       scopes,
-		})
+		mqlApp, err := CreateResource(s.MqlRuntime, "gitlab.settings.application", applicationArgs(app))
 		if err != nil {
 			return nil, err
 		}
@@ -343,6 +478,131 @@ func (s *mqlGitlabSettings) applications() ([]any, error) {
 	}
 
 	return mqlApps, nil
+}
+
+// applicationArgs maps an OAuth application to the fields instance and group
+// applications share. The client secret is never included.
+func applicationArgs(app *gitlab.Application) map[string]*llx.RawData {
+	// GitLab has not always returned scopes when listing applications, and
+	// an empty scope set is not a thing an OAuth application can have. Null
+	// says the instance did not tell us; a list says these are the scopes.
+	scopes := llx.NilData
+	if app.Scopes != nil {
+		entries := make([]any, 0, len(app.Scopes))
+		for _, scope := range app.Scopes {
+			entries = append(entries, scope)
+		}
+		scopes = llx.ArrayData(entries, types.String)
+	}
+
+	return map[string]*llx.RawData{
+		"id":           llx.IntData(app.ID),
+		"clientId":     llx.StringData(app.ApplicationID),
+		"name":         llx.StringData(app.ApplicationName),
+		"confidential": llx.BoolData(app.Confidential),
+		"redirectUris": llx.ArrayData(splitRedirectURIs(app.CallbackURL), types.String),
+		"scopes":       scopes,
+	}
+}
+
+// applications lists the OAuth applications registered on the group. Like the
+// instance applications, the client secret is not modeled.
+func (g *mqlGitlabGroup) applications() ([]any, error) {
+	conn := g.MqlRuntime.Connection.(*connection.GitLabConnection)
+	groupID := g.Id.Data
+
+	all, err := collectPages(func(page int64) ([]*gitlab.Application, *gitlab.Response, error) {
+		return conn.Client().GroupApplications.ListGroupApplications(groupID, &gitlab.ListGroupApplicationsOptions{
+			ListOptions: gitlab.ListOptions{Page: page, PerPage: gitlabPerPage},
+		})
+	})
+	if err != nil {
+		if err = gatedError(err); err != nil {
+			return nil, err
+		}
+		return []any{}, nil
+	}
+
+	res := make([]any, 0, len(all))
+	for _, app := range all {
+		if app == nil {
+			continue
+		}
+		args := applicationArgs(app)
+		args["__id"] = llx.StringData(groupScopedID("gitlab.group.application", groupID, strconv.FormatInt(app.ID, 10)))
+		mqlApp, err := CreateResource(g.MqlRuntime, "gitlab.group.application", args)
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, mqlApp)
+	}
+	return res, nil
+}
+
+//
+// Compliance policy group and license
+//
+
+// compliancePolicyGroup reads which group holds the instance-wide security
+// policies. Its namespace id is the group's id, since every group is a
+// namespace with the same id.
+func (s *mqlGitlabSettings) compliancePolicyGroup() (*mqlGitlabGroup, error) {
+	conn := s.MqlRuntime.Connection.(*connection.GitLabConnection)
+
+	settings, _, err := conn.Client().AdminCompliancePolicySettings.GetCompliancePolicySettings()
+	if err != nil {
+		if err = gatedError(err); err != nil {
+			return nil, err
+		}
+		settings = nil
+	}
+	if settings == nil || settings.CSPNamespaceID == nil || *settings.CSPNamespaceID <= 0 {
+		s.CompliancePolicyGroup.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+
+	res, err := NewResource(s.MqlRuntime, "gitlab.group", map[string]*llx.RawData{
+		"id": llx.IntData(*settings.CSPNamespaceID),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlGitlabGroup), nil
+}
+
+// license reads the subscription license installed on the instance. Only the
+// plan, validity, and seat counts are modeled; the licensee's contact details
+// are left out and the API never returns the license key.
+func (s *mqlGitlabSettings) license() (*mqlGitlabLicense, error) {
+	conn := s.MqlRuntime.Connection.(*connection.GitLabConnection)
+
+	license, _, err := conn.Client().License.GetLicense()
+	if err != nil {
+		if err = gatedError(err); err != nil {
+			return nil, err
+		}
+		license = nil
+	}
+	if license == nil || license.ID <= 0 {
+		s.License.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+
+	res, err := CreateResource(s.MqlRuntime, "gitlab.license", map[string]*llx.RawData{
+		"__id":        llx.StringData("gitlab.license"),
+		"id":          llx.IntData(license.ID),
+		"plan":        llx.StringData(license.Plan),
+		"startsAt":    llx.TimeDataPtr(isoTimePtr(license.StartsAt)),
+		"expiresAt":   llx.TimeDataPtr(isoTimePtr(license.ExpiresAt)),
+		"expired":     llx.BoolData(license.Expired),
+		"userLimit":   llx.IntData(license.UserLimit),
+		"activeUsers": llx.IntData(license.ActiveUsers),
+		"overage":     llx.IntData(license.Overage),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlGitlabLicense), nil
 }
 
 //

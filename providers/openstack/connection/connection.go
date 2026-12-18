@@ -35,6 +35,7 @@ type OpenstackConnection struct {
 	authOpts  gophercloud.AuthOptions
 	projectID string
 	domainID  string
+	userID    string
 
 	clientLock       sync.Mutex
 	identity         *gophercloud.ServiceClient
@@ -122,6 +123,7 @@ func NewOpenstackConnection(id uint32, asset *inventory.Asset, conf *inventory.C
 
 	return &OpenstackConnection{
 		Connection: plugin.NewConnection(id, asset),
+		userID:     authenticatedUserID(provider.GetAuthResult()),
 		Conf:       conf,
 		asset:      asset,
 		provider:   provider,
@@ -156,6 +158,27 @@ func (c *OpenstackConnection) ProjectID() string {
 // for system-scoped or fully unscoped tokens.
 func (c *OpenstackConnection) DomainID() string {
 	return c.domainID
+}
+
+// UserID returns the ID of the Keystone user the token was issued to. Empty
+// when the auth response does not name one.
+func (c *OpenstackConnection) UserID() string {
+	return c.userID
+}
+
+// authenticatedUserID reads the token's user from a Keystone v3 auth
+// response. Services such as Nova act for this user when a request names no
+// other one.
+func authenticatedUserID(result gophercloud.AuthResult) string {
+	v3Result, ok := result.(tokens.CreateResult)
+	if !ok {
+		return ""
+	}
+	user, err := v3Result.ExtractUser()
+	if err != nil || user == nil {
+		return ""
+	}
+	return user.ID
 }
 
 func (c *OpenstackConnection) endpointOpts() gophercloud.EndpointOpts {

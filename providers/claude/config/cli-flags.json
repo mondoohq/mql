@@ -1,0 +1,45 @@
+{
+  "connectors": [
+    {
+      "name": "claude",
+      "flags": [
+        {
+          "long": "admin-auth-token",
+          "type": "String"
+        },
+        {
+          "long": "admin-token",
+          "type": "String"
+        },
+        {
+          "long": "auth-token",
+          "type": "String"
+        },
+        {
+          "long": "federation-rule-id",
+          "type": "String"
+        },
+        {
+          "long": "identity-token-file",
+          "type": "String"
+        },
+        {
+          "long": "organization-id",
+          "type": "String"
+        },
+        {
+          "long": "service-account-id",
+          "type": "String"
+        },
+        {
+          "long": "token",
+          "type": "String"
+        },
+        {
+          "long": "workspace-id",
+          "type": "String"
+        }
+      ]
+    }
+  ]
+}

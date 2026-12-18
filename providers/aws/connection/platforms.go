@@ -50,6 +50,7 @@ const (
 	PlatformSsmInstance               = "aws-ssm-instance"
 	PlatformEcrImage                  = "aws-ecr-image"
 	PlatformEcrRepository             = "aws-ecr-repository"
+	PlatformEcsCluster                = "aws-ecs-cluster"
 	PlatformEcsTaskdefinition         = "aws-ecs-taskdefinition"
 	PlatformRoute53Hostedzone         = "aws-route53-hostedzone"
 	PlatformMskCluster                = "aws-msk-cluster"
@@ -73,6 +74,14 @@ const (
 	PlatformDocumentdbInstance        = "aws-documentdb-instance"
 	PlatformSnsTopic                  = "aws-sns-topic"
 	PlatformSqsQueue                  = "aws-sqs-queue"
+	PlatformBedrockAgent              = "aws-bedrock-agent"
+	PlatformBedrockAgentcoreGateway   = "aws-bedrock-agentcore-gateway"
+	PlatformBedrockAgentcoreRuntime   = "aws-bedrock-agentcore-runtime"
+	PlatformBedrockGuardrail          = "aws-bedrock-guardrail"
+	PlatformBedrockKnowledgebase      = "aws-bedrock-knowledgebase"
+	PlatformBedrockCustommodel        = "aws-bedrock-custommodel"
+	PlatformBedrockImportedmodel      = "aws-bedrock-importedmodel"
+	PlatformSagemakerEndpoint         = "aws-sagemaker-endpoint"
 )
 
 var Platforms = []*plugin.PlatformInfo{
@@ -110,6 +119,7 @@ var Platforms = []*plugin.PlatformInfo{
 	{Name: PlatformSsmInstance, Title: "AWS SSM Instance", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformEcrImage, Title: "AWS ECR Image", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformEcrRepository, Title: "AWS ECR Repository", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
+	{Name: PlatformEcsCluster, Title: "AWS ECS Cluster", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformEcsTaskdefinition, Title: "AWS ECS Task Definition", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformRoute53Hostedzone, Title: "AWS Route 53 Hosted Zone", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformMskCluster, Title: "AWS MSK Cluster", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
@@ -133,6 +143,14 @@ var Platforms = []*plugin.PlatformInfo{
 	{Name: PlatformDocumentdbInstance, Title: "AWS DocumentDB Instance", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformSnsTopic, Title: "AWS SNS Topic", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformSqsQueue, Title: "AWS SQS Queue", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
+	{Name: PlatformBedrockAgent, Title: "AWS Bedrock Agent", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
+	{Name: PlatformBedrockAgentcoreGateway, Title: "AWS Bedrock AgentCore Gateway", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
+	{Name: PlatformBedrockAgentcoreRuntime, Title: "AWS Bedrock AgentCore Runtime", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
+	{Name: PlatformBedrockGuardrail, Title: "AWS Bedrock Guardrail", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
+	{Name: PlatformBedrockKnowledgebase, Title: "AWS Bedrock Knowledge Base", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
+	{Name: PlatformBedrockCustommodel, Title: "AWS Bedrock Custom Model", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
+	{Name: PlatformBedrockImportedmodel, Title: "AWS Bedrock Imported Model", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
+	{Name: PlatformSagemakerEndpoint, Title: "AWS SageMaker Endpoint", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 }
 
 var platformsByName = plugin.PlatformsByName(Platforms)

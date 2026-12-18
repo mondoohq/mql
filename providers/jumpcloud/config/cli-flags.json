@@ -1,0 +1,25 @@
+{
+  "connectors": [
+    {
+      "name": "jumpcloud",
+      "flags": [
+        {
+          "long": "api-key",
+          "type": "String"
+        },
+        {
+          "long": "api-url",
+          "type": "String"
+        },
+        {
+          "long": "org-id",
+          "type": "String"
+        },
+        {
+          "long": "region",
+          "type": "String"
+        }
+      ]
+    }
+  ]
+}

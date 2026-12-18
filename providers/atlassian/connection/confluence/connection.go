@@ -31,9 +31,11 @@ func NewConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*
 	if host == "" {
 		host = os.Getenv("ATLASSIAN_HOST")
 	}
-	if host == "" {
-		return nil, errors.New("you must provide an Atlassian hostname via ATLASSIAN_HOST env or via the --host flag")
+	normalizedHost, err := shared.NormalizeHost(host)
+	if err != nil {
+		return nil, errors.New("you must provide a valid Atlassian host e.g. via ATLASSIAN_HOST env or via the --host flag (e.g., 'foo.atlassian.net' or 'https://foo.atlassian.net')")
 	}
+	host = normalizedHost
 
 	user := conf.Options["user"]
 	if user == "" {
@@ -43,10 +45,7 @@ func NewConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*
 		return nil, errors.New("you must provide an Atlassian username via ATLASSIAN_USER env or via the --user flag")
 	}
 
-	token := conf.Options["user-token"]
-	if token == "" {
-		token = os.Getenv("ATLASSIAN_USER_TOKEN")
-	}
+	token := shared.Secret(conf, "user-token", "ATLASSIAN_USER_TOKEN")
 	if token == "" {
 		return nil, errors.New("you must provide an Atlassian user token via the ATLASSIAN_USER_TOKEN env or via the --user-token flag")
 	}

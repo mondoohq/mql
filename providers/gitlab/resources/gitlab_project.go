@@ -9,10 +9,11 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
-	gitlab "gitlab.com/gitlab-org/api/client-go/v2"
+	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
@@ -25,11 +26,11 @@ import (
 // containerExpirationPolicy, …) share one API call rather than each issuing
 // its own GetProject for a different scalar.
 type mqlGitlabProjectInternal struct {
-	detailsOnce       sync.Once
-	details           *gitlab.Project
-	detailsCI         *projectCIPolicy
-	detailsErr        error
-	detailsStatusCode int
+	detailsOnce     sync.Once
+	details         *gitlab.Project
+	detailsCI       *projectCIPolicy
+	detailsSettings *projectSettingsPolicy
+	detailsErr      error
 }
 
 // projectCIPolicy is the pointer-typed view of the project CI/CD settings this
@@ -40,21 +41,74 @@ type mqlGitlabProjectInternal struct {
 type projectCIPolicy struct {
 	IDTokenSubClaimComponents       []string `json:"ci_id_token_sub_claim_components"`
 	AllowForkPipelinesToRunInParent *bool    `json:"ci_allow_fork_pipelines_to_run_in_parent_project"`
+
+	PipelineVariablesMinimumOverrideRole  *string          `json:"ci_pipeline_variables_minimum_override_role"`
+	RestrictUserDefinedVariables          *bool            `json:"restrict_user_defined_variables"`
+	PushRepositoryForJobTokenAllowed      *bool            `json:"ci_push_repository_for_job_token_allowed"`
+	SeparatedCaches                       *bool            `json:"ci_separated_caches"`
+	AllowPipelineTriggerApproveDeployment *bool            `json:"allow_pipeline_trigger_approve_deployment"`
+	ProtectMergeRequestPipelines          *bool            `json:"protect_merge_request_pipelines"`
+	ForwardDeploymentEnabled              *bool            `json:"ci_forward_deployment_enabled"`
+	ForwardDeploymentRollbackAllowed      *bool            `json:"ci_forward_deployment_rollback_allowed"`
+	RestrictPipelineCancellationRole      *string          `json:"ci_restrict_pipeline_cancellation_role"`
+	DisplayPipelineVariables              *bool            `json:"ci_display_pipeline_variables"`
+	ConfigPath                            reported[string] `json:"ci_config_path"`
+	KeepLatestArtifact                    *bool            `json:"keep_latest_artifact"`
+	DeletePipelinesInSeconds              reported[int64]  `json:"ci_delete_pipelines_in_seconds"`
+	BuildTimeout                          *int64           `json:"build_timeout"`
+}
+
+// ciConfigPath reads the CI/CD configuration path. GitLab sends null or an
+// empty string for the default .gitlab-ci.yml, which reads as "", and omits
+// the attribute for a token that cannot see the setting, which reads as nil.
+func (c *projectCIPolicy) ciConfigPath() *string {
+	if !c.ConfigPath.Set {
+		return nil
+	}
+	if c.ConfigPath.Value == nil {
+		empty := ""
+		return &empty
+	}
+	return c.ConfigPath.Value
+}
+
+// ciDeletePipelinesInSeconds reads the pipeline retention period. GitLab sends
+// null when pipelines are kept indefinitely, which reads as 0, and omits the
+// attribute for a token that cannot see the setting, which reads as nil.
+func (c *projectCIPolicy) ciDeletePipelinesInSeconds() *int64 {
+	if !c.DeletePipelinesInSeconds.Set {
+		return nil
+	}
+	if c.DeletePipelinesInSeconds.Value == nil {
+		var never int64
+		return &never
+	}
+	return c.DeletePipelinesInSeconds.Value
+}
+
+// projectSettingsPolicy is the pointer-typed view of the project settings that
+// GitLab only returns to a token allowed to administer the project, or only on
+// a tier whose license includes the feature. Decoded through pointers for the
+// same reason as projectCIPolicy.
+type projectSettingsPolicy struct {
+	EnforceAuthChecksOnUploads               *bool   `json:"enforce_auth_checks_on_uploads"`
+	OnlyAllowMergeIfAllStatusChecksPassed    *bool   `json:"only_allow_merge_if_all_status_checks_passed"`
+	MergeTrainsSkipTrainAllowed              *bool   `json:"merge_trains_skip_train_allowed"`
+	MergeTrainEnforcement                    *string `json:"merge_train_enforcement"`
+	ExternalAuthorizationClassificationLabel *string `json:"external_authorization_classification_label"`
+	MirrorUserID                             *int64  `json:"mirror_user_id"`
+	MirrorOverwritesDivergedBranches         *bool   `json:"mirror_overwrites_diverged_branches"`
 }
 
 // projectDetails returns the full *gitlab.Project payload, fetching it on
 // first call and reusing it thereafter. Used by lazy accessors that need
 // fields not seeded by getGitlabProjectArgs (MergeMethod,
-// ContainerExpirationPolicy, etc.). detailsStatusCode is set whenever the
-// SDK gave us a response, so callers can distinguish access-denied/missing
-// (silent null) from real transport errors (propagate).
+// ContainerExpirationPolicy, etc.). Callers classify a failure with
+// gatedError: 404 reads as null, 403 is a refusal.
 func (p *mqlGitlabProject) projectDetails(conn *connection.GitLabConnection) (*gitlab.Project, error) {
 	p.detailsOnce.Do(func() {
 		var raw json.RawMessage
-		resp, err := getRawJSON(conn.Client(), "projects/"+strconv.FormatInt(p.Id.Data, 10), nil, &raw)
-		if resp != nil {
-			p.detailsStatusCode = resp.StatusCode
-		}
+		_, err := getRawJSON(conn.Client(), "projects/"+strconv.FormatInt(p.Id.Data, 10), nil, &raw)
 		if err != nil {
 			p.detailsErr = err
 			return
@@ -70,9 +124,15 @@ func (p *mqlGitlabProject) projectDetails(conn *connection.GitLabConnection) (*g
 			p.detailsErr = err
 			return
 		}
+		settings := &projectSettingsPolicy{}
+		if err := json.Unmarshal(raw, settings); err != nil {
+			p.detailsErr = err
+			return
+		}
 
 		p.details = project
 		p.detailsCI = ci
+		p.detailsSettings = settings
 	})
 	return p.details, p.detailsErr
 }
@@ -94,40 +154,54 @@ func getGitlabProjectArgs(prj *gitlab.Project) map[string]*llx.RawData {
 		"lfsEnabled":                  llx.BoolData(prj.LFSEnabled),
 		"mirror":                      llx.BoolData(prj.Mirror),
 		"name":                        llx.StringData(prj.Name),
-		"onlyAllowMergeIfAllDiscussionsAreResolved": llx.BoolData(prj.OnlyAllowMergeIfAllDiscussionsAreResolved),
-		"onlyAllowMergeIfPipelineSucceeds":          llx.BoolData(prj.OnlyAllowMergeIfPipelineSucceeds),
-		"packagesEnabled":                           llx.BoolData(prj.PackagesEnabled),
-		"path":                                      llx.StringData(prj.Path),
-		"removeSourceBranchAfterMerge":              llx.BoolData(prj.RemoveSourceBranchAfterMerge),
-		"requirementsEnabled":                       llx.BoolData(prj.RequirementsEnabled),
-		"serviceDeskEnabled":                        llx.BoolData(prj.ServiceDeskEnabled),
-		"sharedRunnersEnabled":                      llx.BoolData(prj.SharedRunnersEnabled),
-		"visibility":                                llx.StringData(string(prj.Visibility)),
-		"webURL":                                    llx.StringData(prj.WebURL),
-		"forksCount":                                llx.IntData(prj.ForksCount),
-		"starCount":                                 llx.IntData(prj.StarCount),
-		"lastActivityAt":                            llx.TimeDataPtr(prj.LastActivityAt),
-		"emailsEnabled":                             llx.BoolData(prj.EmailsEnabled),
-		"issuesAccessLevel":                         llx.StringData(string(prj.IssuesAccessLevel)),
-		"mergeRequestsAccessLevel":                  llx.StringData(string(prj.MergeRequestsAccessLevel)),
-		"wikiAccessLevel":                           llx.StringData(string(prj.WikiAccessLevel)),
-		"snippetsAccessLevel":                       llx.StringData(string(prj.SnippetsAccessLevel)),
-		"containerRegistryAccessLevel":              llx.StringData(string(prj.ContainerRegistryAccessLevel)),
-		"buildsAccessLevel":                         llx.StringData(string(prj.BuildsAccessLevel)),
-		"repositoryAccessLevel":                     llx.StringData(string(prj.RepositoryAccessLevel)),
-		"forkingAccessLevel":                        llx.StringData(string(prj.ForkingAccessLevel)),
-		"securityAndComplianceAccessLevel":          llx.StringData(string(prj.SecurityAndComplianceAccessLevel)),
-		"securityAndComplianceEnabled":              llx.BoolData(prj.SecurityAndComplianceEnabled),
-		"ciJobTokenScopeEnabled":                    llx.BoolData(prj.CIJobTokenScopeEnabled),
-		"publicJobs":                                llx.BoolData(prj.PublicJobs),
-		"preReceiveSecretDetectionEnabled":          llx.BoolData(prj.PreReceiveSecretDetectionEnabled),
-		"complianceFrameworks":                      llx.ArrayData(convert.SliceAnyToInterface(prj.ComplianceFrameworks), types.String),
-		"sharedWithGroups":                          llx.ArrayData(projectSharedGroupsToDicts(prj.SharedWithGroups), types.Dict),
-		"mirrorTriggerBuilds":                       llx.BoolData(prj.MirrorTriggerBuilds),
-		"onlyMirrorProtectedBranches":               llx.BoolData(prj.OnlyMirrorProtectedBranches),
-		"autoDuoCodeReviewEnabled":                  llx.BoolData(prj.AutoDuoCodeReviewEnabled),
-		"modelExperimentsAccessLevel":               llx.StringData(string(prj.ModelExperimentsAccessLevel)),
-		"modelRegistryAccessLevel":                  llx.StringData(string(prj.ModelRegistryAccessLevel)),
+		"onlyAllowMergeIfAllDiscussionsAreResolved":       llx.BoolData(prj.OnlyAllowMergeIfAllDiscussionsAreResolved),
+		"onlyAllowMergeIfPipelineSucceeds":                llx.BoolData(prj.OnlyAllowMergeIfPipelineSucceeds),
+		"packagesEnabled":                                 llx.BoolData(prj.PackagesEnabled),
+		"path":                                            llx.StringData(prj.Path),
+		"removeSourceBranchAfterMerge":                    llx.BoolData(prj.RemoveSourceBranchAfterMerge),
+		"requirementsEnabled":                             llx.BoolData(prj.RequirementsEnabled),
+		"serviceDeskEnabled":                              llx.BoolData(prj.ServiceDeskEnabled),
+		"sharedRunnersEnabled":                            llx.BoolData(prj.SharedRunnersEnabled),
+		"visibility":                                      llx.StringData(string(prj.Visibility)),
+		"webURL":                                          llx.StringData(prj.WebURL),
+		"forksCount":                                      llx.IntData(prj.ForksCount),
+		"starCount":                                       llx.IntData(prj.StarCount),
+		"lastActivityAt":                                  llx.TimeDataPtr(prj.LastActivityAt),
+		"emailsEnabled":                                   llx.BoolData(prj.EmailsEnabled),
+		"issuesAccessLevel":                               llx.StringData(string(prj.IssuesAccessLevel)),
+		"mergeRequestsAccessLevel":                        llx.StringData(string(prj.MergeRequestsAccessLevel)),
+		"wikiAccessLevel":                                 llx.StringData(string(prj.WikiAccessLevel)),
+		"snippetsAccessLevel":                             llx.StringData(string(prj.SnippetsAccessLevel)),
+		"containerRegistryAccessLevel":                    llx.StringData(string(prj.ContainerRegistryAccessLevel)),
+		"buildsAccessLevel":                               llx.StringData(string(prj.BuildsAccessLevel)),
+		"repositoryAccessLevel":                           llx.StringData(string(prj.RepositoryAccessLevel)),
+		"forkingAccessLevel":                              llx.StringData(string(prj.ForkingAccessLevel)),
+		"securityAndComplianceAccessLevel":                llx.StringData(string(prj.SecurityAndComplianceAccessLevel)),
+		"securityAndComplianceEnabled":                    llx.BoolData(prj.SecurityAndComplianceEnabled),
+		"ciJobTokenScopeEnabled":                          llx.BoolData(prj.CIJobTokenScopeEnabled),
+		"publicJobs":                                      llx.BoolData(prj.PublicJobs),
+		"preReceiveSecretDetectionEnabled":                llx.BoolData(prj.PreReceiveSecretDetectionEnabled),
+		"complianceFrameworks":                            llx.ArrayData(convert.SliceAnyToInterface(prj.ComplianceFrameworks), types.String),
+		"sharedWithGroups":                                llx.ArrayData(projectSharedGroupsToDicts(prj.SharedWithGroups), types.Dict),
+		"mirrorTriggerBuilds":                             llx.BoolData(prj.MirrorTriggerBuilds),
+		"onlyMirrorProtectedBranches":                     llx.BoolData(prj.OnlyMirrorProtectedBranches),
+		"autoDuoCodeReviewEnabled":                        llx.BoolData(prj.AutoDuoCodeReviewEnabled),
+		"duoSastFalsePositiveDetectionEnabled":            llx.BoolData(prj.DuoSASTFPDetectionEnabled),
+		"duoSastVulnerabilityResolutionEnabled":           llx.BoolData(prj.DuoSASTVRWorkflowEnabled),
+		"duoSecretDetectionFalsePositiveDetectionEnabled": llx.BoolData(prj.DuoSecretDetectionFPEnabled),
+		"modelExperimentsAccessLevel":                     llx.StringData(string(prj.ModelExperimentsAccessLevel)),
+		"modelRegistryAccessLevel":                        llx.StringData(string(prj.ModelRegistryAccessLevel)),
+		"releasesAccessLevel":                             llx.StringData(string(prj.ReleasesAccessLevel)),
+		"pagesAccessLevel":                                llx.StringData(string(prj.PagesAccessLevel)),
+		"environmentsAccessLevel":                         llx.StringData(string(prj.EnvironmentsAccessLevel)),
+		"packageRegistryAccessLevel":                      llx.StringData(string(prj.PackageRegistryAccessLevel)),
+		"featureFlagsAccessLevel":                         llx.StringData(string(prj.FeatureFlagsAccessLevel)),
+		"infrastructureAccessLevel":                       llx.StringData(string(prj.InfrastructureAccessLevel)),
+		"monitorAccessLevel":                              llx.StringData(string(prj.MonitorAccessLevel)),
+		"analyticsAccessLevel":                            llx.StringData(string(prj.AnalyticsAccessLevel)),
+		"requirementsAccessLevel":                         llx.StringData(string(prj.RequirementsAccessLevel)),
+		"markedForDeletionOn":                             llx.TimeDataPtr(isoTimePtr(prj.MarkedForDeletionOn)),
+		"topics":                                          llx.ArrayData(convert.SliceAnyToInterface(prj.Topics), types.String),
 	}
 }
 
@@ -152,17 +226,16 @@ func (g *mqlGitlabProject) id() (string, error) {
 
 // forkedFromProject returns the project this project was forked from, or null
 // when it is not a fork. The fork parent is read from the full project payload
-// (shared via projectDetails); access-denied/missing yields null rather than
-// failing the resource graph.
+// (shared via projectDetails); a 404 yields null, a 403 is a refusal.
 func (p *mqlGitlabProject) forkedFromProject() (*mqlGitlabProject, error) {
 	conn := p.MqlRuntime.Connection.(*connection.GitLabConnection)
 	details, err := p.projectDetails(conn)
 	if err != nil {
-		if p.detailsStatusCode == 403 || p.detailsStatusCode == 404 {
-			p.ForkedFromProject.State = plugin.StateIsSet | plugin.StateIsNull
-			return nil, nil
+		if err = gatedError(err); err != nil {
+			return nil, err
 		}
-		return nil, err
+		p.ForkedFromProject.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
 	}
 	if details == nil || details.ForkedFromProject == nil || details.ForkedFromProject.ID <= 0 {
 		p.ForkedFromProject.State = plugin.StateIsSet | plugin.StateIsNull
@@ -301,7 +374,7 @@ func (p *mqlGitlabProject) approvalRules() ([]any, error) {
 	var approvals []*gitlab.ProjectApprovalRule
 	for {
 		rules, resp, err := conn.Client().Projects.GetProjectApprovalRules(projectID, &gitlab.GetProjectApprovalRulesListsOptions{
-			ListOptions: gitlab.ListOptions{Page: page, PerPage: perPage},
+			Page: page, PerPage: perPage,
 		})
 		if err != nil {
 			return nil, err
@@ -325,7 +398,7 @@ func (p *mqlGitlabProject) approvalRules() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		branches, err := approvalRuleProtectedBranches(p.MqlRuntime, p.Id.Data, rule.ProtectedBranches, defaultBranchName)
+		branches, err := approvalRuleProtectedBranches(p.MqlRuntime, p.Id.Data, p.FullPath.Data, rule.ProtectedBranches, defaultBranchName)
 		if err != nil {
 			return nil, err
 		}
@@ -407,18 +480,18 @@ func groupsToDicts(groups []*gitlab.Group) []any {
 // unique within a project. Keying on the name alone made every project in a
 // `gitlab.group.projects { protectedBranches }` query resolve to the first
 // project's branch settings.
-func newMqlProtectedBranch(runtime *plugin.Runtime, projectID int64, b *gitlab.ProtectedBranch, defaultBranchName string) (plugin.Resource, error) {
+func newMqlProtectedBranch(runtime *plugin.Runtime, projectID int64, projectPath string, b *gitlab.ProtectedBranch, defaultBranchName string) (plugin.Resource, error) {
 	prefix := projectScopedID("gitlab.project.protectedBranch", projectID, b.Name)
 
-	push, err := projectBranchAccessLevels(runtime, prefix+"/push", b.PushAccessLevels)
+	push, err := projectBranchAccessLevels(runtime, prefix+"/push", projectPath, b.PushAccessLevels)
 	if err != nil {
 		return nil, err
 	}
-	merge, err := projectBranchAccessLevels(runtime, prefix+"/merge", b.MergeAccessLevels)
+	merge, err := projectBranchAccessLevels(runtime, prefix+"/merge", projectPath, b.MergeAccessLevels)
 	if err != nil {
 		return nil, err
 	}
-	unprotect, err := projectBranchAccessLevels(runtime, prefix+"/unprotect", b.UnprotectAccessLevels)
+	unprotect, err := projectBranchAccessLevels(runtime, prefix+"/unprotect", projectPath, b.UnprotectAccessLevels)
 	if err != nil {
 		return nil, err
 	}
@@ -441,13 +514,13 @@ func newMqlProtectedBranch(runtime *plugin.Runtime, projectID int64, b *gitlab.P
 // values surfaced by gitlab.project.protectedBranches(). The GitLab
 // `/approval_rules` response embeds the full ProtectedBranch object, not a
 // name-only summary, so the shared constructor can populate every field.
-func approvalRuleProtectedBranches(runtime *plugin.Runtime, projectID int64, branches []*gitlab.ProtectedBranch, defaultBranchName string) ([]any, error) {
+func approvalRuleProtectedBranches(runtime *plugin.Runtime, projectID int64, projectPath string, branches []*gitlab.ProtectedBranch, defaultBranchName string) ([]any, error) {
 	out := make([]any, 0, len(branches))
 	for _, b := range branches {
 		if b == nil {
 			continue
 		}
-		mqlBranch, err := newMqlProtectedBranch(runtime, projectID, b, defaultBranchName)
+		mqlBranch, err := newMqlProtectedBranch(runtime, projectID, projectPath, b, defaultBranchName)
 		if err != nil {
 			return nil, err
 		}
@@ -462,13 +535,12 @@ func (p *mqlGitlabProject) mergeMethod() (string, error) {
 
 	project, err := p.projectDetails(conn)
 	if err != nil {
-		// Stay consistent with containerExpirationPolicy and initGitlabProject:
-		// 403/404 on the shared GetProject call shouldn't fail a broader query
-		// just because the token can't read this scalar.
-		if p.detailsStatusCode == 403 || p.detailsStatusCode == 404 {
-			return "", nil
+		// A 404 on the shared GetProject call reads as empty; a 403 is a
+		// refusal (gatedError).
+		if err = gatedError(err); err != nil {
+			return "", err
 		}
-		return "", err
+		return "", nil
 	}
 
 	var mergeMethodString string
@@ -493,11 +565,11 @@ func (p *mqlGitlabProject) ciIdTokenSubClaimComponents() ([]any, error) {
 	conn := p.MqlRuntime.Connection.(*connection.GitLabConnection)
 
 	if _, err := p.projectDetails(conn); err != nil {
-		if p.detailsStatusCode == 403 || p.detailsStatusCode == 404 {
-			p.CiIdTokenSubClaimComponents.State = plugin.StateIsSet | plugin.StateIsNull
-			return nil, nil
+		if err = gatedError(err); err != nil {
+			return nil, err
 		}
-		return nil, err
+		p.CiIdTokenSubClaimComponents.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
 	}
 
 	if p.detailsCI == nil || p.detailsCI.IDTokenSubClaimComponents == nil {
@@ -521,11 +593,11 @@ func (p *mqlGitlabProject) ciAllowForkPipelinesToRunInParentProject() (bool, err
 	conn := p.MqlRuntime.Connection.(*connection.GitLabConnection)
 
 	if _, err := p.projectDetails(conn); err != nil {
-		if p.detailsStatusCode == 403 || p.detailsStatusCode == 404 {
-			p.CiAllowForkPipelinesToRunInParentProject.State = plugin.StateIsSet | plugin.StateIsNull
-			return false, nil
+		if err = gatedError(err); err != nil {
+			return false, err
 		}
-		return false, err
+		p.CiAllowForkPipelinesToRunInParentProject.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
 	}
 
 	if p.detailsCI == nil || p.detailsCI.AllowForkPipelinesToRunInParent == nil {
@@ -534,6 +606,143 @@ func (p *mqlGitlabProject) ciAllowForkPipelinesToRunInParentProject() (bool, err
 	}
 
 	return *p.detailsCI.AllowForkPipelinesToRunInParent, nil
+}
+
+// projectPolicies returns the pointer-typed views of the shared project
+// payload. Both are nil when the project answers 404, so every field read from
+// them is null; a 403 is a refusal.
+func (p *mqlGitlabProject) projectPolicies() (*projectCIPolicy, *projectSettingsPolicy, error) {
+	conn := p.MqlRuntime.Connection.(*connection.GitLabConnection)
+	if _, err := p.projectDetails(conn); err != nil {
+		if err = gatedError(err); err != nil {
+			return nil, nil, err
+		}
+		return nil, nil, nil
+	}
+	return p.detailsCI, p.detailsSettings, nil
+}
+
+// ciField reads one attribute of the CI/CD overlay, null when the overlay or
+// the attribute is missing.
+func ciField[T any](p *mqlGitlabProject, field *plugin.TValue[T], get func(*projectCIPolicy) *T) (T, error) {
+	ci, _, err := p.projectPolicies()
+	if err != nil {
+		var zero T
+		return zero, err
+	}
+	var v *T
+	if ci != nil {
+		v = get(ci)
+	}
+	return valueOrNull(field, v), nil
+}
+
+// settingsField is ciField for the project settings overlay.
+func settingsField[T any](p *mqlGitlabProject, field *plugin.TValue[T], get func(*projectSettingsPolicy) *T) (T, error) {
+	_, settings, err := p.projectPolicies()
+	if err != nil {
+		var zero T
+		return zero, err
+	}
+	var v *T
+	if settings != nil {
+		v = get(settings)
+	}
+	return valueOrNull(field, v), nil
+}
+
+func (p *mqlGitlabProject) ciPipelineVariablesMinimumOverrideRole() (string, error) {
+	return ciField(p, &p.CiPipelineVariablesMinimumOverrideRole, func(c *projectCIPolicy) *string { return c.PipelineVariablesMinimumOverrideRole })
+}
+
+func (p *mqlGitlabProject) restrictUserDefinedVariables() (bool, error) {
+	return ciField(p, &p.RestrictUserDefinedVariables, func(c *projectCIPolicy) *bool { return c.RestrictUserDefinedVariables })
+}
+
+func (p *mqlGitlabProject) ciPushRepositoryForJobTokenAllowed() (bool, error) {
+	return ciField(p, &p.CiPushRepositoryForJobTokenAllowed, func(c *projectCIPolicy) *bool { return c.PushRepositoryForJobTokenAllowed })
+}
+
+func (p *mqlGitlabProject) ciSeparatedCaches() (bool, error) {
+	return ciField(p, &p.CiSeparatedCaches, func(c *projectCIPolicy) *bool { return c.SeparatedCaches })
+}
+
+func (p *mqlGitlabProject) allowPipelineTriggerApproveDeployment() (bool, error) {
+	return ciField(p, &p.AllowPipelineTriggerApproveDeployment, func(c *projectCIPolicy) *bool { return c.AllowPipelineTriggerApproveDeployment })
+}
+
+func (p *mqlGitlabProject) protectMergeRequestPipelines() (bool, error) {
+	return ciField(p, &p.ProtectMergeRequestPipelines, func(c *projectCIPolicy) *bool { return c.ProtectMergeRequestPipelines })
+}
+
+func (p *mqlGitlabProject) ciForwardDeploymentEnabled() (bool, error) {
+	return ciField(p, &p.CiForwardDeploymentEnabled, func(c *projectCIPolicy) *bool { return c.ForwardDeploymentEnabled })
+}
+
+func (p *mqlGitlabProject) ciForwardDeploymentRollbackAllowed() (bool, error) {
+	return ciField(p, &p.CiForwardDeploymentRollbackAllowed, func(c *projectCIPolicy) *bool { return c.ForwardDeploymentRollbackAllowed })
+}
+
+func (p *mqlGitlabProject) ciRestrictPipelineCancellationRole() (string, error) {
+	return ciField(p, &p.CiRestrictPipelineCancellationRole, func(c *projectCIPolicy) *string { return c.RestrictPipelineCancellationRole })
+}
+
+func (p *mqlGitlabProject) ciDisplayPipelineVariables() (bool, error) {
+	return ciField(p, &p.CiDisplayPipelineVariables, func(c *projectCIPolicy) *bool { return c.DisplayPipelineVariables })
+}
+
+func (p *mqlGitlabProject) ciConfigPath() (string, error) {
+	return ciField(p, &p.CiConfigPath, (*projectCIPolicy).ciConfigPath)
+}
+
+func (p *mqlGitlabProject) keepLatestArtifact() (bool, error) {
+	return ciField(p, &p.KeepLatestArtifact, func(c *projectCIPolicy) *bool { return c.KeepLatestArtifact })
+}
+
+func (p *mqlGitlabProject) ciDeletePipelinesInSeconds() (int64, error) {
+	return ciField(p, &p.CiDeletePipelinesInSeconds, (*projectCIPolicy).ciDeletePipelinesInSeconds)
+}
+
+func (p *mqlGitlabProject) buildTimeout() (int64, error) {
+	return ciField(p, &p.BuildTimeout, func(c *projectCIPolicy) *int64 { return c.BuildTimeout })
+}
+
+func (p *mqlGitlabProject) enforceAuthChecksOnUploads() (bool, error) {
+	return settingsField(p, &p.EnforceAuthChecksOnUploads, func(s *projectSettingsPolicy) *bool { return s.EnforceAuthChecksOnUploads })
+}
+
+func (p *mqlGitlabProject) onlyAllowMergeIfAllStatusChecksPassed() (bool, error) {
+	return settingsField(p, &p.OnlyAllowMergeIfAllStatusChecksPassed, func(s *projectSettingsPolicy) *bool { return s.OnlyAllowMergeIfAllStatusChecksPassed })
+}
+
+func (p *mqlGitlabProject) mergeTrainsSkipTrainAllowed() (bool, error) {
+	return settingsField(p, &p.MergeTrainsSkipTrainAllowed, func(s *projectSettingsPolicy) *bool { return s.MergeTrainsSkipTrainAllowed })
+}
+
+func (p *mqlGitlabProject) mergeTrainEnforcement() (string, error) {
+	return settingsField(p, &p.MergeTrainEnforcement, func(s *projectSettingsPolicy) *string { return s.MergeTrainEnforcement })
+}
+
+func (p *mqlGitlabProject) externalAuthorizationClassificationLabel() (string, error) {
+	return settingsField(p, &p.ExternalAuthorizationClassificationLabel, func(s *projectSettingsPolicy) *string { return s.ExternalAuthorizationClassificationLabel })
+}
+
+func (p *mqlGitlabProject) mirrorOverwritesDivergedBranches() (bool, error) {
+	return settingsField(p, &p.MirrorOverwritesDivergedBranches, func(s *projectSettingsPolicy) *bool { return s.MirrorOverwritesDivergedBranches })
+}
+
+// mirrorUser resolves the account pull mirroring runs as. GitLab reports no
+// mirror user, or 0, for a project that is not a pull mirror.
+func (p *mqlGitlabProject) mirrorUser() (*mqlGitlabUser, error) {
+	_, settings, err := p.projectPolicies()
+	if err != nil {
+		return nil, err
+	}
+	if settings == nil || settings.MirrorUserID == nil || *settings.MirrorUserID <= 0 {
+		p.MirrorUser.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return gitlabUserRef(p.MqlRuntime, *settings.MirrorUserID)
 }
 
 // protectedBranches fetches protected branch settings
@@ -547,7 +756,7 @@ func (p *mqlGitlabProject) protectedBranches() ([]any, error) {
 	page := int64(1)
 	var protectedBranches []*gitlab.ProtectedBranch
 	for {
-		branches, resp, err := conn.Client().ProtectedBranches.ListProtectedBranches(projectID, &gitlab.ListProtectedBranchesOptions{ListOptions: gitlab.ListOptions{Page: page, PerPage: perPage}})
+		branches, resp, err := conn.Client().ProtectedBranches.ListProtectedBranches(projectID, &gitlab.ListProtectedBranchesOptions{Page: page, PerPage: perPage})
 		if err != nil {
 			return nil, err
 		}
@@ -560,7 +769,7 @@ func (p *mqlGitlabProject) protectedBranches() ([]any, error) {
 
 	var mqlProtectedBranches []any
 	for _, branch := range protectedBranches {
-		mqlProtectedBranch, err := newMqlProtectedBranch(p.MqlRuntime, p.Id.Data, branch, defaultBranch)
+		mqlProtectedBranch, err := newMqlProtectedBranch(p.MqlRuntime, p.Id.Data, p.FullPath.Data, branch, defaultBranch)
 		if err != nil {
 			return nil, err
 		}
@@ -577,6 +786,100 @@ func (p *mqlGitlabProject) protectedBranches() ([]any, error) {
 type mqlGitlabProtectedBranchAccessLevelInternal struct {
 	cacheUserID  int64
 	cacheGroupID int64
+	// cacheMemberRoleID is the custom role the grant targets, 0 when none.
+	cacheMemberRoleID int64
+	// cacheNamespacePath is the full path of the project or group that owns
+	// the protected branch; its top-level group holds the custom roles.
+	cacheNamespacePath string
+}
+
+// memberRole resolves the custom role a grant targets. Custom roles are defined
+// on the top-level group on GitLab.com and on the instance on self-managed
+// GitLab, so the grant's role id is looked up in the top-level group's role
+// list first and the instance list second. Each list is fetched once per
+// connection and shared by every grant.
+func (a *mqlGitlabProtectedBranchAccessLevel) memberRole() (*mqlGitlabMemberRole, error) {
+	conn := a.MqlRuntime.Connection.(*connection.GitLabConnection)
+	root := topLevelNamespacePath(a.cacheNamespacePath)
+
+	role, err := resolveMemberRole(a.cacheMemberRoleID,
+		func() ([]*gitlab.MemberRole, error) {
+			if root == "" {
+				return nil, nil
+			}
+			return conn.MemberRoles("group/"+root, func() ([]*gitlab.MemberRole, error) {
+				roles, err := listGroupMemberRoles(conn.Client(), root)
+				return roles, classifyMemberRolesError(err, "group "+root)
+			})
+		},
+		func() ([]*gitlab.MemberRole, error) {
+			return conn.MemberRoles("instance", func() ([]*gitlab.MemberRole, error) {
+				roles, err := listInstanceMemberRoles(conn.Client())
+				return roles, classifyMemberRolesError(err, "instance")
+			})
+		},
+	)
+	if err != nil {
+		return nil, err
+	}
+	if role == nil {
+		a.MemberRole.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return newMqlGitlabMemberRole(a.MqlRuntime, role)
+}
+
+// resolveMemberRole finds the custom role with the given id in the first list
+// that holds it. An id of 0 means the grant targets no custom role and returns
+// nil without reading any list. A list that could not be read does not stop
+// the search; its error is returned only when no other list held the role,
+// because then the answer is unknown rather than absent.
+func resolveMemberRole(id int64, lists ...func() ([]*gitlab.MemberRole, error)) (*gitlab.MemberRole, error) {
+	if id <= 0 {
+		return nil, nil
+	}
+	var firstErr error
+	for _, list := range lists {
+		roles, err := list()
+		if err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		for _, r := range roles {
+			if r != nil && r.ID == id {
+				return r, nil
+			}
+		}
+	}
+	return nil, firstErr
+}
+
+// topLevelNamespacePath returns the first segment of a project or group full
+// path ("acme" for "acme/platform/api"), which names the top-level group.
+func topLevelNamespacePath(fullPath string) string {
+	root, _, _ := strings.Cut(strings.Trim(fullPath, "/"), "/")
+	return root
+}
+
+// classifyMemberRolesError maps a member-role listing failure. A 404 means
+// the scope has no custom roles to list (a personal namespace, a tier
+// without them, an instance that only defines them per group), so it reads
+// as an empty list. A 401 or 403 is a refusal and stays an error.
+func classifyMemberRolesError(err error, scope string) error {
+	switch {
+	case err == nil:
+		return nil
+	case isGitlabStatus(err, 404):
+		return nil
+	case isGitlabStatus(err, 401):
+		return llx.Unauthenticated(fmt.Errorf("listing custom member roles of %s: %w", scope, err))
+	case isGitlabStatus(err, 403):
+		return llx.Forbidden(fmt.Errorf("listing custom member roles of %s: %w", scope, err))
+	default:
+		return err
+	}
 }
 
 func (a *mqlGitlabProtectedBranchAccessLevel) user() (*mqlGitlabUser, error) {
@@ -626,7 +929,7 @@ func newMqlProtectedBranchAccessLevel(runtime *plugin.Runtime, idPrefix string, 
 	return al, nil
 }
 
-func projectBranchAccessLevels(runtime *plugin.Runtime, idPrefix string, descs []*gitlab.BranchAccessDescription) ([]any, error) {
+func projectBranchAccessLevels(runtime *plugin.Runtime, idPrefix, projectPath string, descs []*gitlab.BranchAccessDescription) ([]any, error) {
 	out := make([]any, 0, len(descs))
 	for _, d := range descs {
 		if d == nil {
@@ -636,6 +939,8 @@ func projectBranchAccessLevels(runtime *plugin.Runtime, idPrefix string, descs [
 		if err != nil {
 			return nil, err
 		}
+		al.cacheMemberRoleID = d.MemberRoleID
+		al.cacheNamespacePath = projectPath
 		out = append(out, al)
 	}
 	return out, nil
@@ -668,43 +973,84 @@ func (i *mqlGitlabProjectIntegration) id() (string, error) {
 // non-paginated collection), so there is no page loop.
 func (p *mqlGitlabProject) integrations() ([]any, error) {
 	conn := p.MqlRuntime.Connection.(*connection.GitLabConnection)
-	services, resp, err := conn.Client().Services.ListServices(int(p.Id.Data))
+	services, _, err := conn.Client().Services.ListServices(int(p.Id.Data))
 	if err != nil {
-		if resp != nil && (resp.StatusCode == 403 || resp.StatusCode == 404) {
-			return []any{}, nil
+		if err = gatedError(err); err != nil {
+			return nil, err
 		}
-		return nil, err
+		return []any{}, nil
 	}
 	out := make([]any, 0, len(services))
 	for _, s := range services {
 		if s == nil {
 			continue
 		}
-		res, err := CreateResource(p.MqlRuntime, "gitlab.project.integration", map[string]*llx.RawData{
-			"id":                       llx.IntData(s.ID),
-			"title":                    llx.StringData(s.Title),
-			"slug":                     llx.StringData(s.Slug),
-			"active":                   llx.BoolData(s.Active),
-			"inherited":                llx.BoolData(s.Inherited),
-			"createdAt":                llx.TimeDataPtr(s.CreatedAt),
-			"updatedAt":                llx.TimeDataPtr(s.UpdatedAt),
-			"commentOnEventEnabled":    llx.BoolData(s.CommentOnEventEnabled),
-			"pushEvents":               llx.BoolData(s.PushEvents),
-			"issuesEvents":             llx.BoolData(s.IssuesEvents),
-			"confidentialIssuesEvents": llx.BoolData(s.ConfidentialIssuesEvents),
-			"mergeRequestsEvents":      llx.BoolData(s.MergeRequestsEvents),
-			"noteEvents":               llx.BoolData(s.NoteEvents),
-			"confidentialNoteEvents":   llx.BoolData(s.ConfidentialNoteEvents),
-			"pipelineEvents":           llx.BoolData(s.PipelineEvents),
-			"tagPushEvents":            llx.BoolData(s.TagPushEvents),
-			"jobEvents":                llx.BoolData(s.JobEvents),
-			"deploymentEvents":         llx.BoolData(s.DeploymentEvents),
-			"wikiPageEvents":           llx.BoolData(s.WikiPageEvents),
-			"commitEvents":             llx.BoolData(s.CommitEvents),
-			"alertEvents":              llx.BoolData(s.AlertEvents),
-			"incidentEvents":           llx.BoolData(s.IncidentEvents),
-			"vulnerabilityEvents":      llx.BoolData(s.VulnerabilityEvents),
+		res, err := CreateResource(p.MqlRuntime, "gitlab.project.integration", integrationArgs(s))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
+}
+
+// integrationArgs maps an active integration to the fields project and group
+// integrations share.
+func integrationArgs(i *gitlab.Integration) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"id":                       llx.IntData(i.ID),
+		"title":                    llx.StringData(i.Title),
+		"slug":                     llx.StringData(i.Slug),
+		"active":                   llx.BoolData(i.Active),
+		"inherited":                llx.BoolData(i.Inherited),
+		"createdAt":                llx.TimeDataPtr(i.CreatedAt),
+		"updatedAt":                llx.TimeDataPtr(i.UpdatedAt),
+		"commentOnEventEnabled":    llx.BoolData(i.CommentOnEventEnabled),
+		"pushEvents":               llx.BoolData(i.PushEvents),
+		"issuesEvents":             llx.BoolData(i.IssuesEvents),
+		"confidentialIssuesEvents": llx.BoolData(i.ConfidentialIssuesEvents),
+		"mergeRequestsEvents":      llx.BoolData(i.MergeRequestsEvents),
+		"noteEvents":               llx.BoolData(i.NoteEvents),
+		"confidentialNoteEvents":   llx.BoolData(i.ConfidentialNoteEvents),
+		"pipelineEvents":           llx.BoolData(i.PipelineEvents),
+		"tagPushEvents":            llx.BoolData(i.TagPushEvents),
+		"jobEvents":                llx.BoolData(i.JobEvents),
+		"deploymentEvents":         llx.BoolData(i.DeploymentEvents),
+		"wikiPageEvents":           llx.BoolData(i.WikiPageEvents),
+		"commitEvents":             llx.BoolData(i.CommitEvents),
+		"alertEvents":              llx.BoolData(i.AlertEvents),
+		"incidentEvents":           llx.BoolData(i.IncidentEvents),
+		"vulnerabilityEvents":      llx.BoolData(i.VulnerabilityEvents),
+	}
+}
+
+// integrations lists the integrations active at group scope, which projects in
+// the group inherit unless they override them. The listing is the same shape
+// as a project's, so it reuses gitlab.project.integration.
+func (g *mqlGitlabGroup) integrations() ([]any, error) {
+	conn := g.MqlRuntime.Connection.(*connection.GitLabConnection)
+	groupID := g.Id.Data
+
+	all, err := collectPages(func(page int64) ([]*gitlab.Integration, *gitlab.Response, error) {
+		return conn.Client().Integrations.ListActiveGroupIntegrations(groupID, &gitlab.ListActiveIntegrationsOptions{
+			ListOptions: gitlab.ListOptions{Page: page, PerPage: gitlabPerPage},
 		})
+	})
+	if err != nil {
+		if err = gatedError(err); err != nil {
+			return nil, err
+		}
+		return []any{}, nil
+	}
+
+	out := make([]any, 0, len(all))
+	for _, i := range all {
+		if i == nil {
+			continue
+		}
+		args := integrationArgs(i)
+		args["__id"] = llx.StringData(groupScopedID("gitlab.project.integration/group", groupID, strconv.FormatInt(i.ID, 10)))
+		res, err := CreateResource(g.MqlRuntime, "gitlab.project.integration", args)
 		if err != nil {
 			return nil, err
 		}
@@ -723,12 +1069,12 @@ func (p *mqlGitlabProject) protectedEnvironments() ([]any, error) {
 	page := int64(1)
 	var all []*gitlab.ProtectedEnvironment
 	for {
-		envs, resp, err := conn.Client().ProtectedEnvironments.ListProtectedEnvironments(projectID, &gitlab.ListProtectedEnvironmentsOptions{ListOptions: gitlab.ListOptions{Page: page, PerPage: perPage}})
+		envs, resp, err := conn.Client().ProtectedEnvironments.ListProtectedEnvironments(projectID, &gitlab.ListProtectedEnvironmentsOptions{Page: page, PerPage: perPage})
 		if err != nil {
-			if resp != nil && (resp.StatusCode == 403 || resp.StatusCode == 404) {
-				return []any{}, nil
+			if err = gatedError(err); err != nil {
+				return nil, err
 			}
-			return nil, err
+			return []any{}, nil
 		}
 		all = append(all, envs...)
 		if resp.NextPage == 0 {
@@ -799,7 +1145,7 @@ func (p *mqlGitlabProject) protectedTags() ([]any, error) {
 	page := int64(1)
 	var all []*gitlab.ProtectedTag
 	for {
-		tags, resp, err := conn.Client().ProtectedTags.ListProtectedTags(projectID, &gitlab.ListProtectedTagsOptions{ListOptions: gitlab.ListOptions{Page: page, PerPage: perPage}})
+		tags, resp, err := conn.Client().ProtectedTags.ListProtectedTags(projectID, &gitlab.ListProtectedTagsOptions{Page: page, PerPage: perPage})
 		if err != nil {
 			return nil, err
 		}
@@ -840,13 +1186,13 @@ type mqlGitlabProjectJobTokenScopeInternal struct {
 // when the setting is unavailable (permissions/tier).
 func (p *mqlGitlabProject) jobTokenScope() (*mqlGitlabProjectJobTokenScope, error) {
 	conn := p.MqlRuntime.Connection.(*connection.GitLabConnection)
-	settings, resp, err := conn.Client().JobTokenScope.GetProjectJobTokenAccessSettings(int(p.Id.Data))
+	settings, _, err := conn.Client().JobTokenScope.GetProjectJobTokenAccessSettings(int(p.Id.Data))
 	if err != nil {
-		if resp != nil && (resp.StatusCode == 403 || resp.StatusCode == 404) {
-			p.JobTokenScope.State = plugin.StateIsSet | plugin.StateIsNull
-			return nil, nil
+		if err = gatedError(err); err != nil {
+			return nil, err
 		}
-		return nil, err
+		p.JobTokenScope.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
 	}
 	res, err := CreateResource(p.MqlRuntime, "gitlab.project.jobTokenScope", map[string]*llx.RawData{
 		"__id":           llx.StringData(fmt.Sprintf("gitlab.project.jobTokenScope/%d", p.Id.Data)),
@@ -867,12 +1213,12 @@ func (j *mqlGitlabProjectJobTokenScope) inboundAllowlistProjects() ([]any, error
 	page := int64(1)
 	var out []any
 	for {
-		projects, resp, err := conn.Client().JobTokenScope.GetProjectJobTokenInboundAllowList(pid, &gitlab.GetJobTokenInboundAllowListOptions{ListOptions: gitlab.ListOptions{Page: page, PerPage: perPage}})
+		projects, resp, err := conn.Client().JobTokenScope.GetProjectJobTokenInboundAllowList(pid, &gitlab.GetJobTokenInboundAllowListOptions{Page: page, PerPage: perPage})
 		if err != nil {
-			if resp != nil && (resp.StatusCode == 403 || resp.StatusCode == 404) {
-				return []any{}, nil
+			if err = gatedError(err); err != nil {
+				return nil, err
 			}
-			return nil, err
+			return []any{}, nil
 		}
 		for _, pr := range projects {
 			mqlPr, err := NewResource(j.MqlRuntime, "gitlab.project", map[string]*llx.RawData{"id": llx.IntData(int64(pr.ID))})
@@ -897,12 +1243,12 @@ func (j *mqlGitlabProjectJobTokenScope) allowlistGroups() ([]any, error) {
 	page := int64(1)
 	var out []any
 	for {
-		groups, resp, err := conn.Client().JobTokenScope.GetJobTokenAllowlistGroups(pid, &gitlab.GetJobTokenAllowlistGroupsOptions{ListOptions: gitlab.ListOptions{Page: page, PerPage: perPage}})
+		groups, resp, err := conn.Client().JobTokenScope.GetJobTokenAllowlistGroups(pid, &gitlab.GetJobTokenAllowlistGroupsOptions{Page: page, PerPage: perPage})
 		if err != nil {
-			if resp != nil && (resp.StatusCode == 403 || resp.StatusCode == 404) {
-				return []any{}, nil
+			if err = gatedError(err); err != nil {
+				return nil, err
 			}
-			return nil, err
+			return []any{}, nil
 		}
 		for _, g := range groups {
 			mqlGrp, err := NewResource(j.MqlRuntime, "gitlab.group", map[string]*llx.RawData{"id": llx.IntData(int64(g.ID))})
@@ -931,10 +1277,8 @@ func (p *mqlGitlabProject) projectMembers() ([]any, error) {
 
 	for {
 		members, resp, err := conn.Client().ProjectMembers.ListAllProjectMembers(projectID, &gitlab.ListProjectMembersOptions{
-			ListOptions: gitlab.ListOptions{
-				Page:    page,
-				PerPage: perPage,
-			},
+			Page:    page,
+			PerPage: perPage,
 			// GitLab omits is_using_seat from the members payload unless it is
 			// asked for, and the SDK models it as a plain bool — without this
 			// every member would decode as isUsingSeat=false.
@@ -991,6 +1335,8 @@ func (p *mqlGitlabProject) projectMembers() ([]any, error) {
 			"expiresAt":   llx.TimeDataPtr(expiresAt),
 			"createdAt":   llx.TimeDataPtr(member.CreatedAt),
 			"isUsingSeat": llx.BoolData(member.IsUsingSeat),
+			// The project members payload carries no SAML identity.
+			"samlIdentity": llx.NilData,
 		}
 
 		mqlMember, err := CreateResource(p.MqlRuntime, "gitlab.member", memberInfo)
@@ -1057,9 +1403,9 @@ func (p *mqlGitlabProject) projectFiles() ([]any, error) {
 	recursive := true
 
 	listFilesOptions := &gitlab.ListTreeOptions{
-		ListOptions: gitlab.ListOptions{PerPage: 100},
-		Ref:         ref,
-		Recursive:   &recursive,
+		PerPage:   100,
+		Ref:       ref,
+		Recursive: &recursive,
 	}
 
 	var files []*gitlab.TreeNode
@@ -1194,6 +1540,8 @@ func (p *mqlGitlabProject) webhooks() ([]any, error) {
 			"emojiEvents":               llx.BoolData(hook.EmojiEvents),
 			"repositoryUpdateEvents":    llx.BoolData(hook.RepositoryUpdateEvents),
 			"tokenPresent":              llx.BoolDataPtr(presence[i].TokenPresent),
+			"signingTokenPresent":       llx.BoolDataPtr(presence[i].SigningTokenPresent),
+			"resourceDeployTokenEvents": llx.BoolDataPtr(presence[i].ResourceDeployTokenEvents),
 			"branchFilterStrategy":      llx.StringData(hook.BranchFilterStrategy),
 			"customWebhookTemplate":     llx.StringData(hook.CustomWebhookTemplate),
 			"customHeaders":             llx.MapData(customHeaders, types.String),
@@ -1278,10 +1626,8 @@ func (p *mqlGitlabProject) mergeRequests() ([]any, error) {
 
 	for {
 		mergeRequests, resp, err := conn.Client().MergeRequests.ListProjectMergeRequests(projectID, &gitlab.ListProjectMergeRequestsOptions{
-			ListOptions: gitlab.ListOptions{
-				Page:    page,
-				PerPage: perPage,
-			},
+			Page:    page,
+			PerPage: perPage,
 		})
 		if err != nil {
 			return nil, err
@@ -1439,7 +1785,42 @@ func (i *mqlGitlabProjectIssue) id() (string, error) {
 // mqlGitlabProjectIssueInternal caches the issue author id so the typed
 // authorUser() accessor resolves lazily.
 type mqlGitlabProjectIssueInternal struct {
-	cacheAuthorID int64
+	cacheAuthorID  int64
+	cacheProjectID int64
+}
+
+// lockVersion reads the issue's lock_version, which GitLab sends only on the
+// single-issue endpoint, not in issue listings.
+func (i *mqlGitlabProjectIssue) lockVersion() (int64, error) {
+	// Without the project id and iid there is no issue to read; an issue
+	// built outside a project listing does not carry the project id.
+	if i.cacheProjectID <= 0 || i.InternalId.Data <= 0 {
+		i.LockVersion.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	conn := i.MqlRuntime.Connection.(*connection.GitLabConnection)
+	v, err := getIssueLockVersion(conn.Client(), i.cacheProjectID, i.InternalId.Data)
+	if err != nil {
+		return 0, err
+	}
+	if v == nil {
+		i.LockVersion.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return *v, nil
+}
+
+// getIssueLockVersion fetches one issue and returns its lock_version, nil
+// when the GitLab version does not report it.
+func getIssueLockVersion(client *gitlab.Client, projectID int64, iid int64) (*int64, error) {
+	issue, _, err := client.Issues.GetIssue(projectID, iid)
+	if err != nil {
+		if isGitlabStatus(err, 403) {
+			return nil, llx.Forbidden(err)
+		}
+		return nil, err
+	}
+	return issue.LockVersion, nil
 }
 
 // authorUser returns the user who opened the issue, or null when the author
@@ -1479,10 +1860,8 @@ func (p *mqlGitlabProject) issues() ([]any, error) {
 
 	for {
 		issues, resp, err := conn.Client().Issues.ListProjectIssues(projectID, &gitlab.ListProjectIssuesOptions{
-			ListOptions: gitlab.ListOptions{
-				Page:    page,
-				PerPage: perPage,
-			},
+			Page:    page,
+			PerPage: perPage,
 		})
 		if err != nil {
 			return nil, err
@@ -1540,6 +1919,7 @@ func (p *mqlGitlabProject) issues() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		mqlIssue.(*mqlGitlabProjectIssue).cacheProjectID = p.Id.Data
 		if issue.Author != nil {
 			mqlIssue.(*mqlGitlabProjectIssue).cacheAuthorID = int64(issue.Author.ID)
 		}
@@ -1563,10 +1943,8 @@ func (p *mqlGitlabProject) releases() ([]any, error) {
 
 	for {
 		releases, resp, err := conn.Client().Releases.ListReleases(projectID, &gitlab.ListReleasesOptions{
-			ListOptions: gitlab.ListOptions{
-				Page:    page,
-				PerPage: perPage,
-			},
+			Page:    page,
+			PerPage: perPage,
 		})
 		if err != nil {
 			return nil, err
@@ -1714,10 +2092,8 @@ func (p *mqlGitlabProject) variables() ([]any, error) {
 
 	for {
 		variables, resp, err := conn.Client().ProjectVariables.ListVariables(projectID, &gitlab.ListProjectVariablesOptions{
-			ListOptions: gitlab.ListOptions{
-				Page:    page,
-				PerPage: perPage,
-			},
+			Page:    page,
+			PerPage: perPage,
 		})
 		if err != nil {
 			return nil, err
@@ -1794,10 +2170,8 @@ func (p *mqlGitlabProject) milestones() ([]any, error) {
 
 	for {
 		milestones, resp, err := conn.Client().Milestones.ListMilestones(projectID, &gitlab.ListMilestonesOptions{
-			ListOptions: gitlab.ListOptions{
-				Page:    page,
-				PerPage: perPage,
-			},
+			Page:    page,
+			PerPage: perPage,
 		})
 		if err != nil {
 			return nil, err
@@ -1864,10 +2238,8 @@ func (p *mqlGitlabProject) labels() ([]any, error) {
 
 	for {
 		labels, resp, err := conn.Client().Labels.ListLabels(projectID, &gitlab.ListLabelsOptions{
-			ListOptions: gitlab.ListOptions{
-				Page:    page,
-				PerPage: perPage,
-			},
+			Page:    page,
+			PerPage: perPage,
 		})
 		if err != nil {
 			return nil, err
@@ -1930,10 +2302,8 @@ func (p *mqlGitlabProject) pipelines() ([]any, error) {
 
 	for {
 		pipelines, resp, err := conn.Client().Pipelines.ListProjectPipelines(projectID, &gitlab.ListProjectPipelinesOptions{
-			ListOptions: gitlab.ListOptions{
-				Page:    page,
-				PerPage: perPage,
-			},
+			Page:    page,
+			PerPage: perPage,
 		})
 		if err != nil {
 			return nil, err
@@ -2037,13 +2407,13 @@ func (p *mqlGitlabProjectPipeline) user() (*mqlGitlabUser, error) {
 	return res.(*mqlGitlabUser), nil
 }
 
-func (p *mqlGitlabProjectPipeline) detailedStatus() (interface{}, error) {
+func (p *mqlGitlabProjectPipeline) detailedStatus() (any, error) {
 	d, err := p.loadDetails()
 	if err != nil || d == nil || d.DetailedStatus == nil {
 		return nil, err
 	}
 	s := d.DetailedStatus
-	return map[string]interface{}{
+	return map[string]any{
 		"icon":    s.Icon,
 		"text":    s.Text,
 		"label":   s.Label,
@@ -2098,6 +2468,14 @@ func (p *mqlGitlabProjectPipeline) coverage() (string, error) {
 		return "", err
 	}
 	return d.Coverage, nil
+}
+
+func (p *mqlGitlabProjectPipeline) archived() (bool, error) {
+	d, err := p.loadDetails()
+	if err != nil || d == nil {
+		return false, err
+	}
+	return d.Archived, nil
 }
 
 // newMqlGitlabPipelineFromDetail builds a gitlab.project.pipeline from a full
@@ -2155,10 +2533,8 @@ func (p *mqlGitlabProject) runners() ([]any, error) {
 
 	for {
 		runners, resp, err := conn.Client().Runners.ListProjectRunners(projectID, &gitlab.ListProjectRunnersOptions{
-			ListOptions: gitlab.ListOptions{
-				Page:    page,
-				PerPage: perPage,
-			},
+			Page:    page,
+			PerPage: perPage,
 		})
 		if err != nil {
 			return nil, err
@@ -2174,19 +2550,7 @@ func (p *mqlGitlabProject) runners() ([]any, error) {
 
 	var mqlRunners []any
 	for _, runner := range allRunners {
-		runnerInfo := map[string]*llx.RawData{
-			"id":             llx.IntData(runner.ID),
-			"description":    llx.StringData(runner.Description),
-			"name":           llx.StringData(runner.Name),
-			"runnerType":     llx.StringData(runner.RunnerType),
-			"paused":         llx.BoolData(runner.Paused),
-			"isShared":       llx.BoolData(runner.IsShared),
-			"online":         llx.BoolData(runner.Online),
-			"status":         llx.StringData(runner.Status),
-			"tokenExpiresAt": llx.TimeDataPtr(runner.TokenExpiresAt),
-		}
-
-		mqlRunner, err := CreateResource(p.MqlRuntime, "gitlab.project.runner", runnerInfo)
+		mqlRunner, err := CreateResource(p.MqlRuntime, "gitlab.project.runner", runnerArgs(runner))
 		if err != nil {
 			return nil, err
 		}
@@ -2195,6 +2559,55 @@ func (p *mqlGitlabProject) runners() ([]any, error) {
 	}
 
 	return mqlRunners, nil
+}
+
+// runnerArgs maps a runner listing entry to gitlab.project.runner. Runner ids
+// are unique across the instance and a runner's data is the same whichever
+// project or group lists it, so the runner id alone keys the resource.
+func runnerArgs(runner *gitlab.Runner) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"id":             llx.IntData(runner.ID),
+		"description":    llx.StringData(runner.Description),
+		"name":           llx.StringData(runner.Name),
+		"runnerType":     llx.StringData(runner.RunnerType),
+		"paused":         llx.BoolData(runner.Paused),
+		"isShared":       llx.BoolData(runner.IsShared),
+		"online":         llx.BoolData(runner.Online),
+		"status":         llx.StringData(runner.Status),
+		"tokenExpiresAt": llx.TimeDataPtr(runner.TokenExpiresAt),
+	}
+}
+
+// runners lists the runners available to the group, including runners
+// inherited from its parent groups.
+func (g *mqlGitlabGroup) runners() ([]any, error) {
+	conn := g.MqlRuntime.Connection.(*connection.GitLabConnection)
+	groupID := g.Id.Data
+
+	all, err := collectPages(func(page int64) ([]*gitlab.Runner, *gitlab.Response, error) {
+		return conn.Client().Runners.ListGroupsRunners(groupID, &gitlab.ListGroupsRunnersOptions{
+			ListOptions: gitlab.ListOptions{Page: page, PerPage: gitlabPerPage},
+		})
+	})
+	if err != nil {
+		if err = gatedError(err); err != nil {
+			return nil, err
+		}
+		return []any{}, nil
+	}
+
+	out := make([]any, 0, len(all))
+	for _, runner := range all {
+		if runner == nil {
+			continue
+		}
+		res, err := CreateResource(g.MqlRuntime, "gitlab.project.runner", runnerArgs(runner))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
 }
 
 // id function for gitlab.project.pushRule
@@ -2263,10 +2676,8 @@ func (p *mqlGitlabProject) accessTokens() ([]any, error) {
 
 	for {
 		tokens, resp, err := conn.Client().ProjectAccessTokens.ListProjectAccessTokens(projectID, &gitlab.ListProjectAccessTokensOptions{
-			ListOptions: gitlab.ListOptions{
-				Page:    page,
-				PerPage: perPage,
-			},
+			Page:    page,
+			PerPage: perPage,
 		})
 		if err != nil {
 			return nil, err
@@ -2381,10 +2792,8 @@ func (p *mqlGitlabProject) deployKeys() ([]any, error) {
 
 	for {
 		keys, resp, err := conn.Client().DeployKeys.ListProjectDeployKeys(projectID, &gitlab.ListProjectDeployKeysOptions{
-			ListOptions: gitlab.ListOptions{
-				Page:    page,
-				PerPage: perPage,
-			},
+			Page:    page,
+			PerPage: perPage,
 		})
 		if err != nil {
 			return nil, err
@@ -2409,7 +2818,10 @@ func (p *mqlGitlabProject) deployKeys() ([]any, error) {
 			"createdAt":         llx.TimeDataPtr(key.CreatedAt),
 			"expiresAt":         llx.TimeDataPtr(key.ExpiresAt),
 			"canPush":           llx.BoolData(key.CanPush),
+			"lastUsedAt":        llx.TimeDataPtr(key.LastUsedAt),
+			"usageType":         llx.StringData(key.UsageType),
 		}
+		keyInfo["algorithm"], keyInfo["bits"] = sshKeyArgs(key.Key)
 
 		mqlKey, err := CreateResource(p.MqlRuntime, "gitlab.project.deployKey", keyInfo)
 		if err != nil {
@@ -2440,10 +2852,8 @@ func (p *mqlGitlabProject) deployTokens() ([]any, error) {
 
 	for {
 		tokens, resp, err := conn.Client().DeployTokens.ListProjectDeployTokens(projectID, &gitlab.ListProjectDeployTokensOptions{
-			ListOptions: gitlab.ListOptions{
-				Page:    page,
-				PerPage: perPage,
-			},
+			Page:    page,
+			PerPage: perPage,
 		})
 		if err != nil {
 			return nil, err
@@ -2485,13 +2895,13 @@ func (p *mqlGitlabProject) securitySettings() (*mqlGitlabProjectSecuritySetting,
 	conn := p.MqlRuntime.Connection.(*connection.GitLabConnection)
 
 	projectID := int(p.Id.Data)
-	settings, resp, err := conn.Client().ProjectSecuritySettings.ListProjectSecuritySettings(projectID)
+	settings, _, err := conn.Client().ProjectSecuritySettings.ListProjectSecuritySettings(projectID)
 	if err != nil {
-		if resp != nil && (resp.StatusCode == 403 || resp.StatusCode == 404) {
-			p.SecuritySettings.State = plugin.StateIsSet | plugin.StateIsNull
-			return nil, nil // not available on this GitLab tier
+		if err = gatedError(err); err != nil {
+			return nil, err
 		}
-		return nil, err
+		p.SecuritySettings.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil // not available on this GitLab tier
 	}
 	if settings == nil {
 		p.SecuritySettings.State = plugin.StateIsSet | plugin.StateIsNull
@@ -2586,8 +2996,7 @@ func (a *mqlGitlabProjectAuditEvent) entityProject() (*mqlGitlabProject, error) 
 // auditEvents fetches audit events for the project.
 //
 // Project audit events are a Premium/Ultimate feature. On lower tiers the API
-// returns 403/404, in which case we return an empty list rather than failing
-// the whole resource graph.
+// returns 404, which reads as an empty list; a 403 is a refusal.
 //
 // see https://docs.gitlab.com/api/audit_events/#project-audit-events
 func (p *mqlGitlabProject) auditEvents() ([]any, error) {
@@ -2601,16 +3010,14 @@ func (p *mqlGitlabProject) auditEvents() ([]any, error) {
 
 	for {
 		events, resp, err := conn.Client().AuditEvents.ListProjectAuditEvents(projectID, &gitlab.ListAuditEventsOptions{
-			ListOptions: gitlab.ListOptions{
-				Page:    page,
-				PerPage: perPage,
-			},
+			Page:    page,
+			PerPage: perPage,
 		})
 		if err != nil {
-			if resp != nil && (resp.StatusCode == 403 || resp.StatusCode == 404) {
-				return []any{}, nil // not available on this GitLab tier
+			if err = gatedError(err); err != nil {
+				return nil, err
 			}
-			return nil, err
+			return []any{}, nil // not available on this GitLab tier
 		}
 
 		allEvents = append(allEvents, events...)

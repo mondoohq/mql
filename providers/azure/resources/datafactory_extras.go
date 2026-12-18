@@ -6,6 +6,7 @@ package resources
 import (
 	"context"
 	"errors"
+	"slices"
 	"sort"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
@@ -233,10 +234,8 @@ func dictReferencesAzureKeyVaultSecret(v any) bool {
 			}
 		}
 	case []any:
-		for _, child := range t {
-			if dictReferencesAzureKeyVaultSecret(child) {
-				return true
-			}
+		if slices.ContainsFunc(t, dictReferencesAzureKeyVaultSecret) {
+			return true
 		}
 	}
 	return false
@@ -490,9 +489,56 @@ func (a *mqlAzureSubscriptionDataFactoryServiceFactoryManagedVirtualNetwork) pri
 // treat as an empty list rather than fatal — common when scanning a subscription
 // where some factories are read-only or in a different RBAC scope.
 func isFactoryAccessDeniedError(err error) bool {
-	var rerr *azcore.ResponseError
-	if errors.As(err, &rerr) {
+	if rerr, ok := errors.AsType[*azcore.ResponseError](err); ok {
 		return rerr.StatusCode == 403
 	}
 	return false
+}
+
+// purviewAccount resolves the Microsoft Purview account the factory reports
+// lineage to.
+func (a *mqlAzureSubscriptionDataFactoryServiceFactory) purviewAccount() (*mqlAzureSubscriptionPurviewServiceAccount, error) {
+	if a.cachePurviewAccountId == "" {
+		a.PurviewAccount.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := NewResource(a.MqlRuntime, ResourceAzureSubscriptionPurviewServiceAccount,
+		map[string]*llx.RawData{"id": llx.StringData(a.cachePurviewAccountId)})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAzureSubscriptionPurviewServiceAccount), nil
+}
+
+// privateEndpointConnections lists the factory's private endpoint connections.
+// The factory record does not carry them, so this is one list call per factory.
+func (a *mqlAzureSubscriptionDataFactoryServiceFactory) privateEndpointConnections() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
+	parsed, err := ParseResourceID(a.Id.Data)
+	if err != nil {
+		return nil, err
+	}
+	rg, factoryName, err := factoryResourceGroup(a.Id.Data)
+	if err != nil {
+		return nil, err
+	}
+	client, err := armdatafactory.NewPrivateEndPointConnectionsClient(parsed.SubscriptionID, conn.Token(), &arm.ClientOptions{
+		ClientOptions: conn.ClientOptions(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	entries := []*armdatafactory.PrivateEndpointConnectionResource{}
+	pager := client.NewListByFactoryPager(rg, factoryName, nil)
+	for pager.More() {
+		page, err := pager.NextPage(context.Background())
+		if err != nil {
+			if isFactoryAccessDeniedError(err) {
+				return refusedCollection(&a.PrivateEndpointConnections, err, "Microsoft.DataFactory/factories/privateEndpointConnections/read")
+			}
+			return nil, err
+		}
+		entries = append(entries, page.Value...)
+	}
+	return azurePrivateEndpointConnectionsToMql(a.MqlRuntime, entries)
 }

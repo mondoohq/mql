@@ -110,6 +110,31 @@ func TestTunnelVirtualNetworks(t *testing.T) {
 	assert.Equal(t, "Default virtual network", vnet.Comment.Data)
 }
 
+// Synthetic: the virtual network list is page-numbered, so the walk follows
+// ?page= until an empty page, and stops when a page repeats.
+func TestTunnelVirtualNetworksPagination(t *testing.T) {
+	env := setupTestEnv(t)
+	acc := createTestAccount(t, env)
+
+	pages := map[string]string{
+		"":  `[{"id": "vnet-a", "name": "a"}]`,
+		"1": `[{"id": "vnet-a", "name": "a"}]`,
+		"2": `[{"id": "vnet-b", "name": "b"}]`,
+		"3": `[]`,
+	}
+	calls := 0
+	env.Mux.HandleFunc(fmt.Sprintf("/accounts/%s/teamnet/virtual_networks", testAccountID), func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		jsonResponse(w, `{"success": true, "errors": [], "messages": [], "result": `+pages[r.URL.Query().Get("page")]+`}`)
+	})
+
+	result, err := acc.tunnelVirtualNetworks()
+	require.NoError(t, err)
+	require.Len(t, result, 2)
+	assert.Equal(t, "vnet-b", result[1].(*mqlCloudflareTunnelVirtualNetwork).Id.Data)
+	assert.Equal(t, 3, calls)
+}
+
 // TestTunnelRoutesVnetIDInCacheKey verifies that two routes advertising the
 // same network through the same tunnel from two different virtual networks
 // produce two distinct rows (rather than collapsing into one cached entry).
@@ -151,10 +176,10 @@ func TestTunnelRoutesPagination(t *testing.T) {
 	acc := createTestAccount(t, env)
 
 	const perPage = 50
-	var calls int32
+	var calls atomic.Int32
 
 	env.Mux.HandleFunc(fmt.Sprintf("/accounts/%s/teamnet/routes", testAccountID), func(w http.ResponseWriter, r *http.Request) {
-		atomic.AddInt32(&calls, 1)
+		calls.Add(1)
 		w.Header().Set("Content-Type", "application/json")
 		page, _ := strconv.Atoi(r.URL.Query().Get("page"))
 		if page == 0 {
@@ -177,7 +202,7 @@ func TestTunnelRoutesPagination(t *testing.T) {
 	result, err := acc.tunnelRoutes()
 	require.NoError(t, err)
 	require.Equal(t, perPage*2+7, len(result), "all three pages must be consumed")
-	require.Equal(t, int32(3), atomic.LoadInt32(&calls), "exactly three calls (page=1,2,3)")
+	require.Equal(t, int32(3), calls.Load(), "exactly three calls (page=1,2,3)")
 }
 
 // tunnelsForConfigTest returns the two tunnels from the standard fixture, with

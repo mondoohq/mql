@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/pem"
@@ -20,6 +21,7 @@ import (
 type mqlHetznerCertificateInternal struct {
 	cacheServerIDs       []int64
 	cacheLoadBalancerIDs []int64
+	cacheStatus          *hcloud.CertificateStatus
 }
 
 // parsedCertificate holds the security-relevant fields extracted from a
@@ -72,6 +74,8 @@ func parseCertificatePEM(pemBody string) parsedCertificate {
 		out.keyBits = int64(key.Curve.Params().BitSize)
 	case ed25519.PublicKey:
 		out.keyBits = 256
+	case *mldsa.PublicKey:
+		out.keyBits = int64(key.Parameters().PublicKeySize() * 8)
 	}
 	return out
 }
@@ -159,6 +163,7 @@ func newMqlHetznerCertificate(runtime *plugin.Runtime, cert *hcloud.Certificate)
 	m := res.(*mqlHetznerCertificate)
 	m.cacheServerIDs = serverIDs
 	m.cacheLoadBalancerIDs = lbIDs
+	m.cacheStatus = cert.Status
 	return m, nil
 }
 
@@ -191,9 +196,9 @@ func (m *mqlHetznerCertificate) loadBalancers() ([]any, error) {
 }
 
 func initHetznerCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
-	id, ok := idArg(args, "id")
-	if !ok {
-		return args, nil, nil
+	id, err := requireIDArg(args, "certificate")
+	if err != nil {
+		return nil, nil, err
 	}
 	cert, _, err := conn(runtime).Client().Certificate.GetByID(ctx(), id)
 	if err != nil {
@@ -204,4 +209,35 @@ func initHetznerCertificate(runtime *plugin.Runtime, args map[string]*llx.RawDat
 	}
 	res, err := newMqlHetznerCertificate(runtime, cert)
 	return args, res, err
+}
+
+// certificateManagedStatusArgs maps a managed certificate's status. It returns
+// nil for an uploaded certificate, which carries no status.
+func certificateManagedStatusArgs(certID int64, st *hcloud.CertificateStatus) map[string]*llx.RawData {
+	if st == nil {
+		return nil
+	}
+	errMsg := ""
+	if st.Error != nil {
+		errMsg = st.Error.Error()
+	}
+	return map[string]*llx.RawData{
+		"__id":     llx.StringData(fmt.Sprintf("hetzner.certificate/%d/managedStatus", certID)),
+		"issuance": llx.StringData(string(st.Issuance)),
+		"renewal":  llx.StringData(string(st.Renewal)),
+		"error":    llx.StringData(errMsg),
+	}
+}
+
+func (m *mqlHetznerCertificate) managedStatus() (*mqlHetznerCertificateManagedStatus, error) {
+	args := certificateManagedStatusArgs(m.Id.Data, m.cacheStatus)
+	if args == nil {
+		m.ManagedStatus.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := CreateResource(m.MqlRuntime, "hetzner.certificate.managedStatus", args)
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlHetznerCertificateManagedStatus), nil
 }

@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/lightsail"
 	lightsail_types "github.com/aws/aws-sdk-go-v2/service/lightsail/types"
 	"github.com/rs/zerolog/log"
@@ -18,6 +20,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/util/jobpool"
 	"go.mondoo.com/mql/providers/aws/connection"
 	"go.mondoo.com/mql/types"
+	"go.mondoo.com/mql/utils/netx"
 )
 
 func (a *mqlAwsLightsail) id() (string, error) {
@@ -58,8 +61,11 @@ func (a *mqlAwsLightsail) getInstances(conn *connection.AwsConnection) []*jobpoo
 
 			var pageToken *string
 			for {
+				// The instance and system status checks are only returned
+				// when asked for.
 				resp, err := svc.GetInstances(ctx, &lightsail.GetInstancesInput{
-					PageToken: pageToken,
+					PageToken:           pageToken,
+					IncludeHealthStatus: aws.Bool(true),
 				})
 				if err != nil {
 					if Is400AccessDeniedError(err) {
@@ -103,8 +109,15 @@ func (a *mqlAwsLightsail) getInstances(conn *connection.AwsConnection) []*jobpoo
 						monthlyTransfer = int64(*inst.Networking.MonthlyTransfer.GbPerMonthAllocated)
 					}
 
+					instanceStatus, instanceImpairedSince := lightsailHealthStatus(inst.InstanceStatus)
+					systemStatus, systemImpairedSince := lightsailHealthStatus(inst.SystemStatus)
+
 					mqlInst, err := CreateResource(a.MqlRuntime, "aws.lightsail.instance",
 						map[string]*llx.RawData{
+							"instanceStatus":                     instanceStatus,
+							"instanceStatusImpairedSince":        instanceImpairedSince,
+							"systemStatus":                       systemStatus,
+							"systemStatusImpairedSince":          systemImpairedSince,
 							"__id":                               llx.StringDataPtr(inst.Arn),
 							"name":                               llx.StringDataPtr(inst.Name),
 							"arn":                                llx.StringDataPtr(inst.Arn),
@@ -149,6 +162,41 @@ func (a *mqlAwsLightsail) getInstances(conn *connection.AwsConnection) []*jobpoo
 	return tasks
 }
 
+// lightsailHealthStatus returns the overall result of a Lightsail health check
+// and the earliest time one of its checks started failing. Both are null when
+// the check was not reported, and the time is null while no check fails.
+func lightsailHealthStatus(hs *lightsail_types.InstanceHealthStatus) (status *llx.RawData, impairedSince *llx.RawData) {
+	if hs == nil || hs.Status == "" {
+		return llx.NilData, llx.NilData
+	}
+	var earliest *time.Time
+	for _, d := range hs.Details {
+		if d.ImpairedSince == nil {
+			continue
+		}
+		if earliest == nil || d.ImpairedSince.Before(*earliest) {
+			earliest = d.ImpairedSince
+		}
+	}
+	return llx.StringData(string(hs.Status)), llx.TimeDataPtr(earliest)
+}
+
+// lightsailWafArgs flattens a distribution's WAF configuration. Both fields are
+// null when the distribution reports none.
+func lightsailWafArgs(waf *lightsail_types.WafConfig) (enabled *llx.RawData, ruleGroups *llx.RawData) {
+	if waf == nil {
+		return llx.NilData, llx.NilData
+	}
+	names := make([]any, 0, len(waf.WafRules))
+	for _, r := range waf.WafRules {
+		if r.Name == nil {
+			continue
+		}
+		names = append(names, *r.Name)
+	}
+	return llx.BoolDataPtr(waf.IsWafEnabled), llx.ArrayData(names, types.String)
+}
+
 type mqlAwsLightsailInstanceInternal struct {
 	cacheHardware   *lightsail_types.InstanceHardware
 	cacheNetworking *lightsail_types.InstanceNetworking
@@ -169,25 +217,32 @@ func (a *mqlAwsLightsailInstance) ramSizeInGb() (float64, error) {
 	return float64(*a.cacheHardware.RamSizeInGb), nil
 }
 
+// lightsailRuleAdmitsInternet reports whether one inbound rule's IPv4 and IPv6
+// source ranges, taken together, admit the internet as netx judges them.
+func lightsailRuleAdmitsInternet(cidrs, ipv6Cidrs []string) bool {
+	return netx.CoversInternet(slices.Concat(cidrs, ipv6Cidrs)...)
+}
+
 func (a *mqlAwsLightsailInstance) inboundRules() ([]any, error) {
 	if a.cacheNetworking == nil {
 		return []any{}, nil
 	}
 	res := make([]any, 0, len(a.cacheNetworking.Ports))
 	for _, p := range a.cacheNetworking.Ports {
-		publicAccess := slices.Contains(p.Cidrs, "0.0.0.0/0") || slices.Contains(p.Ipv6Cidrs, "::/0")
+		publicAccess := lightsailRuleAdmitsInternet(p.Cidrs, p.Ipv6Cidrs)
 		// Lightsail returns one rule per protocol + port range, so that triple is
 		// a stable natural key — preferable to a list index, which would shift the
 		// cached identity if the API ever reorders the rules.
 		rule, err := CreateResource(a.MqlRuntime, "aws.lightsail.instance.inboundRule",
 			map[string]*llx.RawData{
-				"__id":         llx.StringData(fmt.Sprintf("%s/inboundRule/%s/%d-%d", a.Arn.Data, string(p.Protocol), p.FromPort, p.ToPort)),
-				"fromPort":     llx.IntData(int64(p.FromPort)),
-				"toPort":       llx.IntData(int64(p.ToPort)),
-				"protocol":     llx.StringData(string(p.Protocol)),
-				"cidrs":        llx.ArrayData(stringsToInterface(p.Cidrs), types.String),
-				"ipv6Cidrs":    llx.ArrayData(stringsToInterface(p.Ipv6Cidrs), types.String),
-				"publicAccess": llx.BoolData(publicAccess),
+				"__id":           llx.StringData(fmt.Sprintf("%s/inboundRule/%s/%d-%d", a.Arn.Data, string(p.Protocol), p.FromPort, p.ToPort)),
+				"fromPort":       llx.IntData(int64(p.FromPort)),
+				"toPort":         llx.IntData(int64(p.ToPort)),
+				"protocol":       llx.StringData(string(p.Protocol)),
+				"cidrs":          llx.ArrayData(stringsToInterface(p.Cidrs), types.String),
+				"ipv6Cidrs":      llx.ArrayData(stringsToInterface(p.Ipv6Cidrs), types.String),
+				"publicAccess":   llx.BoolData(publicAccess),
+				"openToInternet": llx.BoolData(publicAccess),
 			})
 		if err != nil {
 			return nil, err
@@ -905,8 +960,12 @@ func (a *mqlAwsLightsail) distributions() ([]any, error) {
 				alternativeDomainNames[j] = name
 			}
 
+			wafEnabled, wafRuleGroups := lightsailWafArgs(d.Waf)
+
 			mqlDistribution, err := CreateResource(a.MqlRuntime, "aws.lightsail.distribution",
 				map[string]*llx.RawData{
+					"wafEnabled":                      wafEnabled,
+					"wafRuleGroups":                   wafRuleGroups,
 					"__id":                            llx.StringDataPtr(d.Arn),
 					"name":                            llx.StringDataPtr(d.Name),
 					"arn":                             llx.StringDataPtr(d.Arn),

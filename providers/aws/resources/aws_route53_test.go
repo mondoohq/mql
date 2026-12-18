@@ -8,6 +8,8 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	route53types "github.com/aws/aws-sdk-go-v2/service/route53/types"
+	"github.com/aws/aws-sdk-go-v2/service/route53domains"
+	route53domainstypes "github.com/aws/aws-sdk-go-v2/service/route53domains/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -483,4 +485,71 @@ func TestBuildLoadBalancerDNSIndex(t *testing.T) {
 	_, hasBlank := idx[""]
 	assert.False(t, hasBlank)
 	assert.Len(t, idx, 2)
+}
+
+func route53DomainWithDetail(name string, detail *route53domains.GetDomainDetailOutput) *mqlAwsRoute53Domain {
+	d := &mqlAwsRoute53Domain{MqlRuntime: testRuntime()}
+	d.DomainName = plugin.TValue[string]{Data: name, State: plugin.StateIsSet}
+	d.detailCache = detail
+	d.detailDone = true
+	return d
+}
+
+func TestRoute53DomainDnssec(t *testing.T) {
+	// Synthetic: no registered domain was available to measure; the values
+	// follow the GetDomainDetail API reference for a domain signed by Route 53.
+	key := route53domainstypes.DnssecKey{
+		Id:         aws.String("a1b2c3d4"),
+		Algorithm:  aws.Int32(13),
+		DigestType: aws.Int32(2),
+		Digest:     aws.String("2BB183AF5F22588179A53B0A98631FAD1A292118"),
+		KeyTag:     aws.Int32(20326),
+	}
+
+	t.Run("DS records present", func(t *testing.T) {
+		// The deprecated DnsSec value is ignored: only the DS records say
+		// whether the chain of trust exists.
+		d := route53DomainWithDetail("example.com", &route53domains.GetDomainDetailOutput{
+			DnsSec:     aws.String("DISABLED"),
+			DnssecKeys: []route53domainstypes.DnssecKey{key},
+		})
+		status, err := d.dnssec()
+		require.NoError(t, err)
+		assert.Equal(t, "ENABLED", status)
+
+		keys, err := d.dnssecKeys()
+		require.NoError(t, err)
+		require.Len(t, keys, 1)
+		k := keys[0].(*mqlAwsRoute53DomainDnssecKey)
+		assert.Equal(t, "a1b2c3d4", k.Id.Data)
+		assert.Equal(t, int64(13), k.Algorithm.Data)
+		assert.Equal(t, int64(2), k.DigestType.Data)
+		assert.Equal(t, "2BB183AF5F22588179A53B0A98631FAD1A292118", k.Digest.Data)
+		assert.Equal(t, int64(20326), k.KeyTag.Data)
+	})
+
+	t.Run("no DS records", func(t *testing.T) {
+		d := route53DomainWithDetail("example.org", &route53domains.GetDomainDetailOutput{
+			DnsSec: aws.String("ENABLED"),
+		})
+		status, err := d.dnssec()
+		require.NoError(t, err)
+		assert.Equal(t, "DISABLED", status)
+
+		keys, err := d.dnssecKeys()
+		require.NoError(t, err)
+		assert.Empty(t, keys)
+	})
+
+	t.Run("same DS record id on two domains", func(t *testing.T) {
+		a := route53DomainDnssecKeyArgs("example.com", key)
+		b := route53DomainDnssecKeyArgs("example.net", key)
+		assert.NotEqual(t, a["__id"].Value, b["__id"].Value)
+	})
+
+	t.Run("absent numbers are null", func(t *testing.T) {
+		args := route53DomainDnssecKeyArgs("example.com", route53domainstypes.DnssecKey{Id: aws.String("x")})
+		assert.Nil(t, args["algorithm"].Value)
+		assert.Nil(t, args["keyTag"].Value)
+	})
 }

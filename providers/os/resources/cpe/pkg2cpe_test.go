@@ -166,7 +166,7 @@ func TestNewPackage2CpeWFNizeError(t *testing.T) {
 // happened to visit first, so the same input reported a different field from
 // run to run; the fixed array makes it the first field in order.
 func TestNewPackage2CpeWFNizeErrorIsDeterministic(t *testing.T) {
-	for i := 0; i < 50; i++ {
+	for range 50 {
 		_, err := NewPackage2Cpe(`v\*endor`, `n\*ame`, `1\*.2`, "", "x86_64")
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "couldn't wfnize vendor ")
@@ -191,4 +191,37 @@ func BenchmarkNewPackage2Cpe(b *testing.B) {
 	for i := 0; i < b.N; i++ {
 		_, _ = NewPackage2Cpe("red hat, inc.", "libfoo-dev", "2:1.2.3-2.el9", "", "x86_64")
 	}
+}
+
+// An rpm built with `Vendor: Vendör GmbH` (the g03-uni test package): WFNize
+// keeps printable ASCII only, so the umlaut was dropped and the vendor read
+// `vendr_gmbh`. CPE dictionaries spell such names transliterated, umlauts the
+// German way (NVD has `draeger` for Dräger and `hoermann` for Hörmann).
+func TestNewPackage2CpeTransliteratesNonASCII(t *testing.T) {
+	cpes, err := NewPackage2Cpe("Vendör GmbH", "g03-uni", "1.0", "1", "x86_64")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"cpe:2.3:a:vendoer_gmbh:g03-uni:1.0:1:*:*:*:*:x86_64:*"}, cpes)
+
+	cpes, err = NewPackage2Cpe("Drägerwerk", "Hörmann-Über", "1.0", "", "")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"cpe:2.3:a:draegerwerk:hoermann-ueber:1.0:*:*:*:*:*:*:*"}, cpes)
+
+	// the same umlaut written as o + U+0308 (NFD, as macOS file names are)
+	cpes, err = NewPackage2Cpe("Vendör GmbH", "g03-uni", "1.0", "", "")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"cpe:2.3:a:vendoer_gmbh:g03-uni:1.0:*:*:*:*:*:*:*"}, cpes)
+
+	cpes, err = NewPackage2Cpe("Straße Søftware Łódź", "naïve-café", "1.0", "", "")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"cpe:2.3:a:strasse_software_lodz:naive-cafe:1.0:*:*:*:*:*:*:*"}, cpes)
+
+	// a vendor with no ASCII spelling at all is unknown, not `_`, and a dropped
+	// word does not leave a stray `_` behind
+	cpes, err = NewPackage2Cpe("日本語 株式会社", "g03-cjk", "1.0", "", "")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"cpe:2.3:a:*:g03-cjk:1.0:*:*:*:*:*:*:*"}, cpes)
+
+	cpes, err = NewPackage2Cpe("株式会社 Example", "g03-cjk", "1.0", "", "")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"cpe:2.3:a:example:g03-cjk:1.0:*:*:*:*:*:*:*"}, cpes)
 }

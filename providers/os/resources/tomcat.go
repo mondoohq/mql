@@ -5,8 +5,12 @@ package resources
 
 import (
 	"errors"
+	"fmt"
+	"io/fs"
+	"os"
 	"path"
 	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/spf13/afero"
@@ -14,6 +18,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/resources/haproxy"
 	"go.mondoo.com/mql/providers/os/resources/tomcat"
 	"go.mondoo.com/mql/types"
 )
@@ -23,6 +28,11 @@ type mqlTomcatInternal struct {
 	discovered bool
 	homePath   string
 	basePath   string
+	// parsedServer is server.xml as server() parsed it, for webapps()
+	parsedServer *tomcat.Server
+	// startup is the JVM configuration, resolved once for jvmOptions(),
+	// systemProperties() and tmpDir()
+	startup *tomcatStartup
 }
 
 // mqlTomcatWebappInternal keeps the installation paths on each webapp so that
@@ -30,6 +40,10 @@ type mqlTomcatInternal struct {
 // way it does for the global files.
 type mqlTomcatWebappInternal struct {
 	paths tomcat.Paths
+	// descriptor is the context descriptor that deploys the application
+	// (conf/<Engine>/<Host>/<name>.xml), "" when it is deployed from appBase
+	// or server.xml.
+	descriptor string
 }
 
 func initTomcat(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -287,9 +301,184 @@ func (t *mqlTomcat) pathsFromProcesses(afs *afero.Afero) (string, string) {
 	return "", ""
 }
 
+// tomcatStartup is the JVM configuration of an installation.
+type tomcatStartup struct {
+	// jvmOptions are the JVM options of the running Catalina process, or the
+	// ones the configuration sets when it does not run
+	jvmOptions []string
+	// tmpDir is the JVM's temporary directory, "" when no installation is found
+	tmpDir string
+}
+
+// startupSettings resolves the JVM configuration once. A running Catalina
+// process of this installation is authoritative, since its command line is
+// what the JVM actually received; the configuration on disk is what it would
+// start with otherwise, and the only source in a container image or a
+// filesystem snapshot.
+func (t *mqlTomcat) startupSettings() (*tomcatStartup, error) {
+	if err := t.explicitPathsExist(); err != nil {
+		return nil, err
+	}
+	p := t.installPaths()
+
+	t.lock.Lock()
+	cached := t.startup
+	t.lock.Unlock()
+	if cached != nil {
+		return cached, nil
+	}
+
+	res := &tomcatStartup{jvmOptions: []string{}}
+	conn, ok := t.MqlRuntime.Connection.(shared.Connection)
+	if ok && (p.Home != "" || p.Base != "") {
+		afs := &afero.Afero{Fs: conn.FileSystem()}
+		cfg := tomcat.StartupConfig(conn.FileSystem(), p)
+		if opts, ok := t.runningJVMOptions(afs, p); ok {
+			res.jvmOptions = opts
+			res.tmpDir = tomcat.SystemProperties(opts)["java.io.tmpdir"]
+		} else {
+			res.jvmOptions = cfg.JVMOptions()
+		}
+		if res.tmpDir == "" {
+			res.tmpDir = cfg.TmpDir(p.Base)
+		}
+	}
+
+	t.lock.Lock()
+	defer t.lock.Unlock()
+	if t.startup == nil {
+		t.startup = res
+	}
+	return t.startup, nil
+}
+
+// runningJVMOptions returns the JVM options of the running Catalina process
+// whose catalina.base is this installation's. The second return value is false
+// when no such process runs, or the process list cannot be read.
+func (t *mqlTomcat) runningJVMOptions(afs *afero.Afero, p tomcat.Paths) ([]string, bool) {
+	raw, err := CreateResource(t.MqlRuntime, "processes", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, false
+	}
+	procs, ok := raw.(*mqlProcesses)
+	if !ok {
+		return nil, false
+	}
+	list := procs.GetList()
+	if list.Error != nil {
+		return nil, false
+	}
+
+	for i := range list.Data {
+		proc, ok := list.Data[i].(*mqlProcess)
+		if !ok {
+			continue
+		}
+		cmd := proc.GetCommand()
+		if cmd.Error != nil || !strings.Contains(cmd.Data, tomcat.BootstrapClass) {
+			continue
+		}
+		pid := proc.GetPid()
+		if pid.Error != nil {
+			continue
+		}
+
+		opts, ok := tomcat.JVMOptionsFromArgs(processArgs(afs, pid.Data, cmd.Data))
+		if !ok {
+			continue
+		}
+
+		// Several instances may run side by side; only the one started for
+		// this CATALINA_BASE describes this installation.
+		props := tomcat.SystemProperties(opts)
+		procBase := firstNonEmpty(props["catalina.base"], props["catalina.home"])
+		if procBase == "" {
+			if environ, err := afs.ReadFile(path.Join("/proc", strconv.FormatInt(pid.Data, 10), "environ")); err == nil {
+				home, base := tomcat.PathsFromEnviron(string(environ))
+				procBase = firstNonEmpty(base, home)
+			}
+		}
+		if procBase != "" && p.Base != "" && path.Clean(procBase) != path.Clean(p.Base) {
+			continue
+		}
+		return opts, true
+	}
+	return nil, false
+}
+
+// processArgs returns the arguments of a process. /proc/<pid>/cmdline keeps
+// them apart even when one contains a space; it is used when it belongs to the
+// listed command, which it does not where the process list comes from another
+// pid namespace (a running container listed from the host). The command split
+// at whitespace is the fallback.
+func processArgs(afs *afero.Afero, pid int64, command string) []string {
+	fields := strings.Fields(command)
+	raw, err := afs.ReadFile(path.Join("/proc", strconv.FormatInt(pid, 10), "cmdline"))
+	if err != nil {
+		return fields
+	}
+	argv := haproxy.SplitProcCmdline(raw)
+	if strings.Join(strings.Fields(strings.Join(argv, " ")), " ") != strings.Join(fields, " ") {
+		return fields
+	}
+	return argv
+}
+
+func (t *mqlTomcat) jvmOptions() ([]any, error) {
+	startup, err := t.startupSettings()
+	if err != nil {
+		return nil, err
+	}
+	return convert.SliceAnyToInterface(startup.jvmOptions), nil
+}
+
+func (t *mqlTomcat) systemProperties() (map[string]any, error) {
+	startup, err := t.startupSettings()
+	if err != nil {
+		return nil, err
+	}
+	return propertiesToDict(tomcat.SystemProperties(startup.jvmOptions)), nil
+}
+
+func (t *mqlTomcat) tmpDir() (string, error) {
+	startup, err := t.startupSettings()
+	if err != nil {
+		return "", err
+	}
+	if startup.tmpDir == "" {
+		t.TmpDir = plugin.TValue[string]{State: plugin.StateIsSet | plugin.StateIsNull}
+		return "", nil
+	}
+	return startup.tmpDir, nil
+}
+
 func fileExistsOn(afs *afero.Afero, filePath string) bool {
 	stat, err := afs.Stat(filePath)
 	return err == nil && !stat.IsDir()
+}
+
+// explicitPathsExist returns an error when tomcat(home:) or tomcat(base:)
+// names a directory that does not exist. Reading nothing from it reported no
+// users, connectors or properties, so users.none(...) passed for an
+// installation that is not there.
+func (t *mqlTomcat) explicitPathsExist() error {
+	conn, ok := t.MqlRuntime.Connection.(shared.Connection)
+	if !ok {
+		return nil
+	}
+	afs := &afero.Afero{Fs: conn.FileSystem()}
+	for _, f := range []struct {
+		name string
+		v    *plugin.TValue[string]
+	}{{"home", &t.Home}, {"base", &t.Base}} {
+		if !f.v.IsSet() || f.v.Data == "" {
+			continue
+		}
+		if _, err := afs.Stat(f.v.Data); errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("tomcat %s %q does not exist", f.name, f.v.Data)
+		}
+	}
+	return nil
 }
 
 // confPath resolves a file under conf/ the way Catalina does: CATALINA_BASE
@@ -395,6 +584,9 @@ func readFileResource(runtime *plugin.Runtime, filePath string) (*mqlFile, strin
 }
 
 func (t *mqlTomcat) server() (*mqlTomcatServer, error) {
+	if err := t.explicitPathsExist(); err != nil {
+		return nil, err
+	}
 	serverPath := t.confPath("server.xml")
 	if serverPath == "" {
 		t.Server = plugin.TValue[*mqlTomcatServer]{State: plugin.StateIsSet | plugin.StateIsNull}
@@ -415,11 +607,17 @@ func (t *mqlTomcat) server() (*mqlTomcatServer, error) {
 		t.Server = plugin.TValue[*mqlTomcatServer]{State: plugin.StateIsSet | plugin.StateIsNull}
 		return nil, nil
 	}
+	t.lock.Lock()
+	t.parsedServer = parsed
+	t.lock.Unlock()
 
 	return newTomcatServer(t.MqlRuntime, parsed, f, serverPath, p)
 }
 
 func (t *mqlTomcat) webXml() (*mqlTomcatWebxml, error) {
+	if err := t.explicitPathsExist(); err != nil {
+		return nil, err
+	}
 	webXmlPath := t.confPath("web.xml")
 	if webXmlPath == "" {
 		return nil, t.setWebXmlNull()
@@ -444,6 +642,9 @@ func (t *mqlTomcat) setWebXmlNull() error {
 }
 
 func (t *mqlTomcat) context() (*mqlTomcatContext, error) {
+	if err := t.explicitPathsExist(); err != nil {
+		return nil, err
+	}
 	contextPath := t.confPath("context.xml")
 	if contextPath == "" {
 		return nil, t.setContextNull()
@@ -473,6 +674,9 @@ func (t *mqlTomcat) logging() (map[string]any, error) {
 }
 
 func (t *mqlTomcat) readConfProperties(name string) (map[string]any, error) {
+	if err := t.explicitPathsExist(); err != nil {
+		return nil, err
+	}
 	filePath := t.confPath(name)
 	if filePath == "" {
 		return map[string]any{}, nil
@@ -495,6 +699,9 @@ func propertiesToDict(props map[string]string) map[string]any {
 }
 
 func (t *mqlTomcat) users() ([]any, error) {
+	if err := t.explicitPathsExist(); err != nil {
+		return nil, err
+	}
 	usersPath := t.confPath("tomcat-users.xml")
 	if usersPath == "" {
 		return []any{}, nil
@@ -543,76 +750,163 @@ func (t *mqlTomcat) webapps() ([]any, error) {
 	afs := &afero.Afero{Fs: conn.FileSystem()}
 
 	server := t.GetServer()
-	if server.Error != nil || server.Data == nil {
+	if server.Error != nil {
+		// A server.xml the scan may not read (non-root) left the list empty,
+		// so webapps.none(...) passed. Returned only with structured errors
+		// on (ADR 046), since v13 returned an empty list.
+		if plugin.StructuredErrors() {
+			return nil, server.Error
+		}
+		return []any{}, nil
+	}
+	if server.Data == nil {
 		return []any{}, nil
 	}
 
 	p := t.installPaths()
+	t.lock.Lock()
+	parsed := t.parsedServer
+	t.lock.Unlock()
 	res := []any{}
-	seen := map[string]struct{}{}
-
-	for _, host := range collectHosts(server.Data) {
-		appBaseDir := host.GetAppBaseDir().Data
-		if appBaseDir == "" {
-			continue
-		}
-		hostName := host.GetName().Data
-
-		entries, err := afs.ReadDir(appBaseDir)
+	for _, app := range tomcatDeployedApps(afs, parsed, p) {
+		obj, err := CreateResource(t.MqlRuntime, "tomcat.webapp", map[string]*llx.RawData{
+			"__id": llx.StringData("tomcat.webapp/" + app.engine + "/" + app.host + "/" + app.name),
+			"name": llx.StringData(app.name),
+			"path": llx.StringData(app.path),
+			"host": llx.StringData(app.host),
+		})
 		if err != nil {
-			continue
+			return nil, err
 		}
-
-		for _, entry := range entries {
-			// Only exploded applications are enumerated. An undeployed WAR is
-			// an archive, and reading configuration out of archives is not
-			// something this resource does.
-			if !entry.IsDir() {
-				continue
-			}
-			appPath := path.Join(appBaseDir, entry.Name())
-			if _, ok := seen[appPath]; ok {
-				continue
-			}
-			seen[appPath] = struct{}{}
-
-			obj, err := CreateResource(t.MqlRuntime, "tomcat.webapp", map[string]*llx.RawData{
-				"__id": llx.StringData("tomcat.webapp/" + appPath),
-				"name": llx.StringData(entry.Name()),
-				"path": llx.StringData(appPath),
-				"host": llx.StringData(hostName),
-			})
-			if err != nil {
-				return nil, err
-			}
-			obj.(*mqlTomcatWebapp).paths = p
-			res = append(res, obj)
-		}
+		w := obj.(*mqlTomcatWebapp)
+		w.paths = p
+		w.descriptor = app.descriptor
+		res = append(res, obj)
 	}
-
 	return res, nil
 }
 
-func collectHosts(server *mqlTomcatServer) []*mqlTomcatHost {
-	res := []*mqlTomcatHost{}
-	for _, rawService := range server.GetServices().Data {
-		service, ok := rawService.(*mqlTomcatService)
-		if !ok {
-			continue
-		}
-		for _, rawEngine := range service.GetEngines().Data {
-			engine, ok := rawEngine.(*mqlTomcatEngine)
-			if !ok {
-				continue
-			}
-			for _, rawHost := range engine.GetHosts().Data {
-				if host, ok := rawHost.(*mqlTomcatHost); ok {
-					res = append(res, host)
+// tomcatDeployedApp is an application a Host deploys.
+type tomcatDeployedApp struct {
+	engine, host string
+	// name is the context name as Tomcat names its files: ROOT for the root
+	// context, foo#bar for /foo/bar
+	name string
+	// path is the application's directory (or WAR)
+	path string
+	// descriptor is the context descriptor that deploys it, if any
+	descriptor string
+}
+
+// tomcatDeployedApps lists the applications each Host deploys, the way
+// Tomcat's HostConfig finds them: <Context> elements in server.xml, context
+// descriptors in $CATALINA_BASE/conf/<Engine>/<Host>/*.xml (whose docBase may
+// point anywhere, as Debian's tomcatN-admin does for manager and
+// host-manager), and the application directories in the Host's appBase. A
+// context name that an earlier source deploys is not deployed again.
+func tomcatDeployedApps(afs *afero.Afero, srv *tomcat.Server, p tomcat.Paths) []tomcatDeployedApp {
+	var res []tomcatDeployedApp
+	if srv == nil {
+		return nil
+	}
+	seen := map[string]bool{}
+	for _, service := range srv.Services {
+		for _, engine := range service.Engines {
+			for _, host := range engine.Hosts {
+				appBaseDir := resolveAppBase(host.AppBase, p)
+				add := func(app tomcatDeployedApp) {
+					key := engine.Name + "/" + host.Name + "/" + app.name
+					if seen[key] {
+						return
+					}
+					seen[key] = true
+					app.engine, app.host = engine.Name, host.Name
+					res = append(res, app)
+				}
+				docPath := func(docBase, name string) string {
+					switch {
+					case docBase == "" && appBaseDir != "":
+						return path.Join(appBaseDir, name)
+					case path.IsAbs(docBase):
+						return path.Clean(docBase)
+					case docBase != "" && appBaseDir != "":
+						return path.Join(appBaseDir, docBase)
+					}
+					return docBase
+				}
+
+				for _, ctx := range host.Contexts {
+					name := tomcatContextName(ctx.Path)
+					add(tomcatDeployedApp{name: name, path: docPath(ctx.DocBase, name)})
+				}
+
+				if p.Base != "" {
+					dir := path.Join(p.Base, "conf", engine.Name, host.Name)
+					if entries, err := afs.ReadDir(dir); err == nil {
+						for _, e := range entries {
+							if e.IsDir() || !strings.HasSuffix(e.Name(), ".xml") {
+								continue
+							}
+							name := strings.TrimSuffix(e.Name(), ".xml")
+							descriptor := path.Join(dir, e.Name())
+							docBase := ""
+							if data, err := afs.ReadFile(descriptor); err == nil {
+								if ctx, err := tomcat.ParseContextXML(data, p); err == nil && ctx != nil {
+									docBase = ctx.DocBase
+								}
+							}
+							add(tomcatDeployedApp{name: name, path: docPath(docBase, name), descriptor: descriptor})
+						}
+					}
+				}
+
+				if appBaseDir == "" {
+					continue
+				}
+				entries, err := afs.ReadDir(appBaseDir)
+				if err != nil {
+					continue
+				}
+				for _, entry := range entries {
+					// Only exploded applications are enumerated. An undeployed WAR is
+					// an archive, and reading configuration out of archives is not
+					// something this resource does.
+					appPath := path.Join(appBaseDir, entry.Name())
+					if !isWebappDir(afs, appPath, entry) {
+						continue
+					}
+					add(tomcatDeployedApp{name: entry.Name(), path: appPath})
 				}
 			}
 		}
 	}
 	return res
+}
+
+// tomcatContextName turns a context path into the name Tomcat gives its
+// directory and descriptor: "" is ROOT, /foo/bar is foo#bar.
+func tomcatContextName(contextPath string) string {
+	name := strings.ReplaceAll(strings.Trim(contextPath, "/"), "/", "#")
+	if name == "" {
+		return "ROOT"
+	}
+	return name
+}
+
+// isWebappDir reports whether an appBase entry is an application directory.
+// Tomcat deploys a symlink to a directory like the directory itself (SUSE's
+// webapps packages ship ROOT, manager and examples that way), but ReadDir on
+// the local filesystem describes the link, not its target, so a link is
+// followed with Stat.
+func isWebappDir(fs afero.Fs, appPath string, entry os.FileInfo) bool {
+	if entry.IsDir() {
+		return true
+	}
+	if entry.Mode()&os.ModeSymlink == 0 {
+		return false
+	}
+	target, err := fs.Stat(appPath)
+	return err == nil && target.IsDir()
 }
 
 // fileOrNull renders the file a configuration was parsed from. A resource
@@ -656,7 +950,7 @@ func newTomcatServer(runtime *plugin.Runtime, srv *tomcat.Server, f *mqlFile, id
 		service := srv.Services[i]
 		serviceID := id + "/service/" + strconv.Itoa(i) + "/" + service.Name
 
-		connectors, err := newTomcatConnectors(runtime, service.Connectors, serviceID)
+		connectors, err := newTomcatConnectors(runtime, service.Connectors, serviceID, paths)
 		if err != nil {
 			return nil, err
 		}
@@ -708,7 +1002,7 @@ func newTomcatListeners(runtime *plugin.Runtime, listeners []tomcat.Listener, ow
 	return res, nil
 }
 
-func newTomcatConnectors(runtime *plugin.Runtime, connectors []tomcat.Connector, ownerID string) ([]any, error) {
+func newTomcatConnectors(runtime *plugin.Runtime, connectors []tomcat.Connector, ownerID string, paths tomcat.Paths) ([]any, error) {
 	res := make([]any, 0, len(connectors))
 	for i := range connectors {
 		c := connectors[i]
@@ -741,6 +1035,7 @@ func newTomcatConnectors(runtime *plugin.Runtime, connectors []tomcat.Connector,
 		if err != nil {
 			return nil, err
 		}
+		obj.(*mqlTomcatConnector).tlsFiles = tomcat.ConnectorTLSFiles(c, paths)
 		res = append(res, obj)
 	}
 	return res, nil
@@ -1002,7 +1297,12 @@ func newTomcatWebxml(runtime *plugin.Runtime, parsed *tomcat.WebXML, f *mqlFile,
 // --- webapp -----------------------------------------------------------------
 
 func (w *mqlTomcatWebapp) context() (*mqlTomcatContext, error) {
-	filePath := path.Join(w.Path.Data, "META-INF", "context.xml")
+	// A context descriptor in conf/<Engine>/<Host> replaces the
+	// application's own META-INF/context.xml.
+	filePath := w.descriptor
+	if filePath == "" {
+		filePath = path.Join(w.Path.Data, "META-INF", "context.xml")
+	}
 	if !w.exists(filePath) {
 		return nil, w.setContextNull()
 	}
@@ -1062,4 +1362,41 @@ func (w *mqlTomcatWebapp) exists(filePath string) bool {
 		return false
 	}
 	return fileExistsOn(&afero.Afero{Fs: conn.FileSystem()}, filePath)
+}
+
+// --- connector key material --------------------------------------------------
+
+type mqlTomcatConnectorInternal struct {
+	tlsFiles tomcat.TLSFiles
+}
+
+func (c *mqlTomcatConnector) certificates() ([]any, error) {
+	return certificatesFromFiles(c.MqlRuntime, c.tlsFiles.Certificates)
+}
+
+func (c *mqlTomcatConnector) caCertificates() ([]any, error) {
+	return certificatesFromFiles(c.MqlRuntime, c.tlsFiles.CACertificates)
+}
+
+func (c *mqlTomcatConnector) keystores() ([]any, error) {
+	return javaKeystores(c.MqlRuntime, c.tlsFiles.Keystores)
+}
+
+func (c *mqlTomcatConnector) truststores() ([]any, error) {
+	return javaKeystores(c.MqlRuntime, c.tlsFiles.Truststores)
+}
+
+// javaKeystores returns a java.keystore for each path.
+func javaKeystores(runtime *plugin.Runtime, paths []string) ([]any, error) {
+	res := make([]any, 0, len(paths))
+	for _, p := range paths {
+		ks, err := NewResource(runtime, "java.keystore", map[string]*llx.RawData{
+			"path": llx.StringData(p),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, ks)
+	}
+	return res, nil
 }

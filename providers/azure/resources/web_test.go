@@ -32,3 +32,27 @@ func TestParseVersion(t *testing.T) {
 	assert.True(t, isPlatformEol("node", "11.1"))
 	assert.True(t, isPlatformEol("node", "6.1"))
 }
+
+func TestKeyVaultSecretURI(t *testing.T) {
+	// Synthetic: ARM returns the vault URI with a trailing slash.
+	assert.Equal(t, "https://v.vault.azure.net/secrets/site-cert", keyVaultSecretURI("https://v.vault.azure.net/", "site-cert"))
+	assert.Equal(t, "https://v.vault.azure.net/secrets/site-cert", keyVaultSecretURI("https://v.vault.azure.net", " site-cert "))
+	assert.Empty(t, keyVaultSecretURI("", "site-cert"))
+	assert.Empty(t, keyVaultSecretURI("https://v.vault.azure.net/", ""))
+}
+
+func TestCertificateByThumbprint(t *testing.T) {
+	// Synthetic: hostname bindings and certificates report thumbprints in
+	// upper case, but nothing guarantees it.
+	cert := func(thumbprint string) *mqlAzureSubscriptionWebServiceCertificate {
+		c := &mqlAzureSubscriptionWebServiceCertificate{}
+		c.Thumbprint.Data = thumbprint
+		return c
+	}
+	a, b := cert("AAAA1111"), cert("BBBB2222")
+	certs := []any{a, b}
+	assert.Same(t, b, certificateByThumbprint(certs, "bbbb2222"))
+	assert.Same(t, a, certificateByThumbprint(certs, "AAAA1111"))
+	assert.Nil(t, certificateByThumbprint(certs, "CCCC3333"))
+	assert.Nil(t, certificateByThumbprint(nil, "AAAA1111"))
+}

@@ -44,6 +44,15 @@ func (c *ociCompartmentRef) setCompartmentID(id string) {
 	c.cacheCompartmentID = id
 }
 
+func (c *ociCompartmentRef) compartmentIDValue() string {
+	return c.cacheCompartmentID
+}
+
+// ociCompartmentGetter reads the compartment a resource was listed from.
+type ociCompartmentGetter interface {
+	compartmentIDValue() string
+}
+
 // ociCompartmentSetter is satisfied by every resource embedding
 // ociCompartmentRef, which lets createOciResourceInCompartment stash the OCID
 // without knowing the concrete resource type.
@@ -130,6 +139,13 @@ func resolveOciVault(runtime *plugin.Runtime, id string, field *plugin.TValue[*m
 // resolveOciKmsKey resolves a typed KMS key resource from a key OCID.
 func resolveOciKmsKey(runtime *plugin.Runtime, id string, field *plugin.TValue[*mqlOciKmsKey]) (*mqlOciKmsKey, error) {
 	return resolveRef(runtime, "oci.kms.key", id, field)
+}
+
+// resolveOciRegionByKey resolves a region from its short key, for example IAD,
+// which is the form listers receive the region in and the key oci.region is
+// built on.
+func resolveOciRegionByKey(runtime *plugin.Runtime, key string, field *plugin.TValue[*mqlOciRegion]) (*mqlOciRegion, error) {
+	return resolveRef(runtime, "oci.region", key, field)
 }
 
 // resolveOciRegionByName resolves a region from its full name, for example
@@ -750,6 +766,10 @@ func (o *mqlOciRedisCluster) compartment() (*mqlOciCompartment, error) {
 	return resolveOciCompartment(o.MqlRuntime, o.cacheCompartmentID, &o.Compartment)
 }
 
+func (o *mqlOciRedisUser) compartment() (*mqlOciCompartment, error) {
+	return resolveOciCompartment(o.MqlRuntime, o.cacheCompartmentID, &o.Compartment)
+}
+
 func (o *mqlOciDataSafeConfiguration) compartment() (*mqlOciCompartment, error) {
 	return resolveOciCompartment(o.MqlRuntime, o.cacheCompartmentID, &o.Compartment)
 }
@@ -857,9 +877,31 @@ func (o *mqlOciDatabaseAutonomousDatabase) sourceDatabase() (*mqlOciDatabaseAuto
 type mqlOciKmsKeyVersionInternal struct {
 	ociCompartmentRef
 	cacheVaultID string
+	parentKey    *mqlOciKmsKey
 }
 
 type mqlOciMonitoringAlarmInternal struct {
 	ociCompartmentRef
 	cacheDestinations []any
+}
+
+// resolveOciNetworkSecurityGroups resolves NSG OCIDs to typed network security
+// groups. An NSG that cannot be resolved is skipped rather than failing the
+// whole list and losing the ones that did resolve.
+func resolveOciNetworkSecurityGroups(runtime *plugin.Runtime, ids []string) []any {
+	res := make([]any, 0, len(ids))
+	for _, nsgID := range ids {
+		if nsgID == "" {
+			continue
+		}
+		nsg, err := NewResource(runtime, "oci.network.networkSecurityGroup", map[string]*llx.RawData{
+			"id": llx.StringData(nsgID),
+		})
+		if err != nil {
+			log.Debug().Err(err).Str("nsg", nsgID).Msg("skipping unresolvable oci network security group")
+			continue
+		}
+		res = append(res, nsg)
+	}
+	return res
 }

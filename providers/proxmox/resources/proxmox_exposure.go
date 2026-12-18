@@ -3,7 +3,11 @@
 
 package resources
 
-import "strings"
+import (
+	"strings"
+
+	"go.mondoo.com/mql/utils/netx"
+)
 
 // firewallRuleAllowsPublicIngress reports whether a Proxmox firewall rule
 // permits inbound traffic from any source.
@@ -47,68 +51,41 @@ func firewallRuleAllowsPublicIngress(ruleType, action, source string, enable boo
 }
 
 // sourceIsAnywhere reports whether a Proxmox firewall rule source matches
-// every address. Proxmox accepts the source in several forms:
+// every address. The PVE firewall documents the source as a single IP
+// address, an address range such as "20.34.101.207-201.3.9.99", a list of
+// addresses and networks separated by commas, an IPset ("+name") or an alias
+// (https://pve.proxmox.com/pve-docs/pve-firewall.5.html, "source"). The
+// source matches every address when:
 //
-//   - empty string — PVE treats an absent source as "any",
-//   - the all-IPv4 route 0.0.0.0/0 (any prefix length that is effectively a
-//     /0, e.g. "0.0.0.0/0"),
-//   - the all-IPv6 route ::/0,
-//   - a bare "0.0.0.0" or "::" with no prefix.
+//   - it is empty, which PVE treats as "any", or a list holds an empty entry,
+//   - its addresses, networks and ranges, taken together as netx reads them,
+//     hold every IPv4 or every IPv6 address, such as 0.0.0.0/0, ::/0, or
+//     0.0.0.0/1 plus 128.0.0.0/1. A bare "0.0.0.0" or "::" counts as every
+//     address of its family.
 //
-// A reference to a named alias or IPset (e.g. "+myset" or "dc/myalias") or
-// any concrete CIDR/host is NOT considered "anywhere" — its breadth depends
-// on data this function deliberately does not resolve, so it returns false
-// to avoid over-reporting. Multiple comma-separated sources count as
-// "anywhere" if ANY entry is an all-addresses match.
+// A reference to a named alias or IPset (e.g. "+myset" or "dc/myalias") is
+// not resolved, and a negated entry ("!...") matches less than it names, so
+// neither adds anything: a source made only of those is not "anywhere".
 func sourceIsAnywhere(source string) bool {
 	s := strings.TrimSpace(source)
 	if s == "" {
 		return true
 	}
 
+	var entries []string
 	for _, part := range strings.Split(s, ",") {
-		if entryIsAnywhere(part) {
+		e := strings.TrimSpace(part)
+		if e == "" {
+			// An empty entry within a list behaves like an absent source.
 			return true
 		}
+		if strings.HasPrefix(e, "+") || strings.HasPrefix(e, "!") {
+			continue
+		}
+		entries = append(entries, e)
 	}
-	return false
-}
-
-func entryIsAnywhere(entry string) bool {
-	e := strings.TrimSpace(entry)
-	if e == "" {
-		// An empty entry within a list behaves like an absent source.
-		return true
-	}
-
-	// A leading '+' denotes an IPset reference and '!' a negation; neither is
-	// an unconditional all-addresses match.
-	if strings.HasPrefix(e, "+") || strings.HasPrefix(e, "!") {
-		return false
-	}
-
-	addr := e
-	prefix := ""
-	if idx := strings.IndexByte(e, '/'); idx >= 0 {
-		addr = strings.TrimSpace(e[:idx])
-		prefix = strings.TrimSpace(e[idx+1:])
-	}
-
-	isAllZeroV4 := addr == "0.0.0.0"
-	isAllZeroV6 := addr == "::"
-	if !isAllZeroV4 && !isAllZeroV6 {
-		return false
-	}
-
-	// No prefix on the all-zero address means the host itself, which in
-	// practice only matches when used as a wildcard; treat 0.0.0.0 / :: as
-	// "anywhere".
-	if prefix == "" {
-		return true
-	}
-
-	// With a prefix, only a /0 covers every address.
-	return prefix == "0"
+	set, _ := netx.ParseAddressSet(entries, netx.ParseOptions{UnspecifiedIsAny: true})
+	return set.ContainsAllAddresses()
 }
 
 // allowsPublicIngress is the generated resolver for

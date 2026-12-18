@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strconv"
 	"testing"
 
 	"github.com/spf13/afero"
@@ -109,7 +110,7 @@ Environment=JBOSS_HOME=/opt/wildfly "JAVA_OPTS=-Xmx1g -Dx=\"y\""
 ExecStart=/opt/wildfly/bin/standalone.sh -c standalone-full.xml
 `,
 		})
-		home, launchType := jboss.PathsFromSystemd(fs)
+		home, launchType := jboss.PathsFromSystemd(fs, "")
 		assert.Equal(t, "/opt/wildfly", home)
 		assert.Equal(t, "standalone", launchType)
 	})
@@ -123,7 +124,7 @@ ExecStart=/bin/sh -c 'exec $JBOSS_HOME/bin/domain.sh'
 `,
 			"/etc/default/jboss-eap": "JBOSS_HOME=\"/opt/jboss-eap-7.4\"\n",
 		})
-		home, launchType := jboss.PathsFromSystemd(fs)
+		home, launchType := jboss.PathsFromSystemd(fs, "")
 		assert.Equal(t, "/opt/jboss-eap-7.4", home)
 		assert.Equal(t, "domain", launchType)
 	})
@@ -139,16 +140,41 @@ Environment=JBOSS_HOME=/opt/wildfly/instances/%i
 ExecStart=/opt/wildfly/bin/standalone.sh
 `,
 		})
-		home, launchType := jboss.PathsFromSystemd(fs)
+		home, launchType := jboss.PathsFromSystemd(fs, "")
 		assert.Empty(t, home)
 		assert.Empty(t, launchType)
+	})
+
+	t.Run("only the unit of the requested home", func(t *testing.T) {
+		// The Debian sweep hosts run WildFly from a unit while a domain-only
+		// installation sits next to it with no unit of its own.
+		fs := newFs(t, map[string]string{
+			"/etc/systemd/system/wildfly.service": `
+[Service]
+User=wildfly
+Environment=JBOSS_HOME=/opt/wildfly-41.0.1.Final
+ExecStart=/opt/wildfly-41.0.1.Final/bin/standalone.sh -c standalone.xml -b 127.0.0.1 -bmanagement 127.0.0.1
+`,
+			"/etc/systemd/system/eap-domain.service": `
+[Service]
+Environment=JBOSS_HOME=/opt/eap-domain
+ExecStart=/opt/eap-domain/bin/domain.sh
+`,
+		})
+		home, launchType := jboss.PathsFromSystemd(fs, "/opt/eap-domain/")
+		assert.Equal(t, "/opt/eap-domain", home)
+		assert.Equal(t, "domain", launchType)
+
+		home, launchType = jboss.PathsFromSystemd(fs, "/opt/sweep-domain")
+		assert.Empty(t, home)
+		assert.Empty(t, launchType, "another installation's unit says nothing about this one")
 	})
 
 	t.Run("ignores an unrelated unit", func(t *testing.T) {
 		fs := newFs(t, map[string]string{
 			"/etc/systemd/system/nginx.service": "[Service]\nExecStart=/usr/sbin/nginx\n",
 		})
-		home, _ := jboss.PathsFromSystemd(fs)
+		home, _ := jboss.PathsFromSystemd(fs, "")
 		assert.Empty(t, home)
 	})
 }
@@ -343,4 +369,72 @@ func TestParseStartupConfig(t *testing.T) {
 		assert.Empty(t, cfg.JavaOpts)
 		assert.NotNil(t, cfg.JavaOpts, "an empty option list is a list, not nil")
 	})
+}
+
+// countingFs counts the files read, standing in for an SSH --sudo connection
+// where every read is a `sudo cat`.
+type countingFs struct {
+	afero.Fs
+	reads int
+}
+
+func (c *countingFs) Open(name string) (afero.File, error) {
+	if fi, err := c.Stat(name); err == nil && !fi.IsDir() {
+		c.reads++
+	}
+	return c.Fs.Open(name)
+}
+
+func TestSystemdUnitsFiltered(t *testing.T) {
+	files := map[string]string{
+		"/etc/systemd/system/wildfly.service":    "[Service]\nEnvironment=JBOSS_HOME=/opt/wildfly\nExecStart=/opt/wildfly/bin/standalone.sh\n",
+		"/usr/lib/systemd/system/domain.service": "[Service]\nEnvironment=JBOSS_HOME=/opt/sweep-domain\nExecStart=/opt/sweep-domain/bin/domain.sh\n",
+	}
+	// a host carries hundreds of unrelated units
+	for i := range 500 {
+		files[path.Join("/usr/lib/systemd/system", "unit"+strconv.Itoa(i)+".service")] = "[Service]\nExecStart=/usr/bin/true\n"
+	}
+	mem := newFs(t, files)
+
+	all := &countingFs{Fs: mem}
+	units := jboss.SystemdUnits(all, nil)
+	assert.Equal(t, 502, all.reads)
+	require.Len(t, units, 2)
+
+	// one grep over the unit directories names the candidates
+	grepped := &countingFs{Fs: mem}
+	filter := func() ([]string, bool) {
+		return []string{"/etc/systemd/system/wildfly.service", "/usr/lib/systemd/system/domain.service"}, true
+	}
+	assert.Equal(t, units, jboss.SystemdUnits(grepped, filter))
+	assert.Equal(t, 2, grepped.reads)
+
+	home, launch := jboss.SelectUnit(units, "/opt/sweep-domain")
+	assert.Equal(t, "/opt/sweep-domain", home)
+	assert.Equal(t, "domain", launch)
+	home, launch = jboss.SelectUnit(units, "")
+	assert.Equal(t, "/opt/wildfly", home)
+	assert.Equal(t, "standalone", launch)
+	home, _ = jboss.SelectUnit(units, "/opt/other")
+	assert.Equal(t, "", home)
+
+	// a filter that could not run falls back to reading every unit
+	failed := &countingFs{Fs: mem}
+	assert.Equal(t, units, jboss.SystemdUnits(failed, func() ([]string, bool) { return nil, false }))
+	assert.Equal(t, 502, failed.reads)
+}
+
+func TestParseUnitGrepOutput(t *testing.T) {
+	out := "/etc/systemd/system/wildfly.service\n/usr/lib/systemd/system/domain.service\n" + jboss.UnitGrepDone + "\n"
+	paths, ok := jboss.ParseUnitGrepOutput(out)
+	require.True(t, ok)
+	assert.Equal(t, []string{"/etc/systemd/system/wildfly.service", "/usr/lib/systemd/system/domain.service"}, paths)
+
+	paths, ok = jboss.ParseUnitGrepOutput(jboss.UnitGrepDone + "\n")
+	require.True(t, ok)
+	assert.Empty(t, paths)
+
+	// cut short (no sentinel): not trusted
+	_, ok = jboss.ParseUnitGrepOutput("/etc/systemd/system/wildfly.service\n")
+	assert.False(t, ok)
 }

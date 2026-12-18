@@ -4,11 +4,15 @@
 package shared
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 	v1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
 )
 
 type ManifestParserSuite struct {
@@ -97,10 +101,233 @@ func TestNamespace_StandaloneObjectLookup(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestManifestParserListsCustomResourceByPlural(t *testing.T) {
+	// Synthetic: custom resources with no CRD in the manifest, listed by the
+	// plural the API server serves them under.
+	manifest := []byte(`apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: default-deny
+spec:
+  endpointSelector: {}
+---
+apiVersion: networking.istio.io/v1
+kind: Gateway
+metadata:
+  name: edge
+  namespace: default
+---
+apiVersion: example.com/v1
+kind: Ingress
+metadata:
+  name: lb
+  namespace: default
+`)
+	parser, err := NewManifestParser(manifest, "", "")
+	require.NoError(t, err)
+
+	for kind, want := range map[string]string{
+		"ciliumclusterwidenetworkpolicies.v2.cilium.io": "default-deny",
+		"gateways.v1.networking.istio.io":               "edge",
+		"ingresses.v1.example.com":                      "lb",
+	} {
+		result, err := parser.Resources(kind, "", "")
+		require.NoError(t, err, kind)
+		require.Len(t, result.Resources, 1, kind)
+		obj, err := meta.Accessor(result.Resources[0])
+		require.NoError(t, err)
+		assert.Equal(t, want, obj.GetName(), kind)
+	}
+}
+
+func TestGuessKindPlural(t *testing.T) {
+	// Synthetic: kinds whose CRDs declare these plurals.
+	for kind, want := range map[string]string{
+		"CiliumNetworkPolicy": "ciliumnetworkpolicies",
+		"Gateway":             "gateways",
+		"Ingress":             "ingresses",
+		"Mailbox":             "mailboxes",
+		"Pod":                 "pods",
+		"":                    "",
+	} {
+		assert.Equal(t, want, guessKindPlural(kind), kind)
+	}
+}
+
 func keysOf(m map[string]v1.Namespace) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {
 		out = append(out, k)
 	}
 	return out
+}
+
+func TestRepositoryPath(t *testing.T) {
+	root := filepath.Join("tmp", "mql-git-clone123")
+	cases := []struct {
+		name, path, want string
+	}{
+		{"a file in the root", filepath.Join(root, "deployment.yaml"), "deployment.yaml"},
+		{"a nested file", filepath.Join(root, "scenarios", "hunger-check", "deployment.yaml"), "scenarios/hunger-check/deployment.yaml"},
+		{"a dotted name is not the parent", filepath.Join(root, "..config.yaml"), "..config.yaml"},
+		{"the root itself", root, root},
+		{"the parent of the root", "tmp", "tmp"},
+		{"a file outside the root", filepath.Join("tmp", "other", "a.yaml"), filepath.Join("tmp", "other", "a.yaml")},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Equal(t, tc.want, RepositoryPath(root, tc.path))
+		})
+	}
+}
+
+// Synthetic: four namespaces, a cluster-scoped kind, and a Pod without a
+// namespace that Kubernetes would create in "default".
+const namespaceFilterManifest = `apiVersion: v1
+kind: Pod
+metadata: {name: a, namespace: team-a}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: b, namespace: team-b}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: s, namespace: kube-system}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: d}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: admin}
+`
+
+func TestManifestParserNamespaceFilter(t *testing.T) {
+	parser, err := NewManifestParser([]byte(namespaceFilterManifest), "", "")
+	require.NoError(t, err)
+	require.NoError(t, parser.SetDefaultNamespaces())
+
+	names := func(include, exclude, kind string) []string {
+		t.Helper()
+		filter, err := NewNamespaceFilter(include, exclude)
+		require.NoError(t, err)
+		p := parser.WithNamespaceFilter(filter)
+		res, err := p.Resources(kind, "", "")
+		require.NoError(t, err)
+		out := []string{}
+		for _, o := range res.Resources {
+			obj, err := meta.Accessor(o)
+			require.NoError(t, err)
+			out = append(out, obj.GetName())
+		}
+		return out
+	}
+
+	assert.ElementsMatch(t, []string{"a", "b", "s", "d"}, names("", "", "pods"), "no filter")
+	assert.ElementsMatch(t, []string{"a"}, names("team-a", "", "pods"), "one namespace")
+	assert.ElementsMatch(t, []string{"a", "b"}, names("team-a,team-b", "", "pods"), "a list of namespaces")
+	assert.ElementsMatch(t, []string{"a", "b"}, names("team-*", "", "pods"), "a glob")
+	assert.ElementsMatch(t, []string{"a", "b", "d"}, names("", "kube-*", "pods"), "exclude")
+	assert.ElementsMatch(t, []string{"d"}, names("default", "", "pods"), "objects without a namespace are in default")
+	assert.ElementsMatch(t, []string{"a"}, names("team-a", "team-*", "pods"), "include wins over exclude")
+	assert.ElementsMatch(t, []string{"admin"}, names("team-a", "", "clusterroles"), "cluster-scoped kinds are not filtered")
+}
+
+// Synthetic: AllNamespacesResources ignores the namespace scope, and
+// NamespaceScoped reports whether there is one.
+func TestManifestParserAllNamespacesResources(t *testing.T) {
+	parser, err := NewManifestParser([]byte(namespaceFilterManifest), "", "")
+	require.NoError(t, err)
+	require.NoError(t, parser.SetDefaultNamespaces())
+
+	for _, tc := range []struct{ include, exclude string }{{"", ""}, {"team-a", ""}, {"team-*", ""}, {"", "kube-*"}} {
+		filter, err := NewNamespaceFilter(tc.include, tc.exclude)
+		require.NoError(t, err)
+		p := parser.WithNamespaceFilter(filter)
+		assert.Equal(t, tc.include != "" || tc.exclude != "", p.NamespaceScoped(), tc)
+
+		res, err := p.AllNamespacesResources("pods")
+		require.NoError(t, err)
+		assert.True(t, res.AllNs)
+		out := []string{}
+		for _, o := range res.Resources {
+			obj, err := meta.Accessor(o)
+			require.NoError(t, err)
+			out = append(out, obj.GetName())
+		}
+		assert.ElementsMatch(t, []string{"a", "b", "s", "d"}, out, tc)
+	}
+	assert.True(t, ptr(parser.WithNamespace("team-a")).NamespaceScoped())
+}
+
+func ptr[T any](v T) *T { return &v }
+
+// Synthetic: a minimal manifest the decoder accepts; no target showed this.
+const loadManifestFilesPod = "apiVersion: v1\nkind: Pod\nmetadata: {name: p}\n"
+
+func writeManifestTree(t *testing.T, files ...string) string {
+	t.Helper()
+	root := t.TempDir()
+	for _, f := range files {
+		p := filepath.Join(root, filepath.FromSlash(f))
+		require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o755))
+		require.NoError(t, os.WriteFile(p, []byte(loadManifestFilesPod), 0o644))
+	}
+	return root
+}
+
+func manifestPaths(t *testing.T, root string, files []ManifestFile) []string {
+	t.Helper()
+	out := make([]string, 0, len(files))
+	for _, f := range files {
+		rel, err := filepath.Rel(root, f.Path)
+		require.NoError(t, err)
+		out = append(out, filepath.ToSlash(rel))
+	}
+	return out
+}
+
+// Synthetic: dependency and tool caches that hold manifests nobody deploys
+// from this tree; no target showed this.
+func TestLoadManifestFilesSkipsDependencyDirectories(t *testing.T) {
+	root := writeManifestTree(t,
+		"app.yaml",
+		"deploy/svc.yaml",
+		".git/refs/x.yaml",
+		".terraform/modules/m/pod.yaml",
+		"node_modules/chart/pod.yaml",
+		"vendor/k8s.io/api/pod.yaml",
+	)
+
+	files, err := LoadManifestFiles(root)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"app.yaml", "deploy/svc.yaml"}, manifestPaths(t, root, files))
+}
+
+// Synthetic: a skipped name is only skipped below the path asked for; no
+// target showed this.
+func TestLoadManifestFilesReadsAnIgnoredNameWhenItIsTheRoot(t *testing.T) {
+	root := writeManifestTree(t, "vendor/pod.yaml")
+
+	files, err := LoadManifestFiles(filepath.Join(root, "vendor"))
+	require.NoError(t, err)
+	assert.Len(t, files, 1)
+}
+
+// Synthetic: a subdirectory the scanning user cannot read, such as a
+// root-owned bind mount; no target showed this.
+func TestLoadManifestFilesSkipsUnreadableSubdirectory(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads a mode 000 directory")
+	}
+	root := writeManifestTree(t, "a-locked/pod.yaml", "z.yaml")
+	locked := filepath.Join(root, "a-locked")
+	require.NoError(t, os.Chmod(locked, 0))
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
+
+	files, err := LoadManifestFiles(root)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"z.yaml"}, manifestPaths(t, root, files))
 }

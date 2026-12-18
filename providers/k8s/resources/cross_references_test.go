@@ -46,6 +46,8 @@ func mqlResourceNames(t *testing.T, items []any) []string {
 		switch v := it.(type) {
 		case *mqlK8sPod:
 			out = append(out, v.Name.Data)
+		case *mqlK8sDeviceTaintRule:
+			out = append(out, v.Name.Data)
 		case *mqlK8sDeployment:
 			out = append(out, v.Name.Data)
 		case *mqlK8sStatefulset:
@@ -76,6 +78,14 @@ func mqlResourceNames(t *testing.T, items []any) []string {
 			out = append(out, v.Name.Data)
 		case *mqlK8sRbacClusterrolebinding:
 			out = append(out, v.Name.Data)
+		case *mqlK8sPersistentvolume:
+			out = append(out, v.Name.Data)
+		case *mqlK8sResourceslice:
+			out = append(out, v.Name.Data)
+		case *mqlK8sPersistentvolumeclaim:
+			out = append(out, v.Namespace.Data+"/"+v.Name.Data)
+		case *mqlK8sResourceclaim:
+			out = append(out, v.Namespace.Data+"/"+v.Name.Data)
 		default:
 			t.Fatalf("mqlResourceNames: unhandled type %T", v)
 		}
@@ -95,12 +105,12 @@ func TestPodReferencesSecret(t *testing.T) {
 	pod := &corev1.Pod{
 		Spec: corev1.PodSpec{
 			Volumes: []corev1.Volume{
-				{Name: "v-secret", VolumeSource: corev1.VolumeSource{Secret: &corev1.SecretVolumeSource{SecretName: "target"}}},
-				{Name: "v-projected", VolumeSource: corev1.VolumeSource{Projected: &corev1.ProjectedVolumeSource{
+				{Name: "v-secret", Secret: &corev1.SecretVolumeSource{SecretName: "target"}},
+				{Name: "v-projected", Projected: &corev1.ProjectedVolumeSource{
 					Sources: []corev1.VolumeProjection{
-						{Secret: &corev1.SecretProjection{LocalObjectReference: corev1.LocalObjectReference{Name: "target"}}},
+						{Secret: &corev1.SecretProjection{Name: "target"}},
 					},
-				}}},
+				}},
 			},
 			ImagePullSecrets: []corev1.LocalObjectReference{{Name: "target"}},
 			Containers: []corev1.Container{
@@ -108,26 +118,25 @@ func TestPodReferencesSecret(t *testing.T) {
 					Name: "main",
 					Env: []corev1.EnvVar{
 						{Name: "X", ValueFrom: &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{
-							LocalObjectReference: corev1.LocalObjectReference{Name: "target"}, Key: "k",
+							Name: "target", Key: "k",
 						}}},
 					},
 					EnvFrom: []corev1.EnvFromSource{
-						{SecretRef: &corev1.SecretEnvSource{LocalObjectReference: corev1.LocalObjectReference{Name: "target"}}},
+						{SecretRef: &corev1.SecretEnvSource{Name: "target"}},
 					},
 				},
 			},
 			InitContainers: []corev1.Container{
 				{Name: "init", Env: []corev1.EnvVar{{Name: "Y", ValueFrom: &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{
-					LocalObjectReference: corev1.LocalObjectReference{Name: "target"}, Key: "k",
+					Name: "target", Key: "k",
 				}}}}},
 			},
 			EphemeralContainers: []corev1.EphemeralContainer{
-				{EphemeralContainerCommon: corev1.EphemeralContainerCommon{
+				{
 					Name: "debug",
 					EnvFrom: []corev1.EnvFromSource{
-						{SecretRef: &corev1.SecretEnvSource{LocalObjectReference: corev1.LocalObjectReference{Name: "target"}}},
-					},
-				}},
+						{SecretRef: &corev1.SecretEnvSource{Name: "target"}},
+					}},
 			},
 		},
 	}
@@ -141,16 +150,16 @@ func TestPodReferencesSecret(t *testing.T) {
 	// Per-path coverage: each branch should be the sole signal that flips the result.
 	t.Run("volume.secret only", func(t *testing.T) {
 		p := &corev1.Pod{Spec: corev1.PodSpec{Volumes: []corev1.Volume{
-			{Name: "v", VolumeSource: corev1.VolumeSource{Secret: &corev1.SecretVolumeSource{SecretName: "s"}}},
+			{Name: "v", Secret: &corev1.SecretVolumeSource{SecretName: "s"}},
 		}}}
 		assert.True(t, podReferencesSecret(p, "s"))
 		assert.False(t, podReferencesSecret(p, "other"))
 	})
 	t.Run("projected.secret only", func(t *testing.T) {
 		p := &corev1.Pod{Spec: corev1.PodSpec{Volumes: []corev1.Volume{
-			{Name: "v", VolumeSource: corev1.VolumeSource{Projected: &corev1.ProjectedVolumeSource{
-				Sources: []corev1.VolumeProjection{{Secret: &corev1.SecretProjection{LocalObjectReference: corev1.LocalObjectReference{Name: "s"}}}},
-			}}},
+			{Name: "v", Projected: &corev1.ProjectedVolumeSource{
+				Sources: []corev1.VolumeProjection{{Secret: &corev1.SecretProjection{Name: "s"}}},
+			}},
 		}}}
 		assert.True(t, podReferencesSecret(p, "s"))
 	})
@@ -161,22 +170,22 @@ func TestPodReferencesSecret(t *testing.T) {
 	t.Run("container env only", func(t *testing.T) {
 		p := &corev1.Pod{Spec: corev1.PodSpec{Containers: []corev1.Container{
 			{Env: []corev1.EnvVar{{ValueFrom: &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{
-				LocalObjectReference: corev1.LocalObjectReference{Name: "s"}}}}}},
+				Name: "s"}}}}},
 		}}}
 		assert.True(t, podReferencesSecret(p, "s"))
 	})
 	t.Run("init container envFrom only", func(t *testing.T) {
 		p := &corev1.Pod{Spec: corev1.PodSpec{InitContainers: []corev1.Container{
-			{EnvFrom: []corev1.EnvFromSource{{SecretRef: &corev1.SecretEnvSource{LocalObjectReference: corev1.LocalObjectReference{Name: "s"}}}}},
+			{EnvFrom: []corev1.EnvFromSource{{SecretRef: &corev1.SecretEnvSource{Name: "s"}}}},
 		}}}
 		assert.True(t, podReferencesSecret(p, "s"))
 	})
 	t.Run("ephemeral container only", func(t *testing.T) {
 		p := &corev1.Pod{Spec: corev1.PodSpec{EphemeralContainers: []corev1.EphemeralContainer{
-			{EphemeralContainerCommon: corev1.EphemeralContainerCommon{Env: []corev1.EnvVar{
+			{Env: []corev1.EnvVar{
 				{ValueFrom: &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{
-					LocalObjectReference: corev1.LocalObjectReference{Name: "s"}}}},
-			}}},
+					Name: "s"}}},
+			}},
 		}}}
 		assert.True(t, podReferencesSecret(p, "s"))
 	})
@@ -186,21 +195,21 @@ func TestPodReferencesConfigMap(t *testing.T) {
 	pod := &corev1.Pod{
 		Spec: corev1.PodSpec{
 			Volumes: []corev1.Volume{
-				{Name: "v-cm", VolumeSource: corev1.VolumeSource{ConfigMap: &corev1.ConfigMapVolumeSource{
-					LocalObjectReference: corev1.LocalObjectReference{Name: "target"},
-				}}},
-				{Name: "v-projected", VolumeSource: corev1.VolumeSource{Projected: &corev1.ProjectedVolumeSource{
+				{Name: "v-cm", ConfigMap: &corev1.ConfigMapVolumeSource{
+					Name: "target",
+				}},
+				{Name: "v-projected", Projected: &corev1.ProjectedVolumeSource{
 					Sources: []corev1.VolumeProjection{
-						{ConfigMap: &corev1.ConfigMapProjection{LocalObjectReference: corev1.LocalObjectReference{Name: "target"}}},
+						{ConfigMap: &corev1.ConfigMapProjection{Name: "target"}},
 					},
-				}}},
+				}},
 			},
 			Containers: []corev1.Container{
 				{Env: []corev1.EnvVar{{ValueFrom: &corev1.EnvVarSource{
-					ConfigMapKeyRef: &corev1.ConfigMapKeySelector{LocalObjectReference: corev1.LocalObjectReference{Name: "target"}},
+					ConfigMapKeyRef: &corev1.ConfigMapKeySelector{Name: "target"},
 				}}}},
 				{EnvFrom: []corev1.EnvFromSource{{ConfigMapRef: &corev1.ConfigMapEnvSource{
-					LocalObjectReference: corev1.LocalObjectReference{Name: "target"}}}}},
+					Name: "target"}}}},
 			},
 		},
 	}
@@ -208,7 +217,7 @@ func TestPodReferencesConfigMap(t *testing.T) {
 	assert.False(t, podReferencesConfigMap(pod, "no-such-cm"))
 	// Secret references must not be confused for ConfigMap references.
 	secretOnly := &corev1.Pod{Spec: corev1.PodSpec{Volumes: []corev1.Volume{
-		{Name: "v", VolumeSource: corev1.VolumeSource{Secret: &corev1.SecretVolumeSource{SecretName: "target"}}},
+		{Name: "v", Secret: &corev1.SecretVolumeSource{SecretName: "target"}},
 	}}}
 	assert.False(t, podReferencesConfigMap(secretOnly, "target"),
 		"a secret named 'target' must not satisfy a configmap lookup")
@@ -748,13 +757,14 @@ func TestJobDefaults(t *testing.T) {
 	assert.Equal(t, "NonIndexed", cm.Data,
 		"completionMode default regressed if this is empty — k8s API default is NonIndexed")
 
-	// completions unset → must fall back to parallelism, not 0.
+	// completions and parallelism unset → the API server defaults both to 1.
 	completions := j.GetCompletions()
 	require.NoError(t, completions.Error)
+	assert.Equal(t, int64(1), completions.Data,
+		"completions default regressed if this is 0 — k8s API default for a non-parallel job is 1")
 	parallelism := j.GetParallelism()
 	require.NoError(t, parallelism.Error)
-	assert.Equal(t, parallelism.Data, completions.Data,
-		"completions default regressed if this is 0 — k8s API default is one completion per parallelism")
+	assert.Equal(t, int64(1), parallelism.Data)
 
 	// backoffLimit unset → must default to 6, not 0.
 	bl := j.GetBackoffLimit()

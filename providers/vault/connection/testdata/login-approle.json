@@ -1,0 +1,32 @@
+{
+  "request_id": "9ed66c50-137b-e815-046f-c1c2f83a60be",
+  "lease_id": "",
+  "renewable": false,
+  "lease_duration": 0,
+  "data": null,
+  "wrap_info": null,
+  "warnings": null,
+  "auth": {
+    "client_token": "hvs.fixture-login-token",
+    "accessor": "fixture-accessor",
+    "policies": [
+      "default",
+      "mql-read"
+    ],
+    "token_policies": [
+      "default",
+      "mql-read"
+    ],
+    "metadata": {
+      "role_name": "mql"
+    },
+    "lease_duration": 600,
+    "renewable": true,
+    "entity_id": "d516278b-0673-50ea-4f9a-23ecd7c831db",
+    "token_type": "service",
+    "orphan": true,
+    "mfa_requirement": null,
+    "num_uses": 0
+  },
+  "mount_type": ""
+}

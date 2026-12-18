@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	sasclient "github.com/alibabacloud-go/sas-20181203/v9/client"
+	sasclient "github.com/alibabacloud-go/sas-20181203/v12/client"
 	"github.com/alibabacloud-go/tea/tea"
 	"github.com/rs/zerolog/log"
 
@@ -188,7 +188,7 @@ func (r *mqlAlicloudSasConfig) checkConfig() *sasclient.GetCheckConfigResponseBo
 	if r.client == nil {
 		return nil
 	}
-	resp, err := r.client.GetCheckConfig()
+	resp, err := r.client.GetCheckConfig(&sasclient.GetCheckConfigRequest{})
 	if err != nil || resp == nil || resp.Body == nil {
 		return nil
 	}
@@ -227,6 +227,34 @@ func (r *mqlAlicloudSasConfig) configAssessmentCycleDays() ([]any, error) {
 	return res, nil
 }
 
+func (r *mqlAlicloudSasConfig) configAssessmentFrequency() (string, error) {
+	cfg := r.checkConfig()
+	if cfg == nil || tea.StringValue(cfg.Frequency) == "" {
+		r.ConfigAssessmentFrequency.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *cfg.Frequency, nil
+}
+
+func (r *mqlAlicloudSasConfig) configAssessmentDaysOfMonth() ([]any, error) {
+	cfg := r.checkConfig()
+	if cfg == nil {
+		return []any{}, nil
+	}
+	return int32PtrsToInts(cfg.DaysOfMonth), nil
+}
+
+// int32PtrsToInts converts an SDK list of *int32 to MQL ints, skipping nils.
+func int32PtrsToInts(in []*int32) []any {
+	res := []any{}
+	for _, v := range in {
+		if v != nil {
+			res = append(res, int64(*v))
+		}
+	}
+	return res
+}
+
 func (r *mqlAlicloudSasConfig) configAssessmentStandards() ([]any, error) {
 	cfg := r.checkConfig()
 	if cfg == nil {
@@ -258,8 +286,8 @@ func (r *mqlAlicloudSasConfig) webPaths() ([]any, error) {
 	currentPage := int32(1)
 	for {
 		resp, err := r.client.DescribeWebPath(&sasclient.DescribeWebPathRequest{
-			CurrentPage: tea.Int32(currentPage),
-			PageSize:    tea.Int32(sasPageSize),
+			CurrentPage: new(currentPage),
+			PageSize:    new(sasPageSize),
 		})
 		if err != nil {
 			return nil, err
@@ -397,7 +425,7 @@ func (r *mqlAlicloudSasConfig) propertySchedules() ([]any, error) {
 	res := []any{}
 	for _, scheduleType := range sasPropertyScheduleTypes {
 		resp, err := r.client.GetPropertyScheduleConfig(&sasclient.GetPropertyScheduleConfigRequest{
-			Type: tea.String(scheduleType),
+			Type: new(scheduleType),
 		})
 		if err != nil {
 			// one fingerprint kind that cannot be read must not drop the rest

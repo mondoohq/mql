@@ -175,11 +175,22 @@ func (a *mqlWindowsAcl) allowedWritePrincipals() ([]any, error) {
 	return strSliceToAny(acl.AllowedWritePrincipals()), nil
 }
 
+func (a *mqlWindowsAcl) allowedWritePrincipalSids() ([]any, error) {
+	acl, err := a.acl()
+	if err != nil {
+		return nil, err
+	}
+	return strSliceToAny(acl.AllowedWritePrincipalSids()), nil
+}
+
 // acl resolves the Windows access control list of a file, so an audit can
 // reach it through files.find as well as by naming a path directly.
 //
 // Null on a system that does not use Windows security descriptors, where
-// file.permissions is the right thing to read.
+// file.permissions is the right thing to read, and null for a file that does
+// not exist: it has no access control list. An error there replaced the whole
+// file in a block, so `exists: false` was lost with it. A file whose existence
+// can't be determined is still an error.
 func (s *mqlFile) acl(path string) (*mqlWindowsAcl, error) {
 	conn, ok := s.MqlRuntime.Connection.(shared.Connection)
 	if !ok {
@@ -188,6 +199,14 @@ func (s *mqlFile) acl(path string) (*mqlWindowsAcl, error) {
 	}
 	pf := conn.Asset().Platform
 	if pf == nil || !pf.IsFamily("windows") {
+		s.Acl.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	_, exists, err := s.loadStatFields(path)
+	if err != nil {
+		return nil, err
+	}
+	if !exists {
 		s.Acl.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}

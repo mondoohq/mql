@@ -7,6 +7,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"strings"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -14,9 +16,10 @@ import (
 	"go.mondoo.com/mql/providers/azure/connection"
 	"go.mondoo.com/mql/types"
 
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/arm"
 	postgresql "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/postgresql/armpostgresql"
-	flexible "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/postgresql/armpostgresqlflexibleservers/v5"
+	flexible "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/postgresql/armpostgresqlflexibleservers/v6"
 )
 
 func (a *mqlAzureSubscriptionPostgreSqlService) id() (string, error) {
@@ -278,7 +281,12 @@ func (a *mqlAzureSubscriptionPostgreSqlService) flexibleServers() ([]any, error)
 			var fullVersion, administratorLogin, state, availabilityZone *string
 			var haMode, haState, standbyAvailabilityZone *string
 			var storageAutoGrow, storageTier, storageType *string
-			var storageSizeGB *int32
+			var storageSizeGB, storageIops, storageThroughput *int32
+			var skuName, skuTier *string
+			if dbServer.SKU != nil {
+				skuName = dbServer.SKU.Name
+				skuTier = stringEnumPtr(dbServer.SKU.Tier)
+			}
 			var replicationRole, entraTenantId *string
 			var delegatedSubnetId, privateDnsZoneId, sourceServerId *string
 			var maintenanceWindow any
@@ -306,6 +314,8 @@ func (a *mqlAzureSubscriptionPostgreSqlService) flexibleServers() ([]any, error)
 					storageTier = stringEnumPtr(st.Tier)
 					storageType = stringEnumPtr(st.Type)
 					storageSizeGB = st.StorageSizeGB
+					storageIops = st.Iops
+					storageThroughput = st.Throughput
 				}
 				if n := p.Network; n != nil {
 					delegatedSubnetId = n.DelegatedSubnetResourceID
@@ -383,6 +393,10 @@ func (a *mqlAzureSubscriptionPostgreSqlService) flexibleServers() ([]any, error)
 					"storageAutoGrow":         llx.StringDataPtr(storageAutoGrow),
 					"storageTier":             llx.StringDataPtr(storageTier),
 					"storageType":             llx.StringDataPtr(storageType),
+					"storageIops":             llx.IntDataPtr(storageIops),
+					"storageThroughput":       llx.IntDataPtr(storageThroughput),
+					"skuName":                 llx.StringDataPtr(skuName),
+					"skuTier":                 llx.StringDataPtr(skuTier),
 					"replicationRole":         llx.StringDataPtr(replicationRole),
 					"entraTenantId":           llx.StringDataPtr(entraTenantId),
 					"maintenanceWindow":       llx.DictData(maintenanceWindow),
@@ -669,6 +683,69 @@ func (a *mqlAzureSubscriptionPostgreSqlServiceServer) configuration() ([]any, er
 	return res, nil
 }
 
+// serverParameter reads one server parameter of the flexible server. It returns
+// nil when the server does not know the parameter (404); any other failure,
+// a refusal included, is an error, so a setting that could not be read is
+// never reported with a value.
+func (a *mqlAzureSubscriptionPostgreSqlServiceFlexibleServer) serverParameter(name string) (*string, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
+	resourceID, err := ParseResourceID(a.Id.Data)
+	if err != nil {
+		return nil, err
+	}
+	server, err := resourceID.Component("flexibleServers")
+	if err != nil {
+		return nil, err
+	}
+	client, err := flexible.NewConfigurationsClient(resourceID.SubscriptionID, conn.Token(), &arm.ClientOptions{
+		ClientOptions: conn.ClientOptions(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.Get(context.Background(), resourceID.ResourceGroup, server, name, nil)
+	if err != nil {
+		var rerr *azcore.ResponseError
+		if errors.As(err, &rerr) && rerr.StatusCode == http.StatusNotFound {
+			return nil, nil
+		}
+		return nil, classifyAzureRefusal(err, "Microsoft.DBforPostgreSQL/flexibleServers/configurations/read")
+	}
+	return orZero(resp.Properties).Value, nil
+}
+
+// sslEnforcement reports the require_secure_transport server parameter.
+// PostgreSQL flexible servers require TLS unless the parameter is turned off,
+// so a server that does not report it enforces TLS.
+func (a *mqlAzureSubscriptionPostgreSqlServiceFlexibleServer) sslEnforcement() (bool, error) {
+	value, err := a.serverParameter("require_secure_transport")
+	if err != nil {
+		return false, err
+	}
+	return secureTransportRequired(value), nil
+}
+
+// secureTransportRequired maps the require_secure_transport value to a bool.
+// Only an explicit off turns enforcement off; a missing value is the default.
+func secureTransportRequired(value *string) bool {
+	if value == nil {
+		return true
+	}
+	return !strings.EqualFold(strings.TrimSpace(*value), "off")
+}
+
+func (a *mqlAzureSubscriptionPostgreSqlServiceFlexibleServer) sslMinProtocolVersion() (string, error) {
+	value, err := a.serverParameter("ssl_min_protocol_version")
+	if err != nil {
+		return "", err
+	}
+	if value == nil || *value == "" {
+		a.SslMinProtocolVersion.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *value, nil
+}
+
 func (a *mqlAzureSubscriptionPostgreSqlServiceFlexibleServer) configuration() ([]any, error) {
 	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
 	ctx := context.Background()
@@ -909,4 +986,9 @@ func postgresFullVersion(version, minorVersion *string) *string {
 	}
 	full := *version + "." + *minorVersion
 	return &full
+}
+
+func (a *mqlAzureSubscriptionPostgreSqlServiceFlexibleServer) diagnosticSettings() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
+	return getDiagnosticSettings(a.Id.Data, a.MqlRuntime, conn)
 }

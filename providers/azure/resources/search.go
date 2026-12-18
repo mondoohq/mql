@@ -11,7 +11,7 @@ import (
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/arm"
-	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/search/armsearch"
+	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/search/armsearch/v2"
 	"github.com/rs/zerolog/log"
 
 	"go.mondoo.com/mql/llx"
@@ -57,9 +57,7 @@ func (a *mqlAzureSubscriptionSearchService) services() ([]any, error) {
 		return nil, err
 	}
 
-	// NewListBySubscriptionPager takes two optional params: *SearchManagementRequestOptions
-	// and *ServicesClientListBySubscriptionOptions. Both are left as default (nil).
-	pager := client.NewListBySubscriptionPager(nil, nil)
+	pager := client.NewListBySubscriptionPager(nil)
 	res := []any{}
 	for pager.More() {
 		page, err := pager.NextPage(ctx)
@@ -96,19 +94,21 @@ func searchServiceToMql(runtime *plugin.Runtime, svc *armsearch.Service) (*mqlAz
 		return nil, err
 	}
 
-	var publicNetworkAccess, cmkEnforcement, cmkComplianceStatus string
+	var publicNetworkAccess *string
+	var cmkEnforcement, cmkComplianceStatus string
 	var hostingMode, endpoint, provisioningState, status string
 	var disableLocalAuth bool
 	var replicaCount, partitionCount int64
 	var authMode string
-	var aadAuthFailureMode, computeType, semanticSearch, upgradeAvailable *string
+	var aadAuthFailureMode, computeType, semanticSearch, upgradeAvailable, knowledgeRetrieval *string
 	var serviceUpgradedAt *time.Time
 	dataExfiltrationProtections := []any{}
 	networkRuleSet := llx.NilData
+	ipRules := []string{}
 
 	if p := svc.Properties; p != nil {
 		if p.PublicNetworkAccess != nil {
-			publicNetworkAccess = string(*p.PublicNetworkAccess)
+			publicNetworkAccess = enumStringPtr(p.PublicNetworkAccess)
 		}
 		if p.DisableLocalAuth != nil {
 			disableLocalAuth = *p.DisableLocalAuth
@@ -156,6 +156,7 @@ func searchServiceToMql(runtime *plugin.Runtime, svc *armsearch.Service) (*mqlAz
 		}
 		computeType = stringEnumPtr(p.ComputeType)
 		semanticSearch = stringEnumPtr(p.SemanticSearch)
+		knowledgeRetrieval = stringEnumPtr(p.KnowledgeRetrieval)
 		upgradeAvailable = stringEnumPtr(p.UpgradeAvailable)
 		serviceUpgradedAt = p.ServiceUpgradedAt
 		if p.NetworkRuleSet != nil {
@@ -164,6 +165,11 @@ func searchServiceToMql(runtime *plugin.Runtime, svc *armsearch.Service) (*mqlAz
 				return nil, err
 			}
 			networkRuleSet = llx.DictData(d)
+			for _, r := range p.NetworkRuleSet.IPRules {
+				if r != nil && r.Value != nil {
+					ipRules = append(ipRules, *r.Value)
+				}
+			}
 		}
 	}
 
@@ -174,7 +180,7 @@ func searchServiceToMql(runtime *plugin.Runtime, svc *armsearch.Service) (*mqlAz
 		"tags":                          llx.MapData(convert.PtrMapStrToInterface(svc.Tags), types.String),
 		"sku":                           llx.DictData(sku),
 		"identity":                      llx.DictData(identity),
-		"publicNetworkAccess":           llx.StringData(publicNetworkAccess),
+		"publicNetworkAccess":           llx.StringDataPtr(publicNetworkAccess),
 		"disableLocalAuth":              llx.BoolData(disableLocalAuth),
 		"cmkEnforcement":                llx.StringData(cmkEnforcement),
 		"cmkEncryptionComplianceStatus": llx.StringData(cmkComplianceStatus),
@@ -191,6 +197,7 @@ func searchServiceToMql(runtime *plugin.Runtime, svc *armsearch.Service) (*mqlAz
 		"dataExfiltrationProtections": llx.ArrayData(dataExfiltrationProtections, types.String),
 		"computeType":                 llx.StringDataPtr(computeType),
 		"semanticSearch":              llx.StringDataPtr(semanticSearch),
+		"knowledgeRetrieval":          llx.StringDataPtr(knowledgeRetrieval),
 		"upgradeAvailable":            llx.StringDataPtr(upgradeAvailable),
 		"serviceUpgradedAt":           llx.TimeDataPtr(serviceUpgradedAt),
 	}
@@ -212,11 +219,139 @@ func searchServiceToMql(runtime *plugin.Runtime, svc *armsearch.Service) (*mqlAz
 		return nil, err
 	}
 	mqlService.cacheSystemData = sysData
+	mqlService.cacheIpRules = ipRules
+	if svc.Properties != nil {
+		mqlService.cachePrivateEndpointConnections = svc.Properties.PrivateEndpointConnections
+		mqlService.cacheSharedPrivateLinks = svc.Properties.SharedPrivateLinkResources
+	}
 	return mqlService, nil
 }
 
 type mqlAzureSubscriptionSearchServiceServiceInternal struct {
-	cacheSystemData any
+	cacheSystemData                 any
+	cacheIpRules                    []string
+	cachePrivateEndpointConnections []*armsearch.PrivateEndpointConnection
+	cacheSharedPrivateLinks         []*armsearch.SharedPrivateLinkResource
+}
+
+func (a *mqlAzureSubscriptionSearchServiceService) privateEndpointConnections() ([]any, error) {
+	return azurePrivateEndpointConnectionsToMql(a.MqlRuntime, a.cachePrivateEndpointConnections)
+}
+
+func (a *mqlAzureSubscriptionSearchServiceService) sharedPrivateLinks() ([]any, error) {
+	return searchSharedPrivateLinksToMql(a.MqlRuntime, a.cacheSharedPrivateLinks)
+}
+
+// searchSharedPrivateLinksToMql builds the shared private link resources of a
+// search service. Each link has its own ARM id under the service, which is the
+// cache key; an entry without one is skipped.
+func searchSharedPrivateLinksToMql(runtime *plugin.Runtime, links []*armsearch.SharedPrivateLinkResource) ([]any, error) {
+	res := make([]any, 0, len(links))
+	for _, l := range links {
+		if l == nil || l.ID == nil || *l.ID == "" {
+			continue
+		}
+		p := orZero(l.Properties)
+		r, err := CreateResource(runtime, ResourceAzureSubscriptionSearchServiceServiceSharedPrivateLink, map[string]*llx.RawData{
+			"id":                    llx.StringDataPtr(l.ID),
+			"name":                  llx.StringDataPtr(l.Name),
+			"groupId":               llx.StringDataPtr(p.GroupID),
+			"privateLinkResourceId": llx.StringDataPtr(p.PrivateLinkResourceID),
+			"status":                llx.StringDataPtr(stringEnumPtr(p.Status)),
+			"provisioningState":     llx.StringDataPtr(stringEnumPtr(p.ProvisioningState)),
+			"resourceRegion":        llx.StringDataPtr(p.ResourceRegion),
+			"requestMessage":        llx.StringDataPtr(p.RequestMessage),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, r)
+	}
+	return res, nil
+}
+
+func (a *mqlAzureSubscriptionSearchServiceServiceSharedPrivateLink) id() (string, error) {
+	return a.Id.Data, nil
+}
+
+func (a *mqlAzureSubscriptionSearchServiceService) networkSecurityPerimeterConfigurations() ([]any, error) {
+	conn, ok := a.MqlRuntime.Connection.(*connection.AzureConnection)
+	if !ok {
+		return nil, errors.New("invalid connection provided, it is not an Azure connection")
+	}
+	parsed, err := ParseResourceID(a.Id.Data)
+	if err != nil {
+		return nil, err
+	}
+	serviceName, err := parsed.Component("searchServices")
+	if err != nil {
+		return nil, err
+	}
+	client, err := armsearch.NewNetworkSecurityPerimeterConfigurationsClient(parsed.SubscriptionID, conn.Token(), &arm.ClientOptions{
+		ClientOptions: conn.ClientOptions(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	ctx := context.Background()
+	pager := client.NewListByServicePager(parsed.ResourceGroup, serviceName, nil)
+	res := []any{}
+	for pager.More() {
+		page, err := pager.NextPage(ctx)
+		if err != nil {
+			return nspConfigurationsFailure(err, "search service",
+				"Microsoft.Search/searchServices/networkSecurityPerimeterConfigurations/read")
+		}
+		items, err := nspConfigurationsToMql(a.MqlRuntime, page.Value)
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, items...)
+	}
+	return res, nil
+}
+
+// searchServiceInternetReachable reports whether any internet address can reach
+// a search service endpoint. The second result is false when the answer cannot
+// be given from the service's own properties.
+//
+// The IP rules are an allowlist that applies only while public access is
+// enabled: with no rules every address is admitted, and with rules only the
+// listed ranges are, judged as a set so that rules splitting the address space
+// between them count as open. When access is securedByPerimeter a network
+// security perimeter decides instead, and its rules are not on the service.
+func searchServiceInternetReachable(publicNetworkAccess string, ipRules []string) (bool, bool) {
+	if securedByPerimeter(publicNetworkAccess) {
+		return false, false
+	}
+	if !publicNetworkAccessEnabled(publicNetworkAccess) {
+		return false, true
+	}
+	if len(ipRules) == 0 {
+		return true, true
+	}
+	return prefixesCoverInternet(ipRules), true
+}
+
+func (a *mqlAzureSubscriptionSearchServiceService) internetReachable() (bool, error) {
+	reachable, known := searchServiceInternetReachable(a.PublicNetworkAccess.Data, a.cacheIpRules)
+	if !known {
+		a.InternetReachable.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return reachable, nil
+}
+
+func (a *mqlAzureSubscriptionSearchServiceService) diagnosticSettings() ([]any, error) {
+	conn, ok := a.MqlRuntime.Connection.(*connection.AzureConnection)
+	if !ok {
+		return nil, errors.New("invalid connection provided, it is not an Azure connection")
+	}
+	return getDiagnosticSettings(a.Id.Data, a.MqlRuntime, conn)
+}
+
+func (a *mqlAzureSubscriptionSearchServiceService) roleAssignments() ([]any, error) {
+	return roleAssignmentsForScope(a.MqlRuntime, a.Id.Data, "search service")
 }
 
 func (a *mqlAzureSubscriptionSearchServiceService) systemMetadata() (*mqlAzureSubscriptionSystemData, error) {

@@ -7,12 +7,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
+	betamodels "github.com/microsoftgraph/msgraph-beta-sdk-go/models"
 	"github.com/microsoftgraph/msgraph-sdk-go/directory"
 	"github.com/microsoftgraph/msgraph-sdk-go/models"
 	"github.com/microsoftgraph/msgraph-sdk-go/organization"
@@ -22,6 +23,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers/ms365/connection"
 	"go.mondoo.com/mql/types"
+	"go.mondoo.com/mql/utils/iox"
 )
 
 type mqlMicrosoftTenantInternal struct {
@@ -153,7 +155,7 @@ func newMicrosoftTenant(runtime *plugin.Runtime, org models.Organizationable) (*
 			"name":                                 llx.StringDataPtr(org.GetDisplayName()),
 			"verifiedDomains":                      llx.DictData(verifiedDomains),
 			"onPremisesSyncEnabled":                llx.BoolDataPtr(org.GetOnPremisesSyncEnabled()),
-			"createdAt":                            llx.TimeDataPtr(org.GetCreatedDateTime()),
+			"createdAt":                            graphTimeData(org.GetCreatedDateTime()),
 			"type":                                 llx.StringDataPtr(org.GetTenantType()),
 			"provisionedPlans":                     llx.DictData(provisionedPlans),
 			"technicalNotificationMails":           llx.ArrayData(convert.SliceAnyToInterface(org.GetTechnicalNotificationMails()), types.String),
@@ -352,22 +354,19 @@ func (a *mqlMicrosoftTenant) settings() (*mqlMicrosoftTenantSettings, error) {
 	if err != nil {
 		return nil, transformError(err)
 	}
+	return a.settingsFrom(appsAndServicesConfig)
+}
 
-	settingsId := fmt.Sprintf("%s-settings", a.Id.Data)
-
+// settingsFrom builds the tenant settings from the admin appsAndServices
+// answer. An answer without settings reads null rather than as both switches
+// off: nothing was read, so nothing can be claimed about either.
+func (a *mqlMicrosoftTenant) settingsFrom(appsAndServicesConfig betamodels.AdminAppsAndServicesable) (*mqlMicrosoftTenantSettings, error) {
 	if appsAndServicesConfig == nil || appsAndServicesConfig.GetSettings() == nil {
-		mqlSettings, err := CreateResource(a.MqlRuntime, "microsoft.tenantSettings",
-			map[string]*llx.RawData{
-				"__id":                         llx.StringData(settingsId),
-				"isAppAndServicesTrialEnabled": llx.BoolData(false),
-				"isOfficeStoreEnabled":         llx.BoolData(false),
-			})
-		if err != nil {
-			return nil, err
-		}
-		return mqlSettings.(*mqlMicrosoftTenantSettings), nil
+		a.Settings.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
 	}
 
+	settingsId := fmt.Sprintf("%s-settings", a.Id.Data)
 	mqlSettings, err := CreateResource(a.MqlRuntime, "microsoft.tenantSettings",
 		map[string]*llx.RawData{
 			"__id":                         llx.StringData(settingsId),
@@ -394,14 +393,17 @@ func (a *mqlMicrosoftTenant) formsSettings() (*mqlMicrosoftTenantFormsSettings, 
 		return nil, transformError(err)
 	}
 
-	if formsSetting == nil {
-		return nil, nil
-	}
+	return a.formsSettingsFrom(formsSetting)
+}
 
-	settings := formsSetting.GetSettings()
-	if settings == nil {
+// formsSettingsFrom builds the Forms settings from the admin forms answer. An
+// answer without settings reads null.
+func (a *mqlMicrosoftTenant) formsSettingsFrom(formsSetting betamodels.AdminFormsable) (*mqlMicrosoftTenantFormsSettings, error) {
+	if formsSetting == nil || formsSetting.GetSettings() == nil {
+		a.FormsSettings.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
+	settings := formsSetting.GetSettings()
 
 	formsSettingId := fmt.Sprintf("%s-forms-settings", a.Id.Data)
 
@@ -516,13 +518,23 @@ func (a *mqlMicrosoftTenant) fetchRealmData() error {
 func (a *mqlMicrosoftTenant) getUserRealmInfoForDomain(domainName string) (*userRealmResponse, error) {
 	url := fmt.Sprintf("https://login.microsoftonline.com/common/userrealm/%s?api-version=2.0", domainName)
 
-	resp, err := http.Get(url)
+	return queryUserRealmInfo(context.Background(), tenantRealmHTTPClient, url)
+}
+
+var tenantRealmHTTPClient = &http.Client{Timeout: 30 * time.Second}
+
+func queryUserRealmInfo(ctx context.Context, client *http.Client, endpoint string) (*userRealmResponse, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to query userrealm endpoint: %w", err)
 	}
 	defer resp.Body.Close()
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := iox.ReadAllLimit(resp.Body, 1<<20)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read response body: %w", err)
 	}

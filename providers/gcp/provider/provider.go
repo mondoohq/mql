@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -112,9 +113,11 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 	// ^^ snapshot and instance flags
 
 	// these flags are currently only used for the instance sub-command
-	var createSnapshot string
-	if x, ok := flags["create-snapshot"]; ok && len(x.Value) != 0 {
-		createSnapshot = string(x.Value)
+	createSnapshot := false
+	if x, ok := flags["create-snapshot"]; ok {
+		if b, isBool := x.RawData().Value.(bool); isBool {
+			createSnapshot = b
+		}
 	}
 	// ^^ instance flags
 
@@ -175,7 +178,7 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 		conf.Options["type"] = "instance"
 		conf.Options["project-id"] = projectId
 		conf.Options["zone"] = zone
-		conf.Options["create-snapshot"] = createSnapshot
+		conf.Options["create-snapshot"] = strconv.FormatBool(createSnapshot)
 		conf.Type = string(gcpinstancesnapshot.SnapshotConnectionType)
 		conf.Discover = nil
 	}

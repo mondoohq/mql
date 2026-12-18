@@ -349,6 +349,23 @@ func (dg *mqlAwsCodedeployDeploymentGroup) loadBalancerInfo() (any, error) {
 	return convert.JsonToDict(dg.sdkData.LoadBalancerInfo)
 }
 
+func (dg *mqlAwsCodedeployDeploymentGroup) autoScalingProcessesToSuspend() ([]any, error) {
+	return codedeployProcessesToSuspend(dg.sdkData.Ec2DeploymentOptions), nil
+}
+
+// codedeployProcessesToSuspend lists the Auto Scaling processes a deployment
+// group suspends during in-place deployments. Absent options suspend nothing.
+func codedeployProcessesToSuspend(opts *codedeploytypes.EC2DeploymentOptions) []any {
+	res := []any{}
+	if opts == nil {
+		return res
+	}
+	for _, p := range opts.AutoScalingGroupProcessesToSuspend {
+		res = append(res, string(p))
+	}
+	return res
+}
+
 func (d *mqlAwsCodedeployDeployment) id() (string, error) {
 	return d.Arn.Data, nil
 }
@@ -442,6 +459,7 @@ func listDeployments(runtime *plugin.Runtime, region string, appName, dgName *st
 					"status":                        llx.StringData(string(depInfo.Status)),
 					"deploymentGroupName":           llx.StringDataPtr(depInfo.DeploymentGroupName),
 					"deploymentConfigName":          llx.StringDataPtr(depInfo.DeploymentConfigName),
+					"deploymentMode":                codeDeployDeploymentMode(depInfo.DeploymentMode),
 					"createdAt":                     llx.TimeDataPtr(depInfo.CreateTime),
 					"completedAt":                   llx.TimeDataPtr(depInfo.CompleteTime),
 					"description":                   llx.StringDataPtr(depInfo.Description),
@@ -459,6 +477,21 @@ func listDeployments(runtime *plugin.Runtime, region string, appName, dgName *st
 		}
 	}
 	return depResources, nil
+}
+
+// codeDeployDeploymentMode publishes DeploymentInfo.DeploymentMode.
+//
+// The SDK types the mode as a value rather than a pointer, so a deployment
+// that recorded no mode arrives as the empty string. AWS documents that state
+// as "no value was recorded either way" and explicitly not as STANDARD, so it
+// reports null: an empty string would read as a mode of "", and STANDARD would
+// claim the deployment downloaded a fresh revision when nothing says it did.
+func codeDeployDeploymentMode(mode codedeploytypes.DeploymentMode) *llx.RawData {
+	if mode == "" {
+		return llx.StringDataPtr(nil)
+	}
+	s := string(mode)
+	return llx.StringDataPtr(&s)
 }
 
 // Helper function to get a single deployment resource
@@ -493,6 +526,7 @@ func getDeploymentResource(runtime *plugin.Runtime, region string, appName, dgNa
 		"status":                        llx.StringData(string(depInfo.Status)),
 		"deploymentGroupName":           llx.StringDataPtr(depInfo.DeploymentGroupName),
 		"deploymentConfigName":          llx.StringDataPtr(depInfo.DeploymentConfigName),
+		"deploymentMode":                codeDeployDeploymentMode(depInfo.DeploymentMode),
 		"createdAt":                     llx.TimeDataPtr(depInfo.CreateTime),
 		"completedAt":                   llx.TimeDataPtr(depInfo.CompleteTime),
 		"description":                   llx.StringDataPtr(depInfo.Description),

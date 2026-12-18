@@ -4,10 +4,14 @@
 package resources
 
 import (
+	"encoding/json"
+	"errors"
+	"slices"
 	"strconv"
+	"sync"
 	"time"
 
-	gitlab "gitlab.com/gitlab-org/api/client-go/v2"
+	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
@@ -98,34 +102,18 @@ func newMqlGitlabMemberRole(runtime *plugin.Runtime, role *gitlab.MemberRole) (*
 // memberRoles fetches the custom member roles defined in the group.
 //
 // Custom roles are a Premium/Ultimate feature. On lower tiers the API returns
-// 403/404, in which case we return an empty list rather than failing the whole
-// resource graph.
+// 404, which reads as an empty list; a 403 is a refusal.
 //
 // see https://docs.gitlab.com/api/member_roles/
 func (g *mqlGitlabGroup) memberRoles() ([]any, error) {
 	conn := g.MqlRuntime.Connection.(*connection.GitLabConnection)
 
-	// ListMemberRoles takes no typed options struct, but the endpoint still
-	// paginates and GitLab defaults to 20 per page — a group with more custom
-	// roles than that would silently report only the first 20. gitlab.WithNext
-	// drives the next page for offset, keyset, and cursor styles alike, and is
-	// what samlGroupLinks below already uses for the same SDK shape.
-	var allRoles []*gitlab.MemberRole
-	var nextOpts []gitlab.RequestOptionFunc
-	for {
-		roles, resp, err := conn.Client().MemberRolesService.ListMemberRoles(int(g.Id.Data), nextOpts...)
-		if err != nil {
-			if resp != nil && (resp.StatusCode == 403 || resp.StatusCode == 404) {
-				return []any{}, nil // not available on this GitLab tier
-			}
+	allRoles, err := listGroupMemberRoles(conn.Client(), int(g.Id.Data))
+	if err != nil {
+		if err = gatedError(err); err != nil {
 			return nil, err
 		}
-		allRoles = append(allRoles, roles...)
-		next, hasNext := gitlab.WithNext(resp)
-		if !hasNext {
-			break
-		}
-		nextOpts = []gitlab.RequestOptionFunc{next}
+		return []any{}, nil // not available on this GitLab tier
 	}
 
 	var mqlRoles []any
@@ -140,8 +128,68 @@ func (g *mqlGitlabGroup) memberRoles() ([]any, error) {
 	return mqlRoles, nil
 }
 
+// listGroupMemberRoles walks every page of a group's custom member roles. gid
+// is a group id or full path.
+//
+// ListMemberRoles takes no typed options struct, but the endpoint still
+// paginates and GitLab defaults to 20 per page: a group with more custom roles
+// than that would silently report only the first 20. gitlab.WithNext drives
+// the next page for offset, keyset, and cursor styles alike, and is what
+// samlGroupLinks below already uses for the same SDK shape.
+func listGroupMemberRoles(client *gitlab.Client, gid any) ([]*gitlab.MemberRole, error) {
+	var allRoles []*gitlab.MemberRole
+	var nextOpts []gitlab.RequestOptionFunc
+	for {
+		roles, resp, err := client.MemberRolesService.ListMemberRoles(gid, nextOpts...)
+		if err != nil {
+			return nil, err
+		}
+		allRoles = append(allRoles, roles...)
+		next, hasNext := gitlab.WithNext(resp)
+		if !hasNext {
+			break
+		}
+		nextOpts = []gitlab.RequestOptionFunc{next}
+	}
+	return allRoles, nil
+}
+
+// listInstanceMemberRoles walks every page of the instance-wide custom member
+// roles, which is where self-managed GitLab defines them.
+func listInstanceMemberRoles(client *gitlab.Client) ([]*gitlab.MemberRole, error) {
+	var allRoles []*gitlab.MemberRole
+	var nextOpts []gitlab.RequestOptionFunc
+	for {
+		roles, resp, err := client.MemberRolesService.ListInstanceMemberRoles(nextOpts...)
+		if err != nil {
+			return nil, err
+		}
+		allRoles = append(allRoles, roles...)
+		next, hasNext := gitlab.WithNext(resp)
+		if !hasNext {
+			break
+		}
+		nextOpts = []gitlab.RequestOptionFunc{next}
+	}
+	return allRoles, nil
+}
+
+// isGitlabStatus reports whether err is a GitLab API error response carrying
+// one of the given HTTP status codes.
+func isGitlabStatus(err error, codes ...int) bool {
+	var respErr *gitlab.ErrorResponse
+	if !errors.As(err, &respErr) {
+		return false
+	}
+	status := respErr.StatusCode
+	if status == 0 && respErr.Response != nil {
+		status = respErr.Response.StatusCode
+	}
+	return slices.Contains(codes, status)
+}
+
 // init initializes the gitlab group with the arguments
-// see https://docs.gitlab.com/ee/api/groups.html#new-group
+// see https://docs.gitlab.com/api/groups/#create-a-group
 func initGitlabGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	if len(args) > 2 {
 		return args, nil, nil
@@ -162,6 +210,7 @@ func initGitlabGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map
 			return nil, nil, err
 		}
 		populateGroupArgs(args, grp)
+		populateGroupDetailArgs(args, grp)
 		return args, nil, nil
 	}
 
@@ -171,7 +220,200 @@ func initGitlabGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map
 	}
 
 	populateGroupArgs(args, grp)
+	populateGroupDetailArgs(args, grp)
 	return args, nil, nil
+}
+
+// populateGroupDetailArgs sets the fields GitLab returns only on the
+// single-group endpoint (GET /groups/:id, Entities::GroupDetail). The list
+// and subgroup endpoints (Entities::Group) omit them, so a *gitlab.Group
+// decoded from a listing would read false or empty for a group that has them
+// set; those groups resolve the fields through groupDetail instead.
+func populateGroupDetailArgs(args map[string]*llx.RawData, grp *gitlab.Group) {
+	args["requireShaForMerge"] = llx.BoolData(grp.RequireSHAForMerge)
+	args["lockRequireShaForMerge"] = llx.BoolData(grp.LockRequireSHAForMerge)
+	args["membershipLock"] = llx.BoolData(grp.MembershipLock)
+	args["preventForkingOutsideGroup"] = llx.BoolData(grp.PreventForkingOutsideGroup)
+	args["ipRestrictionRanges"] = llx.StringData(grp.IPRestrictionRanges)
+	args["allowedEmailDomainsList"] = llx.StringData(grp.AllowedEmailDomainsList)
+	args["sharedWithGroups"] = llx.ArrayData(groupSharedGroupsToDicts(grp.SharedWithGroups), types.Dict)
+}
+
+type mqlGitlabGroupInternal struct {
+	detailLock   sync.Mutex
+	detail       *gitlab.Group
+	detailPolicy *groupPolicy
+}
+
+// groupPolicy is the pointer-typed view of the group settings GitLab returns
+// only for some groups: top-level groups for the sharing restriction, and
+// Premium or Ultimate tiers for the rest. The SDK types them as a plain bool,
+// string, or int, so an omitted attribute would otherwise read as off.
+type groupPolicy struct {
+	PreventSharingGroupsOutsideHierarchy *bool   `json:"prevent_sharing_groups_outside_hierarchy"`
+	EnabledGitAccessProtocol             *string `json:"enabled_git_access_protocol"`
+	DuoAvailability                      *string `json:"duo_availability"`
+	ExperimentFeaturesEnabled            *bool   `json:"experiment_features_enabled"`
+	FileTemplateProjectID                *int64  `json:"file_template_project_id"`
+}
+
+// groupDetail fetches the group from the single-group endpoint once and
+// caches it, so one call feeds every field that only that endpoint returns.
+func (g *mqlGitlabGroup) groupDetail() (*gitlab.Group, error) {
+	grp, _, err := g.groupDetailWithPolicy()
+	return grp, err
+}
+
+func (g *mqlGitlabGroup) groupDetailWithPolicy() (*gitlab.Group, *groupPolicy, error) {
+	g.detailLock.Lock()
+	defer g.detailLock.Unlock()
+	if g.detail != nil {
+		return g.detail, g.detailPolicy, nil
+	}
+	conn := g.MqlRuntime.Connection.(*connection.GitLabConnection)
+	grp, policy, err := getGroupDetailWithPolicy(conn.Client(), g.Id.Data)
+	if err != nil {
+		return nil, nil, err
+	}
+	g.detail = grp
+	g.detailPolicy = policy
+	return grp, policy, nil
+}
+
+// getGroupDetail reads a group from GET /groups/:id. A 403 is a refusal and
+// comes back as llx.Forbidden.
+func getGroupDetail(client *gitlab.Client, id int64) (*gitlab.Group, error) {
+	grp, _, err := getGroupDetailWithPolicy(client, id)
+	return grp, err
+}
+
+// getGroupDetailWithPolicy reads GET /groups/:id once and decodes it into both
+// the SDK type and the pointer-typed groupPolicy.
+func getGroupDetailWithPolicy(client *gitlab.Client, id int64) (*gitlab.Group, *groupPolicy, error) {
+	var raw json.RawMessage
+	if _, err := getRawJSON(client, "groups/"+strconv.FormatInt(id, 10), nil, &raw); err != nil {
+		if isGitlabStatus(err, 403) {
+			return nil, nil, llx.Forbidden(err)
+		}
+		return nil, nil, err
+	}
+	grp := &gitlab.Group{}
+	if err := json.Unmarshal(raw, grp); err != nil {
+		return nil, nil, err
+	}
+	policy := &groupPolicy{}
+	if err := json.Unmarshal(raw, policy); err != nil {
+		return nil, nil, err
+	}
+	return grp, policy, nil
+}
+
+func (g *mqlGitlabGroup) preventSharingGroupsOutsideHierarchy() (bool, error) {
+	_, policy, err := g.groupDetailWithPolicy()
+	if err != nil {
+		return false, err
+	}
+	return valueOrNull(&g.PreventSharingGroupsOutsideHierarchy, policy.PreventSharingGroupsOutsideHierarchy), nil
+}
+
+func (g *mqlGitlabGroup) enabledGitAccessProtocol() (string, error) {
+	_, policy, err := g.groupDetailWithPolicy()
+	if err != nil {
+		return "", err
+	}
+	return valueOrNull(&g.EnabledGitAccessProtocol, policy.EnabledGitAccessProtocol), nil
+}
+
+func (g *mqlGitlabGroup) duoAvailability() (string, error) {
+	_, policy, err := g.groupDetailWithPolicy()
+	if err != nil {
+		return "", err
+	}
+	return valueOrNull(&g.DuoAvailability, policy.DuoAvailability), nil
+}
+
+func (g *mqlGitlabGroup) experimentFeaturesEnabled() (bool, error) {
+	_, policy, err := g.groupDetailWithPolicy()
+	if err != nil {
+		return false, err
+	}
+	return valueOrNull(&g.ExperimentFeaturesEnabled, policy.ExperimentFeaturesEnabled), nil
+}
+
+// fileTemplateProject resolves the project supplying the group's custom file
+// templates. GitLab reports null or 0 when none is configured.
+func (g *mqlGitlabGroup) fileTemplateProject() (*mqlGitlabProject, error) {
+	_, policy, err := g.groupDetailWithPolicy()
+	if err != nil {
+		return nil, err
+	}
+	if policy.FileTemplateProjectID == nil || *policy.FileTemplateProjectID <= 0 {
+		g.FileTemplateProject.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := NewResource(g.MqlRuntime, "gitlab.project", map[string]*llx.RawData{
+		"id": llx.IntData(*policy.FileTemplateProjectID),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlGitlabProject), nil
+}
+
+func (g *mqlGitlabGroup) requireShaForMerge() (bool, error) {
+	grp, err := g.groupDetail()
+	if err != nil {
+		return false, err
+	}
+	return grp.RequireSHAForMerge, nil
+}
+
+func (g *mqlGitlabGroup) lockRequireShaForMerge() (bool, error) {
+	grp, err := g.groupDetail()
+	if err != nil {
+		return false, err
+	}
+	return grp.LockRequireSHAForMerge, nil
+}
+
+func (g *mqlGitlabGroup) membershipLock() (bool, error) {
+	grp, err := g.groupDetail()
+	if err != nil {
+		return false, err
+	}
+	return grp.MembershipLock, nil
+}
+
+func (g *mqlGitlabGroup) preventForkingOutsideGroup() (bool, error) {
+	grp, err := g.groupDetail()
+	if err != nil {
+		return false, err
+	}
+	return grp.PreventForkingOutsideGroup, nil
+}
+
+func (g *mqlGitlabGroup) ipRestrictionRanges() (string, error) {
+	grp, err := g.groupDetail()
+	if err != nil {
+		return "", err
+	}
+	return grp.IPRestrictionRanges, nil
+}
+
+func (g *mqlGitlabGroup) allowedEmailDomainsList() (string, error) {
+	grp, err := g.groupDetail()
+	if err != nil {
+		return "", err
+	}
+	return grp.AllowedEmailDomainsList, nil
+}
+
+func (g *mqlGitlabGroup) sharedWithGroups() ([]any, error) {
+	grp, err := g.groupDetail()
+	if err != nil {
+		return nil, err
+	}
+	return groupSharedGroupsToDicts(grp.SharedWithGroups), nil
 }
 
 // populateGroupArgs fills the args map from a *gitlab.Group. Shared between
@@ -188,8 +430,6 @@ func populateGroupArgs(args map[string]*llx.RawData, grp *gitlab.Group) {
 	args["visibility"] = llx.StringData(string(grp.Visibility))
 	args["requireTwoFactorAuthentication"] = llx.BoolData(grp.RequireTwoFactorAuth)
 	args["twoFactorGracePeriod"] = llx.IntData(grp.TwoFactorGracePeriod)
-	args["membershipLock"] = llx.BoolData(grp.MembershipLock)
-	args["preventForkingOutsideGroup"] = llx.BoolData(grp.PreventForkingOutsideGroup)
 	args["mentionsDisabled"] = llx.BoolData(grp.MentionsDisabled)
 	args["requestAccessEnabled"] = llx.BoolData(grp.RequestAccessEnabled)
 	// Convert ISOTime to time.Time
@@ -199,10 +439,8 @@ func populateGroupArgs(args map[string]*llx.RawData, grp *gitlab.Group) {
 		markedForDeletionOn = &t
 	}
 	args["markedForDeletionOn"] = llx.TimeDataPtr(markedForDeletionOn)
-	args["allowedEmailDomainsList"] = llx.StringData(grp.AllowedEmailDomainsList)
 	args["lfsEnabled"] = llx.BoolData(grp.LFSEnabled)
 	args["emailsEnabled"] = llx.BoolData(grp.EmailsEnabled)
-	args["ipRestrictionRanges"] = llx.StringData(grp.IPRestrictionRanges)
 	args["shareWithGroupLock"] = llx.BoolData(grp.ShareWithGroupLock)
 	args["sharedRunnersSetting"] = llx.StringData(string(grp.SharedRunnersSetting))
 	args["projectCreationLevel"] = llx.StringData(string(grp.ProjectCreationLevel))
@@ -211,7 +449,6 @@ func populateGroupArgs(args map[string]*llx.RawData, grp *gitlab.Group) {
 	args["wikiAccessLevel"] = llx.StringData(string(grp.WikiAccessLevel))
 	args["ldapCn"] = llx.StringData(grp.LDAPCN)
 	args["ldapAccess"] = llx.IntData(int64(grp.LDAPAccess))
-	args["sharedWithGroups"] = llx.ArrayData(groupSharedGroupsToDicts(grp.SharedWithGroups), types.Dict)
 	args["ldapGroupLinks"] = llx.ArrayData(ldapGroupLinksToDicts(grp.LDAPGroupLinks), types.Dict)
 	args["defaultBranchProtection"] = llx.DictData(branchProtectionDefaultsToDict(grp.DefaultBranchProtectionDefaults))
 }
@@ -275,7 +512,7 @@ func branchProtectionDefaultsToDict(d *gitlab.BranchProtectionDefaults) any {
 }
 
 // projects lists all projects that belong to a group
-// see https://docs.gitlab.com/ee/api/projects.html
+// see https://docs.gitlab.com/api/projects/
 func (g *mqlGitlabGroup) projects() ([]any, error) {
 	conn := g.MqlRuntime.Connection.(*connection.GitLabConnection)
 
@@ -291,10 +528,8 @@ func (g *mqlGitlabGroup) projects() ([]any, error) {
 
 	for {
 		projects, resp, err := conn.Client().Groups.ListGroupProjects(gid, &gitlab.ListGroupProjectsOptions{
-			ListOptions: gitlab.ListOptions{
-				Page:    page,
-				PerPage: perPage,
-			},
+			Page:    page,
+			PerPage: perPage,
 		})
 		if err != nil {
 			return nil, err
@@ -332,10 +567,8 @@ func (g *mqlGitlabGroup) members() ([]any, error) {
 
 	for {
 		members, resp, err := conn.Client().Groups.ListAllGroupMembers(groupID, &gitlab.ListGroupMembersOptions{
-			ListOptions: gitlab.ListOptions{
-				Page:    page,
-				PerPage: perPage,
-			},
+			Page:    page,
+			PerPage: perPage,
 			// GitLab omits is_using_seat from the members payload unless it is
 			// asked for, and the SDK models it as a plain bool — without this
 			// every member would decode as isUsingSeat=false.
@@ -383,15 +616,16 @@ func (g *mqlGitlabGroup) members() ([]any, error) {
 			// and a subgroup membership for the same user land in the same
 			// runtime — keying on the user id alone made the second one
 			// resolve to the first, hiding a deliberately narrowed role.
-			"__id":        llx.StringData(groupScopedID("gitlab.member/group", g.Id.Data, strconv.FormatInt(member.ID, 10))),
-			"id":          llx.IntData(member.ID),
-			"user":        llx.ResourceData(mqlUser, "gitlab.user"),
-			"role":        llx.StringData(role),
-			"accessLevel": llx.IntData(int64(member.AccessLevel)),
-			"state":       llx.StringData(member.State),
-			"expiresAt":   llx.TimeDataPtr(expiresAt),
-			"createdAt":   llx.TimeDataPtr(member.CreatedAt),
-			"isUsingSeat": llx.BoolData(member.IsUsingSeat),
+			"__id":         llx.StringData(groupScopedID("gitlab.member/group", g.Id.Data, strconv.FormatInt(member.ID, 10))),
+			"id":           llx.IntData(member.ID),
+			"user":         llx.ResourceData(mqlUser, "gitlab.user"),
+			"role":         llx.StringData(role),
+			"accessLevel":  llx.IntData(int64(member.AccessLevel)),
+			"state":        llx.StringData(member.State),
+			"expiresAt":    llx.TimeDataPtr(expiresAt),
+			"createdAt":    llx.TimeDataPtr(member.CreatedAt),
+			"isUsingSeat":  llx.BoolData(member.IsUsingSeat),
+			"samlIdentity": samlIdentityData(member.GroupSAMLIdentity),
 		}
 
 		mqlMember, err := CreateResource(g.MqlRuntime, "gitlab.member", memberInfo)
@@ -423,10 +657,8 @@ func (g *mqlGitlabGroup) subgroups() ([]any, error) {
 
 	for {
 		subgroups, resp, err := conn.Client().Groups.ListSubGroups(groupID, &gitlab.ListSubGroupsOptions{
-			ListOptions: gitlab.ListOptions{
-				Page:    page,
-				PerPage: perPage,
-			},
+			Page:    page,
+			PerPage: perPage,
 		})
 		if err != nil {
 			return nil, err
@@ -476,10 +708,8 @@ func (g *mqlGitlabGroup) labels() ([]any, error) {
 
 	for {
 		labels, resp, err := conn.Client().GroupLabels.ListGroupLabels(groupID, &gitlab.ListGroupLabelsOptions{
-			ListOptions: gitlab.ListOptions{
-				Page:    page,
-				PerPage: perPage,
-			},
+			Page:    page,
+			PerPage: perPage,
 		})
 		if err != nil {
 			return nil, err
@@ -590,10 +820,8 @@ func (g *mqlGitlabGroup) accessTokens() ([]any, error) {
 
 	for {
 		tokens, resp, err := conn.Client().GroupAccessTokens.ListGroupAccessTokens(groupID, &gitlab.ListGroupAccessTokensOptions{
-			ListOptions: gitlab.ListOptions{
-				Page:    page,
-				PerPage: perPage,
-			},
+			Page:    page,
+			PerPage: perPage,
 		})
 		if err != nil {
 			return nil, err
@@ -679,10 +907,8 @@ func (g *mqlGitlabGroup) deployTokens() ([]any, error) {
 
 	for {
 		tokens, resp, err := conn.Client().DeployTokens.ListGroupDeployTokens(groupID, &gitlab.ListGroupDeployTokensOptions{
-			ListOptions: gitlab.ListOptions{
-				Page:    page,
-				PerPage: perPage,
-			},
+			Page:    page,
+			PerPage: perPage,
 		})
 		if err != nil {
 			return nil, err
@@ -729,8 +955,7 @@ type mqlGitlabGroupSamlGroupLinkInternal struct {
 // samlGroupLinks fetches SAML group links for the group.
 //
 // SAML group links are a Premium/Ultimate feature. On lower tiers the API
-// returns 403/404, in which case we return an empty list rather than failing
-// the whole resource graph.
+// returns 404, which reads as an empty list; a 403 is a refusal.
 //
 // see https://docs.gitlab.com/api/groups/#saml-group-links
 func (g *mqlGitlabGroup) samlGroupLinks() ([]any, error) {
@@ -743,10 +968,10 @@ func (g *mqlGitlabGroup) samlGroupLinks() ([]any, error) {
 	for {
 		links, resp, err := conn.Client().Groups.ListGroupSAMLLinks(groupID, opts...)
 		if err != nil {
-			if resp != nil && (resp.StatusCode == 403 || resp.StatusCode == 404) {
-				return []any{}, nil // not available on this GitLab tier
+			if err = gatedError(err); err != nil {
+				return nil, err
 			}
-			return nil, err
+			return []any{}, nil // not available on this GitLab tier
 		}
 
 		allLinks = append(allLinks, links...)
@@ -851,8 +1076,7 @@ func (a *mqlGitlabGroupAuditEvent) entityProject() (*mqlGitlabProject, error) {
 // auditEvents fetches audit events for the group.
 //
 // Group audit events are a Premium/Ultimate feature. On lower tiers the API
-// returns 403/404, in which case we return an empty list rather than failing
-// the whole resource graph.
+// returns 404, which reads as an empty list; a 403 is a refusal.
 //
 // see https://docs.gitlab.com/api/audit_events/#group-audit-events
 func (g *mqlGitlabGroup) auditEvents() ([]any, error) {
@@ -866,16 +1090,14 @@ func (g *mqlGitlabGroup) auditEvents() ([]any, error) {
 
 	for {
 		events, resp, err := conn.Client().AuditEvents.ListGroupAuditEvents(groupID, &gitlab.ListAuditEventsOptions{
-			ListOptions: gitlab.ListOptions{
-				Page:    page,
-				PerPage: perPage,
-			},
+			Page:    page,
+			PerPage: perPage,
 		})
 		if err != nil {
-			if resp != nil && (resp.StatusCode == 403 || resp.StatusCode == 404) {
-				return []any{}, nil // not available on this GitLab tier
+			if err = gatedError(err); err != nil {
+				return nil, err
 			}
-			return nil, err
+			return []any{}, nil // not available on this GitLab tier
 		}
 
 		allEvents = append(allEvents, events...)
@@ -933,10 +1155,8 @@ func (g *mqlGitlabGroup) protectedBranches() ([]any, error) {
 
 	for {
 		branches, resp, err := conn.Client().GroupProtectedBranches.ListProtectedBranches(groupID, &gitlab.ListGroupProtectedBranchesOptions{
-			ListOptions: gitlab.ListOptions{
-				Page:    page,
-				PerPage: perPage,
-			},
+			Page:    page,
+			PerPage: perPage,
 		})
 		if err != nil {
 			return nil, err
@@ -953,15 +1173,15 @@ func (g *mqlGitlabGroup) protectedBranches() ([]any, error) {
 	var mqlBranches []any
 	for _, branch := range allBranches {
 		prefix := "gitlab.group.protectedBranch/" + strconv.FormatInt(branch.ID, 10)
-		push, err := groupBranchAccessLevels(g.MqlRuntime, prefix+"/push", branch.PushAccessLevels)
+		push, err := groupBranchAccessLevels(g.MqlRuntime, prefix+"/push", g.FullPath.Data, branch.PushAccessLevels)
 		if err != nil {
 			return nil, err
 		}
-		merge, err := groupBranchAccessLevels(g.MqlRuntime, prefix+"/merge", branch.MergeAccessLevels)
+		merge, err := groupBranchAccessLevels(g.MqlRuntime, prefix+"/merge", g.FullPath.Data, branch.MergeAccessLevels)
 		if err != nil {
 			return nil, err
 		}
-		unprotect, err := groupBranchAccessLevels(g.MqlRuntime, prefix+"/unprotect", branch.UnprotectAccessLevels)
+		unprotect, err := groupBranchAccessLevels(g.MqlRuntime, prefix+"/unprotect", g.FullPath.Data, branch.UnprotectAccessLevels)
 		if err != nil {
 			return nil, err
 		}
@@ -987,7 +1207,7 @@ func (g *mqlGitlabGroup) protectedBranches() ([]any, error) {
 	return mqlBranches, nil
 }
 
-func groupBranchAccessLevels(runtime *plugin.Runtime, idPrefix string, descs []*gitlab.GroupBranchAccessDescription) ([]any, error) {
+func groupBranchAccessLevels(runtime *plugin.Runtime, idPrefix, namespacePath string, descs []*gitlab.GroupBranchAccessDescription) ([]any, error) {
 	out := make([]any, 0, len(descs))
 	for _, d := range descs {
 		if d == nil {
@@ -997,24 +1217,26 @@ func groupBranchAccessLevels(runtime *plugin.Runtime, idPrefix string, descs []*
 		if err != nil {
 			return nil, err
 		}
+		al.cacheMemberRoleID = d.MemberRoleID
+		al.cacheNamespacePath = namespacePath
 		out = append(out, al)
 	}
 	return out, nil
 }
 
 // parentGroup returns the group this group is nested under, or null when it is
-// a top-level group. The parent id is read from the full group payload; on
-// 403/404 it yields null rather than failing the resource graph.
+// a top-level group. The parent id is read from the full group payload; a 404
+// yields null, a 403 is a refusal.
 func (g *mqlGitlabGroup) parentGroup() (*mqlGitlabGroup, error) {
 	conn := g.MqlRuntime.Connection.(*connection.GitLabConnection)
 
-	grp, resp, err := conn.Client().Groups.GetGroup(int(g.Id.Data), nil)
+	grp, _, err := conn.Client().Groups.GetGroup(int(g.Id.Data), nil)
 	if err != nil {
-		if resp != nil && (resp.StatusCode == 403 || resp.StatusCode == 404) {
-			g.ParentGroup.State = plugin.StateIsSet | plugin.StateIsNull
-			return nil, nil
+		if err = gatedError(err); err != nil {
+			return nil, err
 		}
-		return nil, err
+		g.ParentGroup.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
 	}
 	if grp.ParentID <= 0 {
 		g.ParentGroup.State = plugin.StateIsSet | plugin.StateIsNull
@@ -1042,10 +1264,8 @@ func (g *mqlGitlabGroup) variables() ([]any, error) {
 
 	for {
 		vars, resp, err := conn.Client().GroupVariables.ListVariables(groupID, &gitlab.ListGroupVariablesOptions{
-			ListOptions: gitlab.ListOptions{
-				Page:    page,
-				PerPage: perPage,
-			},
+			Page:    page,
+			PerPage: perPage,
 		})
 		if err != nil {
 			return nil, err
@@ -1167,6 +1387,9 @@ func (g *mqlGitlabGroup) webhooks() ([]any, error) {
 			// false this used to report claimed the trigger was switched off.
 			"repositoryUpdateEvents": llx.BoolDataPtr(nil),
 			"tokenPresent":           llx.BoolDataPtr(presence[i].TokenPresent),
+			"signingTokenPresent":    llx.BoolDataPtr(presence[i].SigningTokenPresent),
+			"disabledUntil":          llx.TimeDataPtr(hook.DisabledUntil),
+			"urlVariables":           llx.ArrayData(hookURLVariableNames(hook.URLVariables), types.String),
 			"subGroupEvents":         llx.BoolData(hook.SubGroupEvents),
 			"memberEvents":           llx.BoolData(hook.MemberEvents),
 			"projectEvents":          llx.BoolData(hook.ProjectEvents),
@@ -1187,4 +1410,29 @@ func (g *mqlGitlabGroup) webhooks() ([]any, error) {
 	}
 
 	return mqlWebhooks, nil
+}
+
+// hookURLVariableNames returns the names of a hook's URL variables. The values
+// can hold credentials embedded in the URL, so they are never reported.
+func hookURLVariableNames(vars []gitlab.HookURLVariable) []any {
+	names := make([]any, 0, len(vars))
+	for _, v := range vars {
+		if v.Key == "" {
+			continue
+		}
+		names = append(names, v.Key)
+	}
+	return names
+}
+
+// samlIdentityData reports a group member's SAML identity as a dict, or null
+// when the member has none.
+func samlIdentityData(identity *gitlab.GroupMemberSAMLIdentity) *llx.RawData {
+	if identity == nil {
+		return llx.NilData
+	}
+	return llx.DictData(map[string]any{
+		"externUid": identity.ExternUID,
+		"provider":  identity.Provider,
+	})
 }

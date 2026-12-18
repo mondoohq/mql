@@ -35,11 +35,20 @@ type KustomizeConnection struct {
 	path           string
 	kustomizations []*KustomizationEntry
 	closer         func()
+	// cloneRoot is the directory a git connection cloned into, "" for a
+	// path the user gave.
+	cloneRoot string
 }
 
-// KustomizationEntry holds a parsed kustomization and its directory path.
+// KustomizationEntry holds a parsed kustomization and its directory.
 type KustomizationEntry struct {
-	Path          string
+	// Path is the reported location of the kustomization directory. It is
+	// Dir as given for a local scan, and relative to the repository root for
+	// a scan of a cloned repository, whose temporary checkout directory
+	// changes on every scan.
+	Path string
+	// Dir is the kustomization directory on disk, used for every read.
+	Dir           string
 	Kustomization *types.Kustomization
 }
 
@@ -71,12 +80,16 @@ func NewKustomizeConnection(id uint32, asset *inventory.Asset, conf *inventory.C
 	// directory. Clone the repo and resolve the directory within the checkout.
 	// The path option is kept relative so the detector can name the asset from
 	// the repo rather than the temporary clone directory.
+	clonePath := ""
 	if _, ok := cc.Options["http-url"]; ok {
-		clonePath, closer, err := plugin.NewGitClone(asset)
+		var closer func()
+		var err error
+		clonePath, closer, err = plugin.NewGitClone(asset)
 		if err != nil {
 			return nil, err
 		}
 		conn.closer = closer
+		conn.cloneRoot = clonePath
 		kustomizePath = filepath.Join(clonePath, kustomizePath)
 	}
 	if kustomizePath == "" {
@@ -92,12 +105,37 @@ func NewKustomizeConnection(id uint32, asset *inventory.Asset, conf *inventory.C
 		return nil, err
 	}
 	if len(entries) == 0 {
-		return nil, errors.New("no kustomization.yaml found at " + conn.path)
+		return nil, fmt.Errorf("no kustomization file found at %s: %w", conn.path, plugin.ErrNoMatch)
+	}
+	if clonePath != "" {
+		if err := relativizePaths(entries, clonePath); err != nil {
+			return nil, err
+		}
 	}
 	conn.kustomizations = entries
 
 	cleanupClone = false
 	return conn, nil
+}
+
+// relativizePaths reports each entry's Path relative to root, the checkout
+// directory of a cloned repository. Without it `path` carried the random
+// temporary directory, which differs on every scan of the same repository.
+func relativizePaths(entries []*KustomizationEntry, root string) error {
+	for _, e := range entries {
+		rel, err := filepath.Rel(root, e.Dir)
+		if err != nil {
+			return err
+		}
+		e.Path = filepath.ToSlash(rel)
+	}
+	return nil
+}
+
+// CloneRoot is the directory a git connection cloned into, or "" when the
+// connection reads a path the user gave.
+func (c *KustomizeConnection) CloneRoot() string {
+	return c.cloneRoot
 }
 
 // Close cleans up any temporary directory created by a git clone.
@@ -155,38 +193,40 @@ func loadKustomizations(kustomizePath string) ([]*KustomizationEntry, error) {
 	}
 
 	if !fi.IsDir() {
-		return nil, errors.New("kustomize path must be a directory: " + kustomizePath)
+		return nil, fmt.Errorf("kustomize path must be a directory: %s: %w", kustomizePath, plugin.ErrNoMatch)
 	}
 
-	// Check if this directory has a kustomization file.
-	// "no kustomization file found" → fall through to subdir scan.
-	// Any other error (malformed YAML, unreadable file) is a real
-	// failure the caller should see, not silently swallow.
-	entry, err := loadSingleKustomization(kustomizePath)
-	if err == nil {
-		return []*KustomizationEntry{entry}, nil
-	}
-	if !errors.Is(err, ErrNoKustomization) {
-		return nil, err
-	}
-
-	// Otherwise scan subdirectories recursively. A one-level scan silently
-	// missed the canonical Kustomize layout (base/ next to overlays/<env>/),
-	// where the actual deployment overlays live two levels below the repo
-	// root — the tool would find only the base and drop every overlay.
+	// The directory's own kustomization comes first. A file that is present
+	// but won't parse fails the connection; a missing one means the
+	// kustomizations live below.
 	var entries []*KustomizationEntry
-	if err := scanForKustomizations(kustomizePath, 0, &entries); err != nil {
+	entry, err := loadSingleKustomization(kustomizePath)
+	switch {
+	case err == nil:
+		entries = append(entries, entry)
+	case !errors.Is(err, ErrNoKustomization):
 		return nil, err
+	}
+
+	// Every kustomization below is an entry of its own, including those
+	// under a directory that has one: a base usually sits next to or above
+	// overlays/<env>/, where the deployments are defined.
+	var malformed []error
+	if err := scanForKustomizations(kustomizePath, 0, &entries, &malformed); err != nil {
+		return nil, err
+	}
+	if len(malformed) > 0 {
+		return nil, errors.Join(malformed...)
 	}
 	return entries, nil
 }
 
-// scanForKustomizations walks subdirectories of dir looking for kustomization
-// files. A directory that itself contains a kustomization owns its whole
-// subtree (its resources and overlays are its own concern), so the scan
-// records it and does not descend into it; only kustomization-free glue
-// directories (e.g. overlays/) are recursed through to reach nested overlays.
-func scanForKustomizations(dir string, depth int, entries *[]*KustomizationEntry) error {
+// scanForKustomizations walks the subdirectories of dir, down to
+// maxScanDepth, and records every kustomization it finds. Hidden and
+// well-known build or dependency directories are skipped. A kustomization
+// file that exists but won't parse is collected in malformed with its
+// directory, so the caller can name every broken one.
+func scanForKustomizations(dir string, depth int, entries *[]*KustomizationEntry, malformed *[]error) error {
 	if depth > maxScanDepth {
 		return nil
 	}
@@ -222,17 +262,13 @@ func scanForKustomizations(dir string, depth int, entries *[]*KustomizationEntry
 		entry, err := loadSingleKustomization(subPath)
 		switch {
 		case err == nil:
-			// Found a kustomization here; this directory owns its subtree,
-			// so don't descend further into it.
 			*entries = append(*entries, entry)
 		case errors.Is(err, ErrNoKustomization):
-			// No kustomization at this level; descend to find nested overlays.
-			if err := scanForKustomizations(subPath, depth+1, entries); err != nil {
-				return err
-			}
 		default:
-			// A file exists but won't parse: loud warning, then skip.
-			log.Warn().Err(err).Str("path", subPath).Msg("failed to load kustomization; skipping")
+			*malformed = append(*malformed, fmt.Errorf("kustomization in %s: %w", subPath, err))
+		}
+		if err := scanForKustomizations(subPath, depth+1, entries, malformed); err != nil {
+			return err
 		}
 	}
 
@@ -278,6 +314,7 @@ func loadSingleKustomization(dir string) (*KustomizationEntry, error) {
 		k.FixKustomization()
 		return &KustomizationEntry{
 			Path:          dir,
+			Dir:           dir,
 			Kustomization: k,
 		}, nil
 	default:

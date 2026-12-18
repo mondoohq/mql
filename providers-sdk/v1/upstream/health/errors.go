@@ -6,6 +6,7 @@ package health
 import (
 	"context"
 	"fmt"
+	"maps"
 	"runtime"
 	"runtime/debug"
 	"time"
@@ -32,9 +33,7 @@ func WithTags(tags map[string]string) ReportOption {
 		if o.tags == nil {
 			o.tags = make(map[string]string, len(tags))
 		}
-		for k, v := range tags {
-			o.tags[k] = v
-		}
+		maps.Copy(o.tags, tags)
 	}
 }
 
@@ -67,6 +66,26 @@ func ReportPanic(product, version, build string, reporters ...PanicReportFn) {
 const (
 	TagQueryCodeID = "queryCodeID"
 	TagQuerySource = "querySource"
+	// TagQueryExecutor says which executor ran the query: "classic" or "vm".
+	TagQueryExecutor = "queryExecutor"
+)
+
+// Tags for provider start failure reports (server#22011). The platform's
+// error report handler branches on TagReportKind =
+// ReportKindProviderStartFailure to emit a dedicated provider_start.failed
+// record instead of a generic error report; the other tags become that
+// record's attributes. TagOS/TagArch carry the client's GOOS/GOARCH — a
+// wrong-architecture binary is one of the failure causes — using the same
+// keys panic reports set (see panicEvent).
+const (
+	TagReportKind      = "reportKind"
+	TagProvider        = "provider"
+	TagProviderVersion = "providerVersion"
+	TagFailureKind     = "failureKind"
+	TagOS              = "os"
+	TagArch            = "arch"
+
+	ReportKindProviderStartFailure = "provider_start_failure"
 )
 
 // querySourceMax bounds the query source attached to a panic report,
@@ -183,9 +202,7 @@ func sendPanic(product, version, build string, r any, stacktrace []byte, tags ma
 // asset context is available (e.g. panics outside a scan).
 func panicEvent(product, version, build string, r any, stacktrace []byte, tags map[string]string) *SendErrorReq {
 	allTags := make(map[string]string, len(tags)+2)
-	for k, v := range tags {
-		allTags[k] = v
-	}
+	maps.Copy(allTags, tags)
 	// Platform tags are written last so caller-supplied tags cannot
 	// overwrite them.
 	allTags["os"] = runtime.GOOS
@@ -299,12 +316,11 @@ func sendSlowQuery(product, version, build string, q SlowQueryInfo, ro reportOpt
 
 func sendErrorToMondooPlatform(serviceAccount *upstream.ServiceAccountCredentials, event *SendErrorReq) {
 	// 3. send error to mondoo platform
-	proxy, err := config.GetAPIProxy()
+	httpClient, err := config.NewHttpClient()
 	if err != nil {
 		log.Error().Err(err).Msg("failed to parse proxy setting")
 		return
 	}
-	httpClient := ranger.NewHttpClient(ranger.WithProxy(proxy))
 
 	plugins := []ranger.ClientPlugin{}
 	certAuth, err := upstream.NewServiceAccountRangerPlugin(serviceAccount)

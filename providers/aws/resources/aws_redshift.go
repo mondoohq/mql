@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"sync"
 
@@ -137,64 +138,65 @@ func (a *mqlAwsRedshift) getClusters(conn *connection.AwsConnection) []*jobpool.
 
 					sysTables := redshiftSystemTables(cluster)
 
-					mqlDBInstance, err := CreateResource(a.MqlRuntime, ResourceAwsRedshiftCluster,
-						map[string]*llx.RawData{
-							"restoredFromSnapshot":                    llx.BoolData(cluster.RestoreStatus != nil),
-							"restoreStatus":                           llx.StringData(restoreStatus),
-							"restoreProgressPercent":                  llx.FloatData(redshiftRestoreProgressPercent(cluster.RestoreStatus)),
-							"clusterNamespaceArn":                     llx.StringDataPtr(cluster.ClusterNamespaceArn),
-							"crossRegionSnapshotCopyEnabled":          llx.BoolData(cluster.ClusterSnapshotCopyStatus != nil),
-							"snapshotCopyDestinationRegion":           llx.StringData(snapshotCopyDestinationRegion),
-							"snapshotCopyRetentionPeriod":             llx.IntDataDefault(snapshotCopyRetentionPeriod, 0),
-							"snapshotCopyManualRetentionPeriod":       llx.IntDataDefault(snapshotCopyManualRetentionPeriod, 0),
-							"snapshotCopyGrantName":                   llx.StringData(snapshotCopyGrantName),
-							"expectedNextSnapshotScheduleAt":          llx.TimeDataPtr(cluster.ExpectedNextSnapshotScheduleTime),
-							"expectedNextSnapshotScheduleStatus":      llx.StringDataPtr(cluster.ExpectedNextSnapshotScheduleTimeStatus),
-							"snapshotScheduleState":                   llx.StringData(string(cluster.SnapshotScheduleState)),
-							"customDomainName":                        llx.StringDataPtr(cluster.CustomDomainName),
-							"customDomainCertificateExpiresAt":        llx.TimeDataPtr(cluster.CustomDomainCertificateExpiryDate),
-							"availabilityZoneRelocationStatus":        llx.StringDataPtr(cluster.AvailabilityZoneRelocationStatus),
-							"elasticIp":                               llx.StringData(elasticIp),
-							"allowVersionUpgrade":                     llx.BoolDataPtr(cluster.AllowVersionUpgrade),
-							"arn":                                     llx.StringData(fmt.Sprintf(redshiftClusterArnPattern, region, conn.AccountId(), convert.ToValue(cluster.ClusterIdentifier))),
-							"automatedSnapshotRetentionPeriod":        llx.IntDataDefault(cluster.AutomatedSnapshotRetentionPeriod, 0),
-							"availabilityZone":                        llx.StringDataPtr(cluster.AvailabilityZone),
-							"clusterParameterGroupNames":              llx.ArrayData(names, types.String),
-							"clusterRevisionNumber":                   llx.StringDataPtr(cluster.ClusterRevisionNumber),
-							"clusterStatus":                           llx.StringDataPtr(cluster.ClusterStatus),
-							"clusterSubnetGroupName":                  llx.StringDataPtr(cluster.ClusterSubnetGroupName),
-							"clusterVersion":                          llx.StringDataPtr(cluster.ClusterVersion),
-							"createdAt":                               llx.TimeDataPtr(cluster.ClusterCreateTime),
-							"dbName":                                  llx.StringDataPtr(cluster.DBName),
-							"encrypted":                               llx.BoolDataPtr(cluster.Encrypted),
-							"enhancedVpcRouting":                      llx.BoolDataPtr(cluster.EnhancedVpcRouting),
-							"masterUsername":                          llx.StringDataPtr(cluster.MasterUsername),
-							"name":                                    llx.StringDataPtr(cluster.ClusterIdentifier),
-							"nextMaintenanceWindowStartTime":          llx.TimeDataPtr(cluster.NextMaintenanceWindowStartTime),
-							"nodeType":                                llx.StringDataPtr(cluster.NodeType),
-							"numberOfNodes":                           llx.IntDataDefault(cluster.NumberOfNodes, 0),
-							"preferredMaintenanceWindow":              llx.StringDataPtr(cluster.PreferredMaintenanceWindow),
-							"publiclyAccessible":                      llx.BoolDataPtr(cluster.PubliclyAccessible),
-							"endpointAddress":                         llx.StringData(endpointAddress),
-							"endpointPort":                            llx.IntData(endpointPort),
-							"endpointVpcEndpoints":                    llx.ArrayData(endpointVpcEndpoints, types.Dict),
-							"region":                                  llx.StringData(region),
-							"tags":                                    llx.MapData(redshiftTagsToMap(cluster.Tags), types.String),
-							"clusterAvailabilityStatus":               llx.StringDataPtr(cluster.ClusterAvailabilityStatus),
-							"totalStorageCapacityInMegaBytes":         llx.IntDataDefault(cluster.TotalStorageCapacityInMegaBytes, 0),
-							"multiAZ":                                 llx.BoolData(strings.EqualFold(convert.ToValue(cluster.MultiAZ), "enabled")),
-							"manualSnapshotRetentionPeriod":           llx.IntDataDefault(cluster.ManualSnapshotRetentionPeriod, 0),
-							"ipAddressType":                           llx.StringDataPtr(cluster.IpAddressType),
-							"maintenanceTrackName":                    llx.StringDataPtr(cluster.MaintenanceTrackName),
-							"hsmStatus":                               llx.DictData(redshiftHsmStatusToDict(cluster.HsmStatus)),
-							"modifyStatus":                            llx.StringDataPtr(cluster.ModifyStatus),
-							"snapshotScheduleIdentifier":              llx.StringDataPtr(cluster.SnapshotScheduleIdentifier),
-							"systemTablePublishingEnabledAll":         llx.BoolDataPtr(sysTables.enabledAll),
-							"systemTablePublishingGranularity":        llx.StringDataPtr(sysTables.granularity),
-							"systemTablePublishingNamespace":          llx.StringDataPtr(sysTables.namespace),
-							"systemTablePublishingTables":             llx.ArrayData(sysTables.tables, types.String),
-							"systemTablePublishingLastIngestionTimes": llx.MapData(sysTables.lastIngestion, types.String),
-						})
+					clusterArgs := map[string]*llx.RawData{
+						"restoredFromSnapshot":                    llx.BoolData(cluster.RestoreStatus != nil),
+						"restoreStatus":                           llx.StringData(restoreStatus),
+						"restoreProgressPercent":                  llx.FloatData(redshiftRestoreProgressPercent(cluster.RestoreStatus)),
+						"clusterNamespaceArn":                     llx.StringDataPtr(cluster.ClusterNamespaceArn),
+						"crossRegionSnapshotCopyEnabled":          llx.BoolData(cluster.ClusterSnapshotCopyStatus != nil),
+						"snapshotCopyDestinationRegion":           llx.StringData(snapshotCopyDestinationRegion),
+						"snapshotCopyRetentionPeriod":             llx.IntDataDefault(snapshotCopyRetentionPeriod, 0),
+						"snapshotCopyManualRetentionPeriod":       llx.IntDataDefault(snapshotCopyManualRetentionPeriod, 0),
+						"snapshotCopyGrantName":                   llx.StringData(snapshotCopyGrantName),
+						"expectedNextSnapshotScheduleAt":          llx.TimeDataPtr(cluster.ExpectedNextSnapshotScheduleTime),
+						"expectedNextSnapshotScheduleStatus":      llx.StringDataPtr(cluster.ExpectedNextSnapshotScheduleTimeStatus),
+						"snapshotScheduleState":                   llx.StringData(string(cluster.SnapshotScheduleState)),
+						"customDomainName":                        llx.StringDataPtr(cluster.CustomDomainName),
+						"customDomainCertificateExpiresAt":        llx.TimeDataPtr(cluster.CustomDomainCertificateExpiryDate),
+						"availabilityZoneRelocationStatus":        llx.StringDataPtr(cluster.AvailabilityZoneRelocationStatus),
+						"elasticIp":                               llx.StringData(elasticIp),
+						"allowVersionUpgrade":                     llx.BoolDataPtr(cluster.AllowVersionUpgrade),
+						"arn":                                     llx.StringData(fmt.Sprintf(redshiftClusterArnPattern, region, conn.AccountId(), convert.ToValue(cluster.ClusterIdentifier))),
+						"automatedSnapshotRetentionPeriod":        llx.IntDataDefault(cluster.AutomatedSnapshotRetentionPeriod, 0),
+						"availabilityZone":                        llx.StringDataPtr(cluster.AvailabilityZone),
+						"clusterParameterGroupNames":              llx.ArrayData(names, types.String),
+						"clusterRevisionNumber":                   llx.StringDataPtr(cluster.ClusterRevisionNumber),
+						"clusterStatus":                           llx.StringDataPtr(cluster.ClusterStatus),
+						"clusterSubnetGroupName":                  llx.StringDataPtr(cluster.ClusterSubnetGroupName),
+						"clusterVersion":                          llx.StringDataPtr(cluster.ClusterVersion),
+						"createdAt":                               llx.TimeDataPtr(cluster.ClusterCreateTime),
+						"dbName":                                  llx.StringDataPtr(cluster.DBName),
+						"encrypted":                               llx.BoolDataPtr(cluster.Encrypted),
+						"enhancedVpcRouting":                      llx.BoolDataPtr(cluster.EnhancedVpcRouting),
+						"masterUsername":                          llx.StringDataPtr(cluster.MasterUsername),
+						"name":                                    llx.StringDataPtr(cluster.ClusterIdentifier),
+						"nextMaintenanceWindowStartTime":          llx.TimeDataPtr(cluster.NextMaintenanceWindowStartTime),
+						"nodeType":                                llx.StringDataPtr(cluster.NodeType),
+						"numberOfNodes":                           llx.IntDataDefault(cluster.NumberOfNodes, 0),
+						"preferredMaintenanceWindow":              llx.StringDataPtr(cluster.PreferredMaintenanceWindow),
+						"publiclyAccessible":                      llx.BoolDataPtr(cluster.PubliclyAccessible),
+						"endpointAddress":                         llx.StringData(endpointAddress),
+						"endpointPort":                            llx.IntData(endpointPort),
+						"endpointVpcEndpoints":                    llx.ArrayData(endpointVpcEndpoints, types.Dict),
+						"region":                                  llx.StringData(region),
+						"tags":                                    llx.MapData(redshiftTagsToMap(cluster.Tags), types.String),
+						"clusterAvailabilityStatus":               llx.StringDataPtr(cluster.ClusterAvailabilityStatus),
+						"totalStorageCapacityInMegaBytes":         llx.IntDataDefault(cluster.TotalStorageCapacityInMegaBytes, 0),
+						"multiAZ":                                 llx.BoolData(strings.EqualFold(convert.ToValue(cluster.MultiAZ), "enabled")),
+						"manualSnapshotRetentionPeriod":           llx.IntDataDefault(cluster.ManualSnapshotRetentionPeriod, 0),
+						"ipAddressType":                           llx.StringDataPtr(cluster.IpAddressType),
+						"maintenanceTrackName":                    llx.StringDataPtr(cluster.MaintenanceTrackName),
+						"hsmStatus":                               llx.DictData(redshiftHsmStatusToDict(cluster.HsmStatus)),
+						"modifyStatus":                            llx.StringDataPtr(cluster.ModifyStatus),
+						"snapshotScheduleIdentifier":              llx.StringDataPtr(cluster.SnapshotScheduleIdentifier),
+						"systemTablePublishingEnabledAll":         llx.BoolDataPtr(sysTables.enabledAll),
+						"systemTablePublishingGranularity":        llx.StringDataPtr(sysTables.granularity),
+						"systemTablePublishingNamespace":          llx.StringDataPtr(sysTables.namespace),
+						"systemTablePublishingTables":             llx.ArrayData(sysTables.tables, types.String),
+						"systemTablePublishingLastIngestionTimes": llx.MapData(sysTables.lastIngestion, types.String),
+					}
+					maps.Copy(clusterArgs, redshiftClusterIdentityConfig(cluster.IdentityConfiguration).args())
+					mqlDBInstance, err := CreateResource(a.MqlRuntime, ResourceAwsRedshiftCluster, clusterArgs)
 					if err != nil {
 						return nil, err
 					}
@@ -1022,4 +1024,46 @@ func redshiftSystemTables(cluster redshifttypes.Cluster) redshiftSystemTablePubl
 		out.lastIngestion[k] = v
 	}
 	return out
+}
+
+// redshiftIdentityConfig is the IAM Identity Center federation setting of a
+// provisioned cluster or a serverless namespace. Both SDKs model it with the
+// same shape in separate packages; nil members stay null in MQL.
+type redshiftIdentityConfig struct {
+	federationMode      *string
+	federationInherited *bool
+	systemRoles         []string
+	systemRolesSet      bool
+	systemRolesInherit  *bool
+}
+
+func redshiftClusterIdentityConfig(cfg *redshifttypes.IdentityConfiguration) redshiftIdentityConfig {
+	res := redshiftIdentityConfig{}
+	if cfg == nil {
+		return res
+	}
+	if f := cfg.IdentityFederation; f != nil {
+		res.federationMode = nonEmptyEnum(f.Mode)
+		res.federationInherited = f.Inherited
+	}
+	if s := cfg.SystemRolesFederation; s != nil {
+		res.systemRoles = s.Roles
+		res.systemRolesSet = true
+		res.systemRolesInherit = s.Inherited
+	}
+	return res
+}
+
+// args returns the MQL fields for the identity configuration.
+func (c redshiftIdentityConfig) args() map[string]*llx.RawData {
+	roles := llx.NilData
+	if c.systemRolesSet {
+		roles = llx.ArrayData(convert.SliceAnyToInterface(c.systemRoles), types.String)
+	}
+	return map[string]*llx.RawData{
+		"identityFederationMode":         llx.StringDataPtr(c.federationMode),
+		"identityFederationInherited":    llx.BoolDataPtr(c.federationInherited),
+		"systemRolesFederationRoles":     roles,
+		"systemRolesFederationInherited": llx.BoolDataPtr(c.systemRolesInherit),
+	}
 }

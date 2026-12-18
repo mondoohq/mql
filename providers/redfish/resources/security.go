@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/json"
@@ -32,10 +33,14 @@ type odataRef struct {
 // protocolSettingJSON is one protocol block of a ManagerNetworkProtocol
 // document. ProtocolEnabled and Port are pointers so an absent property stays
 // distinguishable from a property the controller reports as false or zero.
+//
+// PreferredAuthentications is defined for the SSH block only, and stays nil
+// when the controller leaves it out.
 type protocolSettingJSON struct {
-	ProtocolEnabled *bool     `json:"ProtocolEnabled"`
-	Port            *int64    `json:"Port"`
-	Certificates    *odataRef `json:"Certificates"`
+	ProtocolEnabled          *bool     `json:"ProtocolEnabled"`
+	Port                     *int64    `json:"Port"`
+	Certificates             *odataRef `json:"Certificates"`
+	PreferredAuthentications []string  `json:"PreferredAuthentications"`
 }
 
 // networkProtocolJSON is the subset of a ManagerNetworkProtocol document the
@@ -82,23 +87,47 @@ func protocolPort(p *protocolSettingJSON) *int64 {
 	return p.Port
 }
 
+// protocolPreferredAuthentications returns the authentication methods a
+// protocol block permits. It returns null when the controller does not report
+// the protocol or leaves the list out, so an audit does not read an unreported
+// list as one that permits nothing.
+func protocolPreferredAuthentications(p *protocolSettingJSON) *llx.RawData {
+	if p == nil || p.PreferredAuthentications == nil {
+		return llx.NilData
+	}
+	methods := make([]any, 0, len(p.PreferredAuthentications))
+	for _, m := range p.PreferredAuthentications {
+		methods = append(methods, m)
+	}
+	return llx.ArrayData(methods, types.String)
+}
+
 // parseManagerNetworkProtocolLink returns the NetworkProtocol URI of a manager
 // document, or an empty string when the manager carries no such link.
 func parseManagerNetworkProtocolLink(raw []byte) string {
+	return parseManagerLink(raw, "NetworkProtocol")
+}
+
+// parseManagerLink returns the URI of the link that property holds in a
+// manager document, or an empty string when the manager carries no such link.
+func parseManagerLink(raw []byte, property string) string {
 	if len(raw) == 0 {
 		return ""
 	}
-	var mgr struct {
-		NetworkProtocol *odataRef `json:"NetworkProtocol"`
-	}
+	var mgr map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &mgr); err != nil {
 		log.Debug().Err(err).Msg("redfish: could not parse manager document")
 		return ""
 	}
-	if mgr.NetworkProtocol == nil {
+	value, ok := mgr[property]
+	if !ok {
 		return ""
 	}
-	return mgr.NetworkProtocol.ODataID
+	var ref *odataRef
+	if err := json.Unmarshal(value, &ref); err != nil || ref == nil {
+		return ""
+	}
+	return ref.ODataID
 }
 
 // parseCollectionMembers returns the member URIs of a Redfish collection.
@@ -212,15 +241,43 @@ func parseAccountFlags(raw []byte) accountFlagsJSON {
 }
 
 // externalAccountProviderJSON is the subset of an external account provider
-// block the provider surfaces. Only the authentication method is read: the
-// same block also carries the password, the token, and the encryption key that
-// the controller uses to bind to the directory, and those never leave it.
+// block the provider surfaces. Only the authentication method and whether its
+// credential is set are read: the same block also carries the password, the
+// token, and the encryption key that the controller uses to bind to the
+// directory, and those never leave it.
 type externalAccountProviderJSON struct {
-	ServiceEnabled   *bool    `json:"ServiceEnabled"`
-	ServiceAddresses []string `json:"ServiceAddresses"`
-	Authentication   *struct {
-		AuthenticationType string `json:"AuthenticationType"`
-	} `json:"Authentication"`
+	ServiceEnabled   *bool                       `json:"ServiceEnabled"`
+	ServiceAddresses []string                    `json:"ServiceAddresses"`
+	Authentication   *providerAuthenticationJSON `json:"Authentication"`
+}
+
+// providerAuthenticationJSON is the Authentication block of an external account
+// provider. The Set flags are pointers so a controller that predates them
+// resolves to null rather than to a credential that is missing.
+type providerAuthenticationJSON struct {
+	AuthenticationType string `json:"AuthenticationType"`
+	PasswordSet        *bool  `json:"PasswordSet"`
+	TokenSet           *bool  `json:"TokenSet"`
+	KerberosKeytabSet  *bool  `json:"KerberosKeytabSet"`
+}
+
+// credentialSet returns whether the credential that the configured
+// authentication method needs is set. It returns nil when the method is OEM or
+// unknown, or when the controller does not report the matching flag.
+func (a *providerAuthenticationJSON) credentialSet() *bool {
+	if a == nil {
+		return nil
+	}
+	switch a.AuthenticationType {
+	case "UsernameAndPassword":
+		return a.PasswordSet
+	case "Token":
+		return a.TokenSet
+	case "KerberosKeytab":
+		return a.KerberosKeytabSet
+	default:
+		return nil
+	}
 }
 
 // accountServiceJSON is the subset of a Redfish AccountService document the
@@ -326,6 +383,9 @@ func certificateKeyInfo(cert *x509.Certificate) (*int64, string) {
 	case ed25519.PublicKey:
 		bits := int64(len(key) * 8)
 		return &bits, "Ed25519"
+	case *mldsa.PublicKey:
+		bits := int64(key.Parameters().PublicKeySize() * 8)
+		return &bits, "ML-DSA"
 	default:
 		return nil, ""
 	}
@@ -487,6 +547,8 @@ func (r *mqlRedfish) networkProtocols() ([]any, error) {
 			"virtualMediaPort":    llx.IntDataPtr(protocolPort(np.VirtualMedia)),
 			"kvmipEnabled":        llx.BoolDataPtr(protocolEnabled(np.KVMIP)),
 			"kvmipPort":           llx.IntDataPtr(protocolPort(np.KVMIP)),
+
+			"sshPreferredAuthentications": protocolPreferredAuthentications(np.SSH),
 		})
 		if err != nil {
 			return nil, err
@@ -499,7 +561,6 @@ func (r *mqlRedfish) networkProtocols() ([]any, error) {
 // certificates returns the TLS certificates that the controllers present on
 // their HTTPS endpoint.
 func (r *mqlRedfish) certificates() ([]any, error) {
-	conn := redfishConn(r.MqlRuntime)
 	protocols, err := r.loadNetworkProtocols()
 	if err != nil {
 		return nil, err
@@ -512,7 +573,7 @@ func (r *mqlRedfish) certificates() ([]any, error) {
 			continue
 		}
 
-		collectionRaw, err := conn.GetRaw(np.HTTPS.Certificates.ODataID)
+		certs, err := certificatesInCollection(r.MqlRuntime, np.HTTPS.Certificates.ODataID, seen)
 		if errors.Is(err, connection.ErrNotFound) {
 			// The controller links a certificate collection it does not serve.
 			log.Debug().Err(err).Msg("redfish: controller serves no certificate collection")
@@ -521,66 +582,85 @@ func (r *mqlRedfish) certificates() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		members, err := parseCollectionMembers(collectionRaw)
+		res = append(res, certs...)
+	}
+	return res, nil
+}
+
+// certificatesInCollection creates a redfish.certificate for every member of
+// the certificate collection at link. Members already in seen are skipped, and
+// a member the controller no longer serves is left out. It returns an error
+// wrapping connection.ErrNotFound when the controller does not serve the
+// collection itself.
+func certificatesInCollection(runtime *plugin.Runtime, link string, seen map[string]struct{}) ([]any, error) {
+	conn := redfishConn(runtime)
+	collectionRaw, err := conn.GetRaw(link)
+	if err != nil {
+		return nil, err
+	}
+	members, err := parseCollectionMembers(collectionRaw)
+	if err != nil {
+		return nil, err
+	}
+
+	res := make([]any, 0, len(members))
+	for _, member := range members {
+		if _, dup := seen[member]; dup {
+			continue
+		}
+		seen[member] = struct{}{}
+
+		certRaw, err := conn.GetRaw(member)
+		if errors.Is(err, connection.ErrNotFound) {
+			// The collection lists a certificate the controller removed.
+			log.Debug().Err(err).Msg("redfish: certificate member is gone")
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		cert, err := parseCertificate(certRaw)
 		if err != nil {
 			return nil, err
 		}
 
-		for _, member := range members {
-			if _, dup := seen[member]; dup {
-				continue
-			}
-			seen[member] = struct{}{}
+		parsed := parsePEMCertificate(cert.CertificateString)
+		keySize, keyAlgorithm := certificateKeyInfo(parsed)
 
-			certRaw, err := conn.GetRaw(member)
-			if errors.Is(err, connection.ErrNotFound) {
-				// The collection lists a certificate the controller removed.
-				log.Debug().Err(err).Msg("redfish: certificate member is gone")
-				continue
-			}
-			if err != nil {
-				return nil, err
-			}
-			cert, err := parseCertificate(certRaw)
-			if err != nil {
-				return nil, err
-			}
-
-			parsed := parsePEMCertificate(cert.CertificateString)
-			keySize, keyAlgorithm := certificateKeyInfo(parsed)
-
-			usageTypes := make([]any, 0, len(cert.CertificateUsageTypes))
-			for _, t := range cert.CertificateUsageTypes {
-				usageTypes = append(usageTypes, t)
-			}
-
-			id := cert.ODataID
-			if id == "" {
-				id = member
-			}
-			o, err := CreateResource(r.MqlRuntime, "redfish.certificate", map[string]*llx.RawData{
-				"__id":                     llx.StringData(id),
-				"issuerCommonName":         llx.StringData(cert.Issuer.CommonName),
-				"issuerOrganization":       llx.StringData(cert.Issuer.Organization),
-				"subjectCommonName":        llx.StringData(cert.Subject.CommonName),
-				"subjectOrganization":      llx.StringData(cert.Subject.Organization),
-				"validNotBefore":           llx.TimeDataPtr(parseRedfishTime(cert.ValidNotBefore)),
-				"validNotAfter":            llx.TimeDataPtr(parseRedfishTime(cert.ValidNotAfter)),
-				"serialNumber":             llx.StringData(cert.SerialNumber),
-				"signatureAlgorithm":       llx.StringData(cert.SignatureAlgorithm),
-				"fingerprint":              llx.StringData(cert.Fingerprint),
-				"fingerprintHashAlgorithm": llx.StringData(cert.FingerprintHashAlgorithm),
-				"certificateType":          llx.StringData(cert.CertificateType),
-				"certificateUsageTypes":    llx.ArrayData(usageTypes, types.String),
-				"keySizeBits":              llx.IntDataPtr(keySize),
-				"keyAlgorithm":             llx.StringData(keyAlgorithm),
-				"selfSigned":               llx.BoolDataPtr(certificateSelfSigned(cert, parsed)),
-			})
-			if err != nil {
-				return nil, err
-			}
-			res = append(res, o)
+		usageTypes := make([]any, 0, len(cert.CertificateUsageTypes))
+		for _, t := range cert.CertificateUsageTypes {
+			usageTypes = append(usageTypes, t)
 		}
+
+		id := cert.ODataID
+		if id == "" {
+			id = member
+		}
+		o, err := CreateResource(runtime, "redfish.certificate", map[string]*llx.RawData{
+			"__id":                     llx.StringData(id),
+			"issuerCommonName":         llx.StringData(cert.Issuer.CommonName),
+			"issuerOrganization":       llx.StringData(cert.Issuer.Organization),
+			"subjectCommonName":        llx.StringData(cert.Subject.CommonName),
+			"subjectOrganization":      llx.StringData(cert.Subject.Organization),
+			"validNotBefore":           llx.TimeDataPtr(parseRedfishTime(cert.ValidNotBefore)),
+			"validNotAfter":            llx.TimeDataPtr(parseRedfishTime(cert.ValidNotAfter)),
+			"serialNumber":             llx.StringData(cert.SerialNumber),
+			"signatureAlgorithm":       llx.StringData(cert.SignatureAlgorithm),
+			"fingerprint":              llx.StringData(cert.Fingerprint),
+			"fingerprintHashAlgorithm": llx.StringData(cert.FingerprintHashAlgorithm),
+			"certificateType":          llx.StringData(cert.CertificateType),
+			"certificateUsageTypes":    llx.ArrayData(usageTypes, types.String),
+			"keySizeBits":              llx.IntDataPtr(keySize),
+			"keyAlgorithm":             llx.StringData(keyAlgorithm),
+			"selfSigned":               llx.BoolDataPtr(certificateSelfSigned(cert, parsed)),
+		})
+		if err != nil {
+			return nil, err
+		}
+		if c, ok := o.(*mqlRedfishCertificate); ok {
+			c.certificateString = cert.CertificateString
+		}
+		res = append(res, o)
 	}
 	return res, nil
 }
@@ -682,6 +762,8 @@ func (r *mqlRedfish) sessions() ([]any, error) {
 			"createdTime":           llx.TimeDataPtr(parseRedfishTime(s.CreatedTime)),
 			"expirationTime":        llx.TimeDataPtr(parseRedfishTime(s.ExpirationTime)),
 			"roles":                 llx.ArrayData(roles, types.String),
+
+			"userAuthenticationSource": llx.StringDataPtr(nonEmpty(s.UserAuthenticationSource)),
 		})
 		if err != nil {
 			return nil, err
@@ -869,6 +951,27 @@ func (r *mqlRedfishAccountService) providerAuthType(field *plugin.TValue[string]
 		return r.stringField(field, "")
 	}
 	return r.stringField(field, p.Authentication.AuthenticationType)
+}
+
+// providerCredentialSet reports whether an external account provider holds the
+// credential its authentication method needs. The credential is never read.
+func (r *mqlRedfishAccountService) providerCredentialSet(field *plugin.TValue[bool], p *externalAccountProviderJSON) (bool, error) {
+	if p == nil {
+		return r.boolField(field, nil)
+	}
+	return r.boolField(field, p.Authentication.credentialSet())
+}
+
+func (r *mqlRedfishAccountService) ldapCredentialSet() (bool, error) {
+	return r.providerCredentialSet(&r.LdapCredentialSet, r.value().LDAP)
+}
+
+func (r *mqlRedfishAccountService) activeDirectoryCredentialSet() (bool, error) {
+	return r.providerCredentialSet(&r.ActiveDirectoryCredentialSet, r.value().ActiveDirectory)
+}
+
+func (r *mqlRedfishAccountService) tacacsPlusCredentialSet() (bool, error) {
+	return r.providerCredentialSet(&r.TacacsPlusCredentialSet, r.value().TACACSplus)
 }
 
 func (r *mqlRedfishAccountService) ldapEnabled() (bool, error) {

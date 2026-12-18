@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"cloud.google.com/go/bigtable"
 	"github.com/rs/zerolog/log"
@@ -174,6 +175,7 @@ func (g *mqlGcpProjectBigtableService) instances() ([]any, error) {
 			"displayName":  llx.StringData(inst.DisplayName),
 			"state":        llx.StringData(bigtableInstanceStateToString(inst.InstanceState)),
 			"instanceType": llx.StringData(bigtableInstanceTypeToString(inst.InstanceType)),
+			"edition":      llx.StringData(bigtableEditionToString(inst.Edition)),
 			"labels":       llx.MapData(convert.MapToInterfaceMap(inst.Labels), types.String),
 			"createdAt":    llx.NilData, // Bigtable SDK doesn't expose creation time in InstanceInfo
 		})
@@ -205,6 +207,17 @@ func bigtableInstanceTypeToString(t bigtable.InstanceType) string {
 		return "DEVELOPMENT"
 	default:
 		return "UNSPECIFIED"
+	}
+}
+
+func bigtableEditionToString(e bigtable.Edition) string {
+	switch e {
+	case bigtable.Enterprise:
+		return "ENTERPRISE"
+	case bigtable.EnterprisePlus:
+		return "ENTERPRISE_PLUS"
+	default:
+		return "EDITION_UNSPECIFIED"
 	}
 }
 
@@ -455,22 +468,11 @@ func (g *mqlGcpProjectBigtableServiceInstance) tables() ([]any, error) {
 			}
 		}
 
-		var automatedBackupPolicy map[string]any
-		if abp, ok := tableInfo.AutomatedBackupConfig.(*bigtable.TableAutomatedBackupPolicy); ok && abp != nil {
-			automatedBackupPolicy = map[string]any{
-				"retentionPeriod": fmt.Sprintf("%v", abp.RetentionPeriod),
-				"frequency":       fmt.Sprintf("%v", abp.Frequency),
-				// []string is not JSON-native inside a dict.
-				"locations": convert.SliceAnyToInterface(abp.Locations),
-			}
-		}
+		configuredPolicy, _ := tableInfo.AutomatedBackupConfig.(*bigtable.TableAutomatedBackupPolicy)
+		automatedBackupPolicy := bigtableAutomatedBackupPolicyDict(configuredPolicy)
+		automatedBackupsDisabled := configuredPolicy != nil && configuredPolicy.Disabled
 
-		var changeStreamConfig map[string]any
-		if tableInfo.ChangeStreamRetention != 0 {
-			changeStreamConfig = map[string]any{
-				"retentionPeriod": fmt.Sprintf("%v", tableInfo.ChangeStreamRetention),
-			}
-		}
+		changeStreamConfig := bigtableChangeStreamConfig(tableInfo.ChangeStreamRetention)
 
 		var tieredStorageConfig map[string]any
 		if tsc := tableInfo.TieredStorageConfig; tsc != nil {
@@ -488,24 +490,121 @@ func (g *mqlGcpProjectBigtableServiceInstance) tables() ([]any, error) {
 			deletionProtection = true
 		}
 
-		mqlTable, err := CreateResource(g.MqlRuntime, "gcp.project.bigtableService.table", map[string]*llx.RawData{
-			"projectId":             llx.StringData(projectId),
-			"instanceName":          llx.StringData(instanceName),
-			"name":                  llx.StringData(tableName),
-			"columnFamilies":        llx.DictData(columnFamilies),
-			"granularity":           llx.StringData("MILLIS"),
-			"deletionProtection":    llx.BoolData(deletionProtection),
-			"automatedBackupPolicy": llx.DictData(automatedBackupPolicy),
-			"changeStreamConfig":    llx.DictData(changeStreamConfig),
-			"tieredStorageConfig":   llx.DictData(tieredStorageConfig),
-		})
+		tableId := fmt.Sprintf("gcp.project/%s/bigtableService/%s/table/%s", projectId, instanceName, tableName)
+		tableArgs := map[string]*llx.RawData{
+			"projectId":                llx.StringData(projectId),
+			"instanceName":             llx.StringData(instanceName),
+			"name":                     llx.StringData(tableName),
+			"columnFamilies":           llx.DictData(columnFamilies),
+			"granularity":              llx.StringData("MILLIS"),
+			"deletionProtection":       llx.BoolData(deletionProtection),
+			"automatedBackupPolicy":    dictDataOrNil(automatedBackupPolicy),
+			"automatedBackupsDisabled": llx.BoolData(automatedBackupsDisabled),
+			"changeStreamConfig":       dictDataOrNil(changeStreamConfig),
+			"tieredStorageConfig":      dictDataOrNil(tieredStorageConfig),
+		}
+		var effectivePolicy plugin.Resource
+		if ep := tableInfo.EffectiveAutomatedBackupPolicy; ep != nil {
+			args := bigtableBackupPolicyArgs(ep)
+			args["__id"] = llx.StringData(tableId + "/effectiveAutomatedBackupPolicy")
+			effectivePolicy, err = CreateResource(g.MqlRuntime, "gcp.project.bigtableService.table.backupPolicy", args)
+			if err != nil {
+				return nil, err
+			}
+			tableArgs["effectiveAutomatedBackupPolicy"] = llx.ResourceData(effectivePolicy, "gcp.project.bigtableService.table.backupPolicy")
+		}
+
+		mqlTable, err := CreateResource(g.MqlRuntime, "gcp.project.bigtableService.table", tableArgs)
 		if err != nil {
 			return nil, err
+		}
+		if effectivePolicy == nil {
+			mqlTable.(*mqlGcpProjectBigtableServiceTable).EffectiveAutomatedBackupPolicy.State = plugin.StateIsNull | plugin.StateIsSet
 		}
 		res = append(res, mqlTable)
 	}
 
 	return res, nil
+}
+
+// bigtableOptionalDuration reads an optional.Duration, which the SDK leaves as
+// a nil interface when the API response does not set it.
+func bigtableOptionalDuration(d any) (time.Duration, bool) {
+	switch v := d.(type) {
+	case time.Duration:
+		return v, true
+	case *time.Duration:
+		if v != nil {
+			return *v, true
+		}
+	}
+	return 0, false
+}
+
+// bigtableAutomatedBackupPolicyDict renders a table's configured automated
+// backup policy. It returns nil when the table has no policy or explicitly
+// disables automated backups, and omits duration keys the policy leaves unset.
+// dictDataOrNil reports a nil map as null. llx.DictData on a nil
+// map[string]any stores a typed nil, which reads as an empty dict, so a
+// table with no policy would answer `!= null` with true.
+func dictDataOrNil(m map[string]any) *llx.RawData {
+	if m == nil {
+		return llx.NilData
+	}
+	return llx.DictData(m)
+}
+
+// bigtableChangeStreamConfig reports the change stream retention of a table,
+// or nil when change streams are off. The retention is an optional duration:
+// nil when unset, a time.Duration otherwise.
+func bigtableChangeStreamConfig(retention bigtable.ChangeStreamRetention) map[string]any {
+	d, ok := retention.(time.Duration)
+	if !ok || d <= 0 {
+		return nil
+	}
+	return map[string]any{"retentionPeriod": d.String()}
+}
+
+func bigtableAutomatedBackupPolicyDict(abp *bigtable.TableAutomatedBackupPolicy) map[string]any {
+	if abp == nil || abp.Disabled {
+		return nil
+	}
+	res := map[string]any{
+		// []string is not JSON-native inside a dict.
+		"locations": convert.SliceAnyToInterface(abp.Locations),
+	}
+	if d, ok := bigtableOptionalDuration(abp.RetentionPeriod); ok {
+		res["retentionPeriod"] = d.String()
+	}
+	if d, ok := bigtableOptionalDuration(abp.Frequency); ok {
+		res["frequency"] = d.String()
+	}
+	if d, ok := bigtableOptionalDuration(abp.KeepHotDuration); ok {
+		res["keepHotDuration"] = d.String()
+	}
+	return res
+}
+
+// bigtableBackupPolicyArgs maps an automated backup policy onto the fields of
+// gcp.project.bigtableService.table.backupPolicy. Unset durations are null.
+func bigtableBackupPolicyArgs(abp *bigtable.TableAutomatedBackupPolicy) map[string]*llx.RawData {
+	seconds := func(d any) *llx.RawData {
+		if v, ok := bigtableOptionalDuration(d); ok {
+			return llx.IntData(int64(v / time.Second))
+		}
+		return llx.NilData
+	}
+	locations := abp.Locations
+	if locations == nil {
+		locations = []string{}
+	}
+	return map[string]*llx.RawData{
+		"frequencySeconds":       seconds(abp.Frequency),
+		"retentionPeriodSeconds": seconds(abp.RetentionPeriod),
+		"keepHotDurationSeconds": seconds(abp.KeepHotDuration),
+		"locations":              llx.ArrayData(convert.SliceAnyToInterface(locations), types.String),
+		"disabled":               llx.BoolData(abp.Disabled),
+	}
 }
 
 func (g *mqlGcpProjectBigtableServiceTable) id() (string, error) {
@@ -652,8 +751,8 @@ func (g *mqlGcpProjectBigtableServiceInstance) backups() ([]any, error) {
 	for _, c := range clusters {
 		// Extract just the cluster ID from the full name
 		clusterID := c.Name
-		if idx := strings.LastIndex(c.Name, "/"); idx >= 0 {
-			clusterID = c.Name[idx+1:]
+		if _, after, ok := strings.CutLast(c.Name, "/"); ok {
+			clusterID = after
 		}
 
 		it := ac.Backups(ctx, clusterID)
@@ -853,4 +952,8 @@ func (g *mqlGcpProjectBigtableServiceBackup) sourceBackup() (*mqlGcpProjectBigta
 		g.SourceBackup.State = plugin.StateIsSet | plugin.StateIsNull
 	}
 	return backup, nil
+}
+
+func (g *mqlGcpProjectBigtableServiceInstance) public() (bool, error) {
+	return publicFromIamPolicy(&g.Public, g.GetIamPolicy())
 }

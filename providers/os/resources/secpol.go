@@ -4,10 +4,12 @@
 package resources
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
 
+	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/powershell"
@@ -27,9 +29,9 @@ func (s *mqlSecpol) policy() (*windows.Secpol, error) {
 		return s._policy, nil
 	}
 
-	out, err := s.runPowershell(windows.SecpolScript)
+	out, err := s.export()
 	if err != nil {
-		return nil, fmt.Errorf("could not run secedit: %w", err)
+		return nil, err
 	}
 
 	policy, err := windows.ParseSecpol(strings.NewReader(out))
@@ -39,6 +41,50 @@ func (s *mqlSecpol) policy() (*windows.Secpol, error) {
 	s._policy = policy
 
 	return policy, nil
+}
+
+// export returns the local security policy as `secedit /export` writes it. On
+// a local Windows scan with MONDOO_WINDOWS_NATIVE set, it is read through the
+// APIs secedit uses, which returns SIDs, so no name needs resolving either;
+// otherwise, or when the native read fails, secedit runs through PowerShell.
+func (s *mqlSecpol) export() (string, error) {
+	if conn, ok := s.MqlRuntime.Connection.(shared.Connection); ok && shared.WindowsNative(conn) {
+		done := shared.NativeCall("secpol")
+		out, err := windows.NativeSecpolExport()
+		done(err)
+		if err == nil {
+			return out, nil
+		}
+		shared.NativeFallback("secpol", err)
+		log.Debug().Err(err).Msg("secpol: native read failed, falling back to secedit")
+	}
+	out, err := s.runPowershell(windows.SecpolScript)
+	if err != nil {
+		return "", secpolExportError(err)
+	}
+	return out, nil
+}
+
+// errorElevationRequired is ERROR_ELEVATION_REQUIRED, the exit code of
+// `secedit /export` for a user who is not an administrator, on every display
+// language.
+const errorElevationRequired = 740
+
+func secpolExportError(err error) error {
+	var exitErr *powershellExitError
+	if errors.As(err, &exitErr) && exitErr.code == errorElevationRequired {
+		return llx.Forbidden(fmt.Errorf("could not run secedit: secedit /export needs administrator rights (exit code %d)", exitErr.code))
+	}
+	return fmt.Errorf("could not run secedit: %w", err)
+}
+
+type powershellExitError struct {
+	code   int64
+	detail string
+}
+
+func (e *powershellExitError) Error() string {
+	return fmt.Sprintf("powershell exited with %d: %s", e.code, e.detail)
 }
 
 // resolveSids maps account names to SIDs: an API call on a local Windows scan,
@@ -80,7 +126,7 @@ func (s *mqlSecpol) runPowershell(script string) (string, error) {
 		if detail == "" {
 			detail = "no output"
 		}
-		return "", fmt.Errorf("powershell exited with %d: %s", exit.Data, detail)
+		return "", &powershellExitError{code: exit.Data, detail: detail}
 	}
 
 	out := cmd.GetStdout()

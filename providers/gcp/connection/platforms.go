@@ -26,6 +26,9 @@ var gcpPlatformNames = []string{
 	"gcp-firestore-database", "gcp-bigtable-instance", "gcp-logging-bucket",
 	"gcp-apikey", "gcp-iam-service-account",
 	"gcp-modelarmor-template", "gcp-datastream-connectionprofile",
+	"gcp-vertexai-notebookruntime", "gcp-vertexai-reasoningengine", "gcp-vertexai-indexendpoint",
+	"gcp-workbench-instance", "gcp-discoveryengine-datastore", "gcp-discoveryengine-engine",
+	"gcp-discoveryengine-dataconnector",
 }
 
 // Platforms is the static catalog of platforms the GCP provider can emit. Every

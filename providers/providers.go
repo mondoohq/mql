@@ -8,12 +8,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"sync"
@@ -43,9 +44,13 @@ var (
 	// CachedProviders contains all providers that have been loaded the last time
 	// ListActive or ListAll have been called
 	CachedProviders []*Provider
-	// LastProviderInstall keeps track of when the last provider installation
-	// took place relative to this runtime. It is initialized to a non-zero
-	// timestamp during this file's init() method. Timestamps are unix seconds.
+	// LastProviderInstall is a generation counter that increases with every
+	// provider installation in this process, and every time ListAll reads the
+	// provider directories again, which is how this process sees a provider
+	// another process installed. The schema reloads providers from disk when
+	// its own generation is behind this one. It is a counter, not a
+	// timestamp, so two installs within the same second still differ. It
+	// starts at 1 in init() so a fresh schema (generation 0) loads once.
 	LastProviderInstall int64
 )
 
@@ -61,7 +66,7 @@ func init() {
 		DefaultPath = CustomProviderPath
 	}
 
-	LastProviderInstall = time.Now().Unix()
+	LastProviderInstall = 1
 
 	stampBuiltinSchemas()
 
@@ -141,6 +146,12 @@ type ProviderLookup struct {
 	ProviderName string
 	ConnName     string
 	ConnType     string
+	// Target and Discovery resolve a meta-target's --discover value, e.g.
+	// Target "iac", Discovery "k8s" -> the k8s provider (ADR 045). Both are
+	// required together: a Target on its own would match whichever provider
+	// happens to declare any opt-in for it.
+	Target    string
+	Discovery string
 }
 
 func (s ProviderLookup) String() string {
@@ -156,6 +167,12 @@ func (s ProviderLookup) String() string {
 	}
 	if s.ConnType != "" {
 		res = append(res, "conn type="+s.ConnType)
+	}
+	if s.Target != "" {
+		res = append(res, "target="+s.Target)
+	}
+	if s.Discovery != "" {
+		res = append(res, "discovery="+s.Discovery)
 	}
 	return strings.Join(res, " ")
 }
@@ -225,6 +242,20 @@ func (p Providers) Lookup(search ProviderLookup) *Provider {
 		}
 	}
 
+	// Target+Discovery resolves a meta-target's --discover value (ADR 045).
+	// Last, so the ID -> ProviderName -> ConnType -> ConnName precedence above
+	// is untouched: no caller sets a target alongside another key today, and if
+	// one ever does, the more specific key should still win.
+	if search.Target != "" && search.Discovery != "" {
+		for _, provider := range p {
+			for _, target := range provider.Targets {
+				if target.Target == search.Target && target.Discovery == search.Discovery {
+					return provider
+				}
+			}
+		}
+	}
+
 	return nil
 }
 
@@ -255,15 +286,11 @@ var (
 )
 
 func httpClientWithRetry() (*http.Client, error) {
-	var proxyFn func(*http.Request) (*url.URL, error)
-
-	proxy, err := config.GetAPIProxy()
+	// api_proxy, the environment or the operating system's settings, in that
+	// order; see cli/config/proxy.go.
+	proxyFn, err := config.ProxyFunc()
 	if err != nil {
-		log.Fatal().Err(err).Msg("could not parse proxy URL")
-	}
-
-	if proxy != nil {
-		proxyFn = http.ProxyURL(proxy)
+		return nil, fmt.Errorf("could not parse proxy URL: %w", err)
 	}
 
 	retryClient := retryablehttp.NewClient()
@@ -405,15 +432,106 @@ func ListAll() ([]*Provider, error) {
 	}
 
 	CachedProviders = res
+	// What is on disk may have changed since the last read, for example by
+	// another process installing a provider, so the schema has to look again.
+	LastProviderInstall++
 	return res, nil
 }
 
 type ProviderNotFoundError struct {
 	lookup ProviderLookup
+	// cause is set when the lookup named a provider that the registry was
+	// asked for and could not supply.
+	cause error
 }
 
 func (e *ProviderNotFoundError) Error() string {
-	return "cannot find provider for " + e.lookup.String()
+	msg := "cannot find provider for " + e.lookup.String()
+	if e.cause != nil {
+		msg += ": " + e.cause.Error()
+	}
+	return msg
+}
+
+func (e *ProviderNotFoundError) Unwrap() error {
+	return e.cause
+}
+
+// providerIDPrefix is the namespace of every provider ID the registry
+// publishes, e.g. go.mondoo.com/mql/providers/os.
+const providerIDPrefix = "go.mondoo.com/mql/providers/"
+
+// providerNameRe is the shape of every published provider name: lower-case
+// alphanumeric words joined by single hyphens, such as `os` or
+// `google-workspace`. The name becomes a path segment of the download URL and
+// a directory under the providers path, so nothing else is accepted.
+var providerNameRe = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
+
+func validateProviderName(name string) error {
+	if !providerNameRe.MatchString(name) {
+		return errors.Newf("invalid provider name %q", name)
+	}
+	return nil
+}
+
+// registryName returns the name under which the registry publishes the
+// provider this lookup asks for, or "" when the lookup carries nothing the
+// registry can answer.
+//
+// The registry indexes providers by name only. A lookup by connector name or
+// type ("ssh", "registry-image") cannot be resolved there, since no document
+// maps connectors back to providers; those stay bound to DefaultProviders.
+func (s ProviderLookup) registryName() string {
+	if s.ProviderName != "" {
+		return s.ProviderName
+	}
+	if name, ok := strings.CutPrefix(s.ID, providerIDPrefix); ok && name != "" {
+		return name
+	}
+	return ""
+}
+
+// upstreamName names the provider to install for a lookup that no installed
+// provider matched. DefaultProviders answers first; a lookup it does not know
+// but that names a provider is still resolvable, through the registry, and
+// comes back with known=false. An empty name means neither can resolve it.
+//
+// DefaultProviders is a snapshot of the providers that existed when this
+// binary was built. A provider published after that is missing from it, so a
+// policy requiring the new provider failed on every older client with "cannot
+// find provider" until the client was upgraded. The registry is the source of
+// truth for what is published, so it is asked as well. Its index lists only
+// the names Mondoo published, so an unknown name fails there before any
+// download URL is built with it.
+func upstreamName(search ProviderLookup) (name string, known bool) {
+	if upstream := DefaultProviders.Lookup(search); upstream != nil {
+		return upstream.Name, true
+	}
+	return search.registryName(), false
+}
+
+// installUpstream installs the provider that upstreamName resolved a lookup
+// to. A registry failure for a provider this build does not know is reported
+// as not found, which is what it is from the caller's point of view.
+func installUpstream(search ProviderLookup, name string, known bool) (*Provider, error) {
+	if !known {
+		log.Info().
+			Str("provider", name).
+			Msg("provider is not known to this build, resolving it from the registry")
+	}
+
+	// Install validates the name again. That is deliberate: a name from
+	// DefaultProviders or from the ID namespace is well-formed, but Install is
+	// also the entry point for user-typed names, and one check at the chokepoint
+	// is easier to trust than one per caller.
+	nu, err := Install(name, "")
+	if err != nil {
+		if !known {
+			return nil, &ProviderNotFoundError{lookup: search, cause: err}
+		}
+		return nil, err
+	}
+	return nu, nil
 }
 
 // EnsureProvider makes sure that a given provider exists and returns it.
@@ -424,6 +542,13 @@ func (e *ProviderNotFoundError) Error() string {
 //     they are moved between discovery and execution, e.g. "registry-image".
 //
 // If you disable autoUpdate, it will neither update NOR install missing providers.
+//
+// A provider that is not in DefaultProviders is still installed when the
+// lookup names it (providerID or ProviderName), since a client older than the
+// provider has no other way to learn about it. A lookup by connector name or
+// type can only be resolved against the installed providers and
+// DefaultProviders: those carry each provider's connector list, the registry
+// index carries names only.
 //
 // If you don't supply existing providers, it will look for alist of all
 // active providers first.
@@ -458,13 +583,18 @@ func EnsureProvider(search ProviderLookup, autoUpdate bool, existing Providers) 
 		return &sbomProvider, nil
 	}
 
+	if search.ID == iacProvider.ID || search.ConnName == "iac" || search.ConnType == "iac" {
+		existing.Add(&iacProvider)
+		return &iacProvider, nil
+	}
+
 	if search.ID == recordingProviderInstance.ID || search.ConnName == "recording" || search.ConnType == "recording" {
 		existing.Add(&recordingProviderInstance)
 		return &recordingProviderInstance, nil
 	}
 
-	upstream := DefaultProviders.Lookup(search)
-	if upstream == nil {
+	name, known := upstreamName(search)
+	if name == "" {
 		// we can't find any provider for this connector in our default set
 		// FIXME: This causes a panic in the CLI, we should handle this better
 		return nil, &ProviderNotFoundError{lookup: search}
@@ -474,7 +604,7 @@ func EnsureProvider(search ProviderLookup, autoUpdate bool, existing Providers) 
 		return nil, errors.New("cannot find installed provider for " + search.String())
 	}
 
-	nu, err := Install(upstream.Name, "")
+	nu, err := installUpstream(search, name, known)
 	if err != nil {
 		return nil, err
 	}
@@ -492,6 +622,10 @@ func EnsureProvider(search ProviderLookup, autoUpdate bool, existing Providers) 
 }
 
 func Install(name string, version string) (*Provider, error) {
+	if err := validateProviderName(name); err != nil {
+		return nil, err
+	}
+
 	ctx := context.Background()
 	if version == "" {
 		// if no version is specified, we default to installing the latest one
@@ -508,19 +642,72 @@ func Install(name string, version string) (*Provider, error) {
 	return installVersion(ctx, name, version)
 }
 
+// providerDownloadAttempts is how often a provider archive is fetched before
+// the install gives up on a transfer that keeps breaking off.
+const providerDownloadAttempts = 3
+
+// providerDownloadRetryWait is the pause before the second attempt; it doubles
+// for each one after. A variable so tests don't have to sleep.
+var providerDownloadRetryWait = 2 * time.Second
+
+// downloadProviderArchive fetches a provider archive into memory, starting over
+// when the transfer breaks off partway.
+//
+// The registry's HTTP client retries until the response headers arrive, and no
+// further: once the server has answered 200, a connection that drops while the
+// archive is streaming surfaces as a read error ("unexpected EOF") that nothing
+// below this retries. Archives are tens of megabytes, so that is where a flaky
+// network or a proxy cutting a long transfer shows up, and it used to fail the
+// whole scan on the first occurrence.
+//
+// A failure to get a response at all is returned as is: the client has already
+// retried it, and a 404 does not get better by asking again.
+func downloadProviderArchive(ctx context.Context, name string, version string) ([]byte, error) {
+	logCtx := log.With().Str("provider", name).Str("version", version).Logger()
+
+	wait := providerDownloadRetryWait
+	var readErr error
+	for attempt := 1; attempt <= providerDownloadAttempts; attempt++ {
+		if attempt > 1 {
+			logCtx.Warn().Err(readErr).
+				Int("attempt", attempt).
+				Int("max", providerDownloadAttempts).
+				Msg("provider download was interrupted, retrying")
+			select {
+			case <-ctx.Done():
+				return nil, errors.Wrap(ctx.Err(), "failed to install "+name+"-"+version)
+			case <-time.After(wait):
+			}
+			wait *= 2
+		}
+
+		res, err := registry.DownloadProvider(ctx, name, version, runtime.GOOS, runtime.GOARCH)
+		if err != nil {
+			return nil, err
+		}
+		tar, err := io.ReadAll(res)
+		_ = res.Close()
+		if err == nil {
+			return tar, nil
+		}
+		readErr = err
+
+		// A cancelled install is not a broken transfer.
+		if ctx.Err() != nil {
+			break
+		}
+	}
+
+	logCtx.Debug().Msg("failed to read body of provider download")
+	return nil, errors.Wrap(readErr, "failed to install "+name+"-"+version+", failed to read body")
+}
+
 func installVersion(ctx context.Context, name string, version string) (*Provider, error) {
 	logCtx := log.With().Str("provider", name).Str("version", version).Logger()
 
-	res, err := registry.DownloadProvider(ctx, name, version, runtime.GOOS, runtime.GOARCH)
+	tar, err := downloadProviderArchive(ctx, name, version)
 	if err != nil {
 		return nil, err
-	}
-	defer res.Close()
-
-	var tar []byte
-	if tar, err = io.ReadAll(res); err != nil {
-		logCtx.Debug().Msg("failed to read body of provider download")
-		return nil, errors.Wrap(err, "failed to install "+name+"-"+version+", failed to read body")
 	}
 
 	reader := io.NopCloser(
@@ -553,6 +740,10 @@ func installVersion(ctx context.Context, name string, version string) (*Provider
 // queries against the provider's resources. It is meant for workflows that
 // never start the provider; connecting to an asset requires a full install.
 func InstallSchemaOnly(name string, version string) (*Provider, error) {
+	if err := validateProviderName(name); err != nil {
+		return nil, err
+	}
+
 	ctx := context.Background()
 	if version == "" {
 		// if no version is specified, we default to installing the latest one
@@ -636,6 +827,7 @@ func buildTarXz(files map[string][]byte) ([]byte, error) {
 }
 
 // installDependencies ensures all dependencies of a provider are installed
+// and that every declared peer meets the version floor the provider declares.
 func installDependencies(provider *Provider, existing Providers) error {
 	// Builtins have no file-backed schema; their Schema is set at init time
 	// in builtinProviders and never mutated again, so reading it is safe.
@@ -652,6 +844,7 @@ func installDependencies(provider *Provider, existing Providers) error {
 		return nil
 	}
 
+	installed := false
 	for _, dependency := range provider.Schema.AllDependencies() {
 		// A builtin ships inside this executor; there is no separate binary to
 		// download, and asking the installer for one would fail (or worse,
@@ -678,21 +871,126 @@ func installDependencies(provider *Provider, existing Providers) error {
 			continue // exist
 		}
 
-		upstreamDep := DefaultProviders.Lookup(dependencyLookup)
-		if upstreamDep == nil {
+		name, known := upstreamName(dependencyLookup)
+		if name == "" {
 			return &ProviderNotFoundError{lookup: dependencyLookup}
 		}
 
-		depProvider, err := Install(upstreamDep.Name, "")
+		depProvider, err := installUpstream(dependencyLookup, name, known)
 		if err != nil {
 			return err
 		}
 
 		existing.Add(depProvider)
 		PrintInstallResults([]*Provider{depProvider})
+		installed = true
 	}
 
+	updated, err := updateOutdatedPeers(provider, existing)
+	if err != nil {
+		return err
+	}
+
+	if installed || updated {
+		// `existing` already carries what was installed above, and the floor
+		// check below reads it. The re-list is for the coordinator: `existing`
+		// is the caller's own map, which the coordinator never sees, while
+		// Runtime.AddConnection takes a clone of the published snapshot once
+		// per connection. Without this it keeps finding the version published
+		// before the install and installs the same provider again, once per
+		// call. Install reset CachedProviders, so this re-scans disk and
+		// publishes what is installed now.
+		if _, err := ListActive(); err != nil {
+			return err
+		}
+	}
 	return validateDeclaredPeers(provider, existing)
+}
+
+// updateOutdatedPeers installs the latest release of every declared peer that
+// is installed below the floor the provider declares for it (ADR 042), so a
+// provider update pulls along the peers it needs. Before this, only missing
+// peers were installed: a scan on a host whose providers had not been updated
+// in a while installed the newer provider, found its already-installed peer
+// below the new floor, and refused to start until the user ran
+// `providers update` by hand.
+//
+// Peers that are not installed are left to installDependencies. A builtin
+// ships inside this executor and cannot be replaced by a download, so it is
+// left to the floor check, which also reports a registry whose latest release
+// is still too old.
+func updateOutdatedPeers(provider *Provider, existing Providers) (bool, error) {
+	if provider.Provider == nil {
+		return false, nil
+	}
+
+	updated := false
+	for _, dep := range provider.Requires {
+		if _, isBuiltin := builtinProviders[dep.ID]; isBuiltin {
+			continue
+		}
+		peer := existing.Lookup(ProviderLookup{ID: dep.ID, ProviderName: dep.Name})
+		if peer == nil || peer.Provider == nil {
+			continue
+		}
+		if _, isBuiltin := builtinProviders[peer.ID]; isBuiltin {
+			continue
+		}
+		if !peerBelowFloor(peer.Version, dep.MinVersion) {
+			continue
+		}
+
+		// A release that cannot meet the floor is not worth downloading; the
+		// floor check reports the mismatch, and this says why it was left.
+		latest, err := LatestVersion(context.Background(), dep.Name)
+		if err != nil {
+			return updated, err
+		}
+		if peerBelowFloor(latest, dep.MinVersion) {
+			log.Warn().
+				Str("installed", peer.Version).
+				Str("latest", latest).
+				Str("required", dep.MinVersion).
+				Msg("provider '" + provider.Name + "' needs a newer '" + dep.Name + "' provider, but its latest release is below that too, not updating it")
+			continue
+		}
+
+		log.Info().
+			Str("installed", peer.Version).
+			Str("required", dep.MinVersion).
+			Msg("provider '" + provider.Name + "' needs a newer '" + dep.Name + "' provider, updating it")
+		fresh, err := Install(dep.Name, latest)
+		if err != nil {
+			return updated, err
+		}
+
+		// The stale entry may sit under an ID that older releases carried, so
+		// adding the new one beside it would leave two providers of this name
+		// in the list and a name lookup could still return the old one.
+		for key, p := range existing {
+			if p.ID == peer.ID {
+				delete(existing, key)
+			}
+		}
+		existing.Add(fresh)
+		PrintInstallResults([]*Provider{fresh})
+		updated = true
+	}
+	return updated, nil
+}
+
+// peerBelowFloor reports whether an installed peer version is below the floor
+// a provider declares for it. An empty floor is no constraint, and a version
+// that does not parse on either side is not evidence of a mismatch.
+func peerBelowFloor(installed, floor string) bool {
+	if floor == "" || installed == "" {
+		return false
+	}
+	diff, err := (semver.Parser{}).Compare(installed, floor)
+	if err != nil {
+		return false
+	}
+	return diff < 0
 }
 
 // validateDeclaredPeers checks each declared peer that is already installed
@@ -709,19 +1007,11 @@ func validateDeclaredPeers(provider *Provider, existing Providers) error {
 	}
 
 	for _, dep := range provider.Requires {
-		if dep.MinVersion == "" {
-			continue
-		}
 		peer := existing.Lookup(ProviderLookup{ID: dep.ID, ProviderName: dep.Name})
-		if peer == nil || peer.Provider == nil || peer.Version == "" {
+		if peer == nil || peer.Provider == nil {
 			continue
 		}
-		diff, err := (semver.Parser{}).Compare(peer.Version, dep.MinVersion)
-		if err != nil {
-			// unparseable on either side is not evidence of a mismatch
-			continue
-		}
-		if diff < 0 {
+		if peerBelowFloor(peer.Version, dep.MinVersion) {
 			return errors.Newf("provider %s requires %s >= %s, but %s is installed",
 				provider.Name, dep.Name, dep.MinVersion, peer.Version)
 		}
@@ -956,17 +1246,23 @@ func InstallIO(reader io.ReadCloser, conf InstallConf) ([]*Provider, error) {
 	// we need to clear out the cache now, because we installed something new,
 	// otherwise it will load old data
 	CachedProviders = nil
-	LastProviderInstall = time.Now().Unix()
+	LastProviderInstall++
 
 	return res, nil
 }
 
 // syncDir flushes a directory's entries to disk so that renames into it
-// survive a crash. It is best-effort: directory fsync is not supported on
-// every platform (notably Windows), so failures are logged, not returned.
+// survive a crash. It is best-effort, so failures are logged, not returned.
 // Even when the directory sync is skipped, the per-file Sync in InstallIO
 // still prevents the renamed file from pointing at zeroed blocks.
+//
+// Windows does not support syncing a directory: opening one and calling Sync
+// fails with "Access is denied" every time, so every provider install logged
+// a warning about a step that cannot succeed there. It is skipped instead.
 func syncDir(path string) {
+	if runtime.GOOS == "windows" {
+		return
+	}
 	dir, err := os.Open(path)
 	if err != nil {
 		log.Warn().Err(err).Str("path", path).Msg("failed to open provider directory for sync")

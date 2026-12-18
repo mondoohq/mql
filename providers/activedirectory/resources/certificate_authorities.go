@@ -4,7 +4,10 @@
 package resources
 
 import (
+	"bytes"
 	"crypto/x509"
+	"encoding/pem"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -12,11 +15,12 @@ import (
 	"github.com/go-ldap/ldap/v3"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/activedirectory/connection"
 	"go.mondoo.com/mql/types"
 )
 
-func (a *mqlActivedirectory) certificateAuthorities() ([]interface{}, error) {
+func (a *mqlActivedirectory) certificateAuthorities() ([]any, error) {
 	conn := a.MqlRuntime.Connection.(*connection.ActiveDirectoryConnection)
 	baseDN := fmt.Sprintf("CN=Enrollment Services,CN=Public Key Services,CN=Services,%s", conn.ConfigDN())
 
@@ -45,39 +49,22 @@ func (a *mqlActivedirectory) certificateAuthorities() ([]interface{}, error) {
 	if err != nil {
 		if ldap.IsErrorWithCode(err, ldap.LDAPResultNoSuchObject) {
 			log.Warn().Msg("ADCS Enrollment Services container not found, ADCS may not be installed")
-			return []interface{}{}, nil
+			return []any{}, nil
 		}
 		return nil, fmt.Errorf("failed to query certificate authorities: %w", err)
 	}
 
-	res := make([]interface{}, 0, len(entries))
+	res := make([]any, 0, len(entries))
 	for _, entry := range entries {
 		name := connection.GetStringAttr(entry, "cn")
 		dn := connection.GetStringAttr(entry, "distinguishedName")
 		dnsHostname := connection.GetStringAttr(entry, "dNSHostName")
 
-		// Parse certificate expiration and infer whether the Enterprise CA is root
-		// or subordinate from the published CA certificate.
-		caType := "Enterprise"
-		var certExpiration time.Time
-		rawCert := entry.GetRawAttributeValue("cACertificate")
-		if len(rawCert) > 0 {
-			cert, parseErr := x509.ParseCertificate(rawCert)
-			if parseErr != nil {
-				log.Warn().Err(parseErr).Str("ca", name).Msg("failed to parse cACertificate, using zero time for expiration")
-			} else {
-				certExpiration = cert.NotAfter.UTC()
-				if cert.CheckSignatureFrom(cert) == nil {
-					caType = "Enterprise Root"
-				} else {
-					caType = "Enterprise Subordinate"
-				}
-			}
-		}
+		caType, certExpiration := parseCACertificate(name, entry.GetRawAttributeValue("cACertificate"))
 
 		// Template names are CN values, not full DNs.
 		templates := connection.GetStringSliceAttr(entry, "certificateTemplates")
-		templatesRaw := make([]interface{}, len(templates))
+		templatesRaw := make([]any, len(templates))
 		for i, v := range templates {
 			templatesRaw[i] = v
 		}
@@ -118,7 +105,7 @@ func (a *mqlActivedirectory) certificateAuthorities() ([]interface{}, error) {
 				}
 			}
 		}
-		dangerousCAPermsRaw := make([]interface{}, len(dangerousCAPerms))
+		dangerousCAPermsRaw := make([]any, len(dangerousCAPerms))
 		for i, v := range dangerousCAPerms {
 			dangerousCAPermsRaw[i] = v
 		}
@@ -131,8 +118,8 @@ func (a *mqlActivedirectory) certificateAuthorities() ([]interface{}, error) {
 		hasHTTPEnrollment := false
 		for _, srv := range enrollmentServers {
 			// Each value may contain newline-delimited fields; extract URL lines.
-			lines := strings.Split(srv, "\n")
-			for _, line := range lines {
+			lines := strings.SplitSeq(srv, "\n")
+			for line := range lines {
 				trimmed := strings.TrimSpace(line)
 				lower := strings.ToLower(trimmed)
 				if strings.HasPrefix(lower, "http://") {
@@ -143,7 +130,7 @@ func (a *mqlActivedirectory) certificateAuthorities() ([]interface{}, error) {
 				}
 			}
 		}
-		httpEndpointsRaw := make([]interface{}, len(httpEndpoints))
+		httpEndpointsRaw := make([]any, len(httpEndpoints))
 		for i, v := range httpEndpoints {
 			httpEndpointsRaw[i] = v
 		}
@@ -161,7 +148,7 @@ func (a *mqlActivedirectory) certificateAuthorities() ([]interface{}, error) {
 				"dnsHostname":                           llx.StringData(dnsHostname),
 				"caType":                                llx.StringData(caType),
 				"certificateTemplates":                  llx.ArrayData(templatesRaw, types.String),
-				"certificateExpiration":                 llx.TimeData(certExpiration),
+				"certificateExpiration":                 llx.TimeDataPtr(certExpiration),
 				"isVulnerableESC7":                      llx.BoolData(isVulnerableESC7),
 				"dangerousCAPermissions":                llx.ArrayData(dangerousCAPermsRaw, types.String),
 				"httpEnrollmentEndpoints":               llx.ArrayData(httpEndpointsRaw, types.String),
@@ -171,9 +158,118 @@ func (a *mqlActivedirectory) certificateAuthorities() ([]interface{}, error) {
 		if err != nil {
 			return nil, err
 		}
+		resource.(*mqlActivedirectoryCertificateAuthority).cacheCACertificate = entry.GetRawAttributeValue("cACertificate")
 
 		res = append(res, resource)
 	}
 
 	return res, nil
+}
+
+type mqlActivedirectoryCertificateAuthorityInternal struct {
+	cacheCACertificate []byte
+}
+
+func (a *mqlActivedirectoryCertificateAuthority) certificate() (plugin.Resource, error) {
+	if len(a.cacheCACertificate) == 0 {
+		a.Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	items, err := derCertificatesToResources(a.MqlRuntime, [][]byte{a.cacheCACertificate})
+	if err != nil {
+		return nil, fmt.Errorf("cACertificate of CA %q: %w", a.Name.Data, err)
+	}
+	if len(items) == 0 {
+		a.Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	cert, ok := items[0].(plugin.Resource)
+	if !ok {
+		return nil, errors.New("unexpected certificate data type")
+	}
+	return cert, nil
+}
+
+// derCertificatesToResources hands DER certificates, as AD stores them in
+// cACertificate, to the network provider's certificates resource and returns
+// its parsed certificate list. Values that do not parse are skipped; an error
+// is returned only when none of them parses.
+func derCertificatesToResources(runtime *plugin.Runtime, ders [][]byte) ([]any, error) {
+	bundle, err := derCertificatesToPEM(ders)
+	if err != nil {
+		return nil, err
+	}
+	if bundle == "" {
+		return []any{}, nil
+	}
+	certs, err := runtime.CreateSharedResource("certificates", map[string]*llx.RawData{
+		"pem": llx.StringData(bundle),
+	})
+	if err != nil {
+		return nil, err
+	}
+	list, err := runtime.GetSharedData("certificates", certs.MqlID(), "list")
+	if err != nil {
+		return nil, err
+	}
+	if list.Error != nil {
+		return nil, list.Error
+	}
+	items, ok := list.Value.([]any)
+	if !ok {
+		return nil, errors.New("unexpected certificate list type")
+	}
+	return items, nil
+}
+
+// derCertificatesToPEM encodes each non-empty DER value as a CERTIFICATE PEM
+// block, in order. No values yields an empty string.
+func derCertificatesToPEM(ders [][]byte) (string, error) {
+	var b strings.Builder
+	for _, der := range ders {
+		if len(der) == 0 {
+			continue
+		}
+		if err := pem.Encode(&b, &pem.Block{Type: "CERTIFICATE", Bytes: der}); err != nil {
+			return "", err
+		}
+	}
+	return b.String(), nil
+}
+
+// parseCACertificate infers whether an Enterprise CA is a root or subordinate
+// CA from its published DER certificate and returns the certificate's
+// expiration. A missing or unparseable certificate yields "Enterprise" and a
+// nil expiration.
+//
+// The role is decided from the certificate names and key identifiers, not by
+// verifying the self-signature: Go refuses SHA-1 signatures and signature
+// algorithms it does not implement, which would report such a root as
+// subordinate.
+func parseCACertificate(caName string, raw []byte) (string, *time.Time) {
+	if len(raw) == 0 {
+		return "Enterprise", nil
+	}
+	cert, err := x509.ParseCertificate(raw)
+	if err != nil {
+		log.Warn().Err(err).Str("ca", caName).Msg("failed to parse cACertificate")
+		return "Enterprise", nil
+	}
+	notAfter := cert.NotAfter.UTC()
+	if isSelfIssuedCertificate(cert) {
+		return "Enterprise Root", &notAfter
+	}
+	return "Enterprise Subordinate", &notAfter
+}
+
+// isSelfIssuedCertificate reports whether the certificate names itself as its
+// issuer and, when both key identifiers are present, was issued by its own key.
+func isSelfIssuedCertificate(cert *x509.Certificate) bool {
+	if !bytes.Equal(cert.RawSubject, cert.RawIssuer) {
+		return false
+	}
+	if len(cert.AuthorityKeyId) > 0 && len(cert.SubjectKeyId) > 0 {
+		return bytes.Equal(cert.AuthorityKeyId, cert.SubjectKeyId)
+	}
+	return true
 }

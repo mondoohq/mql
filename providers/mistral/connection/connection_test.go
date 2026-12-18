@@ -41,13 +41,42 @@ func TestTokenFromConfig(t *testing.T) {
 			want:      "from-option",
 		},
 		{
-			name:      "credential overrides option and env",
+			name:      "option overrides credential and env",
 			apiKeyEnv: "from-env",
 			conf: &inventory.Config{
 				Options:     map[string]string{OptionToken: "from-option"},
 				Credentials: []*vault.Credential{passwordCred},
 			},
+			want: "from-option",
+		},
+		{
+			name:      "credential overrides env",
+			apiKeyEnv: "from-env",
+			keyEnv:    "from-key-env",
+			conf:      &inventory.Config{Credentials: []*vault.Credential{passwordCred}},
+			want:      "from-credential",
+		},
+		{
+			name:      "credential with a user name is used",
+			apiKeyEnv: "from-env",
+			conf:      &inventory.Config{Credentials: []*vault.Credential{vault.NewPasswordCredential("someone", "from-user-credential")}},
+			want:      "from-user-credential",
+		},
+		{
+			name:      "blank option falls through to credential",
+			apiKeyEnv: "from-env",
+			conf: &inventory.Config{
+				Options:     map[string]string{OptionToken: "   "},
+				Credentials: []*vault.Credential{passwordCred},
+			},
 			want: "from-credential",
+		},
+		{
+			name:      "MISTRAL_API_KEY wins over MISTRAL_KEY",
+			apiKeyEnv: "from-api-key-env",
+			keyEnv:    "from-key-env",
+			conf:      &inventory.Config{},
+			want:      "from-api-key-env",
 		},
 		{
 			name: "non-password credential is ignored",

@@ -60,6 +60,21 @@ func stringListField(field *plugin.TValue[[]any], values []string) ([]any, error
 	return out, nil
 }
 
+// stringMapField renders a name/value set. A nil map means the server was never
+// read, so the field resolves to null; an empty map means the server was read
+// and carried nothing, which is a different answer.
+func stringMapField(field *plugin.TValue[map[string]any], values map[string]string) (map[string]any, error) {
+	if values == nil {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	out := make(map[string]any, len(values))
+	for key, value := range values {
+		out[key] = value
+	}
+	return out, nil
+}
+
 func dictField(field *plugin.TValue[any], value map[string]any) (any, error) {
 	if value == nil {
 		field.State = plugin.StateIsSet | plugin.StateIsNull
@@ -303,6 +318,62 @@ func (s *mqlVllmServerInfo) serverDevMode() (bool, error) {
 		return nullBool(&s.ServerDevMode)
 	}
 	return boolField(&s.ServerDevMode, info.ServerDevMode)
+}
+
+func (s *mqlVllmServerInfo) allowedLocalMediaPath() (string, error) {
+	info := s.info()
+	if info == nil {
+		return stringField(&s.AllowedLocalMediaPath, nil)
+	}
+	return stringField(&s.AllowedLocalMediaPath, info.AllowedLocalMediaPath)
+}
+
+func (s *mqlVllmServerInfo) allowedMediaDomains() ([]any, error) {
+	info := s.info()
+	if info == nil {
+		return stringListField(&s.AllowedMediaDomains, nil)
+	}
+	return stringListField(&s.AllowedMediaDomains, info.AllowedMediaDomains)
+}
+
+func (s *mqlVllmServerInfo) revision() (string, error) {
+	info := s.info()
+	if info == nil {
+		return stringField(&s.Revision, nil)
+	}
+	return stringField(&s.Revision, info.Revision)
+}
+
+func (s *mqlVllmServerInfo) codeRevision() (string, error) {
+	info := s.info()
+	if info == nil {
+		return stringField(&s.CodeRevision, nil)
+	}
+	return stringField(&s.CodeRevision, info.CodeRevision)
+}
+
+func (s *mqlVllmServerInfo) tokenizerRevision() (string, error) {
+	info := s.info()
+	if info == nil {
+		return stringField(&s.TokenizerRevision, nil)
+	}
+	return stringField(&s.TokenizerRevision, info.TokenizerRevision)
+}
+
+func (s *mqlVllmServerInfo) loadFormat() (string, error) {
+	info := s.info()
+	if info == nil {
+		return stringField(&s.LoadFormat, nil)
+	}
+	return stringField(&s.LoadFormat, info.LoadFormat)
+}
+
+func (s *mqlVllmServerInfo) downloadDir() (string, error) {
+	info := s.info()
+	if info == nil {
+		return stringField(&s.DownloadDir, nil)
+	}
+	return stringField(&s.DownloadDir, info.DownloadDir)
 }
 
 func (t *mqlVllmTokenizerInfo) id() (string, error) {

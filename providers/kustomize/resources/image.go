@@ -56,7 +56,7 @@ func initKustomizeImage(runtime *plugin.Runtime, args map[string]*llx.RawData) (
 			if entry.Kustomization.Images[i].Name != name {
 				continue
 			}
-			mqlImg, err := newMqlKustomizeImage(runtime, entry.Path, i, entry.Kustomization.Images[i])
+			mqlImg, err := newMqlKustomizeImage(runtime, entry.Dir, i, entry.Kustomization.Images[i])
 			if err != nil {
 				return nil, nil, err
 			}

@@ -225,6 +225,40 @@ func TestRsyslogConf_DotDFragmentIncludesAreFollowed(t *testing.T) {
 		"the fragment's own $IncludeConfig must be followed")
 	assert.NotContains(t, paths, "/etc/rsyslog.nested/notes.txt",
 		"the include glob still applies to the nested directory")
+	assert.NotContains(t, paths, "/etc/rsyslog.d/50-frag.conf.rpmnew",
+		"auto-discovery reads only *.conf fragments")
+}
+
+// A config that includes its fragments explicitly is read the way rsyslog
+// reads it: the backups and package leftovers in rsyslog.d stay out, and so do
+// their settings. Before, auto-discovery added every file in rsyslog.d on top
+// of the include, and params took FileCreateMode from 30-site.conf.rpmsave.
+func TestRsyslogConf_ExplicitIncludeSkipsAutoDiscovery(t *testing.T) {
+	fixturePath, err := filepath.Abs("testdata/rsyslog_include_backups.toml")
+	require.NoError(t, err)
+	conn, err := mock.New(0, &inventory.Asset{
+		Platform: &inventory.Platform{Name: "redhat", Version: "9.7", Family: []string{"redhat", "linux", "unix", "os"}},
+	}, mock.WithPath(fixturePath))
+	require.NoError(t, err)
+	runtime := &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}
+
+	raw, err := CreateResource(runtime, "rsyslog.conf", map[string]*llx.RawData{
+		"path": llx.StringData("/etc/rsyslog.conf"),
+	})
+	require.NoError(t, err)
+	conf := raw.(*mqlRsyslogConf)
+
+	files := conf.GetFiles()
+	require.NoError(t, files.Error)
+	paths := []string{}
+	for _, f := range files.Data {
+		paths = append(paths, f.(*mqlFile).Path.Data)
+	}
+	assert.ElementsMatch(t, []string{"/etc/rsyslog.conf", "/etc/rsyslog.d/30-site.conf"}, paths)
+
+	params := conf.GetParams()
+	require.NoError(t, params.Error)
+	assert.Equal(t, "0644", params.Data["FileCreateMode"])
 }
 
 func TestRsyslogConfPath(t *testing.T) {
@@ -571,4 +605,333 @@ func TestResolveRsyslogInclude(t *testing.T) {
 			assert.Equal(t, tt.wantGlob, glob)
 		})
 	}
+}
+
+// rsyslogFixtureConf resolves rsyslog.conf against a mock fixture.
+func rsyslogFixtureConf(t *testing.T, fixture string) *mqlRsyslogConf {
+	t.Helper()
+
+	fixturePath, err := filepath.Abs(fixture)
+	require.NoError(t, err)
+
+	asset := &inventory.Asset{
+		Platform: &inventory.Platform{
+			Name:   "arch",
+			Family: []string{"linux", "unix"},
+		},
+	}
+	conn, err := mock.New(0, asset, mock.WithPath(fixturePath))
+	require.NoError(t, err)
+
+	runtime := &plugin.Runtime{
+		Connection: conn,
+		Resources:  &syncx.Map[plugin.Resource]{},
+	}
+
+	raw, err := CreateResource(runtime, "rsyslog.conf", map[string]*llx.RawData{
+		"path": llx.StringData("/etc/rsyslog.conf"),
+	})
+	require.NoError(t, err)
+	return raw.(*mqlRsyslogConf)
+}
+
+func TestRsyslogConf_SelectorModernAction(t *testing.T) {
+	conf := rsyslogFixtureConf(t, "testdata/rsyslog_forwarding.toml")
+
+	actions := conf.GetActions()
+	require.NoError(t, actions.Error)
+	var fwd *mqlRsyslogAction
+	for _, a := range actions.Data {
+		act := a.(*mqlRsyslogAction)
+		assert.NotContains(t, act.Target.Data, "action(", "the action() text must not become a target")
+		if act.Type.Data == "omfwd" {
+			fwd = act
+		}
+	}
+	require.NotNil(t, fwd, "the *.* action(type=\"omfwd\") statement must surface as an omfwd action")
+	assert.Equal(t, "logs.example.com", fwd.Target.Data)
+	assert.Equal(t, "tcp", fwd.Protocol.Data)
+	assert.Equal(t, "100", fwd.Parameters.Data.(map[string]any)["action.resumeretrycount"])
+	assert.Equal(t, "LinkedList", fwd.Queue.Data.(map[string]any)["type"])
+	assert.Equal(t, "1000", fwd.Queue.Data.(map[string]any)["size"])
+	assert.Equal(t, 3, int(fwd.SourceLine.Data))
+
+	rules := conf.GetRules()
+	require.NoError(t, rules.Error)
+	require.Len(t, rules.Data, 3, "*.*, auth+authpriv, local7")
+
+	t.Run("the selector's rule resolves to the same action resource", func(t *testing.T) {
+		all := rules.Data[0].(*mqlRsyslogRule)
+		assert.Equal(t, []any{"*"}, all.Facilities.Data)
+		act := all.GetAction()
+		require.NoError(t, act.Error)
+		require.NotNil(t, act.Data)
+		assert.Same(t, fwd, act.Data)
+	})
+
+	t.Run("a legacy rule resolves to its parsed action", func(t *testing.T) {
+		auth := rules.Data[1].(*mqlRsyslogRule)
+		act := auth.GetAction()
+		require.NoError(t, act.Error)
+		require.NotNil(t, act.Data)
+		assert.Equal(t, "omfile", act.Data.Type.Data)
+		assert.Equal(t, "/var/log/auth.log", act.Data.Target.Data)
+	})
+
+	t.Run("a target that is not an action yields a null action", func(t *testing.T) {
+		local7 := rules.Data[2].(*mqlRsyslogRule)
+		assert.Equal(t, "foo bar", local7.Target.Data)
+		act := local7.GetAction()
+		require.NoError(t, act.Error)
+		assert.Nil(t, act.Data)
+		assert.True(t, act.IsNull())
+	})
+
+	t.Run("an imtcp input inherits the module's TLS settings from another file", func(t *testing.T) {
+		inputs := conf.GetInputs()
+		require.NoError(t, inputs.Error)
+		require.Len(t, inputs.Data, 2)
+		tcp := inputs.Data[0].(*mqlRsyslogInput)
+		assert.Equal(t, "imtcp", tcp.Type.Data)
+		assert.Equal(t, "1", tcp.StreamDriverMode.Data)
+		assert.Equal(t, "x509/name", tcp.Parameters.Data.(map[string]any)["streamdriver.authmode"])
+		udp := inputs.Data[1].(*mqlRsyslogInput)
+		assert.Equal(t, "imudp", udp.Type.Data)
+		assert.Empty(t, udp.StreamDriverMode.Data)
+	})
+}
+
+// actionsByTarget indexes rsyslog.conf.actions by target.
+func actionsByTarget(t *testing.T, conf *mqlRsyslogConf) map[string]*mqlRsyslogAction {
+	t.Helper()
+	actions := conf.GetActions()
+	require.NoError(t, actions.Error)
+	out := map[string]*mqlRsyslogAction{}
+	for _, a := range actions.Data {
+		act := a.(*mqlRsyslogAction)
+		out[act.Target.Data] = act
+	}
+	return out
+}
+
+func TestRsyslogConf_IncludeOrderAndRulesets(t *testing.T) {
+	conf := rsyslogFixtureConf(t, "testdata/rsyslog_rulesets.toml")
+	byTarget := actionsByTarget(t, conf)
+
+	t.Run("fragments are read in sorted order at the include", func(t *testing.T) {
+		actions := conf.GetActions()
+		require.NoError(t, actions.Error)
+		var targets []string
+		for _, a := range actions.Data {
+			targets = append(targets, a.(*mqlRsyslogAction).Target.Data)
+		}
+		// The listing returns 60-receive.conf first; rsyslog sorts glob
+		// matches, so 50-default.conf is read first. emerg.log follows the
+		// include in rsyslog.conf.
+		assert.Equal(t, []string{
+			"/var/log/auth.log", "/var/log/syslog",
+			"/var/log/remote.log", "central.example.com",
+			"/var/log/emerg.log",
+		}, targets)
+	})
+
+	t.Run("an included file takes the directives in effect at its include", func(t *testing.T) {
+		auth := byTarget["/var/log/auth.log"]
+		require.NotNil(t, auth)
+		assert.Equal(t, "0640", auth.FileCreateMode.Data)
+		assert.Equal(t, "syslog", auth.FileOwner.Data)
+		assert.Equal(t, "adm", auth.FileGroup.Data)
+		assert.Equal(t, "/etc/rsyslog.d/50-default.conf", auth.SourceFile.Data)
+
+		emerg := byTarget["/var/log/emerg.log"]
+		require.NotNil(t, emerg)
+		assert.Equal(t, "0600", emerg.FileCreateMode.Data, "the directive after the include")
+	})
+
+	t.Run("a modern omfile action ignores $FileCreateMode", func(t *testing.T) {
+		remote := byTarget["/var/log/remote.log"]
+		require.NotNil(t, remote)
+		assert.Equal(t, "0644", remote.FileCreateMode.Data)
+		assert.Empty(t, remote.FileGroup.Data)
+	})
+
+	t.Run("the forward inside the ruleset", func(t *testing.T) {
+		fwd := byTarget["central.example.com"]
+		require.NotNil(t, fwd)
+		assert.Equal(t, 6514, int(fwd.Port.Data))
+		assert.True(t, fwd.IsRemote.Data)
+		assert.True(t, fwd.TlsEnabled.Data)
+		assert.Equal(t, "gtls", fwd.StreamDriver.Data)
+		assert.Equal(t, "x509/name", fwd.StreamDriverAuthMode.Data)
+		assert.Equal(t, "$fromhost-ip startswith '10.'", fwd.Condition.Data)
+		assert.True(t, fwd.ResumeRetryCount.IsNull())
+		assert.False(t, byTarget["/var/log/auth.log"].IsRemote.Data)
+	})
+
+	t.Run("action.rules is the reverse of rule.action", func(t *testing.T) {
+		rules := byTarget["/var/log/syslog"].GetRules()
+		require.NoError(t, rules.Error)
+		require.Len(t, rules.Data, 2, "*.* and auth,authpriv.none")
+		for _, r := range rules.Data {
+			act := r.(*mqlRsyslogRule).GetAction()
+			require.NoError(t, act.Error)
+			assert.Same(t, byTarget["/var/log/syslog"], act.Data)
+		}
+		none := byTarget["/var/log/remote.log"].GetRules()
+		require.NoError(t, none.Error)
+		assert.Empty(t, none.Data)
+	})
+
+	rulesets := conf.GetRulesets()
+	require.NoError(t, rulesets.Error)
+	require.Len(t, rulesets.Data, 2)
+	def := rulesets.Data[0].(*mqlRsyslogRuleset)
+	remote := rulesets.Data[1].(*mqlRsyslogRuleset)
+	assert.Equal(t, "RSYSLOG_DefaultRuleset", def.Name.Data)
+	assert.Equal(t, "remote", remote.Name.Data)
+	assert.Equal(t, "/etc/rsyslog.d/60-receive.conf", remote.SourceFile.Data)
+
+	t.Run("a ruleset lists its actions and inputs", func(t *testing.T) {
+		actions := remote.GetActions()
+		require.NoError(t, actions.Error)
+		var targets []string
+		for _, a := range actions.Data {
+			targets = append(targets, a.(*mqlRsyslogAction).Target.Data)
+		}
+		assert.Equal(t, []string{"/var/log/remote.log", "central.example.com"}, targets)
+
+		inputs := remote.GetInputs()
+		require.NoError(t, inputs.Error)
+		require.Len(t, inputs.Data, 1)
+		assert.Equal(t, int64(514), inputs.Data[0].(*mqlRsyslogInput).Port.Data)
+
+		defInputs := def.GetInputs()
+		require.NoError(t, defInputs.Error)
+		require.Len(t, defInputs.Data, 2, "the dangling imudp binding and imuxsock")
+		assert.Equal(t, "imudp", defInputs.Data[0].(*mqlRsyslogInput).Type.Data)
+		assert.Equal(t, "imuxsock", defInputs.Data[1].(*mqlRsyslogInput).Type.Data)
+
+		defActions := def.GetActions()
+		require.NoError(t, defActions.Error)
+		assert.Len(t, defActions.Data, 3, "auth.log, syslog, emerg.log")
+	})
+
+	t.Run("input.boundRuleset", func(t *testing.T) {
+		inputs := conf.GetInputs()
+		require.NoError(t, inputs.Error)
+		require.Len(t, inputs.Data, 3)
+
+		tcp := inputs.Data[0].(*mqlRsyslogInput).GetBoundRuleset()
+		require.NoError(t, tcp.Error)
+		assert.Same(t, remote, tcp.Data)
+
+		// rsyslogd -N1: "ruleset 'missing' for *:514 not found - using
+		// default ruleset instead".
+		missing := inputs.Data[1].(*mqlRsyslogInput)
+		assert.Equal(t, "missing", missing.Ruleset.Data)
+		bound := missing.GetBoundRuleset()
+		require.NoError(t, bound.Error)
+		assert.Same(t, def, bound.Data)
+
+		uxsock := inputs.Data[2].(*mqlRsyslogInput).GetBoundRuleset()
+		require.NoError(t, uxsock.Error)
+		assert.Same(t, def, uxsock.Data)
+	})
+
+	t.Run("globals merge the legacy and modern forms", func(t *testing.T) {
+		globals := conf.GetGlobals()
+		require.NoError(t, globals.Error)
+		assert.Equal(t, map[string]any{
+			"privdrop.user.name":     "syslog",
+			"workdirectory":          "/var/spool/rsyslog",
+			"defaultnetstreamdriver": "gtls",
+		}, globals.Data)
+	})
+}
+
+func rsyslogSUSEConf(t *testing.T, denied ...string) (*mqlRsyslogConf, error) {
+	t.Helper()
+	fixturePath, err := filepath.Abs("testdata/rsyslog_suse_modes.toml")
+	require.NoError(t, err)
+	mc, err := mock.New(0, &inventory.Asset{
+		Platform: &inventory.Platform{Name: "sles", Version: "15.7", Family: []string{"suse", "linux", "unix", "os"}},
+	}, mock.WithPath(fixturePath))
+	require.NoError(t, err)
+	d := map[string]bool{}
+	for _, p := range denied {
+		d[p] = true
+	}
+	conn := &fsWrapConn{Connection: mc, fs: &unlistableFs{Fs: mc.FileSystem(), denied: d}}
+	runtime := &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}
+	raw, err := CreateResource(runtime, "rsyslog.conf", map[string]*llx.RawData{
+		"path": llx.StringData("/etc/rsyslog.conf"),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return raw.(*mqlRsyslogConf), nil
+}
+
+// A non-root scan on SUSE cannot read the 0600 files. With structured errors
+// that is a refusal on files and everything parsed from them; before, the
+// remote forwarding in remote.conf silently disappeared, so
+// `actions.none(target == "192.0.2.97")` passed. Without the flag the v13
+// behaviour (skip and parse what is left) stays.
+func TestRsyslogConf_UnreadableFileIsRefused(t *testing.T) {
+	withStructuredErrors(t, true)
+	all, err := rsyslogSUSEConf(t)
+	require.NoError(t, err)
+	actions := all.GetActions()
+	require.NoError(t, actions.Error)
+	targets := []string{}
+	for _, a := range actions.Data {
+		targets = append(targets, a.(*mqlRsyslogAction).Target.Data)
+	}
+	assert.Contains(t, targets, "192.0.2.97")
+
+	// the resource is keyed on its file list, so the refusal surfaces as soon
+	// as rsyslog.conf is built, before any field is read
+	for _, denied := range []string{"/etc/rsyslog.d/remote.conf", "/etc/rsyslog.conf"} {
+		_, err := rsyslogSUSEConf(t, denied)
+		require.Error(t, err, denied)
+		assert.True(t, errors.Is(err, llx.ErrForbidden), denied)
+		assert.Contains(t, err.Error(), denied)
+	}
+
+	withStructuredErrors(t, false)
+	conf, err := rsyslogSUSEConf(t, "/etc/rsyslog.d/remote.conf")
+	require.NoError(t, err)
+	files := conf.GetFiles()
+	require.NoError(t, files.Error)
+	assert.Len(t, files.Data, 4)
+}
+
+// A ruleset, rule, action or input queried on its own (`rsyslog.ruleset.inputs`)
+// has no parsed configuration behind it. Its fields are null, not a panic.
+// Measured: AIX 7.1, 7.2, 7.3 and macOS 27, 2026-12-05: each of these panicked
+// the os provider with a nil pointer dereference.
+func TestRsyslogBareResourcesAreNull(t *testing.T) {
+	ruleset := &mqlRsyslogRuleset{}
+	actions, err := ruleset.actions()
+	require.NoError(t, err)
+	assert.Nil(t, actions)
+	inputs, err := ruleset.inputs()
+	require.NoError(t, err)
+	assert.Nil(t, inputs)
+
+	rules, err := (&mqlRsyslogAction{}).rules()
+	require.NoError(t, err)
+	assert.Nil(t, rules)
+
+	rule := &mqlRsyslogRule{}
+	action, err := rule.action()
+	require.NoError(t, err)
+	assert.Nil(t, action)
+	assert.True(t, rule.Action.IsNull())
+
+	input := &mqlRsyslogInput{}
+	bound, err := input.boundRuleset()
+	require.NoError(t, err)
+	assert.Nil(t, bound)
+	assert.True(t, input.BoundRuleset.IsNull())
 }

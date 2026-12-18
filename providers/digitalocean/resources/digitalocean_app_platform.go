@@ -11,6 +11,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/digitalocean/connection"
+	"go.mondoo.com/mql/types"
 )
 
 // timePtr returns a pointer to t, or nil when t is the zero value, so an
@@ -24,8 +25,8 @@ func timePtr(t time.Time) *time.Time {
 
 // componentNames collects the Name field from a deployment's component
 // slice into an []interface{} suitable for an llx string array.
-func componentNames[T any](items []T, name func(T) string) []interface{} {
-	out := make([]interface{}, 0, len(items))
+func componentNames[T any](items []T, name func(T) string) []any {
+	out := make([]any, 0, len(items))
 	for _, item := range items {
 		out = append(out, name(item))
 	}
@@ -55,11 +56,11 @@ func newAppDeployment(runtime *plugin.Runtime, appID string, d *godo.Deployment)
 		"tierSlug":             llx.StringData(d.TierSlug),
 		"previousDeploymentId": llx.StringData(d.PreviousDeploymentID),
 		"loadBalancerId":       llx.StringData(d.LoadBalancerID),
-		"services":             llx.ArrayData(componentNames(d.Services, func(s *godo.DeploymentService) string { return s.Name }), "\x02"),
-		"workers":              llx.ArrayData(componentNames(d.Workers, func(w *godo.DeploymentWorker) string { return w.Name }), "\x02"),
-		"jobs":                 llx.ArrayData(componentNames(d.Jobs, func(j *godo.DeploymentJob) string { return j.Name }), "\x02"),
-		"staticSites":          llx.ArrayData(componentNames(d.StaticSites, func(s *godo.DeploymentStaticSite) string { return s.Name }), "\x02"),
-		"functions":            llx.ArrayData(componentNames(d.Functions, func(f *godo.DeploymentFunctions) string { return f.Name }), "\x02"),
+		"services":             llx.ArrayData(componentNames(d.Services, func(s *godo.DeploymentService) string { return s.Name }), types.String),
+		"workers":              llx.ArrayData(componentNames(d.Workers, func(w *godo.DeploymentWorker) string { return w.Name }), types.String),
+		"jobs":                 llx.ArrayData(componentNames(d.Jobs, func(j *godo.DeploymentJob) string { return j.Name }), types.String),
+		"staticSites":          llx.ArrayData(componentNames(d.StaticSites, func(s *godo.DeploymentStaticSite) string { return s.Name }), types.String),
+		"functions":            llx.ArrayData(componentNames(d.Functions, func(f *godo.DeploymentFunctions) string { return f.Name }), types.String),
 		"progressSuccessSteps": llx.IntData(successSteps),
 		"progressErrorSteps":   llx.IntData(errorSteps),
 		"progressTotalSteps":   llx.IntData(totalSteps),
@@ -109,6 +110,11 @@ func (r *mqlDigitaloceanAppDeployment) previousDeployment() (*mqlDigitaloceanApp
 		}
 		return nil, err
 	}
+	// godo returns (nil, nil) on a 200 whose body carries no deployment.
+	if deployment == nil {
+		r.PreviousDeployment.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
 	return newAppDeployment(r.MqlRuntime, r.AppId.Data, deployment)
 }
 
@@ -123,14 +129,15 @@ type mqlDigitaloceanAppInternal struct {
 	cacheBuildpacks           []*godo.Buildpack
 	cachePinnedDeployment     *godo.Deployment
 	cacheInProgressDeployment *godo.Deployment
+	cacheDomains              []*godo.AppDomain
 }
 
 func (r *mqlDigitaloceanApp) vpc() (*mqlDigitaloceanVpc, error) {
 	return resolveVpcRef(r.MqlRuntime, &r.Vpc, r.cacheVpcID)
 }
 
-func (r *mqlDigitaloceanApp) dedicatedIps() ([]interface{}, error) {
-	all := make([]interface{}, 0, len(r.cacheDedicatedIps))
+func (r *mqlDigitaloceanApp) dedicatedIps() ([]any, error) {
+	all := make([]any, 0, len(r.cacheDedicatedIps))
 	for _, d := range r.cacheDedicatedIps {
 		if d == nil {
 			continue
@@ -153,8 +160,8 @@ func (r *mqlDigitaloceanApp) dedicatedIps() ([]interface{}, error) {
 	return all, nil
 }
 
-func (r *mqlDigitaloceanApp) buildpacks() ([]interface{}, error) {
-	all := make([]interface{}, 0, len(r.cacheBuildpacks))
+func (r *mqlDigitaloceanApp) buildpacks() ([]any, error) {
+	all := make([]any, 0, len(r.cacheBuildpacks))
 	for _, b := range r.cacheBuildpacks {
 		if b == nil {
 			continue
@@ -196,7 +203,7 @@ func (r *mqlDigitaloceanApp) inProgressDeployment() (*mqlDigitaloceanAppDeployme
 	return newAppDeployment(r.MqlRuntime, r.Id.Data, r.cacheInProgressDeployment)
 }
 
-func (r *mqlDigitaloceanApp) deployments() ([]interface{}, error) {
+func (r *mqlDigitaloceanApp) deployments() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
 
@@ -207,7 +214,7 @@ func (r *mqlDigitaloceanApp) deployments() ([]interface{}, error) {
 		return nil, err
 	}
 
-	all := make([]interface{}, 0, len(deployments))
+	all := make([]any, 0, len(deployments))
 	for _, d := range deployments {
 		if d == nil {
 			continue
@@ -237,10 +244,15 @@ func (r *mqlDigitaloceanApp) activeDeployment() (*mqlDigitaloceanAppDeployment, 
 		}
 		return nil, err
 	}
+	// godo returns (nil, nil) on a 200 whose body carries no deployment.
+	if deployment == nil {
+		r.ActiveDeployment.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
 	return newAppDeployment(r.MqlRuntime, r.Id.Data, deployment)
 }
 
-func (r *mqlDigitaloceanApp) alerts() ([]interface{}, error) {
+func (r *mqlDigitaloceanApp) alerts() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
 
@@ -249,7 +261,7 @@ func (r *mqlDigitaloceanApp) alerts() ([]interface{}, error) {
 		return nil, err
 	}
 
-	var all []interface{}
+	var all []any
 	for _, a := range alerts {
 		if a == nil {
 			continue
@@ -266,7 +278,7 @@ func (r *mqlDigitaloceanApp) alerts() ([]interface{}, error) {
 			value = float64(a.Spec.Value)
 			disabled = a.Spec.Disabled
 		}
-		emails := make([]interface{}, len(a.Emails))
+		emails := make([]any, len(a.Emails))
 		for i, e := range a.Emails {
 			emails[i] = e
 		}
@@ -285,7 +297,7 @@ func (r *mqlDigitaloceanApp) alerts() ([]interface{}, error) {
 			"value":             llx.FloatData(value),
 			"window":            llx.StringData(window),
 			"phase":             llx.StringData(string(a.Phase)),
-			"emails":            llx.ArrayData(emails, "\x02"),
+			"emails":            llx.ArrayData(emails, types.String),
 			"slackWebhookCount": llx.IntData(int64(len(a.SlackWebhooks))),
 		})
 		if err != nil {
@@ -296,7 +308,7 @@ func (r *mqlDigitaloceanApp) alerts() ([]interface{}, error) {
 	return all, nil
 }
 
-func (r *mqlDigitaloceanApp) instances() ([]interface{}, error) {
+func (r *mqlDigitaloceanApp) instances() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
 
@@ -304,17 +316,17 @@ func (r *mqlDigitaloceanApp) instances() ([]interface{}, error) {
 	if err != nil {
 		// An app with no active deployment has no running instances.
 		if isDoNotFound(err) {
-			return []interface{}{}, nil
+			return []any{}, nil
 		}
 		return nil, err
 	}
 
-	all := make([]interface{}, 0, len(instances))
+	all := make([]any, 0, len(instances))
 	for _, inst := range instances {
 		if inst == nil {
 			continue
 		}
-		all = append(all, map[string]interface{}{
+		all = append(all, map[string]any{
 			"componentName": inst.ComponentName,
 			"componentType": string(inst.ComponentType),
 			"instanceName":  inst.InstanceName,

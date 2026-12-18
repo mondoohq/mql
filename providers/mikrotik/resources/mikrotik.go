@@ -18,19 +18,6 @@ func mikrotikConn(runtime *plugin.Runtime) *connection.MikrotikConnection {
 	return runtime.Connection.(*connection.MikrotikConnection)
 }
 
-// parseInt converts a RouterOS numeric attribute to an int64, returning 0 when
-// the value is empty or not a number.
-func parseInt(s string) int64 {
-	if s == "" {
-		return 0
-	}
-	v, err := strconv.ParseInt(strings.TrimSpace(s), 10, 64)
-	if err != nil {
-		return 0
-	}
-	return v
-}
-
 // parseBool converts a RouterOS boolean attribute to a bool. RouterOS reports
 // flags as "true"/"false" and occasionally "yes"/"no".
 func parseBool(s string) bool {
@@ -73,15 +60,32 @@ func boolField(row map[string]string, key string) *llx.RawData {
 	return llx.BoolData(parseBool(v))
 }
 
+// stringField returns the RouterOS attribute at key, or null when the device
+// did not report it. Use it where an absent attribute carries meaning of its
+// own and must not read as an empty string.
+func stringField(row map[string]string, key string) *llx.RawData {
+	v, ok := row[key]
+	if !ok {
+		return llx.NilData
+	}
+	return llx.StringData(v)
+}
+
 // intField returns the RouterOS numeric attribute at key, or null when the
-// device did not report it, so an unreported counter or size does not read as
-// a genuine zero.
+// device did not report it or reported a word instead of a number, so an
+// unreported counter or size does not read as a genuine zero. RouterOS reports
+// some numeric settings as a keyword, such as `mtu=auto` on a bridge or
+// `max-sessions=unlimited` on a PPP server, and neither of those means 0.
 func intField(row map[string]string, key string) *llx.RawData {
 	v, ok := row[key]
 	if !ok {
 		return llx.NilData
 	}
-	return llx.IntData(parseInt(v))
+	n, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64)
+	if err != nil {
+		return llx.NilData
+	}
+	return llx.IntData(n)
 }
 
 // listField splits a RouterOS comma-separated attribute into a list, or
@@ -93,6 +97,26 @@ func listField(row map[string]string, key string) *llx.RawData {
 		return llx.NilData
 	}
 	return llx.ArrayData(splitList(v), types.String)
+}
+
+// intListField splits a RouterOS comma-separated numeric attribute, such as a
+// list of ports, into a list of integers, or returns null when the device did
+// not report the attribute. Entries that are not numbers are dropped rather
+// than read as 0, which would be a port of its own.
+func intListField(row map[string]string, key string) *llx.RawData {
+	v, ok := row[key]
+	if !ok {
+		return llx.NilData
+	}
+	out := []any{}
+	for _, p := range splitList(v) {
+		n, err := strconv.ParseInt(p.(string), 10, 64)
+		if err != nil {
+			continue
+		}
+		out = append(out, n)
+	}
+	return llx.ArrayData(out, types.Int)
 }
 
 // presenceField reports whether the device holds a value for a secret
@@ -377,7 +401,7 @@ func (r *mqlMikrotik) services() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return buildList(r.MqlRuntime, rows, newMikrotikService)
+	return buildList(r.MqlRuntime, serviceRows(rows), newMikrotikService)
 }
 
 func (r *mqlMikrotik) firewallRules() ([]any, error) {

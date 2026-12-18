@@ -4,14 +4,23 @@
 package container_test
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/name"
+	"github.com/google/go-containerregistry/pkg/registry"
+	v1 "github.com/google/go-containerregistry/pkg/v1"
+	"github.com/google/go-containerregistry/pkg/v1/random"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
 	"github.com/google/go-containerregistry/pkg/v1/tarball"
 	"github.com/stretchr/testify/assert"
@@ -285,13 +294,14 @@ func TestImageConnections(t *testing.T) {
 				fSearch := fs.(*tar.FS)
 				switch test.testfile {
 				case "/etc/alpine-release":
-					infos, err := fSearch.Find("/", regexp.MustCompile(`alpine-release`), "file", nil, nil)
+					infos, err := fSearch.Find("/", regexp.MustCompile(`/etc/alpine-release`), "file", nil, nil)
 					require.NoError(t, err)
 					assert.Equal(t, 1, len(infos))
 				case "/etc/centos-release":
-					infos, err := fSearch.Find("/", regexp.MustCompile(`centos-release`), "file", nil, nil)
+					// the regex matches the whole path, as find -regex does
+					infos, err := fSearch.Find("/", regexp.MustCompile(`/etc/centos-release`), "file", nil, nil)
 					require.NoError(t, err)
-					assert.Equal(t, 6, len(infos))
+					assert.Equal(t, []string{"/etc/centos-release"}, infos)
 				}
 			})
 		})
@@ -365,4 +375,209 @@ func TestTarRelativeSymlinkFileCentos(t *testing.T) {
 		assert.Equal(t, nil, err, "should execute without error")
 		assert.Equal(t, 37, len(content), "should read the full content")
 	}
+}
+
+// failingManifestImage is an image whose raw manifest cannot be read.
+type failingManifestImage struct {
+	v1.Image
+}
+
+func (failingManifestImage) RawManifest() ([]byte, error) {
+	return nil, errors.New("manifest unavailable")
+}
+
+// oversizedManifestImage is an image whose raw manifest is larger than the claim cap.
+type oversizedManifestImage struct {
+	v1.Image
+	size int
+}
+
+func (i oversizedManifestImage) RawManifest() ([]byte, error) {
+	return make([]byte, i.size), nil
+}
+
+func TestAttachResolvedImageClaim(t *testing.T) {
+	t.Run("keeps the discovery claim and adds the resolved one with a matching manifest", func(t *testing.T) {
+		img, err := random.Image(64, 1)
+		require.NoError(t, err)
+		digest, err := img.Digest()
+		require.NoError(t, err)
+
+		// the discovery lane saw the index, so its digest differs from the
+		// resolved platform image's digest
+		indexDigest := "sha256:" + hex.EncodeToString(make([]byte, 32))
+		require.NotEqual(t, indexDigest, digest.String())
+		asset := &inventory.Asset{}
+		asset.AddClaim(inventory.NewContainerImageClaim(indexDigest, "example.com/app:1", ""))
+
+		container.AttachResolvedImageClaim(asset, img, "example.com/app:1", "arm64")
+
+		require.Len(t, asset.Claims, 2)
+		discovery, resolved := asset.Claims[0], asset.Claims[1]
+		assert.Equal(t, indexDigest, discovery.Claims[inventory.AssetClaimDigest])
+
+		assert.Equal(t, inventory.AssetClaimKindContainerImage, resolved.Kind)
+		assert.Equal(t, digest.String(), resolved.Claims[inventory.AssetClaimDigest])
+		assert.Equal(t, "example.com/app:1", resolved.Claims[inventory.AssetClaimRef])
+		assert.Equal(t, "arm64", resolved.Claims[inventory.AssetClaimArch])
+
+		manifest, err := base64.StdEncoding.DecodeString(resolved.Claims[inventory.AssetClaimManifest])
+		require.NoError(t, err)
+		sum := sha256.Sum256(manifest)
+		assert.Equal(t, resolved.Claims[inventory.AssetClaimDigest], "sha256:"+hex.EncodeToString(sum[:]))
+	})
+
+	t.Run("empty arch is left out", func(t *testing.T) {
+		img, err := random.Image(64, 1)
+		require.NoError(t, err)
+		asset := &inventory.Asset{}
+		container.AttachResolvedImageClaim(asset, img, "example.com/app:1", "")
+		require.Len(t, asset.Claims, 1)
+		assert.NotContains(t, asset.Claims[0].Claims, inventory.AssetClaimArch)
+	})
+
+	t.Run("attaching twice does not duplicate", func(t *testing.T) {
+		img, err := random.Image(64, 1)
+		require.NoError(t, err)
+		asset := &inventory.Asset{}
+		container.AttachResolvedImageClaim(asset, img, "example.com/app:1", "amd64")
+		container.AttachResolvedImageClaim(asset, img, "example.com/app:1", "amd64")
+		assert.Len(t, asset.Claims, 1)
+	})
+
+	t.Run("an oversized manifest keeps the claim but omits the manifest key", func(t *testing.T) {
+		img, err := random.Image(64, 1)
+		require.NoError(t, err)
+		digest, err := img.Digest()
+		require.NoError(t, err)
+		asset := &inventory.Asset{}
+		container.AttachResolvedImageClaim(asset, oversizedManifestImage{Image: img, size: 256*1024 + 1}, "example.com/app:1", "amd64")
+		require.Len(t, asset.Claims, 1)
+		claims := asset.Claims[0].Claims
+		assert.Equal(t, digest.String(), claims[inventory.AssetClaimDigest])
+		assert.Equal(t, "example.com/app:1", claims[inventory.AssetClaimRef])
+		assert.Equal(t, "amd64", claims[inventory.AssetClaimArch])
+		assert.NotContains(t, claims, inventory.AssetClaimManifest)
+	})
+
+	t.Run("a manifest exactly at the cap is attached", func(t *testing.T) {
+		img, err := random.Image(64, 1)
+		require.NoError(t, err)
+		asset := &inventory.Asset{}
+		container.AttachResolvedImageClaim(asset, oversizedManifestImage{Image: img, size: 256 * 1024}, "example.com/app:1", "amd64")
+		require.Len(t, asset.Claims, 1)
+		assert.Contains(t, asset.Claims[0].Claims, inventory.AssetClaimManifest)
+	})
+
+	t.Run("an unreadable manifest skips the claim", func(t *testing.T) {
+		img, err := random.Image(64, 1)
+		require.NoError(t, err)
+		asset := &inventory.Asset{}
+		container.AttachResolvedImageClaim(asset, failingManifestImage{Image: img}, "example.com/app:1", "amd64")
+		assert.Empty(t, asset.Claims)
+	})
+}
+
+// A registry image is streamed from the registry into one temporary file, the
+// flattened filesystem. Nothing else may be written next to it: a second copy
+// of the layers doubles the disk a scan needs, which is what gets a scan pod
+// evicted for its ephemeral storage on a large image.
+func TestNewRegistryImage_TemporaryFiles(t *testing.T) {
+	srv := httptest.NewServer(registry.New())
+	defer srv.Close()
+
+	const layerSize, layers = 256 * 1024, 3
+	img, err := random.Image(layerSize, layers)
+	require.NoError(t, err)
+	host := strings.TrimPrefix(srv.URL, "http://") + "/test/image:latest"
+	ref, err := name.ParseReference(host)
+	require.NoError(t, err)
+	require.NoError(t, remote.Write(ref, img))
+
+	tmpDir := t.TempDir()
+	t.Setenv("MONDOO_TMP_DIR", tmpDir)
+
+	conf := &inventory.Config{Type: "registry-image", Host: host}
+	conn, err := container.NewRegistryImage(1, conf, &inventory.Asset{})
+	require.NoError(t, err)
+	require.NoError(t, conn.Fetch())
+
+	entries, err := os.ReadDir(tmpDir)
+	require.NoError(t, err)
+	require.Len(t, entries, 1, "only the flattened filesystem tar is kept on disk")
+	assert.False(t, entries[0].IsDir())
+	info, err := entries[0].Info()
+	require.NoError(t, err)
+	assert.Greater(t, info.Size(), int64(layerSize*layers))
+
+	conn.Close()
+	entries, err = os.ReadDir(tmpDir)
+	require.NoError(t, err)
+	assert.Empty(t, entries, "closing the connection removes its temporary files")
+}
+
+// pushRandomImage serves a random image of the given layers from an
+// in-process registry and returns its reference.
+func pushRandomImage(t *testing.T, layerSize, layers int64) string {
+	t.Helper()
+	srv := httptest.NewServer(registry.New())
+	t.Cleanup(srv.Close)
+	img, err := random.Image(layerSize, layers)
+	require.NoError(t, err)
+	host := strings.TrimPrefix(srv.URL, "http://") + "/test/image:latest"
+	ref, err := name.ParseReference(host)
+	require.NoError(t, err)
+	require.NoError(t, remote.Write(ref, img))
+	return host
+}
+
+// An image whose filesystem is larger than MONDOO_IMAGE_SIZE_LIMIT is not
+// scanned: the fetch fails with ErrImageTooLarge and leaves no temporary
+// file behind. Without the limit the extract fills the temporary directory,
+// and a Kubernetes scan pod is evicted for its ephemeral storage, which ends
+// the scan of every other image too.
+func TestNewRegistryImage_SizeLimit(t *testing.T) {
+	const layerSize, layers = 256 * 1024, 3
+	host := pushRandomImage(t, layerSize, layers)
+
+	fetch := func(t *testing.T, limit string) ([]os.DirEntry, error) {
+		tmpDir := t.TempDir()
+		t.Setenv("MONDOO_TMP_DIR", tmpDir)
+		t.Setenv("MONDOO_IMAGE_SIZE_LIMIT", limit)
+		conf := &inventory.Config{Type: "registry-image", Host: host}
+		conn, err := container.NewRegistryImage(1, conf, &inventory.Asset{})
+		require.NoError(t, err)
+		t.Cleanup(conn.Close)
+		fetchErr := conn.Fetch()
+		entries, err := os.ReadDir(tmpDir)
+		require.NoError(t, err)
+		return entries, fetchErr
+	}
+
+	t.Run("image over the limit is refused", func(t *testing.T) {
+		entries, err := fetch(t, "500000")
+		require.ErrorIs(t, err, container.ErrImageTooLarge)
+		assert.Contains(t, err.Error(), "MONDOO_IMAGE_SIZE_LIMIT")
+		assert.Empty(t, entries, "the partial extract is removed")
+	})
+
+	t.Run("image under the limit is scanned", func(t *testing.T) {
+		entries, err := fetch(t, "2000000")
+		require.NoError(t, err)
+		assert.Len(t, entries, 1)
+	})
+
+	t.Run("no limit by default", func(t *testing.T) {
+		entries, err := fetch(t, "")
+		require.NoError(t, err)
+		assert.Len(t, entries, 1)
+	})
+
+	t.Run("an invalid limit fails the fetch", func(t *testing.T) {
+		entries, err := fetch(t, "10Gi")
+		require.Error(t, err)
+		assert.NotErrorIs(t, err, container.ErrImageTooLarge)
+		assert.Contains(t, err.Error(), "MONDOO_IMAGE_SIZE_LIMIT")
+		assert.Empty(t, entries)
+	})
 }

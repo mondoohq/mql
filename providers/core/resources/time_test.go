@@ -203,6 +203,42 @@ func TestTime_Methods(t *testing.T) {
 			Expectation: &llx.NeverFutureTime,
 		},
 		{
+			Code:        "Never > time.now",
+			ResultIndex: 2, Expectation: true,
+		},
+		{
+			Code:        "time.now < Never",
+			ResultIndex: 2, Expectation: true,
+		},
+		{
+			Code:        "Never >= time.now",
+			ResultIndex: 2, Expectation: true,
+		},
+		{
+			Code:        "time.now <= Never",
+			ResultIndex: 2, Expectation: true,
+		},
+		{
+			Code:        "Never < time.now",
+			ResultIndex: 2, Expectation: false,
+		},
+		{
+			Code:        "time.now > Never",
+			ResultIndex: 2, Expectation: false,
+		},
+		{
+			Code:        "Never <= time.now",
+			ResultIndex: 2, Expectation: false,
+		},
+		{
+			Code:        "time.now >= Never",
+			ResultIndex: 2, Expectation: false,
+		},
+		{
+			Code:        "Never - time.now > 90 * time.day",
+			ResultIndex: 2, Expectation: true,
+		},
+		{
 			Code:        "a = Never - time.now; a.days",
 			Expectation: int64(math.MaxInt64),
 		},

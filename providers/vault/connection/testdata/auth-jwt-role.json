@@ -1,0 +1,15 @@
+{
+  "request_id": "1c8cfb1b-9803-0778-8c8d-a72aa45c9bc4",
+  "lease_id": "",
+  "renewable": false,
+  "lease_duration": 0,
+  "data": {
+    "keys": [
+      "gh"
+    ]
+  },
+  "wrap_info": null,
+  "warnings": null,
+  "auth": null,
+  "mount_type": "jwt"
+}

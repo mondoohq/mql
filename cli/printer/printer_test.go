@@ -265,6 +265,15 @@ func TestPrinter_Assessment(t *testing.T) {
 			}, "\n"),
 		},
 		{
+			// same at the top level: the label carries the statement, and there
+			// is nothing measured to put around the operator
+			"mondoo.build == 1 || mondoo.version == 1",
+			strings.Join([]string{
+				"[failed] mondoo.build == 1 || <ref>",
+				"",
+			}, "\n"),
+		},
+		{
 			"sshd.config { params['test'] }",
 			strings.Join([]string{
 				"sshd.config: {",
@@ -302,8 +311,8 @@ func TestPrinter_Assessment(t *testing.T) {
 			strings.Join([]string{
 				"[failed] [].none()",
 				"  actual:   [",
-				"    0: user name=\"christopher\" gid=1000 uid=1001 ",
-				"    1: user name=\"chris\" gid=1000 uid=1000 ",
+				"    0: user name=\"chris\" gid=1000 uid=1000 ",
+				"    1: user name=\"christopher\" gid=1000 uid=1001 ",
 				"  ]",
 				"",
 			}, "\n"),
@@ -331,29 +340,23 @@ func TestPrinter_Assessment(t *testing.T) {
 			}, "\n"),
 		},
 		{
+			// The nested blocks list the fields the predicate read. They are
+			// data, so a false boolean prints as its value, like uid does.
 			"users.all( uid == 0 && enabled == true )\n",
 			strings.Join([]string{
 				"[failed] users.all()",
 				"  actual:   [",
 				"    0: user gid=0 name=\"root\" uid=0 {",
-				"      [failed] enabled",
-				"        expected: == true",
-				"        actual:   false",
+				"      enabled: false",
 				"    }",
 				"    1: user gid=1 name=\"bin\" uid=1 {",
-				"      [failed] enabled",
-				"        expected: == true",
-				"        actual:   false",
+				"      enabled: false",
 				"    }",
 				"    2: user gid=1000 name=\"chris\" uid=1000 {",
-				"      [failed] enabled",
-				"        expected: == true",
-				"        actual:   false",
+				"      enabled: false",
 				"    }",
 				"    3: user gid=1000 name=\"christopher\" uid=1001 {",
-				"      [failed] enabled",
-				"        expected: == true",
-				"        actual:   false",
+				"      enabled: false",
 				"    }",
 				"  ]",
 				"",
@@ -568,6 +571,84 @@ func TestPrinter_Blocks(t *testing.T) {
 					"    [failed] x == \"a\"",
 					"      expected: == \"a\"",
 					"      actual:   \"b\"",
+					"  }",
+					"]",
+				}, "\n"),
+			},
+		},
+		{
+			// A combinator reports only its own value. Its operands are whole
+			// statements, and the right one may never have run, so there is no
+			// pair of values to put on either side of the operator. Reporting
+			// them used to cost the short circuit its guarantee (issue 10723).
+			"['a', 'b'] { x=_ \n x == 'a' || x == 'c' }",
+			"", // ignore
+			[]string{
+				strings.Join([]string{
+					"[",
+					"  0: {",
+					"    x == \"a\" || <ref>: true",
+					"  }",
+					"  1: {",
+					"    [failed] x == \"a\" || <ref>",
+					"  }",
+					"]",
+				}, "\n"),
+			},
+		},
+		{
+			// A bare boolean field is data, not an assertion: false prints as
+			// its value, the same way true does.
+			"package('doesnotexist') { name installed }",
+			"", // ignore
+			[]string{
+				strings.Join([]string{
+					"package: {",
+					"  installed: false",
+					"  name: \"doesnotexist\"",
+					"}",
+				}, "\n"),
+			},
+		},
+		{
+			// A comparison the author wrote still renders as a failed assertion.
+			"package('doesnotexist') { name installed == true }",
+			"", // ignore
+			[]string{
+				strings.Join([]string{
+					"package: {",
+					"  [failed] installed == true",
+					"    expected: == true",
+					"    actual:   false",
+					"  name: \"doesnotexist\"",
+					"}",
+				}, "\n"),
+			},
+		},
+		{
+			"sudo.validate { valid errors }",
+			"", // ignore
+			[]string{"sudo.validate: null"},
+		},
+		{
+			"file('/zzz') { user { name } }",
+			"", // ignore
+			[]string{
+				strings.Join([]string{
+					"file: {",
+					"  user: null",
+					"}",
+				}, "\n"),
+			},
+		},
+		{
+			"['/zzz'] { file(_).user { name } }",
+			"", // ignore
+			[]string{
+				strings.Join([]string{
+					"[",
+					"  0: {",
+					"    file.user: null",
 					"  }",
 					"]",
 				}, "\n"),

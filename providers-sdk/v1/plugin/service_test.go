@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -129,7 +130,7 @@ func TestDeprecatedAddRuntime(t *testing.T) {
 	wg.Add(4)
 	addRuntimes := func() {
 		defer wg.Done()
-		for i := 0; i < 50; i++ {
+		for range 50 {
 			_, err := s.AddRuntime(&inventory.Config{}, func(connId uint32) (*Runtime, error) {
 				return &Runtime{}, nil
 			})
@@ -138,7 +139,7 @@ func TestDeprecatedAddRuntime(t *testing.T) {
 	}
 
 	// Add runtimes concurrently
-	for i := 0; i < 4; i++ {
+	for range 4 {
 		go addRuntimes()
 	}
 
@@ -267,7 +268,7 @@ func TestGetRuntime(t *testing.T) {
 	require.NoError(t, err)
 
 	// Add some more runtimes
-	for i := 0; i < 5; i++ {
+	for range 5 {
 		_, err := s.AddRuntime(&inventory.Config{}, func(connId uint32) (*Runtime, error) {
 			return &Runtime{
 				Connection: newTestConnection(connId),
@@ -338,7 +339,7 @@ func TestShutdown(t *testing.T) {
 	s := NewService()
 
 	// Add some more runtimes
-	for i := 0; i < 50; i++ {
+	for range 50 {
 		_, err := s.AddRuntime(&inventory.Config{}, func(connId uint32) (*Runtime, error) {
 			return &Runtime{
 				Connection: newTestConnection(connId),
@@ -358,7 +359,7 @@ func TestShutdown_Closer(t *testing.T) {
 
 	// Add some more runtimes
 	runtimes := []*Runtime{}
-	for i := 0; i < 50; i++ {
+	for range 50 {
 		runtime, err := s.AddRuntime(&inventory.Config{}, func(connId uint32) (*Runtime, error) {
 			return &Runtime{
 				Connection: newTestConnectionWithClose(connId),
@@ -406,7 +407,7 @@ func TestHeartbeat(t *testing.T) {
 	_, err := s.Heartbeat(&HeartbeatReq{})
 	require.Error(t, err, "an interval of 0 has no tolerance to apply")
 
-	before := time.Now().UnixNano()
+	before := int64(s.sinceClockBase(time.Now()))
 	_, err = s.Heartbeat(&HeartbeatReq{Interval: uint64(time.Hour)})
 	require.NoError(t, err)
 	assert.Equal(t, int64(time.Hour), s.heartbeatWindow.Load())
@@ -487,6 +488,47 @@ func TestHeartbeatWatchdog_HoldsOutWhileServingRequests(t *testing.T) {
 		assert.Equal(t, 4, code)
 	case <-time.After(5 * time.Second):
 		t.Fatal("watchdog did not reap an abandoned provider")
+	}
+}
+
+func TestHeartbeatWatchdog_SurvivesSuspend(t *testing.T) {
+	exited := captureWatchdogExit(t)
+
+	// the whole process tree freezes: when the watchdog next runs, an hour has
+	// passed for it just as much as for the heartbeat it last saw
+	var frozen, calls atomic.Int64
+	armed := make(chan struct{})
+	original := watchdogNow
+	watchdogNow = func() time.Time {
+		// NewService reads the clock, then Heartbeat, then the watchdog it
+		// starts: the third read is the watchdog's own first reading
+		if calls.Add(1) == 3 {
+			close(armed)
+		}
+		return time.Now().Add(time.Duration(frozen.Load()))
+	}
+	t.Cleanup(func() { watchdogNow = original })
+
+	s := NewService()
+	t.Cleanup(s.stopWatchdog)
+	// idle tolerance is heartbeatMissesBeforeExit * 100ms, polled every 250ms
+	_, err := s.Heartbeat(&HeartbeatReq{Interval: uint64(100 * time.Millisecond)})
+	require.NoError(t, err)
+	<-armed // the watchdog has taken its first reading, now freeze
+	frozen.Store(int64(time.Hour))
+
+	select {
+	case <-exited:
+		t.Fatal("watchdog reaped a provider for silence it slept through itself")
+	case <-time.After(minHeartbeatPollInterval + 150*time.Millisecond):
+	}
+
+	// after waking up, a parent that stays silent is still gone
+	select {
+	case code := <-exited:
+		assert.Equal(t, 4, code)
+	case <-time.After(5 * time.Second):
+		t.Fatal("watchdog did not reap an abandoned provider after a suspend")
 	}
 }
 

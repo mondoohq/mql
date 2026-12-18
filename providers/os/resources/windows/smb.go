@@ -3,7 +3,13 @@
 
 package windows
 
-import "io"
+import (
+	"errors"
+	"fmt"
+	"io"
+
+	"go.mondoo.com/mql/providers/os/resources/wmiquery"
+)
 
 // $ErrorActionPreference is Stop on each of these deliberately.
 //
@@ -69,4 +75,83 @@ func ParseWindowsSmbSessions(input io.Reader) ([]WindowsSmbSession, error) {
 
 func ParseWindowsSmbConnections(input io.Reader) ([]WindowsSmbConnection, error) {
 	return streamDecodeJSONArray[WindowsSmbConnection](input)
+}
+
+// smbShareTypes are the names Get-SmbShare shows for ShareType, from the
+// SmbShare.ShareType enum in the module's SmbShare.cdxml.
+var smbShareTypes = map[int64]string{
+	0: "FileSystemDirectory",
+	1: "PrintQueue",
+	2: "CommunicationDevice",
+	3: "InterprocessCommunication",
+	4: "Unknown",
+	5: "SimpleReferral",
+}
+
+// smbSharesFromRows converts MSFT_SmbShare rows. No rows is an error: Windows
+// lists at least IPC$, even with the server service stopped, and an empty list
+// would satisfy every check made about the shares.
+func smbSharesFromRows(rows []wmiquery.Row) ([]WindowsSmbShare, error) {
+	if len(rows) == 0 {
+		return nil, errors.New("MSFT_SmbShare returned no shares")
+	}
+	res := make([]WindowsSmbShare, 0, len(rows))
+	for _, row := range rows {
+		name := row.String("Name")
+		shareType, ok := row.Int64("ShareType")
+		if !ok {
+			return nil, fmt.Errorf("MSFT_SmbShare: no ShareType for share %q", name)
+		}
+		typeName, ok := smbShareTypes[shareType]
+		if !ok {
+			return nil, fmt.Errorf("MSFT_SmbShare: unknown ShareType %d for share %q", shareType, name)
+		}
+		res = append(res, WindowsSmbShare{
+			Name:        name,
+			Path:        row.String("Path"),
+			Description: row.String("Description"),
+			ScopeName:   row.String("ScopeName"),
+			ShareType:   typeName,
+		})
+	}
+	return res, nil
+}
+
+// smbSessionsFromRows converts MSFT_SmbSession rows. A host without sessions
+// has no rows; wmiquery reports a failed read as an error.
+func smbSessionsFromRows(rows []wmiquery.Row) ([]WindowsSmbSession, error) {
+	res := make([]WindowsSmbSession, 0, len(rows))
+	for _, row := range rows {
+		sessionID, ok := row.Uint64("SessionId")
+		if !ok {
+			return nil, fmt.Errorf("MSFT_SmbSession: unexpected SessionId %v", row["SessionId"])
+		}
+		numOpens, ok := row.Int64("NumOpens")
+		if !ok {
+			return nil, fmt.Errorf("MSFT_SmbSession: unexpected NumOpens %v", row["NumOpens"])
+		}
+		res = append(res, WindowsSmbSession{
+			SessionId:          sessionID,
+			ClientComputerName: row.String("ClientComputerName"),
+			ClientUserName:     row.String("ClientUserName"),
+			Dialect:            row.String("Dialect"),
+			NumOpens:           numOpens,
+		})
+	}
+	return res, nil
+}
+
+// smbConnectionsFromRows converts MSFT_SmbConnection rows. A host without
+// connections has no rows; wmiquery reports a failed read as an error.
+func smbConnectionsFromRows(rows []wmiquery.Row) []WindowsSmbConnection {
+	res := make([]WindowsSmbConnection, 0, len(rows))
+	for _, row := range rows {
+		res = append(res, WindowsSmbConnection{
+			ServerName: row.String("ServerName"),
+			ShareName:  row.String("ShareName"),
+			UserName:   row.String("UserName"),
+			Dialect:    row.String("Dialect"),
+		})
+	}
+	return res
 }

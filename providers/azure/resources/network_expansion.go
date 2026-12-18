@@ -8,8 +8,8 @@ import (
 	"errors"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/arm"
-	network "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/network/armnetwork/v11"
-	trafficmanager "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/trafficmanager/armtrafficmanager"
+	network "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/network/armnetwork/v12"
+	trafficmanager "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/trafficmanager/armtrafficmanager/v2"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -142,6 +142,16 @@ func trafficManagerEndpointEnabled(props *trafficmanager.EndpointProperties) boo
 	return props != nil && props.EndpointStatus != nil && *props.EndpointStatus == trafficmanager.EndpointStatusEnabled
 }
 
+// trafficManagerProfileRecordType returns the DNS record type the profile is
+// restricted to, or null when ARM returns none (the profile accepts every
+// endpoint type).
+func trafficManagerProfileRecordType(props *trafficmanager.ProfileProperties) *llx.RawData {
+	if props == nil || props.RecordType == nil {
+		return llx.NilData
+	}
+	return llx.StringData(string(*props.RecordType))
+}
+
 func azureTrafficManagerProfileToMql(runtime *plugin.Runtime, p *trafficmanager.Profile) (plugin.Resource, error) {
 	if p == nil {
 		return nil, nil
@@ -163,6 +173,7 @@ func azureTrafficManagerProfileToMql(runtime *plugin.Runtime, p *trafficmanager.
 		"trafficViewEnrollmentStatus": llx.StringDataPtr(nil),
 		"maxReturn":                   llx.IntDataDefault[int64](nil, 0),
 		"allowedEndpointRecordTypes":  llx.ArrayData([]any{}, types.String),
+		"recordType":                  llx.NilData,
 		"dnsConfig":                   llx.DictData(nil),
 		"dnsSettings":                 llx.NilData,
 		"monitorConfig":               llx.DictData(nil),
@@ -193,6 +204,7 @@ func azureTrafficManagerProfileToMql(runtime *plugin.Runtime, p *trafficmanager.
 		}
 	}
 	args["allowedEndpointRecordTypes"] = llx.ArrayData(recordTypes, types.String)
+	args["recordType"] = trafficManagerProfileRecordType(props)
 
 	dnsDict, err := convert.JsonToDict(props.DNSConfig)
 	if err != nil {
@@ -807,10 +819,7 @@ func (a *mqlAzureSubscriptionNetworkServiceVirtualHub) vnetConnections() ([]any,
 			var enableOnlyIPv6Peering *bool
 			if c.Properties != nil {
 				enableInternetSecurity = c.Properties.EnableInternetSecurity
-				if c.Properties.EnableOnlyIPv6Peering != nil {
-					b := *c.Properties.EnableOnlyIPv6Peering == network.EnableOnlyIPv6PeeringStateEnabled
-					enableOnlyIPv6Peering = &b
-				}
+				enableOnlyIPv6Peering = c.Properties.EnableOnlyIPv6Peering
 				if c.Properties.RoutingConfiguration != nil {
 					d, err := convert.JsonToDict(c.Properties.RoutingConfiguration)
 					if err != nil {
@@ -955,6 +964,15 @@ func initAzureSubscriptionNetworkServiceExpressRouteCircuit(runtime *plugin.Runt
 	// re-fetched once per reference and the result thrown away.
 	if cached := cachedResource(runtime, ResourceAzureSubscriptionNetworkServiceExpressRouteCircuit, id); cached != nil {
 		return args, cached, nil
+	}
+	// The subscription's circuit list answers every reference into it (from
+	// ports, LAGs, and LAG authorizations) with one call. Only pay for a Get
+	// when the list cannot answer: a circuit in another subscription, or one
+	// since deleted.
+	if circuit := lookupInServiceList(runtime, ResourceAzureSubscriptionNetworkService,
+		func(s *mqlAzureSubscriptionNetworkService) *plugin.TValue[[]any] { return s.GetExpressRouteCircuits() },
+		id); circuit != nil {
+		return args, circuit, nil
 	}
 
 	client, err := network.NewExpressRouteCircuitsClient(azureId.SubscriptionID, conn.Token(), &arm.ClientOptions{

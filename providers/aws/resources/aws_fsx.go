@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 
 	"github.com/aws/aws-sdk-go-v2/service/fsx"
 	fsxtypes "github.com/aws/aws-sdk-go-v2/service/fsx/types"
@@ -745,6 +746,7 @@ type mqlAwsFsxFilesystemInternal struct {
 }
 
 type mqlAwsFsxCacheInternal struct {
+	lazyTags
 	cacheVpcId     string
 	cacheSubnetIds []any
 }
@@ -756,4 +758,28 @@ type mqlAwsFsxBackupInternal struct {
 
 type mqlAwsFsxVolumeInternal struct {
 	cacheFileSystemId string
+}
+
+func (a *mqlAwsFsxCache) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+		svc := conn.Fsx(a.Region.Data)
+		arn := a.Arn.Data
+		tags := map[string]any{}
+		paginator := fsx.NewListTagsForResourcePaginator(svc, &fsx.ListTagsForResourceInput{ResourceARN: &arn})
+		for paginator.HasMorePages() {
+			resp, err := paginator.NextPage(context.Background())
+			if err != nil {
+				if Is400AccessDeniedError(err) {
+					if plugin.StructuredErrors() {
+						return nil, llx.Forbidden(err, llx.WithPermissions("fsx:ListTagsForResource"))
+					}
+					return nil, errTagsUnreadable
+				}
+				return nil, err
+			}
+			maps.Copy(tags, tagsToMap(resp.Tags, func(t fsxtypes.Tag) *string { return t.Key }, func(t fsxtypes.Tag) *string { return t.Value }))
+		}
+		return tags, nil
+	})
 }

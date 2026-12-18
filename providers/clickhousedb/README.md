@@ -30,7 +30,9 @@ mql shell clickhousedb db.contoso.com --user auditor --ask-pass
 > GRANT SHOW ACCESS ON *.* TO auditor;
 > ```
 >
-> Reading users, roles, and grants requires SQL-driven access management to be enabled on the server. Without the catalog privileges, those collections come back empty (an access-denied error is treated as "not permitted") rather than failing the scan.
+> Reading users, roles, and grants requires SQL-driven access management to be enabled on the server.
+>
+> In mql 14, a collection the account cannot read (`ACCESS_DENIED`, code 497) comes back empty and a refused listener port reads 0, so a check over it can pass on a server the scanner could not read. With the `StructuredErrors` feature enabled (the default from mql 15), it errors and names the missing grant instead: `users` (`SELECT ON system.users`), `roles`, `settingsProfiles`, `quotas`, `clusters`, `serverSettings`, and the `grants` of a user or role (`SELECT ON system.<table>`).
 
 ## Examples
 
@@ -57,10 +59,16 @@ clickhousedb.instance.users.where: [
 
 **Users reachable from any host**
 
+ClickHouse gates the origin of a connection on three independent lists and admits
+the connection when any one of them matches, so `anyHost` reads all three. An
+account pinned to a narrow IP range that also carries a host name pattern matching
+every name is reachable from anywhere.
+
 ```shell
-mql> clickhousedb.instance.users.where(anyHost) { name hostIps }
+mql> clickhousedb.instance.users.where(anyHost) { name hostIps hostNamesRegexp hostNamesLike }
 clickhousedb.instance.users.where: [
-  0: { name: "default"  hostIps: ["::/0"] }
+  0: { name: "default"           hostIps: ["::/0"]       hostNamesRegexp: []        hostNamesLike: [] }
+  1: { name: "regexp_open_user"  hostIps: ["10.0.0.1"]   hostNamesRegexp: ["^.*$"]  hostNamesLike: [] }
 ]
 ```
 
@@ -96,11 +104,11 @@ Confirm the connection with a single query:
 mql shell clickhousedb db.contoso.com --user auditor --ask-pass -c "clickhousedb.instance { version }"
 ```
 
-If `clickhousedb.instance.users` comes back empty, the server does not have SQL-driven access management enabled for the connecting user, or the user lacks `SHOW ACCESS`; enable it (or use a more privileged auditing account) and retry.
+If `clickhousedb.instance.users` comes back empty, or errors with a forbidden error, the server does not have SQL-driven access management enabled for the connecting user, or the user lacks `SELECT ON system.*`; grant it (or use a more privileged auditing account) and retry.
 
 ## Development
 
-The integration tests live in `resources/integration_test.go` and are gated on the `CLICKHOUSE_TEST_*` environment, so they skip in CI and run only when you point them at a live server. `resources/testdata/seed.sql` holds the fixtures they assert on (a password-less user, a host-restricted user, a role with a broad grant).
+The integration tests live in `resources/integration_test.go` and are gated on the `CLICKHOUSE_TEST_*` environment, so they skip in CI and run only when you point them at a live server. `resources/testdata/seed.sql` holds the fixtures they assert on (a password-less user, a host-restricted user, a user opened up by a host name expression, a role with a broad grant).
 
 To run the whole thing locally in one step, `resources/testdata/integration.sh` starts a throwaway ClickHouse container, loads the seed, runs the tests, and tears the container down (a few seconds once the image is cached):
 

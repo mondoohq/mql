@@ -23,6 +23,7 @@ import (
 // flattened preference field reads the same GetSecurityPreference response, so
 // querying all of them costs one call rather than one each.
 type mqlAlicloudRamInternal struct {
+	ramAccountState
 	preferenceOnce sync.Once
 	preference     *ramclient.GetSecurityPreferenceResponseBodySecurityPreference
 	preferenceErr  error
@@ -126,7 +127,7 @@ func ramNetworkMasks(raw *string) []any {
 		return []any{}
 	}
 	res := []any{}
-	for _, mask := range strings.Split(value, ";") {
+	for mask := range strings.SplitSeq(value, ";") {
 		mask = strings.TrimSpace(mask)
 		if mask == "" {
 			continue

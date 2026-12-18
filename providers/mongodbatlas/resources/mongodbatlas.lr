@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/mongodbatlas"
 option go_package = "go.mondoo.com/mql/providers/mongodbatlas/resources"
@@ -23,8 +24,9 @@ option root = "mongodbatlas"
 // projectUsers, projectTeams, and projectInvitations, its external
 // authentication through userSecurity, its detection and telemetry surface
 // through alertConfigs, thirdPartyIntegrations, and metricIntegrations, its
-// patching cadence through maintenanceWindow, and the data it federates out to
-// customer cloud storage through dataFederations.
+// patching cadence through maintenanceWindow, the data it federates out to
+// customer cloud storage through dataFederations, and the external systems
+// its stream processing reads from and writes to through streamWorkspaces.
 mongodbatlas @root {
   // Organization id
   organizationId() string
@@ -144,6 +146,13 @@ mongodbatlas @root {
   // provider access role, which is a data path that neither the cluster
   // settings nor the network settings describe.
   dataFederations() []mongodbatlas.dataFederation
+  // Atlas Stream Processing workspaces in the project
+  //
+  // Each workspace holds the connections its stream processors use to reach
+  // Kafka brokers, Atlas clusters, and other external systems, so it lists the
+  // transport and authentication of data leaving the project through stream
+  // processing.
+  streamWorkspaces() []mongodbatlas.streamWorkspace
   // AI model API keys registered on the organization
   //
   // Credentials Atlas holds for an embedding or reranking service. The key
@@ -188,7 +197,7 @@ mongodbatlas.orgUser @defaults("username orgMembershipStatus") {
   id string
   // Login name (email)
   username string
-  // Membership status (ACTIVE or PENDING)
+  // Membership status (ACTIVE, PENDING, INVITATION_EXPIRED, or INVITATION_REJECTED)
   orgMembershipStatus string
   // Organization-level roles granted to the member
   orgRoles []string
@@ -443,6 +452,23 @@ mongodbatlas.cluster @defaults("name mongoDBMajorVersion encryptionAtRestProvide
   // their endpointId, providerName, and region. An empty list means no private
   // endpoint reaches this cluster.
   privateEndpointConnectionStrings []dict
+  // Whether the cluster has a public endpoint
+  //
+  // True when Atlas reports a standardSrvConnectionString, which is the
+  // address of the cluster's public endpoint. Null while the cluster is being
+  // created.
+  publicNetworkAccess() bool
+  // Whether the cluster accepts connections from the internet
+  //
+  // True when publicNetworkAccess is true and the project IP access list admits
+  // the internet. Atlas admits a client only when an access list entry matches
+  // it, so an empty list admits no one
+  // (https://www.mongodb.com/docs/atlas/security/ip-access-list/). The list
+  // admits the internet when its CIDR blocks and addresses together cover a
+  // large part of the address space, such as 0.0.0.0/0, ::/0, 0.0.0.0/1 with
+  // 128.0.0.0/1, or 2000::/3. AWS security group entries match only peered VPC
+  // traffic and are not counted. Null while the cluster is being created.
+  internetReachable() bool
   // Level of MongoDB employee access granted to the cluster, null when no grant is active
   //
   // One of CLUSTER_DATABASE_LOGS, CLUSTER_INFRASTRUCTURE, or
@@ -478,6 +504,25 @@ mongodbatlas.cluster @defaults("name mongoDBMajorVersion encryptionAtRestProvide
   diskWarmingMode string
   // Whether sharding for a global cluster is self-managed rather than managed by Atlas
   globalClusterSelfManagedSharding bool
+  // Database edition requested for the cluster (such as CORE or INFINITE), null when none was requested
+  //
+  // Set only when the dedicated cluster is created or a Free or Flex cluster is
+  // upgraded to one, and immutable afterwards. Read effectiveDatabaseEdition for
+  // the edition the cluster actually runs.
+  databaseEdition string
+  // Database edition the cluster runs (such as CORE or INFINITE)
+  //
+  // Matches databaseEdition when one was requested, otherwise the default
+  // edition Atlas assigned to the cluster.
+  effectiveDatabaseEdition string
+  // Whether Atlas is barred from adding Search Nodes to the cluster on its own
+  //
+  // Atlas automatically provisions dedicated Search Nodes on an eligible Atlas
+  // Infinite cluster once its search indexes exceed the migration threshold.
+  // True means future automatic provisioning is switched off; Search Nodes
+  // already added stay. The setting has no effect on Atlas Core clusters. Null
+  // when Atlas returns no setting for the cluster.
+  searchAutoMigrationDisabled bool
   // Cloud backup schedule and retention policy, null when cloud backup is disabled
   backupSchedule() mongodbatlas.backupScheduleConfig
   // Atlas Search and Atlas Vector Search indexes on the cluster
@@ -518,8 +563,8 @@ private mongodbatlas.backupScheduleConfig @defaults("referenceHourOfDay restoreW
   nextSnapshot time
   // Retention policy items
   //
-  // Each entry carries frequencyType (hourly, daily, weekly, monthly, or
-  // yearly), frequencyInterval, retentionUnit (days, weeks, months, or years),
+  // Each entry carries frequencyType (hourly, daily, weekly, monthly, yearly,
+  // or ondemand), frequencyInterval, retentionUnit (days, weeks, months, or years),
   // and retentionValue. An empty list means no snapshots are retained on a
   // schedule.
   policyItems []dict
@@ -580,6 +625,22 @@ mongodbatlas.flexCluster @defaults("name backingProviderName regionName stateNam
   terminationProtectionEnabled bool
   // Standard SRV connection string clients use to reach the deployment, null while it is still being created
   standardSrvConnectionString string
+  // Whether the deployment has a public endpoint
+  //
+  // True when Atlas reports a standardSrvConnectionString, which is the
+  // address of the deployment's public endpoint. Null while the deployment is
+  // being created.
+  publicNetworkAccess() bool
+  // Whether the deployment accepts connections from the internet
+  //
+  // True when publicNetworkAccess is true and the project IP access list admits
+  // the internet. Atlas admits a client only when an access list entry matches
+  // it, so an empty list admits no one
+  // (https://www.mongodb.com/docs/atlas/security/ip-access-list/). The list
+  // admits the internet when its CIDR blocks and addresses together cover a
+  // large part of the address space, such as 0.0.0.0/0, ::/0, 0.0.0.0/1 with
+  // 128.0.0.0/1, or 2000::/3. Null while the deployment is being created.
+  internetReachable() bool
   // Resource tags applied to the deployment
   tags map[string]string
   // Time the deployment was created
@@ -598,7 +659,7 @@ mongodbatlas.snapshotExportBucket @defaults("bucketName cloudProvider") {
   id string
   // Name of the storage bucket (an AWS S3 bucket or an Azure Blob Storage container)
   bucketName string
-  // Cloud provider hosting the bucket (AWS or AZURE)
+  // Cloud provider hosting the bucket (AWS, AZURE, or GCP)
   cloudProvider string
   // Azure region the storage account is in, null for an AWS bucket
   region string
@@ -644,7 +705,7 @@ mongodbatlas.searchIndex @defaults("name type database collectionName status") {
   collectionName string
   // Build status
   //
-  // One of READY, BUILDING, FAILED, STALE, PENDING, or DELETING.
+  // One of READY, BUILDING, FAILED, STALE, PENDING, DELETING, or DOES_NOT_EXIST.
   status string
   // Whether the index is currently queryable
   queryable bool
@@ -781,21 +842,61 @@ mongodbatlas.auditConfig @defaults("enabled auditAuthorizationSuccess") {
 //
 // The customer-managed encryption-at-rest settings for the project. Covers
 // whether encryption at rest with a customer key is enabled for each cloud
-// provider (AWS KMS, Azure Key Vault, Google Cloud KMS) and for search nodes.
-// Key material is never exposed.
+// provider (AWS KMS, Azure Key Vault, Google Cloud KMS) and for search nodes,
+// which key in the customer's cloud account protects the data, whether Atlas
+// reaches the key service over private networking, and the cloud provider
+// access role Atlas assumes to use an Azure or Google Cloud key. Key material,
+// access keys, client secrets, and service account keys are never exposed.
 mongodbatlas.encryptionConfig @defaults("awsKmsEnabled azureKeyVaultEnabled googleCloudKmsEnabled") {
   // Whether AWS KMS customer-key encryption at rest is enabled
   awsKmsEnabled bool
   // Whether the AWS KMS configuration is valid
   awsKmsValid bool
+  // AWS KMS customer master key
+  //
+  // The AWS KMS key that encrypts the project's MongoDB master keys, as
+  // configured in Atlas (a key id or ARN). Matches the `id` or `arn` of an
+  // `aws.kms.key` in the customer's AWS account.
+  awsKmsCustomerMasterKeyId string
+  // AWS region of the KMS key
+  awsKmsRegion string
+  // Whether Atlas reaches AWS KMS over private networking
+  awsKmsRequirePrivateNetworking bool
   // Whether Azure Key Vault customer-key encryption at rest is enabled
   azureKeyVaultEnabled bool
   // Whether the Azure Key Vault configuration is valid
   azureKeyVaultValid bool
+  // Azure Key Vault key identifier
+  //
+  // The URL of the Key Vault key that encrypts the project's MongoDB master
+  // keys, for example `https://myvault.vault.azure.net/keys/atlas/0123abcd`.
+  azureKeyVaultKeyIdentifier string
+  // Name of the Azure Key Vault that holds the key
+  azureKeyVaultName string
+  // Azure resource group of the Key Vault
+  azureKeyVaultResourceGroupName string
+  // Azure subscription id of the Key Vault
+  azureKeyVaultSubscriptionId string
+  // Azure tenant id of the Key Vault
+  azureKeyVaultTenantId string
+  // Azure environment of the Key Vault (AZURE, AZURE_CHINA, or AZURE_US_GOVERNMENT)
+  azureKeyVaultEnvironment string
+  // Whether Atlas reaches Azure Key Vault over private networking
+  azureKeyVaultRequirePrivateNetworking bool
+  // Cloud provider access role Atlas assumes to use the Azure Key Vault key
+  azureKeyVaultAccessRole() mongodbatlas.cloudProviderAccessRole
   // Whether Google Cloud KMS customer-key encryption at rest is enabled
   googleCloudKmsEnabled bool
   // Whether the Google Cloud KMS configuration is valid
   googleCloudKmsValid bool
+  // Google Cloud KMS key version resource name
+  //
+  // The full resource name of the Cloud KMS key version that encrypts the
+  // project's MongoDB master keys, for example
+  // `projects/p/locations/us-east4/keyRings/r/cryptoKeys/k/cryptoKeyVersions/1`.
+  googleCloudKmsKeyVersionResourceId string
+  // Cloud provider access role Atlas assumes to use the Google Cloud KMS key
+  googleCloudKmsAccessRole() mongodbatlas.cloudProviderAccessRole
   // Whether encryption at rest is enabled for search nodes
   enabledForSearchNodes bool
 }
@@ -1156,11 +1257,12 @@ private mongodbatlas.databaseUserCertificate @defaults("subject notAfter") {
 // The project's external authentication configuration. Covers the LDAP host
 // used for authentication and authorization, the account Atlas binds with, the
 // authorization query template, the username-to-distinguished-name mappings,
-// and whether a customer certificate authority is configured for X.509
-// database users. The LDAP bind password and the certificate authority material
-// are never exposed; ldapCaCertificateConfigured and customerX509CasConfigured
-// report only whether each is set. An LDAP host reachable on a port that does
-// not carry TLS makes the credentials that cross it readable in transit.
+// and the certificate authorities trusted for LDAP and for X.509 database
+// users. The LDAP bind password is never exposed. The CA certificates are
+// parsed in ldapCaCertificates and customerX509CaCertificates, which give each
+// authority's issuer, expiry, signature algorithm, and public key algorithm and
+// size. An LDAP host reachable on a port that does not carry TLS makes the
+// credentials that cross it readable in transit.
 mongodbatlas.userSecurityConfig @defaults("ldapAuthenticationEnabled ldapHostname ldapPort") {
   // Whether database users may authenticate against the LDAP host
   ldapAuthenticationEnabled bool
@@ -1179,10 +1281,19 @@ mongodbatlas.userSecurityConfig @defaults("ldapAuthenticationEnabled ldapHostnam
   ldapAuthzQueryTemplate string
   // Whether a certificate authority is configured for verifying the LDAP host
   ldapCaCertificateConfigured bool
+  // Certificate authorities trusted for verifying the LDAP host
+  //
+  // Null when the project has no LDAP configuration, empty when LDAP is
+  // configured without a certificate authority.
+  ldapCaCertificates() []network.certificate
   // Username to distinguished name mappings, each with match, ldapQuery, and substitution
   ldapUserToDnMappings []dict
   // Whether a customer certificate authority is configured for X.509 database users
   customerX509CasConfigured bool
+  // Customer certificate authorities that sign the client certificates of X.509 database users
+  //
+  // Empty when no customer certificate authority is configured.
+  customerX509CaCertificates() []network.certificate
 }
 
 // MongoDB Atlas maintenance window
@@ -1192,9 +1303,13 @@ mongodbatlas.userSecurityConfig @defaults("ldapAuthenticationEnabled ldapHostnam
 // out of, whether the window auto-defers on first use, and how many times the
 // currently scheduled maintenance has been deferred. Repeated deferral is how a
 // cluster stays on an unpatched build, and numberOfDeferrals is what makes that
-// countable.
+// countable. The maintenance wave places the project in the organization's
+// rollout order, so a production project in an early wave receives maintenance
+// before it has been proven on the projects that should go first.
 mongodbatlas.maintenanceWindowConfig @defaults("dayOfWeek hourOfDay numberOfDeferrals") {
-  // Day of the week the window starts on, 1 for Sunday through 7 for Saturday
+  // Day of the week the window starts on
+  //
+  // 1 for Sunday through 7 for Saturday, null when no maintenance window is configured.
   dayOfWeek int
   // Hour of the day the window starts at, on a 24-hour clock
   hourOfDay int
@@ -1210,6 +1325,22 @@ mongodbatlas.maintenanceWindowConfig @defaults("dayOfWeek hourOfDay numberOfDefe
   protectedHoursStartHourOfDay int
   // Hour of the day the protected period ends at, null when none is set
   protectedHoursEndHourOfDay int
+  // Maintenance wave explicitly assigned to the project
+  //
+  // A value from 1 to 3. Atlas finishes maintenance on every project in a wave
+  // before it starts the next wave, beginning with wave 1. Null when no wave has
+  // been assigned. When the organization derives waves from environment tags, this
+  // stored value is kept but not used for scheduling; effectiveWaveAssignment is
+  // the wave Atlas actually uses.
+  waveAssignment int
+  // Maintenance wave Atlas uses when scheduling maintenance for the project
+  //
+  // Differs from waveAssignment when the organization derives waves from
+  // environment tags, or when the project's organization follows the maintenance
+  // sequencing of a linked paying organization. Without an explicit assignment,
+  // Atlas places projects that have no maintenance window configured in wave 1
+  // and projects that have one in wave 2. Null when Atlas does not report it.
+  effectiveWaveAssignment int
 }
 
 // MongoDB Atlas alert configuration
@@ -1378,7 +1509,7 @@ mongodbatlas.projectUser @defaults("username roles orgMembershipStatus") {
   username string
   // Roles the user holds on the project
   roles []string
-  // Organization membership status (ACTIVE or PENDING)
+  // Organization membership status (ACTIVE, PENDING, INVITATION_EXPIRED, or INVITATION_REJECTED)
   orgMembershipStatus string
   // Time the user last authenticated, null when they never have
   lastAuth time
@@ -1434,11 +1565,10 @@ mongodbatlas.projectInvitation @defaults("username roles expiresAt") {
 // The link between one organization and an identity federation, keyed by
 // organization id. Covers whether sign-in is restricted to the federated
 // domains, which domains those are, the roles every federated user receives on
-// sign-in regardless of any mapping, whether just-in-time user provisioning is
-// switched off, the identity provider that authenticates sign-in, the providers
-// authorized for database access, and the mappings from provider group to Atlas
-// role. postAuthRoleGrants is a blanket grant, so a privileged role listed
-// there reaches every user the provider authenticates.
+// sign-in regardless of any mapping, the identity provider that authenticates
+// sign-in, the providers authorized for database access, and the mappings from
+// provider group to Atlas role. postAuthRoleGrants is a blanket grant, so a
+// privileged role listed there reaches every user the provider authenticates.
 mongodbatlas.connectedOrgConfig @defaults("orgId domainRestrictionEnabled") {
   // Organization id
   orgId string
@@ -1449,7 +1579,10 @@ mongodbatlas.connectedOrgConfig @defaults("orgId domainRestrictionEnabled") {
   // Roles granted to every federated user on sign-in, independent of any role mapping
   postAuthRoleGrants []string
   // Whether just-in-time provisioning of new users is disabled
-  instantUserProvisioningDisabled bool
+  //
+  // No longer reported. The Atlas Admin API dropped this setting from the
+  // connected organization, so the field is always null and has no replacement.
+  instantUserProvisioningDisabled @maturity("deprecated") bool
   // Login names of users that exist both inside and outside the federation
   conflictingUsernames []string
   // Identity provider that authenticates sign-in for the organization
@@ -1592,4 +1725,81 @@ private mongodbatlas.dataFederation.store @defaults("name provider bucket") {
   clusterName string
   // Additional storage classes the store reads from
   additionalStorageClasses []string
+}
+
+// MongoDB Atlas Stream Processing workspace
+//
+// A stream processing workspace (also called a stream processing instance) in
+// the project, keyed by name. Covers the cloud provider and region it processes
+// data in, the failover regions, the hostnames clients connect to, the
+// processing tier, and the connections its stream processors use. Select a
+// workspace by name, for example
+// `mongodbatlas.streamWorkspaces.where(name == "orders")`.
+mongodbatlas.streamWorkspace @defaults("name cloudProvider region") {
+  // Workspace id
+  id string
+  // Workspace name
+  name string
+  // Cloud provider the workspace processes data in
+  cloudProvider string
+  // Region the workspace processes data in
+  region string
+  // Regions the workspace fails over to, each as provider and region
+  failoverRegions []dict
+  // Hostnames clients connect to the workspace on
+  hostnames []string
+  // Processing tier (such as SP10, SP30, or SP50)
+  tier string
+  // Largest processing tier the workspace may scale to
+  maxTierSize string
+  // Connections the workspace's stream processors use
+  connections() []mongodbatlas.streamConnection
+}
+
+// MongoDB Atlas Stream Processing connection
+//
+// One connection in a stream processing workspace's connection registry, keyed
+// by name within the workspace. Covers the connection type (such as Kafka,
+// Cluster, Https, AWSLambda, or S3), its state, and for a Kafka
+// connection the bootstrap servers, the transport security protocol, the SASL
+// mechanism, the broker CA certificate trusted for TLS, the client certificate
+// presented for mutual TLS, and the networking path. A Cluster connection
+// references the Atlas cluster it reads. Passwords, client secrets, and private
+// keys are write-only in Atlas and never exposed. Find Kafka connections that
+// send data without TLS with
+// `mongodbatlas.streamWorkspaces { connections.where(type == "Kafka" && securityProtocol == "SASL_PLAINTEXT") }`.
+mongodbatlas.streamConnection @defaults("name type securityProtocol") {
+  // Connection id
+  id string
+  // Connection name
+  name string
+  // Connection type (such as Kafka, Cluster, Sample, Https, AWSLambda, or S3)
+  type string
+  // Connection state reported by Atlas
+  state string
+  // Region of the connection, for connection types that set one
+  region string
+  // Error Atlas reported for the connection, empty when it has none
+  errorMessage string
+  // Kafka bootstrap servers as host and port
+  bootstrapServers []string
+  // Kafka transport security protocol
+  //
+  // One of SASL_PLAINTEXT, SASL_SSL, or SSL. SASL_PLAINTEXT sends data and
+  // credentials to the brokers without TLS.
+  securityProtocol string
+  // CA certificates trusted when connecting to the Kafka brokers over TLS
+  brokerCertificates() []network.certificate
+  // Kafka SASL mechanism (such as PLAIN, SCRAM-256, SCRAM-512, or OAUTHBEARER)
+  authenticationMechanism string
+  // Kafka SASL OAUTHBEARER method (such as OIDC)
+  authenticationMethod string
+  // Kafka user name the connection authenticates as
+  authenticationUsername string
+  // Client certificates presented to the Kafka brokers for mutual TLS
+  clientCertificates() []network.certificate
+  // Networking path to the Kafka brokers (PUBLIC, VPC, PRIVATE_LINK, or TRANSIT_GATEWAY)
+  networkAccessType string
+  // Atlas cluster a Cluster connection reads from and writes to
+  cluster() mongodbatlas.cluster
 }

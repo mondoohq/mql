@@ -14,6 +14,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/datadog/connection"
+	"go.mondoo.com/mql/types"
 )
 
 // isNotFound reports a 404, which the restriction policy endpoint returns for a
@@ -65,9 +66,9 @@ func restrictionPolicyFor(runtime *plugin.Runtime, resourceType, resourceId stri
 	data := resp.GetData()
 	attrs := data.GetAttributes()
 
-	bindings := []interface{}{}
+	bindings := []any{}
 	for _, binding := range attrs.GetBindings() {
-		bindings = append(bindings, map[string]interface{}{
+		bindings = append(bindings, map[string]any{
 			"relation":   binding.GetRelation(),
 			"principals": toAnyStrings(binding.GetPrincipals()),
 		})
@@ -75,7 +76,7 @@ func restrictionPolicyFor(runtime *plugin.Runtime, resourceType, resourceId stri
 
 	res, err := CreateResource(runtime, "datadog.restrictionPolicy", map[string]*llx.RawData{
 		"id":       llx.StringData(data.GetId()),
-		"bindings": llx.ArrayData(bindings, "\x13"),
+		"bindings": llx.ArrayData(bindings, types.Dict),
 	})
 	if err != nil {
 		return nil, err
@@ -105,14 +106,14 @@ func (r *mqlDatadogSecurityRule) restrictionPolicy() (*mqlDatadogRestrictionPoli
 
 // --- Shared dashboards ---
 
-func (r *mqlDatadogDashboard) sharedDashboards() ([]interface{}, error) {
+func (r *mqlDatadogDashboard) sharedDashboards() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DatadogConnection)
 	api := datadogV2.NewDashboardSharingApi(conn.ApiClient())
 
 	resp, httpResp, err := api.ListSharedDashboardsByDashboardId(conn.AuthCtx(), r.Id.Data)
 	if err != nil {
 		if isNotFound(httpResp) {
-			return []interface{}{}, nil
+			return []any{}, nil
 		}
 		if isForbidden(httpResp) {
 			log.Warn().Str("dashboard", r.Id.Data).Msg("datadog> dashboard shares not available (403 Forbidden)")
@@ -121,12 +122,12 @@ func (r *mqlDatadogDashboard) sharedDashboards() ([]interface{}, error) {
 		return nil, err
 	}
 
-	all := []interface{}{}
+	all := []any{}
 	for _, share := range resp.GetData() {
 		attrs := share.GetAttributes()
 		rels := share.GetRelationships()
 
-		invitees := []interface{}{}
+		invitees := []any{}
 		for _, invitee := range attrs.GetInvitees() {
 			invitees = append(invitees, invitee.GetEmail())
 		}
@@ -137,8 +138,8 @@ func (r *mqlDatadogDashboard) sharedDashboards() ([]interface{}, error) {
 			"publicUrl":         llx.StringData(attrs.GetUrl()),
 			"shareType":         llx.StringData(string(attrs.GetShareType())),
 			"status":            llx.StringData(string(attrs.GetStatus())),
-			"embeddableDomains": llx.ArrayData(toAnyStrings(attrs.GetEmbeddableDomains()), "\x02"),
-			"invitees":          llx.ArrayData(invitees, "\x02"),
+			"embeddableDomains": llx.ArrayData(toAnyStrings(attrs.GetEmbeddableDomains()), types.String),
+			"invitees":          llx.ArrayData(invitees, types.String),
 			"expiration":        llx.TimeDataPtr(timePtr(attrs.GetExpiration())),
 			"lastAccessed":      llx.TimeDataPtr(timePtr(attrs.GetLastAccessed())),
 			"createdAt":         llx.TimeDataPtr(timePtr(attrs.GetCreatedAt())),
@@ -186,11 +187,11 @@ func (r *mqlDatadogSharedDashboard) dashboard() (*mqlDatadogDashboard, error) {
 
 // --- Identity provider attribute mappings ---
 
-func (r *mqlDatadog) authnMappings() ([]interface{}, error) {
+func (r *mqlDatadog) authnMappings() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DatadogConnection)
 	api := datadogV2.NewAuthNMappingsApi(conn.ApiClient())
 
-	var all []interface{}
+	var all []any
 	pageSize := int64(100)
 	page := int64(0)
 
@@ -345,7 +346,7 @@ func authnMappingGrants(mapping datadogV2.AuthNMapping) (string, string) {
 
 // --- Log processing pipelines ---
 
-func (r *mqlDatadog) logsPipelines() ([]interface{}, error) {
+func (r *mqlDatadog) logsPipelines() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DatadogConnection)
 	api := datadogV1.NewLogsPipelinesApi(conn.ApiClient())
 
@@ -358,7 +359,7 @@ func (r *mqlDatadog) logsPipelines() ([]interface{}, error) {
 		return nil, err
 	}
 
-	var all []interface{}
+	var all []any
 	for _, pipeline := range pipelines {
 		filterQuery := ""
 		if filter, ok := pipeline.GetFilterOk(); ok && filter != nil {
@@ -372,7 +373,7 @@ func (r *mqlDatadog) logsPipelines() ([]interface{}, error) {
 			"isEnabled":   llx.BoolData(pipeline.GetIsEnabled()),
 			"isReadOnly":  llx.BoolData(pipeline.GetIsReadOnly()),
 			"filterQuery": llx.StringData(filterQuery),
-			"tags":        llx.ArrayData(toAnyStrings(pipeline.GetTags()), "\x02"),
+			"tags":        llx.ArrayData(toAnyStrings(pipeline.GetTags()), types.String),
 		})
 		if err != nil {
 			return nil, err
@@ -388,7 +389,7 @@ func (r *mqlDatadogLogsPipeline) id() (string, error) {
 
 // --- Log forwarding destinations ---
 
-func (r *mqlDatadog) logsCustomDestinations() ([]interface{}, error) {
+func (r *mqlDatadog) logsCustomDestinations() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DatadogConnection)
 	api := datadogV2.NewLogsCustomDestinationsApi(conn.ApiClient())
 
@@ -401,7 +402,7 @@ func (r *mqlDatadog) logsCustomDestinations() ([]interface{}, error) {
 		return nil, err
 	}
 
-	var all []interface{}
+	var all []any
 	for _, dest := range resp.GetData() {
 		attrs := dest.GetAttributes()
 		forwarder := destinationForwarder(attrs)
@@ -416,7 +417,7 @@ func (r *mqlDatadog) logsCustomDestinations() ([]interface{}, error) {
 			"authType":                       llx.StringData(forwarder.authType),
 			"indexName":                      llx.StringData(forwarder.indexName),
 			"forwardTags":                    llx.BoolData(attrs.GetForwardTags()),
-			"forwardTagsRestrictionList":     llx.ArrayData(toAnyStrings(attrs.GetForwardTagsRestrictionList()), "\x02"),
+			"forwardTagsRestrictionList":     llx.ArrayData(toAnyStrings(attrs.GetForwardTagsRestrictionList()), types.String),
 			"forwardTagsRestrictionListType": llx.StringData(string(attrs.GetForwardTagsRestrictionListType())),
 		})
 		if err != nil {
@@ -492,11 +493,11 @@ func destinationForwarder(attrs datadogV2.CustomDestinationResponseAttributes) f
 
 // --- Log restriction queries ---
 
-func (r *mqlDatadog) logsRestrictionQueries() ([]interface{}, error) {
+func (r *mqlDatadog) logsRestrictionQueries() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DatadogConnection)
 	api := datadogV2.NewLogsRestrictionQueriesApi(conn.ApiClient())
 
-	var all []interface{}
+	var all []any
 	pageSize := int64(100)
 	page := int64(0)
 
@@ -542,11 +543,11 @@ func (r *mqlDatadogLogsRestrictionQuery) id() (string, error) {
 	return "datadog.logsRestrictionQuery/" + r.Id.Data, nil
 }
 
-func (r *mqlDatadogLogsRestrictionQuery) roles() ([]interface{}, error) {
+func (r *mqlDatadogLogsRestrictionQuery) roles() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DatadogConnection)
 	api := datadogV2.NewLogsRestrictionQueriesApi(conn.ApiClient())
 
-	all := []interface{}{}
+	all := []any{}
 	pageSize := int64(100)
 	page := int64(0)
 

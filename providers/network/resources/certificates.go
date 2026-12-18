@@ -4,9 +4,6 @@
 package resources
 
 import (
-	"crypto/ecdsa"
-	"crypto/ed25519"
-	"crypto/rsa"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/asn1"
@@ -235,17 +232,25 @@ func certificateHasSCTs(cert *x509.Certificate) bool {
 	return false
 }
 
+// certPublicKey describes a certificate's subject public key.
+type certPublicKey struct {
+	algorithm string
+	bits      int64
+	// curve is empty when the key has no named curve.
+	curve string
+}
+
 func publicKeyBitSize(cert *x509.Certificate) int64 {
-	switch key := cert.PublicKey.(type) {
-	case *rsa.PublicKey:
-		return int64(key.N.BitLen())
-	case *ecdsa.PublicKey:
-		return int64(key.Curve.Params().BitSize)
-	case ed25519.PublicKey:
-		return 256
-	default:
-		return 0
-	}
+	return certificates.PublicKeyBits(cert.PublicKey)
+}
+
+func publicKeyOf(cert *x509.Certificate) certPublicKey {
+	pub := certificates.PublicKey(cert.PublicKeyAlgorithm, cert.PublicKey, cert.RawSubjectPublicKeyInfo)
+	return certPublicKey{algorithm: pub.Algorithm, bits: pub.Bits, curve: pub.Curve}
+}
+
+func signingAlgorithmOf(cert *x509.Certificate) string {
+	return certificates.SignatureAlgorithm(cert.SignatureAlgorithm, cert.Raw)
 }
 
 type mqlCertificateInternal struct {
@@ -291,7 +296,7 @@ func (s *mqlCertificate) getGoCert() error {
 
 		cert := s.cert.Data
 		s.Fingerprints = plugin.TValue[map[string]any]{Data: certificates.Fingerprints(cert), State: plugin.StateIsSet}
-		s.Serial = plugin.TValue[string]{Data: certificates.HexEncodeToHumanString(cert.SerialNumber.Bytes()), State: plugin.StateIsSet}
+		s.Serial = plugin.TValue[string]{Data: certificates.SerialToHumanString(cert.SerialNumber), State: plugin.StateIsSet}
 		s.SubjectKeyID = plugin.TValue[string]{Data: certificates.HexEncodeToHumanString(cert.SubjectKeyId), State: plugin.StateIsSet}
 		s.AuthorityKeyID = plugin.TValue[string]{Data: certificates.HexEncodeToHumanString(cert.AuthorityKeyId), State: plugin.StateIsSet}
 		s.Version = plugin.TValue[int64]{Data: int64(cert.Version), State: plugin.StateIsSet}
@@ -301,13 +306,19 @@ func (s *mqlCertificate) getGoCert() error {
 		diff := cert.NotAfter.Unix() - time.Now().Unix()
 		expiresIn := llx.DurationToTime(diff)
 		s.ExpiresIn = plugin.TValue[*time.Time]{Data: &expiresIn, State: plugin.StateIsSet}
-		s.SigningAlgorithm = plugin.TValue[string]{Data: cert.SignatureAlgorithm.String(), State: plugin.StateIsSet}
+		s.SigningAlgorithm = plugin.TValue[string]{Data: signingAlgorithmOf(cert), State: plugin.StateIsSet}
 		s.Signature = plugin.TValue[string]{Data: hex.EncodeToString(cert.Signature), State: plugin.StateIsSet}
 		s.CrlDistributionPoints = plugin.TValue[[]any]{Data: llx.TArr2Raw(cert.CRLDistributionPoints), State: plugin.StateIsSet}
 		s.OcspServer = plugin.TValue[[]any]{Data: llx.TArr2Raw(cert.OCSPServer), State: plugin.StateIsSet}
 		s.IssuingCertificateUrl = plugin.TValue[[]any]{Data: llx.TArr2Raw(cert.IssuingCertificateURL), State: plugin.StateIsSet}
-		s.PublicKeyAlgorithm = plugin.TValue[string]{Data: cert.PublicKeyAlgorithm.String(), State: plugin.StateIsSet}
-		s.PublicKeyBits = plugin.TValue[int64]{Data: publicKeyBitSize(cert), State: plugin.StateIsSet}
+		pub := publicKeyOf(cert)
+		s.PublicKeyAlgorithm = plugin.TValue[string]{Data: pub.algorithm, State: plugin.StateIsSet}
+		s.PublicKeyBits = plugin.TValue[int64]{Data: pub.bits, State: plugin.StateIsSet}
+		if pub.curve != "" {
+			s.PublicKeyCurve = plugin.TValue[string]{Data: pub.curve, State: plugin.StateIsSet}
+		} else {
+			s.PublicKeyCurve = plugin.TValue[string]{State: plugin.StateIsSet | plugin.StateIsNull}
+		}
 		s.IsExpired = plugin.TValue[bool]{Data: time.Now().After(cert.NotAfter), State: plugin.StateIsSet}
 		s.HasSCTs = plugin.TValue[bool]{Data: certificateHasSCTs(cert), State: plugin.StateIsSet}
 		if cert.MaxPathLen > 0 || cert.MaxPathLenZero {
@@ -561,6 +572,7 @@ func (s *mqlCertificate) revokedAt() (*time.Time, error) {
 }
 
 func (s *mqlCertificate) revocationChecked() (bool, error) {
+	s.RevocationChecked.State = plugin.StateIsSet | plugin.StateIsNull
 	return false, nil
 }
 
@@ -574,6 +586,10 @@ func (s *mqlCertificate) publicKeyAlgorithm() (string, error) {
 
 func (s *mqlCertificate) publicKeyBits() (int64, error) {
 	return 0, s.getGoCert()
+}
+
+func (s *mqlCertificate) publicKeyCurve() (string, error) {
+	return "", s.getGoCert()
 }
 
 func (s *mqlCertificate) isExpired() (bool, error) {

@@ -8,12 +8,13 @@ import (
 	// with the "path" package. path/filepath rewrites separators on Windows,
 	// which produced backslash directory options that the chained helm and
 	// kustomize connections then failed to resolve inside the clone.
+	"maps"
 	gopath "path"
 	"strconv"
 	"strings"
 
 	"github.com/rs/zerolog/log"
-	gitlab "gitlab.com/gitlab-org/api/client-go/v2"
+	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
 	"go.mondoo.com/mql/providers/gitlab/connection"
@@ -63,6 +64,25 @@ func (s *Service) discover(root *inventory.Asset, conn *connection.GitLabConnect
 	// one system or many. This reduces code complexity.
 
 	platformIds := map[string]struct{}{}
+	if wantsInstance(targets, conn) {
+		if a := s.discoverInstance(conn, slices.Contains(targets, DiscoveryInstance)); a != nil {
+			for _, id := range a.PlatformIds {
+				platformIds[id] = struct{}{}
+			}
+			assets = append(assets, a)
+		}
+	}
+
+	// Groups and projects are listed only for targets that use them. On a
+	// large instance walking every group's projects is most of the discovery
+	// cost, and "instance" alone needs none of it. Projects are enumerated from
+	// the groups, and the IaC targets scan the projects.
+	wantProjects := slices.Contains(targets, DiscoveryProject) || containsAny(targets, iacTargets)
+	wantGroups := wantProjects || slices.Contains(targets, DiscoveryGroup) || slices.Contains(targets, DiscoveryAuto)
+	if !wantGroups {
+		return inventoryOf(assets), nil
+	}
+
 	groupAssets, groups, err := s.discoverGroups(root, conn)
 	if err != nil {
 		return nil, err
@@ -82,6 +102,10 @@ func (s *Service) discover(root *inventory.Asset, conn *connection.GitLabConnect
 			}
 			assets = append(assets, g)
 		}
+	}
+
+	if !wantProjects {
+		return inventoryOf(assets), nil
 	}
 
 	projectAssets, projects, err := s.discoverProjects(root, conn, groups)
@@ -113,15 +137,83 @@ func (s *Service) discover(root *inventory.Asset, conn *connection.GitLabConnect
 		assets = append(assets, repos...)
 	}
 
-	if len(assets) == 0 {
-		return nil, nil
-	}
+	return inventoryOf(assets), nil
+}
 
+// inventoryOf wraps the discovered assets, or returns nil when there are none.
+func inventoryOf(assets []*inventory.Asset) *inventory.Inventory {
+	if len(assets) == 0 {
+		return nil
+	}
 	return &inventory.Inventory{
 		Spec: &inventory.InventorySpec{
 			Assets: assets,
 		},
-	}, nil
+	}
+}
+
+// wantsInstance reports whether discovery should try to emit the instance
+// asset. An explicit "instance" target always asks for it. "auto" asks for it
+// only when the scan covers the whole instance: a scan scoped to a group or a
+// project with --group or --project is about that group or project, and an
+// instance asset appearing there would be a surprise.
+func wantsInstance(targets []string, conn *connection.GitLabConnection) bool {
+	if slices.Contains(targets, DiscoveryInstance) {
+		return true
+	}
+	return slices.Contains(targets, DiscoveryAuto) && !conn.IsGroup() && !conn.IsProject()
+}
+
+// isGitLabSaaS reports whether the address is gitlab.com. Accounts there are
+// never instance administrators, and the application settings API answers
+// 403, so the instance asset is not offered for it.
+func isGitLabSaaS(address string) bool {
+	return address == "gitlab.com" || address == "www.gitlab.com"
+}
+
+// discoverInstance returns the asset for the instance itself, or nil when the
+// token cannot read instance settings. Being an administrator is what the
+// application settings API requires, so it is checked once with GET /user
+// rather than by letting every instance check fail on the asset. A token that
+// is not an administrator's is skipped quietly under "auto" and with a warning
+// when "instance" was asked for by name.
+func (s *Service) discoverInstance(conn *connection.GitLabConnection, explicit bool) *inventory.Asset {
+	skip := log.Debug()
+	if explicit {
+		skip = log.Warn()
+	}
+
+	address := instanceAddress(conn.Client().BaseURL())
+	if address == "" {
+		return nil
+	}
+	if isGitLabSaaS(address) {
+		skip.Msg("skipping gitlab instance discovery, gitlab.com has no instance asset")
+		return nil
+	}
+
+	user, _, err := conn.Client().Users.CurrentUser()
+	if err != nil {
+		skip.Err(err).Msg("skipping gitlab instance discovery, cannot read the current user")
+		return nil
+	}
+	if user == nil || !user.IsAdmin {
+		skip.Str("instance", address).Msg("skipping gitlab instance discovery, the token does not belong to an administrator")
+		return nil
+	}
+
+	conf := conn.Conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.ID()))
+	conf.Type = GitlabInstanceConnection
+	// Replaced wholesale, like the group and project assets: a --group or
+	// --project left on this config would make the connection resolve them.
+	conf.Options = map[string]string{
+		"url": conn.Conf.Options["url"],
+	}
+	asset := &inventory.Asset{
+		Connections: []*inventory.Config{conf},
+	}
+	detectAsInstance(asset, address)
+	return asset
 }
 
 func (s *Service) discoverGroups(root *inventory.Asset, conn *connection.GitLabConnection) ([]*inventory.Asset, []*gitlab.Group, error) {
@@ -267,7 +359,7 @@ func discoverGroupProjects(conn *connection.GitLabConnection, gid any) ([]*gitla
 	page := int64(1)
 	projects := []*gitlab.Project{}
 	for {
-		projs, resp, err := conn.Client().Groups.ListGroupProjects(gid, &gitlab.ListGroupProjectsOptions{ListOptions: gitlab.ListOptions{Page: page, PerPage: perPage}})
+		projs, resp, err := conn.Client().Groups.ListGroupProjects(gid, &gitlab.ListGroupProjectsOptions{Page: page, PerPage: perPage})
 		if err != nil {
 			return nil, err
 		}
@@ -319,7 +411,7 @@ func listAllGroups(conn *connection.GitLabConnection) ([]*gitlab.Group, error) {
 	page := int64(1)
 	groups := []*gitlab.Group{}
 	for {
-		grps, resp, err := conn.Client().Groups.ListGroups(&gitlab.ListGroupsOptions{ListOptions: gitlab.ListOptions{Page: page, PerPage: perPage}})
+		grps, resp, err := conn.Client().Groups.ListGroups(&gitlab.ListGroupsOptions{Page: page, PerPage: perPage})
 		if err != nil {
 			return nil, err
 		}
@@ -354,9 +446,7 @@ func (s *Service) discoverTypes(targets []string, conn *connection.GitLabConnect
 				"ssh-url":  project.SSHURLToRepo,
 				"http-url": project.HTTPURLToRepo,
 			}
-			for k, v := range extra {
-				opts[k] = v
-			}
+			maps.Copy(opts, extra)
 			return opts
 		}
 
@@ -475,9 +565,7 @@ type discoveredTypes struct {
 // handled separately via cloudformationTemplatePaths.
 func discoverRepoTypes(client *gitlab.Client, pid any) (*discoveredTypes, error) {
 	opts := &gitlab.ListTreeOptions{
-		ListOptions: gitlab.ListOptions{
-			PerPage: 100,
-		},
+		PerPage:   100,
 		Recursive: gitlab.Ptr(true),
 	}
 
@@ -544,7 +632,7 @@ func discoverRepoTypes(client *gitlab.Client, pid any) (*discoveredTypes, error)
 // returns matches in pages of 20 by default; we follow pagination so a project
 // with many templates is not silently truncated.
 func cloudformationTemplatePaths(client *gitlab.Client, pid any) ([]string, error) {
-	opts := &gitlab.SearchOptions{ListOptions: gitlab.ListOptions{PerPage: 100}}
+	opts := &gitlab.SearchOptions{PerPage: 100}
 	var paths []string
 	seen := map[string]bool{}
 	for {
@@ -589,7 +677,7 @@ func gitCredentials(in []*vault.Credential) []*vault.Credential {
 // isHiddenPath reports whether any path segment is hidden (starts with a dot),
 // e.g. files under .gitlab/ or a top-level .gitlab-ci.yml.
 func isHiddenPath(p string) bool {
-	for _, fragment := range strings.Split(p, "/") {
+	for fragment := range strings.SplitSeq(p, "/") {
 		if strings.HasPrefix(fragment, ".") {
 			return true
 		}

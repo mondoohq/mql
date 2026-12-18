@@ -1,0 +1,19 @@
+# This is private data. Do not parse.
+UID=501
+USER=alice
+ACTIVE=1
+IS_DISPLAY=1
+STATE=active
+REMOTE=1
+TYPE=tty
+ORIGINAL_TYPE=tty
+CLASS=user
+SCOPE=session-8.scope
+FIFO=/run/systemd/sessions/8.ref
+REMOTE_HOST=192.168.5.2
+SERVICE=sshd
+POSITION=0
+LEADER=1826
+AUDIT=8
+REALTIME=1796924371296998
+MONOTONIC=7859652

@@ -5,6 +5,7 @@ package resources
 
 import (
 	"net"
+	"strconv"
 	"strings"
 )
 
@@ -37,8 +38,20 @@ func normalizeProtocol(protocol string) string {
 	case "icmpv6", "58":
 		return protocolIcmpv6
 	default:
-		return protocol
+		// Numbers ("6", "17", "1") already are their protocol number.
+		return strings.TrimSpace(protocol)
 	}
+}
+
+// isKnownProtocol reports whether a normalized protocol is one rule matching
+// can compare: the wildcard or an IP protocol number (0-255). A name that did
+// not fold onto a number is not.
+func isKnownProtocol(protocol string) bool {
+	if protocol == protocolAll {
+		return true
+	}
+	n, err := strconv.Atoi(protocol)
+	return err == nil && n >= 0 && n <= 255
 }
 
 // protocolCovers reports whether a rule for protocol outer applies to every
@@ -143,6 +156,32 @@ func newPortRange(from, to int64) portRange {
 		from, to = to, from
 	}
 	return portRange{from: from, to: to}
+}
+
+// maxPort is the highest TCP or UDP port number.
+const maxPort = 65535
+
+// securityGroupRulePorts returns the TCP and UDP ports a security group rule
+// admits. ok is false for a rule whose protocol carries no ports: ICMP, where
+// fromPort and toPort hold the ICMP type and code, and any other IP protocol
+// such as ESP. An all-traffic rule admits every port, and so does a TCP or UDP
+// rule whose range is unset.
+func securityGroupRulePorts(protocol string, from, to int64) (portRange, bool) {
+	if strings.TrimSpace(protocol) == "" {
+		return portRange{}, false
+	}
+	switch normalizeProtocol(protocol) {
+	case protocolAll:
+		return portRange{from: 0, to: maxPort}, true
+	case protocolTcp, protocolUdp:
+		r := newPortRange(from, to)
+		if r.all {
+			return portRange{from: 0, to: maxPort}, true
+		}
+		return r, true
+	default:
+		return portRange{}, false
+	}
 }
 
 // covers reports whether every port in other falls inside r.

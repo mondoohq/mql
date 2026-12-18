@@ -1,0 +1,20 @@
+{
+  "request_id": "e9cee395-995d-ab0c-bccf-cb84d7075aa3",
+  "lease_id": "",
+  "renewable": false,
+  "lease_duration": 0,
+  "data": {
+    "disable_iss_validation": true,
+    "disable_local_ca_jwt": true,
+    "issuer": "",
+    "kubernetes_ca_cert": "-----BEGIN CERTIFICATE-----\nMIIBTzCB9qADAgECAhQLZ1aLuuacYdPDeW6HQrcMJb3twzAKBggqhkjOPQQDAjAO\nMQwwCgYDVQQDDANrOHMwHhcNMjYxMjAxMTQxMzAyWhcNMjYxMjMxMTQxMzAyWjAO\nMQwwCgYDVQQDDANrOHMwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAS0snh1g4ed\nUURbixDSUeEic/zUU9hyy5n8Yj8ic1APOVrJO+g7bYEPLWzOi6Oi4mVgIvoU7FBF\nEKsIIbVO4v/iozIwMDAdBgNVHQ4EFgQU+hhADMYLDmZI/obCYziKgqTbKxMwDwYD\nVR0TAQH/BAUwAwEB/zAKBggqhkjOPQQDAgNIADBFAiEAqnERK/3ExjFd/SH0gTI8\nolkfU2v59q1buBwAJlet3BMCIC+sKIN1d04JjmPXOH7/tiS/fD3hx0scnVzcsICK\nsfk9\n-----END CERTIFICATE-----\n",
+    "kubernetes_host": "https://10.0.0.1:443",
+    "pem_keys": [],
+    "token_reviewer_jwt_set": false,
+    "use_annotations_as_alias_metadata": false
+  },
+  "wrap_info": null,
+  "warnings": null,
+  "auth": null,
+  "mount_type": "kubernetes"
+}

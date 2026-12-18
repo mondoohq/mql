@@ -4,8 +4,13 @@ package resources
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 
+	cloudflare "github.com/cloudflare/cloudflare-go/v7"
+	"github.com/cloudflare/cloudflare-go/v7/origin_tls_compliance_modes"
+	"github.com/cloudflare/cloudflare-go/v7/ssl"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
@@ -167,12 +172,93 @@ func (c *mqlCloudflareZone) settings() (*mqlCloudflareZoneSettings, error) {
 		"developmentMode":   llx.StringData(extractSettingStr(settings, "development_mode")),
 		"nelEnabled":        llx.BoolDataPtr(extractSettingNestedBool(settings, "nel", "enabled")),
 		"replaceInsecureJs": llx.StringData(extractSettingStr(settings, "replace_insecure_js")),
+		"sha1Support":       llx.StringData(extractSettingStr(settings, "sha1_support")),
 	})
 	if err != nil {
 		return nil, err
 	}
 
-	return res.(*mqlCloudflareZoneSettings), nil
+	zs := res.(*mqlCloudflareZoneSettings)
+	zs.zoneID = c.Id.Data
+	return zs, nil
+}
+
+type mqlCloudflareZoneSettingsInternal struct {
+	zoneID string
+}
+
+// zoneSettingsReadPermission is the API token permission the per-setting zone
+// endpoints require.
+const zoneSettingsReadPermission = "Zone Settings Read"
+
+// isStatusNotFound reports a 404 from the Cloudflare API.
+func isStatusNotFound(err error) bool {
+	var apiErr *cloudflare.Error
+	return errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound
+}
+
+// originTlsComplianceModes reads the zone's origin_tls_compliance_modes
+// setting. The bulk settings response does not carry it, so it costs its own
+// call. Every plan has the setting, so a refusal is an error; a 404 means the
+// zone has no such setting and reads as null.
+func (s *mqlCloudflareZoneSettings) originTlsComplianceModes() ([]any, error) {
+	conn := s.MqlRuntime.Connection.(*connection.CloudflareConnection)
+	resp, err := conn.Cf.OriginTLSComplianceModes.Get(context.Background(), origin_tls_compliance_modes.OriginTLSComplianceModeGetParams{
+		ZoneID: cloudflare.F(s.zoneID),
+	})
+	if err != nil {
+		if isStatusNotFound(err) {
+			s.OriginTlsComplianceModes.State = plugin.StateIsSet | plugin.StateIsNull
+			return nil, nil
+		}
+		return nil, refusedErr(err, zoneSettingsReadPermission)
+	}
+	modes, ok := complianceModes(resp)
+	if !ok {
+		s.OriginTlsComplianceModes.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return modes, nil
+}
+
+// complianceModes returns the configured modes, or false when the response
+// carries no value at all. An empty list is a real answer: no constraint.
+func complianceModes(resp *origin_tls_compliance_modes.OriginTLSComplianceModeGetResponse) ([]any, bool) {
+	if resp == nil || resp.JSON.Value.IsNull() {
+		return nil, false
+	}
+	return convert.SliceAnyToInterface(resp.Value), true
+}
+
+// autoOriginTlsKexEnabled reads the zone's auto_origin_tls_kex setting, with
+// the same error handling as originTlsComplianceModes.
+func (s *mqlCloudflareZoneSettings) autoOriginTlsKexEnabled() (bool, error) {
+	conn := s.MqlRuntime.Connection.(*connection.CloudflareConnection)
+	resp, err := conn.Cf.SSL.AutoOriginTLSKex.Get(context.Background(), ssl.AutoOriginTLSKexGetParams{
+		ZoneID: cloudflare.F(s.zoneID),
+	})
+	if err != nil {
+		if isStatusNotFound(err) {
+			s.AutoOriginTlsKexEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+			return false, nil
+		}
+		return false, refusedErr(err, zoneSettingsReadPermission)
+	}
+	enabled, ok := autoOriginTlsKex(resp)
+	if !ok {
+		s.AutoOriginTlsKexEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return enabled, nil
+}
+
+// autoOriginTlsKex returns the enabled flag, and false for ok when the
+// response does not carry it, so an unreported setting is not read as off.
+func autoOriginTlsKex(resp *ssl.AutoOriginTLSKexGetResponse) (enabled bool, ok bool) {
+	if resp == nil || resp.JSON.Enabled.IsNull() {
+		return false, false
+	}
+	return resp.Enabled, true
 }
 
 // botManagementSettings mirrors the zone bot-management response. cloudflare-go
@@ -191,6 +277,13 @@ type botManagementSettings struct {
 	AutoUpdateModel              *bool   `json:"auto_update_model"`
 	UsingLatestModel             *bool   `json:"using_latest_model"`
 	AIBotsProtection             *string `json:"ai_bots_protection"`
+	AITraining                   *string `json:"ai_training"`
+	AIUser                       *string `json:"ai_user"`
+	AISearch                     *string `json:"ai_search"`
+	CrawlerProtection            *string `json:"crawler_protection"`
+	// SiteInsightsSharingEnabled is omitted when no explicit choice is
+	// stored, so nil reads as null rather than as an opt-out.
+	SiteInsightsSharingEnabled *bool `json:"site_insights_sharing_enabled"`
 }
 
 func (c *mqlCloudflareZone) botManagement() (*mqlCloudflareZoneBotManagement, error) {
@@ -222,6 +315,11 @@ func (c *mqlCloudflareZone) botManagement() (*mqlCloudflareZoneBotManagement, er
 		"autoUpdateModel":              llx.BoolDataPtr(bm.AutoUpdateModel),
 		"usingLatestModel":             llx.BoolDataPtr(bm.UsingLatestModel),
 		"aiBotsProtection":             llx.StringDataPtr(bm.AIBotsProtection),
+		"aiTraining":                   llx.StringDataPtr(bm.AITraining),
+		"aiUser":                       llx.StringDataPtr(bm.AIUser),
+		"aiSearch":                     llx.StringDataPtr(bm.AISearch),
+		"crawlerProtection":            llx.StringDataPtr(bm.CrawlerProtection),
+		"siteInsightsSharingEnabled":   llx.BoolDataPtr(bm.SiteInsightsSharingEnabled),
 	})
 	if err != nil {
 		return nil, err

@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
@@ -23,6 +24,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/upstream"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
 	"go.mondoo.com/mql/providers/os/connection/container"
+	"go.mondoo.com/mql/providers/os/connection/container/image"
 	"go.mondoo.com/mql/providers/os/connection/device"
 	"go.mondoo.com/mql/providers/os/connection/docker"
 	"go.mondoo.com/mql/providers/os/connection/fs"
@@ -35,20 +37,134 @@ import (
 	"go.mondoo.com/mql/providers/os/connection/winrm"
 	"go.mondoo.com/mql/providers/os/detector"
 	"go.mondoo.com/mql/providers/os/id"
+	"go.mondoo.com/mql/providers/os/id/ids"
 	"go.mondoo.com/mql/providers/os/resources"
 	"go.mondoo.com/mql/providers/os/resources/discovery/docker_engine"
 	"go.mondoo.com/mql/providers/os/resources/discovery/mcp_servers"
+	"go.mondoo.com/mql/providers/os/resources/discovery/websites"
 	"go.mondoo.com/mql/utils/stringx"
 )
 
 type Service struct {
 	*plugin.Service
+
+	// deferredDetects tracks platform detection that Connect skipped, keyed by
+	// connection id. See ensurePlatformDetected.
+	deferredDetects sync.Map
 }
 
 func Init() *Service {
 	return &Service{
 		Service: plugin.NewService(),
 	}
+}
+
+// deferredDetect is one connection's postponed platform detection. The once
+// keeps concurrent field reads from detecting several times over, and holding
+// the error keeps a failure from being retried on every subsequent field.
+type deferredDetect struct {
+	once sync.Once
+	err  error
+}
+
+// GetData serves a resource field, after making sure the connection knows what
+// platform it is talking to.
+//
+// Connect skips detection for a connection that delays discovery, and for a
+// container image that is every connection: the image connection constructor
+// sets DelayDiscovery during Connect precisely so the layers are not downloaded
+// just to answer "what is this". Detection then happens in the second, post
+// discovery connect.
+//
+// Between those two points the connection is live and can be queried, and until
+// this guard existed it answered with no platform at all -- so every resource
+// that reads conn.Asset().Platform saw nil. That is not a clean failure:
+// Platform.IsFamily is nil-safe and returns false, so a chain like
+//
+//	platform.IsFamily("linux") || ... || platform.Name == "aix"
+//
+// short-circuits past the safe calls and dereferences nil on the last one. The
+// plugin layer recovers the panic and answers the query with an error, so the
+// scan completes, reports the check as "error", and exits 0.
+//
+// Detecting here rather than at Connect keeps what DelayDiscovery is for -- no
+// work until something actually asks -- while making the platform available to
+// whatever asked. A resource query is exactly the point at which the platform
+// is needed and the cost is warranted.
+func (s *Service) GetData(req *plugin.DataReq) (*plugin.DataRes, error) {
+	if err := s.ensurePlatformDetected(req.Connection); err != nil {
+		return nil, err
+	}
+	return s.Service.GetData(req)
+}
+
+// StoreData caches resources the caller already has, creating any that this
+// connection has not seen, and takes the same guard as GetData.
+//
+// Not because a path from here to a platform read is known -- CreateResource
+// reaches the generated create* constructors, which set fields rather than
+// consult the platform, so today it does not. It is here because the invariant
+// is about resources existing on this connection at all, not about which RPC
+// asked for them: there are 56 platform reads across this provider's resources,
+// and the one that makes a constructor consult the platform would otherwise
+// reintroduce the bug silently. Symmetry at the boundary costs one call.
+//
+// ResolveAsset needs no guard: it only looks up a resource that already exists.
+func (s *Service) StoreData(req *plugin.StoreReq) (*plugin.StoreRes, error) {
+	if err := s.ensurePlatformDetected(req.Connection); err != nil {
+		return nil, err
+	}
+	return s.Service.StoreData(req)
+}
+
+// Disconnect drops the connection's detection state along with the connection.
+func (s *Service) Disconnect(req *plugin.DisconnectReq) (*plugin.DisconnectRes, error) {
+	s.deferredDetects.Delete(req.Connection)
+	return s.Service.Disconnect(req)
+}
+
+// ensurePlatformDetected runs detection for a connection that does not have a
+// platform yet, once, and refuses the request when it cannot.
+//
+// Refusing is the point. Every resource in this provider reads
+// conn.Asset().Platform, and none of them can report a missing one cleanly:
+// the IsFamily chains dereference nil on their last term. So a connection this
+// cannot give a platform to must not have resources created on it at all --
+// an asset with no connection config for detect to read is an error here, not
+// something to wave through for the resource to deal with.
+//
+// Two cases are left for GetData, because they never reach a resource: a
+// connection this service has no runtime for (GetData fails on the same lookup
+// and returns its own error), and one that is not an os connection.
+func (s *Service) ensurePlatformDetected(connID uint32) error {
+	runtime, err := s.GetRuntime(connID)
+	if err != nil {
+		return nil
+	}
+	conn, ok := runtime.Connection.(shared.Connection)
+	if !ok {
+		return nil
+	}
+
+	asset := conn.Asset()
+	if asset == nil {
+		return errors.New("connection has no asset, so its platform cannot be determined")
+	}
+	// The common path: detection already ran, at Connect or on an earlier field.
+	if asset.Platform != nil && asset.Platform.Name != "" {
+		return nil
+	}
+	if len(asset.Connections) == 0 {
+		return errors.New("connection has no configuration to detect its platform from")
+	}
+
+	entry, _ := s.deferredDetects.LoadOrStore(connID, &deferredDetect{})
+	d := entry.(*deferredDetect)
+	d.once.Do(func() {
+		log.Debug().Uint32("connection", connID).Msg("detecting platform on first resource access")
+		d.err = s.detect(asset, conn)
+	})
+	return d.err
 }
 
 func parseDiscover(flags map[string]*llx.Primitive) *inventory.Discovery {
@@ -60,6 +176,26 @@ func parseDiscover(flags map[string]*llx.Primitive) *inventory.Discovery {
 		}
 	}
 	return discovery
+}
+
+// escapeUserinfoBackslash percent-encodes backslashes in the user part of a
+// connection target. A Windows down-level logon name (DOMAIN\user@host) is a
+// valid user for WinRM and SSH, but url.Parse rejects a raw backslash in the
+// userinfo. url.User.Username() decodes the escape back to DOMAIN\user.
+func escapeUserinfoBackslash(target string) string {
+	scheme, rest, ok := strings.Cut(target, "://")
+	if !ok {
+		return target
+	}
+	authority := rest
+	if i := strings.IndexAny(rest, "/?#"); i >= 0 {
+		authority = rest[:i]
+	}
+	at := strings.LastIndex(authority, "@")
+	if at < 0 {
+		return target
+	}
+	return scheme + "://" + strings.ReplaceAll(authority[:at], `\`, "%5C") + rest[at:]
 }
 
 func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error) {
@@ -139,7 +275,7 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 			target = "ssh://" + target
 		}
 
-		x, err := url.Parse(target)
+		x, err := url.Parse(escapeUserinfoBackslash(target))
 		if err != nil {
 			return nil, errors.New("incorrect format of target, please use user@host:port")
 		}
@@ -186,14 +322,12 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 		Connections: []*inventory.Config{conf},
 	}
 
-	idDetector := ""
+	// id-detector takes one detector or a comma-separated list. `default`
+	// in the list stands for the detectors used when none are given.
 	if flag, ok := flags["id-detector"]; ok {
-		if string(flag.Value) != "" {
-			idDetector = string(flag.Value)
+		if detectors := ids.Parse(string(flag.Value)); len(detectors) > 0 {
+			asset.IdDetector = detectors
 		}
-	}
-	if idDetector != "" {
-		asset.IdDetector = []string{idDetector}
 	}
 
 	if conf.Options == nil {
@@ -208,6 +342,12 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 		proxyVal := containerProxy.RawData().Value.(string)
 		if proxyVal != "" {
 			conf.Options[shared.ContainerProxyOption] = proxyVal
+		}
+	}
+
+	if platform, ok := flags[shared.ImagePlatformOption]; ok {
+		if err := applyImagePlatform(conf, string(platform.Value)); err != nil {
+			return nil, err
 		}
 	}
 
@@ -302,19 +442,25 @@ func (s *Service) Connect(req *plugin.ConnectReq, callback plugin.ProviderCallba
 			return nil, err
 		}
 	case shared.Type_Local.String(), shared.Type_DockerContainer.String():
-		inv, err = s.discoverLocalContainers(conn.Asset().Connections[0])
+		inv, err = s.discoverLocalContainers(conn)
 		if err != nil {
 			return nil, err
 		}
 		mcpInv, err := s.discoverMCPServers(conn)
 		if err != nil {
 			log.Warn().Err(err).Msg("failed to discover mcp servers")
-		} else if mcpInv != nil {
-			if inv == nil {
-				inv = mcpInv
-			} else {
-				inv.AddAssets(mcpInv.Spec.GetAssets()...)
-			}
+		} else {
+			inv = mergeInventory(inv, mcpInv)
+		}
+	}
+
+	switch connType {
+	case shared.Type_Local.String(), shared.Type_SSH.String(), shared.Type_Winrm.String():
+		siteInv, err := s.discoverWebsites(conn)
+		if err != nil {
+			log.Warn().Err(err).Msg("failed to discover the domains of websites")
+		} else {
+			inv = mergeInventory(inv, siteInv)
 		}
 	}
 
@@ -337,6 +483,11 @@ func (s *Service) Connect(req *plugin.ConnectReq, callback plugin.ProviderCallba
 		Asset:     req.Asset,
 		Inventory: inv,
 		Root:      assetRoot(req.Asset.GetPlatform()),
+		// A Dockerfile is one asset and a repository holds many, so taking this
+		// one says nothing about the rest of the tree. Every other connection
+		// type this provider serves is a host or an image, which a tree walk
+		// never offers in the first place (ADR 045).
+		ContinueExploration: req.Asset.Connections[0].Type == shared.Type_DockerFile.String(),
 	}, nil
 }
 
@@ -347,6 +498,7 @@ func (s *Service) MockConnect(req *plugin.ConnectReq, callback plugin.ProviderCa
 
 	asset := &inventory.Asset{
 		Mrn:         req.Asset.Mrn,
+		Name:        req.Asset.Name,
 		PlatformIds: req.Asset.PlatformIds,
 		Platform:    req.Asset.Platform,
 		Connections: []*inventory.Config{{
@@ -440,10 +592,20 @@ func (s *Service) connect(req *plugin.ConnectReq, callback plugin.ProviderCallba
 			}
 
 		case shared.Type_Tar.String():
-			conn, err = tar.NewConnection(connId, conf, asset)
+			var tarConn *tar.Connection
+			if img, ok := container.OpenImageTarball(conf.Options[tar.OPTION_FILE]); ok {
+				// `docker save` output: scan the image's filesystem
+				tarConn, err = container.NewFromTarImage(connId, conf, asset, img)
+			} else {
+				tarConn, err = tar.NewConnection(connId, conf, asset)
+			}
 			if err != nil {
 				return nil, err
 			}
+			if err := tarConn.Fetch(); err != nil {
+				return nil, err
+			}
+			conn = tarConn
 
 			fingerprint, p, err := id.IdentifyPlatform(conn, req, asset.Platform, asset.IdDetector)
 			if err == nil {
@@ -455,10 +617,14 @@ func (s *Service) connect(req *plugin.ConnectReq, callback plugin.ProviderCallba
 			}
 
 		case shared.Type_DockerSnapshot.String():
-			conn, err = docker.NewSnapshotConnection(connId, conf, asset)
+			snapshot, err := docker.NewSnapshotConnection(connId, conf, asset)
 			if err != nil {
 				return nil, err
 			}
+			if err := snapshot.Fetch(); err != nil {
+				return nil, err
+			}
+			conn = snapshot
 
 			fingerprint, p, err := id.IdentifyPlatform(conn, req, asset.Platform, asset.IdDetector)
 			if err == nil {
@@ -514,10 +680,17 @@ func (s *Service) connect(req *plugin.ConnectReq, callback plugin.ProviderCallba
 			if err != nil {
 				fingerprint, p, err := id.IdentifyPlatform(conn, req, asset.Platform, asset.IdDetector)
 				if err == nil {
-					asset.Name = fingerprint.Name
+					// A filesystem can be identified by something that carries no
+					// name, such as a machine id, so an existing name is kept
+					// rather than blanked.
+					if fingerprint.Name != "" {
+						asset.Name = fingerprint.Name
+					}
 					asset.PlatformIds = fingerprint.PlatformIDs
 					asset.IdDetector = fingerprint.ActiveIdDetectors
 					asset.MergePlatform(p)
+				} else {
+					log.Error().Err(err).Msg("could not identify the filesystem, it has no platform id and will not be scanned")
 				}
 			} else {
 				// In this case asset.Name should already be set via the inventory
@@ -617,7 +790,8 @@ func (s *Service) discoverEc2Tags(conf *inventory.Config, platformIds []string) 
 	return m, nil
 }
 
-func (s *Service) discoverLocalContainers(conf *inventory.Config) (*inventory.Inventory, error) {
+func (s *Service) discoverLocalContainers(conn shared.Connection) (*inventory.Inventory, error) {
+	conf := conn.Asset().Connections[0]
 	if conf == nil || conf.Discover == nil {
 		return nil, nil
 	}
@@ -626,7 +800,13 @@ func (s *Service) discoverLocalContainers(conf *inventory.Config) (*inventory.In
 		return nil, nil
 	}
 
-	resolvedAssets, err := docker_engine.DiscoverDockerEngineAssets(conf)
+	// A local scan is of the machine the daemon runs on, so its containers
+	// name it as their host. A scan of a container is not of that machine.
+	var host *inventory.Asset
+	if conn.Type() == shared.Type_Local {
+		host = conn.Asset()
+	}
+	resolvedAssets, err := docker_engine.DiscoverDockerEngineAssets(conf, host)
 	if err != nil {
 		return nil, err
 	}
@@ -666,6 +846,76 @@ func (s *Service) discoverMCPServers(conn shared.Connection) (*inventory.Invento
 	return inv, nil
 }
 
+// discoverWebsites discovers the domain names of the websites the host serves
+// as domain assets of the network provider. It is opt-in: it runs only when
+// the `websites` target (or `all`) is requested, because scanning the domains
+// connects to them from wherever the scan runs.
+func (s *Service) discoverWebsites(conn shared.Connection) (*inventory.Inventory, error) {
+	conf := conn.Asset().Connections[0]
+	if conf == nil || conf.Discover == nil {
+		return nil, nil
+	}
+	if !stringx.ContainsAnyOf(conf.Discover.Targets, "all", websites.DiscoveryWebsites) {
+		return nil, nil
+	}
+
+	runtime, err := s.GetRuntime(uint32(conn.ID()))
+	if err != nil {
+		return nil, err
+	}
+
+	assets, err := resources.DiscoverWebsiteAssets(runtime, conn.Asset())
+	if err != nil {
+		return nil, err
+	}
+
+	inv := &inventory.Inventory{}
+	inv.AddAssets(assets...)
+	return inv, nil
+}
+
+// mergeInventory adds the assets of more to inv, either of which can be nil.
+func mergeInventory(inv, more *inventory.Inventory) *inventory.Inventory {
+	if more == nil {
+		return inv
+	}
+	if inv == nil {
+		return more
+	}
+	inv.AddAssets(more.Spec.GetAssets()...)
+	return inv
+}
+
+// applyImagePlatform validates a --platform value and stores it on conf.
+// It only applies to images and registries. "all" on a single image turns the
+// scan into a discovery of the image's platforms, one asset each, the same
+// way a registry scan discovers its images.
+func applyImagePlatform(conf *inventory.Config, value string) error {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return nil
+	}
+	if _, err := image.ParsePlatform(value); err != nil {
+		return err
+	}
+	switch conf.Type {
+	case shared.Type_DockerImage.String(), shared.Type_RegistryImage.String(),
+		shared.Type_DockerRegistry.String(), shared.Type_ContainerRegistry.String():
+	default:
+		return errors.New("--platform applies to container images and registries, not to " + conf.Type)
+	}
+	if conf.Options == nil {
+		conf.Options = map[string]string{}
+	}
+	conf.Options[shared.ImagePlatformOption] = value
+	if image.IsAllPlatforms(value) && conf.Type == shared.Type_DockerImage.String() {
+		conf.Type = shared.Type_DockerRegistry.String()
+		conf.DelayDiscovery = true
+		conf.Options[shared.ImageTargetOption] = "true"
+	}
+	return nil
+}
+
 // parseContainerSubcommand translates one of the shared `image|registry|tar|container`
 // subcommands (used by both the `docker` and `container` connectors) into the
 // matching conf.Type plus host/path assignment. Unknown subcommands are a no-op
@@ -680,8 +930,15 @@ func parseContainerSubcommand(subcommand, target string, conf *inventory.Config)
 		conf.Host = target
 		conf.DelayDiscovery = true
 	case "tar":
-		conf.Type = shared.Type_DockerSnapshot.String()
+		// a tar file on disk: an exported filesystem or a saved image. The
+		// snapshot connection exports a stopped container by id and never
+		// read a path, so a tar scanned as an empty filesystem.
+		conf.Type = shared.Type_Tar.String()
 		conf.Path = target
+		if conf.Options == nil {
+			conf.Options = map[string]string{}
+		}
+		conf.Options[tar.OPTION_FILE] = target
 	case "container":
 		conf.Type = shared.Type_DockerContainer.String()
 		conf.Host = target

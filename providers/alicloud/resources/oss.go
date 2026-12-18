@@ -431,6 +431,29 @@ func (a *mqlAlicloudOssBucket) bucketInfo() (any, error) {
 	return convert.JsonToDict(info)
 }
 
+func (a *mqlAlicloudOssBucket) ownerId() (string, error) {
+	info, err := a.fetchInfo()
+	if err != nil {
+		return "", err
+	}
+	if info == nil || info.Owner == nil || info.Owner.ID == nil {
+		a.OwnerId.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *info.Owner.ID, nil
+}
+
+func (a *mqlAlicloudOssBucket) comment() (string, error) {
+	info, err := a.fetchInfo()
+	if err != nil {
+		return "", err
+	}
+	if info == nil || info.Comment == nil {
+		return "", nil
+	}
+	return *info.Comment, nil
+}
+
 func (a *mqlAlicloudOssBucket) transferAcceleration() (string, error) {
 	info, err := a.fetchInfo()
 	if err != nil {

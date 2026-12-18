@@ -39,7 +39,7 @@ const (
 	ResourceProxmoxNodeUpdate                   string = "proxmox.node.update"
 	ResourceProxmoxVm                           string = "proxmox.vm"
 	ResourceProxmoxVmNetwork                    string = "proxmox.vm.network"
-	ResourceProxmoxVmDisk                       string = "proxmox.vm.disk"
+	ResourceProxmoxVmVirtualDisk                string = "proxmox.vm.virtualDisk"
 	ResourceProxmoxVmSnapshot                   string = "proxmox.vm.snapshot"
 	ResourceProxmoxVmUpdate                     string = "proxmox.vm.update"
 	ResourceProxmoxStorage                      string = "proxmox.storage"
@@ -191,9 +191,9 @@ func init() {
 			// to override args, implement: initProxmoxVmNetwork(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createProxmoxVmNetwork,
 		},
-		"proxmox.vm.disk": {
-			// to override args, implement: initProxmoxVmDisk(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
-			Create: createProxmoxVmDisk,
+		"proxmox.vm.virtualDisk": {
+			// to override args, implement: initProxmoxVmVirtualDisk(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createProxmoxVmVirtualDisk,
 		},
 		"proxmox.vm.snapshot": {
 			// to override args, implement: initProxmoxVmSnapshot(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -820,6 +820,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"proxmox.corosync.totem": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlProxmoxCorosync).GetTotem()).ToDataRes(types.Dict)
 	},
+	"proxmox.corosync.transport": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProxmoxCorosync).GetTransport()).ToDataRes(types.String)
+	},
+	"proxmox.corosync.secureAuthentication": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProxmoxCorosync).GetSecureAuthentication()).ToDataRes(types.Bool)
+	},
+	"proxmox.corosync.cryptoCipher": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProxmoxCorosync).GetCryptoCipher()).ToDataRes(types.String)
+	},
+	"proxmox.corosync.cryptoHash": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProxmoxCorosync).GetCryptoHash()).ToDataRes(types.String)
+	},
+	"proxmox.corosync.cryptoModel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProxmoxCorosync).GetCryptoModel()).ToDataRes(types.String)
+	},
 	"proxmox.corosync.configDigest": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlProxmoxCorosync).GetConfigDigest()).ToDataRes(types.String)
 	},
@@ -1268,7 +1283,7 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 		return (r.(*mqlProxmoxVm).GetNetworks()).ToDataRes(types.Array(types.Resource("proxmox.vm.network")))
 	},
 	"proxmox.vm.disks": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlProxmoxVm).GetDisks()).ToDataRes(types.Array(types.Resource("proxmox.vm.disk")))
+		return (r.(*mqlProxmoxVm).GetDisks()).ToDataRes(types.Array(types.Resource("proxmox.vm.virtualDisk")))
 	},
 	"proxmox.vm.snapshots": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlProxmoxVm).GetSnapshots()).ToDataRes(types.Array(types.Resource("proxmox.vm.snapshot")))
@@ -1312,29 +1327,29 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"proxmox.vm.network.firewall": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlProxmoxVmNetwork).GetFirewall()).ToDataRes(types.Bool)
 	},
-	"proxmox.vm.disk.id": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlProxmoxVmDisk).GetId()).ToDataRes(types.String)
+	"proxmox.vm.virtualDisk.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProxmoxVmVirtualDisk).GetId()).ToDataRes(types.String)
 	},
-	"proxmox.vm.disk.storage": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlProxmoxVmDisk).GetStorage()).ToDataRes(types.String)
+	"proxmox.vm.virtualDisk.storage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProxmoxVmVirtualDisk).GetStorage()).ToDataRes(types.String)
 	},
-	"proxmox.vm.disk.size": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlProxmoxVmDisk).GetSize()).ToDataRes(types.Int)
+	"proxmox.vm.virtualDisk.size": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProxmoxVmVirtualDisk).GetSize()).ToDataRes(types.Int)
 	},
-	"proxmox.vm.disk.format": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlProxmoxVmDisk).GetFormat()).ToDataRes(types.String)
+	"proxmox.vm.virtualDisk.format": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProxmoxVmVirtualDisk).GetFormat()).ToDataRes(types.String)
 	},
-	"proxmox.vm.disk.cache": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlProxmoxVmDisk).GetCache()).ToDataRes(types.String)
+	"proxmox.vm.virtualDisk.cache": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProxmoxVmVirtualDisk).GetCache()).ToDataRes(types.String)
 	},
-	"proxmox.vm.disk.iothread": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlProxmoxVmDisk).GetIothread()).ToDataRes(types.Bool)
+	"proxmox.vm.virtualDisk.iothread": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProxmoxVmVirtualDisk).GetIothread()).ToDataRes(types.Bool)
 	},
-	"proxmox.vm.disk.backup": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlProxmoxVmDisk).GetBackup()).ToDataRes(types.Bool)
+	"proxmox.vm.virtualDisk.backup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProxmoxVmVirtualDisk).GetBackup()).ToDataRes(types.Bool)
 	},
-	"proxmox.vm.disk.storageRef": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlProxmoxVmDisk).GetStorageRef()).ToDataRes(types.Resource("proxmox.storage"))
+	"proxmox.vm.virtualDisk.storageRef": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProxmoxVmVirtualDisk).GetStorageRef()).ToDataRes(types.Resource("proxmox.storage"))
 	},
 	"proxmox.vm.snapshot.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlProxmoxVmSnapshot).GetName()).ToDataRes(types.String)
@@ -1557,6 +1572,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"proxmox.certificate.subject": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlProxmoxCertificate).GetSubject()).ToDataRes(types.String)
+	},
+	"proxmox.certificate.pem": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProxmoxCertificate).GetPem()).ToDataRes(types.String)
+	},
+	"proxmox.certificate.x509Certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProxmoxCertificate).GetX509Certificate()).ToDataRes(types.Resource("certificate"))
 	},
 	"proxmox.certificate.daysUntilExpiry": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlProxmoxCertificate).GetDaysUntilExpiry()).ToDataRes(types.Int)
@@ -3357,6 +3378,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlProxmoxCorosync).Totem, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
+	"proxmox.corosync.transport": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProxmoxCorosync).Transport, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"proxmox.corosync.secureAuthentication": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProxmoxCorosync).SecureAuthentication, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"proxmox.corosync.cryptoCipher": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProxmoxCorosync).CryptoCipher, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"proxmox.corosync.cryptoHash": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProxmoxCorosync).CryptoHash, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"proxmox.corosync.cryptoModel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProxmoxCorosync).CryptoModel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"proxmox.corosync.configDigest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlProxmoxCorosync).ConfigDigest, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -4049,40 +4090,40 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlProxmoxVmNetwork).Firewall, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
-	"proxmox.vm.disk.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlProxmoxVmDisk).__id, ok = v.Value.(string)
+	"proxmox.vm.virtualDisk.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProxmoxVmVirtualDisk).__id, ok = v.Value.(string)
 		return
 	},
-	"proxmox.vm.disk.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlProxmoxVmDisk).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+	"proxmox.vm.virtualDisk.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProxmoxVmVirtualDisk).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
-	"proxmox.vm.disk.storage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlProxmoxVmDisk).Storage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+	"proxmox.vm.virtualDisk.storage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProxmoxVmVirtualDisk).Storage, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
-	"proxmox.vm.disk.size": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlProxmoxVmDisk).Size, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+	"proxmox.vm.virtualDisk.size": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProxmoxVmVirtualDisk).Size, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
-	"proxmox.vm.disk.format": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlProxmoxVmDisk).Format, ok = plugin.RawToTValue[string](v.Value, v.Error)
+	"proxmox.vm.virtualDisk.format": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProxmoxVmVirtualDisk).Format, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
-	"proxmox.vm.disk.cache": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlProxmoxVmDisk).Cache, ok = plugin.RawToTValue[string](v.Value, v.Error)
+	"proxmox.vm.virtualDisk.cache": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProxmoxVmVirtualDisk).Cache, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
-	"proxmox.vm.disk.iothread": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlProxmoxVmDisk).Iothread, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+	"proxmox.vm.virtualDisk.iothread": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProxmoxVmVirtualDisk).Iothread, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
-	"proxmox.vm.disk.backup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlProxmoxVmDisk).Backup, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+	"proxmox.vm.virtualDisk.backup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProxmoxVmVirtualDisk).Backup, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
-	"proxmox.vm.disk.storageRef": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlProxmoxVmDisk).StorageRef, ok = plugin.RawToTValue[*mqlProxmoxStorage](v.Value, v.Error)
+	"proxmox.vm.virtualDisk.storageRef": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProxmoxVmVirtualDisk).StorageRef, ok = plugin.RawToTValue[*mqlProxmoxStorage](v.Value, v.Error)
 		return
 	},
 	"proxmox.vm.snapshot.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -4415,6 +4456,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"proxmox.certificate.subject": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlProxmoxCertificate).Subject, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"proxmox.certificate.pem": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProxmoxCertificate).Pem, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"proxmox.certificate.x509Certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProxmoxCertificate).X509Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
 		return
 	},
 	"proxmox.certificate.daysUntilExpiry": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -7775,11 +7824,16 @@ type mqlProxmoxCorosync struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlProxmoxCorosyncInternal it will be used here
-	Nodes         plugin.TValue[[]any]
-	PreferredNode plugin.TValue[string]
-	Totem         plugin.TValue[any]
-	ConfigDigest  plugin.TValue[string]
-	Qdevice       plugin.TValue[any]
+	Nodes                plugin.TValue[[]any]
+	PreferredNode        plugin.TValue[string]
+	Totem                plugin.TValue[any]
+	Transport            plugin.TValue[string]
+	SecureAuthentication plugin.TValue[bool]
+	CryptoCipher         plugin.TValue[string]
+	CryptoHash           plugin.TValue[string]
+	CryptoModel          plugin.TValue[string]
+	ConfigDigest         plugin.TValue[string]
+	Qdevice              plugin.TValue[any]
 }
 
 // createProxmoxCorosync creates a new instance of this resource
@@ -7844,6 +7898,36 @@ func (c *mqlProxmoxCorosync) GetPreferredNode() *plugin.TValue[string] {
 func (c *mqlProxmoxCorosync) GetTotem() *plugin.TValue[any] {
 	return plugin.GetOrCompute[any](&c.Totem, func() (any, error) {
 		return c.totem()
+	})
+}
+
+func (c *mqlProxmoxCorosync) GetTransport() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Transport, func() (string, error) {
+		return c.transport()
+	})
+}
+
+func (c *mqlProxmoxCorosync) GetSecureAuthentication() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.SecureAuthentication, func() (bool, error) {
+		return c.secureAuthentication()
+	})
+}
+
+func (c *mqlProxmoxCorosync) GetCryptoCipher() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CryptoCipher, func() (string, error) {
+		return c.cryptoCipher()
+	})
+}
+
+func (c *mqlProxmoxCorosync) GetCryptoHash() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CryptoHash, func() (string, error) {
+		return c.cryptoHash()
+	})
+}
+
+func (c *mqlProxmoxCorosync) GetCryptoModel() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CryptoModel, func() (string, error) {
+		return c.cryptoModel()
 	})
 }
 
@@ -8562,19 +8646,27 @@ func (c *mqlProxmoxNode) GetIp() *plugin.TValue[string] {
 }
 
 func (c *mqlProxmoxNode) GetCpuModel() *plugin.TValue[string] {
-	return &c.CpuModel
+	return plugin.GetOrCompute[string](&c.CpuModel, func() (string, error) {
+		return c.cpuModel()
+	})
 }
 
 func (c *mqlProxmoxNode) GetCpuSockets() *plugin.TValue[int64] {
-	return &c.CpuSockets
+	return plugin.GetOrCompute[int64](&c.CpuSockets, func() (int64, error) {
+		return c.cpuSockets()
+	})
 }
 
 func (c *mqlProxmoxNode) GetCpuCores() *plugin.TValue[int64] {
-	return &c.CpuCores
+	return plugin.GetOrCompute[int64](&c.CpuCores, func() (int64, error) {
+		return c.cpuCores()
+	})
 }
 
 func (c *mqlProxmoxNode) GetCpuUsage() *plugin.TValue[float64] {
-	return &c.CpuUsage
+	return plugin.GetOrCompute[float64](&c.CpuUsage, func() (float64, error) {
+		return c.cpuUsage()
+	})
 }
 
 func (c *mqlProxmoxNode) GetCpuFlags() *plugin.TValue[string] {
@@ -8584,35 +8676,51 @@ func (c *mqlProxmoxNode) GetCpuFlags() *plugin.TValue[string] {
 }
 
 func (c *mqlProxmoxNode) GetMemTotal() *plugin.TValue[int64] {
-	return &c.MemTotal
+	return plugin.GetOrCompute[int64](&c.MemTotal, func() (int64, error) {
+		return c.memTotal()
+	})
 }
 
 func (c *mqlProxmoxNode) GetMemUsed() *plugin.TValue[int64] {
-	return &c.MemUsed
+	return plugin.GetOrCompute[int64](&c.MemUsed, func() (int64, error) {
+		return c.memUsed()
+	})
 }
 
 func (c *mqlProxmoxNode) GetMemFree() *plugin.TValue[int64] {
-	return &c.MemFree
+	return plugin.GetOrCompute[int64](&c.MemFree, func() (int64, error) {
+		return c.memFree()
+	})
 }
 
 func (c *mqlProxmoxNode) GetSwapTotal() *plugin.TValue[int64] {
-	return &c.SwapTotal
+	return plugin.GetOrCompute[int64](&c.SwapTotal, func() (int64, error) {
+		return c.swapTotal()
+	})
 }
 
 func (c *mqlProxmoxNode) GetSwapUsed() *plugin.TValue[int64] {
-	return &c.SwapUsed
+	return plugin.GetOrCompute[int64](&c.SwapUsed, func() (int64, error) {
+		return c.swapUsed()
+	})
 }
 
 func (c *mqlProxmoxNode) GetKernelVersion() *plugin.TValue[string] {
-	return &c.KernelVersion
+	return plugin.GetOrCompute[string](&c.KernelVersion, func() (string, error) {
+		return c.kernelVersion()
+	})
 }
 
 func (c *mqlProxmoxNode) GetPveVersion() *plugin.TValue[string] {
-	return &c.PveVersion
+	return plugin.GetOrCompute[string](&c.PveVersion, func() (string, error) {
+		return c.pveVersion()
+	})
 }
 
 func (c *mqlProxmoxNode) GetUptime() *plugin.TValue[int64] {
-	return &c.Uptime
+	return plugin.GetOrCompute[int64](&c.Uptime, func() (int64, error) {
+		return c.uptime()
+	})
 }
 
 func (c *mqlProxmoxNode) GetBootKernel() *plugin.TValue[string] {
@@ -8682,7 +8790,9 @@ func (c *mqlProxmoxNode) GetServices() *plugin.TValue[[]any] {
 }
 
 func (c *mqlProxmoxNode) GetTimezone() *plugin.TValue[string] {
-	return &c.Timezone
+	return plugin.GetOrCompute[string](&c.Timezone, func() (string, error) {
+		return c.timezone()
+	})
 }
 
 func (c *mqlProxmoxNode) GetStorages() *plugin.TValue[[]any] {
@@ -9660,11 +9770,11 @@ func (c *mqlProxmoxVmNetwork) GetFirewall() *plugin.TValue[bool] {
 	return &c.Firewall
 }
 
-// mqlProxmoxVmDisk for the proxmox.vm.disk resource
-type mqlProxmoxVmDisk struct {
+// mqlProxmoxVmVirtualDisk for the proxmox.vm.virtualDisk resource
+type mqlProxmoxVmVirtualDisk struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlProxmoxVmDiskInternal it will be used here
+	// optional: if you define mqlProxmoxVmVirtualDiskInternal it will be used here
 	Id         plugin.TValue[string]
 	Storage    plugin.TValue[string]
 	Size       plugin.TValue[int64]
@@ -9675,9 +9785,9 @@ type mqlProxmoxVmDisk struct {
 	StorageRef plugin.TValue[*mqlProxmoxStorage]
 }
 
-// createProxmoxVmDisk creates a new instance of this resource
-func createProxmoxVmDisk(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
-	res := &mqlProxmoxVmDisk{
+// createProxmoxVmVirtualDisk creates a new instance of this resource
+func createProxmoxVmVirtualDisk(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlProxmoxVmVirtualDisk{
 		MqlRuntime: runtime,
 	}
 
@@ -9689,7 +9799,7 @@ func createProxmoxVmDisk(runtime *plugin.Runtime, args map[string]*llx.RawData) 
 	// to override __id implement: id() (string, error)
 
 	if runtime.HasRecording {
-		args, err = runtime.ResourceFromRecording("proxmox.vm.disk", res.__id)
+		args, err = runtime.ResourceFromRecording("proxmox.vm.virtualDisk", res.__id)
 		if err != nil || args == nil {
 			return res, err
 		}
@@ -9699,46 +9809,46 @@ func createProxmoxVmDisk(runtime *plugin.Runtime, args map[string]*llx.RawData) 
 	return res, nil
 }
 
-func (c *mqlProxmoxVmDisk) MqlName() string {
-	return "proxmox.vm.disk"
+func (c *mqlProxmoxVmVirtualDisk) MqlName() string {
+	return "proxmox.vm.virtualDisk"
 }
 
-func (c *mqlProxmoxVmDisk) MqlID() string {
+func (c *mqlProxmoxVmVirtualDisk) MqlID() string {
 	return c.__id
 }
 
-func (c *mqlProxmoxVmDisk) GetId() *plugin.TValue[string] {
+func (c *mqlProxmoxVmVirtualDisk) GetId() *plugin.TValue[string] {
 	return &c.Id
 }
 
-func (c *mqlProxmoxVmDisk) GetStorage() *plugin.TValue[string] {
+func (c *mqlProxmoxVmVirtualDisk) GetStorage() *plugin.TValue[string] {
 	return &c.Storage
 }
 
-func (c *mqlProxmoxVmDisk) GetSize() *plugin.TValue[int64] {
+func (c *mqlProxmoxVmVirtualDisk) GetSize() *plugin.TValue[int64] {
 	return &c.Size
 }
 
-func (c *mqlProxmoxVmDisk) GetFormat() *plugin.TValue[string] {
+func (c *mqlProxmoxVmVirtualDisk) GetFormat() *plugin.TValue[string] {
 	return &c.Format
 }
 
-func (c *mqlProxmoxVmDisk) GetCache() *plugin.TValue[string] {
+func (c *mqlProxmoxVmVirtualDisk) GetCache() *plugin.TValue[string] {
 	return &c.Cache
 }
 
-func (c *mqlProxmoxVmDisk) GetIothread() *plugin.TValue[bool] {
+func (c *mqlProxmoxVmVirtualDisk) GetIothread() *plugin.TValue[bool] {
 	return &c.Iothread
 }
 
-func (c *mqlProxmoxVmDisk) GetBackup() *plugin.TValue[bool] {
+func (c *mqlProxmoxVmVirtualDisk) GetBackup() *plugin.TValue[bool] {
 	return &c.Backup
 }
 
-func (c *mqlProxmoxVmDisk) GetStorageRef() *plugin.TValue[*mqlProxmoxStorage] {
+func (c *mqlProxmoxVmVirtualDisk) GetStorageRef() *plugin.TValue[*mqlProxmoxStorage] {
 	return plugin.GetOrCompute[*mqlProxmoxStorage](&c.StorageRef, func() (*mqlProxmoxStorage, error) {
 		if c.MqlRuntime.HasRecording {
-			d, err := c.MqlRuntime.FieldResourceFromRecording("proxmox.vm.disk", c.__id, "storageRef")
+			d, err := c.MqlRuntime.FieldResourceFromRecording("proxmox.vm.virtualDisk", c.__id, "storageRef")
 			if err != nil {
 				return nil, err
 			}
@@ -10484,6 +10594,8 @@ type mqlProxmoxCertificate struct {
 	PublicKeyType   plugin.TValue[string]
 	San             plugin.TValue[[]any]
 	Subject         plugin.TValue[string]
+	Pem             plugin.TValue[string]
+	X509Certificate plugin.TValue[plugin.Resource]
 	DaysUntilExpiry plugin.TValue[int64]
 }
 
@@ -10553,6 +10665,26 @@ func (c *mqlProxmoxCertificate) GetSan() *plugin.TValue[[]any] {
 
 func (c *mqlProxmoxCertificate) GetSubject() *plugin.TValue[string] {
 	return &c.Subject
+}
+
+func (c *mqlProxmoxCertificate) GetPem() *plugin.TValue[string] {
+	return &c.Pem
+}
+
+func (c *mqlProxmoxCertificate) GetX509Certificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.X509Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("proxmox.certificate", c.__id, "x509Certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.x509Certificate()
+	})
 }
 
 func (c *mqlProxmoxCertificate) GetDaysUntilExpiry() *plugin.TValue[int64] {

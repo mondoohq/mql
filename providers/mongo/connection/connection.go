@@ -11,7 +11,6 @@ import (
 	"net/url"
 	"os"
 	"strconv"
-	"strings"
 	"sync"
 
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -46,6 +45,13 @@ type MongoConnection struct {
 	clientOnce sync.Once
 	client     *mongo.Client
 	clientErr  error
+
+	// tlsProbeConfig is a copy of the TLS configuration given to the driver,
+	// or nil when the connection does not use TLS.
+	tlsProbeConfig *tls.Config
+	tlsProbeOnce   sync.Once
+	tlsProbe       TLSSession
+	tlsProbeErr    error
 }
 
 func NewMongoConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*MongoConnection, error) {
@@ -58,6 +64,8 @@ func NewMongoConnection(id uint32, asset *inventory.Asset, conf *inventory.Confi
 	if conf.Options == nil {
 		conf.Options = make(map[string]string)
 	}
+	// A password in a mongodb:// host must not travel with the asset.
+	MoveURICredentials(conf)
 
 	conn.host = conf.Options[OptionHost]
 	if conn.host == "" {
@@ -117,13 +125,22 @@ func (c *MongoConnection) ScopedDatabase() string {
 }
 
 // ServerID returns a stable identifier for the server, used to build asset
-// platform ids. When the host is a full connection string it is used verbatim;
-// otherwise it is host:port.
+// platform ids: host:port, or for a full connection string its host list. It
+// never carries the user info or options of a connection string.
 func (c *MongoConnection) ServerID() string {
-	if strings.HasPrefix(c.host, "mongodb://") || strings.HasPrefix(c.host, "mongodb+srv://") {
-		return c.host
+	if p, ok := splitConnString(c.host); ok {
+		return p.serverID()
 	}
 	return net.JoinHostPort(c.host, strconv.Itoa(c.port))
+}
+
+// DisplayName is the asset name for the server: the host as given, or for a
+// full connection string its host list.
+func (c *MongoConnection) DisplayName() string {
+	if p, ok := splitConnString(c.host); ok {
+		return p.serverID()
+	}
+	return c.host
 }
 
 // Host returns the configured host (a hostname or a full mongodb:// string).
@@ -136,12 +153,16 @@ func (c *MongoConnection) Port() int {
 	return c.port
 }
 
-// uri builds a mongodb:// connection string from the resolved settings, unless
-// the host is already a full connection string. TLS is configured separately
-// via tlsConfig/SetTLSConfig, not through query parameters.
+// uri builds a mongodb:// connection string from the resolved settings. A host
+// that is already a full connection string is used as given, with the
+// credentials added as its user info. TLS is configured separately via
+// tlsConfig/SetTLSConfig, not through query parameters.
 func (c *MongoConnection) uri() string {
-	if strings.HasPrefix(c.host, "mongodb://") || strings.HasPrefix(c.host, "mongodb+srv://") {
-		return c.host
+	if p, ok := splitConnString(c.host); ok {
+		if c.user == "" && c.password == "" {
+			return c.host
+		}
+		return p.withCredentials(c.user, c.password)
 	}
 	q := url.Values{}
 	q.Set("authSource", c.authDB)
@@ -179,17 +200,40 @@ func (c *MongoConnection) tlsConfig() (*tls.Config, error) {
 	return cfg, nil
 }
 
+// clientOptions builds the driver options from the connection settings.
+func (c *MongoConnection) clientOptions() (*options.ClientOptions, error) {
+	opts := options.Client().ApplyURI(c.uri())
+	// A bare host names one server, and that server is the asset. Without a
+	// direct connection the driver discovers the replica set and routes
+	// commands to the primary, so auditing a secondary reported the primary's
+	// configuration, and a member whose set is not initiated yet could not be
+	// reached at all. A full connection string keeps its own topology settings
+	// (directConnection, replicaSet).
+	if c.namesSingleServer() {
+		opts.SetDirect(true)
+	}
+	tlsCfg, err := c.tlsConfig()
+	if err != nil {
+		return nil, err
+	}
+	if tlsCfg != nil {
+		opts.SetTLSConfig(tlsCfg)
+	}
+	// TLS can also come from the connection string (tls=true, or a
+	// mongodb+srv record), in which case ApplyURI built the configuration.
+	if opts.TLSConfig != nil {
+		c.tlsProbeConfig = opts.TLSConfig.Clone()
+	}
+	return opts, nil
+}
+
 // Client returns the shared MongoDB client, dialing on first use.
 func (c *MongoConnection) Client() (*mongo.Client, error) {
 	c.clientOnce.Do(func() {
-		opts := options.Client().ApplyURI(c.uri())
-		tlsCfg, err := c.tlsConfig()
+		opts, err := c.clientOptions()
 		if err != nil {
 			c.clientErr = err
 			return
-		}
-		if tlsCfg != nil {
-			opts.SetTLSConfig(tlsCfg)
 		}
 		client, err := mongo.Connect(opts)
 		if err != nil {

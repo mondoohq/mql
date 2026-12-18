@@ -54,7 +54,11 @@ func (s *Spdx) convertToSpdx(bom *Sbom) *spdx.Document {
 		SPDXVersion:                spdx.Version,
 		SPDXIdentifier:             "DOCUMENT",
 		ExternalDocumentReferences: nil,
-		DocumentComment:            "",
+		// Lockfile history coverage and the versions only seen in history,
+		// which SPDX has no field for, one line per entry in the property
+		// names the CycloneDX rendering uses. A historical version is not an
+		// SPDX package, which would read as installed.
+		DocumentComment: strings.Join(historyCommentLines(documentHistoryProperties(bom)), "\n"),
 
 		// The three fields below are mandatory in SPDX 2.x and were left at
 		// their zero values, which made every document this renderer produced
@@ -100,11 +104,12 @@ func (s *Spdx) convertToSpdx(bom *Sbom) *spdx.Document {
 			}
 		}
 
-		if pkg.Purl != "" {
+		purl := emittablePurl(pkg)
+		if purl != "" {
 			refs = append(refs, &spdx.PackageExternalReference{
 				RefType:  spdx.PackageManagerPURL,
 				Category: spdx.CategoryPackageManager,
-				Locator:  pkg.Purl,
+				Locator:  purl,
 			})
 		}
 
@@ -156,9 +161,13 @@ func (s *Spdx) convertToSpdx(bom *Sbom) *spdx.Document {
 			concluded = declared
 		}
 		doc.Packages = append(doc.Packages, &spdx.Package{
-			PackageSPDXIdentifier:     id,
-			PackageName:               pkg.Name,
-			PackageVersion:            pkg.Version,
+			PackageSPDXIdentifier: id,
+			PackageName:           pkg.Name,
+			PackageVersion:        pkg.Version,
+			// The model records no download URL, and SPDX 2.3 requires the
+			// field: NOASSERTION says this document does not know, where
+			// NONE would claim there is nowhere to download from.
+			PackageDownloadLocation:   spdxNoAssertionValue,
 			PackageLicenseDeclared:    declared,
 			PackageLicenseConcluded:   concluded,
 			PackageCopyrightText:      spdxNoAssertion(strings.Join(pkg.Copyright, "\n")),
@@ -166,8 +175,9 @@ func (s *Spdx) convertToSpdx(bom *Sbom) *spdx.Document {
 			PackageSupplier:           spdxSupplier(pkg.Supplier),
 			PackageDescription:        pkg.Description,
 			PackageExternalReferences: refs,
-			PackageFileName:           pkg.Location,
+			PackageFileName:           spdxPackageFileName(pkg),
 			PackageChecksums:          checksums,
+			PackageComment:            spdxPackageComment(pkg, s.opts.IncludeEvidence),
 		})
 		// A LicenseRef-* identifier is not on the SPDX license list, so the
 		// specification requires the document to define it before it may be
@@ -180,6 +190,7 @@ func (s *Spdx) convertToSpdx(bom *Sbom) *spdx.Document {
 
 	// Emit the package→package dependency graph as SPDX DEPENDS_ON relationships,
 	// skipping any edge whose endpoints are not in this document.
+	edges := map[spdx.ElementID][]spdx.ElementID{}
 	for _, dep := range bom.Dependencies {
 		fromID, ok := refToID[dep.Ref]
 		if !ok {
@@ -190,6 +201,7 @@ func (s *Spdx) convertToSpdx(bom *Sbom) *spdx.Document {
 			if !ok {
 				continue
 			}
+			edges[fromID] = append(edges[fromID], toID)
 			doc.Relationships = append(doc.Relationships, &spdx.Relationship{
 				RefA:         common.MakeDocElementID("", string(fromID)),
 				RefB:         common.MakeDocElementID("", string(toID)),
@@ -198,7 +210,89 @@ func (s *Spdx) convertToSpdx(bom *Sbom) *spdx.Document {
 		}
 	}
 
+	spdxDescribeSubject(doc, bom, edges)
 	return doc
+}
+
+// spdxDescribeSubject adds the package for what the document describes and
+// the relationships that make every package reachable from it.
+// SPDX 2.3 requires a document to DESCRIBE at least one
+// element; without it a validating consumer has no entry point, and one that
+// walks the graph from the described element finds nothing.
+//
+// A package nothing depends on gets a DEPENDS_ON edge from the subject, so a
+// document with no dependency graph at all still connects every package. A
+// cycle that nothing outside it depends on (a depends on b, b on a) has no
+// such package, so the first of its packages in document order gets the edge.
+func spdxDescribeSubject(doc *spdx.Document, bom *Sbom, edges map[spdx.ElementID][]spdx.ElementID) {
+	subject := unnamedSubject
+	if name := strings.TrimSpace(bom.GetAsset().GetName()); name != "" {
+		subject = name
+	}
+	rootID := spdxRootID(subject)
+	root := &spdx.Package{
+		PackageSPDXIdentifier:   rootID,
+		PackageName:             subject,
+		PackageVersion:          bom.GetAsset().GetPlatform().GetVersion(),
+		PackageDownloadLocation: spdxNoAssertionValue,
+		PackageLicenseDeclared:  spdxNoAssertionValue,
+		PackageLicenseConcluded: spdxNoAssertionValue,
+		PackageCopyrightText:    spdxNoAssertionValue,
+		PrimaryPackagePurpose:   subjectOf(bom).spdxPurpose(),
+	}
+	pkgs := doc.Packages
+	doc.Packages = append([]*spdx.Package{root}, pkgs...)
+
+	rels := make([]*spdx.Relationship, 0, len(doc.Relationships)+len(pkgs)+1)
+	rels = append(rels, &spdx.Relationship{
+		RefA:         common.MakeDocElementID("", "DOCUMENT"),
+		RefB:         common.MakeDocElementID("", string(rootID)),
+		Relationship: spdx.RelationshipDescribes,
+	})
+	hasInbound := map[spdx.ElementID]bool{}
+	for _, tos := range edges {
+		for _, to := range tos {
+			hasInbound[to] = true
+		}
+	}
+	reached := map[spdx.ElementID]bool{}
+	reach := func(id spdx.ElementID) {
+		stack := []spdx.ElementID{id}
+		for len(stack) > 0 {
+			id := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			if reached[id] {
+				continue
+			}
+			reached[id] = true
+			stack = append(stack, edges[id]...)
+		}
+	}
+	linkFromRoot := func(id spdx.ElementID) {
+		rels = append(rels, &spdx.Relationship{
+			RefA:         common.MakeDocElementID("", string(rootID)),
+			RefB:         common.MakeDocElementID("", string(id)),
+			Relationship: spdx.RelationshipDependsOn,
+		})
+		reach(id)
+	}
+	for _, p := range pkgs {
+		if !hasInbound[p.PackageSPDXIdentifier] {
+			linkFromRoot(p.PackageSPDXIdentifier)
+		}
+	}
+	for _, p := range pkgs {
+		if !reached[p.PackageSPDXIdentifier] {
+			linkFromRoot(p.PackageSPDXIdentifier)
+		}
+	}
+	doc.Relationships = append(rels, doc.Relationships...)
+}
+
+// spdxRootID is the element id of the described subject. The "Root-" prefix
+// keeps it apart from every package id ("Package-...") and from "DOCUMENT".
+func spdxRootID(subject string) spdx.ElementID {
+	return spdx.ElementID("Root-" + expr.ReplaceAllString(subject, "-"))
 }
 
 var expr = regexp.MustCompile("[^a-zA-Z0-9.-]")
@@ -304,9 +398,32 @@ func (s *Spdx) convertToSbom(doc *spdx.Document) *Sbom {
 
 	name := ""
 	var pf *Platform
+	var osPkg *spdx.Package
+	// arch is the first arch qualifier of any purl. purlDistroPlatform
+	// keeps it only once a distro qualifier has made a platform, and a
+	// document can name its operating system by package alone.
+	arch := ""
+	described := spdxDescribedIDs(doc)
+	// The Yocto pass below aligns bom.Packages with doc.Packages by index, so
+	// a Yocto document keeps every package.
+	yocto := isYoctoSbom(bom.Generator)
 
 	for i := range doc.Packages {
 		pkg := doc.Packages[i]
+		// Read before the subject is skipped below: the package that names
+		// the operating system names the platform even when it is the
+		// element the document describes.
+		if osPkg == nil && strings.EqualFold(strings.TrimSpace(pkg.PrimaryPackagePurpose), "OPERATING-SYSTEM") &&
+			pkg.PackageName != "" {
+			osPkg = pkg
+		}
+		if !yocto && described[pkg.PackageSPDXIdentifier] && spdxIsSubjectOnly(pkg) {
+			// The element the document describes is the scanned subject (a
+			// directory, an image, this writer's own root), not a package
+			// installed in it. With no identifier it cannot be matched, and
+			// importing it adds a package that is not there.
+			continue
+		}
 
 		bomPkg := &Package{
 			Name:        pkg.PackageName,
@@ -319,6 +436,7 @@ func (s *Spdx) convertToSbom(doc *spdx.Document) *Sbom {
 		}
 
 		readSpdxPackageLicensing(bomPkg, pkg)
+		readVersionRangeComment(bomPkg, pkg.PackageComment)
 
 		for _, ref := range pkg.PackageExternalReferences {
 			if ref.RefType == spdx.PackageManagerPURL {
@@ -326,35 +444,12 @@ func (s *Spdx) convertToSbom(doc *spdx.Document) *Sbom {
 				pkgUrl, err := packageurl.FromString(ref.Locator)
 				if err == nil {
 					bomPkg.Type = pkgUrl.Type
-
-					// extract distro information
-					m := pkgUrl.Qualifiers.Map()
-					distroVal, ok := m["distro"]
-					if ok {
-						if pf == nil {
-							pf = &Platform{}
-						}
-						name = distroVal
-						pf.Title = distroVal
-						// The qualifier is the platform name and version
-						// joined with a dash (purl.NewPlatformPurl), and it is
-						// the *name* that commonly carries dashes of its own:
-						// opensuse-leap, opensuse-tumbleweed, opensuse-microos.
-						// Splitting on the first dash reports
-						// "opensuse-leap-15.6" as name "opensuse" version
-						// "leap", so split on the last one. A qualifier with no
-						// dash carries no version, e.g. "arch" rather than
-						// "arch-rolling".
-						pf.Name = distroVal
-						if i := strings.LastIndex(distroVal, "-"); i > 0 {
-							pf.Name = distroVal[:i]
-							pf.Version = distroVal[i+1:]
-						}
-						pf.Family = familyMap[pf.Name]
+					if a := pkgUrl.Qualifiers.Map()["arch"]; arch == "" && a != "" {
+						arch = a
 					}
-					arch, ok := m["arch"]
-					if ok && pf != nil {
-						pf.Arch = arch
+					var distro string
+					if pf, distro = purlDistroPlatform(pkgUrl, pf); distro != "" {
+						name = distro
 					}
 				}
 			}
@@ -369,8 +464,40 @@ func (s *Spdx) convertToSbom(doc *spdx.Document) *Sbom {
 				Value: pkg.PackageFileName,
 			})
 		}
+		if s.opts.IncludeEvidence {
+			bomPkg.EvidenceList = append(bomPkg.EvidenceList, networkEvidenceFromComment(pkg.PackageComment)...)
+		}
+		bomPkg.PresenceIntervals = presenceIntervalsFromComment(pkg.PackageComment)
 
 		bom.Packages = append(bom.Packages, bomPkg)
+	}
+
+	// A package marked as the operating system names the platform, as it does
+	// for SPDX 3 and CycloneDX documents. The distro qualifier is not enough on
+	// its own: Trivy writes only the version there for Alpine
+	// (`distro=3.25.0`), which read as a platform named "3.25.0".
+	if osPkg != nil {
+		if pf == nil {
+			pf = &Platform{}
+		}
+		pf.Name = osPkg.PackageName
+		pf.Version = osPkg.PackageVersion
+		pf.Family = platformFamily(pf.Name)
+		if pf.Arch == "" {
+			pf.Arch = arch
+		}
+		// named like the distro qualifier, e.g. debian-13.8
+		title := pf.Name
+		if pf.Version != "" {
+			title += "-" + pf.Version
+		}
+		pf.Title = title
+		// The asset is named after the platform where a distro qualifier
+		// named it, and the qualifier's name is replaced. Without one the
+		// document's own name (an image reference, for example) is kept.
+		if name != "" {
+			name = title
+		}
 	}
 
 	if name != "" {
@@ -380,7 +507,100 @@ func (s *Spdx) convertToSbom(doc *spdx.Document) *Sbom {
 		bom.Asset.Platform = pf
 	}
 
+	// A Yocto/OpenEmbedded SBOM carries CPEs and no purls. Synthesize a
+	// pkg:yocto purl from each installed package's name so it can match the
+	// Yocto advisories, and mark the asset as a Yocto image. bom.Packages is
+	// built 1:1 with doc.Packages above, so the index aligns to read each
+	// package's purpose.
+	if yocto {
+		for i, bomPkg := range bom.Packages {
+			synthesizeYoctoPurl(bomPkg, spdxPackageInstalled(doc.Packages[i].PrimaryPackagePurpose))
+		}
+		setYoctoPlatform(bom)
+	}
+
+	bom.HistoryCoverage = historyCoverageFromComment(doc.DocumentComment)
+	bom.HistoricalPackages = historicalPackagesFromComment(doc.DocumentComment)
+
 	return bom
+}
+
+// spdxDescribedIDs is the set of elements the document DESCRIBES. A JSON
+// document's documentDescribes is read into the same relationships.
+func spdxDescribedIDs(doc *spdx.Document) map[spdx.ElementID]bool {
+	out := map[spdx.ElementID]bool{}
+	for _, rel := range doc.Relationships {
+		if rel == nil {
+			continue
+		}
+		switch strings.ToUpper(rel.Relationship) {
+		case spdx.RelationshipDescribes:
+			if rel.RefA.ElementRefID == "DOCUMENT" {
+				out[rel.RefB.ElementRefID] = true
+			}
+		case spdx.RelationshipDescribedBy:
+			if rel.RefB.ElementRefID == "DOCUMENT" {
+				out[rel.RefA.ElementRefID] = true
+			}
+		}
+	}
+	return out
+}
+
+// spdxIsSubjectOnly reports whether a package carries nothing to match it by:
+// no purl and no CPE.
+func spdxIsSubjectOnly(pkg *spdx.Package) bool {
+	for _, ref := range pkg.PackageExternalReferences {
+		if ref.RefType == spdx.PackageManagerPURL || ref.RefType == spdx.SecurityCPE23Type {
+			return false
+		}
+	}
+	return true
+}
+
+// spdxPackageInstalled reports whether an SPDX 2.x package purpose describes
+// something installed on the device rather than a source or build input. An
+// unset purpose is treated as installed: a Yocto runtime-package SBOM commonly
+// omits it, and the whole document is the installed set.
+func spdxPackageInstalled(purpose string) bool {
+	switch strings.ToUpper(strings.TrimSpace(purpose)) {
+	case "SOURCE", "ARCHIVE", "FILE", "PATCH":
+		return false
+	default:
+		return true
+	}
+}
+
+// purlDistroPlatform reads the platform a package was installed on out of its
+// package URL's `distro` and `arch` qualifiers, updating pf, which may be nil.
+// It returns the platform and the raw distro qualifier, or "" when the package
+// URL names no distro.
+func purlDistroPlatform(purl packageurl.PackageURL, pf *Platform) (*Platform, string) {
+	m := purl.Qualifiers.Map()
+	distroVal, ok := m["distro"]
+	if ok {
+		if pf == nil {
+			pf = &Platform{}
+		}
+		pf.Title = distroVal
+		// The qualifier is the platform name and version joined with a dash
+		// (purl.NewPlatformPurl), and it is the *name* that commonly carries
+		// dashes of its own: opensuse-leap, opensuse-tumbleweed,
+		// opensuse-microos. Splitting on the first dash reports
+		// "opensuse-leap-15.6" as name "opensuse" version "leap", so split on
+		// the last one. A qualifier with no dash carries no version, e.g.
+		// "arch" rather than "arch-rolling".
+		pf.Name = distroVal
+		if before, after, ok := strings.CutLast(distroVal, "-"); ok && before != "" {
+			pf.Name = before
+			pf.Version = after
+		}
+		pf.Family = platformFamily(pf.Name)
+	}
+	if arch, ok := m["arch"]; ok && pf != nil {
+		pf.Arch = arch
+	}
+	return pf, distroVal
 }
 
 // spdxNoAssertion returns the SPDX-mandated NOASSERTION for an empty value.
@@ -570,12 +790,12 @@ func spdxLooksLikeVersion(s string) bool {
 // is reading a guess for the shapes above. Report the identifier whole if that
 // matters more than the split.
 func spdxSplitTool(tool string) (string, string) {
-	i := strings.LastIndex(tool, "-")
-	if i <= 0 {
+	before, version, ok := strings.CutLast(tool, "-")
+	if !ok || before == "" {
 		return tool, ""
 	}
-	if version := tool[i+1:]; spdxLooksLikeVersion(version) {
-		return tool[:i], version
+	if spdxLooksLikeVersion(version) {
+		return before, version
 	}
 	return tool, ""
 }
@@ -663,20 +883,26 @@ func (s extractedLicenseSet) render() []*spdx.OtherLicense {
 // synthesized for a free-form name are registered in extracted so the document
 // declares them before referencing them.
 //
-// The fallback scalar is passed through unchanged. It has rendered verbatim for
-// as long as the field has existed and producers set it to whatever their
-// package manager reported; re-encoding it here would rewrite what every
-// existing document says about a large share of OS packages, which is a
-// migration to make deliberately rather than as a side effect of adding a list.
+// The fallback scalar is read as DeclaredLicense reads it, so it follows the
+// same rules as a list entry. Producers set it to whatever their package
+// manager reported ("UNKNOWN", "GPLv2+ and MIT"), and a strict consumer rejects
+// such a value when it is written verbatim.
 func spdxLicense(licenses []*License, fallback string, extracted extractedLicenseSet) string {
+	if len(licenses) == 0 {
+		licenses = DeclaredLicenses(fallback)
+	}
 	parts := make([]string, 0, len(licenses))
 	for _, l := range licenses {
-		if v := strings.TrimSpace(l.GetExpression()); v != "" {
-			parts = append(parts, v)
-			continue
+		v := strings.TrimSpace(l.GetExpression())
+		if v == "" {
+			v = strings.TrimSpace(l.GetSpdxId())
 		}
-		if v := strings.TrimSpace(l.GetSpdxId()); v != "" {
-			parts = append(parts, v)
+		if v != "" {
+			// An entry that cannot be written as a valid expression is left
+			// out. One missing license is better than an invalid field.
+			if v = spdxListedExpression(v, extracted); v != "" {
+				parts = append(parts, v)
+			}
 			continue
 		}
 		// A free-form name is not a legal operand: "see LICENSE" has a space in
@@ -698,7 +924,7 @@ func spdxLicense(licenses []*License, fallback string, extracted extractedLicens
 		}
 	}
 	if len(parts) == 0 {
-		return strings.TrimSpace(fallback)
+		return ""
 	}
 	if len(parts) == 1 {
 		return parts[0]
@@ -713,6 +939,84 @@ func spdxLicense(licenses []*License, fallback string, extracted extractedLicens
 		}
 	}
 	return strings.Join(parts, " AND ")
+}
+
+// spdxListedExpression makes every operand of a license expression one that
+// SPDX accepts.
+//
+// An operand must be an identifier on the SPDX license list or a LicenseRef-*
+// that the document defines. Package metadata also holds one-token values that
+// are neither, such as "UNLICENSED" and "UNKNOWN". Such an operand becomes a
+// LicenseRef-* registered in extracted, as a free-form name does, so the value
+// survives and the expression stays valid.
+//
+// SPDX has no reference form for an exception. When the exception after WITH is
+// not on the SPDX exceptions list, the whole expression becomes one
+// LicenseRef-*, so the text survives.
+//
+// These stay as written: the operators, a listed exception after WITH, a
+// LicenseRef-* or DocumentRef-*, a listed identifier in any letter case, a
+// listed identifier with the "+" suffix, and NONE and NOASSERTION.
+//
+// The result is "" when an operand has no letter or digit, because there is no
+// identifier to build for it.
+func spdxListedExpression(expr string, extracted extractedLicenseSet) string {
+	if expr == "NONE" || expr == spdxNoAssertionValue {
+		return expr
+	}
+	var out, word strings.Builder
+	exception, invalid, unlistedException := false, false, false
+	refs := map[string]string{}
+	flush := func() {
+		w := word.String()
+		word.Reset()
+		switch {
+		case w == "":
+		case w == "AND" || w == "OR":
+			out.WriteString(w)
+		case w == "WITH":
+			exception = true
+			out.WriteString(w)
+		case exception:
+			exception = false
+			unlistedException = unlistedException || !isSPDXExceptionID(w)
+			out.WriteString(w)
+		case strings.HasPrefix(w, licenseRefPrefix) || strings.HasPrefix(w, "DocumentRef-"):
+			out.WriteString(w)
+		case isSPDXLicenseID(strings.TrimSuffix(w, "+")):
+			out.WriteString(w)
+		default:
+			ref := spdxLicenseRef(w)
+			if ref == "" {
+				invalid = true
+				return
+			}
+			refs[ref] = w
+			out.WriteString(ref)
+		}
+	}
+	for _, r := range expr {
+		switch r {
+		case ' ', '\t', '(', ')':
+			flush()
+			out.WriteRune(r)
+		default:
+			word.WriteRune(r)
+		}
+	}
+	flush()
+	if invalid {
+		return ""
+	}
+	if unlistedException {
+		ref := spdxLicenseRef(expr)
+		extracted.addNamed(ref, expr)
+		return ref
+	}
+	for ref, name := range refs {
+		extracted.addNamed(ref, name)
+	}
+	return out.String()
 }
 
 // spdxLicenseRef builds the LicenseRef-* identifier that stands for a free-form
@@ -879,4 +1183,63 @@ func readSpdxPackageLicensing(bomPkg *Package, pkg *v2_3.Package) {
 			bomPkg.Supplier = name
 		}
 	}
+}
+
+// spdxPackageFileName is the package's packageFileName: the deprecated
+// location, or for a binary the path of the executable, which is the file
+// the package is. Other packages' file evidence points at the package
+// database rather than at the package, so it is not a file name.
+func spdxPackageFileName(pkg *Package) string {
+	if pkg.Location != "" || pkg.Type != "binary" {
+		return pkg.Location
+	}
+	for _, e := range pkg.EvidenceList {
+		if e.GetType() == EvidenceType_EVIDENCE_TYPE_FILE && e.GetValue() != "" {
+			return e.GetValue()
+		}
+	}
+	return ""
+}
+
+// spdxPackageComment states what SPDX has no field for: how a binary's
+// identity was concluded, the network services it was observed on, its code
+// signature and the lockfile history it was present in, one statement per
+// line, in the property names the CycloneDX rendering uses. Empty when there
+// is none. Network services are evidence, and are stated only when evidence is
+// included, as in CycloneDX.
+func spdxPackageComment(pkg *Package, includeEvidence bool) string {
+	var lines []string
+	for _, e := range pkg.GetIdentityEvidence() {
+		if e.GetField() == "" {
+			continue
+		}
+		line := fmt.Sprintf("mondoo:identity:%s: %s", e.GetField(), e.GetConcludedValue())
+		if e.GetTechnique() != "" {
+			line += fmt.Sprintf(" by %s from %s", e.GetTechnique(), e.GetValue())
+		}
+		// 0 means no score was attached, which is not a confidence of 0.
+		if c := e.GetConfidence(); c > 0 {
+			line += fmt.Sprintf(" (confidence %g)", c)
+		}
+		lines = append(lines, line)
+	}
+	lines = append(lines, versionRangeCommentLines(pkg)...)
+	if includeEvidence {
+		for _, p := range networkEvidenceProperties(pkg) {
+			lines = append(lines, p.Name+": "+p.Value)
+		}
+	}
+	if sig := pkg.GetSignature(); sig != nil {
+		for _, p := range [][2]string{
+			{propSignatureStatus, sig.GetStatus()},
+			{propSignatureSignerOrg, sig.GetSignerOrganization()},
+			{propSignatureSignerName, sig.GetSignerCommonName()},
+		} {
+			if p[1] != "" {
+				lines = append(lines, p[0]+": "+p[1])
+			}
+		}
+	}
+	lines = append(lines, historyCommentLines(presenceIntervalProperties(pkg))...)
+	return strings.Join(lines, "\n")
 }

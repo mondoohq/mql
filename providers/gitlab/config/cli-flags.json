@@ -1,0 +1,25 @@
+{
+  "connectors": [
+    {
+      "name": "gitlab",
+      "flags": [
+        {
+          "long": "group",
+          "type": "String"
+        },
+        {
+          "long": "project",
+          "type": "String"
+        },
+        {
+          "long": "token",
+          "type": "String"
+        },
+        {
+          "long": "url",
+          "type": "String"
+        }
+      ]
+    }
+  ]
+}

@@ -54,7 +54,7 @@ func (k *mqlK8s) apiServices() ([]any, error) {
 			"resourceVersion":       llx.StringData(obj.GetResourceVersion()),
 			"name":                  llx.StringData(obj.GetName()),
 			"kind":                  llx.StringData(objT.GetKind()),
-			"created":               llx.TimeData(ts.Time),
+			"created":               creationTimestampData(ts),
 			"group":                 llx.StringData(as.Spec.Group),
 			"version":               llx.StringData(as.Spec.Version),
 			"insecureSkipTLSVerify": llx.BoolData(insecureSkipTLSVerify),
@@ -131,4 +131,8 @@ func (k *mqlK8sApiservice) ownerReferences() ([]any, error) {
 
 func (k *mqlK8sApiservice) managedFields() ([]any, error) {
 	return k8sManagedFields(k.MqlRuntime, k.obj)
+}
+
+func (k *mqlK8sApiservice) caCertificates() ([]any, error) {
+	return certificateList(k.MqlRuntime, k.obj.Spec.CABundle)
 }

@@ -38,7 +38,8 @@ func TestManagerMacos(t *testing.T) {
 	mounts, err := mm.List()
 	require.NoError(t, err)
 
-	assert.Equal(t, 4, len(mounts))
+	// includes "map auto_home", whose device name holds a space
+	assert.Equal(t, 5, len(mounts))
 }
 
 func TestManagerFreebsd(t *testing.T) {
@@ -115,4 +116,36 @@ func TestManagerPrefersTheMountCommand(t *testing.T) {
 	// debian.toml carries no /proc/mounts at all, so 25 entries can only have
 	// come from the command.
 	assert.Equal(t, 25, len(mounts))
+}
+
+// The Solaris `mount` prints `<mp> on <dev> <opts> on <date>`, which neither
+// the linux nor the generic unix parser reads.
+func TestManagerSolaris(t *testing.T) {
+	mock, err := mock.New(0, &inventory.Asset{
+		Platform: &inventory.Platform{Name: "solaris", Family: []string{"unix", "os"}},
+	}, mock.WithPath("./testdata/solaris114.toml"))
+	require.NoError(t, err)
+
+	mm, err := mount.ResolveManager(mock)
+	require.NoError(t, err)
+	mounts, err := mm.List()
+	require.NoError(t, err)
+
+	assert.Equal(t, 30, len(mounts))
+}
+
+// AIX is in the unix family, whose manager parses `<device> on <path> (...)`
+// lines. AIX `mount` prints a table instead, so the list came back empty.
+func TestManagerAix(t *testing.T) {
+	mock, err := mock.New(0, &inventory.Asset{
+		Platform: &inventory.Platform{Name: "aix", Family: []string{"unix", "os"}},
+	}, mock.WithPath("./testdata/aix73.toml"))
+	require.NoError(t, err)
+
+	mm, err := mount.ResolveManager(mock)
+	require.NoError(t, err)
+	mounts, err := mm.List()
+	require.NoError(t, err)
+
+	assert.Equal(t, 14, len(mounts))
 }

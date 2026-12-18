@@ -7,8 +7,9 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
-	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v4"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
@@ -21,7 +22,19 @@ func mapModel(m openai.Model) map[string]*llx.RawData {
 		"id":        llx.StringData(m.ID),
 		"createdAt": llx.TimeDataPtr(unixToNullableTime(m.Created)),
 		"ownedBy":   llx.StringData(m.OwnedBy),
+		// a shutdown that has not been announced is null on the wire
+		"shutdownDate": llx.TimeDataPtr(modelShutdownDate(m)),
 	}
+}
+
+// modelShutdownDate returns the announced shutdown date, or nil when none
+// has been announced.
+func modelShutdownDate(m openai.Model) *time.Time {
+	if !m.JSON.ShutdownDate.Valid() || m.ShutdownDate.IsZero() {
+		return nil
+	}
+	d := m.ShutdownDate
+	return &d
 }
 
 func (r *mqlOpenai) models() ([]any, error) {
@@ -46,10 +59,10 @@ func (r *mqlOpenai) models() ([]any, error) {
 		res = append(res, mqlModel)
 	}
 	if err := iter.Err(); err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list models: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list models: %w", err))
 	}
 	return res, nil
 }
@@ -86,16 +99,39 @@ func (r *mqlOpenaiModel) isFineTuned() (bool, error) {
 	return strings.HasPrefix(r.Id.Data, "ft:"), nil
 }
 
+// fineTunedBaseModel extracts the base model from a fine-tuned model id,
+// ft:<base-model>:<org>:<suffix>:<id>. It returns "" for a model that is not
+// fine-tuned and for an id that names no base model.
+func fineTunedBaseModel(id string) string {
+	if !strings.HasPrefix(id, "ft:") {
+		return ""
+	}
+	parts := strings.SplitN(id, ":", 3)
+	if len(parts) >= 2 && parts[1] != "" {
+		return parts[1]
+	}
+	return ""
+}
+
 func (r *mqlOpenaiModel) baseModel() (string, error) {
-	if !strings.HasPrefix(r.Id.Data, "ft:") {
-		return "", nil
+	return fineTunedBaseModel(r.Id.Data), nil
+}
+
+func (r *mqlOpenaiModel) parentModel() (*mqlOpenaiModel, error) {
+	base := fineTunedBaseModel(r.Id.Data)
+	if base == "" {
+		r.ParentModel.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
 	}
-	// Fine-tuned model ID format: ft:<base-model>:<org>:<suffix>:<id>
-	parts := strings.SplitN(r.Id.Data, ":", 3)
-	if len(parts) >= 2 {
-		return parts[1], nil
+	m, err := resolveModel(r.MqlRuntime, base)
+	if err != nil {
+		return nil, err
 	}
-	return "", nil
+	if m == nil {
+		r.ParentModel.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return m, nil
 }
 
 // openaiModelList returns the account model collection through the openai
@@ -132,4 +168,24 @@ func resolveModel(runtime *plugin.Runtime, modelID string) (*mqlOpenaiModel, err
 		}
 	}
 	return nil, nil
+}
+
+// fineTuningJob resolves the job that produced a fine-tuned model from the
+// cached fine-tuning job list. A base model has no job, so the job list is not
+// read for one.
+func (r *mqlOpenaiModel) fineTuningJob() (*mqlOpenaiFineTuningJob, error) {
+	if !strings.HasPrefix(r.Id.Data, "ft:") {
+		r.FineTuningJob.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	jobs, err := openaiFineTuningJobList(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	job := jobProducingModel(jobs, r.Id.Data)
+	if job == nil {
+		r.FineTuningJob.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return job, nil
 }

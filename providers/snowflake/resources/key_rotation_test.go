@@ -6,6 +6,8 @@ package resources
 import (
 	"testing"
 	"time"
+
+	"github.com/Snowflake-Labs/terraform-provider-snowflake/pkg/sdk"
 )
 
 func TestParseKeySetStatement(t *testing.T) {
@@ -164,6 +166,109 @@ func TestFoldKeySetRows(t *testing.T) {
 		got := foldKeySetRows(nil)
 		if len(got) != 0 {
 			t.Errorf("got %v, want empty", got)
+		}
+	})
+}
+
+func TestParseDescribedLastSet(t *testing.T) {
+	cases := []struct {
+		name   string
+		value  string
+		want   time.Time
+		wantOK bool
+	}{
+		{
+			// Synthetic: the zone-less form Snowflake documents for DESCRIBE
+			// USER *_LAST_SET_TIME values, read as UTC.
+			"documented zone-less form",
+			"2020-10-08 01:33:13.43",
+			time.Date(2020, 10, 8, 1, 33, 13, 430000000, time.UTC), true,
+		},
+		{
+			// Synthetic: the SHOW form with an offset, in case DESCRIBE renders
+			// one; the offset must be honoured, not dropped.
+			"form with a zone offset",
+			"2026-08-11 13:04:05.123 -0700",
+			time.Date(2026, 8, 11, 20, 4, 5, 123000000, time.UTC), true,
+		},
+		{
+			// Synthetic: Snowflake's documented "set before the time was
+			// recorded" sentinel. Reporting it would date the key to 1969.
+			"low sentinel is no date",
+			"1969-12-31 23:59:59.999",
+			time.Time{}, false,
+		},
+		{
+			// Synthetic: the documented high sentinel.
+			"high sentinel is no date",
+			"292278994-08-17 07:12:55.807",
+			time.Time{}, false,
+		},
+		{"empty", "", time.Time{}, false},
+		{"garbage", "yesterday", time.Time{}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := parseDescribedLastSet(tc.value)
+			if ok != tc.wantOK {
+				t.Fatalf("ok = %v, want %v (got %v)", ok, tc.wantOK, got)
+			}
+			if ok && !got.Equal(tc.want) {
+				t.Errorf("got %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestDescribedKeySetAt(t *testing.T) {
+	primary := time.Date(2024, 3, 1, 9, 30, 0, 0, time.UTC)
+	secondary := time.Date(2026, 7, 2, 10, 0, 0, 0, time.UTC)
+
+	t.Run("reads each slot's own set time", func(t *testing.T) {
+		// Synthetic: a primary key set over a year ago, which the one-year
+		// query history no longer covers, and a recent secondary key.
+		d := &sdk.UserDetails{
+			RsaPublicKey: "MIIB...", RsaPublicKeyFp: "SHA256:a=",
+			RsaPublicKeyLastSetTime: "2024-03-01 09:30:00.000",
+			RsaPublicKey2:           "MIIB...", RsaPublicKey2Fp: "SHA256:b=",
+			RsaPublicKey2LastSetTime: "2026-07-02 10:00:00.000",
+		}
+		got, decided := describedKeySetAt(d, 1)
+		if !decided || got == nil || !got.Equal(primary) {
+			t.Errorf("slot 1 = %v (decided %v), want %v", got, decided, primary)
+		}
+		got, decided = describedKeySetAt(d, 2)
+		if !decided || got == nil || !got.Equal(secondary) {
+			t.Errorf("slot 2 = %v (decided %v), want %v", got, decided, secondary)
+		}
+	})
+
+	t.Run("empty slot is decided as null", func(t *testing.T) {
+		// Synthetic: no key in the second slot. The history may still hold a
+		// statement that set one and was later undone; that must not win.
+		d := &sdk.UserDetails{RsaPublicKey: "MIIB...", RsaPublicKeyLastSetTime: "2024-03-01 09:30:00.000"}
+		got, decided := describedKeySetAt(d, 2)
+		if !decided || got != nil {
+			t.Errorf("got %v (decided %v), want nil, decided", got, decided)
+		}
+	})
+
+	t.Run("key without a recorded time falls back to history", func(t *testing.T) {
+		// Synthetic: a key installed before Snowflake recorded the time.
+		d := &sdk.UserDetails{RsaPublicKey: "MIIB...", RsaPublicKeyFp: "SHA256:a="}
+		if got, decided := describedKeySetAt(d, 1); decided {
+			t.Errorf("got %v decided, want fallback", got)
+		}
+		d.RsaPublicKeyLastSetTime = "1969-12-31 23:59:59.999"
+		if got, decided := describedKeySetAt(d, 1); decided {
+			t.Errorf("sentinel: got %v decided, want fallback", got)
+		}
+	})
+
+	t.Run("no description falls back to history", func(t *testing.T) {
+		// Synthetic: DESCRIBE USER was refused.
+		if got, decided := describedKeySetAt(nil, 1); decided {
+			t.Errorf("got %v decided, want fallback", got)
 		}
 	})
 }

@@ -7,14 +7,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/netip"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/aws/smithy-go/ptr"
 
 	computev1 "cloud.google.com/go/compute/apiv1"
 	"cloud.google.com/go/compute/apiv1/computepb"
@@ -24,6 +23,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers/gcp/connection"
 	"go.mondoo.com/mql/types"
+	"go.mondoo.com/mql/utils/netx"
 	"google.golang.org/api/cloudresourcemanager/v3"
 	"google.golang.org/api/compute/v1"
 	"google.golang.org/api/iam/v1"
@@ -50,6 +50,8 @@ type mqlGcpProjectComputeServiceNetworkPeeringInternal struct {
 
 type mqlGcpProjectComputeServiceSslCertificateInternal struct {
 	cacheRegionUrl string
+	// cachePem is the certificate and its chain in PEM, as the API returns it.
+	cachePem string
 }
 
 type mqlGcpProjectComputeServiceSslPolicyInternal struct {
@@ -589,6 +591,41 @@ type mqlGcpProjectComputeServiceInternal struct {
 	// sharedVpcState caches the project's Shared VPC topology; see
 	// compute_shared_vpc.go.
 	sharedVpcState sharedVpcState
+	// firewallPoliciesIncomplete is set when firewallPolicies() left out
+	// policies it was refused or could not reach, so a reader that needs every
+	// policy (instance exposure) knows the list is partial.
+	firewallPoliciesIncomplete bool
+	// computeRest is the Compute REST client built once for the project and
+	// reused by every instance's effective-firewall read; see
+	// effectiveFirewalls.
+	computeRestOnce sync.Once
+	computeRest     *compute.Service
+	computeRestErr  error
+}
+
+// effectiveFirewalls calls Compute's getEffectiveFirewalls for one network
+// interface of an instance in this project. The REST client is built on first
+// use and reused for every later call. It uses the same read-only scope set as
+// the instance listing, so the connection's cached HTTP client is shared too.
+//
+// The client is created and called in this one function so the permission
+// extractor ties the call to the compute service.
+func (g *mqlGcpProjectComputeService) effectiveFirewalls(zone, instance, nic string) (*compute.InstancesGetEffectiveFirewallsResponse, error) {
+	g.computeRestOnce.Do(func() {
+		conn := g.MqlRuntime.Connection.(*connection.GcpConnection)
+		client, err := conn.Client(cloudresourcemanager.CloudPlatformReadOnlyScope, compute.ComputeReadonlyScope)
+		if err != nil {
+			g.computeRestErr = err
+			return
+		}
+		computeSvc, err := compute.NewService(context.Background(), option.WithHTTPClient(client))
+		g.computeRest, g.computeRestErr = computeSvc, err
+	})
+	if g.computeRestErr != nil {
+		return nil, g.computeRestErr
+	}
+	computeSvc := g.computeRest
+	return computeSvc.Instances.GetEffectiveFirewalls(g.ProjectId.Data, zone, instance, nic).Context(context.Background()).Do()
 }
 
 // machineTypeByZoneAndName resolves a machine type from the project's
@@ -753,13 +790,27 @@ func (g *mqlGcpProjectComputeServiceAttachedDisk) id() (string, error) {
 }
 
 func (g *mqlGcpProjectComputeServiceAttachedDisk) source() (*mqlGcpProjectComputeServiceDisk, error) {
-	diskId, err := getDiskIdByUrl(g.attachedDiskSource)
+	disk, err := findComputeDiskByUrl(g.MqlRuntime, g.ProjectId.Data, g.attachedDiskSource)
+	if err != nil {
+		return nil, err
+	}
+	if disk == nil {
+		return nil, errors.New("disk not found")
+	}
+	return disk, nil
+}
+
+// findComputeDiskByUrl finds a disk in the project's disk listing by its
+// self-link or resource path ("projects/p/zones/z/disks/d"). It returns nil
+// when no listed disk matches.
+func findComputeDiskByUrl(runtime *plugin.Runtime, projectId, diskUrl string) (*mqlGcpProjectComputeServiceDisk, error) {
+	diskId, err := getDiskIdByUrl(diskUrl)
 	if err != nil {
 		return nil, err
 	}
 
-	obj, err := CreateResource(g.MqlRuntime, "gcp.project.computeService", map[string]*llx.RawData{
-		"projectId": llx.StringData(g.ProjectId.Data),
+	obj, err := CreateResource(runtime, "gcp.project.computeService", map[string]*llx.RawData{
+		"projectId": llx.StringData(projectId),
 	})
 	if err != nil {
 		return nil, err
@@ -787,14 +838,15 @@ func (g *mqlGcpProjectComputeServiceAttachedDisk) source() (*mqlGcpProjectComput
 			Msg("resolving regional attached disk by name only; result may be ambiguous across regions")
 		return disk, nil
 	}
-	return nil, errors.New("disk not found")
+	return nil, nil
 }
 
 type mqlGcpProjectComputeServiceInstanceInternal struct {
-	instanceMachineType       string
-	cacheNetworkUrls          []string
-	cacheSubnetworkUrls       []string
-	cacheServiceAccountEmails []string
+	instanceMachineType        string
+	cacheNetworkUrls           []string
+	cacheSubnetworkUrls        []string
+	cacheServiceAccountEmails  []string
+	cacheSourceMachineImageUrl string
 }
 
 func newMqlComputeServiceInstance(projectId string, zone *mqlGcpProjectComputeServiceZone, runtime *plugin.Runtime, instance *compute.Instance) (*mqlGcpProjectComputeServiceInstance, error) {
@@ -827,6 +879,8 @@ func newMqlComputeServiceInstance(projectId string, zone *mqlGcpProjectComputeSe
 	if instance.ResourceStatus != nil {
 		physicalHost = instance.ResourceStatus.PhysicalHost
 	}
+	effective := effectiveInstanceMetadataArgs(instance.ResourceStatus)
+	upcomingMaintenance := upcomingMaintenanceToDict(instance.ResourceStatus)
 
 	var enableIntegrityMonitoring bool
 	var enableSecureBoot bool
@@ -854,6 +908,10 @@ func newMqlComputeServiceInstance(projectId string, zone *mqlGcpProjectComputeSe
 	}
 
 	guestAccelerators, err := convert.JsonToDictSlice(instance.GuestAccelerators)
+	if err != nil {
+		return nil, err
+	}
+	accelerators, err := newMqlComputeAccelerators(runtime, "gcp.project.computeService.instance/"+strconv.FormatUint(instance.Id, 10), instance.GuestAccelerators)
 	if err != nil {
 		return nil, err
 	}
@@ -966,9 +1024,11 @@ func newMqlComputeServiceInstance(projectId string, zone *mqlGcpProjectComputeSe
 	var mqlConfidentialCompute plugin.Resource
 	if instance.ConfidentialInstanceConfig != nil {
 		mqlConfidentialCompute, err = CreateResource(runtime, "gcp.project.computeService.instance.confidentialCompute", map[string]*llx.RawData{
-			"__id":         llx.StringData(fmt.Sprintf("%d/confidentialCompute", instance.Id)),
-			"enabled":      llx.BoolData(instance.ConfidentialInstanceConfig.EnableConfidentialCompute),
-			"instanceType": llx.StringData(instance.ConfidentialInstanceConfig.ConfidentialInstanceType),
+			"__id":                   llx.StringData(fmt.Sprintf("%d/confidentialCompute", instance.Id)),
+			"enabled":                llx.BoolData(instance.ConfidentialInstanceConfig.EnableConfidentialCompute),
+			"instanceType":           llx.StringData(instance.ConfidentialInstanceConfig.ConfidentialInstanceType),
+			"paravisorTpmType":       llx.StringDataPtr(paravisorTpmType(instance.ConfidentialInstanceConfig)),
+			"paravisorSevSnpIrqMode": llx.StringDataPtr(paravisorSevSnpIrqMode(instance.ConfidentialInstanceConfig)),
 		})
 		if err != nil {
 			return nil, err
@@ -980,7 +1040,7 @@ func newMqlComputeServiceInstance(projectId string, zone *mqlGcpProjectComputeSe
 		tagsItems = instance.Tags.Items
 	}
 
-	entry, err := CreateResource(runtime, "gcp.project.computeService.instance", map[string]*llx.RawData{
+	args := map[string]*llx.RawData{
 		"id":                              llx.StringData(instanceId),
 		"projectId":                       llx.StringData(projectId),
 		"name":                            llx.StringData(instance.Name),
@@ -992,6 +1052,7 @@ func newMqlComputeServiceInstance(projectId string, zone *mqlGcpProjectComputeSe
 		"deletionProtection":              llx.BoolData(instance.DeletionProtection),
 		"enableDisplay":                   llx.BoolData(enableDisplay),
 		"guestAccelerators":               llx.ArrayData(guestAccelerators, types.Dict),
+		"accelerators":                    llx.ArrayData(accelerators, types.Resource("gcp.project.computeService.instance.accelerator")),
 		"fingerprint":                     llx.StringData(instance.Fingerprint),
 		"selfLink":                        llx.StringData(instance.SelfLink),
 		"hostname":                        llx.StringData(instance.Hostname),
@@ -1029,16 +1090,59 @@ func newMqlComputeServiceInstance(projectId string, zone *mqlGcpProjectComputeSe
 		"sourceMachineImageEncryptionKey": llx.DictData(mqlSourceMachineImageEncryptionKey),
 		"sourceMachineImageEncryption":    sourceMachineImageEncryption,
 		"advancedMachineFeatures":         llx.DictData(mqlAdvancedMachineFeatures),
-	})
+	}
+	for k, v := range effective {
+		args[k] = v
+	}
+	args["upcomingMaintenance"] = llx.NilData
+	if upcomingMaintenance != nil {
+		args["upcomingMaintenance"] = llx.DictData(upcomingMaintenance)
+	}
+	entry, err := CreateResource(runtime, "gcp.project.computeService.instance", args)
 	if err != nil {
 		return nil, err
 	}
 	mqlR := entry.(*mqlGcpProjectComputeServiceInstance)
+	mqlR.cacheSourceMachineImageUrl = instance.SourceMachineImage
 	mqlR.instanceMachineType = instance.MachineType
 	mqlR.cacheNetworkUrls = networkUrls
 	mqlR.cacheSubnetworkUrls = subnetworkUrls
 	mqlR.cacheServiceAccountEmails = serviceAccountEmails
 	return mqlR, nil
+}
+
+// acceleratorTypeName returns the accelerator type name from a Compute Engine
+// accelerator type reference. Instances report a zonal URL
+// (https://www.googleapis.com/compute/v1/projects/p/zones/z/acceleratorTypes/nvidia-tesla-t4),
+// instance templates and machine images the bare name.
+func acceleratorTypeName(ref string) string {
+	ref = strings.TrimRight(ref, "/")
+	if i := strings.LastIndex(ref, "/"); i >= 0 {
+		return ref[i+1:]
+	}
+	return ref
+}
+
+// newMqlComputeAccelerators builds the accelerator resources of a VM, an
+// instance template or a machine image. parentId scopes the ids, and the
+// position keeps two entries of one parent apart.
+func newMqlComputeAccelerators(runtime *plugin.Runtime, parentId string, cfgs []*compute.AcceleratorConfig) ([]any, error) {
+	res := make([]any, 0, len(cfgs))
+	for i, c := range cfgs {
+		if c == nil {
+			continue
+		}
+		r, err := CreateResource(runtime, "gcp.project.computeService.instance.accelerator", map[string]*llx.RawData{
+			"__id":  llx.StringData(fmt.Sprintf("%s/accelerator/%d", parentId, i)),
+			"type":  llx.StringData(acceleratorTypeName(c.AcceleratorType)),
+			"count": llx.IntData(c.AcceleratorCount),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, r)
+	}
+	return res, nil
 }
 
 func (g *mqlGcpProjectComputeServiceInstance) managedBy() (string, error) {
@@ -1552,8 +1656,17 @@ func (g *mqlGcpProjectComputeServiceFirewall) id() (string, error) {
 	if g.Id.Error != nil {
 		return "", g.Id.Error
 	}
-	id := g.Id.Data
-	return "gcloud.compute.firewall/" + id, nil
+	if g.ProjectId.Error != nil {
+		return "", g.ProjectId.Error
+	}
+	return firewallResourceId(g.ProjectId.Data, g.Id.Data), nil
+}
+
+// firewallResourceId is the cache key of a VPC firewall rule. It carries the
+// project so firewalls read from different projects (a Shared VPC host and its
+// service projects) never share a key.
+func firewallResourceId(projectId, id string) string {
+	return "gcloud.compute.firewall/" + projectId + "/" + id
 }
 
 func initGcpProjectComputeServiceFirewall(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -1641,70 +1754,15 @@ func (g *mqlGcpProjectComputeService) firewalls() ([]any, error) {
 		return nil, err
 	}
 
-	type mqlFirewall struct {
-		IpProtocol string   `json:"ipProtocol"`
-		Ports      []string `json:"ports"`
-	}
-
 	res := []any{}
 	req := computeSvc.Firewalls.List(projectId)
 	if err := req.Pages(ctx, func(page *compute.FirewallList) error {
 		for _, firewall := range page.Items {
-			allowed := make([]mqlFirewall, 0, len(firewall.Allowed))
-			for _, a := range firewall.Allowed {
-				allowed = append(allowed, mqlFirewall{IpProtocol: a.IPProtocol, Ports: a.Ports})
-			}
-			allowedDict, err := convert.JsonToDictSlice(allowed)
+			mqlFw, err := newMqlComputeFirewall(g.MqlRuntime, projectId, firewall)
 			if err != nil {
 				return err
 			}
-
-			denied := make([]mqlFirewall, 0, len(firewall.Denied))
-			for _, d := range firewall.Denied {
-				denied = append(denied, mqlFirewall{IpProtocol: d.IPProtocol, Ports: d.Ports})
-			}
-			deniedDict, err := convert.JsonToDictSlice(denied)
-			if err != nil {
-				return err
-			}
-			firewallLogConfigDict, err := convert.JsonToDict(firewall.LogConfig)
-			if err != nil {
-				return err
-			}
-			var firewallLogConfigMetadata string
-			if firewall.LogConfig != nil {
-				firewallLogConfigMetadata = firewall.LogConfig.Metadata
-			}
-
-			mqlFirewall, err := CreateResource(g.MqlRuntime, "gcp.project.computeService.firewall", map[string]*llx.RawData{
-				"id":                    llx.StringData(strconv.FormatUint(firewall.Id, 10)),
-				"projectId":             llx.StringData(projectId),
-				"name":                  llx.StringData(firewall.Name),
-				"description":           llx.StringData(firewall.Description),
-				"priority":              llx.IntData(firewall.Priority),
-				"disabled":              llx.BoolData(firewall.Disabled),
-				"direction":             llx.StringData(firewall.Direction),
-				"sourceRanges":          llx.ArrayData(convert.SliceAnyToInterface(firewall.SourceRanges), types.String),
-				"sourceServiceAccounts": llx.ArrayData(convert.SliceAnyToInterface(firewall.SourceServiceAccounts), types.String),
-				"sourceTags":            llx.ArrayData(convert.SliceAnyToInterface(firewall.SourceTags), types.String),
-				"destinationRanges":     llx.ArrayData(convert.SliceAnyToInterface(firewall.DestinationRanges), types.String),
-				"targetServiceAccounts": llx.ArrayData(convert.SliceAnyToInterface(firewall.TargetServiceAccounts), types.String),
-				"created":               llx.TimeDataPtr(parseTime(firewall.CreationTimestamp)),
-				"allowed":               llx.ArrayData(allowedDict, types.Dict),
-				"denied":                llx.ArrayData(deniedDict, types.Dict),
-				"allowedProtocols":      llx.MapData(firewallAllowedProtocolPorts(firewall.Allowed), types.Array(types.String)),
-				"deniedProtocols":       llx.MapData(firewallDeniedProtocolPorts(firewall.Denied), types.Array(types.String)),
-				"targetTags":            llx.ArrayData(convert.SliceAnyToInterface(firewall.TargetTags), types.String),
-				"loggingEnabled":        llx.BoolData(firewall.LogConfig != nil && firewall.LogConfig.Enable),
-				"logConfig":             llx.DictData(firewallLogConfigDict),
-				"logConfigMetadata":     llx.StringData(firewallLogConfigMetadata),
-			})
-			if err != nil {
-				return err
-			}
-			mqlFw := mqlFirewall.(*mqlGcpProjectComputeServiceFirewall)
-			mqlFw.cacheNetworkUrl = firewall.Network
-			res = append(res, mqlFirewall)
+			res = append(res, mqlFw)
 		}
 		return nil
 	}); err != nil {
@@ -1712,6 +1770,71 @@ func (g *mqlGcpProjectComputeService) firewalls() ([]any, error) {
 	}
 
 	return res, nil
+}
+
+// newMqlComputeFirewall maps a VPC firewall rule onto its MQL resource. The
+// project is the one that owns the rule, which is the project of its network.
+func newMqlComputeFirewall(runtime *plugin.Runtime, projectId string, firewall *compute.Firewall) (*mqlGcpProjectComputeServiceFirewall, error) {
+	type mqlFirewall struct {
+		IpProtocol string   `json:"ipProtocol"`
+		Ports      []string `json:"ports"`
+	}
+
+	allowed := make([]mqlFirewall, 0, len(firewall.Allowed))
+	for _, a := range firewall.Allowed {
+		allowed = append(allowed, mqlFirewall{IpProtocol: a.IPProtocol, Ports: a.Ports})
+	}
+	allowedDict, err := convert.JsonToDictSlice(allowed)
+	if err != nil {
+		return nil, err
+	}
+
+	denied := make([]mqlFirewall, 0, len(firewall.Denied))
+	for _, d := range firewall.Denied {
+		denied = append(denied, mqlFirewall{IpProtocol: d.IPProtocol, Ports: d.Ports})
+	}
+	deniedDict, err := convert.JsonToDictSlice(denied)
+	if err != nil {
+		return nil, err
+	}
+	firewallLogConfigDict, err := convert.JsonToDict(firewall.LogConfig)
+	if err != nil {
+		return nil, err
+	}
+	var firewallLogConfigMetadata string
+	if firewall.LogConfig != nil {
+		firewallLogConfigMetadata = firewall.LogConfig.Metadata
+	}
+
+	created, err := CreateResource(runtime, "gcp.project.computeService.firewall", map[string]*llx.RawData{
+		"id":                    llx.StringData(strconv.FormatUint(firewall.Id, 10)),
+		"projectId":             llx.StringData(projectId),
+		"name":                  llx.StringData(firewall.Name),
+		"description":           llx.StringData(firewall.Description),
+		"priority":              llx.IntData(firewall.Priority),
+		"disabled":              llx.BoolData(firewall.Disabled),
+		"direction":             llx.StringData(firewall.Direction),
+		"sourceRanges":          llx.ArrayData(convert.SliceAnyToInterface(firewall.SourceRanges), types.String),
+		"sourceServiceAccounts": llx.ArrayData(convert.SliceAnyToInterface(firewall.SourceServiceAccounts), types.String),
+		"sourceTags":            llx.ArrayData(convert.SliceAnyToInterface(firewall.SourceTags), types.String),
+		"destinationRanges":     llx.ArrayData(convert.SliceAnyToInterface(firewall.DestinationRanges), types.String),
+		"targetServiceAccounts": llx.ArrayData(convert.SliceAnyToInterface(firewall.TargetServiceAccounts), types.String),
+		"created":               llx.TimeDataPtr(parseTime(firewall.CreationTimestamp)),
+		"allowed":               llx.ArrayData(allowedDict, types.Dict),
+		"denied":                llx.ArrayData(deniedDict, types.Dict),
+		"allowedProtocols":      llx.MapData(firewallAllowedProtocolPorts(firewall.Allowed), types.Array(types.String)),
+		"deniedProtocols":       llx.MapData(firewallDeniedProtocolPorts(firewall.Denied), types.Array(types.String)),
+		"targetTags":            llx.ArrayData(convert.SliceAnyToInterface(firewall.TargetTags), types.String),
+		"loggingEnabled":        llx.BoolData(firewall.LogConfig != nil && firewall.LogConfig.Enable),
+		"logConfig":             llx.DictData(firewallLogConfigDict),
+		"logConfigMetadata":     llx.StringData(firewallLogConfigMetadata),
+	})
+	if err != nil {
+		return nil, err
+	}
+	mqlFw := created.(*mqlGcpProjectComputeServiceFirewall)
+	mqlFw.cacheNetworkUrl = firewall.Network
+	return mqlFw, nil
 }
 
 func (g *mqlGcpProjectComputeServiceSnapshot) id() (string, error) {
@@ -1885,6 +2008,7 @@ type mqlGcpProjectComputeServiceImageInternal struct {
 	cacheSourceImageUrl    string
 	cacheSourceSnapshotUrl string
 	cacheKmsKeyName        string
+	cacheReplacementUrl    string
 }
 
 func (g *mqlGcpProjectComputeServiceImage) kmsKey() (*mqlGcpProjectKmsServiceKeyringCryptokey, error) {
@@ -2045,6 +2169,7 @@ func (g *mqlGcpProjectComputeService) images() ([]any, error) {
 			if err != nil {
 				return err
 			}
+			dep := imageDeprecation(image.Deprecated)
 			mqlImage, err := CreateResource(g.MqlRuntime, "gcp.project.computeService.image", map[string]*llx.RawData{
 				"id":                           llx.StringData(strconv.FormatUint(image.Id, 10)),
 				"projectId":                    llx.StringData(projectId),
@@ -2065,11 +2190,18 @@ func (g *mqlGcpProjectComputeService) images() ([]any, error) {
 				"imageEncryptionKey":           llx.DictData(customerEncryptionKeyToDict(image.ImageEncryptionKey)),
 				"imageEncryption":              imageEncryption,
 				"shieldedInstanceInitialState": llx.DictData(shieldedInitialState),
+				"deprecationState":             llx.StringData(dep.state),
+				"deprecatedAt":                 llx.TimeDataPtr(parseTime(dep.deprecated)),
+				"obsoleteAt":                   llx.TimeDataPtr(parseTime(dep.obsolete)),
+				"deletedAt":                    llx.TimeDataPtr(parseTime(dep.deleted)),
+				"guestOsFeatures":              llx.ArrayData(guestOsFeatureTypes(image.GuestOsFeatures), types.String),
+				"licenseCodes":                 llx.ArrayData(int64sToInterface(image.LicenseCodes), types.Int),
 			})
 			if err != nil {
 				return err
 			}
 			mqlI := mqlImage.(*mqlGcpProjectComputeServiceImage)
+			mqlI.cacheReplacementUrl = dep.replacement
 			mqlI.cacheSourceDiskUrl = image.SourceDisk
 			mqlI.cacheSourceImageUrl = image.SourceImage
 			mqlI.cacheSourceSnapshotUrl = image.SourceSnapshot
@@ -2130,6 +2262,11 @@ func (g *mqlGcpProjectComputeServiceNetwork) firewallPolicyRef() (*mqlGcpProject
 		policy := p.(*mqlGcpProjectComputeServiceFirewallPolicy)
 		if policy.SelfLink.Error == nil && policy.SelfLink.Data == url {
 			return policy, nil
+		}
+		// The network's firewallPolicy is a global policy. A regional policy
+		// may share its name, so the fallback matches never consider one.
+		if policy.cacheRegionUrl != "" {
+			continue
 		}
 		if policy.Name.Error == nil && policy.Name.Data == lastSegment {
 			return policy, nil
@@ -2294,12 +2431,22 @@ func initGcpProjectComputeServiceNetwork(runtime *plugin.Runtime, args map[strin
 		return nil, nil, err
 	}
 
+	mqlNetwork, err := newMqlComputeNetwork(runtime, projectId, network)
+	if err != nil {
+		return nil, nil, err
+	}
+	return args, mqlNetwork, nil
+}
+
+// newMqlComputeNetwork maps one VPC network onto its MQL resource. The list
+// and the direct lookup in the init share it so both set every field.
+func newMqlComputeNetwork(runtime *plugin.Runtime, projectId string, network *compute.Network) (*mqlGcpProjectComputeServiceNetwork, error) {
 	var routingMode string
 	if network.RoutingConfig != nil {
 		routingMode = network.RoutingConfig.RoutingMode
 	}
 
-	mqlNetwork, err := CreateResource(runtime, "gcp.project.computeService.network", map[string]*llx.RawData{
+	res, err := CreateResource(runtime, "gcp.project.computeService.network", map[string]*llx.RawData{
 		"id":                                    llx.StringData(strconv.FormatUint(network.Id, 10)),
 		"projectId":                             llx.StringData(projectId),
 		"name":                                  llx.StringData(network.Name),
@@ -2313,11 +2460,17 @@ func initGcpProjectComputeServiceNetwork(runtime *plugin.Runtime, args map[strin
 		"routingMode":                           llx.StringData(routingMode),
 		"mode":                                  llx.StringData(networkMode(network)),
 		"subnetworkUrls":                        llx.ArrayData(convert.SliceAnyToInterface(network.Subnetworks), types.String),
+		"internalIpv6Range":                     llx.StringData(network.InternalIpv6Range),
+		"firewallPolicy":                        llx.StringData(network.FirewallPolicy),
+		"networkProfile":                        llx.StringData(network.NetworkProfile),
+		"additionalTags":                        llx.ArrayData(convert.SliceAnyToInterface(network.AdditionalTags), types.String),
 	})
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	return args, mqlNetwork.(*mqlGcpProjectComputeServiceNetwork), nil
+	mqlNet := res.(*mqlGcpProjectComputeServiceNetwork)
+	mqlNet.cachePeerings = network.Peerings
+	return mqlNet, nil
 }
 
 func (g *mqlGcpProjectComputeService) networks() ([]any, error) {
@@ -2352,34 +2505,10 @@ func (g *mqlGcpProjectComputeService) networks() ([]any, error) {
 	req := computeSvc.Networks.List(projectId)
 	if err := req.Pages(ctx, func(page *compute.NetworkList) error {
 		for _, network := range page.Items {
-			var routingMode string
-			if network.RoutingConfig != nil {
-				routingMode = network.RoutingConfig.RoutingMode
-			}
-
-			mqlNetwork, err := CreateResource(g.MqlRuntime, "gcp.project.computeService.network", map[string]*llx.RawData{
-				"id":                                    llx.StringData(strconv.FormatUint(network.Id, 10)),
-				"projectId":                             llx.StringData(projectId),
-				"name":                                  llx.StringData(network.Name),
-				"description":                           llx.StringData(network.Description),
-				"autoCreateSubnetworks":                 llx.BoolData(network.AutoCreateSubnetworks),
-				"enableUlaInternalIpv6":                 llx.BoolData(network.EnableUlaInternalIpv6),
-				"gatewayIPv4":                           llx.StringData(network.GatewayIPv4),
-				"mtu":                                   llx.IntData(network.Mtu),
-				"networkFirewallPolicyEnforcementOrder": llx.StringData(network.NetworkFirewallPolicyEnforcementOrder),
-				"created":                               llx.TimeDataPtr(parseTime(network.CreationTimestamp)),
-				"routingMode":                           llx.StringData(routingMode),
-				"mode":                                  llx.StringData(networkMode(network)),
-				"subnetworkUrls":                        llx.ArrayData(convert.SliceAnyToInterface(network.Subnetworks), types.String),
-				"internalIpv6Range":                     llx.StringData(network.InternalIpv6Range),
-				"firewallPolicy":                        llx.StringData(network.FirewallPolicy),
-				"networkProfile":                        llx.StringData(network.NetworkProfile),
-			})
+			mqlNetwork, err := newMqlComputeNetwork(g.MqlRuntime, projectId, network)
 			if err != nil {
 				return err
 			}
-			mqlNet := mqlNetwork.(*mqlGcpProjectComputeServiceNetwork)
-			mqlNet.cachePeerings = network.Peerings
 			res = append(res, mqlNetwork)
 		}
 		return nil
@@ -3087,6 +3216,7 @@ func (g *mqlGcpProjectComputeService) backendServices() ([]any, error) {
 					securitySettingsClientTlsPolicy = b.SecuritySettings.ClientTlsPolicy
 					securitySettingsSubjectAltNames = b.SecuritySettings.SubjectAltNames
 				}
+				tls := flattenBackendServiceTlsSettings(b.TlsSettings)
 
 				var maxStreamDuration *time.Time
 				if b.MaxStreamDuration != nil {
@@ -3123,6 +3253,10 @@ func (g *mqlGcpProjectComputeService) backendServices() ([]any, error) {
 					"securitySettings":                llx.DictData(mqlSecuritySettings),
 					"securitySettingsClientTlsPolicy": llx.StringData(securitySettingsClientTlsPolicy),
 					"securitySettingsSubjectAltNames": llx.ArrayData(convert.SliceAnyToInterface(securitySettingsSubjectAltNames), types.String),
+					"tlsSni":                          llx.StringData(tls.sni),
+					"tlsSubjectAltNames":              llx.ArrayData(tls.subjectAltNames, types.String),
+					"tlsAuthenticationConfig":         llx.StringData(tls.authenticationConfig),
+					"tlsIdentity":                     llx.StringData(tls.identity),
 					"serviceBindingUrls":              llx.ArrayData(convert.SliceAnyToInterface(b.ServiceBindings), types.String),
 					"sessionAffinity":                 llx.StringData(b.SessionAffinity),
 					"timeoutSec":                      llx.IntData(b.TimeoutSec),
@@ -3158,12 +3292,80 @@ func (g *mqlGcpProjectComputeServiceBackendService) id() (string, error) {
 	return "gcp.project.computeService.backendService/" + id, nil
 }
 
+// backendServiceTlsSettings holds a backend service's authenticated TLS
+// settings for the connection from the load balancer to its backends.
+type backendServiceTlsSettings struct {
+	sni                  string
+	subjectAltNames      []any
+	authenticationConfig string
+	identity             string
+}
+
+// flattenBackendServiceTlsSettings reads the TLS settings of a backend
+// service. Each subject alternative name is either a DNS name or a URI, and
+// is reported as whichever one is set. Absent settings yield empty values.
+func flattenBackendServiceTlsSettings(t *compute.BackendServiceTlsSettings) backendServiceTlsSettings {
+	res := backendServiceTlsSettings{subjectAltNames: []any{}}
+	if t == nil {
+		return res
+	}
+	res.sni = t.Sni
+	res.authenticationConfig = t.AuthenticationConfig
+	res.identity = t.Identity
+	for _, san := range t.SubjectAltNames {
+		if san == nil {
+			continue
+		}
+		if san.DnsName != "" {
+			res.subjectAltNames = append(res.subjectAltNames, san.DnsName)
+		} else if san.UniformResourceIdentifier != "" {
+			res.subjectAltNames = append(res.subjectAltNames, san.UniformResourceIdentifier)
+		}
+	}
+	return res
+}
+
+func (g *mqlGcpProjectComputeServiceBackendService) clientTlsPolicy() (*mqlGcpProjectNetworkSecurityServiceClientTlsPolicy, error) {
+	if g.SecuritySettingsClientTlsPolicy.Error != nil {
+		return nil, g.SecuritySettingsClientTlsPolicy.Error
+	}
+	p, err := clientTlsPolicyByRef(g.MqlRuntime, g.SecuritySettingsClientTlsPolicy.Data, projectFromResourceName(g.SelfLink.Data))
+	if err != nil {
+		return nil, err
+	}
+	if p == nil {
+		g.ClientTlsPolicy.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return p, nil
+}
+
 func (g *mqlGcpProjectComputeServiceBackendServiceBackend) id() (string, error) {
 	return g.Id.Data, g.Id.Error
 }
 
 func (g *mqlGcpProjectComputeServiceBackendServiceCdnPolicy) id() (string, error) {
 	return g.Id.Data, g.Id.Error
+}
+
+// paravisorTpmType returns the vTPM type of an instance's Confidential
+// Paravisor (SVSM) settings, or nil when the instance has none.
+func paravisorTpmType(cfg *compute.ConfidentialInstanceConfig) *string {
+	if cfg == nil || cfg.ConfidentialParavisorConfig == nil {
+		return nil
+	}
+	v := cfg.ConfidentialParavisorConfig.ConfidentialTpmType
+	return &v
+}
+
+// paravisorSevSnpIrqMode returns the SEV-SNP interrupt injection mode of an
+// instance's Confidential Paravisor (SVSM) settings, or nil when the instance
+// has none.
+func paravisorSevSnpIrqMode(cfg *compute.ConfidentialInstanceConfig) *string {
+	if cfg == nil || cfg.ConfidentialParavisorConfig == nil {
+		return nil
+	}
+	v := cfg.ConfidentialParavisorConfig.SevSnpIrqMode
+	return &v
 }
 
 func networkMode(n *compute.Network) string {
@@ -3209,20 +3411,22 @@ func (g *mqlGcpProjectComputeService) addresses() ([]any, error) {
 		for _, as := range page.Items {
 			for _, a := range as.Addresses {
 				mqlA, err := CreateResource(g.MqlRuntime, "gcp.project.computeService.address", map[string]*llx.RawData{
-					"id":               llx.StringData(fmt.Sprintf("%d", a.Id)),
-					"address":          llx.StringData(a.Address),
-					"addressType":      llx.StringData(a.AddressType),
-					"created":          llx.TimeDataPtr(parseTime(a.CreationTimestamp)),
-					"description":      llx.StringData(a.Description),
-					"ipVersion":        llx.StringData(a.IpVersion),
-					"ipv6EndpointType": llx.StringData(a.Ipv6EndpointType),
-					"name":             llx.StringData(a.Name),
-					"labels":           llx.MapData(convert.MapToInterfaceMap(a.Labels), types.String),
-					"networkTier":      llx.StringData(a.NetworkTier),
-					"prefixLength":     llx.IntData(a.PrefixLength),
-					"purpose":          llx.StringData(a.Purpose),
-					"status":           llx.StringData(a.Status),
-					"resourceUrls":     llx.ArrayData(convert.SliceAnyToInterface(a.Users), types.String),
+					"id":                llx.StringData(fmt.Sprintf("%d", a.Id)),
+					"address":           llx.StringData(a.Address),
+					"addressType":       llx.StringData(a.AddressType),
+					"created":           llx.TimeDataPtr(parseTime(a.CreationTimestamp)),
+					"description":       llx.StringData(a.Description),
+					"ipVersion":         llx.StringData(a.IpVersion),
+					"ipv6EndpointType":  llx.StringData(a.Ipv6EndpointType),
+					"name":              llx.StringData(a.Name),
+					"labels":            llx.MapData(convert.MapToInterfaceMap(a.Labels), types.String),
+					"networkTier":       llx.StringData(a.NetworkTier),
+					"prefixLength":      llx.IntData(a.PrefixLength),
+					"purpose":           llx.StringData(a.Purpose),
+					"status":            llx.StringData(a.Status),
+					"resourceUrls":      llx.ArrayData(convert.SliceAnyToInterface(a.Users), types.String),
+					"networkAttachment": llx.StringData(a.NetworkAttachment),
+					"serviceClassId":    llx.StringData(a.ServiceClassId),
 				})
 				if err != nil {
 					return err
@@ -3239,6 +3443,13 @@ func (g *mqlGcpProjectComputeService) addresses() ([]any, error) {
 		return nil, err
 	}
 	return mqlAddresses, nil
+}
+
+func (g *mqlGcpProjectComputeServiceAddress) isExternal() (bool, error) {
+	if g.AddressType.Error != nil {
+		return false, g.AddressType.Error
+	}
+	return g.AddressType.Data == "EXTERNAL", nil
 }
 
 func (g *mqlGcpProjectComputeServiceAddress) network() (*mqlGcpProjectComputeServiceNetwork, error) {
@@ -3299,7 +3510,7 @@ func (g *mqlGcpProjectComputeService) forwardingRules() ([]any, error) {
 	}
 
 	var fwRules []any
-	it := fwrSvc.AggregatedList(ctx, &computepb.AggregatedListForwardingRulesRequest{Project: projectId, IncludeAllScopes: ptr.Bool(true)})
+	it := fwrSvc.AggregatedList(ctx, &computepb.AggregatedListForwardingRulesRequest{Project: projectId, IncludeAllScopes: new(true)})
 	for {
 		resp, err := it.Next()
 		if err == iterator.Done {
@@ -3833,16 +4044,17 @@ func (g *mqlGcpProjectComputeService) sslPolicies() ([]any, error) {
 				}
 
 				mqlPolicy, err := CreateResource(g.MqlRuntime, "gcp.project.computeService.sslPolicy", map[string]*llx.RawData{
-					"id":              llx.StringData(strconv.FormatUint(policy.Id, 10)),
-					"name":            llx.StringData(policy.Name),
-					"description":     llx.StringData(policy.Description),
-					"profile":         llx.StringData(policy.Profile),
-					"minTlsVersion":   llx.StringData(policy.MinTlsVersion),
-					"customFeatures":  llx.ArrayData(convert.SliceAnyToInterface(policy.CustomFeatures), types.String),
-					"enabledFeatures": llx.ArrayData(convert.SliceAnyToInterface(policy.EnabledFeatures), types.String),
-					"selfLink":        llx.StringData(policy.SelfLink),
-					"warnings":        llx.ArrayData(warnings, types.Dict),
-					"createdAt":       llx.TimeDataPtr(parseTime(policy.CreationTimestamp)),
+					"id":                     llx.StringData(strconv.FormatUint(policy.Id, 10)),
+					"name":                   llx.StringData(policy.Name),
+					"description":            llx.StringData(policy.Description),
+					"profile":                llx.StringData(policy.Profile),
+					"minTlsVersion":          llx.StringData(policy.MinTlsVersion),
+					"customFeatures":         llx.ArrayData(convert.SliceAnyToInterface(policy.CustomFeatures), types.String),
+					"enabledFeatures":        llx.ArrayData(convert.SliceAnyToInterface(policy.EnabledFeatures), types.String),
+					"postQuantumKeyExchange": llx.StringData(policy.PostQuantumKeyExchange),
+					"selfLink":               llx.StringData(policy.SelfLink),
+					"warnings":               llx.ArrayData(warnings, types.Dict),
+					"createdAt":              llx.TimeDataPtr(parseTime(policy.CreationTimestamp)),
 				})
 				if err != nil {
 					return err
@@ -3877,6 +4089,10 @@ func (g *mqlGcpProjectComputeServiceSslCertificate) expired() (bool, error) {
 		return false, fmt.Errorf("parsing ssl certificate expireTime %q: %w", g.ExpireTime.Data, err)
 	}
 	return t.Before(time.Now()), nil
+}
+
+func (g *mqlGcpProjectComputeServiceSslCertificate) certificates() ([]any, error) {
+	return certificatesFromPem(g.MqlRuntime, g.cachePem)
 }
 
 func (g *mqlGcpProjectComputeService) sslCertificates() ([]any, error) {
@@ -3938,6 +4154,7 @@ func (g *mqlGcpProjectComputeService) sslCertificates() ([]any, error) {
 				}
 				mqlRef := mqlCert.(*mqlGcpProjectComputeServiceSslCertificate)
 				mqlRef.cacheRegionUrl = cert.Region
+				mqlRef.cachePem = cert.Certificate
 				res = append(res, mqlCert)
 			}
 		}
@@ -4079,7 +4296,7 @@ func (g *mqlGcpProjectComputeService) vpnTunnels() ([]any, error) {
 					tunnelResourceManagerTags = convert.MapToInterfaceMap(t.Params.ResourceManagerTags)
 				}
 
-				mqlTunnel, err := CreateResource(g.MqlRuntime, "gcp.project.computeService.vpnTunnel", map[string]*llx.RawData{
+				args := map[string]*llx.RawData{
 					"id":                           llx.StringData(fmt.Sprintf("%d", t.Id)),
 					"name":                         llx.StringData(t.Name),
 					"description":                  llx.StringData(t.Description),
@@ -4097,7 +4314,11 @@ func (g *mqlGcpProjectComputeService) vpnTunnels() ([]any, error) {
 					"vpnGatewayInterface":          llx.IntData(int64(t.VpnGatewayInterface)),
 					"resourceManagerTags":          llx.MapData(tunnelResourceManagerTags, types.String),
 					"selfLink":                     llx.StringData(t.SelfLink),
-				})
+				}
+				for k, v := range vpnTunnelCipherSuiteArgs(t.CipherSuite) {
+					args[k] = v
+				}
+				mqlTunnel, err := CreateResource(g.MqlRuntime, "gcp.project.computeService.vpnTunnel", args)
 				if err != nil {
 					return err
 				}
@@ -4115,6 +4336,36 @@ func (g *mqlGcpProjectComputeService) vpnTunnels() ([]any, error) {
 		return nil, err
 	}
 	return res, nil
+}
+
+// vpnTunnelCipherSuiteArgs flattens a tunnel's IKE cipher suite into the
+// per-role algorithm fields. A role the tunnel does not configure is null,
+// because Cloud VPN then proposes its default list rather than nothing.
+func vpnTunnelCipherSuiteArgs(cs *compute.VpnTunnelCipherSuite) map[string]*llx.RawData {
+	var p1 compute.VpnTunnelPhase1Algorithms
+	var p2 compute.VpnTunnelPhase2Algorithms
+	if cs != nil && cs.Phase1 != nil {
+		p1 = *cs.Phase1
+	}
+	if cs != nil && cs.Phase2 != nil {
+		p2 = *cs.Phase2
+	}
+	return map[string]*llx.RawData{
+		"phase1EncryptionAlgorithms": cipherListOrNull(p1.Encryption),
+		"phase1IntegrityAlgorithms":  cipherListOrNull(p1.Integrity),
+		"phase1PrfAlgorithms":        cipherListOrNull(p1.Prf),
+		"phase1DhGroups":             cipherListOrNull(p1.Dh),
+		"phase2EncryptionAlgorithms": cipherListOrNull(p2.Encryption),
+		"phase2IntegrityAlgorithms":  cipherListOrNull(p2.Integrity),
+		"phase2PfsGroups":            cipherListOrNull(p2.Pfs),
+	}
+}
+
+func cipherListOrNull(algorithms []string) *llx.RawData {
+	if len(algorithms) == 0 {
+		return llx.NilData
+	}
+	return llx.ArrayData(convert.SliceAnyToInterface(algorithms), types.String)
 }
 
 func (g *mqlGcpProjectComputeServiceStoragePool) id() (string, error) {
@@ -4266,11 +4517,7 @@ func (g *mqlGcpProjectComputeServiceInstance) hasPublicIp() (bool, error) {
 		if !ok {
 			continue
 		}
-		accessConfigs := nic.GetAccessConfigs()
-		if accessConfigs.Error != nil {
-			return false, accessConfigs.Error
-		}
-		if len(accessConfigs.Data) > 0 {
+		if v4, v6 := nic.externalAddressFamilies(); v4 || v6 {
 			return true, nil
 		}
 	}
@@ -4299,16 +4546,7 @@ func (g *mqlGcpProjectComputeServiceFirewall) openToInternet() (bool, error) {
 	if g.SourceRanges.Error != nil {
 		return false, g.SourceRanges.Error
 	}
-	for _, r := range g.SourceRanges.Data {
-		s, ok := r.(string)
-		if !ok {
-			continue
-		}
-		if s == "0.0.0.0/0" || s == "::/0" {
-			return true, nil
-		}
-	}
-	return false, nil
+	return firewallSourceRangesContainPublic(g.SourceRanges.Data), nil
 }
 
 func (g *mqlGcpProjectComputeServiceSnapshot) iamPolicy() ([]any, error) {
@@ -4432,8 +4670,7 @@ func (g *mqlGcpProjectComputeServiceInstance) hasInstanceSshKeys() (bool, error)
 	if md.Error != nil {
 		return false, md.Error
 	}
-	s, _ := md.Data["ssh-keys"].(string)
-	return s != "", nil
+	return instanceMetadataSSHKeys(md.Data) != "", nil
 }
 
 func (g *mqlGcpProjectComputeServiceInstance) instanceSshKeys() ([]any, error) {
@@ -4441,8 +4678,7 @@ func (g *mqlGcpProjectComputeServiceInstance) instanceSshKeys() ([]any, error) {
 	if md.Error != nil {
 		return nil, md.Error
 	}
-	raw, _ := md.Data["ssh-keys"].(string)
-	return parseInstanceSSHKeys(raw), nil
+	return parseInstanceSSHKeys(instanceMetadataSSHKeys(md.Data)), nil
 }
 
 func (g *mqlGcpProjectComputeServiceInstance) osLoginEnabled() (bool, error) {
@@ -4505,29 +4741,46 @@ func (g *mqlGcpProjectComputeServiceInstance) projectMetadataFlag(key string) (b
 	return metadataBoolFlag(projMd.Data, key), nil
 }
 
-func (g *mqlGcpProjectComputeService) projectMetadataFlag(key string) (bool, error) {
+// projectMetadata returns the project's commonInstanceMetadata, or nil when
+// the service has no project ID.
+func (g *mqlGcpProjectComputeService) projectMetadata() (map[string]any, error) {
 	if g.ProjectId.Error != nil {
-		return false, g.ProjectId.Error
+		return nil, g.ProjectId.Error
 	}
 	projectId := g.ProjectId.Data
 	if projectId == "" {
-		return false, nil
+		return nil, nil
 	}
 	projRes, err := NewResource(g.MqlRuntime, "gcp.project", map[string]*llx.RawData{
 		"id": llx.StringData(projectId),
 	})
 	if err != nil {
+		return nil, err
+	}
+	projMd := projRes.(*mqlGcpProject).GetCommonInstanceMetadata()
+	if projMd.Error != nil {
+		return nil, projMd.Error
+	}
+	return projMd.Data, nil
+}
+
+func (g *mqlGcpProjectComputeService) projectMetadataFlag(key string) (bool, error) {
+	md, err := g.projectMetadata()
+	if err != nil {
 		return false, err
 	}
-	proj := projRes.(*mqlGcpProject)
-	projMd := proj.GetCommonInstanceMetadata()
-	if projMd.Error != nil {
-		return false, projMd.Error
+	return metadataBoolFlag(md, key), nil
+}
+
+// projectSshKeys parses the project-wide `ssh-keys` and legacy `sshKeys`
+// metadata values, which the guest environment adds to every VM that does not
+// block project keys.
+func (g *mqlGcpProjectComputeService) projectSshKeys() ([]any, error) {
+	md, err := g.projectMetadata()
+	if err != nil {
+		return nil, err
 	}
-	if projMd.Data == nil {
-		return false, nil
-	}
-	return metadataBoolFlag(projMd.Data, key), nil
+	return parseInstanceSSHKeys(instanceMetadataSSHKeys(md)), nil
 }
 
 func (g *mqlGcpProjectComputeService) projectOsLoginEnabled() (bool, error) {
@@ -4570,17 +4823,33 @@ func (g *mqlGcpProjectComputeServiceNetwork) legacy() (bool, error) {
 	return g.Mode.Data == "legacy", nil
 }
 
+// firewallSourceRangesContainPublic reports whether a firewall rule's source
+// ranges admit the internet in either address family. See
+// internetSourceFamilies for the rule.
 func firewallSourceRangesContainPublic(ranges []any) bool {
+	v4, v6 := internetSourceFamilies(ranges)
+	return v4 || v6
+}
+
+// internetSourceFamilies reports which address families a rule's source ranges,
+// taken together, open to the internet, as netx.AdmitsInternetIPv4 and
+// netx.AdmitsInternetIPv6 decide it. Only CIDR entries count; an entry that
+// does not parse as one is skipped.
+func internetSourceFamilies(ranges []any) (v4 bool, v6 bool) {
+	cidrs := make([]string, 0, len(ranges))
 	for _, r := range ranges {
 		s, ok := r.(string)
 		if !ok {
 			continue
 		}
-		if s == "0.0.0.0/0" || s == "::/0" {
-			return true
+		p, err := netip.ParsePrefix(strings.TrimSpace(s))
+		if err != nil {
+			continue
 		}
+		cidrs = append(cidrs, p.String())
 	}
-	return false
+	set, _ := netx.ParseAddressSet(cidrs, netx.ParseOptions{})
+	return set.AdmitsInternetIPv4(), set.AdmitsInternetIPv6()
 }
 
 func allowedRulePermitsPort(rule map[string]any, port int) bool {
@@ -4704,4 +4973,81 @@ func (g *mqlGcpProjectComputeServiceBackendService) loggingEnabled() (bool, erro
 	}
 	enabled, _ := logMap["enable"].(bool)
 	return enabled, nil
+}
+
+func (g *mqlGcpProjectComputeServiceInstance) iamPolicy() ([]any, error) {
+	if g.ProjectId.Error != nil {
+		return nil, g.ProjectId.Error
+	}
+	if g.Name.Error != nil {
+		return nil, g.Name.Error
+	}
+	zone := g.GetZone()
+	if zone.Error != nil {
+		return nil, zone.Error
+	}
+	if zone.Data == nil {
+		return nil, errors.New("instance has no zone")
+	}
+	zoneName := zone.Data.GetName()
+	if zoneName.Error != nil {
+		return nil, zoneName.Error
+	}
+	projectId := g.ProjectId.Data
+	name := g.Name.Data
+
+	conn := g.MqlRuntime.Connection.(*connection.GcpConnection)
+	client, err := conn.Client(cloudresourcemanager.CloudPlatformReadOnlyScope, iam.CloudPlatformScope, compute.CloudPlatformScope)
+	if err != nil {
+		return nil, err
+	}
+	ctx := context.Background()
+	svc, err := compute.NewService(ctx, option.WithHTTPClient(client))
+	if err != nil {
+		return nil, err
+	}
+	policy, err := svc.Instances.GetIamPolicy(projectId, zoneName.Data, name).OptionsRequestedPolicyVersion(3).Context(ctx).Do()
+	if err != nil {
+		if rerr := classifyRefusal(err, "compute.instances.getIamPolicy"); rerr != nil {
+			return nil, rerr
+		}
+		return nil, err
+	}
+	return computeIamBindingsToResources(g.MqlRuntime,
+		"gcp.project.computeService.instance/"+projectId+"/"+zoneName.Data+"/"+name, policy.Bindings)
+}
+
+func (g *mqlGcpProjectComputeServiceSubnetwork) iamPolicy() ([]any, error) {
+	if g.ProjectId.Error != nil {
+		return nil, g.ProjectId.Error
+	}
+	if g.Name.Error != nil {
+		return nil, g.Name.Error
+	}
+	region := RegionNameFromRegionUrl(g.cacheRegionUrl)
+	if region == "" {
+		return nil, errors.New("subnetwork has no region")
+	}
+	projectId := g.ProjectId.Data
+	name := g.Name.Data
+
+	conn := g.MqlRuntime.Connection.(*connection.GcpConnection)
+	client, err := conn.Client(cloudresourcemanager.CloudPlatformReadOnlyScope, iam.CloudPlatformScope, compute.CloudPlatformScope)
+	if err != nil {
+		return nil, err
+	}
+	ctx := context.Background()
+	svc, err := compute.NewService(ctx, option.WithHTTPClient(client))
+	if err != nil {
+		return nil, err
+	}
+	policy, err := svc.Subnetworks.GetIamPolicy(projectId, region, name).OptionsRequestedPolicyVersion(3).Context(ctx).Do()
+	if err != nil {
+		if rerr := classifyRefusal(err, "compute.subnetworks.getIamPolicy"); rerr != nil {
+			return nil, rerr
+		}
+		return nil, err
+	}
+	return computeIamBindingsToResources(g.MqlRuntime,
+		"gcp.project.computeService.subnetwork/"+projectId+"/"+region+"/"+name, policy.Bindings)
 }

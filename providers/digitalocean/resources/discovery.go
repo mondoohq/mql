@@ -27,6 +27,10 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 	targets := resolveDiscoveryTargets(conf.Discover.Targets)
 	client := conn.Client()
 	ctx := context.Background()
+	filter, err := newObjectFilter(conn)
+	if err != nil {
+		return nil, err
+	}
 
 	// The owning account UUID anchors every child platform id so they
 	// stay stable and unique across scans. It is cached on the
@@ -57,13 +61,13 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 				return nil, err
 			}
 			for _, db := range dbs {
-				if skipDatabase(conn.Filters.General, &db) {
+				if filter.skipDatabase(&db) {
 					continue
 				}
 				assets = append(assets, childAsset(
 					connection.DatabasePlatform(),
 					connection.NewDatabaseIdentifier(accountUUID, db.ID),
-					"DigitalOcean Database "+db.Name,
+					db.Name,
 					map[string]string{connection.OptionDatabase: db.ID},
 				))
 			}
@@ -86,13 +90,13 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 				return nil, err
 			}
 			for _, c := range clusters {
-				if skipKubernetesCluster(conn.Filters.General, c) {
+				if filter.skipKubernetesCluster(c) {
 					continue
 				}
 				assets = append(assets, childAsset(
 					connection.KubernetesPlatform(),
 					connection.NewKubernetesIdentifier(accountUUID, c.ID),
-					"DigitalOcean Kubernetes Cluster "+c.Name,
+					c.Name,
 					map[string]string{connection.OptionKubernetes: c.ID},
 				))
 			}
@@ -115,13 +119,13 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 				return nil, err
 			}
 			for _, lb := range lbs {
-				if skipLoadBalancer(conn.Filters.General, &lb) {
+				if filter.skipLoadBalancer(&lb) {
 					continue
 				}
 				assets = append(assets, childAsset(
 					connection.LoadBalancerPlatform(),
 					connection.NewLoadBalancerIdentifier(accountUUID, lb.ID),
-					"DigitalOcean Load Balancer "+lb.Name,
+					lb.Name,
 					map[string]string{connection.OptionLoadBalancer: lb.ID},
 				))
 			}
@@ -144,13 +148,13 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 				return nil, err
 			}
 			for _, fw := range firewalls {
-				if skipFirewall(conn.Filters.General, &fw) {
+				if filter.skipFirewall(&fw) {
 					continue
 				}
 				assets = append(assets, childAsset(
 					connection.FirewallPlatform(),
 					connection.NewFirewallIdentifier(accountUUID, fw.ID),
-					"DigitalOcean Cloud Firewall "+fw.Name,
+					fw.Name,
 					map[string]string{connection.OptionFirewall: fw.ID},
 				))
 			}
@@ -186,7 +190,7 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 				assets = append(assets, childAsset(
 					connection.SpacesBucketPlatform(),
 					connection.NewSpacesBucketIdentifier(accountUUID, ref.region, name),
-					"DigitalOcean Spaces Bucket "+name,
+					name,
 					map[string]string{
 						connection.OptionSpacesBucket: name,
 						connection.OptionSpacesRegion: ref.region,
@@ -199,18 +203,18 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 	if stringx.Contains(targets, connection.DiscoveryGradientaiAgents) {
 		opt := &godo.ListOptions{PerPage: 200}
 		for {
-			agents, resp, err := client.GradientAI.ListAgents(ctx, opt)
+			agents, resp, err := client.AgentPlatform.ListAgents(ctx, opt)
 			if err != nil {
 				return nil, err
 			}
 			for _, a := range agents {
-				if a == nil || skipGradientaiAgent(conn.Filters.General, a) {
+				if a == nil || filter.skipGradientaiAgent(a) {
 					continue
 				}
 				assets = append(assets, childAsset(
 					connection.GradientaiAgentPlatform(),
 					connection.NewGradientaiAgentIdentifier(accountUUID, a.Uuid),
-					"DigitalOcean GradientAI Agent "+a.Name,
+					a.Name,
 					map[string]string{connection.OptionGradientaiAgent: a.Uuid},
 				))
 			}
@@ -222,6 +226,51 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 				return nil, err
 			}
 			opt.Page = page + 1
+		}
+	}
+
+	if stringx.Contains(targets, connection.DiscoveryApps) {
+		apps, err := paginate(ctx, client.Apps.List)
+		if err != nil {
+			return nil, err
+		}
+		for _, app := range apps {
+			if app == nil || filter.skipApp(app) {
+				continue
+			}
+			name := app.ID
+			if app.Spec != nil && app.Spec.Name != "" {
+				name = app.Spec.Name
+			}
+			assets = append(assets, childAsset(
+				connection.AppPlatform(),
+				connection.NewAppIdentifier(accountUUID, app.ID),
+				name,
+				map[string]string{connection.OptionApp: app.ID},
+			))
+		}
+	}
+
+	if stringx.Contains(targets, connection.DiscoveryFunctions) {
+		namespaces, _, err := client.Functions.ListNamespaces(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for i := range namespaces {
+			ns := &namespaces[i]
+			if filter.skipFunctionNamespace(ns) {
+				continue
+			}
+			name := ns.Label
+			if name == "" {
+				name = ns.Namespace
+			}
+			assets = append(assets, childAsset(
+				connection.FunctionNamespacePlatform(),
+				connection.NewFunctionNamespaceIdentifier(accountUUID, ns.Namespace),
+				name,
+				map[string]string{connection.OptionFunctionNamespace: ns.Namespace},
+			))
 		}
 	}
 
@@ -239,6 +288,8 @@ func resolveDiscoveryTargets(targets []string) []string {
 			connection.DiscoveryFirewalls,
 			connection.DiscoverySpacesBuckets,
 			connection.DiscoveryGradientaiAgents,
+			connection.DiscoveryApps,
+			connection.DiscoveryFunctions,
 		}
 	}
 	return targets

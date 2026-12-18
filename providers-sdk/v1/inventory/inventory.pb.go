@@ -14,6 +14,7 @@ import (
 	vault "go.mondoo.com/mql/providers-sdk/v1/vault"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	structpb "google.golang.org/protobuf/types/known/structpb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -156,6 +157,66 @@ func (AssetCategory) EnumDescriptor() ([]byte, []int) {
 	return file_inventory_proto_rawDescGZIP(), []int{1}
 }
 
+// RelationshipEvidence is how the producer knows that a relationship holds.
+type RelationshipEvidence int32
+
+const (
+	RelationshipEvidence_RELATIONSHIP_EVIDENCE_UNSPECIFIED RelationshipEvidence = 0
+	// A signed statement of the relationship, verified by the producer.
+	RelationshipEvidence_RELATIONSHIP_EVIDENCE_ATTESTED RelationshipEvidence = 1
+	// Both ends were matched by the exact digest of the same content.
+	RelationshipEvidence_RELATIONSHIP_EVIDENCE_DIGEST_EXACT RelationshipEvidence = 2
+	// A system of record lists the relationship (an API, a log, a state file).
+	RelationshipEvidence_RELATIONSHIP_EVIDENCE_RECORDED RelationshipEvidence = 3
+	// A configuration or a source file states it, and nothing confirmed it.
+	RelationshipEvidence_RELATIONSHIP_EVIDENCE_DECLARED RelationshipEvidence = 4
+)
+
+// Enum value maps for RelationshipEvidence.
+var (
+	RelationshipEvidence_name = map[int32]string{
+		0: "RELATIONSHIP_EVIDENCE_UNSPECIFIED",
+		1: "RELATIONSHIP_EVIDENCE_ATTESTED",
+		2: "RELATIONSHIP_EVIDENCE_DIGEST_EXACT",
+		3: "RELATIONSHIP_EVIDENCE_RECORDED",
+		4: "RELATIONSHIP_EVIDENCE_DECLARED",
+	}
+	RelationshipEvidence_value = map[string]int32{
+		"RELATIONSHIP_EVIDENCE_UNSPECIFIED":  0,
+		"RELATIONSHIP_EVIDENCE_ATTESTED":     1,
+		"RELATIONSHIP_EVIDENCE_DIGEST_EXACT": 2,
+		"RELATIONSHIP_EVIDENCE_RECORDED":     3,
+		"RELATIONSHIP_EVIDENCE_DECLARED":     4,
+	}
+)
+
+func (x RelationshipEvidence) Enum() *RelationshipEvidence {
+	p := new(RelationshipEvidence)
+	*p = x
+	return p
+}
+
+func (x RelationshipEvidence) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (RelationshipEvidence) Descriptor() protoreflect.EnumDescriptor {
+	return file_inventory_proto_enumTypes[2].Descriptor()
+}
+
+func (RelationshipEvidence) Type() protoreflect.EnumType {
+	return &file_inventory_proto_enumTypes[2]
+}
+
+func (x RelationshipEvidence) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use RelationshipEvidence.Descriptor instead.
+func (RelationshipEvidence) EnumDescriptor() ([]byte, []int) {
+	return file_inventory_proto_rawDescGZIP(), []int{2}
+}
+
 type Asset struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -192,6 +253,16 @@ type Asset struct {
 	// Resource-anchored relationships to other assets (ADR 030). Each edge
 	// names the counterparty asset and the resource on it that anchors the edge.
 	Relationships []*AssetRelationship `protobuf:"bytes,39,rep,name=relationships,proto3" json:"relationships,omitempty"`
+	// Preview: may still change (cnspec ADR-0006).
+	// The mondoo.yml found at the root this asset was scanned from, as the
+	// provider found it at connect time. Only the provider knows where that
+	// root is, which may be a temporary clone (cnspec ADR-0006).
+	ContextConfig *ContextConfig `protobuf:"bytes,40,opt,name=context_config,json=contextConfig,proto3" json:"context_config,omitempty"`
+	// Preview: may still change.
+	// Facts a discoverer or connection observed about the thing this asset
+	// identifies, as kind-tagged claims. The server uses them to recognise the
+	// same thing across scans and to reuse earlier results.
+	Claims        []*AssetClaim `protobuf:"bytes,41,rep,name=claims,proto3" json:"claims,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -359,26 +430,272 @@ func (x *Asset) GetRelationships() []*AssetRelationship {
 	return nil
 }
 
-// AssetRelationship is a directed, resource-anchored edge to another asset. An
-// edge has two ends, and the anchor resource is meaningless without the asset
-// that owns it, so the message names both: the counterparty `asset` (a full
-// Asset, like `related_assets`, so identity is unrestricted) and the resource
-// on that asset that anchors the relationship. See ADR 030.
+func (x *Asset) GetContextConfig() *ContextConfig {
+	if x != nil {
+		return x.ContextConfig
+	}
+	return nil
+}
+
+func (x *Asset) GetClaims() []*AssetClaim {
+	if x != nil {
+		return x.Claims
+	}
+	return nil
+}
+
+// Preview: may still change (cnspec ADR-0006).
+// ContextConfig is a config file found at a scanned root. The content is
+// carried unparsed: it is untrusted input, written by anyone who can change
+// the scanned repository, and consumers parse it into their own restricted
+// schema rather than into the client configuration.
+type ContextConfig struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// raw file content
+	Content []byte `protobuf:"bytes,1,opt,name=content,proto3" json:"content,omitempty"`
+	// where the file was found
+	Origin *ConfigOrigin `protobuf:"bytes,2,opt,name=origin,proto3" json:"origin,omitempty"`
+	// this asset's path relative to the directory holding the config, slash
+	// separated: "." for that directory itself, empty when the asset has no
+	// path below it (a repository asset, for instance)
+	AssetPath     string `protobuf:"bytes,3,opt,name=asset_path,json=assetPath,proto3" json:"asset_path,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ContextConfig) Reset() {
+	*x = ContextConfig{}
+	mi := &file_inventory_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ContextConfig) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ContextConfig) ProtoMessage() {}
+
+func (x *ContextConfig) ProtoReflect() protoreflect.Message {
+	mi := &file_inventory_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ContextConfig.ProtoReflect.Descriptor instead.
+func (*ContextConfig) Descriptor() ([]byte, []int) {
+	return file_inventory_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *ContextConfig) GetContent() []byte {
+	if x != nil {
+		return x.Content
+	}
+	return nil
+}
+
+func (x *ContextConfig) GetOrigin() *ConfigOrigin {
+	if x != nil {
+		return x.Origin
+	}
+	return nil
+}
+
+func (x *ContextConfig) GetAssetPath() string {
+	if x != nil {
+		return x.AssetPath
+	}
+	return ""
+}
+
+// Preview: may still change (cnspec ADR-0006).
+// ConfigOrigin names the file a context config was read from, so reports can
+// name the file that governed a result.
+type ConfigOrigin struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// provider that found the file, e.g. "terraform" or "github"
+	Provider string `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
+	// repository the file was read from, e.g. "github.com/org/repo"; empty for
+	// a local directory
+	Repository string `protobuf:"bytes,2,opt,name=repository,proto3" json:"repository,omitempty"`
+	// ref the file was read at (branch, tag or commit), where known
+	Ref string `protobuf:"bytes,3,opt,name=ref,proto3" json:"ref,omitempty"`
+	// path of the file: relative to the repository root when repository is set,
+	// otherwise the path on the machine that read it
+	Path          string `protobuf:"bytes,4,opt,name=path,proto3" json:"path,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ConfigOrigin) Reset() {
+	*x = ConfigOrigin{}
+	mi := &file_inventory_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConfigOrigin) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConfigOrigin) ProtoMessage() {}
+
+func (x *ConfigOrigin) ProtoReflect() protoreflect.Message {
+	mi := &file_inventory_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConfigOrigin.ProtoReflect.Descriptor instead.
+func (*ConfigOrigin) Descriptor() ([]byte, []int) {
+	return file_inventory_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *ConfigOrigin) GetProvider() string {
+	if x != nil {
+		return x.Provider
+	}
+	return ""
+}
+
+func (x *ConfigOrigin) GetRepository() string {
+	if x != nil {
+		return x.Repository
+	}
+	return ""
+}
+
+func (x *ConfigOrigin) GetRef() string {
+	if x != nil {
+		return x.Ref
+	}
+	return ""
+}
+
+func (x *ConfigOrigin) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+// Preview: may still change.
+// AssetClaim is a set of facts about what an asset is, tagged with a kind that
+// says how to read them. It is kind-generic: the claims map carries the
+// kind's fields as strings (e.g. the digest, ref and arch of a container
+// image), so new kinds do not need a new message.
+type AssetClaim struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// what the claims describe, e.g. "container-image"
+	Kind string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
+	// the kind's facts, keyed by field name
+	Claims map[string]string `protobuf:"bytes,2,rep,name=claims,proto3" json:"claims,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// optional signature over the claims (JWS compact serialization); empty
+	// when the claim is unsigned
+	Signature     string `protobuf:"bytes,3,opt,name=signature,proto3" json:"signature,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AssetClaim) Reset() {
+	*x = AssetClaim{}
+	mi := &file_inventory_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AssetClaim) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AssetClaim) ProtoMessage() {}
+
+func (x *AssetClaim) ProtoReflect() protoreflect.Message {
+	mi := &file_inventory_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AssetClaim.ProtoReflect.Descriptor instead.
+func (*AssetClaim) Descriptor() ([]byte, []int) {
+	return file_inventory_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *AssetClaim) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *AssetClaim) GetClaims() map[string]string {
+	if x != nil {
+		return x.Claims
+	}
+	return nil
+}
+
+func (x *AssetClaim) GetSignature() string {
+	if x != nil {
+		return x.Signature
+	}
+	return ""
+}
+
+// AssetRelationship is a directed edge from the asset that carries it to
+// another asset. An edge has two ends, and an anchor resource is meaningless
+// without the asset that owns it, so the message names the other end's asset
+// and, optionally, a resource on each end that anchors the edge. See ADR 030
+// and ADR 060.
+//
+// The other end is an asset stub, named by the strongest identity the
+// producer has: its MRN, its platform ids, or kind-tagged claims when it has
+// no canonical id. AssetRelationship.Validate checks the rules.
 type AssetRelationship struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// the asset at the other end of the edge (e.g. the parent/host that owns the
-	// anchor resource), referenced as an Asset (stub or full)
+	// anchor resource), referenced as an Asset stub
 	Asset *Asset `protobuf:"bytes,1,opt,name=asset,proto3" json:"asset,omitempty"`
 	// the anchor resource on `asset`
-	ResourceType  string `protobuf:"bytes,2,opt,name=resource_type,json=resourceType,proto3" json:"resource_type,omitempty"`
-	ResourceId    string `protobuf:"bytes,3,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	ResourceType string `protobuf:"bytes,2,opt,name=resource_type,json=resourceType,proto3" json:"resource_type,omitempty"`
+	ResourceId   string `protobuf:"bytes,3,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	// what the edge means, from a registered kind (RelationshipKinds). Empty is
+	// the ADR 030 edge: the carrying asset hangs off the anchor on `asset`, and
+	// only such edges are followed by cross-asset traversal (ADR 031).
+	Kind string `protobuf:"bytes,4,opt,name=kind,proto3" json:"kind,omitempty"`
+	// the anchor resource on the carrying asset, e.g. the file that declares
+	// the edge
+	FromResourceType string               `protobuf:"bytes,5,opt,name=from_resource_type,json=fromResourceType,proto3" json:"from_resource_type,omitempty"`
+	FromResourceId   string               `protobuf:"bytes,6,opt,name=from_resource_id,json=fromResourceId,proto3" json:"from_resource_id,omitempty"`
+	Evidence         RelationshipEvidence `protobuf:"varint,7,opt,name=evidence,proto3,enum=cnquery.providers.v1.RelationshipEvidence" json:"evidence,omitempty"`
+	// per-kind attributes, with the keys and types the kind registers; at most
+	// 4 KiB serialized
+	Attributes    *structpb.Struct `protobuf:"bytes,8,opt,name=attributes,proto3" json:"attributes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AssetRelationship) Reset() {
 	*x = AssetRelationship{}
-	mi := &file_inventory_proto_msgTypes[1]
+	mi := &file_inventory_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -390,7 +707,7 @@ func (x *AssetRelationship) String() string {
 func (*AssetRelationship) ProtoMessage() {}
 
 func (x *AssetRelationship) ProtoReflect() protoreflect.Message {
-	mi := &file_inventory_proto_msgTypes[1]
+	mi := &file_inventory_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -403,7 +720,7 @@ func (x *AssetRelationship) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AssetRelationship.ProtoReflect.Descriptor instead.
 func (*AssetRelationship) Descriptor() ([]byte, []int) {
-	return file_inventory_proto_rawDescGZIP(), []int{1}
+	return file_inventory_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *AssetRelationship) GetAsset() *Asset {
@@ -425,6 +742,41 @@ func (x *AssetRelationship) GetResourceId() string {
 		return x.ResourceId
 	}
 	return ""
+}
+
+func (x *AssetRelationship) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *AssetRelationship) GetFromResourceType() string {
+	if x != nil {
+		return x.FromResourceType
+	}
+	return ""
+}
+
+func (x *AssetRelationship) GetFromResourceId() string {
+	if x != nil {
+		return x.FromResourceId
+	}
+	return ""
+}
+
+func (x *AssetRelationship) GetEvidence() RelationshipEvidence {
+	if x != nil {
+		return x.Evidence
+	}
+	return RelationshipEvidence_RELATIONSHIP_EVIDENCE_UNSPECIFIED
+}
+
+func (x *AssetRelationship) GetAttributes() *structpb.Struct {
+	if x != nil {
+		return x.Attributes
+	}
+	return nil
 }
 
 // AssetUrlBranch defines the hierarchy into which an asset can be placed. It
@@ -464,7 +816,7 @@ type AssetUrlBranch struct {
 
 func (x *AssetUrlBranch) Reset() {
 	*x = AssetUrlBranch{}
-	mi := &file_inventory_proto_msgTypes[2]
+	mi := &file_inventory_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -476,7 +828,7 @@ func (x *AssetUrlBranch) String() string {
 func (*AssetUrlBranch) ProtoMessage() {}
 
 func (x *AssetUrlBranch) ProtoReflect() protoreflect.Message {
-	mi := &file_inventory_proto_msgTypes[2]
+	mi := &file_inventory_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -489,7 +841,7 @@ func (x *AssetUrlBranch) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AssetUrlBranch.ProtoReflect.Descriptor instead.
 func (*AssetUrlBranch) Descriptor() ([]byte, []int) {
-	return file_inventory_proto_rawDescGZIP(), []int{2}
+	return file_inventory_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *AssetUrlBranch) GetPathSegments() []string {
@@ -582,7 +934,7 @@ type Config struct {
 
 func (x *Config) Reset() {
 	*x = Config{}
-	mi := &file_inventory_proto_msgTypes[3]
+	mi := &file_inventory_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -594,7 +946,7 @@ func (x *Config) String() string {
 func (*Config) ProtoMessage() {}
 
 func (x *Config) ProtoReflect() protoreflect.Message {
-	mi := &file_inventory_proto_msgTypes[3]
+	mi := &file_inventory_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -607,7 +959,7 @@ func (x *Config) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Config.ProtoReflect.Descriptor instead.
 func (*Config) Descriptor() ([]byte, []int) {
-	return file_inventory_proto_rawDescGZIP(), []int{3}
+	return file_inventory_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *Config) GetHost() string {
@@ -734,7 +1086,7 @@ type Sudo struct {
 
 func (x *Sudo) Reset() {
 	*x = Sudo{}
-	mi := &file_inventory_proto_msgTypes[4]
+	mi := &file_inventory_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -746,7 +1098,7 @@ func (x *Sudo) String() string {
 func (*Sudo) ProtoMessage() {}
 
 func (x *Sudo) ProtoReflect() protoreflect.Message {
-	mi := &file_inventory_proto_msgTypes[4]
+	mi := &file_inventory_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -759,7 +1111,7 @@ func (x *Sudo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Sudo.ProtoReflect.Descriptor instead.
 func (*Sudo) Descriptor() ([]byte, []int) {
-	return file_inventory_proto_rawDescGZIP(), []int{4}
+	return file_inventory_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *Sudo) GetActive() bool {
@@ -800,7 +1152,7 @@ type Discovery struct {
 
 func (x *Discovery) Reset() {
 	*x = Discovery{}
-	mi := &file_inventory_proto_msgTypes[5]
+	mi := &file_inventory_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -812,7 +1164,7 @@ func (x *Discovery) String() string {
 func (*Discovery) ProtoMessage() {}
 
 func (x *Discovery) ProtoReflect() protoreflect.Message {
-	mi := &file_inventory_proto_msgTypes[5]
+	mi := &file_inventory_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -825,7 +1177,7 @@ func (x *Discovery) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Discovery.ProtoReflect.Descriptor instead.
 func (*Discovery) Descriptor() ([]byte, []int) {
-	return file_inventory_proto_rawDescGZIP(), []int{5}
+	return file_inventory_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *Discovery) GetTargets() []string {
@@ -865,7 +1217,7 @@ type Platform struct {
 
 func (x *Platform) Reset() {
 	*x = Platform{}
-	mi := &file_inventory_proto_msgTypes[6]
+	mi := &file_inventory_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -877,7 +1229,7 @@ func (x *Platform) String() string {
 func (*Platform) ProtoMessage() {}
 
 func (x *Platform) ProtoReflect() protoreflect.Message {
-	mi := &file_inventory_proto_msgTypes[6]
+	mi := &file_inventory_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -890,7 +1242,7 @@ func (x *Platform) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Platform.ProtoReflect.Descriptor instead.
 func (*Platform) Descriptor() ([]byte, []int) {
-	return file_inventory_proto_rawDescGZIP(), []int{6}
+	return file_inventory_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *Platform) GetName() string {
@@ -979,7 +1331,7 @@ type TypeMeta struct {
 	// represents. Servers may infer this from the endpoint the client submits
 	// requests to. Cannot be updated. In CamelCase.
 	// More info:
-	// https://github.com/kubernetes/community/blob/master/contributors/
+	// https://github.com/kubernetes/community/tree/main/contributors/
 	// devel/sig-architecture/api-conventions.md#types-kinds
 	// +optional
 	Kind string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
@@ -987,7 +1339,7 @@ type TypeMeta struct {
 	// object. Servers should convert recognized schemas to the latest internal
 	// value, and may reject unrecognized values.
 	// More info:
-	// https://github.com/kubernetes/community/blob/master/contributors/
+	// https://github.com/kubernetes/community/tree/main/contributors/
 	// devel/sig-architecture/api-conventions.md#resources
 	// +optional
 	// protolint:disable:next FIELD_NAMES_LOWER_SNAKE_CASE
@@ -998,7 +1350,7 @@ type TypeMeta struct {
 
 func (x *TypeMeta) Reset() {
 	*x = TypeMeta{}
-	mi := &file_inventory_proto_msgTypes[7]
+	mi := &file_inventory_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1010,7 +1362,7 @@ func (x *TypeMeta) String() string {
 func (*TypeMeta) ProtoMessage() {}
 
 func (x *TypeMeta) ProtoReflect() protoreflect.Message {
-	mi := &file_inventory_proto_msgTypes[7]
+	mi := &file_inventory_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1023,7 +1375,7 @@ func (x *TypeMeta) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TypeMeta.ProtoReflect.Descriptor instead.
 func (*TypeMeta) Descriptor() ([]byte, []int) {
-	return file_inventory_proto_rawDescGZIP(), []int{7}
+	return file_inventory_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *TypeMeta) GetKind() string {
@@ -1050,7 +1402,9 @@ type ObjectMeta struct {
 	// generation of an appropriate name automatically. Name is primarily intended
 	// for creation idempotence and configuration definition.
 	// Cannot be updated.
-	// More info: http://kubernetes.io/docs/user-guide/identifiers#names
+	// More info:
+	// https://kubernetes.io/docs/concepts/overview/working-with-objects/
+	// names/#names
 	// +optional
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	// Namespace defines the space within which each name must be unique. An empty
@@ -1060,19 +1414,25 @@ type ObjectMeta struct {
 	//
 	// Must be a DNS_LABEL.
 	// Cannot be updated.
-	// More info: http://kubernetes.io/docs/user-guide/namespaces
+	// More info:
+	// https://kubernetes.io/docs/concepts/overview/working-with-objects/
+	// namespaces/
 	// +optional
 	Namespace string `protobuf:"bytes,3,opt,name=namespace,proto3" json:"namespace,omitempty"`
 	// Map of string keys and values that can be used to organize and categorize
 	// (scope and select) objects. May match selectors of replication controllers
 	// and services.
-	// More info: http://kubernetes.io/docs/user-guide/labels
+	// More info:
+	// https://kubernetes.io/docs/concepts/overview/working-with-objects/
+	// labels/
 	// +optional
 	Labels map[string]string `protobuf:"bytes,11,rep,name=labels,proto3" json:"labels,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// Annotations is an unstructured key value map stored with a resource that \
 	// may be set by external tools to store and retrieve arbitrary metadata. They
 	// are not queryable and should be preserved when modifying objects.
-	// More info: http://kubernetes.io/docs/user-guide/annotations
+	// More info:
+	// https://kubernetes.io/docs/concepts/overview/working-with-objects/
+	// annotations/
 	// +optional
 	Annotations map[string]string `protobuf:"bytes,12,rep,name=annotations,proto3" json:"annotations,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// List of objects depended by this object. If ALL objects in the list have
@@ -1091,7 +1451,7 @@ type ObjectMeta struct {
 
 func (x *ObjectMeta) Reset() {
 	*x = ObjectMeta{}
-	mi := &file_inventory_proto_msgTypes[8]
+	mi := &file_inventory_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1103,7 +1463,7 @@ func (x *ObjectMeta) String() string {
 func (*ObjectMeta) ProtoMessage() {}
 
 func (x *ObjectMeta) ProtoReflect() protoreflect.Message {
-	mi := &file_inventory_proto_msgTypes[8]
+	mi := &file_inventory_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1116,7 +1476,7 @@ func (x *ObjectMeta) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ObjectMeta.ProtoReflect.Descriptor instead.
 func (*ObjectMeta) Descriptor() ([]byte, []int) {
-	return file_inventory_proto_rawDescGZIP(), []int{8}
+	return file_inventory_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ObjectMeta) GetName() string {
@@ -1178,7 +1538,7 @@ type Time struct {
 
 func (x *Time) Reset() {
 	*x = Time{}
-	mi := &file_inventory_proto_msgTypes[9]
+	mi := &file_inventory_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1190,7 +1550,7 @@ func (x *Time) String() string {
 func (*Time) ProtoMessage() {}
 
 func (x *Time) ProtoReflect() protoreflect.Message {
-	mi := &file_inventory_proto_msgTypes[9]
+	mi := &file_inventory_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1203,7 +1563,7 @@ func (x *Time) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Time.ProtoReflect.Descriptor instead.
 func (*Time) Descriptor() ([]byte, []int) {
-	return file_inventory_proto_rawDescGZIP(), []int{9}
+	return file_inventory_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *Time) GetSeconds() int64 {
@@ -1231,14 +1591,18 @@ type OwnerReference struct {
 	ApiVersion string `protobuf:"bytes,5,opt,name=apiVersion,proto3" json:"apiVersion,omitempty"`
 	// Kind of the referent.
 	// More info:
-	// https://github.com/kubernetes/community/blob/master/contributors/
+	// https://github.com/kubernetes/community/tree/main/contributors/
 	// devel/sig-architecture/api-conventions.md#types-kinds
 	Kind string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
 	// Name of the referent.
-	// More info: http://kubernetes.io/docs/user-guide/identifiers#names
+	// More info:
+	// https://kubernetes.io/docs/concepts/overview/working-with-objects/
+	// names/#names
 	Name string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
 	// UID of the referent.
-	// More info: http://kubernetes.io/docs/user-guide/identifiers#uids
+	// More info:
+	// https://kubernetes.io/docs/concepts/overview/working-with-objects/
+	// names/#uids
 	Uid           string `protobuf:"bytes,4,opt,name=uid,proto3" json:"uid,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1246,7 +1610,7 @@ type OwnerReference struct {
 
 func (x *OwnerReference) Reset() {
 	*x = OwnerReference{}
-	mi := &file_inventory_proto_msgTypes[10]
+	mi := &file_inventory_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1258,7 +1622,7 @@ func (x *OwnerReference) String() string {
 func (*OwnerReference) ProtoMessage() {}
 
 func (x *OwnerReference) ProtoReflect() protoreflect.Message {
-	mi := &file_inventory_proto_msgTypes[10]
+	mi := &file_inventory_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1271,7 +1635,7 @@ func (x *OwnerReference) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OwnerReference.ProtoReflect.Descriptor instead.
 func (*OwnerReference) Descriptor() ([]byte, []int) {
-	return file_inventory_proto_rawDescGZIP(), []int{10}
+	return file_inventory_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *OwnerReference) GetApiVersion() string {
@@ -1307,7 +1671,7 @@ type Inventory struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Standard object's metadata.
 	// More info:
-	// https://github.com/kubernetes/community/blob/master/contributors/
+	// https://github.com/kubernetes/community/tree/main/contributors/
 	// devel/sig-architecture/api-conventions.md#metadata
 	Metadata *ObjectMeta `protobuf:"bytes,1,opt,name=metadata,proto3" json:"metadata,omitempty"`
 	// Specification of the desired behavior of the Inventory.
@@ -1320,7 +1684,7 @@ type Inventory struct {
 
 func (x *Inventory) Reset() {
 	*x = Inventory{}
-	mi := &file_inventory_proto_msgTypes[11]
+	mi := &file_inventory_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1332,7 +1696,7 @@ func (x *Inventory) String() string {
 func (*Inventory) ProtoMessage() {}
 
 func (x *Inventory) ProtoReflect() protoreflect.Message {
-	mi := &file_inventory_proto_msgTypes[11]
+	mi := &file_inventory_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1345,7 +1709,7 @@ func (x *Inventory) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Inventory.ProtoReflect.Descriptor instead.
 func (*Inventory) Descriptor() ([]byte, []int) {
-	return file_inventory_proto_rawDescGZIP(), []int{11}
+	return file_inventory_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *Inventory) GetMetadata() *ObjectMeta {
@@ -1383,7 +1747,7 @@ type InventorySpec struct {
 
 func (x *InventorySpec) Reset() {
 	*x = InventorySpec{}
-	mi := &file_inventory_proto_msgTypes[12]
+	mi := &file_inventory_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1395,7 +1759,7 @@ func (x *InventorySpec) String() string {
 func (*InventorySpec) ProtoMessage() {}
 
 func (x *InventorySpec) ProtoReflect() protoreflect.Message {
-	mi := &file_inventory_proto_msgTypes[12]
+	mi := &file_inventory_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1408,7 +1772,7 @@ func (x *InventorySpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InventorySpec.ProtoReflect.Descriptor instead.
 func (*InventorySpec) Descriptor() ([]byte, []int) {
-	return file_inventory_proto_rawDescGZIP(), []int{12}
+	return file_inventory_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *InventorySpec) GetAssets() []*Asset {
@@ -1454,7 +1818,7 @@ type InventoryStatus struct {
 
 func (x *InventoryStatus) Reset() {
 	*x = InventoryStatus{}
-	mi := &file_inventory_proto_msgTypes[13]
+	mi := &file_inventory_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1466,7 +1830,7 @@ func (x *InventoryStatus) String() string {
 func (*InventoryStatus) ProtoMessage() {}
 
 func (x *InventoryStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_inventory_proto_msgTypes[13]
+	mi := &file_inventory_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1479,14 +1843,14 @@ func (x *InventoryStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InventoryStatus.ProtoReflect.Descriptor instead.
 func (*InventoryStatus) Descriptor() ([]byte, []int) {
-	return file_inventory_proto_rawDescGZIP(), []int{13}
+	return file_inventory_proto_rawDescGZIP(), []int{16}
 }
 
 var File_inventory_proto protoreflect.FileDescriptor
 
 const file_inventory_proto_rawDesc = "" +
 	"\n" +
-	"\x0finventory.proto\x12\x14cnquery.providers.v1\x1a(providers-sdk/v1/upstream/upstream.proto\x1a\"providers-sdk/v1/vault/vault.proto\"\x97\b\n" +
+	"\x0finventory.proto\x12\x14cnquery.providers.v1\x1a\x1cgoogle/protobuf/struct.proto\x1a(providers-sdk/v1/upstream/upstream.proto\x1a\"providers-sdk/v1/vault/vault.proto\"\x9d\t\n" +
 	"\x05Asset\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x10\n" +
 	"\x03mrn\x18\x02 \x01(\tR\x03mrn\x12\x12\n" +
@@ -1509,7 +1873,9 @@ const file_inventory_proto_rawDesc = "" +
 	"kindString\x12\x12\n" +
 	"\x04fqdn\x18% \x01(\tR\x04fqdn\x12\x19\n" +
 	"\btrace_id\x18& \x01(\tR\atraceId\x12M\n" +
-	"\rrelationships\x18' \x03(\v2'.cnquery.providers.v1.AssetRelationshipR\rrelationships\x1a9\n" +
+	"\rrelationships\x18' \x03(\v2'.cnquery.providers.v1.AssetRelationshipR\rrelationships\x12J\n" +
+	"\x0econtext_config\x18( \x01(\v2#.cnquery.providers.v1.ContextConfigR\rcontextConfig\x128\n" +
+	"\x06claims\x18) \x03(\v2 .cnquery.providers.v1.AssetClaimR\x06claims\x1a9\n" +
 	"\vLabelsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a>\n" +
@@ -1518,12 +1884,39 @@ const file_inventory_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a:\n" +
 	"\fOptionsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01J\x04\b\x1e\x10\x1f\"\x8c\x01\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01J\x04\b\x1e\x10\x1f\"\x84\x01\n" +
+	"\rContextConfig\x12\x18\n" +
+	"\acontent\x18\x01 \x01(\fR\acontent\x12:\n" +
+	"\x06origin\x18\x02 \x01(\v2\".cnquery.providers.v1.ConfigOriginR\x06origin\x12\x1d\n" +
+	"\n" +
+	"asset_path\x18\x03 \x01(\tR\tassetPath\"p\n" +
+	"\fConfigOrigin\x12\x1a\n" +
+	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x1e\n" +
+	"\n" +
+	"repository\x18\x02 \x01(\tR\n" +
+	"repository\x12\x10\n" +
+	"\x03ref\x18\x03 \x01(\tR\x03ref\x12\x12\n" +
+	"\x04path\x18\x04 \x01(\tR\x04path\"\xbf\x01\n" +
+	"\n" +
+	"AssetClaim\x12\x12\n" +
+	"\x04kind\x18\x01 \x01(\tR\x04kind\x12D\n" +
+	"\x06claims\x18\x02 \x03(\v2,.cnquery.providers.v1.AssetClaim.ClaimsEntryR\x06claims\x12\x1c\n" +
+	"\tsignature\x18\x03 \x01(\tR\tsignature\x1a9\n" +
+	"\vClaimsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xf9\x02\n" +
 	"\x11AssetRelationship\x121\n" +
 	"\x05asset\x18\x01 \x01(\v2\x1b.cnquery.providers.v1.AssetR\x05asset\x12#\n" +
 	"\rresource_type\x18\x02 \x01(\tR\fresourceType\x12\x1f\n" +
 	"\vresource_id\x18\x03 \x01(\tR\n" +
-	"resourceId\"\x9f\x03\n" +
+	"resourceId\x12\x12\n" +
+	"\x04kind\x18\x04 \x01(\tR\x04kind\x12,\n" +
+	"\x12from_resource_type\x18\x05 \x01(\tR\x10fromResourceType\x12(\n" +
+	"\x10from_resource_id\x18\x06 \x01(\tR\x0efromResourceId\x12F\n" +
+	"\bevidence\x18\a \x01(\x0e2*.cnquery.providers.v1.RelationshipEvidenceR\bevidence\x127\n" +
+	"\n" +
+	"attributes\x18\b \x01(\v2\x17.google.protobuf.StructR\n" +
+	"attributes\"\x9f\x03\n" +
 	"\x0eAssetUrlBranch\x12#\n" +
 	"\rpath_segments\x18\x01 \x03(\tR\fpathSegments\x12\x10\n" +
 	"\x03key\x18\x02 \x01(\tR\x03key\x12H\n" +
@@ -1650,7 +2043,13 @@ const file_inventory_proto_rawDesc = "" +
 	"\rSTATE_DELETED\x10\v*:\n" +
 	"\rAssetCategory\x12\x16\n" +
 	"\x12CATEGORY_INVENTORY\x10\x00\x12\x11\n" +
-	"\rCATEGORY_CICD\x10\x01B.Z,go.mondoo.com/mql/providers-sdk/v1/inventoryb\x06proto3"
+	"\rCATEGORY_CICD\x10\x01*\xd1\x01\n" +
+	"\x14RelationshipEvidence\x12%\n" +
+	"!RELATIONSHIP_EVIDENCE_UNSPECIFIED\x10\x00\x12\"\n" +
+	"\x1eRELATIONSHIP_EVIDENCE_ATTESTED\x10\x01\x12&\n" +
+	"\"RELATIONSHIP_EVIDENCE_DIGEST_EXACT\x10\x02\x12\"\n" +
+	"\x1eRELATIONSHIP_EVIDENCE_RECORDED\x10\x03\x12\"\n" +
+	"\x1eRELATIONSHIP_EVIDENCE_DECLARED\x10\x04B.Z,go.mondoo.com/mql/providers-sdk/v1/inventoryb\x06proto3"
 
 var (
 	file_inventory_proto_rawDescOnce sync.Once
@@ -1664,77 +2063,89 @@ func file_inventory_proto_rawDescGZIP() []byte {
 	return file_inventory_proto_rawDescData
 }
 
-var file_inventory_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_inventory_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
+var file_inventory_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
+var file_inventory_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
 var file_inventory_proto_goTypes = []any{
 	(State)(0),                       // 0: cnquery.providers.v1.State
 	(AssetCategory)(0),               // 1: cnquery.providers.v1.AssetCategory
-	(*Asset)(nil),                    // 2: cnquery.providers.v1.Asset
-	(*AssetRelationship)(nil),        // 3: cnquery.providers.v1.AssetRelationship
-	(*AssetUrlBranch)(nil),           // 4: cnquery.providers.v1.AssetUrlBranch
-	(*Config)(nil),                   // 5: cnquery.providers.v1.Config
-	(*Sudo)(nil),                     // 6: cnquery.providers.v1.Sudo
-	(*Discovery)(nil),                // 7: cnquery.providers.v1.Discovery
-	(*Platform)(nil),                 // 8: cnquery.providers.v1.Platform
-	(*TypeMeta)(nil),                 // 9: cnquery.providers.v1.TypeMeta
-	(*ObjectMeta)(nil),               // 10: cnquery.providers.v1.ObjectMeta
-	(*Time)(nil),                     // 11: cnquery.providers.v1.Time
-	(*OwnerReference)(nil),           // 12: cnquery.providers.v1.OwnerReference
-	(*Inventory)(nil),                // 13: cnquery.providers.v1.Inventory
-	(*InventorySpec)(nil),            // 14: cnquery.providers.v1.InventorySpec
-	(*InventoryStatus)(nil),          // 15: cnquery.providers.v1.InventoryStatus
-	nil,                              // 16: cnquery.providers.v1.Asset.LabelsEntry
-	nil,                              // 17: cnquery.providers.v1.Asset.AnnotationsEntry
-	nil,                              // 18: cnquery.providers.v1.Asset.OptionsEntry
-	nil,                              // 19: cnquery.providers.v1.AssetUrlBranch.ValuesEntry
-	nil,                              // 20: cnquery.providers.v1.Config.OptionsEntry
-	nil,                              // 21: cnquery.providers.v1.Discovery.FilterEntry
-	nil,                              // 22: cnquery.providers.v1.Platform.LabelsEntry
-	nil,                              // 23: cnquery.providers.v1.Platform.MetadataEntry
-	nil,                              // 24: cnquery.providers.v1.ObjectMeta.LabelsEntry
-	nil,                              // 25: cnquery.providers.v1.ObjectMeta.AnnotationsEntry
-	nil,                              // 26: cnquery.providers.v1.InventorySpec.CredentialsEntry
-	(*vault.Credential)(nil),         // 27: cnquery.providers.v1.Credential
-	(*vault.VaultConfiguration)(nil), // 28: cnquery.providers.v1.VaultConfiguration
-	(*upstream.ServiceAccountCredentials)(nil), // 29: mondoo.mql.upstream.v1.ServiceAccountCredentials
+	(RelationshipEvidence)(0),        // 2: cnquery.providers.v1.RelationshipEvidence
+	(*Asset)(nil),                    // 3: cnquery.providers.v1.Asset
+	(*ContextConfig)(nil),            // 4: cnquery.providers.v1.ContextConfig
+	(*ConfigOrigin)(nil),             // 5: cnquery.providers.v1.ConfigOrigin
+	(*AssetClaim)(nil),               // 6: cnquery.providers.v1.AssetClaim
+	(*AssetRelationship)(nil),        // 7: cnquery.providers.v1.AssetRelationship
+	(*AssetUrlBranch)(nil),           // 8: cnquery.providers.v1.AssetUrlBranch
+	(*Config)(nil),                   // 9: cnquery.providers.v1.Config
+	(*Sudo)(nil),                     // 10: cnquery.providers.v1.Sudo
+	(*Discovery)(nil),                // 11: cnquery.providers.v1.Discovery
+	(*Platform)(nil),                 // 12: cnquery.providers.v1.Platform
+	(*TypeMeta)(nil),                 // 13: cnquery.providers.v1.TypeMeta
+	(*ObjectMeta)(nil),               // 14: cnquery.providers.v1.ObjectMeta
+	(*Time)(nil),                     // 15: cnquery.providers.v1.Time
+	(*OwnerReference)(nil),           // 16: cnquery.providers.v1.OwnerReference
+	(*Inventory)(nil),                // 17: cnquery.providers.v1.Inventory
+	(*InventorySpec)(nil),            // 18: cnquery.providers.v1.InventorySpec
+	(*InventoryStatus)(nil),          // 19: cnquery.providers.v1.InventoryStatus
+	nil,                              // 20: cnquery.providers.v1.Asset.LabelsEntry
+	nil,                              // 21: cnquery.providers.v1.Asset.AnnotationsEntry
+	nil,                              // 22: cnquery.providers.v1.Asset.OptionsEntry
+	nil,                              // 23: cnquery.providers.v1.AssetClaim.ClaimsEntry
+	nil,                              // 24: cnquery.providers.v1.AssetUrlBranch.ValuesEntry
+	nil,                              // 25: cnquery.providers.v1.Config.OptionsEntry
+	nil,                              // 26: cnquery.providers.v1.Discovery.FilterEntry
+	nil,                              // 27: cnquery.providers.v1.Platform.LabelsEntry
+	nil,                              // 28: cnquery.providers.v1.Platform.MetadataEntry
+	nil,                              // 29: cnquery.providers.v1.ObjectMeta.LabelsEntry
+	nil,                              // 30: cnquery.providers.v1.ObjectMeta.AnnotationsEntry
+	nil,                              // 31: cnquery.providers.v1.InventorySpec.CredentialsEntry
+	(*structpb.Struct)(nil),          // 32: google.protobuf.Struct
+	(*vault.Credential)(nil),         // 33: cnquery.providers.v1.Credential
+	(*vault.VaultConfiguration)(nil), // 34: cnquery.providers.v1.VaultConfiguration
+	(*upstream.ServiceAccountCredentials)(nil), // 35: mondoo.mql.upstream.v1.ServiceAccountCredentials
 }
 var file_inventory_proto_depIdxs = []int32{
 	0,  // 0: cnquery.providers.v1.Asset.state:type_name -> cnquery.providers.v1.State
-	8,  // 1: cnquery.providers.v1.Asset.platform:type_name -> cnquery.providers.v1.Platform
-	5,  // 2: cnquery.providers.v1.Asset.connections:type_name -> cnquery.providers.v1.Config
-	16, // 3: cnquery.providers.v1.Asset.labels:type_name -> cnquery.providers.v1.Asset.LabelsEntry
-	17, // 4: cnquery.providers.v1.Asset.annotations:type_name -> cnquery.providers.v1.Asset.AnnotationsEntry
-	18, // 5: cnquery.providers.v1.Asset.options:type_name -> cnquery.providers.v1.Asset.OptionsEntry
+	12, // 1: cnquery.providers.v1.Asset.platform:type_name -> cnquery.providers.v1.Platform
+	9,  // 2: cnquery.providers.v1.Asset.connections:type_name -> cnquery.providers.v1.Config
+	20, // 3: cnquery.providers.v1.Asset.labels:type_name -> cnquery.providers.v1.Asset.LabelsEntry
+	21, // 4: cnquery.providers.v1.Asset.annotations:type_name -> cnquery.providers.v1.Asset.AnnotationsEntry
+	22, // 5: cnquery.providers.v1.Asset.options:type_name -> cnquery.providers.v1.Asset.OptionsEntry
 	1,  // 6: cnquery.providers.v1.Asset.category:type_name -> cnquery.providers.v1.AssetCategory
-	2,  // 7: cnquery.providers.v1.Asset.related_assets:type_name -> cnquery.providers.v1.Asset
-	3,  // 8: cnquery.providers.v1.Asset.relationships:type_name -> cnquery.providers.v1.AssetRelationship
-	2,  // 9: cnquery.providers.v1.AssetRelationship.asset:type_name -> cnquery.providers.v1.Asset
-	19, // 10: cnquery.providers.v1.AssetUrlBranch.values:type_name -> cnquery.providers.v1.AssetUrlBranch.ValuesEntry
-	4,  // 11: cnquery.providers.v1.AssetUrlBranch.parent:type_name -> cnquery.providers.v1.AssetUrlBranch
-	27, // 12: cnquery.providers.v1.Config.credentials:type_name -> cnquery.providers.v1.Credential
-	6,  // 13: cnquery.providers.v1.Config.sudo:type_name -> cnquery.providers.v1.Sudo
-	20, // 14: cnquery.providers.v1.Config.options:type_name -> cnquery.providers.v1.Config.OptionsEntry
-	7,  // 15: cnquery.providers.v1.Config.discover:type_name -> cnquery.providers.v1.Discovery
-	21, // 16: cnquery.providers.v1.Discovery.filter:type_name -> cnquery.providers.v1.Discovery.FilterEntry
-	22, // 17: cnquery.providers.v1.Platform.labels:type_name -> cnquery.providers.v1.Platform.LabelsEntry
-	23, // 18: cnquery.providers.v1.Platform.metadata:type_name -> cnquery.providers.v1.Platform.MetadataEntry
-	24, // 19: cnquery.providers.v1.ObjectMeta.labels:type_name -> cnquery.providers.v1.ObjectMeta.LabelsEntry
-	25, // 20: cnquery.providers.v1.ObjectMeta.annotations:type_name -> cnquery.providers.v1.ObjectMeta.AnnotationsEntry
-	12, // 21: cnquery.providers.v1.ObjectMeta.ownerReferences:type_name -> cnquery.providers.v1.OwnerReference
-	10, // 22: cnquery.providers.v1.Inventory.metadata:type_name -> cnquery.providers.v1.ObjectMeta
-	14, // 23: cnquery.providers.v1.Inventory.spec:type_name -> cnquery.providers.v1.InventorySpec
-	15, // 24: cnquery.providers.v1.Inventory.status:type_name -> cnquery.providers.v1.InventoryStatus
-	2,  // 25: cnquery.providers.v1.InventorySpec.assets:type_name -> cnquery.providers.v1.Asset
-	26, // 26: cnquery.providers.v1.InventorySpec.credentials:type_name -> cnquery.providers.v1.InventorySpec.CredentialsEntry
-	28, // 27: cnquery.providers.v1.InventorySpec.vault:type_name -> cnquery.providers.v1.VaultConfiguration
-	29, // 28: cnquery.providers.v1.InventorySpec.upstream_credentials:type_name -> mondoo.mql.upstream.v1.ServiceAccountCredentials
-	4,  // 29: cnquery.providers.v1.AssetUrlBranch.ValuesEntry.value:type_name -> cnquery.providers.v1.AssetUrlBranch
-	27, // 30: cnquery.providers.v1.InventorySpec.CredentialsEntry.value:type_name -> cnquery.providers.v1.Credential
-	31, // [31:31] is the sub-list for method output_type
-	31, // [31:31] is the sub-list for method input_type
-	31, // [31:31] is the sub-list for extension type_name
-	31, // [31:31] is the sub-list for extension extendee
-	0,  // [0:31] is the sub-list for field type_name
+	3,  // 7: cnquery.providers.v1.Asset.related_assets:type_name -> cnquery.providers.v1.Asset
+	7,  // 8: cnquery.providers.v1.Asset.relationships:type_name -> cnquery.providers.v1.AssetRelationship
+	4,  // 9: cnquery.providers.v1.Asset.context_config:type_name -> cnquery.providers.v1.ContextConfig
+	6,  // 10: cnquery.providers.v1.Asset.claims:type_name -> cnquery.providers.v1.AssetClaim
+	5,  // 11: cnquery.providers.v1.ContextConfig.origin:type_name -> cnquery.providers.v1.ConfigOrigin
+	23, // 12: cnquery.providers.v1.AssetClaim.claims:type_name -> cnquery.providers.v1.AssetClaim.ClaimsEntry
+	3,  // 13: cnquery.providers.v1.AssetRelationship.asset:type_name -> cnquery.providers.v1.Asset
+	2,  // 14: cnquery.providers.v1.AssetRelationship.evidence:type_name -> cnquery.providers.v1.RelationshipEvidence
+	32, // 15: cnquery.providers.v1.AssetRelationship.attributes:type_name -> google.protobuf.Struct
+	24, // 16: cnquery.providers.v1.AssetUrlBranch.values:type_name -> cnquery.providers.v1.AssetUrlBranch.ValuesEntry
+	8,  // 17: cnquery.providers.v1.AssetUrlBranch.parent:type_name -> cnquery.providers.v1.AssetUrlBranch
+	33, // 18: cnquery.providers.v1.Config.credentials:type_name -> cnquery.providers.v1.Credential
+	10, // 19: cnquery.providers.v1.Config.sudo:type_name -> cnquery.providers.v1.Sudo
+	25, // 20: cnquery.providers.v1.Config.options:type_name -> cnquery.providers.v1.Config.OptionsEntry
+	11, // 21: cnquery.providers.v1.Config.discover:type_name -> cnquery.providers.v1.Discovery
+	26, // 22: cnquery.providers.v1.Discovery.filter:type_name -> cnquery.providers.v1.Discovery.FilterEntry
+	27, // 23: cnquery.providers.v1.Platform.labels:type_name -> cnquery.providers.v1.Platform.LabelsEntry
+	28, // 24: cnquery.providers.v1.Platform.metadata:type_name -> cnquery.providers.v1.Platform.MetadataEntry
+	29, // 25: cnquery.providers.v1.ObjectMeta.labels:type_name -> cnquery.providers.v1.ObjectMeta.LabelsEntry
+	30, // 26: cnquery.providers.v1.ObjectMeta.annotations:type_name -> cnquery.providers.v1.ObjectMeta.AnnotationsEntry
+	16, // 27: cnquery.providers.v1.ObjectMeta.ownerReferences:type_name -> cnquery.providers.v1.OwnerReference
+	14, // 28: cnquery.providers.v1.Inventory.metadata:type_name -> cnquery.providers.v1.ObjectMeta
+	18, // 29: cnquery.providers.v1.Inventory.spec:type_name -> cnquery.providers.v1.InventorySpec
+	19, // 30: cnquery.providers.v1.Inventory.status:type_name -> cnquery.providers.v1.InventoryStatus
+	3,  // 31: cnquery.providers.v1.InventorySpec.assets:type_name -> cnquery.providers.v1.Asset
+	31, // 32: cnquery.providers.v1.InventorySpec.credentials:type_name -> cnquery.providers.v1.InventorySpec.CredentialsEntry
+	34, // 33: cnquery.providers.v1.InventorySpec.vault:type_name -> cnquery.providers.v1.VaultConfiguration
+	35, // 34: cnquery.providers.v1.InventorySpec.upstream_credentials:type_name -> mondoo.mql.upstream.v1.ServiceAccountCredentials
+	8,  // 35: cnquery.providers.v1.AssetUrlBranch.ValuesEntry.value:type_name -> cnquery.providers.v1.AssetUrlBranch
+	33, // 36: cnquery.providers.v1.InventorySpec.CredentialsEntry.value:type_name -> cnquery.providers.v1.Credential
+	37, // [37:37] is the sub-list for method output_type
+	37, // [37:37] is the sub-list for method input_type
+	37, // [37:37] is the sub-list for extension type_name
+	37, // [37:37] is the sub-list for extension extendee
+	0,  // [0:37] is the sub-list for field type_name
 }
 
 func init() { file_inventory_proto_init() }
@@ -1747,8 +2158,8 @@ func file_inventory_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_inventory_proto_rawDesc), len(file_inventory_proto_rawDesc)),
-			NumEnums:      2,
-			NumMessages:   25,
+			NumEnums:      3,
+			NumMessages:   29,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

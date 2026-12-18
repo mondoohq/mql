@@ -7,11 +7,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"strings"
 	"time"
 
 	abstractions "github.com/microsoft/kiota-abstractions-go"
 	"github.com/microsoftgraph/msgraph-beta-sdk-go/auditlogs"
 	betamodels "github.com/microsoftgraph/msgraph-beta-sdk-go/models"
+	msgraphsdkgo "github.com/microsoftgraph/msgraph-sdk-go"
 	"github.com/microsoftgraph/msgraph-sdk-go/models"
 	"github.com/microsoftgraph/msgraph-sdk-go/users"
 	"github.com/rs/zerolog/log"
@@ -115,45 +118,124 @@ func (a *mqlMicrosoftUsers) list() ([]any, error) {
 	if err != nil {
 		return nil, transformError(err)
 	}
-	users, err := iterate[*models.User](ctx,
+	// Build each user's resource as its page arrives. Collecting the whole
+	// list first held every kiota model (about 7 KB a user) alongside the
+	// resources built from them (about 5 KB), more than doubling the list's
+	// peak on a large tenant. The resource copies what it needs, so a page's
+	// models can go once it is converted.
+	res := []any{}
+	err = iterateEach(ctx,
 		resp,
 		graphClient.GetAdapter(),
 		users.CreateDeltaGetResponseFromDiscriminatorValue,
+		func(u *models.User) error {
+			graphUser, err := newMqlMicrosoftUser(a.MqlRuntime, u)
+			if err != nil {
+				return err
+			}
+			// index users by id and principal name
+			microsoft.indexUser(graphUser)
+			res = append(res, graphUser)
+			return nil
+		},
 	)
 	if err != nil {
 		return nil, transformError(err)
 	}
 
-	// construct the result
-	res := []any{}
-	for _, u := range users {
-		graphUser, err := newMqlMicrosoftUser(a.MqlRuntime, u)
-		if err != nil {
-			return nil, err
-		}
-		// index users by id and principal name
-		microsoft.indexUser(graphUser)
-		res = append(res, graphUser)
-	}
-
 	return res, nil
 }
 
-// count returns the total number of users in the tenant via the Graph
-// $count endpoint, avoiding a full user-list fetch (which is prohibitively
-// slow on large tenants).
+// The values of a user's userType that memberCount and guestCount count.
+const (
+	userTypeMember = "Member"
+	userTypeGuest  = "Guest"
+)
+
+// count returns the number of users via the Graph $count endpoint, avoiding
+// a full user-list fetch (which is prohibitively slow on large tenants).
 func (a *mqlMicrosoftUsers) count() (int64, error) {
+	return a.countUsers("")
+}
+
+func (a *mqlMicrosoftUsers) memberCount() (int64, error) {
+	return a.countUsers(userTypeMember)
+}
+
+func (a *mqlMicrosoftUsers) guestCount() (int64, error) {
+	return a.countUsers(userTypeGuest)
+}
+
+// countUsers counts the users this resource lists, of one userType when one
+// is given.
+func (a *mqlMicrosoftUsers) countUsers(userType string) (int64, error) {
+	filter, search, err := a.countQuery(userType)
+	if err != nil {
+		return 0, err
+	}
+
 	conn := a.MqlRuntime.Connection.(*connection.Ms365Connection)
 	graphClient, err := conn.GraphClient()
 	if err != nil {
 		return 0, err
 	}
+	return fetchUserCount(context.Background(), graphClient, filter, search)
+}
 
-	opts := &users.CountRequestBuilderGetRequestConfiguration{Headers: abstractions.NewRequestHeaders()}
-	opts.Headers.Add("ConsistencyLevel", "eventual")
-	count, err := graphClient.Users().Count().Get(context.Background(), opts)
+// countQuery returns the $filter and $search of a count request. They are the
+// filter and search list applies, so a count agrees with the length of the
+// list it stands in for, with the filter narrowed to userType when one is
+// given. Either is empty when it does not apply.
+func (a *mqlMicrosoftUsers) countQuery(userType string) (filter string, search string, err error) {
+	if a.Filter.State == plugin.StateIsSet {
+		filter = a.Filter.Data
+	}
+	if a.Search.State == plugin.StateIsSet {
+		search, err = parseSearch(a.Search.Data)
+		if err != nil {
+			return "", "", err
+		}
+	}
+	return userTypeFilter(filter, userType), search, nil
+}
+
+// userTypeFilter narrows an OData filter to the users of one userType. The
+// filter is parenthesized first: `and` binds tighter than `or`, so appending
+// to `a or b` as is would only narrow b. An empty userType leaves the filter
+// as it is.
+func userTypeFilter(filter, userType string) string {
+	if userType == "" {
+		return filter
+	}
+	byType := odataEqFilter("userType", userType)
+	if filter == "" {
+		return byType
+	}
+	return "(" + filter + ") and " + byType
+}
+
+// fetchUserCount asks Graph's /users/$count how many users match filter and
+// search. Either may be empty, and with both empty it counts every user.
+//
+// Permissions: User.Read.All
+func fetchUserCount(ctx context.Context, graphClient *msgraphsdkgo.GraphServiceClient, filter, search string) (int64, error) {
+	// $count is an advanced query, which Graph only answers with this header
+	headers := abstractions.NewRequestHeaders()
+	headers.Add("ConsistencyLevel", "eventual")
+	opts := &users.CountRequestBuilderGetRequestConfiguration{
+		Headers:         headers,
+		QueryParameters: &users.CountRequestBuilderGetQueryParameters{},
+	}
+	if filter != "" {
+		opts.QueryParameters.Filter = &filter
+	}
+	if search != "" {
+		opts.QueryParameters.Search = &search
+	}
+
+	count, err := graphClient.Users().Count().Get(ctx, opts)
 	if err != nil {
-		return 0, transformError(err)
+		return 0, classifyGraphError(err, "User.Read.All")
 	}
 	if count == nil {
 		// This should never happen, but we better check
@@ -206,9 +288,9 @@ func initMicrosoftUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 
 	var filter string
 	if okPrincipalName {
-		filter = fmt.Sprintf("userPrincipalName eq '%s'", rawPrincipalName.Value.(string))
+		filter = odataEqFilter("userPrincipalName", rawPrincipalName.Value.(string))
 	} else if okDisplayName {
-		filter = fmt.Sprintf("displayName eq '%s'", rawDisplayName.Value.(string))
+		filter = odataEqFilter("displayName", rawDisplayName.Value.(string))
 	}
 
 	resp, err := graphClient.Users().Get(ctx, &users.UsersRequestBuilderGetRequestConfiguration{
@@ -224,6 +306,11 @@ func initMicrosoftUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 	val := resp.GetValue()
 	if len(val) == 0 {
 		return nil, nil, errors.New("user not found")
+	}
+	// displayName is not unique. Taking the first match would report one
+	// user's data for a query that named another.
+	if len(val) > 1 {
+		return nil, nil, fmt.Errorf("%d users match %s, look the user up by id or userPrincipalName instead", len(val), filter)
 	}
 
 	// Reuse the filter response directly — it already carries every
@@ -250,6 +337,13 @@ func (a *mqlMicrosoftUser) microsoftParent() (*mqlMicrosoft, error) {
 		return nil, err
 	}
 	return resource.(*mqlMicrosoft), nil
+}
+
+// odataEqFilter builds an OData `field eq 'value'` filter. A single quote
+// inside an OData string literal is escaped by doubling it, so a value like
+// O'Brien neither breaks the request nor changes the filter.
+func odataEqFilter(field, value string) string {
+	return fmt.Sprintf("%s eq '%s'", field, strings.ReplaceAll(value, "'", "''"))
 }
 
 // userAssignedLicenseID is the cache key for a microsoft.user.assignedLicense.
@@ -320,7 +414,7 @@ func newMqlMicrosoftUser(runtime *plugin.Runtime, u models.Userable) (*mqlMicros
 			"id":                         llx.StringDataPtr(u.GetId()),
 			"accountEnabled":             llx.BoolDataPtr(u.GetAccountEnabled()),
 			"city":                       llx.StringDataPtr(u.GetCity()), // deprecated
-			"createdDateTime":            llx.TimeDataPtr(u.GetCreatedDateTime()),
+			"createdDateTime":            graphTimeData(u.GetCreatedDateTime()),
 			"displayName":                llx.StringDataPtr(u.GetDisplayName()),
 			"givenName":                  llx.StringDataPtr(u.GetGivenName()),
 			"surname":                    llx.StringDataPtr(u.GetSurname()),
@@ -330,12 +424,12 @@ func newMqlMicrosoftUser(runtime *plugin.Runtime, u models.Userable) (*mqlMicros
 			"identities":                 llx.ArrayData(identities, types.ResourceLike),
 			"assignedLicenses":           llx.ArrayData(mqlAssignedLicensesList, types.ResourceLike),
 			"employeeType":               llx.StringDataPtr(u.GetEmployeeType()),
-			"employeeHireDate":           llx.TimeDataPtr(u.GetEmployeeHireDate()),
+			"employeeHireDate":           graphTimeData(u.GetEmployeeHireDate()),
 			"job":                        llx.DictData(jobDict),
 			"contact":                    llx.DictData(contactDict),
-			"lastPasswordChangeDateTime": llx.TimeDataPtr(u.GetLastPasswordChangeDateTime()),
+			"lastPasswordChangeDateTime": graphTimeData(u.GetLastPasswordChangeDateTime()),
 			"onPremisesSyncEnabled":      llx.BoolDataPtr(u.GetOnPremisesSyncEnabled()),
-			"onPremisesLastSyncDateTime": llx.TimeDataPtr(u.GetOnPremisesLastSyncDateTime()),
+			"onPremisesLastSyncDateTime": graphTimeData(u.GetOnPremisesLastSyncDateTime()),
 			"onPremisesDomainName":       llx.StringDataPtr(u.GetOnPremisesDomainName()),
 			"onPremisesSamAccountName":   llx.StringDataPtr(u.GetOnPremisesSamAccountName()),
 			"preferredLanguage":          llx.StringDataPtr(u.GetPreferredLanguage()),
@@ -355,20 +449,29 @@ var userJobContactFields = []string{
 	"officeLocation", "streetAddress", "city", "state", "postalCode", "country", "businessPhones", "mobilePhone", "mail", "otherMails", "faxNumber", "mailNickname",
 }
 
+// mfaEnabled reads isMfaRegistered from the tenant-wide registration report,
+// the same index authMethods.registrationDetails reads, so the report is
+// fetched once per scan for both. A user without a row in the report has never
+// registered a method, and a row without the flag is treated the same: false.
 func (a *mqlMicrosoftUser) mfaEnabled() (bool, error) {
 	mql, err := CreateResource(a.MqlRuntime, "microsoft", map[string]*llx.RawData{})
 	if err != nil {
 		return false, err
 	}
 
-	resp := mql.(*mqlMicrosoft).loadMfaResp()
-	if resp.err != nil {
-		a.MfaEnabled.Error = resp.err
+	byUser, err := mql.(*mqlMicrosoft).loadRegistrationDetails()
+	if err != nil {
+		a.MfaEnabled.Error = err
 		a.MfaEnabled.State = plugin.StateIsSet
-		return false, resp.err
+		return false, err
 	}
 
-	a.MfaEnabled.Data = resp.mfaMap[a.Id.Data]
+	details, ok := byUser[a.Id.Data]
+	if !ok || details.isMfaRegistered == nil {
+		a.MfaEnabled.Data = false
+	} else {
+		a.MfaEnabled.Data = *details.isMfaRegistered
+	}
 	a.MfaEnabled.State = plugin.StateIsSet
 	return a.MfaEnabled.Data, nil
 }
@@ -474,45 +577,34 @@ func (m *mqlMicrosoft) batchUserSignins(ids []string, top int32, filterFor func(
 	}
 	ctx := context.Background()
 	orderBy := "createdDateTime desc"
-	reqs := make([]batchItemRequest, 0, len(ids))
-	for _, id := range ids {
+	build := func(id string) (*abstractions.RequestInformation, error) {
 		filter := filterFor(id)
-		config := &auditlogs.SignInsRequestBuilderGetRequestConfiguration{
+		return betaClient.AuditLogs().SignIns().ToGetRequestInformation(ctx, &auditlogs.SignInsRequestBuilderGetRequestConfiguration{
 			QueryParameters: &auditlogs.SignInsRequestBuilderGetQueryParameters{
 				Top:     &top,
 				Filter:  &filter,
 				Orderby: []string{orderBy},
 			},
-		}
-		reqInfo, err := betaClient.AuditLogs().SignIns().ToGetRequestInformation(ctx, config)
-		if err != nil {
-			return nil, nil, transformError(err)
-		}
-		reqs = append(reqs, batchItemRequest{key: id, reqInfo: reqInfo})
+		})
 	}
-	res, err := batchGet[*betamodels.SignInCollectionResponse](ctx, betaClient.GetAdapter(), reqs, betamodels.CreateSignInCollectionResponseFromDiscriminatorValue)
+	data := make(map[string]any, len(ids))
+	errs, _, err := batchEach(ctx, betaClient.GetAdapter(), ids, build, betamodels.CreateSignInCollectionResponseFromDiscriminatorValue,
+		func(id string, coll *betamodels.SignInCollectionResponse) error {
+			signins := []any{}
+			for _, s := range coll.GetValue() {
+				signIn, err := newMqlMicrosoftSignIn(m.MqlRuntime, s)
+				if err != nil {
+					return err
+				}
+				signins = append(signins, signIn)
+			}
+			data[id] = signins
+			return nil
+		})
 	if err != nil {
 		return nil, nil, err
 	}
-	data := make(map[string]any, len(res.results))
-	for id, coll := range res.results {
-		signins := []any{}
-		var itemErr error
-		for _, s := range coll.GetValue() {
-			signIn, err := newMqlMicrosoftSignIn(m.MqlRuntime, s)
-			if err != nil {
-				itemErr = err
-				break
-			}
-			signins = append(signins, signIn)
-		}
-		if itemErr != nil {
-			res.errs[id] = itemErr
-			continue
-		}
-		data[id] = signins
-	}
-	return data, res.errs, nil
+	return data, errs, nil
 }
 
 // loadUserSignins fetches the recent interactive sign-ins of the given users.
@@ -632,7 +724,7 @@ func newMqlMicrosoftSignIn(runtime *plugin.Runtime, signIn betamodels.SignInable
 		map[string]*llx.RawData{
 			"__id":                    llx.StringDataPtr(signIn.GetId()),
 			"id":                      llx.StringDataPtr(signIn.GetId()),
-			"createdDateTime":         llx.TimeDataPtr(signIn.GetCreatedDateTime()),
+			"createdDateTime":         graphTimeData(signIn.GetCreatedDateTime()),
 			"userId":                  llx.StringDataPtr(signIn.GetUserId()),
 			"clientAppUsed":           llx.StringDataPtr(signIn.GetClientAppUsed()),
 			"resourceDisplayName":     llx.StringDataPtr(signIn.GetResourceDisplayName()),
@@ -712,28 +804,23 @@ func (m *mqlMicrosoft) loadUserSettings(ids []string) (map[string]any, map[strin
 		return nil, nil, err
 	}
 	ctx := context.Background()
-	reqs := make([]batchItemRequest, 0, len(ids))
-	for _, id := range ids {
-		reqInfo, err := graphClient.Users().ByUserId(id).Settings().ToGetRequestInformation(ctx, nil)
-		if err != nil {
-			return nil, nil, transformError(err)
-		}
-		reqs = append(reqs, batchItemRequest{key: id, reqInfo: reqInfo})
+	build := func(id string) (*abstractions.RequestInformation, error) {
+		return graphClient.Users().ByUserId(id).Settings().ToGetRequestInformation(ctx, nil)
 	}
-	res, err := batchGet[*models.UserSettings](ctx, graphClient.GetAdapter(), reqs, models.CreateUserSettingsFromDiscriminatorValue)
+	data := make(map[string]any, len(ids))
+	errs, _, err := batchEach(ctx, graphClient.GetAdapter(), ids, build, models.CreateUserSettingsFromDiscriminatorValue,
+		func(id string, s *models.UserSettings) error {
+			dict, err := convert.JsonToDict(newUserSettings(s))
+			if err != nil {
+				return err
+			}
+			data[id] = dict
+			return nil
+		})
 	if err != nil {
 		return nil, nil, err
 	}
-	data := make(map[string]any, len(res.results))
-	for id, s := range res.results {
-		dict, err := convert.JsonToDict(newUserSettings(s))
-		if err != nil {
-			res.errs[id] = err
-			continue
-		}
-		data[id] = dict
-	}
-	return data, res.errs, nil
+	return data, errs, nil
 }
 
 // signInActivity returns the user's last interactive and non-interactive sign-in
@@ -747,46 +834,132 @@ func (a *mqlMicrosoftUser) signInActivity() (any, error) {
 	return ms.userBatches.signInActivity.resolve(a.Id.Data, ms.indexedUserIDs(), ms.loadUserSignInActivity)
 }
 
-// loadUserSignInActivity fetches the signInActivity of the given users in one
-// batched Graph request.
+// userSignInActivityPageSize is the largest page Graph serves when a user
+// listing selects signInActivity.
+const userSignInActivityPageSize = int32(120)
+
+// loadUserSignInActivity fetches the signInActivity of the given users.
+//
+// Up to one $batch call's worth of users is read with a request per user.
+// More than that is read from the tenant's user listing instead, 120 users a
+// page: a request per user is slow and throttled, and over every user of a
+// tenant with tens of thousands of them it does not finish within a scan.
+// Users the listing does not return are then read with a request each.
 func (m *mqlMicrosoft) loadUserSignInActivity(ids []string) (map[string]any, map[string]error, error) {
 	conn := m.MqlRuntime.Connection.(*connection.Ms365Connection)
 	graphClient, err := conn.GraphClient()
 	if err != nil {
 		return nil, nil, err
 	}
-	ctx := context.Background()
+	return fetchUserSignInActivity(context.Background(), graphClient, ids)
+}
+
+func fetchUserSignInActivity(ctx context.Context, graphClient *msgraphsdkgo.GraphServiceClient, ids []string) (map[string]any, map[string]error, error) {
+	if len(ids) <= batchChunkSize {
+		return batchUserSignInActivity(ctx, graphClient, ids)
+	}
+	data, err := listUserSignInActivity(ctx, graphClient, ids)
+	if err != nil {
+		return nil, nil, err
+	}
+	var missing []string
+	for _, id := range ids {
+		if _, ok := data[id]; !ok {
+			missing = append(missing, id)
+		}
+	}
+	if len(missing) == 0 {
+		return data, nil, nil
+	}
+	rest, errs, err := batchUserSignInActivity(ctx, graphClient, missing)
+	if err != nil {
+		return nil, nil, err
+	}
+	maps.Copy(data, rest)
+	return data, errs, nil
+}
+
+// listUserSignInActivity reads the signInActivity of every user in the tenant
+// from the user listing and returns it for the users in ids.
+func listUserSignInActivity(ctx context.Context, graphClient *msgraphsdkgo.GraphServiceClient, ids []string) (map[string]any, error) {
+	wanted := make(map[string]struct{}, len(ids))
+	for _, id := range ids {
+		wanted[id] = struct{}{}
+	}
+	top := userSignInActivityPageSize
+	resp, err := graphClient.Users().Get(ctx, &users.UsersRequestBuilderGetRequestConfiguration{
+		QueryParameters: &users.UsersRequestBuilderGetQueryParameters{
+			Select: []string{"id", "signInActivity"},
+			Top:    &top,
+		},
+	})
+	if err != nil {
+		return nil, transformError(err)
+	}
+	data := make(map[string]any, len(ids))
+	err = iterateEach(ctx, resp, graphClient.GetAdapter(), users.CreateDeltaGetResponseFromDiscriminatorValue,
+		func(u *models.User) error {
+			if u.GetId() == nil {
+				return nil
+			}
+			id := *u.GetId()
+			if _, ok := wanted[id]; !ok {
+				return nil
+			}
+			dict, err := userSignInActivityDict(u)
+			if err != nil {
+				return err
+			}
+			data[id] = dict
+			return nil
+		})
+	if err != nil {
+		return nil, transformError(err)
+	}
+	return data, nil
+}
+
+// userSignInActivityDict converts a user's signInActivity, nil for a user
+// that never signed in. The user listing returns an empty signInActivity for
+// such a user where a read by id returns none; both read as nil.
+func userSignInActivityDict(u *models.User) (any, error) {
+	activity := newSignInActivity(u.GetSignInActivity())
+	if activity == nil || *activity == (SignInActivity{}) {
+		return nil, nil
+	}
+	return convert.JsonToDict(activity)
+}
+
+// batchUserSignInActivity reads the signInActivity of the given users with a
+// request per user, sent through the Graph $batch endpoint.
+func batchUserSignInActivity(ctx context.Context, graphClient *msgraphsdkgo.GraphServiceClient, ids []string) (map[string]any, map[string]error, error) {
 	config := &users.UserItemRequestBuilderGetRequestConfiguration{
 		QueryParameters: &users.UserItemRequestBuilderGetQueryParameters{
 			Select: []string{"signInActivity"},
 		},
 	}
-	reqs := make([]batchItemRequest, 0, len(ids))
-	for _, id := range ids {
-		reqInfo, err := graphClient.Users().ByUserId(id).ToGetRequestInformation(ctx, config)
-		if err != nil {
-			return nil, nil, transformError(err)
-		}
-		reqs = append(reqs, batchItemRequest{key: id, reqInfo: reqInfo})
+	build := func(id string) (*abstractions.RequestInformation, error) {
+		return graphClient.Users().ByUserId(id).ToGetRequestInformation(ctx, config)
 	}
-	res, err := batchGet[*models.User](ctx, graphClient.GetAdapter(), reqs, models.CreateUserFromDiscriminatorValue)
+	data := make(map[string]any, len(ids))
+	errs, _, err := batchEach(ctx, graphClient.GetAdapter(), ids, build, models.CreateUserFromDiscriminatorValue,
+		func(id string, u *models.User) error {
+			dict, err := userSignInActivityDict(u)
+			if err != nil {
+				return err
+			}
+			data[id] = dict
+			return nil
+		})
 	if err != nil {
 		return nil, nil, err
 	}
-	data := make(map[string]any, len(res.results))
-	for id, u := range res.results {
-		dict, err := convert.JsonToDict(newSignInActivity(u.GetSignInActivity()))
-		if err != nil {
-			res.errs[id] = err
-			continue
-		}
-		data[id] = dict
-	}
-	return data, res.errs, nil
+	return data, errs, nil
 }
 
 type authMethod struct {
-	Id string `json:"id"`
+	Id               string     `json:"id"`
+	LastUsedDateTime *time.Time `json:"lastUsedDateTime"`
 }
 
 type phoneMethod struct {
@@ -839,8 +1012,8 @@ type temporaryAccessPassMethod struct {
 }
 
 type userAuthentication struct {
-	userID                     string                         `json:"userId"`
-	methodCount                int                            `json:"methodCount"`
+	userID                     string
+	methodCount                int
 	PhoneMethods               []phoneMethod                  `json:"phoneMethods"`
 	Fido2Methods               []fido2Method                  `json:"fido2Methods"`
 	SoftwareMethods            []softwareMethod               `json:"softwareMethods"`
@@ -851,21 +1024,104 @@ type userAuthentication struct {
 	EmailMethods               []emailMethod                  `json:"emailMethods"`
 }
 
-// authMethods needs the permission UserAuthenticationMethod.Read.All
+// authMethods returns the user's authentication methods resource without
+// fetching anything. Its method fields read the per-user Graph listing on
+// first access; registrationDetails reads the tenant-wide report instead, so a
+// query that only needs registrationDetails (CIS isMfaCapable) does not list
+// the methods of every user.
 func (a *mqlMicrosoftUser) authMethods() (*mqlMicrosoftUserAuthenticationMethods, error) {
-	ms, err := a.microsoftParent()
+	res, err := CreateResource(a.MqlRuntime, "microsoft.user.authenticationMethods", map[string]*llx.RawData{
+		"__id": llx.StringData(a.Id.Data),
+	})
 	if err != nil {
 		return nil, err
 	}
-	v, err := ms.userBatches.authMethods.resolve(a.Id.Data, ms.indexedUserIDs(), ms.loadUserAuthMethods)
+	return res.(*mqlMicrosoftUserAuthenticationMethods), nil
+}
+
+// methods returns the user's authentication methods, grouped by type. They
+// are listed for every indexed user in one batched fetch, which needs the
+// UserAuthenticationMethod.Read.All permission.
+func (a *mqlMicrosoftUserAuthenticationMethods) methods() (userAuthentication, error) {
+	ms, err := CreateResource(a.MqlRuntime, "microsoft", map[string]*llx.RawData{})
+	if err != nil {
+		return userAuthentication{}, err
+	}
+	m := ms.(*mqlMicrosoft)
+	v, err := m.userBatches.authMethods.resolve(a.__id, m.indexedUserIDs(), m.loadUserAuthMethods)
+	if err != nil || v == nil {
+		return userAuthentication{userID: a.__id}, err
+	}
+	return v.(userAuthentication), nil
+}
+
+func (a *mqlMicrosoftUserAuthenticationMethods) count() (int64, error) {
+	u, err := a.methods()
+	return int64(u.methodCount), err
+}
+
+func (a *mqlMicrosoftUserAuthenticationMethods) phoneMethods() ([]any, error) {
+	u, err := a.methods()
 	if err != nil {
 		return nil, err
 	}
-	if v == nil {
-		a.AuthMethods.State = plugin.StateIsSet | plugin.StateIsNull
-		return nil, nil
+	return convert.JsonToDictSlice(u.PhoneMethods)
+}
+
+func (a *mqlMicrosoftUserAuthenticationMethods) emailMethods() ([]any, error) {
+	u, err := a.methods()
+	if err != nil {
+		return nil, err
 	}
-	return v.(*mqlMicrosoftUserAuthenticationMethods), nil
+	return convert.JsonToDictSlice(u.EmailMethods)
+}
+
+func (a *mqlMicrosoftUserAuthenticationMethods) fido2Methods() ([]any, error) {
+	u, err := a.methods()
+	if err != nil {
+		return nil, err
+	}
+	return convert.JsonToDictSlice(u.Fido2Methods)
+}
+
+func (a *mqlMicrosoftUserAuthenticationMethods) softwareMethods() ([]any, error) {
+	u, err := a.methods()
+	if err != nil {
+		return nil, err
+	}
+	return convert.JsonToDictSlice(u.SoftwareMethods)
+}
+
+func (a *mqlMicrosoftUserAuthenticationMethods) microsoftAuthenticator() ([]any, error) {
+	u, err := a.methods()
+	if err != nil {
+		return nil, err
+	}
+	return convert.JsonToDictSlice(u.MicrosoftAuthenticator)
+}
+
+func (a *mqlMicrosoftUserAuthenticationMethods) passwordMethods() ([]any, error) {
+	u, err := a.methods()
+	if err != nil {
+		return nil, err
+	}
+	return convert.JsonToDictSlice(u.PasswordMethods)
+}
+
+func (a *mqlMicrosoftUserAuthenticationMethods) temporaryAccessPassMethods() ([]any, error) {
+	u, err := a.methods()
+	if err != nil {
+		return nil, err
+	}
+	return convert.JsonToDictSlice(u.TemporaryAccessPassMethods)
+}
+
+func (a *mqlMicrosoftUserAuthenticationMethods) windowsHelloMethods() ([]any, error) {
+	u, err := a.methods()
+	if err != nil {
+		return nil, err
+	}
+	return convert.JsonToDictSlice(u.WindowsHelloMethods)
 }
 
 // loadUserAuthMethods fetches the authentication methods of the given users in
@@ -878,36 +1134,27 @@ func (m *mqlMicrosoft) loadUserAuthMethods(ids []string) (map[string]any, map[st
 		return nil, nil, err
 	}
 	ctx := context.Background()
-	reqs := make([]batchItemRequest, 0, len(ids))
-	for _, id := range ids {
-		reqInfo, err := graphClient.Users().ByUserId(id).Authentication().Methods().ToGetRequestInformation(ctx, nil)
-		if err != nil {
-			return nil, nil, transformError(err)
-		}
-		reqs = append(reqs, batchItemRequest{key: id, reqInfo: reqInfo})
+	build := func(id string) (*abstractions.RequestInformation, error) {
+		return graphClient.Users().ByUserId(id).Authentication().Methods().ToGetRequestInformation(ctx, nil)
 	}
-	res, err := batchGet[*models.AuthenticationMethodCollectionResponse](ctx, graphClient.GetAdapter(), reqs, models.CreateAuthenticationMethodCollectionResponseFromDiscriminatorValue)
+	data := make(map[string]any, len(ids))
+	errs, statuses, err := batchEach(ctx, graphClient.GetAdapter(), ids, build, models.CreateAuthenticationMethodCollectionResponseFromDiscriminatorValue,
+		func(id string, coll *models.AuthenticationMethodCollectionResponse) error {
+			data[id] = buildUserAuthentication(id, coll.GetValue())
+			return nil
+		})
 	if err != nil {
 		return nil, nil, err
 	}
-	data := make(map[string]any, len(res.results))
-	for id, coll := range res.results {
-		mqlAuth, err := newMqlMicrosoftUserAuthentication(m.MqlRuntime, buildUserAuthentication(id, coll.GetValue()))
-		if err != nil {
-			res.errs[id] = err
-			continue
-		}
-		data[id] = mqlAuth
-	}
-	for id, code := range res.statuses {
+	for id, code := range statuses {
 		if code == 403 {
-			res.errs[id] = errors.New("UserAuthenticationMethod.Read.All permission is required")
+			errs[id] = errors.New("UserAuthenticationMethod.Read.All permission is required")
 			// the error wins over any partially-deserialized result; keep the
 			// data and errs maps disjoint so lookups stay consistent
 			delete(data, id)
 		}
 	}
-	return data, res.errs, nil
+	return data, errs, nil
 }
 
 // buildUserAuthentication groups a user's authentication methods by type.
@@ -918,6 +1165,10 @@ func buildUserAuthentication(userID string, methods []models.AuthenticationMetho
 	}
 	for i := range methods {
 		entry := methods[i]
+		if entry == nil {
+			continue
+		}
+		lastUsed := graphTimePtr(entry.GetLastUsedDateTime())
 		switch x := entry.(type) {
 		case *models.PhoneAuthenticationMethod:
 			if x.GetId() == nil {
@@ -925,10 +1176,9 @@ func buildUserAuthentication(userID string, methods []models.AuthenticationMetho
 			}
 
 			m := phoneMethod{
-				authMethod: authMethod{
-					Id: *x.GetId(),
-				},
-				PhoneNumber: x.GetPhoneNumber(),
+				Id:               *x.GetId(),
+				LastUsedDateTime: lastUsed,
+				PhoneNumber:      x.GetPhoneNumber(),
 			}
 
 			if x.GetPhoneType() != nil {
@@ -945,9 +1195,8 @@ func buildUserAuthentication(userID string, methods []models.AuthenticationMetho
 				continue
 			}
 			m := fido2Method{
-				authMethod: authMethod{
-					Id: *x.GetId(),
-				},
+				Id:                      *x.GetId(),
+				LastUsedDateTime:        lastUsed,
 				Name:                    x.GetDisplayName(),
 				Model:                   x.GetModel(),
 				AttestationCertificates: x.GetAttestationCertificates(),
@@ -961,9 +1210,8 @@ func buildUserAuthentication(userID string, methods []models.AuthenticationMetho
 				continue
 			}
 			m := softwareMethod{
-				authMethod: authMethod{
-					Id: *x.GetId(),
-				},
+				Id:               *x.GetId(),
+				LastUsedDateTime: lastUsed,
 			}
 
 			ua.SoftwareMethods = append(ua.SoftwareMethods, m)
@@ -972,12 +1220,11 @@ func buildUserAuthentication(userID string, methods []models.AuthenticationMetho
 				continue
 			}
 			m := microsoftAuthenticatorMethod{
-				authMethod: authMethod{
-					Id: *x.GetId(),
-				},
-				Name:            x.GetDisplayName(),
-				PhoneAppVersion: x.GetPhoneAppVersion(),
-				DeviceTag:       x.GetDeviceTag(),
+				Id:               *x.GetId(),
+				LastUsedDateTime: lastUsed,
+				Name:             x.GetDisplayName(),
+				PhoneAppVersion:  x.GetPhoneAppVersion(),
+				DeviceTag:        x.GetDeviceTag(),
 			}
 
 			ua.MicrosoftAuthenticator = append(ua.MicrosoftAuthenticator, m)
@@ -986,9 +1233,8 @@ func buildUserAuthentication(userID string, methods []models.AuthenticationMetho
 				continue
 			}
 			m := passwordMethod{
-				authMethod: authMethod{
-					Id: *x.GetId(),
-				},
+				Id:               *x.GetId(),
+				LastUsedDateTime: lastUsed,
 			}
 
 			ua.PasswordMethods = append(ua.PasswordMethods, m)
@@ -997,9 +1243,8 @@ func buildUserAuthentication(userID string, methods []models.AuthenticationMetho
 				continue
 			}
 			m := temporaryAccessPassMethod{
-				authMethod: authMethod{
-					Id: *x.GetId(),
-				},
+				Id:                *x.GetId(),
+				LastUsedDateTime:  lastUsed,
 				IsUsable:          x.GetIsUsable(),
 				IsUsableOnce:      x.GetIsUsableOnce(),
 				LifetimeInMinutes: x.GetLifetimeInMinutes(),
@@ -1010,10 +1255,9 @@ func buildUserAuthentication(userID string, methods []models.AuthenticationMetho
 				continue
 			}
 			m := windowsHelloMethod{
-				authMethod: authMethod{
-					Id: *x.GetId(),
-				},
-				Name: x.GetDisplayName(),
+				Id:               *x.GetId(),
+				LastUsedDateTime: lastUsed,
+				Name:             x.GetDisplayName(),
 			}
 			if x.GetDevice() != nil {
 				m.DeviceId = x.GetDevice().GetDeviceId()
@@ -1030,10 +1274,9 @@ func buildUserAuthentication(userID string, methods []models.AuthenticationMetho
 			}
 
 			m := emailMethod{
-				authMethod: authMethod{
-					Id: *x.GetId(),
-				},
-				EmailAddress: x.GetEmailAddress(),
+				Id:               *x.GetId(),
+				LastUsedDateTime: lastUsed,
+				EmailAddress:     x.GetEmailAddress(),
 			}
 			ua.EmailMethods = append(ua.EmailMethods, m)
 		default:
@@ -1042,38 +1285,6 @@ func buildUserAuthentication(userID string, methods []models.AuthenticationMetho
 	}
 
 	return ua
-}
-
-func newMqlMicrosoftUserAuthentication(runtime *plugin.Runtime, u userAuthentication) (*mqlMicrosoftUserAuthenticationMethods, error) {
-	if u.userID == "" {
-		return nil, errors.New("user id is required")
-	}
-	phoneMethods, _ := convert.JsonToDictSlice(u.PhoneMethods)
-	emailMethods, _ := convert.JsonToDictSlice(u.EmailMethods)
-	fido2Methods, _ := convert.JsonToDictSlice(u.Fido2Methods)
-	softwareMethods, _ := convert.JsonToDictSlice(u.SoftwareMethods)
-	microsoftAuthenticator, _ := convert.JsonToDictSlice(u.MicrosoftAuthenticator)
-	passwordMethods, _ := convert.JsonToDictSlice(u.PasswordMethods)
-	temporaryAccessPassMethods, _ := convert.JsonToDictSlice(u.TemporaryAccessPassMethods)
-	windowsHelloMethods, _ := convert.JsonToDictSlice(u.WindowsHelloMethods)
-
-	graphUser, err := CreateResource(runtime, "microsoft.user.authenticationMethods",
-		map[string]*llx.RawData{
-			"__id":                       llx.StringData(u.userID),
-			"count":                      llx.IntData(u.methodCount),
-			"phoneMethods":               llx.DictData(phoneMethods),
-			"emailMethods":               llx.DictData(emailMethods),
-			"fido2Methods":               llx.DictData(fido2Methods),
-			"softwareMethods":            llx.DictData(softwareMethods),
-			"microsoftAuthenticator":     llx.DictData(microsoftAuthenticator),
-			"passwordMethods":            llx.DictData(passwordMethods),
-			"temporaryAccessPassMethods": llx.DictData(temporaryAccessPassMethods),
-			"windowsHelloMethods":        llx.DictData(windowsHelloMethods),
-		})
-	if err != nil {
-		return nil, err
-	}
-	return graphUser.(*mqlMicrosoftUserAuthenticationMethods), nil
 }
 
 func (a *mqlMicrosoftUser) authenticationRequirements() (*mqlMicrosoftUserAuthenticationRequirements, error) {
@@ -1101,36 +1312,31 @@ func (m *mqlMicrosoft) loadUserAuthRequirements(ids []string) (map[string]any, m
 		return nil, nil, err
 	}
 	ctx := context.Background()
-	reqs := make([]batchItemRequest, 0, len(ids))
-	for _, id := range ids {
-		reqInfo, err := betaClient.Users().ByUserId(id).Authentication().Requirements().ToGetRequestInformation(ctx, nil)
-		if err != nil {
-			return nil, nil, transformError(err)
-		}
-		reqs = append(reqs, batchItemRequest{key: id, reqInfo: reqInfo})
+	build := func(id string) (*abstractions.RequestInformation, error) {
+		return betaClient.Users().ByUserId(id).Authentication().Requirements().ToGetRequestInformation(ctx, nil)
 	}
-	res, err := batchGet[*betamodels.StrongAuthenticationRequirements](ctx, betaClient.GetAdapter(), reqs, betamodels.CreateStrongAuthenticationRequirementsFromDiscriminatorValue)
+	data := make(map[string]any, len(ids))
+	errs, _, err := batchEach(ctx, betaClient.GetAdapter(), ids, build, betamodels.CreateStrongAuthenticationRequirementsFromDiscriminatorValue,
+		func(id string, r *betamodels.StrongAuthenticationRequirements) error {
+			var perUserMfaState string
+			if r.GetPerUserMfaState() != nil {
+				perUserMfaState = r.GetPerUserMfaState().String()
+			}
+			mqlAuthRequirements, err := CreateResource(m.MqlRuntime, ResourceMicrosoftUserAuthenticationRequirements,
+				map[string]*llx.RawData{
+					"__id":            llx.StringData(id),
+					"perUserMfaState": llx.StringData(perUserMfaState),
+				})
+			if err != nil {
+				return err
+			}
+			data[id] = mqlAuthRequirements
+			return nil
+		})
 	if err != nil {
 		return nil, nil, err
 	}
-	data := make(map[string]any, len(res.results))
-	for id, r := range res.results {
-		var perUserMfaState string
-		if r.GetPerUserMfaState() != nil {
-			perUserMfaState = r.GetPerUserMfaState().String()
-		}
-		mqlAuthRequirements, err := CreateResource(m.MqlRuntime, ResourceMicrosoftUserAuthenticationRequirements,
-			map[string]*llx.RawData{
-				"__id":            llx.StringData(id),
-				"perUserMfaState": llx.StringData(perUserMfaState),
-			})
-		if err != nil {
-			res.errs[id] = err
-			continue
-		}
-		data[id] = mqlAuthRequirements
-	}
-	return data, res.errs, nil
+	return data, errs, nil
 }
 
 // Needs the permission AuditLog.Read.All
@@ -1164,37 +1370,78 @@ func (a *mqlMicrosoftUserAuthenticationMethods) registrationDetails() (*mqlMicro
 	return newMqlUserRegistrationDetails(a.MqlRuntime, details)
 }
 
-func newMqlUserRegistrationDetails(runtime *plugin.Runtime, details models.UserRegistrationDetailsable) (*mqlMicrosoftUserAuthenticationMethodsUserRegistrationDetails, error) {
-	if details.GetId() == nil {
+// userRegistrationDetail is the part of a registration report row that
+// microsoft.user.authenticationMethods.userRegistrationDetails exposes. The
+// report is held for the whole scan, so it keeps these values rather than the
+// kiota model, whose backing store costs several times as much per row.
+type userRegistrationDetail struct {
+	id                                            *string
+	isAdmin                                       *bool
+	isMfaCapable                                  *bool
+	isMfaRegistered                               *bool
+	isPasswordlessCapable                         *bool
+	isSsprCapable                                 *bool
+	isSsprEnabled                                 *bool
+	isSsprRegistered                              *bool
+	isSystemPreferredAuthenticationMethodEnabled  *bool
+	lastUpdatedDateTime                           *time.Time
+	methodsRegistered                             []string
+	systemPreferredAuthenticationMethods          []string
+	userDisplayName                               *string
+	userPreferredMethodForSecondaryAuthentication string
+	userPrincipalName                             *string
+	userType                                      string
+}
+
+func newUserRegistrationDetail(details models.UserRegistrationDetailsable) userRegistrationDetail {
+	d := userRegistrationDetail{
+		id:                    details.GetId(),
+		isAdmin:               details.GetIsAdmin(),
+		isMfaCapable:          details.GetIsMfaCapable(),
+		isMfaRegistered:       details.GetIsMfaRegistered(),
+		isPasswordlessCapable: details.GetIsPasswordlessCapable(),
+		isSsprCapable:         details.GetIsSsprCapable(),
+		isSsprEnabled:         details.GetIsSsprEnabled(),
+		isSsprRegistered:      details.GetIsSsprRegistered(),
+		isSystemPreferredAuthenticationMethodEnabled: details.GetIsSystemPreferredAuthenticationMethodEnabled(),
+		lastUpdatedDateTime:                          details.GetLastUpdatedDateTime(),
+		methodsRegistered:                            details.GetMethodsRegistered(),
+		systemPreferredAuthenticationMethods:         details.GetSystemPreferredAuthenticationMethods(),
+		userDisplayName:                              details.GetUserDisplayName(),
+		userPrincipalName:                            details.GetUserPrincipalName(),
+	}
+	if details.GetUserPreferredMethodForSecondaryAuthentication() != nil {
+		d.userPreferredMethodForSecondaryAuthentication = details.GetUserPreferredMethodForSecondaryAuthentication().String()
+	}
+	if details.GetUserType() != nil {
+		d.userType = details.GetUserType().String()
+	}
+	return d
+}
+
+func newMqlUserRegistrationDetails(runtime *plugin.Runtime, details userRegistrationDetail) (*mqlMicrosoftUserAuthenticationMethodsUserRegistrationDetails, error) {
+	if details.id == nil {
 		return nil, errors.New("user registration details response is missing an ID")
 	}
 
-	var userPrefMethodStr, userTypeStr string
-	if details.GetUserPreferredMethodForSecondaryAuthentication() != nil {
-		userPrefMethodStr = details.GetUserPreferredMethodForSecondaryAuthentication().String()
-	}
-	if details.GetUserType() != nil {
-		userTypeStr = details.GetUserType().String()
-	}
-
 	data := map[string]*llx.RawData{
-		"__id":                  llx.StringDataPtr(details.GetId()),
-		"id":                    llx.StringDataPtr(details.GetId()),
-		"isAdmin":               llx.BoolDataPtr(details.GetIsAdmin()),
-		"isMfaCapable":          llx.BoolDataPtr(details.GetIsMfaCapable()),
-		"isMfaRegistered":       llx.BoolDataPtr(details.GetIsMfaRegistered()),
-		"isPasswordlessCapable": llx.BoolDataPtr(details.GetIsPasswordlessCapable()),
-		"isSsprCapable":         llx.BoolDataPtr(details.GetIsSsprCapable()),
-		"isSsprEnabled":         llx.BoolDataPtr(details.GetIsSsprEnabled()),
-		"isSsprRegistered":      llx.BoolDataPtr(details.GetIsSsprRegistered()),
-		"isSystemPreferredAuthenticationMethodEnabled":  llx.BoolDataPtr(details.GetIsSystemPreferredAuthenticationMethodEnabled()),
-		"lastUpdatedDateTime":                           llx.TimeDataPtr(details.GetLastUpdatedDateTime()),
-		"methodsRegistered":                             llx.ArrayData(convert.SliceAnyToInterface(details.GetMethodsRegistered()), types.String),
-		"systemPreferredAuthenticationMethods":          llx.ArrayData(convert.SliceAnyToInterface(details.GetSystemPreferredAuthenticationMethods()), types.String),
-		"userDisplayName":                               llx.StringDataPtr(details.GetUserDisplayName()),
-		"userPreferredMethodForSecondaryAuthentication": llx.StringData(userPrefMethodStr),
-		"userPrincipalName":                             llx.StringDataPtr(details.GetUserPrincipalName()),
-		"userType":                                      llx.StringData(userTypeStr),
+		"__id":                  llx.StringDataPtr(details.id),
+		"id":                    llx.StringDataPtr(details.id),
+		"isAdmin":               llx.BoolDataPtr(details.isAdmin),
+		"isMfaCapable":          llx.BoolDataPtr(details.isMfaCapable),
+		"isMfaRegistered":       llx.BoolDataPtr(details.isMfaRegistered),
+		"isPasswordlessCapable": llx.BoolDataPtr(details.isPasswordlessCapable),
+		"isSsprCapable":         llx.BoolDataPtr(details.isSsprCapable),
+		"isSsprEnabled":         llx.BoolDataPtr(details.isSsprEnabled),
+		"isSsprRegistered":      llx.BoolDataPtr(details.isSsprRegistered),
+		"isSystemPreferredAuthenticationMethodEnabled":  llx.BoolDataPtr(details.isSystemPreferredAuthenticationMethodEnabled),
+		"lastUpdatedDateTime":                           graphTimeData(details.lastUpdatedDateTime),
+		"methodsRegistered":                             llx.ArrayData(convert.SliceAnyToInterface(details.methodsRegistered), types.String),
+		"systemPreferredAuthenticationMethods":          llx.ArrayData(convert.SliceAnyToInterface(details.systemPreferredAuthenticationMethods), types.String),
+		"userDisplayName":                               llx.StringDataPtr(details.userDisplayName),
+		"userPreferredMethodForSecondaryAuthentication": llx.StringData(details.userPreferredMethodForSecondaryAuthentication),
+		"userPrincipalName":                             llx.StringDataPtr(details.userPrincipalName),
+		"userType":                                      llx.StringData(details.userType),
 	}
 
 	resource, err := CreateResource(runtime, "microsoft.user.authenticationMethods.userRegistrationDetails", data)
@@ -1205,108 +1452,129 @@ func newMqlUserRegistrationDetails(runtime *plugin.Runtime, details models.UserR
 	return resource.(*mqlMicrosoftUserAuthenticationMethodsUserRegistrationDetails), nil
 }
 
-func (a *mqlMicrosoftUser) licenseDetails() ([]any, error) {
+func (a *mqlMicrosoftUser) memberOf() ([]any, error) {
+	return a.groupMemberships(false)
+}
+
+func (a *mqlMicrosoftUser) transitiveMemberOf() ([]any, error) {
+	return a.groupMemberships(true)
+}
+
+// groupMemberships resolves the user's direct or transitive groups through a
+// cache shared by every indexed user, so a query over all users batches the
+// membership lookups instead of issuing one request per user.
+func (a *mqlMicrosoftUser) groupMemberships(transitive bool) ([]any, error) {
 	ms, err := a.microsoftParent()
 	if err != nil {
 		return nil, err
 	}
-	v, err := ms.userBatches.licenseDetails.resolve(a.Id.Data, ms.indexedUserIDs(), ms.loadUserLicenseDetails)
+	cache := &ms.userBatches.memberOf
+	if transitive {
+		cache = &ms.userBatches.transitiveOf
+	}
+	v, err := cache.resolve(a.Id.Data, ms.indexedUserIDs(), func(ids []string) (map[string]any, map[string]error, error) {
+		return ms.loadUserGroupMemberships(ids, transitive)
+	})
 	if err != nil {
 		return nil, err
 	}
-	if v == nil {
-		return []any{}, nil
+	groups, _ := v.([]models.Groupable)
+	res := make([]any, 0, len(groups))
+	for _, g := range groups {
+		r, err := newMqlMicrosoftGroup(a.MqlRuntime, g)
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, r)
 	}
-	return v.([]any), nil
+	return res, nil
 }
 
-// loadUserLicenseDetails fetches the license details of the given users in one
-// batched Graph request.
-//
-// Permissions: User.Read.All, Directory.Read.All
-func (m *mqlMicrosoft) loadUserLicenseDetails(ids []string) (map[string]any, map[string]error, error) {
+// userGroupPageSize is the most groups Graph returns on one page of a
+// membership listing. Almost every user fits on the first page, which the
+// batched request returns; the rest are paged one user at a time.
+const userGroupPageSize = int32(999)
+
+// loadUserGroupMemberships fetches the groups of the given users for the
+// membership batch cache.
+func (m *mqlMicrosoft) loadUserGroupMemberships(ids []string, transitive bool) (map[string]any, map[string]error, error) {
 	conn := m.MqlRuntime.Connection.(*connection.Ms365Connection)
 	graphClient, err := conn.GraphClient()
 	if err != nil {
 		return nil, nil, err
 	}
-	ctx := context.Background()
-	reqs := make([]batchItemRequest, 0, len(ids))
-	for _, id := range ids {
-		reqInfo, err := graphClient.Users().ByUserId(id).LicenseDetails().ToGetRequestInformation(ctx, nil)
-		if err != nil {
-			return nil, nil, transformError(err)
-		}
-		reqs = append(reqs, batchItemRequest{key: id, reqInfo: reqInfo})
-	}
-	res, err := batchGet[*models.LicenseDetailsCollectionResponse](ctx, graphClient.GetAdapter(), reqs, models.CreateLicenseDetailsCollectionResponseFromDiscriminatorValue)
+	groups, errs, err := fetchUserGroupMemberships(context.Background(), graphClient, ids, transitive)
 	if err != nil {
 		return nil, nil, err
 	}
-	data := make(map[string]any, len(res.results))
-	for id, coll := range res.results {
-		details := []any{}
-		var itemErr error
-		for _, d := range coll.GetValue() {
-			mqlDetail, err := newMqlMicrosoftUserLicenseDetail(m.MqlRuntime, d)
-			if err != nil {
-				itemErr = err
-				break
-			}
-			details = append(details, mqlDetail)
-		}
-		if itemErr != nil {
-			res.errs[id] = itemErr
-			continue
-		}
-		data[id] = details
+	data := make(map[string]any, len(groups))
+	for id, g := range groups {
+		data[id] = g
 	}
-	return data, res.errs, nil
+	return data, errs, nil
 }
 
-func newMqlMicrosoftUserLicenseDetail(runtime *plugin.Runtime, d models.LicenseDetailsable) (*mqlMicrosoftUserLicenseDetail, error) {
-	if d.GetId() == nil {
-		return nil, errors.New("license detail response is missing an ID")
-	}
-
-	var skuId, skuPartNumber string
-	if d.GetSkuId() != nil {
-		skuId = d.GetSkuId().String()
-	}
-	if d.GetSkuPartNumber() != nil {
-		skuPartNumber = *d.GetSkuPartNumber()
-	}
-
-	servicePlans := []any{}
-	for i, sp := range d.GetServicePlans() {
-		planId := fmt.Sprintf("%s-service-plans-%d", *d.GetId(), +i)
-
-		servicePlan, err := CreateResource(runtime, "microsoft.user.licenseDetail.servicePlanInfo",
-			map[string]*llx.RawData{
-				"__id":               llx.StringData(planId),
-				"appliesTo":          llx.StringDataPtr(sp.GetAppliesTo()),
-				"provisioningStatus": llx.StringDataPtr(sp.GetProvisioningStatus()),
-				"servicePlanId":      llx.StringDataPtr(newUuidString(sp.GetServicePlanId())),
-				"servicePlanName":    llx.StringDataPtr(sp.GetServicePlanName()),
-			})
-		if err != nil {
-			return nil, err
+// fetchUserGroupMemberships reads the direct or transitive groups of the given
+// users in one batched Graph request, following the next page only for the
+// users whose memberships do not fit on the first one. A user whose lookup
+// fails is reported in the error map and left out of the result.
+func fetchUserGroupMemberships(ctx context.Context, graphClient *msgraphsdkgo.GraphServiceClient, ids []string, transitive bool) (map[string][]models.Groupable, map[string]error, error) {
+	top := userGroupPageSize
+	build := func(id string) (*abstractions.RequestInformation, error) {
+		if transitive {
+			return graphClient.Users().ByUserId(id).TransitiveMemberOf().GraphGroup().ToGetRequestInformation(ctx,
+				&users.ItemTransitiveMemberOfGraphGroupRequestBuilderGetRequestConfiguration{
+					QueryParameters: &users.ItemTransitiveMemberOfGraphGroupRequestBuilderGetQueryParameters{Top: &top},
+				})
 		}
-		servicePlans = append(servicePlans, servicePlan)
+		return graphClient.Users().ByUserId(id).MemberOf().GraphGroup().ToGetRequestInformation(ctx,
+			&users.ItemMemberOfGraphGroupRequestBuilderGetRequestConfiguration{
+				QueryParameters: &users.ItemMemberOfGraphGroupRequestBuilderGetQueryParameters{Top: &top},
+			})
 	}
+	return fetchGroupMemberships(ctx, graphClient, ids, build)
+}
 
-	data := map[string]*llx.RawData{
-		"__id":          llx.StringDataPtr(d.GetId()),
-		"id":            llx.StringDataPtr(d.GetId()),
-		"skuId":         llx.StringData(skuId),
-		"skuPartNumber": llx.StringData(skuPartNumber),
-		"servicePlans":  llx.ArrayData(servicePlans, types.ResourceLike),
-	}
-
-	resource, err := CreateResource(runtime, "microsoft.user.licenseDetail", data)
+// fetchGroupMemberships runs one group-membership request per directory object
+// through $batch, following the next page only for the objects whose
+// memberships do not fit on the first one. An object whose lookup fails is
+// reported in the error map and left out of the result.
+func fetchGroupMemberships(ctx context.Context, graphClient *msgraphsdkgo.GraphServiceClient, ids []string, build func(id string) (*abstractions.RequestInformation, error)) (map[string][]models.Groupable, map[string]error, error) {
+	data := make(map[string][]models.Groupable, len(ids))
+	paged := map[string]*models.GroupCollectionResponse{}
+	errs, _, err := batchEach(ctx, graphClient.GetAdapter(), ids, build, models.CreateGroupCollectionResponseFromDiscriminatorValue,
+		func(id string, coll *models.GroupCollectionResponse) error {
+			if next := coll.GetOdataNextLink(); next != nil && *next != "" {
+				paged[id] = coll
+				return nil
+			}
+			data[id] = groupsWithID(coll.GetValue())
+			return nil
+		})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
-	return resource.(*mqlMicrosoftUserLicenseDetail), nil
+	for id, coll := range paged {
+		all, err := iterate[models.Groupable](ctx, coll, graphClient.GetAdapter(), models.CreateGroupCollectionResponseFromDiscriminatorValue)
+		if err != nil {
+			errs[id] = transformError(err)
+			continue
+		}
+		data[id] = groupsWithID(all)
+	}
+	return data, errs, nil
+}
+
+// groupsWithID drops the entries Graph returned without a group id, which
+// cannot be keyed as resources.
+func groupsWithID(groups []models.Groupable) []models.Groupable {
+	res := make([]models.Groupable, 0, len(groups))
+	for _, g := range groups {
+		if g == nil || g.GetId() == nil || *g.GetId() == "" {
+			continue
+		}
+		res = append(res, g)
+	}
+	return res
 }

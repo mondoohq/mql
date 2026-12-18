@@ -6,6 +6,8 @@ package packagejson
 import (
 	"encoding/json"
 	"io"
+	"slices"
+	"strings"
 
 	"go.mondoo.com/mql/providers/os/resources/languages"
 	"go.mondoo.com/mql/providers/os/resources/languages/javascript"
@@ -16,7 +18,12 @@ var (
 	_ languages.Bom       = (*packageJson)(nil)
 )
 
-type Extractor struct{}
+type Extractor struct {
+	// Installed marks every manifest parsed as an installed package, for a
+	// caller that reads a module root whose path has no node_modules segment,
+	// such as Debian's /usr/share/nodejs.
+	Installed bool
+}
 
 func (p *Extractor) Name() string {
 	return "packagejson"
@@ -37,6 +44,7 @@ func (p *Extractor) Parse(r io.Reader, filename string) (languages.Bom, error) {
 	if filename != "" {
 		packageJson.evidence = append(packageJson.evidence, filename)
 	}
+	packageJson.installed = p.Installed || inNodeModules(filename)
 
 	return &packageJson, nil
 }
@@ -45,12 +53,12 @@ func (p *packageJson) Root() *languages.Package {
 	// root package
 	root := &languages.Package{
 		Name:         p.Name,
-		Version:      p.Version,
+		Version:      string(p.Version),
 		Description:  p.Description,
 		Author:       p.authorName(),
 		License:      p.licenseExpression(),
-		Purl:         javascript.NewPackageUrl(p.Name, p.Version),
-		Cpes:         javascript.NewCpes(p.Name, p.Version),
+		Purl:         javascript.NewPackageUrl(p.Name, string(p.Version)),
+		Cpes:         javascript.NewCpes(p.Name, string(p.Version)),
 		EvidenceList: javascript.NewEvidenceList(p.evidence),
 	}
 
@@ -94,16 +102,60 @@ func (p *packageJson) Direct() languages.Packages {
 	return nil
 }
 
+// WorkspacePatterns returns the workspace globs a parsed package.json declares
+// in its `workspaces` field, such as "packages/*", for a caller that has to
+// find the member packages of a monorepo. It returns nil for a manifest that
+// declares none, and for a Bom this extractor did not parse.
+func WorkspacePatterns(bom languages.Bom) []string {
+	p, ok := bom.(*packageJson)
+	if !ok || p == nil {
+		return nil
+	}
+	return []string(p.Workspaces)
+}
+
+// inNodeModules reports whether a manifest path has a node_modules segment.
+func inNodeModules(filename string) bool {
+	segments := strings.FieldsFunc(filename, func(r rune) bool { return r == '/' || r == '\\' })
+	return slices.Contains(segments, "node_modules")
+}
+
+// isInstalledPackage reports whether the manifest's own name and version are an
+// installed package. A project's manifest only names the project: "npm init"
+// writes version 1.0.0, and a project, an editor extension or a grammar bundle
+// named like a registry package is not that package. A private package is never
+// published, so it is never a registry package either.
+func (p *packageJson) isInstalledPackage() bool {
+	return p.installed && !bool(p.Private)
+}
+
 func (p *packageJson) Transitive() languages.Packages {
-	// transitive dependencies, includes the root package
 	var transitive languages.Packages
 
-	r := p.Root()
-	if r != nil {
-		transitive = append(transitive, r)
+	// An installed package's manifest names that package and nothing else.
+	// Each of its dependencies is installed in a directory of its own, where
+	// it is read with the version actually on disk: npm may have deduplicated
+	// it or applied an override, and Debian's /usr/share/nodejs replaces the
+	// pinned versions upstream declared with the ones it packages (lodash-cli
+	// pins lodash 4.17.20 next to node-lodash 4.18.1). A pin in an installed
+	// manifest is what was asked for once, not what is installed.
+	if p.installed {
+		if p.isInstalledPackage() {
+			transitive = append(transitive, p.Root())
+		}
+		return transitive
 	}
 
-	for k, v := range p.Dependencies {
+	// A dependency in a project's package.json is a declaration, not an
+	// installed package: "^4.3.4" or "4" says which versions would be accepted,
+	// not which one is on disk. Installed packages are read from node_modules or
+	// a lockfile. Only a spec that pins one exact version names the version npm
+	// installs.
+	for k, spec := range p.Dependencies {
+		v, ok := javascript.ExactVersion(spec)
+		if !ok {
+			continue
+		}
 		transitive = append(transitive, &languages.Package{
 			Name:         k,
 			Version:      v,

@@ -12,9 +12,13 @@ project {
     "**/*.tf",
     "**/testdata/**",
     "**/*.pb.go",
+    "**/*.gen.go",
     "**/*_string.go",
     ".git/**",
+    # Local agent checkouts have their own source trees and license checks.
+    ".claude/worktrees/**",
     "providers-sdk/v1/mqlr/lrcore/lr_test.go",
+    "AGENTS.md",
     "CLAUDE.md",
   ]
 }

@@ -14,10 +14,11 @@ var Config = plugin.Provider{
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root:    "opensearch",
 	ID:      "go.mondoo.com/mql/providers/opensearch",
-	Version: "13.0.2",
+	Version: "14.2.0",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
+		{ID: "go.mondoo.com/mql/providers/network", Name: "network", MinVersion: "13.0.0"},
 	},
 	ConnectionTypes: []string{provider.DefaultConnectionType},
 	Platforms:       connection.Platforms,
@@ -37,6 +38,8 @@ Examples:
   cnspec shell opensearch localhost --user admin --ask-pass --tls-insecure
   cnspec scan opensearch os.contoso.com --user auditor --ask-pass --tls-ca ca.pem
 `,
+			// The host may be given as the positional argument instead of --host.
+			MaxArgs: 1,
 			Flags: []plugin.Flag{
 				{
 					Long:    "host",

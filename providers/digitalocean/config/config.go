@@ -14,10 +14,11 @@ var Config = plugin.Provider{
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root:    "digitalocean",
 	ID:      "go.mondoo.com/mql/providers/digitalocean",
-	Version: "13.15.2",
+	Version: "14.14.0",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
+		{ID: "go.mondoo.com/mql/providers/network", Name: "network", MinVersion: "13.0.0"},
 	},
 	ConnectionTypes: []string{provider.DefaultConnectionType},
 	Platforms:       connection.Platforms,
@@ -32,6 +33,7 @@ Examples:
   cnspec shell digitalocean --token <api-token>
   cnspec shell digitalocean
   cnspec scan digitalocean --discover all --filters tags=production
+  cnspec scan digitalocean --discover all --filters projects=web,data
 
 Notes:
   If you set the DIGITALOCEAN_TOKEN environment variable, you can omit the token flag.
@@ -47,6 +49,8 @@ Notes:
 				connection.DiscoveryFirewalls,
 				connection.DiscoverySpacesBuckets,
 				connection.DiscoveryGradientaiAgents,
+				connection.DiscoveryApps,
+				connection.DiscoveryFunctions,
 			},
 			Flags: []plugin.Flag{
 				{
@@ -59,7 +63,7 @@ Notes:
 					Long:    "filters",
 					Type:    plugin.FlagType_KeyValue,
 					Default: "",
-					Desc:    "Filter discovered assets, e.g., --filters regions=nyc1,sfo3 --filters exclude:regions=ams3 --filters tags=production,web --filters exclude:tags=temporary",
+					Desc:    "Filter discovered assets, e.g., --filters regions=nyc1,sfo3 --filters exclude:regions=ams3 --filters tags=production,web --filters exclude:tags=temporary --filters projects=<name-or-id>,... --filters exclude:projects=<name-or-id>",
 				},
 			},
 		},

@@ -16,86 +16,95 @@ import (
 
 // The MQL type names exposed as public consts for ease of reference.
 const (
-	ResourceAsset                             string = "asset"
-	ResourceVulnmgmt                          string = "vulnmgmt"
-	ResourceVulnCve                           string = "vuln.cve"
-	ResourceVulnAdvisory                      string = "vuln.advisory"
-	ResourceVulnPackage                       string = "vuln.package"
-	ResourceAuditCvss                         string = "audit.cvss"
-	ResourceVsphere                           string = "vsphere"
-	ResourceVsphereSsoLockoutPolicy           string = "vsphere.sso.lockoutPolicy"
-	ResourceVsphereLoggingForwarding          string = "vsphere.logging.forwarding"
-	ResourceVspherePermission                 string = "vsphere.permission"
-	ResourceVsphereFolder                     string = "vsphere.folder"
-	ResourceVsphereIdentitysource             string = "vsphere.identitysource"
-	ResourceVsphereKmsCluster                 string = "vsphere.kmsCluster"
-	ResourceVsphereRole                       string = "vsphere.role"
-	ResourceVsphereLicense                    string = "vsphere.license"
-	ResourceVsphereDatacenter                 string = "vsphere.datacenter"
-	ResourceVsphereResourcepool               string = "vsphere.resourcepool"
-	ResourceVsphereDatastore                  string = "vsphere.datastore"
-	ResourceVsphereCluster                    string = "vsphere.cluster"
-	ResourceVsphereHost                       string = "vsphere.host"
-	ResourceVsphereHostSsh                    string = "vsphere.host.ssh"
-	ResourceVsphereHostSecurity               string = "vsphere.host.security"
-	ResourceVsphereClusterVsan                string = "vsphere.cluster.vsan"
-	ResourceVsphereHostVsan                   string = "vsphere.host.vsan"
-	ResourceVsphereHostVsanDiskGroup          string = "vsphere.host.vsan.diskGroup"
-	ResourceVsphereHostBootInfo               string = "vsphere.host.bootInfo"
-	ResourceVsphereHostSystemInfo             string = "vsphere.host.systemInfo"
-	ResourceVsphereHostDnsConfig              string = "vsphere.host.dnsConfig"
-	ResourceVsphereHostIpRouteConfig          string = "vsphere.host.ipRouteConfig"
-	ResourceVsphereHostFirewallRuleset        string = "vsphere.host.firewallRuleset"
-	ResourceVsphereHostFirewallRule           string = "vsphere.host.firewallRule"
-	ResourceVsphereHostIscsiAdapter           string = "vsphere.host.iscsiAdapter"
-	ResourceVsphereHostCertificate            string = "vsphere.host.certificate"
-	ResourceEsxiFirewallRuleset               string = "esxi.firewallRuleset"
-	ResourceEsxiFirewallRule                  string = "esxi.firewallRule"
-	ResourceEsxiIscsiAdapter                  string = "esxi.iscsiAdapter"
-	ResourceEsxiCertificate                   string = "esxi.certificate"
-	ResourceVsphereVm                         string = "vsphere.vm"
-	ResourceVsphereVmCdrom                    string = "vsphere.vm.cdrom"
-	ResourceVsphereVmNetworkAdapter           string = "vsphere.vm.networkAdapter"
-	ResourceVsphereVmCpuAllocation            string = "vsphere.vm.cpuAllocation"
-	ResourceVsphereVmMemoryAllocation         string = "vsphere.vm.memoryAllocation"
-	ResourceVsphereVmSnapshot                 string = "vsphere.vm.snapshot"
-	ResourceVsphereVmDisk                     string = "vsphere.vm.disk"
-	ResourceVsphereEncryptionKey              string = "vsphere.encryptionKey"
-	ResourceVsphereVswitchStandard            string = "vsphere.vswitch.standard"
-	ResourceVsphereVswitchStandardPortgroup   string = "vsphere.vswitch.standard.portgroup"
-	ResourceVsphereVswitchDvs                 string = "vsphere.vswitch.dvs"
-	ResourceVsphereVswitchDvsVspanSession     string = "vsphere.vswitch.dvs.vspanSession"
-	ResourceVsphereVswitchPortgroup           string = "vsphere.vswitch.portgroup"
-	ResourceVsphereVswitchMacManagementPolicy string = "vsphere.vswitch.macManagementPolicy"
-	ResourceVsphereVswitchSecurityPolicy      string = "vsphere.vswitch.securityPolicy"
-	ResourceVsphereVswitchFailoverPolicy      string = "vsphere.vswitch.failoverPolicy"
-	ResourceVsphereVswitchShapingPolicy       string = "vsphere.vswitch.shapingPolicy"
-	ResourceVsphereVmnic                      string = "vsphere.vmnic"
-	ResourceVsphereVmknic                     string = "vsphere.vmknic"
-	ResourceVsphereHostCommand                string = "vsphere.host.command"
-	ResourceVsphereHostVib                    string = "vsphere.host.vib"
-	ResourceVsphereHostKernelModule           string = "vsphere.host.kernelModule"
-	ResourceVsphereHostService                string = "vsphere.host.service"
-	ResourceVsphereHostTimezone               string = "vsphere.host.timezone"
-	ResourceVsphereHostNtpConfig              string = "vsphere.host.ntpConfig"
-	ResourceEsxi                              string = "esxi"
-	ResourceEsxiCommand                       string = "esxi.command"
-	ResourceEsxiVib                           string = "esxi.vib"
-	ResourceEsxiKernelmodule                  string = "esxi.kernelmodule"
-	ResourceEsxiService                       string = "esxi.service"
-	ResourceEsxiTimezone                      string = "esxi.timezone"
-	ResourceEsxiNtpconfig                     string = "esxi.ntpconfig"
-	ResourceVsphereCategory                   string = "vsphere.category"
-	ResourceVsphereTag                        string = "vsphere.tag"
-	ResourceVsphereContentLibrary             string = "vsphere.contentLibrary"
-	ResourceVsphereContentLibraryItem         string = "vsphere.contentLibrary.item"
-	ResourceVsphereCustomField                string = "vsphere.customField"
-	ResourceVsphereAlarm                      string = "vsphere.alarm"
-	ResourceVsphereAlarmState                 string = "vsphere.alarm.state"
-	ResourceVsphereScheduledTask              string = "vsphere.scheduledTask"
-	ResourceVsphereTask                       string = "vsphere.task"
-	ResourceVsphereEvent                      string = "vsphere.event"
-	ResourceVsphereCertificate                string = "vsphere.certificate"
+	ResourceAsset                               string = "asset"
+	ResourceVulnmgmt                            string = "vulnmgmt"
+	ResourceVulnCve                             string = "vuln.cve"
+	ResourceVulnAdvisory                        string = "vuln.advisory"
+	ResourceVulnPackage                         string = "vuln.package"
+	ResourceAuditCvss                           string = "audit.cvss"
+	ResourceVsphere                             string = "vsphere"
+	ResourceVsphereSsoLockoutPolicy             string = "vsphere.sso.lockoutPolicy"
+	ResourceVsphereSsoPasswordPolicy            string = "vsphere.sso.passwordPolicy"
+	ResourceVsphereApplianceLocalAccountsPolicy string = "vsphere.appliance.localAccountsPolicy"
+	ResourceVsphereApplianceTls                 string = "vsphere.appliance.tls"
+	ResourceVsphereApplianceTlsProtocolVersion  string = "vsphere.appliance.tls.protocolVersion"
+	ResourceVsphereLoggingForwarding            string = "vsphere.logging.forwarding"
+	ResourceVspherePermission                   string = "vsphere.permission"
+	ResourceVsphereFolder                       string = "vsphere.folder"
+	ResourceVsphereIdentitysource               string = "vsphere.identitysource"
+	ResourceVsphereKmsCluster                   string = "vsphere.kmsCluster"
+	ResourceVsphereKmsClusterServer             string = "vsphere.kmsCluster.server"
+	ResourceVsphereRole                         string = "vsphere.role"
+	ResourceVsphereLicense                      string = "vsphere.license"
+	ResourceVsphereDatacenter                   string = "vsphere.datacenter"
+	ResourceVsphereResourcepool                 string = "vsphere.resourcepool"
+	ResourceVsphereDatastore                    string = "vsphere.datastore"
+	ResourceVsphereCluster                      string = "vsphere.cluster"
+	ResourceVsphereHost                         string = "vsphere.host"
+	ResourceVsphereHostSsh                      string = "vsphere.host.ssh"
+	ResourceVsphereHostSecurity                 string = "vsphere.host.security"
+	ResourceVsphereClusterVsan                  string = "vsphere.cluster.vsan"
+	ResourceVsphereHostVsan                     string = "vsphere.host.vsan"
+	ResourceVsphereHostVsanDiskGroup            string = "vsphere.host.vsan.diskGroup"
+	ResourceVsphereHostBootInfo                 string = "vsphere.host.bootInfo"
+	ResourceVsphereHostSystemInfo               string = "vsphere.host.systemInfo"
+	ResourceVsphereHostDnsConfig                string = "vsphere.host.dnsConfig"
+	ResourceVsphereHostIpRouteConfig            string = "vsphere.host.ipRouteConfig"
+	ResourceVsphereHostFirewallRuleset          string = "vsphere.host.firewallRuleset"
+	ResourceVsphereHostFirewallRule             string = "vsphere.host.firewallRule"
+	ResourceVsphereHostIscsiAdapter             string = "vsphere.host.iscsiAdapter"
+	ResourceVsphereHostCertificate              string = "vsphere.host.certificate"
+	ResourceEsxiFirewallRuleset                 string = "esxi.firewallRuleset"
+	ResourceEsxiFirewallRule                    string = "esxi.firewallRule"
+	ResourceEsxiIscsiAdapter                    string = "esxi.iscsiAdapter"
+	ResourceEsxiCertificate                     string = "esxi.certificate"
+	ResourceVsphereVm                           string = "vsphere.vm"
+	ResourceVsphereVmSerialPort                 string = "vsphere.vm.serialPort"
+	ResourceVsphereVmParallelPort               string = "vsphere.vm.parallelPort"
+	ResourceVsphereVmUsbController              string = "vsphere.vm.usbController"
+	ResourceVsphereVmFloppy                     string = "vsphere.vm.floppy"
+	ResourceVsphereVmCdrom                      string = "vsphere.vm.cdrom"
+	ResourceVsphereVmNetworkAdapter             string = "vsphere.vm.networkAdapter"
+	ResourceVsphereVmCpuAllocation              string = "vsphere.vm.cpuAllocation"
+	ResourceVsphereVmMemoryAllocation           string = "vsphere.vm.memoryAllocation"
+	ResourceVsphereVmSnapshot                   string = "vsphere.vm.snapshot"
+	ResourceVsphereVmDisk                       string = "vsphere.vm.disk"
+	ResourceVsphereEncryptionKey                string = "vsphere.encryptionKey"
+	ResourceVsphereVswitchStandard              string = "vsphere.vswitch.standard"
+	ResourceVsphereVswitchStandardPortgroup     string = "vsphere.vswitch.standard.portgroup"
+	ResourceVsphereVswitchDvs                   string = "vsphere.vswitch.dvs"
+	ResourceVsphereVswitchDvsVspanSession       string = "vsphere.vswitch.dvs.vspanSession"
+	ResourceVsphereVswitchPortgroup             string = "vsphere.vswitch.portgroup"
+	ResourceVsphereVswitchMacManagementPolicy   string = "vsphere.vswitch.macManagementPolicy"
+	ResourceVsphereVswitchSecurityPolicy        string = "vsphere.vswitch.securityPolicy"
+	ResourceVsphereVswitchFailoverPolicy        string = "vsphere.vswitch.failoverPolicy"
+	ResourceVsphereVswitchShapingPolicy         string = "vsphere.vswitch.shapingPolicy"
+	ResourceVsphereVmnic                        string = "vsphere.vmnic"
+	ResourceVsphereVmknic                       string = "vsphere.vmknic"
+	ResourceVsphereHostCommand                  string = "vsphere.host.command"
+	ResourceVsphereHostVib                      string = "vsphere.host.vib"
+	ResourceVsphereHostKernelModule             string = "vsphere.host.kernelModule"
+	ResourceVsphereHostService                  string = "vsphere.host.service"
+	ResourceVsphereHostTimezone                 string = "vsphere.host.timezone"
+	ResourceVsphereHostNtpConfig                string = "vsphere.host.ntpConfig"
+	ResourceEsxi                                string = "esxi"
+	ResourceEsxiCommand                         string = "esxi.command"
+	ResourceEsxiVib                             string = "esxi.vib"
+	ResourceEsxiKernelmodule                    string = "esxi.kernelmodule"
+	ResourceEsxiService                         string = "esxi.service"
+	ResourceEsxiTimezone                        string = "esxi.timezone"
+	ResourceEsxiNtpconfig                       string = "esxi.ntpconfig"
+	ResourceVsphereCategory                     string = "vsphere.category"
+	ResourceVsphereTag                          string = "vsphere.tag"
+	ResourceVsphereContentLibrary               string = "vsphere.contentLibrary"
+	ResourceVsphereContentLibraryItem           string = "vsphere.contentLibrary.item"
+	ResourceVsphereCustomField                  string = "vsphere.customField"
+	ResourceVsphereAlarm                        string = "vsphere.alarm"
+	ResourceVsphereAlarmState                   string = "vsphere.alarm.state"
+	ResourceVsphereScheduledTask                string = "vsphere.scheduledTask"
+	ResourceVsphereTask                         string = "vsphere.task"
+	ResourceVsphereEvent                        string = "vsphere.event"
+	ResourceVsphereCertificate                  string = "vsphere.certificate"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -134,6 +143,22 @@ func init() {
 			// to override args, implement: initVsphereSsoLockoutPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createVsphereSsoLockoutPolicy,
 		},
+		"vsphere.sso.passwordPolicy": {
+			// to override args, implement: initVsphereSsoPasswordPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createVsphereSsoPasswordPolicy,
+		},
+		"vsphere.appliance.localAccountsPolicy": {
+			// to override args, implement: initVsphereApplianceLocalAccountsPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createVsphereApplianceLocalAccountsPolicy,
+		},
+		"vsphere.appliance.tls": {
+			// to override args, implement: initVsphereApplianceTls(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createVsphereApplianceTls,
+		},
+		"vsphere.appliance.tls.protocolVersion": {
+			// to override args, implement: initVsphereApplianceTlsProtocolVersion(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createVsphereApplianceTlsProtocolVersion,
+		},
 		"vsphere.logging.forwarding": {
 			// to override args, implement: initVsphereLoggingForwarding(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createVsphereLoggingForwarding,
@@ -153,6 +178,10 @@ func init() {
 		"vsphere.kmsCluster": {
 			// to override args, implement: initVsphereKmsCluster(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createVsphereKmsCluster,
+		},
+		"vsphere.kmsCluster.server": {
+			// to override args, implement: initVsphereKmsClusterServer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createVsphereKmsClusterServer,
 		},
 		"vsphere.role": {
 			// to override args, implement: initVsphereRole(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -253,6 +282,22 @@ func init() {
 		"vsphere.vm": {
 			// to override args, implement: initVsphereVm(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createVsphereVm,
+		},
+		"vsphere.vm.serialPort": {
+			// to override args, implement: initVsphereVmSerialPort(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createVsphereVmSerialPort,
+		},
+		"vsphere.vm.parallelPort": {
+			// to override args, implement: initVsphereVmParallelPort(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createVsphereVmParallelPort,
+		},
+		"vsphere.vm.usbController": {
+			// to override args, implement: initVsphereVmUsbController(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createVsphereVmUsbController,
+		},
+		"vsphere.vm.floppy": {
+			// to override args, implement: initVsphereVmFloppy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createVsphereVmFloppy,
 		},
 		"vsphere.vm.cdrom": {
 			// to override args, implement: initVsphereVmCdrom(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -598,6 +643,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"vsphere.ssoLockoutPolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphere).GetSsoLockoutPolicy()).ToDataRes(types.Resource("vsphere.sso.lockoutPolicy"))
 	},
+	"vsphere.ssoPasswordPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphere).GetSsoPasswordPolicy()).ToDataRes(types.Resource("vsphere.sso.passwordPolicy"))
+	},
+	"vsphere.applianceSshEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphere).GetApplianceSshEnabled()).ToDataRes(types.Bool)
+	},
+	"vsphere.applianceLocalAccountsPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphere).GetApplianceLocalAccountsPolicy()).ToDataRes(types.Resource("vsphere.appliance.localAccountsPolicy"))
+	},
+	"vsphere.applianceTimeSync": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphere).GetApplianceTimeSync()).ToDataRes(types.String)
+	},
+	"vsphere.applianceNtpServers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphere).GetApplianceNtpServers()).ToDataRes(types.Array(types.String))
+	},
+	"vsphere.applianceTls": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphere).GetApplianceTls()).ToDataRes(types.Resource("vsphere.appliance.tls"))
+	},
 	"vsphere.loggingForwarding": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphere).GetLoggingForwarding()).ToDataRes(types.Array(types.Resource("vsphere.logging.forwarding")))
 	},
@@ -642,6 +705,66 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"vsphere.sso.lockoutPolicy.autoUnlockIntervalSec": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphereSsoLockoutPolicy).GetAutoUnlockIntervalSec()).ToDataRes(types.Int)
+	},
+	"vsphere.sso.passwordPolicy.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereSsoPasswordPolicy).GetDescription()).ToDataRes(types.String)
+	},
+	"vsphere.sso.passwordPolicy.passwordLifetimeDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereSsoPasswordPolicy).GetPasswordLifetimeDays()).ToDataRes(types.Int)
+	},
+	"vsphere.sso.passwordPolicy.prohibitedPreviousPasswordsCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereSsoPasswordPolicy).GetProhibitedPreviousPasswordsCount()).ToDataRes(types.Int)
+	},
+	"vsphere.sso.passwordPolicy.minLength": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereSsoPasswordPolicy).GetMinLength()).ToDataRes(types.Int)
+	},
+	"vsphere.sso.passwordPolicy.maxLength": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereSsoPasswordPolicy).GetMaxLength()).ToDataRes(types.Int)
+	},
+	"vsphere.sso.passwordPolicy.minAlphabeticCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereSsoPasswordPolicy).GetMinAlphabeticCount()).ToDataRes(types.Int)
+	},
+	"vsphere.sso.passwordPolicy.minUppercaseCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereSsoPasswordPolicy).GetMinUppercaseCount()).ToDataRes(types.Int)
+	},
+	"vsphere.sso.passwordPolicy.minLowercaseCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereSsoPasswordPolicy).GetMinLowercaseCount()).ToDataRes(types.Int)
+	},
+	"vsphere.sso.passwordPolicy.minNumericCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereSsoPasswordPolicy).GetMinNumericCount()).ToDataRes(types.Int)
+	},
+	"vsphere.sso.passwordPolicy.minSpecialCharCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereSsoPasswordPolicy).GetMinSpecialCharCount()).ToDataRes(types.Int)
+	},
+	"vsphere.sso.passwordPolicy.maxIdenticalAdjacentCharacters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereSsoPasswordPolicy).GetMaxIdenticalAdjacentCharacters()).ToDataRes(types.Int)
+	},
+	"vsphere.appliance.localAccountsPolicy.maxDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereApplianceLocalAccountsPolicy).GetMaxDays()).ToDataRes(types.Int)
+	},
+	"vsphere.appliance.localAccountsPolicy.minDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereApplianceLocalAccountsPolicy).GetMinDays()).ToDataRes(types.Int)
+	},
+	"vsphere.appliance.localAccountsPolicy.warnDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereApplianceLocalAccountsPolicy).GetWarnDays()).ToDataRes(types.Int)
+	},
+	"vsphere.appliance.tls.profile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereApplianceTls).GetProfile()).ToDataRes(types.String)
+	},
+	"vsphere.appliance.tls.manualActive": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereApplianceTls).GetManualActive()).ToDataRes(types.Bool)
+	},
+	"vsphere.appliance.tls.protocolVersions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereApplianceTls).GetProtocolVersions()).ToDataRes(types.Array(types.Resource("vsphere.appliance.tls.protocolVersion")))
+	},
+	"vsphere.appliance.tls.curves": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereApplianceTls).GetCurves()).ToDataRes(types.Array(types.String))
+	},
+	"vsphere.appliance.tls.protocolVersion.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereApplianceTlsProtocolVersion).GetVersion()).ToDataRes(types.String)
+	},
+	"vsphere.appliance.tls.protocolVersion.ciphers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereApplianceTlsProtocolVersion).GetCiphers()).ToDataRes(types.Array(types.String))
 	},
 	"vsphere.logging.forwarding.hostname": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphereLoggingForwarding).GetHostname()).ToDataRes(types.String)
@@ -732,6 +855,39 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"vsphere.kmsCluster.servers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphereKmsCluster).GetServers()).ToDataRes(types.Array(types.Dict))
+	},
+	"vsphere.kmsCluster.kmsServers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereKmsCluster).GetKmsServers()).ToDataRes(types.Array(types.Resource("vsphere.kmsCluster.server")))
+	},
+	"vsphere.kmsCluster.overallStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereKmsCluster).GetOverallStatus()).ToDataRes(types.String)
+	},
+	"vsphere.kmsCluster.clientCertificateNotAfter": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereKmsCluster).GetClientCertificateNotAfter()).ToDataRes(types.Time)
+	},
+	"vsphere.kmsCluster.server.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereKmsClusterServer).GetName()).ToDataRes(types.String)
+	},
+	"vsphere.kmsCluster.server.address": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereKmsClusterServer).GetAddress()).ToDataRes(types.String)
+	},
+	"vsphere.kmsCluster.server.port": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereKmsClusterServer).GetPort()).ToDataRes(types.Int)
+	},
+	"vsphere.kmsCluster.server.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereKmsClusterServer).GetStatus()).ToDataRes(types.String)
+	},
+	"vsphere.kmsCluster.server.connectionStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereKmsClusterServer).GetConnectionStatus()).ToDataRes(types.String)
+	},
+	"vsphere.kmsCluster.server.certificateNotAfter": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereKmsClusterServer).GetCertificateNotAfter()).ToDataRes(types.Time)
+	},
+	"vsphere.kmsCluster.server.clientTrustsServer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereKmsClusterServer).GetClientTrustsServer()).ToDataRes(types.Bool)
+	},
+	"vsphere.kmsCluster.server.serverTrustsClient": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereKmsClusterServer).GetServerTrustsClient()).ToDataRes(types.Bool)
 	},
 	"vsphere.role.roleId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphereRole).GetRoleId()).ToDataRes(types.Int)
@@ -985,6 +1141,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"vsphere.host.secureBootEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphereHost).GetSecureBootEnabled()).ToDataRes(types.Bool)
 	},
+	"vsphere.host.tpmSupported": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereHost).GetTpmSupported()).ToDataRes(types.Bool)
+	},
+	"vsphere.host.tpmVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereHost).GetTpmVersion()).ToDataRes(types.String)
+	},
+	"vsphere.host.txtEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereHost).GetTxtEnabled()).ToDataRes(types.Bool)
+	},
+	"vsphere.host.cryptoState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereHost).GetCryptoState()).ToDataRes(types.String)
+	},
+	"vsphere.host.cryptoKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereHost).GetCryptoKey()).ToDataRes(types.Resource("vsphere.encryptionKey"))
+	},
 	"vsphere.host.accountLockFailures": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphereHost).GetAccountLockFailures()).ToDataRes(types.Int)
 	},
@@ -1110,6 +1281,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"vsphere.cluster.vsan.kekId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphereClusterVsan).GetKekId()).ToDataRes(types.String)
+	},
+	"vsphere.cluster.vsan.encryptionKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereClusterVsan).GetEncryptionKey()).ToDataRes(types.Resource("vsphere.encryptionKey"))
 	},
 	"vsphere.cluster.vsan.eraseDisksBeforeUse": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphereClusterVsan).GetEraseDisksBeforeUse()).ToDataRes(types.Bool)
@@ -1330,6 +1504,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"vsphere.host.certificate.status": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphereHostCertificate).GetStatus()).ToDataRes(types.String)
 	},
+	"vsphere.host.certificate.pem": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereHostCertificate).GetPem()).ToDataRes(types.String)
+	},
+	"vsphere.host.certificate.x509Certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereHostCertificate).GetX509Certificate()).ToDataRes(types.Resource("certificate"))
+	},
 	"esxi.firewallRuleset.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlEsxiFirewallRuleset).GetId()).ToDataRes(types.String)
 	},
@@ -1462,11 +1642,29 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"vsphere.vm.encryptionKeyId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphereVm).GetEncryptionKeyId()).ToDataRes(types.String)
 	},
+	"vsphere.vm.encryptionKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVm).GetEncryptionKey()).ToDataRes(types.Resource("vsphere.encryptionKey"))
+	},
 	"vsphere.vm.kmsCluster": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphereVm).GetKmsCluster()).ToDataRes(types.Resource("vsphere.kmsCluster"))
 	},
 	"vsphere.vm.vtpmPresent": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphereVm).GetVtpmPresent()).ToDataRes(types.Bool)
+	},
+	"vsphere.vm.sevEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVm).GetSevEnabled()).ToDataRes(types.Bool)
+	},
+	"vsphere.vm.sevSnpEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVm).GetSevSnpEnabled()).ToDataRes(types.Bool)
+	},
+	"vsphere.vm.tdxEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVm).GetTdxEnabled()).ToDataRes(types.Bool)
+	},
+	"vsphere.vm.sgxEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVm).GetSgxEnabled()).ToDataRes(types.Bool)
+	},
+	"vsphere.vm.sgxRequireAttestation": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVm).GetSgxRequireAttestation()).ToDataRes(types.Bool)
 	},
 	"vsphere.vm.numCpu": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphereVm).GetNumCpu()).ToDataRes(types.Int)
@@ -1536,6 +1734,114 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"vsphere.vm.template": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphereVm).GetTemplate()).ToDataRes(types.Bool)
+	},
+	"vsphere.vm.hardwareVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVm).GetHardwareVersion()).ToDataRes(types.String)
+	},
+	"vsphere.vm.guestId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVm).GetGuestId()).ToDataRes(types.String)
+	},
+	"vsphere.vm.migrateEncryption": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVm).GetMigrateEncryption()).ToDataRes(types.String)
+	},
+	"vsphere.vm.ftEncryptionMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVm).GetFtEncryptionMode()).ToDataRes(types.String)
+	},
+	"vsphere.vm.loggingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVm).GetLoggingEnabled()).ToDataRes(types.Bool)
+	},
+	"vsphere.vm.toolsUpgradePolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVm).GetToolsUpgradePolicy()).ToDataRes(types.String)
+	},
+	"vsphere.vm.serialPorts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVm).GetSerialPorts()).ToDataRes(types.Array(types.Resource("vsphere.vm.serialPort")))
+	},
+	"vsphere.vm.parallelPorts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVm).GetParallelPorts()).ToDataRes(types.Array(types.Resource("vsphere.vm.parallelPort")))
+	},
+	"vsphere.vm.usbControllers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVm).GetUsbControllers()).ToDataRes(types.Array(types.Resource("vsphere.vm.usbController")))
+	},
+	"vsphere.vm.floppies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVm).GetFloppies()).ToDataRes(types.Array(types.Resource("vsphere.vm.floppy")))
+	},
+	"vsphere.vm.serialPort.key": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVmSerialPort).GetKey()).ToDataRes(types.Int)
+	},
+	"vsphere.vm.serialPort.label": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVmSerialPort).GetLabel()).ToDataRes(types.String)
+	},
+	"vsphere.vm.serialPort.connected": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVmSerialPort).GetConnected()).ToDataRes(types.Bool)
+	},
+	"vsphere.vm.serialPort.connectedAtPowerOn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVmSerialPort).GetConnectedAtPowerOn()).ToDataRes(types.Bool)
+	},
+	"vsphere.vm.serialPort.allowGuestControl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVmSerialPort).GetAllowGuestControl()).ToDataRes(types.Bool)
+	},
+	"vsphere.vm.serialPort.backingType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVmSerialPort).GetBackingType()).ToDataRes(types.String)
+	},
+	"vsphere.vm.parallelPort.key": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVmParallelPort).GetKey()).ToDataRes(types.Int)
+	},
+	"vsphere.vm.parallelPort.label": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVmParallelPort).GetLabel()).ToDataRes(types.String)
+	},
+	"vsphere.vm.parallelPort.connected": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVmParallelPort).GetConnected()).ToDataRes(types.Bool)
+	},
+	"vsphere.vm.parallelPort.connectedAtPowerOn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVmParallelPort).GetConnectedAtPowerOn()).ToDataRes(types.Bool)
+	},
+	"vsphere.vm.parallelPort.allowGuestControl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVmParallelPort).GetAllowGuestControl()).ToDataRes(types.Bool)
+	},
+	"vsphere.vm.parallelPort.backingType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVmParallelPort).GetBackingType()).ToDataRes(types.String)
+	},
+	"vsphere.vm.usbController.key": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVmUsbController).GetKey()).ToDataRes(types.Int)
+	},
+	"vsphere.vm.usbController.label": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVmUsbController).GetLabel()).ToDataRes(types.String)
+	},
+	"vsphere.vm.usbController.controllerType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVmUsbController).GetControllerType()).ToDataRes(types.String)
+	},
+	"vsphere.vm.usbController.autoConnectDevices": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVmUsbController).GetAutoConnectDevices()).ToDataRes(types.Bool)
+	},
+	"vsphere.vm.usbController.connected": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVmUsbController).GetConnected()).ToDataRes(types.Bool)
+	},
+	"vsphere.vm.usbController.connectedAtPowerOn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVmUsbController).GetConnectedAtPowerOn()).ToDataRes(types.Bool)
+	},
+	"vsphere.vm.usbController.allowGuestControl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVmUsbController).GetAllowGuestControl()).ToDataRes(types.Bool)
+	},
+	"vsphere.vm.usbController.backingType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVmUsbController).GetBackingType()).ToDataRes(types.String)
+	},
+	"vsphere.vm.floppy.key": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVmFloppy).GetKey()).ToDataRes(types.Int)
+	},
+	"vsphere.vm.floppy.label": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVmFloppy).GetLabel()).ToDataRes(types.String)
+	},
+	"vsphere.vm.floppy.connected": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVmFloppy).GetConnected()).ToDataRes(types.Bool)
+	},
+	"vsphere.vm.floppy.connectedAtPowerOn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVmFloppy).GetConnectedAtPowerOn()).ToDataRes(types.Bool)
+	},
+	"vsphere.vm.floppy.allowGuestControl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVmFloppy).GetAllowGuestControl()).ToDataRes(types.Bool)
+	},
+	"vsphere.vm.floppy.backingType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVmFloppy).GetBackingType()).ToDataRes(types.String)
 	},
 	"vsphere.vm.cdrom.key": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphereVmCdrom).GetKey()).ToDataRes(types.Int)
@@ -1789,6 +2095,30 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"vsphere.vswitch.dvs.vspanSessions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphereVswitchDvs).GetVspanSessions()).ToDataRes(types.Array(types.Resource("vsphere.vswitch.dvs.vspanSession")))
 	},
+	"vsphere.vswitch.dvs.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVswitchDvs).GetVersion()).ToDataRes(types.String)
+	},
+	"vsphere.vswitch.dvs.maxMtu": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVswitchDvs).GetMaxMtu()).ToDataRes(types.Int)
+	},
+	"vsphere.vswitch.dvs.linkDiscoveryProtocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVswitchDvs).GetLinkDiscoveryProtocol()).ToDataRes(types.String)
+	},
+	"vsphere.vswitch.dvs.linkDiscoveryOperation": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVswitchDvs).GetLinkDiscoveryOperation()).ToDataRes(types.String)
+	},
+	"vsphere.vswitch.dvs.netflowEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVswitchDvs).GetNetflowEnabled()).ToDataRes(types.Bool)
+	},
+	"vsphere.vswitch.dvs.netflowCollectorIp": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVswitchDvs).GetNetflowCollectorIp()).ToDataRes(types.String)
+	},
+	"vsphere.vswitch.dvs.healthCheckEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVswitchDvs).GetHealthCheckEnabled()).ToDataRes(types.Bool)
+	},
+	"vsphere.vswitch.dvs.defaultPortSecurityPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVswitchDvs).GetDefaultPortSecurityPolicy()).ToDataRes(types.Resource("vsphere.vswitch.securityPolicy"))
+	},
 	"vsphere.vswitch.dvs.vspanSession.key": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphereVswitchDvsVspanSession).GetKey()).ToDataRes(types.String)
 	},
@@ -1848,6 +2178,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"vsphere.vswitch.portgroup.portConfigResetAtDisconnect": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphereVswitchPortgroup).GetPortConfigResetAtDisconnect()).ToDataRes(types.Bool)
+	},
+	"vsphere.vswitch.portgroup.portBinding": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVswitchPortgroup).GetPortBinding()).ToDataRes(types.String)
+	},
+	"vsphere.vswitch.portgroup.blocked": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVswitchPortgroup).GetBlocked()).ToDataRes(types.Bool)
+	},
+	"vsphere.vswitch.portgroup.vlanTrunkRanges": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVswitchPortgroup).GetVlanTrunkRanges()).ToDataRes(types.Array(types.String))
+	},
+	"vsphere.vswitch.portgroup.securityPolicyOverrideAllowed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVswitchPortgroup).GetSecurityPolicyOverrideAllowed()).ToDataRes(types.Bool)
+	},
+	"vsphere.vswitch.portgroup.vlanOverrideAllowed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVswitchPortgroup).GetVlanOverrideAllowed()).ToDataRes(types.Bool)
+	},
+	"vsphere.vswitch.portgroup.macManagementOverrideAllowed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVswitchPortgroup).GetMacManagementOverrideAllowed()).ToDataRes(types.Bool)
+	},
+	"vsphere.vswitch.portgroup.uplinkTeamingOverrideAllowed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVswitchPortgroup).GetUplinkTeamingOverrideAllowed()).ToDataRes(types.Bool)
 	},
 	"vsphere.vswitch.macManagementPolicy.allowPromiscuous": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphereVswitchMacManagementPolicy).GetAllowPromiscuous()).ToDataRes(types.Bool)
@@ -2506,6 +2857,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"vsphere.certificate.signatureAlgorithm": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphereCertificate).GetSignatureAlgorithm()).ToDataRes(types.String)
 	},
+	"vsphere.certificate.publicKeyAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereCertificate).GetPublicKeyAlgorithm()).ToDataRes(types.String)
+	},
+	"vsphere.certificate.publicKeyBits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereCertificate).GetPublicKeyBits()).ToDataRes(types.Int)
+	},
 }
 
 func GetData(resource plugin.Resource, field string, args map[string]*llx.RawData) *plugin.DataRes {
@@ -2686,6 +3043,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlVsphere).SsoLockoutPolicy, ok = plugin.RawToTValue[*mqlVsphereSsoLockoutPolicy](v.Value, v.Error)
 		return
 	},
+	"vsphere.ssoPasswordPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphere).SsoPasswordPolicy, ok = plugin.RawToTValue[*mqlVsphereSsoPasswordPolicy](v.Value, v.Error)
+		return
+	},
+	"vsphere.applianceSshEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphere).ApplianceSshEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.applianceLocalAccountsPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphere).ApplianceLocalAccountsPolicy, ok = plugin.RawToTValue[*mqlVsphereApplianceLocalAccountsPolicy](v.Value, v.Error)
+		return
+	},
+	"vsphere.applianceTimeSync": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphere).ApplianceTimeSync, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.applianceNtpServers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphere).ApplianceNtpServers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vsphere.applianceTls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphere).ApplianceTls, ok = plugin.RawToTValue[*mqlVsphereApplianceTls](v.Value, v.Error)
+		return
+	},
 	"vsphere.loggingForwarding": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVsphere).LoggingForwarding, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -2748,6 +3129,102 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"vsphere.sso.lockoutPolicy.autoUnlockIntervalSec": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVsphereSsoLockoutPolicy).AutoUnlockIntervalSec, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vsphere.sso.passwordPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereSsoPasswordPolicy).__id, ok = v.Value.(string)
+		return
+	},
+	"vsphere.sso.passwordPolicy.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereSsoPasswordPolicy).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.sso.passwordPolicy.passwordLifetimeDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereSsoPasswordPolicy).PasswordLifetimeDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vsphere.sso.passwordPolicy.prohibitedPreviousPasswordsCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereSsoPasswordPolicy).ProhibitedPreviousPasswordsCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vsphere.sso.passwordPolicy.minLength": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereSsoPasswordPolicy).MinLength, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vsphere.sso.passwordPolicy.maxLength": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereSsoPasswordPolicy).MaxLength, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vsphere.sso.passwordPolicy.minAlphabeticCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereSsoPasswordPolicy).MinAlphabeticCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vsphere.sso.passwordPolicy.minUppercaseCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereSsoPasswordPolicy).MinUppercaseCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vsphere.sso.passwordPolicy.minLowercaseCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereSsoPasswordPolicy).MinLowercaseCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vsphere.sso.passwordPolicy.minNumericCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereSsoPasswordPolicy).MinNumericCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vsphere.sso.passwordPolicy.minSpecialCharCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereSsoPasswordPolicy).MinSpecialCharCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vsphere.sso.passwordPolicy.maxIdenticalAdjacentCharacters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereSsoPasswordPolicy).MaxIdenticalAdjacentCharacters, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vsphere.appliance.localAccountsPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereApplianceLocalAccountsPolicy).__id, ok = v.Value.(string)
+		return
+	},
+	"vsphere.appliance.localAccountsPolicy.maxDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereApplianceLocalAccountsPolicy).MaxDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vsphere.appliance.localAccountsPolicy.minDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereApplianceLocalAccountsPolicy).MinDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vsphere.appliance.localAccountsPolicy.warnDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereApplianceLocalAccountsPolicy).WarnDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vsphere.appliance.tls.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereApplianceTls).__id, ok = v.Value.(string)
+		return
+	},
+	"vsphere.appliance.tls.profile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereApplianceTls).Profile, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.appliance.tls.manualActive": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereApplianceTls).ManualActive, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.appliance.tls.protocolVersions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereApplianceTls).ProtocolVersions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vsphere.appliance.tls.curves": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereApplianceTls).Curves, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vsphere.appliance.tls.protocolVersion.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereApplianceTlsProtocolVersion).__id, ok = v.Value.(string)
+		return
+	},
+	"vsphere.appliance.tls.protocolVersion.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereApplianceTlsProtocolVersion).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.appliance.tls.protocolVersion.ciphers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereApplianceTlsProtocolVersion).Ciphers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"vsphere.logging.forwarding.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2888,6 +3365,54 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"vsphere.kmsCluster.servers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVsphereKmsCluster).Servers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vsphere.kmsCluster.kmsServers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereKmsCluster).KmsServers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vsphere.kmsCluster.overallStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereKmsCluster).OverallStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.kmsCluster.clientCertificateNotAfter": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereKmsCluster).ClientCertificateNotAfter, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"vsphere.kmsCluster.server.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereKmsClusterServer).__id, ok = v.Value.(string)
+		return
+	},
+	"vsphere.kmsCluster.server.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereKmsClusterServer).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.kmsCluster.server.address": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereKmsClusterServer).Address, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.kmsCluster.server.port": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereKmsClusterServer).Port, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vsphere.kmsCluster.server.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereKmsClusterServer).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.kmsCluster.server.connectionStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereKmsClusterServer).ConnectionStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.kmsCluster.server.certificateNotAfter": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereKmsClusterServer).CertificateNotAfter, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"vsphere.kmsCluster.server.clientTrustsServer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereKmsClusterServer).ClientTrustsServer, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.kmsCluster.server.serverTrustsClient": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereKmsClusterServer).ServerTrustsClient, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"vsphere.role.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3254,6 +3779,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlVsphereHost).SecureBootEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"vsphere.host.tpmSupported": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereHost).TpmSupported, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.host.tpmVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereHost).TpmVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.host.txtEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereHost).TxtEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.host.cryptoState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereHost).CryptoState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.host.cryptoKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereHost).CryptoKey, ok = plugin.RawToTValue[*mqlVsphereEncryptionKey](v.Value, v.Error)
+		return
+	},
 	"vsphere.host.accountLockFailures": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVsphereHost).AccountLockFailures, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
@@ -3432,6 +3977,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"vsphere.cluster.vsan.kekId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVsphereClusterVsan).KekId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.cluster.vsan.encryptionKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereClusterVsan).EncryptionKey, ok = plugin.RawToTValue[*mqlVsphereEncryptionKey](v.Value, v.Error)
 		return
 	},
 	"vsphere.cluster.vsan.eraseDisksBeforeUse": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3766,6 +4315,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlVsphereHostCertificate).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"vsphere.host.certificate.pem": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereHostCertificate).Pem, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.host.certificate.x509Certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereHostCertificate).X509Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
 	"esxi.firewallRuleset.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlEsxiFirewallRuleset).__id, ok = v.Value.(string)
 		return
@@ -3962,12 +4519,36 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlVsphereVm).EncryptionKeyId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"vsphere.vm.encryptionKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVm).EncryptionKey, ok = plugin.RawToTValue[*mqlVsphereEncryptionKey](v.Value, v.Error)
+		return
+	},
 	"vsphere.vm.kmsCluster": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVsphereVm).KmsCluster, ok = plugin.RawToTValue[*mqlVsphereKmsCluster](v.Value, v.Error)
 		return
 	},
 	"vsphere.vm.vtpmPresent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVsphereVm).VtpmPresent, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.sevEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVm).SevEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.sevSnpEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVm).SevSnpEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.tdxEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVm).TdxEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.sgxEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVm).SgxEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.sgxRequireAttestation": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVm).SgxRequireAttestation, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"vsphere.vm.numCpu": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -4060,6 +4641,166 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"vsphere.vm.template": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVsphereVm).Template, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.hardwareVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVm).HardwareVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.guestId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVm).GuestId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.migrateEncryption": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVm).MigrateEncryption, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.ftEncryptionMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVm).FtEncryptionMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.loggingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVm).LoggingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.toolsUpgradePolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVm).ToolsUpgradePolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.serialPorts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVm).SerialPorts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.parallelPorts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVm).ParallelPorts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.usbControllers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVm).UsbControllers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.floppies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVm).Floppies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.serialPort.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVmSerialPort).__id, ok = v.Value.(string)
+		return
+	},
+	"vsphere.vm.serialPort.key": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVmSerialPort).Key, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.serialPort.label": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVmSerialPort).Label, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.serialPort.connected": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVmSerialPort).Connected, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.serialPort.connectedAtPowerOn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVmSerialPort).ConnectedAtPowerOn, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.serialPort.allowGuestControl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVmSerialPort).AllowGuestControl, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.serialPort.backingType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVmSerialPort).BackingType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.parallelPort.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVmParallelPort).__id, ok = v.Value.(string)
+		return
+	},
+	"vsphere.vm.parallelPort.key": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVmParallelPort).Key, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.parallelPort.label": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVmParallelPort).Label, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.parallelPort.connected": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVmParallelPort).Connected, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.parallelPort.connectedAtPowerOn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVmParallelPort).ConnectedAtPowerOn, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.parallelPort.allowGuestControl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVmParallelPort).AllowGuestControl, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.parallelPort.backingType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVmParallelPort).BackingType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.usbController.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVmUsbController).__id, ok = v.Value.(string)
+		return
+	},
+	"vsphere.vm.usbController.key": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVmUsbController).Key, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.usbController.label": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVmUsbController).Label, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.usbController.controllerType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVmUsbController).ControllerType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.usbController.autoConnectDevices": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVmUsbController).AutoConnectDevices, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.usbController.connected": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVmUsbController).Connected, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.usbController.connectedAtPowerOn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVmUsbController).ConnectedAtPowerOn, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.usbController.allowGuestControl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVmUsbController).AllowGuestControl, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.usbController.backingType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVmUsbController).BackingType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.floppy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVmFloppy).__id, ok = v.Value.(string)
+		return
+	},
+	"vsphere.vm.floppy.key": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVmFloppy).Key, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.floppy.label": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVmFloppy).Label, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.floppy.connected": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVmFloppy).Connected, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.floppy.connectedAtPowerOn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVmFloppy).ConnectedAtPowerOn, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.floppy.allowGuestControl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVmFloppy).AllowGuestControl, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.floppy.backingType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVmFloppy).BackingType, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"vsphere.vm.cdrom.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -4438,6 +5179,38 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlVsphereVswitchDvs).VspanSessions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"vsphere.vswitch.dvs.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVswitchDvs).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.vswitch.dvs.maxMtu": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVswitchDvs).MaxMtu, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vsphere.vswitch.dvs.linkDiscoveryProtocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVswitchDvs).LinkDiscoveryProtocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.vswitch.dvs.linkDiscoveryOperation": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVswitchDvs).LinkDiscoveryOperation, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.vswitch.dvs.netflowEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVswitchDvs).NetflowEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.vswitch.dvs.netflowCollectorIp": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVswitchDvs).NetflowCollectorIp, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.vswitch.dvs.healthCheckEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVswitchDvs).HealthCheckEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.vswitch.dvs.defaultPortSecurityPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVswitchDvs).DefaultPortSecurityPolicy, ok = plugin.RawToTValue[*mqlVsphereVswitchSecurityPolicy](v.Value, v.Error)
+		return
+	},
 	"vsphere.vswitch.dvs.vspanSession.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVsphereVswitchDvsVspanSession).__id, ok = v.Value.(string)
 		return
@@ -4524,6 +5297,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"vsphere.vswitch.portgroup.portConfigResetAtDisconnect": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVsphereVswitchPortgroup).PortConfigResetAtDisconnect, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.vswitch.portgroup.portBinding": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVswitchPortgroup).PortBinding, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.vswitch.portgroup.blocked": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVswitchPortgroup).Blocked, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.vswitch.portgroup.vlanTrunkRanges": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVswitchPortgroup).VlanTrunkRanges, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vsphere.vswitch.portgroup.securityPolicyOverrideAllowed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVswitchPortgroup).SecurityPolicyOverrideAllowed, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.vswitch.portgroup.vlanOverrideAllowed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVswitchPortgroup).VlanOverrideAllowed, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.vswitch.portgroup.macManagementOverrideAllowed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVswitchPortgroup).MacManagementOverrideAllowed, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.vswitch.portgroup.uplinkTeamingOverrideAllowed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVswitchPortgroup).UplinkTeamingOverrideAllowed, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"vsphere.vswitch.macManagementPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5522,6 +6323,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlVsphereCertificate).SignatureAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"vsphere.certificate.publicKeyAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereCertificate).PublicKeyAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.certificate.publicKeyBits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereCertificate).PublicKeyBits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
 }
 
 func SetData(resource plugin.Resource, field string, val *llx.RawData) error {
@@ -5987,27 +6796,33 @@ type mqlVsphere struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlVsphereInternal
-	About             plugin.TValue[any]
-	Licenses          plugin.TValue[[]any]
-	Datacenters       plugin.TValue[[]any]
-	Roles             plugin.TValue[[]any]
-	Permissions       plugin.TValue[[]any]
-	Folders           plugin.TValue[[]any]
-	IdentitySources   plugin.TValue[[]any]
-	KmsClusters       plugin.TValue[[]any]
-	AdvancedSettings  plugin.TValue[map[string]any]
-	SsoLockoutPolicy  plugin.TValue[*mqlVsphereSsoLockoutPolicy]
-	LoggingForwarding plugin.TValue[[]any]
-	Categories        plugin.TValue[[]any]
-	Tags              plugin.TValue[[]any]
-	ContentLibraries  plugin.TValue[[]any]
-	CustomFields      plugin.TValue[[]any]
-	Alarms            plugin.TValue[[]any]
-	TriggeredAlarms   plugin.TValue[[]any]
-	ScheduledTasks    plugin.TValue[[]any]
-	RecentTasks       plugin.TValue[[]any]
-	Events            plugin.TValue[[]any]
-	Certificates      plugin.TValue[[]any]
+	About                        plugin.TValue[any]
+	Licenses                     plugin.TValue[[]any]
+	Datacenters                  plugin.TValue[[]any]
+	Roles                        plugin.TValue[[]any]
+	Permissions                  plugin.TValue[[]any]
+	Folders                      plugin.TValue[[]any]
+	IdentitySources              plugin.TValue[[]any]
+	KmsClusters                  plugin.TValue[[]any]
+	AdvancedSettings             plugin.TValue[map[string]any]
+	SsoLockoutPolicy             plugin.TValue[*mqlVsphereSsoLockoutPolicy]
+	SsoPasswordPolicy            plugin.TValue[*mqlVsphereSsoPasswordPolicy]
+	ApplianceSshEnabled          plugin.TValue[bool]
+	ApplianceLocalAccountsPolicy plugin.TValue[*mqlVsphereApplianceLocalAccountsPolicy]
+	ApplianceTimeSync            plugin.TValue[string]
+	ApplianceNtpServers          plugin.TValue[[]any]
+	ApplianceTls                 plugin.TValue[*mqlVsphereApplianceTls]
+	LoggingForwarding            plugin.TValue[[]any]
+	Categories                   plugin.TValue[[]any]
+	Tags                         plugin.TValue[[]any]
+	ContentLibraries             plugin.TValue[[]any]
+	CustomFields                 plugin.TValue[[]any]
+	Alarms                       plugin.TValue[[]any]
+	TriggeredAlarms              plugin.TValue[[]any]
+	ScheduledTasks               plugin.TValue[[]any]
+	RecentTasks                  plugin.TValue[[]any]
+	Events                       plugin.TValue[[]any]
+	Certificates                 plugin.TValue[[]any]
 }
 
 // createVsphere creates a new instance of this resource
@@ -6184,6 +6999,72 @@ func (c *mqlVsphere) GetSsoLockoutPolicy() *plugin.TValue[*mqlVsphereSsoLockoutP
 		}
 
 		return c.ssoLockoutPolicy()
+	})
+}
+
+func (c *mqlVsphere) GetSsoPasswordPolicy() *plugin.TValue[*mqlVsphereSsoPasswordPolicy] {
+	return plugin.GetOrCompute[*mqlVsphereSsoPasswordPolicy](&c.SsoPasswordPolicy, func() (*mqlVsphereSsoPasswordPolicy, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vsphere", c.__id, "ssoPasswordPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlVsphereSsoPasswordPolicy), nil
+			}
+		}
+
+		return c.ssoPasswordPolicy()
+	})
+}
+
+func (c *mqlVsphere) GetApplianceSshEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ApplianceSshEnabled, func() (bool, error) {
+		return c.applianceSshEnabled()
+	})
+}
+
+func (c *mqlVsphere) GetApplianceLocalAccountsPolicy() *plugin.TValue[*mqlVsphereApplianceLocalAccountsPolicy] {
+	return plugin.GetOrCompute[*mqlVsphereApplianceLocalAccountsPolicy](&c.ApplianceLocalAccountsPolicy, func() (*mqlVsphereApplianceLocalAccountsPolicy, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vsphere", c.__id, "applianceLocalAccountsPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlVsphereApplianceLocalAccountsPolicy), nil
+			}
+		}
+
+		return c.applianceLocalAccountsPolicy()
+	})
+}
+
+func (c *mqlVsphere) GetApplianceTimeSync() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ApplianceTimeSync, func() (string, error) {
+		return c.applianceTimeSync()
+	})
+}
+
+func (c *mqlVsphere) GetApplianceNtpServers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ApplianceNtpServers, func() ([]any, error) {
+		return c.applianceNtpServers()
+	})
+}
+
+func (c *mqlVsphere) GetApplianceTls() *plugin.TValue[*mqlVsphereApplianceTls] {
+	return plugin.GetOrCompute[*mqlVsphereApplianceTls](&c.ApplianceTls, func() (*mqlVsphereApplianceTls, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vsphere", c.__id, "applianceTls")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlVsphereApplianceTls), nil
+			}
+		}
+
+		return c.applianceTls()
 	})
 }
 
@@ -6420,6 +7301,262 @@ func (c *mqlVsphereSsoLockoutPolicy) GetFailedAttemptIntervalSec() *plugin.TValu
 
 func (c *mqlVsphereSsoLockoutPolicy) GetAutoUnlockIntervalSec() *plugin.TValue[int64] {
 	return &c.AutoUnlockIntervalSec
+}
+
+// mqlVsphereSsoPasswordPolicy for the vsphere.sso.passwordPolicy resource
+type mqlVsphereSsoPasswordPolicy struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlVsphereSsoPasswordPolicyInternal it will be used here
+	Description                      plugin.TValue[string]
+	PasswordLifetimeDays             plugin.TValue[int64]
+	ProhibitedPreviousPasswordsCount plugin.TValue[int64]
+	MinLength                        plugin.TValue[int64]
+	MaxLength                        plugin.TValue[int64]
+	MinAlphabeticCount               plugin.TValue[int64]
+	MinUppercaseCount                plugin.TValue[int64]
+	MinLowercaseCount                plugin.TValue[int64]
+	MinNumericCount                  plugin.TValue[int64]
+	MinSpecialCharCount              plugin.TValue[int64]
+	MaxIdenticalAdjacentCharacters   plugin.TValue[int64]
+}
+
+// createVsphereSsoPasswordPolicy creates a new instance of this resource
+func createVsphereSsoPasswordPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlVsphereSsoPasswordPolicy{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("vsphere.sso.passwordPolicy", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlVsphereSsoPasswordPolicy) MqlName() string {
+	return "vsphere.sso.passwordPolicy"
+}
+
+func (c *mqlVsphereSsoPasswordPolicy) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlVsphereSsoPasswordPolicy) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlVsphereSsoPasswordPolicy) GetPasswordLifetimeDays() *plugin.TValue[int64] {
+	return &c.PasswordLifetimeDays
+}
+
+func (c *mqlVsphereSsoPasswordPolicy) GetProhibitedPreviousPasswordsCount() *plugin.TValue[int64] {
+	return &c.ProhibitedPreviousPasswordsCount
+}
+
+func (c *mqlVsphereSsoPasswordPolicy) GetMinLength() *plugin.TValue[int64] {
+	return &c.MinLength
+}
+
+func (c *mqlVsphereSsoPasswordPolicy) GetMaxLength() *plugin.TValue[int64] {
+	return &c.MaxLength
+}
+
+func (c *mqlVsphereSsoPasswordPolicy) GetMinAlphabeticCount() *plugin.TValue[int64] {
+	return &c.MinAlphabeticCount
+}
+
+func (c *mqlVsphereSsoPasswordPolicy) GetMinUppercaseCount() *plugin.TValue[int64] {
+	return &c.MinUppercaseCount
+}
+
+func (c *mqlVsphereSsoPasswordPolicy) GetMinLowercaseCount() *plugin.TValue[int64] {
+	return &c.MinLowercaseCount
+}
+
+func (c *mqlVsphereSsoPasswordPolicy) GetMinNumericCount() *plugin.TValue[int64] {
+	return &c.MinNumericCount
+}
+
+func (c *mqlVsphereSsoPasswordPolicy) GetMinSpecialCharCount() *plugin.TValue[int64] {
+	return &c.MinSpecialCharCount
+}
+
+func (c *mqlVsphereSsoPasswordPolicy) GetMaxIdenticalAdjacentCharacters() *plugin.TValue[int64] {
+	return &c.MaxIdenticalAdjacentCharacters
+}
+
+// mqlVsphereApplianceLocalAccountsPolicy for the vsphere.appliance.localAccountsPolicy resource
+type mqlVsphereApplianceLocalAccountsPolicy struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlVsphereApplianceLocalAccountsPolicyInternal it will be used here
+	MaxDays  plugin.TValue[int64]
+	MinDays  plugin.TValue[int64]
+	WarnDays plugin.TValue[int64]
+}
+
+// createVsphereApplianceLocalAccountsPolicy creates a new instance of this resource
+func createVsphereApplianceLocalAccountsPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlVsphereApplianceLocalAccountsPolicy{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("vsphere.appliance.localAccountsPolicy", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlVsphereApplianceLocalAccountsPolicy) MqlName() string {
+	return "vsphere.appliance.localAccountsPolicy"
+}
+
+func (c *mqlVsphereApplianceLocalAccountsPolicy) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlVsphereApplianceLocalAccountsPolicy) GetMaxDays() *plugin.TValue[int64] {
+	return &c.MaxDays
+}
+
+func (c *mqlVsphereApplianceLocalAccountsPolicy) GetMinDays() *plugin.TValue[int64] {
+	return &c.MinDays
+}
+
+func (c *mqlVsphereApplianceLocalAccountsPolicy) GetWarnDays() *plugin.TValue[int64] {
+	return &c.WarnDays
+}
+
+// mqlVsphereApplianceTls for the vsphere.appliance.tls resource
+type mqlVsphereApplianceTls struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlVsphereApplianceTlsInternal it will be used here
+	Profile          plugin.TValue[string]
+	ManualActive     plugin.TValue[bool]
+	ProtocolVersions plugin.TValue[[]any]
+	Curves           plugin.TValue[[]any]
+}
+
+// createVsphereApplianceTls creates a new instance of this resource
+func createVsphereApplianceTls(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlVsphereApplianceTls{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("vsphere.appliance.tls", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlVsphereApplianceTls) MqlName() string {
+	return "vsphere.appliance.tls"
+}
+
+func (c *mqlVsphereApplianceTls) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlVsphereApplianceTls) GetProfile() *plugin.TValue[string] {
+	return &c.Profile
+}
+
+func (c *mqlVsphereApplianceTls) GetManualActive() *plugin.TValue[bool] {
+	return &c.ManualActive
+}
+
+func (c *mqlVsphereApplianceTls) GetProtocolVersions() *plugin.TValue[[]any] {
+	return &c.ProtocolVersions
+}
+
+func (c *mqlVsphereApplianceTls) GetCurves() *plugin.TValue[[]any] {
+	return &c.Curves
+}
+
+// mqlVsphereApplianceTlsProtocolVersion for the vsphere.appliance.tls.protocolVersion resource
+type mqlVsphereApplianceTlsProtocolVersion struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlVsphereApplianceTlsProtocolVersionInternal it will be used here
+	Version plugin.TValue[string]
+	Ciphers plugin.TValue[[]any]
+}
+
+// createVsphereApplianceTlsProtocolVersion creates a new instance of this resource
+func createVsphereApplianceTlsProtocolVersion(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlVsphereApplianceTlsProtocolVersion{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("vsphere.appliance.tls.protocolVersion", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlVsphereApplianceTlsProtocolVersion) MqlName() string {
+	return "vsphere.appliance.tls.protocolVersion"
+}
+
+func (c *mqlVsphereApplianceTlsProtocolVersion) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlVsphereApplianceTlsProtocolVersion) GetVersion() *plugin.TValue[string] {
+	return &c.Version
+}
+
+func (c *mqlVsphereApplianceTlsProtocolVersion) GetCiphers() *plugin.TValue[[]any] {
+	return &c.Ciphers
 }
 
 // mqlVsphereLoggingForwarding for the vsphere.logging.forwarding resource
@@ -6736,12 +7873,15 @@ func (c *mqlVsphereIdentitysource) GetAlternativeNames() *plugin.TValue[[]any] {
 type mqlVsphereKmsCluster struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlVsphereKmsClusterInternal it will be used here
-	ClusterId      plugin.TValue[string]
-	UseAsDefault   plugin.TValue[bool]
-	ManagementType plugin.TValue[string]
-	ServerCount    plugin.TValue[int64]
-	Servers        plugin.TValue[[]any]
+	mqlVsphereKmsClusterInternal
+	ClusterId                 plugin.TValue[string]
+	UseAsDefault              plugin.TValue[bool]
+	ManagementType            plugin.TValue[string]
+	ServerCount               plugin.TValue[int64]
+	Servers                   plugin.TValue[[]any]
+	KmsServers                plugin.TValue[[]any]
+	OverallStatus             plugin.TValue[string]
+	ClientCertificateNotAfter plugin.TValue[*time.Time]
 }
 
 // createVsphereKmsCluster creates a new instance of this resource
@@ -6799,6 +7939,123 @@ func (c *mqlVsphereKmsCluster) GetServerCount() *plugin.TValue[int64] {
 
 func (c *mqlVsphereKmsCluster) GetServers() *plugin.TValue[[]any] {
 	return &c.Servers
+}
+
+func (c *mqlVsphereKmsCluster) GetKmsServers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.KmsServers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vsphere.kmsCluster", c.__id, "kmsServers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.kmsServers()
+	})
+}
+
+func (c *mqlVsphereKmsCluster) GetOverallStatus() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.OverallStatus, func() (string, error) {
+		return c.overallStatus()
+	})
+}
+
+func (c *mqlVsphereKmsCluster) GetClientCertificateNotAfter() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.ClientCertificateNotAfter, func() (*time.Time, error) {
+		return c.clientCertificateNotAfter()
+	})
+}
+
+// mqlVsphereKmsClusterServer for the vsphere.kmsCluster.server resource
+type mqlVsphereKmsClusterServer struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlVsphereKmsClusterServerInternal
+	Name                plugin.TValue[string]
+	Address             plugin.TValue[string]
+	Port                plugin.TValue[int64]
+	Status              plugin.TValue[string]
+	ConnectionStatus    plugin.TValue[string]
+	CertificateNotAfter plugin.TValue[*time.Time]
+	ClientTrustsServer  plugin.TValue[bool]
+	ServerTrustsClient  plugin.TValue[bool]
+}
+
+// createVsphereKmsClusterServer creates a new instance of this resource
+func createVsphereKmsClusterServer(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlVsphereKmsClusterServer{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("vsphere.kmsCluster.server", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlVsphereKmsClusterServer) MqlName() string {
+	return "vsphere.kmsCluster.server"
+}
+
+func (c *mqlVsphereKmsClusterServer) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlVsphereKmsClusterServer) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlVsphereKmsClusterServer) GetAddress() *plugin.TValue[string] {
+	return &c.Address
+}
+
+func (c *mqlVsphereKmsClusterServer) GetPort() *plugin.TValue[int64] {
+	return &c.Port
+}
+
+func (c *mqlVsphereKmsClusterServer) GetStatus() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Status, func() (string, error) {
+		return c.status()
+	})
+}
+
+func (c *mqlVsphereKmsClusterServer) GetConnectionStatus() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ConnectionStatus, func() (string, error) {
+		return c.connectionStatus()
+	})
+}
+
+func (c *mqlVsphereKmsClusterServer) GetCertificateNotAfter() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.CertificateNotAfter, func() (*time.Time, error) {
+		return c.certificateNotAfter()
+	})
+}
+
+func (c *mqlVsphereKmsClusterServer) GetClientTrustsServer() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ClientTrustsServer, func() (bool, error) {
+		return c.clientTrustsServer()
+	})
+}
+
+func (c *mqlVsphereKmsClusterServer) GetServerTrustsClient() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ServerTrustsClient, func() (bool, error) {
+		return c.serverTrustsClient()
+	})
 }
 
 // mqlVsphereRole for the vsphere.role resource
@@ -7578,6 +8835,11 @@ type mqlVsphereHost struct {
 	FirewallIncomingBlocked     plugin.TValue[bool]
 	FirewallOutgoingBlocked     plugin.TValue[bool]
 	SecureBootEnabled           plugin.TValue[bool]
+	TpmSupported                plugin.TValue[bool]
+	TpmVersion                  plugin.TValue[string]
+	TxtEnabled                  plugin.TValue[bool]
+	CryptoState                 plugin.TValue[string]
+	CryptoKey                   plugin.TValue[*mqlVsphereEncryptionKey]
 	AccountLockFailures         plugin.TValue[int64]
 	AccountUnlockTime           plugin.TValue[int64]
 	EsxiShellInteractiveTimeOut plugin.TValue[int64]
@@ -7865,6 +9127,38 @@ func (c *mqlVsphereHost) GetFirewallOutgoingBlocked() *plugin.TValue[bool] {
 
 func (c *mqlVsphereHost) GetSecureBootEnabled() *plugin.TValue[bool] {
 	return &c.SecureBootEnabled
+}
+
+func (c *mqlVsphereHost) GetTpmSupported() *plugin.TValue[bool] {
+	return &c.TpmSupported
+}
+
+func (c *mqlVsphereHost) GetTpmVersion() *plugin.TValue[string] {
+	return &c.TpmVersion
+}
+
+func (c *mqlVsphereHost) GetTxtEnabled() *plugin.TValue[bool] {
+	return &c.TxtEnabled
+}
+
+func (c *mqlVsphereHost) GetCryptoState() *plugin.TValue[string] {
+	return &c.CryptoState
+}
+
+func (c *mqlVsphereHost) GetCryptoKey() *plugin.TValue[*mqlVsphereEncryptionKey] {
+	return plugin.GetOrCompute[*mqlVsphereEncryptionKey](&c.CryptoKey, func() (*mqlVsphereEncryptionKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vsphere.host", c.__id, "cryptoKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlVsphereEncryptionKey), nil
+			}
+		}
+
+		return c.cryptoKey()
+	})
 }
 
 func (c *mqlVsphereHost) GetAccountLockFailures() *plugin.TValue[int64] {
@@ -8272,6 +9566,7 @@ type mqlVsphereClusterVsan struct {
 	EncryptionEnabled          plugin.TValue[bool]
 	KmsProvider                plugin.TValue[*mqlVsphereKmsCluster]
 	KekId                      plugin.TValue[string]
+	EncryptionKey              plugin.TValue[*mqlVsphereEncryptionKey]
 	EraseDisksBeforeUse        plugin.TValue[bool]
 	InTransitEncryptionEnabled plugin.TValue[bool]
 	RekeyIntervalMinutes       plugin.TValue[int64]
@@ -8354,6 +9649,22 @@ func (c *mqlVsphereClusterVsan) GetKmsProvider() *plugin.TValue[*mqlVsphereKmsCl
 
 func (c *mqlVsphereClusterVsan) GetKekId() *plugin.TValue[string] {
 	return &c.KekId
+}
+
+func (c *mqlVsphereClusterVsan) GetEncryptionKey() *plugin.TValue[*mqlVsphereEncryptionKey] {
+	return plugin.GetOrCompute[*mqlVsphereEncryptionKey](&c.EncryptionKey, func() (*mqlVsphereEncryptionKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vsphere.cluster.vsan", c.__id, "encryptionKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlVsphereEncryptionKey), nil
+			}
+		}
+
+		return c.encryptionKey()
+	})
 }
 
 func (c *mqlVsphereClusterVsan) GetEraseDisksBeforeUse() *plugin.TValue[bool] {
@@ -9085,13 +10396,15 @@ type mqlVsphereHostCertificate struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlVsphereHostCertificateInternal it will be used here
-	Id        plugin.TValue[string]
-	Kind      plugin.TValue[string]
-	Subject   plugin.TValue[string]
-	Issuer    plugin.TValue[string]
-	NotBefore plugin.TValue[*time.Time]
-	NotAfter  plugin.TValue[*time.Time]
-	Status    plugin.TValue[string]
+	Id              plugin.TValue[string]
+	Kind            plugin.TValue[string]
+	Subject         plugin.TValue[string]
+	Issuer          plugin.TValue[string]
+	NotBefore       plugin.TValue[*time.Time]
+	NotAfter        plugin.TValue[*time.Time]
+	Status          plugin.TValue[string]
+	Pem             plugin.TValue[string]
+	X509Certificate plugin.TValue[plugin.Resource]
 }
 
 // createVsphereHostCertificate creates a new instance of this resource
@@ -9157,6 +10470,26 @@ func (c *mqlVsphereHostCertificate) GetNotAfter() *plugin.TValue[*time.Time] {
 
 func (c *mqlVsphereHostCertificate) GetStatus() *plugin.TValue[string] {
 	return &c.Status
+}
+
+func (c *mqlVsphereHostCertificate) GetPem() *plugin.TValue[string] {
+	return &c.Pem
+}
+
+func (c *mqlVsphereHostCertificate) GetX509Certificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.X509Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vsphere.host.certificate", c.__id, "x509Certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.x509Certificate()
+	})
 }
 
 // mqlEsxiFirewallRuleset for the esxi.firewallRuleset resource
@@ -9500,43 +10833,59 @@ type mqlVsphereVm struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlVsphereVmInternal
-	Moid                plugin.TValue[string]
-	Name                plugin.TValue[string]
-	InventoryPath       plugin.TValue[string]
-	Properties          plugin.TValue[any]
-	AdvancedSettings    plugin.TValue[map[string]any]
-	Tags                plugin.TValue[[]any]
-	TagRefs             plugin.TValue[[]any]
-	BootFirmware        plugin.TValue[string]
-	SecureBootEnabled   plugin.TValue[bool]
-	VbsEnabled          plugin.TValue[bool]
-	Encrypted           plugin.TValue[bool]
-	EncryptionKeyId     plugin.TValue[string]
-	KmsCluster          plugin.TValue[*mqlVsphereKmsCluster]
-	VtpmPresent         plugin.TValue[bool]
-	NumCpu              plugin.TValue[int64]
-	MemoryMB            plugin.TValue[int64]
-	CpuHotAddEnabled    plugin.TValue[bool]
-	MemoryHotAddEnabled plugin.TValue[bool]
-	PowerState          plugin.TValue[string]
-	Annotation          plugin.TValue[string]
-	CreateDate          plugin.TValue[*time.Time]
-	NumSnapshots        plugin.TValue[int64]
-	VmwareToolsRunning  plugin.TValue[bool]
-	VmwareToolsVersion  plugin.TValue[string]
-	GuestIpAddress      plugin.TValue[string]
-	GuestHostname       plugin.TValue[string]
-	Host                plugin.TValue[*mqlVsphereHost]
-	Datastores          plugin.TValue[[]any]
-	Snapshots           plugin.TValue[[]any]
-	Disks               plugin.TValue[[]any]
-	Cdroms              plugin.TValue[[]any]
-	NetworkAdapters     plugin.TValue[[]any]
-	CpuAllocation       plugin.TValue[*mqlVsphereVmCpuAllocation]
-	MemoryAllocation    plugin.TValue[*mqlVsphereVmMemoryAllocation]
-	InstanceUuid        plugin.TValue[string]
-	BiosUuid            plugin.TValue[string]
-	Template            plugin.TValue[bool]
+	Moid                  plugin.TValue[string]
+	Name                  plugin.TValue[string]
+	InventoryPath         plugin.TValue[string]
+	Properties            plugin.TValue[any]
+	AdvancedSettings      plugin.TValue[map[string]any]
+	Tags                  plugin.TValue[[]any]
+	TagRefs               plugin.TValue[[]any]
+	BootFirmware          plugin.TValue[string]
+	SecureBootEnabled     plugin.TValue[bool]
+	VbsEnabled            plugin.TValue[bool]
+	Encrypted             plugin.TValue[bool]
+	EncryptionKeyId       plugin.TValue[string]
+	EncryptionKey         plugin.TValue[*mqlVsphereEncryptionKey]
+	KmsCluster            plugin.TValue[*mqlVsphereKmsCluster]
+	VtpmPresent           plugin.TValue[bool]
+	SevEnabled            plugin.TValue[bool]
+	SevSnpEnabled         plugin.TValue[bool]
+	TdxEnabled            plugin.TValue[bool]
+	SgxEnabled            plugin.TValue[bool]
+	SgxRequireAttestation plugin.TValue[bool]
+	NumCpu                plugin.TValue[int64]
+	MemoryMB              plugin.TValue[int64]
+	CpuHotAddEnabled      plugin.TValue[bool]
+	MemoryHotAddEnabled   plugin.TValue[bool]
+	PowerState            plugin.TValue[string]
+	Annotation            plugin.TValue[string]
+	CreateDate            plugin.TValue[*time.Time]
+	NumSnapshots          plugin.TValue[int64]
+	VmwareToolsRunning    plugin.TValue[bool]
+	VmwareToolsVersion    plugin.TValue[string]
+	GuestIpAddress        plugin.TValue[string]
+	GuestHostname         plugin.TValue[string]
+	Host                  plugin.TValue[*mqlVsphereHost]
+	Datastores            plugin.TValue[[]any]
+	Snapshots             plugin.TValue[[]any]
+	Disks                 plugin.TValue[[]any]
+	Cdroms                plugin.TValue[[]any]
+	NetworkAdapters       plugin.TValue[[]any]
+	CpuAllocation         plugin.TValue[*mqlVsphereVmCpuAllocation]
+	MemoryAllocation      plugin.TValue[*mqlVsphereVmMemoryAllocation]
+	InstanceUuid          plugin.TValue[string]
+	BiosUuid              plugin.TValue[string]
+	Template              plugin.TValue[bool]
+	HardwareVersion       plugin.TValue[string]
+	GuestId               plugin.TValue[string]
+	MigrateEncryption     plugin.TValue[string]
+	FtEncryptionMode      plugin.TValue[string]
+	LoggingEnabled        plugin.TValue[bool]
+	ToolsUpgradePolicy    plugin.TValue[string]
+	SerialPorts           plugin.TValue[[]any]
+	ParallelPorts         plugin.TValue[[]any]
+	UsbControllers        plugin.TValue[[]any]
+	Floppies              plugin.TValue[[]any]
 }
 
 // createVsphereVm creates a new instance of this resource
@@ -9638,6 +10987,22 @@ func (c *mqlVsphereVm) GetEncryptionKeyId() *plugin.TValue[string] {
 	return &c.EncryptionKeyId
 }
 
+func (c *mqlVsphereVm) GetEncryptionKey() *plugin.TValue[*mqlVsphereEncryptionKey] {
+	return plugin.GetOrCompute[*mqlVsphereEncryptionKey](&c.EncryptionKey, func() (*mqlVsphereEncryptionKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vsphere.vm", c.__id, "encryptionKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlVsphereEncryptionKey), nil
+			}
+		}
+
+		return c.encryptionKey()
+	})
+}
+
 func (c *mqlVsphereVm) GetKmsCluster() *plugin.TValue[*mqlVsphereKmsCluster] {
 	return plugin.GetOrCompute[*mqlVsphereKmsCluster](&c.KmsCluster, func() (*mqlVsphereKmsCluster, error) {
 		if c.MqlRuntime.HasRecording {
@@ -9656,6 +11021,26 @@ func (c *mqlVsphereVm) GetKmsCluster() *plugin.TValue[*mqlVsphereKmsCluster] {
 
 func (c *mqlVsphereVm) GetVtpmPresent() *plugin.TValue[bool] {
 	return &c.VtpmPresent
+}
+
+func (c *mqlVsphereVm) GetSevEnabled() *plugin.TValue[bool] {
+	return &c.SevEnabled
+}
+
+func (c *mqlVsphereVm) GetSevSnpEnabled() *plugin.TValue[bool] {
+	return &c.SevSnpEnabled
+}
+
+func (c *mqlVsphereVm) GetTdxEnabled() *plugin.TValue[bool] {
+	return &c.TdxEnabled
+}
+
+func (c *mqlVsphereVm) GetSgxEnabled() *plugin.TValue[bool] {
+	return &c.SgxEnabled
+}
+
+func (c *mqlVsphereVm) GetSgxRequireAttestation() *plugin.TValue[bool] {
+	return &c.SgxRequireAttestation
 }
 
 func (c *mqlVsphereVm) GetNumCpu() *plugin.TValue[int64] {
@@ -9844,6 +11229,380 @@ func (c *mqlVsphereVm) GetBiosUuid() *plugin.TValue[string] {
 
 func (c *mqlVsphereVm) GetTemplate() *plugin.TValue[bool] {
 	return &c.Template
+}
+
+func (c *mqlVsphereVm) GetHardwareVersion() *plugin.TValue[string] {
+	return &c.HardwareVersion
+}
+
+func (c *mqlVsphereVm) GetGuestId() *plugin.TValue[string] {
+	return &c.GuestId
+}
+
+func (c *mqlVsphereVm) GetMigrateEncryption() *plugin.TValue[string] {
+	return &c.MigrateEncryption
+}
+
+func (c *mqlVsphereVm) GetFtEncryptionMode() *plugin.TValue[string] {
+	return &c.FtEncryptionMode
+}
+
+func (c *mqlVsphereVm) GetLoggingEnabled() *plugin.TValue[bool] {
+	return &c.LoggingEnabled
+}
+
+func (c *mqlVsphereVm) GetToolsUpgradePolicy() *plugin.TValue[string] {
+	return &c.ToolsUpgradePolicy
+}
+
+func (c *mqlVsphereVm) GetSerialPorts() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SerialPorts, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vsphere.vm", c.__id, "serialPorts")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.serialPorts()
+	})
+}
+
+func (c *mqlVsphereVm) GetParallelPorts() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ParallelPorts, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vsphere.vm", c.__id, "parallelPorts")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.parallelPorts()
+	})
+}
+
+func (c *mqlVsphereVm) GetUsbControllers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.UsbControllers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vsphere.vm", c.__id, "usbControllers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.usbControllers()
+	})
+}
+
+func (c *mqlVsphereVm) GetFloppies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Floppies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vsphere.vm", c.__id, "floppies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.floppies()
+	})
+}
+
+// mqlVsphereVmSerialPort for the vsphere.vm.serialPort resource
+type mqlVsphereVmSerialPort struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlVsphereVmSerialPortInternal it will be used here
+	Key                plugin.TValue[int64]
+	Label              plugin.TValue[string]
+	Connected          plugin.TValue[bool]
+	ConnectedAtPowerOn plugin.TValue[bool]
+	AllowGuestControl  plugin.TValue[bool]
+	BackingType        plugin.TValue[string]
+}
+
+// createVsphereVmSerialPort creates a new instance of this resource
+func createVsphereVmSerialPort(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlVsphereVmSerialPort{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("vsphere.vm.serialPort", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlVsphereVmSerialPort) MqlName() string {
+	return "vsphere.vm.serialPort"
+}
+
+func (c *mqlVsphereVmSerialPort) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlVsphereVmSerialPort) GetKey() *plugin.TValue[int64] {
+	return &c.Key
+}
+
+func (c *mqlVsphereVmSerialPort) GetLabel() *plugin.TValue[string] {
+	return &c.Label
+}
+
+func (c *mqlVsphereVmSerialPort) GetConnected() *plugin.TValue[bool] {
+	return &c.Connected
+}
+
+func (c *mqlVsphereVmSerialPort) GetConnectedAtPowerOn() *plugin.TValue[bool] {
+	return &c.ConnectedAtPowerOn
+}
+
+func (c *mqlVsphereVmSerialPort) GetAllowGuestControl() *plugin.TValue[bool] {
+	return &c.AllowGuestControl
+}
+
+func (c *mqlVsphereVmSerialPort) GetBackingType() *plugin.TValue[string] {
+	return &c.BackingType
+}
+
+// mqlVsphereVmParallelPort for the vsphere.vm.parallelPort resource
+type mqlVsphereVmParallelPort struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlVsphereVmParallelPortInternal it will be used here
+	Key                plugin.TValue[int64]
+	Label              plugin.TValue[string]
+	Connected          plugin.TValue[bool]
+	ConnectedAtPowerOn plugin.TValue[bool]
+	AllowGuestControl  plugin.TValue[bool]
+	BackingType        plugin.TValue[string]
+}
+
+// createVsphereVmParallelPort creates a new instance of this resource
+func createVsphereVmParallelPort(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlVsphereVmParallelPort{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("vsphere.vm.parallelPort", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlVsphereVmParallelPort) MqlName() string {
+	return "vsphere.vm.parallelPort"
+}
+
+func (c *mqlVsphereVmParallelPort) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlVsphereVmParallelPort) GetKey() *plugin.TValue[int64] {
+	return &c.Key
+}
+
+func (c *mqlVsphereVmParallelPort) GetLabel() *plugin.TValue[string] {
+	return &c.Label
+}
+
+func (c *mqlVsphereVmParallelPort) GetConnected() *plugin.TValue[bool] {
+	return &c.Connected
+}
+
+func (c *mqlVsphereVmParallelPort) GetConnectedAtPowerOn() *plugin.TValue[bool] {
+	return &c.ConnectedAtPowerOn
+}
+
+func (c *mqlVsphereVmParallelPort) GetAllowGuestControl() *plugin.TValue[bool] {
+	return &c.AllowGuestControl
+}
+
+func (c *mqlVsphereVmParallelPort) GetBackingType() *plugin.TValue[string] {
+	return &c.BackingType
+}
+
+// mqlVsphereVmUsbController for the vsphere.vm.usbController resource
+type mqlVsphereVmUsbController struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlVsphereVmUsbControllerInternal it will be used here
+	Key                plugin.TValue[int64]
+	Label              plugin.TValue[string]
+	ControllerType     plugin.TValue[string]
+	AutoConnectDevices plugin.TValue[bool]
+	Connected          plugin.TValue[bool]
+	ConnectedAtPowerOn plugin.TValue[bool]
+	AllowGuestControl  plugin.TValue[bool]
+	BackingType        plugin.TValue[string]
+}
+
+// createVsphereVmUsbController creates a new instance of this resource
+func createVsphereVmUsbController(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlVsphereVmUsbController{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("vsphere.vm.usbController", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlVsphereVmUsbController) MqlName() string {
+	return "vsphere.vm.usbController"
+}
+
+func (c *mqlVsphereVmUsbController) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlVsphereVmUsbController) GetKey() *plugin.TValue[int64] {
+	return &c.Key
+}
+
+func (c *mqlVsphereVmUsbController) GetLabel() *plugin.TValue[string] {
+	return &c.Label
+}
+
+func (c *mqlVsphereVmUsbController) GetControllerType() *plugin.TValue[string] {
+	return &c.ControllerType
+}
+
+func (c *mqlVsphereVmUsbController) GetAutoConnectDevices() *plugin.TValue[bool] {
+	return &c.AutoConnectDevices
+}
+
+func (c *mqlVsphereVmUsbController) GetConnected() *plugin.TValue[bool] {
+	return &c.Connected
+}
+
+func (c *mqlVsphereVmUsbController) GetConnectedAtPowerOn() *plugin.TValue[bool] {
+	return &c.ConnectedAtPowerOn
+}
+
+func (c *mqlVsphereVmUsbController) GetAllowGuestControl() *plugin.TValue[bool] {
+	return &c.AllowGuestControl
+}
+
+func (c *mqlVsphereVmUsbController) GetBackingType() *plugin.TValue[string] {
+	return &c.BackingType
+}
+
+// mqlVsphereVmFloppy for the vsphere.vm.floppy resource
+type mqlVsphereVmFloppy struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlVsphereVmFloppyInternal it will be used here
+	Key                plugin.TValue[int64]
+	Label              plugin.TValue[string]
+	Connected          plugin.TValue[bool]
+	ConnectedAtPowerOn plugin.TValue[bool]
+	AllowGuestControl  plugin.TValue[bool]
+	BackingType        plugin.TValue[string]
+}
+
+// createVsphereVmFloppy creates a new instance of this resource
+func createVsphereVmFloppy(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlVsphereVmFloppy{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("vsphere.vm.floppy", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlVsphereVmFloppy) MqlName() string {
+	return "vsphere.vm.floppy"
+}
+
+func (c *mqlVsphereVmFloppy) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlVsphereVmFloppy) GetKey() *plugin.TValue[int64] {
+	return &c.Key
+}
+
+func (c *mqlVsphereVmFloppy) GetLabel() *plugin.TValue[string] {
+	return &c.Label
+}
+
+func (c *mqlVsphereVmFloppy) GetConnected() *plugin.TValue[bool] {
+	return &c.Connected
+}
+
+func (c *mqlVsphereVmFloppy) GetConnectedAtPowerOn() *plugin.TValue[bool] {
+	return &c.ConnectedAtPowerOn
+}
+
+func (c *mqlVsphereVmFloppy) GetAllowGuestControl() *plugin.TValue[bool] {
+	return &c.AllowGuestControl
+}
+
+func (c *mqlVsphereVmFloppy) GetBackingType() *plugin.TValue[string] {
+	return &c.BackingType
 }
 
 // mqlVsphereVmCdrom for the vsphere.vm.cdrom resource
@@ -10759,13 +12518,21 @@ type mqlVsphereVswitchDvs struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlVsphereVswitchDvsInternal
-	Moid          plugin.TValue[string]
-	Name          plugin.TValue[string]
-	TagRefs       plugin.TValue[[]any]
-	Properties    plugin.TValue[any]
-	CreateDate    plugin.TValue[*time.Time]
-	Uplinks       plugin.TValue[[]any]
-	VspanSessions plugin.TValue[[]any]
+	Moid                      plugin.TValue[string]
+	Name                      plugin.TValue[string]
+	TagRefs                   plugin.TValue[[]any]
+	Properties                plugin.TValue[any]
+	CreateDate                plugin.TValue[*time.Time]
+	Uplinks                   plugin.TValue[[]any]
+	VspanSessions             plugin.TValue[[]any]
+	Version                   plugin.TValue[string]
+	MaxMtu                    plugin.TValue[int64]
+	LinkDiscoveryProtocol     plugin.TValue[string]
+	LinkDiscoveryOperation    plugin.TValue[string]
+	NetflowEnabled            plugin.TValue[bool]
+	NetflowCollectorIp        plugin.TValue[string]
+	HealthCheckEnabled        plugin.TValue[bool]
+	DefaultPortSecurityPolicy plugin.TValue[*mqlVsphereVswitchSecurityPolicy]
 }
 
 // createVsphereVswitchDvs creates a new instance of this resource
@@ -10869,6 +12636,50 @@ func (c *mqlVsphereVswitchDvs) GetVspanSessions() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlVsphereVswitchDvs) GetVersion() *plugin.TValue[string] {
+	return &c.Version
+}
+
+func (c *mqlVsphereVswitchDvs) GetMaxMtu() *plugin.TValue[int64] {
+	return &c.MaxMtu
+}
+
+func (c *mqlVsphereVswitchDvs) GetLinkDiscoveryProtocol() *plugin.TValue[string] {
+	return &c.LinkDiscoveryProtocol
+}
+
+func (c *mqlVsphereVswitchDvs) GetLinkDiscoveryOperation() *plugin.TValue[string] {
+	return &c.LinkDiscoveryOperation
+}
+
+func (c *mqlVsphereVswitchDvs) GetNetflowEnabled() *plugin.TValue[bool] {
+	return &c.NetflowEnabled
+}
+
+func (c *mqlVsphereVswitchDvs) GetNetflowCollectorIp() *plugin.TValue[string] {
+	return &c.NetflowCollectorIp
+}
+
+func (c *mqlVsphereVswitchDvs) GetHealthCheckEnabled() *plugin.TValue[bool] {
+	return &c.HealthCheckEnabled
+}
+
+func (c *mqlVsphereVswitchDvs) GetDefaultPortSecurityPolicy() *plugin.TValue[*mqlVsphereVswitchSecurityPolicy] {
+	return plugin.GetOrCompute[*mqlVsphereVswitchSecurityPolicy](&c.DefaultPortSecurityPolicy, func() (*mqlVsphereVswitchSecurityPolicy, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vsphere.vswitch.dvs", c.__id, "defaultPortSecurityPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlVsphereVswitchSecurityPolicy), nil
+			}
+		}
+
+		return c.defaultPortSecurityPolicy()
+	})
+}
+
 // mqlVsphereVswitchDvsVspanSession for the vsphere.vswitch.dvs.vspanSession resource
 type mqlVsphereVswitchDvsVspanSession struct {
 	MqlRuntime *plugin.Runtime
@@ -10963,16 +12774,23 @@ type mqlVsphereVswitchPortgroup struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlVsphereVswitchPortgroupInternal
-	Moid                        plugin.TValue[string]
-	Name                        plugin.TValue[string]
-	TagRefs                     plugin.TValue[[]any]
-	Properties                  plugin.TValue[any]
-	VlanId                      plugin.TValue[int64]
-	SecurityPolicySettings      plugin.TValue[*mqlVsphereVswitchSecurityPolicy]
-	FailoverPolicySettings      plugin.TValue[*mqlVsphereVswitchFailoverPolicy]
-	ShapingPolicySettings       plugin.TValue[*mqlVsphereVswitchShapingPolicy]
-	MacManagementPolicySettings plugin.TValue[*mqlVsphereVswitchMacManagementPolicy]
-	PortConfigResetAtDisconnect plugin.TValue[bool]
+	Moid                          plugin.TValue[string]
+	Name                          plugin.TValue[string]
+	TagRefs                       plugin.TValue[[]any]
+	Properties                    plugin.TValue[any]
+	VlanId                        plugin.TValue[int64]
+	SecurityPolicySettings        plugin.TValue[*mqlVsphereVswitchSecurityPolicy]
+	FailoverPolicySettings        plugin.TValue[*mqlVsphereVswitchFailoverPolicy]
+	ShapingPolicySettings         plugin.TValue[*mqlVsphereVswitchShapingPolicy]
+	MacManagementPolicySettings   plugin.TValue[*mqlVsphereVswitchMacManagementPolicy]
+	PortConfigResetAtDisconnect   plugin.TValue[bool]
+	PortBinding                   plugin.TValue[string]
+	Blocked                       plugin.TValue[bool]
+	VlanTrunkRanges               plugin.TValue[[]any]
+	SecurityPolicyOverrideAllowed plugin.TValue[bool]
+	VlanOverrideAllowed           plugin.TValue[bool]
+	MacManagementOverrideAllowed  plugin.TValue[bool]
+	UplinkTeamingOverrideAllowed  plugin.TValue[bool]
 }
 
 // createVsphereVswitchPortgroup creates a new instance of this resource
@@ -11110,6 +12928,34 @@ func (c *mqlVsphereVswitchPortgroup) GetMacManagementPolicySettings() *plugin.TV
 
 func (c *mqlVsphereVswitchPortgroup) GetPortConfigResetAtDisconnect() *plugin.TValue[bool] {
 	return &c.PortConfigResetAtDisconnect
+}
+
+func (c *mqlVsphereVswitchPortgroup) GetPortBinding() *plugin.TValue[string] {
+	return &c.PortBinding
+}
+
+func (c *mqlVsphereVswitchPortgroup) GetBlocked() *plugin.TValue[bool] {
+	return &c.Blocked
+}
+
+func (c *mqlVsphereVswitchPortgroup) GetVlanTrunkRanges() *plugin.TValue[[]any] {
+	return &c.VlanTrunkRanges
+}
+
+func (c *mqlVsphereVswitchPortgroup) GetSecurityPolicyOverrideAllowed() *plugin.TValue[bool] {
+	return &c.SecurityPolicyOverrideAllowed
+}
+
+func (c *mqlVsphereVswitchPortgroup) GetVlanOverrideAllowed() *plugin.TValue[bool] {
+	return &c.VlanOverrideAllowed
+}
+
+func (c *mqlVsphereVswitchPortgroup) GetMacManagementOverrideAllowed() *plugin.TValue[bool] {
+	return &c.MacManagementOverrideAllowed
+}
+
+func (c *mqlVsphereVswitchPortgroup) GetUplinkTeamingOverrideAllowed() *plugin.TValue[bool] {
+	return &c.UplinkTeamingOverrideAllowed
 }
 
 // mqlVsphereVswitchMacManagementPolicy for the vsphere.vswitch.macManagementPolicy resource
@@ -13463,6 +15309,8 @@ type mqlVsphereCertificate struct {
 	SerialNumber       plugin.TValue[string]
 	Thumbprint         plugin.TValue[string]
 	SignatureAlgorithm plugin.TValue[string]
+	PublicKeyAlgorithm plugin.TValue[string]
+	PublicKeyBits      plugin.TValue[int64]
 }
 
 // createVsphereCertificate creates a new instance of this resource
@@ -13531,4 +15379,12 @@ func (c *mqlVsphereCertificate) GetThumbprint() *plugin.TValue[string] {
 
 func (c *mqlVsphereCertificate) GetSignatureAlgorithm() *plugin.TValue[string] {
 	return &c.SignatureAlgorithm
+}
+
+func (c *mqlVsphereCertificate) GetPublicKeyAlgorithm() *plugin.TValue[string] {
+	return &c.PublicKeyAlgorithm
+}
+
+func (c *mqlVsphereCertificate) GetPublicKeyBits() *plugin.TValue[int64] {
+	return &c.PublicKeyBits
 }

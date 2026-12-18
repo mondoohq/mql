@@ -4,12 +4,21 @@
 package provider
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 
+	"github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/config"
+	"github.com/go-git/go-git/v5/plumbing/object"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/helm/connection"
 )
 
 func newTestService(path string) (*Service, *plugin.ConnectRes) {
@@ -110,12 +119,110 @@ func TestConnect(t *testing.T) {
 }
 
 func TestDetect(t *testing.T) {
-	_, resp := newTestService("../testdata/mychart")
+	_, resp := newTestService(copyOutOfCheckout(t, "../testdata/mychart"))
 	assert.Equal(t, "helm", resp.Asset.Platform.Name)
 	assert.Equal(t, []string{"helm"}, resp.Asset.Platform.Family)
 	assert.Equal(t, "Helm Chart", resp.Asset.Platform.Title)
 	assert.NotEmpty(t, resp.Asset.PlatformIds)
 	assert.Contains(t, resp.Asset.PlatformIds[0], "//platformid.api.mondoo.app/runtime/helm/hash/")
+	// A local chart is identified by its platform ID, not the connection type.
+	assert.Equal(t, resp.Asset.PlatformIds[0], resp.Asset.Id)
+	assert.Equal(t, "Helm Chart directory mychart", resp.Asset.Name)
+}
+
+// A caller who passed --asset-name has already named the asset; detection
+// must keep that name while still deriving identity from the path.
+func TestDetectKeepsAssetName(t *testing.T) {
+	srv := Init()
+	resp, err := srv.Connect(&plugin.ConnectReq{
+		Asset: &inventory.Asset{
+			Name: "payments chart",
+			Connections: []*inventory.Config{
+				{
+					Type:    DefaultConnectionType,
+					Options: map[string]string{"path": copyOutOfCheckout(t, "../testdata/mychart")},
+				},
+			},
+		},
+	}, nil)
+	require.NoError(t, err)
+	assert.Equal(t, "payments chart", resp.Asset.Name)
+	assert.Contains(t, resp.Asset.Id, "//platformid.api.mondoo.app/runtime/helm/hash/")
+}
+
+// copyOutOfCheckout copies src, a file or a directory, into a new temporary
+// directory and returns the copy's path. The fixtures sit inside this
+// repository's own checkout, where detect() would identify them by the
+// repository instead of by their path.
+func copyOutOfCheckout(t *testing.T, src string) string {
+	t.Helper()
+	dst := filepath.Join(t.TempDir(), filepath.Base(src))
+	fi, err := os.Stat(src)
+	require.NoError(t, err)
+	if fi.IsDir() {
+		require.NoError(t, os.CopyFS(dst, os.DirFS(src)))
+		return dst
+	}
+	data, err := os.ReadFile(src)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(dst, data, 0o644))
+	return dst
+}
+
+// gitCheckout turns dir into a git checkout with the given origin remote and
+// commits everything in it on master. It returns the commit hash.
+func gitCheckout(t *testing.T, dir, origin string) string {
+	t.Helper()
+	repo, err := git.PlainInit(dir, false)
+	require.NoError(t, err)
+	_, err = repo.CreateRemote(&config.RemoteConfig{Name: git.DefaultRemoteName, URLs: []string{origin}})
+	require.NoError(t, err)
+	wt, err := repo.Worktree()
+	require.NoError(t, err)
+	require.NoError(t, wt.AddWithOptions(&git.AddOptions{All: true}))
+	hash, err := wt.Commit("seed", &git.CommitOptions{Author: &object.Signature{Name: "test", Email: "test@example.com", When: time.Unix(0, 0)}})
+	require.NoError(t, err)
+	return hash.String()
+}
+
+// A chart inside a git checkout is identified by the repository and its path
+// in it, the identity a git integration gives the same chart.
+func TestDetect_GitCheckout(t *testing.T) {
+	repo := t.TempDir()
+	require.NoError(t, os.CopyFS(filepath.Join(repo, "charts", "mychart"), os.DirFS("../testdata/mychart")))
+	commit := gitCheckout(t, repo, "git@github.com:exampleorg/charts.git")
+
+	_, resp := newTestService(filepath.Join(repo, "charts", "mychart"))
+	assert.Equal(t, []string{"//platformid.api.mondoo.app/runtime/helm/domain/github.com/org/exampleorg/repo/charts/path/charts/mychart"}, resp.Asset.PlatformIds)
+	assert.Equal(t, resp.Asset.PlatformIds[0], resp.Asset.Id)
+	assert.Equal(t, "Helm Chart exampleorg/charts/charts/mychart", resp.Asset.Name)
+	assert.Equal(t, map[string]string{
+		plugin.GitUrlOptionKey:   "https://github.com/exampleorg/charts",
+		plugin.GitBranchLabelKey: "master",
+		plugin.GitCommitLabelKey: commit,
+	}, resp.Asset.Labels)
+
+	srv := Init()
+	cloned, err := srv.Connect(&plugin.ConnectReq{Asset: &inventory.Asset{
+		Connections: []*inventory.Config{{Type: DefaultConnectionType, Options: map[string]string{
+			"ssh-url":  "git@github.com:exampleorg/charts.git",
+			"http-url": "file://" + repo,
+			"path":     "charts/mychart",
+		}}},
+	}}, nil)
+	require.NoError(t, err)
+	assert.Equal(t, resp.Asset.PlatformIds, cloned.Asset.PlatformIds, "a checkout and a clone of one repository are one asset")
+	assert.Equal(t, "master", cloned.Asset.Labels[plugin.GitBranchLabelKey])
+	assert.Equal(t, commit, cloned.Asset.Labels[plugin.GitCommitLabelKey])
+}
+
+// The platform version of a single chart is the version in its Chart.yaml.
+func TestDetect_ChartVersion(t *testing.T) {
+	_, single := newTestService(copyOutOfCheckout(t, "../testdata/mychart"))
+	assert.Equal(t, "1.2.3", single.Asset.Platform.Version)
+
+	_, multi := newTestService(copyOutOfCheckout(t, "../testdata/multi-chart"))
+	assert.Equal(t, "", multi.Asset.Platform.Version, "a directory of several charts has no one version")
 }
 
 func TestParseNameFromPath(t *testing.T) {
@@ -331,9 +438,11 @@ func TestHelmNoTemplates(t *testing.T) {
 	assert.Empty(t, resourcesResp.Data.Array)
 }
 
-func TestHelmRequiredValuesGraceful(t *testing.T) {
-	// Charts that use `required` fail rendering with default values.
-	// resources() should return empty (not error), matching templates() behavior.
+// A chart whose render fails (here a `required` value that is not set) must
+// not answer its rendered fields with an empty list: a policy over the
+// resources would then pass with nothing checked. Every rendered field
+// returns the render error, while the chart's static fields still work.
+func TestHelmRenderFailureIsAnError(t *testing.T) {
 	srv, resp := newTestService("../testdata/required-values")
 
 	helmResp := getData(t, srv, resp.Id, "helm", "", "")
@@ -341,15 +450,25 @@ func TestHelmRequiredValuesGraceful(t *testing.T) {
 	chartsResp := getData(t, srv, resp.Id, "helm", helmID, "charts")
 	chartID := string(chartsResp.Data.Array[0].Value)
 
-	// resources should gracefully return empty, not error
-	resourcesResp := getData(t, srv, resp.Id, "helm.chart", chartID, "resources")
-	assert.Empty(t, resourcesResp.Data.Array)
+	for _, field := range []string{"resources", "images", "hooks", "notes"} {
+		res, err := srv.GetData(&plugin.DataReq{
+			Connection: resp.Id,
+			Resource:   "helm.chart",
+			ResourceId: chartID,
+			Field:      field,
+		})
+		require.NoError(t, err)
+		assert.Contains(t, res.Error, "clusterName is required", field)
+	}
 
-	// templates should still work (raw content available, rendered may be empty)
+	// The values were coalesced before the render failed, so they are known.
+	valuesResp := getData(t, srv, resp.Id, "helm.chart", chartID, "renderedValues")
+	assert.Contains(t, string(valuesResp.Data.Value), "clusterName")
+
+	// The raw templates stay readable.
 	templatesResp := getData(t, srv, resp.Id, "helm.chart", chartID, "templates")
 	require.GreaterOrEqual(t, len(templatesResp.Data.Array), 1)
 
-	// chart metadata should still be fine
 	nameResp := getData(t, srv, resp.Id, "helm.chart", chartID, "name")
 	assert.Equal(t, "required-values", string(nameResp.Data.Value))
 }
@@ -369,4 +488,59 @@ func TestHelmNoValues(t *testing.T) {
 	// Templates should still render (with no values substituted)
 	templatesResp := getData(t, srv, resp.Id, "helm.chart", chartID, "templates")
 	require.GreaterOrEqual(t, len(templatesResp.Data.Array), 1)
+}
+
+// Synthetic: remote chart references; no target showed this. A fetched chart
+// is identified by where it came from, independent of the directory the scan
+// runs in, and the same chart name in two repositories is two assets.
+func TestDetect_RemoteChartIdentity(t *testing.T) {
+	conn, err := connection.NewHelmConnection(0, &inventory.Asset{Connections: []*inventory.Config{{
+		Options: map[string]string{"path": copyOutOfCheckout(t, "../testdata/mychart")},
+	}}}, &inventory.Config{})
+	require.NoError(t, err)
+
+	detectID := func(t *testing.T, opts map[string]string) string {
+		t.Helper()
+		asset := &inventory.Asset{Connections: []*inventory.Config{{Type: DefaultConnectionType, Options: opts}}}
+		require.NoError(t, Init().detect(asset, conn))
+		assert.Equal(t, asset.Id, asset.PlatformIds[0])
+		return asset.Id
+	}
+
+	cases := map[string]map[string]string{
+		"oci":    {"path": "oci://ghcr.io/acme/charts/redis"},
+		"url":    {"path": "https://charts.example.com/redis-1.0.0.tgz"},
+		"repo a": {"path": "redis", "repo": "https://a.example.com/charts"},
+		"repo b": {"path": "redis", "repo": "https://b.example.com/charts"},
+	}
+	first := map[string]string{}
+	t.Chdir(t.TempDir())
+	for name, opts := range cases {
+		first[name] = detectID(t, opts)
+	}
+	t.Chdir(t.TempDir())
+	seen := map[string]string{}
+	for name, opts := range cases {
+		id := detectID(t, opts)
+		assert.Equal(t, first[name], id, "%s: the id must not depend on the working directory", name)
+		if other, dup := seen[id]; dup {
+			t.Errorf("%s and %s share the id %s", name, other, id)
+		}
+		seen[id] = name
+	}
+
+	// Credentials and a version don't change the identity.
+	assert.Equal(t, first["repo a"], detectID(t, map[string]string{"path": "redis", "repo": "https://user:pw@a.example.com/charts/", "version": "1.2.3"}))
+}
+
+// Synthetic: a local path keeps the id it always had, the hash of its
+// absolute path; no target showed this.
+func TestDetect_LocalChartIdentityUnchanged(t *testing.T) {
+	dir := copyOutOfCheckout(t, "../testdata/mychart")
+	t.Chdir(filepath.Dir(dir))
+	_, resp := newTestService(filepath.Base(dir))
+	abs, err := filepath.Abs(filepath.Base(dir))
+	require.NoError(t, err)
+	sum := sha256.Sum256([]byte(abs))
+	assert.Equal(t, "//platformid.api.mondoo.app/runtime/helm/hash/"+hex.EncodeToString(sum[:]), resp.Asset.Id)
 }

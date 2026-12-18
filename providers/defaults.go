@@ -65,12 +65,44 @@ var DefaultProviders Providers = map[string]*Provider{
 			Name:            "ansible",
 			ID:              "go.mondoo.com/mql/providers/ansible",
 			ConnectionTypes: []string{"ansible"},
+			Targets:         []plugin.TargetOptIn{plugin.TargetOptIn{Target: "iac", Discovery: "ansible", ConnType: "ansible", Match: []plugin.Matcher{plugin.Matcher{Glob: "ansible.cfg"}, plugin.Matcher{Glob: "roles/*/tasks/main.yml"}, plugin.Matcher{Glob: "roles/*/tasks/main.yaml"}, plugin.Matcher{Glob: "inventory"}, plugin.Matcher{Glob: "*.yml"}, plugin.Matcher{Glob: "*.yaml"}}, PerFile: false, Options: map[string]string(nil), Auto: true}},
 			Connectors: []plugin.Connector{
 
 				{
 					Name:  "ansible",
 					Use:   "ansible PATH",
 					Short: "an Ansible playbook or project",
+				},
+			},
+		},
+	},
+
+	"aoscx": {
+		Provider: &plugin.Provider{
+			Name:            "aoscx",
+			ID:              "go.mondoo.com/mql/providers/aoscx",
+			ConnectionTypes: []string{"aoscx"},
+			Connectors: []plugin.Connector{
+				{
+					Name:  "aoscx",
+					Use:   "aoscx",
+					Short: "a remote HPE Aruba Networking AOS-CX switch",
+				},
+			},
+		},
+	},
+
+	"apic": {
+		Provider: &plugin.Provider{
+			Name:            "apic",
+			ID:              "go.mondoo.com/mql/providers/apic",
+			ConnectionTypes: []string{"apic"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "apic",
+					Use:   "apic",
+					Short: "a Cisco APIC controller and the ACI fabric it manages",
 				},
 			},
 		},
@@ -172,11 +204,28 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"azuredevops": {
+		Provider: &plugin.Provider{
+			Name:            "azuredevops",
+			ID:              "go.mondoo.com/mql/providers/azuredevops",
+			ConnectionTypes: []string{"azuredevops"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "azuredevops",
+					Use:   "azuredevops",
+					Short: "an Azure DevOps organization or repository",
+				},
+			},
+		},
+	},
+
 	"bicep": {
 		Provider: &plugin.Provider{
 			Name:            "bicep",
 			ID:              "go.mondoo.com/mql/providers/bicep",
 			ConnectionTypes: []string{"bicep"},
+			Targets:         []plugin.TargetOptIn{plugin.TargetOptIn{Target: "iac", Discovery: "bicep", ConnType: "bicep", Match: []plugin.Matcher{plugin.Matcher{Glob: "*.bicep"}, plugin.Matcher{Glob: "*.bicepparam"}}, PerFile: false, Options: map[string]string(nil), Auto: true}},
 			Connectors: []plugin.Connector{
 
 				{
@@ -334,12 +383,45 @@ var DefaultProviders Providers = map[string]*Provider{
 			Name:            "cloudformation",
 			ID:              "go.mondoo.com/mql/providers/cloudformation",
 			ConnectionTypes: []string{"cloudformation"},
+			Targets:         []plugin.TargetOptIn{plugin.TargetOptIn{Target: "iac", Discovery: "cloudformation", ConnType: "cloudformation", Match: []plugin.Matcher{plugin.Matcher{Glob: "*.yaml"}, plugin.Matcher{Glob: "*.yml"}, plugin.Matcher{Glob: "*.json"}, plugin.Matcher{Glob: "*.template"}}, PerFile: true, Options: map[string]string(nil), Auto: true}},
 			Connectors: []plugin.Connector{
 
 				{
 					Name:  "cloudformation",
 					Use:   "cloudformation PATH",
 					Short: "an AWS CloudFormation template or AWS SAM template",
+				},
+			},
+		},
+	},
+
+	"cockroachdb": {
+		Provider: &plugin.Provider{
+			Name:            "cockroachdb",
+			ID:              "go.mondoo.com/mql/providers/cockroachdb",
+			ConnectionTypes: []string{"cockroachdb"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "cockroachdb",
+					Use:   "cockroachdb [host]",
+					Short: "a CockroachDB cluster",
+				},
+			},
+		},
+	},
+
+	"codesphere": {
+		Provider: &plugin.Provider{
+			Name:            "codesphere",
+			ID:              "go.mondoo.com/mql/providers/codesphere",
+			ConnectionTypes: []string{"codesphere"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "codesphere",
+					Use:   "codesphere",
+					Short: "a Codesphere installation",
 				},
 			},
 		},
@@ -465,6 +547,37 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"exoscale": {
+		Provider: &plugin.Provider{
+			Name:            "exoscale",
+			ID:              "go.mondoo.com/mql/providers/exoscale",
+			ConnectionTypes: []string{"exoscale"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "exoscale",
+					Use:   "exoscale",
+					Short: "an Exoscale organization",
+				},
+			},
+		},
+	},
+
+	"fastly": {
+		Provider: &plugin.Provider{
+			Name:            "fastly",
+			ID:              "go.mondoo.com/mql/providers/fastly",
+			ConnectionTypes: []string{"fastly"},
+			Connectors: []plugin.Connector{
+				{
+					Name:  "fastly",
+					Use:   "fastly",
+					Short: "a Fastly account",
+				},
+			},
+		},
+	},
+
 	"fortios": {
 		Provider: &plugin.Provider{
 			Name:            "fortios",
@@ -516,7 +629,7 @@ var DefaultProviders Providers = map[string]*Provider{
 		Provider: &plugin.Provider{
 			Name:            "gitlab",
 			ID:              "go.mondoo.com/mql/providers/gitlab",
-			ConnectionTypes: []string{"gitlab", "gitlab-group", "gitlab-project"},
+			ConnectionTypes: []string{"gitlab", "gitlab-group", "gitlab-project", "gitlab-instance"},
 			Connectors: []plugin.Connector{
 
 				{
@@ -582,6 +695,7 @@ var DefaultProviders Providers = map[string]*Provider{
 			Name:            "helm",
 			ID:              "go.mondoo.com/mql/providers/helm",
 			ConnectionTypes: []string{"helm"},
+			Targets:         []plugin.TargetOptIn{plugin.TargetOptIn{Target: "iac", Discovery: "helm", ConnType: "helm", Match: []plugin.Matcher{plugin.Matcher{Glob: "Chart.yaml"}}, PerFile: false, Options: map[string]string(nil), Auto: true}},
 			Connectors: []plugin.Connector{
 
 				{
@@ -620,6 +734,70 @@ var DefaultProviders Providers = map[string]*Provider{
 					Name:  "huggingface",
 					Use:   "huggingface",
 					Short: "Hugging Face",
+				},
+			},
+		},
+	},
+
+	"iac": {
+		Provider: &plugin.Provider{
+			Name:            "iac",
+			ID:              "go.mondoo.com/mql/providers/iac",
+			ConnectionTypes: []string{"iac"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "iac",
+					Use:   "iac PATH",
+					Short: "a tree of infrastructure-as-code files",
+				},
+			},
+		},
+	},
+
+	"ibm": {
+		Provider: &plugin.Provider{
+			Name:            "ibm",
+			ID:              "go.mondoo.com/mql/providers/ibm",
+			ConnectionTypes: []string{"ibm"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "ibm",
+					Use:   "ibm",
+					Short: "an IBM Cloud account",
+				},
+			},
+		},
+	},
+
+	"ibmi": {
+		Provider: &plugin.Provider{
+			Name:            "ibmi",
+			ID:              "go.mondoo.com/mql/providers/ibmi",
+			ConnectionTypes: []string{"ibmi"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "ibmi",
+					Use:   "ibmi [host]",
+					Short: "a remote IBM i (IBM Power) system",
+				},
+			},
+		},
+	},
+
+	"ibmz": {
+		Provider: &plugin.Provider{
+			Name:            "ibmz",
+			ID:              "go.mondoo.com/mql/providers/ibmz",
+			ConnectionTypes: []string{"ibmz"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "ibmz",
+					Use:   "ibmz [host]",
+					Short: "a remote IBM Z (z/OS) system",
 				},
 			},
 		},
@@ -689,6 +867,21 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"jenkins": {
+		Provider: &plugin.Provider{
+			Name:            "jenkins",
+			ID:              "go.mondoo.com/mql/providers/jenkins",
+			ConnectionTypes: []string{"jenkins"},
+			Connectors: []plugin.Connector{
+				{
+					Name:  "jenkins",
+					Use:   "jenkins",
+					Short: "a Jenkins controller",
+				},
+			},
+		},
+	},
+
 	"jumpcloud": {
 		Provider: &plugin.Provider{
 			Name:            "jumpcloud",
@@ -725,6 +918,7 @@ var DefaultProviders Providers = map[string]*Provider{
 			Name:            "k8s",
 			ID:              "go.mondoo.com/mql/providers/k8s",
 			ConnectionTypes: []string{"k8s"},
+			Targets:         []plugin.TargetOptIn{plugin.TargetOptIn{Target: "iac", Discovery: "k8s", ConnType: "k8s", Match: []plugin.Matcher{plugin.Matcher{Glob: "*.yaml"}, plugin.Matcher{Glob: "*.yml"}}, PerFile: false, Options: map[string]string(nil), Auto: true}},
 			Connectors: []plugin.Connector{
 
 				{
@@ -758,12 +952,28 @@ var DefaultProviders Providers = map[string]*Provider{
 			Name:            "kustomize",
 			ID:              "go.mondoo.com/mql/providers/kustomize",
 			ConnectionTypes: []string{"kustomize"},
+			Targets:         []plugin.TargetOptIn{plugin.TargetOptIn{Target: "iac", Discovery: "kustomize", ConnType: "kustomize", Match: []plugin.Matcher{plugin.Matcher{Glob: "kustomization.yaml"}, plugin.Matcher{Glob: "kustomization.yml"}, plugin.Matcher{Glob: "Kustomization"}}, PerFile: false, Options: map[string]string(nil), Auto: true}},
 			Connectors: []plugin.Connector{
 
 				{
 					Name:  "kustomize",
 					Use:   "kustomize PATH",
 					Short: "a Kustomize overlay directory",
+				},
+			},
+		},
+	},
+
+	"meraki": {
+		Provider: &plugin.Provider{
+			Name:            "meraki",
+			ID:              "go.mondoo.com/mql/providers/meraki",
+			ConnectionTypes: []string{"meraki"},
+			Connectors: []plugin.Connector{
+				{
+					Name:  "meraki",
+					Use:   "meraki",
+					Short: "a Cisco Meraki organization",
 				},
 			},
 		},
@@ -898,6 +1108,22 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"n8n": {
+		Provider: &plugin.Provider{
+			Name:            "n8n",
+			ID:              "go.mondoo.com/mql/providers/n8n",
+			ConnectionTypes: []string{"n8n"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "n8n",
+					Use:   "n8n [url]",
+					Short: "an n8n instance",
+				},
+			},
+		},
+	},
+
 	"neon": {
 		Provider: &plugin.Provider{
 			Name:            "neon",
@@ -930,6 +1156,21 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"netscaler": {
+		Provider: &plugin.Provider{
+			Name:            "netscaler",
+			ID:              "go.mondoo.com/mql/providers/netscaler",
+			ConnectionTypes: []string{"netscaler"},
+			Connectors: []plugin.Connector{
+				{
+					Name:  "netscaler",
+					Use:   "netscaler",
+					Short: "a remote NetScaler ADC or NetScaler Gateway appliance",
+				},
+			},
+		},
+	},
+
 	"network": {
 		Provider: &plugin.Provider{
 			Name:            "network",
@@ -952,6 +1193,11 @@ var DefaultProviders Providers = map[string]*Provider{
 			ID:              "go.mondoo.com/mql/providers/networkdevices",
 			ConnectionTypes: []string{"nd-ssh", "ciscocatalyst"},
 			Connectors: []plugin.Connector{
+				{
+					Name:  "cisco",
+					Use:   "cisco user@host",
+					Short: "a Cisco IOS XE, IOS XR or NX-OS device over SSH",
+				},
 				{
 					Name:  "ciscocatalyst",
 					Use:   "ciscocatalyst hostname",
@@ -1019,6 +1265,7 @@ var DefaultProviders Providers = map[string]*Provider{
 			ID:              "go.mondoo.com/mql/providers/notion",
 			ConnectionTypes: []string{"notion"},
 			Connectors: []plugin.Connector{
+
 				{
 					Name:  "notion",
 					Use:   "notion",
@@ -1176,6 +1423,7 @@ var DefaultProviders Providers = map[string]*Provider{
 			Name:            "os",
 			ID:              "go.mondoo.com/mql/providers/os",
 			ConnectionTypes: []string{"local", "ssh", "tar", "docker-snapshot", "vagrant", "docker-container", "docker-image", "docker-file", "docker-registry", "container-registry", "registry-image", "filesystem", "winrm", "device"},
+			Targets:         []plugin.TargetOptIn{plugin.TargetOptIn{Target: "iac", Discovery: "dockerfile", ConnType: "docker-file", Match: []plugin.Matcher{plugin.Matcher{Glob: "Dockerfile"}, plugin.Matcher{Glob: "Dockerfile.*"}, plugin.Matcher{Glob: "*.Dockerfile"}, plugin.Matcher{Glob: "*.dockerfile"}}, PerFile: true, Options: map[string]string(nil), Auto: true}},
 			Connectors: []plugin.Connector{
 
 				{
@@ -1389,6 +1637,22 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"supabase": {
+		Provider: &plugin.Provider{
+			Name:            "supabase",
+			ID:              "go.mondoo.com/mql/providers/supabase",
+			ConnectionTypes: []string{"supabase"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "supabase",
+					Use:   "supabase",
+					Short: "a Supabase organization or project",
+				},
+			},
+		},
+	},
+
 	"tailscale": {
 		Provider: &plugin.Provider{
 			Name:            "tailscale",
@@ -1405,17 +1669,35 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"talos": {
+		Provider: &plugin.Provider{
+			Name:            "talos",
+			ID:              "go.mondoo.com/mql/providers/talos",
+			ConnectionTypes: []string{"talos"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "talos",
+					Use:   "talos [node]",
+					Short: "a Talos Linux node",
+				},
+			},
+		},
+	},
+
 	"terraform": {
 		Provider: &plugin.Provider{
 			Name:            "terraform",
 			ID:              "go.mondoo.com/mql/providers/terraform",
 			ConnectionTypes: []string{"terraform-state", "terraform-plan", "terraform-hcl", "terraform-hcl-git"},
+			Targets:         []plugin.TargetOptIn{plugin.TargetOptIn{Target: "iac", Discovery: "terraform", ConnType: "terraform-hcl", Match: []plugin.Matcher{plugin.Matcher{Glob: "*.tf"}, plugin.Matcher{Glob: "*.tf.json"}}, PerFile: false, Options: map[string]string{"iac-tool": "terraform"}, Auto: false}, plugin.TargetOptIn{Target: "iac", Discovery: "opentofu", ConnType: "terraform-hcl", Match: []plugin.Matcher{plugin.Matcher{Glob: "*.tofu"}, plugin.Matcher{Glob: "*.tofu.json"}}, PerFile: false, Options: map[string]string{"iac-tool": "opentofu"}, Auto: false}},
 			Connectors: []plugin.Connector{
 
 				{
-					Name:  "terraform",
-					Use:   "terraform PATH",
-					Short: "Terraform HCL configurations, plan files, and state files",
+					Name:    "terraform",
+					Use:     "terraform PATH",
+					Short:   "Terraform HCL configurations, plan files, and state files",
+					Aliases: []string{"tf"},
 				},
 
 				{
@@ -1453,7 +1735,23 @@ var DefaultProviders Providers = map[string]*Provider{
 				{
 					Name:  "unifi",
 					Use:   "unifi",
-					Short: "a UniFi network controller",
+					Short: "a Ubiquiti UniFi network controller",
+				},
+			},
+		},
+	},
+
+	"vault": {
+		Provider: &plugin.Provider{
+			Name:            "vault",
+			ID:              "go.mondoo.com/mql/providers/vault",
+			ConnectionTypes: []string{"vault"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "vault",
+					Use:   "vault ADDRESS",
+					Short: "a HashiCorp Vault cluster",
 				},
 			},
 		},
@@ -1545,6 +1843,22 @@ var DefaultProviders Providers = map[string]*Provider{
 			ID:              "go.mondoo.com/mql/providers/yara",
 			ConnectionTypes: []string(nil),
 			Connectors:      []plugin.Connector{},
+		},
+	},
+
+	"yugabyte": {
+		Provider: &plugin.Provider{
+			Name:            "yugabyte",
+			ID:              "go.mondoo.com/mql/providers/yugabyte",
+			ConnectionTypes: []string{"yugabyte"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "yugabyte",
+					Use:   "yugabyte [host]",
+					Short: "a YugabyteDB cluster",
+				},
+			},
 		},
 	},
 

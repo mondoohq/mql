@@ -42,7 +42,7 @@ func (r *mqlAlicloudWaf) instances() ([]any, error) {
 			continue
 		}
 		resp, err := client.DescribeInstance(&wafclient.DescribeInstanceRequest{
-			RegionId: tea.String(region),
+			RegionId: new(region),
 		})
 		if err != nil {
 			lastErr = err
@@ -127,7 +127,7 @@ func initAlicloudWafInstance(runtime *plugin.Runtime, args map[string]*llx.RawDa
 		return nil, nil, err
 	}
 	resp, err := client.DescribeInstance(&wafclient.DescribeInstanceRequest{
-		RegionId: tea.String(region),
+		RegionId: new(region),
 	})
 	if err != nil {
 		return nil, nil, err
@@ -164,10 +164,10 @@ func (r *mqlAlicloudWafInstance) defenseResources() ([]any, error) {
 	pageSize := int32(100)
 	for {
 		resp, err := client.DescribeDefenseResources(&wafclient.DescribeDefenseResourcesRequest{
-			InstanceId: tea.String(r.instanceId),
-			RegionId:   tea.String(r.region),
-			PageNumber: tea.Int32(pageNumber),
-			PageSize:   tea.Int32(pageSize),
+			InstanceId: new(r.instanceId),
+			RegionId:   new(r.region),
+			PageNumber: new(pageNumber),
+			PageSize:   new(pageSize),
 		})
 		if err != nil {
 			return nil, err
@@ -278,14 +278,11 @@ func (r *mqlAlicloudWafInstance) resourceLogStatuses() (map[string]bool, error) 
 
 	statuses := map[string]bool{}
 	for start := 0; start < len(names); start += wafResourceLogBatch {
-		end := start + wafResourceLogBatch
-		if end > len(names) {
-			end = len(names)
-		}
+		end := min(start+wafResourceLogBatch, len(names))
 		resp, err := client.DescribeResourceLogStatus(&wafclient.DescribeResourceLogStatusRequest{
-			InstanceId: tea.String(r.instanceId),
-			RegionId:   tea.String(r.region),
-			Resources:  tea.String(strings.Join(names[start:end], ",")),
+			InstanceId: new(r.instanceId),
+			RegionId:   new(r.region),
+			Resources:  new(strings.Join(names[start:end], ",")),
 		})
 		if err != nil {
 			// A batch that fails leaves its objects absent from the map, which
@@ -325,8 +322,8 @@ func (r *mqlAlicloudWafInstance) fetchLogStatus() *wafclient.DescribeUserWafLogS
 		return nil
 	}
 	resp, err := client.DescribeUserWafLogStatus(&wafclient.DescribeUserWafLogStatusRequest{
-		InstanceId: tea.String(r.instanceId),
-		RegionId:   tea.String(r.region),
+		InstanceId: new(r.instanceId),
+		RegionId:   new(r.region),
 	})
 	if err != nil || resp == nil || resp.Body == nil {
 		return nil
@@ -378,10 +375,10 @@ func (r *mqlAlicloudWafInstance) domains() ([]any, error) {
 	pageSize := int64(100)
 	for {
 		resp, err := client.DescribeDomains(&wafclient.DescribeDomainsRequest{
-			InstanceId: tea.String(r.instanceId),
-			RegionId:   tea.String(r.region),
-			PageNumber: tea.Int64(pageNumber),
-			PageSize:   tea.Int64(pageSize),
+			InstanceId: new(r.instanceId),
+			RegionId:   new(r.region),
+			PageNumber: new(pageNumber),
+			PageSize:   new(pageSize),
 		})
 		if err != nil {
 			return nil, err
@@ -471,9 +468,9 @@ func (r *mqlAlicloudWafDomain) domainDetail() (*wafclient.DescribeDomainDetailRe
 		return nil, err
 	}
 	resp, err := client.DescribeDomainDetail(&wafclient.DescribeDomainDetailRequest{
-		InstanceId: tea.String(r.instanceId),
-		RegionId:   tea.String(r.region),
-		Domain:     tea.String(r.domain),
+		InstanceId: new(r.instanceId),
+		RegionId:   new(r.region),
+		Domain:     new(r.domain),
 	})
 	if err != nil {
 		return nil, err
@@ -515,4 +512,60 @@ func (r *mqlAlicloudWafDomain) certExpireTime() (*time.Time, error) {
 		return nil, err
 	}
 	return configEpochMillis(d.CertDetail.EndTime), nil
+}
+
+func (r *mqlAlicloudWafDomain) cipherSuite() (int64, error) {
+	d, err := r.domainDetail()
+	if err != nil {
+		return 0, err
+	}
+	if d == nil || d.Listen == nil || d.Listen.CipherSuite == nil {
+		r.CipherSuite.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return *d.Listen.CipherSuite, nil
+}
+
+func (r *mqlAlicloudWafDomain) customCiphers() ([]any, error) {
+	d, err := r.domainDetail()
+	if err != nil {
+		return nil, err
+	}
+	if d == nil || d.Listen == nil {
+		return []any{}, nil
+	}
+	return wafCustomCiphers(d.Listen.CustomCiphers), nil
+}
+
+// wafCustomCiphers flattens the custom cipher suite list, skipping nil and
+// empty entries.
+func wafCustomCiphers(ciphers []*string) []any {
+	res := []any{}
+	for _, c := range ciphers {
+		if c == nil {
+			continue
+		}
+		if v := strings.TrimSpace(*c); v != "" {
+			res = append(res, v)
+		}
+	}
+	return res
+}
+
+// certificate resolves the certificate bound to the domain's HTTPS listener in
+// the account's Certificate Management Service listing.
+func (r *mqlAlicloudWafDomain) certificate() (*mqlAlicloudCasCertificate, error) {
+	ref := r.GetCertId()
+	if ref.Error != nil {
+		return nil, ref.Error
+	}
+	cert, err := resolveCasCertificate(r.MqlRuntime, ref.Data)
+	if err != nil {
+		return nil, err
+	}
+	if cert == nil {
+		r.Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return cert, nil
 }

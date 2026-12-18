@@ -4,14 +4,157 @@
 package fsutil
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"regexp"
 	"strings"
+	"time"
+
+	"github.com/spf13/afero"
 )
 
+// FindOptions bounds a native search. Zero limits mean a two-minute elapsed
+// budget, at most 1,000,000 visited entries, and at most 100,000 matches. Callers
+// can supply different positive budgets; MQL users can narrow from/depth/type
+// instead of accepting an incomplete list. Every exhausted budget returns an error.
+// Cancellation is cooperative: a filesystem operation already blocked in the
+// kernel cannot be interrupted through io/fs.
+type FindOptions struct {
+	Context          context.Context
+	CrossFileSystems bool
+	// SingleFileSystem is only for a backend known to be virtual and unable
+	// to contain host mounts. Missing stat device data alone never proves it.
+	SingleFileSystem bool
+	// Prune holds paths below the start of the search that are neither
+	// reported nor entered, such as the mount points of remote and pseudo
+	// filesystems. They are compared with the walked paths as written, so the
+	// start must be a clean path.
+	Prune      []string
+	Timeout    time.Duration
+	MaxEntries int
+	MaxMatches int
+}
+
+// ErrFindLimit identifies an incomplete search that exhausted its entry or match budget.
+var ErrFindLimit = errors.New("native file search budget exceeded")
+
+// FindBudget is shared by the filesystem walker and the archive index search.
+// Exceeding any limit is an error, never a successful partial inventory.
+type FindBudget struct {
+	ctx                    context.Context
+	maxEntries, maxMatches int
+	entries, matches       int
+}
+
+func NewFindBudget(options FindOptions) (*FindBudget, context.CancelFunc) {
+	ctx := options.Context
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	timeout := options.Timeout
+	if timeout <= 0 {
+		timeout = 2 * time.Minute
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	entries, matches := options.MaxEntries, options.MaxMatches
+	if entries <= 0 {
+		entries = 1_000_000
+	}
+	if matches <= 0 {
+		matches = 100_000
+	}
+	return &FindBudget{ctx: ctx, maxEntries: entries, maxMatches: matches}, cancel
+}
+
+func (b *FindBudget) Check() error {
+	if err := b.ctx.Err(); err != nil {
+		return fmt.Errorf("native file search interrupted: %w", err)
+	}
+	return nil
+}
+func (b *FindBudget) Visit() error {
+	if err := b.Check(); err != nil {
+		return err
+	}
+	b.entries++
+	if b.entries > b.maxEntries {
+		return fmt.Errorf("%w: exceeds %d entries; narrow from or depth", ErrFindLimit, b.maxEntries)
+	}
+	return nil
+}
+func (b *FindBudget) Match() error {
+	if err := b.Check(); err != nil {
+		return err
+	}
+	b.matches++
+	if b.matches > b.maxMatches {
+		return fmt.Errorf("%w: exceeds %d matches; narrow the search", ErrFindLimit, b.maxMatches)
+	}
+	return nil
+}
+
+// Only concrete backends with a known single-filesystem contract belong here.
+// Wrappers with opaque metadata must opt in explicitly or report unsupported.
+func knownVirtualFindFS(target fs.FS) bool {
+	if afs, ok := target.(afero.IOFS); ok {
+		_, ok := afs.Fs.(*afero.MemMapFs)
+		return ok
+	}
+	return false
+}
+
+// deviceIDer is file metadata that carries the device ID itself, such as
+// what a stat command run on the target reports.
+type deviceIDer interface {
+	DeviceID() (uint64, bool)
+}
+
+// fileDeviceID returns the ID of the device holding a file, false when the
+// metadata does not say.
+func fileDeviceID(info fs.FileInfo) (uint64, bool) {
+	if d, ok := info.Sys().(deviceIDer); ok {
+		return d.DeviceID()
+	}
+	return sysDeviceID(info)
+}
+
 func FindFiles(iofs fs.FS, from string, r *regexp.Regexp, typ string, perm *uint32, depth *int) ([]string, error) {
+	// Existing callers without mount options keep their historical scope.
+	return FindFilesWithOptions(iofs, from, r, typ, perm, depth, FindOptions{CrossFileSystems: true})
+}
+
+func FindFilesWithOptions(iofs fs.FS, from string, r *regexp.Regexp, typ string, perm *uint32, depth *int, options FindOptions) ([]string, error) {
+	budget, cancel := NewFindBudget(options)
+	defer cancel()
+	if err := budget.Check(); err != nil {
+		return nil, err
+	}
+	var rootDevice uint64
+	var hasDevice bool
+	if !options.CrossFileSystems {
+		info, err := fs.Stat(iofs, from)
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil, nil
+			}
+			return nil, fmt.Errorf("native file search cannot stat root %q: %w", from, err)
+		}
+		if info != nil {
+			rootDevice, hasDevice = fileDeviceID(info)
+			if !hasDevice && !options.SingleFileSystem && !knownVirtualFindFS(iofs) {
+				return nil, fmt.Errorf("native file search cannot enforce xdev:false for filesystem metadata %T", info.Sys())
+			}
+		}
+	}
+
 	matcher := createFindFilesMatcher(iofs, typ, from, r, perm, depth)
+	prune := make(map[string]struct{}, len(options.Prune))
+	for _, p := range options.Prune {
+		prune[p] = struct{}{}
+	}
 	matchedPaths := []string{}
 	// Note: matcher.Match resolves a symlink to its target type so a symlink is
 	// reported under the type it points at (mirroring `find -L`), but WalkDir
@@ -20,10 +163,26 @@ func FindFiles(iofs fs.FS, from string, r *regexp.Regexp, typ string, perm *uint
 	// `find -L` recursion would need explicit symlink following with loop
 	// detection; it isn't required for the config-file discovery this powers.
 	err := fs.WalkDir(iofs, from, func(p string, d fs.DirEntry, err error) error {
+		if err := budget.Visit(); err != nil {
+			return err
+		}
 		if d != nil && d.IsDir() && matcher.DepthReached(p) {
 			return fs.SkipDir
 		}
 
+		// An absent root has no matches; a root we cannot inspect must not
+		// look like a successfully completed, empty search.
+		if err != nil && p == from && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("native file search cannot read root %q: %w", from, err)
+		}
+		// A pruned path is skipped before its error is looked at: a stale
+		// network mount fails to stat, and must not end the search.
+		if _, ok := prune[p]; ok && p != from {
+			if d != nil && d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		}
 		skipFile, err := handleFsError(err)
 		if err != nil {
 			return err
@@ -32,10 +191,33 @@ func FindFiles(iofs fs.FS, from string, r *regexp.Regexp, typ string, perm *uint
 		if skipFile {
 			return nil
 		}
+		pruneMount := false
+		if hasDevice && d.IsDir() && p != from {
+			info, err := d.Info()
+			if err != nil {
+				// ReadDir may still succeed when stat is denied. Without device
+				// metadata we cannot prove that descending preserves xdev.
+				return fmt.Errorf("native file search cannot determine filesystem boundary at %q: %w", p, err)
+			}
+			if info != nil {
+				device, ok := fileDeviceID(info)
+				if !ok {
+					return fmt.Errorf("native file search cannot determine filesystem boundary at %q", p)
+				}
+				pruneMount = device != rootDevice
+			}
+		}
 		if matcher.Match(p, d.Type()) {
+			if err := budget.Match(); err != nil {
+				return err
+			}
 			matchedPaths = append(matchedPaths, p)
 		}
-		return nil
+		// Like find -xdev, report the mount itself but never enter it.
+		if pruneMount {
+			return fs.SkipDir
+		}
+		return budget.Check()
 	})
 	if err != nil {
 		return nil, err
@@ -110,7 +292,9 @@ func (m findFilesMatcher) matchesType(path string, entryType fs.FileMode) bool {
 	resolvedType := entryType
 	if entryType&fs.ModeSymlink != 0 && m.wantsNonSymlinkType() {
 		if info, err := fs.Stat(m.iofs, path); err == nil {
-			resolvedType = info.Mode()
+			// A filesystem read through stat commands (a running container,
+			// SSH without sftp) keeps the symlink bit on the resolved mode.
+			resolvedType = info.Mode() &^ fs.ModeSymlink
 		}
 	}
 
@@ -171,17 +355,32 @@ func (m findFilesMatcher) matchesPerm(path string) bool {
 		return false
 	}
 
-	// If the permissions don't match continue
-	if uint32(info.Mode().Perm())&*m.perm == 0 {
-		return false
+	// every bit of the mask must be set, as with `find -perm -mode`
+	return UnixMode(info.Mode())&*m.perm == *m.perm
+}
+
+// UnixMode returns the permission bits of a Go file mode as a Unix mode,
+// with setuid, setgid and sticky at 04000, 02000 and 01000. Go keeps those
+// three outside Perm(), so a `find -perm` mask such as 04000 compared against
+// Perm() alone never matches.
+func UnixMode(mode fs.FileMode) uint32 {
+	m := uint32(mode.Perm())
+	if mode&fs.ModeSetuid != 0 {
+		m |= 0o4000
 	}
-	return true
+	if mode&fs.ModeSetgid != 0 {
+		m |= 0o2000
+	}
+	if mode&fs.ModeSticky != 0 {
+		m |= 0o1000
+	}
+	return m
 }
 
 func createFindFilesMatcher(iofs fs.FS, typeStr string, from string, r *regexp.Regexp, perm *uint32, depth *int) findFilesMatcher {
 	allowed := []byte{}
-	types := strings.Split(typeStr, ",")
-	for _, t := range types {
+	types := strings.SplitSeq(typeStr, ",")
+	for t := range types {
 		if len(t) == 0 {
 			continue
 		}

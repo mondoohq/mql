@@ -123,8 +123,8 @@ func createLabel(res *llx.CodeBundle, ref uint64, schema resources.ResourcesSche
 		// the parent path in the label (e.g. prevent
 		// "gcp.project.pubsub.gcp.project.pubsubService.topic").
 		short := typeName
-		if idx := strings.LastIndex(typeName, "."); idx >= 0 {
-			short = typeName[idx+1:]
+		if _, after, ok := strings.CutLast(typeName, "."); ok {
+			short = after
 		}
 		// The only emitter of this chunk reaches a resource *through* a binding
 		// (mqlc.go, the implicit-resource branch), so the author always wrote
@@ -139,6 +139,15 @@ func createLabel(res *llx.CodeBundle, ref uint64, schema resources.ResourcesSche
 	case "if":
 		label = "if"
 	default:
+		// Builtins specific to one resource (parse.date,
+		// file.permissions.atMost) carry the resource name in their id, and
+		// the author wrote only the function after it.
+		if chunk.Function.Binding != 0 {
+			if typ := code.Chunk(chunk.Function.Binding).Type(); typ.IsResource() {
+				id = strings.TrimPrefix(id, string(typ)+".")
+			}
+		}
+
 		if x, ok := llx.ComparableLabel(id); ok {
 			arg := chunk.Function.Args[0].LabelV2(code)
 			label = parentLabel + " " + x + " " + arg
@@ -199,8 +208,8 @@ func isAccessor(s string) bool {
 	return reAccessor.MatchString(s)
 }
 
-// Unicode normalization and filtering, see http://blog.golang.org/normalization and
-// http://godoc.org/golang.org/x/text/unicode/norm for more details.
+// Unicode normalization and filtering, see https://go.dev/blog/normalization and
+// https://pkg.go.dev/golang.org/x/text/unicode/norm for more details.
 func stripCtlAndExtFromUnicode(str string) string {
 	// Almost every label is printable ASCII. NFKD leaves printable ASCII
 	// unchanged, because no ASCII rune has a compatibility decomposition, and

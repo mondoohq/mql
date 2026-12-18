@@ -126,6 +126,7 @@ func TestZoneHold(t *testing.T) {
 	require.NotNil(t, hold)
 	assert.True(t, hold.Enabled.Data)
 	assert.Equal(t, "true", hold.IncludeSubdomains.Data)
+	assert.True(t, hold.IncludesSubdomains.Data)
 	assert.False(t, hold.HoldAfter.IsNull())
 }
 
@@ -141,8 +142,29 @@ func TestZoneHold_noHoldSet(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, hold)
 	assert.False(t, hold.Enabled.Data)
+	assert.Equal(t, "false", hold.IncludeSubdomains.Data)
+	assert.False(t, hold.IncludesSubdomains.IsNull())
+	assert.False(t, hold.IncludesSubdomains.Data)
 	// An empty hold_after must stay null rather than becoming January 1 year 1.
 	assert.True(t, hold.HoldAfter.IsNull())
+}
+
+func TestZoneHold_subdomainsAbsentIsNull(t *testing.T) {
+	env := setupTestEnv(t)
+	zone := createTestZone(t, env)
+
+	// Synthetic: a hold record without include_subdomains; no target showed this.
+	env.Mux.HandleFunc(fmt.Sprintf("/zones/%s/hold", testZoneID), func(w http.ResponseWriter, r *http.Request) {
+		jsonResponse(w, `{"success":true,"errors":[],"messages":[],"result":{"hold":true,"hold_after":""}}`)
+	})
+
+	hold, err := zone.hold()
+	require.NoError(t, err)
+	require.NotNil(t, hold)
+	assert.True(t, hold.IncludesSubdomains.IsNull())
+	// The deprecated string field keeps the "" it returned before the SDK
+	// typed the value as a bool.
+	assert.Equal(t, "", hold.IncludeSubdomains.Data)
 }
 
 func TestZoneHold_unreadableIsNullNotUnprotected(t *testing.T) {

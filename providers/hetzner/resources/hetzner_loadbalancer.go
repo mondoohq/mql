@@ -5,6 +5,7 @@ package resources
 
 import (
 	"fmt"
+	"net"
 
 	"github.com/hetznercloud/hcloud-go/v2/hcloud"
 	"go.mondoo.com/mql/llx"
@@ -56,15 +57,17 @@ func newMqlHetznerLoadBalancer(runtime *plugin.Runtime, lb *hcloud.LoadBalancer)
 		// Hetzner returns one PTR per public address on a load balancer, not
 		// the per-address map a server's IPv6 /64 carries, so both are plain
 		// strings here.
-		"publicIpv4DnsPtr": llx.StringData(lb.PublicNet.IPv4.DNSPtr),
-		"publicIpv6DnsPtr": llx.StringData(lb.PublicNet.IPv6.DNSPtr),
-		"algorithm":        llx.StringData(string(lb.Algorithm.Type)),
-		"protection":       llx.DictData(protectionDict(lb.Protection.Delete)),
-		"labels":           labelData(lb.Labels),
-		"created":          llx.TimeDataPtr(timePtr(lb.Created)),
-		"includedTraffic":  llx.IntData(int64(lb.IncludedTraffic)),
-		"outgoingTraffic":  llx.IntData(int64(lb.OutgoingTraffic)),
-		"ingoingTraffic":   llx.IntData(int64(lb.IngoingTraffic)),
+		"publicIpv4DnsPtr":  llx.StringData(lb.PublicNet.IPv4.DNSPtr),
+		"publicIpv6DnsPtr":  llx.StringData(lb.PublicNet.IPv6.DNSPtr),
+		"publicIpv4Blocked": llx.BoolDataPtr(publicIPBlocked(lb.PublicNet.IPv4.IP, lb.PublicNet.IPv4.Blocked)),
+		"publicIpv6Blocked": llx.BoolDataPtr(publicIPBlocked(lb.PublicNet.IPv6.IP, lb.PublicNet.IPv6.Blocked)),
+		"algorithm":         llx.StringData(string(lb.Algorithm.Type)),
+		"protection":        llx.DictData(protectionDict(lb.Protection.Delete)),
+		"labels":            labelData(lb.Labels),
+		"created":           llx.TimeDataPtr(timePtr(lb.Created)),
+		"includedTraffic":   llx.IntData(int64(lb.IncludedTraffic)),
+		"outgoingTraffic":   llx.IntData(int64(lb.OutgoingTraffic)),
+		"ingoingTraffic":    llx.IntData(int64(lb.IngoingTraffic)),
 	})
 	if err != nil {
 		return nil, err
@@ -80,14 +83,9 @@ func newMqlHetznerLoadBalancer(runtime *plugin.Runtime, lb *hcloud.LoadBalancer)
 }
 
 func initHetznerLoadBalancer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
-	id, ok := idArg(args, "id")
-	if !ok {
-		// Fall back to a connected hetzner-loadbalancer asset, whose id
-		// the discovery step stamped on the connection options.
-		id, ok = connection.AssetID(conn(runtime).Conf, connection.OptionLoadBalancer)
-		if !ok {
-			return args, nil, nil
-		}
+	id, err := assetIDArg(runtime, args, connection.OptionLoadBalancer, "loadBalancer")
+	if err != nil {
+		return nil, nil, err
 	}
 	lb, _, err := conn(runtime).Client().LoadBalancer.GetByID(ctx(), id)
 	if err != nil {
@@ -98,6 +96,23 @@ func initHetznerLoadBalancer(runtime *plugin.Runtime, args map[string]*llx.RawDa
 	}
 	res, err := newMqlHetznerLoadBalancer(runtime, lb)
 	return args, res, err
+}
+
+// publicIPBlocked reports a public address's abuse-block flag, or nil when the
+// load balancer holds no address of that family.
+func publicIPBlocked(ip net.IP, blocked bool) *bool {
+	if len(ip) == 0 || ip.IsUnspecified() {
+		return nil
+	}
+	return &blocked
+}
+
+func (m *mqlHetznerLoadBalancer) primaryIpv4() (*mqlHetznerPrimaryIp, error) {
+	return primaryIpRefByID(m.MqlRuntime, &m.PrimaryIpv4, m.cachePublicNet.IPv4.ID)
+}
+
+func (m *mqlHetznerLoadBalancer) primaryIpv6() (*mqlHetznerPrimaryIp, error) {
+	return primaryIpRefByID(m.MqlRuntime, &m.PrimaryIpv6, m.cachePublicNet.IPv6.ID)
 }
 
 func (m *mqlHetznerLoadBalancer) location() (*mqlHetznerLocation, error) {
@@ -218,6 +233,11 @@ func (m *mqlHetznerLoadBalancer) targets() ([]any, error) {
 type mqlHetznerLoadBalancerServiceInternal struct {
 	cacheCertificates   []*hcloud.Certificate
 	cacheLoadBalancerID int64
+	cacheService        hcloud.LoadBalancerService
+}
+
+type mqlHetznerLoadBalancerServiceHealthProbeInternal struct {
+	cacheHTTP *hcloud.LoadBalancerServiceHealthCheckHTTP
 }
 
 func (r *mqlHetznerLoadBalancerService) id() (string, error) {
@@ -274,6 +294,7 @@ func newMqlHetznerLoadBalancerService(runtime *plugin.Runtime, lbID int64, s hcl
 	m := res.(*mqlHetznerLoadBalancerService)
 	m.cacheCertificates = s.HTTP.Certificates
 	m.cacheLoadBalancerID = lbID
+	m.cacheService = s
 	return m, nil
 }
 
@@ -321,14 +342,26 @@ func (r *mqlHetznerLoadBalancerTarget) id() (string, error) {
 }
 
 // loadBalancerHealthStatusDicts renders a target's per-listener health status as
-// dicts. ListenPort is an hcloud `int`, widened to int64 so the healthStatus
-// []dict field serializes (a raw int fails the dict-to-primitive converter).
+// dicts. ListenPort and HTTPStatusCode are hcloud `int`s, widened to int64 so the
+// healthStatus []dict field serializes (a raw int fails the dict-to-primitive
+// converter). Detail and HTTPStatusCode stay nil when the API omits them (a
+// healthy target, or a failure with no HTTP response), never "" or 0.
 func loadBalancerHealthStatusDicts(statuses []hcloud.LoadBalancerTargetHealthStatus) []any {
 	out := make([]any, 0, len(statuses))
 	for _, hs := range statuses {
+		var detail any
+		if hs.Detail != nil {
+			detail = string(*hs.Detail)
+		}
+		var httpStatusCode any
+		if hs.HTTPStatusCode != nil {
+			httpStatusCode = int64(*hs.HTTPStatusCode)
+		}
 		out = append(out, map[string]any{
-			"listenPort": int64(hs.ListenPort),
-			"status":     string(hs.Status),
+			"listenPort":     int64(hs.ListenPort),
+			"status":         string(hs.Status),
+			"detail":         detail,
+			"httpStatusCode": httpStatusCode,
 		})
 	}
 	return out
@@ -532,4 +565,107 @@ func certificateByID(certs []*hcloud.Certificate, id int64) *hcloud.Certificate 
 		}
 	}
 	return nil
+}
+
+func loadBalancerPublicNetworkArgs(lbID int64, pn hcloud.LoadBalancerPublicNet) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":    llx.StringData(fmt.Sprintf("hetzner.loadBalancer/%d/publicNetwork", lbID)),
+		"enabled": llx.BoolData(pn.Enabled),
+		"ipv4":    llx.StringData(ipString(pn.IPv4.IP)),
+		"ipv6":    llx.StringData(ipString(pn.IPv6.IP)),
+	}
+}
+
+func (m *mqlHetznerLoadBalancer) publicNetwork() (*mqlHetznerLoadBalancerPublicNetwork, error) {
+	res, err := CreateResource(m.MqlRuntime, "hetzner.loadBalancer.publicNetwork",
+		loadBalancerPublicNetworkArgs(m.Id.Data, m.cachePublicNet))
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlHetznerLoadBalancerPublicNetwork), nil
+}
+
+func loadBalancerServiceID(lbID int64, listenPort int) string {
+	return fmt.Sprintf("hetzner.loadBalancer/%d/service/%d", lbID, listenPort)
+}
+
+func loadBalancerHealthProbeArgs(serviceID string, hc hcloud.LoadBalancerServiceHealthCheck) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":     llx.StringData(serviceID + "/healthProbe"),
+		"protocol": llx.StringData(string(hc.Protocol)),
+		"port":     llx.IntData(int64(hc.Port)),
+		"interval": llx.IntData(int64(hc.Interval.Seconds())),
+		"timeout":  llx.IntData(int64(hc.Timeout.Seconds())),
+		"retries":  llx.IntData(int64(hc.Retries)),
+	}
+}
+
+func (m *mqlHetznerLoadBalancerService) healthProbe() (*mqlHetznerLoadBalancerServiceHealthProbe, error) {
+	hc := m.cacheService.HealthCheck
+	res, err := CreateResource(m.MqlRuntime, "hetzner.loadBalancer.service.healthProbe",
+		loadBalancerHealthProbeArgs(loadBalancerServiceID(m.cacheLoadBalancerID, m.cacheService.ListenPort), hc))
+	if err != nil {
+		return nil, err
+	}
+	probe := res.(*mqlHetznerLoadBalancerServiceHealthProbe)
+	probe.cacheHTTP = hc.HTTP
+	return probe, nil
+}
+
+func loadBalancerHealthProbeHTTPArgs(probeID string, h *hcloud.LoadBalancerServiceHealthCheckHTTP) map[string]*llx.RawData {
+	if h == nil {
+		return nil
+	}
+	return map[string]*llx.RawData{
+		"__id":        llx.StringData(probeID + "/http"),
+		"domain":      llx.StringData(h.Domain),
+		"path":        llx.StringData(h.Path),
+		"response":    llx.StringData(h.Response),
+		"statusCodes": stringArrayData(h.StatusCodes),
+		"tls":         llx.BoolData(h.TLS),
+	}
+}
+
+func (m *mqlHetznerLoadBalancerServiceHealthProbe) http() (*mqlHetznerLoadBalancerServiceHealthProbeHttp, error) {
+	args := loadBalancerHealthProbeHTTPArgs(m.__id, m.cacheHTTP)
+	if args == nil {
+		m.Http.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := CreateResource(m.MqlRuntime, "hetzner.loadBalancer.service.healthProbe.http", args)
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlHetznerLoadBalancerServiceHealthProbeHttp), nil
+}
+
+// loadBalancerHTTPSettingsArgs maps the HTTP options of a service. The SDK
+// turns the API's absent http object into a zero struct, so a tcp service is
+// recognized by its protocol and gets nil.
+func loadBalancerHTTPSettingsArgs(serviceID string, s hcloud.LoadBalancerService) map[string]*llx.RawData {
+	if s.Protocol == hcloud.LoadBalancerServiceProtocolTCP {
+		return nil
+	}
+	h := s.HTTP
+	return map[string]*llx.RawData{
+		"__id":           llx.StringData(serviceID + "/httpSettings"),
+		"redirectHttp":   llx.BoolData(h.RedirectHTTP),
+		"stickySessions": llx.BoolData(h.StickySessions),
+		"cookieName":     llx.StringData(h.CookieName),
+		"cookieLifetime": llx.IntData(int64(h.CookieLifetime.Seconds())),
+		"timeoutIdle":    llx.IntData(int64(h.TimeoutIdle.Seconds())),
+	}
+}
+
+func (m *mqlHetznerLoadBalancerService) httpSettings() (*mqlHetznerLoadBalancerServiceHttpSettings, error) {
+	args := loadBalancerHTTPSettingsArgs(loadBalancerServiceID(m.cacheLoadBalancerID, m.cacheService.ListenPort), m.cacheService)
+	if args == nil {
+		m.HttpSettings.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := CreateResource(m.MqlRuntime, "hetzner.loadBalancer.service.httpSettings", args)
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlHetznerLoadBalancerServiceHttpSettings), nil
 }

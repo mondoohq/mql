@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"unicode"
 
 	"github.com/ollama/ollama/api"
@@ -44,6 +45,84 @@ func (r *mqlOllama) tls() (bool, error) {
 
 func (r *mqlOllama) isLocal() (bool, error) {
 	return ollamaConn(r.MqlRuntime).IsLocal(), nil
+}
+
+func (r *mqlOllama) tlsSession() (connection.TLSSession, bool, error) {
+	return ollamaConn(r.MqlRuntime).TLSSession(context.Background())
+}
+
+// tlsString returns one value of the TLS session, null when the host uses
+// plain HTTP or the session has no such value.
+func (r *mqlOllama) tlsString(field *plugin.TValue[string], value func(connection.TLSSession) string) (string, error) {
+	session, ok, err := r.tlsSession()
+	if err != nil {
+		return "", err
+	}
+	if !ok || value(session) == "" {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return value(session), nil
+}
+
+func (r *mqlOllama) tlsVersion() (string, error) {
+	return r.tlsString(&r.TlsVersion, func(s connection.TLSSession) string { return s.Version })
+}
+
+func (r *mqlOllama) tlsCipherSuite() (string, error) {
+	return r.tlsString(&r.TlsCipherSuite, func(s connection.TLSSession) string { return s.CipherSuite })
+}
+
+func (r *mqlOllama) tlsKeyExchangeGroup() (string, error) {
+	return r.tlsString(&r.TlsKeyExchangeGroup, func(s connection.TLSSession) string { return s.KeyExchangeGroup })
+}
+
+func (r *mqlOllama) certificates() ([]any, error) {
+	session, ok, err := r.tlsSession()
+	if err != nil {
+		return nil, err
+	}
+	if !ok || len(session.Certificates) == 0 {
+		r.Certificates.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	bundle, err := connection.EncodeCertificatesPEM(session.Certificates)
+	if err != nil {
+		return nil, err
+	}
+	certs, err := r.MqlRuntime.CreateSharedResource("certificates", map[string]*llx.RawData{
+		"pem": llx.StringData(bundle),
+	})
+	if err != nil {
+		return nil, err
+	}
+	list, err := r.MqlRuntime.GetSharedData("certificates", certs.MqlID(), "list")
+	if err != nil {
+		return nil, err
+	}
+	items, ok := list.Value.([]any)
+	if !ok {
+		return nil, errors.New("unexpected certificate data type")
+	}
+	return items, nil
+}
+
+func (r *mqlOllama) certificateTrusted() (bool, error) {
+	conn := ollamaConn(r.MqlRuntime)
+	session, ok, err := conn.TLSSession(context.Background())
+	if err != nil {
+		return false, err
+	}
+	if !ok {
+		r.CertificateTrusted.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	trusted, known := conn.CertificateTrusted(session)
+	if !known {
+		r.CertificateTrusted.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return trusted, nil
 }
 
 // authRequiredStatuses are the answers that mean the request was refused for
@@ -96,16 +175,134 @@ func (r *mqlOllama) writeAuthenticationRequired() (bool, error) {
 	return classifyAuthProbe(code, writeOpenStatuses, "write")
 }
 
-func (r *mqlOllama) cloudEnabled() (bool, error) {
-	status, err := ollamaConn(r.MqlRuntime).Client().CloudStatusExperimental(context.Background())
+// classifyCorsProbe turns the origin an instance allowed a stranger's web page
+// into whether every page is allowed. An answer naming every origin, or naming
+// the unrelated one it was asked about, means any page the user visits can talk
+// to this instance. Anything else is a refusal, but only once something on the
+// instance has been seen handling cross-origin requests at all: without that,
+// the absence of an allowance is silence, and reporting it as a refusal would
+// pass an assertion the instance never earned.
+func classifyCorsProbe(allowOrigin, probeOrigin string, observed bool) (allowsAny bool, known bool) {
+	if allowOrigin == "*" {
+		return true, true
+	}
+	if probeOrigin != "" && strings.EqualFold(allowOrigin, probeOrigin) {
+		return true, true
+	}
+	if observed {
+		return false, true
+	}
+	return false, false
+}
+
+func (r *mqlOllama) corsAllowsAnyOrigin() (bool, error) {
+	obs, err := ollamaConn(r.MqlRuntime).CORS(context.Background())
 	if err != nil {
-		if isEndpointUnavailable(err) {
-			r.CloudEnabled.State = plugin.StateIsSet | plugin.StateIsNull
-			return false, nil
-		}
 		return false, err
 	}
+
+	allowsAny, known := classifyCorsProbe(obs.AllowOrigin, obs.ProbeOrigin, obs.Observed)
+	if !known {
+		r.CorsAllowsAnyOrigin.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return allowsAny, nil
+}
+
+// classifyForeignHostProbe turns the pair of answers into whether the instance
+// refuses a host name it does not answer to. The control is what makes the
+// other answer readable: if the same request under the instance's own name was
+// not served, then whatever turned it away, a gate in front or a server that is
+// not well, would have turned the second one away too, and the refusal would be
+// credited to the host name it had nothing to do with.
+func classifyForeignHostProbe(controlStatus, foreignStatus int) (bool, error) {
+	if controlStatus != http.StatusOK {
+		return false, fmt.Errorf("cannot determine whether an unrelated host name is rejected: the same request under the instance's own host name was answered with status %d", controlStatus)
+	}
+	switch foreignStatus {
+	case http.StatusForbidden:
+		return true, nil
+	case http.StatusOK:
+		return false, nil
+	}
+	return false, fmt.Errorf("cannot determine whether an unrelated host name is rejected: the request was answered with status %d", foreignStatus)
+}
+
+func (r *mqlOllama) dnsRebindingProtected() (bool, error) {
+	conn := ollamaConn(r.MqlRuntime)
+
+	// Ollama applies the host check only to an instance bound to loopback and
+	// lets every host name through on any other address, so on a host we reach
+	// over the network the check is bypassed by design and neither answer would
+	// be a fact about this instance.
+	if !conn.IsLocal() {
+		r.DnsRebindingProtected.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+
+	obs, err := conn.ForeignHostStatus(context.Background())
+	if err != nil {
+		return false, err
+	}
+	return classifyForeignHostProbe(obs.ControlStatus, obs.ForeignStatus)
+}
+
+type mqlOllamaInternal struct {
+	// statusFetched is read outside statusLock on fetchStatus's fast path, so
+	// it is atomic. status is written before statusFetched is stored.
+	statusFetched atomic.Bool
+	// status is nil when the instance does not serve the status endpoint.
+	status     *api.StatusResponse
+	statusLock sync.Mutex
+}
+
+// fetchStatus returns the instance's /api/status answer, shared by every field
+// that reads it. It returns nil, nil when the instance does not serve the
+// endpoint.
+func (r *mqlOllama) fetchStatus() (*api.StatusResponse, error) {
+	if r.statusFetched.Load() {
+		return r.status, nil
+	}
+	r.statusLock.Lock()
+	defer r.statusLock.Unlock()
+	if r.statusFetched.Load() {
+		return r.status, nil
+	}
+	status, err := ollamaConn(r.MqlRuntime).Client().CloudStatusExperimental(context.Background())
+	if err != nil {
+		if !isEndpointUnavailable(err) {
+			return nil, err
+		}
+		status = nil
+	}
+	r.status = status
+	r.statusFetched.Store(true)
+	return r.status, nil
+}
+
+func (r *mqlOllama) cloudEnabled() (bool, error) {
+	status, err := r.fetchStatus()
+	if err != nil {
+		return false, err
+	}
+	if status == nil {
+		r.CloudEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
 	return !status.Cloud.Disabled, nil
+}
+
+func (r *mqlOllama) cloudDisabledSource() (string, error) {
+	status, err := r.fetchStatus()
+	if err != nil {
+		return "", err
+	}
+	// A server that predates the field answers without a source.
+	if status == nil || status.Cloud.Source == "" {
+		r.CloudDisabledSource.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return status.Cloud.Source, nil
 }
 
 func (r *mqlOllama) cloudAccount() (*mqlOllamaAccount, error) {
@@ -158,7 +355,13 @@ func isEndpointUnavailable(err error) bool {
 
 // isUnauthenticated reports whether the instance refused the request for lack
 // of credentials.
+// The client reports a 401 as an api.AuthorizationError and every other
+// error status as an api.StatusError.
 func isUnauthenticated(err error) bool {
+	var authErr api.AuthorizationError
+	if errors.As(err, &authErr) {
+		return true
+	}
 	var statusErr api.StatusError
 	if !errors.As(err, &statusErr) {
 		return false
@@ -166,7 +369,7 @@ func isUnauthenticated(err error) bool {
 	return statusErr.StatusCode == http.StatusUnauthorized || statusErr.StatusCode == http.StatusForbidden
 }
 
-func (r *mqlOllama) models() ([]interface{}, error) {
+func (r *mqlOllama) models() ([]any, error) {
 	conn := ollamaConn(r.MqlRuntime)
 	client := conn.Client()
 
@@ -175,7 +378,7 @@ func (r *mqlOllama) models() ([]interface{}, error) {
 		return nil, fmt.Errorf("failed to list models: %w", err)
 	}
 
-	res := make([]interface{}, 0, len(resp.Models))
+	res := make([]any, 0, len(resp.Models))
 	for _, m := range resp.Models {
 		mqlModel, err := CreateResource(r.MqlRuntime, "ollama.model", ollamaModelArgs(m))
 		if err != nil {
@@ -200,7 +403,7 @@ func (r *mqlOllama) models() ([]interface{}, error) {
 // and "llama3.1:8b") share one manifest digest, so keying on it would collapse
 // distinct models into a single cached resource.
 func ollamaModelArgs(m api.ListModelResponse) map[string]*llx.RawData {
-	families := make([]interface{}, len(m.Details.Families))
+	families := make([]any, len(m.Details.Families))
 	for i, f := range m.Details.Families {
 		families[i] = f
 	}
@@ -292,7 +495,7 @@ func initOllamaModel(runtime *plugin.Runtime, args map[string]*llx.RawData) (map
 	return nil, nil, modelNotFoundError(name)
 }
 
-func (r *mqlOllama) runningModels() ([]interface{}, error) {
+func (r *mqlOllama) runningModels() ([]any, error) {
 	conn := ollamaConn(r.MqlRuntime)
 	client := conn.Client()
 
@@ -301,7 +504,7 @@ func (r *mqlOllama) runningModels() ([]interface{}, error) {
 		return nil, fmt.Errorf("failed to list running models: %w", err)
 	}
 
-	res := make([]interface{}, 0, len(resp.Models))
+	res := make([]any, 0, len(resp.Models))
 	for _, m := range resp.Models {
 		mqlRunning, err := CreateResource(r.MqlRuntime, "ollama.runningModel", map[string]*llx.RawData{
 			"__id":          llx.StringData("running/" + m.Name),
@@ -309,6 +512,8 @@ func (r *mqlOllama) runningModels() ([]interface{}, error) {
 			"digest":        llx.StringData(m.Digest),
 			"expiresAt":     llx.TimeData(m.ExpiresAt),
 			"sizeVram":      llx.IntData(m.SizeVRAM),
+			"size":          llx.IntData(m.Size),
+			"runner":        optionalString(m.Runner),
 			"contextLength": llx.IntData(int64(m.ContextLength)),
 		})
 		if err != nil {
@@ -322,7 +527,11 @@ func (r *mqlOllama) runningModels() ([]interface{}, error) {
 }
 
 type mqlOllamaModelInternal struct {
-	fetched bool
+	// fetched is read on fetchShow's fast path, outside the mutex that guards
+	// the write, so it is atomic rather than a plain bool. show is written
+	// before fetched is stored and read only once fetched reads true, so that
+	// store and load order the two.
+	fetched atomic.Bool
 	show    *api.ShowResponse
 	lock    sync.Mutex
 
@@ -335,12 +544,12 @@ type mqlOllamaModelInternal struct {
 }
 
 func (r *mqlOllamaModel) fetchShow() (*api.ShowResponse, error) {
-	if r.fetched {
+	if r.fetched.Load() {
 		return r.show, nil
 	}
 	r.lock.Lock()
 	defer r.lock.Unlock()
-	if r.fetched {
+	if r.fetched.Load() {
 		return r.show, nil
 	}
 	conn := ollamaConn(r.MqlRuntime)
@@ -351,7 +560,7 @@ func (r *mqlOllamaModel) fetchShow() (*api.ShowResponse, error) {
 		return nil, err
 	}
 	r.show = show
-	r.fetched = true
+	r.fetched.Store(true)
 	return r.show, nil
 }
 
@@ -364,7 +573,47 @@ func (r *mqlOllamaModel) license() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return strings.TrimSpace(show.License), nil
+	return modelLicense(show), nil
+}
+
+// modelLicense joins the license layers the way the server joins them into
+// the deprecated license field, so the value stays the same. A server older
+// than the per-layer list sends only the joined text.
+func modelLicense(show *api.ShowResponse) string {
+	if len(show.Licenses) > 0 {
+		return strings.TrimSpace(strings.Join(show.Licenses, "\n"))
+	}
+	return strings.TrimSpace(show.License)
+}
+
+func (r *mqlOllamaModel) licenses() ([]any, error) {
+	show, err := r.fetchShow()
+	if err != nil {
+		return nil, err
+	}
+	// Trim each layer the way license() trims the joined text, so the two
+	// fields agree on a layer's content. A layer that is only whitespace is
+	// dropped.
+	res := make([]any, 0, len(show.Licenses))
+	for _, l := range show.Licenses {
+		if t := strings.TrimSpace(l); t != "" {
+			res = append(res, t)
+		}
+	}
+	return res, nil
+}
+
+func (r *mqlOllamaModel) servingContextLength() (int64, error) {
+	show, err := r.fetchShow()
+	if err != nil {
+		return 0, err
+	}
+	// Zero means the server does not know the limit without loading the model.
+	if show.ServingContextLength <= 0 {
+		r.ServingContextLength.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return int64(show.ServingContextLength), nil
 }
 
 func (r *mqlOllamaModel) modelfile() (string, error) {
@@ -375,14 +624,14 @@ func (r *mqlOllamaModel) modelfile() (string, error) {
 	return show.Modelfile, nil
 }
 
-func (r *mqlOllamaModel) adapters() ([]interface{}, error) {
+func (r *mqlOllamaModel) adapters() ([]any, error) {
 	show, err := r.fetchShow()
 	if err != nil {
 		return nil, err
 	}
 
 	targets := modelfileAdapters(show.Modelfile)
-	res := make([]interface{}, len(targets))
+	res := make([]any, len(targets))
 	for i, t := range targets {
 		res[i] = t
 	}
@@ -439,12 +688,12 @@ func (r *mqlOllamaModel) template() (string, error) {
 	return show.Template, nil
 }
 
-func (r *mqlOllamaModel) capabilities() ([]interface{}, error) {
+func (r *mqlOllamaModel) capabilities() ([]any, error) {
 	// The model listing reports capabilities, so asking every model to describe
 	// itself again would cost one extra request per installed model on a query
 	// that is often the whole point of the scan.
 	if len(r.listCapabilities) > 0 {
-		caps := make([]interface{}, len(r.listCapabilities))
+		caps := make([]any, len(r.listCapabilities))
 		for i, c := range r.listCapabilities {
 			caps[i] = c
 		}
@@ -455,7 +704,7 @@ func (r *mqlOllamaModel) capabilities() ([]interface{}, error) {
 	if err != nil {
 		return nil, err
 	}
-	caps := make([]interface{}, len(show.Capabilities))
+	caps := make([]any, len(show.Capabilities))
 	for i, c := range show.Capabilities {
 		caps[i] = string(c)
 	}
@@ -486,6 +735,55 @@ func (r *mqlOllamaModel) parser() (string, error) {
 		return "", err
 	}
 	return show.Parser, nil
+}
+
+func (r *mqlOllamaModel) requires() (string, error) {
+	show, err := r.fetchShow()
+	if err != nil {
+		return "", err
+	}
+	if show.Requires == "" {
+		r.Requires.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return show.Requires, nil
+}
+
+func (r *mqlOllamaModel) messages() ([]any, error) {
+	show, err := r.fetchShow()
+	if err != nil {
+		return nil, err
+	}
+
+	res := make([]any, 0, len(show.Messages))
+	for i, m := range show.Messages {
+		msg, err := CreateResource(r.MqlRuntime, "ollama.model.message", modelMessageArgs(r.Name.Data, i, m))
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, msg)
+	}
+	return res, nil
+}
+
+// modelMessageArgs builds the resource arguments for the message at index i of
+// a model's seeded conversation. The index keeps two identical messages of one
+// model apart.
+func modelMessageArgs(modelName string, i int, m api.Message) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":    llx.StringData(modelName + "/message/" + strconv.Itoa(i)),
+		"role":    llx.StringData(m.Role),
+		"content": llx.StringData(m.Content),
+	}
+}
+
+// optionalString returns a null for a value the server left out, so an absent
+// answer is not reported as an empty string.
+func optionalString(s string) *llx.RawData {
+	if s == "" {
+		return llx.NilData
+	}
+	return llx.StringData(s)
 }
 
 func (r *mqlOllamaModel) info() (*mqlOllamaModelInfo, error) {
@@ -531,6 +829,111 @@ func (r *mqlOllamaModel) info() (*mqlOllamaModelInfo, error) {
 	return res.(*mqlOllamaModelInfo), nil
 }
 
+func (r *mqlOllamaModel) templateSource() (string, error) {
+	show, err := r.fetchShow()
+	if err != nil {
+		return "", err
+	}
+	if show.TemplateSource == "" {
+		r.TemplateSource.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return show.TemplateSource, nil
+}
+
+// thinkValueString spells a think control the way a request carries it. The
+// server describes the accepted controls as booleans (on and off) or strings
+// (effort levels), so both kinds share one list.
+func thinkValueString(v any) string {
+	switch t := v.(type) {
+	case string:
+		return t
+	case bool:
+		return strconv.FormatBool(t)
+	default:
+		return fmt.Sprint(t)
+	}
+}
+
+func (r *mqlOllamaModel) thinkingValues() ([]any, error) {
+	show, err := r.fetchShow()
+	if err != nil {
+		return nil, err
+	}
+	if show.Thinking == nil {
+		r.ThinkingValues.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	values := make([]any, 0, len(show.Thinking.Values))
+	for _, v := range show.Thinking.Values {
+		values = append(values, thinkValueString(v))
+	}
+	return values, nil
+}
+
+func (r *mqlOllamaModel) thinkingDefault() (string, error) {
+	show, err := r.fetchShow()
+	if err != nil {
+		return "", err
+	}
+	if show.Thinking == nil || show.Thinking.Default == nil {
+		r.ThinkingDefault.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return thinkValueString(show.Thinking.Default), nil
+}
+
+func (r *mqlOllamaModel) projectorInfo() (any, error) {
+	show, err := r.fetchShow()
+	if err != nil {
+		return nil, err
+	}
+	if len(show.ProjectorInfo) == 0 {
+		r.ProjectorInfo.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return show.ProjectorInfo, nil
+}
+
+func (r *mqlOllamaModel) manifests() ([]any, error) {
+	show, err := r.fetchShow()
+	if err != nil {
+		return nil, err
+	}
+	// The server leaves the list out for a tag with a single manifest, and an
+	// older server never sends it, so an absent list says nothing.
+	if len(show.Manifests) == 0 {
+		r.Manifests.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res := make([]any, 0, len(show.Manifests))
+	for i, m := range show.Manifests {
+		mf, err := CreateResource(r.MqlRuntime, "ollama.model.manifest", modelManifestArgs(r.Name.Data, i, m))
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, mf)
+	}
+	return res, nil
+}
+
+// modelManifestArgs builds the resource arguments for one manifest under a
+// model's tag. The digest identifies the manifest; the position stands in only
+// when the server sent none.
+func modelManifestArgs(modelName string, i int, m api.ManifestSummary) map[string]*llx.RawData {
+	key := m.Digest
+	if key == "" {
+		key = strconv.Itoa(i)
+	}
+	return map[string]*llx.RawData{
+		"__id":     llx.StringData(modelName + "/manifest/" + key),
+		"digest":   llx.StringData(m.Digest),
+		"runner":   llx.StringData(m.Runner),
+		"format":   llx.StringData(m.Format),
+		"selected": llx.BoolData(m.Selected),
+	}
+}
+
 func getString(m map[string]any, key string) string {
 	if v, ok := m[key]; ok {
 		if s, ok := v.(string); ok {
@@ -556,14 +959,14 @@ func getArchInt(m map[string]any, arch, key string) int64 {
 	return getInt(m, arch+"."+key)
 }
 
-func getStringSlice(m map[string]any, key string) []interface{} {
+func getStringSlice(m map[string]any, key string) []any {
 	v, ok := m[key]
 	if !ok || v == nil {
-		return []interface{}{}
+		return []any{}
 	}
 	switch s := v.(type) {
 	case []any:
-		res := make([]interface{}, 0, len(s))
+		res := make([]any, 0, len(s))
 		for _, item := range s {
 			if str, ok := item.(string); ok {
 				res = append(res, str)
@@ -571,7 +974,7 @@ func getStringSlice(m map[string]any, key string) []interface{} {
 		}
 		return res
 	}
-	return []interface{}{}
+	return []any{}
 }
 
 func (r *mqlOllamaModelInfo) id() (string, error) {

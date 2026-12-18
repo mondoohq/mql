@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 
@@ -18,6 +19,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/core/resources/versions/semver"
 	"go.mondoo.com/mql/types"
 )
 
@@ -67,18 +69,172 @@ func (r *mqlOpenaiCodex) lastRefresh() (string, error) {
 	return auth.LastRefresh, nil
 }
 
-// codexConfig captures the top-level model settings from config.toml.
+// codexConfig captures the top-level model settings and the user-configured
+// MCP servers from config.toml.
 type codexConfig struct {
 	Model         string `toml:"model"`
 	ModelProvider string `toml:"model_provider"`
+	// McpServers are the `[mcp_servers.<name>]` tables. A stdio server sets
+	// command/args/env; a streamable HTTP server sets url.
+	McpServers map[string]codexTomlMcpServer `toml:"mcp_servers"`
+	// Plugins are the `[plugins."<plugin>@<marketplace>"]` tables. Codex loads an
+	// installed plugin only when its table sets enabled = true.
+	Plugins map[string]struct {
+		Enabled bool `toml:"enabled"`
+	} `toml:"plugins"`
+}
+
+// codexEnabledPlugins returns the active directory of every plugin installed in
+// codexDir and enabled in its config.toml. Codex installs a plugin under
+// plugins/cache/<marketplace>/<plugin>/<version> and enables it with
+// [plugins."<plugin>@<marketplace>"] enabled = true. The active version is
+// "local" when present, otherwise the highest one.
+//
+// .tmp/plugins is not read: it is Codex's copy of the whole curated plugin
+// catalog (github.com/openai/plugins), refreshed at startup, not what the user
+// installed.
+func codexEnabledPlugins(afs *afero.Afero, codexDir string) []subdirEntry {
+	data, err := afs.ReadFile(filepath.Join(codexDir, "config.toml"))
+	if err != nil {
+		return nil
+	}
+	var cfg codexConfig
+	if err := toml.Unmarshal(data, &cfg); err != nil {
+		return nil
+	}
+	return codexPluginDirs(afs, codexDir, &cfg)
+}
+
+// codexPluginDirs is codexEnabledPlugins for an already parsed config.toml.
+func codexPluginDirs(afs *afero.Afero, codexDir string, cfg *codexConfig) []subdirEntry {
+	var result []subdirEntry
+	for key, p := range cfg.Plugins {
+		name, marketplace, ok := strings.Cut(key, "@")
+		if !p.Enabled || !ok || !isSafePathSegment(name) || !isSafePathSegment(marketplace) {
+			continue
+		}
+		versions, err := listSubdirsAfero(afs, filepath.Join(codexDir, "plugins", "cache", marketplace, name))
+		if err != nil || len(versions) == 0 {
+			continue
+		}
+		result = append(result, subdirEntry{name: name, path: codexActiveVersion(versions).path})
+	}
+	sort.Slice(result, func(i, j int) bool { return result[i].name < result[j].name })
+	return result
+}
+
+// codexActiveVersion picks the version directory Codex loads: "local" when
+// present, otherwise the highest version. versions must not be empty.
+func codexActiveVersion(versions []subdirEntry) subdirEntry {
+	active := versions[0]
+	for _, v := range versions {
+		if v.name == "local" {
+			return v
+		}
+		if c, err := (semver.Parser{}).Compare(v.name, active.name); err == nil && c > 0 {
+			active = v
+		}
+	}
+	return active
+}
+
+// isSafePathSegment reports whether s can be joined as one path element.
+func isSafePathSegment(s string) bool {
+	return s != "" && s != "." && s != ".." && !strings.ContainsAny(s, `/\`)
+}
+
+// codexTomlMcpServer is one `[mcp_servers.<name>]` table in config.toml.
+// A streamable HTTP server sends static http_headers, headers whose values
+// come from environment variables (env_http_headers), a bearer token read
+// from bearer_token_env_var, or headers printed by http_headers_helper.
+// env_vars lists more environment variables passed to a stdio server, as
+// names or {name, source} tables. enabled = false turns the server off.
+type codexTomlMcpServer struct {
+	Command string            `toml:"command"`
+	Args    []string          `toml:"args"`
+	Env     map[string]string `toml:"env"`
+	URL     string            `toml:"url"`
+
+	EnvVars           []any             `toml:"env_vars"`
+	HTTPHeaders       map[string]string `toml:"http_headers"`
+	EnvHTTPHeaders    map[string]string `toml:"env_http_headers"`
+	BearerTokenEnvVar string            `toml:"bearer_token_env_var"`
+	HTTPHeadersHelper string            `toml:"http_headers_helper"`
+	Enabled           *bool             `toml:"enabled"`
+}
+
+// envNames returns the names of the environment variables the server gets:
+// the keys of env and every entry of env_vars.
+func (s codexTomlMcpServer) envNames() []string {
+	names := mapKeys(s.Env)
+	for _, v := range s.EnvVars {
+		switch e := v.(type) {
+		case string:
+			names = append(names, e)
+		case map[string]any:
+			if n, ok := e["name"].(string); ok {
+				names = append(names, n)
+			}
+		}
+	}
+	return mcpNames(names)
+}
+
+// hasEnv reports whether the server gets environment variables, set in env or
+// passed through from Codex's environment by env_vars.
+func (s codexTomlMcpServer) hasEnv() bool {
+	return len(s.envNames()) > 0
+}
+
+// headerNames returns the names of the HTTP headers configured for the
+// server, from http_headers and env_http_headers.
+func (s codexTomlMcpServer) headerNames() []string {
+	return mcpNames(mapKeys(s.HTTPHeaders), mapKeys(s.EnvHTTPHeaders))
+}
+
+// hasHeaders reports whether the server sends configured HTTP headers,
+// including a bearer token or headers from a helper command.
+func (s codexTomlMcpServer) hasHeaders() bool {
+	return len(s.HTTPHeaders) > 0 || len(s.EnvHTTPHeaders) > 0 ||
+		s.BearerTokenEnvVar != "" || s.HTTPHeadersHelper != ""
+}
+
+// enabled reports whether the server is on. Codex runs a server unless its
+// table sets enabled = false.
+func (s codexTomlMcpServer) enabled() bool {
+	return s.Enabled == nil || *s.Enabled
 }
 
 // mqlOpenaiCodexInternal caches the parsed config.toml so that model() and
-// modelProvider() do not each re-read and re-parse it.
+// modelProvider() do not each re-read and re-parse it, and the approval and
+// sandbox posture computed from every configuration layer.
 type mqlOpenaiCodexInternal struct {
 	configOnce      sync.Once
 	cachedConfig    *codexConfig
 	cachedConfigErr error
+
+	policyOnce sync.Once
+	policy     *codexPolicy
+	policyErr  error
+
+	pluginsOnce    sync.Once
+	enabledPlugins []subdirEntry
+	enabledErr     error
+}
+
+// loadEnabledPlugins returns the enabled plugins of the configuration directory,
+// computed once from the cached config.toml and shared by plugins(),
+// mcpServers() and connectors().
+func (r *mqlOpenaiCodex) loadEnabledPlugins() ([]subdirEntry, error) {
+	r.pluginsOnce.Do(func() {
+		cfg, err := r.loadConfig()
+		if err != nil {
+			r.enabledErr = err
+			return
+		}
+		r.enabledPlugins = codexPluginDirs(r.afs(), r.codexDir(), cfg)
+	})
+	return r.enabledPlugins, r.enabledErr
 }
 
 func (r *mqlOpenaiCodex) loadConfig() (*codexConfig, error) {
@@ -119,20 +275,14 @@ func (r *mqlOpenaiCodex) modelProvider() (string, error) {
 	return cfg.ModelProvider, nil
 }
 
-func (r *mqlOpenaiCodex) plugins() ([]interface{}, error) {
+func (r *mqlOpenaiCodex) plugins() ([]any, error) {
 	afs := r.afs()
-	pluginsDir := filepath.Join(r.codexDir(), ".tmp", "plugins", "plugins")
-
-	subdirs, err := listSubdirsAfero(afs, pluginsDir)
+	var result []any
+	enabled, err := r.loadEnabledPlugins()
 	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
-		}
 		return nil, err
 	}
-
-	var result []interface{}
-	for _, dir := range subdirs {
+	for _, dir := range enabled {
 		p := codexPluginInfo{name: dir.name}
 
 		// Read plugin.json
@@ -161,21 +311,19 @@ func (r *mqlOpenaiCodex) plugins() ([]interface{}, error) {
 		mcpExists, _ := afs.Exists(filepath.Join(dir.path, ".mcp.json"))
 		p.hasMcp = mcpExists
 
-		// Check for hooks
-		hooksExists, _ := afs.Exists(filepath.Join(dir.path, "hooks.json"))
-		p.hasHooks = hooksExists
+		p.hasHooks = codexPluginHasHooks(afs, dir.path, pj.Hooks)
 
-		capAny := make([]interface{}, len(p.capabilities))
+		capAny := make([]any, len(p.capabilities))
 		for i, c := range p.capabilities {
 			capAny[i] = c
 		}
-		skillAny := make([]interface{}, len(p.skillNames))
+		skillAny := make([]any, len(p.skillNames))
 		for i, s := range p.skillNames {
 			skillAny[i] = s
 		}
 
 		res, err := NewResource(r.MqlRuntime, "openai.codex.plugin", map[string]*llx.RawData{
-			"__id":         llx.StringData("openai.codex.plugin/" + dir.name),
+			"__id":         llx.StringData(aiChildID("openai.codex.plugin", r.codexDir(), dir.name)),
 			"name":         llx.StringData(dir.name),
 			"version":      llx.StringData(p.version),
 			"description":  llx.StringData(p.description),
@@ -194,43 +342,23 @@ func (r *mqlOpenaiCodex) plugins() ([]interface{}, error) {
 	return result, nil
 }
 
-func (r *mqlOpenaiCodex) skills() ([]interface{}, error) {
+func (r *mqlOpenaiCodex) skills() ([]any, error) {
 	afs := r.afs()
-	var result []interface{}
+	var result []any
 	seen := map[string]struct{}{}
 
-	for _, codexDir := range r.codexDirs() {
-		// system skills
-		systemSkillsDir := filepath.Join(codexDir, "skills", ".system")
-		if subdirs, err := listSubdirsAfero(afs, systemSkillsDir); err == nil {
-			for _, dir := range subdirs {
-				res, err := r.readCodexSkill(afs, dir.name, dir.path, "system", seen)
-				if err != nil {
-					return nil, err
-				}
-				if res != nil {
-					result = append(result, res)
-				}
+	dirs, err := r.codexDirs()
+	if err != nil {
+		return nil, err
+	}
+	for _, codexDir := range dirs {
+		for _, dir := range codexSkillDirs(afs, codexDir) {
+			res, err := r.readCodexSkill(afs, dir.name, dir.path, dir.plugin, seen)
+			if err != nil {
+				return nil, err
 			}
-		}
-
-		// plugin skills
-		pluginsDir := filepath.Join(codexDir, ".tmp", "plugins", "plugins")
-		if pluginDirs, err := listSubdirsAfero(afs, pluginsDir); err == nil {
-			for _, pluginDir := range pluginDirs {
-				skillDirs, err := listSubdirsAfero(afs, filepath.Join(pluginDir.path, "skills"))
-				if err != nil {
-					continue
-				}
-				for _, skillDir := range skillDirs {
-					res, err := r.readCodexSkill(afs, skillDir.name, skillDir.path, pluginDir.name, seen)
-					if err != nil {
-						return nil, err
-					}
-					if res != nil {
-						result = append(result, res)
-					}
-				}
+			if res != nil {
+				result = append(result, res)
 			}
 		}
 	}
@@ -238,9 +366,56 @@ func (r *mqlOpenaiCodex) skills() ([]interface{}, error) {
 	return result, nil
 }
 
+// codexSkillDir is a directory that may hold a Codex skill's SKILL.md.
+type codexSkillDir struct {
+	name   string
+	path   string
+	plugin string // "system" for bundled skills, the plugin name, or "" for user skills
+}
+
+// codexSkillDirs lists the skill directories under one Codex config dir:
+//
+//   - user skills, installed directly under skills/<name>
+//   - Codex's bundled skills under skills/.system/<name>
+//   - skills of enabled plugins under plugins/cache/<marketplace>/<plugin>/<version>/skills/<name>
+//
+// Hidden directories under skills/ other than .system are not skills.
+// Missing or unreadable directories are skipped.
+func codexSkillDirs(afs *afero.Afero, codexDir string) []codexSkillDir {
+	var dirs []codexSkillDir
+
+	skillsDir := filepath.Join(codexDir, "skills")
+	if subdirs, err := listSubdirsAfero(afs, skillsDir); err == nil {
+		for _, d := range subdirs {
+			if strings.HasPrefix(d.name, ".") {
+				continue
+			}
+			dirs = append(dirs, codexSkillDir{name: d.name, path: d.path})
+		}
+	}
+
+	if subdirs, err := listSubdirsAfero(afs, filepath.Join(skillsDir, ".system")); err == nil {
+		for _, d := range subdirs {
+			dirs = append(dirs, codexSkillDir{name: d.name, path: d.path, plugin: "system"})
+		}
+	}
+
+	for _, pluginDir := range codexEnabledPlugins(afs, codexDir) {
+		skillDirs, err := listSubdirsAfero(afs, filepath.Join(pluginDir.path, "skills"))
+		if err != nil {
+			continue
+		}
+		for _, d := range skillDirs {
+			dirs = append(dirs, codexSkillDir{name: d.name, path: d.path, plugin: pluginDir.name})
+		}
+	}
+
+	return dirs
+}
+
 // codexDirs returns the codex config dirs to scan: every user's ~/.codex, or
 // the explicit configPath override when it is not a per-user default.
-func (r *mqlOpenaiCodex) codexDirs() []string {
+func (r *mqlOpenaiCodex) codexDirs() ([]string, error) {
 	return resolvePerUserDirs(r.MqlRuntime, r.codexDir(), defaultCodexConfigDir, defaultCodexConfigDir, r.codexDir())
 }
 
@@ -261,20 +436,54 @@ func (r *mqlOpenaiCodex) readCodexSkill(afs *afero.Afero, name, dirPath, plugin 
 	return newCodexSkillResource(r.MqlRuntime, parseSkillMd(name, skillPath, string(data)), plugin)
 }
 
-func (r *mqlOpenaiCodex) mcpServers() ([]interface{}, error) {
-	afs := r.afs()
-	pluginsDir := filepath.Join(r.codexDir(), ".tmp", "plugins", "plugins")
+func (r *mqlOpenaiCodex) mcpServers() ([]any, error) {
+	var result []any
 
-	subdirs, err := listSubdirsAfero(afs, pluginsDir)
+	// Servers the user configured in config.toml. No plugin declared them, so
+	// `plugin` is empty.
+	cfg, err := r.loadConfig()
 	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
-		}
 		return nil, err
 	}
+	names := make([]string, 0, len(cfg.McpServers))
+	for name := range cfg.McpServers {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	configFile := filepath.Join(r.codexDir(), "config.toml")
+	for _, name := range names {
+		srv := cfg.McpServers[name]
+		fields := map[string]*llx.RawData{
+			"__id":    llx.StringData(aiChildID("openai.codex.mcpServer", r.codexDir(), "", name)),
+			"name":    llx.StringData(name),
+			"type":    llx.StringData(deriveMcpTransport("", srv.Command, srv.URL)),
+			"command": llx.StringData(srv.Command),
+			"args":    mcpArgsData(srv.Args),
+			"url":     llx.StringData(redactURL(srv.URL)),
+			"hasEnv":  llx.BoolData(srv.hasEnv()),
+			"note":    llx.StringData(""),
+			"plugin":  llx.StringData(""),
 
-	var result []interface{}
-	for _, dir := range subdirs {
+			"hasHeaders":  llx.BoolData(srv.hasHeaders()),
+			"headerNames": mcpHeaderNamesData(srv.headerNames()),
+			"enabled":     llx.BoolData(srv.enabled()),
+			"source":      llx.StringData(configFile),
+		}
+		setMcpServerShape(fields, srv.Command, srv.Args, srv.URL, srv.envNames())
+		res, err := NewResource(r.MqlRuntime, "openai.codex.mcpServer", fields)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, res)
+	}
+
+	// Servers declared by installed plugins.
+	afs := r.afs()
+	enabled, err := r.loadEnabledPlugins()
+	if err != nil {
+		return nil, err
+	}
+	for _, dir := range enabled {
 		mcpPath := filepath.Join(dir.path, ".mcp.json")
 
 		var mcpConfig struct {
@@ -284,22 +493,29 @@ func (r *mqlOpenaiCodex) mcpServers() ([]interface{}, error) {
 		if err != nil {
 			continue
 		}
-		if err := json.Unmarshal(data, &mcpConfig); err != nil {
+		if err := unmarshalJSONConfig(data, &mcpConfig); err != nil {
 			continue
 		}
 
 		for name, srv := range mcpConfig.McpServers {
-			res, err := NewResource(r.MqlRuntime, "openai.codex.mcpServer", map[string]*llx.RawData{
-				"__id":    llx.StringData("openai.codex.mcpServer/" + dir.name + "/" + name),
+			fields := map[string]*llx.RawData{
+				"__id":    llx.StringData(aiChildID("openai.codex.mcpServer", r.codexDir(), dir.name, name)),
 				"name":    llx.StringData(name),
 				"type":    llx.StringData(deriveMcpTransport(srv.Type, srv.Command, srv.URL)),
 				"command": llx.StringData(srv.Command),
-				"args":    strSliceToArrayData(srv.Args),
-				"url":     llx.StringData(srv.URL),
+				"args":    mcpArgsData(srv.Args),
+				"url":     llx.StringData(redactURL(srv.URL)),
 				"hasEnv":  llx.BoolData(len(srv.Env) > 0),
 				"note":    llx.StringData(srv.Note),
 				"plugin":  llx.StringData(dir.name),
-			})
+
+				"hasHeaders":  llx.BoolData(len(srv.Headers) > 0),
+				"headerNames": mcpHeaderNamesData(mapKeys(srv.Headers)),
+				"enabled":     llx.BoolData(srv.Enabled == nil || *srv.Enabled),
+				"source":      llx.StringData(mcpPath),
+			}
+			setMcpServerShape(fields, srv.Command, srv.Args, srv.URL, mapKeys(srv.Env))
+			res, err := NewResource(r.MqlRuntime, "openai.codex.mcpServer", fields)
 			if err != nil {
 				return nil, err
 			}
@@ -309,20 +525,14 @@ func (r *mqlOpenaiCodex) mcpServers() ([]interface{}, error) {
 	return result, nil
 }
 
-func (r *mqlOpenaiCodex) connectors() ([]interface{}, error) {
+func (r *mqlOpenaiCodex) connectors() ([]any, error) {
 	afs := r.afs()
-	pluginsDir := filepath.Join(r.codexDir(), ".tmp", "plugins", "plugins")
-
-	subdirs, err := listSubdirsAfero(afs, pluginsDir)
+	var result []any
+	enabled, err := r.loadEnabledPlugins()
 	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
-		}
 		return nil, err
 	}
-
-	var result []interface{}
-	for _, dir := range subdirs {
+	for _, dir := range enabled {
 		var appConfig struct {
 			Apps map[string]struct {
 				ID string `json:"id"`
@@ -334,7 +544,7 @@ func (r *mqlOpenaiCodex) connectors() ([]interface{}, error) {
 
 		for connName, app := range appConfig.Apps {
 			res, err := NewResource(r.MqlRuntime, "openai.codex.connector", map[string]*llx.RawData{
-				"__id":   llx.StringData("openai.codex.connector/" + dir.name + "/" + connName),
+				"__id":   llx.StringData(aiChildID("openai.codex.connector", r.codexDir(), dir.name, connName)),
 				"name":   llx.StringData(connName),
 				"id":     llx.StringData(app.ID),
 				"plugin": llx.StringData(dir.name),
@@ -362,9 +572,26 @@ type codexTokensJSON struct {
 
 type codexPluginJSON struct {
 	Version     string              `json:"version"`
+	Hooks       json.RawMessage     `json:"hooks"`
 	Description string              `json:"description"`
 	Author      *codexAuthorJSON    `json:"author"`
 	Interface   *codexInterfaceJSON `json:"interface"`
+}
+
+// codexPluginHasHooks reports whether a plugin declares hooks. Codex reads
+// them from the manifest's `hooks` entry (a path, a list of paths, an inline
+// hooks object, or a list of them) when present, otherwise from the plugin's
+// hooks/hooks.json (codex-rs/core-plugins/src/loader.rs).
+func codexPluginHasHooks(afs *afero.Afero, pluginDir string, manifestHooks json.RawMessage) bool {
+	switch v := bytes.TrimSpace(manifestHooks); {
+	case len(v) == 0 || bytes.Equal(v, []byte("null")):
+		exists, _ := afs.Exists(filepath.Join(pluginDir, "hooks", "hooks.json"))
+		return exists
+	case bytes.Equal(v, []byte(`""`)), bytes.Equal(v, []byte("[]")), bytes.Equal(v, []byte("{}")):
+		return false
+	default:
+		return true
+	}
 }
 
 type codexAuthorJSON struct {
@@ -383,6 +610,8 @@ type codexMcpServerEntry struct {
 	URL     string            `json:"url"`
 	Env     map[string]string `json:"env"`
 	Note    string            `json:"note"`
+	Headers map[string]string `json:"headers"`
+	Enabled *bool             `json:"enabled"`
 }
 
 type codexPluginInfo struct {
@@ -464,7 +693,7 @@ func (r *mqlOpenaiCodexRepo) id() (string, error) {
 	return "openai.codex.repo/" + r.Path.Data, nil
 }
 
-func (r *mqlOpenaiCodex) repos() ([]interface{}, error) {
+func (r *mqlOpenaiCodex) repos() ([]any, error) {
 	return gitReposFromPaths(r.MqlRuntime, "openai.codex.repo", r.sessionWorkingDirs())
 }
 

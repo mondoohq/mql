@@ -4,9 +4,11 @@
 package resources
 
 import (
+	"net/url"
 	"strconv"
+	"strings"
 
-	gitlab "gitlab.com/gitlab-org/api/client-go/v2"
+	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/gitlab/connection"
@@ -57,6 +59,8 @@ type mqlGitlabProjectContainerExpirationPolicyInternal struct {
 
 type mqlGitlabProjectPackageInternal struct {
 	packageProjectID int64
+	cacheCreatorID   int64
+	cachePipeline    *gitlab.PackagePipeline
 }
 
 // -----------------------------------------------------------------------------
@@ -64,9 +68,8 @@ type mqlGitlabProjectPackageInternal struct {
 // -----------------------------------------------------------------------------
 
 // containerRegistryRepositories lists the project's container registry
-// repositories. Returns an empty list on 403/404 — projects without
-// container registry enabled, or tokens without registry scope, should
-// not fail the whole resource graph.
+// repositories. A project without the container registry answers 404, which
+// reads as an empty list; a 403 is a refusal.
 func (p *mqlGitlabProject) containerRegistryRepositories() ([]any, error) {
 	conn := p.MqlRuntime.Connection.(*connection.GitLabConnection)
 	projectID := int(p.Id.Data)
@@ -75,17 +78,17 @@ func (p *mqlGitlabProject) containerRegistryRepositories() ([]any, error) {
 	for {
 		repos, resp, err := conn.Client().ContainerRegistry.ListProjectRegistryRepositories(projectID,
 			&gitlab.ListProjectRegistryRepositoriesOptions{
-				ListOptions: gitlab.ListOptions{Page: page, PerPage: 50},
+				Page: page, PerPage: 50,
 				// GitLab omits tags_count unless it is requested, and the SDK
 				// models it as a plain int64 — without this every repository
 				// reports tagsCount: 0.
 				TagsCount: gitlab.Ptr(true),
 			})
 		if err != nil {
-			if resp != nil && (resp.StatusCode == 403 || resp.StatusCode == 404) {
-				return []any{}, nil
+			if err = gatedError(err); err != nil {
+				return nil, err
 			}
-			return nil, err
+			return []any{}, nil
 		}
 		all = append(all, repos...)
 		if resp.NextPage == 0 {
@@ -103,12 +106,12 @@ func (g *mqlGitlabGroup) containerRegistryRepositories() ([]any, error) {
 	page := int64(1)
 	for {
 		repos, resp, err := conn.Client().ContainerRegistry.ListGroupRegistryRepositories(groupID,
-			&gitlab.ListGroupRegistryRepositoriesOptions{ListOptions: gitlab.ListOptions{Page: page, PerPage: 50}})
+			&gitlab.ListGroupRegistryRepositoriesOptions{Page: page, PerPage: 50})
 		if err != nil {
-			if resp != nil && (resp.StatusCode == 403 || resp.StatusCode == 404) {
-				return []any{}, nil
+			if err = gatedError(err); err != nil {
+				return nil, err
 			}
-			return nil, err
+			return []any{}, nil
 		}
 		all = append(all, repos...)
 		if resp.NextPage == 0 {
@@ -173,12 +176,12 @@ func (r *mqlGitlabProjectContainerRegistryRepository) tags() ([]any, error) {
 	var all []*gitlab.RegistryRepositoryTag
 	for {
 		tags, resp, err := conn.Client().ContainerRegistry.ListRegistryRepositoryTags(projectID, repoID,
-			&gitlab.ListRegistryRepositoryTagsOptions{ListOptions: gitlab.ListOptions{Page: page, PerPage: 100}})
+			&gitlab.ListRegistryRepositoryTagsOptions{Page: page, PerPage: 100})
 		if err != nil {
-			if resp != nil && (resp.StatusCode == 403 || resp.StatusCode == 404) {
-				return []any{}, nil
+			if err = gatedError(err); err != nil {
+				return nil, err
 			}
-			return nil, err
+			return []any{}, nil
 		}
 		all = append(all, tags...)
 		if resp.NextPage == 0 {
@@ -233,11 +236,11 @@ func (p *mqlGitlabProject) containerExpirationPolicy() (*mqlGitlabProjectContain
 	conn := p.MqlRuntime.Connection.(*connection.GitLabConnection)
 	project, err := p.projectDetails(conn)
 	if err != nil {
-		if p.detailsStatusCode == 403 || p.detailsStatusCode == 404 {
-			p.ContainerExpirationPolicy.State = plugin.StateIsSet | plugin.StateIsNull
-			return nil, nil
+		if err = gatedError(err); err != nil {
+			return nil, err
 		}
-		return nil, err
+		p.ContainerExpirationPolicy.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
 	}
 	policy := project.ContainerExpirationPolicy
 	if policy == nil {
@@ -284,10 +287,10 @@ func (p *mqlGitlabProject) containerRegistryProtectionRules() ([]any, error) {
 	for {
 		rules, resp, err := conn.Client().ContainerRegistryProtectionRules.ListContainerRegistryProtectionRules(projectID, nextOpts...)
 		if err != nil {
-			if resp != nil && (resp.StatusCode == 403 || resp.StatusCode == 404) {
-				return []any{}, nil
+			if err = gatedError(err); err != nil {
+				return nil, err
 			}
-			return nil, err
+			return []any{}, nil
 		}
 		all = append(all, rules...)
 		next, hasNext := gitlab.WithNext(resp)
@@ -325,12 +328,12 @@ func (p *mqlGitlabProject) packages() ([]any, error) {
 	var all []*gitlab.Package
 	for {
 		pkgs, resp, err := conn.Client().Packages.ListProjectPackages(projectID,
-			&gitlab.ListProjectPackagesOptions{ListOptions: gitlab.ListOptions{Page: page, PerPage: 100}})
+			&gitlab.ListProjectPackagesOptions{Page: page, PerPage: 100})
 		if err != nil {
-			if resp != nil && (resp.StatusCode == 403 || resp.StatusCode == 404) {
-				return []any{}, nil
+			if err = gatedError(err); err != nil {
+				return nil, err
 			}
-			return nil, err
+			return []any{}, nil
 		}
 		all = append(all, pkgs...)
 		if resp.NextPage == 0 {
@@ -348,12 +351,12 @@ func (g *mqlGitlabGroup) packages() ([]any, error) {
 	var all []*gitlab.GroupPackage
 	for {
 		pkgs, resp, err := conn.Client().Packages.ListGroupPackages(groupID,
-			&gitlab.ListGroupPackagesOptions{ListOptions: gitlab.ListOptions{Page: page, PerPage: 100}})
+			&gitlab.ListGroupPackagesOptions{Page: page, PerPage: 100})
 		if err != nil {
-			if resp != nil && (resp.StatusCode == 403 || resp.StatusCode == 404) {
-				return []any{}, nil
+			if err = gatedError(err); err != nil {
+				return nil, err
 			}
-			return nil, err
+			return []any{}, nil
 		}
 		all = append(all, pkgs...)
 		if resp.NextPage == 0 {
@@ -412,7 +415,95 @@ func buildMqlPackage(runtime *plugin.Runtime, pkg *gitlab.Package, projectID int
 	}
 	mqlPkg := res.(*mqlGitlabProjectPackage)
 	mqlPkg.packageProjectID = projectID
+	mqlPkg.cacheCreatorID, mqlPkg.cachePipeline = packageProvenance(pkg)
 	return mqlPkg, nil
+}
+
+// packageProvenance returns the id of the user who published the package and
+// the pipeline that last built it. GitLab sends creator_id: null when no
+// creator is recorded and omits pipeline when the package was not built in
+// CI/CD or the caller cannot read pipelines; the ids then come back as 0 and
+// the pipeline as nil. The deprecated pipelines array is always empty and is
+// not consulted.
+func packageProvenance(pkg *gitlab.Package) (creatorID int64, pipeline *gitlab.PackagePipeline) {
+	if pkg == nil {
+		return 0, nil
+	}
+	if pkg.Pipeline != nil && pkg.Pipeline.ID > 0 {
+		pipeline = pkg.Pipeline
+	}
+	return pkg.CreatorID, pipeline
+}
+
+// pipelineProjectPath extracts the project's full path from a pipeline web
+// URL such as https://gitlab.example.com/group/sub/proj/-/pipelines/42. A job
+// in one project can publish into another project's registry, so the
+// pipeline's project is not necessarily the package's project. Returns ""
+// when the URL does not have that shape.
+func pipelineProjectPath(webURL string) string {
+	u, err := url.Parse(webURL)
+	if err != nil {
+		return ""
+	}
+	path := strings.Trim(u.Path, "/")
+	idx := strings.Index(path, "/-/pipelines/")
+	if idx <= 0 {
+		return ""
+	}
+	return path[:idx]
+}
+
+// creator returns the user who published the package, or null when GitLab
+// does not record one.
+func (p *mqlGitlabProjectPackage) creator() (*mqlGitlabUser, error) {
+	if p.cacheCreatorID <= 0 {
+		p.Creator.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := NewResource(p.MqlRuntime, "gitlab.user", map[string]*llx.RawData{
+		"id": llx.IntData(p.cacheCreatorID),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlGitlabUser), nil
+}
+
+// pipeline returns the pipeline that most recently built the package. The
+// package payload carries only a subset of the pipeline's fields (no iid,
+// source, or name), so the full pipeline is fetched to avoid caching a
+// partial gitlab.project.pipeline under the same id that project.pipelines
+// would reuse. The pipeline is looked up in the project named by its web URL,
+// falling back to the package's project.
+func (p *mqlGitlabProjectPackage) pipeline() (*mqlGitlabProjectPipeline, error) {
+	if p.cachePipeline == nil {
+		p.Pipeline.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	var pid any = p.packageProjectID
+	if path := pipelineProjectPath(p.cachePipeline.WebURL); path != "" {
+		pid = path
+	} else if p.packageProjectID <= 0 {
+		p.Pipeline.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	conn := p.MqlRuntime.Connection.(*connection.GitLabConnection)
+	pl, resp, err := conn.Client().Pipelines.GetPipeline(pid, p.cachePipeline.ID)
+	// An instance served under a relative URL root prefixes the path, so a
+	// 404 on the URL-derived project retries against the package's project.
+	if err != nil && resp != nil && resp.StatusCode == 404 && p.packageProjectID > 0 {
+		if _, isPath := pid.(string); isPath {
+			pl, _, err = conn.Client().Pipelines.GetPipeline(p.packageProjectID, p.cachePipeline.ID)
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	if pl == nil {
+		p.Pipeline.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return newMqlGitlabPipelineFromDetail(p.MqlRuntime, pl)
 }
 
 func (p *mqlGitlabProjectPackage) project() (*mqlGitlabProject, error) {
@@ -441,12 +532,12 @@ func (p *mqlGitlabProjectPackage) files() ([]any, error) {
 	var all []*gitlab.PackageFile
 	for {
 		files, resp, err := conn.Client().Packages.ListPackageFiles(projectID, packageID,
-			&gitlab.ListPackageFilesOptions{ListOptions: gitlab.ListOptions{Page: page, PerPage: 100}})
+			&gitlab.ListPackageFilesOptions{Page: page, PerPage: 100})
 		if err != nil {
-			if resp != nil && (resp.StatusCode == 403 || resp.StatusCode == 404) {
-				return []any{}, nil
+			if err = gatedError(err); err != nil {
+				return nil, err
 			}
-			return nil, err
+			return []any{}, nil
 		}
 		all = append(all, files...)
 		if resp.NextPage == 0 {
@@ -495,15 +586,15 @@ func (p *mqlGitlabProject) packageProtectionRules() ([]any, error) {
 	projectID := int(p.Id.Data)
 
 	var all []*gitlab.PackageProtectionRule
-	opts := &gitlab.ListPackageProtectionRulesOptions{ListOptions: gitlab.ListOptions{PerPage: 100}}
+	opts := &gitlab.ListPackageProtectionRulesOptions{PerPage: 100}
 	var nextOpts []gitlab.RequestOptionFunc
 	for {
 		rules, resp, err := conn.Client().ProtectedPackages.ListPackageProtectionRules(projectID, opts, nextOpts...)
 		if err != nil {
-			if resp != nil && (resp.StatusCode == 403 || resp.StatusCode == 404) {
-				return []any{}, nil
+			if err = gatedError(err); err != nil {
+				return nil, err
 			}
-			return nil, err
+			return []any{}, nil
 		}
 		all = append(all, rules...)
 		next, hasNext := gitlab.WithNext(resp)

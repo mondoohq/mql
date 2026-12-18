@@ -212,9 +212,10 @@ private hetzner.network.exposure @defaults("internetReachable hasPublicIp") {
   firewallAllowsIngress bool
   // Ingress rules or services that admit traffic from any address
   //
-  // For a server, the firewall inbound rules whose source is 0.0.0.0/0 or ::/0,
-  // each with keys direction, protocol, sourceIps, destinationIps, and optional
-  // port and description. For a load balancer, the public forwarding services,
+  // For a server, the firewall inbound rules whose source admits the internet
+  // (the rules hetzner.firewall.rule reports as openToInternet), each with keys
+  // direction, protocol, sourceIps, destinationIps, and optional port and
+  // description. For a load balancer, the public forwarding services,
   // each with keys protocol, listenPort, and destinationPort.
   openIngressRules []dict
 }
@@ -304,7 +305,8 @@ private hetzner.serverType @defaults("id name cores memory") {
   //
   // Reports 0 for every server type after 2024-08-05, when Hetzner moved the
   // included traffic allowance into per-location pricing and stopped
-  // publishing it on the type itself. Carried for inventory completeness.
+  // publishing it on the type itself. Carried for inventory completeness. The
+  // allowance in effect is includedTraffic on each entry in locations.
   includedTraffic int
   // Per-location availability and deprecation info
   locations() []hetzner.serverType.location
@@ -327,6 +329,10 @@ private hetzner.serverType.location @defaults("available recommended") {
   // `unavailableAfter` (timestamp after which new servers of this type can
   // no longer be created). Empty when the type is not deprecated here.
   deprecation dict
+  // Included monthly traffic in bytes for servers of this type in this location
+  //
+  // Null when Hetzner publishes no pricing for the server type in this location.
+  includedTraffic int
 }
 
 // Hetzner Cloud image (system image, snapshot, backup, or app)
@@ -368,8 +374,20 @@ private hetzner.image @defaults("id name type") {
   // Deletion protection state as `delete` (bool). When true, the image
   // cannot be deleted until protection is disabled.
   protection dict
-  // Deprecation timestamp (nullable)
-  deprecated time
+  // Deprecation announcement timestamp
+  //
+  // Deprecated in favor of hetzner.image.deprecation, which reports the same
+  // announcement alongside the date the image stops being available. Null when
+  // the image is not deprecated.
+  deprecated @maturity("deprecated") time
+  // Deprecation schedule
+  //
+  // Empty when the image is not deprecated. When present it carries
+  // `announced` (timestamp the deprecation was announced) and
+  // `unavailableAfter` (timestamp after which the image can no longer be used
+  // to create servers), which is what tells a fleet booting from a retiring
+  // image how long it has to migrate.
+  deprecation dict
   // Deletion timestamp (nullable)
   deleted time
   // User-defined labels for organizing the resource
@@ -472,9 +490,10 @@ private hetzner.volume @defaults("id name size") {
 // load balancers attach to for internal traffic. Select a network by its
 // numeric id, for example hetzner.network(id: 4711). The ipRange field holds the
 // overall CIDR, subnets carves it into per-zone ranges, and staticRoutes lists
-// the next-hop entries with the gateway resolved to a server. Inspect servers and loadBalancers to see what is attached,
-// and exposeRoutesToVswitch to check whether the network's routes are advertised
-// to a connected vSwitch.
+// the next-hop entries with the gateway resolved to a server. Inspect servers and
+// loadBalancers to see what is attached, members for each attachment's IP,
+// subnet, and status, and exposeRoutesToVswitch to check whether the network's
+// routes are advertised to a connected vSwitch.
 private hetzner.network @defaults("id name ipRange") {
   init(id? int)
   // Network ID
@@ -487,11 +506,18 @@ private hetzner.network @defaults("id name ipRange") {
   created time
   // Subnets carved out of the network's IP range
   //
-  // Each subnet is a dict with `type` (cloud, server, or vswitch), `ipRange`,
-  // `networkZone`, `gateway`, and `vswitchId`. A `vswitchId` other than 0
-  // attaches the subnet to a Hetzner vSwitch, extending the network to
-  // dedicated servers and other networks outside this project.
-  subnets []dict
+  // Deprecated in favor of subnetworks, which carries the same values as
+  // fields. Each entry is a dict with `type` (cloud, server, or vswitch),
+  // `ipRange`, `networkZone`, `gateway`, and `vswitchId`.
+  subnets @maturity("deprecated") @replaced_by("hetzner.network.subnetworks") []dict
+  // Subnets carved out of the network's IP range
+  //
+  // Each subnet reports its `type`, `ipRange`, `networkZone`, `gateway`, and
+  // `vswitchId`. A subnet of type vswitch attaches the network to a Hetzner
+  // vSwitch, extending it to dedicated servers outside this project that no
+  // cloud firewall covers. For example,
+  // `hetzner.networks.all(subnetworks.none(type == "vswitch"))`.
+  subnetworks() []hetzner.network.subnet
   // Static routes as raw dicts
   //
   // Deprecated in favor of staticRoutes, which carries the same destination
@@ -509,6 +535,13 @@ private hetzner.network @defaults("id name ipRange") {
   servers() []hetzner.server
   // Load balancers attached to this network
   loadBalancers() []hetzner.loadBalancer
+  // Servers and load balancers attached to this network, with their attachment state
+  //
+  // Each member reports its private IP, alias IPs, the subnet it sits in, and
+  // the attachment `status`. A member in status `error` may run with an
+  // outdated network configuration and may be unreachable on the network. For
+  // example, `hetzner.networks.all(members.all(status == "ok"))`.
+  members() []hetzner.network.member
   // Whether routes are exposed to vSwitch
   exposeRoutesToVswitch bool
   // Resource protection (delete)
@@ -522,6 +555,22 @@ private hetzner.network @defaults("id name ipRange") {
   // time. A route or subnet that widened the network's reach is traceable
   // only here.
   actions() []hetzner.action
+}
+
+// Subnet of a Hetzner Cloud network
+private hetzner.network.subnet @defaults("type ipRange networkZone") {
+  // Network the subnet belongs to
+  network() hetzner.network
+  // Subnet type (cloud, server, or vswitch)
+  type string
+  // IP range in CIDR notation
+  ipRange string
+  // Network zone the subnet is in (for example eu-central)
+  networkZone string
+  // Gateway address of the subnet
+  gateway string
+  // ID of the vSwitch the subnet attaches to; 0 when the subnet is not of type vswitch
+  vswitchId int
 }
 
 // Static route in a Hetzner Cloud network
@@ -547,6 +596,35 @@ private hetzner.network.route @defaults("destination gateway") {
   // server in the project holds it, which is what a gateway pointing at a
   // vSwitch or at hardware outside the project looks like.
   gatewayServer() hetzner.server
+}
+
+// Resource attached to a Hetzner Cloud network
+//
+// A server or load balancer attached to a project network, with its private
+// IP, alias IPs, the subnet it sits in, and the state of the attachment. The
+// `server` or `loadBalancer` field resolves the attached resource according
+// to `type`.
+private hetzner.network.member @defaults("type ip status") {
+  // Network the resource is attached to
+  network() hetzner.network
+  // Member type (server or load_balancer)
+  type string
+  // Private IP address on the network
+  ip string
+  // Alias IPs on the network
+  aliasIps []string
+  // Subnet the member's IP belongs to, in CIDR notation
+  subnet string
+  // Attachment status (ok, attaching, detaching, updating, error)
+  //
+  // `error` means the last operation on the attachment failed: the member's
+  // network configuration may be out of date and it may be unreachable within
+  // the network.
+  status string
+  // Attached server; null when the member is not a server
+  server() hetzner.server
+  // Attached load balancer; null when the member is not a load balancer
+  loadBalancer() hetzner.loadBalancer
 }
 
 // Hetzner Cloud floating IP
@@ -599,7 +677,7 @@ private hetzner.floatingIp @defaults("id ip type") {
 // or replaced. Reports the address and `type`, whether it is currently
 // `blocked`, the `autoDelete` behavior that removes it alongside its
 // assignee, the reverse DNS records, delete protection, and the server
-// it is assigned to. Select a primary IP by its numeric id, for example
+// or load balancer it is assigned to. Select a primary IP by its numeric id, for example
 // `hetzner.primaryIp(id: 12345)`.
 private hetzner.primaryIp @defaults("id ip type") {
   init(id? int)
@@ -611,7 +689,10 @@ private hetzner.primaryIp @defaults("id ip type") {
   ip string
   // Name
   name string
-  // Assignee type (server)
+  // Assignee type (server, unassigned)
+  //
+  // A Primary IP held by a load balancer is linked from the load balancer
+  // side; see loadBalancer.
   assigneeType string
   // ID of the assigned resource (0 if unassigned)
   assigneeId int
@@ -623,6 +704,11 @@ private hetzner.primaryIp @defaults("id ip type") {
   location() hetzner.location
   // Server the IP is assigned to (nullable)
   server() hetzner.server
+  // Load balancer the IP is assigned to
+  //
+  // The load balancer whose public IPv4 or IPv6 address is this Primary IP.
+  // Null when the IP is held by a server or is unassigned.
+  loadBalancer() hetzner.loadBalancer
   // Reverse DNS entries [{ip, dnsPtr}]
   dnsPtr []dict
   // Resource protection (delete)
@@ -656,15 +742,32 @@ hetzner.loadBalancer @defaults("id name") {
   name string
   // Public network configuration
   //
-  // Dict with keys enabled (whether the load balancer has a public
-  // interface), and ipv4 and ipv6 (the assigned public addresses). When
-  // enabled is false the load balancer is reachable only over attached
-  // private networks.
-  publicNet dict
+  // Deprecated in favor of publicNetwork, which carries the same values as
+  // fields. Dict with keys enabled, ipv4, and ipv6.
+  publicNet @maturity("deprecated") @replaced_by("hetzner.loadBalancer.publicNetwork") dict
+  // Public network interface
+  //
+  // Whether the public interface is `enabled` and the public `ipv4` and
+  // `ipv6` addresses. When enabled is false the load balancer is reachable
+  // only over attached private networks. For example,
+  // `hetzner.loadBalancers.all(publicNetwork.enabled == false)`.
+  publicNetwork() hetzner.loadBalancer.publicNetwork
   // Reverse DNS (PTR) record for the public IPv4 address; empty when unset or the load balancer has no public interface
   publicIpv4DnsPtr string
   // Reverse DNS (PTR) record for the public IPv6 address; empty when unset or the load balancer has no public interface
   publicIpv6DnsPtr string
+  // Whether the public IPv4 address is blocked by Hetzner abuse handling
+  //
+  // Null when the load balancer has no public IPv4 address.
+  publicIpv4Blocked bool
+  // Whether the public IPv6 address is blocked by Hetzner abuse handling
+  //
+  // Null when the load balancer has no public IPv6 address.
+  publicIpv6Blocked bool
+  // Primary IP that provides the public IPv4 address (nullable)
+  primaryIpv4() hetzner.primaryIp
+  // Primary IP that provides the public IPv6 address (nullable)
+  primaryIpv6() hetzner.primaryIp
   // Private network attachments
   privateNet() []hetzner.loadBalancer.privateNet
   // Location
@@ -714,6 +817,16 @@ hetzner.loadBalancer @defaults("id name") {
   actions() []hetzner.action
 }
 
+// Public network interface of a Hetzner Cloud load balancer
+private hetzner.loadBalancer.publicNetwork @defaults("enabled ipv4") {
+  // Whether the load balancer has a public interface
+  enabled bool
+  // Public IPv4 address; empty when the public interface is disabled
+  ipv4 string
+  // Public IPv6 address; empty when the public interface is disabled
+  ipv6 string
+}
+
 // Hetzner Cloud load balancer private network attachment
 private hetzner.loadBalancer.privateNet @defaults("ip") {
   // Load balancer the network is attached to
@@ -738,20 +851,76 @@ private hetzner.loadBalancer.service @defaults("protocol listenPort") {
   proxyProtocol bool
   // Health check configuration
   //
-  // Dict with keys protocol (tcp or http), port, interval and timeout in
-  // seconds, and retries. For http checks it also carries an http key
-  // holding {domain, path, response, statusCodes, tls}.
-  healthCheck dict
+  // Deprecated in favor of healthProbe, which carries the same values as
+  // fields. Dict with keys protocol, port, interval, timeout, retries, and
+  // for http checks an http key holding {domain, path, response,
+  // statusCodes, tls}.
+  healthCheck @maturity("deprecated") @replaced_by("hetzner.loadBalancer.service.healthProbe") dict
   // Session persistence and HTTP redirect options
   //
-  // Dict with keys cookieName, cookieLifetime (seconds), redirectHttp
-  // (whether plain HTTP is redirected to HTTPS), stickySessions, and
-  // timeoutIdle (seconds an idle connection is held open before the load
-  // balancer closes it). TLS certificates are exposed separately through
-  // certificates.
-  http dict
+  // Deprecated in favor of httpSettings, which carries the same values as
+  // fields. Dict with keys cookieName, cookieLifetime, redirectHttp,
+  // stickySessions, and timeoutIdle.
+  http @maturity("deprecated") @replaced_by("hetzner.loadBalancer.service.httpSettings") dict
+  // Health check the load balancer runs against each target
+  //
+  // The `protocol`, `port`, `interval`, `timeout`, and `retries` of the
+  // check, and for http checks the request and expected response under
+  // `http`. An http check with `http.tls` false sends the check to the
+  // backend in plaintext.
+  healthProbe() hetzner.loadBalancer.service.healthProbe
+  // HTTP options of an http or https service
+  //
+  // Whether plain HTTP is redirected to HTTPS (`redirectHttp`), sticky
+  // session cookies, and the idle timeout. Null for tcp services. For
+  // example, `hetzner.loadBalancers.all(services.where(protocol == "http").all(httpSettings.redirectHttp))`.
+  httpSettings() hetzner.loadBalancer.service.httpSettings
   // TLS certificates attached to this service
   certificates() []hetzner.certificate
+}
+
+// Health check of a Hetzner Cloud load balancer service
+private hetzner.loadBalancer.service.healthProbe @defaults("protocol port") {
+  // Protocol of the check (tcp or http)
+  protocol string
+  // Port on the target the check connects to
+  port int
+  // Seconds between two checks
+  interval int
+  // Seconds a check waits for an answer before it counts as failed
+  timeout int
+  // Failed checks in a row before a target is marked unhealthy
+  retries int
+  // Request and expected response of an http check; null for tcp checks
+  http() hetzner.loadBalancer.service.healthProbe.http
+}
+
+// HTTP request of a Hetzner Cloud load balancer health check
+private hetzner.loadBalancer.service.healthProbe.http @defaults("path tls") {
+  // Host header sent with the check
+  domain string
+  // Request path of the check
+  path string
+  // Text the response body must contain for the check to pass; empty when not checked
+  response string
+  // HTTP status codes that count as healthy, for example 2?? or 3??
+  statusCodes []string
+  // Whether the check uses HTTPS
+  tls bool
+}
+
+// HTTP options of a Hetzner Cloud load balancer service
+private hetzner.loadBalancer.service.httpSettings @defaults("redirectHttp stickySessions") {
+  // Whether plain HTTP requests are redirected to HTTPS
+  redirectHttp bool
+  // Whether sticky sessions bind a client to one target with a cookie
+  stickySessions bool
+  // Name of the sticky session cookie
+  cookieName string
+  // Lifetime of the sticky session cookie in seconds
+  cookieLifetime int
+  // Seconds an idle connection is held open before the load balancer closes it
+  timeoutIdle int
 }
 
 // Load balancer target
@@ -760,7 +929,14 @@ private hetzner.loadBalancer.target @defaults("type") {
   loadBalancer() hetzner.loadBalancer
   // Target type (server, label_selector, ip)
   type string
-  // Health status of the target [{listenPort, status}]
+  // Health status of the target per listen port
+  //
+  // Each entry carries listenPort, status (healthy, unhealthy, or unknown),
+  // detail, and httpStatusCode. detail gives the reason a health check failed;
+  // known values are unspecified, layer4_no_connection, layer4_timeout,
+  // layer7_timeout, unexpected_http_status, and unexpected_http_content.
+  // httpStatusCode is the status code an HTTP health check received. Both are
+  // null when the API reports no value, for example on a healthy target.
   healthStatus []dict
   // Whether to route traffic to the target's private IP
   usePrivateIp bool
@@ -815,9 +991,10 @@ private hetzner.loadBalancerType @defaults("id name") {
 // Hetzner Cloud firewall
 //
 // A stateful, project-level firewall rule set applied to servers
-// directly or by label selector. Surfaces the firewall `rules` (each
-// with direction, protocol, port, and the `sourceIps`/`destinationIps`
-// CIDRs), the `servers()` the firewall is directly applied to, the
+// directly or by label selector. Surfaces the `inboundRules` and
+// `outboundRules` (each with direction, protocol, port range, the
+// `sourceIps`/`destinationIps` CIDRs, and whether it opens the port to the
+// internet), the `servers` the firewall is directly applied to, the
 // `labelSelectors` it targets, applied `labels`, and the creation
 // timestamp. Select a firewall by id with `hetzner.firewall(id: 123)`.
 hetzner.firewall @defaults("id name") {
@@ -830,12 +1007,26 @@ hetzner.firewall @defaults("id name") {
   created time
   // Firewall rules
   //
-  // Each rule is a dict with `direction` (in or out), `protocol` (tcp,
-  // udp, icmp, esp, or gre), `sourceIps` and `destinationIps` (lists of
+  // Deprecated in favor of inboundRules and outboundRules, which carry the
+  // same rules with the port range parsed and the open-to-internet verdict
+  // computed. Each rule is a dict with `direction` (in or out), `protocol`
+  // (tcp, udp, icmp, esp, or gre), `sourceIps` and `destinationIps` (lists of
   // CIDR blocks the rule matches), and optional `port` and `description`.
-  // An inbound rule whose `sourceIps` contains 0.0.0.0/0 or ::/0 opens the
-  // port to the entire internet.
-  rules []dict
+  rules @maturity("deprecated") []dict
+  // Inbound rules
+  //
+  // The rules with direction `in`, in the order the firewall holds them. Each
+  // rule admits traffic from its `sourceIps` on its protocol and port range.
+  // For example, `hetzner.firewalls.all(inboundRules.none(openToInternet &&
+  // portStart <= 22 && portEnd >= 22))` asserts that no firewall opens SSH to
+  // the internet.
+  inboundRules() []hetzner.firewall.rule
+  // Outbound rules
+  //
+  // The rules with direction `out`, in the order the firewall holds them. An
+  // empty list means the firewall places no restriction on outbound traffic
+  // (see egressRestricted).
+  outboundRules() []hetzner.firewall.rule
   // Whether the rule set restricts outbound traffic
   //
   // Hetzner firewalls permit all outbound traffic unless the rule set holds
@@ -862,6 +1053,52 @@ hetzner.firewall @defaults("id name") {
   // remove_from_resources, each with a status and a finish time. A rule set
   // that widened shortly before an exposure finding is traceable only here.
   actions() []hetzner.action
+}
+
+// Hetzner Cloud firewall rule
+//
+// One rule of a Hetzner Cloud firewall: its direction, protocol, port range,
+// and the source or destination CIDR blocks it matches. `portStart` and
+// `portEnd` bound the port range, so a rule written as a range such as
+// `20-30` is still caught by a check for port 22. `openToInternet` flags an
+// inbound rule that admits traffic from any address.
+private hetzner.firewall.rule @defaults("direction protocol port openToInternet") {
+  // Firewall the rule belongs to
+  firewall() hetzner.firewall
+  // Direction (in or out)
+  direction string
+  // Protocol (tcp, udp, icmp, esp, or gre)
+  protocol string
+  // Port or port range as configured
+  //
+  // A single port (`443`), a range (`1024-5000`), or `any`. Null for
+  // protocols without ports (icmp, esp, gre).
+  port string
+  // First port the rule matches
+  //
+  // 1 when the port is `any`. Null for protocols without ports.
+  portStart int
+  // Last port the rule matches
+  //
+  // 65535 when the port is `any`, equal to portStart for a single port. Null
+  // for protocols without ports.
+  portEnd int
+  // Source CIDR blocks an inbound rule admits traffic from
+  sourceIps []string
+  // Destination CIDR blocks an outbound rule admits traffic to
+  destinationIps []string
+  // Rule description; null when none is set
+  description string
+  // Whether the rule admits inbound traffic from any address
+  //
+  // True for an inbound rule whose `sourceIps`, taken together, admit the
+  // internet. The ranges are merged per address family and limited to IPv4
+  // outside 224.0.0.0/3 and IPv6 inside 2000::/3. The rule counts when that
+  // union contains an aligned IPv4 /7 or IPv6 /11, or covers at least half of
+  // that space. 0.0.0.0/0, ::/0, 0.0.0.0/1 paired with 128.0.0.0/1, 2000::/3,
+  // and 256 /8s all count. Private ranges such as 10.0.0.0/8 and fc00::/7 never
+  // do. Always false for outbound rules.
+  openToInternet bool
 }
 
 // Hetzner Cloud TLS certificate
@@ -893,8 +1130,9 @@ private hetzner.certificate @defaults("id name type") {
   // Public key size in bits parsed from the certificate
   //
   // The RSA/DSA modulus size or the ECDSA curve size. Ed25519 keys report
-  // 256. 0 when the certificate body cannot be parsed or the size cannot be
-  // determined.
+  // 256, and ML-DSA keys the size of the encoded public key (10496, 15616 or
+  // 20736 for ML-DSA-44, -65 or -87). 0 when the certificate body cannot be
+  // parsed or the size cannot be determined.
   keyBits int
   // Certificate signature algorithm parsed from the certificate
   //
@@ -924,11 +1162,15 @@ private hetzner.certificate @defaults("id name type") {
   domainNames []string
   // Issuance and renewal status of a managed certificate
   //
-  // Populated for managed certificates only (empty for uploaded ones).
-  // Keys: `issuance` and `renewal`, each one of pending, completed,
-  // failed, scheduled, or unavailable, plus `error` (a human-readable
-  // message) present only when issuance or renewal has failed.
-  status dict
+  // Deprecated in favor of managedStatus, which carries the same values as
+  // fields. Dict with keys `issuance`, `renewal`, and `error`.
+  status @maturity("deprecated") @replaced_by("hetzner.certificate.managedStatus") dict
+  // Issuance and renewal state of a managed certificate
+  //
+  // Null for uploaded certificates. A `renewal` of failed means Hetzner could
+  // not renew the certificate, the warning before it expires. For example,
+  // `hetzner.certificates.where(type == "managed").all(managedStatus.renewal != "failed")`.
+  managedStatus() hetzner.certificate.managedStatus
   // Creation timestamp
   created time
   // Servers using this certificate (type=server entries in usedBy)
@@ -944,6 +1186,16 @@ private hetzner.certificate @defaults("id name type") {
   // a finish time. A renewal that failed and never recovered shows up here
   // before the certificate expires.
   actions() []hetzner.action
+}
+
+// Issuance and renewal state of a Hetzner Cloud managed certificate
+private hetzner.certificate.managedStatus @defaults("issuance renewal") {
+  // Issuance state (pending, completed, or failed)
+  issuance string
+  // Renewal state (scheduled, pending, failed, or unavailable)
+  renewal string
+  // Error message of the failed issuance or renewal; empty when neither failed
+  error string
 }
 
 // Hetzner Cloud placement group
@@ -1012,7 +1264,8 @@ private hetzner.iso @defaults("id name type") {
 // `ash` (Ashburn), or `hil` (Hillsboro). Select a location by its numeric
 // `id`, for example `hetzner.location(id: 1)`. Beyond the human-readable
 // `city`, `country`, and geographic coordinates, the `networkZone` groups
-// locations that can share private networks (eu-central, us-east, us-west),
+// locations that can share private networks (eu-central, us-east, us-west,
+// ap-southeast),
 // which matters when planning cross-region connectivity and data residency.
 // The servers, volumes, loadBalancers, primaryIps, floatingIps and
 // storageBoxes fields list what the project actually holds here, which is what
@@ -1021,11 +1274,11 @@ private hetzner.location @defaults("id name city") {
   init(id? int)
   // Location ID
   id int
-  // Slug name (fsn1, nbg1, hel1, ash, hil)
+  // Slug name (fsn1, nbg1, hel1, ash, hil, sin)
   name string
   // Description
   description string
-  // Country code (DE, FI, US)
+  // Country code (DE, FI, US, SG)
   country string
   // City
   city string
@@ -1033,7 +1286,7 @@ private hetzner.location @defaults("id name city") {
   latitude float
   // Longitude
   longitude float
-  // Network zone (eu-central, us-east, us-west)
+  // Network zone (eu-central, us-east, us-west, ap-southeast)
   networkZone string
   // Servers running in this location
   servers() []hetzner.server
@@ -1104,7 +1357,7 @@ private hetzner.datacenter @defaults("id name") @maturity("deprecated") {
 // posture. Subaccounts carry independent credentials and access scopes, and
 // snapshots capture point-in-time copies. Select a Storage Box by id, for
 // example `hetzner.storageBox(id: 42)`.
-private hetzner.storageBox @defaults("id name status") {
+hetzner.storageBox @defaults("id name status") {
   init(id? int)
   // Storage Box ID
   id int
@@ -1119,17 +1372,43 @@ private hetzner.storageBox @defaults("id name status") {
   // Location of the Storage Box
   location() hetzner.location
   // Whether the Storage Box is reachable from outside the Hetzner network
+  //
+  // When true the Storage Box accepts logins from the internet. FTP and FTPS
+  // on port 21 and SFTP and SCP on port 22 are always active and cannot be
+  // turned off, so a Storage Box with every protocol toggle off is still
+  // reachable over those protocols. When false, only hosts in the Hetzner
+  // network can connect.
   reachableExternally bool
-  // Whether the Samba/CIFS protocol is enabled
+  // Whether the Samba/CIFS protocol (port 445) is enabled
   sambaEnabled bool
-  // Whether SSH/SFTP access is enabled
+  // Whether SSH access on port 23 is enabled
+  //
+  // Port 23 carries interactive SSH and the rsync and BorgBackup logins.
+  // SFTP and SCP on port 22 are always active, so false does not turn SFTP
+  // off.
   sshEnabled bool
-  // Whether the WebDAV protocol is enabled
+  // Whether the WebDAV protocol (HTTPS, port 443) is enabled
   webdavEnabled bool
   // Whether ZFS snapshot directories are exposed
   zfsEnabled bool
-  // Automated snapshot plan {maxSnapshots, minute, hour, dayOfWeek, dayOfMonth}; empty if no plan is configured
-  snapshotPlan dict
+  // Automated snapshot plan
+  //
+  // Deprecated in favor of automaticSnapshotPlan, which carries the same
+  // values as fields. Dict with keys maxSnapshots, minute, hour, dayOfWeek,
+  // and dayOfMonth; empty if no plan is configured.
+  snapshotPlan @maturity("deprecated") @replaced_by("hetzner.storageBox.automaticSnapshotPlan") dict
+  // Plan Hetzner follows to take snapshots automatically
+  //
+  // How many automatic snapshots are kept (`maxSnapshots`) and when they are
+  // taken. Null when no plan is configured, so the Storage Box gets no
+  // automatic snapshots. For example,
+  // `hetzner.storageBoxes.all(automaticSnapshotPlan.maxSnapshots >= 7)`.
+  automaticSnapshotPlan() hetzner.storageBox.automaticSnapshotPlan
+  // Folders at the top level of the Storage Box
+  //
+  // Compare them with the `homeDirectory` of each subaccount to find a
+  // subaccount whose home directory does not exist.
+  folders() []string
   // Total used size in bytes
   size int
   // Used size of stored data in bytes
@@ -1157,6 +1436,20 @@ private hetzner.storageBox @defaults("id name status") {
   // and a finish time. A protocol switched on or a password reset is
   // traceable only here.
   actions() []hetzner.action
+}
+
+// Automatic snapshot plan of a Hetzner Storage Box
+private hetzner.storageBox.automaticSnapshotPlan @defaults("maxSnapshots hour minute") {
+  // Number of automatic snapshots kept before the oldest is deleted
+  maxSnapshots int
+  // Hour of the day the snapshot is taken
+  hour int
+  // Minute of the hour the snapshot is taken
+  minute int
+  // Day of the week the snapshot is taken (for example Monday); null when it is taken every day
+  dayOfWeek string
+  // Day of the month the snapshot is taken; null when it is taken every day
+  dayOfMonth int
 }
 
 // Hetzner Cloud Storage Box type (storage tier)
@@ -1187,6 +1480,8 @@ private hetzner.storageBoxType @defaults("id name size") {
   size int
   // Deprecation timestamp (nullable)
   deprecated time
+  // Time Hetzner announced the deprecation of the type; null when the type is not deprecated
+  deprecationAnnounced time
 }
 
 // Hetzner Cloud Storage Box subaccount
@@ -1213,14 +1508,21 @@ private hetzner.storageBox.subaccount @defaults("id username") {
   // Description
   description string
   // Whether the subaccount is reachable from outside the Hetzner network
+  //
+  // When true the subaccount's credentials work from the internet. FTP and
+  // FTPS on port 21 and SFTP and SCP on port 22 are always active, whatever
+  // the protocol toggles say.
   reachableExternally bool
   // Whether the subaccount has read-only access
   readonly bool
-  // Whether the Samba/CIFS protocol is enabled
+  // Whether the Samba/CIFS protocol (port 445) is enabled
   sambaEnabled bool
-  // Whether SSH/SFTP access is enabled
+  // Whether SSH access on port 23 is enabled
+  //
+  // SFTP and SCP on port 22 are always active, so false does not turn SFTP
+  // off.
   sshEnabled bool
-  // Whether the WebDAV protocol is enabled
+  // Whether the WebDAV protocol (HTTPS, port 443) is enabled
   webdavEnabled bool
   // User-defined labels for organizing the resource
   labels map[string]string

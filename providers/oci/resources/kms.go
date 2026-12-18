@@ -9,7 +9,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/oracle/oci-go-sdk/v65/common"
 	"github.com/oracle/oci-go-sdk/v65/keymanagement"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
@@ -77,7 +76,7 @@ func (o *mqlOciKms) vaults() ([]any, error) {
 func (o *mqlOciKms) getVaultsForRegion(ctx context.Context, client *keymanagement.KmsVaultClient, compartmentID string) ([]keymanagement.VaultSummary, error) {
 	entries, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]keymanagement.VaultSummary, *string, error) {
 		request := keymanagement.ListVaultsRequest{
-			CompartmentId: common.String(compartmentID),
+			CompartmentId: new(compartmentID),
 			Page:          page,
 		}
 
@@ -97,6 +96,9 @@ func (o *mqlOciKms) getVaultsForRegion(ctx context.Context, client *keymanagemen
 type mqlOciKmsVaultInternal struct {
 	ociCompartmentRef
 	cacheRegion string
+
+	// The vault's detail record, read once for the fields the listing lacks.
+	detail ociRetryLazy[*keymanagement.Vault]
 }
 
 func initOciKmsVault(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -136,7 +138,6 @@ func (o *mqlOciKmsVault) id() (string, error) {
 
 func (o *mqlOciKmsVault) keys() ([]any, error) {
 	conn := o.MqlRuntime.Connection.(*connection.OciConnection)
-	ctx := context.Background()
 
 	managementEndpoint := o.ManagementEndpoint.Data
 	if managementEndpoint == "" {
@@ -148,14 +149,29 @@ func (o *mqlOciKmsVault) keys() ([]any, error) {
 		return nil, err
 	}
 
-	keys, err := o.getKeysForVault(ctx, svc, o.cacheCompartmentID)
+	// ListKeys answers for one compartment, and a key need not sit in its
+	// vault's compartment: a shared vault commonly holds keys created in the
+	// compartments of the services they encrypt. Asking only the vault's own
+	// compartment dropped those keys from the vault, and every typed reference
+	// to one (a bucket's or volume's kmsKey) then failed with "not found".
+	items, err := ociCollectGlobal(o.MqlRuntime, func(ctx context.Context, compartmentID string) ([]any, error) {
+		keys, err := ociListVaultKeys(ctx, svc, compartmentID)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]any, 0, len(keys))
+		for i := range keys {
+			out = append(out, keys[i])
+		}
+		return out, nil
+	})
 	if err != nil {
 		return nil, err
 	}
 
 	res := []any{}
-	for i := range keys {
-		key := keys[i]
+	for i := range items {
+		key := items[i].(keymanagement.KeySummary)
 
 		var created *time.Time
 		if key.TimeCreated != nil {
@@ -187,10 +203,11 @@ func (o *mqlOciKmsVault) keys() ([]any, error) {
 	return res, nil
 }
 
-func (o *mqlOciKmsVault) getKeysForVault(ctx context.Context, client *keymanagement.KmsManagementClient, compartmentID string) ([]keymanagement.KeySummary, error) {
+// ociListVaultKeys lists the keys one vault holds in one compartment.
+func ociListVaultKeys(ctx context.Context, client *keymanagement.KmsManagementClient, compartmentID string) ([]keymanagement.KeySummary, error) {
 	entries, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]keymanagement.KeySummary, *string, error) {
 		request := keymanagement.ListKeysRequest{
-			CompartmentId: common.String(compartmentID),
+			CompartmentId: new(compartmentID),
 			Page:          page,
 		}
 
@@ -275,7 +292,7 @@ func (o *mqlOciKmsKey) getKeyDetail() (*keymanagement.Key, error) {
 			return
 		}
 		resp, err := svc.GetKey(context.Background(), keymanagement.GetKeyRequest{
-			KeyId: common.String(o.Id.Data),
+			KeyId: new(o.Id.Data),
 		})
 		if err != nil {
 			o.keyDetailErr = err
@@ -430,7 +447,7 @@ func (o *mqlOciKmsKey) keyVersions() ([]any, error) {
 
 	versions, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]keymanagement.KeyVersionSummary, *string, error) {
 		response, err := svc.ListKeyVersions(ctx, keymanagement.ListKeyVersionsRequest{
-			KeyId: common.String(o.Id.Data),
+			KeyId: new(o.Id.Data),
 			Page:  page,
 		})
 		if err != nil {
@@ -467,7 +484,9 @@ func (o *mqlOciKmsKey) keyVersions() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		mqlInstance.(*mqlOciKmsKeyVersion).cacheVaultID = stringValue(v.VaultId)
+		version := mqlInstance.(*mqlOciKmsKeyVersion)
+		version.cacheVaultID = stringValue(v.VaultId)
+		version.parentKey = o
 		res = append(res, mqlInstance)
 	}
 
@@ -476,4 +495,41 @@ func (o *mqlOciKmsKey) keyVersions() ([]any, error) {
 
 func (o *mqlOciKmsKeyVersion) id() (string, error) {
 	return "oci.kms.keyVersion/" + o.Id.Data, nil
+}
+
+// key returns the key whose version list produced this version, which is
+// every path a key version is created on today. The id lookup is the fallback
+// for a version built any other way.
+func (o *mqlOciKmsKeyVersion) key() (*mqlOciKmsKey, error) {
+	if o.parentKey != nil {
+		return o.parentKey, nil
+	}
+	return resolveOciKmsKey(o.MqlRuntime, ocidOrEmpty(o.KeyId.Data), &o.Key)
+}
+
+// resolveOciKmsKeyVersion picks a key version out of the versions of the key
+// that owns it. A key version has no lookup of its own, so the key's listed
+// versions are the only place it can be read from. The field is marked null
+// when there is no version id, no key, or the key does not list the version.
+func resolveOciKmsKeyVersion(key plugin.TValue[*mqlOciKmsKey], versionID string, field *plugin.TValue[*mqlOciKmsKeyVersion]) (*mqlOciKmsKeyVersion, error) {
+	if versionID == "" {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	if key.Error != nil {
+		return nil, key.Error
+	}
+	if key.Data == nil {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	versions := key.Data.GetKeyVersions()
+	if versions.Error != nil {
+		return nil, versions.Error
+	}
+	if v := ociKeyVersionByID(versions.Data, versionID); v != nil {
+		return v, nil
+	}
+	field.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
 }

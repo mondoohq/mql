@@ -6,7 +6,7 @@ package resources
 import (
 	"strings"
 
-	"github.com/google/go-github/v91/github"
+	"github.com/google/go-github/v93/github"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
@@ -36,7 +36,7 @@ func (g *mqlGithubOrganization) auditLog() ([]any, error) {
 	orgLogin := g.Login.Data
 
 	opts := &github.GetAuditLogOptions{
-		ListCursorOptions: github.ListCursorOptions{PerPage: paginationPerPage},
+		PerPage: paginationPerPage,
 	}
 
 	var allEntries []*github.AuditEntry

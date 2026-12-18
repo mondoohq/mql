@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 func TestStringValue(t *testing.T) {
@@ -160,7 +161,7 @@ func TestSdkTimeData(t *testing.T) {
 func TestDefinedTagsToAny(t *testing.T) {
 	assert.Empty(t, definedTagsToAny(nil))
 
-	out := definedTagsToAny(map[string]map[string]interface{}{
+	out := definedTagsToAny(map[string]map[string]any{
 		"Operations": {"CostCenter": "42", "Reviewed": true},
 	})
 	ns, ok := out["Operations"].(map[string]any)
@@ -190,7 +191,7 @@ func TestStrMapToAnyMatchesInlineCopy(t *testing.T) {
 		{"env": "prod"},
 		{"env": "prod", "owner": "platform", "": "empty-key"},
 	} {
-		want := make(map[string]interface{}, len(in))
+		want := make(map[string]any, len(in))
 		for k, v := range in {
 			want[k] = v
 		}
@@ -199,7 +200,7 @@ func TestStrMapToAnyMatchesInlineCopy(t *testing.T) {
 }
 
 func TestDefinedTagsToAnyMatchesInlineCopy(t *testing.T) {
-	for _, in := range []map[string]map[string]interface{}{
+	for _, in := range []map[string]map[string]any{
 		nil,
 		{},
 		{"Operations": {"CostCenter": "42"}},
@@ -208,7 +209,7 @@ func TestDefinedTagsToAnyMatchesInlineCopy(t *testing.T) {
 			"Empty":      {},
 		},
 	} {
-		want := make(map[string]interface{}, len(in))
+		want := make(map[string]any, len(in))
 		for k, v := range in {
 			want[k] = v
 		}
@@ -223,4 +224,49 @@ func TestDefinedTagsToAnyMatchesInlineCopy(t *testing.T) {
 			assert.EqualValues(t, kv, got[ns])
 		}
 	}
+}
+
+func TestOciOracleTagsCreatedBy(t *testing.T) {
+	// Synthetic: defined tags in the shape definedTagsToAny produces, with the
+	// value format OCI's CreatedBy tag default (${iam.principal.name}) writes.
+	// Not read from a live tenancy.
+	tags := definedTagsToAny(map[string]map[string]any{
+		"Oracle-Tags": {"CreatedBy": "default/jane.doe@example.com", "CreatedOn": "2026-01-02T03:04:05.000Z"},
+		"Operations":  {"CostCenter": "42"},
+	})
+	got := ociOracleTagsCreatedBy(tags)
+	require.NotNil(t, got)
+	assert.Equal(t, "default/jane.doe@example.com", *got)
+
+	assert.Nil(t, ociOracleTagsCreatedBy(nil), "no defined tags")
+	assert.Nil(t, ociOracleTagsCreatedBy(definedTagsToAny(map[string]map[string]any{
+		"Operations": {"CreatedBy": "someone"},
+	})), "CreatedBy in another namespace is not the Oracle tag")
+	assert.Nil(t, ociOracleTagsCreatedBy(definedTagsToAny(map[string]map[string]any{
+		"Oracle-Tags": {"CreatedOn": "2026-01-02T03:04:05.000Z"},
+	})), "namespace without CreatedBy")
+	assert.Nil(t, ociOracleTagsCreatedBy(definedTagsToAny(map[string]map[string]any{
+		"Oracle-Tags": {"CreatedBy": ""},
+	})), "empty value")
+}
+
+func TestOciCreatedByFromTags(t *testing.T) {
+	// Synthetic: the computed field reads the value or turns null.
+	tags := &plugin.TValue[map[string]any]{State: plugin.StateIsSet, Data: definedTagsToAny(map[string]map[string]any{
+		"Oracle-Tags": {"CreatedBy": "ocid1.instance.oc1.iad.example"},
+	})}
+	var field plugin.TValue[string]
+	got, err := ociCreatedByFromTags(tags, &field)
+	require.NoError(t, err)
+	assert.Equal(t, "ocid1.instance.oc1.iad.example", got)
+	assert.False(t, field.IsNull())
+
+	var absent plugin.TValue[string]
+	_, err = ociCreatedByFromTags(&plugin.TValue[map[string]any]{State: plugin.StateIsSet}, &absent)
+	require.NoError(t, err)
+	assert.True(t, absent.IsNull(), "no tag reads as null, not as an empty creator")
+
+	failed := &plugin.TValue[map[string]any]{State: plugin.StateIsSet, Error: assert.AnError}
+	_, err = ociCreatedByFromTags(failed, &absent)
+	assert.ErrorIs(t, err, assert.AnError)
 }

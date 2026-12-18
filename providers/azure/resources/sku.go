@@ -5,6 +5,7 @@ package resources
 
 import (
 	"errors"
+	"strings"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -42,6 +43,22 @@ func allMembersNull(args map[string]*llx.RawData) bool {
 	return true
 }
 
+// The static members of azure.subscription.resourceSku and
+// azure.subscription.resourceIdentity.
+var (
+	skuMembers      = []string{"name", "tier", "size", "family", "model", "capacity"}
+	identityMembers = []string{"type", "principalId", "tenantId"}
+)
+
+// setMissingToNull sets each member the caller did not pass to null.
+func setMissingToNull(args map[string]*llx.RawData, members []string) {
+	for _, m := range members {
+		if _, ok := args[m]; !ok {
+			args[m] = llx.NilData
+		}
+	}
+}
+
 // skuOption sets one member of the shared SKU resource.
 type skuOption func(map[string]*llx.RawData)
 
@@ -51,11 +68,11 @@ type skuOption func(map[string]*llx.RawData)
 // ARM models a different subset of {Name, Tier, Size, Family, Model, Capacity}
 // per service: armredis.SKU and armautomation.SKU carry no Tier, and
 // armsearch.SKU, armcdn.SKU, armappconfiguration.SKU and the armnetwork
-// bastion SKU carry Name alone. A member the caller does not pass is never
-// written, so it resolves to null rather than to an empty string that would
-// read as "the tier is blank". A service that reported no SKU at all leaves
-// every member null, and skuData itself is then null rather than a resource
-// full of nulls.
+// bastion SKU carry Name alone. A member the caller does not pass is set to
+// null, not to an empty string that would read as "the tier is blank", and not
+// left unset, which the runtime reports as a field the provider never answered.
+// A service that reported no SKU at all leaves every member null, and skuData
+// itself is then null rather than a resource full of nulls.
 func setSkuData(runtime *plugin.Runtime, args map[string]*llx.RawData, opts ...skuOption) error {
 	data, err := skuDataFor(runtime, subResourceParentKey(args), opts...)
 	if err != nil {
@@ -75,6 +92,7 @@ func skuDataFor(runtime *plugin.Runtime, parentID string, opts ...skuOption) (*l
 	if parentID == "" {
 		return nil, errors.New("cannot key a SKU resource: the parent has no id")
 	}
+	setMissingToNull(skuArgs, skuMembers)
 	skuArgs["__id"] = llx.StringData(parentID + "/sku")
 	res, err := CreateResource(runtime, resourceSkuResource, skuArgs)
 	if err != nil {
@@ -150,7 +168,7 @@ type identityOption func(map[string]*llx.RawData)
 // armcontainerinstance, armappservice, armredis, armsearch, armmachinelearning,
 // armbatch and armresources. It is not universal: armbatch.PoolIdentity carries
 // neither PrincipalID nor TenantID, and armdesktopvirtualization carries no
-// UserAssignedIdentities. A member the caller does not pass resolves to null,
+// UserAssignedIdentities. A member the caller does not pass is set to null,
 // so a Batch pool never reports a blank principal that Azure did not give.
 //
 // userAssignedIDs are the ARM resource IDs of the attached user-assigned
@@ -179,12 +197,15 @@ func resourceIdentityData(runtime *plugin.Runtime, parentID string, userAssigned
 	if parentID == "" {
 		return nil, errors.New("cannot key a managed-identity resource: the parent has no id")
 	}
+	setMissingToNull(idArgs, identityMembers)
 	idArgs["__id"] = llx.StringData(parentID + "/identity")
 	res, err := CreateResource(runtime, resourceIdentityResource, idArgs)
 	if err != nil {
 		return nil, err
 	}
-	res.(*mqlAzureSubscriptionResourceIdentity).cacheUserAssignedIdentityIds = userAssignedIDs
+	mqlIdentity := res.(*mqlAzureSubscriptionResourceIdentity)
+	mqlIdentity.cacheUserAssignedIdentityIds = userAssignedIDs
+	mqlIdentity.cacheOwnerId = parentID
 	return llx.ResourceData(res, resourceIdentityResource), nil
 }
 
@@ -222,8 +243,71 @@ func identityTenantId(v *string) identityOption {
 
 type mqlAzureSubscriptionResourceIdentityInternal struct {
 	cacheUserAssignedIdentityIds []string
+	// cacheOwnerId is the ARM ID of the resource this identity block belongs
+	// to, which keys its system-assigned identity.
+	cacheOwnerId string
 }
 
 func (a *mqlAzureSubscriptionResourceIdentity) userAssignedIdentities() ([]any, error) {
 	return resolveUserAssignedIdentities(a.MqlRuntime, a.cacheUserAssignedIdentityIds)
+}
+
+func (a *mqlAzureSubscriptionResourceIdentity) systemAssignedIdentity() (*mqlAzureSubscriptionManagedIdentity, error) {
+	return newSystemAssignedManagedIdentity(a.MqlRuntime, a.cacheOwnerId, a.PrincipalId.Data, a.TenantId.Data, &a.SystemAssignedIdentity)
+}
+
+// roleAssignments collects the grants of the system-assigned identity and of
+// every attached user-assigned identity. Each identity's list is a filter over
+// the subscription's cached role assignments, so this issues no request of its
+// own once that list is loaded.
+func (a *mqlAzureSubscriptionResourceIdentity) roleAssignments() ([]any, error) {
+	lists := [][]any{}
+	if a.PrincipalId.Data != "" {
+		system, err := roleAssignmentsForPrincipal(a.MqlRuntime, a.PrincipalId.Data)
+		if err != nil {
+			return nil, err
+		}
+		lists = append(lists, system)
+	}
+
+	userAssigned := a.GetUserAssignedIdentities()
+	if userAssigned.Error != nil {
+		return nil, userAssigned.Error
+	}
+	for _, item := range userAssigned.Data {
+		identity, ok := item.(*mqlAzureSubscriptionManagedIdentity)
+		if !ok {
+			continue
+		}
+		grants := identity.GetRoleAssignments()
+		if grants.Error != nil {
+			return nil, grants.Error
+		}
+		lists = append(lists, grants.Data)
+	}
+	return mergeRoleAssignments(lists...), nil
+}
+
+// mergeRoleAssignments concatenates role assignment lists, keeping the first
+// occurrence of each assignment. Two identities of one resource cannot share an
+// assignment, but the same user-assigned identity can be listed twice by ID
+// spellings that differ only in case, and must not double its grants.
+func mergeRoleAssignments(lists ...[]any) []any {
+	seen := map[string]struct{}{}
+	res := []any{}
+	for _, list := range lists {
+		for _, item := range list {
+			assignment, ok := item.(*mqlAzureSubscriptionAuthorizationServiceRoleAssignment)
+			if !ok {
+				continue
+			}
+			key := strings.ToLower(assignment.Id.Data)
+			if _, dup := seen[key]; dup {
+				continue
+			}
+			seen[key] = struct{}{}
+			res = append(res, assignment)
+		}
+	}
+	return res
 }

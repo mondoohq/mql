@@ -47,8 +47,7 @@ func (a *mqlAwsShield) subscription() (*mqlAwsShieldSubscription, error) {
 			a.Subscription.State = plugin.StateIsNull | plugin.StateIsSet
 			return nil, nil
 		}
-		var notFoundErr *shieldtypes.ResourceNotFoundException
-		if errors.As(err, &notFoundErr) {
+		if _, ok := errors.AsType[*shieldtypes.ResourceNotFoundException](err); ok {
 			a.Subscription.State = plugin.StateIsNull | plugin.StateIsSet
 			return nil, nil
 		}
@@ -114,8 +113,7 @@ func (a *mqlAwsShield) protections() ([]any, error) {
 			if Is400AccessDeniedError(err) {
 				return res, nil
 			}
-			var notFoundErr *shieldtypes.ResourceNotFoundException
-			if errors.As(err, &notFoundErr) {
+			if _, ok := errors.AsType[*shieldtypes.ResourceNotFoundException](err); ok {
 				return res, nil
 			}
 			return nil, err
@@ -140,7 +138,7 @@ func (a *mqlAwsShield) protections() ([]any, error) {
 					"arn":            llx.StringDataPtr(p.ProtectionArn),
 					"name":           llx.StringDataPtr(p.Name),
 					"resourceArn":    llx.StringDataPtr(p.ResourceArn),
-					"healthCheckIds": llx.ArrayData(llx.TArr2Raw(p.HealthCheckIds), "string"),
+					"healthCheckIds": llx.ArrayData(llx.TArr2Raw(p.HealthCheckIds), types.String),
 					"applicationLayerAutomaticResponseEnabled": llx.BoolData(appLayerEnabled),
 					"applicationLayerAutomaticResponseAction":  llx.StringData(appLayerAction),
 				})
@@ -170,8 +168,7 @@ func (a *mqlAwsShield) protectionGroups() ([]any, error) {
 			if Is400AccessDeniedError(err) {
 				return res, nil
 			}
-			var notFoundErr *shieldtypes.ResourceNotFoundException
-			if errors.As(err, &notFoundErr) {
+			if _, ok := errors.AsType[*shieldtypes.ResourceNotFoundException](err); ok {
 				return res, nil
 			}
 			return nil, err
@@ -184,7 +181,7 @@ func (a *mqlAwsShield) protectionGroups() ([]any, error) {
 					"aggregation":  llx.StringData(string(pg.Aggregation)),
 					"pattern":      llx.StringData(string(pg.Pattern)),
 					"resourceType": llx.StringData(string(pg.ResourceType)),
-					"members":      llx.ArrayData(llx.TArr2Raw(pg.Members), "string"),
+					"members":      llx.ArrayData(llx.TArr2Raw(pg.Members), types.String),
 				})
 			if err != nil {
 				return nil, err
@@ -216,8 +213,7 @@ func (a *mqlAwsShield) drtAccess() (*mqlAwsShieldDrtAccess, error) {
 			a.DrtAccess.State = plugin.StateIsNull | plugin.StateIsSet
 			return nil, nil
 		}
-		var notFoundErr *shieldtypes.ResourceNotFoundException
-		if errors.As(err, &notFoundErr) {
+		if _, ok := errors.AsType[*shieldtypes.ResourceNotFoundException](err); ok {
 			a.DrtAccess.State = plugin.StateIsNull | plugin.StateIsSet
 			return nil, nil
 		}
@@ -226,7 +222,7 @@ func (a *mqlAwsShield) drtAccess() (*mqlAwsShieldDrtAccess, error) {
 
 	mqlDrt, err := CreateResource(a.MqlRuntime, "aws.shield.drtAccess",
 		map[string]*llx.RawData{
-			"logBucketList": llx.ArrayData(llx.TArr2Raw(resp.LogBucketList), "string"),
+			"logBucketList": llx.ArrayData(llx.TArr2Raw(resp.LogBucketList), types.String),
 		})
 	if err != nil {
 		return nil, err
@@ -267,8 +263,7 @@ func (a *mqlAwsShield) emergencyContacts() ([]any, error) {
 		if Is400AccessDeniedError(err) {
 			return []any{}, nil
 		}
-		var notFoundErr *shieldtypes.ResourceNotFoundException
-		if errors.As(err, &notFoundErr) {
+		if _, ok := errors.AsType[*shieldtypes.ResourceNotFoundException](err); ok {
 			return []any{}, nil
 		}
 		return nil, err
@@ -292,4 +287,44 @@ func (a *mqlAwsShield) emergencyContacts() ([]any, error) {
 
 func (a *mqlAwsShieldEmergencyContact) id() (string, error) {
 	return "aws.shield.emergencyContact/" + a.EmailAddress.Data, nil
+}
+
+// shieldTagsForArn reads the tags of a Shield protection or protection group.
+// Shield is a global service served from us-east-1.
+func shieldTagsForArn(runtime *plugin.Runtime, resourceArn string) (map[string]any, error) {
+	conn := runtime.Connection.(*connection.AwsConnection)
+	svc := conn.Shield("us-east-1")
+	resp, err := svc.ListTagsForResource(context.Background(), &shield.ListTagsForResourceInput{ResourceARN: &resourceArn})
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			if plugin.StructuredErrors() {
+				return nil, llx.Forbidden(err, llx.WithPermissions("shield:ListTagsForResource"))
+			}
+			return nil, errTagsUnreadable
+		}
+		return nil, err
+	}
+	return tagsToMap(resp.Tags,
+		func(t shieldtypes.Tag) *string { return t.Key },
+		func(t shieldtypes.Tag) *string { return t.Value }), nil
+}
+
+type mqlAwsShieldProtectionInternal struct {
+	lazyTags
+}
+
+func (a *mqlAwsShieldProtection) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		return shieldTagsForArn(a.MqlRuntime, a.Arn.Data)
+	})
+}
+
+type mqlAwsShieldProtectionGroupInternal struct {
+	lazyTags
+}
+
+func (a *mqlAwsShieldProtectionGroup) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		return shieldTagsForArn(a.MqlRuntime, a.Arn.Data)
+	})
 }

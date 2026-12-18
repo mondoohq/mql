@@ -4,6 +4,7 @@
 package firefox
 
 import (
+	"path"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -208,4 +209,150 @@ func TestDescribe(t *testing.T) {
 	assert.Equal(t, "file+registry", Describe([]Source{file, registry}))
 	assert.Equal(t, "registry", Describe([]Source{registry, registry}),
 		"both registry hives together are still one kind of source")
+
+	preferences := Source{Kind: KindPreferences}
+	assert.Equal(t, "preferences", Describe([]Source{preferences, preferences}))
+	assert.Equal(t, "file+preferences", Describe([]Source{file, preferences}))
+}
+
+func TestPreferencesEnabled(t *testing.T) {
+	assert.False(t, PreferencesEnabled(nil))
+	// Measured: /Library/Preferences/org.mozilla.firefox.plist on an
+	// MDM-managed macOS 27.2 Mac stores the switch as a boolean.
+	assert.True(t, PreferencesEnabled([]map[string]any{{PoliciesEnabledKey: true}}))
+	assert.False(t, PreferencesEnabled([]map[string]any{{"DisableTelemetry": true}}),
+		"policies without the switch are ignored")
+	// Synthetic: the layer with the highest precedence that sets the switch decides.
+	assert.False(t, PreferencesEnabled([]map[string]any{{PoliciesEnabledKey: true}, {PoliciesEnabledKey: false}}))
+	assert.True(t, PreferencesEnabled([]map[string]any{{PoliciesEnabledKey: false}, {PoliciesEnabledKey: true}}))
+	assert.True(t, PreferencesEnabled([]map[string]any{{PoliciesEnabledKey: true}, {"DisableTelemetry": true}}))
+	// Synthetic: values boolForKey also reads, as `defaults write` without -bool stores them.
+	for v, want := range map[any]bool{"YES": true, "true": true, "1": true, "NO": false, "0": false, "": false, float64(1): true, float64(0): false} {
+		assert.Equal(t, want, PreferencesEnabled([]map[string]any{{PoliciesEnabledKey: v}}), "%#v", v)
+	}
+}
+
+func TestParsePreferences(t *testing.T) {
+	// Synthetic: the policies set with `defaults write` on a macOS 26.6.2 VM.
+	assert.Equal(t, map[string]any{"DisableFirefoxStudies": true, "DisableTelemetry": false},
+		ParsePreferences(map[string]any{PoliciesEnabledKey: true, "DisableFirefoxStudies": true, "DisableTelemetry": false}))
+	assert.Nil(t, ParsePreferences(map[string]any{PoliciesEnabledKey: true}), "the switch alone declares no policy")
+	// Synthetic: "__" nests, and adds to a policy given whole.
+	assert.Equal(t, map[string]any{
+		"Proxy":                   map[string]any{"Mode": "manual", "Locked": true},
+		"DNSOverHTTPS":            map[string]any{"Enabled": false},
+		"FirefoxHome":             map[string]any{"Search": true},
+		"SanitizeOnShutdown_Keep": "x",
+	}, ParsePreferences(map[string]any{
+		"Proxy":                   map[string]any{"Mode": "manual"},
+		"Proxy__Locked":           true,
+		"DNSOverHTTPS__Enabled":   false,
+		"FirefoxHome__Search":     true,
+		"SanitizeOnShutdown_Keep": "x",
+	}))
+}
+
+// fakeLinuxHost answers LinuxPolicyFileCandidates from a fixed set of paths.
+// The layouts are the ones a Leap 15.6 / 16.0 host with Flathub Firefox 157
+// actually has.
+func fakeLinuxHost(arch string, homes []string, paths ...string) LinuxHost {
+	set := map[string]bool{}
+	for _, p := range paths {
+		set[p] = true
+	}
+	return LinuxHost{
+		Exists: func(path string) bool { return set[path] },
+		Homes:  func() []string { return homes },
+		Arch:   arch,
+	}
+}
+
+const (
+	flatpakSystemPolicy = "/var/lib/flatpak/extension/org.mozilla.firefox.systemconfig/x86_64/stable/policies/policies.json"
+	aliceExtension      = "/home/alice/.local/share/flatpak/extension/org.mozilla.firefox.systemconfig/x86_64/stable"
+)
+
+func TestLinuxPolicyFileCandidates(t *testing.T) {
+	homes := []string{"/root", "/home/ec2-user", "/home/alice"}
+
+	t.Run("a distribution Firefox keeps the /etc and prefix lookup", func(t *testing.T) {
+		host := fakeLinuxHost("x86_64", homes, "/usr/lib64/firefox", "/usr/lib64/firefox/firefox", "/usr/lib64/firefox/firefox-bin")
+		assert.Equal(t, PolicyFileCandidates("linux"), LinuxPolicyFileCandidates(host))
+	})
+
+	// Debian's firefox-esr names its binary after the package; the snap
+	// keeps the binary under its own prefix.
+	for _, bin := range []string{"/usr/lib/firefox-esr/firefox-esr", "/snap/firefox/current/usr/lib/firefox/firefox"} {
+		t.Run("a distribution Firefox at "+bin, func(t *testing.T) {
+			host := fakeLinuxHost("x86_64", homes, path.Dir(bin), bin, "/var/lib/flatpak/app/org.mozilla.firefox")
+			assert.Equal(t, PolicyFileCandidates("linux"), LinuxPolicyFileCandidates(host))
+		})
+	}
+
+	// Removing the distribution package leaves its prefix behind when other
+	// packages still own files in it: on Leap 16.0 mozilla-openh264 and
+	// MozillaFirefox-branding-openSUSE keep /usr/lib64/firefox/defaults/pref,
+	// on Rocky 10 empty browser/defaults and defaults/pref directories remain.
+	// The Flathub Firefox that is left does not read /etc/firefox.
+	t.Run("a leftover install prefix is not a distribution Firefox", func(t *testing.T) {
+		host := fakeLinuxHost("x86_64", homes,
+			"/usr/lib64/firefox", "/usr/lib64/firefox/defaults/pref", "/usr/lib64/firefox/defaults/pref/gmpopenh264.js",
+			"/var/lib/flatpak/app/org.mozilla.firefox")
+		candidates := LinuxPolicyFileCandidates(host)
+		assert.Equal(t, []string{flatpakSystemPolicy}, candidates)
+		assert.NotContains(t, candidates, SystemPolicyFile)
+	})
+
+	// Both installed: the distribution Firefox is the one reported, so its
+	// /etc file still applies and the flatpak systemconfig is not mixed in.
+	t.Run("a host with both installs reports the distribution Firefox", func(t *testing.T) {
+		host := fakeLinuxHost("x86_64", homes, "/usr/lib64/firefox", "/usr/lib64/firefox/firefox", "/var/lib/flatpak/app/org.mozilla.firefox")
+		candidates := LinuxPolicyFileCandidates(host)
+		assert.Equal(t, SystemPolicyFile, candidates[0])
+		assert.NotContains(t, candidates, flatpakSystemPolicy)
+	})
+
+	t.Run("no Firefox found keeps the distribution lookup", func(t *testing.T) {
+		host := fakeLinuxHost("x86_64", homes)
+		assert.Equal(t, PolicyFileCandidates("linux"), LinuxPolicyFileCandidates(host))
+	})
+
+	// The false pass: Flathub Firefox ignores /etc/firefox, so a flatpak-only
+	// host must not be credited with it.
+	t.Run("a flatpak-only host reads the systemconfig extension, never /etc", func(t *testing.T) {
+		host := fakeLinuxHost("x86_64", homes, "/var/lib/flatpak/app/org.mozilla.firefox")
+		candidates := LinuxPolicyFileCandidates(host)
+		assert.Equal(t, []string{flatpakSystemPolicy}, candidates)
+		assert.NotContains(t, candidates, SystemPolicyFile)
+	})
+
+	t.Run("a user-installed flatpak counts as a flatpak install", func(t *testing.T) {
+		host := fakeLinuxHost("x86_64", homes, "/home/alice/.local/share/flatpak/app/org.mozilla.firefox")
+		assert.Equal(t, []string{flatpakSystemPolicy}, LinuxPolicyFileCandidates(host))
+	})
+
+	t.Run("the extension path follows the host architecture", func(t *testing.T) {
+		host := fakeLinuxHost("arm64", homes, "/var/lib/flatpak/app/org.mozilla.firefox")
+		assert.Equal(t, []string{
+			"/var/lib/flatpak/extension/org.mozilla.firefox.systemconfig/aarch64/stable/policies/policies.json",
+		}, LinuxPolicyFileCandidates(host))
+	})
+
+	t.Run("an unknown architecture probes every one Flathub builds", func(t *testing.T) {
+		host := fakeLinuxHost("", homes, "/var/lib/flatpak/app/org.mozilla.firefox")
+		assert.Equal(t, []string{
+			flatpakSystemPolicy,
+			"/var/lib/flatpak/extension/org.mozilla.firefox.systemconfig/aarch64/stable/policies/policies.json",
+		}, LinuxPolicyFileCandidates(host))
+	})
+
+	// A user's own systemconfig extension replaces the system one for that
+	// user, even when it carries no policy file, so the administrator's file
+	// is not what governs that user's Firefox.
+	t.Run("a user's systemconfig extension replaces the system one", func(t *testing.T) {
+		host := fakeLinuxHost("x86_64", homes, "/var/lib/flatpak/app/org.mozilla.firefox", aliceExtension)
+		candidates := LinuxPolicyFileCandidates(host)
+		assert.Equal(t, []string{aliceExtension + "/policies/policies.json"}, candidates)
+		assert.NotContains(t, candidates, flatpakSystemPolicy)
+	})
 }

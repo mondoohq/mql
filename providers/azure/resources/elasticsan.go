@@ -152,7 +152,7 @@ func createElasticSanResource(runtime *plugin.Runtime, san *armelasticsan.Elasti
 			"type":                                 llx.StringDataPtr(san.Type),
 			"tags":                                 llx.MapData(convert.PtrMapStrToInterface(san.Tags), types.String),
 			"provisioningState":                    llx.StringData(enumString(props.ProvisioningState)),
-			"publicNetworkAccess":                  llx.StringData(enumString(props.PublicNetworkAccess)),
+			"publicNetworkAccess":                  llx.StringDataPtr(enumStringPtr(props.PublicNetworkAccess)),
 			"skuName":                              llx.StringData(skuName),
 			"skuTier":                              llx.StringData(skuTier),
 			"baseSizeTiB":                          llx.IntDataPtr(props.BaseSizeTiB),

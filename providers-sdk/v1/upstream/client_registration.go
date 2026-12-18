@@ -6,7 +6,7 @@ package upstream
 import (
 	"time"
 
-	"github.com/go-jose/go-jose/v3/jwt"
+	"github.com/go-jose/go-jose/v4/jwt"
 	unverified_jwt "github.com/golang-jwt/jwt/v5"
 )
 
@@ -67,15 +67,13 @@ func ExtractTokenClaims(token string) (*VerifyClaim, error) {
 	}
 
 	out := VerifyClaim{
-		Claims: jwt.Claims{
-			ID:        unverifiedClaims.ID,
-			Issuer:    unverifiedClaims.Issuer,
-			Subject:   unverifiedClaims.Subject,
-			Audience:  jwt.Audience(unverifiedClaims.Audience),
-			Expiry:    expiry,
-			NotBefore: notBefore,
-			IssuedAt:  issuedAt,
-		},
+		ID:                unverifiedClaims.ID,
+		Issuer:            unverifiedClaims.Issuer,
+		Subject:           unverifiedClaims.Subject,
+		Audience:          jwt.Audience(unverifiedClaims.Audience),
+		Expiry:            expiry,
+		NotBefore:         notBefore,
+		IssuedAt:          issuedAt,
 		CustomTokenClaims: unverifiedClaims.CustomTokenClaims,
 	}
 

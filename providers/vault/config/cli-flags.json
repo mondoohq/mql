@@ -1,0 +1,51 @@
+{
+  "connectors": [
+    {
+      "name": "vault",
+      "flags": [
+        {
+          "long": "auth-method",
+          "type": "String"
+        },
+        {
+          "long": "auth-mount",
+          "type": "String"
+        },
+        {
+          "long": "ca-cert",
+          "type": "String"
+        },
+        {
+          "long": "insecure",
+          "short": "k",
+          "type": "Bool",
+          "default": "false"
+        },
+        {
+          "long": "jwt-file",
+          "type": "String"
+        },
+        {
+          "long": "namespace",
+          "type": "String"
+        },
+        {
+          "long": "role",
+          "type": "String"
+        },
+        {
+          "long": "role-id",
+          "type": "String"
+        },
+        {
+          "long": "secret-id",
+          "type": "String"
+        },
+        {
+          "long": "token",
+          "type": "String"
+        }
+      ]
+    }
+  ]
+}

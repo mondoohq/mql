@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/service/timestreaminfluxdb"
+	influxdbtypes "github.com/aws/aws-sdk-go-v2/service/timestreaminfluxdb/types"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -422,6 +423,41 @@ func (a *mqlAwsTimestreamInfluxdbCluster) failoverMode() (string, error) {
 	return string(detail.FailoverMode), nil
 }
 
+func (a *mqlAwsTimestreamInfluxdbCluster) nodeGroups() ([]any, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	return influxdbNodeGroups(detail.DeploymentConfiguration), nil
+}
+
+// influxdbNodeGroups maps the node groups of an InfluxDB 3 Enterprise
+// deployment. The deployment configuration is a union, and only that member
+// carries node groups, so every other engine reports none.
+func influxdbNodeGroups(cfg influxdbtypes.DeploymentConfiguration) []any {
+	out := []any{}
+	enterprise, ok := cfg.(*influxdbtypes.DeploymentConfigurationMemberInfluxDBv3Enterprise)
+	if !ok {
+		return out
+	}
+	for _, g := range enterprise.Value.NodeGroups {
+		modes := make([]any, 0, len(g.InstanceModes))
+		for _, m := range g.InstanceModes {
+			modes = append(modes, string(m))
+		}
+		entry := map[string]any{
+			"count":         nil,
+			"instanceType":  string(g.InstanceType),
+			"instanceModes": modes,
+		}
+		if g.Count != nil {
+			entry["count"] = int64(*g.Count)
+		}
+		out = append(out, entry)
+	}
+	return out
+}
+
 func (a *mqlAwsTimestreamInfluxdbCluster) tags() (map[string]any, error) {
 	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
 	svc := conn.TimestreamInfluxDB(a.Region.Data)
@@ -535,6 +571,7 @@ func parseInfluxdbExpiry(s *string) *time.Time {
 }
 
 type mqlAwsTimestreamInfluxdbBackupInternal struct {
+	lazyTags
 	cacheDbResourceId *string
 	cacheKmsKeyId     *string
 }
@@ -622,4 +659,23 @@ func initAwsTimestreamInfluxdbInstance(runtime *plugin.Runtime, args map[string]
 		return nil, nil, err
 	}
 	return args, mqlInstance, nil
+}
+
+func (a *mqlAwsTimestreamInfluxdbBackup) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+		svc := conn.TimestreamInfluxDB(a.Region.Data)
+		arn := a.Arn.Data
+		resp, err := svc.ListTagsForResource(context.Background(), &timestreaminfluxdb.ListTagsForResourceInput{ResourceArn: &arn})
+		if err != nil {
+			if Is400AccessDeniedError(err) {
+				if plugin.StructuredErrors() {
+					return nil, llx.Forbidden(err, llx.WithPermissions("timestream-influxdb:ListTagsForResource"))
+				}
+				return nil, errTagsUnreadable
+			}
+			return nil, err
+		}
+		return toInterfaceMap(resp.Tags), nil
+	})
 }

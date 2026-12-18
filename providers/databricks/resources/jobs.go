@@ -5,6 +5,7 @@ package resources
 
 import (
 	"context"
+	"sort"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -15,6 +16,12 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/types"
 )
+
+// mqlDatabricksJobTriggerInternal keeps the upstream jobs a job completion
+// trigger monitors, so upstreamJobs resolves them without re-reading the job.
+type mqlDatabricksJobTriggerInternal struct {
+	upstream []jobs.JobCompletionTriggerConfigurationMonitoredJob
+}
 
 // mqlDatabricksJobInternal keeps the settings the job was built from so tasks
 // and job clusters map without re-listing. The list response truncates both
@@ -52,8 +59,9 @@ func runAsOf(runAs *jobs.JobRunAs, creator string) (name string, kind string) {
 	return creator, principalKindUser
 }
 
-// notificationEmailsOf collects every address notified about a run outcome. The
-// API groups addresses by event, but for review what matters is the full set of
+// notificationEmailsOf collects every address a job notifies, about a run
+// outcome or about platform maintenance of a continuous job. The API groups
+// addresses by event, but for review what matters is the full set of
 // recipients, so the events are unioned with duplicates removed.
 func notificationEmailsOf(n *jobs.JobEmailNotifications) []string {
 	if n == nil {
@@ -64,6 +72,7 @@ func notificationEmailsOf(n *jobs.JobEmailNotifications) []string {
 	for _, group := range [][]string{
 		n.OnStart, n.OnSuccess, n.OnFailure,
 		n.OnDurationWarningThresholdExceeded, n.OnStreamingBacklogExceeded,
+		n.OnMaintenanceStart, n.OnMaintenanceComplete,
 	} {
 		for _, addr := range group {
 			if addr == "" {
@@ -80,7 +89,8 @@ func notificationEmailsOf(n *jobs.JobEmailNotifications) []string {
 }
 
 // webhookNotificationIdsOf collects the notification destinations webhooks are
-// sent to, unioned across run events for the same reason as the email addresses.
+// sent to, unioned across run and maintenance events for the same reason as the
+// email addresses.
 func webhookNotificationIdsOf(n *jobs.WebhookNotifications) []string {
 	if n == nil {
 		return nil
@@ -90,6 +100,7 @@ func webhookNotificationIdsOf(n *jobs.WebhookNotifications) []string {
 	for _, group := range [][]jobs.Webhook{
 		n.OnStart, n.OnSuccess, n.OnFailure,
 		n.OnDurationWarningThresholdExceeded, n.OnStreamingBacklogExceeded,
+		n.OnMaintenanceStart, n.OnMaintenanceComplete,
 	} {
 		for i := range group {
 			id := group[i].Id
@@ -254,6 +265,7 @@ func newMqlDatabricksJob(runtime *plugin.Runtime, job jobs.BaseJob) (*mqlDatabri
 		"continuousMaintenanceWindowStartHour":  maintenanceStartHour,
 		"continuousMaintenanceWindowTimezoneId": maintenanceTimezoneId,
 		"performanceTarget":                     llx.StringData(string(settings.PerformanceTarget)),
+		"durationTarget":                        nonEmptyString(settings.DurationTarget),
 		"deploymentKind":                        llx.StringData(deploymentKind),
 		"deploymentId":                          llx.StringData(deploymentId),
 		"parentPath":                            llx.StringData(settings.ParentPath),
@@ -281,26 +293,125 @@ func (r *mqlDatabricksJob) jobSettings() (jobs.JobSettings, error) {
 	if !r.hasMore {
 		return r.settings, nil
 	}
+	detail, err := r.jobDetail()
+	if err != nil {
+		return jobs.JobSettings{}, err
+	}
+	return settingsOf(detail, r.settings), nil
+}
+
+// jobDetail reads the job through the get endpoint once and memoizes it.
+func (r *mqlDatabricksJob) jobDetail() (*jobs.Job, error) {
 	if r.detailFetched.Load() {
-		return settingsOf(r.detail, r.settings), nil
+		return r.detail, nil
 	}
 	r.detailLock.Lock()
 	defer r.detailLock.Unlock()
 	if r.detailFetched.Load() {
-		return settingsOf(r.detail, r.settings), nil
+		return r.detail, nil
 	}
 
 	ws, err := workspaceClient(r.MqlRuntime)
 	if err != nil {
-		return jobs.JobSettings{}, err
+		return nil, err
 	}
 	detail, err := ws.Jobs.GetByJobId(context.Background(), r.Id.Data)
 	if err != nil {
-		return jobs.JobSettings{}, err
+		return nil, err
 	}
 	r.detail = detail
 	r.detailFetched.Store(true)
-	return settingsOf(r.detail, r.settings), nil
+	return r.detail, nil
+}
+
+// jobEnvironmentVariables returns the job's named environment variable
+// entries.
+func (r *mqlDatabricksJob) jobEnvironmentVariables() ([]jobs.JobEnvironmentVariables, error) {
+	settings, err := r.jobSettings()
+	if err != nil {
+		return nil, err
+	}
+	return environmentVariablesOf(settings, r.jobDetail)
+}
+
+// environmentVariablesOf picks the environment variable entries out of the
+// settings the job was listed with. The list endpoint is not documented to
+// carry this block, so an empty block is confirmed against the job detail
+// rather than reported as "none": a job whose entries were left out of the list
+// would otherwise read as defining no variables at all.
+func environmentVariablesOf(settings jobs.JobSettings, detail func() (*jobs.Job, error)) ([]jobs.JobEnvironmentVariables, error) {
+	if len(settings.EnvironmentVariables) > 0 {
+		return settings.EnvironmentVariables, nil
+	}
+	d, err := detail()
+	if err != nil {
+		return nil, err
+	}
+	return settingsOf(d, settings).EnvironmentVariables, nil
+}
+
+// environmentVariableNamesOf collects the names of the variables a job sets
+// inline, across all of its entries, sorted and with duplicates removed. Values
+// are never read: they are free-form strings that may hold credentials.
+func environmentVariableNamesOf(entries []jobs.JobEnvironmentVariables) []string {
+	seen := map[string]struct{}{}
+	out := []string{}
+	for i := range entries {
+		if entries[i].Spec == nil {
+			continue
+		}
+		for name := range entries[i].Spec.Variables {
+			if name == "" {
+				continue
+			}
+			if _, ok := seen[name]; ok {
+				continue
+			}
+			seen[name] = struct{}{}
+			out = append(out, name)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// environmentVariableFilesOf collects the paths of the .env files a job loads,
+// across all of its entries, in declaration order with duplicates removed.
+func environmentVariableFilesOf(entries []jobs.JobEnvironmentVariables) []string {
+	seen := map[string]struct{}{}
+	out := []string{}
+	for i := range entries {
+		if entries[i].Spec == nil {
+			continue
+		}
+		for _, path := range entries[i].Spec.Files {
+			if path == "" {
+				continue
+			}
+			if _, ok := seen[path]; ok {
+				continue
+			}
+			seen[path] = struct{}{}
+			out = append(out, path)
+		}
+	}
+	return out
+}
+
+func (r *mqlDatabricksJob) environmentVariableNames() ([]any, error) {
+	entries, err := r.jobEnvironmentVariables()
+	if err != nil {
+		return nil, err
+	}
+	return strSlice(environmentVariableNamesOf(entries)), nil
+}
+
+func (r *mqlDatabricksJob) environmentVariableFiles() ([]any, error) {
+	entries, err := r.jobEnvironmentVariables()
+	if err != nil {
+		return nil, err
+	}
+	return strSlice(environmentVariableFilesOf(entries)), nil
 }
 
 // settingsOf prefers the detail settings, falling back to the truncated list
@@ -360,6 +471,8 @@ func triggerTypeOf(t jobs.TriggerConfiguration) string {
 		return "model"
 	case t.Continuous != nil:
 		return "continuous"
+	case t.JobCompletion != nil:
+		return "job_completion"
 	default:
 		return "unknown"
 	}
@@ -402,7 +515,12 @@ func (r *mqlDatabricksJob) triggers() ([]any, error) {
 			"sqlConditionQueryId":           llx.StringData(""),
 			"sqlConditionWarehouseId":       llx.StringData(""),
 			"sqlConditionTriggerMode":       llx.StringData(""),
+			"sqlConditionFilePath":          llx.StringData(""),
+			"sqlConditionFileSource":        llx.StringData(""),
+			"jobCompletionIfStatus":         llx.StringData(""),
+			"upstreamWorkspaceIds":          llx.ArrayData([]any{}, types.String),
 		}
+		var upstream []jobs.JobCompletionTriggerConfigurationMonitoredJob
 
 		switch {
 		case t.Schedule != nil:
@@ -427,21 +545,43 @@ func (r *mqlDatabricksJob) triggers() ([]any, error) {
 			args["minTimeBetweenTriggersSeconds"] = llx.IntData(int64(t.Model.MinTimeBetweenTriggersSeconds))
 		case t.Continuous != nil:
 			args["continuousTaskRetryMode"] = llx.StringData(string(t.Continuous.TaskRetryMode))
+		case t.JobCompletion != nil:
+			upstream = t.JobCompletion.Jobs
+			args["jobCompletionIfStatus"] = llx.StringData(jobCompletionIfStatusOf(*t.JobCompletion))
+			args["upstreamWorkspaceIds"] = llx.ArrayData(strSlice(upstreamWorkspaceIdsOf(upstream)), types.String)
 		}
 
 		if c := t.SqlCondition; c != nil {
 			args["sqlConditionQueryId"] = llx.StringData(c.SqlQueryId)
 			args["sqlConditionWarehouseId"] = llx.StringData(c.WarehouseId)
 			args["sqlConditionTriggerMode"] = llx.StringData(string(c.TriggerMode))
+			path, source := sqlConditionFileOf(*c)
+			args["sqlConditionFilePath"] = llx.StringData(path)
+			args["sqlConditionFileSource"] = llx.StringData(source)
 		}
 
 		res, err := CreateResource(r.MqlRuntime, "databricks.job.trigger", args)
 		if err != nil {
 			return nil, err
 		}
+		res.(*mqlDatabricksJobTrigger).upstream = upstream
 		out = append(out, res)
 	}
 	return out, nil
+}
+
+// sqlConditionFileOf reports the SQL file gating a trigger and where it is
+// stored. The API treats a file with no source as a workspace file, so that is
+// what is reported for it. A condition gated by a saved query has no file.
+func sqlConditionFileOf(c jobs.SqlConditionConfiguration) (string, string) {
+	if c.File == nil {
+		return "", ""
+	}
+	source := string(c.File.Source)
+	if source == "" {
+		source = string(jobs.SourceWorkspace)
+	}
+	return c.File.Path, source
 }
 
 // taskTypeOf names the kind of work a task performs. The task is a union in
@@ -490,6 +630,8 @@ func taskTypeOf(t jobs.Task) string {
 		return "ai_runtime"
 	case t.GenAiComputeTask != nil:
 		return "gen_ai_compute"
+	case t.AiFunctionTask != nil:
+		return "ai_function"
 	}
 	return ""
 }
@@ -545,23 +687,24 @@ func (r *mqlDatabricksJob) tasks() ([]any, error) {
 		}
 
 		res, err := CreateResource(r.MqlRuntime, "databricks.job.task", map[string]*llx.RawData{
-			"__id":                  llx.StringData("databricks.job/" + jobId + "/task/" + t.TaskKey),
-			"taskKey":               llx.StringData(t.TaskKey),
-			"description":           llx.StringData(t.Description),
-			"taskType":              llx.StringData(taskTypeOf(t)),
-			"disabled":              llx.BoolData(t.Disabled),
-			"notebookPath":          llx.StringData(notebookPath),
-			"notebookSource":        llx.StringData(notebookSource),
-			"sparkJarMainClass":     llx.StringData(sparkJarMainClass),
-			"sparkPythonFile":       llx.StringData(sparkPythonFile),
-			"sparkSubmitParameters": llx.ArrayData(strSlice(sparkSubmitParameters), types.String),
-			"alertParameters":       llx.MapData(alertParameters, types.String),
-			"dbtCommands":           llx.ArrayData(strSlice(dbtCommands), types.String),
-			"libraries":             llx.ArrayData(jobLibrariesToDict(t.Libraries), types.Dict),
-			"dependsOn":             llx.ArrayData(strSlice(dependsOn), types.String),
-			"maxRetries":            llx.IntData(int64(t.MaxRetries)),
-			"timeoutSeconds":        llx.IntData(int64(t.TimeoutSeconds)),
-			"jobClusterKey":         llx.StringData(t.JobClusterKey),
+			"__id":                    llx.StringData("databricks.job/" + jobId + "/task/" + t.TaskKey),
+			"taskKey":                 llx.StringData(t.TaskKey),
+			"description":             llx.StringData(t.Description),
+			"taskType":                llx.StringData(taskTypeOf(t)),
+			"disabled":                llx.BoolData(t.Disabled),
+			"notebookPath":            llx.StringData(notebookPath),
+			"notebookSource":          llx.StringData(notebookSource),
+			"sparkJarMainClass":       llx.StringData(sparkJarMainClass),
+			"sparkPythonFile":         llx.StringData(sparkPythonFile),
+			"sparkSubmitParameters":   llx.ArrayData(strSlice(sparkSubmitParameters), types.String),
+			"alertParameters":         llx.MapData(alertParameters, types.String),
+			"dbtCommands":             llx.ArrayData(strSlice(dbtCommands), types.String),
+			"libraries":               llx.ArrayData(jobLibrariesToDict(t.Libraries), types.Dict),
+			"dependsOn":               llx.ArrayData(strSlice(dependsOn), types.String),
+			"maxRetries":              llx.IntData(int64(t.MaxRetries)),
+			"timeoutSeconds":          llx.IntData(int64(t.TimeoutSeconds)),
+			"jobClusterKey":           llx.StringData(t.JobClusterKey),
+			"environmentVariablesKey": llx.StringData(t.EnvironmentVariablesKey),
 		})
 		if err != nil {
 			return nil, err
@@ -574,6 +717,91 @@ func (r *mqlDatabricksJob) tasks() ([]any, error) {
 			mqlTask.cachePipelineId = t.PipelineTask.PipelineId
 		}
 		out = append(out, mqlTask)
+	}
+	return out, nil
+}
+
+// jobCompletionIfStatusOf reports the status the upstream jobs must finish with.
+// The API documents SUCCESS as the default for a trigger that sets none, so an
+// unset status is reported as SUCCESS rather than empty: a policy matching on
+// SUCCESS would otherwise miss every trigger that relies on the default.
+func jobCompletionIfStatusOf(c jobs.JobCompletionTriggerConfiguration) string {
+	if c.IfStatus == "" {
+		return string(jobs.JobCompletionTriggerConfigurationIfStatusSuccess)
+	}
+	return string(c.IfStatus)
+}
+
+// upstreamWorkspaceIdsOf lists the workspaces the monitored jobs live in,
+// sorted and deduplicated.
+func upstreamWorkspaceIdsOf(monitored []jobs.JobCompletionTriggerConfigurationMonitoredJob) []string {
+	seen := map[string]struct{}{}
+	out := []string{}
+	for i := range monitored {
+		id := monitored[i].WorkspaceId
+		if id == "" {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		out = append(out, id)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// upstreamJobIdsIn returns the ids of the monitored jobs that live in the given
+// workspace, in configured order. Job ids are only unique within a workspace, so
+// a monitored job in another workspace is never matched against this
+// workspace's jobs, even when the numeric id happens to coincide.
+func upstreamJobIdsIn(monitored []jobs.JobCompletionTriggerConfigurationMonitoredJob, workspaceId string) []string {
+	out := []string{}
+	for i := range monitored {
+		if monitored[i].WorkspaceId == workspaceId && monitored[i].JobId != "" {
+			out = append(out, monitored[i].JobId)
+		}
+	}
+	return out
+}
+
+// upstreamJobs resolves the monitored jobs that live in the scanned workspace
+// against the workspace job list, so a trigger costs no request beyond the list
+// already read for databricks.jobs. A monitored job missing from the list
+// (deleted, or not visible to the scanning identity) is left out.
+func (r *mqlDatabricksJobTrigger) upstreamJobs() ([]any, error) {
+	if len(r.upstream) == 0 {
+		return []any{}, nil
+	}
+	workspaceId, err := currentWorkspaceId(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	ids := upstreamJobIdsIn(r.upstream, workspaceId)
+	if len(ids) == 0 {
+		return []any{}, nil
+	}
+
+	rootRes, err := NewResource(r.MqlRuntime, "databricks", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	list := rootRes.(*mqlDatabricks).GetJobs()
+	if list.Error != nil {
+		return nil, list.Error
+	}
+	byId := make(map[string]*mqlDatabricksJob, len(list.Data))
+	for i := range list.Data {
+		job := list.Data[i].(*mqlDatabricksJob)
+		byId[strconv.FormatInt(job.Id.Data, 10)] = job
+	}
+
+	out := []any{}
+	for _, id := range ids {
+		if job, ok := byId[id]; ok {
+			out = append(out, job)
+		}
 	}
 	return out, nil
 }

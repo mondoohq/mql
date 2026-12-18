@@ -132,6 +132,7 @@ func newMqlAwsGlueCrawler(runtime *plugin.Runtime, region string, accountID stri
 			"name":                       llx.StringDataPtr(crawler.Name),
 			"role":                       llx.StringDataPtr(crawler.Role),
 			"databaseName":               llx.StringDataPtr(crawler.DatabaseName),
+			"catalogId":                  llx.StringDataPtr(nonEmptyEnum(convert.ToValue(crawler.CatalogId))),
 			"description":                llx.StringDataPtr(crawler.Description),
 			"targets":                    llx.DictData(targets),
 			"schedule":                   llx.StringData(schedule),
@@ -216,8 +217,7 @@ func findGlueSecurityConfiguration(runtime *plugin.Runtime, region, name string)
 		if Is400AccessDeniedError(err) {
 			return nil, nil
 		}
-		var notFoundErr *glue_types.EntityNotFoundException
-		if errors.As(err, &notFoundErr) {
+		if _, ok := errors.AsType[*glue_types.EntityNotFoundException](err); ok {
 			return nil, nil
 		}
 		return nil, err
@@ -336,29 +336,34 @@ func newMqlAwsGlueJob(runtime *plugin.Runtime, region string, accountID string, 
 		maxCapacity = *job.MaxCapacity
 	}
 
+	autoUpgrade := glueJobAutoUpgradeFields(job.AutoUpgradeMetadata)
 	resource, err := CreateResource(runtime, "aws.glue.job",
 		map[string]*llx.RawData{
-			"__id":                  llx.StringData(arn),
-			"arn":                   llx.StringData(arn),
-			"name":                  llx.StringDataPtr(job.Name),
-			"description":           llx.StringDataPtr(job.Description),
-			"role":                  llx.StringDataPtr(job.Role),
-			"command":               llx.DictData(command),
-			"maxRetries":            llx.IntData(int64(job.MaxRetries)),
-			"timeout":               llx.IntDataDefault(job.Timeout, 0),
-			"glueVersion":           llx.StringDataPtr(job.GlueVersion),
-			"numberOfWorkers":       llx.IntDataDefault(job.NumberOfWorkers, 0),
-			"workerType":            llx.StringData(string(job.WorkerType)),
-			"maxCapacity":           llx.FloatData(maxCapacity),
-			"executionProperty":     llx.DictData(executionProperty),
-			"notificationProperty":  llx.DictData(notificationProperty),
-			"connections":           llx.ArrayData(connections, types.String),
-			"defaultArguments":      llx.MapData(toInterfaceMap(job.DefaultArguments), types.String),
-			"securityConfiguration": llx.StringDataPtr(job.SecurityConfiguration),
-			"executionClass":        llx.StringData(string(job.ExecutionClass)),
-			"createdAt":             llx.TimeDataPtr(job.CreatedOn),
-			"updatedAt":             llx.TimeDataPtr(job.LastModifiedOn),
-			"region":                llx.StringData(region),
+			"__id":                     llx.StringData(arn),
+			"arn":                      llx.StringData(arn),
+			"name":                     llx.StringDataPtr(job.Name),
+			"description":              llx.StringDataPtr(job.Description),
+			"role":                     llx.StringDataPtr(job.Role),
+			"command":                  llx.DictData(command),
+			"maxRetries":               llx.IntData(int64(job.MaxRetries)),
+			"timeout":                  llx.IntDataDefault(job.Timeout, 0),
+			"glueVersion":              llx.StringDataPtr(job.GlueVersion),
+			"numberOfWorkers":          llx.IntDataDefault(job.NumberOfWorkers, 0),
+			"workerType":               llx.StringData(string(job.WorkerType)),
+			"maxCapacity":              llx.FloatData(maxCapacity),
+			"executionProperty":        llx.DictData(executionProperty),
+			"notificationProperty":     llx.DictData(notificationProperty),
+			"connections":              llx.ArrayData(connections, types.String),
+			"defaultArguments":         llx.MapData(toInterfaceMap(job.DefaultArguments), types.String),
+			"securityConfiguration":    llx.StringDataPtr(job.SecurityConfiguration),
+			"executionClass":           llx.StringData(string(job.ExecutionClass)),
+			"createdAt":                llx.TimeDataPtr(job.CreatedOn),
+			"updatedAt":                llx.TimeDataPtr(job.LastModifiedOn),
+			"region":                   llx.StringData(region),
+			"autoUpgradeStatus":        autoUpgrade.status,
+			"autoUpgradeSourceVersion": autoUpgrade.sourceVersion,
+			"autoUpgradeTargetVersion": autoUpgrade.targetVersion,
+			"autoUpgradeAnalysisId":    autoUpgrade.analysisId,
 		})
 	if err != nil {
 		return nil, err
@@ -367,6 +372,32 @@ func newMqlAwsGlueJob(runtime *plugin.Runtime, region string, accountID string, 
 	mqlJob.cacheRoleArn = job.Role
 	mqlJob.cacheSecurityConfigurationName = job.SecurityConfiguration
 	return mqlJob, nil
+}
+
+type glueJobAutoUpgrade struct {
+	status        *llx.RawData
+	sourceVersion *llx.RawData
+	targetVersion *llx.RawData
+	analysisId    *llx.RawData
+}
+
+// glueJobAutoUpgradeFields flattens a job's auto-upgrade metadata. Every field
+// is null when the job carries no metadata, which is the case for any job that
+// does not use glueVersion auto.
+func glueJobAutoUpgradeFields(m *glue_types.AutoUpgradeMetadata) glueJobAutoUpgrade {
+	if m == nil {
+		return glueJobAutoUpgrade{llx.NilData, llx.NilData, llx.NilData, llx.NilData}
+	}
+	status := llx.NilData
+	if m.Status != "" {
+		status = llx.StringData(string(m.Status))
+	}
+	return glueJobAutoUpgrade{
+		status:        status,
+		sourceVersion: llx.StringDataPtr(m.SourceVersion),
+		targetVersion: llx.StringDataPtr(m.TargetVersion),
+		analysisId:    llx.StringDataPtr(m.AnalysisId),
+	}
 }
 
 func (a *mqlAwsGlueJob) iamRole() (*mqlAwsIamRole, error) {
@@ -707,26 +738,74 @@ func (a *mqlAwsGlueDatabase) tables() ([]any, error) {
 
 	svc := conn.Glue(region)
 	ctx := context.Background()
-	res := []any{}
 
+	// GetTables leaves federated tables out unless asked for them, so request
+	// ALL. A database whose federation source cannot be reached, or an endpoint
+	// that rejects the parameter, would otherwise hide every table in the
+	// database; list the non-federated ones instead.
+	tables, err := listGlueTables(ctx, svc, dbName, catalogId, glue_types.TableResourceShareTypeAll)
+	if err != nil && shouldRetryGlueTablesWithoutShareType(err) {
+		log.Debug().Err(err).Str("database", dbName).Str("region", region).
+			Msg("glue>tables>listing all tables failed, listing non-federated tables only")
+		tables, err = listGlueTables(ctx, svc, dbName, catalogId, "")
+	}
+	if err != nil {
+		return nil, glueTablesError(err)
+	}
+
+	res := make([]any, 0, len(tables))
+	for _, table := range tables {
+		mqlTable, err := newMqlAwsGlueDatabaseTable(a.MqlRuntime, region, table)
+		if err != nil {
+			return nil, err
+		}
+		mqlTable.cacheDatabase = a
+		res = append(res, mqlTable)
+	}
+	return res, nil
+}
+
+// glueTablesError classifies a failed GetTables listing. A refusal is
+// Forbidden naming glue:GetTables once StructuredErrors is on; v13 returned the
+// raw SDK error, which the feature off keeps (ADR 046 §9).
+func glueTablesError(err error) error {
+	if plugin.StructuredErrors() && Is400AccessDeniedError(err) {
+		return llx.Forbidden(err, llx.WithPermissions("glue:GetTables"))
+	}
+	return err
+}
+
+func listGlueTables(ctx context.Context, svc glue.GetTablesAPIClient, dbName, catalogId string, shareType glue_types.TableResourceShareType) ([]glue_types.Table, error) {
+	tables := []glue_types.Table{}
 	paginator := glue.NewGetTablesPaginator(svc, &glue.GetTablesInput{
-		DatabaseName: &dbName,
-		CatalogId:    &catalogId,
+		DatabaseName:      &dbName,
+		CatalogId:         &catalogId,
+		ResourceShareType: shareType,
 	})
 	for paginator.HasMorePages() {
 		page, err := paginator.NextPage(ctx)
 		if err != nil {
 			return nil, err
 		}
-		for _, table := range page.TableList {
-			mqlTable, err := newMqlAwsGlueDatabaseTable(a.MqlRuntime, region, table)
-			if err != nil {
-				return nil, err
-			}
-			res = append(res, mqlTable)
-		}
+		tables = append(tables, page.TableList...)
 	}
-	return res, nil
+	return tables, nil
+}
+
+// shouldRetryGlueTablesWithoutShareType reports whether a GetTables call that
+// asked for ALL tables failed in a way the default (non-federated) listing can
+// still answer: the federation source failed, or the endpoint rejected the
+// input. Access denied and everything else is returned as is, since the
+// default listing would fail the same way.
+func shouldRetryGlueTablesWithoutShareType(err error) bool {
+	if _, ok := errors.AsType[*glue_types.FederationSourceException](err); ok {
+		return true
+	}
+	if _, ok := errors.AsType[*glue_types.FederationSourceRetryableException](err); ok {
+		return true
+	}
+	var inputErr *glue_types.InvalidInputException
+	return errors.As(err, &inputErr)
 }
 
 func newMqlAwsGlueDatabaseTable(runtime *plugin.Runtime, region string, table glue_types.Table) (*mqlAwsGlueDatabaseTable, error) {
@@ -778,7 +857,13 @@ func newMqlAwsGlueDatabaseTable(runtime *plugin.Runtime, region string, table gl
 	if err != nil {
 		return nil, err
 	}
-	return resource.(*mqlAwsGlueDatabaseTable), nil
+	mqlTable := resource.(*mqlAwsGlueDatabaseTable)
+	mqlTable.cachePartitionKeys = table.PartitionKeys
+	if sd := table.StorageDescriptor; sd != nil {
+		mqlTable.cacheColumns = sd.Columns
+		mqlTable.cacheLocation = convert.ToValue(sd.Location)
+	}
+	return mqlTable, nil
 }
 
 func (a *mqlAwsGlue) catalogEncryptionSettings() ([]any, error) {
@@ -839,20 +924,21 @@ func (a *mqlAwsGlue) getCatalogExportEncryptionSettings(conn *connection.AwsConn
 			}
 			// A region with no export configuration returns no entry rather than
 			// one reporting empty encryption, so absence is not read as "no key".
-			if resp.EncryptionConfiguration == nil {
+			if resp.S3TablesConfiguration == nil || resp.S3TablesConfiguration.EncryptionConfiguration == nil {
 				return jobpool.JobResult([]any{}), nil
 			}
+			enc := resp.S3TablesConfiguration.EncryptionConfiguration
 
 			mqlSettings, err := CreateResource(a.MqlRuntime, "aws.glue.catalogExportEncryption",
 				map[string]*llx.RawData{
 					"__id":         llx.StringData("aws.glue.catalogExportEncryption/" + region),
 					"region":       llx.StringData(region),
-					"sseAlgorithm": llx.StringDataPtr(resp.EncryptionConfiguration.SseAlgorithm),
+					"sseAlgorithm": llx.StringDataPtr(enc.SseAlgorithm),
 				})
 			if err != nil {
 				return nil, err
 			}
-			mqlSettings.(*mqlAwsGlueCatalogExportEncryption).cacheKmsKeyArn = resp.EncryptionConfiguration.KmsKeyArn
+			mqlSettings.(*mqlAwsGlueCatalogExportEncryption).cacheKmsKeyArn = enc.KmsKeyArn
 
 			return jobpool.JobResult([]any{mqlSettings}), nil
 		}
@@ -1093,8 +1179,11 @@ func (a *mqlAwsGlue) getConnections(conn *connection.AwsConnection) []*jobpool.J
 						return nil, err
 					}
 
+					broker, brokerProviderArn := glueCredentialBrokerArgs(c.AuthenticationConfiguration)
 					mqlConn, err := CreateResource(a.MqlRuntime, "aws.glue.connection",
 						map[string]*llx.RawData{
+							"credentialBrokerGrantType":      broker["credentialBrokerGrantType"],
+							"credentialBrokerScopes":         broker["credentialBrokerScopes"],
 							"__id":                           llx.StringData(connArn),
 							"name":                           llx.StringDataPtr(c.Name),
 							"region":                         llx.StringData(region),
@@ -1109,6 +1198,7 @@ func (a *mqlAwsGlue) getConnections(conn *connection.AwsConnection) []*jobpool.J
 					if err != nil {
 						return nil, err
 					}
+					mqlConn.(*mqlAwsGlueConnection).cacheCredentialBrokerProviderArn = brokerProviderArn
 					res = append(res, mqlConn)
 				}
 			}
@@ -1130,16 +1220,39 @@ var sensitiveGlueConnectionPropertyKeys = map[string]struct{}{
 	"KAFKA_CLIENT_KEY_PASSWORD":      {},
 	"KAFKA_TRUSTSTORE_PASSWORD":      {},
 	"KAFKA_SASL_SCRAM_PASSWORD":      {},
+	"KAFKA_SASL_PLAIN_PASSWORD":      {},
 	"KAFKA_CLIENT_KEYSTORE":          {},
 	"KAFKA_SASL_GSSAPI_KEYTAB":       {},
 	"KAFKA_SASL_GSSAPI_KRB5_CONF":    {},
+
+	"ENCRYPTED_KAFKA_CLIENT_KEYSTORE_PASSWORD": {},
+	"ENCRYPTED_KAFKA_CLIENT_KEY_PASSWORD":      {},
+	"ENCRYPTED_KAFKA_SASL_PLAIN_PASSWORD":      {},
+	"ENCRYPTED_KAFKA_SASL_SCRAM_PASSWORD":      {},
+}
+
+// sensitiveGlueConnectionPropertyMarkers catches credential keys the list
+// above does not name yet, so a key Glue adds later is redacted by default.
+// SECRET_ID and *_SECRETS_ARN stay visible: they name a secret, not hold one.
+var sensitiveGlueConnectionPropertyMarkers = []string{"PASSWORD", "KEYSTORE", "KEYTAB", "KRB5"}
+
+func isSensitiveGlueConnectionProperty(key string) bool {
+	if _, ok := sensitiveGlueConnectionPropertyKeys[key]; ok {
+		return true
+	}
+	for _, marker := range sensitiveGlueConnectionPropertyMarkers {
+		if strings.Contains(key, marker) {
+			return true
+		}
+	}
+	return false
 }
 
 func redactedGlueConnectionProperties[K ~string](m map[K]string) map[string]any {
 	out := make(map[string]any, len(m))
 	for k, v := range m {
 		key := string(k)
-		if _, sensitive := sensitiveGlueConnectionPropertyKeys[key]; sensitive && v != "" {
+		if isSensitiveGlueConnectionProperty(key) && v != "" {
 			out[key] = "<redacted>"
 			continue
 		}
@@ -1630,4 +1743,101 @@ func parseGlueAPITime(s *string) *time.Time {
 		}
 	}
 	return nil
+}
+
+type mqlAwsGlueDatabaseInternal struct {
+	lazyTags
+}
+
+type mqlAwsGlueConnectionInternal struct {
+	lazyTags
+	cacheCredentialBrokerProviderArn string
+}
+
+// glueCredentialBrokerArgs maps the credential broker of a connection's
+// authentication configuration. Every field is null when the connection has
+// no credential broker.
+func glueCredentialBrokerArgs(auth *glue_types.AuthenticationConfiguration) (map[string]*llx.RawData, string) {
+	if auth == nil || auth.CredentialBrokerProperties == nil {
+		return map[string]*llx.RawData{
+			"credentialBrokerGrantType": llx.NilData,
+			"credentialBrokerScopes":    llx.NilData,
+		}, ""
+	}
+	cb := auth.CredentialBrokerProperties
+	return map[string]*llx.RawData{
+		"credentialBrokerGrantType": llx.StringDataPtr(nonEmptyEnum(cb.OAuth2GrantType)),
+		"credentialBrokerScopes":    llx.ArrayData(convert.SliceAnyToInterface(cb.Scopes), types.String),
+	}, convert.ToValue(cb.CredentialProviderArn)
+}
+
+// credentialBrokerProvider resolves the OAuth2 credential provider out of the
+// account's already-fetched AgentCore provider list. The provider resource has
+// no init, so it can't be built from its ARN alone.
+func (a *mqlAwsGlueConnection) credentialBrokerProvider() (*mqlAwsBedrockAgentCoreOauth2CredentialProvider, error) {
+	if a.cacheCredentialBrokerProviderArn == "" {
+		a.CredentialBrokerProvider.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	agentCore, err := agentCoreRoot(a.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	providers := agentCore.GetOauth2CredentialProviders()
+	if providers.Error != nil {
+		return nil, providers.Error
+	}
+	for _, raw := range providers.Data {
+		if p, ok := raw.(*mqlAwsBedrockAgentCoreOauth2CredentialProvider); ok && p.Arn.Data == a.cacheCredentialBrokerProviderArn {
+			return p, nil
+		}
+	}
+	a.CredentialBrokerProvider.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
+func (a *mqlAwsGlueDatabase) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		arnField := a.GetArn()
+		if arnField.Error != nil {
+			return nil, arnField.Error
+		}
+		conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+		svc := conn.Glue(a.Region.Data)
+		arn := arnField.Data
+		resp, err := svc.GetTags(context.Background(), &glue.GetTagsInput{ResourceArn: &arn})
+		if err != nil {
+			if Is400AccessDeniedError(err) {
+				if plugin.StructuredErrors() {
+					return nil, llx.Forbidden(err, llx.WithPermissions("glue:GetTags"))
+				}
+				return nil, errTagsUnreadable
+			}
+			return nil, err
+		}
+		return toInterfaceMap(resp.Tags), nil
+	})
+}
+
+func (a *mqlAwsGlueConnection) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		arnField := a.GetArn()
+		if arnField.Error != nil {
+			return nil, arnField.Error
+		}
+		conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+		svc := conn.Glue(a.Region.Data)
+		arn := arnField.Data
+		resp, err := svc.GetTags(context.Background(), &glue.GetTagsInput{ResourceArn: &arn})
+		if err != nil {
+			if Is400AccessDeniedError(err) {
+				if plugin.StructuredErrors() {
+					return nil, llx.Forbidden(err, llx.WithPermissions("glue:GetTags"))
+				}
+				return nil, errTagsUnreadable
+			}
+			return nil, err
+		}
+		return toInterfaceMap(resp.Tags), nil
+	})
 }

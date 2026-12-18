@@ -37,15 +37,46 @@ type PlatformResolver struct {
 }
 
 // isUnidentifiedPlatform reports whether detection could not pin down which
-// system this actually is: either nothing named it at all, or the generic
-// fallback resolver was the one that claimed it. Container images in that state
-// are reported as "scratch" instead of by a derived or generic name.
+// system this actually is. Container images in that state are reported as
+// "scratch" instead of by a derived or generic name.
 //
-// This deliberately keys off the resolver that matched rather than the platform
-// name, because a resolver does not always emit the name it is registered under
-// (the "oracle" resolver emits "oraclelinux", for example).
+// This keys off the resolver that matched rather than the platform name,
+// because a resolver does not always emit the name it is registered under (the
+// "oracle" resolver emits "oraclelinux", for example).
+//
+// The generic resolver claiming a system is not on its own enough to call it
+// unidentified. It leaves whatever name os-release supplied, and a
+// distribution that states ID= has told us exactly what it is even though the
+// provider has no resolver for it. Reporting "scratch" there discards an
+// identity the image gives outright, which is how Slackware, Deepin and Anolis
+// OS images were coming back. An image that names nothing still has no
+// distro-id recorded, so it stays unidentified.
 func isUnidentifiedPlatform(pf *inventory.Platform, leaf *PlatformResolver) bool {
-	return pf.Name == "" || leaf == defaultLinux
+	if pf.Name == "" {
+		return true
+	}
+	if leaf != defaultLinux {
+		return false
+	}
+
+	_, namedByOsRelease := pf.Metadata[LabelDistroID]
+	return !namedByOsRelease
+}
+
+// imageArch spells the architecture from an image or container config, a Go
+// architecture name such as amd64 or arm64, the way `uname -m` does. A local or
+// SSH scan of the same Linux system reports the uname spelling, so the asset's
+// arch and platform purl no longer depend on the transport. Windows keeps the
+// config's value, and so does a name uname spells differently per ISA
+// revision (arm).
+func imageArch(pf *inventory.Platform, configArch string) string {
+	if pf.IsFamily(inventory.FAMILY_WINDOWS) {
+		return configArch
+	}
+	if v := unameMachine(configArch); v != "" {
+		return v
+	}
+	return configArch
 }
 
 func (r *PlatformResolver) Resolve(conn shared.Connection) (*inventory.Platform, bool) {
@@ -60,21 +91,31 @@ func (r *PlatformResolver) Resolve(conn shared.Connection) (*inventory.Platform,
 	// using the container image properties
 	tarConn, ok := conn.(*tar.Connection)
 	if resolved && ok {
-		pi.Arch = tarConn.PlatformArchitecture
+		pi.Arch = imageArch(pi, tarConn.PlatformArchitecture)
 		platform.Runtime = "docker-image"
 		platform.Kind = "container-image"
 
 		// if we could not identify the system, we should fallback to the scratch operating system
 		if isUnidentifiedPlatform(pi, leaf) {
 			platform.Name = "scratch"
-			platform.Arch = tarConn.PlatformArchitecture
+			platform.Arch = pi.Arch
 			return platform, true
+		}
+	}
+
+	// A stopped container is scanned from an export of its filesystem. It is
+	// still a container, not the bare metal system detection falls back to.
+	if snapConn, ok := conn.(*docker.SnapshotConnection); resolved && ok {
+		pi.Kind = "container"
+		pi.Runtime = string(shared.Type_DockerContainer)
+		if snapConn.PlatformArchitecture != "" {
+			pi.Arch = imageArch(pi, snapConn.PlatformArchitecture)
 		}
 	}
 
 	containerConn, ok := conn.(*docker.ContainerConnection)
 	if resolved && ok {
-		pi.Arch = containerConn.PlatformArchitecture
+		pi.Arch = imageArch(pi, containerConn.PlatformArchitecture)
 		platform.Runtime = string(containerConn.Type())
 		platform.Kind = "container"
 

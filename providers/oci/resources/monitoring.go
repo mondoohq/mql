@@ -7,7 +7,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/oracle/oci-go-sdk/v65/common"
 	"github.com/oracle/oci-go-sdk/v65/monitoring"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
@@ -22,9 +21,14 @@ func (o *mqlOciMonitoring) id() (string, error) {
 func (o *mqlOciMonitoring) alarms() ([]any, error) {
 	conn := o.MqlRuntime.Connection.(*connection.OciConnection)
 
-	return ociCollect(o.MqlRuntime, ociScopeTenancyRoot,
+	return ociCollect(o.MqlRuntime, ociScopeSubtree,
 		func(ctx context.Context, region string, compartmentID string) ([]any, error) {
 			log.Debug().Msgf("calling oci monitoring with region %s", region)
+
+			admit, err := ociCompartmentAdmitter(ctx, conn)
+			if err != nil {
+				return nil, err
+			}
 
 			svc, err := conn.MonitoringClient(region)
 			if err != nil {
@@ -33,10 +37,10 @@ func (o *mqlOciMonitoring) alarms() ([]any, error) {
 
 			alarms, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]monitoring.AlarmSummary, *string, error) {
 				response, err := svc.ListAlarms(ctx, monitoring.ListAlarmsRequest{
-					CompartmentId: common.String(compartmentID),
+					CompartmentId: new(compartmentID),
 					// Alarms are normally created in a workload compartment,
 					// not the tenancy root.
-					CompartmentIdInSubtree: common.Bool(true),
+					CompartmentIdInSubtree: new(true),
 					Page:                   page,
 				})
 				if err != nil {
@@ -51,6 +55,9 @@ func (o *mqlOciMonitoring) alarms() ([]any, error) {
 			var res []any
 			for i := range alarms {
 				alarm := alarms[i]
+				if !admit(stringValue(alarm.CompartmentId)) {
+					continue
+				}
 
 				destinations := make([]any, 0, len(alarm.Destinations))
 				for _, d := range alarm.Destinations {

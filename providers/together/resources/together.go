@@ -6,13 +6,16 @@ package resources
 import (
 	"context"
 	"errors"
+	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	together "github.com/togethercomputer/together-go"
+	"github.com/togethercomputer/together-go/packages/respjson"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/together/connection"
@@ -37,12 +40,36 @@ func (r *mqlTogether) id() (string, error) {
 type mqlTogetherInternal struct {
 	whoamiLock   sync.Mutex
 	whoamiLoaded atomic.Bool
-	whoami       *together.WhoamiResponse
+	whoami       *accountIdentity
+}
+
+// accountIdentity is the account the API key authenticates as. GET /v3/whoami
+// answers with one of several credential variants (project key, organization
+// key, user session), each carrying a subset of these values; a value the
+// variant does not carry stays empty.
+type accountIdentity struct {
+	APIKeyID         string
+	OrganizationID   string
+	OrganizationName string
+	ProjectID        string
+	ProjectName      string
+	UserID           string
+}
+
+func identityFromWhoami(who *together.WhoamiResponseUnion) *accountIdentity {
+	return &accountIdentity{
+		APIKeyID:         who.APIKey.ID,
+		OrganizationID:   who.Organization.ID,
+		OrganizationName: who.Organization.Name,
+		ProjectID:        who.Project.ID,
+		ProjectName:      who.Project.Name,
+		UserID:           who.User.ID,
+	}
 }
 
 // identity returns the account identity the API key actually authenticates as,
-// as reported by GET /whoami. It is fetched once per resource and reused.
-func (r *mqlTogether) identity() (*together.WhoamiResponse, error) {
+// as reported by GET /v3/whoami. It is fetched once per resource and reused.
+func (r *mqlTogether) identity() (*accountIdentity, error) {
 	if r.whoamiLoaded.Load() {
 		return r.whoami, nil
 	}
@@ -56,13 +83,13 @@ func (r *mqlTogether) identity() (*together.WhoamiResponse, error) {
 	conn := togetherConn(r.MqlRuntime)
 	who, err := conn.Client().Whoami(context.Background())
 	if err != nil {
-		return nil, err
+		return nil, classifyRefusal(err)
 	}
 	if who == nil {
 		return nil, errors.New("together: /whoami returned no account identity")
 	}
 
-	r.whoami = who
+	r.whoami = identityFromWhoami(who)
 	r.whoamiLoaded.Store(true)
 	return r.whoami, nil
 }
@@ -129,81 +156,161 @@ func (r *mqlTogether) userId() (string, error) {
 	return who.UserID, nil
 }
 
-func (r *mqlTogether) models() ([]interface{}, error) {
+func (r *mqlTogether) models() ([]any, error) {
 	conn := togetherConn(r.MqlRuntime)
 	client := conn.Client()
 
-	models, err := client.Models.List(context.Background(), together.ModelListParams{})
+	// The v1 model list this resource was built on is gone from together-go
+	// v0.13. Models.List now lists a project's own custom models, so the
+	// catalog of Together-hosted models comes from the supported-model list.
+	models, err := collectPages(client.Models.ListSupported(context.Background(), together.ModelListSupportedParams{}))
 	if err != nil {
-		return nil, err
-	}
-	if models == nil {
-		return []interface{}{}, nil
+		return nil, classifyRefusal(err)
 	}
 
-	res := make([]interface{}, 0, len(*models))
-	for _, m := range *models {
-		var created *time.Time
-		if m.Created > 0 {
-			t := time.Unix(m.Created, 0)
-			created = &t
-		}
-
-		mqlModel, err := CreateResource(r.MqlRuntime, "together.model", map[string]*llx.RawData{
-			"__id":          llx.StringData(m.ID),
-			"id":            llx.StringData(m.ID),
-			"displayName":   llx.StringData(m.DisplayName),
-			"type":          llx.StringData(string(m.Type)),
-			"organization":  llx.StringData(m.Organization),
-			"license":       llx.StringData(m.License),
-			"contextLength": llx.IntData(m.ContextLength),
-			"link":          llx.StringData(m.Link),
-			"created":       llx.TimeDataPtr(created),
-			"pricingInput":  llx.FloatData(m.Pricing.Input),
-			"pricingOutput": llx.FloatData(m.Pricing.Output),
-		})
+	res := make([]any, 0, len(models))
+	for _, m := range models {
+		args := supportedModelArgs(m)
+		mqlModel, err := CreateResource(r.MqlRuntime, "together.model", args)
 		if err != nil {
 			return nil, err
 		}
+		model := mqlModel.(*mqlTogetherModel)
+		model.cacheCatalogID = m.ID
+		model.cacheBaseModelID = m.BaseModelID
 		res = append(res, mqlModel)
 	}
 
 	return res, nil
 }
 
-func (r *mqlTogether) fineTunes() ([]interface{}, error) {
+// supportedModelArgs maps a supported-model catalog entry onto together.model.
+// The model is keyed by its inference name (the Hugging Face style
+// `org/model` identifier), which is what the field has always reported and
+// what family, parameterSize and quantization parse.
+func supportedModelArgs(m together.SupportedModel) map[string]*llx.RawData {
+	args := map[string]*llx.RawData{
+		"__id":          llx.StringData(m.Name),
+		"id":            llx.StringData(m.Name),
+		"displayName":   llx.StringData(m.DisplayName),
+		"type":          llx.StringData(m.DisplayType),
+		"organization":  llx.StringData(m.Publisher),
+		"license":       llx.NilData,
+		"contextLength": llx.IntDataPtr(parseContextLength(m.ContextLength)),
+		"link":          llx.NilData,
+		"created":       llx.TimeDataPtr(timeOrNil(m.CreatedAt)),
+		"pricingInput":  llx.NilData,
+		"pricingOutput": llx.NilData,
+
+		"pricingCachedInput": llx.NilData,
+		"status":             llx.StringData(string(m.Status)),
+		"capabilities":       llx.ArrayData(stringsToAny(m.Capabilities), types.String),
+		"features":           reportedStrings(m.Features, m.JSON.Features),
+		"inputModalities":    llx.ArrayData(stringsToAny(m.InputModalities), types.String),
+		"outputModalities":   llx.ArrayData(stringsToAny(m.OutputModalities), types.String),
+		"products":           llx.ArrayData(stringsToAny(m.Products), types.String),
+		"serverlessEndpoint": llx.StringDataPtr(nonEmpty(m.ServerlessEndpoint)),
+		"architecture":       llx.StringDataPtr(nonEmpty(m.Architecture)),
+		"tags":               reportedStrings(m.Tags, m.JSON.Tags),
+	}
+	if m.Pricing.JSON.CachedInput.Valid() {
+		args["pricingCachedInput"] = llx.FloatData(m.Pricing.CachedInput)
+	}
+	if m.Pricing.JSON.Input.Valid() {
+		args["pricingInput"] = llx.FloatData(m.Pricing.Input)
+	}
+	if m.Pricing.JSON.Output.Valid() {
+		args["pricingOutput"] = llx.FloatData(m.Pricing.Output)
+	}
+	if m.Description != "" {
+		args["description"] = llx.StringData(m.Description)
+	}
+	return args
+}
+
+// mqlTogetherModelInternal keeps the catalog identifiers of the model: its own
+// catalog ID and the ID of the model it derives from. The model's id field is
+// its inference name, so baseModel resolves through these instead.
+type mqlTogetherModelInternal struct {
+	cacheCatalogID   string
+	cacheBaseModelID string
+}
+
+func (r *mqlTogetherModel) baseModel() (*mqlTogetherModel, error) {
+	if r.cacheBaseModelID != "" && r.cacheBaseModelID != r.cacheCatalogID {
+		root, err := togetherRoot(r.MqlRuntime)
+		if err != nil {
+			return nil, err
+		}
+		models := root.GetModels()
+		if models.Error != nil {
+			return nil, models.Error
+		}
+		if m := selectCatalogModel(models.Data, r.cacheBaseModelID); m != nil {
+			return m, nil
+		}
+	}
+	r.BaseModel.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
+// selectCatalogModel finds the catalog model with the given catalog ID.
+func selectCatalogModel(models []any, catalogID string) *mqlTogetherModel {
+	for _, raw := range models {
+		if m, ok := raw.(*mqlTogetherModel); ok && m.cacheCatalogID == catalogID {
+			return m
+		}
+	}
+	return nil
+}
+
+func stringsToAny(v []string) []any {
+	res := make([]any, 0, len(v))
+	for _, s := range v {
+		res = append(res, s)
+	}
+	return res
+}
+
+// reportedStrings is reportedBool for an optional string list: a list the
+// response leaves out is null, a reported one (even empty) is the list.
+func reportedStrings(v []string, field respjson.Field) *llx.RawData {
+	if !field.Valid() {
+		return llx.NilData
+	}
+	return llx.ArrayData(stringsToAny(v), types.String)
+}
+
+// parseContextLength reads the catalog's context length, which the API
+// serializes as a decimal string. An absent or unreadable value is nil, not 0:
+// a zero-token context window is not something a model has.
+func parseContextLength(s string) *int64 {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return nil
+	}
+	n, err := strconv.ParseInt(s, 10, 64)
+	if err != nil || n <= 0 {
+		return nil
+	}
+	return &n
+}
+
+func (r *mqlTogether) fineTunes() ([]any, error) {
 	conn := togetherConn(r.MqlRuntime)
 	client := conn.Client()
 
 	resp, err := client.FineTuning.List(context.Background())
-	if isAccessDenied(err) {
-		return []interface{}{}, nil
-	}
 	if err != nil {
-		return nil, err
+		return refusedList(err)
 	}
 	if resp == nil {
-		return []interface{}{}, nil
+		return []any{}, nil
 	}
 
-	res := make([]interface{}, 0, len(resp.Data))
+	res := make([]any, 0, len(resp.Data))
 	for _, j := range resp.Data {
-		mqlJob, err := CreateResource(r.MqlRuntime, "together.fineTune", map[string]*llx.RawData{
-			"__id":            llx.StringData(j.ID),
-			"id":              llx.StringData(j.ID),
-			"status":          llx.StringData(j.Status),
-			"model":           llx.StringData(j.Model),
-			"modelOutputName": llx.StringData(j.ModelOutputName),
-			"trainingFile":    llx.StringData(j.TrainingFile),
-			"validationFile":  llx.StringData(j.ValidationFile),
-			"createdAt":       llx.TimeData(j.CreatedAt),
-			"updatedAt":       llx.TimeData(j.UpdatedAt),
-			"totalPrice":      llx.IntData(j.TotalPrice),
-			"tokenCount":      llx.IntData(j.TokenCount),
-			"epochs":          llx.IntData(j.NEpochs),
-			"learningRate":    llx.FloatData(j.LearningRate),
-			"suffix":          llx.StringData(j.Suffix),
-		})
+		mqlJob, err := CreateResource(r.MqlRuntime, "together.fineTune", fineTuneArgs(j))
 		if err != nil {
 			return nil, err
 		}
@@ -213,35 +320,167 @@ func (r *mqlTogether) fineTunes() ([]interface{}, error) {
 	return res, nil
 }
 
-func (r *mqlTogether) endpoints() ([]interface{}, error) {
-	conn := togetherConn(r.MqlRuntime)
-	client := conn.Client()
-
-	resp, err := client.Endpoints.List(context.Background(), together.EndpointListParams{})
-	if isAccessDenied(err) {
-		return []interface{}{}, nil
+// fineTuneArgs maps a fine-tuning job onto together.fineTune. Provenance the
+// job does not report (no Hugging Face source, no checkpoint, no Weights &
+// Biases project) is null rather than an empty string. The Weights & Biases
+// API key is never part of the list response and never reaches the schema.
+func fineTuneArgs(j together.FineTuningListResponseData) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":             llx.StringData(j.ID),
+		"id":               llx.StringData(j.ID),
+		"status":           llx.StringData(j.Status),
+		"model":            llx.StringData(j.Model),
+		"modelOutputName":  llx.StringData(j.ModelOutputName),
+		"trainingFile":     llx.StringData(j.TrainingFile),
+		"validationFile":   llx.StringData(j.ValidationFile),
+		"fromHfModel":      llx.StringDataPtr(nonEmpty(j.FromHfModel)),
+		"hfModelRevision":  llx.StringDataPtr(nonEmpty(j.HfModelRevision)),
+		"fromCheckpoint":   llx.StringDataPtr(nonEmpty(j.FromCheckpoint)),
+		"trainingMethod":   llx.StringDataPtr(nonEmpty(j.TrainingMethod.Method)),
+		"trainingType":     llx.StringDataPtr(nonEmpty(j.TrainingType.Type)),
+		"wandbProjectName": llx.StringDataPtr(nonEmpty(j.WandbProjectName)),
+		"ownerAddress":     llx.StringDataPtr(nonEmpty(j.OwnerAddress)),
+		"userId":           llx.StringData(j.UserID),
+		"startedAt":        llx.TimeDataPtr(timeOrNil(j.StartedAt)),
+		"createdAt":        llx.TimeData(j.CreatedAt),
+		"updatedAt":        llx.TimeData(j.UpdatedAt),
+		"totalPrice":       llx.IntData(j.TotalPrice),
+		"tokenCount":       llx.IntData(j.TokenCount),
+		"epochs":           llx.IntData(j.NEpochs),
+		"learningRate":     llx.FloatData(j.LearningRate),
+		"suffix":           llx.StringData(j.Suffix),
 	}
+}
+
+func (r *mqlTogetherFineTune) trainingDataset() (*mqlTogetherFile, error) {
+	f, err := listedFile(r.MqlRuntime, r.TrainingFile.Data)
 	if err != nil {
 		return nil, err
 	}
-	if resp == nil {
-		return []interface{}{}, nil
+	if f == nil {
+		r.TrainingDataset.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return f, nil
+}
+
+func (r *mqlTogetherFineTune) validationDataset() (*mqlTogetherFile, error) {
+	f, err := listedFile(r.MqlRuntime, r.ValidationFile.Data)
+	if err != nil {
+		return nil, err
+	}
+	if f == nil {
+		r.ValidationDataset.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return f, nil
+}
+
+// togetherRoot returns the account resource, whose lists back every typed
+// reference: resolving through them costs one list call per scan instead of
+// one lookup per reference.
+func togetherRoot(runtime *plugin.Runtime) (*mqlTogether, error) {
+	obj, err := CreateResource(runtime, "together", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	return obj.(*mqlTogether), nil
+}
+
+// listedFile returns the file with the given ID from the account's file list,
+// or nil when the ID is empty or not listed.
+func listedFile(runtime *plugin.Runtime, id string) (*mqlTogetherFile, error) {
+	if id == "" {
+		return nil, nil
+	}
+	root, err := togetherRoot(runtime)
+	if err != nil {
+		return nil, err
+	}
+	files := root.GetFiles()
+	if files.Error != nil {
+		return nil, files.Error
+	}
+	for _, raw := range files.Data {
+		if f, ok := raw.(*mqlTogetherFile); ok && f.Id.Data == id {
+			return f, nil
+		}
+	}
+	return nil, nil
+}
+
+// listedProject returns the project with the given ID from the list of
+// projects the API key can access, or nil when it is empty or not listed.
+func listedProject(runtime *plugin.Runtime, id string) (*mqlTogetherProject, error) {
+	if id == "" {
+		return nil, nil
+	}
+	root, err := togetherRoot(runtime)
+	if err != nil {
+		return nil, err
+	}
+	projects := root.GetProjects()
+	if projects.Error != nil {
+		return nil, projects.Error
+	}
+	for _, raw := range projects.Data {
+		if p, ok := raw.(*mqlTogetherProject); ok && p.Id.Data == id {
+			return p, nil
+		}
+	}
+	return nil, nil
+}
+
+// listedModel returns the catalog model with the given name, or nil when it
+// is empty or not in the catalog.
+func listedModel(runtime *plugin.Runtime, id string) (*mqlTogetherModel, error) {
+	if id == "" {
+		return nil, nil
+	}
+	root, err := togetherRoot(runtime)
+	if err != nil {
+		return nil, err
+	}
+	models := root.GetModels()
+	if models.Error != nil {
+		return nil, models.Error
+	}
+	for _, raw := range models.Data {
+		if m, ok := raw.(*mqlTogetherModel); ok && m.Id.Data == id {
+			return m, nil
+		}
+	}
+	return nil, nil
+}
+
+func (r *mqlTogether) endpoints() ([]any, error) {
+	conn := togetherConn(r.MqlRuntime)
+	client := conn.Client()
+
+	project, err := r.scopedProjectID()
+	if err != nil {
+		return nil, err
+	}
+	if project == "" {
+		return nil, errors.New("together: endpoints are listed per project, and the API key resolves to no project; set --project")
 	}
 
-	res := make([]interface{}, 0, len(resp.Data))
-	for _, e := range resp.Data {
-		mqlEndpoint, err := CreateResource(r.MqlRuntime, "together.endpoint", map[string]*llx.RawData{
-			"__id":      llx.StringData(e.ID),
-			"id":        llx.StringData(e.ID),
-			"name":      llx.StringData(e.Name),
-			"model":     llx.StringData(e.Model),
-			"state":     llx.StringData(e.State),
-			"owner":     llx.StringData(e.Owner),
-			"type":      llx.StringData(e.Type),
-			"createdAt": llx.TimeData(e.CreatedAt),
-		})
+	endpoints, err := collectPages(client.Endpoints.List(context.Background(), together.EndpointListParams{
+		ProjectID: together.Opt(project),
+	}))
+	if err != nil {
+		return refusedList(err)
+	}
+
+	res := make([]any, 0, len(endpoints))
+	for _, e := range endpoints {
+		mqlEndpoint, err := CreateResource(r.MqlRuntime, "together.endpoint", endpointArgs(e))
 		if err != nil {
 			return nil, err
+		}
+		ep := mqlEndpoint.(*mqlTogetherEndpoint)
+		ep.cacheProjectID = e.ProjectID
+		ep.cacheTrafficSplit = e.TrafficSplit
+		if ep.cacheProjectID == "" {
+			ep.cacheProjectID = project
 		}
 		res = append(res, mqlEndpoint)
 	}
@@ -249,22 +488,19 @@ func (r *mqlTogether) endpoints() ([]interface{}, error) {
 	return res, nil
 }
 
-func (r *mqlTogether) files() ([]interface{}, error) {
+func (r *mqlTogether) files() ([]any, error) {
 	conn := togetherConn(r.MqlRuntime)
 	client := conn.Client()
 
 	resp, err := client.Files.List(context.Background())
-	if isAccessDenied(err) {
-		return []interface{}{}, nil
-	}
 	if err != nil {
-		return nil, err
+		return refusedList(err)
 	}
 	if resp == nil {
-		return []interface{}{}, nil
+		return []any{}, nil
 	}
 
-	res := make([]interface{}, 0, len(resp.Data))
+	res := make([]any, 0, len(resp.Data))
 	for _, f := range resp.Data {
 		var createdAt *time.Time
 		if f.CreatedAt > 0 {
@@ -273,14 +509,15 @@ func (r *mqlTogether) files() ([]interface{}, error) {
 		}
 
 		mqlFile, err := CreateResource(r.MqlRuntime, "together.file", map[string]*llx.RawData{
-			"__id":      llx.StringData(f.ID),
-			"id":        llx.StringData(f.ID),
-			"filename":  llx.StringData(f.Filename),
-			"purpose":   llx.StringData(string(f.Purpose)),
-			"fileType":  llx.StringData(string(f.FileType)),
-			"bytes":     llx.IntData(f.Bytes),
-			"processed": llx.BoolData(f.Processed),
-			"createdAt": llx.TimeDataPtr(createdAt),
+			"__id":             llx.StringData(f.ID),
+			"id":               llx.StringData(f.ID),
+			"filename":         llx.StringData(f.Filename),
+			"purpose":          llx.StringData(string(f.Purpose)),
+			"fileType":         llx.StringData(string(f.FileType)),
+			"bytes":            llx.IntData(f.Bytes),
+			"processed":        llx.BoolDataPtr(fileProcessed(f)),
+			"processingStatus": llx.StringDataPtr(reportedString(string(f.ProcessingStatus), f.JSON.ProcessingStatus)),
+			"createdAt":        llx.TimeDataPtr(createdAt),
 		})
 		if err != nil {
 			return nil, err
@@ -291,42 +528,75 @@ func (r *mqlTogether) files() ([]interface{}, error) {
 	return res, nil
 }
 
-func (r *mqlTogether) clusters() ([]interface{}, error) {
+// fileProcessed reports whether the file validation pipeline has finished
+// with the file. together-go v0.13 replaced the old Processed flag with a
+// processing status, so the flag is derived from it: only COMPLETED counts as
+// processed. A file that reports no status has no answer, which is null.
+func fileProcessed(f together.FileResponse) *bool {
+	if !f.JSON.ProcessingStatus.Valid() || f.ProcessingStatus == "" {
+		return nil
+	}
+	done := f.ProcessingStatus == together.FileResponseProcessingStatusCompleted
+	return &done
+}
+
+func (r *mqlTogether) clusters() ([]any, error) {
 	conn := togetherConn(r.MqlRuntime)
 	client := conn.Client()
 
-	resp, err := client.Beta.Clusters.List(context.Background(), together.BetaClusterListParams{})
-	if isAccessDenied(err) {
-		return []interface{}{}, nil
-	}
+	resp, err := client.Clusters.List(context.Background(), together.ClusterListParams{})
 	if err != nil {
-		return nil, err
+		return refusedList(err)
 	}
 	if resp == nil {
-		return []interface{}{}, nil
+		return []any{}, nil
 	}
 
-	res := make([]interface{}, 0, len(resp.Clusters))
+	res := make([]any, 0, len(resp.Clusters))
 	for _, c := range resp.Clusters {
+		nodes, err := clusterNodeResources(r.MqlRuntime, c)
+		if err != nil {
+			return nil, err
+		}
+
+		cfg := c.ClusterConfig
+		oidc := c.OidcConfig
+		addOns := clusterAddOnsOf(c)
+
 		mqlCluster, err := CreateResource(r.MqlRuntime, "together.cluster", map[string]*llx.RawData{
-			"__id":                 llx.StringData(c.ClusterID),
-			"id":                   llx.StringData(c.ClusterID),
-			"name":                 llx.StringData(c.ClusterName),
-			"clusterType":          llx.StringData(string(c.ClusterType)),
-			"gpuType":              llx.StringData(string(c.GPUType)),
-			"numGpus":              llx.IntData(c.NumGPUs),
-			"region":               llx.StringData(c.Region),
-			"status":               llx.StringData(string(c.Status)),
-			"billingType":          llx.StringData(string(c.BillingType)),
-			"projectId":            llx.StringData(c.ProjectID),
-			"cudaVersion":          llx.StringData(c.CudaVersion),
-			"nvidiaDriverVersion":  llx.StringData(c.NvidiaDriverVersion),
-			"numCpuWorkers":        llx.IntData(c.NumCPUWorkers),
-			"oidcIssuer":           llx.StringData(c.OidcConfig.IssuerURL),
-			"oidcClientId":         llx.StringData(c.OidcConfig.ClientID),
-			"createdAt":            llx.TimeDataPtr(timeOrNil(c.CreatedAt)),
-			"reservationStartTime": llx.TimeDataPtr(timeOrNil(c.ReservationStartTime)),
-			"reservationEndTime":   llx.TimeDataPtr(timeOrNil(c.ReservationEndTime)),
+			"__id":                       llx.StringData(c.ClusterID),
+			"id":                         llx.StringData(c.ClusterID),
+			"name":                       llx.StringData(c.ClusterName),
+			"clusterType":                llx.StringData(string(c.ClusterType)),
+			"gpuType":                    llx.StringData(string(c.GPUType)),
+			"numGpus":                    llx.IntData(c.NumGPUs),
+			"region":                     llx.StringData(c.Region),
+			"status":                     llx.StringData(string(c.Status)),
+			"billingType":                llx.StringData(string(c.BillingType)),
+			"projectId":                  llx.StringData(c.ProjectID),
+			"cudaVersion":                llx.StringData(c.CudaVersion),
+			"nvidiaDriverVersion":        llx.StringData(c.NvidiaDriverVersion),
+			"numCpuWorkers":              llx.IntData(c.NumCPUWorkers),
+			"oidcIssuer":                 llx.StringDataPtr(reportedString(oidc.IssuerURL, oidc.JSON.IssuerURL)),
+			"oidcClientId":               llx.StringDataPtr(reportedString(oidc.ClientID, oidc.JSON.ClientID)),
+			"oidcGroupClaim":             llx.StringDataPtr(reportedString(oidc.GroupClaim, oidc.JSON.GroupClaim)),
+			"oidcGroupPrefix":            llx.StringDataPtr(reportedString(oidc.GroupPrefix, oidc.JSON.GroupPrefix)),
+			"oidcUsernameClaim":          llx.StringDataPtr(reportedString(oidc.UsernameClaim, oidc.JSON.UsernameClaim)),
+			"oidcUsernamePrefix":         llx.StringDataPtr(reportedString(oidc.UsernamePrefix, oidc.JSON.UsernamePrefix)),
+			"kubernetesDashboardEnabled": llx.BoolDataPtr(reportedBool(cfg.KubernetesDashboardEnabled, cfg.JSON.KubernetesDashboardEnabled)),
+			"jumphostEnabled":            llx.BoolDataPtr(reportedBool(cfg.JumphostEnabled, cfg.JSON.JumphostEnabled)),
+			"sshCaEnabled":               llx.BoolDataPtr(reportedBool(cfg.SSHCaEnabled, cfg.JSON.SSHCaEnabled)),
+			"loadBalancer":               llx.StringDataPtr(reportedString(cfg.LoadBalancer, cfg.JSON.LoadBalancer)),
+			"ingressEnabled":             llx.BoolDataPtr(reportedBool(cfg.Ingress.Enabled, cfg.Ingress.JSON.Enabled)),
+			"headlampEnabled":            llx.BoolDataPtr(addOns.headlamp),
+			"slurmWebEnabled":            llx.BoolDataPtr(addOns.slurmWeb),
+			"torchpassEnabled":           llx.BoolDataPtr(addOns.torchpass),
+			"installTraefik":             llx.BoolDataPtr(reportedBool(c.InstallTraefik, c.JSON.InstallTraefik)),
+			"osImage":                    llx.StringDataPtr(reportedString(c.OsImage, c.JSON.OsImage)),
+			"nodes":                      llx.ArrayData(nodes, types.Resource("together.cluster.node")),
+			"createdAt":                  llx.TimeDataPtr(timeOrNil(c.CreatedAt)),
+			"reservationStartTime":       llx.TimeDataPtr(timeOrNil(c.ReservationStartTime)),
+			"reservationEndTime":         llx.TimeDataPtr(timeOrNil(c.ReservationEndTime)),
 		})
 		if err != nil {
 			return nil, err
@@ -337,22 +607,205 @@ func (r *mqlTogether) clusters() ([]interface{}, error) {
 	return res, nil
 }
 
-func (r *mqlTogether) secrets() ([]interface{}, error) {
+// clusterAddOns reports which of the cluster's optional add-ons are enabled.
+type clusterAddOns struct {
+	headlamp  *bool
+	slurmWeb  *bool
+	torchpass *bool
+}
+
+// clusterAddOnsOf reads the cluster's add-on list. The API returns only the
+// add-ons whose configuration enables them, so an add-on missing from a
+// reported list is a measured false. A cluster that reports no list at all
+// has not said, which is null.
+func clusterAddOnsOf(c together.Cluster) clusterAddOns {
+	if !c.JSON.AddOns.Valid() {
+		return clusterAddOns{}
+	}
+	var headlamp, slurmWeb, torchpass bool
+	for _, a := range c.AddOns {
+		headlamp = headlamp || a.Config.Headlamp.Enabled
+		slurmWeb = slurmWeb || a.Config.SlurmWeb.Enabled
+		torchpass = torchpass || a.Config.Torchpass.Enabled
+	}
+	return clusterAddOns{headlamp: &headlamp, slurmWeb: &slurmWeb, torchpass: &torchpass}
+}
+
+func (r *mqlTogetherCluster) project() (*mqlTogetherProject, error) {
+	p, err := listedProject(r.MqlRuntime, r.ProjectId.Data)
+	if err != nil {
+		return nil, err
+	}
+	if p == nil {
+		r.Project.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return p, nil
+}
+
+// reportedBool carries a boolean through to the schema only when the API
+// actually reported it. A control the response says nothing about reaches the
+// schema as null, where an equality check on it fails, rather than as a false
+// that reads like a measured "not enabled".
+func reportedBool(value bool, field respjson.Field) *bool {
+	if !field.Valid() {
+		return nil
+	}
+	return &value
+}
+
+// reportedString is reportedBool for strings.
+func reportedString(value string, field respjson.Field) *string {
+	if !field.Valid() {
+		return nil
+	}
+	return &value
+}
+
+// Roles a node plays in a cluster. The list response keeps GPU workers and
+// control plane nodes in separate collections and names neither in the record
+// itself, so the role is set from the collection the node came out of.
+const (
+	clusterNodeRoleGPUWorker    = "GPU_WORKER"
+	clusterNodeRoleControlPlane = "CONTROL_PLANE"
+)
+
+// clusterNodeRecord is the union of what a cluster's two kinds of node record
+// report. A value the record does not carry stays nil and reaches the schema as
+// null, so a control plane node reports no GPU count rather than a zero that
+// reads as a measured one.
+type clusterNodeRecord struct {
+	id                     string
+	hostname               string
+	role                   string
+	status                 string
+	publicIPv4             string
+	networks               []string
+	memoryGib              float64
+	numCPUCores            int64
+	numGPUs                *int64
+	instanceID             *string
+	autoRemediationEnabled *bool
+	markedForDeletion      *bool
+}
+
+func gpuWorkerNodeRecord(n together.ClusterGPUWorkerNode) clusterNodeRecord {
+	numGPUs := n.NumGPUs
+	return clusterNodeRecord{
+		id:                     n.NodeID,
+		hostname:               n.HostName,
+		role:                   clusterNodeRoleGPUWorker,
+		status:                 n.Status,
+		publicIPv4:             n.PublicIpv4,
+		networks:               n.Networks,
+		memoryGib:              n.MemoryGib,
+		numCPUCores:            n.NumCPUCores,
+		numGPUs:                &numGPUs,
+		instanceID:             reportedString(n.InstanceID, n.JSON.InstanceID),
+		autoRemediationEnabled: reportedBool(n.AutoRemediationEnabled, n.JSON.AutoRemediationEnabled),
+		markedForDeletion:      reportedBool(n.MarkedForDeletion, n.JSON.MarkedForDeletion),
+	}
+}
+
+func controlPlaneNodeRecord(n together.ClusterControlPlaneNode) clusterNodeRecord {
+	rec := clusterNodeRecord{
+		id:          n.NodeID,
+		hostname:    n.HostName,
+		role:        clusterNodeRoleControlPlane,
+		status:      n.Status,
+		publicIPv4:  n.PublicIpv4,
+		memoryGib:   n.MemoryGib,
+		numCPUCores: n.NumCPUCores,
+	}
+	// A control plane node reports one network, where a GPU worker reports a
+	// list. Both reach the same field.
+	if n.Network != "" {
+		rec.networks = []string{n.Network}
+	}
+	return rec
+}
+
+// clusterNodeID keys a node inside its cluster. A node repeats along three
+// dimensions, the cluster it belongs to, the part it plays in that cluster, and
+// its own identifier, so all three go into the key: two nodes sharing a key
+// would be reported as one, carrying the first one's values.
+//
+// The node identifier is required by the API and the hostname is the fallback
+// for a response that omits it anyway. The index is the last resort, and is
+// there so that nodes with neither stay separate instead of collapsing onto one
+// another.
+func clusterNodeID(clusterID string, rec clusterNodeRecord, index int) string {
+	key := rec.id
+	if key == "" {
+		key = rec.hostname
+	}
+	if key == "" {
+		key = "index-" + strconv.Itoa(index)
+	}
+	return clusterID + "/" + rec.role + "/" + key
+}
+
+// clusterNodeResources builds the node resources of one cluster. Everything it
+// reads is already in the cluster list response, so a cluster's nodes cost no
+// additional API call.
+func clusterNodeResources(runtime *plugin.Runtime, c together.Cluster) ([]any, error) {
+	records := make([]clusterNodeRecord, 0, len(c.GPUWorkerNodes)+len(c.ControlPlaneNodes))
+	for _, n := range c.GPUWorkerNodes {
+		records = append(records, gpuWorkerNodeRecord(n))
+	}
+	for _, n := range c.ControlPlaneNodes {
+		records = append(records, controlPlaneNodeRecord(n))
+	}
+
+	res := make([]any, 0, len(records))
+	for i, rec := range records {
+		networks := make([]any, 0, len(rec.networks))
+		for _, network := range rec.networks {
+			networks = append(networks, network)
+		}
+
+		mqlNode, err := CreateResource(runtime, "together.cluster.node", map[string]*llx.RawData{
+			"__id":                   llx.StringData(clusterNodeID(c.ClusterID, rec, i)),
+			"id":                     llx.StringData(rec.id),
+			"hostname":               llx.StringData(rec.hostname),
+			"role":                   llx.StringData(rec.role),
+			"status":                 llx.StringData(rec.status),
+			"publicIpv4":             llx.StringData(rec.publicIPv4),
+			"networks":               llx.ArrayData(networks, types.String),
+			"memoryGib":              llx.FloatData(rec.memoryGib),
+			"numCpuCores":            llx.IntData(rec.numCPUCores),
+			"numGpus":                llx.IntDataPtr(rec.numGPUs),
+			"instanceId":             llx.StringDataPtr(rec.instanceID),
+			"autoRemediationEnabled": llx.BoolDataPtr(rec.autoRemediationEnabled),
+			"markedForDeletion":      llx.BoolDataPtr(rec.markedForDeletion),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, mqlNode)
+	}
+
+	return res, nil
+}
+
+// isPublic reports whether the node answers on a public address. The list
+// response carries a public IPv4 only for a node that has one.
+func (r *mqlTogetherClusterNode) isPublic() (bool, error) {
+	return r.PublicIpv4.Data != "", nil
+}
+
+func (r *mqlTogether) secrets() ([]any, error) {
 	conn := togetherConn(r.MqlRuntime)
 	client := conn.Client()
 
 	resp, err := client.Beta.Jig.Secrets.List(context.Background())
-	if isAccessDenied(err) {
-		return []interface{}{}, nil
-	}
 	if err != nil {
-		return nil, err
+		return refusedList(err)
 	}
 	if resp == nil {
-		return []interface{}{}, nil
+		return []any{}, nil
 	}
 
-	res := make([]interface{}, 0, len(resp.Data))
+	res := make([]any, 0, len(resp.Data))
 	for _, s := range resp.Data {
 		createdAt := parseTimeStr(s.CreatedAt)
 		updatedAt := parseTimeStr(s.UpdatedAt)
@@ -376,33 +829,56 @@ func (r *mqlTogether) secrets() ([]interface{}, error) {
 	return res, nil
 }
 
-func (r *mqlTogether) clusterStorageVolumes() ([]interface{}, error) {
+// scopedProjectID reports the project a project-scoped list call has to be
+// filtered to. The --project option wins when the operator set one, since a key
+// with access to several projects has to be able to ask for a single one.
+// Otherwise the project the API key itself resolves to is used, taken from the
+// /whoami response the root resource already holds.
+//
+// An empty return value sends the list call out unfiltered, so a failed
+// identity lookup is reported rather than swallowed: reporting objects from
+// projects the scan was never pointed at is worse than reporting nothing.
+func (r *mqlTogether) scopedProjectID() (string, error) {
+	if project := togetherConn(r.MqlRuntime).Project(); project != "" {
+		return project, nil
+	}
+	return r.projectId()
+}
+
+func (r *mqlTogether) clusterStorageVolumes() ([]any, error) {
 	conn := togetherConn(r.MqlRuntime)
-	return listClusterStorageVolumes(r.MqlRuntime, conn.Client(), conn.Project())
+
+	project, err := r.scopedProjectID()
+	if err != nil {
+		return nil, err
+	}
+
+	return listClusterStorageVolumes(r.MqlRuntime, conn.Client(), project)
 }
 
 // listClusterStorageVolumes lists project-scoped cluster storage volumes. The
 // list endpoint accepts only a project filter and the returned volumes carry no
 // cluster reference, so they belong to the account's project and are shared
 // across its clusters.
-func listClusterStorageVolumes(runtime *plugin.Runtime, client *together.Client, project string) ([]interface{}, error) {
-	params := together.BetaClusterStorageListParams{}
+//
+// project is empty only for a key that resolves to no project at all. Such an
+// account has nothing to filter by, and every volume the key can see is its
+// own.
+func listClusterStorageVolumes(runtime *plugin.Runtime, client *together.Client, project string) ([]any, error) {
+	params := together.ClusterStorageListParams{}
 	if project != "" {
 		params.ProjectID = together.Opt(project)
 	}
 
-	resp, err := client.Beta.Clusters.Storage.List(context.Background(), params)
-	if isAccessDenied(err) {
-		return []interface{}{}, nil
-	}
+	resp, err := client.Clusters.Storage.List(context.Background(), params)
 	if err != nil {
-		return nil, err
+		return refusedList(err)
 	}
 	if resp == nil {
-		return []interface{}{}, nil
+		return []any{}, nil
 	}
 
-	res := make([]interface{}, 0, len(resp.Volumes))
+	res := make([]any, 0, len(resp.Volumes))
 	for _, v := range resp.Volumes {
 		mqlVol, err := CreateResource(runtime, "together.clusterStorageVolume", map[string]*llx.RawData{
 			"__id":       llx.StringData(v.VolumeID),
@@ -420,50 +896,21 @@ func listClusterStorageVolumes(runtime *plugin.Runtime, client *together.Client,
 	return res, nil
 }
 
-func (r *mqlTogether) deployments() ([]interface{}, error) {
+func (r *mqlTogether) deployments() ([]any, error) {
 	conn := togetherConn(r.MqlRuntime)
 	client := conn.Client()
 
 	resp, err := client.Beta.Jig.List(context.Background())
-	if isAccessDenied(err) {
-		return []interface{}{}, nil
-	}
 	if err != nil {
-		return nil, err
+		return refusedList(err)
 	}
 	if resp == nil {
-		return []interface{}{}, nil
+		return []any{}, nil
 	}
 
-	res := make([]interface{}, 0, len(resp.Data))
+	res := make([]any, 0, len(resp.Data))
 	for _, d := range resp.Data {
-		envVarNames := make([]interface{}, 0, len(d.EnvironmentVariables))
-		for _, ev := range d.EnvironmentVariables {
-			envVarNames = append(envVarNames, ev.Name)
-		}
-
-		mqlDeploy, err := CreateResource(r.MqlRuntime, "together.deployment", map[string]*llx.RawData{
-			"__id":                     llx.StringData(d.ID),
-			"id":                       llx.StringData(d.ID),
-			"name":                     llx.StringData(d.Name),
-			"description":              llx.StringData(d.Description),
-			"image":                    llx.StringData(d.Image),
-			"status":                   llx.StringData(string(d.Status)),
-			"gpuType":                  llx.StringData(string(d.GPUType)),
-			"gpuCount":                 llx.IntData(d.GPUCount),
-			"cpu":                      llx.FloatData(d.CPU),
-			"memory":                   llx.FloatData(d.Memory),
-			"storage":                  llx.IntData(d.Storage),
-			"port":                     llx.IntData(d.Port),
-			"healthCheckPath":          llx.StringData(d.HealthCheckPath),
-			"desiredReplicas":          llx.IntData(d.DesiredReplicas),
-			"readyReplicas":            llx.IntData(d.ReadyReplicas),
-			"minReplicas":              llx.IntData(d.MinReplicas),
-			"maxReplicas":              llx.IntData(d.MaxReplicas),
-			"environmentVariableNames": llx.ArrayData(envVarNames, types.String),
-			"createdAt":                llx.TimeDataPtr(timeOrNil(d.CreatedAt)),
-			"updatedAt":                llx.TimeDataPtr(timeOrNil(d.UpdatedAt)),
-		})
+		mqlDeploy, err := newDeployment(r.MqlRuntime, d)
 		if err != nil {
 			return nil, err
 		}
@@ -473,22 +920,19 @@ func (r *mqlTogether) deployments() ([]interface{}, error) {
 	return res, nil
 }
 
-func (r *mqlTogether) batches() ([]interface{}, error) {
+func (r *mqlTogether) batches() ([]any, error) {
 	conn := togetherConn(r.MqlRuntime)
 	client := conn.Client()
 
 	resp, err := client.Batches.List(context.Background())
-	if isAccessDenied(err) {
-		return []interface{}{}, nil
-	}
 	if err != nil {
-		return nil, err
+		return refusedList(err)
 	}
 	if resp == nil {
-		return []interface{}{}, nil
+		return []any{}, nil
 	}
 
-	res := make([]interface{}, 0, len(*resp))
+	res := make([]any, 0, len(*resp))
 	for _, b := range *resp {
 		mqlBatch, err := CreateResource(r.MqlRuntime, "together.batch", map[string]*llx.RawData{
 			"__id":          llx.StringData(b.ID),
@@ -515,22 +959,63 @@ func (r *mqlTogether) batches() ([]interface{}, error) {
 	return res, nil
 }
 
-func (r *mqlTogether) evals() ([]interface{}, error) {
+func (r *mqlTogetherBatch) model() (*mqlTogetherModel, error) {
+	m, err := listedModel(r.MqlRuntime, r.ModelId.Data)
+	if err != nil {
+		return nil, err
+	}
+	if m == nil {
+		r.Model.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return m, nil
+}
+
+func (r *mqlTogetherBatch) inputFile() (*mqlTogetherFile, error) {
+	f, err := listedFile(r.MqlRuntime, r.InputFileId.Data)
+	if err != nil {
+		return nil, err
+	}
+	if f == nil {
+		r.InputFile.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return f, nil
+}
+
+func (r *mqlTogetherBatch) outputFile() (*mqlTogetherFile, error) {
+	f, err := listedFile(r.MqlRuntime, r.OutputFileId.Data)
+	if err != nil {
+		return nil, err
+	}
+	if f == nil {
+		r.OutputFile.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return f, nil
+}
+
+func (r *mqlTogetherBatch) errorFile() (*mqlTogetherFile, error) {
+	f, err := listedFile(r.MqlRuntime, r.ErrorFileId.Data)
+	if err != nil {
+		return nil, err
+	}
+	if f == nil {
+		r.ErrorFile.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return f, nil
+}
+
+func (r *mqlTogether) evals() ([]any, error) {
 	conn := togetherConn(r.MqlRuntime)
 	client := conn.Client()
 
 	resp, err := client.Evals.List(context.Background(), together.EvalListParams{})
-	if isAccessDenied(err) {
-		return []interface{}{}, nil
-	}
 	if err != nil {
-		return nil, err
+		return refusedList(err)
 	}
 	if resp == nil {
-		return []interface{}{}, nil
+		return []any{}, nil
 	}
 
-	res := make([]interface{}, 0, len(*resp))
+	res := make([]any, 0, len(*resp))
 	for _, e := range *resp {
 		mqlEval, err := CreateResource(r.MqlRuntime, "together.eval", map[string]*llx.RawData{
 			"__id":       llx.StringData(e.WorkflowID),
@@ -550,27 +1035,24 @@ func (r *mqlTogether) evals() ([]interface{}, error) {
 	return res, nil
 }
 
-func (r *mqlTogether) volumes() ([]interface{}, error) {
+func (r *mqlTogether) volumes() ([]any, error) {
 	conn := togetherConn(r.MqlRuntime)
 	client := conn.Client()
 
 	resp, err := client.Beta.Jig.Volumes.List(context.Background())
-	if isAccessDenied(err) {
-		return []interface{}{}, nil
-	}
 	if err != nil {
-		return nil, err
+		return refusedList(err)
 	}
 	if resp == nil {
-		return []interface{}{}, nil
+		return []any{}, nil
 	}
 
-	res := make([]interface{}, 0, len(resp.Data))
+	res := make([]any, 0, len(resp.Data))
 	for _, v := range resp.Data {
 		createdAt := parseTimeStr(v.CreatedAt)
 		updatedAt := parseTimeStr(v.UpdatedAt)
 
-		mountedBy := make([]interface{}, 0, len(v.MountedBy))
+		mountedBy := make([]any, 0, len(v.MountedBy))
 		for _, m := range v.MountedBy {
 			mountedBy = append(mountedBy, m)
 		}
@@ -621,8 +1103,8 @@ var knownFamilies = map[string]string{
 }
 
 func modelName(id string) string {
-	if idx := strings.Index(id, "/"); idx >= 0 {
-		return id[idx+1:]
+	if _, after, ok := strings.Cut(id, "/"); ok {
+		return after
 	}
 	return id
 }
@@ -630,7 +1112,7 @@ func modelName(id string) string {
 func (r *mqlTogetherModel) family() (string, error) {
 	name := modelName(r.Id.Data)
 	name = strings.TrimPrefix(name, "Meta-")
-	token := strings.SplitN(name, "-", 2)[0]
+	token, _, _ := strings.Cut(name, "-")
 
 	// Check known families first (handles digit-containing names like GPT4o)
 	for prefix, family := range knownFamilies {
@@ -755,11 +1237,66 @@ func isAccessDenied(err error) bool {
 	if err == nil {
 		return false
 	}
-	var apierr *together.Error
-	if errors.As(err, &apierr) {
+	if apierr, ok := errors.AsType[*together.Error](err); ok {
 		return apierr.StatusCode == 403 || apierr.StatusCode == 401
 	}
 	return false
 }
 
-var _ = plugin.StateIsNull
+// refusedList is what a list call returns for a failed request. A refused
+// list was an empty list through v13, and stays one while the scan has not
+// turned on structured errors (ADR 046 §9). With them on, the refusal is a
+// classified error, so an empty list always means the account has none.
+func refusedList(err error) ([]any, error) {
+	if !plugin.StructuredErrors() && isAccessDenied(err) {
+		return []any{}, nil
+	}
+	return nil, classifyRefusal(err)
+}
+
+// classifyRefusal wraps an API refusal in the matching error kind and returns
+// any other error unchanged: 401 is Unauthenticated, 403 Forbidden and 429
+// TooManyRequests, carrying the Retry-After the API sent.
+func classifyRefusal(err error) error {
+	var apierr *together.Error
+	if !errors.As(err, &apierr) {
+		return err
+	}
+	switch apierr.StatusCode {
+	case 401:
+		return llx.Unauthenticated(err)
+	case 403:
+		return llx.Forbidden(err)
+	case 429:
+		if d := retryAfter(apierr.Response); d > 0 {
+			return llx.TooManyRequests(err, llx.WithRetryAfter(d))
+		}
+		return llx.TooManyRequests(err)
+	}
+	return err
+}
+
+// retryAfter reads the delay a 429 response asks for. Retry-After carries
+// either a number of seconds or an HTTP date; anything else, or a date in the
+// past, is no delay.
+func retryAfter(resp *http.Response) time.Duration {
+	if resp == nil {
+		return 0
+	}
+	v := strings.TrimSpace(resp.Header.Get("Retry-After"))
+	if v == "" {
+		return 0
+	}
+	if secs, err := strconv.Atoi(v); err == nil {
+		if secs <= 0 {
+			return 0
+		}
+		return time.Duration(secs) * time.Second
+	}
+	if at, err := http.ParseTime(v); err == nil {
+		if d := time.Until(at); d > 0 {
+			return d
+		}
+	}
+	return 0
+}

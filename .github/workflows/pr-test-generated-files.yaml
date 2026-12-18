@@ -17,7 +17,13 @@ on:
       - "**.lr"
       - "**.go"
       - "go.mod"
-      - "go.sum"
+      - "**/go.sum"
+      - "**/go.mod"
+      - "Makefile"
+      - "scripts/changed*"
+      - ".github/env"
+      - ".github/actions/**"
+      - ".github/workflows/pr-test-generated-files.yaml"
   # Still validate merges to main.
   push:
     branches: [main]
@@ -26,11 +32,14 @@ on:
       - "**.lr"
       - "**.go"
       - "go.mod"
-      - "go.sum"
+      - "**/go.sum"
+      - "**/go.mod"
+      - "Makefile"
+      - "scripts/changed*"
+      - ".github/env"
+      - ".github/actions/**"
+      - ".github/workflows/pr-test-generated-files.yaml"
   workflow_dispatch:
-
-env:
-  PROTO_VERSION: "21.7"
 
 concurrency:
   group: pr-test-generated-files-${{ github.event.pull_request.number || github.ref }}
@@ -48,17 +57,22 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        # The ARC fetch path has stalled with HTTP/2 CANCEL/early EOF.
+        # Scope the transport workaround to this step, without global config.
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: http.version
+          GIT_CONFIG_VALUE_0: HTTP/1.1
         with:
-          fetch-depth: 0
+          fetch-depth: 2
 
       - name: Import environment variables from file
-        run: cat ".github/env" >> $GITHUB_ENV
+        run: cat ".github/env" >> "$GITHUB_ENV"
 
       - name: Install Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "${{ env.golang-version }}"
-          check-latest: true
           cache: false
 
       # We do not permit sudo on self-hosted runners
@@ -80,9 +94,9 @@ jobs:
       - name: Determine changed providers
         id: changed
         env:
-          # Empty on push events (this workflow only triggers on push);
-          # scripts/changed-providers.sh falls back to merge-base with origin/main.
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          DIFF_MODE: ${{ github.event_name == 'push' && 'direct' || 'merge-base' }}
+          FORCE_ALL: ${{ github.event_name == 'workflow_dispatch' }}
         run: bash scripts/changed-providers.sh
 
       - name: Check generated files
@@ -92,7 +106,7 @@ jobs:
         run: |
           set -euo pipefail
           protoc --version
-          make prep
+          make prep/tools/mockgen
           # Run all non-provider code generators (these are cheap relative to
           # the per-provider work and may affect non-provider source files).
           make clean/proto llx/generate shared/generate sbom/generate reporter/generate
@@ -100,18 +114,23 @@ jobs:
           make providers/proto providers/config providers/lr
           # Regenerate provider sources. Skip compile — we only need .lr.go,
           # .lr.json, .resources.json to validate against the committed copies.
-          if [ "$ALL_PROVIDERS" = "true" ] || [ -z "$CHANGED_PROVIDERS" ]; then
+          if [ "$ALL_PROVIDERS" = "true" ]; then
             echo "--> regenerating all providers"
-            SKIP_COMPILE=yes make providers/build
+            # -k: regenerate every provider before failing, so one run names
+            # every provider whose generation breaks.
+            SKIP_COMPILE=yes make -k providers/build
           else
             echo "--> regenerating changed providers: $CHANGED_PROVIDERS"
-            targets="providers/build/mock providers/build/core"
+            targets=(providers/build/mock providers/build/core)
             for p in $CHANGED_PROVIDERS; do
-              targets="$targets providers/build/$p"
+              targets+=("providers/build/$p")
             done
-            SKIP_COMPILE=yes make $targets
+            SKIP_COMPILE=yes make "${targets[@]}"
           fi
-          git diff --exit-code *.go
-          git diff --exit-code providers/**/*.lr.json
-          git diff --exit-code providers/**/*.lr.go
-          git diff --exit-code providers/**/*.resources.json
+          # Quote Git pathspecs so nested generated Go files are checked too.
+          git diff --exit-code -- '*.go' '*.lr.json' '*.lr.versions' '*.resources.json' 'providers/*/dist/*.json'
+          # The permission manifests carry the generator's run time and the
+          # provider version, neither of which is a code change: -I drops
+          # those two lines from the comparison so only permission changes
+          # fail the check.
+          git diff -I '"generated_at":' -I '"version":' --exit-code -- 'providers/**/*.permissions.json'

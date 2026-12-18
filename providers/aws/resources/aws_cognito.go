@@ -135,6 +135,14 @@ func initAwsCognitoUserPool(runtime *plugin.Runtime, args map[string]*llx.RawDat
 	}
 
 	arnVal := args["arn"].Value.(string)
+
+	// The already-built pool carries the same fields this init would set; the
+	// DescribeUserPool the init primes below is then paid once, by whichever
+	// computed field asks for it, instead of once per query.
+	if cached := cachedByArn(runtime, ResourceAwsCognitoUserPool, arnVal); cached != nil {
+		return args, cached, nil
+	}
+
 	parsed, err := arn.Parse(arnVal)
 	if err != nil {
 		return nil, nil, err
@@ -222,6 +230,43 @@ func (a *mqlAwsCognitoUserPool) fetchDescribeUserPool() (*cognitoidentityprovide
 	return resp, nil
 }
 
+func (a *mqlAwsCognitoUserPool) acrConfiguration() (map[string]any, error) {
+	resp, err := a.fetchDescribeUserPool()
+	if err != nil {
+		return nil, err
+	}
+	if resp == nil || resp.UserPool == nil || resp.UserPool.AcrConfiguration == nil {
+		a.AcrConfiguration.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return cognitoAcrConfigurationToMap(resp.UserPool.AcrConfiguration), nil
+}
+
+// cognitoAcrConfigurationToMap flattens a user pool's ACR configuration into
+// level -> ACR value. A nil configuration stays nil so the field reads null.
+func cognitoAcrConfigurationToMap(cfg map[string]cognitoidentityprovidertypes.AcrLevelConfigType) map[string]any {
+	if cfg == nil {
+		return nil
+	}
+	res := make(map[string]any, len(cfg))
+	for level, c := range cfg {
+		if c.AcrValue == nil {
+			continue
+		}
+		res[level] = *c.AcrValue
+	}
+	return res
+}
+
+// cognitoAcrMappingData converts an identity provider's ACR mapping, keeping
+// an unset mapping null instead of an empty map.
+func cognitoAcrMappingData(m map[string]string) *llx.RawData {
+	if m == nil {
+		return llx.NilData
+	}
+	return llx.MapData(convert.MapToInterfaceMap(m), types.String)
+}
+
 func (a *mqlAwsCognitoUserPool) deletionProtection() (bool, error) {
 	resp, err := a.fetchDescribeUserPool()
 	if err != nil || resp == nil || resp.UserPool == nil {
@@ -255,7 +300,7 @@ func (a *mqlAwsCognitoUserPool) passwordPolicy() (any, error) {
 	return convert.JsonToDict(resp.UserPool.Policies.PasswordPolicy)
 }
 
-func (a *mqlAwsCognitoUserPool) passwordRequirements() (*mqlAwsCognitoUserPoolPasswordPolicy, error) {
+func (a *mqlAwsCognitoUserPool) passwordRequirements() (*mqlAwsCognitoUserPoolPasswordRequirements, error) {
 	resp, err := a.fetchDescribeUserPool()
 	if err != nil {
 		return nil, err
@@ -265,7 +310,7 @@ func (a *mqlAwsCognitoUserPool) passwordRequirements() (*mqlAwsCognitoUserPoolPa
 		return nil, nil
 	}
 	pp := resp.UserPool.Policies.PasswordPolicy
-	res, err := CreateResource(a.MqlRuntime, "aws.cognito.userPool.passwordPolicy", map[string]*llx.RawData{
+	res, err := CreateResource(a.MqlRuntime, "aws.cognito.userPool.passwordRequirements", map[string]*llx.RawData{
 		"__id":                          llx.StringData(a.Arn.Data + "/passwordPolicy"),
 		"minimumLength":                 llx.IntDataDefault(pp.MinimumLength, 0),
 		"passwordHistorySize":           llx.IntDataDefault(pp.PasswordHistorySize, 0),
@@ -278,7 +323,7 @@ func (a *mqlAwsCognitoUserPool) passwordRequirements() (*mqlAwsCognitoUserPoolPa
 	if err != nil {
 		return nil, err
 	}
-	return res.(*mqlAwsCognitoUserPoolPasswordPolicy), nil
+	return res.(*mqlAwsCognitoUserPoolPasswordRequirements), nil
 }
 
 func (a *mqlAwsCognitoUserPool) advancedSecurityMode() (string, error) {
@@ -422,6 +467,29 @@ func (a *mqlAwsCognitoUserPool) lambdaConfig() (any, error) {
 		return nil, err
 	}
 	return convert.JsonToDict(resp.UserPool.LambdaConfig)
+}
+
+func (a *mqlAwsCognitoUserPool) samlSigningCertificate() (plugin.Resource, error) {
+	poolId := a.Id.Data
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	svc := conn.CognitoIdentityProvider(a.Region.Data)
+	resp, err := svc.GetSigningCertificate(context.Background(), &cognitoidentityprovider.GetSigningCertificateInput{
+		UserPoolId: &poolId,
+	})
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			return nil, llx.Forbidden(err, llx.WithPermissions("cognito-idp:GetSigningCertificate"))
+		}
+		return nil, err
+	}
+	res, err := encodedCertificate(a.MqlRuntime, convert.ToValue(resp.Certificate))
+	if err != nil {
+		return nil, err
+	}
+	if res == nil {
+		a.SamlSigningCertificate.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return res, nil
 }
 
 // riskConfiguration lazily fetches the pool-level threat-protection
@@ -980,6 +1048,7 @@ func newMqlAwsCognitoUserPoolIdentityProvider(runtime *plugin.Runtime, region st
 		"attributeMapping": llx.MapData(convert.MapToInterfaceMap(p.AttributeMapping), types.String),
 		"idpIdentifiers":   llx.ArrayData(stringsToAnyArray(p.IdpIdentifiers), types.String),
 		"providerDetails":  llx.MapData(convert.MapToInterfaceMap(p.ProviderDetails), types.String),
+		"acrMapping":       cognitoAcrMappingData(p.AcrMapping),
 		"createdAt":        llx.TimeDataPtr(p.CreationDate),
 		"updatedAt":        llx.TimeDataPtr(p.LastModifiedDate),
 	})
@@ -995,4 +1064,47 @@ func (a *mqlAwsCognitoUserPoolIdentityProvider) id() (string, error) {
 
 func (a *mqlAwsCognitoUserPoolIdentityProvider) userPool() (*mqlAwsCognitoUserPool, error) {
 	return resolveCognitoUserPool(a.MqlRuntime, a.Region.Data, a.UserPoolId.Data)
+}
+
+// cognitoUserPoolRegion returns the region a user pool id names. A user pool
+// id is "<region>_<suffix>"; anything else yields "".
+func cognitoUserPoolRegion(poolId string) string {
+	region, suffix, ok := strings.Cut(poolId, "_")
+	if !ok || region == "" || suffix == "" {
+		return ""
+	}
+	return region
+}
+
+// resolveCognitoUserPoolById returns the user pool with this id, or nil when
+// the id is empty or carries no region.
+func resolveCognitoUserPoolById(runtime *plugin.Runtime, poolId string) (*mqlAwsCognitoUserPool, error) {
+	region := cognitoUserPoolRegion(poolId)
+	if region == "" {
+		return nil, nil
+	}
+	return resolveCognitoUserPool(runtime, region, poolId)
+}
+
+// resolveCognitoIdentityPool returns the identity pool with this id from the
+// cached identity pool list, or nil when the id is empty or not listed.
+func resolveCognitoIdentityPool(runtime *plugin.Runtime, poolId string) (*mqlAwsCognitoIdentityPool, error) {
+	if poolId == "" {
+		return nil, nil
+	}
+	obj, err := CreateResource(runtime, ResourceAwsCognito, map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	pools := obj.(*mqlAwsCognito).GetIdentityPools()
+	if pools.Error != nil {
+		return nil, pools.Error
+	}
+	for _, raw := range pools.Data {
+		p, ok := raw.(*mqlAwsCognitoIdentityPool)
+		if ok && p.Id.Data == poolId {
+			return p, nil
+		}
+	}
+	return nil, nil
 }

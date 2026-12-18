@@ -1,0 +1,95 @@
+# Cron files on Oracle Solaris 11.4.86 (OCI), names, contents and modes as
+# `ls -la` showed them, 2026-12-05. Vendor comments in adm and root are
+# trimmed to their config lines. opc.au is the audit record crontab(1) wrote
+# beside opc's crontab; /etc/cron.d holds cron's access control and queue
+# files. There is no /etc/crontab.
+
+[files."/etc/cron.d"]
+path = "/etc/cron.d"
+[files."/etc/cron.d".stat]
+isdir = true
+
+[files."/etc/cron.d/.proto"]
+path = "/etc/cron.d/.proto"
+content = """#!/bin/sh
+"""
+[files."/etc/cron.d/.proto".stat]
+mode = 484
+
+[files."/etc/cron.d/at.deny"]
+path = "/etc/cron.d/at.deny"
+content = """daemon
+bin
+nuucp
+"""
+[files."/etc/cron.d/at.deny".stat]
+mode = 420
+
+[files."/etc/cron.d/cron.deny"]
+path = "/etc/cron.d/cron.deny"
+content = """daemon
+bin
+nuucp
+"""
+[files."/etc/cron.d/cron.deny".stat]
+mode = 420
+
+[files."/etc/cron.d/queuedefs"]
+path = "/etc/cron.d/queuedefs"
+content = """a.4j1n
+b.2j2n90w
+"""
+[files."/etc/cron.d/queuedefs".stat]
+mode = 292
+
+[files."/var/spool/cron"]
+path = "/var/spool/cron"
+[files."/var/spool/cron".stat]
+isdir = true
+
+[files."/var/spool/cron/atjobs"]
+path = "/var/spool/cron/atjobs"
+[files."/var/spool/cron/atjobs".stat]
+isdir = true
+
+[files."/var/spool/cron/crontabs"]
+path = "/var/spool/cron/crontabs"
+[files."/var/spool/cron/crontabs".stat]
+isdir = true
+
+[files."/var/spool/cron/crontabs/adm"]
+path = "/var/spool/cron/crontabs/adm"
+content = """#
+"""
+[files."/var/spool/cron/crontabs/adm".stat]
+mode = 384
+
+[files."/var/spool/cron/crontabs/opc"]
+path = "/var/spool/cron/crontabs/opc"
+content = """15 4 * * 1-5 /usr/bin/true audit-sol-core
+0,30 * 1,15 * * /usr/bin/date >/dev/null
+"""
+[files."/var/spool/cron/crontabs/opc".stat]
+mode = 384
+
+[files."/var/spool/cron/crontabs/opc.au"]
+path = "/var/spool/cron/crontabs/opc.au"
+content = """1000
+200079000
+200079000
+d9b40016
+4
+376d7361 0 0 0
+2744650346
+"""
+[files."/var/spool/cron/crontabs/opc.au".stat]
+mode = 256
+
+[files."/var/spool/cron/crontabs/root"]
+path = "/var/spool/cron/crontabs/root"
+content = """#
+10 3 * * * /usr/sbin/logadm
+30 3 * * * [ -x /usr/lib/gss/gsscred_clean ] && /usr/lib/gss/gsscred_clean
+"""
+[files."/var/spool/cron/crontabs/root".stat]
+mode = 384

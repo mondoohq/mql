@@ -34,6 +34,9 @@ func TestOSXUserManagerList_SkewedLists(t *testing.T) {
 			"dscl . -list /Users PrimaryGroupID": {
 				Stdout: "root 0\n_www 70\n",
 			},
+			"dscl . -list /Users AuthenticationAuthority": {
+				Stdout: "_www ;ShadowHash;\nghost ;ShadowHash;\n",
+			},
 		},
 	}))
 	require.NoError(t, err)
@@ -61,4 +64,51 @@ func TestOSXUserManagerList_SkewedLists(t *testing.T) {
 	assert.Equal(t, "/usr/bin/false", byName["_www"].Shell)
 	assert.Equal(t, "/Library/WebServer", byName["_www"].Home)
 	assert.Equal(t, int64(70), byName["_www"].Gid)
+	assert.True(t, byName["_www"].Enabled)
+	assert.False(t, byName["root"].Enabled)
+}
+
+func TestDsclAuthorityEnabled(t *testing.T) {
+	tests := []struct {
+		name      string
+		authority string
+		want      bool
+	}{
+		{name: "empty", authority: "", want: false},
+		{name: "whitespace", authority: "   ", want: false},
+		{name: "shadow hash", authority: ";ShadowHash;HASHLIST:<SALTED-SHA512-PBKDF2> ;SecureToken;", want: true},
+		{name: "disabled before shadow hash", authority: ";DisabledUser;;ShadowHash;HASHLIST:<SALTED-SHA512-PBKDF2>", want: false},
+		{name: "disabled only", authority: ";DisabledUser;", want: false},
+		{name: "kerberos", authority: ";Kerberosv5;;alice@LKDC:SHA1.0000;LKDC:SHA1.0000;", want: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, dsclAuthorityEnabled(tt.authority))
+		})
+	}
+}
+
+func TestDsclFirstPath(t *testing.T) {
+	tests := []struct {
+		name  string
+		value string
+		want  string
+	}{
+		// Measured: macOS 27.2.1 (Apple Silicon), `dscl . -list /Users NFSHomeDirectory`, 2026-12-05.
+		{name: "root with two home values", value: "/var/root /private/var/root", want: "/var/root"},
+		// Measured: macOS 27.2 and 26.6.2 VMs, same command, 2026-12-05.
+		{name: "single value", value: "/var/root", want: "/var/root"},
+		// Synthetic: a home with a space in it; no target showed this.
+		{name: "space inside one path", value: "/Users/Jane Doe", want: "/Users/Jane Doe"},
+		// Synthetic: multi-valued, first path has a space; no target showed this.
+		{name: "space inside first of two", value: "/Users/Jane Doe /private/Users/Jane Doe", want: "/Users/Jane Doe"},
+		// Synthetic: non-path values are left alone; no target showed this.
+		{name: "not a path", value: "99", want: "99"},
+		{name: "empty", value: "", want: ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, dsclFirstPath(tt.value))
+		})
+	}
 }

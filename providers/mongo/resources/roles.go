@@ -4,7 +4,10 @@
 package resources
 
 import (
+	"slices"
+
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/mongo/connection"
 	"go.mondoo.com/mql/types"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -37,19 +40,24 @@ func (r *mqlMongoInstance) roles() ([]any, error) {
 	serverID := conn.ServerID()
 	seen := map[string]struct{}{}
 	list := []any{}
+	var refusal error
+	readable := 0
 	for _, db := range dbs {
 		var res bson.M
-		// Custom (non-built-in) roles defined in this database. Requires a
-		// privilege; skip databases we cannot read rather than failing.
+		// Custom (non-built-in) roles defined in this database. Needs the
+		// viewRole action on it; a database the account cannot read is skipped
+		// as long as another one answers.
 		if err := conn.RunCommand(db, bson.D{
 			{Key: "rolesInfo", Value: 1},
 			{Key: "showBuiltinRoles", Value: false},
 		}, &res); err != nil {
 			if isUnauthorized(err) {
+				refusal = err
 				continue
 			}
 			return nil, err
 		}
+		readable++
 		roles := asArray(res["roles"])
 		for _, r0 := range roles {
 			m := asMap(r0)
@@ -69,6 +77,14 @@ func (r *mqlMongoInstance) roles() ([]any, error) {
 			}
 			list = append(list, role)
 		}
+	}
+	// Not a single database answered: the account cannot read roles at all,
+	// and an empty list would pass every check on them.
+	if readable == 0 && refusal != nil {
+		if !plugin.StructuredErrors() {
+			return []any{}, nil
+		}
+		return nil, classifyRefusal(refusal, "viewRole")
 	}
 	return list, nil
 }
@@ -115,7 +131,12 @@ func (r *mqlMongoRole) privileges() ([]any, error) {
 			"database":   llx.StringData(toStr(resource["db"])),
 			"collection": llx.StringData(toStr(resource["collection"])),
 			"cluster":    llx.BoolData(toBool(resource["cluster"])),
-			"actions":    llx.ArrayData(actions, types.String),
+			// anyResource and system_buckets resources have no collection
+			// key, so without their own fields they read like the
+			// every-database grant.
+			"anyResource":   llx.BoolData(toBool(resource["anyResource"])),
+			"systemBuckets": systemBucketsData(resource),
+			"actions":       llx.ArrayData(actions, types.String),
 		})
 		if err != nil {
 			return nil, err
@@ -142,6 +163,16 @@ func (r *mqlMongoRole) inheritedRoles() ([]any, error) {
 	return list, nil
 }
 
+// systemBucketsData returns the system_buckets name of a privilege resource,
+// or null when the resource is not a bucket resource.
+func systemBucketsData(resource bson.M) *llx.RawData {
+	v, ok := resource["system_buckets"]
+	if !ok {
+		return llx.NilData
+	}
+	return llx.StringData(toStr(v))
+}
+
 // roleDatabases returns every database that has at least one custom role
 // defined, read from the admin.system.roles catalog. It tolerates a missing
 // read privilege (returning nothing) so role enumeration degrades gracefully.
@@ -163,10 +194,5 @@ func roleDatabases(conn *connection.MongoConnection) []string {
 }
 
 func containsStr(s []string, want string) bool {
-	for _, x := range s {
-		if x == want {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(s, want)
 }

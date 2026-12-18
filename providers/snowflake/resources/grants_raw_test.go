@@ -17,7 +17,6 @@ import (
 func grantRowCells(pairs map[string]any) map[string]*any {
 	out := make(map[string]*any, len(pairs))
 	for k, v := range pairs {
-		v := v
 		out[k] = &v
 	}
 	return out
@@ -191,4 +190,88 @@ func TestParseGrantRowsMissingCreatedOn(t *testing.T) {
 func TestParseGrantRowsEmpty(t *testing.T) {
 	assert.Empty(t, parseGrantRows(nil))
 	assert.Empty(t, parseGrantRows([]map[string]*any{}))
+}
+
+// SHOW GRANTS OF ROLE and OF DATABASE ROLE name the role granted in a role
+// column instead of name. Two grants of different roles to one grantee must
+// stay distinct.
+func TestParseGrantRowsGrantsOfRole(t *testing.T) {
+	// Synthetic: column set of SHOW GRANTS OF DATABASE ROLE per Snowflake's
+	// reference (created_on, role, granted_to, grantee_name, granted_by).
+	rows := []map[string]*any{
+		grantRowCells(map[string]any{
+			"role":         "SNOWFLAKE.CORTEX_USER",
+			"granted_to":   "ROLE",
+			"grantee_name": "PUBLIC",
+			"granted_by":   "",
+		}),
+		grantRowCells(map[string]any{
+			"role":         "SNOWFLAKE.CORTEX_EMBED_USER",
+			"granted_to":   "ROLE",
+			"grantee_name": "PUBLIC",
+		}),
+	}
+
+	grants := parseGrantRows(rows)
+	require.Len(t, grants, 2)
+	assert.Equal(t, `"SNOWFLAKE"."CORTEX_USER"`, grants[0].name)
+	assert.Equal(t, "PUBLIC", grants[0].granteeName)
+	assert.Equal(t, "ROLE", grants[0].grantedTo)
+	assert.NotEqual(t, snowflakeGrantID(grants[0]), snowflakeGrantID(grants[1]))
+}
+
+func TestIdentifierQualifier(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{"unqualified has none", "PUBLIC", ""},
+		{"application of an application role", "SNOWFLAKE.PUBLIC", "SNOWFLAKE"},
+		{"quoting is removed", `"SNOWFLAKE"."CORTEX-MODEL-ROLE-ALL"`, "SNOWFLAKE"},
+		{"the part just before the last", "DB.SCH.T", "SCH"},
+		{"empty", "", ""},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, identifierQualifier(tc.in))
+		})
+	}
+}
+
+func TestParseGrantRowsGrantsOfApplicationRole(t *testing.T) {
+	// Synthetic: SHOW GRANTS OF APPLICATION ROLE SNOWFLAKE."CORTEX-MODEL-ROLE-ALL",
+	// assuming the column set of SHOW GRANTS OF ROLE, which Snowflake's reference
+	// shows (created_on, role, granted_to, grantee_name, granted_by); the reference
+	// gives no example output for the application role form. No account was
+	// available to measure whether an application role grantee is qualified, so
+	// both renderings are covered.
+	rows := []map[string]*any{
+		grantRowCells(map[string]any{
+			"role":         "CORTEX-MODEL-ROLE-ALL",
+			"granted_to":   "APPLICATION_ROLE",
+			"grantee_name": "SNOWFLAKE.PUBLIC",
+		}),
+		grantRowCells(map[string]any{
+			"role":         "CORTEX-MODEL-ROLE-ALL",
+			"granted_to":   "APPLICATION_ROLE",
+			"grantee_name": "PUBLIC",
+		}),
+		grantRowCells(map[string]any{
+			"role":         "CORTEX-MODEL-ROLE-ALL",
+			"granted_to":   "ROLE",
+			"grantee_name": "ANALYST",
+		}),
+	}
+
+	grants := parseGrantRows(rows)
+	require.Len(t, grants, 3)
+	assert.Equal(t, "PUBLIC", grants[0].granteeName)
+	assert.Equal(t, "SNOWFLAKE", grants[0].granteeQualifier)
+	assert.Equal(t, "APPLICATION_ROLE", grants[0].grantedTo)
+	assert.Equal(t, "PUBLIC", grants[1].granteeName)
+	assert.Equal(t, "", grants[1].granteeQualifier)
+	assert.Equal(t, "ANALYST", grants[2].granteeName)
+	assert.Equal(t, "", grants[2].granteeQualifier)
 }

@@ -15,7 +15,7 @@ var Config = plugin.Provider{
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root:    "jumpcloud",
 	ID:      "go.mondoo.com/mql/providers/jumpcloud",
-	Version: "13.0.0",
+	Version: "14.1.0",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
@@ -30,14 +30,17 @@ var Config = plugin.Provider{
 and policies of a JumpCloud organization.
 
 Authenticate with a JumpCloud API key. Multi-tenant (MSP) administrators also
-pass the organization id the key should act on.
+pass the organization id the key should act on. Organizations in the EU region
+pass --region eu.
 
 Examples:
   cnspec shell jumpcloud --api-key <api-key>
   cnspec scan jumpcloud --api-key <api-key> --org-id <org-id>
+  cnspec scan jumpcloud --api-key <api-key> --region eu
 
 The API key can also be supplied through the JUMPCLOUD_API_KEY environment
-variable, and the organization id through JUMPCLOUD_ORG_ID.
+variable, the organization id through JUMPCLOUD_ORG_ID, the region through
+JUMPCLOUD_REGION, and the API URL through JUMPCLOUD_API_URL.
 `,
 			Discovery: []string{},
 			Flags: []plugin.Flag{
@@ -52,6 +55,18 @@ variable, and the organization id through JUMPCLOUD_ORG_ID.
 					Type:    plugin.FlagType_String,
 					Default: "",
 					Desc:    "JumpCloud organization id (required for multi-tenant API keys)",
+				},
+				{
+					Long:    "region",
+					Type:    plugin.FlagType_String,
+					Default: "",
+					Desc:    "JumpCloud region of the organization: us (default) or eu",
+				},
+				{
+					Long:    "api-url",
+					Type:    plugin.FlagType_String,
+					Default: "",
+					Desc:    "Override the JumpCloud API base URL (takes precedence over --region)",
 				},
 			},
 		},

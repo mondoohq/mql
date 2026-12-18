@@ -5,7 +5,10 @@ package resources
 
 import (
 	"testing"
+	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
+	iamtypes "github.com/aws/aws-sdk-go-v2/service/iam/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
@@ -95,6 +98,240 @@ func TestIsServiceLinkedRolePath(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			assert.Equal(t, tc.want, isServiceLinkedRolePath(tc.path))
+		})
+	}
+}
+
+func TestVirtualMfaDeviceArgsUserArn(t *testing.T) {
+	enabled := time.Date(2023, 1, 8, 9, 25, 27, 0, time.UTC)
+
+	t.Run("assigned to root", func(t *testing.T) {
+		// Root device: ListVirtualMFADevices reports the root user by ARN with no
+		// UserName. Account ID and serial number are placeholders.
+		args := virtualMfaDeviceArgs(iamtypes.VirtualMFADevice{
+			SerialNumber: aws.String("arn:aws:iam::123456789012:mfa/authenticator"),
+			EnableDate:   aws.Time(enabled),
+			User:         &iamtypes.User{Arn: aws.String("arn:aws:iam::123456789012:root")},
+		})
+		assert.Equal(t, "arn:aws:iam::123456789012:root", args["userArn"].Value)
+	})
+
+	t.Run("assigned to an IAM user", func(t *testing.T) {
+		// IAM user device: the response carries both the ARN and the UserName.
+		// Account ID and names are placeholders.
+		args := virtualMfaDeviceArgs(iamtypes.VirtualMFADevice{
+			SerialNumber: aws.String("arn:aws:iam::123456789012:mfa/alice"),
+			EnableDate:   aws.Time(enabled),
+			User: &iamtypes.User{
+				Arn:      aws.String("arn:aws:iam::123456789012:user/alice"),
+				UserName: aws.String("alice"),
+			},
+		})
+		assert.Equal(t, "arn:aws:iam::123456789012:user/alice", args["userArn"].Value)
+	})
+
+	t.Run("unassigned", func(t *testing.T) {
+		// A device created but never enabled has no User. Placeholder serial number.
+		args := virtualMfaDeviceArgs(iamtypes.VirtualMFADevice{
+			SerialNumber: aws.String("arn:aws:iam::123456789012:mfa/spare"),
+		})
+		assert.Nil(t, args["userArn"].Value)
+	})
+}
+
+// Synthetic: SAML key hash entries; no target showed this.
+func TestSamlKeyHashesToMap(t *testing.T) {
+	t.Run("hashes are grouped by issuer", func(t *testing.T) {
+		got := samlKeyHashesToMap([]iamtypes.SAMLKeyHashEntry{
+			{IssuerURL: aws.String("https://idp-a.example.com"), KeyHashes: []string{"h1", "h2"}},
+			{IssuerURL: aws.String("https://idp-b.example.com"), KeyHashes: []string{"h3"}},
+			{IssuerURL: aws.String("https://idp-a.example.com"), KeyHashes: []string{"h4"}},
+		})
+		assert.Equal(t, map[string]any{
+			"https://idp-a.example.com": []any{"h1", "h2", "h4"},
+			"https://idp-b.example.com": []any{"h3"},
+		}, got)
+	})
+
+	t.Run("no entries is an empty map", func(t *testing.T) {
+		assert.Empty(t, samlKeyHashesToMap(nil))
+	})
+}
+
+// Synthetic: context provider key definitions; no target showed this.
+func TestContextProviderKeyMappings(t *testing.T) {
+	got := contextProviderKeyMappings([]iamtypes.ContextProviderKeyDefinition{
+		{SourceKey: aws.String("email"), TargetKey: aws.String("user_email")},
+		{SourceKey: aws.String("dept")},
+		{TargetKey: aws.String("orphan")},
+	})
+	assert.Equal(t, map[string]any{
+		"email": "user_email",
+		"dept":  "",
+	}, got)
+}
+
+func TestIamServerCertificateWithoutBody(t *testing.T) {
+	// Synthetic: IAM requires a certificate body on upload, so no target
+	// returned one without it; the field must still read null, not error.
+	c := &mqlAwsIamServerCertificate{}
+	c.body = &iamtypes.ServerCertificate{}
+	c.bodyFetched.Store(true)
+
+	cert, err := c.certificate()
+	require.NoError(t, err)
+	assert.Nil(t, cert)
+	assert.True(t, c.Certificate.IsNull())
+
+	chain, err := c.certificateChain()
+	require.NoError(t, err)
+	assert.Equal(t, []any{}, chain)
+}
+
+func TestSamlSigningCertificateData(t *testing.T) {
+	t.Run("IAM Identity Center metadata with two signing certificates", func(t *testing.T) {
+		// Measured: aws iam get-saml-provider on the provider IAM Identity Center
+		// creates, 2026-12-09. Entity URLs replaced and certificates shortened;
+		// the element layout, prefixes and whitespace are as returned.
+		doc := `<?xml version="1.0" encoding="UTF-8"?><md:EntityDescriptor xmlns:md="urn:oasis:names:tc:SAML:2.0:metadata" entityID="https://portal.sso.us-east-1.amazonaws.com/saml/assertion/EXAMPLE">
+  <md:IDPSSODescriptor WantAuthnRequestsSigned="false" protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol">
+    <md:KeyDescriptor use="signing">
+      <ds:KeyInfo xmlns:ds="http://www.w3.org/2000/09/xmldsig#">
+        <ds:X509Data>
+          <ds:X509Certificate>TUlJQ0VSVEEx</ds:X509Certificate>
+        </ds:X509Data>
+      </ds:KeyInfo>
+    </md:KeyDescriptor>
+    <md:KeyDescriptor use="signing">
+      <ds:KeyInfo xmlns:ds="http://www.w3.org/2000/09/xmldsig#">
+        <ds:X509Data>
+          <ds:X509Certificate>TUlJQ0VSVEEy</ds:X509Certificate>
+        </ds:X509Data>
+      </ds:KeyInfo>
+    </md:KeyDescriptor>
+    <md:SingleLogoutService Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST" Location="https://portal.sso.us-east-1.amazonaws.com/saml/logout/EXAMPLE"/>
+    <md:NameIDFormat>urn:oasis:names:tc:SAML:2.0:nameid-format:persistent</md:NameIDFormat>
+    <md:SingleSignOnService Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST" Location="https://portal.sso.us-east-1.amazonaws.com/saml/assertion/EXAMPLE"/>
+  </md:IDPSSODescriptor>
+</md:EntityDescriptor>`
+		got, err := samlSigningCertificateData(doc)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"TUlJQ0VSVEEx", "TUlJQ0VSVEEy"}, got)
+	})
+
+	t.Run("use, descriptor scope, wrapping and duplicates", func(t *testing.T) {
+		// Synthetic: an IdP key without a use (signing and encryption), an
+		// encryption-only key, a repeated certificate, base64 wrapped across
+		// lines, and a service provider descriptor; no provider showed these.
+		doc := `<EntityDescriptor xmlns="urn:oasis:names:tc:SAML:2.0:metadata" xmlns:ds="http://www.w3.org/2000/09/xmldsig#">
+  <IDPSSODescriptor>
+    <KeyDescriptor><ds:KeyInfo><ds:X509Data><ds:X509Certificate>
+      QUJD
+      REVG
+    </ds:X509Certificate></ds:X509Data></ds:KeyInfo></KeyDescriptor>
+    <KeyDescriptor use="encryption"><ds:KeyInfo><ds:X509Data><ds:X509Certificate>RU5D</ds:X509Certificate></ds:X509Data></ds:KeyInfo></KeyDescriptor>
+    <KeyDescriptor use="signing"><ds:KeyInfo><ds:X509Data><ds:X509Certificate>QUJDREVG</ds:X509Certificate></ds:X509Data></ds:KeyInfo></KeyDescriptor>
+  </IDPSSODescriptor>
+  <SPSSODescriptor>
+    <KeyDescriptor use="signing"><ds:KeyInfo><ds:X509Data><ds:X509Certificate>U1BL</ds:X509Certificate></ds:X509Data></ds:KeyInfo></KeyDescriptor>
+  </SPSSODescriptor>
+</EntityDescriptor>`
+		got, err := samlSigningCertificateData(doc)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"QUJDREVG"}, got)
+	})
+
+	t.Run("empty document", func(t *testing.T) {
+		got, err := samlSigningCertificateData("")
+		require.NoError(t, err)
+		assert.Empty(t, got)
+	})
+
+	t.Run("malformed document", func(t *testing.T) {
+		// Synthetic: truncated XML.
+		_, err := samlSigningCertificateData(`<EntityDescriptor><IDPSSODescriptor>`)
+		assert.Error(t, err)
+	})
+}
+
+func TestNewSSHPublicKeyDetail(t *testing.T) {
+	// Synthetic: keys made with ssh-keygen for this test (no IAM user in the
+	// test account holds an SSH key); MD5 fingerprints from `ssh-keygen -l -E md5`.
+	const (
+		ed25519Key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIE6ObmYReoIKcko10QPMKyd7iS7eJkFiLqBBZUzOqyyU"
+		rsaKey     = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDmq8mIlX4iJQWm1iEF3ciEH5YvZ7Z66GJ5RCn79CtzeZ/4V2KSwrearosDS7kTQnCEZEzWQss0OO2m3U851DzGaLarMxjWHr+dptm/zls8UsEEMkcppvZDY48UR5GGM4br95fL6x0UCOdWL27yASCJAiu2Ooswe6K+FMrDCIF4gdlHkn0wdzfIQpDfD0uyijKv3Xt7G5UHdErpLPzlmq56uc5eJ0qXoYGi3PcQriJC2m+sHKvwP1rDNxT5OqCmxbQDjA1nFdW/cZu90Xer+vnkJDiDDfYWPXVG6RL+2+iDcLe5Pq73zUs6NihXnQkq8/jym9drjSPkVlujsSvPHtsV"
+		ecdsaKey   = "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBJDzQBGYnFCsUwXWR3KW3D+Xe2R+VJ1QBUbREjPvQvrV0c2RXk72MnA8aA7dFje2DpK4tp0DaSGHsxV41qaliuMXNnbUijnJP9IZjgjrkk+wXAykSdP4YVjFZP5I5/2P1g=="
+	)
+
+	tests := []struct {
+		name string
+		key  *iamtypes.SSHPublicKey
+		want *sshPublicKeyDetail
+	}{
+		{
+			name: "ed25519",
+			key: &iamtypes.SSHPublicKey{
+				SSHPublicKeyBody: aws.String(ed25519Key),
+				Fingerprint:      aws.String("62:69:a0:ff:d2:4b:2b:de:32:7d:4a:64:3a:22:49:0a"),
+			},
+			want: &sshPublicKeyDetail{
+				publicKey:   ed25519Key,
+				fingerprint: "62:69:a0:ff:d2:4b:2b:de:32:7d:4a:64:3a:22:49:0a",
+				algorithm:   "ssh-ed25519",
+				bits:        256,
+			},
+		},
+		{
+			// Synthetic: a trailing newline on the body is trimmed from publicKey.
+			name: "rsa 2048 with trailing newline",
+			key: &iamtypes.SSHPublicKey{
+				SSHPublicKeyBody: aws.String(rsaKey + "\n"),
+				Fingerprint:      aws.String("67:72:7c:2b:29:b8:c5:a5:d2:e5:80:27:61:e1:02:bf"),
+			},
+			want: &sshPublicKeyDetail{
+				publicKey:   rsaKey,
+				fingerprint: "67:72:7c:2b:29:b8:c5:a5:d2:e5:80:27:61:e1:02:bf",
+				algorithm:   "ssh-rsa",
+				bits:        2048,
+			},
+		},
+		{
+			name: "ecdsa p384",
+			key: &iamtypes.SSHPublicKey{
+				SSHPublicKeyBody: aws.String(ecdsaKey),
+				Fingerprint:      aws.String("85:50:95:0d:ce:0b:b5:14:51:ec:af:62:6d:b1:f5:a1"),
+			},
+			want: &sshPublicKeyDetail{
+				publicKey:   ecdsaKey,
+				fingerprint: "85:50:95:0d:ce:0b:b5:14:51:ec:af:62:6d:b1:f5:a1",
+				algorithm:   "ecdsa-sha2-nistp384",
+				bits:        384,
+			},
+		},
+		{
+			// Synthetic: a body that is not an OpenSSH key keeps its text with
+			// an empty algorithm and 0 bits.
+			name: "unparseable body",
+			key: &iamtypes.SSHPublicKey{
+				SSHPublicKeyBody: aws.String("not-a-key"),
+			},
+			want: &sshPublicKeyDetail{publicKey: "not-a-key"},
+		},
+		{
+			// Synthetic: an answer without a key body.
+			name: "no body",
+			key:  &iamtypes.SSHPublicKey{Fingerprint: aws.String("aa:bb")},
+			want: nil,
+		},
+		{
+			name: "nil key",
+			key:  nil,
+			want: nil,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, newSSHPublicKeyDetail(tt.key))
 		})
 	}
 }

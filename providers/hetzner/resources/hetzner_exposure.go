@@ -5,14 +5,17 @@ package resources
 
 import (
 	"fmt"
+	"net"
 
 	"github.com/hetznercloud/hcloud-go/v2/hcloud"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/types"
+	"go.mondoo.com/mql/utils/netx"
 )
 
 // firewallRuleOpenToInternet reports whether a Hetzner firewall rule dict is an
-// inbound rule whose source admits any address (0.0.0.0/0 or ::/0).
+// inbound rule whose source admits the internet (see netx.AdmitsInternet).
+// Only CIDR sources count; anything else is skipped.
 func firewallRuleOpenToInternet(rule map[string]any) bool {
 	if direction, _ := rule["direction"].(string); direction != "in" {
 		return false
@@ -21,12 +24,28 @@ func firewallRuleOpenToInternet(rule map[string]any) bool {
 	if !ok {
 		return false
 	}
+	nets := make([]net.IPNet, 0, len(sources))
 	for _, s := range sources {
-		if cidr, ok := s.(string); ok && (cidr == "0.0.0.0/0" || cidr == "::/0") {
-			return true
+		cidr, ok := s.(string)
+		if !ok {
+			continue
+		}
+		if _, ipNet, err := net.ParseCIDR(cidr); err == nil {
+			nets = append(nets, *ipNet)
 		}
 	}
-	return false
+	return sourcesAdmitInternet(nets)
+}
+
+// sourcesAdmitInternet reports whether a rule's source ranges, taken together,
+// admit the internet in either address family, as netx.AdmitsInternet decides
+// it.
+func sourcesAdmitInternet(nets []net.IPNet) bool {
+	entries := make([]string, 0, len(nets))
+	for _, n := range nets {
+		entries = append(entries, n.String())
+	}
+	return netx.CoversInternet(entries...)
 }
 
 // firewallBindingRules pairs a firewall binding's application status with the

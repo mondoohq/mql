@@ -38,3 +38,13 @@ func TestMapToStringString(t *testing.T) {
 		t.Fatalf("got %#v, want %#v", got, want)
 	}
 }
+
+func TestDnsZoneAssetName(t *testing.T) {
+	// Synthetic: the zone list returns both a DNS name and an optional display name.
+	if got := dnsZoneAssetName("prod zone", "example.com"); got != "example.com" {
+		t.Fatalf("got %q, want the DNS name", got)
+	}
+	if got := dnsZoneAssetName("prod zone", ""); got != "prod zone" {
+		t.Fatalf("got %q, want the display name when the DNS name is empty", got)
+	}
+}

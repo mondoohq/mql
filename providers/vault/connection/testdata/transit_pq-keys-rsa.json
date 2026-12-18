@@ -1,0 +1,42 @@
+{
+  "request_id": "20460fbe-ad13-63d1-b20f-872bc947fdfe",
+  "lease_id": "",
+  "renewable": false,
+  "lease_duration": 0,
+  "data": {
+    "allow_plaintext_backup": false,
+    "auto_rotate_period": 0,
+    "deletion_allowed": false,
+    "derived": false,
+    "exportable": false,
+    "imported_key": false,
+    "key_usages": [
+      "asymmetric-encryption",
+      "digital-signature"
+    ],
+    "keys": {
+      "1": {
+        "certificate_chain": "",
+        "creation_time": "2026-12-09T23:07:49.828117258Z",
+        "hybrid_public_key": "",
+        "name": "rsa-3072",
+        "public_key": "-----BEGIN PUBLIC KEY-----\nMIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEA1iYYV9ft/8d8CFIrN5v2\nai7k/yYHWfDnxV9PQNODkfsyPBYes5eWgqH/MbGCZAyZKCXRc0Jgb6TIu/32LR8Z\n0Hrr0WNvdVEud2k4mOKMi+AZ7QCzo29rECN8VxEruw+Tb4QjsYSzSJ7gNnPtjg3c\nkR2UwmIKi8JRXqn8XVEHhD3G7Y77H8Iyyn/QvOixAWmEMrZu4Sed1eEYELg77lTj\nuLW2u6QH2RjHaTboa+cULcteW9LM6QeeizX0nXfwlhmCuBX05uiHgTuY2+0zMlrh\nEwpbNcoszXBxEd+WsznicQ7KLwbQrzVnT3LWNZc8nFf3nx1ajUgTQb6YHmsdESCe\nhQvaaZwi2X+f905Jt8ZDDDNcDDj1vxlx5F/2wT6tTjUE9e2PqLwSMqtb6KBQiiOk\nRHaULX3SsHa/AepNcMzmIj9sQFtq6BEmq9K1fy5hUHM9IjdHEhI9t40TaJMOUmxJ\nLVU/IwSH6+9z8imviXzqizDgZSsVbiLPrptOGxjZnmphAgMBAAE=\n-----END PUBLIC KEY-----\n"
+      }
+    },
+    "latest_version": 1,
+    "latest_version_type": "rsa-3072",
+    "min_available_version": 0,
+    "min_decryption_version": 1,
+    "min_encryption_version": 0,
+    "name": "rsa",
+    "supports_decryption": true,
+    "supports_derivation": false,
+    "supports_encryption": true,
+    "supports_signing": true,
+    "type": "rsa-3072"
+  },
+  "wrap_info": null,
+  "warnings": null,
+  "auth": null,
+  "mount_type": "transit"
+}

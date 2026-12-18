@@ -115,9 +115,23 @@ func (a *mqlAwsLakeformation) getDataLakeSettings(conn *connection.AwsConnection
 	return tasks
 }
 
+// lakeformationIdpSettingsArgs returns the idpScope and idpUseIamRoleGrants
+// values. Both are null when the account has no identity provider settings,
+// so an unconfigured account is told apart from one that trusts no external
+// accounts (an empty scope).
+func lakeformationIdpSettingsArgs(idp *lakeformation_types.IdpSettings) (scope *llx.RawData, useIamRoleGrants *llx.RawData) {
+	if idp == nil {
+		return llx.NilData, llx.NilData
+	}
+	return llx.ArrayData(lakeformationPrincipalIdentifiers(idp.Scope), types.String), llx.BoolDataPtr(idp.UseIAMRoleGrants)
+}
+
 func newMqlAwsLakeformationDataLakeSettings(runtime *plugin.Runtime, region string, settings lakeformation_types.DataLakeSettings) (*mqlAwsLakeformationDataLakeSettings, error) {
+	idpScope, idpUseIamRoleGrants := lakeformationIdpSettingsArgs(settings.IdpSettings)
 	resource, err := CreateResource(runtime, "aws.lakeformation.dataLakeSettings",
 		map[string]*llx.RawData{
+			"idpScope":                         idpScope,
+			"idpUseIamRoleGrants":              idpUseIamRoleGrants,
 			"__id":                             llx.StringData(fmt.Sprintf("aws/lakeformation/datalakesettings/%s", region)),
 			"region":                           llx.StringData(region),
 			"admins":                           llx.ArrayData(lakeformationPrincipalIdentifiers(settings.DataLakeAdmins), types.String),

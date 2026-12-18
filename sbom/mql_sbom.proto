@@ -88,6 +88,112 @@ message Sbom {
   // `DEPENDS_ON` graph, which lets a consumer reason about which components a
   // given component pulls in rather than just a flat inventory.
   repeated Dependency dependencies = 7;
+
+  // 'history_coverage' says how much source-control history the packages'
+  // presence_intervals were read from: one entry per lockfile and branch
+  // walked. Empty when no history was read, which is the case for every
+  // scan that is not a repository scan asked to read lockfile history. An
+  // interval is only evidence for the window its coverage entry covers; a
+  // version with no interval was not seen in that window, nothing more.
+  // protolint:disable:next REPEATED_FIELD_NAMES_PLURALIZED
+  repeated HistoryCoverage history_coverage = 8;
+
+  // 'historical_packages' are the versions that were in a lockfile at some
+  // point in the history walked (see history_coverage) but are not among the
+  // scanned packages, such as a release that was installed and then rolled
+  // back. They are not installed and are never listed in 'packages'. A version
+  // that is in 'packages' never appears here: its history is on its
+  // Package.presence_intervals, so a consumer never counts a version twice.
+  // The scanned tree is normally the head the walk ended at, so a historical
+  // version has normally been removed by a commit. When the scanned tree
+  // differs from that head, a version can be in the walked head and still not
+  // be scanned (see HistoricalPackage.presence_intervals).
+  // Empty when no history was read.
+  repeated HistoricalPackage historical_packages = 9;
+}
+
+// HistoricalPackage is one version of a package that only appears in the
+// lockfile history walked, not among the scanned packages.
+message HistoricalPackage {
+  // The name of the package.
+  string name = 1;
+  // The version of the package.
+  string version = 2;
+  // The Package URL (pURL) of this version. Empty when none was established.
+  string purl = 3;
+  // 'type' indicates the type of package, such as npm or gem, as in
+  // Package.type.
+  string type = 4;
+  // 'presence_intervals' are the windows of history in which this version was
+  // in a lockfile, at least one. Normally all of them are closed: the scanned
+  // tree is the head the walk ended at, the version is not in it, so each
+  // interval has a last_commit. An interval is open, with no last_commit and
+  // no last_seen, only when the scanned tree differs from the walked head:
+  // a working tree whose lockfile has changes that are not committed can drop
+  // a version that the walked head still has. That interval stays open, since
+  // no commit removed the version and an end would be made up. A consumer
+  // must not assume that last_commit or last_seen is set.
+  repeated PresenceInterval presence_intervals = 5;
+}
+
+// HistoryCoverage is how much history one lockfile's walk on one branch read.
+message HistoryCoverage {
+  // 'lockfile' is the path of the lockfile, relative to the repository root.
+  string lockfile = 1;
+  // 'branch' is the branch walked, e.g. "main".
+  string branch = 2;
+  // 'requested_since' is the start of the window the scan asked for, in RFC
+  // 3339 UTC. Empty when the whole history was asked for.
+  string requested_since = 3;
+  // 'since' is the committer time of the oldest commit read, in RFC 3339
+  // UTC. Later than requested_since when the walk stopped early or the
+  // history is shorter. Empty when no commit was read.
+  string since = 4;
+  // 'commits' is the number of commits read.
+  int32 commits = 5;
+  // 'truncated' is set when the walk stopped before the start of the window
+  // or the root commit, because a limit was reached. 'truncated_reason' names
+  // the limit, as a short kebab-case reason, e.g. "max-commits" or
+  // "byte-budget".
+  bool truncated = 6;
+  string truncated_reason = 7;
+  // 'shallow' is set when the walk reached the boundary of a shallow clone,
+  // so older history exists but was not available to read.
+  bool shallow = 8;
+  // 'unparsed_commits' is the number of commits read whose lockfile did not
+  // parse. Their state is taken to be the one of the commit before.
+  int32 unparsed_commits = 9;
+}
+
+// PresenceInterval is a window of source-control history in which one
+// version of a package was in a lockfile on a branch. Times are commit
+// committer times in RFC 3339 UTC, which whoever made the commit chose: an
+// interval is evidence that the version was installed in the window, never
+// that it was absent outside of it.
+message PresenceInterval {
+  // 'lockfile' is the path of the lockfile, relative to the repository root.
+  string lockfile = 1;
+  // 'branch' is the branch the interval was read on.
+  string branch = 2;
+  // 'first_commit' is the commit that added the version, or the oldest
+  // commit read when the version was already there (see at_walk_start).
+  string first_commit = 3;
+  // 'first_seen' is the committer time of first_commit.
+  string first_seen = 4;
+  // 'at_walk_start' is set when the version was in the oldest commit read,
+  // so it may have been added before first_seen.
+  bool at_walk_start = 5;
+  // 'last_commit' is the first commit without the version, the one that
+  // removed it. Empty while open, on a Package and on a HistoricalPackage
+  // alike.
+  string last_commit = 6;
+  // 'last_seen' is the committer time of last_commit. Empty while open.
+  string last_seen = 7;
+  // 'open' is set when the version is in the newest commit read, the
+  // branch's head. That is a statement about the history walked, not about
+  // the scanned tree: on a HistoricalPackage an open interval means the
+  // walked head still has the version while the scanned tree does not.
+  bool open = 8;
 }
 
 // Dependency is one node of the dependency graph: a component and the
@@ -204,6 +310,57 @@ message Asset {
 
   // In case this is a Linux asset, you can specify the different kernels here.
   repeated Kernel kernels = 20;
+
+  // On Windows, whether the host receives security updates without a reboot
+  // (hotpatch), and the hotpatches installed on it. Unset on other platforms.
+  WindowsHotpatch windows_hotpatch = 21;
+}
+
+// WindowsHotpatch is the hotpatch state of a Windows host. A hotpatch raises
+// the OS build like any other update, so the platform build already reflects
+// it; this says that the host is on the hotpatch track and which hotpatch
+// packages brought it to that build.
+message WindowsHotpatch {
+  // Whether the OS, edition, build and architecture allow hotpatch. Unset when
+  // the product type or build is unknown.
+  optional bool eligible = 1;
+  // Whether the host is set up to receive hotpatches. Unset when the product
+  // type or build is unknown.
+  optional bool enrolled = 2;
+  // The installed hotpatch enrollment package, such as `Hotpatch Enrollment
+  // Package`. Empty when absent, which is normal on clients and on Azure
+  // Edition.
+  string enrollment_package = 3;
+  // The servicing branch the OS runs from. It contains `hotpatch`, such as
+  // `lt_release_svc_hotpatch_im`, while a hotpatch is applied. Empty when
+  // absent, which is normal on clients.
+  string servicing_branch = 4;
+  // The hotpatch table size the memory manager reserves. Unset when absent.
+  optional int64 hot_patch_table_size = 5;
+  // Whether the client hotpatch policy (AllowRebootlessUpdates) is on. Unset
+  // on servers and when absent.
+  optional bool rebootless_updates_policy = 6;
+  // Whether Virtualization-Based Security is configured. Unset when absent.
+  optional bool vbs_configured = 7;
+  // Whether Virtualization-Based Security is running. Unset when it cannot be
+  // read, as in a scan of a disk image.
+  optional bool vbs_running = 8;
+  // The hotpatch packages installed on the host.
+  repeated WindowsHotpatchUpdate updates = 9;
+}
+
+// WindowsHotpatchUpdate is one installed hotpatch package.
+message WindowsHotpatchUpdate {
+  // The knowledge base id, such as `KB5143588`.
+  string kb = 1;
+  // The servicing package, such as
+  // `Package_for_HotpatchFix_33922~31bf3856ad364e35~amd64~~26100.33922.1.0`.
+  string package_name = 2;
+  // The OS build the hotpatch raises the host to, from the package version,
+  // such as `26100.33922`. Empty when the package name carries no version.
+  string build = 3;
+  // When the package was installed, RFC 3339 in UTC. Empty when unknown.
+  string installed_at = 4;
 }
 
 // Platform describes the technical platform or environment of an asset. This
@@ -328,6 +485,88 @@ message Package {
   // 'supplier' is the entity that supplied the package, as SPDX and CycloneDX
   // both model it (a name, optionally with an email in angle brackets).
   string supplier = 33;
+  // 'identity_evidence' says how the package's identity was established when
+  // it was found by examining a file rather than read from a package
+  // database: which field was concluded, by what technique, and from what.
+  // Rendered as CycloneDX component.evidence.identity.
+  repeated IdentityEvidence identity_evidence = 34;
+  // 'signature' is the code signature of the package's file, for a binary on
+  // a platform that signs executables (macOS, Windows). Unset when the file
+  // was not checked, as on Linux.
+  CodeSignature signature = 35;
+  // 'os_provided' says whether the operating system vendor provides the
+  // package: true for an application that comes with macOS or Windows and for
+  // a package from the distribution's own repositories, false for third-party
+  // software (ADR 049). Unset when nothing on the system answered, which is
+  // not the same as false: most container images ship without the apt
+  // indexes a deb package is matched against.
+  optional bool os_provided = 36;
+  // 'source' is where the installed build came from. Unset when the scan did
+  // not report it.
+  PackageSource source = 37;
+  // 'presence_intervals' are the windows of source-control history in which
+  // this version was in a lockfile, for a repository scan that read lockfile
+  // history (see Sbom.history_coverage). A version added, removed and added
+  // again has two. Empty when no history was read. A package is listed
+  // because it is in the scanned tree; a version that only appears in history
+  // is not listed as a package but in Sbom.historical_packages, also when the
+  // scanned tree differs from the walked head and its interval is still open.
+  repeated PresenceInterval presence_intervals = 38;
+
+  // 'version_range' is the declared range a package was listed from when its
+  // source states no installed version: "^4.3.4" in a package.json with no
+  // lockfile. It is never written as the version, which consumers match
+  // advisories against.
+  string version_range = 39;
+
+  // 'version_is_floor' is true when 'version' is the lower bound of
+  // 'version_range' rather than an installed version. A floor is matched as if
+  // it were installed, which reports what was fixed after it. Unset means the
+  // version was resolved.
+  optional bool version_is_floor = 40;
+}
+
+// IdentityEvidence is how one field of a package's identity was concluded,
+// in the terms of CycloneDX's evidence.identity.
+message IdentityEvidence {
+  // 'field' is the identity field concluded: "name", "version", "hash", ...
+  string field = 1;
+  // 'concluded_value' is the value the evidence supports.
+  string concluded_value = 2;
+  // 'technique' is the CycloneDX identity technique, such as
+  // "binary-analysis", "manifest-analysis" or "hash-comparison".
+  string technique = 3;
+  // 'confidence' is how sure the producer is, in (0,1].
+  double confidence = 4;
+  // 'value' is the evidence the technique read, such as the name of the
+  // metadata the version came from.
+  string value = 5;
+}
+
+// CodeSignature is a file's code signature as the platform verified it.
+message CodeSignature {
+  // 'status' is the verification result: "valid", "notSigned", "invalid",
+  // "untrusted", "adhoc" or "unknown".
+  string status = 1;
+  // 'signer_organization' is the organization in the subject of the signing
+  // certificate, empty when it names none.
+  string signer_organization = 2;
+  // 'signer_common_name' is the common name in the subject of the signing
+  // certificate.
+  string signer_common_name = 3;
+}
+
+// PackageSource is where an installed package came from (ADR 049).
+message PackageSource {
+  // 'channel' is how the package reached the system: "os", "vendor-repository",
+  // "app-store", "homebrew", "installer", "direct", "snap", "flatpak",
+  // "chocolatey" or "unknown".
+  string channel = 1;
+  // 'name' is the repository, store or installer as the system names it, e.g.
+  // the apt release Origin "nginx" or the dnf repository id "docker-ce-stable".
+  string name = 2;
+  // 'url' is the repository's address, without credentials.
+  string url = 3;
 }
 
 // License is one license attributed to a package, and how that attribution was
@@ -393,6 +632,12 @@ message Hash {
 enum EvidenceType {
   EVIDENCE_TYPE_UNSPECIFIED = 0;
   EVIDENCE_TYPE_FILE = 1;
+  // The package was observed on a network service, for example read from its
+  // banner. The value is the service as `<host>:<port>/<transport>`: the host
+  // is the name or the address the service was reached through (an IPv6
+  // address in brackets), the transport is `tcp`, `udp` or `sctp`. For example
+  // `www.example.com:443/tcp` or `[2001:db8::7]:161/udp`.
+  EVIDENCE_TYPE_NETWORK = 2;
 }
 
 message Evidence {
@@ -412,4 +657,44 @@ message Kernel {
   string version = 2;
   // Is the kernel currently running or not
   bool running = 3;
+  // The live patch state of this kernel. Set only on the running kernel;
+  // unset when the running kernel's state cannot be read, as in an image or
+  // filesystem scan.
+  KernelLivepatch livepatch = 4;
+}
+
+// KernelLivepatch is the live patch state of the running kernel. It mirrors
+// the MQL resource kernel.livepatch.
+message KernelLivepatch {
+  // The tool that applied the live patches: `canonical-livepatch` when the
+  // Canonical Livepatch client is installed or one of its patches is loaded,
+  // `klp` for patches from another source, such as kpatch.
+  string provider = 1;
+  // The patch version the live patch client reports, such as `121.4`. Only
+  // the Canonical Livepatch client reports one.
+  string version = 2;
+  // The patch state the live patch client reports, such as `applied` or
+  // `nothing-to-apply`. Only the Canonical Livepatch client reports one.
+  string state = 3;
+  // The CVEs the live patch client reports as fixed in the running kernel,
+  // such as `CVE-2026-31431`. Only the Canonical Livepatch client reports
+  // them. A kpatch live patch on Red Hat Enterprise Linux is installed as a
+  // kpatch-patch package, whose advisories name the CVEs it fixes.
+  repeated string cves = 4;
+  // The live patches loaded into the kernel, from /sys/kernel/livepatch,
+  // whichever tool loaded them: Canonical Livepatch on Ubuntu, kpatch on Red
+  // Hat Enterprise Linux and its rebuilds, kernel-livepatch on SUSE.
+  repeated KernelLivepatchPatch patches = 5;
+}
+
+// KernelLivepatchPatch is one live patch loaded into the running kernel. It
+// mirrors the MQL resource kernel.livepatch.patch.
+message KernelLivepatchPatch {
+  // The patch name, which is also the name of the kernel module that carries
+  // it, for example lkp_Ubuntu_6_8_0_1047_50_aws_121.
+  string name = 1;
+  // Whether the patch is enabled
+  bool enabled = 2;
+  // Whether tasks are still moving to or from the patched code
+  bool transition = 3;
 }

@@ -10,6 +10,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
+	corev1 "k8s.io/api/core/v1"
 	discoveryv1 "k8s.io/api/discovery/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -36,7 +37,7 @@ func (k *mqlK8s) endpointSlices() ([]any, error) {
 			"name":            llx.StringData(obj.GetName()),
 			"namespace":       llx.StringData(obj.GetNamespace()),
 			"kind":            llx.StringData(objT.GetKind()),
-			"created":         llx.TimeData(ts.Time),
+			"created":         creationTimestampData(ts),
 			"addressType":     llx.StringData(string(es.AddressType)),
 		})
 		if err != nil {
@@ -103,4 +104,65 @@ func (k *mqlK8sEndpointslice) ownerReferences() ([]any, error) {
 
 func (k *mqlK8sEndpointslice) managedFields() ([]any, error) {
 	return k8sManagedFields(k.MqlRuntime, k.obj)
+}
+
+// pods returns the pods the slice's endpoints point at through a targetRef of
+// kind Pod, in endpoint order and without repeats. Pods are read from an index
+// over the already-fetched pod list; a target that is not there is omitted.
+func (k *mqlK8sEndpointslice) pods() ([]any, error) {
+	refs := endpointPodRefs(k.obj)
+	out := []any{}
+	if len(refs) == 0 {
+		return out, nil
+	}
+	root, err := k8sRoot(k.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	idx, err := podsByNamespacedName(root)
+	if err != nil {
+		return nil, err
+	}
+	for _, ref := range refs {
+		for _, item := range idx[namespacedNameKey(ref.Namespace, ref.Name)] {
+			// A pod recreated under the same name is a different pod; a
+			// stale endpoint must not point at it.
+			if ref.UID != "" && item.(*mqlK8sPod).Uid.Data != "" && string(ref.UID) != item.(*mqlK8sPod).Uid.Data {
+				continue
+			}
+			out = append(out, item)
+			break
+		}
+	}
+	return out, nil
+}
+
+// endpointPodRefs returns the Pod targetRefs of the slice's endpoints, with
+// the namespace defaulted to the slice's, in order and without repeats.
+func endpointPodRefs(es *discoveryv1.EndpointSlice) []corev1.ObjectReference {
+	out := []corev1.ObjectReference{}
+	if es == nil {
+		return out
+	}
+	seen := map[string]bool{}
+	for _, ep := range es.Endpoints {
+		ref := ep.TargetRef
+		if ref == nil || ref.Kind != "Pod" || ref.Name == "" {
+			continue
+		}
+		if ref.APIVersion != "" && ref.APIVersion != "v1" {
+			continue
+		}
+		r := *ref
+		if r.Namespace == "" {
+			r.Namespace = es.Namespace
+		}
+		key := r.Namespace + "/" + r.Name + "/" + string(r.UID)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, r)
+	}
+	return out
 }

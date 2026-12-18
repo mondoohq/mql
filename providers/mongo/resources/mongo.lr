@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/mongo"
 option go_package = "go.mondoo.com/mql/providers/mongo/resources"
@@ -21,9 +22,16 @@ mongo @root {}
 // security-relevant configuration read from the command-line options and
 // server parameters: whether authentication and role-based access control are
 // enabled (`authenticationEnabled`, `authorizationEnabled`), the cluster
-// authentication mode, TLS posture (`tlsMode`, `tlsDisabledProtocols`,
-// `tlsFIPSMode`), whether server-side JavaScript is enabled, the bound
-// addresses and port, and auditing/logging settings. Principals and databases
+// authentication mode, TLS posture (`tlsMode`, `tlsDisabledProtocolVersions`,
+// `tlsFIPSMode`, the certificate, CA and CRL files, certificate validation
+// settings, and the OpenSSL cipher lists), the TLS version, cipher suite, key
+// exchange group and certificate chain of the scan's own connection
+// (`tlsVersion`, `tlsCipherSuite`, `tlsKeyExchangeGroup`, `tlsCertificates`),
+// the accepted authentication
+// mechanisms, encryption at rest (`encryptionEnabled`,
+// `encryptionCipherMode`) and its KMIP key management, whether server-side
+// JavaScript is enabled, the bound addresses and port, and auditing/logging
+// settings. Principals and databases
 // are reachable through `users`, `roles`, and `databases`, and the full
 // parameter set through `parameters`.
 mongo.instance @defaults("version") {
@@ -49,10 +57,136 @@ mongo.instance @defaults("version") {
   clusterAuthMode string
   // TLS mode: disabled, allowTLS, preferTLS, or requireTLS
   tlsMode string
-  // TLS protocol versions explicitly disabled (net.tls.disabledProtocols)
-  tlsDisabledProtocols string
+  // TLS protocol versions explicitly disabled
+  //
+  // Deprecated in favor of `tlsDisabledProtocolVersions`, which splits the
+  // comma-separated net.tls.disabledProtocols value into a list.
+  tlsDisabledProtocols @maturity("deprecated") @replaced_by("mongo.instance.tlsDisabledProtocolVersions") string
+  // TLS protocol versions explicitly disabled
+  //
+  // From net.tls.disabledProtocols, split at commas, for example
+  // `["TLS1_0", "TLS1_1"]`. Empty when the option is unset, which leaves the
+  // server default (TLS 1.0 disabled when the system supports TLS 1.1 or later).
+  tlsDisabledProtocolVersions []string
   // Whether FIPS mode is enabled for TLS
   tlsFIPSMode bool
+  // Path of the certificate and private key file the server presents for TLS
+  //
+  // From net.tls.certificateKeyFile (net.ssl.PEMKeyFile on older
+  // configurations). Empty when the server uses a system certificate store
+  // through `tlsCertificateSelector` or TLS is not configured.
+  tlsCertificateKeyFile string
+  // System certificate store selector for the server's TLS certificate
+  //
+  // From net.tls.certificateSelector, for example `subject=mongod.example.com`
+  // or `thumbprint=<hex>`. Only Windows and macOS builds support it.
+  tlsCertificateSelector string
+  // Path of the CA certificate file used to validate client and member certificates (net.tls.CAFile)
+  tlsCAFile string
+  // Path of the certificate revocation list file (net.tls.CRLFile)
+  tlsCRLFile string
+  // Path of the certificate and key file presented for cluster member authentication
+  //
+  // From net.tls.clusterFile. Empty means members authenticate with
+  // `tlsCertificateKeyFile`.
+  tlsClusterFile string
+  // System certificate store selector for the cluster member certificate (net.tls.clusterCertificateSelector)
+  tlsClusterCertificateSelector string
+  // Path of the CA certificate file used to validate certificates presented by cluster members (net.tls.clusterCAFile)
+  tlsClusterCAFile string
+  // Whether clients may connect over TLS without presenting a certificate
+  //
+  // From net.tls.allowConnectionsWithoutCertificates. False when unset, which
+  // means the server requires a client certificate whenever a CA file is
+  // configured.
+  tlsAllowConnectionsWithoutCertificates bool
+  // Whether the server skips validation of client and member certificates
+  //
+  // From net.tls.allowInvalidCertificates. When true, expired, self-signed
+  // and untrusted certificates are accepted.
+  tlsAllowInvalidCertificates bool
+  // Whether the server skips hostname validation of certificates presented by cluster members (net.tls.allowInvalidHostnames)
+  tlsAllowInvalidHostnames bool
+  // Whether encryption at rest is enabled for the WiredTiger storage engine (security.enableEncryption)
+  encryptionEnabled bool
+  // Cipher mode for encryption at rest: AES256-CBC or AES256-GCM
+  //
+  // From security.encryptionCipherMode. When encryption is enabled and no
+  // mode is set, this reports the server default, AES256-CBC. Empty when
+  // encryption at rest is disabled.
+  encryptionCipherMode string
+  // Path of the local key file holding the master key for encryption at rest
+  //
+  // From security.encryptionKeyFile. Empty when the master key is held by a
+  // KMIP server (`kmipServerNames`).
+  encryptionKeyFile string
+  // KMIP servers that hold the master key for encryption at rest
+  //
+  // From security.kmip.serverName, a comma-separated list of host names or
+  // IP addresses tried in order.
+  kmipServerNames []string
+  // Identifier of the master key on the KMIP server (security.kmip.keyIdentifier)
+  kmipKeyIdentifier string
+  // Path of the client certificate file the server presents to the KMIP server (security.kmip.clientCertificateFile)
+  kmipClientCertificateFile string
+  // System certificate store selector for the KMIP client certificate (security.kmip.clientCertificateSelector)
+  kmipClientCertificateSelector string
+  // Path of the CA certificate file used to validate the KMIP server (security.kmip.serverCAFile)
+  kmipServerCAFile string
+  // OpenSSL cipher list for TLS 1.2 and earlier
+  //
+  // The opensslCipherConfig server parameter, in OpenSSL cipher string
+  // format. The server default is `HIGH:!EXPORT:!aNULL@STRENGTH`. Null on
+  // builds that do not use OpenSSL (Windows and macOS).
+  opensslCipherConfig() string
+  // OpenSSL cipher suites for TLS 1.3
+  //
+  // The opensslCipherSuiteConfig server parameter, a colon-separated list
+  // such as `TLS_AES_256_GCM_SHA384`. Empty means the OpenSSL defaults. Null
+  // on builds that do not use OpenSSL.
+  opensslCipherSuiteConfig() string
+  // Path of the Diffie-Hellman parameters file used for DHE key exchange
+  //
+  // The opensslDiffieHellmanParameters server parameter. Empty means the
+  // server's built-in parameters. Null on builds that do not use OpenSSL.
+  opensslDiffieHellmanParameters() string
+  // TLS protocol version of the scan connection
+  //
+  // Version the server negotiates with the scan's TLS settings, for example
+  // "TLS 1.2" or "TLS 1.3". Null when the connection does not use TLS, or when
+  // the connection string names more than one host, a mongodb+srv record, or
+  // a Unix domain socket.
+  tlsVersion() string
+  // TLS cipher suite of the scan connection
+  //
+  // IANA name of the cipher suite negotiated with the server, for example
+  // "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384" or "TLS_AES_256_GCM_SHA384". Null
+  // under the same conditions as `tlsVersion`.
+  tlsCipherSuite() string
+  // TLS key exchange group of the scan connection
+  //
+  // IANA name of the named group negotiated with the server, for example
+  // "X25519MLKEM768", "x25519", "secp256r1", or "secp384r1". The scan offers
+  // the hybrid post-quantum group X25519MLKEM768 alongside the classical
+  // groups, so a classical group means the server did not select the hybrid
+  // one. Null under the same conditions as `tlsVersion`, or for a TLS 1.2
+  // session with RSA key exchange, which uses no named group.
+  tlsKeyExchangeGroup() string
+  // TLS certificate chain the server presented
+  //
+  // Certificates the server sent on the scan connection, leaf first, with
+  // their subject, issuer, public key and signature algorithms, and validity.
+  // Null under the same conditions as `tlsVersion`.
+  tlsCertificates() []network.certificate
+  // Authentication mechanisms the server accepts
+  //
+  // The authenticationMechanisms server parameter, for example SCRAM-SHA-1,
+  // SCRAM-SHA-256, MONGODB-X509, GSSAPI, PLAIN, or MONGODB-OIDC.
+  authenticationMechanisms() []string
+  // PBKDF2 iteration count for new SCRAM-SHA-1 credentials (scramIterationCount)
+  scramIterationCount() int
+  // PBKDF2 iteration count for new SCRAM-SHA-256 credentials (scramSHA256IterationCount)
+  scramSHA256IterationCount() int
   // Whether server-side JavaScript execution is enabled
   //
   // CIS recommends disabling this when not needed (security.javascriptEnabled).
@@ -79,10 +213,13 @@ mongo.instance @defaults("version") {
 // MongoDB user
 //
 // A MongoDB user account, identified by `user` within its authentication
-// database `db`. `roles` lists the role grants (each with the database it
-// applies to); `isPrivileged` flags accounts holding a high-privilege built-in
-// role (for example root, __system, or any of the *AnyDatabase roles), the
-// focus of the CIS superuser review.
+// database `db`. `roles` lists the role grants written on the account (each
+// with the database it applies to) and `effectiveRoles` expands those grants
+// through role inheritance, so it also reports the roles reached through a
+// custom role. `isPrivileged` flags accounts that reach a high-privilege
+// built-in role (for example root, __system, or any of the *AnyDatabase
+// roles), directly or by inheritance, or a custom role granting the same
+// access through its privileges.
 mongo.user @defaults("user db") {
   // User name
   user string
@@ -94,7 +231,21 @@ mongo.user @defaults("user db") {
   mechanisms []string
   // Roles granted to the user
   roles() []mongo.role
-  // Whether the user holds a high-privilege built-in role
+  // Roles in effect for the user, including inherited ones
+  //
+  // The grants in `roles` expanded through MongoDB role inheritance: a role
+  // that includes another role confers that role too, transitively. This is
+  // the set `isPrivileged` is decided on.
+  effectiveRoles() []mongo.role
+  // Whether the user holds a high-privilege role
+  //
+  // Decided on `effectiveRoles`, so an account that reaches root, dbOwner,
+  // clusterAdmin or one of the *AnyDatabase roles through a custom role is
+  // flagged just like one granted the role directly. A custom role counts
+  // too when its privileges grant the same access: the anyAction action,
+  // any action on anyResource, user or role administration (createUser,
+  // grantRole, and similar), or reading or writing documents in every
+  // database.
   isPrivileged bool
 }
 
@@ -120,16 +271,29 @@ mongo.role @defaults("role db") {
 // MongoDB role privilege
 //
 // A single privilege granted by a role: a set of `actions` on a resource. The
-// resource is a database/collection (`database`, `collection`) or the whole
-// deployment (`cluster`). A `database` of "" with `collection` "" and
-// `cluster` false denotes the any-resource grant.
+// resource is a database/collection (`database`, `collection`), the
+// time-series bucket collections (`systemBuckets`), the whole deployment
+// (`cluster`), or every resource including system collections
+// (`anyResource`). A `database` of "" with `collection` "" means every
+// non-system collection in every database.
 mongo.role.privilege @defaults("actions") {
-  // Database the privilege applies to, or empty for cluster/any-resource
+  // Database the privilege applies to, or empty for every database
   database string
   // Collection the privilege applies to, or empty for all collections
   collection string
   // Whether the privilege targets the whole cluster
   cluster bool
+  // Whether the privilege applies to every resource
+  //
+  // The anyResource grant, which also covers system collections such as
+  // admin.system.users that a `database` of "" and `collection` of "" does
+  // not.
+  anyResource bool
+  // Time-series bucket collections the privilege applies to
+  //
+  // Set for a system_buckets resource: the bucket collection name, or empty
+  // for every bucket collection in `database`. Null for every other resource.
+  systemBuckets string
   // Actions permitted, for example find, insert, or dropDatabase
   actions []string
 }
@@ -150,10 +314,14 @@ mongo.database @defaults("name") {
 // MongoDB server parameter
 //
 // A single server parameter from getParameter, selected by `name`. The value
-// is rendered as a string for uniform querying regardless of its native type.
+// is rendered as a string for uniform querying regardless of its native type:
+// scalars in their plain form, arrays and documents as JSON, for example
+// `["SCRAM-SHA-1","SCRAM-SHA-256"]` for authenticationMechanisms.
 mongo.parameter @defaults("name value") {
   // Parameter name
   name string
   // Parameter value, rendered as a string
+  //
+  // Arrays and documents are JSON, for example `{"version":"8.0"}`.
   value string
 }

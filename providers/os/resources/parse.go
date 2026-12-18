@@ -8,11 +8,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 
 	"go.mondoo.com/mql/checksums"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/resources"
 	"go.mondoo.com/mql/providers/os/resources/parsers"
 	"go.mondoo.com/mql/providers/os/resources/plist"
 	"go.mondoo.com/mql/utils/xml"
@@ -52,6 +54,37 @@ func fileFromPathOrContent(runtime *plugin.Runtime, args map[string]*llx.RawData
 	return nil
 }
 
+// parseFileContent returns the content of the file to parse. file.content is
+// null for a file that does not exist; the parse resource's own content is
+// then set to null too, so that its parsed fields report null (see
+// parseContentIsNull) instead of parsing an empty string into {}.
+func parseFileContent(file *mqlFile, content *plugin.TValue[string]) (string, error) {
+	if file == nil {
+		return "", errors.New("no file provided")
+	}
+	c := file.GetContent()
+	if c.Error != nil {
+		if _, ok := errors.AsType[resources.NotFoundError](c.Error); !ok {
+			return "", c.Error
+		}
+	} else if !c.IsNull() {
+		return c.Data, nil
+	}
+	*content = plugin.TValue[string]{State: plugin.StateIsSet | plugin.StateIsNull}
+	return "", nil
+}
+
+// parseContentIsNull reports whether a parse resource's content is null, i.e.
+// the file does not exist. If so, the field is set to null and the caller
+// returns without parsing.
+func parseContentIsNull[T any](content *plugin.TValue[string], field *plugin.TValue[T]) bool {
+	if !content.IsNull() {
+		return false
+	}
+	*field = plugin.TValue[T]{State: plugin.StateIsSet | plugin.StateIsNull}
+	return true
+}
+
 func initParseIni(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	if err := fileFromPathOrContent(runtime, args); err != nil {
 		return nil, nil, err
@@ -75,21 +108,25 @@ func (s *mqlParseIni) id() (string, error) {
 }
 
 func (s *mqlParseIni) content(file *mqlFile) (string, error) {
-	return fileContentOrEmpty(file)
+	return parseFileContent(file, &s.Content)
 }
 
 func (s *mqlParseIni) sections(content string, delimiter string) (map[string]any, error) {
+	if parseContentIsNull(&s.Content, &s.Sections) {
+		return nil, nil
+	}
 	ini := parsers.ParseIni(content, delimiter)
 
 	res := make(map[string]any, len(ini.Fields))
-	for k, v := range ini.Fields {
-		res[k] = v
-	}
+	maps.Copy(res, ini.Fields)
 
 	return res, nil
 }
 
 func (s *mqlParseIni) params(sections map[string]any) (map[string]any, error) {
+	if parseContentIsNull(&s.Content, &s.Params) {
+		return nil, nil
+	}
 	res := sections[""]
 	if res == nil {
 		return map[string]any{}, nil
@@ -115,11 +152,13 @@ func (s *mqlParseJson) id() (string, error) {
 }
 
 func (s *mqlParseJson) content(file *mqlFile) (string, error) {
-	c := file.GetContent()
-	return c.Data, c.Error
+	return parseFileContent(file, &s.Content)
 }
 
 func (s *mqlParseJson) params(content string) (any, error) {
+	if parseContentIsNull(&s.Content, &s.Params) {
+		return nil, nil
+	}
 	if content == "" {
 		return nil, nil
 	}
@@ -298,11 +337,13 @@ func (s *mqlParseXml) id() (string, error) {
 }
 
 func (s *mqlParseXml) content(file *mqlFile) (string, error) {
-	c := file.GetContent()
-	return c.Data, c.Error
+	return parseFileContent(file, &s.Content)
 }
 
 func (s *mqlParseXml) params(content string) (any, error) {
+	if parseContentIsNull(&s.Content, &s.Params) {
+		return nil, nil
+	}
 	return xml.Parse([]byte(content))
 }
 
@@ -324,11 +365,13 @@ func (s *mqlParseYaml) id() (string, error) {
 }
 
 func (s *mqlParseYaml) content(file *mqlFile) (string, error) {
-	c := file.GetContent()
-	return c.Data, c.Error
+	return parseFileContent(file, &s.Content)
 }
 
 func (s *mqlParseYaml) params(content string) (map[string]any, error) {
+	if parseContentIsNull(&s.Content, &s.Params) {
+		return nil, nil
+	}
 	res := make(map[string](any))
 
 	if content == "" {
@@ -344,6 +387,9 @@ func (s *mqlParseYaml) params(content string) (map[string]any, error) {
 }
 
 func (s *mqlParseYaml) documents(content string) ([]any, error) {
+	if parseContentIsNull(&s.Content, &s.Documents) {
+		return nil, nil
+	}
 	if content == "" {
 		return []any{}, nil
 	}
@@ -351,9 +397,9 @@ func (s *mqlParseYaml) documents(content string) ([]any, error) {
 	var documents []any
 
 	// Split content by YAML document separator
-	yamlDocs := strings.Split(content, "---")
+	yamlDocs := strings.SplitSeq(content, "---")
 
-	for _, doc := range yamlDocs {
+	for doc := range yamlDocs {
 		doc = strings.TrimSpace(doc)
 		if doc == "" {
 			continue
@@ -390,11 +436,13 @@ func (s *mqlParsePlist) id() (string, error) {
 }
 
 func (s *mqlParsePlist) content(file *mqlFile) (string, error) {
-	c := file.GetContent()
-	return c.Data, c.Error
+	return parseFileContent(file, &s.Content)
 }
 
 func (s *mqlParsePlist) params(content string) (map[string]any, error) {
+	if parseContentIsNull(&s.Content, &s.Params) {
+		return nil, nil
+	}
 	return plist.Decode(strings.NewReader(content))
 }
 
@@ -459,7 +507,19 @@ func (a *mqlParseCertificates) file() (*mqlFile, error) {
 
 func (a *mqlParseCertificates) content(file *mqlFile) (string, error) {
 	res := file.GetContent()
-	return res.Data, res.Error
+	if res.Error != nil {
+		return "", res.Error
+	}
+	// file.content is null only for a file that does not exist. Parsing its
+	// empty string would report a malformed bundle instead.
+	if res.IsNull() {
+		err := fmt.Errorf("parse.certificates: %s does not exist", file.Path.Data)
+		if plugin.StructuredErrors() {
+			err = llx.NotFound(err)
+		}
+		return "", err
+	}
+	return res.Data, nil
 }
 
 func (p *mqlParseCertificates) list(content string, path string) ([]any, error) {
@@ -478,32 +538,40 @@ func (p *mqlParseCertificates) list(content string, path string) ([]any, error) 
 	return list.Value.([]any), nil
 }
 
+// unparseable reports how many certificate blocks in the file the shared
+// certificates resource had to skip, so a policy can tell an incomplete list
+// from the full contents of the file.
+func (p *mqlParseCertificates) unparseable(content string) (int64, error) {
+	certificates, err := p.MqlRuntime.CreateSharedResource("certificates", map[string]*llx.RawData{
+		"pem": llx.StringData(content),
+	})
+	if err != nil {
+		return 0, err
+	}
+
+	data, err := p.MqlRuntime.GetSharedData("certificates", certificates.MqlID(), "unparseable")
+	if err != nil {
+		return 0, err
+	}
+	if data.Error != nil {
+		return 0, data.Error
+	}
+
+	skipped, ok := data.Value.(int64)
+	if !ok {
+		return 0, fmt.Errorf("unexpected type %T for certificates.unparseable", data.Value)
+	}
+	return skipped, nil
+}
+
 func initParseOpenpgp(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
-	// resolve path to file
-	if x, ok := args["path"]; ok {
-		f, err := CreateResource(runtime, "file", map[string]*llx.RawData{
-			"path": x,
-		})
-		if err != nil {
-			return nil, nil, err
+	if _, ok := args["path"]; !ok {
+		if _, ok := args["content"]; !ok {
+			return nil, nil, errors.New("missing 'path' or 'content' for parse.openpgp initialization")
 		}
-		args["file"] = llx.ResourceData(f, "file")
-
-	} else if x, ok := args["content"]; ok {
-		content := x.Value.(string)
-		virtualPath := "in-memory://" + checksums.New.Add(content).String()
-		f, err := CreateResource(runtime, "file", map[string]*llx.RawData{
-			"path":    llx.StringData(virtualPath),
-			"content": llx.StringData(content),
-			"exists":  llx.BoolTrue,
-		})
-		if err != nil {
-			return nil, nil, err
-		}
-		args["file"] = llx.ResourceData(f, "file")
-
-	} else {
-		return nil, nil, errors.New("missing 'path' or 'content' for parse.openpgp initialization")
+	}
+	if err := fileFromPathOrContent(runtime, args); err != nil {
+		return nil, nil, err
 	}
 
 	return args, nil, nil
@@ -521,8 +589,16 @@ func (a *mqlParseOpenpgp) id() (string, error) {
 }
 
 func (a *mqlParseOpenpgp) content(file plugin.Resource) (string, error) {
-	res := file.(*mqlFile).GetContent()
-	return res.Data, res.Error
+	f := file.(*mqlFile)
+	res := f.GetContent()
+	if res.Error != nil {
+		return "", res.Error
+	}
+	// file.content is null only for a file that does not exist
+	if res.IsNull() {
+		return "", llx.NotFound(fmt.Errorf("parse.openpgp: %s does not exist", f.Path.Data))
+	}
+	return res.Data, nil
 }
 
 func (p *mqlParseOpenpgp) list(content string) ([]any, error) {

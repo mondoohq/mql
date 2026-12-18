@@ -5,10 +5,12 @@ package resources
 
 import (
 	"errors"
+	"io"
 	"sync"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/mycnf"
 )
 
@@ -23,6 +25,17 @@ type mqlMysqlInternal struct {
 	// which carry the accessor methods of the same name.
 	cachedVersion string
 	cachedFlavor  string
+	// bannerFlavor is the product the server binary's banner names, kept
+	// even when it is MariaDB so the option file flavor gate can tell a
+	// mysqld that is MariaDB's from MySQL's.
+	bannerFlavor string
+	// bannerBin is the server binary the banner came from, which is also
+	// asked for its default option files and groups (serverDefaults).
+	bannerBin string
+
+	helpRead   bool
+	defaults   mycnf.ServerDefaults
+	defaultsOK bool
 }
 
 func (m *mqlMysql) id() (string, error) {
@@ -44,12 +57,46 @@ func (m *mqlMysql) detect() {
 	}
 	m.detected = true
 
-	version, flavor := detectServerVersion(m.MqlRuntime)
+	version, flavor, bin := detectServer(m.MqlRuntime)
+	m.bannerFlavor = flavor
+	m.bannerBin = bin
 	if flavor == mycnf.FlavorMariaDB {
 		return
 	}
 	m.cachedVersion = version
 	m.cachedFlavor = flavor
+}
+
+// serverDefaults asks the installed server binary, once, which option files
+// it reads and in which order, and which option groups. It reports false when
+// no binary could be run or its help output carries neither list.
+func (m *mqlMysql) serverDefaults() (mycnf.ServerDefaults, bool) {
+	m.detect()
+	m.lock.Lock()
+	defer m.lock.Unlock()
+	if m.helpRead {
+		return m.defaults, m.defaultsOK
+	}
+	m.helpRead = true
+	if m.bannerBin == "" {
+		return m.defaults, false
+	}
+	conn, ok := m.MqlRuntime.Connection.(shared.Connection)
+	if !ok {
+		return m.defaults, false
+	}
+	// The header lines are printed by --verbose --help only. The server
+	// prints them and exits without touching its data directory.
+	res, err := conn.RunCommand(shellQuote(m.bannerBin) + " --verbose --help")
+	if err != nil || res.ExitStatus != 0 {
+		return m.defaults, false
+	}
+	data, err := io.ReadAll(res.Stdout)
+	if err != nil {
+		return m.defaults, false
+	}
+	m.defaults, m.defaultsOK = mycnf.ParseServerHelp(string(data))
+	return m.defaults, m.defaultsOK
 }
 
 func (m *mqlMysql) version() (string, error) {
@@ -97,11 +144,12 @@ func initMysqlConf(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[s
 }
 
 func (s *mqlMysqlConf) id() (string, error) {
+	// A refusal to read the option files is reported on the fields, where
+	// its error keeps its kind. Failing here would fail the resource's
+	// creation, and that error reaches the caller as an unclassified RPC
+	// error.
 	file := s.GetFile()
-	if file.Error != nil {
-		return "", file.Error
-	}
-	if file.Data == nil {
+	if file.Error != nil || file.Data == nil {
 		return "mysql.conf", nil
 	}
 	return file.Data.Path.Data, nil
@@ -113,6 +161,7 @@ func (s *mqlMysqlConf) file() (*mqlFile, error) {
 	if err := s.resolve(s.MqlRuntime, mycnf.FlavorMySQL, mysqlConfPaths, ""); err != nil {
 		return nil, err
 	}
+	s.markUnreadFieldsNull()
 	f := s.rootFile()
 	if f == nil {
 		// No MySQL option file on this host, either because MySQL is not
@@ -126,7 +175,24 @@ func (s *mqlMysqlConf) file() (*mqlFile, error) {
 }
 
 func (s *mqlMysqlConf) ensure(file *mqlFile) error {
-	return s.ensureFrom(s.MqlRuntime, mycnf.FlavorMySQL, mysqlConfPaths, file)
+	err := s.ensureFrom(s.MqlRuntime, mycnf.FlavorMySQL, mysqlConfPaths, file)
+	s.markUnreadFieldsNull()
+	return err
+}
+
+// markUnreadFieldsNull marks every field that comes from the option files
+// null when none could be read: the scan was refused them (see
+// mycnfState.refuse), or an explicitly named file does not exist. userFiles
+// reads the per-user files on its own and stays. When MySQL is not on the
+// target at all, every field is null, userFiles included, so a host without
+// MySQL does not read as a server running on its defaults.
+func (s *mqlMysqlConf) markUnreadFieldsNull() {
+	switch {
+	case s.absent:
+		markUnsetFieldsNull(s)
+	case s.refused || s.missing:
+		markUnsetFieldsNull(s, "UserFiles")
+	}
 }
 
 func (s *mqlMysqlConf) files(file *mqlFile) ([]any, error) {
@@ -147,7 +213,8 @@ func (s *mqlMysqlConf) serverOptions(file *mqlFile) (map[string]any, error) {
 	if err := s.ensure(file); err != nil {
 		return nil, err
 	}
-	return s.optionMap(mycnf.ServerGroups(mycnf.FlavorMySQL)...), nil
+	version := installedServerVersion(s.MqlRuntime, "mysql")
+	return s.serverOptionMap(mycnf.ServerGroups(mycnf.FlavorMySQL, version)), nil
 }
 
 func (s *mqlMysqlConf) clientOptions(file *mqlFile) (map[string]any, error) {
@@ -157,7 +224,15 @@ func (s *mqlMysqlConf) clientOptions(file *mqlFile) (map[string]any, error) {
 	return s.optionMap(mycnf.ClientGroups(mycnf.FlavorMySQL)...), nil
 }
 
+// userFiles lists the per-user option files, which both products read, so
+// it is null when MySQL is not on the target. An error resolving the
+// option files does not hide them: the server is there to read them.
 func (s *mqlMysqlConf) userFiles() ([]any, error) {
+	_ = s.ensure(s.File.Data)
+	if s.absent {
+		s.UserFiles.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
 	return userOptionFiles(s.MqlRuntime, "mysql.conf.userOptionFile")
 }
 
@@ -265,7 +340,7 @@ func (s *mqlMysqlConf) pluginLoad(serverOptions map[string]any) ([]any, error) {
 }
 
 func (s *mqlMysqlConf) earlyPluginLoad(serverOptions map[string]any) ([]any, error) {
-	return optionList(serverOptions, "early_plugin_load"), nil
+	return optionPluginList(serverOptions, "early_plugin_load"), nil
 }
 
 func (s *mqlMysqlConf) validatePasswordPolicy(serverOptions map[string]any) (string, error) {
@@ -349,11 +424,21 @@ func (s *mqlMysqlConf) secureFilePriv(serverOptions map[string]any) (string, err
 }
 
 func (s *mqlMysqlConf) localInfile(serverOptions map[string]any) (bool, error) {
-	return optionBool(serverOptions, "local_infile"), nil
+	v, ok := optionBoolIfSet(serverOptions, "local_infile")
+	if !ok {
+		s.LocalInfile.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return v, nil
 }
 
 func (s *mqlMysqlConf) symbolicLinks(serverOptions map[string]any) (bool, error) {
-	return optionBool(serverOptions, "symbolic_links"), nil
+	v, ok := optionBoolIfSet(serverOptions, "symbolic_links")
+	if !ok {
+		s.SymbolicLinks.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return v, nil
 }
 
 func (s *mqlMysqlConf) allowSuspiciousUdfs(serverOptions map[string]any) (bool, error) {
@@ -373,7 +458,12 @@ func (s *mqlMysqlConf) skipShowDatabase(serverOptions map[string]any) (bool, err
 }
 
 func (s *mqlMysqlConf) automaticSpPrivileges(serverOptions map[string]any) (bool, error) {
-	return optionBool(serverOptions, "automatic_sp_privileges"), nil
+	v, ok := optionBoolIfSet(serverOptions, "automatic_sp_privileges")
+	if !ok {
+		s.AutomaticSpPrivileges.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return v, nil
 }
 
 func (s *mqlMysqlConf) logBinTrustFunctionCreators(serverOptions map[string]any) (bool, error) {

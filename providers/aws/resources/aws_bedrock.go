@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws/arn"
@@ -211,7 +212,7 @@ func (a *mqlAwsBedrock) getCustomModels(conn *connection.AwsConnection) []*jobpo
 
 				for _, cm := range page.ModelSummaries {
 					mqlCM, err := CreateResource(a.MqlRuntime, "aws.bedrock.customModel",
-						bedrockCustomModelArgs(cm.ModelArn, cm.ModelName, region, cm.CustomizationType))
+						bedrockCustomModelArgs(cm.ModelArn, cm.ModelName, region, cm.CustomizationType, cm.CreationTime, cm.ModelStatus))
 					if err != nil {
 						return nil, err
 					}
@@ -221,6 +222,9 @@ func (a *mqlAwsBedrock) getCustomModels(conn *connection.AwsConnection) []*jobpo
 					res = append(res, mqlCM)
 				}
 			}
+			res = filterByTags(ctx, conn.Filters.General, res, func(item any) (map[string]any, error) {
+				return item.(*mqlAwsBedrockCustomModel).tags()
+			})
 			return jobpool.JobResult(res), nil
 		}
 		tasks = append(tasks, jobpool.NewJob(f))
@@ -229,6 +233,7 @@ func (a *mqlAwsBedrock) getCustomModels(conn *connection.AwsConnection) []*jobpo
 }
 
 type mqlAwsBedrockCustomModelInternal struct {
+	lazyTags
 	cacheBaseModelArn string
 	cacheRegion       string
 	cacheKmsKeyId     *string
@@ -239,10 +244,16 @@ type mqlAwsBedrockCustomModelInternal struct {
 
 // initAwsBedrockCustomModel resolves a custom model from its ARN so the typed
 // references to it (from a customization job, and from anything else naming a
-// custom model) resolve to a populated resource.
+// custom model) resolve to a populated resource. A discovered
+// aws-bedrock-custommodel asset supplies the ARN itself.
 func initAwsBedrockCustomModel(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	if len(args) > 2 {
 		return args, nil, nil
+	}
+	if len(args) == 0 {
+		if assetArn := getAssetIdentifier(runtime, connection.PlatformBedrockCustommodel); assetArn != "" {
+			args["modelArn"] = llx.StringData(assetArn)
+		}
 	}
 
 	if args["modelArn"] == nil {
@@ -268,7 +279,7 @@ func initAwsBedrockCustomModel(runtime *plugin.Runtime, args map[string]*llx.Raw
 	}
 
 	res, err := CreateResource(runtime, "aws.bedrock.customModel",
-		bedrockCustomModelArgs(resp.ModelArn, resp.ModelName, region, resp.CustomizationType))
+		bedrockCustomModelArgs(resp.ModelArn, resp.ModelName, region, resp.CustomizationType, resp.CreationTime, resp.ModelStatus))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -298,18 +309,38 @@ func initAwsBedrockCustomModel(runtime *plugin.Runtime, args map[string]*llx.Raw
 // SetAllData fails the whole resource on an unknown one, so the base model,
 // which the schema exposes through the typed baseModel accessor, is seeded on
 // the internal cache instead of passed here.
-func bedrockCustomModelArgs(modelArn, modelName *string, region string, customizationType bedrocktypes.CustomizationType) map[string]*llx.RawData {
+func bedrockCustomModelArgs(modelArn, modelName *string, region string, customizationType bedrocktypes.CustomizationType, createdAt *time.Time, status bedrocktypes.ModelStatus) map[string]*llx.RawData {
 	return map[string]*llx.RawData{
 		"__id":              llx.StringDataPtr(modelArn),
 		"modelArn":          llx.StringDataPtr(modelArn),
 		"modelName":         llx.StringDataPtr(modelName),
 		"region":            llx.StringData(region),
 		"customizationType": llx.StringData(string(customizationType)),
+		"createdAt":         llx.TimeDataPtr(createdAt),
+		"status":            llx.StringData(string(status)),
 	}
+}
+
+func (a *mqlAwsBedrockCustomModel) failureMessage() (string, error) {
+	resp, err := a.fetchDetail()
+	if err != nil {
+		return "", err
+	}
+	if resp.FailureMessage == nil {
+		a.FailureMessage.State = plugin.StateIsNull | plugin.StateIsSet
+		return "", nil
+	}
+	return *resp.FailureMessage, nil
 }
 
 func (a *mqlAwsBedrockCustomModel) id() (string, error) {
 	return a.ModelArn.Data, nil
+}
+
+func (a *mqlAwsBedrockCustomModel) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		return bedrockTags(a.MqlRuntime, a.Region.Data, a.ModelArn.Data)
+	})
 }
 
 func (a *mqlAwsBedrockCustomModel) fetchDetail() (*bedrock.GetCustomModelOutput, error) {
@@ -467,6 +498,9 @@ func (a *mqlAwsBedrock) getGuardrails(conn *connection.AwsConnection) []*jobpool
 					res = append(res, mqlG)
 				}
 			}
+			res = filterByTags(ctx, conn.Filters.General, res, func(item any) (map[string]any, error) {
+				return item.(*mqlAwsBedrockGuardrail).tags()
+			})
 			return jobpool.JobResult(res), nil
 		}
 		tasks = append(tasks, jobpool.NewJob(f))
@@ -476,15 +510,7 @@ func (a *mqlAwsBedrock) getGuardrails(conn *connection.AwsConnection) []*jobpool
 
 func newMqlBedrockGuardrail(runtime *plugin.Runtime, g bedrocktypes.GuardrailSummary, region string) (*mqlAwsBedrockGuardrail, error) {
 	res, err := CreateResource(runtime, "aws.bedrock.guardrail",
-		map[string]*llx.RawData{
-			"__id":    llx.StringDataPtr(g.Arn),
-			"arn":     llx.StringDataPtr(g.Arn),
-			"id":      llx.StringDataPtr(g.Id),
-			"name":    llx.StringDataPtr(g.Name),
-			"region":  llx.StringData(region),
-			"status":  llx.StringData(string(g.Status)),
-			"version": llx.StringDataPtr(g.Version),
-		})
+		bedrockGuardrailArgs(g.Arn, g.Id, g.Name, region, g.Status, g.Version, g.Description, g.CreatedAt, g.UpdatedAt))
 	if err != nil {
 		return nil, err
 	}
@@ -493,7 +519,25 @@ func newMqlBedrockGuardrail(runtime *plugin.Runtime, g bedrocktypes.GuardrailSum
 	return mqlG, nil
 }
 
+// bedrockGuardrailArgs maps a guardrail, from the ListGuardrails summary or
+// the GetGuardrail response, onto the fields aws.bedrock.guardrail declares.
+func bedrockGuardrailArgs(guardrailArn, id, name *string, region string, status bedrocktypes.GuardrailStatus, version, description *string, createdAt, updatedAt *time.Time) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":        llx.StringDataPtr(guardrailArn),
+		"arn":         llx.StringDataPtr(guardrailArn),
+		"id":          llx.StringDataPtr(id),
+		"name":        llx.StringDataPtr(name),
+		"region":      llx.StringData(region),
+		"status":      llx.StringData(string(status)),
+		"version":     llx.StringDataPtr(version),
+		"description": llx.StringDataPtr(description),
+		"createdAt":   llx.TimeDataPtr(createdAt),
+		"updatedAt":   llx.TimeDataPtr(updatedAt),
+	}
+}
+
 type mqlAwsBedrockGuardrailInternal struct {
+	lazyTags
 	cacheRegion string
 	fetched     bool
 	lock        sync.Mutex
@@ -503,10 +547,16 @@ type mqlAwsBedrockGuardrailInternal struct {
 // initAwsBedrockGuardrail resolves a guardrail from its ARN, or from an id plus
 // region, so the typed guardrail references on agents and on the account's
 // enforced-guardrail configuration resolve to a populated resource rather than
-// a husk carrying only the identifier.
+// a husk carrying only the identifier. A discovered aws-bedrock-guardrail asset
+// supplies the ARN itself.
 func initAwsBedrockGuardrail(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	if len(args) > 2 {
 		return args, nil, nil
+	}
+	if len(args) == 0 {
+		if assetArn := getAssetIdentifier(runtime, connection.PlatformBedrockGuardrail); assetArn != "" {
+			args["arn"] = llx.StringData(assetArn)
+		}
 	}
 
 	var identifier, region string
@@ -544,15 +594,7 @@ func initAwsBedrockGuardrail(runtime *plugin.Runtime, args map[string]*llx.RawDa
 	}
 
 	res, err := CreateResource(runtime, "aws.bedrock.guardrail",
-		map[string]*llx.RawData{
-			"__id":    llx.StringDataPtr(resp.GuardrailArn),
-			"arn":     llx.StringDataPtr(resp.GuardrailArn),
-			"id":      llx.StringDataPtr(resp.GuardrailId),
-			"name":    llx.StringDataPtr(resp.Name),
-			"region":  llx.StringData(region),
-			"status":  llx.StringData(string(resp.Status)),
-			"version": llx.StringDataPtr(resp.Version),
-		})
+		bedrockGuardrailArgs(resp.GuardrailArn, resp.GuardrailId, resp.Name, region, resp.Status, resp.Version, resp.Description, resp.CreatedAt, resp.UpdatedAt))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -618,6 +660,22 @@ func (a *mqlAwsBedrockGuardrail) kmsKey() (*mqlAwsKmsKey, error) {
 	return mqlKey.(*mqlAwsKmsKey), nil
 }
 
+func (a *mqlAwsBedrockGuardrail) statusReasons() ([]any, error) {
+	resp, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	return convert.SliceAnyToInterface(resp.StatusReasons), nil
+}
+
+func (a *mqlAwsBedrockGuardrail) failureRecommendations() ([]any, error) {
+	resp, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	return convert.SliceAnyToInterface(resp.FailureRecommendations), nil
+}
+
 func (a *mqlAwsBedrockGuardrail) contentPolicy() (any, error) {
 	resp, err := a.fetchDetail()
 	if err != nil {
@@ -652,6 +710,51 @@ func (a *mqlAwsBedrockGuardrail) wordPolicy() (any, error) {
 	}
 	result, _ := convert.JsonToDict(resp.WordPolicy)
 	return result, nil
+}
+
+func (a *mqlAwsBedrockGuardrail) contextualGroundingPolicy() (any, error) {
+	resp, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	result, _ := convert.JsonToDict(resp.ContextualGroundingPolicy)
+	return result, nil
+}
+
+func (a *mqlAwsBedrockGuardrail) automatedReasoningPolicy() (any, error) {
+	resp, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	result, _ := convert.JsonToDict(resp.AutomatedReasoningPolicy)
+	return result, nil
+}
+
+func (a *mqlAwsBedrockGuardrail) crossRegionProfileArn() (string, error) {
+	resp, err := a.fetchDetail()
+	if err != nil {
+		return "", err
+	}
+	if resp.CrossRegionDetails == nil {
+		return "", nil
+	}
+	return convert.ToValue(resp.CrossRegionDetails.GuardrailProfileArn), nil
+}
+
+func (a *mqlAwsBedrockGuardrail) blockedInputMessaging() (string, error) {
+	resp, err := a.fetchDetail()
+	if err != nil {
+		return "", err
+	}
+	return convert.ToValue(resp.BlockedInputMessaging), nil
+}
+
+func (a *mqlAwsBedrockGuardrail) blockedOutputsMessaging() (string, error) {
+	resp, err := a.fetchDetail()
+	if err != nil {
+		return "", err
+	}
+	return convert.ToValue(resp.BlockedOutputsMessaging), nil
 }
 
 // --- Model Invocation Logging Configurations ---
@@ -714,10 +817,12 @@ func (a *mqlAwsBedrock) getModelInvocationLoggingConfigurations(conn *connection
 						"imageDataDeliveryEnabled":     llx.BoolDataPtr(lc.ImageDataDeliveryEnabled),
 						"embeddingDataDeliveryEnabled": llx.BoolDataPtr(lc.EmbeddingDataDeliveryEnabled),
 						"videoDataDeliveryEnabled":     llx.BoolDataPtr(lc.VideoDataDeliveryEnabled),
+						"audioDataDeliveryEnabled":     llx.BoolDataPtr(lc.AudioDataDeliveryEnabled),
 					})
 				if err != nil {
 					return nil, err
 				}
+				mqlLC.(*mqlAwsBedrockModelInvocationLoggingConfiguration).cacheDestinations = bedrockLoggingDestinationsFrom(lc)
 				res = append(res, mqlLC)
 			}
 			return jobpool.JobResult(res), nil
@@ -729,6 +834,89 @@ func (a *mqlAwsBedrock) getModelInvocationLoggingConfigurations(conn *connection
 
 func (a *mqlAwsBedrockModelInvocationLoggingConfiguration) id() (string, error) {
 	return "aws.bedrock.modelInvocationLoggingConfiguration/" + a.Region.Data, nil
+}
+
+type mqlAwsBedrockModelInvocationLoggingConfigurationInternal struct {
+	cacheDestinations bedrockLoggingDestinations
+}
+
+// bedrockLoggingDestinations holds the places a region's model invocation
+// logs are delivered to. Each value is empty when that destination is not
+// configured.
+type bedrockLoggingDestinations struct {
+	logGroupName      string
+	roleArn           string
+	s3BucketName      string
+	largeDataS3Bucket string
+}
+
+func bedrockLoggingDestinationsFrom(lc *bedrocktypes.LoggingConfig) bedrockLoggingDestinations {
+	d := bedrockLoggingDestinations{}
+	if lc == nil {
+		return d
+	}
+	if cw := lc.CloudWatchConfig; cw != nil {
+		d.logGroupName = convert.ToValue(cw.LogGroupName)
+		d.roleArn = convert.ToValue(cw.RoleArn)
+		if cw.LargeDataDeliveryS3Config != nil {
+			d.largeDataS3Bucket = convert.ToValue(cw.LargeDataDeliveryS3Config.BucketName)
+		}
+	}
+	if lc.S3Config != nil {
+		d.s3BucketName = convert.ToValue(lc.S3Config.BucketName)
+	}
+	return d
+}
+
+func (a *mqlAwsBedrockModelInvocationLoggingConfiguration) logGroup() (*mqlAwsCloudwatchLoggroup, error) {
+	name := a.cacheDestinations.logGroupName
+	if name == "" {
+		a.LogGroup.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	// Bedrock writes only to a log group in the configuration's own region and
+	// account, so the ARN is built from those rather than searched for.
+	res, err := NewResource(a.MqlRuntime, "aws.cloudwatch.loggroup", map[string]*llx.RawData{
+		"arn": llx.StringData(fmt.Sprintf(logGroupArnPattern, a.Region.Data, conn.AccountId(), name)),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsCloudwatchLoggroup), nil
+}
+
+func (a *mqlAwsBedrockModelInvocationLoggingConfiguration) iamRole() (*mqlAwsIamRole, error) {
+	roleArn := a.cacheDestinations.roleArn
+	if roleArn == "" {
+		a.IamRole.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := NewResource(a.MqlRuntime, "aws.iam.role", map[string]*llx.RawData{"arn": llx.StringData(roleArn)})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsIamRole), nil
+}
+
+func (a *mqlAwsBedrockModelInvocationLoggingConfiguration) s3Bucket() (*mqlAwsS3Bucket, error) {
+	return bedrockS3BucketByName(a.MqlRuntime, a.cacheDestinations.s3BucketName, &a.S3Bucket)
+}
+
+func (a *mqlAwsBedrockModelInvocationLoggingConfiguration) largeDataS3Bucket() (*mqlAwsS3Bucket, error) {
+	return bedrockS3BucketByName(a.MqlRuntime, a.cacheDestinations.largeDataS3Bucket, &a.LargeDataS3Bucket)
+}
+
+func bedrockS3BucketByName(runtime *plugin.Runtime, name string, field *plugin.TValue[*mqlAwsS3Bucket]) (*mqlAwsS3Bucket, error) {
+	if name == "" {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := NewResource(runtime, "aws.s3.bucket", map[string]*llx.RawData{"name": llx.StringData(name)})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsS3Bucket), nil
 }
 
 // --- Provisioned Model Throughputs ---
@@ -822,6 +1010,31 @@ func (a *mqlAwsBedrockProvisionedModelThroughput) foundationModel() (*mqlAwsBedr
 	return res.(*mqlAwsBedrockFoundationModel), nil
 }
 
+func (a *mqlAwsBedrockProvisionedModelThroughput) customModel() (*mqlAwsBedrockCustomModel, error) {
+	if !isBedrockCustomModelArn(a.ModelArn.Data) {
+		a.CustomModel.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := NewResource(a.MqlRuntime, "aws.bedrock.customModel",
+		map[string]*llx.RawData{"modelArn": llx.StringData(a.ModelArn.Data)})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsBedrockCustomModel), nil
+}
+
+// isBedrockCustomModelArn reports whether a model ARN names a custom model
+// (arn:aws:bedrock:<region>:<account>:custom-model/...), as opposed to a
+// foundation model, an imported model, or anything else a provisioned
+// throughput can serve.
+func isBedrockCustomModelArn(modelArn string) bool {
+	parsed, err := arn.Parse(modelArn)
+	if err != nil {
+		return false
+	}
+	return parsed.Service == "bedrock" && strings.HasPrefix(parsed.Resource, "custom-model/")
+}
+
 func (a *mqlAwsBedrock) advancedPromptOptimizationJobs() ([]any, error) {
 	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
 	res := []any{}
@@ -896,6 +1109,7 @@ func (a *mqlAwsBedrockAdvancedPromptOptimizationJob) id() (string, error) {
 }
 
 type mqlAwsBedrockAdvancedPromptOptimizationJobInternal struct {
+	lazyTags
 	detailOnce sync.Once
 	detailErr  error
 	detail     *bedrock.GetAdvancedPromptOptimizationJobOutput
@@ -1042,6 +1256,9 @@ func (a *mqlAwsBedrock) getAgents(conn *connection.AwsConnection) []*jobpool.Job
 					res = append(res, mqlAg)
 				}
 			}
+			res = filterByTags(ctx, conn.Filters.General, res, func(item any) (map[string]any, error) {
+				return item.(*mqlAwsBedrockAgent).tags()
+			})
 			return jobpool.JobResult(res), nil
 		}
 		tasks = append(tasks, jobpool.NewJob(f))
@@ -1050,6 +1267,7 @@ func (a *mqlAwsBedrock) getAgents(conn *connection.AwsConnection) []*jobpool.Job
 }
 
 type mqlAwsBedrockAgentInternal struct {
+	lazyTags
 	cacheRegion string
 	detailOnce  sync.Once
 	detailErr   error
@@ -1058,6 +1276,66 @@ type mqlAwsBedrockAgentInternal struct {
 
 func (a *mqlAwsBedrockAgent) id() (string, error) {
 	return "aws.bedrock.agent/" + a.Region.Data + "/" + a.Id.Data, nil
+}
+
+// initAwsBedrockAgent resolves a single agent from its ARN, which is how a
+// discovered aws-bedrock-agent asset is scanned. It reads the agent with one
+// GetAgent call and keeps that response as the agent's detail, so the fields
+// it backs need no second call.
+func initAwsBedrockAgent(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if len(args) > 2 {
+		return args, nil, nil
+	}
+	if len(args) == 0 {
+		if assetArn := getAssetIdentifier(runtime, connection.PlatformBedrockAgent); assetArn != "" {
+			args["arn"] = llx.StringData(assetArn)
+		}
+	}
+	if args["arn"] == nil {
+		return nil, nil, errors.New("arn required to fetch aws.bedrock.agent")
+	}
+	arnVal, ok := args["arn"].Value.(string)
+	if !ok {
+		return nil, nil, errors.New("wrong type for 'arn' in aws.bedrock.agent initialization, it must be a string")
+	}
+	region, agentId, err := regionAndIdFromArn(arnVal, "bedrock", "agent")
+	if err != nil {
+		return nil, nil, err
+	}
+
+	conn := runtime.Connection.(*connection.AwsConnection)
+	svc := conn.BedrockAgent(region)
+	detail, err := svc.GetAgent(context.Background(), &bedrockagent.GetAgentInput{AgentId: &agentId})
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			return nil, nil, llx.Forbidden(err, llx.WithPermissions("bedrock:GetAgent"))
+		}
+		return nil, nil, err
+	}
+	if detail.Agent == nil {
+		return nil, nil, fmt.Errorf("aws.bedrock.agent with arn %q not found", arnVal)
+	}
+
+	resource, err := CreateResource(runtime, ResourceAwsBedrockAgent, map[string]*llx.RawData{
+		"__id":   llx.StringData("aws.bedrock.agent/" + region + "/" + agentId),
+		"id":     llx.StringData(agentId),
+		"name":   llx.StringDataPtr(detail.Agent.AgentName),
+		"region": llx.StringData(region),
+		"status": llx.StringData(string(detail.Agent.AgentStatus)),
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+
+	mqlAg := resource.(*mqlAwsBedrockAgent)
+	// CreateResource hands back the cached agent when a list already built it.
+	// The Once keeps whatever detail that one fetched; on a fresh agent it
+	// records this response so the detail fields need no second call.
+	mqlAg.detailOnce.Do(func() {
+		mqlAg.cacheRegion = region
+		mqlAg.detail = detail
+	})
+	return nil, mqlAg, nil
 }
 
 func (a *mqlAwsBedrockAgent) fetchDetail() (*bedrockagent.GetAgentOutput, error) {
@@ -1314,6 +1592,9 @@ func (a *mqlAwsBedrock) getKnowledgeBases(conn *connection.AwsConnection) []*job
 					res = append(res, mqlKB)
 				}
 			}
+			res = filterByTags(ctx, conn.Filters.General, res, func(item any) (map[string]any, error) {
+				return item.(*mqlAwsBedrockKnowledgeBase).tags()
+			})
 			return jobpool.JobResult(res), nil
 		}
 		tasks = append(tasks, jobpool.NewJob(f))
@@ -1322,6 +1603,7 @@ func (a *mqlAwsBedrock) getKnowledgeBases(conn *connection.AwsConnection) []*job
 }
 
 type mqlAwsBedrockKnowledgeBaseInternal struct {
+	lazyTags
 	cacheRegion string
 	detailOnce  sync.Once
 	detailErr   error
@@ -1331,10 +1613,16 @@ type mqlAwsBedrockKnowledgeBaseInternal struct {
 // initAwsBedrockKnowledgeBase resolves a knowledge base from an id plus region,
 // or from its ARN, so an agent's attached knowledge bases resolve to populated
 // resources. Agent associations carry only the knowledge-base id, which is why
-// the id and region pair is the primary lookup.
+// the id and region pair is the primary lookup. A discovered
+// aws-bedrock-knowledgebase asset supplies the ARN instead.
 func initAwsBedrockKnowledgeBase(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	if len(args) > 2 {
 		return args, nil, nil
+	}
+	if len(args) == 0 {
+		if assetArn := getAssetIdentifier(runtime, connection.PlatformBedrockKnowledgebase); assetArn != "" {
+			args["arn"] = llx.StringData(assetArn)
+		}
 	}
 
 	var kbId, region string
@@ -1343,13 +1631,11 @@ func initAwsBedrockKnowledgeBase(runtime *plugin.Runtime, args map[string]*llx.R
 		region, _ = args["region"].Value.(string)
 	} else if args["arn"] != nil {
 		arnVal, _ := args["arn"].Value.(string)
-		parsed, err := arn.Parse(arnVal)
+		var err error
+		region, kbId, err = regionAndIdFromArn(arnVal, "bedrock", "knowledge-base")
 		if err != nil {
-			return nil, nil, fmt.Errorf("invalid bedrock knowledge base arn %q: %w", arnVal, err)
+			return nil, nil, err
 		}
-		region = parsed.Region
-		// resource is "knowledge-base/<id>"
-		_, kbId, _ = strings.Cut(parsed.Resource, "/")
 	} else {
 		return nil, nil, errors.New("arn, or id and region, required to fetch bedrock knowledge base")
 	}
@@ -1499,6 +1785,89 @@ func (a *mqlAwsBedrockKnowledgeBase) updatedAt() (*time.Time, error) {
 	return detail.KnowledgeBase.UpdatedAt, nil
 }
 
+func (a *mqlAwsBedrockKnowledgeBase) metadataConfigurations() ([]any, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	if detail == nil || detail.KnowledgeBase == nil {
+		return []any{}, nil
+	}
+	return bedrockKnowledgeBaseMetadataConfigurations(detail.KnowledgeBase.MetadataConfigurations), nil
+}
+
+// bedrockKnowledgeBaseMetadataConfigurations turns the knowledge base's custom
+// metadata field declarations into dicts, mapping the two-state searchability
+// enum to a bool.
+func bedrockKnowledgeBaseMetadataConfigurations(cfgs []bedrockagenttypes.MetadataConfiguration) []any {
+	res := make([]any, 0, len(cfgs))
+	for _, c := range cfgs {
+		res = append(res, map[string]any{
+			"name":       convert.ToValue(c.Name),
+			"type":       string(c.Type),
+			"searchable": c.Searchability == bedrockagenttypes.SearchableStatusEnabled,
+		})
+	}
+	return res
+}
+
+func (a *mqlAwsBedrockKnowledgeBase) userContextModeForRetrieval() (string, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return "", err
+	}
+	if detail == nil || detail.KnowledgeBase == nil || detail.KnowledgeBase.UserContextModeForRetrieval == "" {
+		a.UserContextModeForRetrieval.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return string(detail.KnowledgeBase.UserContextModeForRetrieval), nil
+}
+
+func (a *mqlAwsBedrockKnowledgeBase) trustedIdentityProviderArns() ([]any, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	if detail == nil || detail.KnowledgeBase == nil {
+		return []any{}, nil
+	}
+	providers, _ := bedrockTrustedIdentitySourceArns(detail.KnowledgeBase.TrustedIdentitySources)
+	return providers, nil
+}
+
+func (a *mqlAwsBedrockKnowledgeBase) trustedIdentityStoreArns() ([]any, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	if detail == nil || detail.KnowledgeBase == nil {
+		return []any{}, nil
+	}
+	_, stores := bedrockTrustedIdentitySourceArns(detail.KnowledgeBase.TrustedIdentitySources)
+	return stores, nil
+}
+
+// bedrockTrustedIdentitySourceArns splits a knowledge base's trusted identity
+// sources into identity provider ARNs and identity store ARNs. Each source is
+// a union holding exactly one of the two; unknown members are skipped.
+func bedrockTrustedIdentitySourceArns(srcs []bedrockagenttypes.TrustedIdentitySource) (providers []any, stores []any) {
+	providers = []any{}
+	stores = []any{}
+	for _, src := range srcs {
+		switch v := src.(type) {
+		case *bedrockagenttypes.TrustedIdentitySourceMemberIdentityProviderArn:
+			if v.Value != "" {
+				providers = append(providers, v.Value)
+			}
+		case *bedrockagenttypes.TrustedIdentitySourceMemberIdentityStoreArn:
+			if v.Value != "" {
+				stores = append(stores, v.Value)
+			}
+		}
+	}
+	return providers, stores
+}
+
 func (a *mqlAwsBedrockKnowledgeBase) dataSources() ([]any, error) {
 	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
 	svc := conn.BedrockAgent(a.cacheRegion)
@@ -1608,6 +1977,7 @@ func newMqlBedrockFlow(runtime *plugin.Runtime, fl bedrockagenttypes.FlowSummary
 }
 
 type mqlAwsBedrockFlowInternal struct {
+	lazyTags
 	cacheRegion string
 	detailOnce  sync.Once
 	detailErr   error
@@ -2030,6 +2400,50 @@ func (a *mqlAwsBedrockModelImportJob) customerEncryptionKey() (*mqlAwsKmsKey, er
 	return res.(*mqlAwsKmsKey), nil
 }
 
+// modelImportJobVpcIds returns the subnet and security group IDs of a
+// model-import job, or nil slices when the job does not run in a VPC.
+func modelImportJobVpcIds(detail *bedrock.GetModelImportJobOutput) ([]string, []string) {
+	if detail == nil || detail.VpcConfig == nil {
+		return nil, nil
+	}
+	return detail.VpcConfig.SubnetIds, detail.VpcConfig.SecurityGroupIds
+}
+
+func (a *mqlAwsBedrockModelImportJob) vpc() (*mqlAwsVpc, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	subnetIds, _ := modelImportJobVpcIds(detail)
+	return awsResolveVpcFromSubnets(a.MqlRuntime, a.cacheRegion, subnetIds, &a.Vpc)
+}
+
+func (a *mqlAwsBedrockModelImportJob) subnets() ([]any, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	subnetIds, _ := modelImportJobVpcIds(detail)
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	return resolveSubnetRefs(a.MqlRuntime, a.cacheRegion, conn.AccountId(), subnetIds), nil
+}
+
+func (a *mqlAwsBedrockModelImportJob) securityGroups() ([]any, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	_, sgIds := modelImportJobVpcIds(detail)
+	sgs, err := awsSecurityGroupRefs(a.MqlRuntime, a.cacheRegion, sgIds)
+	if err != nil {
+		return nil, err
+	}
+	if sgs == nil {
+		return []any{}, nil
+	}
+	return sgs, nil
+}
+
 // --- Bedrock Batch Inference Jobs ---
 
 func (a *mqlAwsBedrock) batchInferenceJobs() ([]any, error) {
@@ -2094,13 +2508,18 @@ func (a *mqlAwsBedrock) getBatchInferenceJobs(conn *connection.AwsConnection) []
 							"submitTime":             llx.TimeDataPtr(j.SubmitTime),
 							"lastModifiedTime":       llx.TimeDataPtr(j.LastModifiedTime),
 							"endTime":                llx.TimeDataPtr(j.EndTime),
-							"message":                llx.StringDataPtr(j.Message),
 							"timeoutDurationInHours": llx.IntData(int64(convert.ToValue(j.TimeoutDurationInHours))),
 						})
 					if err != nil {
 						return nil, err
 					}
-					mqlJob.(*mqlAwsBedrockBatchInferenceJob).cacheRoleArn = convert.ToValue(j.RoleArn)
+					mqlBatchJob := mqlJob.(*mqlAwsBedrockBatchInferenceJob)
+					mqlBatchJob.cacheRoleArn = convert.ToValue(j.RoleArn)
+					mqlBatchJob.cacheLocations = batchInferenceJobLocationsFrom(j.InputDataConfig, j.OutputDataConfig)
+					if j.VpcConfig != nil {
+						mqlBatchJob.cacheSubnetIds = j.VpcConfig.SubnetIds
+						mqlBatchJob.cacheSecurityGroupIds = j.VpcConfig.SecurityGroupIds
+					}
 					res = append(res, mqlJob)
 				}
 			}
@@ -2168,52 +2587,70 @@ func (a *mqlAwsBedrockCustomModel) isPublic() (bool, error) {
 	return resourceIsPublic(a.GetPolicyStatements())
 }
 
-func (a *mqlAwsBedrockImportedModel) resourcePolicy() (string, error) {
-	return bedrockResourcePolicyJSON(a.MqlRuntime, a.Region.Data, a.Arn.Data)
+// hasWildcardPolicy reports whether the policy grants a wildcard principal
+// access without a source-scoping condition. isPublic is its deprecated name.
+func (a *mqlAwsBedrockCustomModel) hasWildcardPolicy() (bool, error) {
+	return resourceIsPublic(a.GetPolicyStatements())
 }
 
+// resourcePolicy is always empty: GetResourcePolicy accepts only custom
+// model, guardrail and knowledge base ARNs, so it is not called.
+func (a *mqlAwsBedrockImportedModel) resourcePolicy() (string, error) {
+	return "", nil
+}
+
+// policyStatements, isPublic and hasWildcardPolicy are always empty or
+// false for the same reason as resourcePolicy.
 func (a *mqlAwsBedrockImportedModel) policyStatements() ([]any, error) {
-	policy := a.GetResourcePolicy()
-	if policy.Error != nil {
-		return nil, policy.Error
-	}
-	return newPolicyStatementResources(a.MqlRuntime, a.Arn.Data, policy.Data)
+	return []any{}, nil
 }
 
 func (a *mqlAwsBedrockImportedModel) isPublic() (bool, error) {
-	return resourceIsPublic(a.GetPolicyStatements())
+	return false, nil
 }
 
+func (a *mqlAwsBedrockImportedModel) hasWildcardPolicy() (bool, error) {
+	return false, nil
+}
+
+// resourcePolicy is always empty: GetResourcePolicy accepts only custom
+// model, guardrail and knowledge base ARNs, so it is not called.
 func (a *mqlAwsBedrockEvaluationJob) resourcePolicy() (string, error) {
-	return bedrockResourcePolicyJSON(a.MqlRuntime, a.Region.Data, a.JobArn.Data)
+	return "", nil
 }
 
+// policyStatements, isPublic and hasWildcardPolicy are always empty or
+// false for the same reason as resourcePolicy.
 func (a *mqlAwsBedrockEvaluationJob) policyStatements() ([]any, error) {
-	policy := a.GetResourcePolicy()
-	if policy.Error != nil {
-		return nil, policy.Error
-	}
-	return newPolicyStatementResources(a.MqlRuntime, a.JobArn.Data, policy.Data)
+	return []any{}, nil
 }
 
 func (a *mqlAwsBedrockEvaluationJob) isPublic() (bool, error) {
-	return resourceIsPublic(a.GetPolicyStatements())
+	return false, nil
 }
 
+func (a *mqlAwsBedrockEvaluationJob) hasWildcardPolicy() (bool, error) {
+	return false, nil
+}
+
+// resourcePolicy is always empty: GetResourcePolicy accepts only custom
+// model, guardrail and knowledge base ARNs, so it is not called.
 func (a *mqlAwsBedrockInferenceProfile) resourcePolicy() (string, error) {
-	return bedrockResourcePolicyJSON(a.MqlRuntime, a.Region.Data, a.Arn.Data)
+	return "", nil
 }
 
+// policyStatements, isPublic and hasWildcardPolicy are always empty or
+// false for the same reason as resourcePolicy.
 func (a *mqlAwsBedrockInferenceProfile) policyStatements() ([]any, error) {
-	policy := a.GetResourcePolicy()
-	if policy.Error != nil {
-		return nil, policy.Error
-	}
-	return newPolicyStatementResources(a.MqlRuntime, a.Arn.Data, policy.Data)
+	return []any{}, nil
 }
 
 func (a *mqlAwsBedrockInferenceProfile) isPublic() (bool, error) {
-	return resourceIsPublic(a.GetPolicyStatements())
+	return false, nil
+}
+
+func (a *mqlAwsBedrockInferenceProfile) hasWildcardPolicy() (bool, error) {
+	return false, nil
 }
 
 type mqlAwsBedrockProvisionedModelThroughputInternal struct {
@@ -2221,5 +2658,203 @@ type mqlAwsBedrockProvisionedModelThroughputInternal struct {
 }
 
 type mqlAwsBedrockBatchInferenceJobInternal struct {
-	cacheRoleArn string
+	cacheRoleArn          string
+	cacheLocations        batchInferenceJobLocations
+	cacheSubnetIds        []string
+	cacheSecurityGroupIds []string
+	detailFetched         atomic.Bool
+	detailLock            sync.Mutex
+	detail                *bedrock.GetModelInvocationJobOutput
+}
+
+// fetchDetail reads the job with GetModelInvocationJob. The list summaries do
+// not carry the failure message, so it is read from the job itself.
+func (a *mqlAwsBedrockBatchInferenceJob) fetchDetail() (*bedrock.GetModelInvocationJobOutput, error) {
+	if a.detailFetched.Load() {
+		return a.detail, nil
+	}
+	a.detailLock.Lock()
+	defer a.detailLock.Unlock()
+	if a.detailFetched.Load() {
+		return a.detail, nil
+	}
+
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	svc := conn.Bedrock(a.Region.Data)
+	jobArn := a.JobArn.Data
+	resp, err := svc.GetModelInvocationJob(context.Background(), &bedrock.GetModelInvocationJobInput{
+		JobIdentifier: &jobArn,
+	})
+	if err != nil {
+		return nil, err
+	}
+	a.detail = resp
+	a.detailFetched.Store(true)
+	return resp, nil
+}
+
+func (a *mqlAwsBedrockBatchInferenceJob) message() (string, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			if plugin.StructuredErrors() {
+				return "", llx.Forbidden(err, llx.WithPermissions("bedrock:GetModelInvocationJob"))
+			}
+			a.Message.State = plugin.StateIsSet | plugin.StateIsNull
+			return "", nil
+		}
+		return "", err
+	}
+	if detail == nil || detail.Message == nil {
+		a.Message.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *detail.Message, nil
+}
+
+// batchInferenceJobLocations holds the S3 locations and output encryption key
+// of a batch inference job. Each value is empty when the job's configuration
+// does not set it.
+type batchInferenceJobLocations struct {
+	inputS3Uri     string
+	outputS3Uri    string
+	outputKmsKeyId string
+}
+
+func batchInferenceJobLocationsFrom(in bedrocktypes.ModelInvocationJobInputDataConfig, out bedrocktypes.ModelInvocationJobOutputDataConfig) batchInferenceJobLocations {
+	loc := batchInferenceJobLocations{}
+	if s3In, ok := in.(*bedrocktypes.ModelInvocationJobInputDataConfigMemberS3InputDataConfig); ok {
+		loc.inputS3Uri = convert.ToValue(s3In.Value.S3Uri)
+	}
+	if s3Out, ok := out.(*bedrocktypes.ModelInvocationJobOutputDataConfigMemberS3OutputDataConfig); ok {
+		loc.outputS3Uri = convert.ToValue(s3Out.Value.S3Uri)
+		loc.outputKmsKeyId = convert.ToValue(s3Out.Value.S3EncryptionKeyId)
+	}
+	return loc
+}
+
+func (a *mqlAwsBedrockBatchInferenceJob) vpc() (*mqlAwsVpc, error) {
+	return awsResolveVpcFromSubnets(a.MqlRuntime, a.Region.Data, a.cacheSubnetIds, &a.Vpc)
+}
+
+func (a *mqlAwsBedrockBatchInferenceJob) subnets() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	return resolveSubnetRefs(a.MqlRuntime, a.Region.Data, conn.AccountId(), a.cacheSubnetIds), nil
+}
+
+func (a *mqlAwsBedrockBatchInferenceJob) securityGroups() ([]any, error) {
+	sgs, err := awsSecurityGroupRefs(a.MqlRuntime, a.Region.Data, a.cacheSecurityGroupIds)
+	if err != nil {
+		return nil, err
+	}
+	if sgs == nil {
+		return []any{}, nil
+	}
+	return sgs, nil
+}
+
+func (a *mqlAwsBedrockBatchInferenceJob) kmsKey() (*mqlAwsKmsKey, error) {
+	keyId := a.cacheLocations.outputKmsKeyId
+	if keyId == "" {
+		a.KmsKey.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	// The key may be given as a key ID, alias, or ARN; the region resolves the
+	// first two.
+	res, err := NewResource(a.MqlRuntime, "aws.kms.key", map[string]*llx.RawData{
+		"arn":    llx.StringData(keyId),
+		"region": llx.StringData(a.Region.Data),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsKmsKey), nil
+}
+
+func (a *mqlAwsBedrockBatchInferenceJob) inputDataBucket() (*mqlAwsS3Bucket, error) {
+	return s3BucketRefFromUri(a.MqlRuntime, a.cacheLocations.inputS3Uri, &a.InputDataBucket)
+}
+
+func (a *mqlAwsBedrockBatchInferenceJob) outputDataBucket() (*mqlAwsS3Bucket, error) {
+	return s3BucketRefFromUri(a.MqlRuntime, a.cacheLocations.outputS3Uri, &a.OutputDataBucket)
+}
+
+func (a *mqlAwsBedrockGuardrail) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		return bedrockTags(a.MqlRuntime, a.Region.Data, a.Arn.Data)
+	})
+}
+
+func (a *mqlAwsBedrockAdvancedPromptOptimizationJob) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		return bedrockTags(a.MqlRuntime, a.Region.Data, a.Arn.Data)
+	})
+}
+
+func (a *mqlAwsBedrockAgent) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		arn := a.GetArn()
+		if arn.Error != nil {
+			return nil, arn.Error
+		}
+		return bedrockAgentTags(a.MqlRuntime, a.Region.Data, arn.Data)
+	})
+}
+
+func (a *mqlAwsBedrockKnowledgeBase) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		arn := a.GetArn()
+		if arn.Error != nil {
+			return nil, arn.Error
+		}
+		return bedrockAgentTags(a.MqlRuntime, a.Region.Data, arn.Data)
+	})
+}
+
+func (a *mqlAwsBedrockFlow) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		return bedrockAgentTags(a.MqlRuntime, a.Region.Data, a.Arn.Data)
+	})
+}
+
+// bedrockTags reads the tags of a resource owned by the Bedrock control plane
+// (guardrails, inference profiles, imported models, prompt optimization jobs).
+func bedrockTags(runtime *plugin.Runtime, region, resourceArn string) (map[string]any, error) {
+	if resourceArn == "" {
+		return nil, errTagsUnreadable
+	}
+	conn := runtime.Connection.(*connection.AwsConnection)
+	svc := conn.Bedrock(region)
+	resp, err := svc.ListTagsForResource(context.Background(), &bedrock.ListTagsForResourceInput{ResourceARN: &resourceArn})
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			if plugin.StructuredErrors() {
+				return nil, llx.Forbidden(err, llx.WithPermissions("bedrock:ListTagsForResource"))
+			}
+			return nil, errTagsUnreadable
+		}
+		return nil, err
+	}
+	return tagsToMap(resp.Tags, func(t bedrocktypes.Tag) *string { return t.Key }, func(t bedrocktypes.Tag) *string { return t.Value }), nil
+}
+
+// bedrockAgentTags reads the tags of a resource owned by the Bedrock Agents API
+// (agents, agent aliases, knowledge bases, flows, prompts).
+func bedrockAgentTags(runtime *plugin.Runtime, region, resourceArn string) (map[string]any, error) {
+	if resourceArn == "" {
+		return nil, errTagsUnreadable
+	}
+	conn := runtime.Connection.(*connection.AwsConnection)
+	svc := conn.BedrockAgent(region)
+	resp, err := svc.ListTagsForResource(context.Background(), &bedrockagent.ListTagsForResourceInput{ResourceArn: &resourceArn})
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			if plugin.StructuredErrors() {
+				return nil, llx.Forbidden(err, llx.WithPermissions("bedrock:ListTagsForResource"))
+			}
+			return nil, errTagsUnreadable
+		}
+		return nil, err
+	}
+	return toInterfaceMap(resp.Tags), nil
 }

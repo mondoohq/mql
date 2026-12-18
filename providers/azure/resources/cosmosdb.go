@@ -50,7 +50,11 @@ func (a *mqlAzureSubscriptionCosmosDbService) accounts() ([]any, error) {
 	ctx := context.Background()
 	subId := a.SubscriptionId.Data
 
-	return fetchCosmosDBAccounts(ctx, a.MqlRuntime, conn, subId)
+	res, err := fetchCosmosDBAccounts(ctx, a.MqlRuntime, conn, subId)
+	if err != nil {
+		return nil, err
+	}
+	return res, nil
 }
 
 func (a *mqlAzureSubscriptionCosmosDbService) mongoClusters() ([]any, error) {
@@ -328,7 +332,7 @@ func cosmosCorsOrigins(policies []*cosmosdb.CorsPolicy) []any {
 		if cors == nil || cors.AllowedOrigins == nil {
 			continue
 		}
-		for _, origin := range strings.Split(*cors.AllowedOrigins, ",") {
+		for origin := range strings.SplitSeq(*cors.AllowedOrigins, ",") {
 			if origin = strings.TrimSpace(origin); origin != "" {
 				origins = append(origins, origin)
 			}
@@ -921,7 +925,7 @@ func cosmosKeysMetadataToMql(runtime *plugin.Runtime, accountID string, km *cosm
 	if accountID == "" {
 		return nil, errors.New("cannot key the Cosmos DB key metadata: the account has no id")
 	}
-	const resourceName = "azure.subscription.cosmosDbService.account.keysMetadata"
+	const resourceName = "azure.subscription.cosmosDbService.account.masterKeyMetadata"
 	const entryName = "azure.subscription.cosmosDbService.account.accountKeyMetadata"
 
 	entry := func(key string, meta *cosmosdb.AccountKeyMetadata) (*llx.RawData, error) {
@@ -957,4 +961,8 @@ func cosmosKeysMetadataToMql(runtime *plugin.Runtime, accountID string, km *cosm
 		return nil, err
 	}
 	return llx.ResourceData(res, resourceName), nil
+}
+
+func (a *mqlAzureSubscriptionCosmosDbServiceAccountVirtualNetworkRule) subnet() (*mqlAzureSubscriptionNetworkServiceSubnet, error) {
+	return cognitiveServicesResolveSubnet(a.MqlRuntime, &a.Subnet, a.SubnetId.Data)
 }

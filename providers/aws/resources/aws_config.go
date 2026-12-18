@@ -6,6 +6,7 @@ package resources
 import (
 	"context"
 	"fmt"
+	"maps"
 	"sync"
 	"time"
 
@@ -51,9 +52,7 @@ func configTagsForArn(runtime *plugin.Runtime, region, resourceArn string) (map[
 			}
 			return nil, err
 		}
-		for k, v := range configTagsToMap(resp.Tags) {
-			tags[k] = v
-		}
+		maps.Copy(tags, configTagsToMap(resp.Tags))
 		if resp.NextToken == nil {
 			break
 		}
@@ -159,6 +158,7 @@ func (a *mqlAwsConfig) getRecorders(conn *connection.AwsConnection) []*jobpool.J
 				mqlRecorderRes := mqlRecorder.(*mqlAwsConfigRecorder)
 				mqlRecorderRes.cacheRoleArn = r.RoleARN
 				mqlRecorderRes.cacheRecordingGroup = r.RecordingGroup
+				mqlRecorderRes.cacheArn = convert.ToValue(r.Arn)
 				res = append(res, mqlRecorderRes)
 			}
 			return jobpool.JobResult(res), nil
@@ -169,8 +169,21 @@ func (a *mqlAwsConfig) getRecorders(conn *connection.AwsConnection) []*jobpool.J
 }
 
 type mqlAwsConfigRecorderInternal struct {
+	lazyTags
 	cacheRoleArn        *string
 	cacheRecordingGroup *cstypes.RecordingGroup
+	cacheArn            string
+}
+
+func (a *mqlAwsConfigRecorder) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		// The recorder ARN carries a service-generated id, so it cannot be
+		// rebuilt from the name when the describe response leaves it out.
+		if a.cacheArn == "" {
+			return nil, errTagsUnreadable
+		}
+		return configTagsForArn(a.MqlRuntime, a.Region.Data, a.cacheArn)
+	})
 }
 
 func (a *mqlAwsConfigRecorder) iamRole() (*mqlAwsIamRole, error) {
@@ -944,4 +957,44 @@ func (a *mqlAwsConfigConformancePack) ruleCompliance() ([]any, error) {
 
 func (a *mqlAwsConfigConformancePackRuleCompliance) id() (string, error) {
 	return a.__id, nil
+}
+
+// configDefaultRetentionDays is how long AWS Config keeps configuration items
+// in a region that has no retention configuration: 7 years.
+const configDefaultRetentionDays = 2557
+
+// configRetentionDays picks the retention period from a region's retention
+// configurations. Config allows at most one per region; none means the
+// default applies.
+func configRetentionDays(cfgs []cstypes.RetentionConfiguration) int64 {
+	for _, c := range cfgs {
+		if c.RetentionPeriodInDays != nil {
+			return int64(*c.RetentionPeriodInDays)
+		}
+	}
+	return configDefaultRetentionDays
+}
+
+func (a *mqlAwsConfigRecorder) retentionPeriodInDays() (int64, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	svc := conn.ConfigService(a.Region.Data)
+	ctx := context.Background()
+
+	cfgs := []cstypes.RetentionConfiguration{}
+	paginator := configservice.NewDescribeRetentionConfigurationsPaginator(svc, &configservice.DescribeRetentionConfigurationsInput{})
+	for paginator.HasMorePages() {
+		page, err := paginator.NextPage(ctx)
+		if err != nil {
+			if Is400AccessDeniedError(err) {
+				if !plugin.StructuredErrors() {
+					a.RetentionPeriodInDays.State = plugin.StateIsSet | plugin.StateIsNull
+					return 0, nil
+				}
+				return 0, llx.Forbidden(err, llx.WithPermissions("config:DescribeRetentionConfigurations"))
+			}
+			return 0, err
+		}
+		cfgs = append(cfgs, page.RetentionConfigurations...)
+	}
+	return configRetentionDays(cfgs), nil
 }

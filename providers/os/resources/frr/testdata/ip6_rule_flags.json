@@ -1,0 +1,1 @@
+[{"priority":0,"src":"all","table":"local"},{"priority":1007,"not":null,"src":"2001:db8::","srclen":32,"table":"105"},{"priority":1008,"src":"all","table":"main","suppress_prefixlen":64},{"priority":1009,"src":"all","fwmark":"0x2","fwmask":"0xf","table":"106"},{"priority":1010,"src":"all","l3mdev":null},{"priority":32766,"src":"all","table":"main"}]

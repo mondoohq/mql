@@ -61,5 +61,14 @@ func TestNewDockerfileConnection(t *testing.T) {
 		require.Nil(t, err)
 		require.NotNil(t, subject)
 		require.Equal(t, dockerfile.Name(), subject.FileAbsSrc)
+
+		// The platform of the asset, as the static descriptor
+		// (shared.DockerfilePlatform) gives it.
+		require.Equal(t, "dockerfile", asset.Platform.Name)
+		require.Equal(t, "Dockerfile", asset.Platform.Title)
+		require.Equal(t, []string{"docker"}, asset.Platform.Family)
+		require.Equal(t, "code", asset.Platform.Kind)
+		require.Equal(t, "docker", asset.Platform.Runtime)
+		require.Equal(t, []string{"iac", "dockerfile"}, asset.Platform.TechnologyUrlSegments)
 	})
 }

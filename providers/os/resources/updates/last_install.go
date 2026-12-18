@@ -55,6 +55,23 @@ const (
 	// LastUpdateSourceWindowsUpdate is the newest Windows Update Agent history
 	// entry for an operating system product.
 	LastUpdateSourceWindowsUpdate = "windows-update-agent"
+	// LastUpdateSourceNixosGeneration is when the running NixOS generation was
+	// activated. It carries more than the other sources do: NixOS replaces the
+	// whole system at once, so this is the install date of every package on the
+	// host and not the newest of many.
+	LastUpdateSourceNixosGeneration = "nixos-generation"
+	// LastUpdateSourceApkLog is a completed `apk upgrade` run that moved at
+	// least one package to a newer build, as apk-tools 3 records it in
+	// /var/log/apk.log. Like LastUpdateSourceAptHistory it is an upgrade of
+	// whatever the configured repositories offer, which on Alpine are the
+	// distribution's own but can include a third-party one.
+	LastUpdateSourceApkLog = "apk-log"
+	// LastUpdateSourceDnf5History is the newest completed dnf5 transaction
+	// that upgraded a package carrying an operating system vendor's
+	// %{VENDOR}, read from dnf5's transaction history. dnf5 (Fedora 41 and
+	// later) writes no rpm transaction log, so this is its counterpart of
+	// LastUpdateSourceDnfRpmLog.
+	LastUpdateSourceDnf5History = "dnf5-history"
 )
 
 // lastUpdateSkewTolerance is how far into the future an install timestamp may
@@ -100,8 +117,9 @@ func ValidateLastInstalledUpdate(update *LastInstalledUpdate, now time.Time) *La
 // ResolveLastInstalledUpdate reads the newest operating system update install
 // recorded by the asset's own update mechanism. It covers the platforms whose
 // record lives in a file the connection can read on its own: the apt history
-// log on Debian, and the install history plist on macOS. rpm-based platforms
-// and Windows are resolved by the os resource instead, because both need a
+// log on Debian, apk-tools' transaction log on Alpine, libzypp's history log
+// on SUSE, and the install history plist on macOS. The other rpm-based
+// platforms and Windows are resolved by the os resource instead, because both need a
 // resource the runtime has likely cached (`packages` carries %{VENDOR} for
 // every rpm, which attributes dnf's log lines to the OS vendor, and
 // `windows.update` carries the update agent history).
@@ -118,8 +136,14 @@ func ResolveLastInstalledUpdate(conn shared.Connection) (*LastInstalledUpdate, e
 	switch {
 	case asset.Platform.IsFamily("debian"):
 		return lastInstalledDebian(conn)
+	case asset.Platform.Name == "alpine":
+		return lastInstalledApkFS(conn.FileSystem())
 	case asset.Platform.Name == "macos":
 		return lastInstalledMacos(conn)
+	case asset.Platform.Name == "nixos":
+		return lastInstalledNixos(conn)
+	case asset.Platform.IsFamily("suse"):
+		return lastInstalledZypp(conn)
 	}
 	return nil, nil
 }

@@ -14,8 +14,8 @@ option root = "together"
 // through it are the available models catalog, fine-tuning jobs,
 // dedicated endpoint deployments, container deployments, uploaded
 // files, GPU compute clusters, cluster storage volumes, managed
-// secrets, batch inference jobs, evaluation jobs, and persistent
-// volumes. The organization and project the API key is scoped to are
+// secrets, batch inference jobs, evaluation jobs, persistent volumes,
+// and the projects the key can access. The organization and project the API key is scoped to are
 // reported by dedicated identity fields, all read back from the API
 // rather than taken from the connection settings.
 together @defaults("organization") @maturity("preview") @root {
@@ -42,11 +42,13 @@ together @defaults("organization") @maturity("preview") @root {
   apiKeyId() string
   // Identifier of the user the API key authenticates as
   //
-  // Empty when the key is not tied to an individual user, as with a
-  // key issued to a service or to the organization itself.
+  // Empty for an API key: the account reports a user only for a user
+  // session, not for a project or organization API key.
   userId() string
   // Available models in the Together AI catalog
   models() []together.model
+  // Projects the API key can access
+  projects() []together.project
   // Fine-tuning jobs
   fineTunes() []together.fineTune
   // Dedicated endpoint deployments
@@ -67,16 +69,27 @@ together @defaults("organization") @maturity("preview") @root {
   evals() []together.eval
   // Persistent volumes for deployments
   volumes() []together.volume
+  // Hardware instance types available to dedicated endpoint deployments
+  instanceTypes() []together.instanceType
+  // Billed usage of the organization in the current month
+  //
+  // One entry per product and pricing dimension in each daily window of
+  // the current billing month (UTC), through the end of yesterday. The
+  // organization is always the one that owns the API key. Use
+  // `together.usage.where(productName == /Fine-tuning/)` to isolate a
+  // product line.
+  usage() []together.usageLineItem
 }
 
 // Together AI model
 //
-// Model available in the Together AI catalog, including its
-// type, creator organization, license, context window length, and
-// pricing. Models span chat, language, code, image, embedding,
-// moderation, and rerank types. Use `together.models.where(type == "chat")`
-// to filter by capability. AIBOM-relevant fields (`family`,
-// `parameterSize`, `quantization`) are parsed from the model identifier.
+// Together-hosted model from the supported-model catalog, including its
+// type, publisher, context window length, and serverless pricing.
+// Models span chat, language, code, image, embedding, moderation,
+// rerank, audio, video, and transcription types. Use
+// `together.models.where(type == "chat")` to filter by capability.
+// AIBOM-relevant fields (`family`, `parameterSize`, `quantization`) are
+// parsed from the model identifier.
 together.model @defaults("id type organization contextLength") @maturity("preview") {
   // Model identifier (e.g., "meta-llama/Llama-3.3-70B-Instruct-Turbo")
   id string
@@ -84,21 +97,36 @@ together.model @defaults("id type organization contextLength") @maturity("previe
   displayName string
   // Model type
   //
-  // One of chat, language, code, image, embedding, moderation, or rerank.
+  // One of chat, language, code, image, embedding, rerank, moderation,
+  // audio, video, or transcribe.
   type string
-  // Creator organization (e.g., "Meta", "Qwen", "Mistral")
+  // Publisher of the model (e.g., "Meta", "Qwen", "Mistral")
   organization string
   // Model license
-  license string
+  //
+  // Deprecated, please use the model card that `id` names on Hugging
+  // Face. The Together AI model catalog no longer reports a license, so
+  // this field is always null.
+  license @maturity("deprecated") string
   // Maximum context window length in tokens
+  //
+  // Null when the catalog reports no context length for the model.
   contextLength int
   // Reference URL for model documentation
-  link string
-  // Model creation time
+  //
+  // Deprecated, please use the model card that `id` names on Hugging
+  // Face. The Together AI model catalog no longer reports a
+  // documentation link, so this field is always null.
+  link @maturity("deprecated") string
+  // Time the model was added to the catalog
   created time
-  // Per-input-token price in USD
+  // Serverless price in USD per one million input tokens
+  //
+  // Null when the model is not offered on serverless inference.
   pricingInput float
-  // Per-output-token price in USD
+  // Serverless price in USD per one million output tokens
+  //
+  // Null when the model is not offered on serverless inference.
   pricingOutput float
   // Architecture family parsed from the model name (e.g., "Llama", "Qwen", "Mistral")
   family() string
@@ -106,8 +134,63 @@ together.model @defaults("id type organization contextLength") @maturity("previe
   parameterSize() string
   // Quantization level parsed from the model name if present (e.g., "fp8", "int4")
   quantization() string
-  // Model description derived from the display name
+  // Model description
+  //
+  // Description from the model catalog, or the display name when the
+  // catalog carries none.
   description() string
+  // Catalog recommendation status
+  //
+  // One of SUPPORTED_MODEL_STATUS_RECOMMENDED,
+  // SUPPORTED_MODEL_STATUS_SUPPORTED, SUPPORTED_MODEL_STATUS_DEPRECATED,
+  // or SUPPORTED_MODEL_STATUS_HIDDEN. Use
+  // `together.batches.where(model.status == "SUPPORTED_MODEL_STATUS_DEPRECATED")`
+  // to find workloads still on a deprecated model.
+  status string
+  // High-level tasks the model supports
+  //
+  // Any of CAPABILITY_CHAT, CAPABILITY_EMBEDDING, CAPABILITY_RERANKING,
+  // CAPABILITY_IMAGE_GENERATION, or CAPABILITY_VIDEO_GENERATION.
+  capabilities []string
+  // Advanced features the model exposes
+  //
+  // Any of FEATURE_TOOL_CALLING, FEATURE_STRUCTURED_OUTPUT, or
+  // FEATURE_REASONING. Null when the catalog reports no features.
+  features []string
+  // Input modalities the model accepts
+  //
+  // Any of MODALITY_TEXT, MODALITY_IMAGE, MODALITY_AUDIO, or MODALITY_VIDEO.
+  inputModalities []string
+  // Output modalities the model produces
+  //
+  // Any of MODALITY_TEXT, MODALITY_IMAGE, MODALITY_AUDIO, or MODALITY_VIDEO.
+  outputModalities []string
+  // Product surfaces the model is offered on
+  //
+  // Any of PRODUCT_SERVERLESS, PRODUCT_DEDICATED, PRODUCT_FINE_TUNING, or
+  // PRODUCT_RESERVED.
+  products []string
+  // Serverless endpoint name for inference
+  //
+  // Null when the model is not offered on serverless inference.
+  serverlessEndpoint string
+  // Catalog model this model is derived from
+  //
+  // Null when the catalog links no base model, or when the base model is
+  // not itself in the catalog.
+  baseModel() together.model
+  // Model architecture from the weights metadata (e.g., "LlamaForCausalLM")
+  //
+  // Null when the catalog reports no architecture.
+  architecture string
+  // Searchable catalog tags
+  //
+  // Null when the catalog reports no tags.
+  tags []string
+  // Serverless price in USD per one million cached input tokens
+  //
+  // Null when the model has no cached-input price.
+  pricingCachedInput float
 }
 
 // Together AI fine-tuning job
@@ -130,14 +213,70 @@ together.fineTune @defaults("id status model") @maturity("preview") {
   // Output model name after fine-tuning completes
   modelOutputName string
   // File ID of the training dataset
-  trainingFile string
+  //
+  // Deprecated in favor of trainingDataset, which reports the uploaded file.
+  trainingFile @maturity("deprecated") string
   // File ID of the validation dataset
-  validationFile string
+  //
+  // Deprecated in favor of validationDataset, which reports the uploaded file.
+  validationFile @maturity("deprecated") string
+  // Uploaded file holding the training dataset
+  //
+  // Null when the file is not among the files the API key can list.
+  trainingDataset() together.file
+  // Uploaded file holding the validation dataset
+  //
+  // Null when the job was started without a validation dataset, or when
+  // the file is not among the files the API key can list.
+  validationDataset() together.file
+  // Hugging Face Hub repository the job started training from
+  //
+  // Null when the job started from a Together AI model rather than a
+  // Hugging Face repository.
+  fromHfModel string
+  // Hugging Face Hub revision the job started training from
+  //
+  // Null when the job names no revision.
+  hfModelRevision string
+  // Checkpoint the job continued training from
+  //
+  // Null when the job started from a model rather than an earlier
+  // checkpoint.
+  fromCheckpoint string
+  // Training method
+  //
+  // One of sft, supervised fine-tuning, or dpo, direct preference
+  // optimization. Null when the job reports no method.
+  trainingMethod string
+  // Training type
+  //
+  // One of Full, which updates every weight of the model, or Lora, which
+  // trains a low-rank adapter. Null when the job reports no type.
+  trainingType string
+  // Weights & Biases project the job reports training metrics to
+  //
+  // A job with a project set sends its training metrics to a third-party
+  // service. Null when the job does not report to Weights & Biases.
+  wandbProjectName string
+  // Owner address of the job
+  //
+  // Null when the job reports no owner address.
+  ownerAddress string
+  // Identifier of the user who created the job
+  userId string
+  // Start time of the job's current stage
+  //
+  // Null when the job has not started.
+  startedAt time
   // Job creation time
   createdAt time
   // Last update time
   updatedAt time
-  // Total estimated price
+  // Total price of the job in nanodollars
+  //
+  // Billed price in billionths of a US dollar: divide by 1000000000 for
+  // USD. Use `together.fineTunes.where(totalPrice > 100000000000)` to
+  // find jobs that cost more than 100 USD.
   totalPrice int
   // Number of tokens processed
   tokenCount int
@@ -151,30 +290,205 @@ together.fineTune @defaults("id status model") @maturity("preview") {
 
 // Together AI dedicated endpoint
 //
-// Dedicated endpoint deployment that serves a model, including its
-// runtime state, endpoint type, owner, and creation time. Use
-// `together.endpoints.where(state == "STARTED")` to find active
-// endpoints, or filter by `owner` to audit who provisioned dedicated
-// compute.
-together.endpoint @defaults("name state model") @maturity("preview") {
+// Inference endpoint owned by the connection's project, covering its
+// serving class, who can discover it, the project that owns it, and the
+// deployments that serve its traffic. Use
+// `together.endpoints.where(visibility == "VISIBILITY_INTERNAL")` to find
+// endpoints shared with the whole organization, and `deployments` to
+// audit the model, state, and HIPAA placement of each deployment.
+together.endpoint @defaults("name type visibility") @maturity("preview") {
   // Endpoint identifier
   id string
   // Endpoint name
+  //
+  // Project-qualified name in the form `<project_slug>/<endpoint_name>`,
+  // which inference requests pass as the model.
   name string
   // Model served by this endpoint
-  model string
+  //
+  // Deprecated in favor of deployments, which report the model each
+  // deployment serves. An endpoint no longer carries a single model, so
+  // this field is always null.
+  model @maturity("deprecated") string
   // Endpoint state
   //
-  // One of PENDING, STARTING, STARTED, STOPPING, STOPPED, or ERROR.
-  state string
+  // Deprecated in favor of deployments, which report the state of each
+  // deployment. An endpoint no longer carries a single state, so this
+  // field is always null.
+  state @maturity("deprecated") string
   // Owner identifier
-  owner string
+  //
+  // Deprecated in favor of project. Endpoints are owned by a project
+  // rather than a user, so this field is always null.
+  owner @maturity("deprecated") string
   // Endpoint type
   //
-  // One of serverless or dedicated.
+  // One of serverless, dedicated, or reserved.
   type string
+  // Who can discover the endpoint
+  //
+  // One of VISIBILITY_PRIVATE, which restricts it to the project, or
+  // VISIBILITY_INTERNAL, which shares it with the organization.
+  visibility string
+  // Project that owns the endpoint
+  //
+  // Null when the project is not among the projects the API key can list.
+  project() together.project
+  // Deployments under the endpoint
+  deployments() []together.endpoint.deployment
+  // Deployments eligible for live traffic and their capacity weights
+  //
+  // Empty when the endpoint routes no live traffic. Use
+  // `together.endpoints.where(trafficSplit.length == 0)` to find unrouted
+  // endpoints.
+  trafficSplit() []together.endpoint.trafficSplitEntry
   // Endpoint creation time
   createdAt time
+  // Last update time
+  updatedAt time
+  // Request, error, token, and utilization totals of the last 24 hours
+  //
+  // Aggregated across every deployment receiving the endpoint's traffic.
+  analytics() @maturity("preview") together.endpointAnalytics
+}
+
+// Usage and performance analytics of a Together AI dedicated endpoint
+//
+// Totals over the last 24 hours across the deployments that serve the
+// endpoint: request counts, error rate, token volume, and average GPU
+// utilization. Use
+// `together.endpoints.where(analytics.totalRequests == 0)` to find
+// endpoints that served no traffic, or `analytics.gpuUtilization` to find
+// idle capacity.
+private together.endpointAnalytics @defaults("totalRequests errorRate gpuUtilization") @maturity("preview") {
+  // Inclusive start of the time range
+  startTime time
+  // Exclusive end of the time range
+  endTime time
+  // Requests received
+  totalRequests int
+  // Requests that completed successfully
+  successfulRequests int
+  // Requests that failed
+  failedRequests int
+  // Average requests per second
+  requestsPerSecond float
+  // Percentage of requests that failed, from 0 to 100
+  errorRate float
+  // Input tokens processed
+  totalInputTokens int
+  // Output tokens generated
+  totalOutputTokens int
+  // Average GPU compute utilization across replicas, as a percentage
+  gpuUtilization float
+  // Average GPU memory utilization across replicas, as a percentage
+  gpuMemoryUtilization float
+}
+
+// Deployment of a Together AI dedicated endpoint
+//
+// Serving workload under an endpoint that binds a model and its
+// configuration to the endpoint's replicas. `hipaaRequired` reports
+// whether placement is restricted to HIPAA-attested clusters and
+// `inactiveTimeout` whether the deployment stops on its own when idle.
+// Use `together.endpoints.all(deployments.all(hipaaRequired == true))` to
+// hold a project to HIPAA-attested placement.
+private together.endpoint.deployment @defaults("name state model") @maturity("preview") {
+  // Deployment identifier
+  id string
+  // Deployment name
+  //
+  // Qualified name in the form
+  // `<project_slug>/<endpoint_name>/<deployment_name>`.
+  name string
+  // Model resource the deployment serves
+  //
+  // Resource name in the form
+  // `projects/{projectId}/models/{modelId}/revisions/{revisionId}`.
+  model string
+  // Deployment state
+  //
+  // One of DEPLOYMENT_STATE_PROVISIONING, DEPLOYMENT_STATE_READY,
+  // DEPLOYMENT_STATE_SCALING, DEPLOYMENT_STATE_DEGRADED,
+  // DEPLOYMENT_STATE_FAILED, DEPLOYMENT_STATE_STOPPED, or
+  // DEPLOYMENT_STATE_STOPPING.
+  state string
+  // Human-readable explanation of the current state
+  statusMessage string
+  // Whether the deployment serves live or only mirrored shadow traffic
+  //
+  // One of TRAFFIC_MODE_LIVE or TRAFFIC_MODE_SHADOW.
+  trafficMode string
+  // Hardware selected by the deployment configuration, including GPU type and count
+  hardware string
+  // Hardware instance type the deployment runs on
+  //
+  // Null when the hardware is not among the instance types currently
+  // offered to inference deployments.
+  instanceType() together.instanceType
+  // Number of replicas the autoscaler currently wants
+  desiredReplicas int
+  // Number of replicas serving traffic
+  readyReplicas int
+  // Minutes without an inference request before the deployment stops
+  //
+  // Zero means the deployment never stops on its own.
+  inactiveTimeout int
+  // Whether placement is restricted to HIPAA-attested clusters
+  //
+  // False when the deployment carries no placement restriction. Null
+  // when the deployment is placed through a saved placement profile,
+  // whose compliance policy the deployment does not report.
+  hipaaRequired bool
+  // Saved placement profile the deployment is scheduled with
+  //
+  // Null when the deployment carries its placement inline or has none.
+  placementProfile string
+  // Regions the deployment is allowed to run in
+  //
+  // Empty when the deployment carries no region restriction. Null when
+  // the deployment is placed through a saved placement profile.
+  placementRegions []string
+  // Minimum number of replicas the autoscaler keeps running
+  //
+  // Zero together with a zero autoscalingMaxReplicas means the deployment
+  // is stopped.
+  autoscalingMinReplicas int
+  // Maximum number of replicas the autoscaler scales out to
+  autoscalingMaxReplicas int
+  // Maximum number of inference requests in flight to a single replica
+  //
+  // Zero means unlimited. Null when the deployment sets no limit, in
+  // which case the platform applies one less than the per-replica
+  // concurrency limit of the deployment configuration.
+  maxConcurrentRequestsPerReplica int
+  // Draft model used for speculative decoding
+  //
+  // Resource name in the form
+  // `projects/{projectId}/models/{modelId}/revisions/{revisionId}`. Null
+  // when speculative decoding is disabled.
+  speculator string
+  // Deployment creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+}
+
+// Entry of a Together AI endpoint traffic split
+//
+// Deployment eligible for live traffic under an endpoint, with the
+// capacity weight applied to each of its ready replicas.
+private together.endpoint.trafficSplitEntry @defaults("weight") @maturity("preview") {
+  // Deployment the entry routes live traffic to
+  //
+  // Null when the deployment is not among the endpoint's deployments.
+  deployment() together.endpoint.deployment
+  // Capacity weight applied to each ready replica of the deployment
+  //
+  // The deployment's routing capacity is its weight times its ready
+  // replicas, and requests are distributed in proportion to that
+  // capacity. Zero removes the deployment from the live traffic split.
+  weight float
 }
 
 // Together AI uploaded file
@@ -193,7 +507,7 @@ together.file @defaults("id filename purpose") @maturity("preview") {
   filename string
   // File purpose
   //
-  // One of fine-tune, eval, or batch-api.
+  // One of fine-tune, eval, batch-api, or calibration.
   purpose string
   // File type
   //
@@ -202,7 +516,15 @@ together.file @defaults("id filename purpose") @maturity("preview") {
   // File size in bytes
   bytes int
   // Whether the file has been processed
+  //
+  // True once validation has completed. Null when the file reports no
+  // processing status, as a file whose purpose skips validation does.
   processed bool
+  // Lifecycle state of the file validation pipeline
+  //
+  // One of PENDING, QUEUED, RUNNING, COMPLETED, FAILED, or
+  // INVALID_FORMAT. Null when the file reports no processing status.
+  processingStatus string
   // Upload time
   createdAt time
 }
@@ -210,9 +532,12 @@ together.file @defaults("id filename purpose") @maturity("preview") {
 // Together AI GPU compute cluster
 //
 // GPU compute cluster provisioned through Together AI, covering its
-// GPU type, node count, region, billing type, and OIDC configuration.
+// GPU type, node count, region, billing type, OIDC configuration, the
+// management surfaces deployed alongside it, and the nodes it runs on.
 // Use `together.clusters.where(status == "Ready")` to find active
-// clusters or inspect `oidcIssuer` for identity federation auditing.
+// clusters, `kubernetesDashboardEnabled` and `jumphostEnabled` to find
+// administrative entry points into a cluster, and `nodes` to find
+// machines that answer on a public address.
 together.cluster @defaults("name gpuType numGpus region status") @maturity("preview") {
   // Cluster identifier
   id string
@@ -224,7 +549,7 @@ together.cluster @defaults("name gpuType numGpus region status") @maturity("prev
   clusterType string
   // GPU hardware type
   //
-  // One of H100_SXM, H200_SXM, RTX_6000_PCI, L40_PCIE, B200_SXM, or H100_SXM_INF.
+  // One of H100_SXM, H200_SXM, RTX_6000_PCI, L40_PCIE, B200_SXM, H100_SXM_INF, or B300_SXM.
   gpuType string
   // Total number of GPUs in the cluster
   numGpus int
@@ -242,7 +567,13 @@ together.cluster @defaults("name gpuType numGpus region status") @maturity("prev
   // One of RESERVED, ON_DEMAND, or SCHEDULED_CAPACITY.
   billingType string
   // Project identifier
-  projectId string
+  //
+  // Deprecated in favor of project, which reports the owning project.
+  projectId @maturity("deprecated") string
+  // Project that owns the cluster
+  //
+  // Null when the project is not among the projects the API key can list.
+  project() together.project
   // CUDA version installed
   cudaVersion string
   // NVIDIA driver version installed
@@ -250,15 +581,160 @@ together.cluster @defaults("name gpuType numGpus region status") @maturity("prev
   // Number of CPU workers
   numCpuWorkers int
   // OIDC issuer URL for identity federation
+  //
+  // Null when the cluster reports no OIDC configuration.
   oidcIssuer string
   // OIDC client ID
+  //
+  // Null when the cluster reports no OIDC configuration.
   oidcClientId string
+  // Token claim the cluster reads group membership from
+  //
+  // Name of the claim carrying a user's groups, such as groups. Group
+  // role bindings on the cluster match nothing when the claim is unset
+  // or names a claim the identity provider does not assert, which
+  // leaves the bindings in place and silently unmatched. Null when the
+  // cluster reports no OIDC configuration.
+  oidcGroupClaim string
+  // Prefix added to every group name taken from the group claim
+  //
+  // Prefix such as oidc: that the cluster prepends to a group name
+  // before matching it against a role binding. A binding written
+  // against the unprefixed name does not match. Null when the cluster
+  // reports no OIDC configuration.
+  oidcGroupPrefix string
+  // Token claim the cluster reads the username from
+  //
+  // Name of the claim used as the username, such as sub or email. Null
+  // when the cluster reports no OIDC configuration.
+  oidcUsernameClaim string
+  // Prefix added to the username taken from the username claim
+  //
+  // Prefix such as oidc: that the cluster prepends to a username before
+  // matching it against a role binding. Null when the cluster reports
+  // no OIDC configuration.
+  oidcUsernamePrefix string
+  // Whether the Kubernetes dashboard runs on the cluster
+  //
+  // The dashboard is a web console with the permissions of the service
+  // account it runs as, so on a cluster holding model weights and
+  // training data it is an administrative entry point worth accounting
+  // for. Null when the cluster reports no configuration block.
+  kubernetesDashboardEnabled bool
+  // Whether a jumphost is deployed for the cluster
+  //
+  // A jumphost is a reachable host from which the cluster network can
+  // be entered. Null when the cluster reports no configuration block.
+  jumphostEnabled bool
+  // Whether SSH access is brokered by the cluster certificate authority
+  //
+  // True when the cluster runs its own SSH certificate authority and
+  // signs access with OIDC identities, so access follows the identity
+  // provider. False means SSH access rests on keys the cluster does not
+  // broker. Null when the cluster reports no configuration block.
+  sshCaEnabled bool
+  // Load balancer deployed on the cluster
+  //
+  // One of NONE, TRAEFIK, NGINX, or ISTIO. Null when the cluster
+  // reports no configuration block.
+  loadBalancer string
+  // Whether ingress is enabled on the cluster
+  //
+  // True when the cluster accepts inbound traffic through its ingress
+  // configuration. Null when the cluster reports no ingress settings.
+  ingressEnabled bool
+  // Whether the Headlamp Kubernetes dashboard add-on is enabled
+  //
+  // Headlamp is a web console into the cluster, an administrative entry
+  // point like the Kubernetes dashboard. Null when the cluster reports no
+  // add-on list.
+  headlampEnabled bool
+  // Whether the Slurm Web add-on is enabled
+  //
+  // Slurm Web is a web interface to the cluster's Slurm scheduler. Null
+  // when the cluster reports no add-on list.
+  slurmWebEnabled bool
+  // Whether the Model Aware TorchPass add-on is enabled
+  //
+  // Null when the cluster reports no add-on list.
+  torchpassEnabled bool
+  // Whether the Traefik ingress controller is installed on the cluster
+  //
+  // Null when the cluster does not report it.
+  installTraefik bool
+  // Data-volume image of the GPU worker nodes
+  //
+  // Null when the cluster does not report it.
+  osImage string
+  // Nodes that make up the cluster
+  //
+  // Both the GPU workers and the control plane nodes currently in the
+  // cluster, in one list. Nodes that have left the cluster are not
+  // included.
+  nodes []together.cluster.node
   // Cluster creation time
   createdAt time
   // Reservation start time
   reservationStartTime time
   // Reservation end time
   reservationEndTime time
+}
+
+// Node of a Together AI GPU compute cluster
+//
+// Single machine belonging to a GPU compute cluster, covering both the
+// GPU workers that run the workload and the control plane nodes that
+// run the cluster itself. The `role` field tells the two apart, and
+// `isPublic` reports whether the node answers on a public address: a
+// GPU worker holding model weights and a control plane node fronting
+// the cluster API are both worth finding that way. Use
+// `together.clusters.all(nodes.none(isPublic))` to hold an account to
+// clusters with no publicly addressed machines. Fields that only a GPU
+// worker reports, such as `numGpus` and `instanceId`, are null on a
+// control plane node.
+private together.cluster.node @defaults("hostname role status isPublic") @maturity("preview") {
+  // Node identifier
+  id string
+  // Node hostname
+  hostname string
+  // Part the node plays in the cluster
+  //
+  // One of GPU_WORKER or CONTROL_PLANE.
+  role string
+  // Node status
+  status string
+  // Public IPv4 address of the node
+  //
+  // Empty when the node carries no public address.
+  publicIpv4 string
+  // Whether the node is reachable from the internet
+  //
+  // True when the node carries a public IPv4 address.
+  isPublic() bool
+  // Networks the node is attached to
+  networks []string
+  // Memory in GiB
+  memoryGib float
+  // Number of CPU cores
+  numCpuCores int
+  // Number of GPUs on the node
+  //
+  // Null on a control plane node, which reports no GPU count.
+  numGpus int
+  // Identifier of the instance backing the node
+  //
+  // Null on a control plane node, which reports no instance.
+  instanceId string
+  // Whether the node is replaced automatically when it fails
+  //
+  // Null when the node reports no auto remediation setting, as a
+  // control plane node does.
+  autoRemediationEnabled bool
+  // Whether the node is marked for deletion
+  //
+  // Null when the node reports no deletion marking, as a control plane
+  // node does.
+  markedForDeletion bool
 }
 
 // Together AI managed secret
@@ -353,18 +829,77 @@ together.deployment @defaults("name status image gpuType") @maturity("preview") 
   maxReplicas int
   // Names of environment variables configured on the deployment
   environmentVariableNames []string
+  // Names of environment variables set from a plaintext value
+  //
+  // Only the names are reported, never the values. A variable listed
+  // here carries its value in the deployment configuration rather than
+  // in a managed secret, so a credential set this way is readable by
+  // anyone who can read the deployment. Use
+  // `together.deployments.where(plaintextEnvironmentVariableNames.any(_ == /KEY|TOKEN|SECRET|PASSWORD/i))`
+  // to find credentials kept out of managed secrets.
+  plaintextEnvironmentVariableNames []string
+  // Managed secrets the deployment's environment variables read from
+  //
+  // A secret an environment variable references but that is not among
+  // the secrets the API key can list is not included.
+  secrets() []together.secret
+  // Persistent volumes mounted into the deployment's containers
+  volumeMounts []together.deployment.volumeMount
+  // Model weights mounted into the deployment's containers
+  modelMounts []together.deployment.modelMount
+  // Behavior of replicas above reserved capacity
+  //
+  // One of stable, whose replicas stay running after a scale-up, or
+  // preemptible, whose replicas may be evicted during capacity
+  // contention. Null when the deployment does not report it.
+  capacityType string
   // Deployment creation time
   createdAt time
   // Last update time
   updatedAt time
 }
 
+// Volume mount of a Together AI container deployment
+//
+// Persistent volume mounted into a container deployment, with the path
+// it is mounted at and the volume version pinned.
+private together.deployment.volumeMount @defaults("path") @maturity("preview") {
+  // Path in the container where the volume is mounted
+  path string
+  // Volume version that is mounted
+  //
+  // Null when the mount reports no version.
+  version int
+  // Persistent volume that is mounted
+  //
+  // Null when the volume is not among the volumes the API key can list.
+  volume() together.volume
+}
+
+// Model weights mount of a Together AI container deployment
+//
+// Model weights from the model registry mounted into a container
+// deployment, with the path they are mounted at and the pinned revision.
+private together.deployment.modelMount @defaults("path modelId") @maturity("preview") {
+  // Path in the container where the model weights are mounted
+  path string
+  // Model registry identifier whose weights are mounted
+  //
+  // Identifier in the form `ml_...`.
+  modelId string
+  // Model revision pinned by the mount
+  //
+  // Identifier in the form `rv_...`. Null when the mount follows the
+  // latest validated revision.
+  revisionId string
+}
+
 // Together AI batch inference job
 //
 // Batch inference job including its status, model, progress, and associated
-// input/output files. Use `together.batches.where(status == "IN_PROGRESS")`
-// to find running jobs or inspect `modelId` to audit which models are being
-// used for batch inference.
+// input, output, and error files. Use
+// `together.batches.where(status == "IN_PROGRESS")` to find running jobs, or
+// inspect `modelId` to audit which models are being used for batch inference.
 together.batch @defaults("id status modelId") @maturity("preview") {
   // Job identifier
   id string
@@ -374,14 +909,40 @@ together.batch @defaults("id status modelId") @maturity("preview") {
   status string
   // Model used for inference
   modelId string
+  // Catalog model used for inference
+  //
+  // Null when the model is not in the Together AI model catalog, as a
+  // project's own fine-tuned model is not. modelId names the model
+  // either way.
+  model() together.model
   // API endpoint used for inference
   endpoint string
   // Input file identifier
-  inputFileId string
+  //
+  // Deprecated in favor of inputFile, which reports the uploaded file.
+  inputFileId @maturity("deprecated") string
   // Output file identifier
-  outputFileId string
+  //
+  // Deprecated in favor of outputFile, which reports the uploaded file.
+  outputFileId @maturity("deprecated") string
   // Error file identifier
-  errorFileId string
+  //
+  // Deprecated in favor of errorFile, which reports the uploaded file.
+  errorFileId @maturity("deprecated") string
+  // Uploaded file holding the batch requests
+  //
+  // Null when the file is not among the files the API key can list.
+  inputFile() together.file
+  // File the job wrote its results to
+  //
+  // Null until the job has written output, or when the file is not among
+  // the files the API key can list.
+  outputFile() together.file
+  // File the job wrote its failed requests to
+  //
+  // Null when the job wrote no errors, or when the file is not among the
+  // files the API key can list.
+  errorFile() together.file
   // Completion progress (0.0 to 100.0)
   progress float
   // Input file size in bytes
@@ -445,4 +1006,135 @@ together.volume @defaults("id name type") @maturity("preview") {
   createdAt time
   // Last update time
   updatedAt time
+}
+
+// Billed usage line item of a Together AI organization
+//
+// Cost, quantity, and unit price of one product in one daily billing
+// window, with the pricing dimensions that set its rate.
+private together.usageLineItem @defaults("date productName cost") @maturity("preview") {
+  // Day the window covers (UTC, YYYY-MM-DD)
+  date string
+  // Window start
+  startTime time
+  // Window end, exclusive
+  endTime time
+  // Billed product (e.g., "Serverless Inference - Input Tokens")
+  productName string
+  // Cost of the line item in USD
+  //
+  // Null when the reported cost is not a number.
+  cost float
+  // Usage in the product's own unit, such as tokens or GPU-hours
+  //
+  // Null when the reported quantity is not a number.
+  quantity float
+  // Price in USD per unit of quantity
+  //
+  // Null when the reported unit price is not a number.
+  unitPrice float
+  // Dimensions that determine the rate, varying by product
+  pricingDimensions map[string]string
+}
+
+// Together AI project
+//
+// Project the API key can access, with its display name, slug, and the
+// organization that owns it. Projects scope endpoints, models, clusters,
+// and storage, so the list shows how far a key's reach extends beyond
+// the project it is scoped to. Use `together.projects.length` to find
+// keys that reach more than one project.
+together.project @defaults("name slug organizationName") @maturity("preview") {
+  // Project identifier
+  id string
+  // Project display name
+  name string
+  // Customer-facing project slug
+  slug string
+  // Identifier of the organization that owns the project
+  organizationId string
+  // Display name of the organization that owns the project
+  organizationName string
+  // Custom and derived models registered in the project
+  //
+  // Includes the models other projects of the organization share with
+  // it. Use `together.projects.all(models.none(visibility == "VISIBILITY_INTERNAL"))`
+  // to keep custom models out of reach of the rest of the organization.
+  models() []together.project.model
+}
+
+// Model registered in a Together AI project
+//
+// Custom or derived model backed by versioned weight files, with who can
+// discover it, the project that owns it, the model it derives from, and
+// what its weights are: a full model, a speculative draft model, or a LoRA
+// adapter.
+private together.project.model @defaults("name visibility weightsType") @maturity("preview") {
+  // Model identifier
+  id string
+  // Project-qualified model name in the form `<project_slug>/<model_name>`
+  name string
+  // Model description
+  description string
+  // Who can discover the model
+  //
+  // One of VISIBILITY_PRIVATE, which restricts it to the project, or
+  // VISIBILITY_INTERNAL, which shares it with the organization.
+  visibility string
+  // Project that owns the model
+  //
+  // Null when the project is not among the projects the API key can list.
+  project() together.project
+  // Registered model this model derives from
+  //
+  // Null when the model has no base, or when the base is not a model
+  // registered in the project or shared with it, as a Together AI catalog
+  // model is not.
+  baseModel() together.project.model
+  // Role of the weights
+  //
+  // One of WEIGHTS_TYPE_DEFAULT, a full model, WEIGHTS_TYPE_SPECULATOR, a
+  // speculative draft model, or WEIGHTS_TYPE_ADAPTER, a LoRA adapter. Null
+  // when the weights report no type.
+  weightsType string
+  // Model architecture detected from the weights (e.g., "LlamaForCausalLM")
+  //
+  // Null when the weights report no architecture.
+  architecture string
+  // Maximum context length in tokens from the weights metadata
+  //
+  // Null when the weights report no context length.
+  contextLength int
+  // Total number of parameters in the weights
+  //
+  // Null when the weights report no parameter count.
+  parameterCount int
+}
+
+// Together AI inference hardware instance type
+//
+// GPU configuration one replica of a dedicated endpoint deployment can run
+// on, with its GPU model, count and memory, its on-demand price, and the
+// regions it is offered in. Use
+// `together.instanceTypes.where(hipaaRegions.length == 0)` to find
+// hardware that cannot be placed on HIPAA-attested clusters.
+together.instanceType @defaults("id gpuType gpuCount priceCentsPerHour") @maturity("preview") {
+  // Instance type identifier used by deployment configurations
+  id string
+  // Instance type name
+  name string
+  // Summary of the hardware configuration
+  description string
+  // GPU accelerator model (e.g., "H100", "B200")
+  gpuType string
+  // Number of GPUs in one replica
+  gpuCount int
+  // Memory on each GPU in GiB
+  gpuMemoryGib int
+  // On-demand price of one running replica in US cents per hour
+  priceCentsPerHour int
+  // Regions the instance type is offered in
+  regions []string
+  // Regions where the instance type can be placed on HIPAA-attested clusters
+  hipaaRegions []string
 }

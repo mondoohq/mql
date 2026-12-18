@@ -6,6 +6,7 @@ package resources
 import (
 	"context"
 	"fmt"
+	"sync"
 
 	"github.com/aws/aws-sdk-go-v2/aws/arn"
 	"github.com/aws/aws-sdk-go-v2/service/eventbridge"
@@ -76,6 +77,7 @@ func (a *mqlAwsEventbridge) getEventBuses(conn *connection.AwsConnection) []*job
 							"name":      llx.StringDataPtr(bus.Name),
 							"createdAt": llx.TimeDataPtr(bus.CreationTime),
 							"region":    llx.StringData(region),
+							"managedBy": llx.StringDataPtr(bus.ManagedBy),
 						})
 					if err != nil {
 						return nil, err
@@ -113,14 +115,40 @@ func (a *mqlAwsEventbridge) rules() ([]any, error) {
 	return res, nil
 }
 
-func (a *mqlAwsEventbridgeEventBus) policy() (string, error) {
+type mqlAwsEventbridgeEventBusInternal struct {
+	fetched bool
+	desc    *eventbridge.DescribeEventBusOutput
+	lock    sync.Mutex
+}
+
+// fetchDescribe loads the DescribeEventBus response once; policy and kmsKey
+// both read it.
+func (a *mqlAwsEventbridgeEventBus) fetchDescribe() (*eventbridge.DescribeEventBusOutput, error) {
+	if a.fetched {
+		return a.desc, nil
+	}
+	a.lock.Lock()
+	defer a.lock.Unlock()
+	if a.fetched {
+		return a.desc, nil
+	}
+
 	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
 	svc := conn.EventBridge(a.Region.Data)
-	ctx := context.Background()
-
-	resp, err := svc.DescribeEventBus(ctx, &eventbridge.DescribeEventBusInput{
-		Name: &a.Name.Data,
+	name := a.Name.Data
+	resp, err := svc.DescribeEventBus(context.Background(), &eventbridge.DescribeEventBusInput{
+		Name: &name,
 	})
+	if err != nil {
+		return nil, err
+	}
+	a.fetched = true
+	a.desc = resp
+	return a.desc, nil
+}
+
+func (a *mqlAwsEventbridgeEventBus) policy() (string, error) {
+	resp, err := a.fetchDescribe()
 	if err != nil {
 		if Is400AccessDeniedError(err) {
 			return "", nil
@@ -131,6 +159,17 @@ func (a *mqlAwsEventbridgeEventBus) policy() (string, error) {
 		return "", nil
 	}
 	return *resp.Policy, nil
+}
+
+func (a *mqlAwsEventbridgeEventBus) kmsKey() (*mqlAwsKmsKey, error) {
+	resp, err := a.fetchDescribe()
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			return nil, llx.Forbidden(err, llx.WithPermissions("events:DescribeEventBus"))
+		}
+		return nil, err
+	}
+	return kmsKeyFromRef(a.MqlRuntime, a.Region.Data, convert.ToValue(resp.KmsKeyIdentifier), &a.KmsKey.State)
 }
 
 func (a *mqlAwsEventbridgeEventBus) tags() (map[string]any, error) {
@@ -193,6 +232,7 @@ func (a *mqlAwsEventbridgeEventBus) rules() ([]any, error) {
 					"description":        llx.StringDataPtr(rule.Description),
 					"eventPattern":       llx.StringDataPtr(rule.EventPattern),
 					"scheduleExpression": llx.StringDataPtr(rule.ScheduleExpression),
+					"managedBy":          llx.StringDataPtr(rule.ManagedBy),
 				})
 			if err != nil {
 				return nil, err

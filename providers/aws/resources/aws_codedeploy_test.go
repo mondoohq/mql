@@ -99,3 +99,36 @@ func TestDeploymentGroupLastDeploymentsWithoutAReference(t *testing.T) {
 		assert.True(t, dg.LastAttemptedDeployment.IsNull())
 	})
 }
+
+// AWS documents an absent deploymentMode as "no value was recorded either way"
+// and explicitly not as STANDARD. The SDK types the field as a value rather
+// than a pointer, so absent arrives as the empty string — and the sibling
+// fields built three lines away (status, creator) publish their enums with
+// llx.StringData(string(...)), which would turn that into a mode of "".
+func TestCodeDeployDeploymentModeIsNullWhenUnrecorded(t *testing.T) {
+	data := codeDeployDeploymentMode("")
+
+	assert.Nil(t, data.Value, "an unrecorded mode is null, not an empty string and not STANDARD")
+}
+
+// A recorded mode has to reach MQL as the value AWS uses on the wire, since
+// that is what a policy author writes deploymentMode == "RESTART" against.
+func TestCodeDeployDeploymentModePublishesTheWireValue(t *testing.T) {
+	assert.Equal(t, "RESTART", codeDeployDeploymentMode(codedeploytypes.DeploymentModeRestart).Value)
+	assert.Equal(t, "STANDARD", codeDeployDeploymentMode(codedeploytypes.DeploymentModeStandard).Value)
+}
+
+func TestCodedeployProcessesToSuspend(t *testing.T) {
+	// Synthetic: no EC2 deployment options suspends nothing.
+	assert.Equal(t, []any{}, codedeployProcessesToSuspend(nil))
+	// Synthetic: options with an empty list suspend nothing.
+	assert.Equal(t, []any{}, codedeployProcessesToSuspend(&codedeploytypes.EC2DeploymentOptions{}))
+	// Synthetic: process names keep their SDK spelling and order.
+	got := codedeployProcessesToSuspend(&codedeploytypes.EC2DeploymentOptions{
+		AutoScalingGroupProcessesToSuspend: []codedeploytypes.AutoScalingGroupProcess{
+			codedeploytypes.AutoScalingGroupProcessTerminate,
+			codedeploytypes.AutoScalingGroupProcessAzRebalance,
+		},
+	})
+	assert.Equal(t, []any{"Terminate", "AZRebalance"}, got)
+}

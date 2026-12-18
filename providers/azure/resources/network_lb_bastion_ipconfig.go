@@ -4,7 +4,7 @@
 package resources
 
 import (
-	network "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/network/armnetwork/v11"
+	network "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/network/armnetwork/v12"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
@@ -14,8 +14,9 @@ import (
 // -----------------------------------------------------------------------------
 
 type mqlAzureSubscriptionNetworkServiceFrontendIpConfigInternal struct {
-	cachePublicIpAddressID *string
-	cacheSubnetID          *string
+	cachePublicIpAddressID  *string
+	cacheSubnetID           *string
+	cacheDdosCustomPolicyID *string
 }
 
 func (a *mqlAzureSubscriptionNetworkServiceFrontendIpConfig) publicIpAddress() (*mqlAzureSubscriptionNetworkServiceIpAddress, error) {

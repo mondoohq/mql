@@ -14,11 +14,13 @@ import (
 	"github.com/oracle/oci-go-sdk/v65/ailanguage"
 	"github.com/oracle/oci-go-sdk/v65/aispeech"
 	"github.com/oracle/oci-go-sdk/v65/aivision"
+	"github.com/oracle/oci-go-sdk/v65/analytics"
 	"github.com/oracle/oci-go-sdk/v65/apiaccesscontrol"
 	"github.com/oracle/oci-go-sdk/v65/apigateway"
 	"github.com/oracle/oci-go-sdk/v65/artifacts"
 	"github.com/oracle/oci-go-sdk/v65/audit"
 	"github.com/oracle/oci-go-sdk/v65/bastion"
+	"github.com/oracle/oci-go-sdk/v65/certificates"
 	"github.com/oracle/oci-go-sdk/v65/certificatesmanagement"
 	"github.com/oracle/oci-go-sdk/v65/cloudguard"
 	"github.com/oracle/oci-go-sdk/v65/common"
@@ -38,6 +40,7 @@ import (
 	"github.com/oracle/oci-go-sdk/v65/goldengate"
 	"github.com/oracle/oci-go-sdk/v65/identity"
 	"github.com/oracle/oci-go-sdk/v65/identitydomains"
+	"github.com/oracle/oci-go-sdk/v65/integration"
 	"github.com/oracle/oci-go-sdk/v65/keymanagement"
 	"github.com/oracle/oci-go-sdk/v65/loadbalancer"
 	"github.com/oracle/oci-go-sdk/v65/lockbox"
@@ -52,6 +55,7 @@ import (
 	"github.com/oracle/oci-go-sdk/v65/ons"
 	"github.com/oracle/oci-go-sdk/v65/opensearch"
 	"github.com/oracle/oci-go-sdk/v65/operatoraccesscontrol"
+	"github.com/oracle/oci-go-sdk/v65/osmanagementhub"
 	"github.com/oracle/oci-go-sdk/v65/psql"
 	"github.com/oracle/oci-go-sdk/v65/queue"
 	"github.com/oracle/oci-go-sdk/v65/redis"
@@ -311,12 +315,26 @@ func (c *OciConnection) RedisClusterClient(region string) (*redis.RedisClusterCl
 	return regionalClient(c, "redis", region, redis.NewRedisClusterClientWithConfigurationProvider)
 }
 
+func (c *OciConnection) OciCacheUserClient(region string) (*redis.OciCacheUserClient, error) {
+	return regionalClient(c, "redis-cacheuser", region, redis.NewOciCacheUserClientWithConfigurationProvider)
+}
+
 func (c *OciConnection) GoldenGateClient(region string) (*goldengate.GoldenGateClient, error) {
 	return regionalClient(c, "goldengate", region, goldengate.NewGoldenGateClientWithConfigurationProvider)
 }
 
 func (c *OciConnection) DataSafeClient(region string) (*datasafe.DataSafeClient, error) {
 	return regionalClient(c, "datasafe", region, datasafe.NewDataSafeClientWithConfigurationProvider)
+}
+
+// --- Integration and analytics ----------------------------------------------
+
+func (c *OciConnection) IntegrationInstanceClient(region string) (*integration.IntegrationInstanceClient, error) {
+	return regionalClient(c, "integration", region, integration.NewIntegrationInstanceClientWithConfigurationProvider)
+}
+
+func (c *OciConnection) AnalyticsClient(region string) (*analytics.AnalyticsClient, error) {
+	return regionalClient(c, "analytics", region, analytics.NewAnalyticsClientWithConfigurationProvider)
 }
 
 // --- Messaging --------------------------------------------------------------
@@ -380,6 +398,10 @@ func (c *OciConnection) WafClient(region string) (*waf.WafClient, error) {
 	return regionalClient(c, "waf", region, waf.NewWafClientWithConfigurationProvider)
 }
 
+func (c *OciConnection) OsManagementHubManagedInstanceClient(region string) (*osmanagementhub.ManagedInstanceClient, error) {
+	return regionalClient(c, "osmanagementhub-managedinstance", region, osmanagementhub.NewManagedInstanceClientWithConfigurationProvider)
+}
+
 func (c *OciConnection) DnsClient(region string) (*dns.DnsClient, error) {
 	return regionalClient(c, "dns", region, dns.NewDnsClientWithConfigurationProvider)
 }
@@ -441,6 +463,13 @@ func (c *OciConnection) VaultsClient(region string) (*vault.VaultsClient, error)
 
 func (c *OciConnection) CertificatesManagementClient(region string) (*certificatesmanagement.CertificatesManagementClient, error) {
 	return regionalClient(c, "certificatesmanagement", region, certificatesmanagement.NewCertificatesManagementClientWithConfigurationProvider)
+}
+
+// CertificatesClient reads certificate content (the PEM of certificates, CAs
+// and CA bundles) from the Certificates data plane. The management client only
+// returns metadata.
+func (c *OciConnection) CertificatesClient(region string) (*certificates.CertificatesClient, error) {
+	return regionalClient(c, "certificates", region, certificates.NewCertificatesClientWithConfigurationProvider)
 }
 
 // --- Governance and observability ------------------------------------------

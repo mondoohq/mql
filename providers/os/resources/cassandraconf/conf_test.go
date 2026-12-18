@@ -179,6 +179,23 @@ dc_suffix=
 	}, props)
 }
 
+// Whitespace follows java.util.Properties.load, which Cassandra uses.
+//
+// Measured: Properties.load in jshell, OpenJDK 11, 2026-11-03, kept the
+// trailing whitespace of `dc=dc1  ` and `prefer_local=true\t` and accepted
+// whitespace as the separator in `prefer_local true`. Synthetic: the tab
+// separator after rack, dc_suffix and the bare key; no target showed them.
+func TestParsePropertiesWhitespace(t *testing.T) {
+	props := cassandraconf.ParseProperties("  dc =  dc1  \nrack\track1\nprefer_local true\t\ndc_suffix:  -east \nbare\n")
+	assert.Equal(t, map[string]string{
+		"dc":           "dc1  ",
+		"rack":         "rack1",
+		"prefer_local": "true\t",
+		"dc_suffix":    "-east ",
+		"bare":         "",
+	}, props)
+}
+
 func TestParseVersion(t *testing.T) {
 	for _, tc := range []struct {
 		output   string
@@ -194,4 +211,53 @@ func TestParseVersion(t *testing.T) {
 	} {
 		assert.Equal(t, tc.expected, cassandraconf.ParseVersion(tc.output), "output %q", tc.output)
 	}
+}
+
+func TestStorePath(t *testing.T) {
+	parse := func(t *testing.T, content string) map[string]any {
+		t.Helper()
+		conf, err := cassandraconf.ParseConf(content)
+		require.NoError(t, err)
+		return conf.Params
+	}
+
+	// Measured: the stock cassandra.yaml of the cassandra:5.0 image,
+	// 2026-12-09. The relative conf/.keystore is read from the directory the
+	// server was started in, which the file does not record.
+	stock := parse(t, `
+server_encryption_options:
+  internode_encryption: none
+  keystore: conf/.keystore
+  truststore: conf/.truststore
+client_encryption_options:
+  enabled: false
+  keystore: conf/.keystore
+`)
+	assert.Empty(t, cassandraconf.StorePath(stock, "client_encryption_options", "keystore"))
+	assert.Empty(t, cassandraconf.StorePath(stock, "server_encryption_options", "truststore"))
+	assert.Empty(t, cassandraconf.StorePath(stock, "server_encryption_options", "outbound_keystore"), "unset")
+
+	// Measured: the same image with absolute stores, which java.keystore read
+	// as jks and pkcs12 stores of one entry each.
+	abs := parse(t, `
+server_encryption_options:
+  keystore: /etc/cassandra/tls/node.jks
+  truststore: /etc/cassandra/tls/trust.jks
+  outbound_keystore: /etc/cassandra/tls/out.p12
+client_encryption_options:
+  keystore: /etc/cassandra/tls/node.jks
+`)
+	assert.Equal(t, "/etc/cassandra/tls/node.jks", cassandraconf.StorePath(abs, "client_encryption_options", "keystore"))
+	assert.Equal(t, "/etc/cassandra/tls/trust.jks", cassandraconf.StorePath(abs, "server_encryption_options", "truststore"))
+	assert.Equal(t, "/etc/cassandra/tls/out.p12", cassandraconf.StorePath(abs, "server_encryption_options", "outbound_keystore"))
+
+	// Synthetic: a PEM based context factory reads PEM files, not Java
+	// keystores; no target showed this.
+	pem := parse(t, `
+client_encryption_options:
+  ssl_context_factory:
+    class_name: org.apache.cassandra.security.PEMBasedSslContextFactory
+  keystore: /etc/cassandra/tls/server.pem
+`)
+	assert.Empty(t, cassandraconf.StorePath(pem, "client_encryption_options", "keystore"))
 }

@@ -61,6 +61,20 @@ func TestStrategicMergePatchEntry(t *testing.T) {
 		assert.Empty(t, p.Patch)
 	})
 
+	// Synthetic: a URL entry; no target showed this.
+	t.Run("a URL is a path", func(t *testing.T) {
+		p := strategicMergePatchEntry(dir, "https://example.com/patch.yaml")
+		assert.Equal(t, "https://example.com/patch.yaml", p.Path)
+		assert.Empty(t, p.Patch)
+	})
+
+	t.Run("a single-line inline patch with a URL is still inline", func(t *testing.T) {
+		body := "{apiVersion: apps/v1, kind: Deployment, metadata: {name: nginx, annotations: {docs: https://example.com}}}"
+		p := strategicMergePatchEntry(dir, body)
+		assert.Empty(t, p.Path)
+		assert.Equal(t, body, p.Patch)
+	})
+
 	t.Run("a single-line inline patch is still inline", func(t *testing.T) {
 		body := "{apiVersion: apps/v1, kind: Deployment, metadata: {name: nginx}}"
 		p := strategicMergePatchEntry(dir, body)

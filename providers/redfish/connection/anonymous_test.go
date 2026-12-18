@@ -11,6 +11,7 @@ import (
 
 	"github.com/stmcginnis/gofish"
 	"github.com/stmcginnis/gofish/schemas"
+	"go.mondoo.com/mql/llx"
 )
 
 // serviceRoot is a recorded Redfish service root of an HPE iLO 5.
@@ -140,6 +141,7 @@ func TestClassifyGetError(t *testing.T) {
 		name         string
 		err          error
 		wantNotFound bool
+		wantKind     llx.ErrorKind
 	}{
 		{
 			name:         "not found",
@@ -151,7 +153,16 @@ func TestClassifyGetError(t *testing.T) {
 			err:          &schemas.Error{HTTPReturnedStatusCode: http.StatusNotImplemented},
 			wantNotFound: true,
 		},
-		{name: "unauthorized", err: &schemas.Error{HTTPReturnedStatusCode: http.StatusUnauthorized}},
+		{
+			name:     "unauthorized",
+			err:      &schemas.Error{HTTPReturnedStatusCode: http.StatusUnauthorized},
+			wantKind: llx.ErrorKind_ERROR_KIND_UNAUTHENTICATED,
+		},
+		{
+			name:     "forbidden",
+			err:      &schemas.Error{HTTPReturnedStatusCode: http.StatusForbidden},
+			wantKind: llx.ErrorKind_ERROR_KIND_FORBIDDEN,
+		},
 		{name: "server error", err: &schemas.Error{HTTPReturnedStatusCode: http.StatusInternalServerError}},
 		{name: "transport error", err: errors.New("connection refused")},
 	}
@@ -167,6 +178,9 @@ func TestClassifyGetError(t *testing.T) {
 			}
 			if !errors.Is(got, tt.err) {
 				t.Error("classifyGetError() dropped the source error")
+			}
+			if kind := llx.KindOf(got); kind != tt.wantKind {
+				t.Errorf("KindOf() = %v, want %v", kind, tt.wantKind)
 			}
 		})
 	}

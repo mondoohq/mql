@@ -1,0 +1,30 @@
+{
+  "request_id": "fe698e36-bf94-6d69-346e-b8dddf13f223",
+  "lease_id": "",
+  "renewable": false,
+  "lease_duration": 0,
+  "data": {
+    "allowed_entity_aliases": null,
+    "allowed_policies": [
+      "admin",
+      "default"
+    ],
+    "allowed_policies_glob": [],
+    "disallowed_policies": [],
+    "disallowed_policies_glob": [],
+    "explicit_max_ttl": 0,
+    "name": "ops",
+    "orphan": false,
+    "path_suffix": "",
+    "period": 0,
+    "renewable": true,
+    "token_explicit_max_ttl": 0,
+    "token_no_default_policy": false,
+    "token_period": 86400,
+    "token_type": "default-service"
+  },
+  "wrap_info": null,
+  "warnings": null,
+  "auth": null,
+  "mount_type": "token"
+}

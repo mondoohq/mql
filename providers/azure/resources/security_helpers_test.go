@@ -104,3 +104,48 @@ func TestNaiveConcatenationIsRejectedByTheParser(t *testing.T) {
 	_, err = parseKeyVaultId(fixed)
 	require.NoError(t, err)
 }
+
+func TestKeyVaultKeyURIs(t *testing.T) {
+	type ref struct{ vault, name, version *string }
+	parts := func(r *ref) (*string, *string, *string) { return r.vault, r.name, r.version }
+
+	t.Run("one identifier per usable reference, in order", func(t *testing.T) {
+		// Synthetic: two keys, the shape of a namespace with a key per region.
+		refs := []*ref{
+			{vault: new("https://a.vault.azure.net/"), name: new("k1"), version: new("v1")},
+			nil,
+			{vault: new("https://b.vault.azure.net"), name: new("k2")},
+		}
+		assert.Equal(t, []string{
+			"https://a.vault.azure.net/keys/k1/v1",
+			"https://b.vault.azure.net/keys/k2",
+		}, keyVaultKeyURIs(refs, parts))
+	})
+
+	t.Run("a reference without a vault or a name is skipped", func(t *testing.T) {
+		// Synthetic: partially filled references; no target showed this.
+		refs := []*ref{
+			{name: new("k1")},
+			{vault: new("https://a.vault.azure.net/")},
+		}
+		assert.Empty(t, keyVaultKeyURIs(refs, parts))
+	})
+
+	t.Run("no references", func(t *testing.T) {
+		got := keyVaultKeyURIs([]*ref(nil), parts)
+		require.NotNil(t, got)
+		assert.Empty(t, got)
+	})
+}
+
+func TestKeyVaultNameFromKeyURL(t *testing.T) {
+	// Measured: disk encryption set activeKey.keyUrl, eastus, 2026-12-10.
+	assert.Equal(t, "mqlv1210cmk4fw8y", keyVaultNameFromKeyURL("https://mqlv1210cmk4fw8y.vault.azure.net/keys/mqlv-cmk/02016535fffe4de995c938b5914d15eb"))
+	// Synthetic: sovereign cloud host, versionless key.
+	assert.Equal(t, "kv1", keyVaultNameFromKeyURL("https://kv1.vault.usgovcloudapi.net/keys/k"))
+	// Synthetic: not a key vault key URL.
+	assert.Equal(t, "", keyVaultNameFromKeyURL(""))
+	assert.Equal(t, "", keyVaultNameFromKeyURL("https://hsm1.managedhsm.azure.net/keys/k"))
+	assert.Equal(t, "", keyVaultNameFromKeyURL("https://kv1.vault.azure.net/secrets/s"))
+	assert.Equal(t, "", keyVaultNameFromKeyURL("http://kv1.vault.azure.net/keys/k"))
+}

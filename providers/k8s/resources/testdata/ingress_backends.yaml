@@ -1,0 +1,72 @@
+# Ingress backends: a default backend, a rule backend naming a Service that
+# exists only in another namespace, and a resource backend.
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-svc
+  namespace: prod
+spec:
+  selector:
+    app: web
+  ports:
+    - name: http
+      port: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: other-svc
+  namespace: staging
+spec:
+  selector:
+    app: other
+  ports:
+    - port: 80
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: with-default
+  namespace: prod
+spec:
+  defaultBackend:
+    service:
+      name: web-svc
+      port:
+        name: http
+  rules:
+    - host: shop.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: other-svc
+                port:
+                  number: 80
+          - path: /static
+            pathType: Prefix
+            backend:
+              resource:
+                apiGroup: k8s.example.com
+                kind: StorageBucket
+                name: static-assets
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: no-default
+  namespace: prod
+spec:
+  rules:
+    - host: api.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web-svc
+                port:
+                  number: 80

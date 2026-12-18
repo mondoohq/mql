@@ -9,7 +9,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/types"
-	"go.mongodb.org/atlas-sdk/v20250312024/admin"
+	"go.mongodb.org/atlas-sdk/v20250312029/admin"
 )
 
 // mqlMongodbatlasAlertConfigInternal keeps the notification targets that
@@ -39,12 +39,12 @@ func (r *mqlMongodbatlas) alertConfigs() ([]any, error) {
 		if err != nil {
 			// An empty configuration set is exactly the finding this reports,
 			// so a denied read must not render as one.
-			if isAccessDenied(httpResp) {
+			if nullOnDenied(httpResp) {
 				r.AlertConfigs.State = plugin.StateIsSet | plugin.StateIsNull
 				out = nil
 				return 0, nil
 			}
-			return 0, err
+			return 0, atlasError(httpResp, err)
 		}
 		results := resp.GetResults()
 		for i := range results {

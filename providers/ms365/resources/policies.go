@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/microsoft/kiota-abstractions-go/serialization"
+	msgraphsdkgo "github.com/microsoftgraph/msgraph-sdk-go"
 	"github.com/microsoftgraph/msgraph-sdk-go/models"
 	"github.com/microsoftgraph/msgraph-sdk-go/policies"
 	"github.com/rs/zerolog/log"
@@ -51,7 +52,7 @@ func (a *mqlMicrosoftPolicies) identitySecurityDefaultsEnforcementPolicy() (any,
 	return convert.JsonToDict(newIdentitySecurityDefaultsEnforcementPolicy(policy))
 }
 
-// https://learn.microsoft.com/en-us/azure/active-directory/manage-apps/configure-user-consent?tabs=azure-powershell
+// https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/configure-user-consent?tabs=azure-powershell
 // https://learn.microsoft.com/en-us/graph/api/permissiongrantpolicy-list?view=graph-rest-1.0&tabs=http
 func (a *mqlMicrosoftPolicies) permissionGrantPolicies() ([]any, error) {
 	conn := a.MqlRuntime.Connection.(*connection.Ms365Connection)
@@ -120,20 +121,25 @@ func (a *mqlMicrosoftPolicies) authenticationMethodsPolicy() (*mqlMicrosoftAuthe
 		return nil, err
 	}
 
-	ctx := context.Background()
-	// expand authenticationMethodConfigurations to get all the details in one call
-	requestConfiguration := &policies.AuthenticationMethodsPolicyRequestBuilderGetRequestConfiguration{
-		QueryParameters: &policies.AuthenticationMethodsPolicyRequestBuilderGetQueryParameters{
-			Expand: []string{"authenticationMethodConfigurations"},
-		},
-	}
-
-	resp, err := graphClient.Policies().AuthenticationMethodsPolicy().Get(ctx, requestConfiguration)
+	resp, err := fetchAuthenticationMethodsPolicy(context.Background(), graphClient)
 	if err != nil {
-		return nil, transformError(err)
+		return nil, err
 	}
 
 	return newAuthenticationMethodsPolicy(a.MqlRuntime, resp)
+}
+
+// fetchAuthenticationMethodsPolicy reads the policy with a plain GET. Graph
+// returns authenticationMethodConfigurations inline, each with its
+// includeTargets. Adding $expand=authenticationMethodConfigurations makes
+// Graph drop includeTargets (a navigation property) from every configuration,
+// so every method would report no included users or groups.
+func fetchAuthenticationMethodsPolicy(ctx context.Context, graphClient *msgraphsdkgo.GraphServiceClient) (models.AuthenticationMethodsPolicyable, error) {
+	resp, err := graphClient.Policies().AuthenticationMethodsPolicy().Get(ctx, nil)
+	if err != nil {
+		return nil, transformError(err)
+	}
+	return resp, nil
 }
 
 func (a *mqlMicrosoftPolicies) activityBasedTimeoutPolicies() ([]any, error) {
@@ -184,7 +190,7 @@ func newAuthenticationMethodsPolicy(runtime *plugin.Runtime, policy models.Authe
 			"id":                                 llx.StringDataPtr(policy.GetId()),
 			"description":                        llx.StringDataPtr(policy.GetDescription()),
 			"displayName":                        llx.StringDataPtr(policy.GetDisplayName()),
-			"lastModifiedDateTime":               llx.TimeDataPtr(policy.GetLastModifiedDateTime()),
+			"lastModifiedDateTime":               graphTimeData(policy.GetLastModifiedDateTime()),
 			"policyVersion":                      llx.StringDataPtr(policy.GetPolicyVersion()),
 			"authenticationMethodConfigurations": llx.ArrayData(authMethodConfigs, types.Resource(string(ResourceMicrosoftAuthenticationMethodConfiguration))),
 		})
@@ -342,7 +348,7 @@ func (a *mqlMicrosoftPolicies) adminConsentRequestPolicy() (*mqlMicrosoftAdminCo
 
 	data := map[string]*llx.RawData{
 		"__id":                  llx.StringData(pId),
-		"reviewers":             llx.ArrayData(reviewers, "microsoft.graph.accessReviewReviewerScope"),
+		"reviewers":             llx.ArrayData(reviewers, types.Resource("microsoft.graph.accessReviewReviewerScope")),
 		"isEnabled":             llx.BoolDataPtr(adminConsentRequestPolicy.GetIsEnabled()),
 		"notifyReviewers":       llx.BoolDataPtr(adminConsentRequestPolicy.GetNotifyReviewers()),
 		"remindersEnabled":      llx.BoolDataPtr(adminConsentRequestPolicy.GetRemindersEnabled()),
@@ -661,17 +667,11 @@ func (a *mqlMicrosoftCrossTenantAccessPolicyDefault) getCrossTenantAccessPolicy(
 	a.policy = policy
 
 	if policy.GetAutomaticUserConsentSettings() != nil {
-		consentSettings := policy.GetAutomaticUserConsentSettings()
-		consentResource, err := CreateResource(a.MqlRuntime, ResourceMicrosoftCrossTenantAccessPolicyDefaultAutomaticUserConsentSettings,
-			map[string]*llx.RawData{
-				"__id":            llx.StringData(a.__id + "-automaticUserConsentSettings"),
-				"inboundAllowed":  llx.BoolDataPtr(consentSettings.GetInboundAllowed()),
-				"outboundAllowed": llx.BoolDataPtr(consentSettings.GetOutboundAllowed()),
-			})
+		consentResource, err := newAutomaticUserConsentSettings(a.MqlRuntime, policy.GetAutomaticUserConsentSettings(), a.__id+"-automaticUserConsentSettings")
 		if err != nil {
 			return errHandler(err)
 		}
-		a.cachedAutomaticUserConsentSettings = consentResource.(*mqlMicrosoftCrossTenantAccessPolicyDefaultAutomaticUserConsentSettings)
+		a.cachedAutomaticUserConsentSettings = consentResource
 	}
 
 	if policy.GetB2bCollaborationInbound() != nil {
@@ -730,18 +730,11 @@ func (a *mqlMicrosoftCrossTenantAccessPolicyDefault) getCrossTenantAccessPolicy(
 	}
 
 	if policy.GetInboundTrust() != nil {
-		inboundTrustValue := policy.GetInboundTrust()
-		inboundTrustResource, err := CreateResource(a.MqlRuntime, ResourceMicrosoftCrossTenantAccessPolicyDefaultInboundTrust,
-			map[string]*llx.RawData{
-				"__id":                                llx.StringData(a.__id + "-inboundTrust"),
-				"isMfaAccepted":                       llx.BoolDataPtr(inboundTrustValue.GetIsMfaAccepted()),
-				"isCompliantDeviceAccepted":           llx.BoolDataPtr(inboundTrustValue.GetIsCompliantDeviceAccepted()),
-				"isHybridAzureADJoinedDeviceAccepted": llx.BoolDataPtr(inboundTrustValue.GetIsHybridAzureADJoinedDeviceAccepted()),
-			})
+		inboundTrustResource, err := newInboundTrust(a.MqlRuntime, policy.GetInboundTrust(), a.__id+"-inboundTrust")
 		if err != nil {
 			return errHandler(err)
 		}
-		a.cachedInboundTrust = inboundTrustResource.(*mqlMicrosoftCrossTenantAccessPolicyDefaultInboundTrust)
+		a.cachedInboundTrust = inboundTrustResource
 	}
 
 	if policy.GetTenantRestrictions() != nil {
@@ -923,7 +916,7 @@ func mapCredentialRestrictions[T credentialRestrictionConfig](creds []T, restric
 			d["state"] = c.GetState().String()
 		}
 		if c.GetRestrictForAppsCreatedAfterDateTime() != nil {
-			d["restrictForAppsCreatedAfterDateTime"] = *c.GetRestrictForAppsCreatedAfterDateTime()
+			d["restrictForAppsCreatedAfterDateTime"] = c.GetRestrictForAppsCreatedAfterDateTime().UTC().Format(time.RFC3339)
 		}
 		restrictions = append(restrictions, d)
 	}
@@ -962,6 +955,33 @@ func newAppManagementConfiguration(runtime *plugin.Runtime, config models.AppMan
 	return resource.(*mqlMicrosoftDefaultAppManagementPolicyAppManagementConfiguration), nil
 }
 
+func newAutomaticUserConsentSettings(runtime *plugin.Runtime, settings models.InboundOutboundPolicyConfigurationable, id string) (*mqlMicrosoftCrossTenantAccessPolicyDefaultAutomaticUserConsentSettings, error) {
+	resource, err := CreateResource(runtime, ResourceMicrosoftCrossTenantAccessPolicyDefaultAutomaticUserConsentSettings,
+		map[string]*llx.RawData{
+			"__id":            llx.StringData(id),
+			"inboundAllowed":  llx.BoolDataPtr(settings.GetInboundAllowed()),
+			"outboundAllowed": llx.BoolDataPtr(settings.GetOutboundAllowed()),
+		})
+	if err != nil {
+		return nil, err
+	}
+	return resource.(*mqlMicrosoftCrossTenantAccessPolicyDefaultAutomaticUserConsentSettings), nil
+}
+
+func newInboundTrust(runtime *plugin.Runtime, trust models.CrossTenantAccessPolicyInboundTrustable, id string) (*mqlMicrosoftCrossTenantAccessPolicyDefaultInboundTrust, error) {
+	resource, err := CreateResource(runtime, ResourceMicrosoftCrossTenantAccessPolicyDefaultInboundTrust,
+		map[string]*llx.RawData{
+			"__id":                                llx.StringData(id),
+			"isMfaAccepted":                       llx.BoolDataPtr(trust.GetIsMfaAccepted()),
+			"isCompliantDeviceAccepted":           llx.BoolDataPtr(trust.GetIsCompliantDeviceAccepted()),
+			"isHybridAzureADJoinedDeviceAccepted": llx.BoolDataPtr(trust.GetIsHybridAzureADJoinedDeviceAccepted()),
+		})
+	if err != nil {
+		return nil, err
+	}
+	return resource.(*mqlMicrosoftCrossTenantAccessPolicyDefaultInboundTrust), nil
+}
+
 func newB2BSetting(runtime *plugin.Runtime, setting models.CrossTenantAccessPolicyB2BSettingable, settingId string) (*mqlMicrosoftCrossTenantAccessPolicyDefaultB2bSetting, error) {
 	usersAndGroups, err := newCrossTenantAccessPolicyTarget(runtime, setting.GetUsersAndGroups(), settingId+"-usersAndGroups")
 	if err != nil {
@@ -976,8 +996,8 @@ func newB2BSetting(runtime *plugin.Runtime, setting models.CrossTenantAccessPoli
 	resource, err := CreateResource(runtime, ResourceMicrosoftCrossTenantAccessPolicyDefaultB2bSetting,
 		map[string]*llx.RawData{
 			"__id":           llx.StringData(settingId),
-			"usersAndGroups": llx.ResourceData(usersAndGroups, string(ResourceMicrosoftCrossTenantAccessPolicyDefaultB2bSettingTargetConfig)),
-			"applications":   llx.ResourceData(applications, string(ResourceMicrosoftCrossTenantAccessPolicyDefaultB2bSettingTargetConfig)),
+			"usersAndGroups": targetConfigData(usersAndGroups),
+			"applications":   targetConfigData(applications),
 		})
 	if err != nil {
 		return nil, err
@@ -994,7 +1014,23 @@ func (a *mqlMicrosoftCrossTenantAccessPolicyDefaultB2bSetting) applications() (*
 	return a.Applications.Data, a.Applications.Error
 }
 
+// targetConfigData wraps a target configuration for CreateResource, passing a
+// nil configuration as null so the field reads null instead of an empty
+// resource.
+func targetConfigData(c *mqlMicrosoftCrossTenantAccessPolicyDefaultB2bSettingTargetConfig) *llx.RawData {
+	if c == nil {
+		return llx.NilData
+	}
+	return llx.ResourceData(c, string(ResourceMicrosoftCrossTenantAccessPolicyDefaultB2bSettingTargetConfig))
+}
+
+// newCrossTenantAccessPolicyTarget returns nil for a nil configuration: Graph
+// omits usersAndGroups or applications on a B2B setting that does not
+// configure them.
 func newCrossTenantAccessPolicyTarget(runtime *plugin.Runtime, accessPolicyTargetConfiguration models.CrossTenantAccessPolicyTargetConfigurationable, id string) (*mqlMicrosoftCrossTenantAccessPolicyDefaultB2bSettingTargetConfig, error) {
+	if accessPolicyTargetConfiguration == nil {
+		return nil, nil
+	}
 	var accessType string
 	if accessPolicyTargetConfiguration.GetAccessType() != nil {
 		accessType = accessPolicyTargetConfiguration.GetAccessType().String()
@@ -1002,6 +1038,9 @@ func newCrossTenantAccessPolicyTarget(runtime *plugin.Runtime, accessPolicyTarge
 
 	var targetResources []any
 	for _, target := range accessPolicyTargetConfiguration.GetTargets() {
+		if target == nil {
+			continue
+		}
 		var targetType string
 		if target.GetTargetType() != nil {
 			targetType = target.GetTargetType().String()
@@ -1077,4 +1116,78 @@ func (a *mqlMicrosoftDeviceRegistrationPolicyMembership) allowedGroupRefs() ([]a
 		res = append(res, group)
 	}
 	return res, nil
+}
+
+func (a *mqlMicrosoftPolicies) tenantAuthorizationPolicy() (*mqlMicrosoftPoliciesTenantAuthorizationPolicy, error) {
+	conn := a.MqlRuntime.Connection.(*connection.Ms365Connection)
+	graphClient, err := conn.GraphClient()
+	if err != nil {
+		return nil, err
+	}
+	resp, err := graphClient.Policies().AuthorizationPolicy().Get(context.Background(), &policies.AuthorizationPolicyRequestBuilderGetRequestConfiguration{})
+	if err != nil {
+		return nil, classifyGraphError(err, "Policy.Read.All")
+	}
+	r, err := CreateResource(a.MqlRuntime, ResourceMicrosoftPoliciesTenantAuthorizationPolicy, authorizationPolicyArgs(resp))
+	if err != nil {
+		return nil, err
+	}
+	return r.(*mqlMicrosoftPoliciesTenantAuthorizationPolicy), nil
+}
+
+// authorizationPolicyArgs maps the tenant authorization policy onto its
+// resource. A setting Graph leaves out reads null.
+func authorizationPolicyArgs(p models.AuthorizationPolicyable) map[string]*llx.RawData {
+	args := map[string]*llx.RawData{
+		"__id":                                   llx.StringData("microsoft.policies.tenantAuthorizationPolicy"),
+		"id":                                     llx.StringDataPtr(p.GetId()),
+		"displayName":                            llx.StringDataPtr(p.GetDisplayName()),
+		"description":                            llx.StringDataPtr(p.GetDescription()),
+		"allowInvitesFrom":                       llx.NilData,
+		"allowedToSignUpEmailBasedSubscriptions": llx.BoolDataPtr(p.GetAllowedToSignUpEmailBasedSubscriptions()),
+		"allowedToUseSSPR":                       llx.BoolDataPtr(p.GetAllowedToUseSSPR()),
+		"allowEmailVerifiedUsersToJoinOrganization":           llx.BoolDataPtr(p.GetAllowEmailVerifiedUsersToJoinOrganization()),
+		"allowUserConsentForRiskyApps":                        llx.BoolDataPtr(p.GetAllowUserConsentForRiskyApps()),
+		"blockMsolPowerShell":                                 llx.BoolDataPtr(p.GetBlockMsolPowerShell()),
+		"guestUserRoleId":                                     llx.NilData,
+		"defaultUserAllowedToCreateApps":                      llx.NilData,
+		"defaultUserAllowedToCreateSecurityGroups":            llx.NilData,
+		"defaultUserAllowedToCreateTenants":                   llx.NilData,
+		"defaultUserAllowedToReadBitlockerKeysForOwnedDevice": llx.NilData,
+		"defaultUserAllowedToReadOtherUsers":                  llx.NilData,
+		"defaultUserPermissionGrantPoliciesAssigned":          llx.NilData,
+	}
+	if v := p.GetAllowInvitesFrom(); v != nil {
+		args["allowInvitesFrom"] = llx.StringData(v.String())
+	}
+	if v := p.GetGuestUserRoleId(); v != nil {
+		args["guestUserRoleId"] = llx.StringData(v.String())
+	}
+	if d := p.GetDefaultUserRolePermissions(); d != nil {
+		args["defaultUserAllowedToCreateApps"] = llx.BoolDataPtr(d.GetAllowedToCreateApps())
+		args["defaultUserAllowedToCreateSecurityGroups"] = llx.BoolDataPtr(d.GetAllowedToCreateSecurityGroups())
+		args["defaultUserAllowedToCreateTenants"] = llx.BoolDataPtr(d.GetAllowedToCreateTenants())
+		args["defaultUserAllowedToReadBitlockerKeysForOwnedDevice"] = llx.BoolDataPtr(d.GetAllowedToReadBitlockerKeysForOwnedDevice())
+		args["defaultUserAllowedToReadOtherUsers"] = llx.BoolDataPtr(d.GetAllowedToReadOtherUsers())
+		args["defaultUserPermissionGrantPoliciesAssigned"] = llx.ArrayData(llx.TArr2Raw(d.GetPermissionGrantPoliciesAssigned()), types.String)
+	}
+	return args
+}
+
+// initMicrosoftPoliciesTenantAuthorizationPolicy loads the policy when the
+// resource is reached by its own path (microsoft.policies.tenantAuthorizationPolicy),
+// which creates it without arguments; without this it would be an empty shell.
+func initMicrosoftPoliciesTenantAuthorizationPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if len(args) > 0 {
+		return args, nil, nil
+	}
+	parent, err := CreateResource(runtime, ResourceMicrosoftPolicies, map[string]*llx.RawData{})
+	if err != nil {
+		return nil, nil, err
+	}
+	policy := parent.(*mqlMicrosoftPolicies).GetTenantAuthorizationPolicy()
+	if policy.Error != nil {
+		return nil, nil, policy.Error
+	}
+	return nil, policy.Data, nil
 }

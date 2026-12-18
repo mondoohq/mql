@@ -9,7 +9,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/types"
-	"go.mongodb.org/atlas-sdk/v20250312024/admin"
+	"go.mongodb.org/atlas-sdk/v20250312029/admin"
 )
 
 // mqlMongodbatlasDataFederationInternal carries the project the instance was
@@ -39,11 +39,11 @@ func (r *mqlMongodbatlas) dataFederations() ([]any, error) {
 	if err != nil {
 		// An empty instance set is a real finding, so a denied read is null
 		// rather than an empty list.
-		if isAccessDenied(httpResp) {
+		if nullOnDenied(httpResp) {
 			r.DataFederations.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
-		return nil, err
+		return nil, atlasError(httpResp, err)
 	}
 
 	out := []any{}

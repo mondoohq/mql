@@ -1,0 +1,35 @@
+{
+  "request_id": "96d83ed7-a0a1-bcde-3b80-9f94069afee5",
+  "lease_id": "",
+  "renewable": false,
+  "lease_duration": 0,
+  "data": {
+    "allow_plaintext_backup": false,
+    "auto_rotate_period": 0,
+    "deletion_allowed": false,
+    "derived": false,
+    "exportable": false,
+    "imported_key": false,
+    "key_usages": [
+      "aead-encryption"
+    ],
+    "keys": {
+      "1": 1796134371
+    },
+    "latest_version": 1,
+    "latest_version_type": "aes256-gcm96",
+    "min_available_version": 0,
+    "min_decryption_version": 1,
+    "min_encryption_version": 0,
+    "name": "app",
+    "supports_decryption": true,
+    "supports_derivation": true,
+    "supports_encryption": true,
+    "supports_signing": false,
+    "type": "aes256-gcm96"
+  },
+  "wrap_info": null,
+  "warnings": null,
+  "auth": null,
+  "mount_type": "transit"
+}

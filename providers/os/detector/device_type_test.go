@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 )
 
@@ -341,6 +342,16 @@ func TestDetectDeviceType_LinuxWithVariantID(t *testing.T) {
 			},
 			expected: DeviceTypeServer,
 		},
+		{
+			// Synthetic: NetScout Hardened OS is an appliance OS; its os-release has no VARIANT_ID, so only the name match can classify it.
+			name: "netscout hardened os",
+			pf: &inventory.Platform{
+				Name:   "netscout-hardened-os",
+				Title:  "NetScout Hardened OS",
+				Family: []string{"redhat", "linux", "unix", "os"},
+			},
+			expected: DeviceTypeServer,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -530,6 +541,10 @@ func TestDetectDeviceType_LinuxNoSignals_DefaultServer(t *testing.T) {
 		{"wolfi", "wolfi", "Wolfi", []string{"linux", "unix", "os"}},
 		// detect-wizos.toml
 		{"wizos", "wizos", "WizOS", []string{"linux", "unix", "os"}},
+		// detect-alpaquita.toml
+		{"alpaquita", "alpaquita", "BellSoft Alpaquita Linux Stream (glibc)", []string{"linux", "unix", "os"}},
+		// detect-bellsoft-hardened-containers.toml
+		{"bellsoft hardened containers", "bellsoft-hardened-containers", "BellSoft Hardened Containers Stream (musl)", []string{"linux", "unix", "os"}},
 		// detect-buildroot.toml
 		{"buildroot", "buildroot", "Buildroot 2019.02.9", []string{"linux", "unix", "os"}},
 	}
@@ -634,18 +649,74 @@ func TestDetectDeviceType_ExistingMetadataPreserved(t *testing.T) {
 // Filesystem-based detection: systemd default.target
 // ---------------------------------------------------------------------------
 
-func TestDetectFromSystemdTarget_Graphical(t *testing.T) {
+// Synthetic: a desktop install, where enabling the display manager creates the
+// display-manager.service alias; no audited host had a display manager.
+func TestDetectFromSystemdTarget_GraphicalWithDisplayManager(t *testing.T) {
 	tmpDir := t.TempDir()
 	osFs := afero.NewBasePathFs(afero.NewOsFs(), tmpDir)
-	_ = osFs.MkdirAll("/etc/systemd/system", 0o755)
-	_ = afero.WriteFile(osFs, "/usr/lib/systemd/system/graphical.target", []byte("[Unit]\n"), 0o644)
+	require.NoError(t, osFs.MkdirAll("/etc/systemd/system", 0o755))
+	require.NoError(t, osFs.MkdirAll("/usr/lib/systemd/system", 0o755))
+	require.NoError(t, afero.WriteFile(osFs, "/usr/lib/systemd/system/graphical.target", []byte("[Unit]\n"), 0o644))
+	require.NoError(t, afero.WriteFile(osFs, "/usr/lib/systemd/system/gdm.service", []byte("[Unit]\n"), 0o644))
 	err := os.Symlink("/usr/lib/systemd/system/graphical.target", tmpDir+"/etc/systemd/system/default.target")
 	if err != nil {
 		t.Skip("cannot create symlinks on this filesystem")
 	}
+	require.NoError(t, os.Symlink(tmpDir+"/usr/lib/systemd/system/gdm.service", tmpDir+"/etc/systemd/system/display-manager.service"))
 
 	result := detectFromSystemdTarget(osFs)
 	assert.Equal(t, DeviceTypeWorkstation, result)
+}
+
+// Synthetic: openSUSE ships display-manager.service as a vendor unit with its
+// display manager packages.
+func TestDetectFromSystemdTarget_GraphicalWithVendorDisplayManager(t *testing.T) {
+	tmpDir := t.TempDir()
+	osFs := afero.NewBasePathFs(afero.NewOsFs(), tmpDir)
+	require.NoError(t, osFs.MkdirAll("/usr/lib/systemd/system", 0o755))
+	require.NoError(t, afero.WriteFile(osFs, "/usr/lib/systemd/system/display-manager.service", []byte("[Unit]\n"), 0o644))
+	err := os.Symlink("graphical.target", tmpDir+"/usr/lib/systemd/system/default.target")
+	if err != nil {
+		t.Skip("cannot create symlinks on this filesystem")
+	}
+
+	assert.Equal(t, DeviceTypeWorkstation, detectFromSystemdTarget(osFs))
+}
+
+// Measured: openSUSE Leap 15.6 and 16.1 and Ubuntu 26.10 EC2 images,
+// 2026-12-05. No /etc/systemd/system/default.target,
+// /usr/lib/systemd/system/default.target -> graphical.target,
+// display-manager.service not-found, /usr/share/xsessions empty or absent, no
+// /usr/share/wayland-sessions. All three are headless servers.
+func TestDetectFromSystemdTarget_VendorGraphicalHeadless(t *testing.T) {
+	tmpDir := t.TempDir()
+	osFs := afero.NewBasePathFs(afero.NewOsFs(), tmpDir)
+	_ = osFs.MkdirAll("/usr/lib/systemd/system", 0o755)
+	_ = osFs.MkdirAll("/usr/share/xsessions", 0o555)
+	_ = afero.WriteFile(osFs, "/usr/lib/systemd/system/graphical.target", []byte("[Unit]\n"), 0o644)
+	err := os.Symlink("graphical.target", tmpDir+"/usr/lib/systemd/system/default.target")
+	if err != nil {
+		t.Skip("cannot create symlinks on this filesystem")
+	}
+
+	assert.Equal(t, "", detectFromSystemdTarget(osFs))
+	assert.False(t, hasDesktopSessions(osFs))
+}
+
+// Synthetic: an admin set graphical.target in /etc on a host without a display
+// manager; /etc still takes precedence over the vendor multi-user link.
+func TestDetectFromSystemdTarget_EtcGraphicalNoDisplayManager(t *testing.T) {
+	tmpDir := t.TempDir()
+	osFs := afero.NewBasePathFs(afero.NewOsFs(), tmpDir)
+	_ = osFs.MkdirAll("/etc/systemd/system", 0o755)
+	_ = osFs.MkdirAll("/usr/lib/systemd/system", 0o755)
+	err := os.Symlink("/usr/lib/systemd/system/graphical.target", tmpDir+"/etc/systemd/system/default.target")
+	if err != nil {
+		t.Skip("cannot create symlinks on this filesystem")
+	}
+	require.NoError(t, os.Symlink("multi-user.target", tmpDir+"/usr/lib/systemd/system/default.target"))
+
+	assert.Equal(t, "", detectFromSystemdTarget(osFs))
 }
 
 func TestDetectFromSystemdTarget_MultiUser(t *testing.T) {
@@ -827,10 +898,12 @@ func TestDetectDeviceType_EnterpriseLinux(t *testing.T) {
 		{"eurolinux 9", "eurolinux", "EuroLinux 9.1 (Stockholm)", []string{"redhat", "linux", "unix", "os"}},
 		// detect-cloudlinux-9.toml
 		{"cloudlinux 9", "cloudlinux", "CloudLinux 9.6 (Vladimir Lyakhov)", []string{"redhat", "linux", "unix", "os"}},
+		// detect-alinux-3.toml
+		{"alibaba cloud linux 3", "alinux", "Alibaba Cloud Linux 3.2104 U13.4 (OpenAnolis Edition)", []string{"redhat", "linux", "unix", "os"}},
 		// detect-scientific.toml
 		{"scientific linux", "scientific", "Scientific Linux CERN SLC", []string{"redhat", "linux", "unix", "os"}},
 		// detect-centos-9-stream.toml
-		{"centos stream 9", "centos", "CentOS Stream 9", []string{"redhat", "linux", "unix", "os"}},
+		{"centos stream 9", "centos-stream", "CentOS Stream 9", []string{"redhat", "linux", "unix", "os"}},
 		// detect-hce-2.toml
 		{"huawei cloud euleros", "hce", "Huawei Cloud EulerOS 2.0 (x86_64)", []string{"euler", "linux", "unix", "os"}},
 		// detect-euleros-2.toml

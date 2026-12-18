@@ -49,6 +49,12 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 		conf.Options[connection.TokenOption] = string(token.Value)
 	}
 
+	if insecure, ok := flags["insecure"]; ok && insecure != nil {
+		if raw := insecure.RawData(); raw != nil && raw.Error == nil {
+			conf.Insecure, _ = raw.Value.(bool)
+		}
+	}
+
 	asset := inventory.Asset{
 		Connections: []*inventory.Config{conf},
 	}

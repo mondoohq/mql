@@ -293,6 +293,9 @@ func compileDictContainsEq(c *compiler, typ types.Type, ref uint64, id string, c
 			return types.Nil, errors.New("called '" + id + "' with wrong type; either provide a type " + typ.Label() + " value or write it as an expression (e.g. \"_ == 123\")")
 		}
 	}
+	if method == "containsAll" {
+		warnRepeatedLiterals(method, val)
+	}
 
 	// .containsNone
 	c.addChunk(&llx.Chunk{

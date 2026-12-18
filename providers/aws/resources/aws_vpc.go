@@ -15,6 +15,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws/arn"
 	"github.com/aws/aws-sdk-go-v2/service/ec2"
 	vpctypes "github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	"github.com/aws/smithy-go"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -167,6 +168,7 @@ func buildVpcResource(runtime *plugin.Runtime, region, accountID string, vpc vpc
 	}
 	mqlVpcRes.cacheCidrBlockAssociations = vpc.CidrBlockAssociationSet
 	mqlVpcRes.cacheIpv6CidrBlockAssociations = vpc.Ipv6CidrBlockAssociationSet
+	mqlVpcRes.cacheNetworkFirewallAssociations = vpc.NetworkFirewallAssociations
 	return mqlVpcRes, nil
 }
 
@@ -241,9 +243,49 @@ func (a *mqlAws) getVpcs(conn *connection.AwsConnection) []*jobpool.Job {
 type mqlAwsVpcInternal struct {
 	cacheCidrBlockAssociations     []vpctypes.VpcCidrBlockAssociation
 	cacheIpv6CidrBlockAssociations []vpctypes.VpcIpv6CidrBlockAssociation
+	// from DescribeVpcs; empty when the VPC has no internet gateway firewall
+	cacheNetworkFirewallAssociations []vpctypes.NetworkFirewallAssociation
 	// set when DescribeVpcEncryptionControls was denied, so callers can tell
 	// "unknown" apart from "no encryption control" (both yield a null field)
 	encryptionControlAccessDenied bool
+}
+
+func (a *mqlAwsVpc) networkFirewallAssociations() ([]any, error) {
+	res := []any{}
+	for _, assoc := range a.cacheNetworkFirewallAssociations {
+		firewallArn := convert.ToValue(assoc.FirewallArn)
+		if firewallArn == "" {
+			continue
+		}
+		r, err := CreateResource(a.MqlRuntime, ResourceAwsVpcNetworkFirewallAssociation,
+			map[string]*llx.RawData{
+				"__id":             llx.StringData(a.Arn.Data + "/networkFirewallAssociation/" + firewallArn),
+				"mode":             llx.StringData(string(assoc.FirewallMode)),
+				"onboardingStatus": llx.StringData(string(assoc.FirewallOnboardingStatus)),
+			})
+		if err != nil {
+			return nil, err
+		}
+		r.(*mqlAwsVpcNetworkFirewallAssociation).cacheFirewallArn = firewallArn
+		res = append(res, r)
+	}
+	return res, nil
+}
+
+type mqlAwsVpcNetworkFirewallAssociationInternal struct {
+	cacheFirewallArn string
+}
+
+func (a *mqlAwsVpcNetworkFirewallAssociation) firewall() (*mqlAwsNetworkfirewallFirewall, error) {
+	fw, err := networkFirewallByArn(a.MqlRuntime, a.cacheFirewallArn)
+	if err != nil {
+		return nil, err
+	}
+	if fw == nil {
+		a.Firewall.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return fw, nil
 }
 
 func (a *mqlAwsVpc) cidrBlockAssociations() ([]any, error) {
@@ -366,8 +408,7 @@ func (a *mqlAwsVpc) natGateways() ([]any, error) {
 	ctx := context.Background()
 	endpoints := []any{}
 
-	filters := conn.Filters.General.ToServerSideEc2Filters()
-	filters = append(filters, vpcFilter(vpcId))
+	filters := []vpctypes.Filter{vpcFilter(vpcId)}
 	params := &ec2.DescribeNatGatewaysInput{Filter: filters}
 	paginator := ec2.NewDescribeNatGatewaysPaginator(svc, params)
 	for paginator.HasMorePages() {
@@ -378,11 +419,6 @@ func (a *mqlAwsVpc) natGateways() ([]any, error) {
 		}
 
 		for _, gw := range natgateways.NatGateways {
-			if conn.Filters.General.MatchesExcludeTags(ec2TagsToMap(gw.Tags)) {
-				log.Debug().Interface("nat_gateway", gw.NatGatewayId).Msg("excluding nat gateway due to filters")
-				continue
-			}
-
 			mqlNatGat, err := newMqlAwsVpcNatgateway(a.MqlRuntime, a.Region.Data, gw)
 			if err != nil {
 				return nil, err
@@ -504,8 +540,7 @@ func (a *mqlAwsVpc) endpoints() ([]any, error) {
 	ctx := context.Background()
 	endpoints := []any{}
 
-	filters := conn.Filters.General.ToServerSideEc2Filters()
-	filters = append(filters, vpcFilter(vpcId))
+	filters := []vpctypes.Filter{vpcFilter(vpcId)}
 	params := &ec2.DescribeVpcEndpointsInput{Filters: filters}
 	paginator := ec2.NewDescribeVpcEndpointsPaginator(svc, params)
 	for paginator.HasMorePages() {
@@ -515,72 +550,111 @@ func (a *mqlAwsVpc) endpoints() ([]any, error) {
 		}
 
 		for _, endpoint := range endpointsRes.VpcEndpoints {
-			if conn.Filters.General.MatchesExcludeTags(ec2TagsToMap(endpoint.Tags)) {
-				log.Debug().Interface("vpc_endpoint", endpoint.VpcEndpointId).Msg("excluding vpc endpoint due to filters")
-				continue
-			}
-
-			subnetIds := make([]any, 0, len(endpoint.SubnetIds))
-			for _, subnet := range endpoint.SubnetIds {
-				subnetIds = append(subnetIds, subnet)
-			}
-
-			dnsEntries := make([]any, 0, len(endpoint.DnsEntries))
-			for _, entry := range endpoint.DnsEntries {
-				dnsEntries = append(dnsEntries, map[string]any{
-					"dnsName":      convert.ToValue(entry.DnsName),
-					"hostedZoneId": convert.ToValue(entry.HostedZoneId),
-				})
-			}
-
-			mqlEndpoint, err := CreateResource(a.MqlRuntime, ResourceAwsVpcEndpoint,
-				map[string]*llx.RawData{
-					"id":                llx.StringData(fmt.Sprintf("%s/%s", a.Region.Data, *endpoint.VpcEndpointId)),
-					"policyDocument":    llx.StringDataPtr(endpoint.PolicyDocument),
-					"privateDnsEnabled": llx.BoolDataPtr(endpoint.PrivateDnsEnabled),
-					"region":            llx.StringData(a.Region.Data),
-					"serviceName":       llx.StringDataPtr(endpoint.ServiceName),
-					"state":             llx.StringData(string(endpoint.State)),
-					"subnets":           llx.ArrayData(subnetIds, types.String),
-					"type":              llx.StringData(string(endpoint.VpcEndpointType)),
-					"vpc":               llx.StringDataPtr(endpoint.VpcId),
-					"createdAt":         llx.TimeDataPtr(endpoint.CreationTimestamp),
-					"dnsEntries":        llx.ArrayData(dnsEntries, types.Any),
-					"tags":              llx.MapData(toInterfaceMap(ec2TagsToMap(endpoint.Tags)), types.String),
-					"ipAddressType":     llx.StringData(string(endpoint.IpAddressType)),
-					"ownerId":           llx.StringDataPtr(endpoint.OwnerId),
-					"requesterManaged":  llx.BoolDataPtr(endpoint.RequesterManaged),
-				},
-			)
+			mqlEndpoint, err := newMqlAwsVpcEndpoint(a.MqlRuntime, a.Region.Data, conn.AccountId(), endpoint)
 			if err != nil {
 				return nil, err
 			}
-
-			ep := mqlEndpoint.(*mqlAwsVpcEndpoint)
-			ep.region = a.Region.Data
-			ep.accountID = conn.AccountId()
-			ep.cacheEndpointId = convert.ToValue(endpoint.VpcEndpointId)
-			// Cached separately from the deprecated subnets field so subnetRefs
-			// does not depend on a field that is due for removal.
-			ep.cacheSubnetIds = endpoint.SubnetIds
-
-			// Cache security group ARNs
-			sgArns := make([]string, len(endpoint.Groups))
-			for i, sg := range endpoint.Groups {
-				sgArns[i] = fmt.Sprintf(securityGroupArnPattern, a.Region.Data, conn.AccountId(), convert.ToValue(sg.GroupId))
-			}
-			ep.setSecurityGroupArns(sgArns)
-
-			// Cache route table IDs
-			ep.cacheRouteTableIds = endpoint.RouteTableIds
-
-			// Cache network interface IDs
-			ep.cacheNetworkInterfaceIds = endpoint.NetworkInterfaceIds
-
 			endpoints = append(endpoints, mqlEndpoint)
 		}
 	}
 	return endpoints, nil
+}
+
+// newMqlAwsVpcEndpoint builds an aws.vpc.endpoint from an SDK VpcEndpoint.
+// Shared by the per-VPC list and by references that resolve endpoints by id,
+// so both produce the same resource under the same cache key.
+func newMqlAwsVpcEndpoint(runtime *plugin.Runtime, region, accountID string, endpoint vpctypes.VpcEndpoint) (*mqlAwsVpcEndpoint, error) {
+	subnetIds := make([]any, 0, len(endpoint.SubnetIds))
+	for _, subnet := range endpoint.SubnetIds {
+		subnetIds = append(subnetIds, subnet)
+	}
+
+	dnsEntries := make([]any, 0, len(endpoint.DnsEntries))
+	for _, entry := range endpoint.DnsEntries {
+		dnsEntries = append(dnsEntries, map[string]any{
+			"dnsName":      convert.ToValue(entry.DnsName),
+			"hostedZoneId": convert.ToValue(entry.HostedZoneId),
+		})
+	}
+
+	mqlEndpoint, err := CreateResource(runtime, ResourceAwsVpcEndpoint,
+		map[string]*llx.RawData{
+			"id":                llx.StringData(fmt.Sprintf("%s/%s", region, convert.ToValue(endpoint.VpcEndpointId))),
+			"policyDocument":    llx.StringDataPtr(endpoint.PolicyDocument),
+			"privateDnsEnabled": llx.BoolDataPtr(endpoint.PrivateDnsEnabled),
+			"region":            llx.StringData(region),
+			"serviceName":       llx.StringDataPtr(endpoint.ServiceName),
+			"state":             llx.StringData(string(endpoint.State)),
+			"subnets":           llx.ArrayData(subnetIds, types.String),
+			"type":              llx.StringData(string(endpoint.VpcEndpointType)),
+			"vpc":               llx.StringDataPtr(endpoint.VpcId),
+			"createdAt":         llx.TimeDataPtr(endpoint.CreationTimestamp),
+			"dnsEntries":        llx.ArrayData(dnsEntries, types.Any),
+			"tags":              llx.MapData(toInterfaceMap(ec2TagsToMap(endpoint.Tags)), types.String),
+			"ipAddressType":     llx.StringData(string(endpoint.IpAddressType)),
+			"ownerId":           llx.StringDataPtr(endpoint.OwnerId),
+			"requesterManaged":  llx.BoolDataPtr(endpoint.RequesterManaged),
+		},
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	ep := mqlEndpoint.(*mqlAwsVpcEndpoint)
+	ep.region = region
+	ep.accountID = accountID
+	ep.cacheEndpointId = convert.ToValue(endpoint.VpcEndpointId)
+	// Cached separately from the deprecated subnets field so subnetRefs
+	// does not depend on a field that is due for removal.
+	ep.cacheSubnetIds = endpoint.SubnetIds
+
+	sgArns := make([]string, len(endpoint.Groups))
+	for i, sg := range endpoint.Groups {
+		sgArns[i] = fmt.Sprintf(securityGroupArnPattern, region, accountID, convert.ToValue(sg.GroupId))
+	}
+	ep.setSecurityGroupArns(sgArns)
+	ep.cacheRouteTableIds = endpoint.RouteTableIds
+	ep.cacheNetworkInterfaceIds = endpoint.NetworkInterfaceIds
+	return ep, nil
+}
+
+// vpcEndpointsByIds resolves VPC endpoint ids in one region with a single
+// DescribeVpcEndpoints call. Ids that no longer exist, or that belong to
+// another account, are left out rather than failing the lookup.
+func vpcEndpointsByIds(runtime *plugin.Runtime, region string, ids []string) ([]any, error) {
+	res := []any{}
+	want := []string{}
+	for _, id := range ids {
+		if id != "" {
+			want = append(want, id)
+		}
+	}
+	if len(want) == 0 {
+		return res, nil
+	}
+	conn := runtime.Connection.(*connection.AwsConnection)
+	svc := conn.Ec2(region)
+	ctx := context.Background()
+	for _, id := range want {
+		// One id per call: an unknown id fails the whole request with
+		// InvalidVpcEndpointId.NotFound, which would hide the ids that exist.
+		resp, err := svc.DescribeVpcEndpoints(ctx, &ec2.DescribeVpcEndpointsInput{VpcEndpointIds: []string{id}})
+		if err != nil {
+			if isVpcEndpointNotFoundError(err) {
+				log.Debug().Str("vpcEndpoint", id).Str("region", region).Msg("vpc endpoint not found, skipping it")
+				continue
+			}
+			return nil, err
+		}
+		for _, endpoint := range resp.VpcEndpoints {
+			ep, err := newMqlAwsVpcEndpoint(runtime, region, conn.AccountId(), endpoint)
+			if err != nil {
+				return nil, err
+			}
+			res = append(res, ep)
+		}
+	}
+	return res, nil
 }
 
 func (a *mqlAwsVpcServiceEndpoint) id() (string, error) {
@@ -596,8 +670,7 @@ func (a *mqlAwsVpc) serviceEndpoints() ([]any, error) {
 		endpoints = []any{}
 	)
 
-	filters := conn.Filters.General.ToServerSideEc2Filters()
-	filters = append(filters, vpcFilter(vpcID))
+	filters := []vpctypes.Filter{vpcFilter(vpcID)}
 	paginator := ec2.NewDescribeVpcEndpointsPaginator(svc, &ec2.DescribeVpcEndpointsInput{Filters: filters})
 	for paginator.HasMorePages() {
 		resp, err := paginator.NextPage(ctx)
@@ -606,11 +679,6 @@ func (a *mqlAwsVpc) serviceEndpoints() ([]any, error) {
 		}
 
 		for _, endpoint := range resp.VpcEndpoints {
-			if conn.Filters.General.MatchesExcludeTags(ec2TagsToMap(endpoint.Tags)) {
-				log.Debug().Interface("vpc_endpoint", endpoint.VpcEndpointId).Msg("excluding vpc endpoint due to filters")
-				continue
-			}
-
 			dnsNames := convert.Into(endpoint.DnsEntries,
 				func(d vpctypes.DnsEntry) any { return convert.ToValue(d.DnsName) },
 			)
@@ -1007,22 +1075,19 @@ func (a *mqlAwsVpc) routeTables() ([]any, error) {
 	ctx := context.Background()
 	res := []any{}
 
-	filters := conn.Filters.General.ToServerSideEc2Filters()
-	filters = append(filters, vpcFilter(vpcVal))
+	filters := []vpctypes.Filter{vpcFilter(vpcVal)}
 	params := &ec2.DescribeRouteTablesInput{Filters: filters}
 	paginator := ec2.NewDescribeRouteTablesPaginator(svc, params)
 	for paginator.HasMorePages() {
 		routeTables, err := paginator.NextPage(ctx)
 		if err != nil {
+			if Is400AccessDeniedError(err) {
+				return nil, llx.Forbidden(err, llx.WithPermissions("ec2:DescribeRouteTables"))
+			}
 			return nil, err
 		}
 
 		for _, routeTable := range routeTables.RouteTables {
-			if conn.Filters.General.MatchesExcludeTags(ec2TagsToMap(routeTable.Tags)) {
-				log.Debug().Interface("route_table", routeTable.RouteTableId).Msg("excluding route table due to filters")
-				continue
-			}
-
 			mqlRouteTable, err := CreateResource(a.MqlRuntime, ResourceAwsVpcRoutetable,
 				map[string]*llx.RawData{
 					"arn":    llx.StringData(fmt.Sprintf(routeTableArnPattern, a.Region.Data, conn.AccountId(), convert.ToValue(routeTable.RouteTableId))),
@@ -1054,6 +1119,7 @@ type mqlAwsVpcRoutetableRouteInternal struct {
 	cacheTransitGatewayId            string
 	cacheVpcPeeringConnectionId      string
 	cacheEgressOnlyInternetGatewayId string
+	cacheIgwFirewallArn              string
 	region                           string
 }
 
@@ -1175,6 +1241,22 @@ func (a *mqlAwsVpcRoutetableRoute) egressOnlyInternetGateway() (*mqlAwsEc2Egress
 	return res.(*mqlAwsEc2EgressOnlyInternetGateway), nil
 }
 
+func (a *mqlAwsVpcRoutetableRoute) igwFirewall() (*mqlAwsNetworkfirewallFirewall, error) {
+	if a.cacheIgwFirewallArn == "" {
+		a.IgwFirewall.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	fw, err := networkFirewallByArn(a.MqlRuntime, a.cacheIgwFirewallArn)
+	if err != nil {
+		return nil, err
+	}
+	if fw == nil {
+		a.IgwFirewall.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return fw, nil
+}
+
 func (a *mqlAwsVpcRoutetableRoute) managedPrefixList() (*mqlAwsEc2ManagedPrefixList, error) {
 	plID := a.cacheDestinationPrefixListId
 	if plID == "" {
@@ -1223,6 +1305,12 @@ func (a *mqlAwsVpcRoutetable) routeEntries() ([]any, error) {
 			"coreNetworkArn":           llx.StringData(convert.ToValue(route.CoreNetworkArn)),
 			"origin":                   llx.StringData(string(route.Origin)),
 			"state":                    llx.StringData(string(route.State)),
+			"igwFirewallStatus":        llx.NilData,
+		}
+		var igwFirewallArn string
+		if route.IgwFirewall != nil {
+			igwFirewallArn = convert.ToValue(route.IgwFirewall.FirewallArn)
+			args["igwFirewallStatus"] = llx.StringData(string(route.IgwFirewall.Status))
 		}
 
 		mqlRoute, err := CreateResource(a.MqlRuntime, "aws.vpc.routetable.route", args)
@@ -1236,6 +1324,7 @@ func (a *mqlAwsVpcRoutetable) routeEntries() ([]any, error) {
 		mqlRoute.(*mqlAwsVpcRoutetableRoute).cacheTransitGatewayId = convert.ToValue(route.TransitGatewayId)
 		mqlRoute.(*mqlAwsVpcRoutetableRoute).cacheVpcPeeringConnectionId = convert.ToValue(route.VpcPeeringConnectionId)
 		mqlRoute.(*mqlAwsVpcRoutetableRoute).cacheEgressOnlyInternetGatewayId = convert.ToValue(route.EgressOnlyInternetGatewayId)
+		mqlRoute.(*mqlAwsVpcRoutetableRoute).cacheIgwFirewallArn = igwFirewallArn
 		mqlRoute.(*mqlAwsVpcRoutetableRoute).region = a.Region.Data
 		res = append(res, mqlRoute)
 	}
@@ -1312,89 +1401,96 @@ func (a *mqlAwsVpcSubnet) vpc() (*mqlAwsVpc, error) {
 	return mqlVpc.(*mqlAwsVpc), nil
 }
 
+// routeTable returns the route table AWS applies to the subnet: its explicit
+// association, else the VPC's main route table. The tables come from the
+// VPC's routeTables list, so every subnet of a VPC shares one
+// DescribeRouteTables walk instead of paying for its own.
 func (a *mqlAwsVpcSubnet) routeTable() (*mqlAwsVpcRoutetable, error) {
-	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
-	region := a.Region.Data
-	subnetId := a.Id.Data
-	vpcId := a.cacheVpcId
-
-	svc := conn.Ec2(region)
-	ctx := context.Background()
-
 	// If we don't have the VPC ID cached, we need to look it up
-	if vpcId == "" {
-		subnets, err := svc.DescribeSubnets(ctx, &ec2.DescribeSubnetsInput{
-			SubnetIds: []string{subnetId},
+	if a.cacheVpcId == "" {
+		conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+		subnets, err := conn.Ec2(a.Region.Data).DescribeSubnets(context.Background(), &ec2.DescribeSubnetsInput{
+			SubnetIds: []string{a.Id.Data},
 		})
 		if err != nil {
+			if Is400AccessDeniedError(err) {
+				return nil, llx.Forbidden(err, llx.WithPermissions("ec2:DescribeSubnets"))
+			}
 			return nil, err
 		}
 		if len(subnets.Subnets) > 0 {
-			vpcId = convert.ToValue(subnets.Subnets[0].VpcId)
+			a.cacheVpcId = convert.ToValue(subnets.Subnets[0].VpcId)
 		}
 	}
 
-	if vpcId == "" {
+	if a.cacheVpcId == "" {
 		a.RouteTable.State = plugin.StateIsNull | plugin.StateIsSet
 		return nil, nil
 	}
-
-	// Get all route tables for this VPC
-	params := &ec2.DescribeRouteTablesInput{
-		Filters: []vpctypes.Filter{{Name: aws.String("vpc-id"), Values: []string{vpcId}}},
-	}
-
-	paginator := ec2.NewDescribeRouteTablesPaginator(svc, params)
-	var mainRouteTable *vpctypes.RouteTable
-	var explicitRouteTable *vpctypes.RouteTable
-
-	for paginator.HasMorePages() {
-		routeTables, err := paginator.NextPage(ctx)
-		if err != nil {
-			return nil, err
-		}
-
-		for i := range routeTables.RouteTables {
-			rt := routeTables.RouteTables[i]
-			for _, assoc := range rt.Associations {
-				// Check if this is the main route table
-				if assoc.Main != nil && *assoc.Main {
-					mainRouteTable = &rt
-				}
-				// Check if this route table has an explicit association with our subnet
-				if assoc.SubnetId != nil && *assoc.SubnetId == subnetId {
-					explicitRouteTable = &rt
-				}
-			}
-		}
-	}
-
-	// Use explicit association if exists, otherwise fall back to main route table
-	var routeTableToReturn *vpctypes.RouteTable
-	if explicitRouteTable != nil {
-		routeTableToReturn = explicitRouteTable
-	} else if mainRouteTable != nil {
-		routeTableToReturn = mainRouteTable
-	}
-
-	if routeTableToReturn == nil {
-		a.RouteTable.State = plugin.StateIsNull | plugin.StateIsSet
-		return nil, nil
-	}
-
-	mqlRouteTable, err := CreateResource(a.MqlRuntime, ResourceAwsVpcRoutetable,
-		map[string]*llx.RawData{
-			"arn":    llx.StringData(fmt.Sprintf(routeTableArnPattern, region, conn.AccountId(), convert.ToValue(routeTableToReturn.RouteTableId))),
-			"id":     llx.StringDataPtr(routeTableToReturn.RouteTableId),
-			"region": llx.StringData(region),
-			"tags":   llx.MapData(toInterfaceMap(ec2TagsToMap(routeTableToReturn.Tags)), types.String),
-		})
+	// vpc() rather than GetVpc(): the field may have been resolved to null
+	// before the lookup above filled in the VPC ID.
+	vpc, err := a.vpc()
 	if err != nil {
 		return nil, err
 	}
-	mqlRouteTable.(*mqlAwsVpcRoutetable).cacheAssociations = routeTableToReturn.Associations
-	mqlRouteTable.(*mqlAwsVpcRoutetable).cacheRoutes = routeTableToReturn.Routes
-	return mqlRouteTable.(*mqlAwsVpcRoutetable), nil
+	if vpc == nil {
+		a.RouteTable.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	tables := vpc.GetRouteTables()
+	if tables.Error != nil {
+		return nil, tables.Error
+	}
+
+	routeTables := make([]*mqlAwsVpcRoutetable, 0, len(tables.Data))
+	for _, t := range tables.Data {
+		if rt, ok := t.(*mqlAwsVpcRoutetable); ok {
+			routeTables = append(routeTables, rt)
+		}
+	}
+	rt := subnetRouteTable(routeTables, a.Id.Data)
+	if rt == nil {
+		a.RouteTable.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	return rt, nil
+}
+
+// subnetRouteTable picks the route table that applies to a subnet from its
+// VPC's route tables: the one explicitly associated with the subnet, else the
+// VPC's main route table. An association that is being removed, was removed or
+// failed does not apply. It returns nil when neither exists.
+func subnetRouteTable(tables []*mqlAwsVpcRoutetable, subnetId string) *mqlAwsVpcRoutetable {
+	var main *mqlAwsVpcRoutetable
+	for _, rt := range tables {
+		for _, assoc := range rt.cacheAssociations {
+			if !routeTableAssociationApplies(assoc) {
+				continue
+			}
+			if subnetId != "" && convert.ToValue(assoc.SubnetId) == subnetId {
+				return rt
+			}
+			if convert.ToValue(assoc.Main) {
+				main = rt
+			}
+		}
+	}
+	return main
+}
+
+// routeTableAssociationApplies reports whether a route table association is
+// in effect. One the API reports without a state is taken to be in effect.
+func routeTableAssociationApplies(assoc vpctypes.RouteTableAssociation) bool {
+	if assoc.AssociationState == nil {
+		return true
+	}
+	switch assoc.AssociationState.State {
+	case vpctypes.RouteTableAssociationStateCodeDisassociating,
+		vpctypes.RouteTableAssociationStateCodeDisassociated,
+		vpctypes.RouteTableAssociationStateCodeFailed:
+		return false
+	}
+	return true
 }
 
 func (a *mqlAwsVpc) subnets() ([]any, error) {
@@ -1405,8 +1501,7 @@ func (a *mqlAwsVpc) subnets() ([]any, error) {
 	ctx := context.Background()
 	res := []any{}
 
-	filters := conn.Filters.General.ToServerSideEc2Filters()
-	filters = append(filters, vpcFilter(vpcVal))
+	filters := []vpctypes.Filter{vpcFilter(vpcVal)}
 	params := &ec2.DescribeSubnetsInput{Filters: filters}
 	paginator := ec2.NewDescribeSubnetsPaginator(svc, params)
 	for paginator.HasMorePages() {
@@ -1416,11 +1511,6 @@ func (a *mqlAwsVpc) subnets() ([]any, error) {
 		}
 
 		for _, subnet := range subnets.Subnets {
-			if conn.Filters.General.MatchesExcludeTags(ec2TagsToMap(subnet.Tags)) {
-				log.Debug().Interface("subnet", subnet.SubnetId).Msg("excluding subnet due to filters")
-				continue
-			}
-
 			tagsMap := ec2TagsToMap(subnet.Tags)
 			var ipv6CidrBlock string
 			if len(subnet.Ipv6CidrBlockAssociationSet) > 0 && subnet.Ipv6CidrBlockAssociationSet[0].Ipv6CidrBlock != nil {
@@ -1429,20 +1519,21 @@ func (a *mqlAwsVpc) subnets() ([]any, error) {
 
 			subnetResource, err := CreateResource(a.MqlRuntime, ResourceAwsVpcSubnet,
 				map[string]*llx.RawData{
-					"arn":                         llx.StringData(fmt.Sprintf(subnetArnPattern, a.Region.Data, conn.AccountId(), convert.ToValue(subnet.SubnetId))),
-					"assignIpv6AddressOnCreation": llx.BoolDataPtr(subnet.AssignIpv6AddressOnCreation),
-					"availabilityZone":            llx.StringDataPtr(subnet.AvailabilityZone),
-					"availableIpAddressCount":     llx.IntDataPtr(subnet.AvailableIpAddressCount),
-					"cidrs":                       llx.StringDataPtr(subnet.CidrBlock),
-					"defaultForAvailabilityZone":  llx.BoolDataPtr(subnet.DefaultForAz),
-					"id":                          llx.StringDataPtr(subnet.SubnetId),
-					"ipv6CidrBlock":               llx.StringData(ipv6CidrBlock),
-					"mapPublicIpOnLaunch":         llx.BoolDataPtr(subnet.MapPublicIpOnLaunch),
-					"name":                        llx.StringData(tagsMap["Name"]),
-					"ownerId":                     llx.StringDataPtr(subnet.OwnerId),
-					"region":                      llx.StringData(a.Region.Data),
-					"state":                       llx.StringData(string(subnet.State)),
-					"tags":                        llx.MapData(toInterfaceMap(tagsMap), types.String),
+					"arn":                             llx.StringData(fmt.Sprintf(subnetArnPattern, a.Region.Data, conn.AccountId(), convert.ToValue(subnet.SubnetId))),
+					"assignIpv6AddressOnCreation":     llx.BoolDataPtr(subnet.AssignIpv6AddressOnCreation),
+					"availabilityZone":                llx.StringDataPtr(subnet.AvailabilityZone),
+					"availableIpAddressCount":         llx.IntDataPtr(subnet.AvailableIpAddressCount),
+					"cidrs":                           llx.StringDataPtr(subnet.CidrBlock),
+					"defaultForAvailabilityZone":      llx.BoolDataPtr(subnet.DefaultForAz),
+					"id":                              llx.StringDataPtr(subnet.SubnetId),
+					"ipv6CidrBlock":                   llx.StringData(ipv6CidrBlock),
+					"mapPublicIpOnLaunch":             llx.BoolDataPtr(subnet.MapPublicIpOnLaunch),
+					"name":                            llx.StringData(tagsMap["Name"]),
+					"ownerId":                         llx.StringDataPtr(subnet.OwnerId),
+					"region":                          llx.StringData(a.Region.Data),
+					"state":                           llx.StringData(string(subnet.State)),
+					"tags":                            llx.MapData(toInterfaceMap(tagsMap), types.String),
+					"networkFirewallConnectivityType": subnetFirewallConnectivityData(subnet.NetworkFirewallConnectivityType),
 				})
 			if err != nil {
 				return nil, err
@@ -1455,6 +1546,16 @@ func (a *mqlAwsVpc) subnets() ([]any, error) {
 		}
 	}
 	return res, nil
+}
+
+// subnetFirewallConnectivityData returns the subnet's internet gateway
+// firewall connectivity type, or null when DescribeSubnets omits it because
+// the VPC has no internet gateway firewall.
+func subnetFirewallConnectivityData(v vpctypes.NetworkFirewallConnectivityType) *llx.RawData {
+	if v == "" {
+		return llx.NilData
+	}
+	return llx.StringData(string(v))
 }
 
 func initAwsVpcSubnet(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -1538,6 +1639,7 @@ func initAwsVpcSubnet(runtime *plugin.Runtime, args map[string]*llx.RawData) (ma
 		args["region"] = llx.StringData(region)
 		args["state"] = llx.StringData(string(subnet.State))
 		args["tags"] = llx.MapData(toInterfaceMap(tagsMap), types.String)
+		args["networkFirewallConnectivityType"] = subnetFirewallConnectivityData(subnet.NetworkFirewallConnectivityType)
 
 		res, err := CreateResource(runtime, ResourceAwsVpcSubnet, args)
 		if err != nil {
@@ -1666,9 +1768,67 @@ func initAwsVpc(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[stri
 		}
 	}
 
+	// The list holds only the VPCs that carry the discovery's tag filters, so
+	// a VPC that another resource references (a subnet of a SageMaker model,
+	// a security group peer) may be missing from it. Describe that one VPC
+	// directly, as the region-aware path above does.
+	if vpcId != "" {
+		vpc, err := describeVpcInRegions(runtime, vpcId)
+		if err != nil {
+			return nil, nil, err
+		}
+		if vpc != nil {
+			return args, vpc, nil
+		}
+	}
+
 	return nil, nil, errors.New("vpc does not exist")
 }
 
+// describeVpcInRegions looks one VPC up by its ID in each region of the
+// connection and returns nil when no region has it.
+func describeVpcInRegions(runtime *plugin.Runtime, vpcId string) (*mqlAwsVpc, error) {
+	conn := runtime.Connection.(*connection.AwsConnection)
+	regions, err := conn.Regions()
+	if err != nil {
+		return nil, err
+	}
+	for _, region := range regions {
+		resp, err := conn.Ec2(region).DescribeVpcs(context.Background(), &ec2.DescribeVpcsInput{
+			VpcIds: []string{vpcId},
+		})
+		if err != nil {
+			if isVpcNotFoundError(err) || Is400AccessDeniedError(err) || IsServiceNotAvailableInRegionError(err) {
+				continue
+			}
+			return nil, err
+		}
+		if len(resp.Vpcs) > 0 {
+			return buildVpcResource(runtime, region, conn.AccountId(), resp.Vpcs[0])
+		}
+	}
+	return nil, nil
+}
+
+// isVpcEndpointNotFoundError reports whether DescribeVpcEndpoints rejected an
+// endpoint ID because the region has no such endpoint visible to this account.
+func isVpcEndpointNotFoundError(err error) bool {
+	var apiErr smithy.APIError
+	return errors.As(err, &apiErr) && strings.HasPrefix(apiErr.ErrorCode(), "InvalidVpcEndpointId.")
+}
+
+// isVpcNotFoundError reports whether DescribeVpcs rejected a VPC ID because
+// the region has no such VPC.
+func isVpcNotFoundError(err error) bool {
+	var apiErr smithy.APIError
+	return errors.As(err, &apiErr) && apiErr.ErrorCode() == "InvalidVpcID.NotFound"
+}
+
+// vpcFilter scopes a lookup to the resources of one VPC. Such a lookup takes
+// only this filter, not the discovery tag filters: those select which assets
+// are scanned, and a scanned asset's VPC is read in full, or checks that
+// follow it (its route tables, subnets, security groups) change their result
+// with the filter (#11178).
 func vpcFilter(vpcId string) vpctypes.Filter {
 	return vpctypes.Filter{
 		Name:   aws.String("vpc-id"),
@@ -1732,8 +1892,7 @@ func (a *mqlAwsVpc) securityGroups() ([]any, error) {
 	ctx := context.Background()
 	sgs := []any{}
 
-	filters := conn.Filters.General.ToServerSideEc2Filters()
-	filters = append(filters, vpcFilter(vpcId))
+	filters := []vpctypes.Filter{vpcFilter(vpcId)}
 	params := &ec2.DescribeSecurityGroupsInput{Filters: filters}
 	paginator := ec2.NewDescribeSecurityGroupsPaginator(svc, params)
 
@@ -1744,11 +1903,6 @@ func (a *mqlAwsVpc) securityGroups() ([]any, error) {
 		}
 
 		for _, sg := range resp.SecurityGroups {
-			if conn.Filters.General.MatchesExcludeTags(ec2TagsToMap(sg.Tags)) {
-				log.Debug().Interface("security_group", sg.GroupId).Msg("excluding security group due to filters")
-				continue
-			}
-
 			mqlSg, err := NewResource(a.MqlRuntime, ResourceAwsEc2Securitygroup,
 				map[string]*llx.RawData{
 					"arn": llx.StringData(fmt.Sprintf(securityGroupArnPattern, a.Region.Data, conn.AccountId(), convert.ToValue(sg.GroupId))),
@@ -1772,8 +1926,7 @@ func (a *mqlAwsVpc) networkAcls() ([]any, error) {
 	ctx := context.Background()
 	acls := []any{}
 
-	filters := conn.Filters.General.ToServerSideEc2Filters()
-	filters = append(filters, vpcFilter(vpcId))
+	filters := []vpctypes.Filter{vpcFilter(vpcId)}
 	params := &ec2.DescribeNetworkAclsInput{Filters: filters}
 	paginator := ec2.NewDescribeNetworkAclsPaginator(svc, params)
 
@@ -1784,11 +1937,6 @@ func (a *mqlAwsVpc) networkAcls() ([]any, error) {
 		}
 
 		for _, acl := range resp.NetworkAcls {
-			if conn.Filters.General.MatchesExcludeTags(ec2TagsToMap(acl.Tags)) {
-				log.Debug().Interface("network_acl", acl.NetworkAclId).Msg("excluding network acl due to filters")
-				continue
-			}
-
 			mqlAcl, err := NewResource(a.MqlRuntime, ResourceAwsEc2Networkacl,
 				map[string]*llx.RawData{
 					"arn": llx.StringData(fmt.Sprintf(networkAclArnPattern, a.Region.Data, conn.AccountId(), convert.ToValue(acl.NetworkAclId))),
@@ -2324,7 +2472,7 @@ func (a *mqlAwsVpcFlowlog) s3Bucket() (*mqlAwsS3Bucket, error) {
 		a.S3Bucket.State = plugin.StateIsNull | plugin.StateIsSet
 		return nil, nil
 	}
-	bucketName := strings.Split(parsed.Resource, "/")[0]
+	bucketName, _, _ := strings.Cut(parsed.Resource, "/")
 	if bucketName == "" {
 		a.S3Bucket.State = plugin.StateIsNull | plugin.StateIsSet
 		return nil, nil

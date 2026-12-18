@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"strings"
+	"unicode/utf16"
 
 	"github.com/rs/zerolog/log"
 	"golang.org/x/text/encoding/unicode"
@@ -92,14 +93,95 @@ func SplitInvocation(cmd string) (argv []string, ok bool) {
 	return nil, false
 }
 
+// UTF8Output is the statement that makes Windows PowerShell write stdout and
+// stderr as UTF-8. Without it, powershell.exe writes them in the console's
+// OEM code page: 932 (Shift-JIS) on a Japanese host, 850 or 437 on Western
+// European and US ones. mql reads command output as UTF-8, so every character
+// outside ASCII would arrive garbled. In Shift-JIS it is worse: the second
+// byte of characters such as ソ (83 5C) and 表 (95 5C) is a backslash, which
+// escapes the next character of the JSON string the name sits in, so the
+// whole ConvertTo-Json output can fail to parse.
+//
+// WinRM does not need it: its shell already runs in code page 65001.
+const UTF8Output = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; "
+
+// WithUTF8Output rewrites a Windows PowerShell invocation built by Encode or
+// Wrap so its script starts with UTF8Output. Transports whose PowerShell
+// writes in the OEM code page (local and SSH) run the rewritten command;
+// callers keep building and recording the command without it.
+//
+// ok is false for anything else: a command that is not a powershell.exe
+// invocation (pwsh from EncodeUnix runs on Unix, where output is UTF-8
+// already), and one that would no longer fit a Windows command line, which
+// then runs as it is rather than not at all.
+func WithUTF8Output(command string) (string, bool) {
+	argv, ok := SplitInvocation(command)
+	if !ok {
+		return "", false
+	}
+	switch strings.ToLower(argv[0]) {
+	case "powershell", "powershell.exe":
+	default:
+		return "", false
+	}
+
+	var res string
+	switch {
+	case len(argv) == 4 && argv[2] == "-EncodedCommand":
+		script, err := base64.StdEncoding.DecodeString(argv[3])
+		if err != nil || len(script)%2 != 0 {
+			return "", false
+		}
+		prefix, err := unicode.UTF16(unicode.LittleEndian, unicode.IgnoreBOM).NewEncoder().Bytes([]byte(UTF8Output))
+		if err != nil {
+			return "", false
+		}
+		// both halves are UTF-16LE, so the bytes join into one script
+		res = argv[0] + " -NoProfile -EncodedCommand " + base64.StdEncoding.EncodeToString(append(prefix, script...))
+	case len(argv) == 3 && argv[1] == "-c":
+		res = argv[0] + " -c \"" + UTF8Output + argv[2] + "\""
+	default:
+		return "", false
+	}
+
+	if commandLength(res) > MaxCommandLength {
+		return "", false
+	}
+	return res, true
+}
+
+// commandLength counts the UTF-16 code units in s, the unit of the Windows
+// command line limit.
+func commandLength(s string) int {
+	n := 0
+	for _, r := range s {
+		if utf16.RuneLen(r) == 2 {
+			n += 2
+		} else {
+			n++
+		}
+	}
+	return n
+}
+
 // SingleQuote renders a value as a PowerShell single quoted string.
 // Single quoting is what makes a Windows path safe to interpolate: no escape
 // sequence is recognized inside it, so a backslash stays a backslash and a $
 // is not expanded. Only the quote character itself needs escaping, by
-// doubling it.
+// doubling it. PowerShell reads the typographic quotes U+2018 to U+201B as
+// that character too, so `x’; whoami; ’` would end the string and run
+// whoami. A file name on the target can carry one, so each is doubled as well.
 func SingleQuote(v string) string {
-	return "'" + strings.ReplaceAll(v, "'", "''") + "'"
+	return "'" + singleQuoteEscaper.Replace(v) + "'"
 }
+
+var singleQuoteEscaper = strings.NewReplacer(
+	"'", "''",
+	"‘", "‘‘",
+	"’", "’’",
+	"‚", "‚‚",
+	"‛", "‛‛",
+)
 
 // Encode encodes a long powershell script as base64 and returns the wrapped command
 //
@@ -109,30 +191,31 @@ func SingleQuote(v string) string {
 // deactivates loading powershell profile
 // https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/powershell
 func Encode(cmd string) string {
-	// avoid messages to stderr that are not required in our execution
-	script := "$ProgressPreference='SilentlyContinue';" + cmd
-
-	encodedScript, err := ToBase64String(script)
-	if err != nil {
-		// Ignore this for now to keep the method interface identical
-		// lets see if this becomes an issue
-		log.Error().Err(err).Msg("could not encode powershell command")
-	}
-	return fmt.Sprintf("powershell.exe -NoProfile -EncodedCommand %s", encodedScript)
+	return encodeWith("powershell.exe", cmd, ToBase64String)
 }
 
 // EncodeUnix is equivalent to Encode for running powershell script on unix systems
 func EncodeUnix(cmd string) string {
+	return encodeWith("pwsh", cmd, ToBase64String)
+}
+
+// encodeWith builds `<interpreter> -NoProfile -EncodedCommand <payload>`.
+//
+// If the script cannot be encoded, it returns a command that fails with a
+// clear message instead of one with an empty payload: `-EncodedCommand ` with
+// nothing after it runs as a no-op that exits 0, which a caller would read as
+// "the queried thing is absent" rather than as an error. The signature stays
+// a plain string so that the many callers keep compiling.
+func encodeWith(interpreter, cmd string, encode func(string) (string, error)) string {
 	// avoid messages to stderr that are not required in our execution
 	script := "$ProgressPreference='SilentlyContinue';" + cmd
 
-	encodedScript, err := ToBase64String(script)
-	if err != nil {
-		// Ignore this for now to keep the method interface identical
-		// lets see if this becomes an issue
+	encodedScript, err := encode(script)
+	if err != nil || encodedScript == "" {
 		log.Error().Err(err).Msg("could not encode powershell command")
+		return interpreter + " -NoProfile -Command \"throw 'mql: could not encode the PowerShell command'\""
 	}
-	return fmt.Sprintf("pwsh -NoProfile -EncodedCommand %s", encodedScript)
+	return fmt.Sprintf("%s -NoProfile -EncodedCommand %s", interpreter, encodedScript)
 }
 
 // ToBase64String encodes a powershell script to a UTF16-LE, base64 encoded string
@@ -150,9 +233,18 @@ func ToBase64String(script string) (string, error) {
 	return base64.StdEncoding.EncodeToString([]byte(encoded)), nil
 }
 
-// Wrap runs a powershell script by calling powershell. Note that this is not encoded and therefore does not support
-// multiline scripts or special characters. You should use Encode for that or ensure the script is a single line and
-// does use semicolons to separate commands.
+// Wrap runs a powershell script by calling powershell. The script is passed
+// as plain text, so it must be a single line (separate commands with
+// semicolons); use Encode for multi-line scripts. A script containing a
+// double quote is encoded automatically, since the quote would end the -c
+// argument.
 func Wrap(cmd string) string {
+	// A double quote in the script would end the -c "..." argument early,
+	// and the rest would reach the shell as separate arguments. Such a script
+	// is encoded instead; every other script keeps the plain form (and the
+	// command string that mock fixtures key on).
+	if strings.Contains(cmd, `"`) {
+		return Encode(cmd)
+	}
 	return fmt.Sprintf("powershell -c \"%s\"", cmd)
 }

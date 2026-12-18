@@ -126,7 +126,7 @@ func singleSubscriptionFilter(filterOpts map[string]string) (string, bool) {
 		return "", false
 	}
 	var ids []string
-	for _, part := range strings.Split(raw, ",") {
+	for part := range strings.SplitSeq(raw, ",") {
 		if id := strings.TrimSpace(part); id != "" {
 			ids = append(ids, id)
 		}
@@ -285,13 +285,17 @@ func (s *Service) connect(req *plugin.ConnectReq, callback plugin.ProviderCallba
 		}
 
 		asset.Connections[0].Id = conn.ID()
+		getData := resources.GetData
+		if azConn, ok := conn.(*connection.AzureConnection); ok {
+			getData = resources.GetDataFunc(azConn.Filters.General)
+		}
 		return plugin.NewRuntime(
 			conn,
 			callback,
 			req.HasRecording,
 			resources.CreateResource,
 			resources.NewResource,
-			resources.GetData,
+			getData,
 			resources.SetData,
 			upstream), nil
 	})

@@ -6,12 +6,15 @@ package plugin
 import (
 	"bytes"
 	"context"
+	"errors"
 	"runtime/debug"
 	"time"
 	"unicode/utf8"
 
 	plugin "github.com/hashicorp/go-plugin"
 	"github.com/rs/zerolog/log"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/diagnostics"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/encoding"
@@ -75,7 +78,8 @@ func (m *GRPCClient) connect(req *ConnectReq, callback ProviderCallback) {
 
 func (m *GRPCClient) Connect(req *ConnectReq, callback ProviderCallback) (*ConnectRes, error) {
 	m.connect(req, callback)
-	return m.client.Connect(context.Background(), req)
+	res, err := m.client.Connect(context.Background(), req)
+	return res, connectErrorFromStatus(err)
 }
 
 func (m *GRPCClient) Disconnect(req *DisconnectReq) (*DisconnectRes, error) {
@@ -84,7 +88,8 @@ func (m *GRPCClient) Disconnect(req *DisconnectReq) (*DisconnectRes, error) {
 
 func (m *GRPCClient) MockConnect(req *ConnectReq, callback ProviderCallback) (*ConnectRes, error) {
 	m.connect(req, callback)
-	return m.client.MockConnect(context.Background(), req)
+	res, err := m.client.MockConnect(context.Background(), req)
+	return res, connectErrorFromStatus(err)
 }
 
 func (m *GRPCClient) Shutdown(req *ShutdownReq) (*ShutdownRes, error) {
@@ -92,11 +97,19 @@ func (m *GRPCClient) Shutdown(req *ShutdownReq) (*ShutdownRes, error) {
 }
 
 func (m *GRPCClient) GetData(req *DataReq) (*DataRes, error) {
-	return m.client.GetData(context.Background(), req)
+	return m.GetDataContext(context.Background(), req)
+}
+
+func (m *GRPCClient) GetDataContext(ctx context.Context, req *DataReq) (*DataRes, error) {
+	return m.client.GetData(ctx, req)
 }
 
 func (m *GRPCClient) StoreData(req *StoreReq) (*StoreRes, error) {
-	return m.client.StoreData(context.Background(), req)
+	return m.StoreDataContext(context.Background(), req)
+}
+
+func (m *GRPCClient) StoreDataContext(ctx context.Context, req *StoreReq) (*StoreRes, error) {
+	return m.client.StoreData(ctx, req)
 }
 
 func (m *GRPCClient) Translations(req *TranslationsReq) (*TranslationsRes, error) {
@@ -105,6 +118,20 @@ func (m *GRPCClient) Translations(req *TranslationsReq) (*TranslationsRes, error
 
 func (m *GRPCClient) ResolveAsset(req *ResolveAssetReq) (*ResolveAssetRes, error) {
 	return m.client.ResolveAsset(context.Background(), req)
+}
+
+// diagnosticsTimeout bounds a Diagnostics call. Stopping writes the profiles
+// to disk, which can take a few seconds for a large heap; a provider that
+// does not answer in this time is reported without diagnostics rather than
+// holding up the caller's shutdown.
+const diagnosticsTimeout = 30 * time.Second
+
+// Diagnostics implements DiagnosticsClient. A provider built before the RPC
+// existed answers with codes.Unimplemented.
+func (m *GRPCClient) Diagnostics(req *DiagnosticsReq) (*DiagnosticsRes, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), diagnosticsTimeout)
+	defer cancel()
+	return m.client.Diagnostics(ctx, req)
 }
 
 // recoverPanic converts a panic into a gRPC Internal error. The full stack
@@ -160,6 +187,14 @@ func (m *GRPCServer) ResolveAsset(ctx context.Context, req *ResolveAssetReq) (re
 	return m.Impl.ResolveAsset(req)
 }
 
+// Diagnostics is answered here for the whole process rather than by the
+// provider implementation: counters and profiles belong to the process.
+func (m *GRPCServer) Diagnostics(ctx context.Context, req *DiagnosticsReq) (resp *DiagnosticsRes, err error) {
+	defer recoverPanic("Diagnostics", &err)
+	defer m.trackRequest()()
+	return HandleDiagnostics(req), nil
+}
+
 func (m *GRPCServer) ParseCLI(ctx context.Context, req *ParseCLIReq) (resp *ParseCLIRes, err error) {
 	defer m.trackRequest()()
 	defer recoverPanic("ParseCLI", &err)
@@ -169,7 +204,8 @@ func (m *GRPCServer) ParseCLI(ctx context.Context, req *ParseCLIReq) (resp *Pars
 func (m *GRPCServer) Connect(ctx context.Context, req *ConnectReq) (resp *ConnectRes, err error) {
 	defer m.trackRequest()()
 	defer recoverPanic("Connect", &err)
-	conn, err := m.broker.Dial(req.CallbackServer)
+	ReadFeatures(req.Features)
+	conn, err := m.dialCallback(req.CallbackServer)
 	if err != nil {
 		return nil, err
 	}
@@ -178,7 +214,29 @@ func (m *GRPCServer) Connect(ctx context.Context, req *ConnectReq) (resp *Connec
 	// when the plugin caller decides to kill the process.
 
 	a := &GRPCProviderCallbackClient{NewProviderCallbackClient(conn)}
-	return m.Impl.Connect(req, a)
+	res, err := m.Impl.Connect(req, a)
+	if err != nil {
+		// Normalize here rather than trusting every provider to wrap in a fixed
+		// order: this runs in the provider process, so errors.Is sees the
+		// sentinel the provider actually wrapped (ADR 045).
+		return nil, normalizeConnectError(err)
+	}
+	return res, nil
+}
+
+// errNoCallbackBroker is returned when a server has no broker to dial the
+// caller's callback server through.
+var errNoCallbackBroker = errors.New("provider has no broker for the callback connection")
+
+// dialCallback opens the connection to the caller's callback server. A
+// missing broker is an error, not a nil dereference: on Windows the runtime
+// turns that fault into a panic only through the exception handler, which
+// can crash the process instead.
+func (m *GRPCServer) dialCallback(id uint32) (*grpc.ClientConn, error) {
+	if m.broker == nil {
+		return nil, errNoCallbackBroker
+	}
+	return m.broker.Dial(id)
 }
 
 func (m *GRPCServer) Disconnect(ctx context.Context, req *DisconnectReq) (resp *DisconnectRes, err error) {
@@ -190,7 +248,8 @@ func (m *GRPCServer) Disconnect(ctx context.Context, req *DisconnectReq) (resp *
 func (m *GRPCServer) MockConnect(ctx context.Context, req *ConnectReq) (resp *ConnectRes, err error) {
 	defer m.trackRequest()()
 	defer recoverPanic("MockConnect", &err)
-	conn, err := m.broker.Dial(req.CallbackServer)
+	ReadFeatures(req.Features)
+	conn, err := m.dialCallback(req.CallbackServer)
 	if err != nil {
 		return nil, err
 	}
@@ -199,18 +258,34 @@ func (m *GRPCServer) MockConnect(ctx context.Context, req *ConnectReq) (resp *Co
 	// when the plugin caller decides to kill the process.
 
 	a := &GRPCProviderCallbackClient{NewProviderCallbackClient(conn)}
-	return m.Impl.MockConnect(req, a)
+	res, err := m.Impl.MockConnect(req, a)
+	if err != nil {
+		// Normalize here rather than trusting every provider to wrap in a fixed
+		// order: this runs in the provider process, so errors.Is sees the
+		// sentinel the provider actually wrapped (ADR 045).
+		return nil, normalizeConnectError(err)
+	}
+	return res, nil
 }
 
 func (m *GRPCServer) Shutdown(ctx context.Context, req *ShutdownReq) (resp *ShutdownRes, err error) {
 	defer recoverPanic("Shutdown", &err)
-	return m.Impl.Shutdown(req)
+	resp, err = m.Impl.Shutdown(req)
+	// The caller kills the process right after Shutdown returns. Stop
+	// diagnostics here, after the provider's own shutdown work, so a CPU
+	// profile that is still running is flushed to disk instead of left
+	// truncated. A caller that wanted the counters has already asked for
+	// them; this only matters for the profiles.
+	if diagnostics.Enabled() {
+		diagnostics.Stop()
+	}
+	return resp, err
 }
 
 func (m *GRPCServer) GetData(ctx context.Context, req *DataReq) (resp *DataRes, err error) {
 	defer m.trackRequest()()
 	defer recoverPanic("GetData", &err)
-	resp, err = m.Impl.GetData(req)
+	resp, err = GetDataContext(ctx, m.Impl, req)
 	if err != nil {
 		return nil, err
 	}
@@ -221,7 +296,7 @@ func (m *GRPCServer) GetData(ctx context.Context, req *DataReq) (resp *DataRes, 
 func (m *GRPCServer) StoreData(ctx context.Context, req *StoreReq) (resp *StoreRes, err error) {
 	defer m.trackRequest()()
 	defer recoverPanic("StoreData", &err)
-	return m.Impl.StoreData(req)
+	return StoreDataContext(ctx, m.Impl, req)
 }
 
 // GRPCClient is an implementation of ProviderCallback that talks over RPC.
@@ -300,4 +375,17 @@ func sanitizeUtf8(s string) string {
 		i += size
 	}
 	return buf.String()
+}
+
+// normalizeConnectError puts a Connect outcome the caller has to recognize, a
+// no-match (ADR 045) or a classified failure (ADR 046), into its wire form, and
+// leaves every other error exactly as the provider wrote it.
+func normalizeConnectError(err error) error {
+	if errors.Is(err, ErrNoMatch) {
+		return NoMatchStatus(err)
+	}
+	if detail := llx.ErrorDetailOf(err); detail != nil {
+		return classifiedStatus(err, detail)
+	}
+	return err
 }

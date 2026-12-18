@@ -46,7 +46,6 @@ func (a *mqlAwsEventbridge) getConnections(conn *connection.AwsConnection) []*jo
 	}
 
 	for _, region := range regions {
-		region := region
 		f := func() (jobpool.JobResult, error) {
 			log.Debug().Str("region", region).Msg("eventbridge>getConnections>list")
 			svc := conn.EventBridge(region)
@@ -101,7 +100,10 @@ func (a *mqlAwsEventbridge) getConnections(conn *connection.AwsConnection) []*jo
 type mqlAwsEventbridgeConnectionInternal struct {
 	fetched bool
 	desc    *eventbridge.DescribeConnectionOutput
-	lock    sync.Mutex
+	// deniedErr keeps the access-denied error the describe call returned;
+	// the older fields read a refused describe as empty, kmsKey reports it.
+	deniedErr error
+	lock      sync.Mutex
 }
 
 // fetchDescribe loads the DescribeConnection response. The List operation
@@ -126,6 +128,7 @@ func (a *mqlAwsEventbridgeConnection) fetchDescribe() (*eventbridge.DescribeConn
 	if err != nil {
 		if Is400AccessDeniedError(err) {
 			a.fetched = true
+			a.deniedErr = err
 			return nil, nil
 		}
 		return nil, err
@@ -363,7 +366,6 @@ func (a *mqlAwsEventbridge) getApiDestinations(conn *connection.AwsConnection) [
 	}
 
 	for _, region := range regions {
-		region := region
 		f := func() (jobpool.JobResult, error) {
 			log.Debug().Str("region", region).Msg("eventbridge>getApiDestinations>list")
 			svc := conn.EventBridge(region)
@@ -562,7 +564,6 @@ func (a *mqlAwsEventbridge) getArchives(conn *connection.AwsConnection) []*jobpo
 	}
 
 	for _, region := range regions {
-		region := region
 		f := func() (jobpool.JobResult, error) {
 			log.Debug().Str("region", region).Msg("eventbridge>getArchives>list")
 			svc := conn.EventBridge(region)
@@ -633,7 +634,10 @@ func (a *mqlAwsEventbridge) getArchives(conn *connection.AwsConnection) []*jobpo
 type mqlAwsEventbridgeArchiveInternal struct {
 	fetched bool
 	desc    *eventbridge.DescribeArchiveOutput
-	lock    sync.Mutex
+	// deniedErr keeps the access-denied error the describe call returned;
+	// the older fields read a refused describe as empty, kmsKey reports it.
+	deniedErr error
+	lock      sync.Mutex
 }
 
 func (a *mqlAwsEventbridgeArchive) fetchDescribe() (*eventbridge.DescribeArchiveOutput, error) {
@@ -655,6 +659,7 @@ func (a *mqlAwsEventbridgeArchive) fetchDescribe() (*eventbridge.DescribeArchive
 	if err != nil {
 		if Is400AccessDeniedError(err) {
 			a.fetched = true
+			a.deniedErr = err
 			return nil, nil
 		}
 		return nil, err
@@ -752,7 +757,6 @@ func (a *mqlAwsEventbridge) getReplays(conn *connection.AwsConnection) []*jobpoo
 	}
 
 	for _, region := range regions {
-		region := region
 		f := func() (jobpool.JobResult, error) {
 			log.Debug().Str("region", region).Msg("eventbridge>getReplays>list")
 			svc := conn.EventBridge(region)
@@ -1094,4 +1098,34 @@ func initAwsEventbridgeEndpoint(runtime *plugin.Runtime, args map[string]*llx.Ra
 
 type mqlAwsEventbridgeEndpointInternal struct {
 	cacheRoleArn string
+}
+
+func (a *mqlAwsEventbridgeConnection) kmsKey() (*mqlAwsKmsKey, error) {
+	resp, err := a.fetchDescribe()
+	if err != nil {
+		return nil, err
+	}
+	if a.deniedErr != nil {
+		return nil, llx.Forbidden(a.deniedErr, llx.WithPermissions("events:DescribeConnection"))
+	}
+	keyRef := ""
+	if resp != nil {
+		keyRef = convert.ToValue(resp.KmsKeyIdentifier)
+	}
+	return kmsKeyFromRef(a.MqlRuntime, a.Region.Data, keyRef, &a.KmsKey.State)
+}
+
+func (a *mqlAwsEventbridgeArchive) kmsKey() (*mqlAwsKmsKey, error) {
+	resp, err := a.fetchDescribe()
+	if err != nil {
+		return nil, err
+	}
+	if a.deniedErr != nil {
+		return nil, llx.Forbidden(a.deniedErr, llx.WithPermissions("events:DescribeArchive"))
+	}
+	keyRef := ""
+	if resp != nil {
+		keyRef = convert.ToValue(resp.KmsKeyIdentifier)
+	}
+	return kmsKeyFromRef(a.MqlRuntime, a.Region.Data, keyRef, &a.KmsKey.State)
 }

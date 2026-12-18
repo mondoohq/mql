@@ -159,6 +159,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"dropbox.team.uploadApiRateLimit": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDropboxTeam).GetUploadApiRateLimit()).ToDataRes(types.Int)
 	},
+	"dropbox.team.sharingAllowlistDomains": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDropboxTeam).GetSharingAllowlistDomains()).ToDataRes(types.Array(types.String))
+	},
+	"dropbox.team.sharingAllowlistEmails": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDropboxTeam).GetSharingAllowlistEmails()).ToDataRes(types.Array(types.String))
+	},
 	"dropbox.member.teamMemberId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDropboxMember).GetTeamMemberId()).ToDataRes(types.String)
 	},
@@ -327,6 +333,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"dropbox.team.uploadApiRateLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDropboxTeam).UploadApiRateLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"dropbox.team.sharingAllowlistDomains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDropboxTeam).SharingAllowlistDomains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"dropbox.team.sharingAllowlistEmails": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDropboxTeam).SharingAllowlistEmails, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"dropbox.member.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -621,15 +635,17 @@ func (c *mqlDropbox) GetLinkedApps() *plugin.TValue[[]any] {
 type mqlDropboxTeam struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlDropboxTeamInternal it will be used here
-	Name                   plugin.TValue[string]
-	Id                     plugin.TValue[string]
-	NumLicensedUsers       plugin.TValue[int64]
-	NumProvisionedUsers    plugin.TValue[int64]
-	NumUsedLicenses        plugin.TValue[int64]
-	ExternalSharingAllowed plugin.TValue[bool]
-	PublicSharingAllowed   plugin.TValue[bool]
-	UploadApiRateLimit     plugin.TValue[int64]
+	mqlDropboxTeamInternal
+	Name                    plugin.TValue[string]
+	Id                      plugin.TValue[string]
+	NumLicensedUsers        plugin.TValue[int64]
+	NumProvisionedUsers     plugin.TValue[int64]
+	NumUsedLicenses         plugin.TValue[int64]
+	ExternalSharingAllowed  plugin.TValue[bool]
+	PublicSharingAllowed    plugin.TValue[bool]
+	UploadApiRateLimit      plugin.TValue[int64]
+	SharingAllowlistDomains plugin.TValue[[]any]
+	SharingAllowlistEmails  plugin.TValue[[]any]
 }
 
 // createDropboxTeam creates a new instance of this resource
@@ -699,6 +715,18 @@ func (c *mqlDropboxTeam) GetPublicSharingAllowed() *plugin.TValue[bool] {
 
 func (c *mqlDropboxTeam) GetUploadApiRateLimit() *plugin.TValue[int64] {
 	return &c.UploadApiRateLimit
+}
+
+func (c *mqlDropboxTeam) GetSharingAllowlistDomains() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SharingAllowlistDomains, func() ([]any, error) {
+		return c.sharingAllowlistDomains()
+	})
+}
+
+func (c *mqlDropboxTeam) GetSharingAllowlistEmails() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SharingAllowlistEmails, func() ([]any, error) {
+		return c.sharingAllowlistEmails()
+	})
 }
 
 // mqlDropboxMember for the dropbox.member resource

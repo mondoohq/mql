@@ -119,19 +119,55 @@ func runDefenderCommand(p shared.Connection, script string) ([]byte, error) {
 
 // DefenderTime parses a Defender JSON date, handling both the PowerShell 5.1
 // "/Date(ms)/" form and the ISO-8601 form emitted by PowerShell 7+.
+//
+// Some properties (SmartAppControlExpiration) arrive as a preformatted string
+// "<raw> (<ISO-8601>)", for example "(null) (1601-01-01T00:00:00Z)"; the
+// parenthesized tail is the timestamp.
+//
+// Defender reports an unset timestamp as the FILETIME epoch, 1601-01-01, and
+// that resolves to nil rather than to a date four centuries ago.
 func DefenderTime(s string) *time.Time {
+	s = strings.TrimSpace(s)
 	if s == "" {
 		return nil
 	}
+	if strings.HasSuffix(s, ")") {
+		if i := strings.LastIndex(s, " ("); i >= 0 {
+			s = strings.TrimSpace(s[i+2 : len(s)-1])
+		}
+	}
 	if t := powershell.PSJsonTimestamp(s); t != nil {
-		return t
+		return notFiletimeEpoch(t)
 	}
 	for _, layout := range []string{time.RFC3339Nano, time.RFC3339, "2006-01-02T15:04:05"} {
 		if t, err := time.Parse(layout, s); err == nil {
-			return &t
+			return notFiletimeEpoch(&t)
 		}
 	}
 	return nil
+}
+
+// notFiletimeEpoch returns nil for a timestamp at or before the FILETIME epoch
+// (1601-01-01), which Windows uses for "never".
+func notFiletimeEpoch(t *time.Time) *time.Time {
+	if t.Year() <= 1601 {
+		return nil
+	}
+	return t
+}
+
+// defenderUnsetAge is the value Get-MpComputerStatus reports for an age in days
+// when the event it counts from never happened, for example FullScanAge on a
+// host that has never completed a full scan. It is the UINT32 maximum.
+const defenderUnsetAge = 4294967295
+
+// DefenderAge returns an age in days reported by Get-MpComputerStatus, or nil
+// when Defender does not report it or reports it as unset.
+func DefenderAge(v *int64) *int64 {
+	if v == nil || *v < 0 || *v >= defenderUnsetAge {
+		return nil
+	}
+	return v
 }
 
 // flexStrings unmarshals a JSON value that PowerShell may emit either as a
@@ -157,6 +193,19 @@ func (f *flexStrings) UnmarshalJSON(b []byte) error {
 	}
 	*f = []string{v}
 	return nil
+}
+
+// defenderAdminOnlyPrefix starts the text Get-MpPreference puts in place of
+// an exclusion list when the caller is not an administrator, for example
+// "N/A: Must be an administrator to view exclusions". Defender writes it in
+// English whatever the display language. No path, extension, process name or
+// IP address starts with "N/A: ".
+const defenderAdminOnlyPrefix = "N/A: "
+
+// DefenderListWithheld reports whether Get-MpPreference returned its
+// administrator-only placeholder instead of the list itself.
+func DefenderListWithheld(list []string) bool {
+	return len(list) == 1 && strings.HasPrefix(list[0], defenderAdminOnlyPrefix)
 }
 
 // flexInts behaves like flexStrings for integer arrays.
@@ -331,56 +380,63 @@ func formatTimeOfDay(d time.Duration) string {
 }
 
 // MpComputerStatus mirrors the relevant fields of Get-MpComputerStatus.
+//
+// The set of properties depends on the Defender platform version: a stock
+// Windows 10 LTSC 2021 platform (4.18.1909) reports 34 of them and lacks, among
+// others, DefenderSignaturesOutOfDate, ProductStatus and AMRunningMode. Every
+// scalar is a pointer so an absent property decodes to nil and reads null,
+// instead of a false, "" or 0 the platform never reported. The timestamps stay
+// strings because DefenderTime already resolves "" to nil.
 type MpComputerStatus struct {
-	AMEngineVersion                  string
-	AMProductVersion                 string
-	AMRunningMode                    string
-	AMServiceEnabled                 bool
-	AMServiceVersion                 string
-	AntispywareEnabled               bool
-	AntispywareSignatureAge          int64
+	AMEngineVersion                  *string
+	AMProductVersion                 *string
+	AMRunningMode                    *string
+	AMServiceEnabled                 *bool
+	AMServiceVersion                 *string
+	AntispywareEnabled               *bool
+	AntispywareSignatureAge          *int64
 	AntispywareSignatureLastUpdated  string
-	AntispywareSignatureVersion      string
-	AntivirusEnabled                 bool
-	AntivirusSignatureAge            int64
+	AntispywareSignatureVersion      *string
+	AntivirusEnabled                 *bool
+	AntivirusSignatureAge            *int64
 	AntivirusSignatureLastUpdated    string
-	AntivirusSignatureVersion        string
-	BehaviorMonitorEnabled           bool
-	ComputerID                       string
-	ComputerState                    int64
-	DefenderSignaturesOutOfDate      bool
+	AntivirusSignatureVersion        *string
+	BehaviorMonitorEnabled           *bool
+	ComputerID                       *string
+	ComputerState                    *int64
+	DefenderSignaturesOutOfDate      *bool
 	DeviceControlDefaultEnforcement  *string
 	DeviceControlPoliciesLastUpdated string
-	DeviceControlState               string
-	FullScanAge                      int64
+	DeviceControlState               *string
+	FullScanAge                      *int64
 	FullScanStartTime                string
 	FullScanEndTime                  string
-	FullScanOverdue                  bool
-	FullScanRequired                 bool
-	FullScanSignatureVersion         string
-	IoavProtectionEnabled            bool
-	IsTamperProtected                bool
-	IsVirtualMachine                 bool
-	LastFullScanSource               int64
-	LastQuickScanSource              int64
-	NISEnabled                       bool
-	NISEngineVersion                 string
-	NISSignatureAge                  int64
+	FullScanOverdue                  *bool
+	FullScanRequired                 *bool
+	FullScanSignatureVersion         *string
+	IoavProtectionEnabled            *bool
+	IsTamperProtected                *bool
+	IsVirtualMachine                 *bool
+	LastFullScanSource               *int64
+	LastQuickScanSource              *int64
+	NISEnabled                       *bool
+	NISEngineVersion                 *string
+	NISSignatureAge                  *int64
 	NISSignatureLastUpdated          string
-	NISSignatureVersion              string
-	OnAccessProtectionEnabled        bool
-	ProductStatus                    int64
-	QuickScanAge                     int64
+	NISSignatureVersion              *string
+	OnAccessProtectionEnabled        *bool
+	ProductStatus                    *int64
+	QuickScanAge                     *int64
 	QuickScanStartTime               string
 	QuickScanEndTime                 string
-	QuickScanOverdue                 bool
-	QuickScanSignatureVersion        string
-	RealTimeProtectionEnabled        bool
-	RealTimeScanDirection            int64
-	RebootRequired                   bool
-	SmartAppControlState             string
+	QuickScanOverdue                 *bool
+	QuickScanSignatureVersion        *string
+	RealTimeProtectionEnabled        *bool
+	RealTimeScanDirection            *int64
+	RebootRequired                   *bool
+	SmartAppControlState             *string
 	SmartAppControlExpiration        string
-	TamperProtectionSource           string
+	TamperProtectionSource           *string
 }
 
 // MpPreference mirrors the relevant fields of Get-MpPreference.
@@ -390,7 +446,7 @@ type MpPreference struct {
 	ScanScheduleDay                               int64
 	ScanScheduleTime                              json.RawMessage
 	ScanScheduleQuickScanTime                     json.RawMessage
-	ScanScheduleOffset                            int64
+	ScanScheduleOffset                            *int64
 	ScanAvgCPULoadFactor                          int64
 	ScanOnlyIfIdleEnabled                         bool
 	CheckForSignaturesBeforeRunningScan           bool
@@ -401,9 +457,10 @@ type MpPreference struct {
 	DisableScanningNetworkFiles                   bool
 	DisableCatchupFullScan                        bool
 	DisableCatchupQuickScan                       bool
-	DisableCpuThrottleOnIdleScans                 bool
-	EnableFullScanOnBatteryPower                  bool
+	DisableCpuThrottleOnIdleScans                 *bool
+	EnableFullScanOnBatteryPower                  *bool
 	EnableLowCpuPriority                          bool
+	QuickScanIncludeExclusions                    *int64
 
 	// real-time
 	DisableRealtimeMonitoring        bool
@@ -413,6 +470,7 @@ type MpPreference struct {
 	DisableIntrusionPreventionSystem *bool
 	RealTimeScanDirection            int64
 	EnableFileHashComputation        bool
+	OobeEnableRtpAndSigUpdate        *bool
 
 	// cloud / MAPS
 	MAPSReporting           int64
@@ -431,10 +489,11 @@ type MpPreference struct {
 	SignatureDisableUpdateOnStartupWithoutEngine bool
 	SignatureFirstAuGracePeriod                  int64
 	SignatureAuGracePeriod                       int64
-	DefinitionUpdatesChannel                     int64
-	EngineUpdatesChannel                         int64
-	PlatformUpdatesChannel                       int64
-	MeteredConnectionUpdates                     bool
+	DefinitionUpdatesChannel                     *int64
+	EngineUpdatesChannel                         *int64
+	PlatformUpdatesChannel                       *int64
+	MeteredConnectionUpdates                     *bool
+	ReportDynamicSignatureDroppedEvent           *bool
 
 	// threat actions
 	SevereThreatDefaultAction     int64
@@ -452,18 +511,19 @@ type MpPreference struct {
 
 	// network protection
 	EnableNetworkProtection            int64
-	AllowNetworkProtectionOnWinServer  bool
-	AllowNetworkProtectionDownLevel    bool
-	AllowDatagramProcessingOnWinServer bool
-	EnableDnsSinkhole                  bool
+	AllowNetworkProtectionOnWinServer  *bool
+	AllowNetworkProtectionDownLevel    *bool
+	AllowDatagramProcessingOnWinServer *bool
+	EnableDnsSinkhole                  *bool
+	EnableConvertWarnToBlock           *bool
 
 	// behavioral network blocks (brute-force and remote-encryption protection)
-	BruteForceProtectionConfiguredState       int64
-	BruteForceProtectionAggressiveness        int64
-	BruteForceProtectionMaxBlockTime          int64
-	RemoteEncryptionProtectionConfiguredState int64
-	RemoteEncryptionProtectionAggressiveness  int64
-	RemoteEncryptionProtectionMaxBlockTime    int64
+	BruteForceProtectionConfiguredState       *int64
+	BruteForceProtectionAggressiveness        *int64
+	BruteForceProtectionMaxBlockTime          *int64
+	RemoteEncryptionProtectionConfiguredState *int64
+	RemoteEncryptionProtectionAggressiveness  *int64
+	RemoteEncryptionProtectionMaxBlockTime    *int64
 
 	// local setting overrides (whether a local preference may override policy)
 	LocalSettingOverrideSpynetReporting                  *bool
@@ -487,6 +547,9 @@ type MpPreference struct {
 	ExclusionExtension flexStrings
 	ExclusionProcess   flexStrings
 	ExclusionIpAddress flexStrings
+	// HideExclusionsFromLocalUsers hides the exclusion lists from users who
+	// are not administrators.
+	HideExclusionsFromLocalUsers *bool
 
 	// attack surface reduction
 	AttackSurfaceReductionRules_Ids     flexStrings

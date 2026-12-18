@@ -14,13 +14,24 @@ var Config = plugin.Provider{
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root:    "cloudformation.template",
 	ID:      "go.mondoo.com/mql/providers/cloudformation",
-	Version: "13.2.10",
+	Version: "14.1.1",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
 	},
 	ConnectionTypes: []string{provider.DefaultConnectionType},
 	Platforms:       provider.Platforms,
+	// PerFile: the connection reads exactly one document, so the unit offered
+	// has to be the file rather than the folder it sits in.
+	Targets: []plugin.TargetOptIn{
+		{
+			Target: "iac", Discovery: "cloudformation", ConnType: provider.DefaultConnectionType,
+			Auto: true, PerFile: true,
+			Match: []plugin.Matcher{
+				{Glob: "*.yaml"}, {Glob: "*.yml"}, {Glob: "*.json"}, {Glob: "*.template"},
+			},
+		},
+	},
 	Connectors: []plugin.Connector{
 		{
 			Name:  "cloudformation",

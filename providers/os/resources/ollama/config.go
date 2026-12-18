@@ -119,12 +119,16 @@ func Resolve(vars map[string]string, home string, settings *ServerSettings) *Con
 	}
 
 	c.Host, c.BindAddress, c.Port, c.TLS = resolveHost(get(vars, "OLLAMA_HOST"))
-	if ip := net.ParseIP(c.BindAddress); ip != nil {
+	if c.BindAddress == "" {
+		// resolveHost only leaves the host empty for ":PORT", which the server
+		// hands to net.Listen as is: Go's wildcard address, every interface.
+		c.ListensOnAllInterfaces = true
+	} else if ip := net.ParseIP(c.BindAddress); ip != nil {
 		c.ListensOnAllInterfaces = ip.IsUnspecified()
 	}
 
 	if s := get(vars, "OLLAMA_ORIGINS"); s != "" {
-		for _, o := range strings.Split(s, ",") {
+		for o := range strings.SplitSeq(s, ",") {
 			o = strings.TrimSpace(o)
 			if o == "" {
 				continue
@@ -155,7 +159,7 @@ func Resolve(vars map[string]string, home string, settings *ServerSettings) *Con
 	}
 
 	if s := get(vars, "OLLAMA_REMOTES"); s != "" {
-		for _, r := range strings.Split(s, ",") {
+		for r := range strings.SplitSeq(s, ",") {
 			if r = strings.TrimSpace(r); r != "" {
 				c.Remotes = append(c.Remotes, r)
 			}

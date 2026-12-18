@@ -186,17 +186,25 @@ func dictTTL(m map[string]any) (int64, bool) {
 }
 
 func (d *mqlDns) records(params any) ([]any, error) {
-	return d.recordsFromParams(params)
+	return d.recordsFromParams(params, "")
 }
 
 // authoritativeRecords parses the same shape as records, from answers the
 // authoritative nameservers gave rather than a caching resolver. The records
 // are the same; their TTLs are the configured values.
+//
+// The records carry an id of their own. Resources are cached by id, and a
+// record's default id is its name, class and type, which the cached and the
+// authoritative answer share. Without a separate id, whichever of the two
+// fields a query read first supplied the TTL for both, so a TTL read here
+// reported the resolver's countdown whenever the same query also read records.
 func (d *mqlDns) authoritativeRecords(authoritativeParams any) ([]any, error) {
-	return d.recordsFromParams(authoritativeParams)
+	return d.recordsFromParams(authoritativeParams, "authoritative/")
 }
 
-func (d *mqlDns) recordsFromParams(params any) ([]any, error) {
+// recordsFromParams builds dns.record resources from a params dict. idPrefix
+// keeps records parsed from different sources apart in the resource cache.
+func (d *mqlDns) recordsFromParams(params any, idPrefix string) ([]any, error) {
 	// NOTE: mql does not cache the results of GetRecords since it has an input argument
 	// Iterations over map keys are not deterministic and therefore we need to sort the keys
 
@@ -215,10 +223,23 @@ func (d *mqlDns) recordsFromParams(params any) ([]any, error) {
 
 	// convert responses to dns types
 	resultMap := make(map[string]*mqlDnsRecord)
-	for k := range paramsM {
+	var gaps []error
+	for _, k := range sortx.Keys(paramsM) {
 		r, ok := paramsM[k].(map[string]any)
 		if !ok {
 			return nil, errors.New("incorrect structure of params entries received")
+		}
+
+		// A type whose lookup failed, or that the resolver answered with
+		// SERVFAIL, is missing from the list, not absent from the name: the
+		// list is partial, with that type as its gap (ADR 046 §8). Without the
+		// gap, a name whose TXT answer could not be fetched read as a name
+		// without TXT records.
+		if reason := lookupFailure(r, k); reason != "" {
+			gaps = append(gaps, llx.Unavailable(
+				errors.New("cannot read the "+k+" records of "+d.Fqdn.Data+": "+reason),
+				llx.WithScope(llx.ErrorScope_ERROR_SCOPE_PARTITION, k)))
+			continue
 		}
 
 		// filter by successful dns records
@@ -232,11 +253,15 @@ func (d *mqlDns) recordsFromParams(params any) ([]any, error) {
 		} else {
 			ttl = llx.NilData
 		}
+		name := r["name"].(string)
+		class := r["class"].(string)
+		typ := r["type"].(string)
 		o, err := CreateResource(d.MqlRuntime, "dns.record", map[string]*llx.RawData{
-			"name":  llx.StringData(r["name"].(string)),
+			"__id":  llx.StringData("dns.record/" + idPrefix + name + "/" + class + "/" + typ),
+			"name":  llx.StringData(name),
 			"ttl":   ttl,
-			"class": llx.StringData(r["class"].(string)),
-			"type":  llx.StringData(r["type"].(string)),
+			"class": llx.StringData(class),
+			"type":  llx.StringData(typ),
 			"rdata": llx.ArrayData(llx.TArr2Raw(r["rData"].([]any)), types.String),
 		})
 		if err != nil {
@@ -253,7 +278,7 @@ func (d *mqlDns) recordsFromParams(params any) ([]any, error) {
 		res = append(res, resultMap[keys[i]])
 	}
 
-	return res, nil
+	return res, llx.Partial(gaps...)
 }
 
 func (d *mqlDnsRecord) id() (string, error) {
@@ -273,6 +298,13 @@ func (d *mqlDns) mx(params any) ([]any, error) {
 	}
 
 	r := record.(map[string]any)
+
+	// A lookup that failed leaves the MX entry without data, which read as a
+	// name that publishes no MX records, so every check over the list passed
+	// on nothing.
+	if err := d.lookupFailed(r, "MX"); err != nil {
+		return nil, err
+	}
 
 	var name, c, t string
 	var ttl int64
@@ -343,6 +375,9 @@ func (d *mqlDns) dkim(params any) ([]any, error) {
 	}
 
 	r := record.(map[string]any)
+	if err := d.lookupFailed(r, "TXT"); err != nil {
+		return nil, err
+	}
 
 	var name string
 	var rdata []any
@@ -437,7 +472,88 @@ func parseSPF(txt string) (version string, mechanisms []string, allQualifier str
 	return version, mechanisms, allQualifier
 }
 
-func (d *mqlDns) spf(params any) ([]any, error) {
+// lookupFailed returns the failure of one record type's lookup (see
+// lookupFailure), from its record in the params, as an Unavailable error
+// when structured errors are on (ADR 046 §9). A lookup that failed is not a
+// name without that record type, but in v13 it read as an empty list: a
+// resolver that could not deliver a large TXT set failed every "SPF is set"
+// check, and a lost MX reply passed every check over the domain's mail
+// exchangers. Off, or for a lookup that succeeded, it returns nil.
+func (d *mqlDns) lookupFailed(record map[string]any, recordType string) error {
+	if record == nil || !plugin.StructuredErrors() {
+		return nil
+	}
+	reason := lookupFailure(record, recordType)
+	if reason == "" {
+		return nil
+	}
+	return llx.Unavailable(errors.New("cannot read the " + recordType + " records of " + d.Fqdn.Data + ": " + reason))
+}
+
+// typesRefusedByPolicy are the types a resolver or nameserver may decline to
+// answer whatever the name holds: query-only meta-types (ANY, AXFR, IXFR,
+// MAILA, MAILB), pseudo-records that never sit in a zone (OPT, TKEY, TSIG),
+// and DNSSEC records that are not looked up by type at the zone's name (RRSIG,
+// and NSEC3, which lives at hashed owner names). Public resolvers answer some
+// of them with SERVFAIL for every name, so a SERVFAIL for one of them says
+// nothing about the name.
+var typesRefusedByPolicy = map[string]struct{}{
+	"ANY": {}, "AXFR": {}, "IXFR": {}, "MAILA": {}, "MAILB": {},
+	"OPT": {}, "TKEY": {}, "TSIG": {},
+	"RRSIG": {}, "NSEC3": {},
+}
+
+// lookupFailure says why the lookup of one record type, as its record in the
+// params holds it, went unanswered, or returns "" when it was answered. A
+// transport failure is one reason. A SERVFAIL is the other: the resolver could
+// not answer, unlike NXDOMAIN or an empty NOERROR, where the name has no
+// records of the type. REFUSED, NOTIMP and FORMERR only come back for the
+// types in typesRefusedByPolicy, and stay filtered out.
+func lookupFailure(record map[string]any, recordType string) string {
+	if msg, _ := record["errorMessage"].(string); msg != "" {
+		return msg
+	}
+	if record["rCode"] != dns.RcodeToString[dns.RcodeServerFailure] {
+		return ""
+	}
+	if _, ok := typesRefusedByPolicy[recordType]; ok {
+		return ""
+	}
+	return "the resolver answered SERVFAIL"
+}
+
+// spf parses the SPF records out of the domain's TXT records. It queries TXT
+// alone rather than reading params: params sweeps every record type, which
+// costs a burst of queries per domain and makes a check over a list of
+// domains wait on the slowest type for each of them.
+func (d *mqlDns) spf(fqdn string) ([]any, error) {
+	// see params: an empty fqdn would resolve the root zone
+	if fqdn == "" {
+		return []any{}, nil
+	}
+
+	dnsShaker, err := dnsshake.New(fqdn)
+	if err != nil {
+		return nil, err
+	}
+	records, err := dnsShaker.Query("TXT")
+	if err != nil {
+		return nil, err
+	}
+	// Convert to the params shape so the TXT answer goes through the same
+	// parsing and failed-lookup handling (lookupFailed reads the dict keys)
+	// as before. It is one record, so the round-trip costs nothing worth
+	// a second parser.
+	params, err := convert.JsonToDict(records)
+	if err != nil {
+		return nil, err
+	}
+	return d.spfFromParams(params)
+}
+
+// spfFromParams parses the SPF records out of the TXT entry of a params-shaped
+// dict.
+func (d *mqlDns) spfFromParams(params any) ([]any, error) {
 	entries := []any{}
 
 	paramsM, ok := params.(map[string]any)
@@ -445,6 +561,9 @@ func (d *mqlDns) spf(params any) ([]any, error) {
 		return entries, nil
 	}
 	record, ok := paramsM["TXT"].(map[string]any)
+	if err := d.lookupFailed(record, "TXT"); err != nil {
+		return nil, err
+	}
 	if !ok || record["rCode"] != dns.RcodeToString[dns.RcodeSuccess] {
 		return entries, nil
 	}
@@ -480,7 +599,7 @@ func (d *mqlDns) spf(params any) ([]any, error) {
 // parseDMARC splits a DMARC TXT record into its lowercased tag map.
 func parseDMARC(txt string) map[string]string {
 	tags := map[string]string{}
-	for _, part := range strings.Split(txt, ";") {
+	for part := range strings.SplitSeq(txt, ";") {
 		kv := strings.SplitN(part, "=", 2)
 		if len(kv) != 2 {
 			continue
@@ -495,7 +614,7 @@ func dmarcUris(raw string) []any {
 	if raw == "" {
 		return uris
 	}
-	for _, u := range strings.Split(raw, ",") {
+	for u := range strings.SplitSeq(raw, ",") {
 		if u = strings.TrimSpace(u); u != "" {
 			uris = append(uris, u)
 		}

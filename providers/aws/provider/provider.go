@@ -17,6 +17,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/upstream"
 	"go.mondoo.com/mql/providers/aws/connection"
 	"go.mondoo.com/mql/providers/aws/connection/awsec2ebsconn"
+	ebstypes "go.mondoo.com/mql/providers/aws/connection/awsec2ebsconn/types"
 	"go.mondoo.com/mql/providers/aws/connection/shared"
 	"go.mondoo.com/mql/providers/aws/resources"
 )
@@ -44,9 +45,16 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 		flags = map[string]*llx.Primitive{}
 	}
 	opts := parseFlagsToOptions(flags)
+	if err := validateWafScope(opts["scope"]); err != nil {
+		return nil, err
+	}
 
-	// handle aws subcommands
-	if len(req.Args) >= 3 && req.Args[0] == "ec2" {
+	// handle aws subcommands. Any positional argument selects one, so an
+	// argument that names none is an error instead of an account scan.
+	if len(req.Args) > 0 {
+		if err := validateArgs(req.Args); err != nil {
+			return nil, err
+		}
 		asset, err := handleAwsEc2Subcommands(req.Args, opts)
 		if err != nil {
 			return nil, err
@@ -79,8 +87,77 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 	return &plugin.ParseCLIRes{Asset: &asset}, nil
 }
 
+// validateWafScope rejects a --scope that names neither WAF scope. aws.waf
+// lists both scopes for any other value, so a typo would otherwise widen the
+// query instead of narrowing it.
+func validateWafScope(scope string) error {
+	switch scope {
+	case "", "CLOUDFRONT", "REGIONAL":
+		return nil
+	default:
+		return fmt.Errorf("invalid --scope %q, valid values are CLOUDFRONT and REGIONAL", scope)
+	}
+}
+
+// validCommandForms lists every positional argument form the aws connector
+// accepts, for the error a wrong form returns.
+const validCommandForms = "aws, " +
+	"aws ec2 instance-connect <user@host>, " +
+	"aws ec2 ssm <user@host>, " +
+	"aws ec2 ebs <instance-id>, " +
+	"aws ec2 ebs instance <instance-id>, " +
+	"aws ec2 ebs volume <volume-id>, " +
+	"aws ec2 ebs snapshot <snapshot-id>"
+
+// validateArgs checks the positional arguments after `aws` against the forms
+// in validCommandForms.
+func validateArgs(args []string) error {
+	invalid := func(reason string) error {
+		return fmt.Errorf("%s in 'aws %s', valid forms are: %s", reason, strings.Join(args, " "), validCommandForms)
+	}
+	if args[0] != "ec2" {
+		return invalid(fmt.Sprintf("unknown command %q", args[0]))
+	}
+	if len(args) < 2 {
+		return invalid("missing ec2 subcommand")
+	}
+	switch args[1] {
+	case "instance-connect", "ssm":
+		if len(args) != 3 {
+			return invalid(fmt.Sprintf("ec2 %s takes exactly one <user@host> argument", args[1]))
+		}
+		user, host, ok := strings.Cut(args[2], "@")
+		if !ok || user == "" || host == "" {
+			return invalid(fmt.Sprintf("expected <user@host>, got %q", args[2]))
+		}
+	case "ebs":
+		switch len(args) {
+		case 3:
+			if isEbsTargetType(args[2]) {
+				return invalid(fmt.Sprintf("missing id after %q", args[2]))
+			}
+		case 4:
+			if !isEbsTargetType(args[2]) {
+				return invalid(fmt.Sprintf("unknown ebs target type %q", args[2]))
+			}
+		default:
+			return invalid("ec2 ebs takes an <instance-id> or a target type and id")
+		}
+	default:
+		return invalid(fmt.Sprintf("unknown ec2 subcommand %q", args[1]))
+	}
+	return nil
+}
+
+func isEbsTargetType(s string) bool {
+	switch s {
+	case ebstypes.EBSTargetInstance, ebstypes.EBSTargetVolume, ebstypes.EBSTargetSnapshot:
+		return true
+	}
+	return false
+}
+
 func handleAwsEc2Subcommands(args []string, opts map[string]string) (*inventory.Asset, error) {
-	asset := &inventory.Asset{}
 	switch args[1] {
 	case "instance-connect":
 		return resources.InstanceConnectAsset(args, opts)
@@ -89,7 +166,7 @@ func handleAwsEc2Subcommands(args []string, opts map[string]string) (*inventory.
 	case "ebs":
 		return resources.EbsConnectAsset(args, opts)
 	}
-	return asset, nil
+	return nil, fmt.Errorf("unknown ec2 subcommand %q", args[1])
 }
 
 func parseFlagsToFiltersOpts(m map[string]*llx.Primitive) map[string]string {
@@ -119,7 +196,6 @@ func parseFlagsToFiltersOpts(m map[string]*llx.Primitive) map[string]string {
 			// ecs filters
 			"ecs:only-running-containers",
 			"ecs:discover-instances",
-			"ecs:discover-images",
 			// account-level filters
 			"propagate-account-tags",
 		}
@@ -139,9 +215,18 @@ func parseFlagsToFiltersOpts(m map[string]*llx.Primitive) map[string]string {
 func parseFlagsToOptions(m map[string]*llx.Primitive) map[string]string {
 	o := make(map[string]string, 0)
 	for k, v := range m {
-		if k == "profile" || k == "region" || k == "role" || k == "endpoint-url" || k == "no-setup" || k == "scope" {
+		switch k {
+		case "profile", "region", "role", "endpoint-url", "no-setup":
 			if val := string(v.Value); val != "" {
-				o[k] = string(v.Value)
+				o[k] = val
+			}
+		case "scope":
+			if val := strings.ToUpper(string(v.Value)); val != "" {
+				o[k] = val
+			}
+		case resources.OptionSshAgent:
+			if b, ok := v.RawData().Value.(bool); ok && b {
+				o[k] = "true"
 			}
 		}
 	}

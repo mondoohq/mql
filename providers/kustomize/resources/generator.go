@@ -16,7 +16,7 @@ import (
 func newMqlConfigMapGenerators(runtime *plugin.Runtime, kustPath string, generators []kustomizeTypes.ConfigMapArgs) ([]any, error) {
 	var mqlGens []any
 	for i, g := range generators {
-		mqlG, err := newMqlKustomizeGenerator(runtime, kustPath, "configmap", i, &g.GeneratorArgs)
+		mqlG, err := newMqlKustomizeGenerator(runtime, kustPath, "configmap", i, &g.GeneratorArgs, "")
 		if err != nil {
 			return nil, err
 		}
@@ -28,7 +28,7 @@ func newMqlConfigMapGenerators(runtime *plugin.Runtime, kustPath string, generat
 func newMqlSecretGenerators(runtime *plugin.Runtime, kustPath string, generators []kustomizeTypes.SecretArgs) ([]any, error) {
 	var mqlGens []any
 	for i, g := range generators {
-		mqlG, err := newMqlKustomizeGenerator(runtime, kustPath, "secret", i, &g.GeneratorArgs)
+		mqlG, err := newMqlKustomizeGenerator(runtime, kustPath, "secret", i, &g.GeneratorArgs, g.Type)
 		if err != nil {
 			return nil, err
 		}
@@ -37,22 +37,28 @@ func newMqlSecretGenerators(runtime *plugin.Runtime, kustPath string, generators
 	return mqlGens, nil
 }
 
-func newMqlKustomizeGenerator(runtime *plugin.Runtime, kustPath string, genType string, index int, g *kustomizeTypes.GeneratorArgs) (*mqlKustomizeGenerator, error) {
+func newMqlKustomizeGenerator(runtime *plugin.Runtime, kustPath string, genType string, index int, g *kustomizeTypes.GeneratorArgs, secretType string) (*mqlKustomizeGenerator, error) {
 	id := "kustomize.generator:" + kustPath + ":" + genType + ":" + strconv.Itoa(index) + ":" + g.Name
 
 	literals := convert.SliceAnyToInterface(g.LiteralSources)
 	files := convert.SliceAnyToInterface(g.FileSources)
 	envs := convert.SliceAnyToInterface(g.EnvSources)
+	// kustomize creates the object when behavior is unset.
+	behavior := g.Behavior
+	if behavior == "" {
+		behavior = kustomizeTypes.BehaviorCreate.String()
+	}
 
 	res, err := CreateResource(runtime, "kustomize.generator", map[string]*llx.RawData{
-		"__id":      llx.StringData(id),
-		"name":      llx.StringData(g.Name),
-		"type":      llx.StringData(genType),
-		"literals":  llx.ArrayData(literals, types.String),
-		"files":     llx.ArrayData(files, types.String),
-		"envs":      llx.ArrayData(envs, types.String),
-		"behavior":  llx.StringData(g.Behavior),
-		"namespace": llx.StringData(g.Namespace),
+		"__id":       llx.StringData(id),
+		"name":       llx.StringData(g.Name),
+		"type":       llx.StringData(genType),
+		"literals":   llx.ArrayData(literals, types.String),
+		"files":      llx.ArrayData(files, types.String),
+		"envs":       llx.ArrayData(envs, types.String),
+		"behavior":   llx.StringData(behavior),
+		"namespace":  llx.StringData(g.Namespace),
+		"secretType": llx.StringData(secretType),
 	})
 	if err != nil {
 		return nil, err

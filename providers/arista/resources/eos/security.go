@@ -162,14 +162,17 @@ func ParseAaaConfig(runningConfig string) *AaaConfig {
 //	   idle-timeout 30
 //	   server-port 22
 //	   no shutdown
-//	   authentication mode keyboard-interactive
-//	   protocol version 2
+//	   authentication protocol keyboard-interactive public-key
 //	   cipher aes256-gcm@openssh.com aes256-ctr
 //	   key-exchange curve25519-sha256 ecdh-sha2-nistp521
 //	   mac hmac-sha2-512-etm@openssh.com
-//	   hostkey rsa key-size 4096
+//	   hostkey server ecdsa-nistp521 ed25519 rsa
+//	   default client-alive interval
+//	   default client-alive count-max
 //
-// Lines that aren't recognized are ignored.
+// Older releases render `authentication mode <mode>` and
+// `protocol version <n>`; both forms are read. Lines that aren't recognized
+// are ignored.
 type SshSettings struct {
 	Enabled            bool
 	ProtocolVersion    string
@@ -186,10 +189,10 @@ type SshSettings struct {
 	// service, from which routing instances, and how hard it may be
 	// hammered. The crypto suite above says nothing about any of them.
 
-	// Vrfs are the routing instances the block explicitly enables SSH in,
-	// via a nested `vrf <name>` sub-block that is not shut down. Empty when
-	// the block names none, in which case SSH is reachable in the default
-	// instance only.
+	// Vrfs are the routing instances SSH answers in. The default instance
+	// is listed while the service itself is not shut down and no
+	// `vrf default` sub-block shuts it down; every other instance is listed
+	// for a nested `vrf <name>` sub-block that is not shut down.
 	Vrfs []string
 	// LoginTimeout is the `login timeout` value, the window a connection has
 	// to complete authentication before it is dropped. 0 when unset; EOS
@@ -211,9 +214,277 @@ type SshSettings struct {
 	LogLevel string
 	// ClientAliveInterval is the `client-alive interval` in seconds, and
 	// ClientAliveCountMax the `client-alive count-max`. Together they end a
-	// session whose peer has gone away. 0 when unset.
-	ClientAliveInterval int
-	ClientAliveCountMax int
+	// session whose peer has gone away. The running-config renders a value
+	// left at its default as `default client-alive interval`, without the
+	// number; the ...Set fields are false then, and the effective value has
+	// to come from the SSH daemon's configuration (see ParseSshdClientAlive).
+	ClientAliveInterval    int
+	ClientAliveIntervalSet bool
+	ClientAliveCountMax    int
+	ClientAliveCountMaxSet bool
+}
+
+// DefaultSshProtocolVersion is the SSH protocol version EOS's SSH daemon
+// speaks. EOS ships OpenSSH (8.7 on EOS 4.33), which dropped SSH-1 in 7.6,
+// and the sshd_config EOS generates says `Protocol 2`. Newer EOS releases no
+// longer render a `protocol version` line, so this is reported when the
+// running-config has none.
+const DefaultSshProtocolVersion = "2"
+
+// Fallback client-alive values, used only when the generated sshd_config
+// cannot be read (for example when command authorization denies `bash`).
+// They are the values EOS 4.33 writes to /etc/ssh/sshd_config for
+// `default client-alive interval` and `default client-alive count-max`
+// (`ClientAliveInterval 200`, `ClientAliveCountMax 3`).
+const (
+	DefaultSshClientAliveInterval = 200
+	DefaultSshClientAliveCountMax = 3
+)
+
+// SshdConfigPath is the sshd configuration EOS generates from
+// `management ssh` for the default routing instance. Per-instance copies
+// (`sshd_config-<vrf>`) carry the same client-alive settings.
+const SshdConfigPath = "/etc/ssh/sshd_config"
+
+// ParseSshdClientAlive reads ClientAliveInterval and ClientAliveCountMax from
+// an sshd_config. ok is false for a value the file does not set.
+func ParseSshdClientAlive(sshdConfig string) (interval int, intervalOk bool, countMax int, countMaxOk bool) {
+	for line := range strings.SplitSeq(sshdConfig, "\n") {
+		key, args := sshdDirective(line)
+		if len(args) != 1 {
+			continue
+		}
+		n, err := strconv.Atoi(args[0])
+		if err != nil {
+			continue
+		}
+		// sshd keywords are case-insensitive, and the first occurrence wins.
+		switch key {
+		case "clientaliveinterval":
+			if !intervalOk {
+				interval, intervalOk = n, true
+			}
+		case "clientalivecountmax":
+			if !countMaxOk {
+				countMax, countMaxOk = n, true
+			}
+		}
+	}
+	return interval, intervalOk, countMax, countMaxOk
+}
+
+// sshdDirective splits an sshd_config line into its lower-cased keyword and
+// arguments. As in sshd, the keyword is separated from its arguments by
+// whitespace or by one `=` with optional whitespace around it, so
+// `HostKeyAlgorithms = +ssh-rsa` and `HostKeyAlgorithms +ssh-rsa` read the
+// same. Comments and blank lines return an empty keyword.
+func sshdDirective(line string) (key string, args []string) {
+	line = strings.TrimSpace(line)
+	if line == "" || line[0] == '#' {
+		return "", nil
+	}
+	i := strings.IndexAny(line, " \t=")
+	if i < 0 {
+		return strings.ToLower(line), nil
+	}
+	rest := strings.TrimLeft(line[i:], " \t")
+	rest = strings.TrimPrefix(rest, "=")
+	return strings.ToLower(line[:i]), strings.Fields(rest)
+}
+
+// SshdAlgorithms are the algorithm settings of an sshd_config. A list is nil
+// when the file does not set it, or modifies the daemon's built-in default
+// with a `+`, `-` or `^` prefix, since the default it modifies is not in the
+// file.
+type SshdAlgorithms struct {
+	Ciphers           []string
+	KexAlgorithms     []string
+	Macs              []string
+	HostKeyAlgorithms []string
+	// HostKeys are the `HostKey` file paths, one per key the daemon loads.
+	HostKeys []string
+}
+
+// ParseSshdAlgorithms reads Ciphers, KexAlgorithms, MACs, HostKeyAlgorithms
+// and HostKey from an sshd_config. Keywords are case-insensitive and the
+// first occurrence of a list wins, as in sshd. Reading stops at the first
+// `Match` line, because what follows applies only to matching connections.
+func ParseSshdAlgorithms(sshdConfig string) SshdAlgorithms {
+	var res SshdAlgorithms
+	seen := map[string]bool{}
+	for line := range strings.SplitSeq(sshdConfig, "\n") {
+		key, args := sshdDirective(line)
+		if key == "match" {
+			break
+		}
+		if len(args) == 0 {
+			continue
+		}
+		if key == "hostkey" {
+			res.HostKeys = append(res.HostKeys, args[0])
+			continue
+		}
+		var dst *[]string
+		switch key {
+		case "ciphers":
+			dst = &res.Ciphers
+		case "kexalgorithms":
+			dst = &res.KexAlgorithms
+		case "macs":
+			dst = &res.Macs
+		case "hostkeyalgorithms":
+			dst = &res.HostKeyAlgorithms
+		default:
+			continue
+		}
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		if strings.ContainsAny(args[0][:1], "+-^") {
+			continue
+		}
+		list := []string{}
+		for alg := range strings.SplitSeq(args[0], ",") {
+			if alg != "" {
+				list = append(list, alg)
+			}
+		}
+		*dst = list
+	}
+	return res
+}
+
+// hostkeyType returns the key type, one of rsa, ecdsa, ed25519 or dsa, of an
+// EOS `hostkey server` algorithm name ("ecdsa-nistp521", "rsa") or a host key
+// file name ("ssh_host_ecdsa_key"). Empty when it names none of them.
+func hostkeyType(name string) string {
+	name = strings.ToLower(name)
+	if i := strings.LastIndex(name, "/"); i >= 0 {
+		name = name[i+1:]
+	}
+	switch {
+	case strings.Contains(name, "ed25519"):
+		return "ed25519"
+	case strings.Contains(name, "ecdsa"):
+		return "ecdsa"
+	case strings.Contains(name, "rsa"):
+		return "rsa"
+	case strings.Contains(name, "dsa"):
+		return "dsa"
+	}
+	return ""
+}
+
+// eosHostkeyName maps an OpenSSH host key signature algorithm
+// ("ecdsa-sha2-nistp521", "rsa-sha2-512", "ssh-ed25519") onto the name EOS
+// uses for it in `hostkey server` ("ecdsa-nistp521", "rsa", "ed25519").
+// Empty for an algorithm EOS has no name for.
+func eosHostkeyName(alg string) string {
+	alg = strings.TrimSuffix(alg, "-cert-v01@openssh.com")
+	switch {
+	case alg == "ssh-ed25519":
+		return "ed25519"
+	case strings.HasPrefix(alg, "ecdsa-sha2-"):
+		return "ecdsa-" + strings.TrimPrefix(alg, "ecdsa-sha2-")
+	case alg == "ssh-rsa" || strings.HasPrefix(alg, "rsa-sha2-"):
+		return "rsa"
+	case alg == "ssh-dss":
+		return "dsa"
+	}
+	return ""
+}
+
+// EffectiveSshAlgorithms returns the ciphers, key exchange, MAC and host key
+// algorithms the SSH daemon offers. EOS writes the daemon's sshd_config from
+// `management ssh`, and drops what `fips restrictions` forbids, so the file
+// can offer fewer algorithms than the block lists. sshd is nil when the file
+// could not be read.
+//
+// A list the file sets replaces the configured one. A list it does not set
+// falls back to the configured one, because the daemon's built-in default is
+// not in the file. Host keys keep the EOS names of the configured list: an
+// entry stays when the daemon loads a key of its type, and, where the file
+// sets HostKeyAlgorithms, when that list offers it.
+func EffectiveSshAlgorithms(s *SshSettings, sshd *SshdAlgorithms) (ciphers, kex, macs, hostkeys []string) {
+	ciphers, kex, macs, hostkeys = s.Ciphers, s.KeyExchange, s.Macs, s.HostkeyAlgorithms
+	if sshd == nil {
+		return ciphers, kex, macs, hostkeys
+	}
+	if sshd.Ciphers != nil {
+		ciphers = sshd.Ciphers
+	}
+	if sshd.KexAlgorithms != nil {
+		kex = sshd.KexAlgorithms
+	}
+	if sshd.Macs != nil {
+		macs = sshd.Macs
+	}
+	if len(sshd.HostKeys) == 0 && sshd.HostKeyAlgorithms == nil {
+		return ciphers, kex, macs, hostkeys
+	}
+
+	loaded := map[string]bool{}
+	for _, path := range sshd.HostKeys {
+		loaded[hostkeyType(path)] = true
+	}
+	offered := map[string]bool{}
+	for _, alg := range sshd.HostKeyAlgorithms {
+		offered[eosHostkeyName(alg)] = true
+	}
+	filtered := []string{}
+	for _, alg := range s.HostkeyAlgorithms {
+		typ := hostkeyType(alg)
+		if typ == "" {
+			// A name of no known key type cannot be checked against the
+			// file, so it is kept as configured.
+			filtered = append(filtered, alg)
+			continue
+		}
+		if len(sshd.HostKeys) > 0 && !loaded[typ] {
+			continue
+		}
+		if sshd.HostKeyAlgorithms != nil && !offered[alg] && !(alg == typ && offeredType(offered, typ)) {
+			continue
+		}
+		filtered = append(filtered, alg)
+	}
+	return ciphers, kex, macs, filtered
+}
+
+// offeredType reports whether any offered EOS host key name is of type typ.
+// It matches a configured name that carries no curve ("ecdsa") against the
+// curve-qualified names HostKeyAlgorithms maps to.
+func offeredType(offered map[string]bool, typ string) bool {
+	for name := range offered {
+		if hostkeyType(name) == typ {
+			return true
+		}
+	}
+	return false
+}
+
+// parseHostkeyLine returns the host key algorithms a `hostkey` line offers.
+// EOS 4.33 renders them on one line as `hostkey server <alg> <alg> ...`;
+// older releases wrote one algorithm per line, e.g. `hostkey rsa key-size
+// 4096`. `hostkey server cert ...` and `hostkey client ...` name no
+// algorithm.
+func parseHostkeyLine(rest string) []string {
+	fields := strings.Fields(rest)
+	if len(fields) == 0 {
+		return nil
+	}
+	switch fields[0] {
+	case "client":
+		return nil
+	case "server":
+		if len(fields) < 2 || fields[1] == "cert" {
+			return nil
+		}
+		return fields[1:]
+	default:
+		return fields[:1]
+	}
 }
 
 func ParseSshSettings(runningConfig string) *SshSettings {
@@ -221,8 +492,9 @@ func ParseSshSettings(runningConfig string) *SshSettings {
 		// EOS default: SSH enabled unless an explicit "shutdown" is present
 		Enabled: true,
 		// EOS default for `authentication empty-passwords`.
-		EmptyPasswords: "auto",
-		Vrfs:           []string{},
+		EmptyPasswords:  "auto",
+		ProtocolVersion: DefaultSshProtocolVersion,
+		Vrfs:            []string{},
 	}
 
 	// SectionBody keeps the block's indentation so a nested `vrf` sub-block
@@ -233,8 +505,22 @@ func ParseSshSettings(runningConfig string) *SshSettings {
 	if body == "" {
 		// No explicit `management ssh` section in the diffed running-config; can
 		// still be on by default — leave Enabled=true and other fields empty.
+		s.Vrfs = serviceVrfs(s.Enabled, nil)
 		return s
 	}
+
+	// SSH runs in the default instance while the service is not shut down,
+	// unless a `vrf default` sub-block states its own shutdown state.
+	defaultOverride, defaultOverridden := false, false
+	// Other instances follow the service-level state unless their sub-block
+	// states its own: EOS renders a sub-block left at its default as
+	// `default shutdown`, and SSH then answers there exactly when the
+	// service itself is not shut down.
+	type sshVrf struct {
+		name          string
+		shutdown, set bool
+	}
+	others := []sshVrf{}
 
 	eachSubBlock(body, func(line, block string) {
 		if name, ok := strings.CutPrefix(line, "vrf "); ok {
@@ -242,20 +528,14 @@ func ParseSshSettings(runningConfig string) *SshSettings {
 			if name == "" {
 				return
 			}
-			// A sub-block exists to enable the service in that instance, so
-			// it counts unless it explicitly shuts it down.
-			enabled := true
-			for _, sub := range strings.Split(block, "\n") {
-				switch strings.TrimSpace(sub) {
-				case "shutdown":
-					enabled = false
-				case "no shutdown":
-					enabled = true
+			if name == DefaultVrf {
+				if shutdown, set := subBlockShutdown(block); set {
+					defaultOverride, defaultOverridden = !shutdown, true
 				}
+				return
 			}
-			if enabled {
-				s.Vrfs = append(s.Vrfs, name)
-			}
+			shutdown, set := subBlockShutdown(block)
+			others = append(others, sshVrf{name: name, shutdown: shutdown, set: set})
 			return
 		}
 
@@ -294,17 +574,19 @@ func ParseSshSettings(runningConfig string) *SshSettings {
 		case strings.HasPrefix(line, "client-alive interval "):
 			n, err := strconv.Atoi(strings.TrimSpace(strings.TrimPrefix(line, "client-alive interval ")))
 			if err == nil {
-				s.ClientAliveInterval = n
+				s.ClientAliveInterval, s.ClientAliveIntervalSet = n, true
 			}
 		case strings.HasPrefix(line, "client-alive count-max "):
 			n, err := strconv.Atoi(strings.TrimSpace(strings.TrimPrefix(line, "client-alive count-max ")))
 			if err == nil {
-				s.ClientAliveCountMax = n
+				s.ClientAliveCountMax, s.ClientAliveCountMaxSet = n, true
 			}
 		case strings.HasPrefix(line, "authentication empty-passwords "):
 			s.EmptyPasswords = strings.TrimSpace(strings.TrimPrefix(line, "authentication empty-passwords "))
 		case strings.HasPrefix(line, "log-level "):
 			s.LogLevel = strings.TrimSpace(strings.TrimPrefix(line, "log-level "))
+		case strings.HasPrefix(line, "authentication protocol "):
+			s.AuthenticationMode = strings.Join(strings.Fields(strings.TrimPrefix(line, "authentication protocol ")), " ")
 		case strings.HasPrefix(line, "authentication mode "):
 			s.AuthenticationMode = strings.TrimSpace(strings.TrimPrefix(line, "authentication mode "))
 		case strings.HasPrefix(line, "cipher "):
@@ -314,11 +596,23 @@ func ParseSshSettings(runningConfig string) *SshSettings {
 		case strings.HasPrefix(line, "mac "):
 			s.Macs = strings.Fields(strings.TrimPrefix(line, "mac "))
 		case strings.HasPrefix(line, "hostkey "):
-			s.HostkeyAlgorithms = append(s.HostkeyAlgorithms, strings.TrimSpace(strings.TrimPrefix(line, "hostkey ")))
+			s.HostkeyAlgorithms = append(s.HostkeyAlgorithms, parseHostkeyLine(strings.TrimPrefix(line, "hostkey "))...)
 		case line == "fips restrictions":
 			s.FipsRestrictions = true
 		}
 	})
+
+	defaultEnabled := s.Enabled
+	if defaultOverridden {
+		defaultEnabled = defaultOverride
+	}
+	names := []string{}
+	for _, v := range others {
+		if (v.set && !v.shutdown) || (!v.set && s.Enabled) {
+			names = append(names, v.name)
+		}
+	}
+	s.Vrfs = serviceVrfs(defaultEnabled, names)
 	return s
 }
 
@@ -513,14 +807,20 @@ type PasswordPolicy struct {
 var (
 	// EOS does not enforce token order on the lockout clauses (failure /
 	// window / duration), so each clause is matched independently.
-	pwLockoutFailureRe     = regexp.MustCompile(`failure\s+(\d+)`)
-	pwLockoutWindowRe      = regexp.MustCompile(`window\s+(\d+)`)
-	pwLockoutDurationRe    = regexp.MustCompile(`duration\s+(\d+)`)
-	passwordPolicyHeaderRe = regexp.MustCompile(`(?m)^password policy\s+(\S+)\s*$`)
+	pwLockoutFailureRe  = regexp.MustCompile(`failure\s+(\d+)`)
+	pwLockoutWindowRe   = regexp.MustCompile(`window\s+(\d+)`)
+	pwLockoutDurationRe = regexp.MustCompile(`duration\s+(\d+)`)
+	// EOS renders a policy nested under `management security`, so the header
+	// is matched at any indentation and its indent is captured to find where
+	// the block ends.
+	passwordPolicyHeaderRe = regexp.MustCompile(`(?m)^([ \t]*)password policy\s+(\S+)\s*$`)
+	// The device-wide floor, also under `management security`.
+	passwordMinimumLengthRe = regexp.MustCompile(`^password minimum length\s+(\d+)$`)
 )
 
 func ParsePasswordPolicy(runningConfig string) *PasswordPolicy {
 	p := &PasswordPolicy{}
+	globalMinimumLength := 0
 
 	// Top-level policy lines.
 	scanner := bufio.NewScanner(strings.NewReader(runningConfig))
@@ -543,6 +843,10 @@ func ParsePasswordPolicy(runningConfig string) *PasswordPolicy {
 			p.LogOnFailure = true
 		case line == "aaa authentication policy on-success log":
 			p.LogOnSuccess = true
+		default:
+			if m := passwordMinimumLengthRe.FindStringSubmatch(line); m != nil {
+				globalMinimumLength, _ = strconv.Atoi(m[1])
+			}
 		}
 	}
 
@@ -583,6 +887,13 @@ func ParsePasswordPolicy(runningConfig string) *PasswordPolicy {
 		}
 	}
 
+	// `password minimum length` applies to every local secret, where a named
+	// policy applies only where it is referenced, so the device-wide value is
+	// the one reported when both are set.
+	if globalMinimumLength > 0 {
+		p.MinimumLength = globalMinimumLength
+	}
+
 	return p
 }
 
@@ -599,16 +910,18 @@ func findPolicyBlock(runningConfig string) (string, string) {
 	// Prefer the "default" policy if it exists; otherwise take the first.
 	chosen := locs[0]
 	for _, loc := range locs {
-		if runningConfig[loc[2]:loc[3]] == "default" {
+		if runningConfig[loc[4]:loc[5]] == "default" {
 			chosen = loc
 			break
 		}
 	}
 
-	name := runningConfig[chosen[2]:chosen[3]]
+	indent := chosen[3] - chosen[2]
+	name := runningConfig[chosen[4]:chosen[5]]
 	rest := runningConfig[chosen[1]:]
 
-	// Walk lines until we hit the next non-indented, non-comment line.
+	// Walk lines until one is indented no deeper than the header, which
+	// belongs to the enclosing or the next config block.
 	var b strings.Builder
 	scanner := bufio.NewScanner(strings.NewReader(rest))
 	for scanner.Scan() {
@@ -617,9 +930,7 @@ func findPolicyBlock(runningConfig string) (string, string) {
 		if trimmed == "" || strings.HasPrefix(trimmed, "!") {
 			continue
 		}
-		// Stop when we hit a line at column 0 that isn't a comment — this
-		// belongs to the next config block.
-		if !strings.HasPrefix(line, " ") && !strings.HasPrefix(line, "\t") {
+		if len(line)-len(strings.TrimLeft(line, " \t")) <= indent {
 			break
 		}
 		b.WriteString(trimmed)
@@ -675,7 +986,7 @@ func ParseNtpAuth(runningConfig string) *NtpAuthState {
 			}
 		case strings.HasPrefix(line, "ntp trusted-key"):
 			if m := ntpTrustedKeyRe.FindStringSubmatch(line); m != nil {
-				for _, tok := range strings.Fields(m[1]) {
+				for tok := range strings.FieldsSeq(m[1]) {
 					id, err := strconv.Atoi(tok)
 					if err == nil {
 						state.TrustedKeyIDs = append(state.TrustedKeyIDs, id)
@@ -699,21 +1010,25 @@ func ParseNtpAuth(runningConfig string) *NtpAuthState {
 }
 
 // ControlPlanePolicer describes Control-Plane Policing (CoPP) coverage from
-// the `control-plane` section of running-config.
+// the `system control-plane` section of running-config (`control-plane` on
+// releases older than any EOS 4.30 renders).
 //
-//	control-plane
-//	   no service-policy input copp-system-policy
+//	system control-plane
+//	   ip access-group default-control-plane-acl in
+//	   ipv6 access-group default-control-plane-acl in
 //
 // Or, configured:
 //
-//	control-plane
+//	system control-plane
 //	   ip access-group COPP-IN in
+//	   ip access-group COPP-IN vrf MGMT in
 //	   service-policy input copp-system-policy
 //
 // Without a service policy applied, the device has no CoPP protection
-// against control-plane DoS — a high-impact misconfiguration.
+// against control-plane DoS — a high-impact misconfiguration. The access
+// groups are the default VRF's; a `vrf <name>` binding is another VRF's.
 type ControlPlanePolicer struct {
-	// Configured indicates whether a `control-plane` block exists.
+	// Configured indicates whether a control-plane block exists.
 	Configured bool
 	// PolicyApplied is true if a `service-policy input <name>` line is
 	// present (and not negated).
@@ -724,7 +1039,13 @@ type ControlPlanePolicer struct {
 }
 
 func ParseControlPlanePolicer(runningConfig string) *ControlPlanePolicer {
-	block := GetSection(strings.NewReader(runningConfig), "control-plane")
+	// Every EOS release this provider meets renders `system control-plane`
+	// and rejects the bare `control-plane` command; the bare form is kept
+	// for configurations written for older releases.
+	block := GetSection(strings.NewReader(runningConfig), "system control-plane")
+	if block == "" {
+		block = GetSection(strings.NewReader(runningConfig), "control-plane")
+	}
 	c := &ControlPlanePolicer{}
 	if block == "" {
 		return c
@@ -747,23 +1068,39 @@ func ParseControlPlanePolicer(runningConfig string) *ControlPlanePolicer {
 			if len(parts) >= 3 {
 				c.PolicyName = parts[2]
 			}
-		case strings.HasPrefix(line, "no ip access-group "):
-			c.IPAccessGroup = ""
-		case strings.HasPrefix(line, "ip access-group "):
-			parts := strings.Fields(line)
-			if len(parts) >= 3 {
-				c.IPAccessGroup = parts[2]
-			}
-		case strings.HasPrefix(line, "no ipv6 access-group "):
-			c.IP6AccessGroup = ""
-		case strings.HasPrefix(line, "ipv6 access-group "):
-			parts := strings.Fields(line)
-			if len(parts) >= 3 {
-				c.IP6AccessGroup = parts[2]
+		default:
+			if acl, family, negated, ok := defaultVrfAccessGroup(line); ok {
+				if negated {
+					acl = ""
+				}
+				if family == "ip" {
+					c.IPAccessGroup = acl
+				} else {
+					c.IP6AccessGroup = acl
+				}
 			}
 		}
 	}
 	return c
+}
+
+// defaultVrfAccessGroup reads a control-plane ACL binding of the default VRF:
+// `[no] ip|ipv6 access-group <name> in`. A binding with `vrf <name>` belongs
+// to that VRF, and `no ip access-group ingress default` is a different
+// setting, so neither is one.
+func defaultVrfAccessGroup(line string) (acl, family string, negated, ok bool) {
+	fields := strings.Fields(line)
+	if len(fields) > 0 && fields[0] == "no" {
+		negated = true
+		fields = fields[1:]
+	}
+	if len(fields) != 4 || fields[1] != "access-group" || fields[3] != "in" {
+		return "", "", false, false
+	}
+	if fields[0] != "ip" && fields[0] != "ipv6" {
+		return "", "", false, false
+	}
+	return fields[2], fields[0], negated, true
 }
 
 // PortSecurityConfig captures `switchport port-security` settings on an

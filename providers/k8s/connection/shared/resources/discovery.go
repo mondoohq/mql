@@ -7,11 +7,15 @@ import (
 	"context"
 	"io"
 	"os"
+	"slices"
 	"sync"
 	"time"
 
 	"github.com/cockroachdb/errors"
 	"github.com/rs/zerolog/log"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/k8s/connection/shared/distro"
 	k8sErrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -20,7 +24,7 @@ import (
 	"k8s.io/client-go/discovery/cached/disk"
 	"k8s.io/client-go/discovery/cached/memory"
 	"k8s.io/client-go/dynamic"
-	_ "k8s.io/client-go/plugin/pkg/client/auth" // https://github.com/kubernetes/client-go/issues/242
+	_ "k8s.io/client-go/plugin/pkg/client/auth" // https://web.archive.org/web/20250501223852/https://github.com/kubernetes/client-go/issues/242
 	"k8s.io/client-go/rest"
 )
 
@@ -68,6 +72,18 @@ type Discovery struct {
 	dynClient       dynamic.Interface
 	discoveryClient discovery.CachedDiscoveryInterface
 	ServerVersion   *version.Info
+
+	distroOnce sync.Once
+	distro     *distro.Result
+}
+
+// Distro returns the cluster's distribution, detected once per API server by
+// detect.
+func (d *Discovery) Distro(detect func() *distro.Result) *distro.Result {
+	d.distroOnce.Do(func() {
+		d.distro = detect()
+	})
+	return d.distro
 }
 
 func (d *Discovery) SupportedResourceTypes() (*ApiResourceIndex, error) {
@@ -143,6 +159,14 @@ func (d *Discovery) GetKindResources(ctx context.Context, apiRes ApiResource, ns
 			// rather than silently truncate the result set to an empty/partial
 			// list that looks like "this kind has no objects".
 			if k8sErrors.IsForbidden(err) || k8sErrors.IsUnauthorized(err) {
+				// Under ADR 046 a refusal is an error that carries its kind,
+				// never an empty list: "no secrets" and "may not list
+				// secrets" are different answers. A list cut short by a
+				// refusal is not returned either, since a partial list reads
+				// as the complete one.
+				if plugin.StructuredErrors() {
+					return nil, ClassifyListRefusal(err, apiRes)
+				}
 				// On the first page this simply means "no access to this kind",
 				// and we return an empty list. If it happens mid-pagination
 				// (e.g. a token rotates during a long list), the results already
@@ -168,11 +192,26 @@ func (d *Discovery) GetKindResources(ctx context.Context, apiRes ApiResource, ns
 	return out, nil
 }
 
-func contains(v []string, s string) bool {
-	for _, vv := range v {
-		if vv == s {
-			return true
-		}
+// ClassifyListRefusal turns a refused list of apiRes into its ADR 046 kind. A
+// 401 means the credential itself was rejected, so every later call on the
+// asset fails the same way and the error is scoped to the asset. A 403 names
+// the RBAC permission that was missing, in the form `kubectl auth can-i`
+// takes ("list deployments.apps", "list secrets").
+func ClassifyListRefusal(err error, apiRes ApiResource) error {
+	if k8sErrors.IsUnauthorized(err) {
+		return llx.Unauthenticated(err, llx.WithScope(llx.ErrorScope_ERROR_SCOPE_ASSET, ""))
 	}
-	return false
+	return llx.Forbidden(err, llx.WithPermissions(listPermission(apiRes)))
+}
+
+func listPermission(apiRes ApiResource) string {
+	gvr := apiRes.GroupVersionResource()
+	if gvr.Group == "" {
+		return "list " + gvr.Resource
+	}
+	return "list " + gvr.Resource + "." + gvr.Group
+}
+
+func contains(v []string, s string) bool {
+	return slices.Contains(v, s)
 }

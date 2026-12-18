@@ -49,6 +49,9 @@ var knownHypervisors = map[string]string{
 	"microsoft": "Hyper-V",
 	// systemd's token for GCE; the DMI vendor reads "Google" / "Google Compute Engine".
 	"google": "Google Compute Engine",
+	// GCE's product name, which names the platform where "google" names only
+	// the vendor, so it still matches where hardwareVendorKeys are skipped.
+	"google compute engine": "Google Compute Engine",
 	// systemd's token for Apple Virtualization.framework. The longer keys above
 	// cannot match it, because "apple" contains neither of them.
 	"apple": "Apple Virtualization",
@@ -74,11 +77,22 @@ func Hypervisor(conn shared.Connection, pf *inventory.Platform) (hypervisor stri
 
 	hype := &hyper{conn, pf}
 
+	// Solaris 11.4 ships /etc/os-release and is detected into the linux
+	// family, so it is matched by name first.
+	if pf.Name == "solaris" {
+		return hype.detectSolarisHypervisor()
+	}
 	if pf.IsFamily(inventory.FAMILY_LINUX) {
 		return hype.detectLinuxHypervisor()
 	}
 	if pf.IsFamily(inventory.FAMILY_DARWIN) {
 		return hype.detectDarwinHypervisor()
+	}
+	if pf.Name == "freebsd" {
+		return hype.detectFreebsdHypervisor()
+	}
+	if pf.Name == "aix" {
+		return hype.detectAixHypervisor()
 	}
 	if pf.IsFamily(inventory.FAMILY_WINDOWS) && conn.Capabilities().Has(shared.Capability_File) {
 		return hype.detectWindowsHypervisor()
@@ -89,6 +103,11 @@ func Hypervisor(conn shared.Connection, pf *inventory.Platform) (hypervisor stri
 
 // mapHypervisor maps known hypervisors to their names.
 func mapHypervisor(info string) (string, bool) {
+	return mapHypervisorSkipping(info, nil)
+}
+
+// mapHypervisorSkipping is mapHypervisor without the keys in skip.
+func mapHypervisorSkipping(info string, skip map[string]bool) (string, bool) {
 	// make sure it is lower case, and trimmed so an exact match is not defeated
 	// by the trailing newline a command leaves behind
 	info = strings.TrimSpace(strings.ToLower(info))
@@ -98,6 +117,9 @@ func mapHypervisor(info string) (string, bool) {
 	// randomises map iteration, so picking whichever came first made the answer
 	// differ between runs. The longest match is the most specific one.
 	for _, key := range hypervisorKeysByLength() {
+		if skip[key] {
+			continue
+		}
 		if exactMatchHypervisors[key] {
 			if info == key {
 				return knownHypervisors[key], true

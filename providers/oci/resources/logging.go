@@ -6,9 +6,9 @@ package resources
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
-	"github.com/oracle/oci-go-sdk/v65/common"
 	"github.com/oracle/oci-go-sdk/v65/logging"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
@@ -25,7 +25,10 @@ func (o *mqlOciLogging) id() (string, error) {
 func (o *mqlOciLogging) logGroups() ([]any, error) {
 	conn := o.MqlRuntime.Connection.(*connection.OciConnection)
 
-	return ociCollect(o.MqlRuntime, ociScopeTenancyRoot,
+	// Every compartment, not the root with the subtree flag: the Logging API
+	// documents isCompartmentIdInSubtree but ignores it, so a log group in a
+	// child compartment never came back from the root.
+	return ociCollect(o.MqlRuntime, ociScopeAllCompartments,
 		func(ctx context.Context, region string, compartmentID string) ([]any, error) {
 			log.Debug().Msgf("calling oci logging with region %s", region)
 
@@ -35,7 +38,7 @@ func (o *mqlOciLogging) logGroups() ([]any, error) {
 			}
 
 			var res []any
-			logGroups, err := o.getLogGroupsForRegion(ctx, svc, conn.TenantID())
+			logGroups, err := o.getLogGroupsForRegion(ctx, svc, compartmentID)
 			if err != nil {
 				return nil, err
 			}
@@ -73,9 +76,8 @@ func (o *mqlOciLogging) logGroups() ([]any, error) {
 func (o *mqlOciLogging) getLogGroupsForRegion(ctx context.Context, client *logging.LoggingManagementClient, compartmentID string) ([]logging.LogGroupSummary, error) {
 	entries, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]logging.LogGroupSummary, *string, error) {
 		request := logging.ListLogGroupsRequest{
-			CompartmentId:            common.String(compartmentID),
-			IsCompartmentIdInSubtree: common.Bool(true),
-			Page:                     page,
+			CompartmentId: new(compartmentID),
+			Page:          page,
 		}
 
 		response, err := client.ListLogGroups(ctx, request)
@@ -196,7 +198,7 @@ func (o *mqlOciLoggingLogGroup) logs() ([]any, error) {
 func (o *mqlOciLoggingLogGroup) getLogsForGroup(ctx context.Context, client *logging.LoggingManagementClient, logGroupId string) ([]logging.LogSummary, error) {
 	entries, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]logging.LogSummary, *string, error) {
 		request := logging.ListLogsRequest{
-			LogGroupId: common.String(logGroupId),
+			LogGroupId: new(logGroupId),
 			Page:       page,
 		}
 
@@ -249,12 +251,12 @@ func extractLogSource(cfg *logging.Configuration) (category, service, resource s
 	return stringValue(svc.Category), stringValue(svc.Service), stringValue(svc.Resource)
 }
 
-func convertLogConfiguration(cfg *logging.Configuration) (map[string]interface{}, error) {
+func convertLogConfiguration(cfg *logging.Configuration) (map[string]any, error) {
 	if cfg == nil {
 		return nil, nil
 	}
 
-	result := map[string]interface{}{}
+	result := map[string]any{}
 
 	if cfg.CompartmentId != nil {
 		result["compartmentId"] = *cfg.CompartmentId
@@ -279,4 +281,105 @@ func convertLogConfiguration(cfg *logging.Configuration) (map[string]interface{}
 	}
 
 	return result, nil
+}
+
+// ociLogRef names a log by the log group that holds it and its own OCID, the
+// way services that write to OCI Logging record their log destination.
+type ociLogRef struct {
+	logGroupID string
+	logID      string
+}
+
+// resolveOciLoggingLog resolves a log reference to the typed log through the
+// cached log group listing and that group's cached logs. Returns (nil, nil)
+// and marks the field null when the reference is empty.
+func resolveOciLoggingLog(runtime *plugin.Runtime, ref ociLogRef, field *plugin.TValue[*mqlOciLoggingLog]) (*mqlOciLoggingLog, error) {
+	if ref.logID == "" || ref.logGroupID == "" {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	group, err := NewResource(runtime, "oci.logging.logGroup", map[string]*llx.RawData{
+		"id": llx.StringData(ref.logGroupID),
+	})
+	if err != nil {
+		return nil, err
+	}
+	logs := group.(*mqlOciLoggingLogGroup).GetLogs()
+	if logs.Error != nil {
+		return nil, logs.Error
+	}
+	for _, raw := range logs.Data {
+		if l, ok := raw.(*mqlOciLoggingLog); ok && l.Id.Data == ref.logID {
+			return l, nil
+		}
+	}
+	return nil, errors.New("oci.logging.log not found: " + ref.logID)
+}
+
+// collectServiceLogs returns the service logs a resource emits: the logs
+// whose source service is service and whose source resource is one of
+// resources. Log groups and their logs are cached by the runtime, so asking on
+// adjacent resources does not list them again.
+func collectServiceLogs(runtime *plugin.Runtime, service string, resources ...string) ([]any, error) {
+	obj, err := CreateResource(runtime, "oci.logging", nil)
+	if err != nil {
+		return nil, err
+	}
+	rawGroups := obj.(*mqlOciLogging).GetLogGroups()
+	if rawGroups.Error != nil {
+		return nil, rawGroups.Error
+	}
+
+	res := []any{}
+	for _, rawGroup := range rawGroups.Data {
+		group, ok := rawGroup.(*mqlOciLoggingLogGroup)
+		if !ok {
+			continue
+		}
+		rawLogs := group.GetLogs()
+		if rawLogs.Error != nil {
+			return nil, rawLogs.Error
+		}
+		for _, rawLog := range rawLogs.Data {
+			l, ok := rawLog.(*mqlOciLoggingLog)
+			if !ok {
+				continue
+			}
+			if ociLogSourceMatches(l.SourceService.Data, l.SourceResource.Data, service, resources) {
+				res = append(res, l)
+			}
+		}
+	}
+	return res, nil
+}
+
+// ociLogSourceMatches reports whether a log's source names the given service
+// and one of the given resources. The service is compared case-insensitively;
+// resource identifiers are compared exactly. An empty resource never matches,
+// so a resource whose identifier is unknown reports no logs rather than every
+// log of the service.
+func ociLogSourceMatches(logService, logResource, service string, resources []string) bool {
+	if logResource == "" || !strings.EqualFold(logService, service) {
+		return false
+	}
+	for _, r := range resources {
+		if r != "" && r == logResource {
+			return true
+		}
+	}
+	return false
+}
+
+func (o *mqlOciLoadBalancerLoadBalancer) logs() ([]any, error) {
+	return collectServiceLogs(o.MqlRuntime, "loadbalancer", o.Id.Data)
+}
+
+func (o *mqlOciApigatewayDeployment) logs() ([]any, error) {
+	return collectServiceLogs(o.MqlRuntime, "apigateway", o.Id.Data)
+}
+
+// logs matches on the bucket name: Object Storage service logs name the bucket
+// they record rather than its OCID.
+func (o *mqlOciObjectStorageBucket) logs() ([]any, error) {
+	return collectServiceLogs(o.MqlRuntime, "objectstorage", o.Name.Data)
 }

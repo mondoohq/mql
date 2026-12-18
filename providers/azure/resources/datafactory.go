@@ -27,6 +27,7 @@ type mqlAzureSubscriptionDataFactoryServiceFactoryInternal struct {
 	cacheCmkKeyVersion           string
 	cacheCmkUserAssignedIdentity string
 	cacheSystemData              any
+	cachePurviewAccountId        string
 }
 
 func (a *mqlAzureSubscriptionDataFactoryServiceFactory) systemMetadata() (*mqlAzureSubscriptionSystemData, error) {
@@ -92,16 +93,17 @@ func (a *mqlAzureSubscriptionDataFactoryService) factories() ([]any, error) {
 			factoryIdentity := orZero(factory.Identity)
 			userAssignedIdentityIds := sortedUserAssignedIdentityIDs(factoryIdentity.UserAssignedIdentities)
 
-			var publicNetworkAccess string
+			var publicNetworkAccess *string
 			var provisioningState string
 			var version string
 			var repoConfig any
 			var cmkKeyName, cmkKeyVaultUri, cmkKeyVersion, cmkUserAssignedIdentity string
 			var created *llx.RawData
+			purviewAccountId := ""
 
 			if factory.Properties != nil {
 				if factory.Properties.PublicNetworkAccess != nil {
-					publicNetworkAccess = string(*factory.Properties.PublicNetworkAccess)
+					publicNetworkAccess = enumStringPtr(factory.Properties.PublicNetworkAccess)
 				}
 				if factory.Properties.ProvisioningState != nil {
 					provisioningState = *factory.Properties.ProvisioningState
@@ -130,6 +132,9 @@ func (a *mqlAzureSubscriptionDataFactoryService) factories() ([]any, error) {
 					}
 				}
 				created = llx.TimeDataPtr(factory.Properties.CreateTime)
+				if pc := factory.Properties.PurviewConfiguration; pc != nil && pc.PurviewResourceID != nil {
+					purviewAccountId = *pc.PurviewResourceID
+				}
 			}
 			if created == nil {
 				created = llx.TimeData(llx.NeverFutureTime)
@@ -150,7 +155,7 @@ func (a *mqlAzureSubscriptionDataFactoryService) factories() ([]any, error) {
 					"tags":                llx.MapData(convert.PtrMapStrToInterface(factory.Tags), types.String),
 					"type":                llx.StringDataPtr(factory.Type),
 					"properties":          llx.DictData(properties),
-					"publicNetworkAccess": llx.StringData(publicNetworkAccess),
+					"publicNetworkAccess": llx.StringDataPtr(publicNetworkAccess),
 					"identity":            llx.DictData(identity),
 					"resourceIdentity":    resourceIdentity,
 					"provisioningState":   llx.StringData(provisioningState),
@@ -167,6 +172,7 @@ func (a *mqlAzureSubscriptionDataFactoryService) factories() ([]any, error) {
 			factoryRes.cacheCmkKeyVaultUri = cmkKeyVaultUri
 			factoryRes.cacheCmkKeyVersion = cmkKeyVersion
 			factoryRes.cacheCmkUserAssignedIdentity = cmkUserAssignedIdentity
+			factoryRes.cachePurviewAccountId = purviewAccountId
 			sysData, err := convert.JsonToDict(factory.SystemData)
 			if err != nil {
 				return nil, err
@@ -258,4 +264,9 @@ func initAzureSubscriptionDataFactoryServiceFactory(runtime *plugin.Runtime, arg
 	}
 
 	return nil, nil, errors.New("azure data factory does not exist")
+}
+
+func (a *mqlAzureSubscriptionDataFactoryServiceFactory) diagnosticSettings() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
+	return getDiagnosticSettings(a.Id.Data, a.MqlRuntime, conn)
 }

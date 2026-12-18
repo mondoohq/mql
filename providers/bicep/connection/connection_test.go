@@ -6,6 +6,7 @@ package connection
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -48,7 +49,7 @@ func TestDiscoverSingleBicepParamFile(t *testing.T) {
 	require.NoError(t, err)
 
 	require.Len(t, conn.BicepParamFiles(), 1)
-	assert.Equal(t, path, conn.BicepParamFiles()[0].Path)
+	assert.Equal(t, "prod.bicepparam", conn.BicepParamFiles()[0].Path)
 	assert.Empty(t, conn.BicepFiles())
 }
 
@@ -81,14 +82,14 @@ const insecureStorageTemplate = `{
 func TestDiscoverARMTemplateInSubdirectory(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, dir, "main.bicep", "param location string = 'eastus'\n")
-	tmplPath := writeFile(t, dir, "infra/azuredeploy.json", insecureStorageTemplate)
+	writeFile(t, dir, "infra/azuredeploy.json", insecureStorageTemplate)
 
 	conn, err := newTestConnection(t, dir)
 	require.NoError(t, err)
 
 	require.NotNil(t, conn.ARMTemplate(), "template under infra/ must be discovered")
 	require.Len(t, conn.ARMTemplates(), 1)
-	assert.Equal(t, tmplPath, conn.ARMTemplates()[0].Path)
+	assert.Equal(t, "infra/azuredeploy.json", conn.ARMTemplates()[0].Path)
 }
 
 // F1: discovery must not be limited to four hardcoded filenames.
@@ -227,4 +228,266 @@ func TestUnreadableDirectoryDoesNotAbortScan(t *testing.T) {
 	// The readable files are still found; only the locked subtree is skipped.
 	require.Len(t, conn.BicepFiles(), 2)
 	require.NotNil(t, conn.ARMTemplate())
+}
+
+// Synthetic: file paths are relative to the scanned directory, so a scan of a
+// temporary clone reports the same paths every time.
+func TestDirectoryScanPathsAreRelativeToRoot(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "main.bicep", "param location string = 'eastus'\n")
+	writeFile(t, dir, "modules/storage.bicep", "param name string\n")
+	writeFile(t, dir, "env/prod.bicepparam", "using '../main.bicep'\n")
+	writeFile(t, dir, "arm/deploy.json", insecureStorageTemplate)
+
+	conn, err := newTestConnection(t, dir)
+	require.NoError(t, err)
+
+	var bicepPaths []string
+	for _, f := range conn.BicepFiles() {
+		bicepPaths = append(bicepPaths, f.Path)
+	}
+	assert.ElementsMatch(t, []string{"main.bicep", "modules/storage.bicep"}, bicepPaths)
+	require.Len(t, conn.BicepParamFiles(), 1)
+	assert.Equal(t, "env/prod.bicepparam", conn.BicepParamFiles()[0].Path)
+	require.Len(t, conn.ARMTemplates(), 1)
+	assert.Equal(t, "arm/deploy.json", conn.ARMTemplates()[0].Path)
+}
+
+// Synthetic: a single file is reported by its base name, not the path given
+// on the command line.
+func TestSingleFileScanPathIsBaseName(t *testing.T) {
+	dir := t.TempDir()
+	bicep := writeFile(t, dir, "infra/main.bicep", "param location string = 'eastus'\n")
+	conn, err := newTestConnection(t, bicep)
+	require.NoError(t, err)
+	require.Len(t, conn.BicepFiles(), 1)
+	assert.Equal(t, "main.bicep", conn.BicepFiles()[0].Path)
+
+	tmpl := writeFile(t, dir, "infra/azuredeploy.json", insecureStorageTemplate)
+	conn, err = newTestConnection(t, tmpl)
+	require.NoError(t, err)
+	require.Len(t, conn.ARMTemplates(), 1)
+	assert.Equal(t, "azuredeploy.json", conn.ARMTemplates()[0].Path)
+}
+
+// Synthetic: version control metadata and package dependency trees are not
+// part of the project, even when they hold Bicep or ARM files.
+func TestWalkSkipsVCSAndDependencyDirs(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "main.bicep", "param location string = 'eastus'\n")
+	writeFile(t, dir, ".git/objects/stale.bicep", "param x string\n")
+	writeFile(t, dir, "node_modules/pkg/templates/vendor.bicep", "param y string\n")
+	writeFile(t, dir, "node_modules/pkg/azuredeploy.json", insecureStorageTemplate)
+	writeFile(t, dir, "node_modules/pkg/prod.bicepparam", "using 'vendor.bicep'\n")
+
+	conn, err := newTestConnection(t, dir)
+	require.NoError(t, err)
+
+	require.Len(t, conn.BicepFiles(), 1)
+	assert.Equal(t, "main.bicep", conn.BicepFiles()[0].Path)
+	assert.Empty(t, conn.BicepParamFiles())
+	assert.Empty(t, conn.ARMTemplates())
+}
+
+// Synthetic: scanning a directory that is itself named like a skipped one
+// still scans it.
+func TestWalkScansRootNamedLikeSkippedDir(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "node_modules")
+	writeFile(t, dir, "main.bicep", "param location string = 'eastus'\n")
+
+	conn, err := newTestConnection(t, dir)
+	require.NoError(t, err)
+	require.Len(t, conn.BicepFiles(), 1)
+}
+
+// Synthetic: a template compiled by `bicep build` next to its source stays in
+// the template list; it is the compiled view of that file.
+func TestCompiledTemplateNextToSourceIsKept(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "main.bicep", "param location string = 'eastus'\n")
+	writeFile(t, dir, "main.json", symbolicNameTemplate)
+
+	conn, err := newTestConnection(t, dir)
+	require.NoError(t, err)
+	require.Len(t, conn.BicepFiles(), 1)
+	require.Len(t, conn.ARMTemplates(), 1)
+	assert.Equal(t, "main.json", conn.ARMTemplates()[0].Path)
+}
+
+// Synthetic: the schema URLs are the ones Microsoft documents for templates at
+// each deployment scope and for parameter files; no scanned repo supplied them.
+func TestIsDeploymentTemplateSchema(t *testing.T) {
+	for _, schema := range []string{
+		"https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+		"https://schema.management.azure.com/schemas/2018-05-01/subscriptionDeploymentTemplate.json#",
+		"https://schema.management.azure.com/schemas/2019-08-01/managementGroupDeploymentTemplate.json#",
+		"https://schema.management.azure.com/schemas/2019-08-01/tenantDeploymentTemplate.json#",
+	} {
+		assert.True(t, isDeploymentTemplateSchema(schema), schema)
+	}
+	for _, schema := range []string{
+		"https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+		"https://schema.management.azure.com/schemas/2018-05-01/subscriptionDeploymentParameters.json#",
+		"",
+	} {
+		assert.False(t, isDeploymentTemplateSchema(schema), schema)
+	}
+}
+
+// Synthetic: a subscription-scope template in a scanned tree is discovered,
+// and a parameter file next to it is not.
+func TestDiscoverSubscriptionScopeTemplate(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "sub.json", `{
+  "$schema": "https://schema.management.azure.com/schemas/2018-05-01/subscriptionDeploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "resources": [
+    { "type": "Microsoft.Resources/resourceGroups", "apiVersion": "2022-09-01", "name": "rg-app", "location": "eastus" }
+  ]
+}`)
+	writeFile(t, dir, "sub.parameters.json", `{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {}
+}`)
+
+	conn, err := newTestConnection(t, dir)
+	require.NoError(t, err)
+	require.Len(t, conn.ARMTemplates(), 1)
+	assert.Equal(t, "sub.json", conn.ARMTemplates()[0].Path)
+}
+
+func TestLoadBicepConfigFromScanRoot(t *testing.T) {
+	// Synthetic: a project with a bicepconfig.json at its root.
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "main.bicep"), []byte("param p string\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "bicepconfig.json"), []byte("{ // c\n}"), 0o644))
+
+	conn, err := newTestConnection(t, dir)
+	require.NoError(t, err)
+	require.NotNil(t, conn.BicepConfig())
+	assert.Equal(t, "bicepconfig.json", conn.BicepConfig().Path)
+	assert.Equal(t, "{ // c\n}", conn.BicepConfig().Content)
+	// The config is not mistaken for an ARM template.
+	assert.Empty(t, conn.ARMTemplates())
+
+	// A single-file scan reads the config next to the file.
+	conn, err = newTestConnection(t, filepath.Join(dir, "main.bicep"))
+	require.NoError(t, err)
+	require.NotNil(t, conn.BicepConfig())
+}
+
+func TestLoadBicepConfigAbsentOrNotRegular(t *testing.T) {
+	// Synthetic: no config, a config in a subdirectory only, and a config
+	// that is a symlink to a file outside the scanned tree.
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "main.bicep"), []byte("param p string\n"), 0o644))
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "sub"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "sub", "bicepconfig.json"), []byte("{}"), 0o644))
+
+	conn, err := newTestConnection(t, dir)
+	require.NoError(t, err)
+	assert.Nil(t, conn.BicepConfig())
+
+	outside := filepath.Join(t.TempDir(), "secret.json")
+	require.NoError(t, os.WriteFile(outside, []byte("{}"), 0o644))
+	require.NoError(t, os.Symlink(outside, filepath.Join(dir, "bicepconfig.json")))
+	conn, err = newTestConnection(t, dir)
+	require.NoError(t, err)
+	assert.Nil(t, conn.BicepConfig())
+}
+
+func TestStripJSONComments(t *testing.T) {
+	// Synthetic: comment markers in and out of strings, escaped quotes, and an
+	// unterminated block comment.
+	cases := []struct{ in, want string }{
+		{"{\"a\": 1} // c\n", "{\"a\": 1}     \n"},
+		{"{/* x\ny */\"a\": 1}", "{    \n    \"a\": 1}"},
+		{`{"a": "//not", "b": "/*not*/"}`, `{"a": "//not", "b": "/*not*/"}`},
+		{`{"a": "q\"//"} //c`, `{"a": "q\"//"}    `},
+		{"1 /* open", "1 /* open"},
+		// Synthetic: a leading byte order mark is blanked, one elsewhere is not.
+		{"\xEF\xBB\xBF{\"a\": 1}", "   {\"a\": 1}"},
+		{"{\"a\": \"\xEF\xBB\xBF\"}", "{\"a\": \"\xEF\xBB\xBF\"}"},
+	}
+	for _, tc := range cases {
+		assert.Equal(t, tc.want, string(StripJSONComments([]byte(tc.in))), tc.in)
+	}
+}
+
+func TestSourceFilesDropByteOrderMark(t *testing.T) {
+	// Synthetic: files saved with a UTF-8 byte order mark; no target showed this.
+	bom := "\xEF\xBB\xBF"
+	dir := t.TempDir()
+	writeFile(t, dir, "main.bicep", bom+"@secure()\nparam pw string\n")
+	writeFile(t, dir, "prod.bicepparam", bom+"using './main.bicep'\n")
+	writeFile(t, dir, "azuredeploy.json", bom+insecureStorageTemplate)
+
+	conn, err := newTestConnection(t, dir)
+	require.NoError(t, err)
+	require.Len(t, conn.BicepFiles(), 1)
+	assert.True(t, strings.HasPrefix(conn.BicepFiles()[0].Content, "@secure()"))
+	require.Len(t, conn.BicepParamFiles(), 1)
+	assert.True(t, strings.HasPrefix(conn.BicepParamFiles()[0].Content, "using"))
+	require.Len(t, conn.ARMTemplates(), 1)
+
+	single, err := newTestConnection(t, filepath.Join(dir, "main.bicep"))
+	require.NoError(t, err)
+	assert.True(t, strings.HasPrefix(single.BicepFiles()[0].Content, "@secure()"))
+
+	singleJSON, err := newTestConnection(t, filepath.Join(dir, "azuredeploy.json"))
+	require.NoError(t, err)
+	require.NotNil(t, singleJSON.ARMTemplate())
+}
+
+func TestARMTemplateWithComments(t *testing.T) {
+	// Synthetic: ARM templates allow `//` and `/* */` comments; no target showed this.
+	dir := t.TempDir()
+	writeFile(t, dir, "deploy.json", `// storage for the app
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  /* version */
+  "contentVersion": "1.0.0.0",
+  "resources": [
+    {
+      "type": "Microsoft.Storage/storageAccounts", // the account
+      "apiVersion": "2023-01-01",
+      "name": "st//name"
+    }
+  ]
+}`)
+	conn, err := newTestConnection(t, dir)
+	require.NoError(t, err)
+	require.Len(t, conn.ARMTemplates(), 1)
+	res := conn.ARMTemplate().ResourceList()
+	require.Len(t, res, 1)
+	assert.Contains(t, string(res[0].Raw), `"st//name"`)
+}
+
+func TestWalkSymlinks(t *testing.T) {
+	// Synthetic: symlinks in and out of the scanned tree; no target showed this.
+	outsideDir := t.TempDir()
+	outside := writeFile(t, outsideDir, "secret.bicep", "param leaked string\n")
+
+	dir := t.TempDir()
+	inside := writeFile(t, dir, "real/main.bicep", "param kept string\n")
+	require.NoError(t, os.Symlink(outside, filepath.Join(dir, "escape.bicep")))
+	require.NoError(t, os.Symlink(inside, filepath.Join(dir, "alias.bicep")))
+
+	conn, err := newTestConnection(t, dir)
+	require.NoError(t, err)
+	var paths []string
+	for _, f := range conn.BicepFiles() {
+		paths = append(paths, f.Path)
+		assert.NotContains(t, f.Content, "leaked")
+	}
+	assert.ElementsMatch(t, []string{"alias.bicep", "real/main.bicep"}, paths)
+
+	// A scan root that is itself a symlink to a directory is followed.
+	link := filepath.Join(t.TempDir(), "linked")
+	require.NoError(t, os.Symlink(filepath.Join(dir, "real"), link))
+	conn, err = newTestConnection(t, link)
+	require.NoError(t, err)
+	require.Len(t, conn.BicepFiles(), 1)
+	assert.Equal(t, "main.bicep", conn.BicepFiles()[0].Path)
 }

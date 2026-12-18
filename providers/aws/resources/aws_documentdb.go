@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 
 	"golang.org/x/sync/errgroup"
@@ -157,6 +158,22 @@ func docdbLogExportsEnabled(exports []string) (audit, profiler bool) {
 	return
 }
 
+// serverlessV2Capacity reports the minimum or maximum capacity units of a
+// cluster's serverless scaling, or null when the cluster sets none.
+func serverlessV2Capacity(cfg *docdb_types.ServerlessV2ScalingConfigurationInfo, max bool) *llx.RawData {
+	if cfg == nil {
+		return llx.NilData
+	}
+	v := cfg.MinCapacity
+	if max {
+		v = cfg.MaxCapacity
+	}
+	if v == nil {
+		return llx.NilData
+	}
+	return llx.FloatData(*v)
+}
+
 func newMqlAwsDocumentdbCluster(runtime *plugin.Runtime, region, accountID string, cluster docdb_types.DBCluster) (*mqlAwsDocumentdbCluster, error) {
 	auditEnabled, profilerEnabled := docdbLogExportsEnabled(cluster.EnabledCloudwatchLogsExports)
 
@@ -195,6 +212,7 @@ func newMqlAwsDocumentdbCluster(runtime *plugin.Runtime, region, accountID strin
 			"subnetGroup":                  llx.StringDataPtr(cluster.DBSubnetGroup),
 			"clusterResourceId":            llx.StringDataPtr(cluster.DbClusterResourceId),
 			"deletionProtection":           llx.BoolDataPtr(cluster.DeletionProtection),
+			"copyTagsToSnapshot":           llx.BoolDataPtr(cluster.CopyTagsToSnapshot),
 			"earliestRestorableTime":       llx.TimeDataPtr(cluster.EarliestRestorableTime),
 			"latestRestorableTime":         llx.TimeDataPtr(cluster.LatestRestorableTime),
 			"enabledCloudwatchLogsExports": llx.ArrayData(convert.SliceAnyToInterface(cluster.EnabledCloudwatchLogsExports), types.String),
@@ -213,6 +231,9 @@ func newMqlAwsDocumentdbCluster(runtime *plugin.Runtime, region, accountID strin
 			"storageEncrypted":             llx.BoolDataPtr(cluster.StorageEncrypted),
 			"storageType":                  llx.StringDataPtr(cluster.StorageType),
 			"networkType":                  llx.StringDataPtr(cluster.NetworkType),
+			"serverlessV2PlatformVersion":  llx.StringDataPtr(cluster.ServerlessV2PlatformVersion),
+			"serverlessV2MinCapacity":      serverlessV2Capacity(cluster.ServerlessV2ScalingConfiguration, false),
+			"serverlessV2MaxCapacity":      serverlessV2Capacity(cluster.ServerlessV2ScalingConfiguration, true),
 		})
 	if err != nil {
 		return nil, err
@@ -1002,6 +1023,7 @@ func newMqlAwsDocumentdbSnapshot(runtime *plugin.Runtime, region, accountID stri
 }
 
 type mqlAwsDocumentdbSnapshotInternal struct {
+	lazyTags
 	region                 string
 	accountID              string
 	cacheKmsKeyId          *string
@@ -1137,6 +1159,11 @@ func (a *mqlAwsDocumentdb) getClusterParameterGroups(conn *connection.AwsConnect
 					return nil, err
 				}
 				for _, pg := range page.DBClusterParameterGroups {
+					// The docdb client shares the RDS API and returns the cluster
+					// parameter groups of every engine; keep DocumentDB's own.
+					if !isDocdbParameterGroupFamily(pg.DBParameterGroupFamily) {
+						continue
+					}
 					mqlPg, err := newMqlAwsDocumentdbClusterParameterGroup(a.MqlRuntime, region, pg)
 					if err != nil {
 						return nil, err
@@ -1149,6 +1176,13 @@ func (a *mqlAwsDocumentdb) getClusterParameterGroups(conn *connection.AwsConnect
 		tasks = append(tasks, jobpool.NewJob(f))
 	}
 	return tasks
+}
+
+// isDocdbParameterGroupFamily reports whether a parameter group family belongs
+// to DocumentDB ("docdb3.6", "docdb5.0", ...), as opposed to Aurora, RDS or
+// Neptune, which the shared API also returns.
+func isDocdbParameterGroupFamily(family *string) bool {
+	return family != nil && strings.HasPrefix(*family, docdbEngine)
 }
 
 func newMqlAwsDocumentdbClusterParameterGroup(runtime *plugin.Runtime, region string, pg docdb_types.DBClusterParameterGroup) (*mqlAwsDocumentdbClusterParameterGroup, error) {
@@ -1280,6 +1314,11 @@ func (a *mqlAwsDocumentdb) fetchGlobalClusters() ([]docdb_types.GlobalCluster, e
 					if gc.GlobalClusterArn == nil || seen[*gc.GlobalClusterArn] {
 						continue
 					}
+					// Like clusters and parameter groups, the shared API also
+					// returns Aurora global clusters.
+					if gc.Engine == nil || *gc.Engine != docdbEngine {
+						continue
+					}
 					seen[*gc.GlobalClusterArn] = true
 					out = append(out, gc)
 				}
@@ -1302,6 +1341,7 @@ func newMqlAwsDocumentdbGlobalCluster(runtime *plugin.Runtime, gc docdb_types.Gl
 		"databaseName":            llx.StringDataPtr(gc.DatabaseName),
 		"storageEncrypted":        llx.BoolDataPtr(gc.StorageEncrypted),
 		"globalClusterResourceId": llx.StringDataPtr(gc.GlobalClusterResourceId),
+		"tags":                    llx.MapData(tagsToMap(gc.TagList, func(t docdb_types.Tag) *string { return t.Key }, func(t docdb_types.Tag) *string { return t.Value }), types.String),
 	})
 	if err != nil {
 		return nil, err
@@ -1875,4 +1915,46 @@ func (a *mqlAwsDocumentdbElasticSnapshot) tags() (map[string]any, error) {
 		tags[k] = v
 	}
 	return tags, nil
+}
+
+type mqlAwsDocumentdbClusterParameterGroupInternal struct {
+	lazyTags
+}
+
+func (a *mqlAwsDocumentdbSnapshot) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+		svc := conn.DocumentDB(a.Region.Data)
+		arn := a.Arn.Data
+		resp, err := svc.ListTagsForResource(context.Background(), &docdb.ListTagsForResourceInput{ResourceName: &arn})
+		if err != nil {
+			if Is400AccessDeniedError(err) {
+				if plugin.StructuredErrors() {
+					return nil, llx.Forbidden(err, llx.WithPermissions("rds:ListTagsForResource"))
+				}
+				return nil, errTagsUnreadable
+			}
+			return nil, err
+		}
+		return tagsToMap(resp.TagList, func(t docdb_types.Tag) *string { return t.Key }, func(t docdb_types.Tag) *string { return t.Value }), nil
+	})
+}
+
+func (a *mqlAwsDocumentdbClusterParameterGroup) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+		svc := conn.DocumentDB(a.Region.Data)
+		arn := a.Arn.Data
+		resp, err := svc.ListTagsForResource(context.Background(), &docdb.ListTagsForResourceInput{ResourceName: &arn})
+		if err != nil {
+			if Is400AccessDeniedError(err) {
+				if plugin.StructuredErrors() {
+					return nil, llx.Forbidden(err, llx.WithPermissions("rds:ListTagsForResource"))
+				}
+				return nil, errTagsUnreadable
+			}
+			return nil, err
+		}
+		return tagsToMap(resp.TagList, func(t docdb_types.Tag) *string { return t.Key }, func(t docdb_types.Tag) *string { return t.Value }), nil
+	})
 }

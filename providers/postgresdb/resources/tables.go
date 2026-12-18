@@ -51,7 +51,8 @@ func (r *mqlPostgresdbSchema) tables() ([]any, error) {
 	}
 	rows, err := pool.Query(pgContext(),
 		`SELECT c.relname, c.oid::bigint, c.relkind, COALESCE(o.rolname, ''),
-			c.relrowsecurity, c.relforcerowsecurity
+			`+pgColumn(r.MqlRuntime, pgVersion95, "c.relrowsecurity", "false")+`,
+			`+pgColumn(r.MqlRuntime, pgVersion95, "c.relforcerowsecurity", "false")+`
 		 FROM pg_class c
 		 JOIN pg_namespace n ON c.relnamespace = n.oid
 		 LEFT JOIN pg_roles o ON c.relowner = o.oid
@@ -62,6 +63,7 @@ func (r *mqlPostgresdbSchema) tables() ([]any, error) {
 	}
 	defer rows.Close()
 
+	columns := &pgSchemaColumns{}
 	list := []any{}
 	for rows.Next() {
 		var name, relkind, ownerName string
@@ -85,6 +87,7 @@ func (r *mqlPostgresdbSchema) tables() ([]any, error) {
 		tbl := res.(*mqlPostgresdbTable)
 		tbl.cacheDatabase = r.cacheDatabase
 		tbl.cacheOwner = ownerName
+		tbl.cacheSchemaColumns = columns
 		list = append(list, tbl)
 	}
 	return list, rows.Err()
@@ -101,18 +104,22 @@ func (r *mqlPostgresdbTable) privileges() ([]any, error) {
 	}
 	return aclPrivileges(r.MqlRuntime, pool, r.__id,
 		`SELECT COALESCE(gr.rolname, 'PUBLIC'), a.privilege_type, a.is_grantable
-		 FROM pg_class c, aclexplode(c.relacl) a
+		 FROM pg_class c, aclexplode(COALESCE(c.relacl, acldefault('r', c.relowner))) a
 		 LEFT JOIN pg_roles gr ON gr.oid = a.grantee
 		 WHERE c.oid = $1::oid`, r.Oid.Data)
 }
 
 func (r *mqlPostgresdbTable) policies() ([]any, error) {
+	// Row-level security arrived in 9.5; an older server has no policies.
+	if !pgAtLeast(r.MqlRuntime, pgVersion95) {
+		return []any{}, nil
+	}
 	pool, err := pgPool(r.MqlRuntime, r.cacheDatabase)
 	if err != nil {
 		return nil, err
 	}
 	rows, err := pool.Query(pgContext(),
-		`SELECT pol.polname, pol.polcmd, pol.polpermissive,
+		`SELECT pol.polname, pol.polcmd, `+pgColumn(r.MqlRuntime, pgVersion10, "pol.polpermissive", "true")+`,
 			COALESCE((SELECT array_agg(CASE WHEN x = 0 THEN 'PUBLIC'
 				ELSE (SELECT rolname FROM pg_roles WHERE oid = x) END)
 				FROM unnest(pol.polroles) AS x), '{}'),

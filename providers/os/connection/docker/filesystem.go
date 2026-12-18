@@ -5,12 +5,16 @@ package docker
 
 import (
 	"errors"
+	"io"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/kballard/go-shellquote"
 	"github.com/moby/moby/client"
 	"github.com/spf13/afero"
+	"go.mondoo.com/mql/providers/os/connection/local/statutil"
 	"go.mondoo.com/mql/providers/os/connection/ssh/cat"
 )
 
@@ -19,6 +23,14 @@ type FS struct {
 	dockerClient *client.Client
 	Connection   *ContainerConnection
 	catFS        *cat.Fs
+	runner       cat.CommandRunner
+	// links keeps the readlink answers, like the stats catFS keeps
+	links sync.Map
+}
+
+type readlinkResult struct {
+	target string
+	err    error
 }
 
 func (fs *FS) Name() string {
@@ -41,10 +53,10 @@ func isDockerClientSupported(path string) bool {
 	// This is incomplete. There are other things that are
 	// unsupported like tmpfs and paths the user mounted
 	// in the container.
-	// See https://docs.docker.com/engine/reference/commandline/cp/#corner-cases
+	// See https://docs.docker.com/reference/cli/docker/container/cp/#corner-cases
 	unsupported := []string{"/proc", "/dev", "/sys"}
 	for _, v := range unsupported {
-		if v == path || strings.HasPrefix(path, v) {
+		if v == path || strings.HasPrefix(path, v+"/") {
 			return false
 		}
 	}
@@ -79,6 +91,12 @@ func (fs *FS) Stat(name string) (os.FileInfo, error) {
 	return fs.catFS.Stat(name)
 }
 
+// LstatIfPossible reports a dangling symlink as the link itself, where Stat
+// reports it as missing.
+func (fs *FS) LstatIfPossible(name string) (os.FileInfo, bool, error) {
+	return fs.catFS.LstatIfPossible(name)
+}
+
 func (fs *FS) Chmod(name string, mode os.FileMode) error {
 	return errors.New("chmod not implemented")
 }
@@ -93,4 +111,46 @@ func (fs *FS) Chown(name string, uid, gid int) error {
 
 func (fs *FS) ReadDir(name string) ([]os.FileInfo, error) {
 	return fs.catFS.ReadDir(name)
+}
+
+var _ afero.LinkReader = (*FS)(nil)
+
+// ReadlinkIfPossible returns the target a symlink points at, without
+// resolving it. The Docker archive API cannot read /proc, so the links
+// there (a process's open file descriptors, its cwd) are read inside the
+// container.
+//
+// Each answer readlink gives is kept for the life of the connection, except
+// for paths under /proc, /sys and /dev, which change while the scan runs. A
+// command that fails to run is not kept.
+func (fs *FS) ReadlinkIfPossible(name string) (string, error) {
+	if r, ok := fs.links.Load(name); ok {
+		res := r.(readlinkResult)
+		return res.target, res.err
+	}
+	cmd, err := fs.runner.RunCommand(shellquote.Join("readlink", argPath(name)))
+	if err != nil {
+		return "", &os.PathError{Op: "readlink", Path: name, Err: err}
+	}
+	out, err := io.ReadAll(cmd.Stdout)
+	if err != nil {
+		return "", &os.PathError{Op: "readlink", Path: name, Err: err}
+	}
+	res := readlinkResult{target: strings.TrimSuffix(string(out), "\n")}
+	if cmd.ExitStatus != 0 {
+		res = readlinkResult{err: &os.PathError{Op: "readlink", Path: name, Err: os.ErrInvalid}}
+	}
+	if !statutil.IsVolatilePath(name) {
+		fs.links.Store(name, res)
+	}
+	return res.target, res.err
+}
+
+// argPath keeps a path that starts with a dash from being parsed as an
+// option.
+func argPath(path string) string {
+	if strings.HasPrefix(path, "-") {
+		return "./" + path
+	}
+	return path
 }

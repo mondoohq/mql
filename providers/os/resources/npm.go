@@ -4,11 +4,13 @@
 package resources
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -31,22 +33,55 @@ import (
 	"go.mondoo.com/mql/types"
 )
 
-var defaultNpmPaths = []string{
+var unixNpmPaths = []string{
 	// Linux
 	"/usr/local/lib",
+	// Amazon Linux Node streams installed side by side, e.g. nodejs22
+	nodeStreamPrefixGlob,
 	"/opt/homebrew/lib",
 	"/usr/lib",
+	// SUSE: nodejs's bundled npm is installed as /usr/lib64/node_modules/npm<major>
+	"/usr/lib64",
+	// Fedora and RHEL 10 nodejs streams, e.g. nodejs24-npm
+	"/usr/lib/node_modules_*",
+	// yarn and corepack in the Alpine-based Docker Hardened Images
+	"/usr/share/node_modules",
+	// Debian and Ubuntu packaged modules (node-*, npm)
+	"/usr/share/nodejs",
+	"/usr/lib/nodejs",
+	"/usr/lib/*/nodejs",
 	"/home/*/.npm-global/lib",
-	// Windows
-	"C:\\Users\\*\\AppData\\Roaming\\npm",
-	"C:\\Program Files\\nodejs\\node_modules\\npm",
-	"C:\\Users\\*\\node_modules",
+	// Solaris 11 Node streams (runtime/nodejs/nodejs-22): `npm root -g` is
+	// /usr/nodejs/22/lib/node_modules
+	"/usr/nodejs/*/lib",
 	// macOS
 	"/Users/*/.npm-global/lib",
 	// Container app paths
 	"/app",
-	"/home/node/app",
+	"/home/*/app",
 	"/usr/src/app",
+	// Global packages of the Node versions nvm installs
+	"/root/.nvm/versions/node/*/lib",
+	"/home/*/.nvm/versions/node/*/lib",
+}
+
+var windowsNpmPaths = []string{
+	"C:\\Users\\*\\AppData\\Roaming\\npm",
+	// npm install -g run as LocalSystem (e.g. by a software deployment tool)
+	// uses the SYSTEM profile's AppData, which is not under C:\Users
+	"C:\\Windows\\System32\\config\\systemprofile\\AppData\\Roaming\\npm",
+	"C:\\Program Files\\nodejs\\node_modules\\npm",
+	"C:\\Users\\*\\node_modules",
+}
+
+// npmSearchPaths returns the default search paths for the scanned asset. The
+// Unix paths must not be searched on Windows, which resolves /Users/* and
+// /home/* to C:\Users and probes every profile, one round trip each over WinRM.
+func npmSearchPaths(windows bool) []string {
+	if windows {
+		return windowsNpmPaths
+	}
+	return unixNpmPaths
 }
 
 func initNpmPackages(_ *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -75,13 +110,24 @@ func initNpmPackages(_ *plugin.Runtime, args map[string]*llx.RawData) (map[strin
 }
 
 func (r *mqlNpmPackages) id() (string, error) {
+	// The default search, with neither path nor paths, is "npm.packages"
+	// whatever the defaults expand to on this filesystem. An imported SBOM's
+	// recording stores its npm packages under that id (providers/sbom.go).
+	// While the id hashed the expanded defaults, the lookup missed the
+	// recording and every npm package of an imported SBOM was dropped.
+	if !r.Paths.IsSet() && r.Path.Error == nil && r.Path.Data == "" {
+		return "npm.packages", nil
+	}
+
 	entries, err := r.getPaths()
 	if err != nil {
 		return "", err
 	}
 
 	if len(entries) == 0 {
-		return "npm.packages", nil
+		// paths: [] searches nothing, so it must not share the default
+		// search's id and its cached answer.
+		return "npm.packages/[]", nil
 	} else if len(entries) == 1 {
 		return "npm.packages/" + entries[0], nil
 	} else {
@@ -114,13 +160,7 @@ func collectNpmPackagesInPaths(runtime *plugin.Runtime, fs afero.Fs, paths []str
 	var transitivePackageList []*languages.Package
 	evidenceFiles := []string{}
 
-	handler := func(nodeModulesPath string) {
-		// Not found is an expected error and we handle that properly
-		bom, err := collectNpmPackages(runtime, fs, nodeModulesPath)
-		if err != nil {
-			return
-		}
-
+	addBom := func(bom languages.Bom) {
 		root := bom.Root()
 		if root != nil {
 			directPackageList = append(directPackageList, root)
@@ -130,6 +170,64 @@ func collectNpmPackagesInPaths(runtime *plugin.Runtime, fs afero.Fs, paths []str
 			transitivePackageList = append(transitivePackageList, transitive...)
 		}
 	}
+	// a package's own node_modules holds the dependencies npm could not
+	// hoist. They are installed packages, but nothing at the search location
+	// depends on them directly.
+	addNested := func(pkgDir string) {
+		for _, pkg := range nestedNodeModulePackages(fs, pkgDir) {
+			bom, err := (&packagejson.Extractor{Installed: true}).Parse(bytes.NewReader(pkg.manifest), pkg.manifestPath)
+			if err != nil {
+				log.Debug().Err(err).Str("path", pkg.manifestPath).Msg("could not parse package.json")
+				continue
+			}
+			transitivePackageList = append(transitivePackageList, bom.Transitive()...)
+		}
+	}
+	handler := func(nodeModulesPath string) {
+		bom, err := collectNpmPackages(runtime, fs, nodeModulesPath)
+		if err != nil {
+			// a directory without a lockfile or package.json is expected while
+			// searching; a lockfile that is there but cannot be read or parsed
+			// is not, and must not disappear without a trace. One bad project
+			// must not fail the whole search either, so it is logged and skipped.
+			if !errors.Is(err, errNoNpmManifest) && !errors.Is(err, os.ErrNotExist) {
+				log.Warn().Err(err).Str("path", nodeModulesPath).Msg("could not parse npm packages, skipping")
+			}
+			return
+		}
+		addBom(bom)
+	}
+
+	// a module root, such as /usr/lib/node_modules_24 or /usr/share/nodejs,
+	// holds the packages directly
+	walkPaths := make([]string, 0, len(paths))
+	for _, p := range paths {
+		if !isNodeModuleRootPath(p) {
+			walkPaths = append(walkPaths, p)
+			continue
+		}
+		// Debian's module directories (/usr/share/nodejs, over 1,500
+		// packages) are not searched below each package: every package there
+		// belongs to a Debian package, and one more round trip per package
+		// would double the time a scan over SSH takes. The exception is a
+		// package whose manifest says it ships its dependencies inside it,
+		// such as the npm that Docker Hardened Images install in
+		// /usr/lib/nodejs: those dependencies belong to no other package and
+		// are on disk only there.
+		nested := isNodeModulesDir(p)
+		for _, pkg := range nodeModuleRootPackages(fs, p) {
+			bom, err := (&packagejson.Extractor{Installed: true}).Parse(bytes.NewReader(pkg.manifest), pkg.manifestPath)
+			if err != nil {
+				log.Debug().Err(err).Str("path", pkg.manifestPath).Msg("could not parse package.json")
+				continue
+			}
+			addBom(bom)
+			if nested || declaresBundledDependencies(pkg.manifest) {
+				addNested(filepath.Dir(pkg.manifestPath))
+			}
+		}
+	}
+	paths = walkPaths
 
 	log.Debug().Msg("searching for npm packages in default locations")
 	err := fsutil.WalkGlob(fs, paths, func(fs afero.Fs, walkPath string) error {
@@ -178,10 +276,12 @@ func collectNpmPackagesInPaths(runtime *plugin.Runtime, fs afero.Fs, paths []str
 							continue
 						}
 						handler(filepath.Join(scopePath, scopedPkg))
+						addNested(filepath.Join(scopePath, scopedPkg))
 					}
 				} else {
 					log.Debug().Str("path", p).Msg("checking for package-lock.json or package.json file")
 					handler(filepath.Join(nodeModulesPath, p))
+					addNested(filepath.Join(nodeModulesPath, p))
 				}
 			}
 			return nil
@@ -233,6 +333,10 @@ func hasLockfile(runtime *plugin.Runtime, fs afero.Fs, path string) bool {
 	return len(filteredSearchPath) > 0
 }
 
+// errNoNpmManifest reports a path without a supported JavaScript lockfile or
+// package.json.
+var errNoNpmManifest = errors.New("not a supported JavaScript lockfile or package.json")
+
 func collectNpmPackages(runtime *plugin.Runtime, fs afero.Fs, path string) (languages.Bom, error) {
 	// specific path was provided
 	afs := &afero.Afero{Fs: fs}
@@ -276,7 +380,7 @@ func collectNpmPackages(runtime *plugin.Runtime, fs afero.Fs, path string) (lang
 	}
 
 	if len(filteredSearchPath) == 0 {
-		return nil, fmt.Errorf("path %s is not a supported JavaScript lockfile or package.json", path)
+		return nil, fmt.Errorf("path %s: %w", path, errNoNpmManifest)
 	}
 
 	// technically we should only have one file, this logic will always pick the first one
@@ -339,8 +443,12 @@ func (r *mqlNpmPackages) getPaths() ([]string, error) {
 	sort.Strings(paths)
 	paths = slices.Compact(paths)
 
-	if len(paths) == 0 {
-		paths = defaultNpmPaths
+	// paths: [] searches nothing. Falling back to the defaults would answer
+	// a scoped search, such as one fed by an empty files.find, with the
+	// system-wide inventory.
+	if len(paths) == 0 && !r.Paths.IsSet() {
+		conn := r.MqlRuntime.Connection.(shared.Connection)
+		paths = expandNodeStreamPrefixes(conn.FileSystem(), npmSearchPaths(isWindowsAsset(conn)), resolveConnectionPath(conn))
 	}
 	return paths, nil
 }
@@ -366,12 +474,23 @@ func (r *mqlNpmPackages) gatherData() error {
 	var filePaths []string
 	fs := conn.FileSystem()
 
-	if len(paths) > 1 {
+	if len(paths) == 0 {
+		// nothing to search
+	} else if len(paths) > 1 {
 		// no specific path was provided, we search through default locations
 		// here we are not going to have a root package, only direct and transitive dependencies
 		directDependencies, transitiveDependencies, filePaths, err = collectNpmPackagesInPaths(r.MqlRuntime, fs, paths)
 		if err != nil {
 			return err
+		}
+	} else if isNodeModuleRootPath(paths[0]) {
+		// a directory of packages, such as /usr/share/nodejs, has no root package
+		if _, err := fs.Stat(paths[0]); err == nil {
+			directDependencies, transitiveDependencies, _, err = collectNpmPackagesInPaths(r.MqlRuntime, fs, paths)
+			if err != nil {
+				return err
+			}
+			filePaths = append(filePaths, paths[0])
 		}
 	} else {
 		// do not load anything if the path does not exist
@@ -450,13 +569,46 @@ func (r *mqlNpmPackages) files() ([]any, error) {
 	return nil, r.gatherData()
 }
 
-func (r *mqlNpmPackages) scripts() (map[string]any, error) {
-	if r.Path.Error != nil {
-		return nil, r.Path.Error
+// npmScriptsManifest returns the package.json that holds the scripts for a
+// single search path: the path itself when it names a package.json, the
+// package.json beside a lockfile, or the one inside a directory. It returns ""
+// when the path has no package.json.
+func npmScriptsManifest(fs afero.Fs, path string) string {
+	afs := &afero.Afero{Fs: fs}
+	candidate := path
+	if isDir, err := afs.IsDir(path); err == nil && isDir {
+		candidate = filepath.Join(path, "package.json")
+	} else if filepath.Base(path) != "package.json" {
+		candidate = filepath.Join(filepath.Dir(path), "package.json")
 	}
-	path := r.Path.Data
+	if fi, err := afs.Stat(candidate); err != nil || fi.IsDir() {
+		return ""
+	}
+	return candidate
+}
 
-	f, err := newFile(r.MqlRuntime, path)
+// scripts reads the scripts of the one project npm.packages was pointed at.
+// A search across several locations (the default) has no single package.json,
+// so the field is null there rather than an attempt to parse an empty path.
+func (r *mqlNpmPackages) scripts() (map[string]any, error) {
+	paths, err := r.getPaths()
+	if err != nil {
+		return nil, err
+	}
+	manifest := ""
+	if len(paths) == 1 {
+		conn, ok := r.MqlRuntime.Connection.(shared.Connection)
+		if !ok {
+			return nil, errors.New("npm.packages scripts require a filesystem connection")
+		}
+		manifest = npmScriptsManifest(conn.FileSystem(), paths[0])
+	}
+	if manifest == "" {
+		r.Scripts.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+
+	f, err := newFile(r.MqlRuntime, manifest)
 	if err != nil {
 		return nil, err
 	}

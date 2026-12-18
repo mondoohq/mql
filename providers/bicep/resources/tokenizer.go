@@ -13,9 +13,13 @@ import "strings"
 // re-walking raw source lines.
 type bicepStatement struct {
 	decorators []string // leading @decorators attached to this statement
-	keyword    string   // "targetScope" | "param" | "var" | "resource" | "module" | "output" | "type" | "func" | "import" | "metadata" | "" (unknown)
+	keyword    string   // "targetScope" | "param" | "var" | "resource" | "module" | "output" | "type" | "func" | "import" | "metadata" | "extension" | "provider" | "" (unknown)
 	text       string   // the full statement source, multi-line, from keyword to the end of its body
 	startLine  int      // 1-based, for diagnostics/future use
+	// unterminated is true when the file ended before the statement's
+	// brackets, parens, braces or triple-quoted string closed, so the
+	// statement swallowed every line after its start.
+	unterminated bool
 }
 
 // knownKeywords maps a leading token to the canonical statement keyword.
@@ -33,6 +37,8 @@ var knownKeywords = map[string]string{
 	"func":        "func",
 	"import":      "import",
 	"metadata":    "metadata",
+	"extension":   "extension",
+	"provider":    "provider",
 }
 
 // tokenizeBicep walks the source once and returns its top-level statements.
@@ -89,17 +95,18 @@ func tokenizeBicep(content string) []bicepStatement {
 		// don't keep it open past its real end.
 		var decorators []string
 		for strings.HasPrefix(trimmed, "@") {
-			decLine := trimmed
+			var decLine strings.Builder
+			decLine.WriteString(trimmed)
 			st := scanState{}
 			st.feed(trimmed)
 			i++
 			for st.open() && i < len(lines) {
 				t := strings.TrimSpace(lines[i])
-				decLine += "\n" + t
+				decLine.WriteString("\n" + t)
 				st.feed(t)
 				i++
 			}
-			decorators = append(decorators, decLine)
+			decorators = append(decorators, decLine.String())
 
 			// Advance past any blank, comment, or directive lines between a
 			// decorator and the statement (or the next decorator) it attaches
@@ -150,10 +157,11 @@ func tokenizeBicep(content string) []bicepStatement {
 		keyword := classifyKeyword(strings.TrimSpace(bodyLines[0]))
 
 		statements = append(statements, bicepStatement{
-			decorators: decorators,
-			keyword:    keyword,
-			text:       text,
-			startLine:  startLine,
+			decorators:   decorators,
+			keyword:      keyword,
+			text:         text,
+			startLine:    startLine,
+			unterminated: st.open(),
 		})
 	}
 

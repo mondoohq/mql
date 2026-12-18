@@ -36,6 +36,21 @@ func (t *processTracker) track(client *plugin.Client, cmd *exec.Cmd) {
 	t.cmd = cmd
 }
 
+// pid returns the tracked plugin subprocess's process ID while it is running.
+// A subprocess that has exited reports false: its ID may already belong to
+// another process, and measuring that one would misattribute its usage.
+func (t *processTracker) pid() (int, bool) {
+	t.lock.Lock()
+	defer t.lock.Unlock()
+	if t.cmd == nil || t.cmd.Process == nil {
+		return 0, false
+	}
+	if t.client != nil && t.client.Exited() {
+		return 0, false
+	}
+	return t.cmd.Process.Pid, true
+}
+
 // exitInfo reports whether the tracked plugin subprocess has been reaped
 // and, if so, its exit state. Exited() == true means go-plugin's Wait on
 // this exact cmd returned, so reading ProcessState is race-free. The tracker

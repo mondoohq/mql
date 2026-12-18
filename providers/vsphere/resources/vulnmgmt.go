@@ -34,7 +34,7 @@ func (v *mqlVulnmgmt) lastAssessment() (*time.Time, error) {
 		mondooClient = v.gqlClient
 	} else {
 		// get new gql client
-		mondooClient, err = gql.NewClient(&mcc.UpstreamConfig, mcc.HttpClient)
+		mondooClient, err = gql.NewClient(&mcc.UpstreamConfig, mcc.HttpClient, gql.WithProvider("vsphere"))
 		if err != nil {
 			return nil, err
 		}
@@ -218,7 +218,7 @@ func (v *mqlVulnmgmt) getReport() (*gql.VulnReport, error) {
 		mondooClient = v.gqlClient
 	} else {
 		// get new gql client
-		mondooClient, err = gql.NewClient(&mcc.UpstreamConfig, mcc.HttpClient)
+		mondooClient, err = gql.NewClient(&mcc.UpstreamConfig, mcc.HttpClient, gql.WithProvider("vsphere"))
 		if err != nil {
 			return nil, err
 		}
@@ -247,8 +247,8 @@ func (v *mqlVulnmgmt) getIncognitoReport(mondooClient *gql.MondooClient) (*gql.V
 	platform := conn.Asset().Platform
 
 	gqlVulnReport, err := mondooClient.GetIncognitoVulnReport(mondoogql.PlatformInput{
-		Name:    mondoogql.NewStringPtr(mondoogql.String(platform.Name)),
-		Release: mondoogql.NewStringPtr(mondoogql.String(platform.Version)),
+		Name:    new(mondoogql.String(platform.Name)),
+		Release: new(mondoogql.String(platform.Version)),
 	}, []mondoogql.PackageInput{})
 	if err != nil {
 		return nil, err

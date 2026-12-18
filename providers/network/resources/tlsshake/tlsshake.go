@@ -18,6 +18,7 @@ import (
 	"math/rand"
 	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -42,9 +43,31 @@ type ScanConfig struct {
 	// internal scan fields that users don't configure
 	version       string
 	ciphersFilter func(string) bool
+	// excludedIDs holds the 2-byte IDs of cipher suites this probe already
+	// negotiated; they are left out of the next ClientHello.
+	excludedIDs map[string]struct{}
+	// negotiatedID is the 2-byte ID of the suite the last ServerHello chose.
+	negotiatedID string
+	// groupProbe is the 2-byte ID of the only key exchange group a group probe
+	// offers. Empty for version and cipher probes.
+	groupProbe string
 }
 
 const DefaultTimeout = 2 * time.Second
+
+// probeDialTimeout bounds the connect of every probe handshake. Test has
+// already reached the target within ConnectTimeout, so this only has to
+// outlast a few lost SYNs (Linux retransmits after 1s, 3s and 7s). Without it
+// a peer that silently drops one probe's SYN, e.g. a rate limiter, held the
+// scan until the job deadline. A var so tests can shorten it.
+var probeDialTimeout = 10 * time.Second
+
+// probeResponseTimeout bounds each probe handshake once connected. A TLS
+// server answers a ClientHello within milliseconds; a listener that speaks
+// another protocol and waits for its client never answers and costs this
+// long. Scans probe listening ports one after another, so a host pays it once
+// for every such port. A var so tests can shorten it.
+var probeResponseTimeout = 2 * time.Second
 
 var ErrFailedToConnect = errors.New("failed to connect")
 
@@ -84,6 +107,21 @@ type Findings struct {
 	NonSNIcertificates []*x509.Certificate
 	Revocations        map[string]*Revocation
 	NegotiatedGroup    string
+	// Groups maps a TLS 1.3 key exchange group name to whether the server
+	// accepts it.
+	Groups map[string]bool
+	// SignatureSchemes maps a TLS 1.3 signature scheme name to whether the
+	// server signs its handshake with it when it is the only one offered.
+	SignatureSchemes map[string]bool
+	// TLS12Groups maps an elliptic curve name to whether the server accepts
+	// it for a TLS 1.2 ECDHE key exchange.
+	TLS12Groups map[string]bool
+	// DHParameterBits is the size of the prime the server sends for a TLS 1.2
+	// DHE key exchange, 0 when it negotiates no DHE suite.
+	DHParameterBits int
+	// TLS12SignatureScheme is the scheme the server signs its TLS 1.2
+	// ServerKeyExchange with.
+	TLS12SignatureScheme string
 }
 
 type Revocation struct {
@@ -96,19 +134,49 @@ type Revocation struct {
 //   - the proto, host, and port are used to construct the target for net.Dial
 //     example: proto="tcp", host="mondoo.io", port=443
 func New(proto string, domainName string, host string, port int) *Tester {
-	target := host + ":" + strconv.Itoa(port)
+	target := net.JoinHostPort(host, strconv.Itoa(port))
 
 	return &Tester{
 		Findings: Findings{
-			Versions:    map[string]bool{},
-			Ciphers:     map[string]bool{},
-			Extensions:  map[string]bool{},
-			Revocations: map[string]*Revocation{},
+			Versions:         map[string]bool{},
+			Ciphers:          map[string]bool{},
+			Extensions:       map[string]bool{},
+			Revocations:      map[string]*Revocation{},
+			Groups:           map[string]bool{},
+			TLS12Groups:      map[string]bool{},
+			SignatureSchemes: map[string]bool{},
 		},
 		proto:      proto,
 		target:     target,
 		domainName: domainName,
 	}
+}
+
+// undialable reports whether target's address can never be a TLS server a
+// probe reaches. A socket bound to a multicast group (SSDP and WS-Discovery
+// join 239.255.255.250) or the limited broadcast address accepts a datagram
+// but never answers it, so every probe waited out its deadline. An IPv6
+// link-local address without a zone names no interface to dial on. Host names
+// and every other address are dialed.
+func undialable(target string) bool {
+	host, _, err := net.SplitHostPort(target)
+	if err != nil {
+		return false
+	}
+	addr, err := netip.ParseAddr(host)
+	if err != nil {
+		return false
+	}
+	addr = addr.Unmap()
+	switch {
+	case addr.IsMulticast():
+		return true
+	case addr == netip.AddrFrom4([4]byte{255, 255, 255, 255}):
+		return true
+	case addr.IsLinkLocalUnicast() && addr.Is6() && addr.Zone() == "":
+		return true
+	}
+	return false
 }
 
 // Test runs the TLS/SSL probes for a given scan configuration
@@ -118,6 +186,13 @@ func (s *Tester) Test(conf ScanConfig) error {
 	// Default minimum timeout if none is set
 	if conf.ConnectTimeout == 0 {
 		conf.ConnectTimeout = DefaultTimeout
+	}
+
+	// The probes write TLS records to a stream. Over UDP that is no protocol a
+	// server speaks (DTLS frames its records differently), so a bound UDP
+	// socket only ever ignored them and every probe waited out its deadline.
+	if strings.HasPrefix(s.proto, "udp") || undialable(s.target) {
+		return ErrFailedToConnect
 	}
 
 	// Check if we can connect to the endpoint at all.
@@ -157,9 +232,7 @@ func (s *Tester) Test(conf ScanConfig) error {
 	for i := range conf.Versions {
 		version := conf.Versions[i]
 
-		workers.Add(1)
-		go func() {
-			defer workers.Done()
+		workers.Go(func() {
 
 			// we don't activate any of the additional tests in the beginning
 			// let's find out if we work on this version of TLS/SSL
@@ -168,18 +241,11 @@ func (s *Tester) Test(conf ScanConfig) error {
 				ciphersFilter: remainingCiphers,
 			}
 
-			for {
-				remaining, err := s.testTLS(s.proto, s.target, curConf)
-				if err != nil {
-					s.sync.Lock()
-					errs.Add(err)
-					s.sync.Unlock()
-					return
-				}
-
-				if remaining <= 0 {
-					break
-				}
+			if err := s.probeCiphers(curConf); err != nil {
+				s.sync.Lock()
+				errs.Add(err)
+				s.sync.Unlock()
+				return
 			}
 
 			if version == "tls1.2" || version == "tls1.3" {
@@ -204,10 +270,22 @@ func (s *Tester) Test(conf ScanConfig) error {
 					_, _ = s.testTLS(s.proto, s.target, curConf)
 				}
 			}
-		}()
+		})
 	}
 
 	workers.Wait()
+
+	s.sync.Lock()
+	tls12 := s.Findings.Versions["tls1.2"]
+	tls13 := s.Findings.Versions["tls1.3"]
+	s.sync.Unlock()
+	if tls13 {
+		s.probeGroups()
+		s.probeSignatureSchemes()
+	}
+	if tls12 {
+		s.probeKeyExchange12()
+	}
 
 	resErr := errs.Deduplicate()
 
@@ -229,19 +307,118 @@ func (s *Tester) Test(conf ScanConfig) error {
 	return resErr
 }
 
+// probeCiphers connects repeatedly with one TLS/SSL version, each time offering
+// the cipher suites not yet negotiated, until the server rejects the offer.
+//
+// Every round must shrink the offer: the suite the server picked is excluded
+// by its 2-byte ID. If the server picks a suite that was not offered, the next
+// offer is the same as the last one and another round can only repeat it, so
+// the probe stops. The number of rounds is also capped at the size of the
+// first offer, which is the most rounds a server can legitimately need.
+func (s *Tester) probeCiphers(conf *ScanConfig) error {
+	conf.excludedIDs = map[string]struct{}{}
+	prevRemaining := -1
+	maxRounds := -1
+
+	for round := 0; ; round++ {
+		conf.negotiatedID = ""
+		remaining, err := s.testTLS(s.proto, s.target, conf)
+		if err != nil {
+			return err
+		}
+		if remaining <= 0 {
+			return nil
+		}
+
+		if maxRounds < 0 {
+			// remaining is the offer size minus one
+			maxRounds = remaining + 1
+		}
+		if prevRemaining >= 0 && remaining >= prevRemaining {
+			s.addError("stopped probing " + conf.version + " ciphers: the server negotiated a cipher suite that was not offered")
+			return nil
+		}
+		if round+1 >= maxRounds {
+			s.addError("stopped probing " + conf.version + " ciphers after " + strconv.Itoa(maxRounds) + " handshakes")
+			return nil
+		}
+		prevRemaining = remaining
+
+		if conf.negotiatedID != "" {
+			conf.excludedIDs[conf.negotiatedID] = struct{}{}
+		}
+	}
+}
+
+// probeGroups offers each known key exchange group on its own in a TLS 1.3
+// ClientHello with an empty key_share, which RFC 8446 4.2.8 allows a client to
+// send to ask the server to choose a group. A server that accepts the group
+// answers with a HelloRetryRequest naming it; one that does not answers with an
+// alert or closes the connection. A probe that fails, such as on a timeout,
+// leaves the group unrecorded, since its support is unknown, and never fails
+// the scan.
+func (s *Tester) probeGroups() {
+	var workers sync.WaitGroup
+	// bounds the open connections, so an endpoint that drops probes costs a
+	// few probe timeouts instead of one per group
+	limit := make(chan struct{}, groupProbeConcurrency)
+	for id := range NAMED_GROUPS {
+		workers.Go(func() {
+			limit <- struct{}{}
+			defer func() { <-limit }()
+			s.probeGroup(id)
+		})
+	}
+	workers.Wait()
+}
+
+const groupProbeConcurrency = 4
+
+func (s *Tester) probeGroup(id string) {
+	conf := &ScanConfig{
+		version:       "tls1.3",
+		ciphersFilter: func(string) bool { return true },
+		groupProbe:    id,
+	}
+	if _, err := s.testTLS(s.proto, s.target, conf); err != nil {
+		s.addError("failed to probe key exchange group " + NAMED_GROUPS[id] + ": " + err.Error())
+		return
+	}
+	s.sync.Lock()
+	if _, ok := s.Findings.Groups[NAMED_GROUPS[id]]; !ok {
+		// no HelloRetryRequest naming the group
+		s.Findings.Groups[NAMED_GROUPS[id]] = false
+	}
+	s.sync.Unlock()
+}
+
+// recordGroup marks a key exchange group, by its 2-byte ID, as accepted.
+func (s *Tester) recordGroup(id []byte) {
+	name, ok := NAMED_GROUPS[string(id)]
+	if !ok {
+		name = "0x" + hex.EncodeToString(id)
+	}
+	s.sync.Lock()
+	if s.Findings.Groups == nil {
+		s.Findings.Groups = map[string]bool{}
+	}
+	s.Findings.Groups[name] = true
+	s.sync.Unlock()
+}
+
 // Attempts to connect to an endpoint with a given version and records
 // results in the Tester.
 // Returns the number of remaining ciphers to test (if so desired)
 // and any potential error
 func (s *Tester) testTLS(proto string, target string, conf *ScanConfig) (int, error) {
-	conn, err := net.Dial(proto, target)
+	conn, err := net.DialTimeout(proto, target, probeDialTimeout)
 	if err != nil {
 		return 0, multierr.Wrap(err, "failed to connect to target")
 	}
-	if err := conn.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+	defer conn.Close()
+	if err := conn.SetDeadline(time.Now().Add(probeResponseTimeout)); err != nil {
 		return 0, err
 	}
-	defer conn.Close()
 
 	return s.testTLSWithConn(conn, conf)
 }
@@ -290,6 +467,13 @@ func (s *Tester) parseAlert(data []byte, conf *ScanConfig) error {
 	description, ok := ALERT_DESCRIPTIONS[data[1]]
 	if !ok {
 		description = "cannot find description"
+	}
+
+	if conf.groupProbe != "" {
+		// A group probe offers every TLS 1.3 cipher suite, so an alert rejects
+		// the group, not the suites; probeGroups records the group as not
+		// accepted.
+		return nil
 	}
 
 	switch description {
@@ -344,7 +528,7 @@ var helloRetryRequestRandom = []byte{
 
 func hexdump(data []byte) string {
 	var res bytes.Buffer
-	for i := 0; i < len(data); i++ {
+	for i := range data {
 		if i > 0 {
 			res.WriteString(" ")
 		}
@@ -353,14 +537,14 @@ func hexdump(data []byte) string {
 	return res.String()
 }
 
-func (s *Tester) parseServerHello(data []byte, version string, conf *ScanConfig) error {
+func (s *Tester) parseServerHello(data []byte, version string, conf *ScanConfig) (bool, error) {
 	idx := 0
 
 	// version(2) + random(32) + session-ID-length(1) are mandatory fixed fields.
 	// The whole body length is attacker-controlled, so bounds-check before every
 	// read; an unchecked index here panics and takes down the entire scan.
 	if len(data) < idx+35 {
-		return errors.New("malformed ServerHello (too short for random + session-ID length)")
+		return false, errors.New("malformed ServerHello (too short for random + session-ID length)")
 	}
 	idx += 2
 	random := data[idx : idx+32]
@@ -375,9 +559,11 @@ func (s *Tester) parseServerHello(data []byte, version string, conf *ScanConfig)
 
 	// cipher(2) + compression(1) follow the (variable-length) session ID.
 	if idx+3 > len(data) {
-		return errors.New("malformed ServerHello (truncated before cipher suite)")
+		return false, errors.New("malformed ServerHello (truncated before cipher suite)")
 	}
-	cipher, cipherOK := ALL_CIPHERS[string(data[idx:idx+2])]
+	cipherID := string(data[idx : idx+2])
+	cipher, cipherOK := negotiatedCipherName(conf.version, cipherID)
+	conf.negotiatedID = cipherID
 	idx += 2
 
 	// TLS 1.3 pretends to be TLS 1.2 in the preceding headers for
@@ -433,22 +619,30 @@ func (s *Tester) parseServerHello(data []byte, version string, conf *ScanConfig)
 	}
 
 	if isHelloRetryRequest {
-		if len(serverKeyShareGroup) > 0 {
-			serverKeyShareGroupHex := hexdump(serverKeyShareGroup)
-			return errors.New("unexpected HelloRetryRequest. (key_share_selected_group = " + serverKeyShareGroupHex + ")")
+		// The server accepts the offer but wants a key share for the group it
+		// names (RFC 8446 4.1.4). The probe ends here: the cipher suite, the
+		// version and the named group are all accepted, but no group was
+		// negotiated.
+		if len(serverKeyShareGroup) == 0 {
+			return true, errors.New("HelloRetryRequest without a key_share group")
 		}
-		// The server wants us to retry. However, we hardcode a bunch of inputs
-		// so we can't really retry.
-		return errors.New("unexpected HelloRetryRequest")
-	}
-
-	// Store the negotiated key exchange group if we recognized it
-	if len(serverKeyShareGroup) > 0 {
+		s.recordGroup(serverKeyShareGroup)
+		if conf.groupProbe != "" {
+			return true, nil
+		}
+	} else if len(serverKeyShareGroup) > 0 {
+		s.recordGroup(serverKeyShareGroup)
+		// Store the negotiated key exchange group if we recognized it
 		if groupName, ok := NAMED_GROUPS[string(serverKeyShareGroup)]; ok {
 			s.sync.Lock()
 			s.Findings.NegotiatedGroup = groupName
 			s.sync.Unlock()
 		}
+	}
+	if conf.groupProbe != "" {
+		// A group probe sends no key share, so a ServerHello is a protocol
+		// error; record nothing about versions or cipher suites from it.
+		return false, nil
 	}
 
 	// we have to wait for any changes to the detected version (in the extensions)
@@ -462,7 +656,7 @@ func (s *Tester) parseServerHello(data []byte, version string, conf *ScanConfig)
 	s.Findings.Versions[version] = true
 	s.sync.Unlock()
 
-	return nil
+	return isHelloRetryRequest, nil
 }
 
 func (s *Tester) parseCertificate(data []byte, conf *ScanConfig) error {
@@ -561,8 +755,10 @@ func (s *Tester) parseHandshake(data []byte, version string, conf *ScanConfig) (
 		if bodyEnd > len(data) {
 			return true, 0, errors.New("malformed TLS/SSL handshake (ServerHello body exceeds record)")
 		}
-		err := s.parseServerHello(data[4:bodyEnd], version, conf)
-		return false, handshakeLen, err
+		// A HelloRetryRequest ends the exchange: the server waits for a second
+		// ClientHello that the probe never sends.
+		retry, err := s.parseServerHello(data[4:bodyEnd], version, conf)
+		return retry, handshakeLen, err
 	case HANDSHAKE_TYPE_Certificate:
 		if bodyEnd > len(data) {
 			return true, 0, errors.New("malformed TLS/SSL handshake (Certificate body exceeds record)")
@@ -598,6 +794,10 @@ func (s *Tester) parseHello(conn net.Conn, conf *ScanConfig) (bool, error) {
 			if err == io.EOF {
 				break
 			} else if hasConnectionReset {
+				if conf.groupProbe != "" {
+					// the server rejected the group; probeGroups records it
+					return false, nil
+				}
 				// If we get a connection reset, we assume the server doesn't support
 				// any of the ciphers we are testing.
 				names := cipherNames(conf.version, conf.ciphersFilter)
@@ -690,10 +890,31 @@ func (s *Tester) parseHello(conn net.Conn, conf *ScanConfig) (bool, error) {
 	return success, nil
 }
 
-func filterCipherMsg(org map[string]string, f func(cipher string) bool) ([]byte, int) {
+// negotiatedCipherName names the cipher suite a server picked, preferring the
+// table the offer for this version was built from. SSLv3 suites share their IDs
+// with TLS suites of a different name (0x000a is SSL_RSA_WITH_3DES_EDE_CBC_SHA
+// in SSLv3 and TLS_RSA_WITH_3DES_EDE_CBC_SHA in TLS), and the SSLv3 offer is
+// filtered by the SSLv3 names.
+func negotiatedCipherName(version string, id string) (string, bool) {
+	if version == "ssl3" {
+		if name, ok := SSL3_CIPHERS[id]; ok {
+			return name, true
+		}
+		if name, ok := SSL_FIPS_CIPHERS[id]; ok {
+			return name, true
+		}
+	}
+	name, ok := ALL_CIPHERS[id]
+	return name, ok
+}
+
+func filterCipherMsg(org map[string]string, f func(cipher string) bool, excludedIDs map[string]struct{}) ([]byte, int) {
 	var res bytes.Buffer
 	var n int
 	for k, v := range org {
+		if _, excluded := excludedIDs[k]; excluded {
+			continue
+		}
 		if f(v) {
 			res.WriteString(k)
 			n++
@@ -745,6 +966,34 @@ func sniMsg(domainName string) []byte {
 	return res.Bytes()
 }
 
+// signatureSchemes are the signature schemes every probe offers in its
+// signature_algorithms extension (RFC 8446 4.2.3): ecdsa_secp256r1_sha256,
+// rsa_pss_rsae_sha256, rsa_pkcs1_sha256, ecdsa_secp384r1_sha384,
+// rsa_pss_rsae_sha384, rsa_pkcs1_sha384, rsa_pss_rsae_sha512,
+// rsa_pkcs1_sha512, ecdsa_secp521r1_sha512, ed25519, ed448,
+// rsa_pss_pss_sha256, rsa_pss_pss_sha384, rsa_pss_pss_sha512 and
+// rsa_pkcs1_sha1. A server whose only certificate is signed with a scheme
+// missing here has none in common with the probe and fails the handshake.
+const signatureSchemes = "\x04\x03\x08\x04\x04\x01\x05\x03\x08\x05\x05\x01\x08\x06\x06\x01" +
+	"\x06\x03\x08\x07\x08\x08\x08\x09\x08\x0a\x08\x0b\x02\x01"
+
+// signatureSchemesMLDSA are mldsa44, mldsa65 and mldsa87 (IANA TLS
+// SignatureScheme registry, draft-ietf-tls-mldsa), which TLS 1.3 probes offer
+// as well. Without them a server with an ML-DSA certificate, or with a chain
+// signed with ML-DSA, has no signature scheme in common with the probe and
+// fails the handshake. The draft defines them for TLS 1.3 only.
+const signatureSchemesMLDSA = "\x09\x04\x09\x05\x09\x06"
+
+// signatureAlgorithmsMsg returns the body of the signature_algorithms
+// extension for a probe of the given version.
+func signatureAlgorithmsMsg(version string) []byte {
+	schemes := signatureSchemes
+	if version == "tls1.3" {
+		schemes += signatureSchemesMLDSA
+	}
+	return append(int2bytes(len(schemes)), schemes...)
+}
+
 func (s *Tester) helloTLSMsg(conf *ScanConfig) ([]byte, int, error) {
 	var ciphers []byte
 	var cipherCount int
@@ -765,8 +1014,7 @@ func (s *Tester) helloTLSMsg(conf *ScanConfig) ([]byte, int, error) {
 			writeExtension(&extensions, EXTENSION_ServerName, sniMsg(domainName))
 		}
 
-		// add signature_algorithms
-		extensions.WriteString("\x00\x0d\x00\x14\x00\x12\x04\x03\x08\x04\x04\x01\x05\x03\x08\x05\x05\x01\x08\x06\x06\x01\x02\x01")
+		writeExtension(&extensions, EXTENSION_SignatureAlgorithms, signatureAlgorithmsMsg(conf.version))
 	}
 
 	if conf.version == "tls1.2" || conf.version == "tls1.3" {
@@ -781,14 +1029,14 @@ func (s *Tester) helloTLSMsg(conf *ScanConfig) ([]byte, int, error) {
 
 	switch conf.version {
 	case "ssl3":
-		regular, n1 := filterCipherMsg(SSL3_CIPHERS, conf.ciphersFilter)
-		fips, n2 := filterCipherMsg(SSL_FIPS_CIPHERS, conf.ciphersFilter)
+		regular, n1 := filterCipherMsg(SSL3_CIPHERS, conf.ciphersFilter, conf.excludedIDs)
+		fips, n2 := filterCipherMsg(SSL_FIPS_CIPHERS, conf.ciphersFilter, conf.excludedIDs)
 		ciphers = append(regular, fips...)
 		cipherCount = n1 + n2
 
 	case "tls1.0", "tls1.1", "tls1.2":
-		org, n1 := filterCipherMsg(TLS10_CIPHERS, conf.ciphersFilter)
-		tls, n2 := filterCipherMsg(TLS_CIPHERS, conf.ciphersFilter)
+		org, n1 := filterCipherMsg(TLS10_CIPHERS, conf.ciphersFilter, conf.excludedIDs)
+		tls, n2 := filterCipherMsg(TLS_CIPHERS, conf.ciphersFilter, conf.excludedIDs)
 		ciphers = append(org, tls...)
 		cipherCount = n1 + n2
 
@@ -796,21 +1044,38 @@ func (s *Tester) helloTLSMsg(conf *ScanConfig) ([]byte, int, error) {
 		extensions.WriteString("\x00\x0f\x00\x01\x01")
 		// add ec_points_format
 		extensions.WriteString("\x00\x0b\x00\x02\x01\x00")
-		// add elliptic_curve
-		extensions.WriteString("\x00\x0a\x00\x0a\x00\x08\xfa\xfa\x00\x1d\x00\x17\x00\x18")
+		// add elliptic_curve: GREASE, x25519, secp256r1, secp384r1 and
+		// secp521r1. In TLS 1.2 the curve of an ECDSA certificate must be in
+		// this list (RFC 8422 5.1.1), so leaving out secp521r1 fails the
+		// handshake with a server that only has a P-521 certificate.
+		extensions.WriteString("\x00\x0a\x00\x0c\x00\x0a\xfa\xfa\x00\x1d\x00\x17\x00\x18\x00\x19")
 
 	case "tls1.3":
-		org, n1 := filterCipherMsg(TLS10_CIPHERS, conf.ciphersFilter)
-		tls, n2 := filterCipherMsg(TLS_CIPHERS, conf.ciphersFilter)
-		tls13, n3 := filterCipherMsg(TLS13_CIPHERS, conf.ciphersFilter)
+		org, n1 := filterCipherMsg(TLS10_CIPHERS, conf.ciphersFilter, conf.excludedIDs)
+		tls, n2 := filterCipherMsg(TLS_CIPHERS, conf.ciphersFilter, conf.excludedIDs)
+		tls13, n3 := filterCipherMsg(TLS13_CIPHERS, conf.ciphersFilter, conf.excludedIDs)
 		ciphers = append(org, tls...)
 		ciphers = append(ciphers, tls13...)
 		cipherCount = n1 + n2 + n3
 
 		// TLSv1.3 Supported Versions extension
 		extensions.WriteString("\x00\x2b\x00\x03\x02\x03\x04")
-		// add supported groups extension
-		extensions.WriteString("\x00\x0a\x00\x08\x00\x06\x00\x1d\x00\x17\x00\x18")
+
+		if conf.groupProbe != "" {
+			// supported_groups with the one probed group, and a key_share with
+			// an empty client_shares list (RFC 8446 4.2.8)
+			writeExtension(&extensions, EXTENSION_SupportedGroups, append(int2bytes(2), conf.groupProbe...))
+			writeExtension(&extensions, EXTENSION_KeyShare, int2bytes(0))
+			break
+		}
+
+		// supported_groups: x25519, secp256r1 and secp384r1, then the hybrid
+		// post-quantum groups X25519MLKEM768, SecP256r1MLKEM768 and
+		// SecP384r1MLKEM1024, then the pure ML-KEM groups MLKEM1024, MLKEM768
+		// and MLKEM512. Only x25519 and secp256r1 get a key share below, so a
+		// server that requires any other of these groups answers with a
+		// HelloRetryRequest naming it instead of failing the handshake.
+		extensions.WriteString("\x00\x0a\x00\x14\x00\x12\x00\x1d\x00\x17\x00\x18\x11\xec\x11\xeb\x11\xed\x02\x02\x02\x01\x02\x00")
 
 		// This is a pre-generated public/private key pair using the x25519 curve:
 		// It was generated from the command line with:
@@ -1111,10 +1376,13 @@ const (
 	EXTENSION_SupportedVersions string = "\x00\x2b"
 	EXTENSION_RenegotiationInfo string = "\xff\x01"
 	EXTENSION_KeyShare          string = "\x00\x33"
+	EXTENSION_SupportedGroups   string = "\x00\x0a"
+
+	EXTENSION_SignatureAlgorithms string = "\x00\x0d"
 )
 
 // NAMED_GROUPS maps TLS named group IDs to their human-readable names.
-// https://www.iana.org/assignments/tls-parameters/tls-parameters.xhtml#tls-parameters-8
+// https://www.iana.org/assignments/tls-parameters#tls-parameters-8
 var NAMED_GROUPS = map[string]string{
 	"\x00\x17": "secp256r1",
 	"\x00\x18": "secp384r1",
@@ -1126,9 +1394,14 @@ var NAMED_GROUPS = map[string]string{
 	"\x01\x02": "ffdhe4096",
 	"\x01\x03": "ffdhe6144",
 	"\x01\x04": "ffdhe8192",
+	"\x02\x00": "MLKEM512",
+	"\x02\x01": "MLKEM768",
+	"\x02\x02": "MLKEM1024",
 	"\x11\xeb": "SecP256r1MLKEM768",
 	"\x11\xec": "X25519MLKEM768",
 	"\x11\xed": "SecP384r1MLKEM1024",
+	// pre-standard hybrid, still accepted by some servers
+	"\x63\x99": "X25519Kyber768Draft00",
 }
 
 // https://datatracker.ietf.org/doc/html/rfc5246#appendix-A.3

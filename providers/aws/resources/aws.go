@@ -168,8 +168,11 @@ func awsResolveVpcFromSubnets(runtime *plugin.Runtime, region string, subnetIds 
 		field.State = plugin.StateIsNull | plugin.StateIsSet
 		return nil, nil
 	}
-	res, err := NewResource(runtime, "aws.vpc",
-		map[string]*llx.RawData{"id": llx.StringData(*resp.Subnets[0].VpcId)})
+	// The ARN carries the region, so initAwsVpc describes this one VPC instead
+	// of searching the VPC list, which holds only the tag-filtered VPCs.
+	res, err := NewResource(runtime, "aws.vpc", map[string]*llx.RawData{
+		"arn": llx.StringData(fmt.Sprintf(vpcArnPattern, region, conn.AccountId(), *resp.Subnets[0].VpcId)),
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -206,8 +209,7 @@ func (a *mqlAws) regions() ([]any, error) {
 }
 
 func Is400AccessDeniedError(err error) bool {
-	var respErr *http.ResponseError
-	if errors.As(err, &respErr) {
+	if respErr, ok := errors.AsType[*http.ResponseError](err); ok {
 		statusCodeMatches := respErr.HTTPStatusCode() == 400 || respErr.HTTPStatusCode() == 403
 		errorMessageMatches := strings.Contains(respErr.Error(), "AccessDenied") ||
 			strings.Contains(respErr.Error(), "UnauthorizedOperation") ||
@@ -242,8 +244,7 @@ func isOrganizationsNotInUseError(err error) bool {
 // resource init lookups use it to fall through to their list-scan fallback for
 // stale ARNs instead of hard-failing the resolution.
 func isResourceNotFoundError(err error) bool {
-	var ae smithy.APIError
-	if errors.As(err, &ae) {
+	if ae, ok := errors.AsType[smithy.APIError](err); ok {
 		code := ae.ErrorCode()
 		// Most services use a "*NotFound*" code (e.g. RepositoryNotFoundException,
 		// LoadBalancerNotFound, ResourceNotFoundException); a few use a "NoSuch*"
@@ -259,8 +260,7 @@ func isResourceNotFoundError(err error) bool {
 // operation is not recognized by the service". Such a resource has no
 // resource-based policy to report, so callers degrade to an empty policy.
 func isOperationNotSupportedError(err error) bool {
-	var ae smithy.APIError
-	if errors.As(err, &ae) {
+	if ae, ok := errors.AsType[smithy.APIError](err); ok {
 		return ae.ErrorCode() == "ValidationException" &&
 			strings.Contains(ae.ErrorMessage(), "not recognized by the service")
 	}
@@ -270,8 +270,7 @@ func isOperationNotSupportedError(err error) bool {
 // isBadRequestError checks if the error is a 400 Bad Request error
 // This is used to handle cases where a feature is not enabled for an AWS account
 func isBadRequestError(err error) bool {
-	var respErr *http.ResponseError
-	if errors.As(err, &respErr) {
+	if respErr, ok := errors.AsType[*http.ResponseError](err); ok {
 		return respErr.HTTPStatusCode() == 400 &&
 			(strings.Contains(respErr.Error(), "BadRequest") ||
 				strings.Contains(respErr.Error(), "feature is not enabled"))
@@ -290,8 +289,7 @@ func IsMacieNotEnabledError(err error) bool {
 		return false
 	}
 
-	var respErr *http.ResponseError
-	if errors.As(err, &respErr) {
+	if respErr, ok := errors.AsType[*http.ResponseError](err); ok {
 		msg := awsNormalizeApostrophes(respErr.Error())
 		// Macie returns 401 status code with AccessDeniedException when not enabled
 		if respErr.HTTPStatusCode() == 401 && strings.Contains(msg, "AccessDeniedException: Macie is not enabled") {
@@ -367,8 +365,7 @@ func IsSecurityLakeNotEnabledError(err error) bool {
 }
 
 func Is400InstanceNotFoundError(err error) bool {
-	var respErr *http.ResponseError
-	if errors.As(err, &respErr) {
+	if respErr, ok := errors.AsType[*http.ResponseError](err); ok {
 		if respErr.HTTPStatusCode() == 400 && (strings.Contains(respErr.Error(), "InvalidInstanceID.NotFound") || strings.Contains(respErr.Error(), "InvalidInstanceID.Malformed")) {
 			return true
 		}
@@ -419,12 +416,45 @@ func toInterfaceArr(a []string) []any {
 	return res
 }
 
+// arnService returns the service segment of an ARN in any partition (aws,
+// aws-cn, aws-us-gov, ...), or "" when the value is not an ARN.
+func arnService(arnVal string) string {
+	parsed, err := arn.Parse(arnVal)
+	if err != nil {
+		return ""
+	}
+	return parsed.Service
+}
+
 func GetRegionFromArn(arnVal string) (string, error) {
 	parsedArn, err := arn.Parse(arnVal)
 	if err != nil {
 		return "", err
 	}
 	return parsedArn.Region, nil
+}
+
+// regionAndIdFromArn splits an ARN of the form
+// arn:<partition>:<service>:<region>:<account>:<resourceType>/<id> into its
+// region and id. It rejects an ARN of another service or resource type, so an
+// init handed the wrong ARN fails with a clear error instead of asking the API
+// for a resource that cannot exist.
+func regionAndIdFromArn(arnVal, service, resourceType string) (region, id string, err error) {
+	parsedArn, err := arn.Parse(arnVal)
+	if err != nil {
+		return "", "", err
+	}
+	if parsedArn.Service != service {
+		return "", "", fmt.Errorf("arn %q is not a %s arn", arnVal, service)
+	}
+	id, ok := strings.CutPrefix(parsedArn.Resource, resourceType+"/")
+	if !ok || id == "" || strings.Contains(id, "/") {
+		return "", "", fmt.Errorf("arn %q is not a %s %s arn", arnVal, service, resourceType)
+	}
+	if parsedArn.Region == "" {
+		return "", "", fmt.Errorf("arn %q has no region", arnVal)
+	}
+	return parsedArn.Region, id, nil
 }
 
 func CertificatesToMqlCertificates(runtime *plugin.Runtime, certs []*x509.Certificate) ([]any, error) {
@@ -520,9 +550,10 @@ func getAssetIdentifier(runtime *plugin.Runtime, platform string) string {
 		return ""
 	}
 
+	// Any partition: arn:aws: (commercial), arn:aws-us-gov: and arn:aws-cn:.
 	arnStr := ""
 	for _, id := range a.PlatformIds {
-		if strings.HasPrefix(id, "arn:aws:") {
+		if strings.HasPrefix(id, "arn:aws") {
 			if _, err := arn.Parse(id); err == nil {
 				arnStr = id
 			} else {
@@ -626,6 +657,41 @@ func fetchTagsConcurrently[K comparable](ctx context.Context, keys []K, fetch fu
 	return result
 }
 
+// filterByTags drops the items the general tag filters exclude, reading each
+// item's tags through tags at most fetchTagsConcurrency at a time. It is for
+// listers whose tag lookup needs something only the created resource has (an
+// ARN from a detail call): passing the resource's own tags accessor fills its
+// tag cache, so a later read of the tags field costs nothing.
+//
+// tags reports an unreadable tag set as a nil map, which is how resolveTags
+// answers a refused lookup. Such an item is treated as fetchTagsConcurrently
+// treats a failed fetch: dropped when an include filter is set, kept when only
+// exclude filters are set. Without tag filters the items are returned as is
+// and no tags are read.
+func filterByTags[T comparable](ctx context.Context, filters connection.GeneralDiscoveryFilters, items []T, tags func(T) (map[string]any, error)) []T {
+	if !filters.HasTags() || len(items) == 0 {
+		return items
+	}
+	tagsByItem := fetchTagsConcurrently(ctx, items, func(_ context.Context, item T) (map[string]string, error) {
+		t, err := tags(item)
+		if err != nil {
+			return nil, err
+		}
+		if t == nil {
+			return nil, errTagsUnreadable
+		}
+		return mapStringInterfaceToStringString(t), nil
+	})
+	res := make([]T, 0, len(items))
+	for _, item := range items {
+		if filters.IsFilteredOutByTags(tagsByItem[item]) {
+			continue
+		}
+		res = append(res, item)
+	}
+	return res
+}
+
 // securityGroupIdHandler is a helper struct to handle security group ids and convert them to resources
 // This makes it easy to extend the internal representation of a resource and fetch security groups asynchronous
 type securityGroupIdHandler struct {
@@ -652,4 +718,14 @@ func (sgh *securityGroupIdHandler) newSecurityGroupResources(runtime *plugin.Run
 		sgs = append(sgs, mqlSg)
 	}
 	return sgs, nil
+}
+
+// nonEmptyEnum returns nil for an unset SDK enum value, so a field the API
+// did not report reads as null rather than an empty string.
+func nonEmptyEnum[T ~string](v T) *string {
+	if v == "" {
+		return nil
+	}
+	s := string(v)
+	return &s
 }

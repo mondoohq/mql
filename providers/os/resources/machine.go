@@ -11,6 +11,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/smbios"
+	"go.mondoo.com/mql/types"
 )
 
 type mqlMachineInternal struct {
@@ -49,6 +50,18 @@ func getbiosinfo(runtime *plugin.Runtime) (*smbios.SmBiosInfo, error) {
 	return machine.smbiosInfo.Data, machine.smbiosInfo.Error
 }
 
+// dmiString returns one SMBIOS value for a machine.* field. On Linux the
+// serials and the uuid under /sys/class/dmi/id are root-only, and an
+// attribute the scan could not read is an error naming the file
+// (Forbidden for a refusal). v13 returned "" for it and still does without
+// structured errors. An attribute the firmware does not provide keeps "".
+func dmiString(info *smbios.SmBiosInfo, attribute string, value string) *llx.RawData {
+	if err, ok := info.ReadErrors[attribute]; ok && plugin.StructuredErrors() {
+		return &llx.RawData{Type: types.String, Error: classifyFsError(err)}
+	}
+	return llx.StringData(value)
+}
+
 func initMachineBios(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	if len(args) > 2 {
 		return args, nil, nil
@@ -60,9 +73,9 @@ func initMachineBios(runtime *plugin.Runtime, args map[string]*llx.RawData) (map
 	}
 
 	return map[string]*llx.RawData{
-		"vendor":      llx.StringData(biosInfo.BIOS.Vendor),
-		"version":     llx.StringData(biosInfo.BIOS.Version),
-		"releaseDate": llx.StringData(biosInfo.BIOS.ReleaseDate),
+		"vendor":      dmiString(biosInfo, "bios_vendor", biosInfo.BIOS.Vendor),
+		"version":     dmiString(biosInfo, "bios_version", biosInfo.BIOS.Version),
+		"releaseDate": dmiString(biosInfo, "bios_date", biosInfo.BIOS.ReleaseDate),
 	}, nil, nil
 }
 
@@ -77,13 +90,13 @@ func initMachineSystem(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 	}
 
 	return map[string]*llx.RawData{
-		"manufacturer": llx.StringData(biosInfo.SysInfo.Vendor),
-		"product":      llx.StringData(biosInfo.SysInfo.Model),
-		"version":      llx.StringData(biosInfo.SysInfo.Version),
-		"serial":       llx.StringData(biosInfo.SysInfo.SerialNumber),
-		"uuid":         llx.StringData(biosInfo.SysInfo.UUID),
-		"sku":          llx.StringData(biosInfo.SysInfo.SKU),
-		"family":       llx.StringData(biosInfo.SysInfo.Family),
+		"manufacturer": dmiString(biosInfo, "sys_vendor", biosInfo.SysInfo.Vendor),
+		"product":      dmiString(biosInfo, "product_name", biosInfo.SysInfo.Model),
+		"version":      dmiString(biosInfo, "product_version", biosInfo.SysInfo.Version),
+		"serial":       dmiString(biosInfo, "product_serial", biosInfo.SysInfo.SerialNumber),
+		"uuid":         dmiString(biosInfo, "product_uuid", biosInfo.SysInfo.UUID),
+		"sku":          dmiString(biosInfo, "product_sku", biosInfo.SysInfo.SKU),
+		"family":       dmiString(biosInfo, "product_family", biosInfo.SysInfo.Family),
 	}, nil, nil
 }
 
@@ -98,11 +111,11 @@ func initMachineBaseboard(runtime *plugin.Runtime, args map[string]*llx.RawData)
 	}
 
 	return map[string]*llx.RawData{
-		"manufacturer": llx.StringData(biosInfo.BaseBoardInfo.Vendor),
-		"product":      llx.StringData(biosInfo.BaseBoardInfo.Model),
-		"version":      llx.StringData(biosInfo.BaseBoardInfo.Version),
-		"serial":       llx.StringData(biosInfo.BaseBoardInfo.SerialNumber),
-		"assetTag":     llx.StringData(biosInfo.BaseBoardInfo.AssetTag),
+		"manufacturer": dmiString(biosInfo, "board_vendor", biosInfo.BaseBoardInfo.Vendor),
+		"product":      dmiString(biosInfo, "board_name", biosInfo.BaseBoardInfo.Model),
+		"version":      dmiString(biosInfo, "board_version", biosInfo.BaseBoardInfo.Version),
+		"serial":       dmiString(biosInfo, "board_serial", biosInfo.BaseBoardInfo.SerialNumber),
+		"assetTag":     dmiString(biosInfo, "board_asset_tag", biosInfo.BaseBoardInfo.AssetTag),
 	}, nil, nil
 }
 
@@ -117,9 +130,9 @@ func initMachineChassis(runtime *plugin.Runtime, args map[string]*llx.RawData) (
 	}
 
 	return map[string]*llx.RawData{
-		"manufacturer": llx.StringData(biosInfo.ChassisInfo.Vendor),
-		"version":      llx.StringData(biosInfo.ChassisInfo.Version),
-		"serial":       llx.StringData(biosInfo.ChassisInfo.SerialNumber),
-		"assetTag":     llx.StringData(biosInfo.ChassisInfo.AssetTag),
+		"manufacturer": dmiString(biosInfo, "chassis_vendor", biosInfo.ChassisInfo.Vendor),
+		"version":      dmiString(biosInfo, "chassis_version", biosInfo.ChassisInfo.Version),
+		"serial":       dmiString(biosInfo, "chassis_serial", biosInfo.ChassisInfo.SerialNumber),
+		"assetTag":     dmiString(biosInfo, "chassis_asset_tag", biosInfo.ChassisInfo.AssetTag),
 	}, nil, nil
 }

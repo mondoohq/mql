@@ -22,6 +22,8 @@ const (
 	ResourceRedfishMemory            string = "redfish.memory"
 	ResourceRedfishEthernetInterface string = "redfish.ethernetInterface"
 	ResourceRedfishManager           string = "redfish.manager"
+	ResourceRedfishSecurityPolicy    string = "redfish.securityPolicy"
+	ResourceRedfishHostInterface     string = "redfish.hostInterface"
 	ResourceRedfishChassisEnclosure  string = "redfish.chassisEnclosure"
 	ResourceRedfishAccount           string = "redfish.account"
 	ResourceRedfishAccountService    string = "redfish.accountService"
@@ -62,6 +64,14 @@ func init() {
 		"redfish.manager": {
 			// to override args, implement: initRedfishManager(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createRedfishManager,
+		},
+		"redfish.securityPolicy": {
+			// to override args, implement: initRedfishSecurityPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createRedfishSecurityPolicy,
+		},
+		"redfish.hostInterface": {
+			// to override args, implement: initRedfishHostInterface(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createRedfishHostInterface,
 		},
 		"redfish.chassisEnclosure": {
 			// to override args, implement: initRedfishChassisEnclosure(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -244,6 +254,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"redfish.system.secureBootCurrentBoot": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlRedfishSystem).GetSecureBootCurrentBoot()).ToDataRes(types.String)
 	},
+	"redfish.system.secureBootDesiredMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishSystem).GetSecureBootDesiredMode()).ToDataRes(types.String)
+	},
+	"redfish.system.biosSetupPasswordSet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishSystem).GetBiosSetupPasswordSet()).ToDataRes(types.Bool)
+	},
+	"redfish.system.biosBootPasswordSet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishSystem).GetBiosBootPasswordSet()).ToDataRes(types.Bool)
+	},
+	"redfish.system.virtualizationCpuOffload": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishSystem).GetVirtualizationCpuOffload()).ToDataRes(types.Bool)
+	},
+	"redfish.system.virtualizationDeviceIsolation": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishSystem).GetVirtualizationDeviceIsolation()).ToDataRes(types.Bool)
+	},
+	"redfish.system.productionDate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishSystem).GetProductionDate()).ToDataRes(types.Time)
+	},
 	"redfish.system.trustedModules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlRedfishSystem).GetTrustedModules()).ToDataRes(types.Array(types.Dict))
 	},
@@ -291,6 +319,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"redfish.processor.maxSpeedMHz": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlRedfishProcessor).GetMaxSpeedMHz()).ToDataRes(types.Int)
+	},
+	"redfish.processor.hardwareSecurityVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishProcessor).GetHardwareSecurityVersion()).ToDataRes(types.String)
 	},
 	"redfish.memory.capacityMiB": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlRedfishMemory).GetCapacityMiB()).ToDataRes(types.Int)
@@ -385,6 +416,147 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"redfish.manager.networkProtocol": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlRedfishManager).GetNetworkProtocol()).ToDataRes(types.Dict)
 	},
+	"redfish.manager.hostInterfaces": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishManager).GetHostInterfaces()).ToDataRes(types.Array(types.Resource("redfish.hostInterface")))
+	},
+	"redfish.manager.securityPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishManager).GetSecurityPolicy()).ToDataRes(types.Resource("redfish.securityPolicy"))
+	},
+	"redfish.securityPolicy.overrideParentManager": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishSecurityPolicy).GetOverrideParentManager()).ToDataRes(types.Bool)
+	},
+	"redfish.securityPolicy.tlsServerAllowedVersions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishSecurityPolicy).GetTlsServerAllowedVersions()).ToDataRes(types.Array(types.String))
+	},
+	"redfish.securityPolicy.tlsServerDeniedVersions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishSecurityPolicy).GetTlsServerDeniedVersions()).ToDataRes(types.Array(types.String))
+	},
+	"redfish.securityPolicy.tlsServerAllowedCipherSuites": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishSecurityPolicy).GetTlsServerAllowedCipherSuites()).ToDataRes(types.Array(types.String))
+	},
+	"redfish.securityPolicy.tlsServerDeniedCipherSuites": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishSecurityPolicy).GetTlsServerDeniedCipherSuites()).ToDataRes(types.Array(types.String))
+	},
+	"redfish.securityPolicy.tlsServerAllowedSignatureAlgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishSecurityPolicy).GetTlsServerAllowedSignatureAlgorithms()).ToDataRes(types.Array(types.String))
+	},
+	"redfish.securityPolicy.tlsServerDeniedSignatureAlgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishSecurityPolicy).GetTlsServerDeniedSignatureAlgorithms()).ToDataRes(types.Array(types.String))
+	},
+	"redfish.securityPolicy.tlsServerVerifyCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishSecurityPolicy).GetTlsServerVerifyCertificate()).ToDataRes(types.Bool)
+	},
+	"redfish.securityPolicy.tlsServerTrustedCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishSecurityPolicy).GetTlsServerTrustedCertificates()).ToDataRes(types.Array(types.Resource("redfish.certificate")))
+	},
+	"redfish.securityPolicy.tlsClientAllowedVersions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishSecurityPolicy).GetTlsClientAllowedVersions()).ToDataRes(types.Array(types.String))
+	},
+	"redfish.securityPolicy.tlsClientDeniedVersions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishSecurityPolicy).GetTlsClientDeniedVersions()).ToDataRes(types.Array(types.String))
+	},
+	"redfish.securityPolicy.tlsClientAllowedCipherSuites": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishSecurityPolicy).GetTlsClientAllowedCipherSuites()).ToDataRes(types.Array(types.String))
+	},
+	"redfish.securityPolicy.tlsClientDeniedCipherSuites": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishSecurityPolicy).GetTlsClientDeniedCipherSuites()).ToDataRes(types.Array(types.String))
+	},
+	"redfish.securityPolicy.tlsClientAllowedSignatureAlgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishSecurityPolicy).GetTlsClientAllowedSignatureAlgorithms()).ToDataRes(types.Array(types.String))
+	},
+	"redfish.securityPolicy.tlsClientDeniedSignatureAlgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishSecurityPolicy).GetTlsClientDeniedSignatureAlgorithms()).ToDataRes(types.Array(types.String))
+	},
+	"redfish.securityPolicy.tlsClientVerifyCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishSecurityPolicy).GetTlsClientVerifyCertificate()).ToDataRes(types.Bool)
+	},
+	"redfish.securityPolicy.tlsClientTrustedCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishSecurityPolicy).GetTlsClientTrustedCertificates()).ToDataRes(types.Array(types.Resource("redfish.certificate")))
+	},
+	"redfish.securityPolicy.spdmEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishSecurityPolicy).GetSpdmEnabled()).ToDataRes(types.Bool)
+	},
+	"redfish.securityPolicy.spdmSecureSessionEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishSecurityPolicy).GetSpdmSecureSessionEnabled()).ToDataRes(types.Bool)
+	},
+	"redfish.securityPolicy.spdmVerifyCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishSecurityPolicy).GetSpdmVerifyCertificate()).ToDataRes(types.Bool)
+	},
+	"redfish.securityPolicy.spdmAllowExtendedAlgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishSecurityPolicy).GetSpdmAllowExtendedAlgorithms()).ToDataRes(types.Bool)
+	},
+	"redfish.securityPolicy.spdmAllowedVersions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishSecurityPolicy).GetSpdmAllowedVersions()).ToDataRes(types.Array(types.String))
+	},
+	"redfish.securityPolicy.spdmDeniedVersions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishSecurityPolicy).GetSpdmDeniedVersions()).ToDataRes(types.Array(types.String))
+	},
+	"redfish.securityPolicy.spdmAllowedBaseAsymAlgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishSecurityPolicy).GetSpdmAllowedBaseAsymAlgorithms()).ToDataRes(types.Array(types.String))
+	},
+	"redfish.securityPolicy.spdmDeniedBaseAsymAlgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishSecurityPolicy).GetSpdmDeniedBaseAsymAlgorithms()).ToDataRes(types.Array(types.String))
+	},
+	"redfish.securityPolicy.spdmAllowedBaseHashAlgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishSecurityPolicy).GetSpdmAllowedBaseHashAlgorithms()).ToDataRes(types.Array(types.String))
+	},
+	"redfish.securityPolicy.spdmDeniedBaseHashAlgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishSecurityPolicy).GetSpdmDeniedBaseHashAlgorithms()).ToDataRes(types.Array(types.String))
+	},
+	"redfish.securityPolicy.spdmAllowedAeadAlgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishSecurityPolicy).GetSpdmAllowedAeadAlgorithms()).ToDataRes(types.Array(types.String))
+	},
+	"redfish.securityPolicy.spdmDeniedAeadAlgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishSecurityPolicy).GetSpdmDeniedAeadAlgorithms()).ToDataRes(types.Array(types.String))
+	},
+	"redfish.securityPolicy.spdmTrustedCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishSecurityPolicy).GetSpdmTrustedCertificates()).ToDataRes(types.Array(types.Resource("redfish.certificate")))
+	},
+	"redfish.hostInterface.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishHostInterface).GetName()).ToDataRes(types.String)
+	},
+	"redfish.hostInterface.hostInterfaceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishHostInterface).GetHostInterfaceType()).ToDataRes(types.String)
+	},
+	"redfish.hostInterface.interfaceEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishHostInterface).GetInterfaceEnabled()).ToDataRes(types.Bool)
+	},
+	"redfish.hostInterface.externallyAccessible": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishHostInterface).GetExternallyAccessible()).ToDataRes(types.Bool)
+	},
+	"redfish.hostInterface.authenticationModes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishHostInterface).GetAuthenticationModes()).ToDataRes(types.Array(types.String))
+	},
+	"redfish.hostInterface.authNoneRoleId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishHostInterface).GetAuthNoneRoleId()).ToDataRes(types.String)
+	},
+	"redfish.hostInterface.firmwareAuthEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishHostInterface).GetFirmwareAuthEnabled()).ToDataRes(types.Bool)
+	},
+	"redfish.hostInterface.firmwareAuthRoleId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishHostInterface).GetFirmwareAuthRoleId()).ToDataRes(types.String)
+	},
+	"redfish.hostInterface.kernelAuthEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishHostInterface).GetKernelAuthEnabled()).ToDataRes(types.Bool)
+	},
+	"redfish.hostInterface.kernelAuthRoleId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishHostInterface).GetKernelAuthRoleId()).ToDataRes(types.String)
+	},
+	"redfish.hostInterface.credentialBootstrappingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishHostInterface).GetCredentialBootstrappingEnabled()).ToDataRes(types.Bool)
+	},
+	"redfish.hostInterface.credentialBootstrappingEnableAfterReset": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishHostInterface).GetCredentialBootstrappingEnableAfterReset()).ToDataRes(types.Bool)
+	},
+	"redfish.hostInterface.credentialBootstrappingRoleId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishHostInterface).GetCredentialBootstrappingRoleId()).ToDataRes(types.String)
+	},
+	"redfish.hostInterface.credentialBootstrappingExpirationWindowEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishHostInterface).GetCredentialBootstrappingExpirationWindowEnabled()).ToDataRes(types.Bool)
+	},
+	"redfish.hostInterface.credentialBootstrappingExpirationWindowMinutes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishHostInterface).GetCredentialBootstrappingExpirationWindowMinutes()).ToDataRes(types.Int)
+	},
 	"redfish.chassisEnclosure.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlRedfishChassisEnclosure).GetName()).ToDataRes(types.String)
 	},
@@ -405,6 +577,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"redfish.chassisEnclosure.powerState": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlRedfishChassisEnclosure).GetPowerState()).ToDataRes(types.String)
+	},
+	"redfish.chassisEnclosure.productionDate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishChassisEnclosure).GetProductionDate()).ToDataRes(types.Time)
 	},
 	"redfish.account.userName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlRedfishAccount).GetUserName()).ToDataRes(types.String)
@@ -502,6 +677,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"redfish.accountService.tacacsPlusAuthenticationType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlRedfishAccountService).GetTacacsPlusAuthenticationType()).ToDataRes(types.String)
 	},
+	"redfish.accountService.ldapCredentialSet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishAccountService).GetLdapCredentialSet()).ToDataRes(types.Bool)
+	},
+	"redfish.accountService.activeDirectoryCredentialSet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishAccountService).GetActiveDirectoryCredentialSet()).ToDataRes(types.Bool)
+	},
+	"redfish.accountService.tacacsPlusCredentialSet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishAccountService).GetTacacsPlusCredentialSet()).ToDataRes(types.Bool)
+	},
 	"redfish.networkProtocol.hostName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlRedfishNetworkProtocol).GetHostName()).ToDataRes(types.String)
 	},
@@ -556,6 +740,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"redfish.networkProtocol.kvmipPort": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlRedfishNetworkProtocol).GetKvmipPort()).ToDataRes(types.Int)
 	},
+	"redfish.networkProtocol.sshPreferredAuthentications": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishNetworkProtocol).GetSshPreferredAuthentications()).ToDataRes(types.Array(types.String))
+	},
 	"redfish.certificate.issuerCommonName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlRedfishCertificate).GetIssuerCommonName()).ToDataRes(types.String)
 	},
@@ -601,6 +788,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"redfish.certificate.selfSigned": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlRedfishCertificate).GetSelfSigned()).ToDataRes(types.Bool)
 	},
+	"redfish.certificate.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishCertificate).GetCertificate()).ToDataRes(types.Resource("certificate"))
+	},
+	"redfish.certificate.certificateChain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishCertificate).GetCertificateChain()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
 	"redfish.sessionService.serviceEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlRedfishSessionService).GetServiceEnabled()).ToDataRes(types.Bool)
 	},
@@ -631,6 +824,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"redfish.session.roles": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlRedfishSession).GetRoles()).ToDataRes(types.Array(types.String))
 	},
+	"redfish.session.userAuthenticationSource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishSession).GetUserAuthenticationSource()).ToDataRes(types.String)
+	},
 	"redfish.softwareInventory.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlRedfishSoftwareInventory).GetName()).ToDataRes(types.String)
 	},
@@ -651,6 +847,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"redfish.softwareInventory.lowestSupportedVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlRedfishSoftwareInventory).GetLowestSupportedVersion()).ToDataRes(types.String)
+	},
+	"redfish.softwareInventory.imageState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishSoftwareInventory).GetImageState()).ToDataRes(types.String)
+	},
+	"redfish.softwareInventory.armed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishSoftwareInventory).GetArmed()).ToDataRes(types.Bool)
 	},
 	"redfish.hpe.licenseType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlRedfishHpe).GetLicenseType()).ToDataRes(types.String)
@@ -817,6 +1019,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlRedfishSystem).SecureBootCurrentBoot, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"redfish.system.secureBootDesiredMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishSystem).SecureBootDesiredMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"redfish.system.biosSetupPasswordSet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishSystem).BiosSetupPasswordSet, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"redfish.system.biosBootPasswordSet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishSystem).BiosBootPasswordSet, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"redfish.system.virtualizationCpuOffload": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishSystem).VirtualizationCpuOffload, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"redfish.system.virtualizationDeviceIsolation": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishSystem).VirtualizationDeviceIsolation, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"redfish.system.productionDate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishSystem).ProductionDate, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 	"redfish.system.trustedModules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlRedfishSystem).TrustedModules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -883,6 +1109,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"redfish.processor.maxSpeedMHz": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlRedfishProcessor).MaxSpeedMHz, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"redfish.processor.hardwareSecurityVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishProcessor).HardwareSecurityVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"redfish.memory.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1021,6 +1251,202 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlRedfishManager).NetworkProtocol, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
+	"redfish.manager.hostInterfaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishManager).HostInterfaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"redfish.manager.securityPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishManager).SecurityPolicy, ok = plugin.RawToTValue[*mqlRedfishSecurityPolicy](v.Value, v.Error)
+		return
+	},
+	"redfish.securityPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishSecurityPolicy).__id, ok = v.Value.(string)
+		return
+	},
+	"redfish.securityPolicy.overrideParentManager": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishSecurityPolicy).OverrideParentManager, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"redfish.securityPolicy.tlsServerAllowedVersions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishSecurityPolicy).TlsServerAllowedVersions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"redfish.securityPolicy.tlsServerDeniedVersions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishSecurityPolicy).TlsServerDeniedVersions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"redfish.securityPolicy.tlsServerAllowedCipherSuites": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishSecurityPolicy).TlsServerAllowedCipherSuites, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"redfish.securityPolicy.tlsServerDeniedCipherSuites": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishSecurityPolicy).TlsServerDeniedCipherSuites, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"redfish.securityPolicy.tlsServerAllowedSignatureAlgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishSecurityPolicy).TlsServerAllowedSignatureAlgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"redfish.securityPolicy.tlsServerDeniedSignatureAlgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishSecurityPolicy).TlsServerDeniedSignatureAlgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"redfish.securityPolicy.tlsServerVerifyCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishSecurityPolicy).TlsServerVerifyCertificate, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"redfish.securityPolicy.tlsServerTrustedCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishSecurityPolicy).TlsServerTrustedCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"redfish.securityPolicy.tlsClientAllowedVersions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishSecurityPolicy).TlsClientAllowedVersions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"redfish.securityPolicy.tlsClientDeniedVersions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishSecurityPolicy).TlsClientDeniedVersions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"redfish.securityPolicy.tlsClientAllowedCipherSuites": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishSecurityPolicy).TlsClientAllowedCipherSuites, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"redfish.securityPolicy.tlsClientDeniedCipherSuites": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishSecurityPolicy).TlsClientDeniedCipherSuites, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"redfish.securityPolicy.tlsClientAllowedSignatureAlgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishSecurityPolicy).TlsClientAllowedSignatureAlgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"redfish.securityPolicy.tlsClientDeniedSignatureAlgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishSecurityPolicy).TlsClientDeniedSignatureAlgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"redfish.securityPolicy.tlsClientVerifyCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishSecurityPolicy).TlsClientVerifyCertificate, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"redfish.securityPolicy.tlsClientTrustedCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishSecurityPolicy).TlsClientTrustedCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"redfish.securityPolicy.spdmEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishSecurityPolicy).SpdmEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"redfish.securityPolicy.spdmSecureSessionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishSecurityPolicy).SpdmSecureSessionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"redfish.securityPolicy.spdmVerifyCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishSecurityPolicy).SpdmVerifyCertificate, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"redfish.securityPolicy.spdmAllowExtendedAlgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishSecurityPolicy).SpdmAllowExtendedAlgorithms, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"redfish.securityPolicy.spdmAllowedVersions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishSecurityPolicy).SpdmAllowedVersions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"redfish.securityPolicy.spdmDeniedVersions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishSecurityPolicy).SpdmDeniedVersions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"redfish.securityPolicy.spdmAllowedBaseAsymAlgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishSecurityPolicy).SpdmAllowedBaseAsymAlgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"redfish.securityPolicy.spdmDeniedBaseAsymAlgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishSecurityPolicy).SpdmDeniedBaseAsymAlgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"redfish.securityPolicy.spdmAllowedBaseHashAlgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishSecurityPolicy).SpdmAllowedBaseHashAlgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"redfish.securityPolicy.spdmDeniedBaseHashAlgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishSecurityPolicy).SpdmDeniedBaseHashAlgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"redfish.securityPolicy.spdmAllowedAeadAlgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishSecurityPolicy).SpdmAllowedAeadAlgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"redfish.securityPolicy.spdmDeniedAeadAlgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishSecurityPolicy).SpdmDeniedAeadAlgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"redfish.securityPolicy.spdmTrustedCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishSecurityPolicy).SpdmTrustedCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"redfish.hostInterface.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishHostInterface).__id, ok = v.Value.(string)
+		return
+	},
+	"redfish.hostInterface.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishHostInterface).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"redfish.hostInterface.hostInterfaceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishHostInterface).HostInterfaceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"redfish.hostInterface.interfaceEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishHostInterface).InterfaceEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"redfish.hostInterface.externallyAccessible": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishHostInterface).ExternallyAccessible, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"redfish.hostInterface.authenticationModes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishHostInterface).AuthenticationModes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"redfish.hostInterface.authNoneRoleId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishHostInterface).AuthNoneRoleId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"redfish.hostInterface.firmwareAuthEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishHostInterface).FirmwareAuthEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"redfish.hostInterface.firmwareAuthRoleId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishHostInterface).FirmwareAuthRoleId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"redfish.hostInterface.kernelAuthEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishHostInterface).KernelAuthEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"redfish.hostInterface.kernelAuthRoleId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishHostInterface).KernelAuthRoleId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"redfish.hostInterface.credentialBootstrappingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishHostInterface).CredentialBootstrappingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"redfish.hostInterface.credentialBootstrappingEnableAfterReset": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishHostInterface).CredentialBootstrappingEnableAfterReset, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"redfish.hostInterface.credentialBootstrappingRoleId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishHostInterface).CredentialBootstrappingRoleId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"redfish.hostInterface.credentialBootstrappingExpirationWindowEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishHostInterface).CredentialBootstrappingExpirationWindowEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"redfish.hostInterface.credentialBootstrappingExpirationWindowMinutes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishHostInterface).CredentialBootstrappingExpirationWindowMinutes, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
 	"redfish.chassisEnclosure.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlRedfishChassisEnclosure).__id, ok = v.Value.(string)
 		return
@@ -1051,6 +1477,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"redfish.chassisEnclosure.powerState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlRedfishChassisEnclosure).PowerState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"redfish.chassisEnclosure.productionDate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishChassisEnclosure).ProductionDate, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"redfish.account.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1189,6 +1619,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlRedfishAccountService).TacacsPlusAuthenticationType, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"redfish.accountService.ldapCredentialSet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishAccountService).LdapCredentialSet, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"redfish.accountService.activeDirectoryCredentialSet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishAccountService).ActiveDirectoryCredentialSet, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"redfish.accountService.tacacsPlusCredentialSet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishAccountService).TacacsPlusCredentialSet, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"redfish.networkProtocol.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlRedfishNetworkProtocol).__id, ok = v.Value.(string)
 		return
@@ -1265,6 +1707,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlRedfishNetworkProtocol).KvmipPort, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
+	"redfish.networkProtocol.sshPreferredAuthentications": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishNetworkProtocol).SshPreferredAuthentications, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"redfish.certificate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlRedfishCertificate).__id, ok = v.Value.(string)
 		return
@@ -1329,6 +1775,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlRedfishCertificate).SelfSigned, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"redfish.certificate.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishCertificate).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
+	"redfish.certificate.certificateChain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishCertificate).CertificateChain, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"redfish.sessionService.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlRedfishSessionService).__id, ok = v.Value.(string)
 		return
@@ -1377,6 +1831,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlRedfishSession).Roles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"redfish.session.userAuthenticationSource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishSession).UserAuthenticationSource, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"redfish.softwareInventory.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlRedfishSoftwareInventory).__id, ok = v.Value.(string)
 		return
@@ -1407,6 +1865,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"redfish.softwareInventory.lowestSupportedVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlRedfishSoftwareInventory).LowestSupportedVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"redfish.softwareInventory.imageState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishSoftwareInventory).ImageState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"redfish.softwareInventory.armed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishSoftwareInventory).Armed, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"redfish.hpe.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1713,27 +2179,33 @@ type mqlRedfishSystem struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlRedfishSystemInternal
-	Uuid                      plugin.TValue[string]
-	Name                      plugin.TValue[string]
-	Manufacturer              plugin.TValue[string]
-	Model                     plugin.TValue[string]
-	SerialNumber              plugin.TValue[string]
-	Sku                       plugin.TValue[string]
-	BiosVersion               plugin.TValue[string]
-	HostName                  plugin.TValue[string]
-	PowerState                plugin.TValue[string]
-	SystemType                plugin.TValue[string]
-	SecureBootEnabled         plugin.TValue[bool]
-	SecureBootMode            plugin.TValue[string]
-	SecureBootCurrentBoot     plugin.TValue[string]
-	TrustedModules            plugin.TValue[[]any]
-	BootSourceOverrideEnabled plugin.TValue[string]
-	BootSourceOverrideTarget  plugin.TValue[string]
-	BootSourceOverrideMode    plugin.TValue[string]
-	PersistentBootOverride    plugin.TValue[bool]
-	Processors                plugin.TValue[[]any]
-	Memory                    plugin.TValue[[]any]
-	EthernetInterfaces        plugin.TValue[[]any]
+	Uuid                          plugin.TValue[string]
+	Name                          plugin.TValue[string]
+	Manufacturer                  plugin.TValue[string]
+	Model                         plugin.TValue[string]
+	SerialNumber                  plugin.TValue[string]
+	Sku                           plugin.TValue[string]
+	BiosVersion                   plugin.TValue[string]
+	HostName                      plugin.TValue[string]
+	PowerState                    plugin.TValue[string]
+	SystemType                    plugin.TValue[string]
+	SecureBootEnabled             plugin.TValue[bool]
+	SecureBootMode                plugin.TValue[string]
+	SecureBootCurrentBoot         plugin.TValue[string]
+	SecureBootDesiredMode         plugin.TValue[string]
+	BiosSetupPasswordSet          plugin.TValue[bool]
+	BiosBootPasswordSet           plugin.TValue[bool]
+	VirtualizationCpuOffload      plugin.TValue[bool]
+	VirtualizationDeviceIsolation plugin.TValue[bool]
+	ProductionDate                plugin.TValue[*time.Time]
+	TrustedModules                plugin.TValue[[]any]
+	BootSourceOverrideEnabled     plugin.TValue[string]
+	BootSourceOverrideTarget      plugin.TValue[string]
+	BootSourceOverrideMode        plugin.TValue[string]
+	PersistentBootOverride        plugin.TValue[bool]
+	Processors                    plugin.TValue[[]any]
+	Memory                        plugin.TValue[[]any]
+	EthernetInterfaces            plugin.TValue[[]any]
 }
 
 // createRedfishSystem creates a new instance of this resource
@@ -1826,6 +2298,36 @@ func (c *mqlRedfishSystem) GetSecureBootCurrentBoot() *plugin.TValue[string] {
 	})
 }
 
+func (c *mqlRedfishSystem) GetSecureBootDesiredMode() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SecureBootDesiredMode, func() (string, error) {
+		return c.secureBootDesiredMode()
+	})
+}
+
+func (c *mqlRedfishSystem) GetBiosSetupPasswordSet() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.BiosSetupPasswordSet, func() (bool, error) {
+		return c.biosSetupPasswordSet()
+	})
+}
+
+func (c *mqlRedfishSystem) GetBiosBootPasswordSet() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.BiosBootPasswordSet, func() (bool, error) {
+		return c.biosBootPasswordSet()
+	})
+}
+
+func (c *mqlRedfishSystem) GetVirtualizationCpuOffload() *plugin.TValue[bool] {
+	return &c.VirtualizationCpuOffload
+}
+
+func (c *mqlRedfishSystem) GetVirtualizationDeviceIsolation() *plugin.TValue[bool] {
+	return &c.VirtualizationDeviceIsolation
+}
+
+func (c *mqlRedfishSystem) GetProductionDate() *plugin.TValue[*time.Time] {
+	return &c.ProductionDate
+}
+
 func (c *mqlRedfishSystem) GetTrustedModules() *plugin.TValue[[]any] {
 	return &c.TrustedModules
 }
@@ -1899,14 +2401,15 @@ type mqlRedfishProcessor struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlRedfishProcessorInternal it will be used here
-	Manufacturer   plugin.TValue[string]
-	Model          plugin.TValue[string]
-	ProcessorType  plugin.TValue[string]
-	InstructionSet plugin.TValue[string]
-	Socket         plugin.TValue[string]
-	TotalCores     plugin.TValue[int64]
-	TotalThreads   plugin.TValue[int64]
-	MaxSpeedMHz    plugin.TValue[int64]
+	Manufacturer            plugin.TValue[string]
+	Model                   plugin.TValue[string]
+	ProcessorType           plugin.TValue[string]
+	InstructionSet          plugin.TValue[string]
+	Socket                  plugin.TValue[string]
+	TotalCores              plugin.TValue[int64]
+	TotalThreads            plugin.TValue[int64]
+	MaxSpeedMHz             plugin.TValue[int64]
+	HardwareSecurityVersion plugin.TValue[string]
 }
 
 // createRedfishProcessor creates a new instance of this resource
@@ -1971,6 +2474,10 @@ func (c *mqlRedfishProcessor) GetTotalThreads() *plugin.TValue[int64] {
 
 func (c *mqlRedfishProcessor) GetMaxSpeedMHz() *plugin.TValue[int64] {
 	return &c.MaxSpeedMHz
+}
+
+func (c *mqlRedfishProcessor) GetHardwareSecurityVersion() *plugin.TValue[string] {
+	return &c.HardwareSecurityVersion
 }
 
 // mqlRedfishMemory for the redfish.memory resource
@@ -2143,6 +2650,8 @@ type mqlRedfishManager struct {
 	SerialConsoleMaxConcurrentSessions    plugin.TValue[int64]
 	SerialConsoleConnectTypes             plugin.TValue[[]any]
 	NetworkProtocol                       plugin.TValue[any]
+	HostInterfaces                        plugin.TValue[[]any]
+	SecurityPolicy                        plugin.TValue[*mqlRedfishSecurityPolicy]
 }
 
 // createRedfishManager creates a new instance of this resource
@@ -2247,18 +2756,390 @@ func (c *mqlRedfishManager) GetNetworkProtocol() *plugin.TValue[any] {
 	})
 }
 
+func (c *mqlRedfishManager) GetHostInterfaces() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.HostInterfaces, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("redfish.manager", c.__id, "hostInterfaces")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.hostInterfaces()
+	})
+}
+
+func (c *mqlRedfishManager) GetSecurityPolicy() *plugin.TValue[*mqlRedfishSecurityPolicy] {
+	return plugin.GetOrCompute[*mqlRedfishSecurityPolicy](&c.SecurityPolicy, func() (*mqlRedfishSecurityPolicy, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("redfish.manager", c.__id, "securityPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlRedfishSecurityPolicy), nil
+			}
+		}
+
+		return c.securityPolicy()
+	})
+}
+
+// mqlRedfishSecurityPolicy for the redfish.securityPolicy resource
+type mqlRedfishSecurityPolicy struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlRedfishSecurityPolicyInternal
+	OverrideParentManager               plugin.TValue[bool]
+	TlsServerAllowedVersions            plugin.TValue[[]any]
+	TlsServerDeniedVersions             plugin.TValue[[]any]
+	TlsServerAllowedCipherSuites        plugin.TValue[[]any]
+	TlsServerDeniedCipherSuites         plugin.TValue[[]any]
+	TlsServerAllowedSignatureAlgorithms plugin.TValue[[]any]
+	TlsServerDeniedSignatureAlgorithms  plugin.TValue[[]any]
+	TlsServerVerifyCertificate          plugin.TValue[bool]
+	TlsServerTrustedCertificates        plugin.TValue[[]any]
+	TlsClientAllowedVersions            plugin.TValue[[]any]
+	TlsClientDeniedVersions             plugin.TValue[[]any]
+	TlsClientAllowedCipherSuites        plugin.TValue[[]any]
+	TlsClientDeniedCipherSuites         plugin.TValue[[]any]
+	TlsClientAllowedSignatureAlgorithms plugin.TValue[[]any]
+	TlsClientDeniedSignatureAlgorithms  plugin.TValue[[]any]
+	TlsClientVerifyCertificate          plugin.TValue[bool]
+	TlsClientTrustedCertificates        plugin.TValue[[]any]
+	SpdmEnabled                         plugin.TValue[bool]
+	SpdmSecureSessionEnabled            plugin.TValue[bool]
+	SpdmVerifyCertificate               plugin.TValue[bool]
+	SpdmAllowExtendedAlgorithms         plugin.TValue[bool]
+	SpdmAllowedVersions                 plugin.TValue[[]any]
+	SpdmDeniedVersions                  plugin.TValue[[]any]
+	SpdmAllowedBaseAsymAlgorithms       plugin.TValue[[]any]
+	SpdmDeniedBaseAsymAlgorithms        plugin.TValue[[]any]
+	SpdmAllowedBaseHashAlgorithms       plugin.TValue[[]any]
+	SpdmDeniedBaseHashAlgorithms        plugin.TValue[[]any]
+	SpdmAllowedAeadAlgorithms           plugin.TValue[[]any]
+	SpdmDeniedAeadAlgorithms            plugin.TValue[[]any]
+	SpdmTrustedCertificates             plugin.TValue[[]any]
+}
+
+// createRedfishSecurityPolicy creates a new instance of this resource
+func createRedfishSecurityPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlRedfishSecurityPolicy{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("redfish.securityPolicy", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlRedfishSecurityPolicy) MqlName() string {
+	return "redfish.securityPolicy"
+}
+
+func (c *mqlRedfishSecurityPolicy) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlRedfishSecurityPolicy) GetOverrideParentManager() *plugin.TValue[bool] {
+	return &c.OverrideParentManager
+}
+
+func (c *mqlRedfishSecurityPolicy) GetTlsServerAllowedVersions() *plugin.TValue[[]any] {
+	return &c.TlsServerAllowedVersions
+}
+
+func (c *mqlRedfishSecurityPolicy) GetTlsServerDeniedVersions() *plugin.TValue[[]any] {
+	return &c.TlsServerDeniedVersions
+}
+
+func (c *mqlRedfishSecurityPolicy) GetTlsServerAllowedCipherSuites() *plugin.TValue[[]any] {
+	return &c.TlsServerAllowedCipherSuites
+}
+
+func (c *mqlRedfishSecurityPolicy) GetTlsServerDeniedCipherSuites() *plugin.TValue[[]any] {
+	return &c.TlsServerDeniedCipherSuites
+}
+
+func (c *mqlRedfishSecurityPolicy) GetTlsServerAllowedSignatureAlgorithms() *plugin.TValue[[]any] {
+	return &c.TlsServerAllowedSignatureAlgorithms
+}
+
+func (c *mqlRedfishSecurityPolicy) GetTlsServerDeniedSignatureAlgorithms() *plugin.TValue[[]any] {
+	return &c.TlsServerDeniedSignatureAlgorithms
+}
+
+func (c *mqlRedfishSecurityPolicy) GetTlsServerVerifyCertificate() *plugin.TValue[bool] {
+	return &c.TlsServerVerifyCertificate
+}
+
+func (c *mqlRedfishSecurityPolicy) GetTlsServerTrustedCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TlsServerTrustedCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("redfish.securityPolicy", c.__id, "tlsServerTrustedCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.tlsServerTrustedCertificates()
+	})
+}
+
+func (c *mqlRedfishSecurityPolicy) GetTlsClientAllowedVersions() *plugin.TValue[[]any] {
+	return &c.TlsClientAllowedVersions
+}
+
+func (c *mqlRedfishSecurityPolicy) GetTlsClientDeniedVersions() *plugin.TValue[[]any] {
+	return &c.TlsClientDeniedVersions
+}
+
+func (c *mqlRedfishSecurityPolicy) GetTlsClientAllowedCipherSuites() *plugin.TValue[[]any] {
+	return &c.TlsClientAllowedCipherSuites
+}
+
+func (c *mqlRedfishSecurityPolicy) GetTlsClientDeniedCipherSuites() *plugin.TValue[[]any] {
+	return &c.TlsClientDeniedCipherSuites
+}
+
+func (c *mqlRedfishSecurityPolicy) GetTlsClientAllowedSignatureAlgorithms() *plugin.TValue[[]any] {
+	return &c.TlsClientAllowedSignatureAlgorithms
+}
+
+func (c *mqlRedfishSecurityPolicy) GetTlsClientDeniedSignatureAlgorithms() *plugin.TValue[[]any] {
+	return &c.TlsClientDeniedSignatureAlgorithms
+}
+
+func (c *mqlRedfishSecurityPolicy) GetTlsClientVerifyCertificate() *plugin.TValue[bool] {
+	return &c.TlsClientVerifyCertificate
+}
+
+func (c *mqlRedfishSecurityPolicy) GetTlsClientTrustedCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TlsClientTrustedCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("redfish.securityPolicy", c.__id, "tlsClientTrustedCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.tlsClientTrustedCertificates()
+	})
+}
+
+func (c *mqlRedfishSecurityPolicy) GetSpdmEnabled() *plugin.TValue[bool] {
+	return &c.SpdmEnabled
+}
+
+func (c *mqlRedfishSecurityPolicy) GetSpdmSecureSessionEnabled() *plugin.TValue[bool] {
+	return &c.SpdmSecureSessionEnabled
+}
+
+func (c *mqlRedfishSecurityPolicy) GetSpdmVerifyCertificate() *plugin.TValue[bool] {
+	return &c.SpdmVerifyCertificate
+}
+
+func (c *mqlRedfishSecurityPolicy) GetSpdmAllowExtendedAlgorithms() *plugin.TValue[bool] {
+	return &c.SpdmAllowExtendedAlgorithms
+}
+
+func (c *mqlRedfishSecurityPolicy) GetSpdmAllowedVersions() *plugin.TValue[[]any] {
+	return &c.SpdmAllowedVersions
+}
+
+func (c *mqlRedfishSecurityPolicy) GetSpdmDeniedVersions() *plugin.TValue[[]any] {
+	return &c.SpdmDeniedVersions
+}
+
+func (c *mqlRedfishSecurityPolicy) GetSpdmAllowedBaseAsymAlgorithms() *plugin.TValue[[]any] {
+	return &c.SpdmAllowedBaseAsymAlgorithms
+}
+
+func (c *mqlRedfishSecurityPolicy) GetSpdmDeniedBaseAsymAlgorithms() *plugin.TValue[[]any] {
+	return &c.SpdmDeniedBaseAsymAlgorithms
+}
+
+func (c *mqlRedfishSecurityPolicy) GetSpdmAllowedBaseHashAlgorithms() *plugin.TValue[[]any] {
+	return &c.SpdmAllowedBaseHashAlgorithms
+}
+
+func (c *mqlRedfishSecurityPolicy) GetSpdmDeniedBaseHashAlgorithms() *plugin.TValue[[]any] {
+	return &c.SpdmDeniedBaseHashAlgorithms
+}
+
+func (c *mqlRedfishSecurityPolicy) GetSpdmAllowedAeadAlgorithms() *plugin.TValue[[]any] {
+	return &c.SpdmAllowedAeadAlgorithms
+}
+
+func (c *mqlRedfishSecurityPolicy) GetSpdmDeniedAeadAlgorithms() *plugin.TValue[[]any] {
+	return &c.SpdmDeniedAeadAlgorithms
+}
+
+func (c *mqlRedfishSecurityPolicy) GetSpdmTrustedCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SpdmTrustedCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("redfish.securityPolicy", c.__id, "spdmTrustedCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.spdmTrustedCertificates()
+	})
+}
+
+// mqlRedfishHostInterface for the redfish.hostInterface resource
+type mqlRedfishHostInterface struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlRedfishHostInterfaceInternal it will be used here
+	Name                                           plugin.TValue[string]
+	HostInterfaceType                              plugin.TValue[string]
+	InterfaceEnabled                               plugin.TValue[bool]
+	ExternallyAccessible                           plugin.TValue[bool]
+	AuthenticationModes                            plugin.TValue[[]any]
+	AuthNoneRoleId                                 plugin.TValue[string]
+	FirmwareAuthEnabled                            plugin.TValue[bool]
+	FirmwareAuthRoleId                             plugin.TValue[string]
+	KernelAuthEnabled                              plugin.TValue[bool]
+	KernelAuthRoleId                               plugin.TValue[string]
+	CredentialBootstrappingEnabled                 plugin.TValue[bool]
+	CredentialBootstrappingEnableAfterReset        plugin.TValue[bool]
+	CredentialBootstrappingRoleId                  plugin.TValue[string]
+	CredentialBootstrappingExpirationWindowEnabled plugin.TValue[bool]
+	CredentialBootstrappingExpirationWindowMinutes plugin.TValue[int64]
+}
+
+// createRedfishHostInterface creates a new instance of this resource
+func createRedfishHostInterface(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlRedfishHostInterface{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("redfish.hostInterface", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlRedfishHostInterface) MqlName() string {
+	return "redfish.hostInterface"
+}
+
+func (c *mqlRedfishHostInterface) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlRedfishHostInterface) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlRedfishHostInterface) GetHostInterfaceType() *plugin.TValue[string] {
+	return &c.HostInterfaceType
+}
+
+func (c *mqlRedfishHostInterface) GetInterfaceEnabled() *plugin.TValue[bool] {
+	return &c.InterfaceEnabled
+}
+
+func (c *mqlRedfishHostInterface) GetExternallyAccessible() *plugin.TValue[bool] {
+	return &c.ExternallyAccessible
+}
+
+func (c *mqlRedfishHostInterface) GetAuthenticationModes() *plugin.TValue[[]any] {
+	return &c.AuthenticationModes
+}
+
+func (c *mqlRedfishHostInterface) GetAuthNoneRoleId() *plugin.TValue[string] {
+	return &c.AuthNoneRoleId
+}
+
+func (c *mqlRedfishHostInterface) GetFirmwareAuthEnabled() *plugin.TValue[bool] {
+	return &c.FirmwareAuthEnabled
+}
+
+func (c *mqlRedfishHostInterface) GetFirmwareAuthRoleId() *plugin.TValue[string] {
+	return &c.FirmwareAuthRoleId
+}
+
+func (c *mqlRedfishHostInterface) GetKernelAuthEnabled() *plugin.TValue[bool] {
+	return &c.KernelAuthEnabled
+}
+
+func (c *mqlRedfishHostInterface) GetKernelAuthRoleId() *plugin.TValue[string] {
+	return &c.KernelAuthRoleId
+}
+
+func (c *mqlRedfishHostInterface) GetCredentialBootstrappingEnabled() *plugin.TValue[bool] {
+	return &c.CredentialBootstrappingEnabled
+}
+
+func (c *mqlRedfishHostInterface) GetCredentialBootstrappingEnableAfterReset() *plugin.TValue[bool] {
+	return &c.CredentialBootstrappingEnableAfterReset
+}
+
+func (c *mqlRedfishHostInterface) GetCredentialBootstrappingRoleId() *plugin.TValue[string] {
+	return &c.CredentialBootstrappingRoleId
+}
+
+func (c *mqlRedfishHostInterface) GetCredentialBootstrappingExpirationWindowEnabled() *plugin.TValue[bool] {
+	return &c.CredentialBootstrappingExpirationWindowEnabled
+}
+
+func (c *mqlRedfishHostInterface) GetCredentialBootstrappingExpirationWindowMinutes() *plugin.TValue[int64] {
+	return &c.CredentialBootstrappingExpirationWindowMinutes
+}
+
 // mqlRedfishChassisEnclosure for the redfish.chassisEnclosure resource
 type mqlRedfishChassisEnclosure struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlRedfishChassisEnclosureInternal it will be used here
-	Name         plugin.TValue[string]
-	ChassisType  plugin.TValue[string]
-	Manufacturer plugin.TValue[string]
-	Model        plugin.TValue[string]
-	SerialNumber plugin.TValue[string]
-	Sku          plugin.TValue[string]
-	PowerState   plugin.TValue[string]
+	Name           plugin.TValue[string]
+	ChassisType    plugin.TValue[string]
+	Manufacturer   plugin.TValue[string]
+	Model          plugin.TValue[string]
+	SerialNumber   plugin.TValue[string]
+	Sku            plugin.TValue[string]
+	PowerState     plugin.TValue[string]
+	ProductionDate plugin.TValue[*time.Time]
 }
 
 // createRedfishChassisEnclosure creates a new instance of this resource
@@ -2319,6 +3200,10 @@ func (c *mqlRedfishChassisEnclosure) GetSku() *plugin.TValue[string] {
 
 func (c *mqlRedfishChassisEnclosure) GetPowerState() *plugin.TValue[string] {
 	return &c.PowerState
+}
+
+func (c *mqlRedfishChassisEnclosure) GetProductionDate() *plugin.TValue[*time.Time] {
+	return &c.ProductionDate
 }
 
 // mqlRedfishAccount for the redfish.account resource
@@ -2437,6 +3322,9 @@ type mqlRedfishAccountService struct {
 	TacacsPlusEnabled                 plugin.TValue[bool]
 	TacacsPlusServiceAddresses        plugin.TValue[[]any]
 	TacacsPlusAuthenticationType      plugin.TValue[string]
+	LdapCredentialSet                 plugin.TValue[bool]
+	ActiveDirectoryCredentialSet      plugin.TValue[bool]
+	TacacsPlusCredentialSet           plugin.TValue[bool]
 }
 
 // createRedfishAccountService creates a new instance of this resource
@@ -2608,29 +3496,48 @@ func (c *mqlRedfishAccountService) GetTacacsPlusAuthenticationType() *plugin.TVa
 	})
 }
 
+func (c *mqlRedfishAccountService) GetLdapCredentialSet() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.LdapCredentialSet, func() (bool, error) {
+		return c.ldapCredentialSet()
+	})
+}
+
+func (c *mqlRedfishAccountService) GetActiveDirectoryCredentialSet() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ActiveDirectoryCredentialSet, func() (bool, error) {
+		return c.activeDirectoryCredentialSet()
+	})
+}
+
+func (c *mqlRedfishAccountService) GetTacacsPlusCredentialSet() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.TacacsPlusCredentialSet, func() (bool, error) {
+		return c.tacacsPlusCredentialSet()
+	})
+}
+
 // mqlRedfishNetworkProtocol for the redfish.networkProtocol resource
 type mqlRedfishNetworkProtocol struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlRedfishNetworkProtocolInternal it will be used here
-	HostName            plugin.TValue[string]
-	Fqdn                plugin.TValue[string]
-	HttpEnabled         plugin.TValue[bool]
-	HttpPort            plugin.TValue[int64]
-	HttpsEnabled        plugin.TValue[bool]
-	HttpsPort           plugin.TValue[int64]
-	SshEnabled          plugin.TValue[bool]
-	SshPort             plugin.TValue[int64]
-	TelnetEnabled       plugin.TValue[bool]
-	TelnetPort          plugin.TValue[int64]
-	IpmiEnabled         plugin.TValue[bool]
-	IpmiPort            plugin.TValue[int64]
-	SnmpEnabled         plugin.TValue[bool]
-	SnmpPort            plugin.TValue[int64]
-	VirtualMediaEnabled plugin.TValue[bool]
-	VirtualMediaPort    plugin.TValue[int64]
-	KvmipEnabled        plugin.TValue[bool]
-	KvmipPort           plugin.TValue[int64]
+	HostName                    plugin.TValue[string]
+	Fqdn                        plugin.TValue[string]
+	HttpEnabled                 plugin.TValue[bool]
+	HttpPort                    plugin.TValue[int64]
+	HttpsEnabled                plugin.TValue[bool]
+	HttpsPort                   plugin.TValue[int64]
+	SshEnabled                  plugin.TValue[bool]
+	SshPort                     plugin.TValue[int64]
+	TelnetEnabled               plugin.TValue[bool]
+	TelnetPort                  plugin.TValue[int64]
+	IpmiEnabled                 plugin.TValue[bool]
+	IpmiPort                    plugin.TValue[int64]
+	SnmpEnabled                 plugin.TValue[bool]
+	SnmpPort                    plugin.TValue[int64]
+	VirtualMediaEnabled         plugin.TValue[bool]
+	VirtualMediaPort            plugin.TValue[int64]
+	KvmipEnabled                plugin.TValue[bool]
+	KvmipPort                   plugin.TValue[int64]
+	SshPreferredAuthentications plugin.TValue[[]any]
 }
 
 // createRedfishNetworkProtocol creates a new instance of this resource
@@ -2737,11 +3644,15 @@ func (c *mqlRedfishNetworkProtocol) GetKvmipPort() *plugin.TValue[int64] {
 	return &c.KvmipPort
 }
 
+func (c *mqlRedfishNetworkProtocol) GetSshPreferredAuthentications() *plugin.TValue[[]any] {
+	return &c.SshPreferredAuthentications
+}
+
 // mqlRedfishCertificate for the redfish.certificate resource
 type mqlRedfishCertificate struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlRedfishCertificateInternal it will be used here
+	mqlRedfishCertificateInternal
 	IssuerCommonName         plugin.TValue[string]
 	IssuerOrganization       plugin.TValue[string]
 	SubjectCommonName        plugin.TValue[string]
@@ -2757,6 +3668,8 @@ type mqlRedfishCertificate struct {
 	KeySizeBits              plugin.TValue[int64]
 	KeyAlgorithm             plugin.TValue[string]
 	SelfSigned               plugin.TValue[bool]
+	Certificate              plugin.TValue[plugin.Resource]
+	CertificateChain         plugin.TValue[[]any]
 }
 
 // createRedfishCertificate creates a new instance of this resource
@@ -2851,6 +3764,38 @@ func (c *mqlRedfishCertificate) GetSelfSigned() *plugin.TValue[bool] {
 	return &c.SelfSigned
 }
 
+func (c *mqlRedfishCertificate) GetCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("redfish.certificate", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.certificate()
+	})
+}
+
+func (c *mqlRedfishCertificate) GetCertificateChain() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CertificateChain, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("redfish.certificate", c.__id, "certificateChain")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificateChain()
+	})
+}
+
 // mqlRedfishSessionService for the redfish.sessionService resource
 type mqlRedfishSessionService struct {
 	MqlRuntime *plugin.Runtime
@@ -2928,12 +3873,13 @@ type mqlRedfishSession struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlRedfishSessionInternal it will be used here
-	UserName              plugin.TValue[string]
-	ClientOriginIPAddress plugin.TValue[string]
-	SessionType           plugin.TValue[string]
-	CreatedTime           plugin.TValue[*time.Time]
-	ExpirationTime        plugin.TValue[*time.Time]
-	Roles                 plugin.TValue[[]any]
+	UserName                 plugin.TValue[string]
+	ClientOriginIPAddress    plugin.TValue[string]
+	SessionType              plugin.TValue[string]
+	CreatedTime              plugin.TValue[*time.Time]
+	ExpirationTime           plugin.TValue[*time.Time]
+	Roles                    plugin.TValue[[]any]
+	UserAuthenticationSource plugin.TValue[string]
 }
 
 // createRedfishSession creates a new instance of this resource
@@ -2992,6 +3938,10 @@ func (c *mqlRedfishSession) GetRoles() *plugin.TValue[[]any] {
 	return &c.Roles
 }
 
+func (c *mqlRedfishSession) GetUserAuthenticationSource() *plugin.TValue[string] {
+	return &c.UserAuthenticationSource
+}
+
 // mqlRedfishSoftwareInventory for the redfish.softwareInventory resource
 type mqlRedfishSoftwareInventory struct {
 	MqlRuntime *plugin.Runtime
@@ -3004,6 +3954,8 @@ type mqlRedfishSoftwareInventory struct {
 	Updateable             plugin.TValue[bool]
 	ReleaseDate            plugin.TValue[string]
 	LowestSupportedVersion plugin.TValue[string]
+	ImageState             plugin.TValue[string]
+	Armed                  plugin.TValue[bool]
 }
 
 // createRedfishSoftwareInventory creates a new instance of this resource
@@ -3064,6 +4016,14 @@ func (c *mqlRedfishSoftwareInventory) GetReleaseDate() *plugin.TValue[string] {
 
 func (c *mqlRedfishSoftwareInventory) GetLowestSupportedVersion() *plugin.TValue[string] {
 	return &c.LowestSupportedVersion
+}
+
+func (c *mqlRedfishSoftwareInventory) GetImageState() *plugin.TValue[string] {
+	return &c.ImageState
+}
+
+func (c *mqlRedfishSoftwareInventory) GetArmed() *plugin.TValue[bool] {
+	return &c.Armed
 }
 
 // mqlRedfishHpe for the redfish.hpe resource

@@ -5,6 +5,7 @@ package resources
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"path/filepath"
@@ -78,7 +79,31 @@ func (p *mqlPostfix) masterCfPath() (string, error) {
 	return filepath.Join(filepath.Dir(mainCf.Data), postfixMasterCfName), nil
 }
 
+// explicitMainCfExists returns an error when postfix(path) names a main.cf
+// that does not exist, as snmpd.config and nginx.conf do; postconf then
+// fails and the main.cf fallback reads nothing, which passed
+// inetInterfaces.all(_ == "127.0.0.1"). A missing main.cf at the default
+// location means postfix is not configured and reads as empty.
+func (p *mqlPostfix) explicitMainCfExists() error {
+	mainCf := p.GetMainCfPath()
+	if mainCf.Error != nil {
+		return mainCf.Error
+	}
+	conn := p.MqlRuntime.Connection.(shared.Connection)
+	if mainCf.Data == filepath.Join(postfixConfigDir(conn), postfixMainCfName) {
+		return nil
+	}
+	if _, err := conn.FileSystem().Stat(mainCf.Data); errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("could not read %q: no such file", mainCf.Data)
+	}
+	return nil
+}
+
 func (p *mqlPostfix) params() (map[string]any, error) {
+	if err := p.explicitMainCfExists(); err != nil {
+		return nil, err
+	}
+
 	// prefer postconf: it reports effective values, including built-in defaults
 	// for parameters that are not written to main.cf
 	params, ok, err := p.postconfParams()
@@ -147,6 +172,9 @@ func (p *mqlPostfix) inetInterfaces() ([]any, error) {
 }
 
 func (p *mqlPostfix) services() ([]any, error) {
+	if err := p.explicitMainCfExists(); err != nil {
+		return nil, err
+	}
 	masterCf := p.GetMasterCfPath()
 	if masterCf.Error != nil {
 		return nil, masterCf.Error
@@ -209,7 +237,7 @@ func (s *mqlPostfixService) id() (string, error) {
 // parsePostconf parses `postconf` output (one `name = value` per line).
 func parsePostconf(out string) map[string]any {
 	params := map[string]any{}
-	for _, line := range strings.Split(out, "\n") {
+	for line := range strings.SplitSeq(out, "\n") {
 		line = strings.TrimRight(line, "\r")
 		idx := strings.Index(line, "=")
 		if idx < 0 {
@@ -241,18 +269,18 @@ func parsePostfixMainCf(content string) map[string]any {
 		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
 			continue
 		}
-		idx := strings.Index(trimmed, "=")
-		if idx < 0 {
+		before, after, ok := strings.Cut(trimmed, "=")
+		if !ok {
 			continue
 		}
-		key := strings.TrimSpace(trimmed[:idx])
+		key := strings.TrimSpace(before)
 		if key == "" {
 			continue
 		}
 		if _, seen := raw[key]; !seen {
 			order = append(order, key)
 		}
-		raw[key] = strings.TrimSpace(trimmed[idx+1:])
+		raw[key] = strings.TrimSpace(after)
 	}
 
 	// $name / ${name} references are expanded a single level against the
@@ -276,25 +304,27 @@ func parsePostfixMainCf(content string) map[string]any {
 }
 
 // foldContinuationLines joins lines that start with whitespace into the
-// preceding logical line, matching how Postfix reads main.cf and master.cf.
+// preceding logical line, matching how Postfix reads main.cf and master.cf
+// (readllines in src/util/readlline.c, unchanged since at least 2.10).
+// Comment lines (first non-blank character '#', indented or not) and blank
+// lines are skipped without ending the logical line, so an indented line after
+// them still continues it. Text that starts with whitespace before any logical
+// line is discarded, as Postfix does with a warning.
 func foldContinuationLines(content string) []string {
 	var logical []string
-	// a blank (empty or whitespace-only) line terminates a logical line, so an
-	// indented line after it starts fresh rather than continuing the previous
-	// value
-	brokenByBlank := true
-	for _, raw := range strings.Split(content, "\n") {
+	for raw := range strings.SplitSeq(content, "\n") {
 		line := strings.TrimRight(raw, "\r")
-		if strings.TrimSpace(line) == "" {
-			brokenByBlank = true
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || trimmed[0] == '#' {
 			continue
 		}
-		if (line[0] == ' ' || line[0] == '\t') && len(logical) > 0 && !brokenByBlank {
-			logical[len(logical)-1] += " " + strings.TrimSpace(line)
+		if line[0] == ' ' || line[0] == '\t' {
+			if len(logical) > 0 {
+				logical[len(logical)-1] += " " + trimmed
+			}
 			continue
 		}
 		logical = append(logical, line)
-		brokenByBlank = false
 	}
 	return logical
 }
@@ -350,4 +380,64 @@ func parseMasterCf(content string) []masterCfEntry {
 		})
 	}
 	return entries
+}
+
+func (p *mqlPostfix) smtpdCertificates() ([]any, error) {
+	return p.tlsCertificates("smtpd")
+}
+
+func (p *mqlPostfix) smtpCertificates() ([]any, error) {
+	return p.tlsCertificates("smtp")
+}
+
+func (p *mqlPostfix) tlsCertificates(prefix string) ([]any, error) {
+	params := p.GetParams()
+	if params.Error != nil {
+		return nil, params.Error
+	}
+	return certificatesFromFiles(p.MqlRuntime, postfixCertificateFiles(params.Data, prefix))
+}
+
+// postfixCertificateFiles returns the certificate files the Postfix server
+// (prefix smtpd) or client (prefix smtp) loads: <prefix>_tls_chain_files when
+// set, which Postfix 3.4 and later prefer, otherwise the RSA, ECDSA and DSA
+// certificate files. `$name` references are expanded against params. A path
+// that is not absolute after expansion is left out.
+func postfixCertificateFiles(params map[string]any, prefix string) []string {
+	names := []string{prefix + "_tls_cert_file", prefix + "_tls_eccert_file", prefix + "_tls_dcert_file"}
+	if postfixExpand(params, prefix+"_tls_chain_files") != "" {
+		names = []string{prefix + "_tls_chain_files"}
+	}
+	var res []string
+	for _, name := range names {
+		for _, tok := range splitPostfixList(postfixExpand(params, name)) {
+			f := tok.(string)
+			if strings.HasPrefix(f, "/") {
+				res = append(res, f)
+			}
+		}
+	}
+	return res
+}
+
+// postfixExpand returns a parameter with its `$name` and `${name}`
+// references expanded, as Postfix does. postconf prints values unexpanded.
+// Expansion stops after a fixed depth so a reference cycle cannot loop.
+func postfixExpand(params map[string]any, name string) string {
+	v, _ := params[name].(string)
+	for range 10 {
+		if !strings.Contains(v, "$") {
+			break
+		}
+		v = postfixVarRe.ReplaceAllStringFunc(v, func(match string) string {
+			sub := postfixVarRe.FindStringSubmatch(match)
+			ref := sub[1]
+			if ref == "" {
+				ref = sub[2]
+			}
+			s, _ := params[ref].(string)
+			return s
+		})
+	}
+	return strings.TrimSpace(v)
 }

@@ -6,9 +6,12 @@ package resources
 import (
 	"errors"
 	"fmt"
+	"net/http"
+	"strconv"
 	"time"
 
-	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v4"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/openai/connection"
 )
@@ -45,6 +48,21 @@ func emptyToNil(s string) *string {
 	return &s
 }
 
+// stringArg reads a non-empty string init argument. It reports false when the
+// argument is absent, null, of another type, or empty, which are the cases an
+// init has to hand back to the runtime rather than turn into a lookup.
+func stringArg(args map[string]*llx.RawData, name string) (string, bool) {
+	raw, ok := args[name]
+	if !ok || raw == nil || raw.Value == nil {
+		return "", false
+	}
+	s, ok := raw.Value.(string)
+	if !ok || s == "" {
+		return "", false
+	}
+	return s, true
+}
+
 // dataPlaneClient returns the project-scoped client used for data-plane
 // collections (models, files, vector stores, fine-tuning). It returns a
 // descriptive error when the connection was built from an admin key (which
@@ -77,11 +95,44 @@ func isAccessDenied(err error) bool {
 	if err == nil {
 		return false
 	}
-	var apiErr *openai.Error
-	if errors.As(err, &apiErr) {
+	if apiErr, ok := errors.AsType[*openai.Error](err); ok {
 		return apiErr.StatusCode == 401 || apiErr.StatusCode == 403
 	}
 	return false
+}
+
+// classifyError gives a refused API call its ADR 046 kind: a 401 (the key is
+// invalid or revoked) is Unauthenticated, a 403 (the key lacks the scope or
+// role) is Forbidden, and a 429 (rate limited) is TooManyRequests, carrying
+// the Retry-After delay when the response gives one in seconds. Anything else
+// is returned unchanged, without a kind.
+func classifyError(err error) error {
+	if apiErr, ok := errors.AsType[*openai.Error](err); ok {
+		switch apiErr.StatusCode {
+		case http.StatusUnauthorized:
+			return llx.Unauthenticated(err)
+		case http.StatusForbidden:
+			return llx.Forbidden(err)
+		case http.StatusTooManyRequests:
+			if d, ok := retryAfter(apiErr.Response); ok {
+				return llx.TooManyRequests(err, llx.WithRetryAfter(d))
+			}
+			return llx.TooManyRequests(err)
+		}
+	}
+	return err
+}
+
+// retryAfter reads a Retry-After header given in seconds.
+func retryAfter(resp *http.Response) (time.Duration, bool) {
+	if resp == nil {
+		return 0, false
+	}
+	secs, err := strconv.Atoi(resp.Header.Get("Retry-After"))
+	if err != nil || secs < 0 {
+		return 0, false
+	}
+	return time.Duration(secs) * time.Second, true
 }
 
 func (r *mqlOpenai) id() (string, error) {
@@ -94,4 +145,21 @@ func (r *mqlOpenai) organization() (string, error) {
 
 func (r *mqlOpenai) projectId() (string, error) {
 	return openaiConn(r.MqlRuntime).Project(), nil
+}
+
+func (r *mqlOpenai) apiKeyProject() (*mqlOpenaiProject, error) {
+	projectID := openaiConn(r.MqlRuntime).Project()
+	if projectID == "" {
+		r.ApiKeyProject.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	p, err := resolveProject(r.MqlRuntime, projectID)
+	if err != nil {
+		return nil, err
+	}
+	if p == nil {
+		r.ApiKeyProject.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return p, nil
 }

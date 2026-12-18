@@ -1,0 +1,247 @@
+# Copyright Mondoo, Inc. 2024, 2026
+# SPDX-License-Identifier: BUSL-1.1
+#
+# Fixture for workload exposures without Pod objects, as in a manifest scan,
+# an admission review, or a workload scaled to zero: the workloads must be
+# attributed the exposures whose backing Service selects their pod template.
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: prod
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: staging
+---
+# Public LoadBalancer selecting app=web.
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-lb
+  namespace: prod
+spec:
+  type: LoadBalancer
+  selector:
+    app: web
+  ports:
+    - port: 80
+      targetPort: 80
+status:
+  loadBalancer:
+    ingress:
+      - ip: 8.8.4.4
+---
+# ClusterIP Service reached only through the api-ing Ingress.
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+  namespace: prod
+spec:
+  selector:
+    app: api
+  ports:
+    - port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: api-ing
+  namespace: prod
+spec:
+  rules:
+    - host: api.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: api
+                port:
+                  number: 8080
+status:
+  loadBalancer:
+    ingress:
+      - hostname: lb.example.com
+---
+# ClusterIP Service reached only through the shop-route HTTPRoute on gw.
+apiVersion: v1
+kind: Service
+metadata:
+  name: shop
+  namespace: prod
+spec:
+  selector:
+    app: shop
+  ports:
+    - port: 80
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: istio
+spec:
+  controllerName: istio.io/gateway-controller
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: gw
+  namespace: prod
+spec:
+  gatewayClassName: istio
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+status:
+  addresses:
+    - type: IPAddress
+      value: 203.0.113.20
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: shop-route
+  namespace: prod
+spec:
+  parentRefs:
+    - name: gw
+  rules:
+    - backendRefs:
+        - name: shop
+          port: 80
+---
+# ExternalName Service whose selector matches app=ext. Kubernetes ignores the
+# selector, so it routes to no workload.
+apiVersion: v1
+kind: Service
+metadata:
+  name: ext
+  namespace: prod
+spec:
+  type: ExternalName
+  externalName: ext.example.com
+  selector:
+    app: ext
+  ports:
+    - port: 80
+---
+# Template labels are a superset of the web-lb selector.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: prod
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+        tier: front
+    spec:
+      containers:
+        - name: web
+          image: nginx:1.27
+---
+apiVersion: v1
+kind: ReplicationController
+metadata:
+  name: web-rc
+  namespace: prod
+spec:
+  replicas: 0
+  selector:
+    app: web
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      containers:
+        - name: web
+          image: nginx:1.27
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: api-ds
+  namespace: prod
+spec:
+  selector:
+    matchLabels:
+      app: api
+  template:
+    metadata:
+      labels:
+        app: api
+    spec:
+      containers:
+        - name: api
+          image: nginx:1.27
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: shop-sts
+  namespace: prod
+spec:
+  replicas: 1
+  serviceName: shop
+  selector:
+    matchLabels:
+      app: shop
+  template:
+    metadata:
+      labels:
+        app: shop
+    spec:
+      containers:
+        - name: shop
+          image: nginx:1.27
+---
+apiVersion: apps/v1
+kind: ReplicaSet
+metadata:
+  name: ext-rs
+  namespace: prod
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ext
+  template:
+    metadata:
+      labels:
+        app: ext
+    spec:
+      containers:
+        - name: ext
+          image: nginx:1.27
+---
+# Same template labels as web, in a namespace with no Service.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: staging
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      containers:
+        - name: web
+          image: nginx:1.27

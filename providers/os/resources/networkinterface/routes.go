@@ -5,6 +5,7 @@ package networkinterface
 
 import (
 	"io"
+	"maps"
 	"net"
 	"sort"
 	"strings"
@@ -22,6 +23,25 @@ type Route struct {
 	Flags       []string
 	Interface   string
 	Platform    *inventory.Platform // Platform-specific flag handling
+
+	// The fields below describe where a route lives and who installed it.
+	// They come from `ip -json route show table all` on Linux and stay empty
+	// on the sources that do not report them. A host that uses VRFs needs
+	// Table to tell two routes for the same prefix apart.
+
+	// Table is the routing table of the route, as a name or a numeric id
+	// (e.g. main, local, 1005).
+	Table string
+	// Protocol is what installed the route (e.g. kernel, boot, static, bgp).
+	Protocol string
+	// Scope is the scope of the route (e.g. global, link, host).
+	Scope string
+	// Metric is the route priority. A lower value wins.
+	Metric int64
+	// Source is the preferred source address of the route (prefsrc).
+	Source string
+	// Type is the route type (e.g. unicast, blackhole, unreachable).
+	Type string
 }
 
 // operatingSystemRouteDetector is an interface for platform-specific route detection
@@ -54,12 +74,20 @@ func Routes(conn shared.Connection, pf *inventory.Platform) ([]Route, error) {
 	var detector operatingSystemRouteDetector
 
 	switch {
+	case pf.Name == "solaris":
+		detector = &solarisRouteDetector{conn: conn, platform: pf}
+	case pf.Name == "aix":
+		detector = &aixRouteDetector{conn: conn, platform: pf}
 	case pf.IsFamily(inventory.FAMILY_LINUX):
 		detector = &linuxRouteDetector{conn: conn, platform: pf}
 	case pf.IsFamily(inventory.FAMILY_DARWIN):
 		detector = &darwinRouteDetector{conn: conn, platform: pf}
 	case pf.IsFamily(inventory.FAMILY_WINDOWS):
 		detector = &windowsRouteDetector{conn: conn, platform: pf}
+	case pf.Name == "freebsd":
+		// netstat's --libxo JSON output is FreeBSD's. OpenBSD, NetBSD and
+		// DragonFly have no libxo, so they are not routed here.
+		detector = &freebsdRouteDetector{conn: conn, platform: pf}
 	default:
 		return nil, errors.New("your platform is not supported for the detection of network routes")
 	}
@@ -165,9 +193,7 @@ var linuxIPv6RouteFlagsMap = map[int64]string{
 func init() {
 	// IPv6 routes carry the IPv4 bits too, so fold them in rather than
 	// restating them and letting the two lists drift apart.
-	for bit, name := range linuxRouteFlagsMap {
-		linuxIPv6RouteFlagsMap[bit] = name
-	}
+	maps.Copy(linuxIPv6RouteFlagsMap, linuxRouteFlagsMap)
 }
 
 // parseBSDRouteFlags converts the route flags of a BSD-derived system into an

@@ -1,0 +1,198 @@
+# Copyright Mondoo, Inc. 2024, 2026
+# SPDX-License-Identifier: BUSL-1.1
+#
+# Synthetic fixture for gateway.pods with routes attached through ListenerSets.
+# The "open" Gateway accepts ListenerSets from every namespace; "closed" keeps
+# the default allowedListeners (None). Each Service selects one pod named after
+# it.
+#
+# - r-open (team-a) attaches to ListenerSet to-open, whose listener admits
+#   routes from its own namespace: reachable through "open".
+# - r-wrong-section (team-a) names to-open with a sectionName no listener of
+#   the ListenerSet has: not attached.
+# - r-closed (team-a) attaches to ListenerSet to-closed, which "closed" does
+#   not accept: not attached.
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: infra
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: team-a
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: open
+  namespace: infra
+spec:
+  gatewayClassName: example
+  allowedListeners:
+    namespaces:
+      from: All
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: closed
+  namespace: infra
+spec:
+  gatewayClassName: example
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: ListenerSet
+metadata:
+  name: to-open
+  namespace: team-a
+spec:
+  parentRef:
+    name: open
+    namespace: infra
+  listeners:
+    - name: extra
+      protocol: HTTP
+      port: 8080
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: ListenerSet
+metadata:
+  name: to-closed
+  namespace: team-a
+spec:
+  parentRef:
+    name: closed
+    namespace: infra
+  listeners:
+    - name: extra
+      protocol: HTTP
+      port: 8080
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: r-open
+  namespace: team-a
+spec:
+  parentRefs:
+    - kind: ListenerSet
+      name: to-open
+      sectionName: extra
+  rules:
+    - backendRefs:
+        - name: a-open
+          port: 80
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: r-wrong-section
+  namespace: team-a
+spec:
+  parentRefs:
+    - kind: ListenerSet
+      name: to-open
+      sectionName: http
+  rules:
+    - backendRefs:
+        - name: a-section
+          port: 80
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: r-closed
+  namespace: team-a
+spec:
+  parentRefs:
+    - kind: ListenerSet
+      name: to-closed
+  rules:
+    - backendRefs:
+        - name: a-closed
+          port: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: a-open
+  namespace: team-a
+spec:
+  selector:
+    app: a-open
+  ports:
+    - port: 80
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: a-open-1
+  namespace: team-a
+  labels:
+    app: a-open
+spec:
+  containers:
+    - name: web
+      image: nginx:1.27
+status:
+  phase: Running
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: a-section
+  namespace: team-a
+spec:
+  selector:
+    app: a-section
+  ports:
+    - port: 80
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: a-section-1
+  namespace: team-a
+  labels:
+    app: a-section
+spec:
+  containers:
+    - name: web
+      image: nginx:1.27
+status:
+  phase: Running
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: a-closed
+  namespace: team-a
+spec:
+  selector:
+    app: a-closed
+  ports:
+    - port: 80
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: a-closed-1
+  namespace: team-a
+  labels:
+    app: a-closed
+spec:
+  containers:
+    - name: web
+      image: nginx:1.27
+status:
+  phase: Running

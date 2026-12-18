@@ -5,7 +5,10 @@ package resources
 
 import (
 	"errors"
+	"io"
+	"os"
 	"path"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -72,7 +75,7 @@ func initJbossConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map
 		// through the same constructor keeps `jboss.config.profiles` an empty
 		// list rather than an error, and cannot drift out of step with the
 		// resource's fields the way a hand-written argument list would.
-		res, err := newJbossConfig(runtime, &jboss.Document{}, nil, "jboss.config", "")
+		res, err := newJbossConfig(runtime, &jboss.Document{}, nil, "jboss.config", "", nil)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -94,7 +97,7 @@ func initJbossManagement(runtime *plugin.Runtime, args map[string]*llx.RawData) 
 		return nil, nil, management.Error
 	}
 	if management.Data == nil {
-		res, err := newJbossManagement(runtime, nil, "jboss.management")
+		res, err := newJbossManagement(runtime, nil, "jboss.management", nil)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -148,7 +151,11 @@ func (j *mqlJboss) install() jbossInstall {
 		home = j.Home.Data
 	}
 
-	observed := j.discover()
+	// Everything observed from a running server or a unit file describes the
+	// installation it was observed for. With an explicit home, only
+	// observations of that same installation apply; another installation's
+	// launch mode and -c configuration say nothing about this one.
+	observed := j.discover(home)
 	if home == "" {
 		home = observed.home
 	}
@@ -157,7 +164,7 @@ func (j *mqlJboss) install() jbossInstall {
 	if launchType == "" {
 		launchType = jboss.LaunchTypeFromDisk(j.fs(), home)
 	}
-	if launchType == "" && home != "" {
+	if launchType == "" && home != "" && jbossHomeExists(j.fs(), home) {
 		// Nothing was running, no unit file said so, and the installation
 		// carries both trees. A JBoss installation runs standalone unless it
 		// is deliberately started with domain.sh, so that is the assumption —
@@ -173,7 +180,7 @@ func (j *mqlJboss) install() jbossInstall {
 	if launchType == "domain" {
 		configName = observed.domainConfig
 	}
-	if configName == "" {
+	if configName == "" && launchType != "" {
 		configName = "standalone.xml"
 		if launchType == "domain" {
 			configName = "domain.xml"
@@ -206,6 +213,50 @@ func (j *mqlJboss) fs() afero.Fs {
 	return conn.FileSystem()
 }
 
+// jbossUnitScans caches the systemd unit scan per runtime, which is one per
+// connection: every jboss(home:) instance asks the same question of the same
+// unit files. It is keyed by the runtime rather than the connection ID, which
+// is not unique across connections in every setup (the mock connections of
+// the tests all have ID 0). The os provider has no Disconnect hook, so
+// entries live as long as the process, which is one scan.
+var jbossUnitScans sync.Map // map[*plugin.Runtime]*jbossUnitScan
+
+type jbossUnitScan struct {
+	once  sync.Once
+	units []jboss.Unit
+}
+
+// systemdUnits returns the units that start JBoss on the target, read once
+// per connection, also when several fields ask at the same time. Where
+// commands run, one grep names the candidate unit files, so the others are
+// never read.
+func (j *mqlJboss) systemdUnits() []jboss.Unit {
+	conn, ok := j.MqlRuntime.Connection.(shared.Connection)
+	if !ok {
+		return jboss.SystemdUnits(j.fs(), nil)
+	}
+	v, _ := jbossUnitScans.LoadOrStore(j.MqlRuntime, &jbossUnitScan{})
+	scan := v.(*jbossUnitScan)
+	scan.once.Do(func() {
+		var filter jboss.UnitFilter
+		if conn.Capabilities().Has(shared.Capability_RunCommand) {
+			filter = func() ([]string, bool) {
+				cmd, err := conn.RunCommand(jboss.UnitGrepCommand)
+				if err != nil || cmd.ExitStatus != 0 {
+					return nil, false
+				}
+				out, err := io.ReadAll(cmd.Stdout)
+				if err != nil {
+					return nil, false
+				}
+				return jboss.ParseUnitGrepOutput(string(out))
+			}
+		}
+		scan.units = jboss.SystemdUnits(j.fs(), filter)
+	})
+	return scan.units
+}
+
 // discover walks the discovery order: the running JBoss process, then the
 // places a distribution declares JBOSS_HOME, then the well-known layouts.
 //
@@ -213,22 +264,27 @@ func (j *mqlJboss) fs() afero.Fs {
 // scanned as a container image or a snapshot has no running JVM, and every
 // field of this resource is readable without one — so the process steps
 // contribute when they can and are skipped when they cannot.
-func (j *mqlJboss) discover() observedInstall {
+func (j *mqlJboss) discover(want string) observedInstall {
 	fs := j.fs()
 	afs := &afero.Afero{Fs: fs}
 
 	// 1. The command line and environment of a running JBoss process.
-	res := j.pathsFromProcesses(afs)
+	res := observeProcesses(j.jbossProcesses(afs), want)
 
 	// 2. A systemd unit that runs JBoss, plus any EnvironmentFile it names.
 	if res.home == "" || res.launchType == "" {
-		unitHome, unitLaunch := jboss.PathsFromSystemd(fs)
+		unitHome, unitLaunch := jboss.SelectUnit(j.systemdUnits(), want)
 		if res.home == "" {
 			res.home = unitHome
 		}
 		if res.launchType == "" {
 			res.launchType = unitLaunch
 		}
+	}
+
+	// An explicit home is already known; the remaining steps only look for one.
+	if want != "" {
+		return res
 	}
 
 	// 3. The distribution's own environment files.
@@ -245,6 +301,13 @@ func (j *mqlJboss) discover() observedInstall {
 	return res
 }
 
+// jbossHomeExists reports whether an explicitly named home is there at all, so
+// that a path with nothing behind it gets no assumed launch mode.
+func jbossHomeExists(fs afero.Fs, home string) bool {
+	_, err := fs.Stat(home)
+	return err == nil
+}
+
 // observedInstall is what the discovery could actually observe, before any
 // fallback is applied.
 type observedInstall struct {
@@ -255,22 +318,28 @@ type observedInstall struct {
 	hostConfig   string
 }
 
-func (j *mqlJboss) pathsFromProcesses(afs *afero.Afero) observedInstall {
-	res := observedInstall{}
+// jbossProcess is one running JBoss process: its command line and the
+// JBOSS_HOME it runs from, when that could be read.
+type jbossProcess struct {
+	command string
+	home    string
+}
 
+func (j *mqlJboss) jbossProcesses(afs *afero.Afero) []jbossProcess {
 	raw, err := CreateResource(j.MqlRuntime, "processes", map[string]*llx.RawData{})
 	if err != nil {
-		return res
+		return nil
 	}
 	procs, ok := raw.(*mqlProcesses)
 	if !ok {
-		return res
+		return nil
 	}
 	list := procs.GetList()
 	if list.Error != nil {
-		return res
+		return nil
 	}
 
+	res := []jbossProcess{}
 	for i := range list.Data {
 		proc, ok := list.Data[i].(*mqlProcess)
 		if !ok {
@@ -281,27 +350,43 @@ func (j *mqlJboss) pathsFromProcesses(afs *afero.Afero) observedInstall {
 			continue
 		}
 
-		if res.home == "" {
-			res.home = jboss.HomeFromCommand(cmd.Data)
-		}
-		if res.home == "" {
+		home := jboss.HomeFromCommand(cmd.Data)
+		if home == "" {
 			// The process environment is authoritative where it is readable.
 			if pid := proc.GetPid(); pid.Error == nil {
 				environ, err := afs.ReadFile(path.Join("/proc", strconv.FormatInt(pid.Data, 10), "environ"))
 				if err == nil {
-					res.home = jboss.HomeFromEnviron(string(environ))
+					home = jboss.HomeFromEnviron(string(environ))
 				}
 			}
+		}
+		res = append(res, jbossProcess{command: cmd.Data, home: home})
+	}
+	return res
+}
+
+// observeProcesses folds the running JBoss processes into one observation.
+// With a non-empty want, only processes of that installation count.
+func observeProcesses(procs []jbossProcess, want string) observedInstall {
+	res := observedInstall{}
+
+	for _, proc := range procs {
+		if want != "" && !jboss.SameHome(proc.home, want) {
+			continue
+		}
+
+		if res.home == "" {
+			res.home = proc.home
 		}
 
 		// A managed domain runs several JBoss processes at once and the
 		// managed servers themselves look standalone, so a domain answer from
 		// any one of them outranks a standalone answer from another.
-		if lt := jboss.LaunchTypeFromCommand(cmd.Data); lt != "" && (res.launchType == "" || lt == "domain") {
+		if lt := jboss.LaunchTypeFromCommand(proc.command); lt != "" && (res.launchType == "" || lt == "domain") {
 			res.launchType = lt
 		}
 
-		server, domain, host := jboss.ConfigFromCommand(cmd.Data)
+		server, domain, host := jboss.ConfigFromCommand(proc.command)
 		if res.serverConfig == "" {
 			res.serverConfig = server
 		}
@@ -328,11 +413,12 @@ func (j *mqlJboss) home() (string, error) {
 }
 
 func (j *mqlJboss) configFile() (string, error) {
-	if j.install().home == "" {
+	install := j.install()
+	if install.home == "" || install.configName == "" {
 		j.ConfigFile = plugin.TValue[string]{State: plugin.StateIsSet | plugin.StateIsNull}
 		return "", nil
 	}
-	return j.install().configName, nil
+	return install.configName, nil
 }
 
 func (j *mqlJboss) launchType() (string, error) {
@@ -411,6 +497,10 @@ func (j *mqlJboss) readProductVersion() (string, string) {
 		}
 	}
 
+	// the directory's name is a version only for a directory that is there
+	if ok, _ := afs.DirExists(home); !ok {
+		return "", ""
+	}
 	return "", jboss.VersionFromInstallDir(home)
 }
 
@@ -597,7 +687,7 @@ func (j *mqlJboss) readConfig(configPath string) (*mqlJbossConfig, error) {
 		return nil, nil
 	}
 
-	return newJbossConfig(j.MqlRuntime, doc, f, configPath, path.Base(configPath))
+	return newJbossConfig(j.MqlRuntime, doc, f, configPath, path.Base(configPath), j.namedPaths())
 }
 
 // management returns the management section that governs the installation.
@@ -668,6 +758,9 @@ func (j *mqlJboss) applicationUsers() ([]any, error) {
 // The second return value is false when there is no file to read, which is not
 // the same as a file that declares no users: a stock installation ships an
 // empty mgmt-users.properties, and that really is a realm with no users.
+//
+// A users or roles file that exists but cannot be read is an error: reading
+// it as absent would hide the realm's users, or strip their roles.
 func (j *mqlJboss) realmUsers(realm string, defaultUsers string, defaultRoles string) ([]any, bool, error) {
 	dir, ok := j.configDirPath()
 	if !ok {
@@ -683,12 +776,24 @@ func (j *mqlJboss) realmUsers(realm string, defaultUsers string, defaultRoles st
 	usersPath := resolveConfigPath(dir, usersName)
 	usersContent, err := afs.ReadFile(usersPath)
 	if err != nil {
-		return nil, false, nil
+		if isAbsentPath(err) {
+			return nil, false, nil
+		}
+		// v13 read an unreadable users file as no file at all.
+		if !plugin.StructuredErrors() && errors.Is(err, os.ErrPermission) {
+			return nil, false, nil
+		}
+		return nil, false, classifyFsError(err)
 	}
 
 	rolesContent, err := afs.ReadFile(resolveConfigPath(dir, rolesName))
-	if err != nil {
-		rolesContent = nil
+	if err != nil && !isAbsentPath(err) {
+		// v13 listed the users without roles when the roles file was unreadable.
+		if !plugin.StructuredErrors() && errors.Is(err, os.ErrPermission) {
+			rolesContent = nil
+		} else {
+			return nil, false, classifyFsError(err)
+		}
 	}
 
 	f, _, err := readFileResource(j.MqlRuntime, usersPath)
@@ -833,8 +938,8 @@ func (j *mqlJboss) startupSettings() (jboss.StartupConfig, bool) {
 
 // --- document resource construction ------------------------------------------
 
-func newJbossConfig(runtime *plugin.Runtime, doc *jboss.Document, f *mqlFile, id string, name string) (*mqlJbossConfig, error) {
-	management, err := newJbossManagement(runtime, doc.Management, id)
+func newJbossConfig(runtime *plugin.Runtime, doc *jboss.Document, f *mqlFile, id string, name string, paths jbossPaths) (*mqlJbossConfig, error) {
+	management, err := newJbossManagement(runtime, doc.Management, id, paths)
 	if err != nil {
 		return nil, err
 	}
@@ -854,7 +959,7 @@ func newJbossConfig(runtime *plugin.Runtime, doc *jboss.Document, f *mqlFile, id
 		return nil, err
 	}
 
-	vault, err := newJbossVault(runtime, doc.Vault, id)
+	vault, err := newJbossVault(runtime, doc.Vault, id, paths)
 	if err != nil {
 		return nil, err
 	}
@@ -948,7 +1053,7 @@ func vaultOrNull(v *mqlJbossVault) *llx.RawData {
 	return llx.ResourceData(v, "jboss.vault")
 }
 
-func newJbossManagement(runtime *plugin.Runtime, m *jboss.Management, id string) (*mqlJbossManagement, error) {
+func newJbossManagement(runtime *plugin.Runtime, m *jboss.Management, id string, paths jbossPaths) (*mqlJbossManagement, error) {
 	if m == nil {
 		return nil, nil
 	}
@@ -980,7 +1085,7 @@ func newJbossManagement(runtime *plugin.Runtime, m *jboss.Management, id string)
 		interfaces = append(interfaces, obj)
 	}
 
-	realms, err := newJbossSecurityRealms(runtime, m.SecurityRealms, mgmtID)
+	realms, err := newJbossSecurityRealms(runtime, m.SecurityRealms, mgmtID, paths)
 	if err != nil {
 		return nil, err
 	}
@@ -1025,18 +1130,18 @@ func auditLogOrNull(a *mqlJbossAuditLog) *llx.RawData {
 	return llx.ResourceData(a, "jboss.auditLog")
 }
 
-func newJbossSecurityRealms(runtime *plugin.Runtime, realms []jboss.SecurityRealm, ownerID string) ([]any, error) {
+func newJbossSecurityRealms(runtime *plugin.Runtime, realms []jboss.SecurityRealm, ownerID string, paths jbossPaths) ([]any, error) {
 	res := make([]any, 0, len(realms))
 	for i := range realms {
 		realm := realms[i]
 		realmID := ownerID + "/realm/" + strconv.Itoa(i) + "/" + realm.Name
 
-		auth, err := newJbossRealmAuthentication(runtime, realm.Authentication, realmID)
+		auth, err := newJbossRealmAuthentication(runtime, realm.Authentication, realmID, paths)
 		if err != nil {
 			return nil, err
 		}
 
-		identity, err := newJbossKeystore(runtime, realm.Identity(), realmID+"/identity")
+		identity, err := newJbossKeystore(runtime, realm.Identity(), realmID+"/identity", paths)
 		if err != nil {
 			return nil, err
 		}
@@ -1088,7 +1193,7 @@ func ldapOrNull(l *mqlJbossLdapAuthentication) *llx.RawData {
 	return llx.ResourceData(l, "jboss.ldapAuthentication")
 }
 
-func newJbossRealmAuthentication(runtime *plugin.Runtime, auth *jboss.RealmAuthentication, id string) (*mqlJbossRealmAuthentication, error) {
+func newJbossRealmAuthentication(runtime *plugin.Runtime, auth *jboss.RealmAuthentication, id string, paths jbossPaths) (*mqlJbossRealmAuthentication, error) {
 	if auth == nil {
 		return nil, nil
 	}
@@ -1098,7 +1203,7 @@ func newJbossRealmAuthentication(runtime *plugin.Runtime, auth *jboss.RealmAuthe
 	if err != nil {
 		return nil, err
 	}
-	truststore, err := newJbossKeystore(runtime, auth.Truststore, authID+"/truststore")
+	truststore, err := newJbossKeystore(runtime, auth.Truststore, authID+"/truststore", paths)
 	if err != nil {
 		return nil, err
 	}
@@ -1126,7 +1231,7 @@ func newJbossRealmAuthentication(runtime *plugin.Runtime, auth *jboss.RealmAuthe
 		"ldap":                 ldapOrNull(ldap),
 		"truststore":           keystoreOrNull(truststore),
 		"jaasName":             llx.StringData(jaasName),
-		"inlineUsers":          llx.ArrayData(toAnySlice(jboss.Names(auth.Users)), types.String),
+		"inlineUsers":          llx.ArrayData(toAnySlice(jboss.InlineUsernames(auth.Users)), types.String),
 	})
 	if err != nil {
 		return nil, err
@@ -1157,7 +1262,7 @@ func newJbossLDAP(runtime *plugin.Runtime, ldap *jboss.LDAPAuth, id string) (*mq
 	return raw.(*mqlJbossLdapAuthentication), nil
 }
 
-func newJbossKeystore(runtime *plugin.Runtime, ks *jboss.Keystore, id string) (*mqlJbossKeystore, error) {
+func newJbossKeystore(runtime *plugin.Runtime, ks *jboss.Keystore, id string, paths jbossPaths) (*mqlJbossKeystore, error) {
 	if ks == nil {
 		return nil, nil
 	}
@@ -1175,7 +1280,9 @@ func newJbossKeystore(runtime *plugin.Runtime, ks *jboss.Keystore, id string) (*
 	if err != nil {
 		return nil, err
 	}
-	return raw.(*mqlJbossKeystore), nil
+	res := raw.(*mqlJbossKeystore)
+	res.storePath = paths.resolve(ks.Path(), ks.RelativeTo())
+	return res, nil
 }
 
 func newJbossAuditLog(runtime *plugin.Runtime, auditLog *jboss.AuditLog, id string) (*mqlJbossAuditLog, error) {
@@ -1360,7 +1467,7 @@ func newJbossSocketBindings(runtime *plugin.Runtime, bindings []jboss.SocketBind
 	return res, nil
 }
 
-func newJbossVault(runtime *plugin.Runtime, vault *jboss.Vault, ownerID string) (*mqlJbossVault, error) {
+func newJbossVault(runtime *plugin.Runtime, vault *jboss.Vault, ownerID string, paths jbossPaths) (*mqlJbossVault, error) {
 	if vault == nil {
 		return nil, nil
 	}
@@ -1379,7 +1486,9 @@ func newJbossVault(runtime *plugin.Runtime, vault *jboss.Vault, ownerID string) 
 	if err != nil {
 		return nil, err
 	}
-	return raw.(*mqlJbossVault), nil
+	res := raw.(*mqlJbossVault)
+	res.storePath = paths.resolve(options["KEYSTORE_URL"], "")
+	return res, nil
 }
 
 // --- profiles and subsystems -------------------------------------------------
@@ -1669,4 +1778,120 @@ func newJbossDeploymentScanners(runtime *plugin.Runtime, subsystem *jboss.Subsys
 		res = append(res, obj)
 	}
 	return res, nil
+}
+
+// --- keystore files ------------------------------------------------------------
+
+// jbossPaths maps the named paths a configuration refers to, such as
+// jboss.server.config.dir, to directories. It holds the paths of the
+// installation's operating mode only.
+type jbossPaths map[string]string
+
+// namedPaths returns the named paths of the installation, or nil when its
+// home or operating mode is unknown.
+func (j *mqlJboss) namedPaths() jbossPaths {
+	install := j.install()
+	return jbossNamedPaths(install.home, install.launchType)
+}
+
+// jbossNamedPaths returns the standard named paths of an installation at home
+// running in launchType mode. A managed domain's servers have their own
+// server directories, which the host controller assigns at runtime, so only
+// the host controller's domain paths are known for it.
+func jbossNamedPaths(home, launchType string) jbossPaths {
+	if home == "" {
+		return nil
+	}
+	res := jbossPaths{"jboss.home.dir": home}
+	switch launchType {
+	case "standalone":
+		base := path.Join(home, "standalone")
+		res["jboss.server.base.dir"] = base
+		res["jboss.server.config.dir"] = path.Join(base, "configuration")
+		res["jboss.server.data.dir"] = path.Join(base, "data")
+		res["jboss.server.log.dir"] = path.Join(base, "log")
+		res["jboss.server.temp.dir"] = path.Join(base, "tmp")
+		res["jboss.controller.temp.dir"] = path.Join(base, "tmp")
+	case "domain":
+		base := path.Join(home, "domain")
+		res["jboss.domain.base.dir"] = base
+		res["jboss.domain.config.dir"] = path.Join(base, "configuration")
+		res["jboss.domain.data.dir"] = path.Join(base, "data")
+		res["jboss.domain.log.dir"] = path.Join(base, "log")
+		res["jboss.domain.temp.dir"] = path.Join(base, "tmp")
+		res["jboss.controller.temp.dir"] = path.Join(base, "tmp")
+	}
+	return res
+}
+
+var jbossExpression = regexp.MustCompile(`\$\{([^}:]+)(?::([^}]*))?\}`)
+
+// resolve returns the file a path attribute and its relative-to name, as the
+// server resolves them, or "" when that cannot be told from the
+// configuration: a relative-to or a ${...} expression naming a path this
+// installation does not define, or a relative path without relative-to,
+// which the server reads from the directory it was started in.
+func (p jbossPaths) resolve(value, relativeTo string) string {
+	if value == "" {
+		return ""
+	}
+	unresolved := false
+	value = jbossExpression.ReplaceAllStringFunc(value, func(m string) string {
+		sub := jbossExpression.FindStringSubmatch(m)
+		if dir, ok := p[sub[1]]; ok {
+			return dir
+		}
+		if strings.Contains(m, ":") {
+			return sub[2]
+		}
+		unresolved = true
+		return m
+	})
+	if unresolved || value == "" {
+		return ""
+	}
+	if relativeTo != "" {
+		dir, ok := p[relativeTo]
+		if !ok {
+			return ""
+		}
+		if path.IsAbs(value) {
+			return path.Clean(value)
+		}
+		return path.Join(dir, value)
+	}
+	if !path.IsAbs(value) {
+		return ""
+	}
+	return path.Clean(value)
+}
+
+type mqlJbossKeystoreInternal struct {
+	storePath string
+}
+
+type mqlJbossVaultInternal struct {
+	storePath string
+}
+
+func (k *mqlJbossKeystore) store() (*mqlJavaKeystore, error) {
+	return jbossJavaKeystore(k.MqlRuntime, k.storePath, &k.Store)
+}
+
+func (v *mqlJbossVault) keystore() (*mqlJavaKeystore, error) {
+	return jbossJavaKeystore(v.MqlRuntime, v.storePath, &v.Keystore)
+}
+
+func jbossJavaKeystore(runtime *plugin.Runtime, p string, field *plugin.TValue[*mqlJavaKeystore]) (*mqlJavaKeystore, error) {
+	if p == "" {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	ks, err := NewResource(runtime, "java.keystore", map[string]*llx.RawData{
+		"path": llx.StringData(p),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return ks.(*mqlJavaKeystore), nil
 }

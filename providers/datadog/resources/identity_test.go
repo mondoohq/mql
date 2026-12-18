@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DataDog/datadog-api-client-go/v2/api/datadogV1"
 	"github.com/DataDog/datadog-api-client-go/v2/api/datadogV2"
 	"go.mondoo.com/mql/llx"
 )
@@ -223,5 +224,62 @@ func TestStringArg(t *testing.T) {
 				t.Fatalf("expected (%q, %v), got (%q, %v)", tc.want, tc.wantOk, got, ok)
 			}
 		})
+	}
+}
+
+func TestTeamArgsMembershipFields(t *testing.T) {
+	// Synthetic: a team provisioned from an identity provider, field names
+	// from the SDK's TeamAttributes; no target showed this.
+	team := decodeAs[datadogV2.Team](t, `{
+		"id": "team-1",
+		"type": "team",
+		"attributes": {
+			"handle": "payments",
+			"name": "Payments",
+			"is_open_membership": true,
+			"is_managed": true,
+			"provisioned_by": "saml",
+			"handles": ["payments", "pay"]
+		}
+	}`)
+	args := teamArgs(team)
+	if got := args["openMembership"].Value; got != true {
+		t.Fatalf("expected openMembership true, got %v", got)
+	}
+	if got := args["managed"].Value; got != true {
+		t.Fatalf("expected managed true, got %v", got)
+	}
+	if got := args["provisionedBy"].Value; got != "saml" {
+		t.Fatalf("unexpected provisionedBy %v", got)
+	}
+	if got := args["handles"].Value.([]any); len(got) != 2 || got[1] != "pay" {
+		t.Fatalf("unexpected handles %v", got)
+	}
+}
+
+func TestTeamArgsAbsentMembershipFieldsAreNull(t *testing.T) {
+	// Synthetic: a team reporting none of the membership fields. An unknown
+	// openMembership read as false would pass a check that no team is open.
+	team := decodeAs[datadogV2.Team](t, `{"id":"team-2","type":"team","attributes":{"handle":"x","name":"X"}}`)
+	args := teamArgs(team)
+	for _, field := range []string{"openMembership", "managed", "provisionedBy", "handles"} {
+		if v := args[field].Value; v != nil {
+			t.Errorf("expected %s to be null, got %v", field, v)
+		}
+	}
+}
+
+func TestDashboardArchivedAt(t *testing.T) {
+	// Synthetic: archived and live dashboards, field names from the SDK's
+	// Dashboard; no target showed this.
+	archived := decodeAs[datadogV1.Dashboard](t, `{"title":"old","layout_type":"ordered","widgets":[],"archived_at":"2026-03-04T05:06:07Z"}`)
+	got := dashboardArchivedAt(archived)
+	if got == nil || !got.Equal(time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)) {
+		t.Fatalf("unexpected archivedAt %v", got)
+	}
+
+	live := decodeAs[datadogV1.Dashboard](t, `{"title":"live","layout_type":"ordered","widgets":[],"archived_at":null}`)
+	if got := dashboardArchivedAt(live); got != nil {
+		t.Fatalf("expected a live dashboard to report no archive date, got %v", *got)
 	}
 }

@@ -144,10 +144,10 @@ func selectEndpoints(endpoints []*ua.EndpointDescription, policy string, mode st
 	return candidates, nil
 }
 
-// modeName renders a message security mode with the short name used on the
+// ModeName renders a message security mode with the short name used on the
 // command line. The generated String() prefixes every value with the type name,
 // which reads badly in a message that already says "security".
-func modeName(mode ua.MessageSecurityMode) string {
+func ModeName(mode ua.MessageSecurityMode) string {
 	for name, value := range securityModes {
 		if value == mode {
 			return name
@@ -163,7 +163,7 @@ func describeEndpoint(ep *ua.EndpointDescription) string {
 	if policy == "" {
 		policy = "unknown"
 	}
-	return policy + "/" + modeName(ep.SecurityMode)
+	return policy + "/" + ModeName(ep.SecurityMode)
 }
 
 // tokenTypeName renders a user token type the way a user would name it.

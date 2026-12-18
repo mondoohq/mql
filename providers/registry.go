@@ -15,11 +15,29 @@ import (
 
 	"github.com/cockroachdb/errors"
 	"github.com/rs/zerolog/log"
+	"go.mondoo.com/mql/cli/config"
 	"go.mondoo.com/mql/utils/httpx"
 	"golang.org/x/sync/singleflight"
 )
 
+// DefaultUpdatesURL is the release bucket. It is still where provider downloads
+// resolve when nothing is configured, which is why it is not simply changed here:
+// repointing it moves every provider download onto another host, and that is a
+// deliberate traffic change rather than a rename.
+//
+// Deprecated: the install service is the host to configure going forward. It
+// serves these same provider paths -- it answers them with a redirect here --
+// and it is the only one that also serves the binary-update manifests, so it is
+// the single value updates_url can take that covers both. New code should build
+// URLs from the configured updates_url, or from selfupdate.DefaultUpdatesURL,
+// rather than referring to the bucket by name.
 var DefaultUpdatesURL = "https://releases.mondoo.com"
+
+// DefaultProviderRegistryURL is the registry providers download from when
+// nothing is configured.
+//
+// Deprecated: see DefaultUpdatesURL. This stays as the effective default; the
+// marker is about not hard-coding the bucket in new code.
 var DefaultProviderRegistryURL = DefaultUpdatesURL + "/providers"
 
 var registry ProviderRegistry = NewMondooProviderRegistry()
@@ -66,6 +84,11 @@ const (
 type MondooProviderRegistry struct {
 	BaseURL string
 
+	// Channel is the release track provider versions resolve through. Empty
+	// means "read it from config at fetch time", which is what the package-level
+	// registry does.
+	Channel string
+
 	// CacheTTL is how long a fetched latest.json is reused. Zero means
 	// defaultLatestVersionsTTL.
 	CacheTTL time.Duration
@@ -102,8 +125,15 @@ func WithBaseURL(baseURL string) MondooProviderRegistryOption {
 	}
 }
 
+// WithChannel pins the release track, overriding the configured one.
+func WithChannel(channel string) MondooProviderRegistryOption {
+	return func(r *MondooProviderRegistry) {
+		r.Channel = channel
+	}
+}
+
 // NewMondooProviderRegistry creates a new MondooProviderRegistry with the given options.
-// By default, it uses "https://releases.mondoo.com/providers" as the base URL.
+// By default, it uses DefaultProviderRegistryURL as the base URL.
 func NewMondooProviderRegistry(opts ...MondooProviderRegistryOption) *MondooProviderRegistry {
 	r := &MondooProviderRegistry{
 		BaseURL: DefaultProviderRegistryURL,
@@ -118,6 +148,31 @@ func NewMondooProviderRegistry(opts ...MondooProviderRegistryOption) *MondooProv
 
 func LatestVersion(ctx context.Context, name string) (string, error) {
 	return registry.GetLatestVersion(ctx, name)
+}
+
+// channel returns the release track this registry resolves through.
+//
+// It is read at fetch time rather than captured in the constructor: the
+// package-level registry is built during package init, long before
+// InitViperConfig has read mondoo.yml, so a constructor would only ever see the
+// default. Reading it here also means every path that reaches a provider
+// install honours the setting, not just the ones that went through AttachCLIs.
+func (r *MondooProviderRegistry) channel() string {
+	if r.Channel != "" {
+		return r.Channel
+	}
+	return config.GetUpdateChannel()
+}
+
+// pointerDocument is the document listing each provider's current version for
+// this registry's channel. Providers live in one tree, so a channel changes
+// which pointer is read and nothing else: the archive, provider.json and
+// schema.json URLs are the same on every channel.
+func (r *MondooProviderRegistry) pointerDocument() string {
+	if r.channel() == config.ChannelPreview {
+		return "preview.json"
+	}
+	return "latest.json"
 }
 
 func (r *MondooProviderRegistry) clock() time.Time {
@@ -201,10 +256,12 @@ func (r *MondooProviderRegistry) fetchLatestVersions(ctx context.Context) (*Prov
 		return nil, err
 	}
 
-	latestURL, err := url.JoinPath(r.BaseURL, "latest.json")
+	pointer := r.pointerDocument()
+	latestURL, err := url.JoinPath(r.BaseURL, pointer)
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to construct latest version URL")
 	}
+	log.Debug().Str("url", latestURL).Str("channel", r.channel()).Msg("fetching provider versions")
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, latestURL, nil)
 	if err != nil {
@@ -254,6 +311,27 @@ func (r *MondooProviderRegistry) GetLatestVersion(ctx context.Context, name stri
 	if latestVersion == "" {
 		return "", errors.New("cannot determine latest version of provider '" + name + "'")
 	}
+
+	// The stable channel never installs a pre-release, whatever the pointer
+	// says. Channel membership is decided upstream and everything downstream
+	// trusts it, so a single mistake in the index generator reaches every
+	// stable client with nothing in between.
+	//
+	// That happened on 2026-09-14: the notion provider had only ever been
+	// published as 14.0.0-rc.1, its stable pointer was filled in from preview,
+	// and `MONDOO_UPDATE_CHANNEL=stable cnspec providers install notion`
+	// installed a release candidate. The registry resolved the right channel
+	// and read the right document; the document was wrong.
+	//
+	// Refuse rather than silently fall back: there is no older version to fall
+	// back to here, and installing something the caller did not ask for is what
+	// went wrong in the first place.
+	if r.channel() != config.ChannelPreview && config.IsPrereleaseVersion(latestVersion) {
+		return "", errors.Newf(
+			"refusing to install pre-release %s of provider '%s' on the %s channel",
+			latestVersion, name, r.channel())
+	}
+
 	return latestVersion, nil
 }
 
@@ -275,12 +353,17 @@ func (r *MondooProviderRegistry) DownloadProvider(ctx context.Context, name, ver
 		return nil, err
 	}
 
-	res, err := client.Get(downloadURL)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, downloadURL, nil)
+	if err != nil {
+		return nil, errors.Wrap(err, "failed to create provider download request")
+	}
+	res, err := client.Do(req)
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to download "+name+"-"+version)
 	}
 
 	if res.StatusCode == http.StatusNotFound {
+		res.Body.Close()
 		return nil, errors.New("cannot find provider " + name + "-" + version + " under url " + downloadURL)
 	} else if res.StatusCode != http.StatusOK {
 		log.Debug().Str("url", downloadURL).Int("status", res.StatusCode).Msg("failed to download from URL (status code)")

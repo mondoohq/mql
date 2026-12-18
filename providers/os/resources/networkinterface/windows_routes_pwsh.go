@@ -7,10 +7,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"strconv"
 	"strings"
 
 	"github.com/cockroachdb/errors"
-	"go.mondoo.com/mql/providers/os/resources/powershell"
+	"github.com/rs/zerolog/log"
 )
 
 const (
@@ -19,25 +20,55 @@ const (
 	addressFamilyIPv6 = 23 // AF_INET6
 )
 
+// listViaCommands asks the target for its routes: Get-NetRoute, then netstat.
+// It is the path for every connection except a local one on Windows.
+func (w *windowsRouteDetector) listViaCommands() ([]Route, error) {
+	routes, err := w.detectWindowsRoutesViaPowerShell()
+	if err == nil && len(routes) > 0 {
+		return routes, nil
+	}
+	log.Debug().Err(err).Int("routeCount", len(routes)).Msg("PowerShell Get-NetRoute failed or returned no routes, trying netstat")
+	return w.detectWindowsRoutesViaNetstat()
+}
+
+// getNetRouteScript lists the routes with the first address of each route's
+// interface and address family. The addresses are read once into a table: a
+// Get-NetIPAddress per route (a CIM query each) made the script about 18x
+// slower on a host with 26 routes. The list is passed with -InputObject so a
+// host with one route still gets an array. Both cmdlets key the table with
+// [int]$_.AddressFamily, so the keys match whether a PowerShell version
+// returns the family as the CIM enum or as its number. The interface metrics
+// are read into a table the same way, from one Get-NetIPInterface.
+const getNetRouteScript = `$addrs = @{}
+Get-NetIPAddress -ErrorAction SilentlyContinue | ForEach-Object {
+	$key = "$($_.InterfaceIndex)|$([int]$_.AddressFamily)"
+	if (-not $addrs.ContainsKey($key)) { $addrs[$key] = $_.IPAddress }
+}
+$ifMetrics = @{}
+Get-NetIPInterface -ErrorAction SilentlyContinue | ForEach-Object {
+	$ifMetrics["$($_.InterfaceIndex)|$([int]$_.AddressFamily)"] = $_.InterfaceMetric
+}
+$routes = @(Get-NetRoute | ForEach-Object {
+	[PSCustomObject]@{
+		DestinationPrefix = $_.DestinationPrefix
+		NextHop = $_.NextHop
+		InterfaceIndex = $_.InterfaceIndex
+		InterfaceAlias = $_.InterfaceAlias
+		RouteMetric = $_.RouteMetric
+		AddressFamily = [int]$_.AddressFamily
+		InterfaceIP = $addrs["$($_.InterfaceIndex)|$([int]$_.AddressFamily)"]
+		InterfaceMetric = $ifMetrics["$($_.InterfaceIndex)|$([int]$_.AddressFamily)"]
+	}
+})
+ConvertTo-Json -InputObject $routes`
+
 // detectWindowsRoutesViaPowerShell uses PowerShell Get-NetRoute command
 func (w *windowsRouteDetector) detectWindowsRoutesViaPowerShell() ([]Route, error) {
-	cmd := `Get-NetRoute | ForEach-Object {
-		$route = $_
-		$ifIndex = $route.InterfaceIndex
-		$ifIP = (Get-NetIPAddress -InterfaceIndex $ifIndex -AddressFamily $route.AddressFamily -ErrorAction SilentlyContinue | Select-Object -First 1).IPAddress
-		[PSCustomObject]@{
-			DestinationPrefix = $route.DestinationPrefix
-			NextHop = $route.NextHop
-			InterfaceIndex = $route.InterfaceIndex
-			InterfaceAlias = $route.InterfaceAlias
-			RouteMetric = $route.RouteMetric
-			AddressFamily = $route.AddressFamily
-			InterfaceIP = $ifIP
-		}
-	} | ConvertTo-Json`
-	command := powershell.Encode(cmd)
-
-	output, err := runCommand(w.conn, w.platform, command)
+	cmd := getNetRouteScript
+	// runCommand encodes the script for a Windows target; encoding it here
+	// too sent a PowerShell that only started another encoded PowerShell,
+	// which failed over SSH.
+	output, err := runCommand(w.conn, w.platform, cmd)
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to get routes via PowerShell Get-NetRoute")
 	}
@@ -54,6 +85,20 @@ type WindowsNetRoute struct {
 	RouteMetric       int    `json:"RouteMetric"`
 	AddressFamily     int    `json:"AddressFamily"`
 	InterfaceIP       string `json:"InterfaceIP"`
+	// InterfaceMetric is null when Get-NetIPInterface did not report the
+	// route's interface.
+	InterfaceMetric *int `json:"InterfaceMetric"`
+}
+
+// effectiveRouteMetric is the metric Windows compares to choose between
+// routes: the route's own metric plus the metric of its interface, the value
+// that route print and netstat -rn show. When the interface metric is
+// unknown, it is the route's own metric.
+func effectiveRouteMetric(routeMetric int, interfaceMetric *int) int64 {
+	if interfaceMetric == nil {
+		return int64(routeMetric)
+	}
+	return int64(routeMetric) + int64(*interfaceMetric)
 }
 
 // parsePowerShellGetNetRouteOutput parses JSON output from Get-NetRoute PowerShell command
@@ -108,6 +153,7 @@ func (w *windowsRouteDetector) parsePowerShellGetNetRouteOutput(output string) (
 			Gateway:     gateway,
 			Flags:       []string{},
 			Interface:   iface,
+			Metric:      effectiveRouteMetric(netRoute.RouteMetric, netRoute.InterfaceMetric),
 		})
 	}
 
@@ -124,9 +170,10 @@ func (w *windowsRouteDetector) detectWindowsRoutesViaNetstat() ([]Route, error) 
 	}
 
 	cmd := `$a = netstat -rn; $a[8..$a.count] | ConvertFrom-String | select p1,p2,p3,p4,p5,p6 | ConvertTo-Json`
-	command := powershell.Encode(cmd)
-
-	output, err := runCommand(w.conn, w.platform, command)
+	// runCommand encodes the script for a Windows target; encoding it here
+	// too sent a PowerShell that only started another encoded PowerShell,
+	// which failed over SSH.
+	output, err := runCommand(w.conn, w.platform, cmd)
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to get routes via netstat")
 	}
@@ -137,9 +184,10 @@ func (w *windowsRouteDetector) detectWindowsRoutesViaNetstat() ([]Route, error) 
 // getWindowsIPToInterfaceMap uses PowerShell Get-NetIPAddress to create an IP -> Interface Name mapping
 func (w *windowsRouteDetector) getWindowsIPToInterfaceMap() (map[string]string, error) {
 	cmd := `Get-NetIPAddress | Select-Object IPAddress, InterfaceAlias | ConvertTo-Json`
-	command := powershell.Encode(cmd)
-
-	output, err := runCommand(w.conn, w.platform, command)
+	// runCommand encodes the script for a Windows target; encoding it here
+	// too sent a PowerShell that only started another encoded PowerShell,
+	// which failed over SSH.
+	output, err := runCommand(w.conn, w.platform, cmd)
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to get IP addresses via Get-NetIPAddress")
 	}
@@ -196,7 +244,7 @@ type NetstatRoute struct {
 
 // UnmarshalJSON handles unstable fields where type and field name is inconsistent
 func (n *NetstatRoute) UnmarshalJSON(data []byte) error {
-	var m map[string]interface{}
+	var m map[string]any
 	if err := json.Unmarshal(data, &m); err != nil {
 		return err
 	}
@@ -391,7 +439,19 @@ func (w *windowsRouteDetector) parseIPv4NetstatRoute(route NetstatRoute, ipToNam
 		Gateway:     gateway,
 		Flags:       []string{},
 		Interface:   iface,
+		Metric:      parseNetstatMetric(route.P6),
 	}
+}
+
+// parseNetstatMetric reads the Metric column of netstat -rn, which already
+// holds the route metric plus the interface metric. A value that is not a
+// number reads as 0.
+func parseNetstatMetric(s string) int64 {
+	metric, err := strconv.ParseInt(strings.TrimSpace(s), 10, 64)
+	if err != nil {
+		return 0
+	}
+	return metric
 }
 
 // parseIPv6NetstatRoute parses an IPv6 route from netstat output
@@ -422,5 +482,6 @@ func (w *windowsRouteDetector) parseIPv6NetstatRoute(route NetstatRoute) *Route 
 		Gateway:     gateway,
 		Flags:       []string{},
 		Interface:   "",
+		Metric:      parseNetstatMetric(route.P3),
 	}
 }

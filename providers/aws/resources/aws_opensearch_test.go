@@ -49,3 +49,118 @@ func TestParseAuditLogEnabled(t *testing.T) {
 		assert.True(t, parseAuditLogEnabled(opts))
 	})
 }
+
+// TestParseLogPublishingOption verifies that each log type is read by its own
+// key and that the CloudWatch log group ARN comes back alongside the enabled
+// flag. A disabled log type still names the log group it would publish to, so
+// the ARN must not be suppressed when publishing is off.
+func TestParseLogPublishingOption(t *testing.T) {
+	arn := "arn:aws:logs:us-east-1:123456789012:log-group:/aws/opensearch/audit"
+
+	t.Run("nil options read as disabled with no log group", func(t *testing.T) {
+		enabled, group := parseLogPublishingOption(nil, "AUDIT_LOGS")
+		assert.False(t, enabled)
+		assert.Nil(t, group)
+	})
+
+	t.Run("log type absent reads as disabled with no log group", func(t *testing.T) {
+		opts := map[string]opensearch_types.LogPublishingOption{
+			"AUDIT_LOGS": {Enabled: convert.ToPtr(true), CloudWatchLogsLogGroupArn: &arn},
+		}
+		enabled, group := parseLogPublishingOption(opts, "INDEX_SLOW_LOGS")
+		assert.False(t, enabled)
+		assert.Nil(t, group)
+	})
+
+	t.Run("enabled log type returns its log group", func(t *testing.T) {
+		opts := map[string]opensearch_types.LogPublishingOption{
+			"SEARCH_SLOW_LOGS": {Enabled: convert.ToPtr(true), CloudWatchLogsLogGroupArn: &arn},
+		}
+		enabled, group := parseLogPublishingOption(opts, "SEARCH_SLOW_LOGS")
+		assert.True(t, enabled)
+		assert.Equal(t, arn, *group)
+	})
+
+	t.Run("disabled log type still names its log group", func(t *testing.T) {
+		opts := map[string]opensearch_types.LogPublishingOption{
+			"ES_APPLICATION_LOGS": {Enabled: convert.ToPtr(false), CloudWatchLogsLogGroupArn: &arn},
+		}
+		enabled, group := parseLogPublishingOption(opts, "ES_APPLICATION_LOGS")
+		assert.False(t, enabled)
+		assert.Equal(t, arn, *group)
+	})
+
+	t.Run("absent Enabled reads as disabled", func(t *testing.T) {
+		opts := map[string]opensearch_types.LogPublishingOption{
+			"AUDIT_LOGS": {CloudWatchLogsLogGroupArn: &arn},
+		}
+		enabled, _ := parseLogPublishingOption(opts, "AUDIT_LOGS")
+		assert.False(t, enabled)
+	})
+
+	t.Run("log types do not read each other's values", func(t *testing.T) {
+		auditArn := "arn:aws:logs:us-east-1:123456789012:log-group:/audit"
+		indexArn := "arn:aws:logs:us-east-1:123456789012:log-group:/index-slow"
+		opts := map[string]opensearch_types.LogPublishingOption{
+			"AUDIT_LOGS":       {Enabled: convert.ToPtr(true), CloudWatchLogsLogGroupArn: &auditArn},
+			"INDEX_SLOW_LOGS":  {Enabled: convert.ToPtr(false), CloudWatchLogsLogGroupArn: &indexArn},
+			"SEARCH_SLOW_LOGS": {Enabled: convert.ToPtr(true)},
+		}
+
+		enabled, group := parseLogPublishingOption(opts, "AUDIT_LOGS")
+		assert.True(t, enabled)
+		assert.Equal(t, auditArn, *group)
+
+		enabled, group = parseLogPublishingOption(opts, "INDEX_SLOW_LOGS")
+		assert.False(t, enabled)
+		assert.Equal(t, indexArn, *group)
+
+		enabled, group = parseLogPublishingOption(opts, "SEARCH_SLOW_LOGS")
+		assert.True(t, enabled)
+		assert.Nil(t, group)
+	})
+}
+
+func TestOpensearchDomainAIML(t *testing.T) {
+	t.Run("absent options read as null", func(t *testing.T) {
+		// Synthetic: a domain on an engine version without AI/ML options.
+		got := opensearchDomainAIML(nil)
+		assert.Nil(t, got.nlqDesiredState)
+		assert.Nil(t, got.nlqState)
+		assert.Nil(t, got.s3VectorsEngineEnabled)
+		assert.Nil(t, got.vectorAccelerationEnabled)
+	})
+
+	t.Run("empty sub-options read as null", func(t *testing.T) {
+		// Synthetic: the container is present but reports no settings.
+		got := opensearchDomainAIML(&opensearch_types.AIMLOptionsOutput{
+			NaturalLanguageQueryGenerationOptions: &opensearch_types.NaturalLanguageQueryGenerationOptionsOutput{},
+			S3VectorsEngine:                       &opensearch_types.S3VectorsEngine{},
+		})
+		assert.Nil(t, got.nlqDesiredState)
+		assert.Nil(t, got.nlqState)
+		assert.Nil(t, got.s3VectorsEngineEnabled)
+		assert.Nil(t, got.vectorAccelerationEnabled)
+	})
+
+	t.Run("all settings decoded", func(t *testing.T) {
+		// Synthetic: natural language query generation enabled and complete,
+		// S3 Vectors on, vector acceleration explicitly off.
+		got := opensearchDomainAIML(&opensearch_types.AIMLOptionsOutput{
+			NaturalLanguageQueryGenerationOptions: &opensearch_types.NaturalLanguageQueryGenerationOptionsOutput{
+				DesiredState: opensearch_types.NaturalLanguageQueryGenerationDesiredStateEnabled,
+				CurrentState: opensearch_types.NaturalLanguageQueryGenerationCurrentStateEnableComplete,
+			},
+			S3VectorsEngine:              &opensearch_types.S3VectorsEngine{Enabled: convert.ToPtr(true)},
+			ServerlessVectorAcceleration: &opensearch_types.ServerlessVectorAcceleration{Enabled: convert.ToPtr(false)},
+		})
+		assert.Equal(t, "ENABLED", convert.ToValue(got.nlqDesiredState))
+		assert.Equal(t, "ENABLE_COMPLETE", convert.ToValue(got.nlqState))
+		if assert.NotNil(t, got.s3VectorsEngineEnabled) {
+			assert.True(t, *got.s3VectorsEngineEnabled)
+		}
+		if assert.NotNil(t, got.vectorAccelerationEnabled) {
+			assert.False(t, *got.vectorAccelerationEnabled)
+		}
+	})
+}
