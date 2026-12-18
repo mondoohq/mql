@@ -1,0 +1,28 @@
+{
+  "connectors": [
+    {
+      "name": "env0",
+      "flags": [
+        {
+          "long": "api-endpoint",
+          "type": "String"
+        },
+        {
+          "long": "api-key",
+          "type": "String"
+        },
+        {
+          "long": "api-secret",
+          "type": "String",
+          "options": [
+            "Password"
+          ]
+        },
+        {
+          "long": "organization-id",
+          "type": "String"
+        }
+      ]
+    }
+  ]
+}
