@@ -47,6 +47,8 @@ iif = "iif"
 # TKE: Tencent Kubernetes Engine, a cluster product Alibaba Cloud Security Center reports.
 tke = "tke"
 oif = "oif"
+# LKE: Linode Kubernetes Engine, and its API scope `lke:read_only`.
+lke = "lke"
 # imput is the publisher of the Helium browser: its install directory and the
 # Publisher of its web apps on Windows is "imput\Helium".
 imput = "imput"
