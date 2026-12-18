@@ -1,0 +1,891 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+import core
+
+option provider = "go.mondoo.com/mql/providers/ovhcloud"
+option go_package = "go.mondoo.com/mql/providers/ovhcloud/resources"
+option root = "ovhcloud"
+
+// OVHcloud account
+//
+// An OVHcloud account and the services it owns. The `cloudProjects` field lists
+// the Public Cloud projects, `domains` the registered domain names, `dnsZones`
+// the hosted DNS zones and `dedicatedServers` the bare-metal servers. Account
+// security settings live on `ovhcloud.me` and IAM policies on `ovhcloud.iam`.
+ovhcloud @root {
+  // Public Cloud projects of the account
+  cloudProjects() []ovhcloud.cloud.project
+  // Domain names registered with the account
+  domains() []ovhcloud.domain
+  // DNS zones hosted by the account
+  dnsZones() []ovhcloud.domain.zone
+  // Dedicated servers of the account
+  dedicatedServers() []ovhcloud.dedicated.server
+}
+
+// OVHcloud account profile and security settings
+//
+// The account (nichandle) behind the API credentials, with its two-factor
+// methods, IP restrictions, local identity users and groups, and API
+// applications, credentials and OAuth2 clients. Use `twoFactorEnabled` to
+// check that the account requires a second factor, and `ipRestrictions` with
+// `ipRestrictionDefaultRule` to audit which networks can log in.
+ovhcloud.me @defaults("nichandle email") {
+  // Customer identifier (nichandle), for example `xx1111-ovh`
+  nichandle string
+  // Primary email address of the account
+  email string
+  // Organisation name
+  organisation string
+  // Customer country code
+  country string
+  // Customer legal form, for example `corporation` or `individual`
+  legalForm string
+  // OVHcloud subsidiary that holds the contract, for example `FR`
+  ovhSubsidiary string
+  // Profile state: `complete` or `incomplete`
+  state string
+  // Customer code used to identify the account with support
+  customerCode string
+  // Whether the account passed know-your-customer validation
+  kycValidated bool
+  // Two-factor authentication methods configured on the account
+  twoFactorMethods() []ovhcloud.me.twoFactorMethod
+  // Whether at least one two-factor method is enabled
+  twoFactorEnabled() bool
+  // IP restrictions that allow or deny login from given networks
+  ipRestrictions() []ovhcloud.me.ipRestriction
+  // Login rule for networks no IP restriction matches: `accept` or `deny`
+  ipRestrictionDefaultRule() string
+  // Whether an email is sent when a login matches the default IP rule
+  ipRestrictionDefaultWarning() bool
+  // Whether login to development versions of the control panel is allowed
+  developerMode() bool
+  // Local identity users (sub-users) of the account
+  identityUsers() []ovhcloud.me.identityUser
+  // Local identity groups of the account
+  identityGroups() []ovhcloud.me.identityGroup
+  // API applications created by the account
+  apiApplications() []ovhcloud.me.apiApplication
+  // API credentials (consumer keys) issued to applications
+  apiCredentials() []ovhcloud.me.apiCredential
+  // OAuth2 clients (service accounts) of the account
+  apiOauth2Clients() []ovhcloud.me.apiOauth2Client
+}
+
+// Two-factor authentication method
+//
+// One second factor configured on the account. The `type` field is one of
+// `totp`, `u2f`, `sms` or `backupCode`; `status` tells whether it is enabled.
+private ovhcloud.me.twoFactorMethod @defaults("type status") {
+  // Identifier of the method
+  id string
+  // Method type: `totp`, `u2f`, `sms` or `backupCode`
+  type string
+  // Method status, for example `enabled`, `disabled` or `needCodeValidation`
+  status string
+  // Description given to the method
+  description string
+  // Time the method was created
+  createdAt time
+  // Time the method was last used, or null when never used
+  lastUsedAt time
+}
+
+// Account IP restriction
+//
+// A rule that accepts or denies control panel and API login from an IP range.
+// The `rule` field is `accept` or `deny`.
+private ovhcloud.me.ipRestriction @defaults("ip rule") {
+  // Identifier of the restriction
+  id int
+  // IP range the rule applies to, in CIDR notation
+  ip string
+  // Whether login from the range is accepted or denied: `accept` or `deny`
+  rule string
+  // Whether an email is sent when someone logs in from the range
+  warning bool
+}
+
+// Identity user of the account
+//
+// A local user (sub-user) of the account that signs in with the account's
+// nichandle and its own login. Audit `status`, `passwordUpdatedAt` and the
+// `primaryGroup` that sets the user's role.
+private ovhcloud.me.identityUser @defaults("login status") {
+  // Login of the user, the suffix after the nichandle
+  login string
+  // Email address of the user
+  email string
+  // Description of the user
+  description string
+  // User status: `OK`, `DISABLED` or `PASSWORD_CHANGE_REQUIRED`
+  status string
+  // User type: `ROOT`, `SERVICE` or `USER`
+  type string
+  // IAM identity URN of the user, as used in IAM policies
+  urn string
+  // Main group of the user, which sets its role
+  primaryGroup() ovhcloud.me.identityGroup
+  // All groups the user belongs to
+  groups() []ovhcloud.me.identityGroup
+  // Time the user was created
+  createdAt time
+  // Time the user was last updated
+  updatedAt time
+  // Time the user's password was last changed, or null when never changed
+  passwordUpdatedAt time
+}
+
+// Identity group of the account
+//
+// A group of local users with a role: `ADMIN`, `REGULAR`, `UNPRIVILEGED` or
+// `NONE`. A user's role comes from its group; `members` lists the identity
+// users in the group.
+private ovhcloud.me.identityGroup @defaults("name role") {
+  // Name of the group
+  name string
+  // Description of the group
+  description string
+  // Role granted to members: `ADMIN`, `REGULAR`, `UNPRIVILEGED` or `NONE`
+  role string
+  // Whether this is a built-in group that cannot be edited or deleted
+  isDefault bool
+  // IAM identity URN of the group, as used in IAM policies
+  urn string
+  // Time the group was created
+  createdAt time
+  // Time the group was last updated
+  updatedAt time
+  // Identity users that belong to the group
+  members() []ovhcloud.me.identityUser
+}
+
+// API application
+//
+// An application registered to call the OVHcloud API with application key
+// authentication. The application secret is never read. Use `credentials` to
+// find applications without any consumer key.
+private ovhcloud.me.apiApplication @defaults("name status") {
+  // Identifier of the application
+  id int
+  // Name of the application
+  name string
+  // Description of the application
+  description string
+  // Application status: `active`, `blocked`, `inactive` or `trusted`
+  status string
+  // API credentials issued to the application
+  credentials() []ovhcloud.me.apiCredential
+}
+
+// API credential
+//
+// A consumer key issued to an API application, with the API routes it may
+// call and the IP ranges it may call from. Only metadata is read, never the
+// key. Audit `rules` for wildcard access, `expiresAt` for keys that never
+// expire and `lastUsedAt` for keys that are no longer used.
+private ovhcloud.me.apiCredential @defaults("id status") {
+  // Identifier of the credential
+  id int
+  // Application the credential was issued to
+  application() ovhcloud.me.apiApplication
+  // Credential status: `validated`, `pendingValidation`, `expired` or `refused`
+  status string
+  // Whether the credential was created by the OVHcloud support team
+  ovhSupport bool
+  // API routes the credential may call
+  //
+  // Each entry has the `method` (GET, POST, PUT, DELETE) and the `path`, where
+  // `*` is a wildcard. A rule with `path` `/*` grants the whole API.
+  rules []dict
+  // IP ranges the credential may call the API from; empty when unrestricted
+  allowedIps []string
+  // Whether a rule grants every path for its method (`/*`)
+  hasWildcardRule() bool
+  // Time the credential was created
+  createdAt time
+  // Time the credential expires, or null when it never expires
+  expiresAt time
+  // Time the credential was last used, or null when never used
+  lastUsedAt time
+}
+
+// OAuth2 client (service account)
+//
+// An OAuth2 client of the account, used by machines with the client
+// credentials flow or by applications with the authorization code flow. The
+// client secret is never read.
+private ovhcloud.me.apiOauth2Client @defaults("name flow") {
+  // Client identifier
+  clientId string
+  // Name of the client
+  name string
+  // Description of the client
+  description string
+  // OAuth2 flow: `CLIENT_CREDENTIALS` or `AUTHORIZATION_CODE`
+  flow string
+  // Callback URLs allowed for the authorization code flow
+  callbackUrls []string
+  // IAM identity URN of the client, as used in IAM policies
+  identity string
+  // Time the client was created
+  createdAt time
+}
+
+// OVHcloud IAM
+//
+// The account's IAM configuration: policies that grant identities actions on
+// resources, resource groups that bundle resources, and permissions groups
+// that bundle actions.
+ovhcloud.iam {
+  // IAM policies of the account
+  policies() []ovhcloud.iam.policy
+  // IAM resource groups of the account
+  resourceGroups() []ovhcloud.iam.resourceGroup
+  // IAM permissions groups available to the account
+  permissionsGroups() []ovhcloud.iam.permissionsGroup
+}
+
+// IAM policy
+//
+// A policy that grants its `identities` the `allow` actions, minus the
+// `except` actions, on its `resources`, and refuses the `deny` actions.
+// Identities and resources are URNs; the account's identity users, identity
+// groups, OAuth2 clients and resource groups among them are listed in
+// `identityUsers`, `identityGroups`, `oauth2Clients` and `resourceGroups`. Use
+// `allowsAllActions` to find policies granting `*`.
+private ovhcloud.iam.policy @defaults("name") {
+  // Identifier of the policy
+  id string
+  // Name of the policy
+  name string
+  // Description of the policy
+  description string
+  // Account that owns the policy
+  owner string
+  // Whether the policy is managed by OVHcloud and cannot be edited
+  readOnly bool
+  // URNs of the users, groups and OAuth2 clients the policy applies to
+  identities []string
+  // Identity users of the account the policy applies to
+  identityUsers() []ovhcloud.me.identityUser
+  // Identity groups of the account the policy applies to
+  identityGroups() []ovhcloud.me.identityGroup
+  // OAuth2 clients of the account the policy applies to
+  oauth2Clients() []ovhcloud.me.apiOauth2Client
+  // URNs of the resources and resource groups the policy applies to
+  resources []string
+  // Resource groups the policy applies to
+  resourceGroups() []ovhcloud.iam.resourceGroup
+  // Actions the policy allows, for example `publicCloudProject:apiovh:get`
+  allow []string
+  // Actions removed from the allowed list
+  except []string
+  // Actions the policy explicitly refuses
+  deny []string
+  // Permissions groups the policy grants
+  permissionsGroups() []ovhcloud.iam.permissionsGroup
+  // Conditions that restrict when the policy applies, such as dates or tags
+  conditions dict
+  // Whether the policy allows every action (`*`)
+  allowsAllActions() bool
+  // Time the policy was created
+  createdAt time
+  // Time the policy was last updated
+  updatedAt time
+  // Time after which the policy no longer applies, or null when it never expires
+  expiresAt time
+}
+
+// IAM resource group
+//
+// A named set of resources that IAM policies can target as one.
+private ovhcloud.iam.resourceGroup @defaults("name") {
+  // Identifier of the group
+  id string
+  // Name of the group
+  name string
+  // Account that owns the group
+  owner string
+  // Whether the group is managed by OVHcloud and cannot be edited
+  readOnly bool
+  // URN of the group, as used in IAM policies
+  urn string
+  // URNs of the resources in the group
+  resources []string
+  // Time the group was created
+  createdAt time
+  // Time the group was last updated
+  updatedAt time
+}
+
+// IAM permissions group
+//
+// A named set of allowed, excepted and denied actions that IAM policies can
+// grant as one.
+private ovhcloud.iam.permissionsGroup @defaults("name") {
+  // Identifier of the permissions group
+  id string
+  // Name of the permissions group
+  name string
+  // Description of the permissions group
+  description string
+  // Account that owns the permissions group
+  owner string
+  // URN of the permissions group, as used in IAM policies
+  urn string
+  // Actions the group allows
+  allow []string
+  // Actions removed from the allowed list
+  except []string
+  // Actions the group refuses
+  deny []string
+  // Time the permissions group was created
+  createdAt time
+  // Time the permissions group was last updated
+  updatedAt time
+}
+
+// Public Cloud project
+//
+// A Public Cloud project and the resources it holds: compute `instances`,
+// `securityGroups`, OpenStack `users`, S3 `buckets`, Swift
+// `swiftContainers`, managed Kubernetes `kubeClusters`, `privateNetworks`
+// and managed `databases`.
+private ovhcloud.cloud.project @defaults("name id") {
+  // Project identifier
+  id string
+  // Project name
+  name string
+  // Project description
+  description string
+  // Project status: `ok`, `creating`, `suspended`, `deleting` or `deleted`
+  status string
+  // Project access: `full` or `restricted`
+  access string
+  // Plan code the project was ordered with
+  planCode string
+  // Whether manual quota prevents automatic quota upgrades
+  manualQuota bool
+  // Whether the project is unleashed
+  unleash bool
+  // IAM URN of the project, as used in IAM policies
+  urn string
+  // Tags of the project
+  tags map[string]string
+  // Time the project was created
+  createdAt time
+  // Time the project will be deleted, or null when it does not expire
+  expiresAt time
+  // Regions activated on the project
+  regions() []string
+  // Compute instances of the project
+  instances() []ovhcloud.cloud.project.instance
+  // Security groups of the project
+  securityGroups() []ovhcloud.cloud.project.securityGroup
+  // OpenStack users of the project
+  users() []ovhcloud.cloud.project.user
+  // S3 object storage containers (buckets) of the project
+  buckets() []ovhcloud.cloud.project.bucket
+  // Swift object storage containers of the project
+  swiftContainers() []ovhcloud.cloud.project.swiftContainer
+  // Managed Kubernetes clusters of the project
+  kubeClusters() []ovhcloud.cloud.project.kube
+  // Private networks (vRack) of the project
+  privateNetworks() []ovhcloud.cloud.project.privateNetwork
+  // Managed databases of the project
+  databases() []ovhcloud.cloud.project.database
+}
+
+// Public Cloud instance
+//
+// A compute instance with its region, flavor, image, status and IP addresses.
+// Use `hasPublicIp` to find instances attached to the public network.
+private ovhcloud.cloud.project.instance @defaults("name region status") {
+  // Instance identifier
+  id string
+  // Instance name
+  name string
+  // Region of the instance, for example `GRA11`
+  region string
+  // Availability zone of the instance
+  availabilityZone string
+  // Instance status, for example `ACTIVE`, `SHUTOFF` or `RESCUE`
+  status string
+  // Identifier of the flavor (instance type)
+  flavorId string
+  // Name of the flavor, for example `b3-8`
+  flavorName string
+  // Identifier of the image the instance was built from
+  imageId string
+  // Name of the image the instance was built from
+  imageName string
+  // Identifier of the SSH key installed at creation
+  sshKeyId string
+  // Plan code the instance is billed with
+  planCode string
+  // Whether the instance is billed monthly
+  monthlyBillingEnabled bool
+  // IP addresses of the instance
+  //
+  // Each entry has the `ip`, the `type` (`public` or `private`), the IP
+  // `version` (4 or 6), the `networkId` and the `gatewayIp`.
+  ipAddresses []dict
+  // Whether the instance has a public IP address
+  hasPublicIp() bool
+  // Time the instance was created
+  createdAt time
+}
+
+// Public Cloud security group
+//
+// A security group of a Public Cloud project and its firewall `rules`. Each
+// rule allows traffic in one direction; traffic no rule allows is dropped.
+private ovhcloud.cloud.project.securityGroup @defaults("name region") {
+  // Security group identifier
+  id string
+  // Security group name
+  name string
+  // Security group description
+  description string
+  // Region of the security group
+  region string
+  // Availability zone of the security group
+  availabilityZone string
+  // Readiness of the security group, for example `READY` or `ERROR`
+  resourceStatus string
+  // Firewall rules of the security group
+  rules() []ovhcloud.cloud.project.securityGroup.rule
+  // Egress rules created automatically by OpenStack
+  //
+  // Each entry has the same keys as a rule: `direction`, `ethernetType`,
+  // `protocol`, `portRangeMin`, `portRangeMax` and `remoteIpPrefix`.
+  defaultRules []dict
+  // Time the security group was created
+  createdAt time
+  // Time the security group was last updated
+  updatedAt time
+}
+
+// Public Cloud security group rule
+//
+// One firewall rule. It allows traffic in `direction` for `protocol` on ports
+// `portRangeMin` to `portRangeMax` from `remoteIpPrefix` or from members of
+// `remoteGroup`. Use `isOpenToInternet` to find ingress rules open to any
+// address.
+private ovhcloud.cloud.project.securityGroup.rule @defaults("direction protocol portRangeMin remoteIpPrefix") {
+  // Rule identifier
+  id string
+  // Traffic direction: `INGRESS` or `EGRESS`
+  direction string
+  // IP version: `IPV4` or `IPV6`
+  ethernetType string
+  // Network protocol, for example `TCP`, `UDP` or `ICMP`; empty for any protocol
+  protocol string
+  // Lowest port of the range, or null for every port
+  portRangeMin int
+  // Highest port of the range, or null for every port
+  portRangeMax int
+  // Remote CIDR prefix the rule allows
+  remoteIpPrefix string
+  // Security group whose members the rule allows
+  remoteGroup() ovhcloud.cloud.project.securityGroup
+  // Rule description
+  description string
+  // Whether this is an ingress rule open to any address (`0.0.0.0/0` or `::/0`)
+  isOpenToInternet() bool
+}
+
+// Public Cloud user
+//
+// An OpenStack user of a Public Cloud project with its roles. Credentials and
+// S3 keys are never read.
+private ovhcloud.cloud.project.user @defaults("username status") {
+  // User identifier
+  id int
+  // Username
+  username string
+  // Description of the user
+  description string
+  // User status, for example `ok` or `disabled`
+  status string
+  // Identifier of the user in OpenStack
+  openstackId string
+  // Names of the roles granted to the user, for example `administrator`
+  roleNames []string
+  // Roles granted to the user
+  //
+  // Each entry has the role `id`, `name`, `description` and `permissions`.
+  roles []dict
+  // Time the user was created
+  createdAt time
+}
+
+// Public Cloud S3 object storage container
+//
+// An S3 bucket of a Public Cloud project with its encryption, versioning,
+// object lock and replication settings, selected by `name` and `region`.
+private ovhcloud.cloud.project.bucket @defaults("name region") {
+  // Container name
+  name string
+  // Region of the container, for example `GRA`
+  region string
+  // Virtual host the container is served from
+  virtualHost string
+  // Number of objects in the container
+  objectCount int
+  // Total size of the objects in bytes
+  objectsSizeBytes int
+  // User that owns the container
+  owner() ovhcloud.cloud.project.user
+  // Server-side encryption algorithm: `AES256` or `plaintext`
+  encryption() string
+  // Versioning status: `enabled`, `suspended` or `disabled`
+  versioning() string
+  // Object lock status: `enabled` or `disabled`
+  objectLockStatus() string
+  // Default object lock rule
+  //
+  // Has the retention `mode` and `period`; null when no default rule is set.
+  objectLockRule() dict
+  // Replication rules of the container
+  //
+  // Each entry has the rule `id`, `status`, `priority`,
+  // `deleteMarkerReplication`, `destination` and `filter`.
+  replicationRules() []dict
+  // Tags of the container
+  tags() map[string]string
+  // Time the container was created
+  createdAt time
+}
+
+// Public Cloud Swift object storage container
+//
+// A Swift container of a Public Cloud project. The `containerType` is
+// `private`, `public` or `static`; public and static containers serve their
+// objects to anyone.
+private ovhcloud.cloud.project.swiftContainer @defaults("name region containerType") {
+  // Container identifier
+  id string
+  // Container name
+  name string
+  // Region of the container
+  region string
+  // Container type: `private`, `public` or `static`
+  containerType string
+  // Whether this is an archive container
+  archive bool
+  // Number of objects stored
+  objectCount int
+  // Total bytes stored
+  storedBytes int
+  // Whether anyone can read the container's objects
+  isPublic() bool
+}
+
+// Managed Kubernetes cluster
+//
+// A managed Kubernetes cluster of a Public Cloud project with its version,
+// update policy, API server access and node pools. An empty `allowedIpRanges`
+// list means the API server accepts connections from any address.
+private ovhcloud.cloud.project.kube @defaults("name version region") {
+  // Cluster identifier
+  id string
+  // Cluster name
+  name string
+  // Region of the cluster, for example `GRA11`
+  region string
+  // Kubernetes version of the cluster, for example `1.31`
+  version string
+  // Cluster status, for example `READY`
+  status string
+  // Cluster plan, for example `free` or `standard`
+  plan string
+  // Update policy: `ALWAYS_UPDATE`, `MINIMAL_DOWNTIME` or `NEVER_UPDATE`
+  updatePolicy string
+  // Whether the control plane and every node run the latest patch version
+  isUpToDate bool
+  // Whether the control plane runs the latest patch version
+  controlPlaneIsUpToDate bool
+  // Kubernetes versions the cluster can be upgraded to
+  nextUpgradeVersions []string
+  // Management URL of the API server
+  url string
+  // URL of the cluster nodes
+  nodesUrl string
+  // Mode of kube-proxy: `iptables` or `ipvs`
+  kubeProxyMode string
+  // Private network the cluster nodes are attached to
+  privateNetwork() ovhcloud.cloud.project.privateNetwork
+  // OpenStack subnet the nodes use
+  nodesSubnetId string
+  // OpenStack subnet the load balancers use
+  loadBalancersSubnetId string
+  // Whether the audit logs of the cluster are forwarded
+  auditLogsSubscribed bool
+  // Admission plugins enabled on the API server
+  enabledAdmissionPlugins []string
+  // Admission plugins disabled on the API server
+  disabledAdmissionPlugins []string
+  // Cluster customization of the API server, kube-proxy and Cilium
+  customization dict
+  // IP ranges allowed to reach the API server; empty when open to any address
+  allowedIpRanges() []string
+  // Whether the API server accepts connections from any address
+  isApiServerPublic() bool
+  // OpenID Connect configuration of the API server
+  //
+  // Has the `issuerUrl`, `clientId`, `usernameClaim`, `groupsClaim` and
+  // related settings; null when OIDC is not configured.
+  openIdConnect() dict
+  // Node pools of the cluster
+  nodepools() []ovhcloud.cloud.project.kube.nodepool
+  // Time the cluster was created
+  createdAt time
+  // Time the cluster was last updated
+  updatedAt time
+}
+
+// Managed Kubernetes node pool
+//
+// A pool of worker nodes of one flavor, with its size and autoscaling bounds.
+private ovhcloud.cloud.project.kube.nodepool @defaults("name flavor desiredNodes") {
+  // Node pool identifier
+  id string
+  // Node pool name
+  name string
+  // Flavor of the nodes, for example `b3-8`
+  flavor string
+  // Number of nodes requested
+  desiredNodes int
+  // Minimum number of nodes when autoscaling
+  minNodes int
+  // Maximum number of nodes when autoscaling
+  maxNodes int
+  // Number of nodes in the pool
+  currentNodes int
+  // Number of nodes ready in the pool
+  availableNodes int
+  // Whether autoscaling is enabled
+  autoscale bool
+  // Whether nodes are spread with an anti-affinity group
+  antiAffinity bool
+  // Whether the nodes are billed monthly
+  monthlyBillingEnabled bool
+  // Availability zones the nodes run in
+  availabilityZones []string
+  // Node pool status, for example `READY`
+  status string
+  // Time the node pool was created
+  createdAt time
+  // Time the node pool was last updated
+  updatedAt time
+}
+
+// Public Cloud private network
+//
+// A private network (vRack) of a Public Cloud project, with its VLAN and the
+// regions it is deployed in.
+private ovhcloud.cloud.project.privateNetwork @defaults("name vlanId") {
+  // Network identifier
+  id string
+  // Network name
+  name string
+  // VLAN identifier of the network
+  vlanId int
+  // Network status, for example `ACTIVE`
+  status string
+  // Network type: `private` or `public`
+  type string
+  // Regions the network is deployed in
+  //
+  // Each entry has the `region`, its `status` and the `openstackId` of the
+  // network in that region.
+  regions []dict
+}
+
+// Managed database service
+//
+// A managed database cluster of a Public Cloud project, such as PostgreSQL,
+// MySQL or MongoDB, with its network exposure, IP restrictions, backups and
+// version. An `allowedIpRanges` entry of `0.0.0.0/0` admits any address.
+private ovhcloud.cloud.project.database @defaults("description engine version") {
+  // Service identifier
+  id string
+  // Database engine, for example `postgresql`, `mysql` or `mongodb`
+  engine string
+  // Description of the service
+  description string
+  // Service status, for example `READY`
+  status string
+  // Service plan, for example `essential`, `business` or `enterprise`
+  plan string
+  // Flavor of the nodes
+  flavor string
+  // Version of the engine
+  version string
+  // Category of the engine, for example `operational` or `streaming`
+  category string
+  // Network exposure: `public` or `private`
+  networkType string
+  // Private network the service is attached to
+  privateNetwork() ovhcloud.cloud.project.privateNetwork
+  // OpenStack subnet the service is attached to
+  subnetId string
+  // IP ranges allowed to connect to the service
+  //
+  // Each entry has the `ip` range, its `description` and `status`.
+  allowedIpRanges []dict
+  // Whether an IP restriction admits any address (`0.0.0.0/0` or `::/0`)
+  allowsAnyIp() bool
+  // Daily time backups start, for example `02:00:00`
+  backupTime string
+  // Number of days backups are retained
+  backupRetentionDays int
+  // Regions backups are stored in
+  backupRegions []string
+  // Time until which point-in-time recovery is available
+  pointInTimeRecoveryAt time
+  // Whether deletion protection is enabled
+  deletionProtection bool
+  // Daily time maintenance can start
+  maintenanceTime string
+  // Nodes of the service
+  //
+  // Each entry has the node `id`, `name`, `flavor`, `region`, `role` and
+  // `status`.
+  nodes []dict
+  // Endpoints of the service
+  //
+  // Each entry has the `component`, `domain`, `port`, `scheme`, `ssl` and
+  // `sslMode`. Connection URIs are left out because they can embed
+  // credentials.
+  endpoints []dict
+  // Time the service was created
+  createdAt time
+}
+
+// Domain name
+//
+// A domain name registered with OVHcloud and its registry settings. Use
+// `transferLockStatus` to check the transfer lock, `dnssecState` for DNSSEC
+// at the registry and `renewalState` for automatic renewal.
+private ovhcloud.domain @defaults("name state") {
+  // Domain name, for example `example.com`
+  name string
+  // Domain state, for example `ok` or `expired`
+  state string
+  // Suspension state: `not_suspended` or `suspended`
+  suspensionState string
+  // Transfer lock status: `locked`, `unlocked`, `locking`, `unlocking` or `unavailable`
+  transferLockStatus string
+  // Whether the domain is locked against transfers
+  isTransferLocked() bool
+  // DNSSEC state at the registry: `enabled`, `disabled` or `not_supported`
+  dnssecState string
+  // Whether the registry supports DNSSEC for this domain
+  dnssecSupported bool
+  // Name server type, for example `hosted` or `external`
+  nameServerType string
+  // Name servers of the domain
+  nameServers []string
+  // Renewal state, for example `automatic_renew` or `manual_renew`
+  renewalState string
+  // Whether Whois data obfuscation is supported
+  whoisObfuscationSupported bool
+  // Offer of the domain: `gold`, `platinum` or `diamond`
+  offer string
+  // IAM URN of the domain, as used in IAM policies
+  urn string
+  // Tags of the domain
+  tags map[string]string
+  // DNS zone of the domain when OVHcloud hosts it
+  dnsZone() ovhcloud.domain.zone
+  // Time the domain expires if not renewed
+  expiresAt time
+  // Time the domain should be renewed
+  renewsAt time
+  // Time the domain was last updated
+  updatedAt time
+}
+
+// DNS zone
+//
+// A DNS zone hosted by OVHcloud, with its DNSSEC signing status and name
+// servers.
+private ovhcloud.domain.zone @defaults("name dnssecActivated") {
+  // Zone name, for example `example.com`
+  name string
+  // Whether DNSSEC is supported for the zone
+  dnssecSupported bool
+  // Whether DNSSEC signing is active on the zone
+  dnssecActivated bool
+  // DNSSEC status: `enabled`, `disabled`, `enableInProgress` or `disableInProgress`
+  dnssecStatus() string
+  // Whether the zone has a DNS Anycast subscription
+  hasDnsAnycast bool
+  // Name servers that host the zone
+  nameServers []string
+  // IAM URN of the zone, as used in IAM policies
+  urn string
+  // Tags of the zone
+  tags map[string]string
+  // Time the zone was last updated
+  updatedAt time
+}
+
+// Dedicated server
+//
+// A bare-metal dedicated server with its operating system, location, reverse
+// DNS, monitoring and boot mode. Use `bootType` or `isInRescueMode` to find
+// servers set to boot into rescue mode.
+private ovhcloud.dedicated.server @defaults("name displayName os") {
+  // Service name of the server, for example `ns1234567.ip-1-2-3.eu`
+  name string
+  // Display name given to the server
+  displayName string
+  // Server identifier
+  serverId int
+  // Main IPv4 address of the server
+  ip string
+  // Reverse DNS of the main IP address
+  reverse string
+  // Operating system installed on the server
+  os string
+  // Server state: `ok`, `error`, `hacked` or `hackedBlocked`
+  state string
+  // Power state: `poweron` or `poweroff`
+  powerState string
+  // Whether OVHcloud monitors the server with ICMP
+  monitoringEnabled bool
+  // Whether datacenter interventions are disabled
+  noIntervention bool
+  // Whether the server has the professional use option
+  professionalUse bool
+  // Support level: `critical`, `fastpath`, `gs` or `pro`
+  supportLevel string
+  // Datacenter of the server, for example `gra3`
+  datacenter string
+  // Region of the server
+  region string
+  // Availability zone of the server
+  availabilityZone string
+  // Commercial range of the server
+  commercialRange string
+  // Rack of the server
+  rack string
+  // Network link speed in Mbit/s
+  linkSpeed int
+  // Email address that receives rescue mode credentials
+  rescueMail string
+  // Boot mode: `harddisk`, `rescue`, `network`, `internal` or `power`
+  bootType() string
+  // Whether the server is set to boot into rescue mode
+  isInRescueMode() bool
+  // IAM URN of the server, as used in IAM policies
+  urn string
+  // Tags of the server
+  tags map[string]string
+}

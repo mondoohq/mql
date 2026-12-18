@@ -1463,6 +1463,23 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"ovhcloud": {
+		Provider: &plugin.Provider{
+			Name:            "ovhcloud",
+			ID:              "go.mondoo.com/mql/providers/ovhcloud",
+			ConnectionTypes: []string{"ovhcloud"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:    "ovhcloud",
+					Use:     "ovhcloud",
+					Short:   "an OVHcloud account",
+					Aliases: []string{"ovh"},
+				},
+			},
+		},
+	},
+
 	"panos": {
 		Provider: &plugin.Provider{
 			Name:            "panos",
