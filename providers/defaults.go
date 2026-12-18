@@ -963,6 +963,22 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"ldap": {
+		Provider: &plugin.Provider{
+			Name:            "ldap",
+			ID:              "go.mondoo.com/mql/providers/ldap",
+			ConnectionTypes: []string{"ldap"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "ldap",
+					Use:   "ldap",
+					Short: "an LDAP directory server",
+				},
+			},
+		},
+	},
+
 	"meraki": {
 		Provider: &plugin.Provider{
 			Name:            "meraki",
