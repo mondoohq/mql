@@ -654,17 +654,21 @@ func (r *Runtime) createResource(ctx context.Context, name string, args map[stri
 		return nil, err
 	}
 
-	if _, ok := r.Recording().GetResource(llx.AssetRecordingLookup{ConnectionId: provider.Connection.Id}, name, string(res.Data.Value)); !ok {
-		addDataReq := llx.AddDataReq{
-			ConnectionID:      provider.Connection.Id,
-			Resource:          name,
-			ResourceID:        string(res.Data.Value),
-			RequestResourceId: req.ResourceId,
-			Data:              nil,
-			Field:             "",
-		}
-		r.Recording().AddData(addDataReq)
-	}
+	// Every create notes which resource its arguments produced, also when the
+	// resource is recorded already: another call may have created it first,
+	// with other arguments or none.
+	_, known := r.Recording().GetResource(llx.AssetRecordingLookup{ConnectionId: provider.Connection.Id}, name, string(res.Data.Value))
+	r.Recording().AddData(llx.AddDataReq{
+		ConnectionID:      provider.Connection.Id,
+		Resource:          name,
+		ResourceID:        string(res.Data.Value),
+		RequestResourceId: req.ResourceId,
+		Data:              nil,
+		Field:             "",
+		Create:            true,
+		CreateArgs:        args,
+		CreateOnly:        known,
+	})
 
 	typ := types.Type(res.Data.Type)
 	return &llx.MockResource{Name: typ.ResourceName(), ID: string(res.Data.Value)}, nil
