@@ -310,6 +310,7 @@ PROVIDERS := \
 	tailscale \
 	talos \
 	terraform \
+	tfe \
 	together \
 	vault \
 	vcd \

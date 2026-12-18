@@ -1,0 +1,21 @@
+{
+  "data": [
+    {
+      "id": "tws-19iugLwoNgtWZbKP",
+      "type": "team-workspaces",
+      "attributes": {
+        "access": "custom",
+        "runs": "apply",
+        "variables": "none",
+        "state-versions": "none",
+        "sentinel-mocks": "none",
+        "workspace-locking": false,
+        "run-tasks": false
+      },
+      "relationships": {
+        "team": { "data": { "id": "team-DBycxkdQrGFf5zEM", "type": "teams" } },
+        "workspace": { "data": { "id": "ws-XGA52YVykdTgryTN", "type": "workspaces" } }
+      }
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "data": [
+    {
+      "id": "tws-ProductionWrite01",
+      "type": "team-workspaces",
+      "attributes": {
+        "access": "write",
+        "runs": "apply",
+        "variables": "write",
+        "state-versions": "write",
+        "sentinel-mocks": "read",
+        "workspace-locking": true,
+        "run-tasks": false
+      },
+      "relationships": {
+        "team": { "data": { "id": "team-6p5jTwJQXwqZBncC", "type": "teams" } },
+        "workspace": { "data": { "id": "ws-2HRvNs49EWPjDqT1", "type": "workspaces" } }
+      }
+    }
+  ]
+}

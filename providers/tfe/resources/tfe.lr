@@ -1,0 +1,606 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+import core
+
+option provider = "go.mondoo.com/mql/providers/tfe"
+option go_package = "go.mondoo.com/mql/providers/tfe/resources"
+option root = "tfe"
+
+// HCP Terraform or Terraform Enterprise instance
+//
+// An HCP Terraform or Terraform Enterprise instance as seen by the API token.
+// The `hostname` field names the instance, `organizations` lists every
+// organization the token can read, `currentUser` identifies the account behind
+// the token, and `userTokens` lists that account's API tokens for rotation
+// audits.
+tfe @root {
+  // Hostname of the instance, for example app.terraform.io
+  hostname() string
+  // Organizations the API token can read
+  organizations() []tfe.organization
+  // Account behind the API token
+  currentUser() tfe.user
+  // API tokens of the account behind the API token
+  userTokens() []tfe.userToken
+}
+
+// HCP Terraform organization
+//
+// An organization and its security settings: `collaboratorAuthPolicy` and
+// `twoFactorConformant` for two-factor enforcement, `sessionTimeoutMinutes` and
+// `sessionRememberMinutes` for session lifetime, `costEstimationEnabled` and
+// `assessmentsEnforced` for run features. The `memberships`, `teams`, `projects`,
+// `workspaces`, `variableSets`, `policySets`, `oauthClients`, `sshKeys`,
+// `token` and `teamTokens` fields list what the organization holds. The `name`
+// field selects the organization, for example `tfe.organization(name: "acme")`.
+tfe.organization @defaults("name email") @root {
+  init(name? string)
+  // Organization name
+  name string
+  // External ID of the organization, for example org-Bzyc2JuegvVLAibn
+  externalId string
+  // Notification email address of the organization
+  email string
+  // When the organization was created
+  createdAt time
+  // Authentication policy for members
+  //
+  // One of `password` or `two_factor_mandatory`. With `two_factor_mandatory`,
+  // members must enable two-factor authentication.
+  collaboratorAuthPolicy string
+  // Whether every member has two-factor authentication enabled
+  twoFactorConformant bool
+  // Idle session timeout in minutes
+  //
+  // A value of 0 means the instance default (20160 minutes on HCP Terraform).
+  sessionTimeoutMinutes int
+  // Maximum session lifetime in minutes
+  //
+  // A value of 0 means the instance default (20160 minutes on HCP Terraform).
+  sessionRememberMinutes int
+  // Whether cost estimation runs for the organization's workspaces
+  costEstimationEnabled bool
+  // Whether health assessments are enforced on every eligible workspace
+  assessmentsEnforced bool
+  // Default execution mode for new workspaces
+  //
+  // One of `remote`, `local` or `agent`.
+  defaultExecutionMode string
+  // Whether passing commit statuses are sent for speculative plans that a VCS change did not trigger
+  sendPassingStatusesForUntriggeredSpeculativePlans bool
+  // Whether VCS commit statuses are aggregated per organization instead of per workspace
+  aggregatedCommitStatusEnabled bool
+  // Whether outdated speculative plans are canceled automatically
+  speculativePlanManagementEnabled bool
+  // Whether workspace administrators may delete workspaces that still manage resources
+  allowForceDeleteWorkspaces bool
+  // Whether SAML single sign-on is enabled
+  samlEnabled bool
+  // SAML role that maps to the owners team
+  ownersTeamSamlRoleId string
+  // Whether members may create user API tokens
+  //
+  // Null when the instance does not report the setting.
+  userTokensEnabled bool
+  // Project that new workspaces join by default
+  defaultProject() tfe.project
+  // Organization memberships, including invited users
+  memberships() []tfe.organizationMembership
+  // Teams of the organization
+  teams() []tfe.team
+  // Projects of the organization
+  projects() []tfe.project
+  // Workspaces of the organization
+  workspaces() []tfe.workspace
+  // Variable sets of the organization
+  variableSets() []tfe.variableSet
+  // Policy sets of the organization
+  policySets() []tfe.policySet
+  // VCS provider connections of the organization
+  oauthClients() []tfe.oauthClient
+  // SSH keys of the organization, used to fetch private module sources
+  sshKeys() []tfe.sshKey
+  // Organization API token
+  //
+  // Null when the organization has no token. A forbidden error when the API
+  // token lacks the can-update-api-token permission, because the API then
+  // answers the same way whether or not a token exists.
+  token() tfe.organizationToken
+  // Team API tokens of every team in the organization
+  teamTokens() []tfe.teamToken
+}
+
+// HCP Terraform organization membership
+//
+// A user's membership in an organization. The `status` field tells an
+// accepted membership (`active`) from a pending invitation (`invited`), `user`
+// links to the account with its two-factor state, and `teams` lists the teams
+// the member belongs to.
+private tfe.organizationMembership @defaults("email status") {
+  // Membership ID, for example ou-tTJph1AQVK5ZmdND
+  id string
+  // Email address of the member
+  email string
+  // Membership status
+  //
+  // One of `active` or `invited`.
+  status string
+  // Account of the member
+  //
+  // Null for an invitation that no account has accepted yet.
+  user() tfe.user
+  // Teams the member belongs to
+  teams() []tfe.team
+}
+
+// HCP Terraform user
+//
+// A user account or a service account. The `twoFactorEnabled` and
+// `twoFactorVerified` fields report the account's two-factor state, and
+// `isServiceAccount` marks the accounts that back team and organization tokens.
+private tfe.user @defaults("username email") {
+  // User ID, for example user-V3R563qtJNcExAkN
+  id string
+  // Username
+  username string
+  // Email address
+  email string
+  // Whether the account is a service account behind a team or organization token
+  isServiceAccount bool
+  // Whether two-factor authentication is enabled
+  //
+  // Null when the API does not report the two-factor state for this account.
+  twoFactorEnabled bool
+  // Whether two-factor authentication is verified
+  //
+  // Null when the API does not report the two-factor state for this account.
+  twoFactorVerified bool
+  // Whether the account is an administrator of a Terraform Enterprise instance
+  //
+  // Null on HCP Terraform and wherever the API does not report it.
+  isAdmin bool
+}
+
+// HCP Terraform team
+//
+// A team, its organization-level permissions in `organizationAccess`, its
+// `visibility`, and its `members`. The owners team is the team named
+// `owners`. The `workspaceAccess` and `projectAccess` fields list what the
+// team can reach, and `tokens` lists the team's API tokens.
+private tfe.team @defaults("name visibility memberCount") {
+  // Team ID, for example team-6p5jTwJQXwqZBncC
+  id string
+  // Team name
+  name string
+  // Team visibility
+  //
+  // One of `secret` or `organization`.
+  visibility string
+  // ID of the team in the SSO identity provider
+  ssoTeamId string
+  // Whether team members may manage the team's API tokens
+  allowMemberTokenManagement bool
+  // Number of members in the team
+  memberCount int
+  // Organization-level permissions of the team
+  //
+  // Keys: managePolicies, managePolicyOverrides, delegatePolicyOverrides,
+  // manageWorkspaces, manageVcsSettings, manageProviders, manageModules,
+  // manageRunTasks, manageProjects, readWorkspaces, readProjects,
+  // manageMembership, manageTeams, manageOrganizationAccess,
+  // accessSecretTeams, manageAgentPools. Each value is a bool.
+  organizationAccess dict
+  // Members of the team
+  members() []tfe.user
+  // API tokens of the team
+  tokens() []tfe.teamToken
+  // Access the team holds on workspaces of the organization
+  workspaceAccess() []tfe.teamAccess
+  // Access the team holds on projects of the organization
+  projectAccess() []tfe.teamProjectAccess
+}
+
+// HCP Terraform team workspace access
+//
+// A team's access to one workspace. The `access` field holds the permission
+// level, and `permissions` holds the individual permissions that a `custom`
+// level sets.
+private tfe.teamAccess @defaults("access") {
+  // Team access ID, for example tws-19iugLwoNgtWZbKP
+  id string
+  // Access level
+  //
+  // One of `read`, `plan`, `write`, `admin` or `custom`.
+  access string
+  // Individual workspace permissions
+  //
+  // Keys: runs (read, plan or apply), variables (none, read or write),
+  // stateVersions (none, read-outputs, read or write), sentinelMocks (none or
+  // read), workspaceLocking, runTasks and policyOverrides (each a bool).
+  permissions dict
+  // Team that holds the access
+  team() tfe.team
+  // Workspace the access applies to
+  workspace() tfe.workspace
+}
+
+// HCP Terraform team project access
+//
+// A team's access to one project and the workspaces in it. The `access` field
+// holds the permission level, and `projectAccess` and `workspaceAccess` hold
+// the individual permissions that a `custom` level sets.
+private tfe.teamProjectAccess @defaults("access") {
+  // Team project access ID, for example tprj-pnhC8VtPAtiAa8RC
+  id string
+  // Access level
+  //
+  // One of `read`, `write`, `maintain`, `admin` or `custom`.
+  access string
+  // Individual project permissions
+  //
+  // Keys: settings (read, update or delete), teams (none, read or manage),
+  // variableSets (none, read or write).
+  projectAccess dict
+  // Individual permissions on the project's workspaces
+  //
+  // Keys: runs (read, plan or apply), variables (none, read or write),
+  // stateVersions (none, read-outputs, read or write), sentinelMocks (none or
+  // read), create, locking, move, delete, runTasks and policyOverrides (each a
+  // bool).
+  workspaceAccess dict
+  // Team that holds the access
+  team() tfe.team
+  // Project the access applies to
+  project() tfe.project
+}
+
+// HCP Terraform project
+//
+// A project groups workspaces. The `workspaces` field lists them, and
+// `teamAccess` lists the teams with access to the project.
+private tfe.project @defaults("name") {
+  // Project ID, for example prj-WsVcWRr7SSxRHQSu
+  id string
+  // Project name
+  name string
+  // Project description
+  description string
+  // Default execution mode for workspaces in the project
+  //
+  // One of `remote`, `local` or `agent`. Empty when the project uses the
+  // organization default.
+  defaultExecutionMode string
+  // Inactivity period after which workspaces in the project are destroyed, for example 14d
+  //
+  // Null when auto-destroy is off.
+  autoDestroyActivityDuration string
+  // Workspaces in the project
+  workspaces() []tfe.workspace
+  // Teams with access to the project
+  teamAccess() []tfe.teamProjectAccess
+}
+
+// HCP Terraform workspace
+//
+// A workspace and how it runs: `executionMode`, `autoApply`,
+// `terraformVersion` and `vcsRepo` with its `vcsOauthClient` connection.
+// The `autoDestroyAt` and `autoDestroyActivityDuration` fields tell when the
+// workspace's resources are destroyed, and `tags` holds its tags.
+// The `variables`, `variableSets`, `policySets` and `teamAccess` fields list
+// what applies to the workspace, and `currentRun` holds the most recent run.
+private tfe.workspace @defaults("name executionMode terraformVersion") {
+  // Workspace ID, for example ws-SihZTyXKfNXUWuUa
+  id string
+  // Workspace name
+  name string
+  // Workspace description
+  description string
+  // When the workspace was created
+  createdAt time
+  // When the workspace was last updated
+  updatedAt time
+  // Execution mode
+  //
+  // One of `remote`, `local` or `agent`.
+  executionMode string
+  // Whether successful plans are applied without confirmation
+  autoApply bool
+  // Whether runs started by a run trigger are applied without confirmation
+  autoApplyRunTrigger bool
+  // Terraform version constraint or version the workspace runs, for example 1.9.5
+  terraformVersion string
+  // Directory, relative to the repository root, that Terraform runs in
+  workingDirectory string
+  // Whether runs are queued before the first configuration upload
+  queueAllRuns bool
+  // Whether pull requests trigger speculative plans
+  speculativeEnabled bool
+  // Whether runs only start for changes under the trigger paths
+  fileTriggersEnabled bool
+  // Path prefixes whose changes start a run
+  triggerPrefixes []string
+  // Glob patterns whose changes start a run
+  triggerPatterns []string
+  // Whether health assessments run on the workspace
+  assessmentsEnabled bool
+  // Whether destroy plans may be queued
+  allowDestroyPlan bool
+  // Whether every workspace in the organization may read this workspace's state
+  globalRemoteState bool
+  // Workspaces explicitly allowed to read this workspace's state
+  //
+  // Only consulted when `globalRemoteState` is false; with it true, every
+  // workspace in the organization may read the state whatever this list holds.
+  remoteStateConsumers() []tfe.workspace
+  // Whether the workspace is locked
+  locked bool
+  // Number of resources in the current state
+  resourceCount int
+  // Tags of the workspace
+  tagNames []string
+  // Key-value tags of the workspace, its own and the ones inherited from its project
+  //
+  // A tag without a value maps to the empty string. Null when the instance
+  // does not report tag bindings.
+  tags map[string]string
+  // VCS repository the workspace is linked to
+  //
+  // Keys: identifier, displayIdentifier, branch, ingressSubmodules, tagsRegex,
+  // serviceProvider and repositoryHttpUrl. Null when the workspace is not
+  // linked to a repository.
+  vcsRepo dict
+  // Client or application that created the workspace, for example terraform
+  sourceName string
+  // When the workspace's resources are scheduled to be destroyed
+  //
+  // Null when no destroy is scheduled.
+  autoDestroyAt time
+  // Inactivity period after which the workspace's resources are destroyed, for example 14d
+  //
+  // Null when auto-destroy on inactivity is off.
+  autoDestroyActivityDuration string
+  // Whether the workspace takes its auto-destroy setting from its project
+  inheritsProjectAutoDestroy bool
+  // VCS provider connection the linked repository is read through
+  //
+  // Null when the workspace is not linked through an OAuth VCS connection.
+  vcsOauthClient() tfe.oauthClient
+  // Project the workspace belongs to
+  project() tfe.project
+  // SSH key used to fetch private module sources
+  sshKey() tfe.sshKey
+  // Most recent run of the workspace
+  currentRun() tfe.run
+  // Workspace variables
+  variables() []tfe.variable
+  // Variable sets that apply to the workspace, directly, through its project, or globally
+  variableSets() []tfe.variableSet
+  // Policy sets that enforce on the workspace, directly, through its project, or globally
+  policySets() []tfe.policySet
+  // Teams with access to the workspace
+  teamAccess() []tfe.teamAccess
+}
+
+// HCP Terraform variable
+//
+// A variable of a workspace or a variable set. The `category` field tells
+// Terraform variables from environment variables, and `sensitive` marks
+// write-only values. The value is never read.
+private tfe.variable @defaults("key category sensitive") {
+  // Variable ID, for example var-EavQ1LztoRTQHSNT
+  id string
+  // Variable name
+  key string
+  // Variable category
+  //
+  // One of `terraform` or `env`.
+  category string
+  // Whether the value is parsed as HCL
+  hcl bool
+  // Whether the value is write-only
+  sensitive bool
+  // Variable description
+  description string
+}
+
+// HCP Terraform variable set
+//
+// A reusable set of variables. The `global` field marks a set that applies to
+// every workspace, and `workspaces` and `projects` list where else it applies.
+private tfe.variableSet @defaults("name global") {
+  // Variable set ID, for example varset-kjkN545LH2Sfercv
+  id string
+  // Variable set name
+  name string
+  // Variable set description
+  description string
+  // Whether the set applies to every workspace in the organization
+  global bool
+  // Whether the set's variables override workspace variables with the same key
+  priority bool
+  // Variables in the set
+  variables() []tfe.variable
+  // Workspaces the set is attached to
+  workspaces() []tfe.workspace
+  // Projects the set is attached to
+  projects() []tfe.project
+}
+
+// HCP Terraform run
+//
+// A run of a workspace and its `status`.
+private tfe.run @defaults("status createdAt") {
+  // Run ID, for example run-CZcmD7eagjhyX0vN
+  id string
+  // Run status, for example applied, planned_and_finished or errored
+  status string
+  // What started the run, for example tfe-ui, tfe-api or tfe-configuration-version
+  source string
+  // Run message
+  message string
+  // Whether the run destroys every resource
+  isDestroy bool
+  // Whether the run is a speculative plan that cannot be applied
+  planOnly bool
+  // Whether the run applies without confirmation
+  autoApply bool
+  // Whether the plan contains changes
+  hasChanges bool
+  // Terraform version the run used
+  terraformVersion string
+  // When the run was created
+  createdAt time
+}
+
+// HCP Terraform policy set
+//
+// A set of Sentinel or OPA policies. The `global` field marks a set that
+// enforces on every workspace, and `workspaces`, `projects` and
+// `excludedWorkspaces` list where else it enforces and where it does not.
+private tfe.policySet @defaults("name kind global") {
+  // Policy set ID, for example polset-3yVQZvHzf5j3WRJ1
+  id string
+  // Policy set name
+  name string
+  // Policy set description
+  description string
+  // Policy framework
+  //
+  // One of `sentinel` or `opa`.
+  kind string
+  // Whether the set enforces on every workspace in the organization
+  global bool
+  // Whether users with permission may override failed policies
+  //
+  // Null when the instance does not report the setting.
+  overridable bool
+  // Whether policy evaluation runs on HCP Terraform agents
+  agentEnabled bool
+  // Version of the policy framework the set runs, for example 0.36.0
+  policyToolVersion string
+  // Directory in the VCS repository that holds the policies
+  policiesPath string
+  // Number of policies in the set
+  policyCount int
+  // Number of workspaces the set is attached to
+  workspaceCount int
+  // Number of projects the set is attached to
+  projectCount int
+  // VCS repository the policies are read from
+  //
+  // Keys: identifier, displayIdentifier, branch, ingressSubmodules and
+  // serviceProvider. Null when the policies are not read from a repository.
+  vcsRepo dict
+  // When the policy set was created
+  createdAt time
+  // When the policy set was last updated
+  updatedAt time
+  // Workspaces the set is attached to
+  workspaces() []tfe.workspace
+  // Projects the set is attached to
+  projects() []tfe.project
+  // Workspaces excluded from the set
+  excludedWorkspaces() []tfe.workspace
+}
+
+// HCP Terraform VCS provider connection
+//
+// A connection to a VCS provider such as GitHub or GitLab. The connection's
+// secrets and keys are never read.
+private tfe.oauthClient @defaults("name serviceProvider") {
+  // OAuth client ID, for example oc-XKFwG6ggfA9n7t1K
+  id string
+  // Name of the connection
+  name string
+  // VCS provider type, for example github, gitlab_hosted or bitbucket_server
+  serviceProvider string
+  // Display name of the VCS provider
+  serviceProviderDisplayName string
+  // HTTP URL of the VCS provider
+  httpUrl string
+  // API URL of the VCS provider
+  apiUrl string
+  // Whether every project in the organization may use the connection
+  //
+  // Null when the instance does not report the setting.
+  organizationScoped bool
+  // When the connection was created
+  createdAt time
+}
+
+// HCP Terraform SSH key
+//
+// An SSH private key stored to fetch private module sources. Only its ID and
+// name are readable; the key itself is never read.
+private tfe.sshKey @defaults("name") {
+  // SSH key ID, for example sshkey-GxrePWre1Ezug7aM
+  id string
+  // SSH key name
+  name string
+}
+
+// HCP Terraform organization API token
+//
+// Metadata of an organization's API token: when it was created, last used
+// and when it expires. The token value is never read.
+private tfe.organizationToken @defaults("createdAt lastUsedAt expiresAt") {
+  // Token ID, for example at-bonpPzYqv2bGD7vr
+  id string
+  // Token description
+  description string
+  // When the token was created
+  createdAt time
+  // When the token was last used
+  //
+  // Null when the token was never used.
+  lastUsedAt time
+  // When the token expires
+  //
+  // Null when the token does not expire.
+  expiresAt time
+}
+
+// HCP Terraform team API token
+//
+// Metadata of a team's API token: when it was created, last used and when it
+// expires. The token value is never read.
+private tfe.teamToken @defaults("description createdAt lastUsedAt expiresAt") {
+  // Token ID, for example at-hKq9NmRTr7uKDY5A
+  id string
+  // Token description
+  description string
+  // When the token was created
+  createdAt time
+  // When the token was last used
+  //
+  // Null when the token was never used.
+  lastUsedAt time
+  // When the token expires
+  //
+  // Null when the token does not expire.
+  expiresAt time
+  // Team the token belongs to
+  team() tfe.team
+}
+
+// HCP Terraform user API token
+//
+// Metadata of a user's API token: when it was created, last used and when it
+// expires. The token value is never read.
+private tfe.userToken @defaults("description createdAt lastUsedAt expiresAt") {
+  // Token ID, for example at-QmATJea6aWj1xR2t
+  id string
+  // Token description
+  description string
+  // When the token was created
+  createdAt time
+  // When the token was last used
+  //
+  // Null when the token was never used.
+  lastUsedAt time
+  // When the token expires
+  //
+  // Null when the token does not expire.
+  expiresAt time
+}
