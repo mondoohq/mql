@@ -174,6 +174,44 @@ func TestIdentifyServerVersionStrings(t *testing.T) {
 		name:    "mysql",
 		version: "8.4.13",
 	}, {
+		// MySQL 8.0 from the source file path of an el9 package build
+		path:    "/usr/sbin/mysqld",
+		content: "/pb2/sb_1-22460560-1775596909.507627/rpm/BUILD/mysql-8.0.46/mysql-8.0.46/sql/mysqld.cc\x00\x00tcp\x00\x00\x00\x00\x00mysql\x00\x00\x00MYSQL_TCP_PORT\x00\x00/var/li",
+		name:    "mysql",
+		version: "8.0.46",
+	}, {
+		path:    "/usr/sbin/mysqld",
+		content: "/lib/pb2/sb_1-12949965-1697025798.44/rpm/BUILD/mysql-5.7.44/mysql-5.7.44/sql/mysqld.cc\x00\x00\x00\x00\x00\x00/var/lib/pb2/sb_1-12949965-16970257",
+		name:    "mysql",
+		version: "5.7.44",
+	}, {
+		// a tarball build, whose path is relative
+		path:    "/opt/mysql/bin/mysqld",
+		content: "p/mysql.sock\x00MYSQL_UNIX_PORT\x00\x00\x00\x00\x00\x00../../mysql-8.0.36/sql/mysqld.cc\x00/usr/local/mysql\x00__n",
+		name:    "mysql",
+		version: "8.0.36",
+	}, {
+		path:    "/usr/bin/mongod",
+		content: "tConfig\x00outputConfig\x006.0.19\x00tcmalloc\x00mozjs\x00EnableVersionInfo\x00distmod\x00ubuntu2",
+		name:    "mongodb",
+		version: "6.0.19",
+	}, {
+		path:    "/opt/mongodb/bin/mongod",
+		content: "\x00!schedulers.empty()\x004.2.25\x00tcmalloc\x00mozjs\x00ubuntu1804\x00distmod\x00x86_64\x00distarc",
+		name:    "mongodb",
+		version: "4.2.25",
+	}, {
+		// the container images put the git hash between the version and tcmalloc
+		path:    "/usr/bin/mongod",
+		content: "rser/options_parser_init.cpp\x00\x00\x006.0.28\x00\x00ef888a6df901622004aeb4b7362e007b8c4299da\x00\x00\x00\x00\x00\x00\x00\x00tcmalloc\x00\x00\x00\x00\x00\x00\x00\x00mozjs\x00\x00\x00VersionInfoInt",
+		name:    "mongodb",
+		version: "6.0.28",
+	}, {
+		path:    "/usr/bin/mongod",
+		content: "rser/options_parser_init.cpp\x00\x00\x005.0.33\x00\x0020315d70b93ab896168da81e4ed502d859ad0511\x00\x00\x00\x00\x00\x00\x00\x00tcmalloc\x00\x00\x00\x00\x00\x00\x00\x00mozjs\x00\x00\x00VersionInfoInt",
+		name:    "mongodb",
+		version: "5.0.33",
+	}, {
 		path:    "/usr/sbin/mariadbd",
 		content: "\x00for example 10.1.1-MariaDB-mariadb1precise-log\x00-log\x00-ubu2604\x00\x0013.0.2-MariaDB\x00\x00mariadb.org binary distribution\x00",
 		name:    "mariadb",
@@ -234,12 +272,53 @@ func TestIdentifyServerWithoutVersionString(t *testing.T) {
 	// redis's build id runs the version into the build host's name: neither
 	// is taken for a version, which could be wrong
 	for path, content := range map[string]string{
-		"/usr/sbin/mysqld":            "\x00admin-tls-ciphersuites\x00\x008.0.46\x00\x00'CHANGE REPLICATION SOURCE TO\x00",
+		"/usr/sbin/mysqld": "\x00admin-tls-ciphersuites\x00\x008.0.46\x00\x00'CHANGE REPLICATION SOURCE TO\x00",
+		// MongoDB 7.0 and 8.0: the version has no stable neighbour, and the
+		// binary holds the versions of its libraries, such as curl's
+		"/usr/bin/mongod":             "\x00unique\x00\x00language_override\x00\x00\x00\x00\x00\x00\x00_shared\x007.81.0\x00\x00Curl\x00\x00\x00\x00Drop abandoned idents and get b",
+		"/opt/mongodb/bin/mongod":     "quest.has_value()\x00\x00\x00\x00ClusterServerParameterRefresher\x00address\x008.0.40\x00\x00NDEBUG ABSL_ALLOCATOR_NOTHROW _FORTIFY_SOURCE=2 BOOST_ENABL",
 		"/usr/local/bin/redis-server": "\x00\x007.2.43f2a9c1e-1792543350000000000\x00",
 	} {
 		fs := memFS(t, map[string]string{path: content})
 		id := Identify(fs, Binary{Path: path})
 		assert.Equal(t, "", id.Version, path)
+	}
+}
+
+func TestIdentifyMongodWithoutVersionKeepsName(t *testing.T) {
+	// MongoDB 7.0.50: the version is found by no pattern, the name stays
+	fs := memFS(t, map[string]string{
+		"/usr/bin/mongod": "\x00 by \x00\x00\x00\x007.0.50\x00\x00-Wl,--fatal-warnings -B/opt/mongodbtoolchain/v4/bin -gdwarf",
+	})
+	assert.Equal(t, Identity{Name: "mongodb"}, Identify(fs, Binary{Path: "/usr/bin/mongod"}))
+}
+
+func TestIdentifyMysqlFromVersionHeader(t *testing.T) {
+	// the lines of include/mysql_version.h of the 8.0.36 tarball
+	header := `#define PROTOCOL_VERSION            10
+#define MYSQL_SERVER_VERSION       "8.0.36"
+#define MYSQL_BASE_VERSION         "mysqld-8.0"
+#define MYSQL_SERVER_SUFFIX_DEF    ""
+#define MYSQL_VERSION_ID            80036
+#define MYSQL_COMPILATION_COMMENT  "MySQL Community - GPL"
+#define MYSQL_COMPILATION_COMMENT_SERVER  "MySQL Community Server - GPL"
+`
+	fs := memFS(t, map[string]string{
+		"/opt/mysql/bin/mysqld":              "\x7fELF",
+		"/opt/mysql/include/mysql_version.h": header,
+	})
+	assert.Equal(t, Identity{Name: "mysql", Version: "8.0.36", VersionSource: SourceInstallMetadata},
+		Identify(fs, Binary{Path: "/opt/mysql/bin/mysqld"}))
+
+	// Synthetic, in the form of MariaDB's and Percona's headers: a value
+	// with a suffix is not taken. The binary's own strings are asked next,
+	// and here none is a version.
+	for _, v := range []string{"10.6.18-MariaDB", "8.0.36-28"} {
+		fs := memFS(t, map[string]string{
+			"/opt/mysql/bin/mysqld":              "\x7fELF",
+			"/opt/mysql/include/mysql_version.h": "#define MYSQL_SERVER_VERSION       \"" + v + "\"\n",
+		})
+		assert.Equal(t, Identity{Name: "mysql"}, Identify(fs, Binary{Path: "/opt/mysql/bin/mysqld"}), v)
 	}
 }
 
@@ -477,4 +556,28 @@ func TestIdentifyMysqldMariaDB(t *testing.T) {
 	assert.Equal(t, "mysql", id.Name)
 	// Synthetic: no version found, so no evidence for either.
 	assert.Equal(t, "mysql", Identify(nil, Binary{Path: "/usr/sbin/mysqld"}).Name)
+}
+
+func TestIdentifyMysqlIgnoresHeaderOfReplacedBinary(t *testing.T) {
+	// Synthetic layout: an 8.0.40 tarball unpacked over a running 8.0.36,
+	// whose bytes are read from /proc. The header is the new install's; the
+	// source path is from the 8.0.36 tarball's mysqld.
+	fs := memFS(t, map[string]string{
+		"/opt/mysql/bin/mysqld":              "\x7fELF",
+		"/opt/mysql/include/mysql_version.h": "#define MYSQL_SERVER_VERSION       \"8.0.40\"\n",
+		"/proc/4711/exe":                     "p/mysql.sock\x00MYSQL_UNIX_PORT\x00\x00\x00\x00\x00\x00../../mysql-8.0.36/sql/mysqld.cc\x00/usr/local/mysql\x00__n",
+	})
+	assert.Equal(t, Identity{Name: "mysql", Version: "8.0.36", VersionSource: SourceVersionString},
+		Identify(fs, Binary{Path: "/opt/mysql/bin/mysqld", ContentPath: "/proc/4711/exe"}))
+}
+
+func TestIdentifyMysqlOnWindowsKeepsVersionResource(t *testing.T) {
+	// Synthetic: a header beside mysqld.exe does not replace the version resource
+	fs := memFS(t, map[string]string{
+		`C:\mysql\bin\mysqld.exe`:          "MZ",
+		`C:\mysql\include\mysql_version.h`: "#define MYSQL_SERVER_VERSION       \"8.0.36\"\n",
+	})
+	id := Identify(fs, Binary{Path: `C:\mysql\bin\mysqld.exe`, VersionInfo: &PEVersionInfo{ProductVersion: "8.0.36.0"}})
+	assert.Equal(t, SourcePEVersionInfo, id.VersionSource)
+	assert.Equal(t, "8.0.36.0", id.Version)
 }
