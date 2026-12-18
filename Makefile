@@ -252,6 +252,7 @@ PROVIDERS := \
 	depsdev \
 	digitalocean \
 	dockercloud \
+	doppler \
 	dropbox \
 	duo \
 	elasticsearch \

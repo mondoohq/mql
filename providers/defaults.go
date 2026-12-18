@@ -578,6 +578,21 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"doppler": {
+		Provider: &plugin.Provider{
+			Name:            "doppler",
+			ID:              "go.mondoo.com/mql/providers/doppler",
+			ConnectionTypes: []string{"doppler"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "doppler",
+					Use:   "doppler",
+					Short: "a Doppler workplace",
+				},
+			},
+		},
+	},
 	"dropbox": {
 		Provider: &plugin.Provider{
 			Name:            "dropbox",
