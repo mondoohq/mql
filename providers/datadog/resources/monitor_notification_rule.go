@@ -69,8 +69,7 @@ func monitorNotificationRuleArgs(d datadogV2.MonitorNotificationRuleData) (map[s
 	}
 	var bundleDuration *int32
 	if b, ok := attrs.GetBundleConfigOk(); ok && b != nil {
-		v := b.Duration
-		bundleDuration = &v
+		bundleDuration = b.Duration
 	}
 
 	return map[string]*llx.RawData{

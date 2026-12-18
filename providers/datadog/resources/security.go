@@ -329,7 +329,7 @@ func rumApplicationArgs(app datadogV2.RUMApplicationList) map[string]*llx.RawDat
 		disabledAt = epochMillisToTimePtr(*attrs.DisabledAt)
 	}
 	return map[string]*llx.RawData{
-		"id":   llx.StringData(app.GetId()),
+		"id":   llx.StringData(app.GetId().String()),
 		"name": llx.StringData(attrs.GetName()),
 		"type": llx.StringData(attrs.GetType()),
 		// clientToken is not available on the list API response (only the create response)
@@ -366,13 +366,13 @@ const rumArchiveConfigPageSize = int64(100)
 
 // rumArchiveConfigLister is the part of RUMManagedArchivesApi the walk needs.
 type rumArchiveConfigLister interface {
-	ListRUMArchiveConfigs(ctx context.Context, o ...datadogV2.ListRUMArchiveConfigsOptionalParameters) (datadogV2.RumArchiveConfigListResponse, *http.Response, error)
+	ListRUMArchiveConfigs(ctx context.Context, o ...datadogV2.ListRUMArchiveConfigsOptionalParameters) (datadogV2.RUMArchiveConfigListResponse, *http.Response, error)
 }
 
-func listRUMArchiveConfigs(ctx context.Context, api rumArchiveConfigLister) ([]datadogV2.RumArchiveConfig, *http.Response, error) {
+func listRUMArchiveConfigs(ctx context.Context, api rumArchiveConfigLister) ([]datadogV2.RUMArchiveConfig, *http.Response, error) {
 	return walkPagedList("RUM archive configs", rumArchiveConfigPageSize,
-		func(c datadogV2.RumArchiveConfig) string { return c.Id },
-		func(page int64) ([]datadogV2.RumArchiveConfig, int64, *http.Response, error) {
+		func(c datadogV2.RUMArchiveConfig) string { return c.Id.String() },
+		func(page int64) ([]datadogV2.RUMArchiveConfig, int64, *http.Response, error) {
 			resp, httpResp, err := api.ListRUMArchiveConfigs(ctx,
 				*datadogV2.NewListRUMArchiveConfigsOptionalParameters().
 					WithPageNumber(int32(page)).
@@ -384,9 +384,9 @@ func listRUMArchiveConfigs(ctx context.Context, api rumArchiveConfigLister) ([]d
 		})
 }
 
-func rumArchiveConfigArgs(c datadogV2.RumArchiveConfig) map[string]*llx.RawData {
+func rumArchiveConfigArgs(c datadogV2.RUMArchiveConfig) map[string]*llx.RawData {
 	return map[string]*llx.RawData{
-		"id":            llx.StringData(c.Id),
+		"id":            llx.StringData(c.Id.String()),
 		"enabled":       llx.BoolData(c.Attributes.Enabled),
 		"retentionDays": llx.IntDataPtr(c.Attributes.RetentionDays),
 		"updatedAt":     llx.TimeDataPtr(c.Attributes.UpdatedAt),
