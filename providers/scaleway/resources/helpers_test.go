@@ -256,3 +256,23 @@ func TestPartitionCache(t *testing.T) {
 	assert.Equal(t, 42, v)
 	assert.Equal(t, 3, calls)
 }
+
+func TestPartitionCacheKeepsRefusals(t *testing.T) {
+	// Synthetic: a refused partition is asked once; an outage is asked again.
+	var c partitionCache[scw.Region, int]
+	calls := 0
+	forbidden := func() (int, error) { calls++; return 0, llx.Forbidden(errors.New("403")) }
+	for i := 0; i < 3; i++ {
+		_, err := c.get(scw.RegionFrPar, forbidden)
+		require.ErrorIs(t, err, llx.ErrForbidden)
+	}
+	assert.Equal(t, 1, calls)
+
+	calls = 0
+	unavailable := func() (int, error) { calls++; return 0, llx.Unavailable(errors.New("503")) }
+	for i := 0; i < 2; i++ {
+		_, err := c.get(scw.RegionNlAms, unavailable)
+		require.Error(t, err)
+	}
+	assert.Equal(t, 2, calls)
+}

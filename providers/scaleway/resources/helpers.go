@@ -13,6 +13,7 @@ import (
 	"github.com/aws/smithy-go"
 	smithyhttp "github.com/aws/smithy-go/transport/http"
 	"github.com/rs/zerolog/log"
+	k8s "github.com/scaleway/scaleway-sdk-go/api/k8s/v1"
 	registry "github.com/scaleway/scaleway-sdk-go/api/registry/v1"
 	vpcgw "github.com/scaleway/scaleway-sdk-go/api/vpcgw/v2"
 	"github.com/scaleway/scaleway-sdk-go/scw"
@@ -214,11 +215,14 @@ type mqlScalewayInternal struct {
 	registryImages partitionCache[scw.Region, map[string][]*registry.Image]
 	// Public Gateway PAT rules of a zone, by gateway id
 	patRules partitionCache[scw.Zone, map[string][]*vpcgw.PatRule]
+	// Kubernetes Kapsule version catalog of a region
+	k8sVersionCatalog partitionCache[scw.Region, []*k8s.Version]
 }
 
 // partitionCache holds one value per partition (a zone or a region), read
-// with fetch on first use. Partitions are fetched independently, and a
-// failed fetch is not kept, so the next caller tries again.
+// with fetch on first use. Partitions are fetched independently. A refusal
+// (a classified error of a kind that does not change on retry) is kept like
+// a value; any other failure is not, so the next caller tries again.
 type partitionCache[K comparable, V any] struct {
 	mu      sync.Mutex
 	entries map[K]*partitionEntry[V]
@@ -228,6 +232,7 @@ type partitionEntry[V any] struct {
 	mu   sync.Mutex
 	done bool
 	val  V
+	err  error
 }
 
 func (c *partitionCache[K, V]) get(key K, fetch func() (V, error)) (V, error) {
@@ -245,15 +250,32 @@ func (c *partitionCache[K, V]) get(key K, fetch func() (V, error)) (V, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.done {
-		return e.val, nil
+		return e.val, e.err
 	}
 	v, err := fetch()
 	if err != nil {
+		if isLastingFailure(err) {
+			e.err, e.done = err, true
+		}
 		var zero V
 		return zero, err
 	}
 	e.val, e.done = v, true
 	return v, nil
+}
+
+// isLastingFailure reports a classified failure that asking again would not
+// change within a scan: a refusal, a missing resource, or a product that is
+// not offered. Transient failures (rate limits, outages, transport errors)
+// are not lasting.
+func isLastingFailure(err error) bool {
+	switch llx.KindOf(err) {
+	case llx.ErrorKind_ERROR_KIND_UNAUTHENTICATED, llx.ErrorKind_ERROR_KIND_FORBIDDEN,
+		llx.ErrorKind_ERROR_KIND_NOT_FOUND, llx.ErrorKind_ERROR_KIND_NOT_APPLICABLE,
+		llx.ErrorKind_ERROR_KIND_GONE:
+		return true
+	}
+	return false
 }
 
 // groupBy groups items by key, keeping their order and skipping nil items.
