@@ -5,10 +5,15 @@ package resources
 
 import (
 	"errors"
+	"fmt"
+	"net"
 	"net/http"
 	"sync"
 
+	"github.com/aws/smithy-go"
+	smithyhttp "github.com/aws/smithy-go/transport/http"
 	"github.com/rs/zerolog/log"
+	registry "github.com/scaleway/scaleway-sdk-go/api/registry/v1"
 	"github.com/scaleway/scaleway-sdk-go/scw"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -21,6 +26,8 @@ const (
 	permIAMReadOnly       = "IAMReadOnly"
 	permProjectReadOnly   = "ProjectReadOnly"
 	permInstancesReadOnly = "InstancesReadOnly"
+	permObjectReadOnly    = "ObjectStorageReadOnly"
+	permRegistryReadOnly  = "ContainerRegistryReadOnly"
 )
 
 func conn(runtime *plugin.Runtime) *connection.ScalewayConnection {
@@ -54,22 +61,44 @@ func classifyError(err error, permissionSet string) error {
 		return llx.NotFound(err)
 	}
 
+	// A region whose endpoint does not resolve does not offer the product.
+	var dnsErr *net.DNSError
+	if errors.As(err, &dnsErr) && dnsErr.IsNotFound {
+		return llx.NotApplicable(err)
+	}
+
+	status := 0
 	var resp *scw.ResponseError
-	if !errors.As(err, &resp) {
+	var s3Resp *smithyhttp.ResponseError
+	switch {
+	case errors.As(err, &resp):
+		status = resp.StatusCode
+	case errors.As(err, &s3Resp):
+		status = s3Resp.HTTPStatusCode()
+		var apiErr smithy.APIError
+		if errors.As(err, &apiErr) {
+			switch apiErr.ErrorCode() {
+			case "InvalidAccessKeyId", "SignatureDoesNotMatch":
+				return llx.Unauthenticated(err, llx.WithScope(llx.ErrorScope_ERROR_SCOPE_ASSET, ""))
+			case "AccessDenied":
+				return llx.Forbidden(err, opts...)
+			}
+		}
+	default:
 		return err
 	}
 	switch {
-	case resp.StatusCode == http.StatusUnauthorized:
+	case status == http.StatusUnauthorized:
 		return llx.Unauthenticated(err, llx.WithScope(llx.ErrorScope_ERROR_SCOPE_ASSET, ""))
-	case resp.StatusCode == http.StatusForbidden:
+	case status == http.StatusForbidden:
 		return llx.Forbidden(err, opts...)
-	case resp.StatusCode == http.StatusNotFound:
+	case status == http.StatusNotFound:
 		return llx.NotFound(err)
-	case resp.StatusCode == http.StatusGone:
+	case status == http.StatusGone:
 		return llx.Gone(err)
-	case resp.StatusCode == http.StatusTooManyRequests:
+	case status == http.StatusTooManyRequests:
 		return llx.TooManyRequests(err)
-	case resp.StatusCode >= 500:
+	case status >= 500:
 		return llx.Unavailable(err)
 	}
 	return err
@@ -86,37 +115,60 @@ func isRefusal(err error) bool {
 }
 
 // listAllZones calls list against every zone the product is offered in,
-// narrowed to the connection's --zones filter, concurrently, and returns the
-// items in zone order. A zone that refuses the call (ADR 046 §8) is logged
-// and skipped so the other zones' data survives; any other failure fails the
-// whole list rather than presenting a partial one as complete.
+// narrowed to the connection's --zones filter.
 func listAllZones[T any](runtime *plugin.Runtime, available []scw.Zone, permissionSet string, list func(z scw.Zone) ([]T, error)) ([]T, error) {
 	zones, err := conn(runtime).Zones(available)
 	if err != nil {
 		return nil, err
 	}
+	return listPartitions(zones, permissionSet, list)
+}
 
-	results := make([][]T, len(zones))
-	errs := make([]error, len(zones))
+// listAllRegions calls list against every region the product is offered in,
+// narrowed to the connection's --regions filter.
+func listAllRegions[T any](runtime *plugin.Runtime, available []scw.Region, permissionSet string, list func(r scw.Region) ([]T, error)) ([]T, error) {
+	regions, err := conn(runtime).Regions(available)
+	if err != nil {
+		return nil, err
+	}
+	return listPartitions(regions, permissionSet, list)
+}
+
+// maxConcurrentPartitions bounds the concurrent list calls of one
+// collection. Buckets are listed per region and project, so an organization
+// with many projects would otherwise open hundreds of requests at once.
+const maxConcurrentPartitions = 16
+
+// listPartitions calls list against every partition (a zone, a region, or a
+// region and project) concurrently and returns the items in partition order.
+// A partition that refuses the call (ADR 046 §8) is logged and skipped so the
+// other partitions' data survives; any other failure fails the whole list
+// rather than presenting a partial one as complete.
+func listPartitions[P fmt.Stringer, T any](partitions []P, permissionSet string, list func(p P) ([]T, error)) ([]T, error) {
+	results := make([][]T, len(partitions))
+	errs := make([]error, len(partitions))
+	sem := make(chan struct{}, maxConcurrentPartitions)
 	var wg sync.WaitGroup
-	for i := range zones {
+	for i := range partitions {
 		wg.Go(func() {
-			items, err := list(zones[i])
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			items, err := list(partitions[i])
 			results[i] = items
 			errs[i] = classifyError(err, permissionSet)
 		})
 	}
 	wg.Wait()
 
-	names := make([]string, len(zones))
-	for i := range zones {
-		names[i] = string(zones[i])
+	names := make([]string, len(partitions))
+	for i := range partitions {
+		names[i] = partitions[i].String()
 	}
 	return mergeZoneResults(names, results, errs)
 }
 
-// mergeZoneResults joins the per-zone answers in zone order. A refused zone
-// is skipped so the others' data survives, but when no zone answered at all
+// mergeZoneResults joins the per-partition answers in order. A refused
+// partition is skipped so the others' data survives, but when none answered at all
 // the refusal is returned: an empty list would claim the organization has
 // none of the resource, which nothing established.
 func mergeZoneResults[T any](zones []string, results [][]T, errs []error) ([]T, error) {
@@ -126,7 +178,7 @@ func mergeZoneResults[T any](zones []string, results [][]T, errs []error) ([]T, 
 	for i, z := range zones {
 		if errs[i] != nil {
 			if isRefusal(errs[i]) {
-				log.Debug().Err(errs[i]).Str("zone", z).Msg("scaleway> skipping zone")
+				log.Debug().Err(errs[i]).Str("partition", z).Msg("scaleway> skipping refused partition")
 				if refusal == nil {
 					refusal = errs[i]
 				}
@@ -153,9 +205,65 @@ func root(runtime *plugin.Runtime) (*mqlScaleway, error) {
 	return res.(*mqlScaleway), nil
 }
 
-// mqlScalewayInternal holds the id indexes of the once-fetched lists.
+// mqlScalewayInternal holds the id indexes of the once-fetched lists and
+// the per-region lists that sub-resources are served from.
 type mqlScalewayInternal struct {
 	indexes idIndexes
+	// Container Registry images of a region, by namespace id
+	registryImages partitionCache[scw.Region, map[string][]*registry.Image]
+}
+
+// partitionCache holds one value per partition (a zone or a region), read
+// with fetch on first use. Partitions are fetched independently, and a
+// failed fetch is not kept, so the next caller tries again.
+type partitionCache[K comparable, V any] struct {
+	mu      sync.Mutex
+	entries map[K]*partitionEntry[V]
+}
+
+type partitionEntry[V any] struct {
+	mu   sync.Mutex
+	done bool
+	val  V
+}
+
+func (c *partitionCache[K, V]) get(key K, fetch func() (V, error)) (V, error) {
+	c.mu.Lock()
+	if c.entries == nil {
+		c.entries = map[K]*partitionEntry[V]{}
+	}
+	e, ok := c.entries[key]
+	if !ok {
+		e = &partitionEntry[V]{}
+		c.entries[key] = e
+	}
+	c.mu.Unlock()
+
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.done {
+		return e.val, nil
+	}
+	v, err := fetch()
+	if err != nil {
+		var zero V
+		return zero, err
+	}
+	e.val, e.done = v, true
+	return v, nil
+}
+
+// groupBy groups items by key, keeping their order and skipping nil items.
+func groupBy[T any, K comparable](items []*T, key func(*T) K) map[K][]*T {
+	out := map[K][]*T{}
+	for _, it := range items {
+		if it == nil {
+			continue
+		}
+		k := key(it)
+		out[k] = append(out[k], it)
+	}
+	return out
 }
 
 // idIndexes maps each list a lookup ran against to an id index of it, built
@@ -303,4 +411,18 @@ func tagsToAny(tags []string) []any {
 
 func strsToAny(ss []string) []any {
 	return tagsToAny(ss)
+}
+
+// isS3Code reports an Object Storage error with one of the given codes.
+func isS3Code(err error, codes ...string) bool {
+	var apiErr smithy.APIError
+	if !errors.As(err, &apiErr) {
+		return false
+	}
+	for _, c := range codes {
+		if apiErr.ErrorCode() == c {
+			return true
+		}
+	}
+	return false
 }

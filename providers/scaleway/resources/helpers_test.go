@@ -6,9 +6,13 @@ package resources
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
+	"time"
 
 	instance "github.com/scaleway/scaleway-sdk-go/api/instance/v1"
 	"github.com/scaleway/scaleway-sdk-go/scw"
@@ -193,4 +197,62 @@ func TestLookupByID(t *testing.T) {
 	empty, err := pickIndexed(runtime, nil, []string{"p1"}, idOf)
 	require.NoError(t, err)
 	assert.Empty(t, empty)
+}
+
+func TestClassifyDNSNotFound(t *testing.T) {
+	// Synthetic: a region whose endpoint does not resolve; no target showed this.
+	err := classifyError(&net.DNSError{Err: "no such host", Name: "s3.xx-yyy.scw.cloud", IsNotFound: true}, permObjectReadOnly)
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_NOT_APPLICABLE, llx.KindOf(err))
+	assert.True(t, isRefusal(err), "a region without the product is skipped, not fatal")
+}
+
+type testPartition string
+
+func (p testPartition) String() string { return string(p) }
+
+func TestListPartitionsBoundsConcurrency(t *testing.T) {
+	// Synthetic: many partitions; no target showed this.
+	parts := make([]testPartition, 100)
+	for i := range parts {
+		parts[i] = testPartition(fmt.Sprint(i))
+	}
+	var mu sync.Mutex
+	running, peak := 0, 0
+	out, err := listPartitions(parts, "", func(p testPartition) ([]string, error) {
+		mu.Lock()
+		running++
+		peak = max(peak, running)
+		mu.Unlock()
+		time.Sleep(time.Millisecond)
+		mu.Lock()
+		running--
+		mu.Unlock()
+		return []string{string(p)}, nil
+	})
+	require.NoError(t, err)
+	assert.Len(t, out, 100)
+	assert.Equal(t, "0", out[0], "results keep partition order")
+	assert.Equal(t, "99", out[99])
+	assert.LessOrEqual(t, peak, maxConcurrentPartitions)
+}
+
+func TestPartitionCache(t *testing.T) {
+	var c partitionCache[scw.Region, int]
+	calls := 0
+	fetch := func() (int, error) { calls++; return 42, nil }
+
+	v, err := c.get(scw.RegionFrPar, fetch)
+	require.NoError(t, err)
+	assert.Equal(t, 42, v)
+	_, err = c.get(scw.RegionFrPar, fetch)
+	require.NoError(t, err)
+	assert.Equal(t, 1, calls, "a partition is fetched once")
+
+	// Synthetic: a failed fetch is not kept; the next caller fetches again.
+	_, err = c.get(scw.RegionNlAms, func() (int, error) { calls++; return 0, errors.New("503") })
+	require.Error(t, err)
+	v, err = c.get(scw.RegionNlAms, fetch)
+	require.NoError(t, err)
+	assert.Equal(t, 42, v)
+	assert.Equal(t, 3, calls)
 }

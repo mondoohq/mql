@@ -14,7 +14,9 @@ option root = "scaleway"
 // keys, applications, groups, and policies) are listed once. Zonal Instance
 // resources (servers, security groups, flexible IPs, volumes, and snapshots)
 // are collected from every zone the connection is scoped to, and each carries
-// its `zone`.
+// its `zone`. Regional resources (Object Storage buckets and Container
+// Registry namespaces) are collected from every region the connection is
+// scoped to, and each carries its `region`.
 scaleway @root {
   // Projects in the organization
   projects() []scaleway.project
@@ -40,6 +42,12 @@ scaleway @root {
   instanceVolumes() []scaleway.instance.volume
   // Instance snapshots in all zones
   instanceSnapshots() []scaleway.instance.snapshot
+  // Regions the connection queries for regional resources, for example fr-par
+  regions() []string
+  // Object Storage buckets of every project in all regions
+  objectBuckets() []scaleway.object.bucket
+  // Container Registry namespaces in all regions
+  registryNamespaces() []scaleway.registry.namespace
 }
 
 // Scaleway organization account
@@ -513,4 +521,122 @@ private scaleway.instance.snapshot @defaults("name type sizeGb") {
   project() scaleway.project
   // Volume the snapshot was taken from; null when that volume no longer exists
   baseVolume() scaleway.instance.volume
+}
+
+// Scaleway Object Storage bucket
+//
+// An S3-compatible bucket: its project, versioning, object lock, ACL grants,
+// bucket policy, CORS and lifecycle rules, static website hosting, and
+// whether it is readable by anyone on the internet. Buckets are listed per
+// project and region.
+private scaleway.object.bucket @defaults("name region") {
+  // Bucket name
+  name string
+  // Region of the bucket, for example fr-par
+  region string
+  // Virtual-hosted endpoint of the bucket, for example https://my-bucket.s3.fr-par.scw.cloud
+  endpoint string
+  // Object Storage API endpoint of the bucket's region
+  apiEndpoint string
+  // When the bucket was created
+  createdAt time
+  // Project the bucket belongs to
+  project() scaleway.project
+  // Tags
+  tags() map[string]string
+  // Whether versioning is enabled
+  //
+  // False when versioning was never enabled or is suspended.
+  versioningEnabled() bool
+  // Whether object lock is enabled
+  objectLockEnabled() bool
+  // Owner of the bucket's ACL, with its id and display name
+  aclOwner() dict
+  // ACL grants
+  //
+  // Each grant has `permission` (FULL_CONTROL, WRITE, WRITE_ACP, READ, or READ_ACP) and a `grantee`
+  // with `type` (CanonicalUser or Group), and `id` and `displayName` for a user or `uri` for a group.
+  aclGrants() []dict
+  // Bucket policy document; null when the bucket has no policy
+  policy() dict
+  // CORS rules, each with allowedHeaders, allowedMethods, allowedOrigins, exposeHeaders, and maxAgeSeconds
+  corsRules() []dict
+  // Lifecycle rules, each with id, prefix, enabled, and its expiration and transition settings
+  lifecycleRules() []dict
+  // Whether the bucket serves a static website
+  websiteEnabled() bool
+  // Whether anyone on the internet can read or write the bucket
+  //
+  // True when an ACL grant gives any permission to the AllUsers or AuthenticatedUsers group
+  // (AuthenticatedUsers is any Scaleway user, in any organization), or when an Allow statement of
+  // the bucket policy names every principal ("*") and has no Condition.
+  isPublic() bool
+}
+
+// Scaleway Container Registry namespace
+//
+// A registry namespace that holds container images: its endpoint, whether it
+// is public, size, image count, status, and images.
+private scaleway.registry.namespace @defaults("name region isPublic") {
+  // Namespace ID
+  id string
+  // Namespace name
+  name string
+  // Description
+  description string
+  // Region of the namespace, for example fr-par
+  region string
+  // Endpoint to push and pull images, for example rg.fr-par.scw.cloud/my-namespace
+  endpoint string
+  // Whether images in the namespace are public by default
+  //
+  // An image's own visibility can override this; see the image's isPublic.
+  isPublic bool
+  // Namespace status: ready, deleting, error, or locked
+  status string
+  // Status message; empty unless the status is error or locked
+  statusMessage string
+  // Size of the namespace in bytes
+  sizeBytes int
+  // Number of images in the namespace
+  imageCount int
+  // When the namespace was created
+  createdAt time
+  // When the namespace was last updated
+  updatedAt time
+  // Project the namespace belongs to
+  project() scaleway.project
+  // Images in the namespace
+  images() []scaleway.registry.image
+}
+
+// Scaleway Container Registry image
+//
+// A container image in a registry namespace: its visibility, whether it is
+// public, size, status, and tags.
+private scaleway.registry.image @defaults("name isPublic") {
+  // Image ID
+  id string
+  // Image name
+  name string
+  // Visibility of the image
+  //
+  // One of inherit (follows the namespace's isPublic), public, or private.
+  visibility string
+  // Whether anyone can pull the image
+  //
+  // True when the visibility is public, or inherit in a public namespace.
+  isPublic bool
+  // Image status: ready, locked, error, or deleting
+  status string
+  // Size of the image in bytes
+  sizeBytes int
+  // Tag names of the image, for example latest
+  tags []string
+  // When the image was created
+  createdAt time
+  // When the image was last updated
+  updatedAt time
+  // Namespace the image belongs to
+  namespace() scaleway.registry.namespace
 }

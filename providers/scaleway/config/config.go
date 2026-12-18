@@ -30,9 +30,9 @@ var Config = plugin.Provider{
 			Short: "a Scaleway organization",
 			Long: fmt.Sprintf(`
 Use the scaleway provider to query the organization, projects, IAM users,
-API keys, applications, groups and policies, and the Instance servers,
-security groups, flexible IPs, volumes and snapshots of a Scaleway
-organization.
+API keys, applications, groups and policies, the Instance servers, security
+groups, flexible IPs, volumes and snapshots, the Object Storage buckets, and
+the Container Registry namespaces and images of a Scaleway organization.
 
 Authenticate with a Scaleway API key (access key and secret key):
 
@@ -40,8 +40,8 @@ Authenticate with a Scaleway API key (access key and secret key):
 
 You can also set the %s and %s environment variables. The
 organization is read from --organization-id or %s, and
-otherwise from the bearer of the API key. Restrict the zones queried with
---zones fr-par-1,nl-ams-1.
+otherwise from the bearer of the API key. Restrict the zones and regions
+queried with --zones fr-par-1,nl-ams-1 and --regions fr-par,nl-ams.
 `, connection.SCW_ACCESS_KEY_VAR, connection.SCW_SECRET_KEY_VAR, connection.SCW_ORGANIZATION_ID_VAR),
 			MinArgs:   0,
 			MaxArgs:   0,
@@ -75,6 +75,11 @@ otherwise from the bearer of the API key. Restrict the zones queried with
 					Long: connection.OPTION_ZONES,
 					Type: plugin.FlagType_List,
 					Desc: "Restrict the zones queried, for example fr-par-1,nl-ams-1 (env: SCW_ZONES)",
+				},
+				{
+					Long: connection.OPTION_REGIONS,
+					Type: plugin.FlagType_List,
+					Desc: "Restrict the regions queried, for example fr-par,nl-ams (env: SCW_REGIONS)",
 				},
 			},
 		},
