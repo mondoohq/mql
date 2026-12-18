@@ -626,6 +626,22 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"godaddy": {
+		Provider: &plugin.Provider{
+			Name:            "godaddy",
+			ID:              "go.mondoo.com/mql/providers/godaddy",
+			ConnectionTypes: []string{"godaddy"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "godaddy",
+					Use:   "godaddy",
+					Short: "a GoDaddy account",
+				},
+			},
+		},
+	},
+
 	"google-workspace": {
 		Provider: &plugin.Provider{
 			Name:            "google-workspace",
