@@ -117,3 +117,84 @@ func TestConnectionDatabaseOptions(t *testing.T) {
 	// Synthetic: a database connection without options.
 	assert.Equal(t, databaseOptions{}, connectionDatabaseOptions(db.Strategy, nil))
 }
+
+func TestConnectionOidcOptions(t *testing.T) {
+	// Synthetic: OIDC connection with every token and userinfo setting, keys
+	// as in the go-auth0 v3.15.0 ConnectionOptionsOidc struct tags; no target showed this.
+	oidc := decodeConnection(t, `{
+		"id": "con_1",
+		"strategy": "oidc",
+		"options": {
+			"token_endpoint_auth_method": "private_key_jwt",
+			"token_endpoint_auth_signing_alg": "PS256",
+			"dpop_signing_alg": "ES256",
+			"id_token_signed_response_algs": ["RS256", "PS256"],
+			"enable_pushed_authorization_requests": true,
+			"send_back_channel_nonce": false,
+			"require_id_token_encrypted_response": true,
+			"id_token_encrypted_response_alg": "RSA-OAEP-256",
+			"id_token_encrypted_response_encs": ["A256GCM"],
+			"require_userinfo_encrypted_response": false,
+			"userinfo_encrypted_response_alg": "ECDH-ES",
+			"userinfo_encrypted_response_encs": ["A128CBC-HS256", "A256GCM"],
+			"require_userinfo_signed_response": true,
+			"userinfo_signed_response_algs": ["ES384"]
+		}
+	}`)
+	got := connectionOidcOptions(oidc.Strategy, connectionOptions(oidc))
+	require.NotNil(t, got.tokenEndpointAuthMethod)
+	assert.Equal(t, "private_key_jwt", *got.tokenEndpointAuthMethod)
+	require.NotNil(t, got.tokenEndpointAuthSigningAlgorithm)
+	assert.Equal(t, "PS256", *got.tokenEndpointAuthSigningAlgorithm)
+	require.NotNil(t, got.dpopSigningAlgorithm)
+	assert.Equal(t, "ES256", *got.dpopSigningAlgorithm)
+	assert.Equal(t, []any{"RS256", "PS256"}, got.idTokenSigningAlgorithms)
+	require.NotNil(t, got.pushedAuthorizationRequestsEnabled)
+	assert.True(t, *got.pushedAuthorizationRequestsEnabled)
+	require.NotNil(t, got.backChannelNonceEnabled)
+	assert.False(t, *got.backChannelNonceEnabled)
+	require.NotNil(t, got.idTokenEncryptionRequired)
+	assert.True(t, *got.idTokenEncryptionRequired)
+	require.NotNil(t, got.idTokenEncryptionAlgorithm)
+	assert.Equal(t, "RSA-OAEP-256", *got.idTokenEncryptionAlgorithm)
+	assert.Equal(t, []any{"A256GCM"}, got.idTokenContentEncryptionAlgorithms)
+	require.NotNil(t, got.userinfoEncryptionRequired)
+	assert.False(t, *got.userinfoEncryptionRequired)
+	require.NotNil(t, got.userinfoEncryptionAlgorithm)
+	assert.Equal(t, "ECDH-ES", *got.userinfoEncryptionAlgorithm)
+	assert.Equal(t, []any{"A128CBC-HS256", "A256GCM"}, got.userinfoContentEncryptionAlgorithms)
+	require.NotNil(t, got.userinfoSigningRequired)
+	assert.True(t, *got.userinfoSigningRequired)
+	assert.Equal(t, []any{"ES384"}, got.userinfoSigningAlgorithms)
+
+	// Synthetic: an Okta connection carries the ID token settings but no
+	// userinfo settings, so those stay null even if the keys appear.
+	okta := decodeConnection(t, `{
+		"id": "con_2",
+		"strategy": "okta",
+		"options": {
+			"require_id_token_encrypted_response": false,
+			"id_token_signed_response_algs": [],
+			"require_userinfo_signed_response": true
+		}
+	}`)
+	got = connectionOidcOptions(okta.Strategy, connectionOptions(okta))
+	require.NotNil(t, got.idTokenEncryptionRequired)
+	assert.False(t, *got.idTokenEncryptionRequired)
+	assert.NotNil(t, got.idTokenSigningAlgorithms)
+	assert.Empty(t, got.idTokenSigningAlgorithms)
+	assert.Nil(t, got.userinfoSigningRequired)
+	assert.Nil(t, got.tokenEndpointAuthMethod)
+	assert.Nil(t, got.idTokenContentEncryptionAlgorithms)
+
+	// Synthetic: a database connection with the same keys keeps every field null.
+	db := decodeConnection(t, `{
+		"id": "con_3",
+		"strategy": "auth0",
+		"options": {"token_endpoint_auth_method": "client_secret_post", "require_id_token_encrypted_response": true}
+	}`)
+	assert.Equal(t, oidcOptions{}, connectionOidcOptions(db.Strategy, connectionOptions(db)))
+
+	// Synthetic: an OIDC connection without options.
+	assert.Equal(t, oidcOptions{}, connectionOidcOptions(oidc.Strategy, nil))
+}
