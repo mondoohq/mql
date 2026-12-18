@@ -1,0 +1,12 @@
+{
+  "name": "alias-demo",
+  "version": "1.0.0",
+  "lockfileVersion": 1,
+  "requires": true,
+  "dependencies": {
+    "request": {
+      "version": "npm:@cypress/request@3.0.10",
+      "resolved": "https://registry.npmjs.org/@cypress/request/-/request-3.0.10.tgz"
+    }
+  }
+}
