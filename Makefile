@@ -299,6 +299,7 @@ PROVIDERS := \
 	proxmox \
 	redfish \
 	redisdb \
+	sentry \
 	shodan \
 	slack \
 	snowflake \
