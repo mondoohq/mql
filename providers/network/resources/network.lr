@@ -681,6 +681,72 @@ domainName @defaults("fqdn") @global {
   tldIcannManaged bool
   // Domain labels
   labels []string
+  // Registration data of the registrable domain, read over RDAP
+  //
+  // Looks up the registrable domain (`example.com` for `www.example.com`) at
+  // the RDAP server that IANA's bootstrap registry lists for its TLD. Null for
+  // an IP address and for a name the registry reports as not registered. A TLD
+  // whose registry runs no RDAP service is an error of kind not applicable.
+  registration() domainName.registrationRecord
+}
+
+// Domain registration record
+//
+// Registration data a domain's registry publishes over RDAP (RFC 9083): the
+// registrar and its IANA id, the registration, expiration and last-changed
+// dates, the status codes, the delegated nameservers, and whether the
+// delegation is DNSSEC signed. Contact data of people is never read; the
+// only registrant detail is an organization name the registry or registrar
+// publishes, for example
+// `domainName("example.com").registration.expiresAt > time.now + 30 * time.day`.
+private domainName.registrationRecord @defaults("ldhName registrarName expiresAt") {
+  // Registered domain name in letters-digits-hyphen form, lower case
+  ldhName string
+  // Registry object identifier of the domain
+  handle string
+  // Name of the sponsoring registrar
+  registrarName string
+  // IANA Registrar ID of the sponsoring registrar
+  //
+  // Null when the registry publishes none, which is common for country-code
+  // TLDs whose registrars are not ICANN accredited.
+  registrarIanaId int
+  // When the domain was registered
+  registeredAt time
+  // When the registration expires
+  expiresAt time
+  // When the registration was last changed at the registry
+  lastChangedAt time
+  // RDAP status values as published
+  //
+  // RFC 9083 status strings, for example `client transfer prohibited` or
+  // `active`. Use `eppStatus` to match on EPP status codes instead.
+  status []string
+  // EPP status codes of the registration
+  //
+  // The `status` values mapped to EPP codes per RFC 8056, for example
+  // `clientTransferProhibited`, `serverDeleteProhibited` or `ok`. RDAP values
+  // with no EPP counterpart are left out.
+  eppStatus []string
+  // Whether a registrar or registry transfer lock is set
+  //
+  // True when `eppStatus` contains `clientTransferProhibited` or
+  // `serverTransferProhibited`.
+  transferLocked bool
+  // Nameservers the domain is delegated to at the registry
+  nameservers []dns
+  // Whether the registry publishes a DS record for the domain
+  //
+  // The RDAP `secureDNS.delegationSigned` flag. Null when the registry does
+  // not report it.
+  delegationSigned bool
+  // Registrant organization, where published
+  //
+  // The organization of the registrant contact. Null when the registry and
+  // the registrar both redact it or publish none. When the registry carries no
+  // registrant at all, as thin registries such as .com do, the registrar's
+  // RDAP record linked from the registry answer is read instead.
+  registrantOrganization() string
 }
 
 // DNS resource
