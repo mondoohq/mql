@@ -115,6 +115,7 @@ To learn about Mondoo Platform, read the [Mondoo Platform docs](https://mondoo.c
 | AWS EC2 instances             | `ssh`                      | `mql shell ssh user@host`                                                                                                                       |
 | Azure DevOps organizations    | `azuredevops org`          | `mql shell azuredevops org ORG_NAME --token PAT`                                                                                                |
 | Azure DevOps repositories     | `azuredevops repo`         | `mql shell azuredevops repo ORG_NAME/PROJECT/REPO --token PAT`                                                                                  |
+| Bitbucket workspaces          | `bitbucket`                | `mql shell bitbucket --workspace WORKSPACE --token TOKEN`                                                                                       |
 | Bitwarden organizations       | `bitwarden`                | `mql shell bitwarden --client-id CLIENT_ID --client-secret CLIENT_SECRET`                                                                       |
 | Cisco IOS XE, IOS XR, NX-OS   | `cisco`                    | `mql shell cisco admin@DEVICE_IP --ask-pass`                                                                                                    |
 | Cisco ACI fabrics (APIC)      | `apic`                     | `mql shell apic --hostname APIC_HOST --username admin --ask-pass`                                                                               |

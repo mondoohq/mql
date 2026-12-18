@@ -149,7 +149,7 @@ var DefaultProviders Providers = map[string]*Provider{
 				{
 					Name:  "atlassian",
 					Use:   "atlassian",
-					Short: "an Atlassian Cloud Jira, Confluence or Bitbucket instance",
+					Short: "an Atlassian Cloud organization, Jira or Confluence instance",
 				},
 			},
 		},
@@ -246,6 +246,21 @@ var DefaultProviders Providers = map[string]*Provider{
 					Name:  "bigip",
 					Use:   "bigip",
 					Short: "an F5 BIG-IP load balancer",
+				},
+			},
+		},
+	},
+
+	"bitbucket": {
+		Provider: &plugin.Provider{
+			Name:            "bitbucket",
+			ID:              "go.mondoo.com/mql/providers/bitbucket",
+			ConnectionTypes: []string{"bitbucket"},
+			Connectors: []plugin.Connector{
+				{
+					Name:  "bitbucket",
+					Use:   "bitbucket",
+					Short: "a Bitbucket Cloud workspace",
 				},
 			},
 		},
