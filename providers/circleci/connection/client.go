@@ -316,6 +316,8 @@ type AdvancedSettings struct {
 	DisableSsh                 *bool    `json:"disable_ssh"`
 	SetGithubStatus            *bool    `json:"set_github_status"`
 	AutocancelBuilds           *bool    `json:"autocancel_builds"`
+	OSS                        *bool    `json:"oss"`
+	SetupWorkflows             *bool    `json:"setup_workflows"`
 	PrOnlyBranchOverrides      []string `json:"pr_only_branch_overrides"`
 }
 
@@ -428,6 +430,7 @@ type ContextEnvVar struct {
 	Variable  string `json:"variable"`
 	ContextID string `json:"context_id"`
 	CreatedAt string `json:"created_at"`
+	UpdatedAt string `json:"updated_at"`
 }
 
 // ContextEnvVarListResponse is the paginated response from
@@ -457,7 +460,8 @@ func (c *Client) ListContextEnvVars(ctx context.Context, contextId, pageToken st
 // suffix of the value, which is real secret material and is deliberately
 // not read.
 type ProjectEnvVar struct {
-	Name string `json:"name"`
+	Name      string `json:"name"`
+	CreatedAt string `json:"created-at"`
 }
 
 // ProjectEnvVarListResponse is the paginated response from
@@ -562,6 +566,8 @@ type Webhook struct {
 	SigningSecret string
 	Events        []string
 	Scope         WebhookScope
+	CreatedAt     string
+	UpdatedAt     string
 }
 
 // UnmarshalJSON reads the two keys that CircleCI has spelled in two ways.
@@ -581,6 +587,10 @@ func (w *Webhook) UnmarshalJSON(data []byte) error {
 		SigningSecretAlt string       `json:"signing-secret"`
 		Events           []string     `json:"events"`
 		Scope            WebhookScope `json:"scope"`
+		CreatedAt        string       `json:"created_at"`
+		CreatedAtAlt     string       `json:"created-at"`
+		UpdatedAt        string       `json:"updated_at"`
+		UpdatedAtAlt     string       `json:"updated-at"`
 	}
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return err
@@ -593,6 +603,14 @@ func (w *Webhook) UnmarshalJSON(data []byte) error {
 		SigningSecret: raw.SigningSecret,
 		Events:        raw.Events,
 		Scope:         raw.Scope,
+		CreatedAt:     raw.CreatedAt,
+		UpdatedAt:     raw.UpdatedAt,
+	}
+	if w.CreatedAt == "" {
+		w.CreatedAt = raw.CreatedAtAlt
+	}
+	if w.UpdatedAt == "" {
+		w.UpdatedAt = raw.UpdatedAtAlt
 	}
 	if w.VerifyTLS == nil {
 		w.VerifyTLS = raw.VerifyTLSAlt

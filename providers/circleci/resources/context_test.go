@@ -6,7 +6,7 @@ package resources
 import "testing"
 
 // TestRestrictionNamesProject pins which restrictions resolve to a project.
-// A group ID or an expression in restrictionValue must not be looked up as
+// A group ID or an expression in value must not be looked up as
 // a project ID.
 //
 // Synthetic: restriction types from CircleCI's OpenAPI document (project,

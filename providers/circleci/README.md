@@ -93,7 +93,7 @@ mql> circleci.projects.checkoutKeys.where( type != "deploy-key" ) { fingerprint 
 **Context environment variable names (values are never returned by the API)**
 
 ```shell
-mql> circleci.contexts { name environmentVariables { variable } }
+mql> circleci.contexts { name environmentVariables { name } }
 ```
 
 ## Resources

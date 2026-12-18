@@ -14,7 +14,8 @@ circleci.context.createdAt 14.0.0
 circleci.context.environmentVariable 14.0.0
 circleci.context.environmentVariable.context 14.0.0
 circleci.context.environmentVariable.createdAt 14.0.0
-circleci.context.environmentVariable.variable 14.0.0
+circleci.context.environmentVariable.name 14.0.0
+circleci.context.environmentVariable.updatedAt 14.0.0
 circleci.context.environmentVariables 14.0.0
 circleci.context.id 14.0.0
 circleci.context.name 14.0.0
@@ -24,8 +25,8 @@ circleci.context.restriction.context 14.0.0
 circleci.context.restriction.id 14.0.0
 circleci.context.restriction.name 14.0.0
 circleci.context.restriction.project 14.0.0
-circleci.context.restriction.restrictionType 14.0.0
-circleci.context.restriction.restrictionValue 14.0.0
+circleci.context.restriction.type 14.0.0
+circleci.context.restriction.value 14.0.0
 circleci.context.restrictions 14.0.0
 circleci.contexts 14.0.0
 circleci.me 14.0.0
@@ -46,6 +47,7 @@ circleci.project.checkoutKeys 14.0.0
 circleci.project.defaultBranch 14.0.0
 circleci.project.disableSsh 14.0.0
 circleci.project.environmentVariable 14.0.0
+circleci.project.environmentVariable.createdAt 14.0.0
 circleci.project.environmentVariable.name 14.0.0
 circleci.project.environmentVariable.project 14.0.0
 circleci.project.environmentVariables 14.0.0
@@ -53,8 +55,11 @@ circleci.project.forksReceiveSecretEnvVars 14.0.0
 circleci.project.id 14.0.0
 circleci.project.name 14.0.0
 circleci.project.organization 14.0.0
+circleci.project.oss 14.0.0
 circleci.project.prOnlyBranchOverrides 14.0.0
 circleci.project.setGithubStatus 14.0.0
+circleci.project.setupWorkflows 14.0.0
+circleci.project.slug 14.0.0
 circleci.project.vcsProvider 14.0.0
 circleci.project.vcsUrl 14.0.0
 circleci.project.webhooks 14.0.0
@@ -76,10 +81,12 @@ circleci.user.id 14.0.0
 circleci.user.login 14.0.0
 circleci.user.name 14.0.0
 circleci.webhook 14.0.0
+circleci.webhook.createdAt 14.0.0
 circleci.webhook.events 14.0.0
 circleci.webhook.id 14.0.0
 circleci.webhook.name 14.0.0
 circleci.webhook.project 14.0.0
 circleci.webhook.signingSecretSet 14.0.0
+circleci.webhook.updatedAt 14.0.0
 circleci.webhook.url 14.0.0
 circleci.webhook.verifyTls 14.0.0

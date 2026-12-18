@@ -58,6 +58,8 @@ var advancedSettingsFields = []struct {
 	{"disable_ssh", func(s connection.AdvancedSettings) *bool { return s.DisableSsh }},
 	{"set_github_status", func(s connection.AdvancedSettings) *bool { return s.SetGithubStatus }},
 	{"autocancel_builds", func(s connection.AdvancedSettings) *bool { return s.AutocancelBuilds }},
+	{"oss", func(s connection.AdvancedSettings) *bool { return s.OSS }},
+	{"setup_workflows", func(s connection.AdvancedSettings) *bool { return s.SetupWorkflows }},
 }
 
 // TestAdvancedSettingsPinsEachBooleanTag decodes a settings payload carrying
@@ -214,9 +216,11 @@ var webhookSpellings = []struct {
 	name          string
 	verifyTLS     string
 	signingSecret string
+	createdAt     string
+	updatedAt     string
 }{
-	{"underscore", "verify_tls", "signing_secret"},
-	{"hyphen", "verify-tls", "signing-secret"},
+	{"underscore", "verify_tls", "signing_secret", "created_at", "updated_at"},
+	{"hyphen", "verify-tls", "signing-secret", "created-at", "updated-at"},
 }
 
 // TestWebhookDecodesBothSpellings pins the webhook record. A key that is not
@@ -234,9 +238,11 @@ func TestWebhookDecodesBothSpellings(t *testing.T) {
 				"url": "https://example.com/hook",
 				%q: false,
 				%q: "****",
+				%q: "2026-01-02T03:04:05Z",
+				%q: "2026-02-03T04:05:06Z",
 				"events": ["workflow-completed", "job-completed"],
 				"scope": {"id": "00000000-0000-0000-0000-000000000002", "type": "project"}
-			}`, sp.verifyTLS, sp.signingSecret)
+			}`, sp.verifyTLS, sp.signingSecret, sp.createdAt, sp.updatedAt)
 
 			var rec connection.Webhook
 			if err := json.Unmarshal([]byte(payload), &rec); err != nil {
@@ -253,6 +259,9 @@ func TestWebhookDecodesBothSpellings(t *testing.T) {
 			}
 			// A reported false is the finding; it must be distinguishable from nil.
 			wantBool(t, sp.verifyTLS, rec.VerifyTLS, false)
+			if rec.CreatedAt != "2026-01-02T03:04:05Z" || rec.UpdatedAt != "2026-02-03T04:05:06Z" {
+				t.Errorf("timestamps: got created %q, updated %q", rec.CreatedAt, rec.UpdatedAt)
+			}
 			if rec.SigningSecret != "****" {
 				t.Errorf("%s: got %q", sp.signingSecret, rec.SigningSecret)
 			}

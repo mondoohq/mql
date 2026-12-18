@@ -61,8 +61,9 @@ func (c *mqlCircleciContext) environmentVariables() ([]any, error) {
 		for _, v := range resp.Items {
 			res, err := CreateResource(c.MqlRuntime, "circleci.context.environmentVariable", map[string]*llx.RawData{
 				"__id":      llx.StringData(c.Id.Data + "/" + v.Variable),
-				"variable":  llx.StringData(v.Variable),
+				"name":      llx.StringData(v.Variable),
 				"createdAt": llx.TimeDataPtr(parseCircleciTime(v.CreatedAt)),
+				"updatedAt": llx.TimeDataPtr(parseCircleciTime(v.UpdatedAt)),
 			})
 			if err != nil {
 				return nil, err
@@ -99,11 +100,11 @@ func (c *mqlCircleciContext) restrictions() ([]any, error) {
 		}
 		for _, r := range resp.Items {
 			res, err := CreateResource(c.MqlRuntime, "circleci.context.restriction", map[string]*llx.RawData{
-				"__id":             llx.StringData(r.ID),
-				"id":               llx.StringData(r.ID),
-				"name":             llx.StringData(r.Name),
-				"restrictionType":  llx.StringData(r.RestrictionType),
-				"restrictionValue": llx.StringData(r.RestrictionValue),
+				"__id":  llx.StringData(r.ID),
+				"id":    llx.StringData(r.ID),
+				"name":  llx.StringData(r.Name),
+				"type":  llx.StringData(r.RestrictionType),
+				"value": llx.StringData(r.RestrictionValue),
 			})
 			if err != nil {
 				return nil, err
@@ -159,7 +160,7 @@ func (v *mqlCircleciContextEnvironmentVariable) context() (*mqlCircleciContext, 
 // no lookup of a project by its ID, so the project is found in the list the
 // context's organization already holds.
 func (r *mqlCircleciContextRestriction) project() (*mqlCircleciProject, error) {
-	if !restrictionNamesProject(r.RestrictionType.Data, r.RestrictionValue.Data) || r.cacheContext == nil {
+	if !restrictionNamesProject(r.Type.Data, r.Value.Data) || r.cacheContext == nil {
 		r.Project.State = plugin.StateIsNull | plugin.StateIsSet
 		return nil, nil
 	}
@@ -177,7 +178,7 @@ func (r *mqlCircleciContextRestriction) project() (*mqlCircleciProject, error) {
 	}
 	for _, p := range projects.Data {
 		project := p.(*mqlCircleciProject)
-		if project.Id.Data == r.RestrictionValue.Data {
+		if project.Id.Data == r.Value.Data {
 			return project, nil
 		}
 	}

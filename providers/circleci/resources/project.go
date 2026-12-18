@@ -136,6 +136,30 @@ func (p *mqlCircleciProject) autoCancelBuilds() (bool, error) {
 	return *s.AutocancelBuilds, nil
 }
 
+func (p *mqlCircleciProject) oss() (bool, error) {
+	s, err := p.advancedSettings()
+	if err != nil {
+		return false, err
+	}
+	if s.OSS == nil {
+		p.Oss.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *s.OSS, nil
+}
+
+func (p *mqlCircleciProject) setupWorkflows() (bool, error) {
+	s, err := p.advancedSettings()
+	if err != nil {
+		return false, err
+	}
+	if s.SetupWorkflows == nil {
+		p.SetupWorkflows.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *s.SetupWorkflows, nil
+}
+
 func (p *mqlCircleciProject) prOnlyBranchOverrides() ([]any, error) {
 	s, err := p.advancedSettings()
 	if err != nil {
@@ -150,6 +174,7 @@ func newMqlCircleciProject(runtime *plugin.Runtime, p *connection.Project, org *
 		"__id":          llx.StringData(p.ID),
 		"id":            llx.StringData(p.ID),
 		"name":          llx.StringData(p.Name),
+		"slug":          llx.StringData(p.Slug),
 		"vcsProvider":   llx.StringData(p.VCSInfo.Provider),
 		"vcsUrl":        llx.StringData(p.VCSInfo.VcsURL),
 		"defaultBranch": llx.StringData(p.VCSInfo.DefaultBranch),
@@ -189,8 +214,9 @@ func (p *mqlCircleciProject) environmentVariables() ([]any, error) {
 		}
 		for _, v := range resp.Items {
 			res, err := CreateResource(p.MqlRuntime, "circleci.project.environmentVariable", map[string]*llx.RawData{
-				"__id": llx.StringData(p.Id.Data + "/" + v.Name),
-				"name": llx.StringData(v.Name),
+				"__id":      llx.StringData(p.Id.Data + "/" + v.Name),
+				"name":      llx.StringData(v.Name),
+				"createdAt": llx.TimeDataPtr(parseCircleciTime(v.CreatedAt)),
 			})
 			if err != nil {
 				return nil, err
@@ -265,6 +291,8 @@ func (p *mqlCircleciProject) webhooks() ([]any, error) {
 				"verifyTls":        llx.BoolDataPtr(w.VerifyTLS),
 				"signingSecretSet": llx.BoolData(signingSecretSet(w)),
 				"events":           llx.ArrayData(convert.SliceAnyToInterface(w.Events), types.String),
+				"createdAt":        llx.TimeDataPtr(parseCircleciTime(w.CreatedAt)),
+				"updatedAt":        llx.TimeDataPtr(parseCircleciTime(w.UpdatedAt)),
 			})
 			if err != nil {
 				return nil, err
