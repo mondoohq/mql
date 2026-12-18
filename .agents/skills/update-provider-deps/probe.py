@@ -89,6 +89,7 @@ PROVIDER_PREFIXES = {
     "alicloud":       ("github.com/alibabacloud-go/", "github.com/aliyun/"),
     "digitalocean":   ("github.com/digitalocean/godo",),
     "hetzner":        ("github.com/hetznercloud/hcloud-go",),
+    "ovhcloud":       ("github.com/ovh/go-ovh",),
     "openstack":      ("github.com/gophercloud/",),
     "stackit":        ("github.com/stackitcloud/stackit-sdk-go",),
     "hcp":            ("github.com/hashicorp/hcp-sdk-go",),

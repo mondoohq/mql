@@ -1,0 +1,46 @@
+{
+  "connectors": [
+    {
+      "name": "ovhcloud",
+      "aliases": [
+        "ovh"
+      ],
+      "flags": [
+        {
+          "long": "application-key",
+          "type": "String"
+        },
+        {
+          "long": "application-secret",
+          "type": "String",
+          "options": [
+            "Password"
+          ]
+        },
+        {
+          "long": "client-id",
+          "type": "String"
+        },
+        {
+          "long": "client-secret",
+          "type": "String",
+          "options": [
+            "Password"
+          ]
+        },
+        {
+          "long": "consumer-key",
+          "type": "String",
+          "options": [
+            "Password"
+          ]
+        },
+        {
+          "long": "endpoint",
+          "type": "String",
+          "default": "ovh-eu"
+        }
+      ]
+    }
+  ]
+}
