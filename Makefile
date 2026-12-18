@@ -294,6 +294,7 @@ PROVIDERS := \
 	opensearch \
 	openstack \
 	os \
+	planetscale \
 	portainer \
 	postgresdb \
 	proxmox \
