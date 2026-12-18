@@ -225,6 +225,7 @@ providers/mqlr/install: providers/mqlr
 PROVIDERS := \
 	activedirectory \
 	aiven \
+	akeyless \
 	alicloud \
 	ansible \
 	arista \
