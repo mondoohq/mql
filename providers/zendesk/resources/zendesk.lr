@@ -1,0 +1,655 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+import core
+
+option provider = "go.mondoo.com/mql/providers/zendesk"
+option go_package = "go.mondoo.com/mql/providers/zendesk/resources"
+option root = "zendesk"
+
+// Zendesk account
+//
+// Security posture of a Zendesk account, selected by its subdomain. The
+// `security` field holds sign-in, session, password and IP restriction
+// policy, `remoteAuthentications` lists the SAML, JWT and OpenID Connect single
+// sign-on configurations, and `settings` holds API access settings.
+// Team members (agents and admins), groups, group memberships, custom roles,
+// organizations, OAuth clients, OAuth tokens, webhooks, triggers, automations
+// and a bounded window of the audit log complete the picture.
+zendesk @root {
+  // Account subdomain
+  //
+  // The `<subdomain>` part of `https://<subdomain>.zendesk.com`.
+  subdomain() string
+  // Sign-in, session, password and IP restriction settings
+  security() zendesk.securitySettings
+  // Account-wide settings, including API access
+  settings() zendesk.accountSettings
+  // Enterprise single sign-on configurations (SAML, JWT and OpenID Connect)
+  remoteAuthentications() []zendesk.remoteAuthentication
+  // Team members: every agent and admin on the account
+  //
+  // End users (customers) are not listed.
+  teamMembers() []zendesk.user
+  // Groups of team members
+  groups() []zendesk.group
+  // Group memberships, linking team members to groups
+  groupMemberships() []zendesk.groupMembership
+  // Custom team member roles and their permissions
+  //
+  // Available on the Enterprise plan; other plans return an error.
+  customRoles() []zendesk.customRole
+  // Organizations
+  organizations() []zendesk.organization
+  // OAuth clients registered on the account
+  oauthClients() []zendesk.oauthClient
+  // OAuth access tokens issued on the account, including tokens created in Admin Center
+  oauthTokens() []zendesk.oauthToken
+  // Webhooks
+  webhooks() []zendesk.webhook
+  // Ticket triggers
+  triggers() []zendesk.trigger
+  // Automations
+  automations() []zendesk.automation
+  // Audit log entries from the last 30 days
+  //
+  // Newest first, at most 10,000 entries; a longer log is cut there and a
+  // warning is logged. Available on the Enterprise plan; other plans return
+  // an error.
+  auditLog() []zendesk.auditLogEntry
+}
+
+// Zendesk security settings
+//
+// Account security settings from Admin Center: session timeouts for team
+// members, end users and the mobile app, the maximum session duration,
+// account assumption, IP restrictions, and the sign-in policy for team members
+// (`teamMemberAuthentication`) and end users (`endUserAuthentication`).
+private zendesk.securitySettings {
+  // Whether admins can set user passwords
+  //
+  // When false, admins can only reset a password.
+  adminsCanSetUserPasswords bool
+  // Minutes of inactivity before a team member is signed out
+  teamMemberSessionTimeoutMinutes int
+  // Minutes of inactivity before an end user is signed out
+  endUserSessionTimeoutMinutes int
+  // Whether a maximum session duration applies to team members
+  maximumSessionDurationEnabled bool
+  // Minutes a team member stays signed in regardless of activity
+  maximumSessionDurationMinutes int
+  // Whether team members can use the Zendesk mobile app
+  mobileAppAccessEnabled bool
+  // Minutes of inactivity before a mobile app user is signed out
+  mobileAppSessionTimeoutMinutes int
+  // Whether Zendesk staff can assume the account for support
+  accountAssumptionEnabled bool
+  // How long account assumption stays allowed
+  //
+  // One of off, day, week, month, year or always.
+  assumptionDuration string
+  // Time account assumption expires
+  assumptionExpiresAt time
+  // Whether Content Security Policy blocking is enabled
+  cspBlockingEnabled bool
+  // Whether users are emailed when their password or email address changes
+  sensitiveFieldChangeEmailEnabled bool
+  // Time the two-factor authentication setting last changed
+  twoFactorUpdatedAt time
+  // Whether IP restrictions are enabled
+  //
+  // Restrictions apply only to Zendesk (email and password) sign-in.
+  ipRestrictionEnabled bool
+  // Whether IP restrictions apply only to team members
+  //
+  // When true, end users can reach the account from any address.
+  ipRestrictionTeamMembersOnly bool
+  // IP addresses and ranges allowed to access the account
+  ipRanges []string
+  // Sign-in policy for team members
+  teamMemberAuthentication zendesk.authenticationPolicy
+  // Sign-in policy for end users
+  endUserAuthentication zendesk.authenticationPolicy
+}
+
+// Zendesk sign-in policy
+//
+// Sign-in policy for one audience, `teamMember` or `endUser`. It
+// holds the password security level, the allowed sign-in methods, single
+// sign-on enforcement, two-factor enforcement and, for team members, the
+// custom password policy and the single sign-on bypass.
+private zendesk.authenticationPolicy {
+  // Audience the policy applies to: teamMember or endUser
+  audience string
+  // Password security policy: low, medium, high, recommended or custom
+  passwordSecurityPolicy string
+  // Numeric password security level
+  //
+  // 100 low, 200 medium, 300 high, 350 recommended, 400 custom.
+  passwordSecurityLevel int
+  // Whether email and password sign-in is allowed
+  zendeskLoginAllowed bool
+  // Whether Google sign-in is allowed
+  googleLoginAllowed bool
+  // Whether Microsoft sign-in is allowed
+  office365LoginAllowed bool
+  // Whether Facebook sign-in is allowed (end users only)
+  facebookLoginAllowed bool
+  // Whether enterprise single sign-on (SAML, JWT or OpenID Connect) is allowed
+  remoteLoginAllowed bool
+  // Whether single sign-on is required, disabling email and password sign-in
+  ssoRequired bool
+  // Whether users are sent straight to the primary single sign-on method
+  ssoAutoRedirectEnabled bool
+  // Primary external sign-in method: google, facebook, office_365 or remote
+  primaryExternalAuth string
+  // Whether two-factor authentication is required at sign-in
+  twoFactorRequired bool
+  // Two-factor methods end users may use, for example authenticator or email
+  twoFactorAllowedMethods []string
+  // How often end users are asked for a second factor
+  twoFactorAllowedFrequency string
+  // Whether Microsoft sign-in is restricted to allowed Entra ID tenants (team members only)
+  office365TenantRestricted bool
+  // Entra ID tenant IDs allowed for Microsoft sign-in (team members only)
+  office365AllowedTenantIds []string
+  // Who can still sign in with a one-time link when single sign-on fails
+  //
+  // One of owner or admins. Team members only.
+  remoteBypass string
+  // Number of recent passwords that cannot be reused (custom policy, team members only)
+  passwordHistoryLength int
+  // Minimum password length (custom policy, team members only)
+  passwordMinLength int
+  // Required password complexity (custom policy, team members only)
+  //
+  // One of none, numbers or numbers_and_special_characters.
+  passwordComplexity string
+  // Whether passwords must mix upper and lower case (custom policy, team members only)
+  passwordMixedCaseRequired bool
+  // Failed sign-in attempts allowed before lockout (custom policy, team members only)
+  failedAttemptsAllowed int
+  // Maximum run of consecutive letters or numbers (custom policy, team members only)
+  maxSequence int
+  // Whether a password may not resemble the email address (custom policy, team members only)
+  passwordEmailLocalPartDisallowed bool
+  // Days before a password expires (custom policy, team members only)
+  //
+  // Null or 0 means passwords never expire.
+  passwordMaxAgeDays int
+}
+
+// Zendesk account settings
+//
+// Account-wide settings: whether API token and end-user password access to the
+// API are enabled, the team member idle timeout, private attachments and email
+// sender authentication. The `raw` dict holds every section the API returns.
+private zendesk.accountSettings {
+  // Whether API token access is enabled
+  apiTokenAccessEnabled bool
+  // Whether end users can use their password to access the API
+  endUserApiPasswordAccessEnabled bool
+  // Whether the API agreement was accepted
+  apiAgreementAccepted bool
+  // Whether idle team members are set to away automatically
+  teamMemberIdleTimeoutEnabled bool
+  // Whether users must sign in to see ticket attachments
+  privateAttachmentsEnabled bool
+  // Whether email sender authentication is enforced for incoming email
+  emailSenderAuthenticationEnabled bool
+  // Every settings section the API returns, keyed by section name
+  raw dict
+}
+
+// Zendesk single sign-on configuration
+//
+// An enterprise single sign-on configuration: SAML, JWT or OpenID Connect. It
+// holds who may use it (team members, end users), whether it is the primary
+// method, the sign-in and sign-out URLs, IP ranges that are always sent to it,
+// and protocol metadata such as the SAML certificate fingerprint and the
+// OpenID Connect issuer. Shared secrets and client secrets are never read.
+private zendesk.remoteAuthentication @defaults("name authMode active") {
+  // Unique configuration identifier
+  id int
+  // Configuration name
+  name string
+  // Sign-in button label
+  label string
+  // Single sign-on protocol: saml, jwt or oidc
+  authMode string
+  // Whether the configuration is active
+  active bool
+  // Whether team members sign in with this configuration
+  usedByTeamMembers bool
+  // Whether end users sign in with this configuration
+  usedByEndUsers bool
+  // Whether it is the default method for team members
+  primaryForTeamMembers bool
+  // Whether it is the default method for end users
+  primaryForEndUsers bool
+  // Whether the sign-in button is shown to team members
+  canDisplayButtonToTeamMembers bool
+  // Whether the sign-in button is shown to end users
+  canDisplayButtonToEndUsers bool
+  // Priority among configurations
+  priority int
+  // Identity provider sign-in URL
+  remoteLoginUrl string
+  // URL users go to after signing out
+  remoteLogoutUrl string
+  // IP ranges always redirected to this configuration
+  //
+  // Empty means every request.
+  ipRanges []string
+  // SHA-256 fingerprint of the SAML signing certificate (SAML only)
+  fingerprint string
+  // Whether the external ID updates when a user is matched by email (JWT only)
+  externalIdUpdateEnabled bool
+  // OpenID Connect authorization flow: PKCE or authorization_code (OIDC only)
+  authFlow string
+  // Whether endpoints are discovered from the issuer (OIDC only)
+  autoDiscoveryEnabled bool
+  // Issuer identifier (OIDC only)
+  issuerUrl string
+  // Authorization endpoint (OIDC only)
+  authUrl string
+  // Token endpoint (OIDC only)
+  tokenUrl string
+  // User info endpoint (OIDC only)
+  userInfoUrl string
+  // JSON Web Key Set URL (OIDC only)
+  jwksUrl string
+  // OAuth client identifier at the identity provider (OIDC only)
+  clientId string
+  // Requested OpenID Connect scopes (OIDC only)
+  scopes []string
+}
+
+// Zendesk user
+//
+// A Zendesk user: an agent or admin (team member), or an end user referenced
+// by another record. It holds the role and custom role, whether two-factor
+// authentication is enabled, whether the user is suspended, verified or
+// restricted, the last sign-in time and the groups the user belongs to.
+private zendesk.user @defaults("name email role") {
+  // Unique user identifier
+  id int
+  // Display name
+  name string
+  // Primary email address
+  email string
+  // Role: end-user, agent or admin
+  role string
+  // Role type
+  //
+  // One of custom_agent, light_agent, chat_agent, contributor, admin or
+  // billing_admin. Null for end users and agents without a custom role.
+  roleType string
+  // Custom role assigned to the agent (Enterprise)
+  customRole() zendesk.customRole
+  // Whether the user is active (false once deleted)
+  active bool
+  // Whether the primary email address is verified
+  verified bool
+  // Whether the user is suspended
+  suspended bool
+  // Whether two-factor authentication is enabled
+  twoFactorEnabled bool
+  // Whether the agent is restricted (false for admins and unrestricted agents)
+  restrictedAgent bool
+  // Whether the user can moderate community content
+  moderator bool
+  // Whether the user can only make private comments
+  onlyPrivateComments bool
+  // Tickets the user can access: organization, groups, assigned, requested, or null for all
+  ticketRestriction string
+  // Whether the user is shared from another account
+  shared bool
+  // Whether the user is a shared agent from another account
+  sharedAgent bool
+  // Whether the agent works only in chat
+  chatOnly bool
+  // Time of the last sign-in
+  lastLoginAt time
+  // Time the user was created
+  createdAt time
+  // Time the user was last updated
+  updatedAt time
+  // Time zone
+  timeZone string
+  // Locale
+  locale string
+  // External identifier from a connected system
+  externalId string
+  // Tags
+  tags []string
+  // Organization the user belongs to
+  organization() zendesk.organization
+  // Group new tickets go to when assigned directly to the agent
+  defaultGroup() zendesk.group
+  // Groups the user is a member of
+  groups() []zendesk.group
+}
+
+// Zendesk group
+//
+// A group of team members that tickets are routed to. It holds whether the
+// group is public, the default group or deleted, and its members.
+private zendesk.group @defaults("name public") {
+  // Unique group identifier
+  id int
+  // Group name
+  name string
+  // Group description
+  description string
+  // Whether this is the account's default group
+  isDefault bool
+  // Whether the group is deleted
+  deleted bool
+  // Whether the group is public
+  //
+  // Private groups and their tickets are visible only to members.
+  public bool
+  // Time the group was created
+  createdAt time
+  // Time the group was last updated
+  updatedAt time
+  // Team members in the group
+  members() []zendesk.user
+}
+
+// Zendesk group membership
+//
+// The membership of a team member in a group, and whether it is the member's
+// default group.
+private zendesk.groupMembership {
+  // Unique membership identifier
+  id int
+  // Team member
+  user() zendesk.user
+  // Group
+  group() zendesk.group
+  // Whether this is the member's default group
+  isDefault bool
+  // Time the membership was created
+  createdAt time
+  // Time the membership was last updated
+  updatedAt time
+}
+
+// Zendesk custom role
+//
+// A custom team member role and its permissions. Common permissions are
+// fields (ticket access, deletion, redaction, end-user profile access, role
+// and team member management, audit log access); `configuration` holds every
+// permission the API returns. `users` lists the team members with the role.
+private zendesk.customRole @defaults("name teamMemberCount") {
+  // Unique role identifier
+  id int
+  // Role name
+  name string
+  // Role description
+  description string
+  // Role type
+  //
+  // One of custom_agent, light_agent, chat_agent, contributor, admin or
+  // billing_admin.
+  roleType string
+  // Number of team members with the role
+  teamMemberCount int
+  // Time the role was created
+  createdAt time
+  // Time the role was last updated
+  updatedAt time
+  // Tickets the role can access
+  //
+  // One of all, assigned-only, within-groups, within-groups-and-public-groups
+  // or within-organization.
+  ticketAccess string
+  // Whether the role can delete tickets
+  ticketDeletion bool
+  // Whether the role can redact ticket content
+  ticketRedaction bool
+  // Whether the role can view deleted tickets
+  viewDeletedTickets bool
+  // Access to end-user profiles: readonly, edit-within-org, edit or full
+  endUserProfileAccess string
+  // Role management access: all-except-self or none
+  manageRoles string
+  // Team member management access: all-with-self-restriction, readonly or none
+  manageTeamMembers string
+  // Whether the role can view the audit log
+  viewAuditLogs bool
+  // Whether the role can manage business rules (triggers, automations, SLAs)
+  manageBusinessRules bool
+  // Whether the role can manage group memberships
+  manageGroupMemberships bool
+  // Every permission the API returns, keyed by permission name
+  configuration dict
+  // Team members with the role
+  users() []zendesk.user
+}
+
+// Zendesk organization
+//
+// An organization of end users. It holds its domain names, ticket sharing,
+// ticket restriction, default group and tags.
+private zendesk.organization @defaults("name") {
+  // Unique organization identifier
+  id int
+  // Organization name
+  name string
+  // External identifier from a connected system
+  externalId string
+  // Email domains whose users join the organization automatically
+  domainNames []string
+  // Whether members can see each other's tickets
+  sharedTickets bool
+  // Whether members can comment on each other's tickets
+  sharedComments bool
+  // Tickets members can access: restricted or organization
+  ticketRestriction string
+  // Default group for new tickets from the organization
+  group() zendesk.group
+  // Tags
+  tags []string
+  // Time the organization was created
+  createdAt time
+  // Time the organization was last updated
+  updatedAt time
+}
+
+// Zendesk OAuth client
+//
+// An OAuth client registered on the account: name, identifier, kind (public
+// or confidential), redirect URIs, allowed scopes, whether token expiration is
+// enforced, and the user that owns it. The client secret is never read.
+private zendesk.oauthClient @defaults("name identifier kind") {
+  // Unique client identifier
+  id int
+  // Client name
+  name string
+  // Client identifier used in OAuth requests
+  identifier string
+  // Company name shown on the authorization page
+  company string
+  // Client description
+  description string
+  // Client kind: public or confidential
+  kind string
+  // Whether the client is a global client usable by every Zendesk account
+  global bool
+  // Whether issued access tokens expire
+  tokenExpirationEnforced bool
+  // Allowed redirect URIs
+  redirectUris []string
+  // Scopes the client may request
+  scopes []string
+  // User that owns the client
+  user() zendesk.user
+  // Time the client was created
+  createdAt time
+  // Time the client was last updated
+  updatedAt time
+}
+
+// Zendesk OAuth token
+//
+// An OAuth access token: its scopes, client, user, and when it was created,
+// last used and expires. The token value and refresh token are never read.
+private zendesk.oauthToken @defaults("id scopes expiresAt") {
+  // Unique token identifier
+  id int
+  // Granted scopes
+  scopes []string
+  // OAuth client the token was issued to
+  client() zendesk.oauthClient
+  // User the token acts as
+  user() zendesk.user
+  // Time the token was created
+  createdAt time
+  // Time the token was last used
+  lastUsedAt time
+  // Time the token expires; null if it never expires
+  expiresAt time
+  // Time the refresh token expires; null if there is none or it never expires
+  refreshTokenExpiresAt time
+}
+
+// Zendesk webhook
+//
+// A webhook that sends HTTP requests to an external endpoint. It holds the
+// endpoint host and scheme, method, request format, whether it is active,
+// subscribed events, the authentication type and the names of custom headers.
+// The full endpoint URL, credentials, header values and the signing secret are
+// never read.
+private zendesk.webhook @defaults("name urlHost active") {
+  // Unique webhook identifier
+  id string
+  // Webhook name
+  name string
+  // Webhook description
+  description string
+  // Host of the destination URL, with the port when one is set
+  urlHost string
+  // Scheme of the destination URL, for example https
+  urlScheme string
+  // HTTP method: GET, POST, PUT, PATCH or DELETE
+  httpMethod string
+  // Request format: json, xml or form_encoded
+  requestFormat string
+  // Whether the webhook is active
+  active bool
+  // Subscribed event types
+  subscriptions []string
+  // Authentication type: basic_auth, bearer_token or api_key; null for none
+  authenticationType string
+  // Where authentication is added to the request, for example header
+  authenticationAddPosition string
+  // Names of custom headers sent with each request
+  customHeaderNames []string
+  // Time the webhook was created
+  createdAt time
+  // Time the webhook was last updated
+  updatedAt time
+}
+
+// Zendesk trigger
+//
+// A ticket trigger: business rule that runs actions when a ticket is created
+// or updated and its conditions match. It holds the title, whether it is
+// active, its position, conditions (`conditionsAll`, `conditionsAny`) and
+// actions, and the webhooks it notifies.
+private zendesk.trigger @defaults("title active") {
+  // Unique trigger identifier
+  id int
+  // Title
+  title string
+  // Raw title, which may contain dynamic content placeholders
+  rawTitle string
+  // Description
+  description string
+  // Whether the trigger is active
+  active bool
+  // Whether this is a standard trigger Zendesk created
+  isDefault bool
+  // Execution order; triggers run first to last
+  position int
+  // Trigger category identifier
+  categoryId string
+  // Conditions that must all match, each with field, operator and value
+  conditionsAll []dict
+  // Conditions of which at least one must match, each with field, operator and value
+  conditionsAny []dict
+  // Actions, each with field and value
+  actions []dict
+  // Webhooks the trigger notifies
+  webhooks() []zendesk.webhook
+  // Time the trigger was created
+  createdAt time
+  // Time the trigger was last updated
+  updatedAt time
+}
+
+// Zendesk automation
+//
+// An automation: time-based business rule that runs actions hourly on tickets
+// whose conditions match. It holds the title, whether it is active, its
+// position, conditions (`conditionsAll`, `conditionsAny`) and actions, and the
+// webhooks it notifies.
+private zendesk.automation @defaults("title active") {
+  // Unique automation identifier
+  id int
+  // Title
+  title string
+  // Raw title, which may contain dynamic content placeholders
+  rawTitle string
+  // Whether the automation is active
+  active bool
+  // Whether this is a default automation Zendesk created
+  isDefault bool
+  // Execution order
+  position int
+  // Conditions that must all match, each with field, operator and value
+  conditionsAll []dict
+  // Conditions of which at least one must match, each with field, operator and value
+  conditionsAny []dict
+  // Actions, each with field and value
+  actions []dict
+  // Webhooks the automation notifies
+  webhooks() []zendesk.webhook
+  // Time the automation was created
+  createdAt time
+  // Time the automation was last updated
+  updatedAt time
+}
+
+// Zendesk audit log entry
+//
+// One audit log entry: the action (create, destroy, exported, login or
+// update), who did it and from which IP address, what it changed (source type,
+// identifier and label) and a description of the change.
+private zendesk.auditLogEntry @defaults("action sourceType sourceLabel createdAt") {
+  // Unique entry identifier
+  id int
+  // Action: create, destroy, exported, login or update
+  action string
+  // Localized action label
+  actionLabel string
+  // User that performed the action; null for Zendesk itself
+  actor() zendesk.user
+  // Name of the user that performed the action
+  actorName string
+  // IP address the action came from
+  ipAddress string
+  // Type of the changed item, for example user, rule, apitoken or account_setting
+  sourceType string
+  // Identifier of the changed item
+  sourceId int
+  // Label of the changed item
+  sourceLabel string
+  // Description of the change
+  changeDescription string
+  // Time of the action
+  createdAt time
+}
