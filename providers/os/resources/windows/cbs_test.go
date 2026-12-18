@@ -168,6 +168,116 @@ func TestInstalledCBSUpdates_DedupKeepsAvailableInstallTime(t *testing.T) {
 	assert.NotNil(t, got[0].InstalledOn)
 }
 
+// Windows 11 25H2 keeps no manifest of the installed cumulative update in
+// servicing\Packages. The rows are the Package_for_* keys of each host, the
+// expected KBs what Get-HotFix reported there.
+func TestInstalledCBSUpdates_CumulativeUpdateWithoutManifest(t *testing.T) {
+	type row struct {
+		name     string
+		state    int64
+		mumKB    string // "" = no manifest on disk
+		location string // left out where the manifest gives the KB and the path is a build share
+	}
+	tests := []struct {
+		name        string
+		rows        []row
+		high, low   uint32 // install time of the cumulative update
+		cumulative  string
+		installedOn string
+		want        []string
+	}{
+		{
+			// Measured: Windows 11 Enterprise 25H2, vendor image, build 26200.10251, 2026-12-16
+			name: "26200.10251",
+			rows: []row{
+				{"Package_for_DotNetRollup_481~31bf3856ad364e35~amd64~~10.0.9366.1", 112, "KB5137282", ""},
+				{"Package_for_KB5054156~31bf3856ad364e35~amd64~~26100.6717.1.4", 112, "KB5054156", ""},
+				{"Package_for_RollupFix~31bf3856ad364e35~amd64~~26100.10251.1.1", 112, "", `\\?\D:\wd\ctemp\Slipstream.Work.xxd22cvw.zxh\Windows\Temp\A958F3C7-D94D-4E05-B137-9A9C3C03C97F\metadata\Windows11.0-KB5143579-x64\`},
+				{"Package_for_RollupFix~31bf3856ad364e35~amd64~~26100.1742.1.10", 64, "KB5043080", `\\?\D:\wd\ctemp\Slipstream.Work.xxd22cvw.zxh\Windows\Temp\A958F3C7-D94D-4E05-B137-9A9C3C03C97F\metadata\Windows11.0-KB5043080-x64\`},
+				{"Package_for_ServicingStack_10248~31bf3856ad364e35~amd64~~26100.10248.1.15", 112, "KB5135565", `\\?\D:\wd\ctemp\Slipstream.Work.xxd22cvw.zxh\Windows\Temp\A958F3C7-D94D-4E05-B137-9A9C3C03C97F\SSU-26100.10248-x64.cab`},
+			},
+			high: 31295546, low: 2787160938,
+			cumulative: "KB5143579", installedOn: "2026-12-10",
+			want: []string{"KB5054156", "KB5135565", "KB5137282", "KB5143579"},
+		},
+		{
+			// Measured: Windows 11 Enterprise 25H2, vendor image, build 26200.9974, 2026-12-16
+			name: "26200.9974",
+			rows: []row{
+				{"Package_for_DotNetRollup_481~31bf3856ad364e35~amd64~~10.0.9363.1", 112, "KB5127690", ""},
+				{"Package_for_KB5054156~31bf3856ad364e35~amd64~~26100.6717.1.4", 112, "KB5054156", ""},
+				{"Package_for_RollupFix~31bf3856ad364e35~amd64~~26100.1742.1.10", 64, "KB5043080", `\\?\D:\wd\ctemp\Slipstream.Work.i1ayuire.pcv\Windows\Temp\F301C60A-08BC-4C52-8C7A-66A0F12FFA99\metadata\Windows11.0-KB5043080-x64\`},
+				{"Package_for_RollupFix~31bf3856ad364e35~amd64~~26100.9974.1.23", 112, "", `\\?\D:\wd\ctemp\Slipstream.Work.i1ayuire.pcv\Windows\Temp\F301C60A-08BC-4C52-8C7A-66A0F12FFA99\metadata\Windows11.0-KB5132061-x64\`},
+				{"Package_for_ServicingStack_9971~31bf3856ad364e35~amd64~~26100.9971.1.11", 112, "KB5132688", `\\?\D:\wd\ctemp\Slipstream.Work.i1ayuire.pcv\Windows\Temp\F301C60A-08BC-4C52-8C7A-66A0F12FFA99\SSU-26100.9971-x64.cab`},
+			},
+			high: 31289415, low: 3009663449,
+			cumulative: "KB5132061", installedOn: "2026-11-09",
+			want: []string{"KB5054156", "KB5127690", "KB5132061", "KB5132688"},
+		},
+		{
+			// Measured: the 26200.9974 host after Windows Update installed the next cumulative update, build 26200.10251, 2026-12-16
+			name: "26200.10251 through Windows Update",
+			rows: []row{
+				{"Package_for_DotNetRollup_481~31bf3856ad364e35~amd64~~10.0.9363.1", 112, "KB5127690", ""},
+				{"Package_for_KB5054156~31bf3856ad364e35~amd64~~26100.6717.1.4", 112, "KB5054156", ""},
+				{"Package_for_RollupFix~31bf3856ad364e35~amd64~~26100.10251.1.1", 112, "", `\\?\C:\Windows\SoftwareDistribution\Download\cd697a25b5558c83\metadata\Windows11.0-KB5143579-x64\`},
+				{"Package_for_RollupFix~31bf3856ad364e35~amd64~~26100.1742.1.10", 64, "KB5043080", `\\?\D:\wd\ctemp\Slipstream.Work.i1ayuire.pcv\Windows\Temp\F301C60A-08BC-4C52-8C7A-66A0F12FFA99\metadata\Windows11.0-KB5043080-x64\`},
+				{"Package_for_RollupFix~31bf3856ad364e35~amd64~~26100.9974.1.23", 80, "", `\\?\D:\wd\ctemp\Slipstream.Work.i1ayuire.pcv\Windows\Temp\F301C60A-08BC-4C52-8C7A-66A0F12FFA99\metadata\Windows11.0-KB5132061-x64\`},
+				{"Package_for_ServicingStack_10248~31bf3856ad364e35~amd64~~26100.10248.1.15", 112, "KB5135565", `\\?\C:\Windows\SoftwareDistribution\Download\cd697a25b5558c83\SSU-26100.10248-x64.cab`},
+				{"Package_for_ServicingStack_9971~31bf3856ad364e35~amd64~~26100.9971.1.11", 112, "KB5132688", `\\?\D:\wd\ctemp\Slipstream.Work.i1ayuire.pcv\Windows\Temp\F301C60A-08BC-4C52-8C7A-66A0F12FFA99\SSU-26100.9971-x64.cab`},
+			},
+			high: 31296831, low: 4142486327,
+			cumulative: "KB5143579", installedOn: "2026-12-16",
+			want: []string{"KB5054156", "KB5127690", "KB5132688", "KB5135565", "KB5143579"},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFakeCBS()
+			for _, r := range tc.rows {
+				mum := ""
+				if r.mumKB != "" {
+					mum = mumFor(r.mumKB, "Update")
+				}
+				f.add(r.name, r.state, mum)
+				v := f.values[r.name]
+				v.InstallLocation = r.location
+				if r.mumKB == "" {
+					v.InstallTimeHigh, v.InstallTimeLow = tc.high, tc.low
+				}
+				f.values[r.name] = v
+			}
+
+			got, err := InstalledCBSUpdates(f)
+			require.NoError(t, err)
+			require.Equal(t, tc.want, kbs(got))
+			for _, u := range got {
+				if u.KB != tc.cumulative {
+					continue
+				}
+				assert.Empty(t, u.ReleaseType, "the registry does not record the release type")
+				require.NotNil(t, u.InstalledOn)
+				assert.Equal(t, tc.installedOn, u.InstalledOn.Format(time.DateOnly))
+			}
+		})
+	}
+}
+
+// Synthetic: locations that do not end in the directory or file of one update;
+// no target showed these without a manifest.
+func TestKBFromInstallLocation(t *testing.T) {
+	for location, want := range map[string]string{
+		`C:\Windows\Temp\x\metadata\windows11.0-kb5143579-arm64`: "KB5143579",
+		`C:\x\Windows10.0-KB5000001-x64.cab`:                     "KB5000001",
+		`C:\x\Windows11.0-KB5143579-x64\SSU-26100.10248-x64.cab`: "",
+		`C:\x\KB5143579\`: "",
+		`\`:               "",
+		"":                "",
+	} {
+		assert.Equal(t, want, kbFromInstallLocation(location), location)
+	}
+}
+
 // The manifests below were copied from a hotpatched Windows Server 2025 host.
 // None of the three update packages has its KB in the key name.
 func TestInstalledCBSUpdates_RealManifests(t *testing.T) {
