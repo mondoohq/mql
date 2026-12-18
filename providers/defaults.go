@@ -150,7 +150,7 @@ var DefaultProviders Providers = map[string]*Provider{
 				{
 					Name:  "atlassian",
 					Use:   "atlassian",
-					Short: "an Atlassian Cloud Jira, Confluence or Bitbucket instance",
+					Short: "an Atlassian Cloud organization, Jira or Confluence instance",
 				},
 			},
 		},

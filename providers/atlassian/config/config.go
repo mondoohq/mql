@@ -34,7 +34,7 @@ var Config = plugin.Provider{
 		{
 			Name:  "atlassian",
 			Use:   "atlassian",
-			Short: "an Atlassian Cloud Jira, Confluence or Bitbucket instance",
+			Short: "an Atlassian Cloud organization, Jira or Confluence instance",
 			Long: `Use the atlassian provider to query resources within Atlassian Cloud, including Jira, Confluence, and SCIM.
 
 Available commands:
