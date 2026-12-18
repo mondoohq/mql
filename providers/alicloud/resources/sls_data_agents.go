@@ -139,5 +139,13 @@ func (r *mqlAlicloudLogDataAgent) ramRole() (*mqlAlicloudRamRole, error) {
 		r.RamRole.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
-	return resolveRamRole(r.MqlRuntime, roleName)
+	role, err := resolveRamRole(r.MqlRuntime, roleName)
+	if err != nil {
+		// the role may have been deleted, or belong to another account
+		log.Debug().Err(err).Str("role", roleName).
+			Msg("alicloud> could not resolve the RAM role of a Log Service data agent")
+		r.RamRole.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return role, nil
 }
