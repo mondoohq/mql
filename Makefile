@@ -307,6 +307,7 @@ PROVIDERS := \
 	openstack \
 	os \
 	pagerduty \
+	planetscale \
 	portainer \
 	postgresdb \
 	proxmox \
