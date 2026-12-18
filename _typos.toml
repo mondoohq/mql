@@ -196,3 +196,6 @@ TouPromptDisabled = "TouPromptDisabled"
 HSA_OVERRIDE_GFX_VERSION = "HSA_OVERRIDE_GFX_VERSION"
 # AWS Glue ConnectionType VERTICA, the Vertica analytics database connector.
 VERTICA = "VERTICA"
+# Alibaba Cloud Security Center agent instance status DETETE_FAILED, the API's
+# own spelling of a failed deletion, documented in ListUserClawInstance.
+DETETE_FAILED = "DETETE_FAILED"

@@ -4743,6 +4743,20 @@ alicloud.polardb.cluster {
   auditLogCollectorStatus() string
   // Applications provisioned on the cluster
   applications() []alicloud.polardb.application
+  // Whether database branching is switched on
+  //
+  // A branch is a separate copy of the cluster's data, so branching widens
+  // where the data lives. Reported by MySQL-compatible clusters only, null for
+  // other engines and when PolarDB reports the state as UNKNOWN.
+  branchingEnabled() bool
+  // Names of the database branches of the cluster
+  //
+  // Reported by MySQL-compatible clusters only, empty for other engines.
+  branches() []string
+  // Whether branching has switched off the proxy connection pool
+  //
+  // Reported by MySQL-compatible clusters only, null for other engines.
+  connectionPoolDisabledByBranching() bool
 }
 
 // PolarDB application
@@ -5461,6 +5475,8 @@ alicloud.actiontrail.trail {
 alicloud.log {
   // Log Service projects across all enabled regions
   projects() []alicloud.log.project
+  // AI data agents across all enabled regions
+  dataAgents() []alicloud.log.dataAgent
 }
 
 // Log Service project
@@ -5732,6 +5748,34 @@ alicloud.log.logstore {
   createTime() time
   // Time the logstore was last modified
   lastModifyTime() time
+}
+
+// Log Service data agent
+//
+// A single Log Service AI data agent, keyed by name within its region. A data
+// agent queries log data under a RAM role it assumes, so the role decides how
+// much of the account's logs the agent can read. Exposes the agent name and
+// description, the context models it uses, its creation and update times, and
+// the RAM role. The system prompt is not read.
+alicloud.log.dataAgent @defaults("name displayName regionId") {
+  // Region ID the agent resides in, for example cn-hangzhou
+  regionId string
+  // Agent name
+  name string
+  // Display name, empty when not set
+  displayName string
+  // Agent description, empty when not set
+  description string
+  // Names of the context models the agent uses
+  contextModels []string
+  // Time the agent was created
+  createdAt time
+  // Time the agent was last updated
+  updatedAt time
+  // RAM role the agent assumes to read log data
+  //
+  // Null when the agent reports no role.
+  ramRole() alicloud.ram.role
 }
 
 // Alibaba Cloud Cloud Config
@@ -8865,6 +8909,28 @@ alicloud.sas {
   // clouds. Each entry reports how many of the cluster's hosts carry the
   // Security Center agent and whether Kubernetes audit logs are collected.
   containerClusters() []alicloud.sas.containerCluster
+  // Whether the account follows the Security Center policy of the management account
+  //
+  // True when the account inherits the multi-account policy of the resource
+  // directory's management account, false when it runs its own custom policy.
+  // Null when Security Center reports neither mode.
+  inheritsManagementAccountPolicy() bool
+  // Hosted AI agent instances Security Center runs for the account
+  //
+  // Each instance is served on a public address behind a security group
+  // whitelist, so an instance whose whitelist admits every address is open to
+  // the internet.
+  agentInstances() []alicloud.sas.agentInstance
+  // Container images in the Security Center image inventory
+  //
+  // Each entry reports the vulnerability and alert counts Security Center
+  // found in the image and when the image was last scanned successfully.
+  containerImages() []alicloud.sas.containerImage
+  // Cloud assets at the end of attack paths
+  //
+  // Each entry counts the attack paths that reach the asset by risk level,
+  // from the latest attack surface analysis.
+  attackSurfaceAssets() []alicloud.sas.attackSurfaceAsset
 }
 
 // Kubernetes cluster in the Security Center container inventory
@@ -9003,53 +9069,53 @@ private alicloud.sas.config {
   //
   // This is the scheduled scan, not real-time protection. Reports false when
   // the account has never configured one.
-  virusScanEnabled bool
+  virusScanEnabled() bool
   // How often the scheduled antivirus scan runs
   //
   // Read together with virusScanPeriodUnit, which gives the unit. Zero when no
   // scan is scheduled.
-  virusScanInterval int
+  virusScanInterval() int
   // Unit of the antivirus scan interval, for example day
   //
   // Empty when no scan is scheduled.
-  virusScanPeriodUnit string
+  virusScanPeriodUnit() string
   // Directories the scheduled antivirus scan covers
   //
   // Empty when the scan covers the default scope rather than named paths.
-  virusScanPaths []string
+  virusScanPaths() []string
   // Scope of the scheduled antivirus scan
   //
   // Empty when no scan is scheduled.
-  virusScanType string
+  virusScanType() string
   // Whether configuration assessment runs automatically on a schedule
   //
   // False when assessment only runs when somebody starts it by hand, which
   // means the reported baseline results can be arbitrarily stale.
-  configAssessmentEnabled bool
+  configAssessmentEnabled() bool
   // Whether newly added assets are automatically brought into configuration assessment
   //
   // False when a machine added after the schedule was set is assessed only
   // once somebody adds it, so fleet growth quietly reduces coverage.
-  configAssessmentAutoAddEnabled bool
+  configAssessmentAutoAddEnabled() bool
   // Days of the week the automatic configuration assessment runs
   //
   // Empty when no automatic assessment is scheduled.
-  configAssessmentCycleDays []int
+  configAssessmentCycleDays() []int
   // How often the automatic configuration assessment runs
   //
   // One of DAILY, WEEKLY, MONTHLY, or 6HOURLY. WEEKLY runs on
   // configAssessmentCycleDays and MONTHLY on configAssessmentDaysOfMonth. Null
   // when the policy does not report a frequency.
-  configAssessmentFrequency string
+  configAssessmentFrequency() string
   // Days of the month a MONTHLY configuration assessment runs
   //
   // Empty for every other frequency.
-  configAssessmentDaysOfMonth []int
+  configAssessmentDaysOfMonth() []int
   // Baseline standards the configuration assessment applies
   //
   // Empty when no standard is selected, in which case the assessment has
   // nothing to check against.
-  configAssessmentStandards []string
+  configAssessmentStandards() []string
   // Directories webshell detection covers
   //
   // Webshell detection only inspects the directories listed here, so a web
@@ -9061,6 +9127,46 @@ private alicloud.sas.config {
   vulnerabilityConfigs() []alicloud.sas.vulnerabilityConfig
   // Asset fingerprint collection schedules, one entry per fingerprint kind
   propertySchedules() []alicloud.sas.propertySchedule
+  // Whether Security Center fixes vulnerabilities automatically
+  //
+  // False when automatic fixing is switched off or was never configured.
+  autoFixEnabled() bool
+  // Whether automatic fixing runs on a schedule or once
+  //
+  // One of cron (periodic) or once. Null when automatic fixing was never
+  // configured.
+  autoFixType() string
+  // Days between automatic fix runs
+  //
+  // Converted from the API's interval and its unit of day or week. Null when
+  // automatic fixing was never configured or the unit is not one of those.
+  autoFixIntervalDays() int
+  // Whether a snapshot is taken before each automatic fix
+  //
+  // False when fixes are applied without a snapshot to roll back to.
+  autoFixSnapshotEnabled() bool
+  // Days the snapshot taken before a fix is kept
+  autoFixSnapshotRetentionDays() int
+  // Whether automatic fixing applies to every machine
+  //
+  // False when it applies only to the machines in autoFixMachines.
+  autoFixAllMachines() bool
+  // Machines automatic fixing applies to when it does not cover every machine
+  //
+  // Machines no longer in the Security Center inventory are left out.
+  autoFixMachines() []alicloud.sas.machine
+  // Whether automatic fixing covers every vulnerability
+  //
+  // False when it fixes only the vulnerabilities in autoFixVulnerabilities.
+  autoFixAllVulnerabilities() bool
+  // Vulnerabilities automatic fixing is limited to when it does not cover every vulnerability
+  //
+  // Vulnerabilities Security Center no longer reports on any machine are left out.
+  autoFixVulnerabilities() []alicloud.sas.vulnerability
+  // Fix priorities automatic fixing covers
+  //
+  // Any of asap (high), later (medium), and nntf (low).
+  autoFixPriorities() []string
 }
 
 // Webshell detection path
@@ -9415,6 +9521,180 @@ alicloud.sas.alarmEvent @defaults("alarmEventName level eventStatus instanceName
   // Null when the alert carries no asset UUID, which is the case for alerts
   // raised against the account rather than a specific machine.
   machine() alicloud.sas.machine
+}
+
+// Hosted AI agent instance run by Security Center
+//
+// A single SasClaw instance, keyed by id. Security Center serves the agent on a
+// public address and admits clients through a security group whitelist.
+// Exposes the instance state, the model the agent uses, the host and port it
+// is served on, the source block the whitelist admits, and whether that leaves
+// the instance open to the internet. The API key and chat token of the
+// instance are never read.
+alicloud.sas.agentInstance @defaults("name status model isPublic") {
+  // Instance ID
+  id string
+  // Instance name
+  name string
+  // Instance description
+  description string
+  // Region ID of the instance
+  regionId string
+  // Instance state
+  //
+  // One of CREATING, RUNNING, DELETING, CREATE_FAILED, or DETETE_FAILED, the
+  // API's spelling of a failed deletion.
+  status string
+  // Name of the model the agent uses, for example qwen-plus
+  model string
+  // Instance size label, for example 2C4G
+  specLabel string
+  // Time the instance was created
+  createdAt time
+  // Host clients connect to, the public IP address of the instance
+  //
+  // Empty until the instance is running.
+  urlHost string
+  // Port clients connect to, for example 8000
+  //
+  // Null until the instance is running.
+  urlPort int
+  // Scheme of the access address
+  //
+  // Empty when the API reports the address as host and port alone.
+  urlScheme string
+  // Source block the instance security group admits
+  //
+  // Empty when no whitelist was set for the instance.
+  allowedSourceCidr string
+  // Whether the instance is reachable from the whole internet
+  //
+  // True when the instance is RUNNING and allowedSourceCidr admits the
+  // internet, for example 0.0.0.0/0. False when it admits a narrower block or
+  // the instance is not running. Null when allowedSourceCidr is empty, because
+  // the API does not document what the security group admits then.
+  isPublic bool
+}
+
+// Container image in the Security Center image inventory
+//
+// A single image Security Center tracks, keyed by its Security Center UUID.
+// Exposes the registry, repository, tag and digest, the vulnerability and
+// alert counts found in the image, whether it carries risks, whether it is
+// deployed, and when it was last scanned. An image with lastSuccessfulScanAt
+// null has never been scanned successfully, so its counts say nothing.
+alicloud.sas.containerImage @defaults("repoNamespace repoName tag vulCount alarmCount") {
+  // Security Center UUID of the image, used as the lookup key
+  uuid string
+  // Image ID reported by the registry, or unknown when the registry did not report one
+  imageId string
+  // SHA-256 digest of the image
+  digest string
+  // Repository namespace
+  repoNamespace string
+  // Repository name
+  repoName string
+  // Repository visibility, PRIVATE or PUBLIC
+  repoType string
+  // Image tag
+  tag string
+  // Region ID of the registry instance
+  regionId string
+  // Image status reported by the registry, for example NORMAL
+  status string
+  // Number of vulnerabilities found in the image
+  vulCount int
+  // Number of alerts raised for the image
+  alarmCount int
+  // Whether Security Center reports outstanding risks in the image
+  //
+  // Null when Security Center reports no risk status.
+  hasRisks bool
+  // Whether Security Center reports vulnerabilities in the image
+  //
+  // Null when Security Center reports no vulnerability status.
+  hasVulnerabilities bool
+  // Whether Security Center reports alerts for the image
+  //
+  // Null when Security Center reports no alert status.
+  hasAlarms bool
+  // Image size in bytes, as the registry reports it
+  //
+  // Null when the registry did not report a size.
+  sizeBytes int
+  // Time the image was created
+  createdAt time
+  // Time the image was last updated
+  updatedAt time
+  // Container Registry Enterprise Edition instance holding the image
+  //
+  // Null for images in other registries, or when the instance is not in the
+  // scanned regions.
+  registry() alicloud.acr.instance
+  // Whether the image is deployed to a running workload
+  //
+  // Null when the image is not in the scan inventory.
+  deployed() bool
+  // Time of the latest scan of the image, successful or not
+  //
+  // Null when the image was never scanned.
+  lastScanAt() time
+  // Time of the latest successful scan of the image
+  //
+  // Null when no scan of the image has succeeded, so the vulnerability and
+  // alert counts do not describe the image.
+  lastSuccessfulScanAt() time
+}
+
+// Cloud asset at the end of attack paths
+//
+// A single asset from the latest Security Center attack surface analysis,
+// keyed by id. Exposes the asset type, vendor and addresses, the risk tags
+// Security Center assigned, and how many attack paths reach the asset at each
+// risk level. A high highRiskPathCount marks an asset an attacker can reach
+// along a high-scoring path.
+alicloud.sas.attackSurfaceAsset @defaults("instanceName assetType pathCount highRiskPathCount") {
+  // ID of the risky asset record
+  id int
+  // Asset type code
+  //
+  // For example 0 (ECS), 1 (load balancer), 3 (RDS), 9 (VPC NAT or EIP), 18
+  // (OSS), or 40 (Function Compute). The set is not closed.
+  assetType int
+  // Asset subtype code, read together with assetType
+  //
+  // For example 100 for ECS, or 0 (CLB), 1 (ALB) and 3 (NLB) for a load
+  // balancer.
+  assetSubType int
+  // Cloud vendor code
+  //
+  // For example 0 (Alibaba Cloud), 7 (AWS), 5 (Azure), or 16 (GCP).
+  vendor int
+  // Instance ID of the asset
+  instanceId string
+  // Instance name of the asset, or its instance ID when no name is available
+  instanceName string
+  // Region ID of the asset
+  regionId string
+  // Public IP address, reported for ECS assets only
+  internetIp string
+  // Private IP address, reported for ECS assets only
+  intranetIp string
+  // Risk tags Security Center assigned to the asset
+  riskTags []string
+  // Number of attack paths that reach the asset
+  pathCount int
+  // Number of high-risk attack paths that reach the asset
+  highRiskPathCount int
+  // Number of medium-risk attack paths that reach the asset
+  mediumRiskPathCount int
+  // Number of low-risk attack paths that reach the asset
+  lowRiskPathCount int
+  // ECS instance behind the asset
+  //
+  // Null when the asset is not an Alibaba Cloud ECS instance, or when the
+  // instance can no longer be found.
+  ecsInstance() alicloud.ecs.instance
 }
 
 // Cloud Enterprise Network
