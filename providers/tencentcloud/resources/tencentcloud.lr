@@ -12,7 +12,8 @@ option root = "tencentcloud"
 // Entry point for querying a Tencent Cloud account. Exposes the account
 // identity (ownerUin, the UIN of the caller, and appId) and the regions in
 // scope, and is the root from which the Cloud Access Management (CAM), CVM,
-// CBS, and VPC resources are reached.
+// CBS, VPC, COS, CLB, TKE, MySQL, PostgreSQL, KMS, CloudAudit, and SSL
+// certificate resources are reached.
 tencentcloud @root {
   // UIN of the root account that owns the resources
   ownerUin() string
@@ -461,6 +462,8 @@ tencentcloud.cbs.disk @defaults("diskId name encrypted") {
   tags map[string]string
   // Instance the disk is attached to
   instance() tencentcloud.cvm.instance
+  // KMS key that encrypts the disk
+  kmsKey() tencentcloud.kms.key
 }
 
 // Tencent Cloud Virtual Private Cloud
@@ -770,4 +773,572 @@ tencentcloud.vpc.flowLog @defaults("flowLogId name trafficType enabled") {
   vpc() tencentcloud.vpc.vpc
   // Subnet the flow log captures, null unless resourceType is SUBNET
   subnet() tencentcloud.vpc.subnet
+}
+
+// Tencent Cloud Object Storage
+//
+// Cloud Object Storage (COS) buckets of the account in the regions in scope,
+// with their access control, bucket policy, versioning, default encryption,
+// and access logging.
+tencentcloud.cos {
+  // COS buckets of the account, narrowed by the regions option when it is set
+  buckets() []tencentcloud.cos.bucket
+}
+
+// COS bucket
+//
+// A Cloud Object Storage bucket. The `name` field selects the bucket, with or
+// without the account's appId suffix, for example
+// `tencentcloud.cos.bucket(name: "logs-1250000000")`. Exposes the ACL grants
+// and the canned ACL they amount to, the bucket policy and whether it grants
+// anonymous access, versioning, default server-side encryption and its KMS key,
+// and access logging.
+tencentcloud.cos.bucket @defaults("name region") {
+  // Bucket name, including the appId suffix
+  name string
+  // Region of the bucket
+  region string
+  // Time the bucket was created
+  createdAt time
+  // ACL grants on the bucket, each a dict with granteeType, grantee, and permission
+  //
+  // granteeType is CanonicalUser (grantee is a CAM principal) or Group
+  // (grantee is a group URI such as http://cam.qcloud.com/groups/global/AllUsers).
+  aclGrants() []dict
+  // Canned ACL the grants amount to: private, public-read, or public-read-write
+  //
+  // public-read when everyone (the AllUsers group) may read, public-read-write
+  // when everyone may also write.
+  acl() string
+  // Bucket policy document, null when the bucket has no policy
+  policy() dict
+  // Whether the bucket policy allows anonymous access
+  //
+  // True when a statement with effect allow names every principal
+  // (qcs::cam::anyone:anyone or *) and carries no condition. A condition,
+  // such as a source IP restriction, is not judged and counts as not public.
+  policyAllowsPublicAccess() bool
+  // Versioning status: Enabled, Suspended, or empty when never enabled
+  versioningStatus() string
+  // Whether versioning is enabled
+  versioningEnabled() bool
+  // Default server-side encryption algorithm: AES256, KMS, SM4, or empty when off
+  encryptionAlgorithm() string
+  // Whether default server-side encryption is enabled
+  encrypted() bool
+  // KMS key used for default encryption with the KMS algorithm
+  kmsKey() tencentcloud.kms.key
+  // Whether access logging is enabled
+  loggingEnabled() bool
+  // Name of the bucket that receives the access logs, set even when that bucket is not in scope
+  logTargetBucketName() string
+  // Bucket that receives the access logs
+  //
+  // Null when the bucket is not in the regions in scope or not owned by this account; logTargetBucketName still names it.
+  logTargetBucket() tencentcloud.cos.bucket
+  // Object key prefix of the access logs
+  logPrefix() string
+}
+
+// Tencent Cloud Load Balancer
+//
+// Cloud Load Balancer (CLB) instances in the regions in scope.
+tencentcloud.clb {
+  // CLB instances in the regions in scope
+  loadBalancers() []tencentcloud.clb.loadBalancer
+}
+
+// CLB instance
+//
+// A Cloud Load Balancer. The `loadBalancerId` field selects the load balancer,
+// for example `tencentcloud.clb.loadBalancer(loadBalancerId: "lb-2pvh7n9v")`.
+// Exposes whether it faces the internet, its addresses, the VPC, subnet, and
+// security groups it is placed in, whether backends bypass those security
+// groups, access logging, and its listeners.
+tencentcloud.clb.loadBalancer @defaults("loadBalancerId name networkType region") {
+  // Load balancer ID, for example lb-2pvh7n9v
+  loadBalancerId string
+  // Load balancer name
+  name string
+  // Region of the load balancer
+  region string
+  // Network type: OPEN (public) or INTERNAL (private)
+  networkType string
+  // Whether the load balancer is reachable from the internet
+  public bool
+  // Virtual IP addresses
+  vips []string
+  // IPv6 address
+  ipv6Address string
+  // Domain name of the load balancer
+  domain string
+  // IP version: IPV4, IPV6, or IPv6FullChain
+  addressIpVersion string
+  // Status: creating or running
+  status string
+  // Whether backends accept traffic from the load balancer without its security groups being checked
+  passToTarget bool
+  // Whether access logs are delivered to Cloud Log Service
+  loggingEnabled bool
+  // Whether the load balancer is blocked
+  blocked bool
+  // ID of the project the load balancer belongs to
+  projectId int
+  // Time the load balancer was created
+  createdAt time
+  // Tags on the load balancer
+  tags map[string]string
+  // VPC the load balancer is placed in
+  vpc() tencentcloud.vpc.vpc
+  // Subnet of a private load balancer
+  subnet() tencentcloud.vpc.subnet
+  // Security groups bound to the load balancer
+  securityGroups() []tencentcloud.vpc.securityGroup
+  // Listeners of the load balancer
+  listeners() []tencentcloud.clb.listener
+}
+
+// CLB listener
+//
+// A listener of a Cloud Load Balancer. Exposes the protocol and port, and for
+// HTTPS and TCP_SSL listeners the TLS mode and the server certificate.
+private tencentcloud.clb.listener @defaults("listenerId protocol port") {
+  // Listener ID, for example lbl-0ql3mnzq
+  listenerId string
+  // Listener name
+  name string
+  // Protocol: TCP, UDP, HTTP, HTTPS, TCP_SSL, or QUIC
+  protocol string
+  // Port, or the start of a port range
+  port int
+  // End of a port range, 0 for a single port
+  endPort int
+  // TLS authentication mode: UNIDIRECTIONAL or MUTUAL, empty without TLS
+  sslMode string
+  // Whether SNI is enabled, so each domain can have its own certificate
+  sniEnabled bool
+  // Time the listener was created
+  createdAt time
+  // Server certificate of the listener
+  //
+  // Null for a listener with sniEnabled, whose certificates are set per domain on its forwarding rules, which are not read.
+  certificate() tencentcloud.ssl.certificate
+}
+
+// Tencent Kubernetes Engine
+//
+// TKE clusters in the regions in scope.
+tencentcloud.tke {
+  // TKE clusters in the regions in scope
+  clusters() []tencentcloud.tke.cluster
+}
+
+// TKE cluster
+//
+// A Tencent Kubernetes Engine cluster. The `clusterId` field selects the
+// cluster, for example `tencentcloud.tke.cluster(clusterId: "cls-7ph3twqe")`.
+// Exposes the Kubernetes version and runtime, network ranges, the VPC, deletion
+// protection, and whether the API server endpoint is exposed to the internet,
+// to which CIDR blocks, and behind which security group.
+tencentcloud.tke.cluster @defaults("clusterId name clusterVersion region") {
+  // Cluster ID, for example cls-7ph3twqe
+  clusterId string
+  // Cluster name
+  name string
+  // Description of the cluster
+  description string
+  // Region of the cluster
+  region string
+  // Kubernetes version, for example 1.30.0
+  clusterVersion string
+  // Operating system of the nodes
+  clusterOs string
+  // Deployment type: MANAGED_CLUSTER or INDEPENDENT_CLUSTER
+  deployType string
+  // Cluster status, for example Running
+  status string
+  // Number of nodes
+  nodeCount int
+  // Cluster level of a managed cluster, for example L5
+  clusterLevel string
+  // Whether the cluster level is raised automatically
+  autoUpgradeClusterLevelEnabled bool
+  // Whether the cluster is protected against deletion
+  deletionProtectionEnabled bool
+  // Container runtime, for example containerd
+  containerRuntime string
+  // Version of the container runtime
+  runtimeVersion string
+  // Pod CIDR block
+  clusterCidr string
+  // Service CIDR block
+  serviceCidr string
+  // kube-proxy mode: iptables or ipvs
+  kubeProxyMode string
+  // ID of the project the cluster belongs to
+  projectId int
+  // Time the cluster was created
+  createdAt time
+  // Tags on the cluster
+  tags map[string]string
+  // VPC the cluster is placed in
+  vpc() tencentcloud.vpc.vpc
+  // Whether the API server has an internet-facing endpoint
+  clusterInternetEnabled() bool
+  // Internet-facing API server address
+  publicEndpoint() string
+  // CIDR blocks allowed to reach the internet-facing endpoint
+  //
+  // Empty means the endpoint accepts connections from any address.
+  publicEndpointAllowedCidrs() []string
+  // Security group guarding the internet-facing endpoint
+  clusterInternetSecurityGroup() tencentcloud.vpc.securityGroup
+  // Whether the API server has a VPC-internal endpoint
+  clusterIntranetEnabled() bool
+}
+
+// TencentDB for MySQL
+//
+// TencentDB for MySQL (CDB) instances in the regions in scope.
+tencentcloud.mysql {
+  // MySQL instances in the regions in scope
+  instances() []tencentcloud.mysql.instance
+}
+
+// TencentDB for MySQL instance
+//
+// A TencentDB for MySQL instance. The `instanceId` field selects the instance,
+// for example `tencentcloud.mysql.instance(instanceId: "cdb-c1nl9rpv")`.
+// Exposes the engine, size, state, whether it has an internet address, its VPC,
+// subnet, and security groups, backup retention, SSL, and encryption at rest.
+tencentcloud.mysql.instance @defaults("instanceId name engineVersion region") {
+  // Instance ID, for example cdb-c1nl9rpv
+  instanceId string
+  // Instance name
+  name string
+  // Region of the instance
+  region string
+  // Availability zone of the instance
+  zone string
+  // MySQL version, for example 8.0
+  engineVersion string
+  // Instance role: primary, disaster-recovery, or read-only
+  instanceType string
+  // Instance status: creating, running, isolating, or isolated
+  status string
+  // Number of CPU cores
+  cpu int
+  // Memory in MB
+  memoryMb int
+  // Disk size in GB
+  volumeSizeGb int
+  // ID of the project the instance belongs to
+  projectId int
+  // Whether the instance has an internet address
+  internetServiceEnabled bool
+  // Internet host name
+  internetHost string
+  // Internet port
+  internetPort int
+  // Private IP address in the VPC
+  intranetIp string
+  // Private port in the VPC
+  intranetPort int
+  // Time the instance was created
+  createdAt time
+  // Time a prepaid instance expires
+  expiresAt time
+  // Tags on the instance
+  tags map[string]string
+  // VPC the instance is placed in
+  vpc() tencentcloud.vpc.vpc
+  // Subnet the instance is placed in
+  subnet() tencentcloud.vpc.subnet
+  // Security groups bound to the instance
+  securityGroups() []tencentcloud.vpc.securityGroup
+  // Days data backups are kept
+  backupRetentionDays() int
+  // Days binlog backups are kept
+  binlogRetentionDays() int
+  // Backup method: physical or logical
+  backupMethod() string
+  // Whether SSL is enabled for client connections
+  sslEnabled() bool
+  // Whether data is encrypted at rest
+  encrypted() bool
+  // KMS key that encrypts the data
+  kmsKey() tencentcloud.kms.key
+}
+
+// TencentDB for PostgreSQL
+//
+// TencentDB for PostgreSQL instances in the regions in scope.
+tencentcloud.postgresql {
+  // PostgreSQL instances in the regions in scope
+  instances() []tencentcloud.postgresql.instance
+}
+
+// TencentDB for PostgreSQL instance
+//
+// A TencentDB for PostgreSQL instance. The `instanceId` field selects the
+// instance, for example
+// `tencentcloud.postgresql.instance(instanceId: "postgres-6bwgamo3")`. Exposes
+// the engine, size, state, whether it has an internet address, its VPC, subnet,
+// and security groups, backup retention, SSL, encryption at rest, and deletion
+// protection.
+tencentcloud.postgresql.instance @defaults("instanceId name dbVersion region") {
+  // Instance ID, for example postgres-6bwgamo3
+  instanceId string
+  // Instance name
+  name string
+  // Region of the instance
+  region string
+  // Availability zone of the instance
+  zone string
+  // Instance status, for example running
+  status string
+  // Database engine, for example postgresql
+  dbEngine string
+  // Major PostgreSQL version, for example 15
+  dbMajorVersion string
+  // PostgreSQL version, for example 15.1
+  dbVersion string
+  // Kernel version of the instance
+  dbKernelVersion string
+  // Character set
+  charset string
+  // Instance role: primary, readonly, or guard
+  instanceType string
+  // Number of CPU cores
+  cpu int
+  // Memory in GB
+  memoryGb int
+  // Storage in GB
+  storageGb int
+  // ID of the project the instance belongs to
+  projectId int
+  // Whether the instance is protected against deletion
+  deletionProtectionEnabled bool
+  // Whether data is encrypted at rest with transparent data encryption (TDE)
+  //
+  // TDE can only be turned on when the instance is created.
+  encrypted bool
+  // Whether the instance has an opened internet address
+  publicAccessEnabled bool
+  // Internet host name
+  publicAccessHost string
+  // Internet port
+  publicAccessPort int
+  // Private IP address in the VPC
+  privateAccessIp string
+  // Time the instance was created
+  createdAt time
+  // Time the instance was last updated
+  updatedAt time
+  // Time a prepaid instance expires
+  expiresAt time
+  // Tags on the instance
+  tags map[string]string
+  // VPC the instance is placed in
+  vpc() tencentcloud.vpc.vpc
+  // Subnet the instance is placed in
+  subnet() tencentcloud.vpc.subnet
+  // Security groups bound to the instance
+  securityGroups() []tencentcloud.vpc.securityGroup
+  // Days data backups are kept, from the default backup plan
+  backupRetentionDays() int
+  // Days log backups are kept, from the default backup plan
+  logBackupRetentionDays() int
+  // Whether SSL is enabled for client connections
+  sslEnabled() bool
+  // KMS key that encrypts the data, null when the data is not encrypted
+  kmsKey() tencentcloud.kms.key
+}
+
+// Tencent Cloud Key Management Service
+//
+// Customer master keys (CMKs) in the regions in scope.
+tencentcloud.kms {
+  // KMS keys in the regions in scope
+  keys() []tencentcloud.kms.key
+}
+
+// KMS key
+//
+// A customer master key. The `keyId` field selects the key, for example
+// `tencentcloud.kms.key(keyId: "a1b2c3d4-0000-11ee-8c90-0242ac120002")`.
+// Exposes the alias, state, usage, key material origin, who owns it, automatic
+// rotation, scheduled deletion, and the CBS disks and COS buckets it encrypts.
+tencentcloud.kms.key @defaults("keyId alias state") {
+  // Key ID, for example a1b2c3d4-0000-11ee-8c90-0242ac120002
+  keyId string
+  // Key alias
+  alias string
+  // Description of the key
+  description string
+  // Region of the key
+  region string
+  // Key state: Enabled, Disabled, PendingDelete, PendingImport, or Archived
+  state string
+  // Whether the key can be used
+  enabled bool
+  // Key usage, for example ENCRYPT_DECRYPT or ASYMMETRIC_SIGN_VERIFY_RSA_2048
+  usage string
+  // Key material origin: TENCENT_KMS or EXTERNAL (imported)
+  origin string
+  // Owner: user for a key the account created, or the name of the cloud product that created it
+  owner string
+  // Whether the key material is rotated automatically
+  keyRotationEnabled bool
+  // Days between automatic rotations
+  rotateDays int
+  // Time the key material was last rotated
+  lastRotatedAt time
+  // Time of the next automatic rotation
+  nextRotationAt time
+  // Time the key was created
+  createdAt time
+  // Time a key pending deletion is deleted
+  deletionScheduledAt time
+  // Time imported key material expires
+  keyMaterialExpiresAt time
+  // CBS disks the key encrypts
+  disks() []tencentcloud.cbs.disk
+  // COS buckets whose default encryption uses the key
+  //
+  // Reading it reads the default encryption of every bucket.
+  buckets() []tencentcloud.cos.bucket
+}
+
+// Tencent Cloud CloudAudit
+//
+// CloudAudit configuration of the account: the tracking sets (tracks) that
+// deliver API events to storage, and the audit trails of the earlier audit
+// configuration.
+tencentcloud.cloudaudit {
+  // Tracking sets that deliver API events
+  tracks() []tencentcloud.cloudaudit.track
+  // Audit trails of the earlier audit configuration
+  audits() []tencentcloud.cloudaudit.audit
+}
+
+// CloudAudit tracking set
+//
+// A tracking set. The `trackId` or `name` field selects the tracking set, for
+// example `tencentcloud.cloudaudit.track(name: "all-events")`. Exposes whether
+// it is on, which events it captures (read, write, or all; for which products
+// and API names), and where it delivers them.
+tencentcloud.cloudaudit.track @defaults("name enabled actionType") {
+  // Tracking set ID
+  trackId int
+  // Tracking set name
+  name string
+  // Whether the tracking set is on
+  enabled bool
+  // Events captured by access type: Read, Write, or * for both
+  actionType string
+  // Product whose events are captured, for example cos, or * for all products
+  resourceType string
+  // API names captured, * for all
+  eventNames []string
+  // Whether the tracking set captures every event of every product
+  logsAllEvents bool
+  // Storage type: cos, cls, or ckafka
+  storageType string
+  // Region of the storage
+  storageRegion string
+  // Name of the storage that receives the events
+  //
+  // What it names depends on storageType: a COS bucket (cos), a CLS log topic (cls), or a CKafka topic (ckafka).
+  storageName string
+  // Object or log prefix in the storage
+  storagePrefix string
+  // Account that owns the storage, when it is not this account
+  storageAccountId string
+  // COS bucket that receives the events, null unless storageType is cos
+  cosBucket() tencentcloud.cos.bucket
+  // Time the tracking set was created
+  createdAt time
+}
+
+// CloudAudit audit trail
+//
+// An audit trail of the earlier audit configuration. The `name` field selects
+// the audit trail, for example
+// `tencentcloud.cloudaudit.audit(name: "cloudaudit-trail")`. Exposes whether it
+// is on, which management events it records, the COS bucket it delivers to, and
+// whether the logs are encrypted with KMS.
+tencentcloud.cloudaudit.audit @defaults("name enabled") {
+  // Audit trail name
+  name string
+  // Whether the audit trail is on
+  enabled bool
+  // Management events recorded: read, write, or all
+  readWriteAttribute string
+  // Region of the COS bucket the logs are delivered to
+  cosRegion string
+  // Object key prefix of the log files
+  logFilePrefix string
+  // Whether the log files are encrypted with KMS
+  kmsEncryptionEnabled bool
+  // Region of the KMS key
+  kmsRegion string
+  // KMS key that encrypts the log files
+  kmsKey() tencentcloud.kms.key
+  // Name of the COS bucket the logs are delivered to, set even when the bucket is not in scope
+  cosBucketName string
+  // COS bucket the logs are delivered to
+  //
+  // Null when the bucket is not in the regions in scope or not owned by this account; cosBucketName still names it.
+  cosBucket() tencentcloud.cos.bucket
+}
+
+// Tencent Cloud SSL Certificate Service
+//
+// SSL certificates in the account, both issued through the service and
+// uploaded.
+tencentcloud.ssl {
+  // SSL certificates in the account
+  certificates() []tencentcloud.ssl.certificate
+}
+
+// SSL certificate
+//
+// An SSL certificate. The `certificateId` field selects the certificate, for
+// example `tencentcloud.ssl.certificate(certificateId: "9Bpk7XOu")`. Exposes
+// the domains it covers, validity period, status, issuer source, key algorithm,
+// and renewal. The private key is never read.
+tencentcloud.ssl.certificate @defaults("certificateId domain notAfter") {
+  // Certificate ID, for example 9Bpk7XOu
+  certificateId string
+  // Alias (remark name) of the certificate
+  alias string
+  // Certificate type: SVR (server) or CA (client CA)
+  type string
+  // Primary domain
+  domain string
+  // All domains the certificate covers
+  subjectAltNames []string
+  // Status, for example issued, expired, or revoked
+  status string
+  // Source: upload for an uploaded certificate, or the issuing CA brand
+  source string
+  // Start of the validity period
+  notBefore time
+  // End of the validity period
+  notAfter time
+  // Whether the certificate expires within 30 days
+  expiring bool
+  // Whether the certificate covers a wildcard domain
+  wildcard bool
+  // Key algorithm, for example RSA 2048
+  encryptAlgorithm string
+  // Whether the certificate renews automatically
+  autoRenewEnabled bool
+  // ID of the project the certificate belongs to
+  projectId int
+  // Time the certificate was added to the account
+  createdAt time
+  // Tags on the certificate
+  tags map[string]string
 }

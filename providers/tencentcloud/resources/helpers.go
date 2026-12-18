@@ -218,3 +218,15 @@ func nonEmpty(s *string) *string {
 	}
 	return s
 }
+
+// rootList adapts a list field of a service root resource (tencentcloud.tke,
+// tencentcloud.mysql, ...) to selectFromList.
+func rootList[R plugin.Resource](runtime *plugin.Runtime, root string, get func(R) *plugin.TValue[[]any]) func() ([]any, error) {
+	return func() ([]any, error) {
+		res, err := CreateResource(runtime, root, map[string]*llx.RawData{})
+		if err != nil {
+			return nil, err
+		}
+		return listOf(get(res.(R)))
+	}
+}
