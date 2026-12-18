@@ -500,6 +500,22 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"dockerhub": {
+		Provider: &plugin.Provider{
+			Name:            "dockerhub",
+			ID:              "go.mondoo.com/mql/providers/dockerhub",
+			ConnectionTypes: []string{"dockerhub"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "dockerhub",
+					Use:   "dockerhub",
+					Short: "a Docker Hub organization or account",
+				},
+			},
+		},
+	},
+
 	"dropbox": {
 		Provider: &plugin.Provider{
 			Name:            "dropbox",

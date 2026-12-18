@@ -1,0 +1,312 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+import core
+
+option provider = "go.mondoo.com/mql/providers/dockerhub"
+option go_package = "go.mondoo.com/mql/providers/dockerhub/resources"
+option root = "dockerhub"
+
+// Docker Hub
+//
+// Docker Hub account posture. `repositories` lists the repositories of the
+// scanned namespace (the organization when the scan covers one, otherwise
+// the authenticated account), and `personalAccessTokens` lists the personal
+// access tokens of the authenticated user. The organization the scan covers
+// is `dockerhub.organization`.
+dockerhub @root {
+  // Repositories in the scanned namespace
+  repositories() []dockerhub.repository
+  // Personal access tokens of the authenticated user
+  personalAccessTokens() []dockerhub.personalAccessToken
+}
+
+// Docker Hub organization
+//
+// The Docker Hub organization the scan covers (set with `--organization`),
+// with its members, pending invites, teams, repositories, organization access
+// tokens, and audit log. Image Access Management, Registry Access Management,
+// and namespace settings (public repository creation, pushes to member
+// namespaces, default repository visibility) audit what members can pull and
+// publish.
+dockerhub.organization @defaults("name") {
+  // Organization name, which is also its namespace
+  name string
+  // Display name
+  fullName() string
+  // Company
+  company() string
+  // Location
+  location() string
+  // Time the organization was created
+  createdAt() time
+  // Members of the organization
+  members() []dockerhub.organization.member
+  // Pending invitations to join the organization
+  //
+  // Only organization owners can read invites.
+  invites() []dockerhub.organization.invite
+  // Teams in the organization
+  teams() []dockerhub.organization.team
+  // Repositories in the organization namespace
+  repositories() []dockerhub.repository
+  // Organization access tokens
+  accessTokens() []dockerhub.organization.accessToken
+  // Whether Image Access Management is enabled
+  //
+  // When enabled, members can pull only the image types the organization
+  // allows. The setting takes effect only on a Docker Business subscription.
+  imageAccessManagementEnabled() bool
+  // Whether Image Access Management allows Docker Official Images
+  imageAccessManagementOfficialImagesAllowed() bool
+  // Whether Image Access Management allows Docker Verified Publisher images
+  imageAccessManagementVerifiedPublishersAllowed() bool
+  // Whether Registry Access Management is enabled
+  //
+  // When enabled, Docker Desktop restricts members to the allowed registries.
+  registryAccessManagementEnabled() bool
+  // Whether Registry Access Management allows Docker Hub
+  registryAccessManagementDockerHubAllowed() bool
+  // Additional registries in Registry Access Management
+  //
+  // Each entry has `address`, `friendlyName`, and `allowed`.
+  registryAccessManagementCustomRegistries() []dict
+  // Whether members are prevented from creating public repositories
+  publicRepositoriesDisabled() bool
+  // Whether members are prevented from pushing to their personal namespaces
+  memberNamespacePushDisabled() bool
+  // Whether the repository allowlist is enabled
+  repositoryAllowlistEnabled() bool
+  // Visibility of a newly created repository, for example public or private
+  defaultRepositoryVisibility() string
+  // Audit log events of the last 30 days, newest first
+  //
+  // At most 1,000 events are returned. Audit logs require a Docker Team or
+  // Business subscription.
+  auditLog() []dockerhub.organization.auditLogEntry
+}
+
+// Docker Hub organization member
+//
+// A member of a Docker Hub organization with role, guest status, teams, and
+// sign-in activity. Select a member with
+// `dockerhub.organization.members.where(username == "jdoe")`.
+private dockerhub.organization.member @defaults("username role") {
+  // Member identifier
+  id string
+  // Docker ID
+  username string
+  // Full name
+  fullName string
+  // Email address
+  email string
+  // Account type
+  //
+  // User for a person. Org when the member entry is an organization account.
+  type string
+  // Organization role: Owner, Editor, or Member
+  role string
+  // Whether the member is a guest without a seat in the organization
+  isGuest bool
+  // Time the account was created
+  createdAt time
+  // Time of the last sign-in
+  //
+  // Null unless Insights is enabled for the organization.
+  lastLoginAt time
+  // Time the member was last active
+  //
+  // Null unless Insights is enabled for the organization.
+  lastSeenAt time
+  // Teams the member belongs to
+  teams() []dockerhub.organization.team
+}
+
+// Docker Hub organization invite
+//
+// A pending invitation to join a Docker Hub organization, with the invitee,
+// the inviting member, the team the invitee joins, and when it was sent.
+private dockerhub.organization.invite @defaults("invitee team.name") {
+  // Invite identifier
+  id string
+  // Email address or Docker ID of the invited user
+  invitee string
+  // Docker ID of the member who sent the invite
+  inviterUsername string
+  // Member who sent the invite
+  //
+  // Null when the inviter is no longer a member of the organization.
+  inviter() dockerhub.organization.member
+  // Team the invitee joins
+  team() dockerhub.organization.team
+  // Organization role the invitee receives
+  role string
+  // Time the invite was sent
+  createdAt time
+}
+
+// Docker Hub organization team
+//
+// A team in a Docker Hub organization, with its role and members. Repository
+// access for a team is listed in `dockerhub.repository.teamPermissions`.
+private dockerhub.organization.team @defaults("name memberCount") {
+  // Team identifier
+  id int
+  // Team UUID
+  uuid string
+  // Team name
+  name string
+  // Team description
+  description string
+  // Number of members
+  memberCount int
+  // Organization role granted to team members
+  //
+  // For example owner, editor, member, or a custom role.
+  role string
+  // Members of the team
+  members() []dockerhub.organization.member
+}
+
+// Docker Hub repository
+//
+// A Docker Hub repository with visibility, descriptions, activity, immutable
+// tag settings, and team permissions. Select a repository with
+// `dockerhub.repositories.where(name == "app")`.
+private dockerhub.repository @defaults("namespace name private") {
+  // Repository namespace, an organization or a Docker ID
+  namespace string
+  // Repository name
+  name string
+  // Short description
+  description string
+  // Full description (the repository overview)
+  fullDescription() string
+  // Whether the repository is private
+  private bool
+  // Repository type, for example image or plugin
+  repositoryType string
+  // Repository status, active or inactive
+  status string
+  // Number of stars
+  starCount int
+  // Number of pulls
+  pullCount int
+  // Storage used by the repository, in bytes
+  storageSizeBytes int
+  // Time the repository was created
+  createdAt time
+  // Time of the last push
+  lastPushedAt time
+  // Time the repository metadata was last changed
+  lastModifiedAt time
+  // Whether immutable tags are enabled
+  //
+  // An immutable tag cannot be overwritten once pushed. Null when the
+  // repository reports no immutable tag settings.
+  immutableTagsEnabled() bool
+  // Rules that select the tags that are immutable
+  immutableTagsRules() []string
+  // Team permissions on the repository
+  //
+  // Docker Hub has no endpoint that lists the teams of a repository, so this
+  // makes one request per team of the organization for each repository it is
+  // read on. On an organization with many teams and repositories, query it on
+  // the repositories you need. Empty for a repository in a personal namespace.
+  teamPermissions() []dockerhub.repository.teamPermission
+}
+
+// Docker Hub repository team permission
+//
+// The permission a team holds on a repository: read, write, or admin.
+private dockerhub.repository.teamPermission @defaults("team.name permission") {
+  // Team that holds the permission
+  team() dockerhub.organization.team
+  // Permission: read, write, or admin
+  permission string
+}
+
+// Docker Hub personal access token
+//
+// A personal access token of the authenticated user, with its label, scopes,
+// state, and expiry. Never carries the token value. The `expiresAt` field is
+// null for a token that never expires.
+private dockerhub.personalAccessToken @defaults("label scopes") {
+  // Token UUID
+  uuid string
+  // Token label
+  label string
+  // Scopes, for example repo:read, repo:write, repo:admin, or repo:public_read
+  scopes []string
+  // Whether the token is active
+  active bool
+  // How the token was created, for example manual
+  generatedBy string
+  // Client the token was created for
+  clientId string
+  // IP address the token was created from
+  creatorIp string
+  // User agent the token was created from
+  creatorUserAgent string
+  // Time the token was created
+  createdAt time
+  // Time the token was last used
+  lastUsedAt time
+  // Time the token expires
+  expiresAt time
+}
+
+// Docker Hub organization access token
+//
+// An organization access token with its label, creator, state, expiry, and
+// the resources and scopes it grants. Never carries the token value. The
+// `expiresAt` field is null for a token that never expires.
+private dockerhub.organization.accessToken @defaults("label active") {
+  // Token identifier
+  id string
+  // Token label
+  label string
+  // Token description
+  //
+  // Null when the token has none.
+  description() string
+  // Docker ID of the member who created the token
+  createdByUsername string
+  // Member who created the token
+  //
+  // Null when the creator is no longer a member of the organization.
+  createdBy() dockerhub.organization.member
+  // Whether the token is active
+  active bool
+  // Time the token was created
+  createdAt time
+  // Time the token was last used
+  lastUsedAt time
+  // Time the token expires
+  expiresAt time
+  // Resources the token grants access to
+  //
+  // Each entry has `type` (TYPE_REPO or TYPE_ORG), `path` (for example
+  // `myorg/myrepo` or `myorg/*`), and `scopes`.
+  resources() []dict
+}
+
+// Docker Hub audit log entry
+private dockerhub.organization.auditLogEntry @defaults("createdAt action actorName") {
+  // Action, for example repo.tag.push
+  action string
+  // Name of the object the action applied to
+  name string
+  // Docker ID of the user who performed the action
+  actorName string
+  // Member who performed the action
+  //
+  // Null when the actor is not a member of the organization.
+  actor() dockerhub.organization.member
+  // Description of the action
+  actionDescription string
+  // Additional event data
+  data dict
+  // Time of the event
+  createdAt time
+}
