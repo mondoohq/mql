@@ -15,17 +15,17 @@ import (
 )
 
 // The stat scripts print the access time before the modification time.
-// ModTime must come from the modification time; the fixtures were captured
+// ModTime must come from the modification time and AccessTime from the
+// access time; the fixtures were captured
 // from a file whose access time was set months after its modification time.
 func TestStatModTimeIsNotAccessTime(t *testing.T) {
 	tests := []struct {
 		fixture string
 		mtime   int64
+		atime   int64
 	}{
-		// access time 1790755200
-		{"./testdata/debian9.toml", 1768471200},
-		// access time 1790780400
-		{"./testdata/darwin.toml", 1768500000},
+		{"./testdata/debian9.toml", 1768471200, 1790755200},
+		{"./testdata/darwin.toml", 1768500000, 1790780400},
 	}
 	for _, tc := range tests {
 		t.Run(tc.fixture, func(t *testing.T) {
@@ -37,6 +37,9 @@ func TestStatModTimeIsNotAccessTime(t *testing.T) {
 			fi, err := New(p).Stat("/tmp/mtime-probe")
 			require.NoError(t, err)
 			assert.Equal(t, time.Unix(tc.mtime, 0), fi.ModTime())
+			atime, ok := fi.Sys().(interface{ AccessTime() (time.Time, bool) }).AccessTime()
+			require.True(t, ok)
+			assert.Equal(t, time.Unix(tc.atime, 0), atime)
 			assert.Equal(t, int64(3), fi.Size())
 		})
 	}

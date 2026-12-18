@@ -171,6 +171,15 @@ type FileInfo struct {
 	// HasDev is false when the target did not report one.
 	Dev    uint64
 	HasDev bool
+	// FAccessTime is the time of the last access, as stat reports it. It is
+	// the zero time when the target did not report one.
+	FAccessTime time.Time
+}
+
+// AccessTime returns the time of the last access to the file, and false when
+// the target did not report one.
+func (f *FileInfo) AccessTime() (time.Time, bool) {
+	return f.FAccessTime, !f.FAccessTime.IsZero()
 }
 
 // DeviceID returns the ID of the device holding the file, which a file
