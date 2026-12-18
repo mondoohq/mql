@@ -87,6 +87,19 @@ func TestHypervisorWindowsServer2022SMBIOSBIOSVersion(t *testing.T) {
 	assert.Equal(t, "Hyper-V", hypervisor)
 }
 
+// A physical Surface: the manufacturer "Microsoft Corporation" names who made
+// the machine, not Hyper-V.
+func TestHypervisorWindowsSurfaceIsPhysical(t *testing.T) {
+	conn, err := mock.New(0, &inventory.Asset{}, mock.WithPath("./testdata/windows_surface_laptop.toml"))
+	require.NoError(t, err)
+	platform, ok := detector.DetectOS(conn)
+	require.True(t, ok)
+
+	hypervisor, ok := subject.Hypervisor(conn, platform)
+	assert.False(t, ok)
+	assert.Empty(t, hypervisor)
+}
+
 func TestHypervisorLinuxDmidecode(t *testing.T) {
 	conn, err := mock.New(0, &inventory.Asset{}, mock.WithPath("./testdata/linux_dmidecode.toml"))
 	require.NoError(t, err)

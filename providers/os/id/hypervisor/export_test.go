@@ -7,6 +7,7 @@ package hypervisor
 var (
 	WindowsDetectionInfo = windowsDetectionInfo
 	MapHypervisor        = mapHypervisor
+	MapWindowsHypervisor = mapWindowsHypervisor
 )
 
 const WindowsDetectionCommand = windowsDetectionCommand
