@@ -34,6 +34,11 @@ const (
 	ResourceScalewayObjectBucket              string = "scaleway.object.bucket"
 	ResourceScalewayRegistryNamespace         string = "scaleway.registry.namespace"
 	ResourceScalewayRegistryImage             string = "scaleway.registry.image"
+	ResourceScalewayVpc                       string = "scaleway.vpc"
+	ResourceScalewayVpcPrivateNetwork         string = "scaleway.vpc.privateNetwork"
+	ResourceScalewayVpcPublicGateway          string = "scaleway.vpc.publicGateway"
+	ResourceScalewayVpcGatewayNetwork         string = "scaleway.vpc.gatewayNetwork"
+	ResourceScalewayVpcPublicGatewayPatRule   string = "scaleway.vpc.publicGateway.patRule"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -111,6 +116,26 @@ func init() {
 		"scaleway.registry.image": {
 			// to override args, implement: initScalewayRegistryImage(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createScalewayRegistryImage,
+		},
+		"scaleway.vpc": {
+			// to override args, implement: initScalewayVpc(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createScalewayVpc,
+		},
+		"scaleway.vpc.privateNetwork": {
+			// to override args, implement: initScalewayVpcPrivateNetwork(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createScalewayVpcPrivateNetwork,
+		},
+		"scaleway.vpc.publicGateway": {
+			// to override args, implement: initScalewayVpcPublicGateway(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createScalewayVpcPublicGateway,
+		},
+		"scaleway.vpc.gatewayNetwork": {
+			// to override args, implement: initScalewayVpcGatewayNetwork(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createScalewayVpcGatewayNetwork,
+		},
+		"scaleway.vpc.publicGateway.patRule": {
+			// to override args, implement: initScalewayVpcPublicGatewayPatRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createScalewayVpcPublicGatewayPatRule,
 		},
 	}
 }
@@ -227,6 +252,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"scaleway.registryNamespaces": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScaleway).GetRegistryNamespaces()).ToDataRes(types.Array(types.Resource("scaleway.registry.namespace")))
+	},
+	"scaleway.vpcs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScaleway).GetVpcs()).ToDataRes(types.Array(types.Resource("scaleway.vpc")))
+	},
+	"scaleway.privateNetworks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScaleway).GetPrivateNetworks()).ToDataRes(types.Array(types.Resource("scaleway.vpc.privateNetwork")))
+	},
+	"scaleway.publicGateways": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScaleway).GetPublicGateways()).ToDataRes(types.Array(types.Resource("scaleway.vpc.publicGateway")))
 	},
 	"scaleway.organization.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayOrganization).GetId()).ToDataRes(types.String)
@@ -582,6 +616,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"scaleway.instance.server.volumes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayInstanceServer).GetVolumes()).ToDataRes(types.Array(types.Resource("scaleway.instance.volume")))
 	},
+	"scaleway.instance.server.privateNetworks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayInstanceServer).GetPrivateNetworks()).ToDataRes(types.Array(types.Resource("scaleway.vpc.privateNetwork")))
+	},
 	"scaleway.instance.securityGroup.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayInstanceSecurityGroup).GetId()).ToDataRes(types.String)
 	},
@@ -882,6 +919,192 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"scaleway.registry.image.namespace": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayRegistryImage).GetNamespace()).ToDataRes(types.Resource("scaleway.registry.namespace"))
 	},
+	"scaleway.vpc.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpc).GetId()).ToDataRes(types.String)
+	},
+	"scaleway.vpc.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpc).GetName()).ToDataRes(types.String)
+	},
+	"scaleway.vpc.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpc).GetRegion()).ToDataRes(types.String)
+	},
+	"scaleway.vpc.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpc).GetTags()).ToDataRes(types.Array(types.String))
+	},
+	"scaleway.vpc.isDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpc).GetIsDefault()).ToDataRes(types.Bool)
+	},
+	"scaleway.vpc.routingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpc).GetRoutingEnabled()).ToDataRes(types.Bool)
+	},
+	"scaleway.vpc.customRoutesPropagationEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpc).GetCustomRoutesPropagationEnabled()).ToDataRes(types.Bool)
+	},
+	"scaleway.vpc.transitivityEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpc).GetTransitivityEnabled()).ToDataRes(types.Bool)
+	},
+	"scaleway.vpc.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpc).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.vpc.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpc).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.vpc.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpc).GetProject()).ToDataRes(types.Resource("scaleway.project"))
+	},
+	"scaleway.vpc.privateNetworks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpc).GetPrivateNetworks()).ToDataRes(types.Array(types.Resource("scaleway.vpc.privateNetwork")))
+	},
+	"scaleway.vpc.privateNetwork.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPrivateNetwork).GetId()).ToDataRes(types.String)
+	},
+	"scaleway.vpc.privateNetwork.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPrivateNetwork).GetName()).ToDataRes(types.String)
+	},
+	"scaleway.vpc.privateNetwork.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPrivateNetwork).GetRegion()).ToDataRes(types.String)
+	},
+	"scaleway.vpc.privateNetwork.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPrivateNetwork).GetTags()).ToDataRes(types.Array(types.String))
+	},
+	"scaleway.vpc.privateNetwork.ipv4Subnet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPrivateNetwork).GetIpv4Subnet()).ToDataRes(types.String)
+	},
+	"scaleway.vpc.privateNetwork.ipv6Subnets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPrivateNetwork).GetIpv6Subnets()).ToDataRes(types.Array(types.String))
+	},
+	"scaleway.vpc.privateNetwork.dhcpEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPrivateNetwork).GetDhcpEnabled()).ToDataRes(types.Bool)
+	},
+	"scaleway.vpc.privateNetwork.defaultRoutePropagationEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPrivateNetwork).GetDefaultRoutePropagationEnabled()).ToDataRes(types.Bool)
+	},
+	"scaleway.vpc.privateNetwork.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPrivateNetwork).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.vpc.privateNetwork.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPrivateNetwork).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.vpc.privateNetwork.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPrivateNetwork).GetProject()).ToDataRes(types.Resource("scaleway.project"))
+	},
+	"scaleway.vpc.privateNetwork.vpc": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPrivateNetwork).GetVpc()).ToDataRes(types.Resource("scaleway.vpc"))
+	},
+	"scaleway.vpc.privateNetwork.instanceServers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPrivateNetwork).GetInstanceServers()).ToDataRes(types.Array(types.Resource("scaleway.instance.server")))
+	},
+	"scaleway.vpc.privateNetwork.gatewayNetworks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPrivateNetwork).GetGatewayNetworks()).ToDataRes(types.Array(types.Resource("scaleway.vpc.gatewayNetwork")))
+	},
+	"scaleway.vpc.publicGateway.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPublicGateway).GetId()).ToDataRes(types.String)
+	},
+	"scaleway.vpc.publicGateway.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPublicGateway).GetName()).ToDataRes(types.String)
+	},
+	"scaleway.vpc.publicGateway.zone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPublicGateway).GetZone()).ToDataRes(types.String)
+	},
+	"scaleway.vpc.publicGateway.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPublicGateway).GetType()).ToDataRes(types.String)
+	},
+	"scaleway.vpc.publicGateway.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPublicGateway).GetStatus()).ToDataRes(types.String)
+	},
+	"scaleway.vpc.publicGateway.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPublicGateway).GetTags()).ToDataRes(types.Array(types.String))
+	},
+	"scaleway.vpc.publicGateway.ipAddress": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPublicGateway).GetIpAddress()).ToDataRes(types.String)
+	},
+	"scaleway.vpc.publicGateway.bastionEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPublicGateway).GetBastionEnabled()).ToDataRes(types.Bool)
+	},
+	"scaleway.vpc.publicGateway.bastionPort": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPublicGateway).GetBastionPort()).ToDataRes(types.Int)
+	},
+	"scaleway.vpc.publicGateway.allowedIpRanges": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPublicGateway).GetAllowedIpRanges()).ToDataRes(types.Array(types.String))
+	},
+	"scaleway.vpc.publicGateway.bastionOpenToInternet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPublicGateway).GetBastionOpenToInternet()).ToDataRes(types.Bool)
+	},
+	"scaleway.vpc.publicGateway.smtpEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPublicGateway).GetSmtpEnabled()).ToDataRes(types.Bool)
+	},
+	"scaleway.vpc.publicGateway.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPublicGateway).GetVersion()).ToDataRes(types.String)
+	},
+	"scaleway.vpc.publicGateway.canUpgradeTo": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPublicGateway).GetCanUpgradeTo()).ToDataRes(types.String)
+	},
+	"scaleway.vpc.publicGateway.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPublicGateway).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.vpc.publicGateway.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPublicGateway).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.vpc.publicGateway.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPublicGateway).GetProject()).ToDataRes(types.Resource("scaleway.project"))
+	},
+	"scaleway.vpc.publicGateway.gatewayNetworks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPublicGateway).GetGatewayNetworks()).ToDataRes(types.Array(types.Resource("scaleway.vpc.gatewayNetwork")))
+	},
+	"scaleway.vpc.publicGateway.patRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPublicGateway).GetPatRules()).ToDataRes(types.Array(types.Resource("scaleway.vpc.publicGateway.patRule")))
+	},
+	"scaleway.vpc.gatewayNetwork.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcGatewayNetwork).GetId()).ToDataRes(types.String)
+	},
+	"scaleway.vpc.gatewayNetwork.zone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcGatewayNetwork).GetZone()).ToDataRes(types.String)
+	},
+	"scaleway.vpc.gatewayNetwork.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcGatewayNetwork).GetStatus()).ToDataRes(types.String)
+	},
+	"scaleway.vpc.gatewayNetwork.masqueradeEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcGatewayNetwork).GetMasqueradeEnabled()).ToDataRes(types.Bool)
+	},
+	"scaleway.vpc.gatewayNetwork.pushDefaultRoute": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcGatewayNetwork).GetPushDefaultRoute()).ToDataRes(types.Bool)
+	},
+	"scaleway.vpc.gatewayNetwork.macAddress": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcGatewayNetwork).GetMacAddress()).ToDataRes(types.String)
+	},
+	"scaleway.vpc.gatewayNetwork.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcGatewayNetwork).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.vpc.gatewayNetwork.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcGatewayNetwork).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.vpc.gatewayNetwork.gateway": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcGatewayNetwork).GetGateway()).ToDataRes(types.Resource("scaleway.vpc.publicGateway"))
+	},
+	"scaleway.vpc.gatewayNetwork.privateNetwork": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcGatewayNetwork).GetPrivateNetwork()).ToDataRes(types.Resource("scaleway.vpc.privateNetwork"))
+	},
+	"scaleway.vpc.publicGateway.patRule.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPublicGatewayPatRule).GetId()).ToDataRes(types.String)
+	},
+	"scaleway.vpc.publicGateway.patRule.protocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPublicGatewayPatRule).GetProtocol()).ToDataRes(types.String)
+	},
+	"scaleway.vpc.publicGateway.patRule.publicPort": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPublicGatewayPatRule).GetPublicPort()).ToDataRes(types.Int)
+	},
+	"scaleway.vpc.publicGateway.patRule.privateIp": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPublicGatewayPatRule).GetPrivateIp()).ToDataRes(types.String)
+	},
+	"scaleway.vpc.publicGateway.patRule.privatePort": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPublicGatewayPatRule).GetPrivatePort()).ToDataRes(types.Int)
+	},
+	"scaleway.vpc.publicGateway.patRule.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPublicGatewayPatRule).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.vpc.publicGateway.patRule.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPublicGatewayPatRule).GetUpdatedAt()).ToDataRes(types.Time)
+	},
 }
 
 func GetData(resource plugin.Resource, field string, args map[string]*llx.RawData) *plugin.DataRes {
@@ -956,6 +1179,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"scaleway.registryNamespaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlScaleway).RegistryNamespaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpcs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScaleway).Vpcs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.privateNetworks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScaleway).PrivateNetworks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.publicGateways": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScaleway).PublicGateways, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"scaleway.organization.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1466,6 +1701,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlScalewayInstanceServer).Volumes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"scaleway.instance.server.privateNetworks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayInstanceServer).PrivateNetworks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"scaleway.instance.securityGroup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlScalewayInstanceSecurityGroup).__id, ok = v.Value.(string)
 		return
@@ -1898,6 +2137,274 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlScalewayRegistryImage).Namespace, ok = plugin.RawToTValue[*mqlScalewayRegistryNamespace](v.Value, v.Error)
 		return
 	},
+	"scaleway.vpc.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpc).__id, ok = v.Value.(string)
+		return
+	},
+	"scaleway.vpc.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpc).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpc).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpc).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpc).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.isDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpc).IsDefault, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.routingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpc).RoutingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.customRoutesPropagationEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpc).CustomRoutesPropagationEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.transitivityEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpc).TransitivityEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpc).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpc).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpc).Project, ok = plugin.RawToTValue[*mqlScalewayProject](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.privateNetworks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpc).PrivateNetworks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.privateNetwork.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPrivateNetwork).__id, ok = v.Value.(string)
+		return
+	},
+	"scaleway.vpc.privateNetwork.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPrivateNetwork).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.privateNetwork.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPrivateNetwork).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.privateNetwork.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPrivateNetwork).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.privateNetwork.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPrivateNetwork).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.privateNetwork.ipv4Subnet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPrivateNetwork).Ipv4Subnet, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.privateNetwork.ipv6Subnets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPrivateNetwork).Ipv6Subnets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.privateNetwork.dhcpEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPrivateNetwork).DhcpEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.privateNetwork.defaultRoutePropagationEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPrivateNetwork).DefaultRoutePropagationEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.privateNetwork.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPrivateNetwork).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.privateNetwork.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPrivateNetwork).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.privateNetwork.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPrivateNetwork).Project, ok = plugin.RawToTValue[*mqlScalewayProject](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.privateNetwork.vpc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPrivateNetwork).Vpc, ok = plugin.RawToTValue[*mqlScalewayVpc](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.privateNetwork.instanceServers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPrivateNetwork).InstanceServers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.privateNetwork.gatewayNetworks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPrivateNetwork).GatewayNetworks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.publicGateway.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPublicGateway).__id, ok = v.Value.(string)
+		return
+	},
+	"scaleway.vpc.publicGateway.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPublicGateway).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.publicGateway.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPublicGateway).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.publicGateway.zone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPublicGateway).Zone, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.publicGateway.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPublicGateway).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.publicGateway.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPublicGateway).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.publicGateway.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPublicGateway).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.publicGateway.ipAddress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPublicGateway).IpAddress, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.publicGateway.bastionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPublicGateway).BastionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.publicGateway.bastionPort": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPublicGateway).BastionPort, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.publicGateway.allowedIpRanges": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPublicGateway).AllowedIpRanges, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.publicGateway.bastionOpenToInternet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPublicGateway).BastionOpenToInternet, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.publicGateway.smtpEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPublicGateway).SmtpEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.publicGateway.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPublicGateway).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.publicGateway.canUpgradeTo": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPublicGateway).CanUpgradeTo, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.publicGateway.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPublicGateway).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.publicGateway.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPublicGateway).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.publicGateway.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPublicGateway).Project, ok = plugin.RawToTValue[*mqlScalewayProject](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.publicGateway.gatewayNetworks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPublicGateway).GatewayNetworks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.publicGateway.patRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPublicGateway).PatRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.gatewayNetwork.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcGatewayNetwork).__id, ok = v.Value.(string)
+		return
+	},
+	"scaleway.vpc.gatewayNetwork.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcGatewayNetwork).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.gatewayNetwork.zone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcGatewayNetwork).Zone, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.gatewayNetwork.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcGatewayNetwork).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.gatewayNetwork.masqueradeEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcGatewayNetwork).MasqueradeEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.gatewayNetwork.pushDefaultRoute": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcGatewayNetwork).PushDefaultRoute, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.gatewayNetwork.macAddress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcGatewayNetwork).MacAddress, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.gatewayNetwork.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcGatewayNetwork).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.gatewayNetwork.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcGatewayNetwork).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.gatewayNetwork.gateway": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcGatewayNetwork).Gateway, ok = plugin.RawToTValue[*mqlScalewayVpcPublicGateway](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.gatewayNetwork.privateNetwork": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcGatewayNetwork).PrivateNetwork, ok = plugin.RawToTValue[*mqlScalewayVpcPrivateNetwork](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.publicGateway.patRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPublicGatewayPatRule).__id, ok = v.Value.(string)
+		return
+	},
+	"scaleway.vpc.publicGateway.patRule.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPublicGatewayPatRule).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.publicGateway.patRule.protocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPublicGatewayPatRule).Protocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.publicGateway.patRule.publicPort": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPublicGatewayPatRule).PublicPort, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.publicGateway.patRule.privateIp": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPublicGatewayPatRule).PrivateIp, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.publicGateway.patRule.privatePort": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPublicGatewayPatRule).PrivatePort, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.publicGateway.patRule.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPublicGatewayPatRule).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.publicGateway.patRule.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPublicGatewayPatRule).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 }
 
 func SetData(resource plugin.Resource, field string, val *llx.RawData) error {
@@ -1942,6 +2449,9 @@ type mqlScaleway struct {
 	Regions                plugin.TValue[[]any]
 	ObjectBuckets          plugin.TValue[[]any]
 	RegistryNamespaces     plugin.TValue[[]any]
+	Vpcs                   plugin.TValue[[]any]
+	PrivateNetworks        plugin.TValue[[]any]
+	PublicGateways         plugin.TValue[[]any]
 }
 
 // createScaleway creates a new instance of this resource
@@ -2198,6 +2708,54 @@ func (c *mqlScaleway) GetRegistryNamespaces() *plugin.TValue[[]any] {
 		}
 
 		return c.registryNamespaces()
+	})
+}
+
+func (c *mqlScaleway) GetVpcs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Vpcs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway", c.__id, "vpcs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.vpcs()
+	})
+}
+
+func (c *mqlScaleway) GetPrivateNetworks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PrivateNetworks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway", c.__id, "privateNetworks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.privateNetworks()
+	})
+}
+
+func (c *mqlScaleway) GetPublicGateways() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PublicGateways, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway", c.__id, "publicGateways")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.publicGateways()
 	})
 }
 
@@ -3332,6 +3890,7 @@ type mqlScalewayInstanceServer struct {
 	SecurityGroup     plugin.TValue[*mqlScalewayInstanceSecurityGroup]
 	PublicIps         plugin.TValue[[]any]
 	Volumes           plugin.TValue[[]any]
+	PrivateNetworks   plugin.TValue[[]any]
 }
 
 // createScalewayInstanceServer creates a new instance of this resource
@@ -3495,6 +4054,22 @@ func (c *mqlScalewayInstanceServer) GetVolumes() *plugin.TValue[[]any] {
 		}
 
 		return c.volumes()
+	})
+}
+
+func (c *mqlScalewayInstanceServer) GetPrivateNetworks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PrivateNetworks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.instance.server", c.__id, "privateNetworks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.privateNetworks()
 	})
 }
 
@@ -4486,4 +5061,641 @@ func (c *mqlScalewayRegistryImage) GetNamespace() *plugin.TValue[*mqlScalewayReg
 
 		return c.namespace()
 	})
+}
+
+// mqlScalewayVpc for the scaleway.vpc resource
+type mqlScalewayVpc struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlScalewayVpcInternal
+	Id                             plugin.TValue[string]
+	Name                           plugin.TValue[string]
+	Region                         plugin.TValue[string]
+	Tags                           plugin.TValue[[]any]
+	IsDefault                      plugin.TValue[bool]
+	RoutingEnabled                 plugin.TValue[bool]
+	CustomRoutesPropagationEnabled plugin.TValue[bool]
+	TransitivityEnabled            plugin.TValue[bool]
+	CreatedAt                      plugin.TValue[*time.Time]
+	UpdatedAt                      plugin.TValue[*time.Time]
+	Project                        plugin.TValue[*mqlScalewayProject]
+	PrivateNetworks                plugin.TValue[[]any]
+}
+
+// createScalewayVpc creates a new instance of this resource
+func createScalewayVpc(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlScalewayVpc{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("scaleway.vpc", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlScalewayVpc) MqlName() string {
+	return "scaleway.vpc"
+}
+
+func (c *mqlScalewayVpc) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlScalewayVpc) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlScalewayVpc) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlScalewayVpc) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlScalewayVpc) GetTags() *plugin.TValue[[]any] {
+	return &c.Tags
+}
+
+func (c *mqlScalewayVpc) GetIsDefault() *plugin.TValue[bool] {
+	return &c.IsDefault
+}
+
+func (c *mqlScalewayVpc) GetRoutingEnabled() *plugin.TValue[bool] {
+	return &c.RoutingEnabled
+}
+
+func (c *mqlScalewayVpc) GetCustomRoutesPropagationEnabled() *plugin.TValue[bool] {
+	return &c.CustomRoutesPropagationEnabled
+}
+
+func (c *mqlScalewayVpc) GetTransitivityEnabled() *plugin.TValue[bool] {
+	return &c.TransitivityEnabled
+}
+
+func (c *mqlScalewayVpc) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlScalewayVpc) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlScalewayVpc) GetProject() *plugin.TValue[*mqlScalewayProject] {
+	return plugin.GetOrCompute[*mqlScalewayProject](&c.Project, func() (*mqlScalewayProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.vpc", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
+func (c *mqlScalewayVpc) GetPrivateNetworks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PrivateNetworks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.vpc", c.__id, "privateNetworks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.privateNetworks()
+	})
+}
+
+// mqlScalewayVpcPrivateNetwork for the scaleway.vpc.privateNetwork resource
+type mqlScalewayVpcPrivateNetwork struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlScalewayVpcPrivateNetworkInternal
+	Id                             plugin.TValue[string]
+	Name                           plugin.TValue[string]
+	Region                         plugin.TValue[string]
+	Tags                           plugin.TValue[[]any]
+	Ipv4Subnet                     plugin.TValue[string]
+	Ipv6Subnets                    plugin.TValue[[]any]
+	DhcpEnabled                    plugin.TValue[bool]
+	DefaultRoutePropagationEnabled plugin.TValue[bool]
+	CreatedAt                      plugin.TValue[*time.Time]
+	UpdatedAt                      plugin.TValue[*time.Time]
+	Project                        plugin.TValue[*mqlScalewayProject]
+	Vpc                            plugin.TValue[*mqlScalewayVpc]
+	InstanceServers                plugin.TValue[[]any]
+	GatewayNetworks                plugin.TValue[[]any]
+}
+
+// createScalewayVpcPrivateNetwork creates a new instance of this resource
+func createScalewayVpcPrivateNetwork(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlScalewayVpcPrivateNetwork{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("scaleway.vpc.privateNetwork", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlScalewayVpcPrivateNetwork) MqlName() string {
+	return "scaleway.vpc.privateNetwork"
+}
+
+func (c *mqlScalewayVpcPrivateNetwork) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlScalewayVpcPrivateNetwork) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlScalewayVpcPrivateNetwork) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlScalewayVpcPrivateNetwork) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlScalewayVpcPrivateNetwork) GetTags() *plugin.TValue[[]any] {
+	return &c.Tags
+}
+
+func (c *mqlScalewayVpcPrivateNetwork) GetIpv4Subnet() *plugin.TValue[string] {
+	return &c.Ipv4Subnet
+}
+
+func (c *mqlScalewayVpcPrivateNetwork) GetIpv6Subnets() *plugin.TValue[[]any] {
+	return &c.Ipv6Subnets
+}
+
+func (c *mqlScalewayVpcPrivateNetwork) GetDhcpEnabled() *plugin.TValue[bool] {
+	return &c.DhcpEnabled
+}
+
+func (c *mqlScalewayVpcPrivateNetwork) GetDefaultRoutePropagationEnabled() *plugin.TValue[bool] {
+	return &c.DefaultRoutePropagationEnabled
+}
+
+func (c *mqlScalewayVpcPrivateNetwork) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlScalewayVpcPrivateNetwork) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlScalewayVpcPrivateNetwork) GetProject() *plugin.TValue[*mqlScalewayProject] {
+	return plugin.GetOrCompute[*mqlScalewayProject](&c.Project, func() (*mqlScalewayProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.vpc.privateNetwork", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
+func (c *mqlScalewayVpcPrivateNetwork) GetVpc() *plugin.TValue[*mqlScalewayVpc] {
+	return plugin.GetOrCompute[*mqlScalewayVpc](&c.Vpc, func() (*mqlScalewayVpc, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.vpc.privateNetwork", c.__id, "vpc")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayVpc), nil
+			}
+		}
+
+		return c.vpc()
+	})
+}
+
+func (c *mqlScalewayVpcPrivateNetwork) GetInstanceServers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.InstanceServers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.vpc.privateNetwork", c.__id, "instanceServers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.instanceServers()
+	})
+}
+
+func (c *mqlScalewayVpcPrivateNetwork) GetGatewayNetworks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.GatewayNetworks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.vpc.privateNetwork", c.__id, "gatewayNetworks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.gatewayNetworks()
+	})
+}
+
+// mqlScalewayVpcPublicGateway for the scaleway.vpc.publicGateway resource
+type mqlScalewayVpcPublicGateway struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlScalewayVpcPublicGatewayInternal
+	Id                    plugin.TValue[string]
+	Name                  plugin.TValue[string]
+	Zone                  plugin.TValue[string]
+	Type                  plugin.TValue[string]
+	Status                plugin.TValue[string]
+	Tags                  plugin.TValue[[]any]
+	IpAddress             plugin.TValue[string]
+	BastionEnabled        plugin.TValue[bool]
+	BastionPort           plugin.TValue[int64]
+	AllowedIpRanges       plugin.TValue[[]any]
+	BastionOpenToInternet plugin.TValue[bool]
+	SmtpEnabled           plugin.TValue[bool]
+	Version               plugin.TValue[string]
+	CanUpgradeTo          plugin.TValue[string]
+	CreatedAt             plugin.TValue[*time.Time]
+	UpdatedAt             plugin.TValue[*time.Time]
+	Project               plugin.TValue[*mqlScalewayProject]
+	GatewayNetworks       plugin.TValue[[]any]
+	PatRules              plugin.TValue[[]any]
+}
+
+// createScalewayVpcPublicGateway creates a new instance of this resource
+func createScalewayVpcPublicGateway(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlScalewayVpcPublicGateway{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("scaleway.vpc.publicGateway", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlScalewayVpcPublicGateway) MqlName() string {
+	return "scaleway.vpc.publicGateway"
+}
+
+func (c *mqlScalewayVpcPublicGateway) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlScalewayVpcPublicGateway) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlScalewayVpcPublicGateway) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlScalewayVpcPublicGateway) GetZone() *plugin.TValue[string] {
+	return &c.Zone
+}
+
+func (c *mqlScalewayVpcPublicGateway) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlScalewayVpcPublicGateway) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlScalewayVpcPublicGateway) GetTags() *plugin.TValue[[]any] {
+	return &c.Tags
+}
+
+func (c *mqlScalewayVpcPublicGateway) GetIpAddress() *plugin.TValue[string] {
+	return &c.IpAddress
+}
+
+func (c *mqlScalewayVpcPublicGateway) GetBastionEnabled() *plugin.TValue[bool] {
+	return &c.BastionEnabled
+}
+
+func (c *mqlScalewayVpcPublicGateway) GetBastionPort() *plugin.TValue[int64] {
+	return &c.BastionPort
+}
+
+func (c *mqlScalewayVpcPublicGateway) GetAllowedIpRanges() *plugin.TValue[[]any] {
+	return &c.AllowedIpRanges
+}
+
+func (c *mqlScalewayVpcPublicGateway) GetBastionOpenToInternet() *plugin.TValue[bool] {
+	return &c.BastionOpenToInternet
+}
+
+func (c *mqlScalewayVpcPublicGateway) GetSmtpEnabled() *plugin.TValue[bool] {
+	return &c.SmtpEnabled
+}
+
+func (c *mqlScalewayVpcPublicGateway) GetVersion() *plugin.TValue[string] {
+	return &c.Version
+}
+
+func (c *mqlScalewayVpcPublicGateway) GetCanUpgradeTo() *plugin.TValue[string] {
+	return &c.CanUpgradeTo
+}
+
+func (c *mqlScalewayVpcPublicGateway) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlScalewayVpcPublicGateway) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlScalewayVpcPublicGateway) GetProject() *plugin.TValue[*mqlScalewayProject] {
+	return plugin.GetOrCompute[*mqlScalewayProject](&c.Project, func() (*mqlScalewayProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.vpc.publicGateway", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
+func (c *mqlScalewayVpcPublicGateway) GetGatewayNetworks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.GatewayNetworks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.vpc.publicGateway", c.__id, "gatewayNetworks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.gatewayNetworks()
+	})
+}
+
+func (c *mqlScalewayVpcPublicGateway) GetPatRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PatRules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.vpc.publicGateway", c.__id, "patRules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.patRules()
+	})
+}
+
+// mqlScalewayVpcGatewayNetwork for the scaleway.vpc.gatewayNetwork resource
+type mqlScalewayVpcGatewayNetwork struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlScalewayVpcGatewayNetworkInternal
+	Id                plugin.TValue[string]
+	Zone              plugin.TValue[string]
+	Status            plugin.TValue[string]
+	MasqueradeEnabled plugin.TValue[bool]
+	PushDefaultRoute  plugin.TValue[bool]
+	MacAddress        plugin.TValue[string]
+	CreatedAt         plugin.TValue[*time.Time]
+	UpdatedAt         plugin.TValue[*time.Time]
+	Gateway           plugin.TValue[*mqlScalewayVpcPublicGateway]
+	PrivateNetwork    plugin.TValue[*mqlScalewayVpcPrivateNetwork]
+}
+
+// createScalewayVpcGatewayNetwork creates a new instance of this resource
+func createScalewayVpcGatewayNetwork(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlScalewayVpcGatewayNetwork{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("scaleway.vpc.gatewayNetwork", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlScalewayVpcGatewayNetwork) MqlName() string {
+	return "scaleway.vpc.gatewayNetwork"
+}
+
+func (c *mqlScalewayVpcGatewayNetwork) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlScalewayVpcGatewayNetwork) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlScalewayVpcGatewayNetwork) GetZone() *plugin.TValue[string] {
+	return &c.Zone
+}
+
+func (c *mqlScalewayVpcGatewayNetwork) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlScalewayVpcGatewayNetwork) GetMasqueradeEnabled() *plugin.TValue[bool] {
+	return &c.MasqueradeEnabled
+}
+
+func (c *mqlScalewayVpcGatewayNetwork) GetPushDefaultRoute() *plugin.TValue[bool] {
+	return &c.PushDefaultRoute
+}
+
+func (c *mqlScalewayVpcGatewayNetwork) GetMacAddress() *plugin.TValue[string] {
+	return &c.MacAddress
+}
+
+func (c *mqlScalewayVpcGatewayNetwork) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlScalewayVpcGatewayNetwork) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlScalewayVpcGatewayNetwork) GetGateway() *plugin.TValue[*mqlScalewayVpcPublicGateway] {
+	return plugin.GetOrCompute[*mqlScalewayVpcPublicGateway](&c.Gateway, func() (*mqlScalewayVpcPublicGateway, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.vpc.gatewayNetwork", c.__id, "gateway")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayVpcPublicGateway), nil
+			}
+		}
+
+		return c.gateway()
+	})
+}
+
+func (c *mqlScalewayVpcGatewayNetwork) GetPrivateNetwork() *plugin.TValue[*mqlScalewayVpcPrivateNetwork] {
+	return plugin.GetOrCompute[*mqlScalewayVpcPrivateNetwork](&c.PrivateNetwork, func() (*mqlScalewayVpcPrivateNetwork, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.vpc.gatewayNetwork", c.__id, "privateNetwork")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayVpcPrivateNetwork), nil
+			}
+		}
+
+		return c.privateNetwork()
+	})
+}
+
+// mqlScalewayVpcPublicGatewayPatRule for the scaleway.vpc.publicGateway.patRule resource
+type mqlScalewayVpcPublicGatewayPatRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlScalewayVpcPublicGatewayPatRuleInternal it will be used here
+	Id          plugin.TValue[string]
+	Protocol    plugin.TValue[string]
+	PublicPort  plugin.TValue[int64]
+	PrivateIp   plugin.TValue[string]
+	PrivatePort plugin.TValue[int64]
+	CreatedAt   plugin.TValue[*time.Time]
+	UpdatedAt   plugin.TValue[*time.Time]
+}
+
+// createScalewayVpcPublicGatewayPatRule creates a new instance of this resource
+func createScalewayVpcPublicGatewayPatRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlScalewayVpcPublicGatewayPatRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("scaleway.vpc.publicGateway.patRule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlScalewayVpcPublicGatewayPatRule) MqlName() string {
+	return "scaleway.vpc.publicGateway.patRule"
+}
+
+func (c *mqlScalewayVpcPublicGatewayPatRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlScalewayVpcPublicGatewayPatRule) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlScalewayVpcPublicGatewayPatRule) GetProtocol() *plugin.TValue[string] {
+	return &c.Protocol
+}
+
+func (c *mqlScalewayVpcPublicGatewayPatRule) GetPublicPort() *plugin.TValue[int64] {
+	return &c.PublicPort
+}
+
+func (c *mqlScalewayVpcPublicGatewayPatRule) GetPrivateIp() *plugin.TValue[string] {
+	return &c.PrivateIp
+}
+
+func (c *mqlScalewayVpcPublicGatewayPatRule) GetPrivatePort() *plugin.TValue[int64] {
+	return &c.PrivatePort
+}
+
+func (c *mqlScalewayVpcPublicGatewayPatRule) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlScalewayVpcPublicGatewayPatRule) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
 }
