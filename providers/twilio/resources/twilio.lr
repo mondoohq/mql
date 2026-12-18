@@ -1,0 +1,609 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+import core
+
+option provider = "go.mondoo.com/mql/providers/twilio"
+option go_package = "go.mondoo.com/mql/providers/twilio/resources"
+option root = "twilio"
+
+// Twilio account posture
+//
+// Security posture of a Twilio account: the account and its subaccounts, API
+// key metadata, phone numbers and their webhooks, TwiML apps, SIP domains with
+// their credential lists and IP access control lists, messaging and Verify
+// services, public keys for Public Key Client Validation, voice dialing
+// permissions, SMS geo permissions, and SMS pumping protection.
+twilio @root {
+  // Account the scan authenticates as
+  currentAccount() twilio.account
+  // Subaccounts of the account
+  subaccounts() []twilio.account
+  // API keys of the account (metadata only, never the secret)
+  apiKeys() []twilio.apiKey
+  // Phone numbers the account owns
+  phoneNumbers() []twilio.phoneNumber
+  // TwiML apps of the account
+  applications() []twilio.application
+  // SIP domains of the account
+  sipDomains() []twilio.sipDomain
+  // SIP credential lists of the account (usernames only, never passwords)
+  sipCredentialLists() []twilio.sipCredentialList
+  // SIP IP access control lists of the account
+  sipIpAccessControlLists() []twilio.sipIpAccessControlList
+  // Messaging services of the account
+  messagingServices() []twilio.messagingService
+  // Verify services of the account
+  verifyServices() []twilio.verifyService
+  // Public keys registered for Public Key Client Validation
+  publicKeys() []twilio.publicKey
+  // Whether the account inherits voice dialing permissions from its parent
+  //
+  // True when the subaccount uses the voice dialing permissions of its parent
+  // account instead of its own. Applies to subaccounts only: a top-level
+  // account has no parent, so its own `voiceDialingPermissions` apply whatever
+  // this value reads.
+  inheritsVoiceDialingPermissions() bool
+  // Voice dialing permissions per country
+  voiceDialingPermissions() []twilio.voiceDialingPermission
+  // Whether the account inherits SMS geo permissions from its parent
+  //
+  // True when the subaccount uses the SMS geo permissions of its parent
+  // account, either because inheritance was enabled on the subaccount or on
+  // the parent account. Applies to subaccounts only: a top-level account has
+  // no parent, so its own `messagingGeoPermissions` apply whatever this value
+  // reads.
+  inheritsMessagingGeoPermissions() bool
+  // SMS geo permissions per country
+  messagingGeoPermissions() @maturity("preview") []twilio.messagingGeoPermission
+  // SMS pumping protection mode
+  //
+  // One of `sms-pumping-protection` or `disabled`.
+  smsPumpingProtectionMode() string
+  // Default SMS pumping protection level
+  //
+  // One of `low`, `medium` or `high`. Empty when protection is disabled.
+  smsPumpingProtectionDefaultLevel() string
+  // Message intent declared for SMS pumping protection
+  //
+  // For example `otp`, `notifications` or `marketing`. Empty when protection
+  // is disabled.
+  smsPumpingProtectionMessageIntent() string
+  // SMS pumping protection levels set for individual countries
+  smsPumpingProtectionCountryLevels() dict
+}
+
+// Twilio account
+//
+// A Twilio account or subaccount, with its `status` (`active`, `suspended` or
+// `closed`), its `type` (`Trial` or `Full`), and the account that owns it.
+// Never carries the account's auth token.
+twilio.account @defaults("friendlyName status type") {
+  init(sid string)
+  // Account SID (AC...)
+  sid string
+  // Name of the account
+  friendlyName string
+  // Status of the account: active, suspended, or closed
+  status string
+  // Type of the account: Trial or Full
+  type string
+  // Whether the account is a subaccount of another account
+  isSubaccount bool
+  // Parent account of a subaccount
+  //
+  // Null for a top-level account.
+  parentAccount() twilio.account
+  // When the account was created
+  createdAt time
+  // When the account was last updated
+  updatedAt time
+}
+
+// Twilio API key
+//
+// Metadata of an API key: its SID, name, and when it was created and last
+// updated. Use `createdAt` to find keys due for rotation. The key's secret is
+// never read.
+// Select one by `sid`, for example `twilio.apiKey(sid: "SK...")`.
+twilio.apiKey @defaults("friendlyName sid") {
+  init(sid string)
+  // API key SID (SK...)
+  sid string
+  // Name of the API key
+  friendlyName string
+  // When the API key was created
+  createdAt time
+  // When the API key was last updated
+  updatedAt time
+}
+
+// Twilio phone number
+//
+// A phone number the account owns, with its capabilities and where the voice,
+// SMS and status callback webhooks Twilio calls for it go (host and scheme
+// only). `webhooksUseHttps` is true when every configured webhook URL uses
+// HTTPS.
+// Select one by `sid`, for example `twilio.phoneNumber(sid: "PN...")`.
+twilio.phoneNumber @defaults("phoneNumber friendlyName") {
+  init(sid string)
+  // Phone number SID (PN...)
+  sid string
+  // Phone number in E.164 format
+  phoneNumber string
+  // Name of the phone number
+  friendlyName string
+  // Origin of the phone number: twilio or hosted
+  origin string
+  // Status of the phone number
+  status string
+  // Whether the phone number is new to the Twilio platform
+  beta bool
+  // Capabilities of the phone number
+  //
+  // Keys `voice`, `sms`, `mms` and `fax`, each true when the number supports it.
+  capabilities map[string]bool
+  // Host of the URL Twilio requests when the phone number receives a call
+  //
+  // Only the host and port, never the path, query or credentials of the URL.
+  // Null when no URL is set.
+  voiceUrlHost string
+  // Scheme of the URL Twilio requests when the phone number receives a call, such as https
+  voiceUrlScheme string
+  // HTTP method of the voice URL request
+  voiceMethod string
+  // Host of the URL Twilio requests when the voice URL fails
+  //
+  // Only the host and port, never the path, query or credentials of the URL.
+  // Null when no URL is set.
+  voiceFallbackUrlHost string
+  // Scheme of the URL Twilio requests when the voice URL fails, such as https
+  voiceFallbackUrlScheme string
+  // HTTP method of the voice fallback URL request
+  voiceFallbackMethod string
+  // Whether caller ID lookup is enabled for incoming calls
+  voiceCallerIdLookup bool
+  // Whether the number receives calls as voice or fax
+  voiceReceiveMode string
+  // TwiML app that handles incoming calls
+  //
+  // When set, it takes precedence over the voice URLs of the phone number.
+  voiceApplication() twilio.application
+  // Host of the URL Twilio requests when the phone number receives a message
+  //
+  // Only the host and port, never the path, query or credentials of the URL.
+  // Null when no URL is set.
+  smsUrlHost string
+  // Scheme of the URL Twilio requests when the phone number receives a message, such as https
+  smsUrlScheme string
+  // HTTP method of the SMS URL request
+  smsMethod string
+  // Host of the URL Twilio requests when the SMS URL fails
+  //
+  // Only the host and port, never the path, query or credentials of the URL.
+  // Null when no URL is set.
+  smsFallbackUrlHost string
+  // Scheme of the URL Twilio requests when the SMS URL fails, such as https
+  smsFallbackUrlScheme string
+  // HTTP method of the SMS fallback URL request
+  smsFallbackMethod string
+  // TwiML app that handles incoming messages
+  //
+  // When set, it takes precedence over the SMS URLs of the phone number.
+  smsApplication() twilio.application
+  // Host of the URL Twilio requests to send call status updates
+  //
+  // Only the host and port, never the path, query or credentials of the URL.
+  // Null when no URL is set.
+  statusCallbackUrlHost string
+  // Scheme of the URL Twilio requests to send call status updates, such as https
+  statusCallbackUrlScheme string
+  // HTTP method of the status callback request
+  statusCallbackMethod string
+  // Whether every configured webhook URL uses HTTPS
+  //
+  // Covers the voice, voice fallback, SMS, SMS fallback and status callback
+  // URLs. True when none of them is set.
+  webhooksUseHttps bool
+  // Emergency calling status of the phone number: Active or Inactive
+  emergencyStatus string
+  // Status of the emergency address of the phone number
+  emergencyAddressStatus string
+  // Address requirement of the phone number: none, any, local, or foreign
+  addressRequirements string
+  // When the phone number was created
+  createdAt time
+  // When the phone number was last updated
+  updatedAt time
+}
+
+// Twilio TwiML app
+//
+// A TwiML app: where the voice, SMS and status callback webhooks it routes
+// calls and messages to go (host and scheme only). `webhooksUseHttps` is true
+// when every configured webhook URL uses HTTPS.
+twilio.application @defaults("friendlyName sid") {
+  init(sid string)
+  // Application SID (AP...)
+  sid string
+  // Name of the application
+  friendlyName string
+  // API version used to start a call
+  apiVersion string
+  // Host of the URL Twilio requests when a call reaches the application
+  //
+  // Only the host and port, never the path, query or credentials of the URL.
+  // Null when no URL is set.
+  voiceUrlHost string
+  // Scheme of the URL Twilio requests when a call reaches the application, such as https
+  voiceUrlScheme string
+  // HTTP method of the voice URL request
+  voiceMethod string
+  // Host of the URL Twilio requests when the voice URL fails
+  //
+  // Only the host and port, never the path, query or credentials of the URL.
+  // Null when no URL is set.
+  voiceFallbackUrlHost string
+  // Scheme of the URL Twilio requests when the voice URL fails, such as https
+  voiceFallbackUrlScheme string
+  // HTTP method of the voice fallback URL request
+  voiceFallbackMethod string
+  // Whether caller ID lookup is enabled for incoming calls
+  voiceCallerIdLookup bool
+  // Host of the URL Twilio requests to send call status updates
+  //
+  // Only the host and port, never the path, query or credentials of the URL.
+  // Null when no URL is set.
+  statusCallbackUrlHost string
+  // Scheme of the URL Twilio requests to send call status updates, such as https
+  statusCallbackUrlScheme string
+  // HTTP method of the status callback request
+  statusCallbackMethod string
+  // Host of the URL Twilio requests when a message reaches the application
+  //
+  // Only the host and port, never the path, query or credentials of the URL.
+  // Null when no URL is set.
+  smsUrlHost string
+  // Scheme of the URL Twilio requests when a message reaches the application, such as https
+  smsUrlScheme string
+  // HTTP method of the SMS URL request
+  smsMethod string
+  // Host of the URL Twilio requests when the SMS URL fails
+  //
+  // Only the host and port, never the path, query or credentials of the URL.
+  // Null when no URL is set.
+  smsFallbackUrlHost string
+  // Scheme of the URL Twilio requests when the SMS URL fails, such as https
+  smsFallbackUrlScheme string
+  // HTTP method of the SMS fallback URL request
+  smsFallbackMethod string
+  // Host of the URL Twilio requests with status updates of messages sent through the application
+  //
+  // Only the host and port, never the path, query or credentials of the URL.
+  // Null when no URL is set.
+  smsStatusCallbackUrlHost string
+  // Scheme of the URL Twilio requests with status updates of messages sent through the application, such as https
+  smsStatusCallbackUrlScheme string
+  // Host of the URL Twilio requests to send message status updates
+  //
+  // Only the host and port, never the path, query or credentials of the URL.
+  // Null when no URL is set.
+  messageStatusCallbackUrlHost string
+  // Scheme of the URL Twilio requests to send message status updates, such as https
+  messageStatusCallbackUrlScheme string
+  // Whether other Twilio accounts can connect to the application with Twilio Connect
+  publicApplicationConnectEnabled bool
+  // Whether every configured webhook URL uses HTTPS
+  //
+  // Covers the voice, voice fallback, status callback, SMS, SMS fallback, SMS
+  // status callback and message status callback URLs. True when none of them
+  // is set.
+  webhooksUseHttps bool
+  // When the application was created
+  createdAt time
+  // When the application was last updated
+  updatedAt time
+}
+
+// Twilio SIP domain
+//
+// A SIP domain: its domain name, where the voice webhooks for calls it
+// receives go, whether SIP registration is enabled and TLS/SRTP is required
+// (`secureMediaRequired`), and the credential lists and IP access control
+// lists that authenticate calls and registrations.
+// Select one by `sid`, for example `twilio.sipDomain(sid: "SD...")`.
+twilio.sipDomain @defaults("domainName friendlyName") {
+  init(sid string)
+  // SIP domain SID (SD...)
+  sid string
+  // Unique domain name, ending in sip.twilio.com
+  domainName string
+  // Name of the SIP domain
+  friendlyName string
+  // Authentication types configured on the domain
+  //
+  // For example `IP_ACL` or `CREDENTIAL_LIST`, comma separated.
+  authType string
+  // Host of the URL Twilio requests when the domain receives a call
+  //
+  // Only the host and port, never the path, query or credentials of the URL.
+  // Null when no URL is set.
+  voiceUrlHost string
+  // Scheme of the URL Twilio requests when the domain receives a call, such as https
+  voiceUrlScheme string
+  // HTTP method of the voice URL request
+  voiceMethod string
+  // Host of the URL Twilio requests when the voice URL fails
+  //
+  // Only the host and port, never the path, query or credentials of the URL.
+  // Null when no URL is set.
+  voiceFallbackUrlHost string
+  // Scheme of the URL Twilio requests when the voice URL fails, such as https
+  voiceFallbackUrlScheme string
+  // HTTP method of the voice fallback URL request
+  voiceFallbackMethod string
+  // Host of the URL Twilio requests to send call status updates
+  //
+  // Only the host and port, never the path, query or credentials of the URL.
+  // Null when no URL is set.
+  voiceStatusCallbackUrlHost string
+  // Scheme of the URL Twilio requests to send call status updates, such as https
+  voiceStatusCallbackUrlScheme string
+  // HTTP method of the voice status callback request
+  voiceStatusCallbackMethod string
+  // Whether SIP endpoints can register with the domain
+  sipRegistrationEnabled bool
+  // Whether emergency calling is enabled for the domain
+  emergencyCallingEnabled bool
+  // Whether calls to the domain require TLS signaling and SRTP media
+  secureMediaRequired bool
+  // Whether every configured webhook URL uses HTTPS
+  //
+  // Covers the voice, voice fallback and voice status callback URLs. True
+  // when none of them is set.
+  webhooksUseHttps bool
+  // Credential lists that authenticate calls to the domain
+  authCallsCredentialLists() []twilio.sipCredentialList
+  // IP access control lists that authenticate calls to the domain
+  authCallsIpAccessControlLists() []twilio.sipIpAccessControlList
+  // Credential lists that authenticate SIP registrations with the domain
+  authRegistrationsCredentialLists() []twilio.sipCredentialList
+  // When the SIP domain was created
+  createdAt time
+  // When the SIP domain was last updated
+  updatedAt time
+}
+
+// Twilio SIP credential list
+//
+// A list of SIP usernames that authenticate calls and registrations on the SIP
+// domains it is mapped to. Passwords are never returned by the API.
+// Select one by `sid`, for example `twilio.sipCredentialList(sid: "CL...")`.
+twilio.sipCredentialList @defaults("friendlyName sid") {
+  init(sid string)
+  // Credential list SID (CL...)
+  sid string
+  // Name of the credential list
+  friendlyName string
+  // Credentials in the list
+  credentials() []twilio.sipCredentialList.credential
+  // When the credential list was created
+  createdAt time
+  // When the credential list was last updated
+  updatedAt time
+}
+
+// SIP credential in a Twilio credential list
+private twilio.sipCredentialList.credential @defaults("username") {
+  // Credential SID (CR...)
+  sid string
+  // SIP username of the credential
+  username string
+  // When the credential was created
+  createdAt time
+  // When the credential was last updated
+  updatedAt time
+}
+
+// Twilio SIP IP access control list
+//
+// A list of IP addresses and ranges allowed to send calls to the SIP domains
+// it is mapped to.
+// Select one by `sid`, for example `twilio.sipIpAccessControlList(sid: "AL...")`.
+twilio.sipIpAccessControlList @defaults("friendlyName sid") {
+  init(sid string)
+  // IP access control list SID (AL...)
+  sid string
+  // Name of the IP access control list
+  friendlyName string
+  // IP addresses and ranges in the list
+  ipAddresses() []twilio.sipIpAccessControlList.ipAddress
+  // When the IP access control list was created
+  createdAt time
+  // When the IP access control list was last updated
+  updatedAt time
+}
+
+// IP address or range in a Twilio SIP IP access control list
+private twilio.sipIpAccessControlList.ipAddress @defaults("ipAddress cidrPrefixLength") {
+  // IP address SID (IP...)
+  sid string
+  // Name of the entry
+  friendlyName string
+  // IPv4 address
+  ipAddress string
+  // CIDR prefix length of the range; 32 for a single address
+  cidrPrefixLength int
+  // When the entry was created
+  createdAt time
+  // When the entry was last updated
+  updatedAt time
+}
+
+// Twilio messaging service
+//
+// A messaging service: where its inbound, fallback and status callback
+// webhooks go, message validity period, content scanning, sender pool
+// settings, and the phone numbers in its sender pool. `webhooksUseHttps` is true when every
+// configured webhook URL uses HTTPS.
+// Select one by `sid`, for example `twilio.messagingService(sid: "MG...")`.
+twilio.messagingService @defaults("friendlyName sid") {
+  init(sid string)
+  // Messaging service SID (MG...)
+  sid string
+  // Name of the messaging service
+  friendlyName string
+  // Host of the URL Twilio requests when the service receives a message
+  //
+  // Only the host and port, never the path, query or credentials of the URL.
+  // Null when no URL is set.
+  inboundRequestUrlHost string
+  // Scheme of the URL Twilio requests when the service receives a message, such as https
+  inboundRequestUrlScheme string
+  // HTTP method of the inbound request URL request
+  inboundMethod string
+  // Host of the URL Twilio requests when the inbound request URL fails
+  //
+  // Only the host and port, never the path, query or credentials of the URL.
+  // Null when no URL is set.
+  fallbackUrlHost string
+  // Scheme of the URL Twilio requests when the inbound request URL fails, such as https
+  fallbackUrlScheme string
+  // HTTP method of the fallback URL request
+  fallbackMethod string
+  // Host of the URL Twilio requests to send message status updates
+  //
+  // Only the host and port, never the path, query or credentials of the URL.
+  // Null when no URL is set.
+  statusCallbackUrlHost string
+  // Scheme of the URL Twilio requests to send message status updates, such as https
+  statusCallbackUrlScheme string
+  // Whether the service uses the webhooks of its phone numbers instead of its own
+  useInboundWebhookOnNumber bool
+  // Whether the service sends to a recipient from the same sender every time
+  stickySenderEnabled bool
+  // Whether MMS messages are converted to SMS with a media link when needed
+  mmsConverterEnabled bool
+  // Whether Unicode characters are replaced with GSM-7 equivalents
+  smartEncodingEnabled bool
+  // Content scanning setting: inherit, enable, or disable
+  scanMessageContent string
+  // Whether the service falls back to a long code when a short code fails
+  fallbackToLongCodeEnabled bool
+  // Whether the service picks a sender with the recipient's area code
+  areaCodeGeomatchEnabled bool
+  // Whether messages are validated before they are queued
+  synchronousValidationEnabled bool
+  // Seconds a message waits in the queue before Twilio drops it
+  validityPeriodSeconds int
+  // Use case of the service, such as marketing or notifications
+  useCase string
+  // Whether the service is registered for US A2P 10DLC messaging
+  usAppToPersonRegistered bool
+  // Whether every configured webhook URL uses HTTPS
+  //
+  // Covers the inbound request, fallback and status callback URLs. True when
+  // none of them is set.
+  webhooksUseHttps bool
+  // Phone numbers in the sender pool of the service
+  phoneNumbers() []twilio.phoneNumber
+  // When the messaging service was created
+  createdAt time
+  // When the messaging service was last updated
+  updatedAt time
+}
+
+// Twilio Verify service
+//
+// A Verify service: verification code length, carrier lookup, PSD2, custom
+// codes, the do-not-share warning, and the push and TOTP factor settings.
+// Select one by `sid`, for example `twilio.verifyService(sid: "VA...")`.
+twilio.verifyService @defaults("friendlyName sid") {
+  init(sid string)
+  // Verify service SID (VA...)
+  sid string
+  // Name of the Verify service, shown in verification messages
+  friendlyName string
+  // Number of digits in a verification code (4 to 10)
+  codeLength int
+  // Whether a carrier lookup runs before each verification
+  lookupEnabled bool
+  // Whether verifications carry PSD2 payee and amount details
+  psd2Enabled bool
+  // Whether SMS verifications to landlines are skipped
+  skipSmsToLandlines bool
+  // Whether the callee must press a key to hear a voice verification code
+  dtmfInputRequired bool
+  // Text-to-speech voice used for voice verifications
+  ttsName string
+  // Whether messages warn the recipient not to share the code
+  doNotShareWarningEnabled bool
+  // Whether the service accepts custom verification codes
+  customCodeEnabled bool
+  // Whether Verify events are published to event subscriptions
+  verifyEventSubscriptionEnabled bool
+  // Push factor settings of the service
+  push dict
+  // TOTP factor settings of the service
+  totp dict
+  // When the Verify service was created
+  createdAt time
+  // When the Verify service was last updated
+  updatedAt time
+}
+
+// Twilio public key for Public Key Client Validation
+//
+// A public key registered with the account to sign API requests with Public
+// Key Client Validation (PKCV).
+// Select one by `sid`, for example `twilio.publicKey(sid: "CR...")`.
+twilio.publicKey @defaults("friendlyName sid") {
+  init(sid string)
+  // Public key SID (CR...)
+  sid string
+  // Name of the public key
+  friendlyName string
+  // When the public key was registered
+  createdAt time
+  // When the public key was last updated
+  updatedAt time
+}
+
+// Twilio voice dialing permission
+//
+// Voice dialing permissions for one country, selected by `isoCode`, for
+// example `twilio.voiceDialingPermission(isoCode: "US")`: whether calls to
+// low-risk numbers, high-risk special numbers, and high-risk toll-fraud
+// numbers are allowed.
+twilio.voiceDialingPermission @defaults("isoCode lowRiskNumbersEnabled") {
+  init(isoCode string)
+  // ISO 3166-1 alpha-2 country code
+  isoCode string
+  // Name of the country
+  name string
+  // Continent of the country
+  continent string
+  // E.164 country codes of the country
+  countryCodes []string
+  // Whether calls to low-risk numbers in the country are allowed
+  lowRiskNumbersEnabled bool
+  // Whether calls to high-risk special service numbers in the country are allowed
+  highRiskSpecialNumbersEnabled bool
+  // Whether calls to high-risk toll-fraud numbers in the country are allowed
+  highRiskTollFraudNumbersEnabled bool
+}
+
+// Twilio SMS geo permission
+//
+// SMS geo permission for one country, selected by `isoCode`, for example
+// `twilio.messagingGeoPermission(isoCode: "US")`: whether the account can
+// send messages to it.
+twilio.messagingGeoPermission @defaults("isoCode enabled") {
+  init(isoCode string)
+  // ISO 3166-1 alpha-2 country code
+  isoCode string
+  // Type of the permission, such as country
+  type string
+  // Whether messages to the country are allowed
+  enabled bool
+}
