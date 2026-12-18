@@ -99,6 +99,7 @@ To learn about Mondoo Platform, read the [Mondoo Platform docs](https://mondoo.c
 | ----------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | Active Directory              | `activedirectory`          | `mql shell activedirectory --dc DC_HOST --user admin@corp.local --password PASSWORD`                                                            |
 | AI/MCP servers                | `mcp`                      | `mql shell mcp http http://localhost:8080/mcp`                                                                                                  |
+| Aiven organizations           | `aiven`                    | `mql shell aiven --token TOKEN`                                                                                                                 |
 | Alibaba Cloud accounts        | `alicloud`                 | `mql shell alicloud --access-key-id ID --access-key-secret SECRET`                                                                              |
 | Claude AI platform            | `claude`                   | `mql shell claude --token YOUR_API_KEY`                                                                                                         |
 | Ansible playbooks             | `ansible`                  | `mql shell ansible YOUR_PLAYBOOK.yml`                                                                                                           |
