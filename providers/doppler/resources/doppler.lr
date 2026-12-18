@@ -1,0 +1,424 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+import core
+
+option provider = "go.mondoo.com/mql/providers/doppler"
+option go_package = "go.mondoo.com/mql/providers/doppler/resources"
+option root = "doppler"
+
+// Doppler workplace
+//
+// Access posture of the Doppler workplace the API token belongs to: the
+// workplace itself, its users, groups, workplace and project roles, service
+// accounts, projects with their environments and configs, integrations with
+// their syncs, and a bounded window of the activity log. Secret values are
+// never read; secrets are listed by name only.
+doppler @root {
+  // Workplace the API token belongs to
+  workplace() doppler.workplace
+  // API token the provider authenticates with
+  currentToken() doppler.token
+  // Users of the workplace
+  users() []doppler.workplaceUser
+  // Groups of the workplace
+  groups() []doppler.group
+  // Workplace roles, built-in and custom
+  workplaceRoles() []doppler.workplaceRole
+  // Project roles, built-in and custom
+  projectRoles() []doppler.projectRole
+  // Service accounts of the workplace
+  serviceAccounts() []doppler.serviceAccount
+  // Projects of the workplace
+  projects() []doppler.project
+  // Integrations with external services
+  integrations() []doppler.integration
+  // Most recent activity log entries, up to 100
+  activityLogs() []doppler.activityLogEntry
+}
+
+// Doppler workplace settings
+//
+// The workplace's identity and contact settings: `id`, `name`,
+// `billingEmail` and `securityEmail`.
+private doppler.workplace @defaults("name") {
+  // Workplace identifier
+  id string
+  // Workplace name
+  name string
+  // Email address that receives billing notices
+  billingEmail string
+  // Email address that receives security notices
+  securityEmail string
+}
+
+// Doppler API token used by the scan
+//
+// The token the provider authenticates with: its `type` (personal, cli,
+// service, service_account and others), name, creation time (`createdAt`) and
+// last use (`lastUsedAt`).
+// The token value is never read.
+private doppler.token @defaults("name type") {
+  // Token slug
+  slug string
+  // Token name
+  name string
+  // Token type, for example personal, cli, service or service_account
+  type string
+  // Time the token was created
+  createdAt time
+  // Time the token was last used
+  lastUsedAt time
+}
+
+// Doppler workplace user
+//
+// A member of the workplace with its workplace `access` level, for example
+// `doppler.users.where(access == "owner")`, the `groups` it belongs to and its
+// direct project memberships (`projectMemberships`). Select a user by `email`
+// or `id`, for example `doppler.workplaceUser(email: "alice@example.com")`.
+doppler.workplaceUser @defaults("email access") {
+  init(id? string, email? string)
+  // Workplace user identifier, also used as its slug
+  id string
+  // Email address
+  email string
+  // Display name
+  name string
+  // Username
+  username string
+  // Workplace access level, for example owner, admin or collaborator
+  access string
+  // Time the user joined the workplace
+  createdAt time
+  // Groups the user is a member of
+  groups() []doppler.group
+  // Direct project memberships of the user, without access granted through groups
+  projectMemberships() []doppler.projectMember
+}
+
+// Doppler group
+//
+// A group of workplace users, with the workplace role its members receive
+// (`workplaceRole`), the project role its members receive by default when the
+// group is added to a project (`defaultProjectRole`), its `members`, and the
+// projects it has access to (`projects`). Select a group by `slug`, for
+// example `doppler.group(slug: "engineering")`.
+doppler.group @defaults("name") {
+  init(slug string)
+  // Group slug
+  slug string
+  // Group name
+  name string
+  // Time the group was created
+  createdAt time
+  // Workplace role the group's members receive
+  workplaceRole() doppler.workplaceRole
+  // Project role the group gets by default when added to a project
+  defaultProjectRole() doppler.projectRole
+  // Workplace users in the group
+  members() []doppler.workplaceUser
+  // Projects the group is a member of
+  projects() []doppler.project
+}
+
+// Doppler workplace role
+//
+// A built-in or custom workplace role with its `permissions`. Custom roles
+// report `isCustomRole`; roles defined inline on a single service account
+// report `isInlineRole`. Select a workplace-wide role by `identifier`, for
+// example `doppler.workplaceRole(identifier: "admin")`.
+doppler.workplaceRole @defaults("identifier") {
+  init(identifier string)
+  // Role identifier, for example owner, admin, collaborator or a custom slug
+  identifier string
+  // Role name
+  name string
+  // Workplace permissions the role grants
+  permissions []string
+  // Whether the role is a custom role
+  isCustomRole bool
+  // Whether the role is defined inline on a single service account
+  isInlineRole bool
+  // Time the role was created
+  createdAt time
+}
+
+// Doppler project role
+//
+// A built-in or custom project role with its `permissions`, for example
+// `admin`, `collaborator`, `viewer` or `no_access`. Select a role by
+// `identifier`, for example `doppler.projectRole(identifier: "viewer")`.
+doppler.projectRole @defaults("identifier") {
+  init(identifier string)
+  // Role identifier, for example admin, collaborator, viewer, no_access or a custom slug
+  identifier string
+  // Role name
+  name string
+  // Project permissions the role grants
+  permissions []string
+  // Whether the role is a custom role
+  isCustomRole bool
+  // Time the role was created
+  createdAt time
+}
+
+// Doppler service account
+//
+// A non-human identity with its workplace role (`workplaceRole`), the
+// metadata of its API tokens (`apiTokens`) and its project memberships
+// (`projectMemberships`). Token values are never read.
+// Select a service account by `slug`, for example
+// `doppler.serviceAccount(slug: "ci-deployer")`.
+doppler.serviceAccount @defaults("name") {
+  init(slug string)
+  // Service account slug
+  slug string
+  // Service account name
+  name string
+  // Time the service account was created
+  createdAt time
+  // Workplace role of the service account
+  workplaceRole() doppler.workplaceRole
+  // API tokens issued to the service account
+  apiTokens() []doppler.serviceAccountToken
+  // Direct project memberships of the service account
+  projectMemberships() []doppler.projectMember
+}
+
+// Doppler service account API token
+//
+// Metadata of an API token issued to a service account: `expiresAt` is null
+// for a token that never expires, and `lastUsedAt` is null for a token that
+// was never used. The token value is never read.
+private doppler.serviceAccountToken @defaults("name expiresAt") {
+  // Token slug
+  slug string
+  // Token name
+  name string
+  // Time the token was created
+  createdAt time
+  // Time the token was last used
+  lastUsedAt time
+  // Time the token expires, null when it never expires
+  expiresAt time
+}
+
+// Doppler project
+//
+// A project with its `environments`, `configs` and `members`. Select a
+// project by `slug`, for example `doppler.project(slug: "backend")`.
+doppler.project @defaults("slug") {
+  init(slug string)
+  // Project identifier
+  id string
+  // Project slug, used to address the project in the API
+  slug string
+  // Project name
+  name string
+  // Project description
+  description string
+  // Time the project was created
+  createdAt time
+  // Environments of the project
+  environments() []doppler.environment
+  // Configs of the project, across all environments
+  configs() []doppler.config
+  // Users, groups, service accounts and invites with access to the project
+  members() []doppler.projectMember
+}
+
+// Doppler environment
+//
+// An environment of a project, such as `dev`, `stg` or `prd`, with its
+// `configs`. `personalConfigsEnabled` reports whether members may create
+// personal configs in it.
+private doppler.environment @defaults("slug name") {
+  // Environment slug
+  slug string
+  // Environment name
+  name string
+  // Whether personal configs are enabled, null when the API does not report it
+  personalConfigsEnabled bool
+  // Time the environment was created
+  createdAt time
+  // Time a config of the environment was first fetched
+  initialFetchAt time
+  // Project the environment belongs to
+  project() doppler.project
+  // Configs of the environment
+  configs() []doppler.config
+}
+
+// Doppler config
+//
+// A config of a project environment. `root` marks the environment's root
+// config, `locked` marks a config that cannot be renamed or deleted, and
+// `inheritable` and `inherits` describe config inheritance. Lists the config's
+// secret names (`secrets`), service tokens (`serviceTokens`) and trusted IP
+// ranges (`trustedIps`). Secret values are never read. Select a config by
+// `projectSlug` and `name`, for example
+// `doppler.config(projectSlug: "backend", name: "prd")`.
+doppler.config @defaults("name locked") {
+  init(projectSlug string, name string)
+  // Slug of the project the config belongs to
+  projectSlug string
+  // Config name, unique within the project
+  name string
+  // Whether the config is the root config of its environment
+  root bool
+  // Whether the config is locked against renaming and deletion
+  locked bool
+  // Whether other configs can inherit from this config, null when the API does not report it
+  inheritable bool
+  // Configs this config inherits from
+  inherits() []doppler.config
+  // Time the config was created
+  createdAt time
+  // Time the config was first fetched
+  initialFetchAt time
+  // Time the config was last fetched
+  lastFetchAt time
+  // Project the config belongs to
+  project() doppler.project
+  // Environment the config belongs to
+  environment() doppler.environment
+  // Secrets of the config, by name only
+  secrets() []doppler.secret
+  // Service tokens with access to the config
+  serviceTokens() []doppler.serviceToken
+  // IP ranges allowed to read the config's secrets, in CIDR notation
+  trustedIps() []string
+}
+
+// Doppler secret name
+//
+// A secret of a config, identified by `name`. Only the name is read: the
+// Doppler API returns a secret's visibility and note together with its value,
+// so neither is modeled.
+private doppler.secret @defaults("name") {
+  // Secret name
+  name string
+  // Config the secret belongs to
+  config() doppler.config
+}
+
+// Doppler service token
+//
+// A token scoped to a single config, with its `access` (read or read/write)
+// and expiry. `expiresAt` is null for a token that never expires. The token
+// value is never read.
+private doppler.serviceToken @defaults("name access expiresAt") {
+  // Token slug
+  slug string
+  // Token name
+  name string
+  // Access the token grants, read or read/write; null when the API does not report it
+  access string
+  // Time the token was created
+  createdAt time
+  // Time the token expires, null when it never expires
+  expiresAt time
+  // Config the token grants access to
+  config() doppler.config
+}
+
+// Doppler project member
+//
+// A user, group, service account or invite with access to a project.
+// `type` is one of workplace_user, group, service_account or invite; the
+// matching accessor (`user`, `group` or `serviceAccount`) resolves it.
+// `role` is the member's primary project role, `environments` the
+// environments it applies to, and `roles` every role assignment.
+private doppler.projectMember @defaults("type slug role.identifier") {
+  // Member type: workplace_user, group, service_account or invite
+  type string
+  // Member slug
+  slug string
+  // Primary project role of the member
+  role() doppler.projectRole
+  // Whether the role applies to all environments of the project
+  accessAllEnvironments bool
+  // Environments the role applies to
+  environments() []doppler.environment
+  // Every role assignment of the member
+  //
+  // Each entry carries `role` (the role identifier), `accessAllEnvironments`,
+  // `environments` (environment slugs) and `configs` (config names).
+  roles []dict
+  // Workplace user, when type is workplace_user
+  user() doppler.workplaceUser
+  // Group, when type is group
+  group() doppler.group
+  // Service account, when type is service_account
+  serviceAccount() doppler.serviceAccount
+  // Project the membership belongs to
+  project() doppler.project
+}
+
+// Doppler integration
+//
+// A connection to an external service, such as a cloud secret manager or a
+// CI system. `type` names the service (for example aws_secrets_manager or
+// github), `kind` the integration's purpose (for example sync or
+// rotatedSecrets), and `syncs` the configs it syncs secrets to. Select an
+// integration by `slug`, for example `doppler.integration(slug: "aws-prod")`.
+doppler.integration @defaults("name type") {
+  init(slug string)
+  // Integration slug
+  slug string
+  // Integration name
+  name string
+  // External service, for example aws_secrets_manager, github or gcp_secret_manager
+  type string
+  // Integration purpose, for example sync or rotatedSecrets
+  kind string
+  // Whether the integration is enabled
+  enabled bool
+  // Secrets syncs that use the integration
+  syncs() []doppler.secretsSync
+}
+
+// Doppler secrets sync
+//
+// A sync that pushes a config's secrets to the external service of an
+// integration, with its `enabled` state and last sync time.
+private doppler.secretsSync @defaults("enabled lastSyncedAt") {
+  // Sync slug
+  slug string
+  // Whether the sync is enabled
+  enabled bool
+  // Time the sync last ran
+  lastSyncedAt time
+  // Integration the sync uses
+  integration() doppler.integration
+  // Config whose secrets are synced
+  config() doppler.config
+}
+
+// Doppler activity log entry
+//
+// An entry of the workplace activity log, with its description (`text`), the
+// user who acted (`actor`, with `actorEmail` and `actorName` kept when the
+// user has left the workplace), and the project, environment and config it
+// concerns.
+private doppler.activityLogEntry @defaults("createdAt text") {
+  // Log entry identifier
+  id string
+  // Description of the activity
+  text string
+  // Time of the activity
+  createdAt time
+  // Email address of the user who performed the activity
+  actorEmail string
+  // Name of the user who performed the activity
+  actorName string
+  // Workplace user who performed the activity, null when the user is no longer a member
+  actor() doppler.workplaceUser
+  // Project the activity concerns, null when none or when it no longer exists
+  project() doppler.project
+  // Environment the activity concerns, null when none or when it no longer exists
+  environment() doppler.environment
+  // Config the activity concerns, null when none or when it no longer exists
+  config() doppler.config
+}
