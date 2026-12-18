@@ -19171,8 +19171,8 @@ private azure.subscription.frontDoorService.wafPolicy.customRule.matchCondition 
   // Request part inspected by the condition
   //
   // One of "RemoteAddr", "RequestMethod", "QueryString", "PostArgs",
-  // "RequestUri", "RequestHeader", "RequestBody", "Cookies", or
-  // "SocketAddr".
+  // "RequestUri", "RequestHeader", "RequestBody", "Cookies", "SocketAddr",
+  // or "JA4".
   matchVariable string
   // Element of the request part to inspect, when it is a collection
   selector string
@@ -19180,8 +19180,8 @@ private azure.subscription.frontDoorService.wafPolicy.customRule.matchCondition 
   //
   // One of "Any", "IPMatch", "GeoMatch", "Equal", "Contains",
   // "LessThan", "GreaterThan", "LessThanOrEqual", "GreaterThanOrEqual",
-  // "BeginsWith", "EndsWith", "RegEx", or "ServiceTagMatch". "Any"
-  // matches unconditionally.
+  // "BeginsWith", "EndsWith", "RegEx", "ServiceTagMatch", "AsnMatch", or
+  // "ClientFingerprint". "Any" matches unconditionally.
   operator string
   // Whether the condition's result is inverted
   negate bool

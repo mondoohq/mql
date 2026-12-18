@@ -8148,7 +8148,7 @@ private ms365.teams.channel @defaults("displayName membershipType") {
   displayName string
   // Channel description
   description string
-  // Channel membership type (standard, private, shared, unknownFutureValue)
+  // Channel membership type (standard, private, shared, unTyped, unknownFutureValue)
   membershipType string
   // Email address for sending messages to the channel
   email string

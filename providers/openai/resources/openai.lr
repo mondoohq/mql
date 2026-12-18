@@ -805,8 +805,9 @@ openai.project @defaults("id name status") @maturity("preview") {
   // Geography the project's data is stored and processed in
   //
   // One of GLOBAL, US_STORAGE_PROCESSING, EU_STORAGE_PROCESSING,
-  // JP_STORAGE, KR_STORAGE, CA_STORAGE, SG_STORAGE, IN_STORAGE,
-  // AU_STORAGE, GB_STORAGE, AE_STORAGE, or AE_STORAGE_PROCESSING. A
+  // JP_STORAGE, JP_STORAGE_PROCESSING, KR_STORAGE, CA_STORAGE, SG_STORAGE,
+  // IN_STORAGE, IN_STORAGE_PROCESSING, AU_STORAGE, AU_STORAGE_PROCESSING,
+  // GB_STORAGE, AE_STORAGE, or AE_STORAGE_PROCESSING. A
   // value ending in STORAGE_PROCESSING pins both storage and inference
   // to the region, where a plain STORAGE value pins storage only and
   // lets inference run elsewhere. Null when the organization has no
