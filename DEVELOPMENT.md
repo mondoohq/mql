@@ -345,6 +345,7 @@ use (
    ./mql/providers/proxmox
    ./mql/providers/redfish
    ./mql/providers/redisdb
+   ./mql/providers/sentry
    ./mql/providers/shodan
    ./mql/providers/slack
    ./mql/providers/snowflake

@@ -1,0 +1,463 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+import core
+
+option provider = "go.mondoo.com/mql/providers/sentry"
+option go_package = "go.mondoo.com/mql/providers/sentry/resources"
+option root = "sentry.organization"
+
+// Sentry organization
+//
+// The Sentry organization the connection is scoped to, with its security
+// settings: two-factor and email verification requirements, single sign-on,
+// membership and role defaults, issue sharing and privacy, and the data
+// scrubbing every project inherits. `members`, `teams`, `projects`,
+// `integrations`, `repositories`, `customIntegrations`, `authTokens` and
+// `alerts` list what the organization holds.
+sentry.organization @defaults("slug name") @root {
+  // Organization ID
+  id string
+  // Organization slug, as it appears in URLs
+  slug string
+  // Organization name
+  name string
+  // Organization status, for example active
+  status string
+  // Time the organization was created
+  createdAt time
+  // URL of the region that stores the organization's data, for example https://us.sentry.io
+  regionUrl string
+  // Whether every member must enable two-factor authentication
+  twoFactorRequired bool
+  // Whether every member must verify their email address
+  requireEmailVerification bool
+  // Whether an SSO auth provider is configured
+  ssoEnabled bool
+  // Whether members must sign in through the SSO auth provider
+  ssoRequired bool
+  // SSO auth provider configured for the organization, null when none is set
+  authProvider() sentry.authProvider
+  // Whether any member can join any team without an invitation
+  openMembership bool
+  // Whether people outside the organization can request to join it
+  allowJoinRequests bool
+  // Whether members can invite people to the organization
+  allowMemberInvite bool
+  // Whether members can create projects
+  allowMemberProjectCreation bool
+  // Whether Sentry staff can access the organization for support
+  allowSuperuserAccess bool
+  // Role a new member receives, for example member
+  defaultRole string
+  // Whether issues can be shared through a public link
+  allowSharedIssues bool
+  // Whether enhanced privacy is on
+  //
+  // Enhanced privacy keeps source code and event data out of notifications such as email.
+  enhancedPrivacy bool
+  // Whether members can delete events and issues
+  eventsMemberAdmin bool
+  // Whether members can create and edit alert rules
+  alertsMemberWrite bool
+  // Lowest role that can download event attachments
+  attachmentsRole string
+  // Lowest role that can download debug files
+  debugFilesRole string
+  // Whether server-side data scrubbing is required for every project
+  dataScrubber bool
+  // Whether the default scrubbers (passwords, credit cards and similar) are required for every project
+  dataScrubberDefaults bool
+  // Whether IP addresses are kept out of stored events for every project
+  scrubIpAddresses bool
+  // Additional field names scrubbed in every project
+  sensitiveFields []string
+  // Field names the data scrubbers leave alone in every project
+  safeFields []string
+  // Whether Sentry fetches JavaScript source files and source maps from the internet
+  scrapeJavaScript bool
+  // Number of native crash reports stored per issue
+  //
+  // 0 stores none, -1 stores all of them. Projects can override it.
+  storeCrashReports int
+  // Members of the organization, including pending invites
+  members() []sentry.member
+  // Teams of the organization
+  teams() []sentry.team
+  // Projects of the organization
+  projects() []sentry.project
+  // Integrations installed in the organization, such as Slack or GitHub
+  integrations() []sentry.integration
+  // Source code repositories connected to the organization
+  repositories() []sentry.repository
+  // Custom integrations the organization owns, internal and public
+  customIntegrations() []sentry.customIntegration
+  // Organization auth tokens
+  //
+  // Sentry serves this list only to a signed-in session or an OAuth application token with the
+  // `org:tokens` scope. A personal or organization auth token gets a not-applicable error.
+  authTokens() []sentry.authToken
+  // Alerts of the organization
+  alerts() []sentry.alert
+}
+
+// SSO auth provider of a Sentry organization
+private sentry.authProvider @defaults("providerName") {
+  // Auth provider ID
+  id string
+  // Auth provider type, for example google, okta, saml2 or github
+  providerName string
+  // Whether members must link their account to the auth provider
+  requireLink bool
+  // Whether SCIM provisioning is enabled
+  scimEnabled bool
+  // Role a member receives when the auth provider creates the account
+  defaultRole string
+  // Number of members that have not linked their account yet
+  pendingLinkCount int
+}
+
+// Sentry organization member
+//
+// A member of the organization or a pending invite, with the organization
+// role, whether two-factor authentication is on, and whether the member is
+// linked to the SSO auth provider, and the teams the member belongs to.
+// Select a member by `email` or `id`, for example
+// `sentry.member(email: "jane@example.com")`.
+sentry.member @defaults("email role") {
+  // Organization member ID
+  id string
+  // Email address of the member or the invitee
+  email string
+  // Display name
+  name string
+  // Organization role, for example member, admin, manager or owner
+  role string
+  // Whether the invite has not been accepted yet
+  pending bool
+  // Whether the invite has expired
+  expired bool
+  // Invite status, for example approved or requested_to_be_invited
+  inviteStatus string
+  // Whether the member has two-factor authentication on, null for a pending invite
+  twoFactorEnabled bool
+  // Whether the member's account is linked to the SSO auth provider
+  ssoLinked bool
+  // Whether the member's SSO link is no longer valid
+  ssoInvalid bool
+  // Whether an identity provider provisioned the member through SCIM
+  idpProvisioned bool
+  // Whether the member's user account is active, null for a pending invite
+  active bool
+  // Whether the member can sign in with a password, null for a pending invite
+  hasPasswordAuth bool
+  // Time of the member's last sign-in, null for a pending invite
+  lastLoginAt time
+  // Time the membership or invite was created
+  createdAt time
+  // Teams the member belongs to
+  teams() []sentry.team
+}
+
+// Sentry team
+//
+// A team of the organization, with its members, their team roles, the
+// projects it has access to and the alerts it owns. Select a team by `slug` or `id`, for example
+// `sentry.team(slug: "backend")`.
+sentry.team @defaults("slug memberCount") {
+  // Team ID
+  id string
+  // Team slug
+  slug string
+  // Team name
+  name string
+  // Time the team was created
+  createdAt time
+  // Number of members
+  memberCount int
+  // Whether an identity provider provisioned the team through SCIM
+  idpProvisioned bool
+  // Memberships of the team with each member's team role, without pending invites
+  memberships() []sentry.team.membership
+  // Organization members in the team, without pending invites
+  members() []sentry.member
+  // Projects the team has access to
+  projects() []sentry.project
+  // Alerts the team owns
+  alerts() []sentry.alert
+}
+
+// Membership of an organization member in a Sentry team
+private sentry.team.membership @defaults("member.email role") {
+  // Team role, for example contributor or admin
+  role string
+  // Organization member
+  member() sentry.member
+  // Team
+  team() sentry.team
+}
+
+// Sentry project
+//
+// A project of the organization, with its platform, teams, data scrubbing
+// overrides, inbound filters, allowed domains, JavaScript source fetching
+// settings, client keys and the alerts that watch it. Select a project by `slug` or `id`, for example
+// `sentry.project(slug: "web")`.
+sentry.project @defaults("slug platform") {
+  // Project ID
+  id string
+  // Project slug
+  slug string
+  // Project name
+  name string
+  // Platform, for example javascript-react or python
+  platform string
+  // Time the project was created
+  createdAt time
+  // Teams with access to the project
+  teams() []sentry.team
+  // Project status, for example active
+  status() string
+  // Whether server-side data scrubbing is on for the project
+  //
+  // The organization's dataScrubber setting applies regardless.
+  dataScrubber() bool
+  // Whether the default scrubbers are on for the project
+  dataScrubberDefaults() bool
+  // Whether IP addresses are kept out of stored events
+  scrubIpAddresses() bool
+  // Additional field names scrubbed in the project
+  sensitiveFields() []string
+  // Field names the data scrubbers leave alone in the project
+  safeFields() []string
+  // Domains events may come from
+  //
+  // Sentry accepts events from any origin when the list contains `*`.
+  allowedDomains() []string
+  // Whether Sentry fetches JavaScript source files and source maps for the project
+  scrapeJavaScript() bool
+  // HTTP header that carries the security token when Sentry fetches source files
+  //
+  // Null when the default `X-Sentry-Token` header is used. The token itself is not read.
+  securityTokenHeader() string
+  // Whether Sentry verifies TLS certificates when it fetches source files
+  verifyTlsSsl() bool
+  // Number of native crash reports stored per issue, null when the organization setting applies
+  storeCrashReports() int
+  // Hours after which an issue that was not seen is resolved, 0 when never
+  resolveAgeHours() int
+  // IP addresses and CIDR ranges whose events are dropped
+  filterBlockedIps() []string
+  // Release versions whose events are dropped
+  filterReleases() []string
+  // Error messages whose events are dropped
+  filterErrorMessages() []string
+  // Whether spike protection is on
+  spikeProtection() bool
+  // Built-in inbound data filters and their state
+  inboundFilters() []sentry.project.inboundFilter
+  // Client keys (DSNs) of the project
+  clientKeys() []sentry.project.clientKey
+  // Alerts whose monitors watch the project
+  alerts() []sentry.alert
+}
+
+// Inbound data filter of a Sentry project
+//
+// A built-in filter that drops matching events before they are stored, such
+// as errors from browser extensions, localhost or web crawlers. Select a
+// filter by ID, for example
+// `sentry.project(slug: "web").inboundFilters.where(id == "localhost")`.
+private sentry.project.inboundFilter @defaults("id active") {
+  // Filter ID, for example browser-extensions, localhost, legacy-browsers or web-crawlers
+  id string
+  // Whether the filter drops matching events
+  active bool
+  // Browsers the legacy-browsers filter drops, empty for other filters
+  subfilters []string
+}
+
+// Client key (DSN) of a Sentry project
+//
+// The key's settings: whether it is active, its rate limit and the JavaScript
+// loader script it serves. The secret key and the DSN URLs are not read.
+private sentry.project.clientKey @defaults("name active") {
+  // Client key ID
+  id string
+  // Client key name
+  name string
+  // Whether the key accepts events
+  active bool
+  // Number of events the key accepts per rate limit window, null when not limited
+  rateLimitCount int
+  // Rate limit window in seconds, null when not limited
+  rateLimitWindowSeconds int
+  // JavaScript browser SDK version the loader script serves, for example latest or 8.x
+  browserSdkVersion string
+  // Whether the loader script enables debug output
+  loaderDebugEnabled bool
+  // Whether the loader script enables performance monitoring
+  loaderPerformanceMonitoringEnabled bool
+  // Whether the loader script enables session replay
+  loaderSessionReplayEnabled bool
+  // Time the key was created
+  createdAt time
+}
+
+// Integration installed in a Sentry organization
+//
+// A third-party integration such as Slack, GitHub, Jira or PagerDuty, with the
+// scopes it was granted on the other side. Select an integration by `id`, for
+// example `sentry.integration(id: "24")`, or filter by provider, for example
+// `sentry.organization.integrations.where(providerKey == "github")`.
+sentry.integration @defaults("providerKey name") {
+  // Integration ID
+  id string
+  // Name of the connected account, workspace or installation
+  name string
+  // Integration provider key, for example slack, github or jira
+  providerKey string
+  // Integration provider display name
+  providerName string
+  // Domain of the connected account, for example example.slack.com
+  domainName string
+  // Account type on the provider, for example Organization or User
+  accountType string
+  // Integration status, for example active or disabled
+  status string
+  // Status of the integration in this organization
+  organizationIntegrationStatus string
+  // Scopes granted to the integration on the provider
+  scopes []string
+  // Features the integration provides, for example alert-rule or commits
+  features []string
+  // ID of the connected account on the provider
+  externalId string
+}
+
+// Source code repository connected to a Sentry organization
+//
+// A repository linked through an integration or a legacy plugin, used for
+// commit tracking and suspect commits. Select a repository by `name` or `id`,
+// for example `sentry.repository(name: "acme/web")`.
+sentry.repository @defaults("name provider") {
+  // Repository ID
+  id string
+  // Repository name, for example acme/web
+  name string
+  // URL of the repository
+  url string
+  // Repository provider, for example GitHub
+  provider string
+  // Repository status, for example active
+  status string
+  // Time the repository was connected
+  createdAt time
+  // Integration the repository is connected through, null for a plugin-based connection
+  integration() sentry.integration
+}
+
+// Custom integration owned by a Sentry organization
+//
+// An internal integration or a public integration built on Sentry's
+// integration platform, with the API scopes it holds and where it sends
+// webhooks. Select an integration by `slug` or `uuid`, for example
+// `sentry.customIntegration(slug: "acme-deploys")`. Tokens, the client
+// secret and webhook headers are not read.
+sentry.customIntegration @defaults("slug status") {
+  // Integration UUID
+  uuid string
+  // Integration slug
+  slug string
+  // Integration name
+  name string
+  // Integration status: internal, unpublished, or published
+  status string
+  // Author of the integration
+  author string
+  // API scopes the integration holds in the organization
+  scopes []string
+  // Resource events the integration subscribes to, for example issue or error
+  events []string
+  // Host of the URL that receives webhooks, null when none is set
+  webhookUrlHost string
+  // Scheme of the URL that receives webhooks, for example https, null when none is set
+  webhookUrlScheme string
+  // Host of the URL users are sent to after installing the integration, null when none is set
+  redirectUrlHost string
+  // Scheme of the URL users are sent to after installing the integration, null when none is set
+  redirectUrlScheme string
+  // Origins allowed to call the API with the integration's token
+  allowedOrigins []string
+  // Whether the integration can be the action of an alert
+  alertable bool
+  // Whether the integration must verify its installation
+  verifyInstall bool
+}
+
+// Organization auth token of a Sentry organization
+//
+// Metadata of a token used for CI and release tooling: its scopes and when it
+// was last used. Select a token by `id`, for example
+// `sentry.authToken(id: "9")`. The token value is not read.
+sentry.authToken @defaults("name scopes") {
+  // Token ID
+  id string
+  // Token name
+  name string
+  // API scopes of the token, for example org:ci
+  scopes []string
+  // Time the token was created
+  createdAt time
+  // Time the token was last used, null when it never was
+  lastUsedAt time
+  // Project the token was last used with, null when none
+  projectLastUsed() sentry.project
+}
+
+// Sentry alert
+//
+// An alert of the organization: the conditions that trigger it, the
+// filters that narrow it, the actions it runs, and the monitors and projects
+// it covers. Select an alert by `id`, for example `sentry.alert(id: "456")`,
+// or filter by name, for example
+// `sentry.organization.alerts.where(name == "High priority issues")`.
+sentry.alert @defaults("name enabled") {
+  // Alert ID
+  id string
+  // Alert name
+  name string
+  // Alert type
+  type string
+  // Whether the alert is enabled
+  enabled bool
+  // Environment the alert is limited to, null for every environment
+  environment string
+  // Minutes between actions for the same issue
+  frequencyMinutes int
+  // Team that owns the alert, null when a user or nobody owns it
+  ownerTeam() sentry.team
+  // Organization member that owns the alert, null when a team or nobody owns it
+  ownerMember() sentry.member
+  // IDs of the monitors that feed the alert
+  monitorIds []string
+  // Projects of the monitors that feed the alert
+  projects() []sentry.project
+  // How the trigger conditions combine, for example any-short or all
+  triggerLogicType string
+  // Types of the trigger conditions, for example new_high_priority_issue
+  triggerConditions []string
+  // Types of the filter conditions, for example event_frequency_count
+  filterConditions []string
+  // Actions the alert runs
+  //
+  // Each entry has `type` (for example email, slack or pagerduty), `targetType`,
+  // `targetIdentifier`, `integrationId` and `status`.
+  actions []dict
+  // Time the alert was created
+  createdAt time
+  // Time the alert was last updated
+  updatedAt time
+  // Time the alert last fired, null when it never did
+  lastTriggeredAt time
+}
