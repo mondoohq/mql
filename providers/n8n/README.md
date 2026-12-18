@@ -1,6 +1,6 @@
 # n8n Provider
 
-The `n8n` provider connects to an n8n instance through its [Public API](https://docs.n8n.io/api/) and inventories it with read-only calls. It exposes workflows with their nodes, execution settings, and the credentials they use, stored credentials (never their secret data), users with their role and MFA state, tags, installed community node packages, and the instance's built-in security audit, so you can audit an n8n instance for unauthenticated webhooks, unused credentials, risky nodes, and accounts without MFA.
+The `n8n` provider connects to an n8n instance through its [Public API](https://docs.n8n.io/connect/n8n-api) and inventories it with read-only calls. It exposes workflows with their nodes, execution settings, and the credentials they use, stored credentials (never their secret data), users with their role and MFA state, tags, installed community node packages, and the instance's built-in security audit, so you can audit an n8n instance for unauthenticated webhooks, unused credentials, risky nodes, and accounts without MFA.
 
 ## Prerequisites
 
