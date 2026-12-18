@@ -178,6 +178,7 @@ const (
 	ResourceMicrosoftAuthenticationMethodsPolicyTemporaryAccessPass                                      string = "microsoft.authenticationMethodsPolicy.temporaryAccessPass"
 	ResourceMicrosoftAuthenticationMethodsPolicyEmail                                                    string = "microsoft.authenticationMethodsPolicy.email"
 	ResourceMicrosoftAuthenticationMethodsPolicyVoice                                                    string = "microsoft.authenticationMethodsPolicy.voice"
+	ResourceMicrosoftAuthenticationMethodsPolicyPassword                                                 string = "microsoft.authenticationMethodsPolicy.password"
 	ResourceMicrosoftAuthenticationMethodsPolicyRegistrationCampaign                                     string = "microsoft.authenticationMethodsPolicy.registrationCampaign"
 	ResourceMicrosoftSystemCredentialPreferences                                                         string = "microsoft.systemCredentialPreferences"
 	ResourceMicrosoftCrossTenantAccessPolicyDefault                                                      string = "microsoft.crossTenantAccessPolicyDefault"
@@ -927,6 +928,10 @@ func init() {
 		"microsoft.authenticationMethodsPolicy.voice": {
 			// to override args, implement: initMicrosoftAuthenticationMethodsPolicyVoice(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createMicrosoftAuthenticationMethodsPolicyVoice,
+		},
+		"microsoft.authenticationMethodsPolicy.password": {
+			// to override args, implement: initMicrosoftAuthenticationMethodsPolicyPassword(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createMicrosoftAuthenticationMethodsPolicyPassword,
 		},
 		"microsoft.authenticationMethodsPolicy.registrationCampaign": {
 			// to override args, implement: initMicrosoftAuthenticationMethodsPolicyRegistrationCampaign(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -4179,6 +4184,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"microsoft.application.requiredResourceAccess": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftApplication).GetRequiredResourceAccess()).ToDataRes(types.Array(types.Dict))
 	},
+	"microsoft.application.azureAdGraphAccessBlocked": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftApplication).GetAzureAdGraphAccessBlocked()).ToDataRes(types.Bool)
+	},
+	"microsoft.application.unverifiedEmailClaimRemoved": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftApplication).GetUnverifiedEmailClaimRemoved()).ToDataRes(types.Bool)
+	},
+	"microsoft.application.clientServicePrincipalRequired": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftApplication).GetClientServicePrincipalRequired()).ToDataRes(types.Bool)
+	},
+	"microsoft.application.crossOriginOpenerPolicyEnforced": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftApplication).GetCrossOriginOpenerPolicyEnforced()).ToDataRes(types.Bool)
+	},
 	"microsoft.application.role.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftApplicationRole).GetId()).ToDataRes(types.String)
 	},
@@ -5475,6 +5492,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"microsoft.authenticationMethodsPolicy.voice": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftAuthenticationMethodsPolicy).GetVoice()).ToDataRes(types.Resource("microsoft.authenticationMethodsPolicy.voice"))
 	},
+	"microsoft.authenticationMethodsPolicy.password": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftAuthenticationMethodsPolicy).GetPassword()).ToDataRes(types.Resource("microsoft.authenticationMethodsPolicy.password"))
+	},
 	"microsoft.authenticationMethodsPolicy.registrationCampaign": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftAuthenticationMethodsPolicy).GetRegistrationCampaign()).ToDataRes(types.Resource("microsoft.authenticationMethodsPolicy.registrationCampaign"))
 	},
@@ -5600,6 +5620,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"microsoft.authenticationMethodsPolicy.voice.isOfficePhoneAllowed": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftAuthenticationMethodsPolicyVoice).GetIsOfficePhoneAllowed()).ToDataRes(types.Bool)
+	},
+	"microsoft.authenticationMethodsPolicy.password.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftAuthenticationMethodsPolicyPassword).GetState()).ToDataRes(types.String)
+	},
+	"microsoft.authenticationMethodsPolicy.password.excludeTargets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftAuthenticationMethodsPolicyPassword).GetExcludeTargets()).ToDataRes(types.Array(types.Dict))
+	},
+	"microsoft.authenticationMethodsPolicy.password.allowPasswordChangeAfterSecureSignIn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftAuthenticationMethodsPolicyPassword).GetAllowPasswordChangeAfterSecureSignIn()).ToDataRes(types.Bool)
 	},
 	"microsoft.authenticationMethodsPolicy.registrationCampaign.state": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftAuthenticationMethodsPolicyRegistrationCampaign).GetState()).ToDataRes(types.String)
@@ -12650,6 +12679,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlMicrosoftApplication).RequiredResourceAccess, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"microsoft.application.azureAdGraphAccessBlocked": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftApplication).AzureAdGraphAccessBlocked, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"microsoft.application.unverifiedEmailClaimRemoved": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftApplication).UnverifiedEmailClaimRemoved, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"microsoft.application.clientServicePrincipalRequired": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftApplication).ClientServicePrincipalRequired, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"microsoft.application.crossOriginOpenerPolicyEnforced": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftApplication).CrossOriginOpenerPolicyEnforced, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"microsoft.application.role.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMicrosoftApplicationRole).__id, ok = v.Value.(string)
 		return
@@ -14562,6 +14607,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlMicrosoftAuthenticationMethodsPolicy).Voice, ok = plugin.RawToTValue[*mqlMicrosoftAuthenticationMethodsPolicyVoice](v.Value, v.Error)
 		return
 	},
+	"microsoft.authenticationMethodsPolicy.password": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftAuthenticationMethodsPolicy).Password, ok = plugin.RawToTValue[*mqlMicrosoftAuthenticationMethodsPolicyPassword](v.Value, v.Error)
+		return
+	},
 	"microsoft.authenticationMethodsPolicy.registrationCampaign": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMicrosoftAuthenticationMethodsPolicy).RegistrationCampaign, ok = plugin.RawToTValue[*mqlMicrosoftAuthenticationMethodsPolicyRegistrationCampaign](v.Value, v.Error)
 		return
@@ -14760,6 +14809,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"microsoft.authenticationMethodsPolicy.voice.isOfficePhoneAllowed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMicrosoftAuthenticationMethodsPolicyVoice).IsOfficePhoneAllowed, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"microsoft.authenticationMethodsPolicy.password.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftAuthenticationMethodsPolicyPassword).__id, ok = v.Value.(string)
+		return
+	},
+	"microsoft.authenticationMethodsPolicy.password.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftAuthenticationMethodsPolicyPassword).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.authenticationMethodsPolicy.password.excludeTargets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftAuthenticationMethodsPolicyPassword).ExcludeTargets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"microsoft.authenticationMethodsPolicy.password.allowPasswordChangeAfterSecureSignIn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftAuthenticationMethodsPolicyPassword).AllowPasswordChangeAfterSecureSignIn, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"microsoft.authenticationMethodsPolicy.registrationCampaign.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -20517,7 +20582,7 @@ func (c *mqlMicrosoftSettingValue) GetValue() *plugin.TValue[string] {
 type mqlMicrosoftApplications struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlMicrosoftApplicationsInternal it will be used here
+	mqlMicrosoftApplicationsInternal
 	Count plugin.TValue[int64]
 	List  plugin.TValue[[]any]
 }
@@ -29756,6 +29821,10 @@ type mqlMicrosoftApplication struct {
 	PublicClient                      plugin.TValue[any]
 	AppRoles                          plugin.TValue[[]any]
 	RequiredResourceAccess            plugin.TValue[[]any]
+	AzureAdGraphAccessBlocked         plugin.TValue[bool]
+	UnverifiedEmailClaimRemoved       plugin.TValue[bool]
+	ClientServicePrincipalRequired    plugin.TValue[bool]
+	CrossOriginOpenerPolicyEnforced   plugin.TValue[bool]
 }
 
 // createMicrosoftApplication creates a new instance of this resource
@@ -30026,6 +30095,30 @@ func (c *mqlMicrosoftApplication) GetAppRoles() *plugin.TValue[[]any] {
 
 func (c *mqlMicrosoftApplication) GetRequiredResourceAccess() *plugin.TValue[[]any] {
 	return &c.RequiredResourceAccess
+}
+
+func (c *mqlMicrosoftApplication) GetAzureAdGraphAccessBlocked() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AzureAdGraphAccessBlocked, func() (bool, error) {
+		return c.azureAdGraphAccessBlocked()
+	})
+}
+
+func (c *mqlMicrosoftApplication) GetUnverifiedEmailClaimRemoved() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.UnverifiedEmailClaimRemoved, func() (bool, error) {
+		return c.unverifiedEmailClaimRemoved()
+	})
+}
+
+func (c *mqlMicrosoftApplication) GetClientServicePrincipalRequired() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ClientServicePrincipalRequired, func() (bool, error) {
+		return c.clientServicePrincipalRequired()
+	})
+}
+
+func (c *mqlMicrosoftApplication) GetCrossOriginOpenerPolicyEnforced() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.CrossOriginOpenerPolicyEnforced, func() (bool, error) {
+		return c.crossOriginOpenerPolicyEnforced()
+	})
 }
 
 // mqlMicrosoftApplicationRole for the microsoft.application.role resource
@@ -34814,6 +34907,7 @@ type mqlMicrosoftAuthenticationMethodsPolicy struct {
 	TemporaryAccessPass                plugin.TValue[*mqlMicrosoftAuthenticationMethodsPolicyTemporaryAccessPass]
 	Email                              plugin.TValue[*mqlMicrosoftAuthenticationMethodsPolicyEmail]
 	Voice                              plugin.TValue[*mqlMicrosoftAuthenticationMethodsPolicyVoice]
+	Password                           plugin.TValue[*mqlMicrosoftAuthenticationMethodsPolicyPassword]
 	RegistrationCampaign               plugin.TValue[*mqlMicrosoftAuthenticationMethodsPolicyRegistrationCampaign]
 }
 
@@ -34966,6 +35060,22 @@ func (c *mqlMicrosoftAuthenticationMethodsPolicy) GetVoice() *plugin.TValue[*mql
 		}
 
 		return c.voice()
+	})
+}
+
+func (c *mqlMicrosoftAuthenticationMethodsPolicy) GetPassword() *plugin.TValue[*mqlMicrosoftAuthenticationMethodsPolicyPassword] {
+	return plugin.GetOrCompute[*mqlMicrosoftAuthenticationMethodsPolicyPassword](&c.Password, func() (*mqlMicrosoftAuthenticationMethodsPolicyPassword, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("microsoft.authenticationMethodsPolicy", c.__id, "password")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlMicrosoftAuthenticationMethodsPolicyPassword), nil
+			}
+		}
+
+		return c.password()
 	})
 }
 
@@ -35512,6 +35622,60 @@ func (c *mqlMicrosoftAuthenticationMethodsPolicyVoice) GetExcludeTargets() *plug
 
 func (c *mqlMicrosoftAuthenticationMethodsPolicyVoice) GetIsOfficePhoneAllowed() *plugin.TValue[bool] {
 	return &c.IsOfficePhoneAllowed
+}
+
+// mqlMicrosoftAuthenticationMethodsPolicyPassword for the microsoft.authenticationMethodsPolicy.password resource
+type mqlMicrosoftAuthenticationMethodsPolicyPassword struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlMicrosoftAuthenticationMethodsPolicyPasswordInternal it will be used here
+	State                                plugin.TValue[string]
+	ExcludeTargets                       plugin.TValue[[]any]
+	AllowPasswordChangeAfterSecureSignIn plugin.TValue[bool]
+}
+
+// createMicrosoftAuthenticationMethodsPolicyPassword creates a new instance of this resource
+func createMicrosoftAuthenticationMethodsPolicyPassword(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlMicrosoftAuthenticationMethodsPolicyPassword{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("microsoft.authenticationMethodsPolicy.password", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlMicrosoftAuthenticationMethodsPolicyPassword) MqlName() string {
+	return "microsoft.authenticationMethodsPolicy.password"
+}
+
+func (c *mqlMicrosoftAuthenticationMethodsPolicyPassword) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlMicrosoftAuthenticationMethodsPolicyPassword) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlMicrosoftAuthenticationMethodsPolicyPassword) GetExcludeTargets() *plugin.TValue[[]any] {
+	return &c.ExcludeTargets
+}
+
+func (c *mqlMicrosoftAuthenticationMethodsPolicyPassword) GetAllowPasswordChangeAfterSecureSignIn() *plugin.TValue[bool] {
+	return &c.AllowPasswordChangeAfterSecureSignIn
 }
 
 // mqlMicrosoftAuthenticationMethodsPolicyRegistrationCampaign for the microsoft.authenticationMethodsPolicy.registrationCampaign resource

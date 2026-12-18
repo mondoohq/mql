@@ -11,6 +11,8 @@ import (
 	"testing"
 
 	"github.com/microsoft/kiota-abstractions-go/authentication"
+	kjson "github.com/microsoft/kiota-serialization-json-go"
+	betamodels "github.com/microsoftgraph/msgraph-beta-sdk-go/models"
 	msgraphsdkgo "github.com/microsoftgraph/msgraph-sdk-go"
 	"github.com/microsoftgraph/msgraph-sdk-go/models"
 	"github.com/stretchr/testify/assert"
@@ -114,4 +116,79 @@ func TestFetchAuthenticationMethodsPolicy_KeepsIncludeTargets(t *testing.T) {
 	assert.Equal(t, []any{
 		map[string]any{"id": "00000000-0000-0000-0000-0000000000aa", "targetType": "group"},
 	}, authMethodTargets(authenticator.GetExcludeTargets()))
+}
+
+// Synthetic: shape of GET /beta/policies/authenticationMethodsPolicy with a
+// password configuration, following the beta
+// passwordAuthenticationMethodConfiguration documentation; no tenant was read.
+const betaAuthMethodsPolicyWithPasswordBody = `{
+  "id": "authenticationMethodsPolicy",
+  "authenticationMethodConfigurations": [
+    {
+      "@odata.type": "#microsoft.graph.microsoftAuthenticatorAuthenticationMethodConfiguration",
+      "id": "MicrosoftAuthenticator",
+      "state": "enabled"
+    },
+    {
+      "@odata.type": "#microsoft.graph.passwordAuthenticationMethodConfiguration",
+      "id": "Password",
+      "state": "enabled",
+      "allowPasswordChangeAfterSecureSignIn": true,
+      "excludeTargets": [{"targetType": "group", "id": "00000000-0000-0000-0000-0000000000cc"}]
+    }
+  ]
+}`
+
+func parseBetaAuthMethodsPolicy(t *testing.T, payload string) betamodels.AuthenticationMethodsPolicyable {
+	t.Helper()
+	node, err := kjson.NewJsonParseNode([]byte(payload))
+	require.NoError(t, err)
+	parsed, err := node.GetObjectValue(betamodels.CreateAuthenticationMethodsPolicyFromDiscriminatorValue)
+	require.NoError(t, err)
+	return parsed.(betamodels.AuthenticationMethodsPolicyable)
+}
+
+func TestAuthMethodPasswordArgs(t *testing.T) {
+	policy := parseBetaAuthMethodsPolicy(t, betaAuthMethodsPolicyWithPasswordBody)
+
+	cfg, ok := findBetaAuthMethodConfig[betamodels.PasswordAuthenticationMethodConfigurationable](policy)
+	require.True(t, ok, "the password configuration is picked by its @odata.type")
+
+	args := newAuthMethodPasswordArgs("authenticationMethodsPolicy", cfg)
+	assert.Equal(t, "authenticationMethodsPolicy/password", rawString(t, args, "__id"))
+	assert.Equal(t, "enabled", rawString(t, args, "state"))
+	assert.Equal(t, true, args["allowPasswordChangeAfterSecureSignIn"].Value)
+	assert.Equal(t, []any{
+		map[string]any{"id": "00000000-0000-0000-0000-0000000000cc", "targetType": "group"},
+	}, args["excludeTargets"].Value)
+
+	authenticator, ok := findBetaAuthMethodConfig[betamodels.MicrosoftAuthenticatorAuthenticationMethodConfigurationable](policy)
+	require.True(t, ok)
+	assert.Equal(t, "MicrosoftAuthenticator", *authenticator.GetId())
+}
+
+func TestAuthMethodPasswordArgs_UnsetSettingIsNull(t *testing.T) {
+	// Synthetic: a password configuration without the setting reads null, not false.
+	policy := parseBetaAuthMethodsPolicy(t, `{"authenticationMethodConfigurations": [
+	  {"@odata.type": "#microsoft.graph.passwordAuthenticationMethodConfiguration", "id": "Password"}
+	]}`)
+	cfg, ok := findBetaAuthMethodConfig[betamodels.PasswordAuthenticationMethodConfigurationable](policy)
+	require.True(t, ok)
+
+	args := newAuthMethodPasswordArgs("p", cfg)
+	assert.Nil(t, args["allowPasswordChangeAfterSecureSignIn"].Value)
+	assert.Nil(t, args["state"].Value)
+	assert.Equal(t, []any{}, args["excludeTargets"].Value)
+}
+
+func TestFindBetaAuthMethodConfig_Absent(t *testing.T) {
+	// Synthetic: a policy without a password configuration, and no policy.
+	policy := parseBetaAuthMethodsPolicy(t, `{"authenticationMethodConfigurations": [
+	  {"@odata.type": "#microsoft.graph.emailAuthenticationMethodConfiguration", "id": "Email"}
+	]}`)
+	_, ok := findBetaAuthMethodConfig[betamodels.PasswordAuthenticationMethodConfigurationable](policy)
+	assert.False(t, ok)
+
+	_, ok = findBetaAuthMethodConfig[betamodels.PasswordAuthenticationMethodConfigurationable](nil)
+	assert.False(t, ok)
 }

@@ -8,11 +8,13 @@ import (
 	"encoding/base64"
 	"errors"
 	"strings"
+	"sync"
 	"time"
 
 	abstractions "github.com/microsoft/kiota-abstractions-go"
 	"github.com/rs/zerolog/log"
 
+	msgraphsdkgo "github.com/microsoftgraph/msgraph-sdk-go"
 	"github.com/microsoftgraph/msgraph-sdk-go/applications"
 	"github.com/microsoftgraph/msgraph-sdk-go/models"
 	"go.mondoo.com/mql/llx"
@@ -653,4 +655,129 @@ func keyCredentialByKeyID(creds []any, keyID string) *mqlMicrosoftKeyCredential 
 		}
 	}
 	return nil
+}
+
+// applicationAuthenticationBehaviors holds the token issuance behaviors of one
+// application. Each one is nil while the application leaves it unset, which
+// means the service default applies.
+type applicationAuthenticationBehaviors struct {
+	blockAzureADGraphAccess       *bool
+	removeUnverifiedEmailClaim    *bool
+	requireClientServicePrincipal *bool
+	coopEnforcement               *bool
+}
+
+type mqlMicrosoftApplicationsInternal struct {
+	behaviorsLock    sync.Mutex
+	behaviorsFetched bool
+	behaviors        map[string]applicationAuthenticationBehaviors
+	behaviorsErr     error
+}
+
+// authenticationBehaviorsSelect is the $select of the authenticationBehaviors
+// list. Graph returns authenticationBehaviors only when it is selected, and a
+// $select replaces the default property set, so it is read in a list of its
+// own rather than added to the main application list.
+var authenticationBehaviorsSelect = []string{"id", "authenticationBehaviors"}
+
+// fetchApplicationAuthenticationBehaviors lists the authentication behaviors
+// of every application in the tenant, keyed by application object ID.
+func fetchApplicationAuthenticationBehaviors(ctx context.Context, graphClient *msgraphsdkgo.GraphServiceClient) (map[string]applicationAuthenticationBehaviors, error) {
+	top := int32(999)
+	resp, err := graphClient.Applications().Get(ctx, &applications.ApplicationsRequestBuilderGetRequestConfiguration{
+		QueryParameters: &applications.ApplicationsRequestBuilderGetQueryParameters{
+			Top:    &top,
+			Select: authenticationBehaviorsSelect,
+		},
+	})
+	if err != nil {
+		return nil, transformError(err)
+	}
+	res := map[string]applicationAuthenticationBehaviors{}
+	err = iterateEach(ctx, resp, graphClient.GetAdapter(), models.CreateApplicationCollectionResponseFromDiscriminatorValue, func(app *models.Application) error {
+		id := app.GetId()
+		if id == nil {
+			return nil
+		}
+		res[*id] = newApplicationAuthenticationBehaviors(app.GetAuthenticationBehaviors())
+		return nil
+	})
+	if err != nil {
+		return nil, transformError(err)
+	}
+	return res, nil
+}
+
+func newApplicationAuthenticationBehaviors(b models.AuthenticationBehaviorsable) applicationAuthenticationBehaviors {
+	if b == nil {
+		return applicationAuthenticationBehaviors{}
+	}
+	return applicationAuthenticationBehaviors{
+		blockAzureADGraphAccess:       b.GetBlockAzureADGraphAccess(),
+		removeUnverifiedEmailClaim:    b.GetRemoveUnverifiedEmailClaim(),
+		requireClientServicePrincipal: b.GetRequireClientServicePrincipal(),
+		coopEnforcement:               b.GetCoopEnforcement(),
+	}
+}
+
+// authenticationBehaviorsByApplication returns the authentication behaviors
+// of every application, read once per scan.
+func (a *mqlMicrosoftApplications) authenticationBehaviorsByApplication() (map[string]applicationAuthenticationBehaviors, error) {
+	a.behaviorsLock.Lock()
+	defer a.behaviorsLock.Unlock()
+	if a.behaviorsFetched {
+		return a.behaviors, a.behaviorsErr
+	}
+	a.behaviorsFetched = true
+
+	conn := a.MqlRuntime.Connection.(*connection.Ms365Connection)
+	graphClient, err := conn.GraphClient()
+	if err != nil {
+		a.behaviorsErr = err
+		return nil, err
+	}
+	a.behaviors, a.behaviorsErr = fetchApplicationAuthenticationBehaviors(context.Background(), graphClient)
+	return a.behaviors, a.behaviorsErr
+}
+
+func (a *mqlMicrosoftApplication) authenticationBehaviors() (applicationAuthenticationBehaviors, error) {
+	mqlResource, err := CreateResource(a.MqlRuntime, ResourceMicrosoftApplications, map[string]*llx.RawData{})
+	if err != nil {
+		return applicationAuthenticationBehaviors{}, err
+	}
+	all, err := mqlResource.(*mqlMicrosoftApplications).authenticationBehaviorsByApplication()
+	if err != nil {
+		return applicationAuthenticationBehaviors{}, err
+	}
+	return all[a.Id.Data], nil
+}
+
+// authenticationBehaviorField reads one behavior, null while it is unset.
+func (a *mqlMicrosoftApplication) authenticationBehaviorField(field *plugin.TValue[bool], get func(applicationAuthenticationBehaviors) *bool) (bool, error) {
+	b, err := a.authenticationBehaviors()
+	if err != nil {
+		return false, err
+	}
+	v := get(b)
+	if v == nil {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *v, nil
+}
+
+func (a *mqlMicrosoftApplication) azureAdGraphAccessBlocked() (bool, error) {
+	return a.authenticationBehaviorField(&a.AzureAdGraphAccessBlocked, func(b applicationAuthenticationBehaviors) *bool { return b.blockAzureADGraphAccess })
+}
+
+func (a *mqlMicrosoftApplication) unverifiedEmailClaimRemoved() (bool, error) {
+	return a.authenticationBehaviorField(&a.UnverifiedEmailClaimRemoved, func(b applicationAuthenticationBehaviors) *bool { return b.removeUnverifiedEmailClaim })
+}
+
+func (a *mqlMicrosoftApplication) clientServicePrincipalRequired() (bool, error) {
+	return a.authenticationBehaviorField(&a.ClientServicePrincipalRequired, func(b applicationAuthenticationBehaviors) *bool { return b.requireClientServicePrincipal })
+}
+
+func (a *mqlMicrosoftApplication) crossOriginOpenerPolicyEnforced() (bool, error) {
+	return a.authenticationBehaviorField(&a.CrossOriginOpenerPolicyEnforced, func(b applicationAuthenticationBehaviors) *bool { return b.coopEnforcement })
 }
