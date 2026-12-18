@@ -11,7 +11,6 @@ import "go.mondoo.com/mql/providers-sdk/v1/plugin"
 // to tell users what providers are used for common connections, when there
 // is no other way to find out.
 var DefaultProviders Providers = map[string]*Provider{
-
 	"activedirectory": {
 		Provider: &plugin.Provider{
 			Name:            "activedirectory",
@@ -407,6 +406,21 @@ var DefaultProviders Providers = map[string]*Provider{
 					Name:  "codesphere",
 					Use:   "codesphere",
 					Short: "a Codesphere installation",
+				},
+			},
+		},
+	},
+
+	"consul": {
+		Provider: &plugin.Provider{
+			Name:            "consul",
+			ID:              "go.mondoo.com/mql/providers/consul",
+			ConnectionTypes: []string{"consul"},
+			Connectors: []plugin.Connector{
+				{
+					Name:  "consul",
+					Use:   "consul",
+					Short: "a HashiCorp Consul agent",
 				},
 			},
 		},
