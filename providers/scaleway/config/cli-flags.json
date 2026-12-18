@@ -16,6 +16,10 @@
           "type": "String"
         },
         {
+          "long": "regions",
+          "type": "List"
+        },
+        {
           "long": "secret-key",
           "type": "String"
         },

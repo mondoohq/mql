@@ -57,12 +57,14 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 		}
 	}
 
-	if v, ok := flags[connection.OPTION_ZONES]; ok && len(v.Array) != 0 {
-		zones := make([]string, 0, len(v.Array))
-		for i := range v.Array {
-			zones = append(zones, string(v.Array[i].Value))
+	for _, opt := range []string{connection.OPTION_ZONES, connection.OPTION_REGIONS} {
+		if v, ok := flags[opt]; ok && len(v.Array) != 0 {
+			vals := make([]string, 0, len(v.Array))
+			for i := range v.Array {
+				vals = append(vals, string(v.Array[i].Value))
+			}
+			conf.Options[opt] = strings.Join(vals, ",")
 		}
-		conf.Options[connection.OPTION_ZONES] = strings.Join(zones, ",")
 	}
 
 	asset := &inventory.Asset{
