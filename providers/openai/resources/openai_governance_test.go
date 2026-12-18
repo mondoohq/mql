@@ -284,3 +284,73 @@ func TestTextWatermarkingUnavailableIsNotApplicable(t *testing.T) {
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, llx.ErrForbidden))
 }
+
+// No organization with an API key expiry policy was available, so the
+// fixtures below are Synthetic: built from the JSON tags of openai-go v4.14.0
+// (adminorganizationapikeyexpirypolicy.go,
+// adminorganizationprojectapikeyexpirypolicy.go).
+
+func TestOrgAPIKeyMaxExpiry(t *testing.T) {
+	// Synthetic: a 90 day limit, and a null limit for an organization that
+	// does not require expiration, which must not read as 0.
+	set := decodeJSON[openai.OrganizationAPIKeyExpiryPolicy](t,
+		`{"object": "organization.api_key_expiry_policy", "max_expiry_seconds": 7776000}`)
+	limit := orgAPIKeyMaxExpiry(&set)
+	require.NotNil(t, limit)
+	assert.Equal(t, int64(7776000), *limit)
+
+	unset := decodeJSON[openai.OrganizationAPIKeyExpiryPolicy](t,
+		`{"object": "organization.api_key_expiry_policy", "max_expiry_seconds": null}`)
+	assert.Nil(t, orgAPIKeyMaxExpiry(&unset))
+	assert.Nil(t, orgAPIKeyMaxExpiry(nil))
+}
+
+func TestOrganizationAPIKeyMaxExpirySecondsNull(t *testing.T) {
+	// Synthetic: the null limit reaches MQL as null.
+	r := &mqlOpenai{MqlRuntime: newAdminRuntime(t, jsonHandler(t, "/v1/organization/api_key_expiry_policy",
+		`{"object": "organization.api_key_expiry_policy", "max_expiry_seconds": null}`))}
+	_, err := r.apiKeyMaxExpirySeconds()
+	require.NoError(t, err)
+	assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, r.ApiKeyMaxExpirySeconds.State)
+}
+
+func TestReadProjectAPIKeyExpiry(t *testing.T) {
+	// Synthetic: the project saves 30 days, the organization 7, so the
+	// organization sets the effective limit.
+	stricterOrg := decodeJSON[openai.ProjectAPIKeyExpiryPolicy](t, `{
+		"object": "project.api_key_expiry_policy",
+		"max_expiry_seconds": 2592000,
+		"effective_max_expiry_seconds": {"source": "organization", "value": 604800}
+	}`)
+	e := readProjectAPIKeyExpiry(&stricterOrg)
+	require.NotNil(t, e.maxSeconds)
+	assert.Equal(t, int64(2592000), *e.maxSeconds)
+	require.NotNil(t, e.effectiveSeconds)
+	assert.Equal(t, int64(604800), *e.effectiveSeconds)
+	require.NotNil(t, e.effectiveSource)
+	assert.Equal(t, "organization", *e.effectiveSource)
+
+	// Synthetic: no limit anywhere, so keys need not expire.
+	optional := decodeJSON[openai.ProjectAPIKeyExpiryPolicy](t, `{
+		"object": "project.api_key_expiry_policy",
+		"max_expiry_seconds": null,
+		"effective_max_expiry_seconds": null
+	}`)
+	e = readProjectAPIKeyExpiry(&optional)
+	assert.Nil(t, e.maxSeconds)
+	assert.Nil(t, e.effectiveSeconds)
+	assert.Nil(t, e.effectiveSource)
+
+	// Synthetic: the organization sets the only limit.
+	orgOnly := decodeJSON[openai.ProjectAPIKeyExpiryPolicy](t, `{
+		"object": "project.api_key_expiry_policy",
+		"max_expiry_seconds": null,
+		"effective_max_expiry_seconds": {"source": "organization", "value": 604800}
+	}`)
+	e = readProjectAPIKeyExpiry(&orgOnly)
+	assert.Nil(t, e.maxSeconds)
+	require.NotNil(t, e.effectiveSeconds)
+	assert.Equal(t, int64(604800), *e.effectiveSeconds)
+
+	assert.Equal(t, projectAPIKeyExpiry{}, readProjectAPIKeyExpiry(nil))
+}
