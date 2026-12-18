@@ -688,6 +688,16 @@ domainName @defaults("fqdn") @global {
   // an IP address and for a name the registry reports as not registered. A TLD
   // whose registry runs no RDAP service is an error of kind not applicable.
   registration() domainName.registrationRecord
+  // Unexpired certificates logged for this name and its subdomains in public Certificate Transparency logs
+  //
+  // Searched through crt.sh. Lists every unexpired certificate a public CA
+  // logged for the name or any name below it, newest first and capped at
+  // 1,000, so certificates for unknown subdomains and certificates from
+  // unexpected CAs show up, for example
+  // `domainName("example.com").ctCertificates.all(issuerName == /Let's Encrypt/)`.
+  // Null for an IP address. A search service that cannot answer is an error,
+  // never an empty list.
+  ctCertificates() []domainName.ctCertificate
 }
 
 // Domain registration record
@@ -747,6 +757,35 @@ private domainName.registrationRecord @defaults("ldhName registrarName expiresAt
   // registrant at all, as thin registries such as .com do, the registrar's
   // RDAP record linked from the registry answer is read instead.
   registrantOrganization() string
+}
+
+// Certificate found in a public Certificate Transparency log
+private domainName.ctCertificate @defaults("commonName issuerName notAfter") {
+  // Certificate ID at the search service
+  id int
+  // Issuing CA ID at the search service
+  issuerCaId int
+  // Distinguished name of the issuing CA
+  issuerName string
+  // Subject common name
+  commonName string
+  // Names the certificate covers
+  //
+  // The common name and the DNS subject alternative names, lower case and
+  // deduplicated.
+  nameValue []string
+  // Serial number in lower-case hexadecimal
+  serialNumber string
+  // Start of the validity period
+  notBefore time
+  // End of the validity period
+  notAfter time
+  // When the certificate was logged
+  //
+  // Null when the search service does not report it.
+  entryTimestamp time
+  // The full certificate, downloaded from the search service
+  certificate() certificate
 }
 
 // DNS resource
