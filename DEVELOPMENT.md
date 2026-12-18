@@ -287,6 +287,7 @@ use (
    ./mql/providers/azure
    ./mql/providers/azuredevops
    ./mql/providers/bitwarden
+   ./mql/providers/buildkite
    ./mql/providers/cassandra
    ./mql/providers/claude
    ./mql/providers/clickhousecloud
