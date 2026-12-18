@@ -5,6 +5,8 @@ package connection
 
 import (
 	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -178,5 +180,45 @@ func TestNewAPIRuntimeTLS(t *testing.T) {
 			assert.False(t, def.TLSClientConfig.InsecureSkipVerify,
 				"the shared default transport must not be mutated")
 		}
+	})
+}
+
+// testSettingsConn points a connection at a test server standing in for
+// GET /api/settings.
+func testSettingsConn(t *testing.T, handler http.HandlerFunc) *PortainerConnection {
+	t.Helper()
+	srv := httptest.NewServer(handler)
+	t.Cleanup(srv.Close)
+	u, err := url.Parse(srv.URL)
+	require.NoError(t, err)
+	return &PortainerConnection{apiRuntime: newAPIRuntime(u.Host, "http", "/api", "ptr_token", false)}
+}
+
+func TestSettingsJSON(t *testing.T) {
+	// Synthetic: the body is returned byte for byte, so a key the server left
+	// out stays out; no target showed this exact body.
+	t.Run("returns the body as sent, with the token", func(t *testing.T) {
+		body := `{"TrustOnFirstConnect":false,"EnforceEdgeID":true}`
+		conn := testSettingsConn(t, func(w http.ResponseWriter, r *http.Request) {
+			assert.Equal(t, http.MethodGet, r.Method)
+			assert.Equal(t, "/api/settings", r.URL.Path)
+			assert.Equal(t, "ptr_token", r.Header.Get("x-api-key"))
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(body))
+		})
+		got, err := conn.SettingsJSON()
+		require.NoError(t, err)
+		assert.Equal(t, body, string(got))
+	})
+
+	// Synthetic: a standard-user token is refused; the status must survive so
+	// IsForbidden can classify it.
+	t.Run("a refusal keeps its status", func(t *testing.T) {
+		conn := testSettingsConn(t, func(w http.ResponseWriter, _ *http.Request) {
+			http.Error(w, `{"message":"Access denied"}`, http.StatusForbidden)
+		})
+		_, err := conn.SettingsJSON()
+		require.Error(t, err)
+		assert.True(t, IsForbidden(err), "got %v", err)
 	})
 }

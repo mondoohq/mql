@@ -6,6 +6,7 @@ package connection
 import (
 	"crypto/tls"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -21,6 +22,7 @@ import (
 	"github.com/portainer/client-api-go/v2/pkg/client/edge_jobs"
 	"github.com/portainer/client-api-go/v2/pkg/client/registries"
 	"github.com/portainer/client-api-go/v2/pkg/client/roles"
+	"github.com/portainer/client-api-go/v2/pkg/client/settings"
 	"github.com/portainer/client-api-go/v2/pkg/client/stacks"
 	"github.com/portainer/client-api-go/v2/pkg/client/users"
 	"github.com/portainer/client-api-go/v2/pkg/client/webhooks"
@@ -40,7 +42,11 @@ type PortainerConnection struct {
 	// The wrapper keeps its own generated client in an unexported field with no
 	// accessor, so those endpoints need a second client over the same address,
 	// token and TLS rules.
-	apiClient  *apiclient.PortainerClientAPI
+	apiClient *apiclient.PortainerClientAPI
+	// apiRuntime is the transport apiClient runs on. It is kept for the calls
+	// whose response body must be read as sent, not through the generated
+	// model, which turns an omitted key into a zero value.
+	apiRuntime *httptransport.Runtime
 	instanceID string
 	version    string
 	hostname   string
@@ -144,7 +150,8 @@ func NewPortainerConnection(id uint32, asset *inventory.Asset, conf *inventory.C
 	}
 
 	cli := client.NewPortainerClient(host, accessToken, opts...)
-	conn.apiClient = newAPIClient(host, scheme, basePath, accessToken, skipTLSVerify)
+	conn.apiRuntime = newAPIRuntime(host, scheme, basePath, accessToken, skipTLSVerify)
+	conn.apiClient = apiclient.New(conn.apiRuntime, nil)
 
 	// reach the instance early and capture its metadata for the platform id
 	status, err := cli.GetSystemStatus()
@@ -286,16 +293,12 @@ func (c *PortainerConnection) Hostname() string {
 	return c.hostname
 }
 
-// newAPIClient builds the generated Portainer API client over the same address
-// and token as the convenience wrapper, so both talk to one instance under one
-// set of TLS rules. Authentication is attached to the transport rather than
-// passed per call, which lets every operation be invoked with a nil authInfo.
-func newAPIClient(host, scheme, basePath, accessToken string, skipTLSVerify bool) *apiclient.PortainerClientAPI {
-	return apiclient.New(newAPIRuntime(host, scheme, basePath, accessToken, skipTLSVerify), nil)
-}
-
-// newAPIRuntime builds the transport newAPIClient runs on. It is separate so
-// that the TLS rules it applies can be asserted without reaching an instance.
+// newAPIRuntime builds the transport the generated Portainer API client runs
+// on, over the same address and token as the convenience wrapper, so both talk
+// to one instance under one set of TLS rules. Authentication is attached to the
+// transport rather than passed per call, which lets every operation be invoked
+// with a nil authInfo. It is separate so that the TLS rules it applies can be
+// asserted without reaching an instance.
 func newAPIRuntime(host, scheme, basePath, accessToken string, skipTLSVerify bool) *httptransport.Runtime {
 	transport := httptransport.New(host, basePath, []string{scheme})
 	// Certificate verification is only skipped when the operator asked for it
@@ -427,6 +430,40 @@ func (c *PortainerConnection) Roles() ([]*models.PortainereeRole, error) {
 		}
 		return res.Payload, nil
 	})
+}
+
+// SettingsJSON returns the body of GET /settings as the server sent it.
+//
+// The generated settings model holds plain booleans, so a setting the server
+// does not report at all reads as false there. Newer Portainer versions omit
+// several settings that older ones reported (the regular-user container
+// controls moved to each environment), and only the raw body tells "false"
+// apart from "not reported". The request reuses the generated operation's
+// parameters, so it carries the same path, timeout, token and TLS rules.
+func (c *PortainerConnection) SettingsJSON() ([]byte, error) {
+	res, err := c.apiRuntime.Submit(&runtime.ClientOperation{
+		ID:                 "SettingsInspect",
+		Method:             http.MethodGet,
+		PathPattern:        "/settings",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http", "https"},
+		Params:             settings.NewSettingsInspectParams(),
+		Reader: runtime.ClientResponseReaderFunc(func(resp runtime.ClientResponse, _ runtime.Consumer) (any, error) {
+			if resp.Code() != http.StatusOK {
+				return nil, runtime.NewAPIError("[GET /settings] SettingsInspect", resp, resp.Code())
+			}
+			return io.ReadAll(resp.Body())
+		}),
+	})
+	if err != nil {
+		return nil, err
+	}
+	body, ok := res.([]byte)
+	if !ok {
+		return nil, errors.New("unexpected settings response type")
+	}
+	return body, nil
 }
 
 // APIKeys returns the API keys issued for one user. The keys are held per user
