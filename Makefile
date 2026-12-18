@@ -272,6 +272,7 @@ PROVIDERS := \
 	keycloak \
 	kustomize \
 	ldap \
+	linode \
 	mikrotik \
 	mistral \
 	mondoo \
