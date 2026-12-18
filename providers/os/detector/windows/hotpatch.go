@@ -238,7 +238,8 @@ func HotpatchEligible(pf *inventory.Platform) bool {
 
 // hotpatchSupported checks whether the given platform meets the prerequisites
 // for hotpatching:
-//   - Windows Server 2022+ (build 20348+, product-type "2" or "3")
+//   - Windows Server (product-type "2" or "3") on a build and edition that
+//     Microsoft supports (see isHotpatchEligibleServer)
 //   - Windows 11 24H2+ client (product-type "1") on an edition that can be
 //     enrolled (see isHotpatchEligibleClientEdition):
 //   - x64 (AMD64/Intel): build 26100.2033+
@@ -294,7 +295,39 @@ func hotpatchSupported(pf *inventory.Platform) bool {
 		}
 		return ubr >= minUBR
 	case "2", "3": // Domain Controller or Server
-		return buildNumber >= 20348
+		return isHotpatchEligibleServer(pf, buildNumber)
+	default:
+		return false
+	}
+}
+
+// isHotpatchEligibleServer reports whether a Windows Server build and edition
+// can receive hotpatches. Microsoft supports hotpatch on Windows Server 2022
+// Datacenter: Azure Edition (build 20348), and on Windows Server 2025 (build
+// 26100) Standard, Datacenter and Datacenter: Azure Edition. Windows Server
+// 2022 Standard and Datacenter, Windows Server 23H2 (build 25398) and other
+// editions are not supported.
+//
+// The edition comes from the EditionID (ServerTurbine and ServerTurbineCor
+// are Azure Edition) and, when that is not known, from the title.
+//
+// https://learn.microsoft.com/en-us/windows-server/get-started/hotpatch
+func isHotpatchEligibleServer(pf *inventory.Platform, buildNumber int) bool {
+	editionID := strings.ToLower(pf.Labels["windows.mondoo.com/edition-id"])
+	title := strings.ToLower(pf.Title)
+
+	azureEdition := strings.HasPrefix(editionID, "serverturbine") || strings.Contains(title, "azure edition")
+	switch {
+	case buildNumber == 20348:
+		return azureEdition
+	case buildNumber >= 26100:
+		if azureEdition {
+			return true
+		}
+		if editionID != "" {
+			return strings.HasPrefix(editionID, "serverstandard") || strings.HasPrefix(editionID, "serverdatacenter")
+		}
+		return strings.Contains(title, "standard") || strings.Contains(title, "datacenter")
 	default:
 		return false
 	}

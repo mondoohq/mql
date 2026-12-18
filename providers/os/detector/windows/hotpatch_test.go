@@ -206,10 +206,16 @@ func TestHotpatchSupported(t *testing.T) {
 		assert.False(t, hotpatchSupported(pf))
 	})
 
-	t.Run("server build 20348 supported", func(t *testing.T) {
+	t.Run("server build 20348 Azure Edition supported", func(t *testing.T) {
+		// Synthetic: EditionID of Windows Server 2022 Datacenter: Azure Edition;
+		// no Azure Edition host was measured.
 		pf := &inventory.Platform{
+			Title:   "Windows Server 2022 Datacenter: Azure Edition",
 			Version: "20348",
-			Labels:  map[string]string{"windows.mondoo.com/product-type": "3"},
+			Labels: map[string]string{
+				"windows.mondoo.com/product-type": "3",
+				"windows.mondoo.com/edition-id":   "ServerTurbine",
+			},
 		}
 		assert.True(t, hotpatchSupported(pf))
 	})
@@ -339,4 +345,50 @@ func TestIsHotpatchEligibleClientEdition(t *testing.T) {
 			assert.Equal(t, tc.eligible, isHotpatchEligibleClientEdition(tc.title))
 		})
 	}
+}
+
+func TestHotpatchSupportedServerEditions(t *testing.T) {
+	server := func(title, version, editionID string) *inventory.Platform {
+		return &inventory.Platform{
+			Title:   title,
+			Version: version,
+			Labels: map[string]string{
+				"windows.mondoo.com/product-type": "3",
+				"windows.mondoo.com/edition-id":   editionID,
+			},
+		}
+	}
+	cases := []struct {
+		name string
+		pf   *inventory.Platform
+		want bool
+	}{
+		// Measured: Windows Server 2022 Datacenter, Desktop and Core (Azure images), build 20348.5870, 2026-12-05.
+		{"Server 2022 Datacenter", server("Windows Server 2022 Datacenter", "20348", "ServerDatacenter"), false},
+		// Measured: Windows Server 23H2 Datacenter Core (Azure image), build 25398.2330, 2026-12-05.
+		// The registry ProductName still says Windows Server 2022.
+		{"Server 23H2 Datacenter", server("Windows Server 2022 Datacenter", "25398", "ServerDatacenter"), false},
+		// Measured: Windows Server 2025 Datacenter, Desktop and Core (Azure images), build 26100.33822, 2026-12-05.
+		{"Server 2025 Datacenter", server("Windows Server 2025 Datacenter", "26100", "ServerDatacenter"), true},
+		// Synthetic: editions no measured host ran.
+		{"Server 2022 Standard", server("Windows Server 2022 Standard", "20348", "ServerStandard"), false},
+		{"Server 2022 Azure Edition Core", server("Windows Server 2022 Datacenter: Azure Edition", "20348", "ServerTurbineCor"), true},
+		{"Server 2022 Azure Edition by title", server("Windows Server 2022 Datacenter: Azure Edition", "20348", ""), true},
+		{"Server 2025 Standard", server("Windows Server 2025 Standard", "26100", "ServerStandard"), true},
+		{"Server 2025 Azure Edition", server("Windows Server 2025 Datacenter: Azure Edition", "26100", "ServerTurbine"), true},
+		{"Server 2025 Datacenter by title", server("Windows Server 2025 Datacenter", "26100", ""), true},
+		{"Server 2025 other edition", server("Windows Server 2025 Essentials", "26100", "ServerSolution"), false},
+		{"Server 2019", server("Windows Server 2019 Datacenter", "17763", "ServerDatacenter"), false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, hotpatchSupported(tc.pf))
+		})
+	}
+
+	t.Run("domain controller follows the server rules", func(t *testing.T) {
+		pf := server("Windows Server 2022 Datacenter", "20348", "ServerDatacenter")
+		pf.Labels["windows.mondoo.com/product-type"] = "2"
+		assert.False(t, hotpatchSupported(pf))
+	})
 }
