@@ -299,6 +299,7 @@ use (
    ./mql/providers/datadog
    ./mql/providers/depsdev
    ./mql/providers/digitalocean
+   ./mql/providers/doppler
    ./mql/providers/dropbox
    ./mql/providers/elasticsearch
    ./mql/providers/exoscale

@@ -247,6 +247,7 @@ PROVIDERS := \
 	datadog \
 	depsdev \
 	digitalocean \
+	doppler \
 	dropbox \
 	elasticsearch \
 	exoscale \
