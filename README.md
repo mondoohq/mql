@@ -97,6 +97,7 @@ To learn about Mondoo Platform, read the [Mondoo Platform docs](https://mondoo.c
 
 | Target                        | Provider                   | Example                                                                                                                                         |
 | ----------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1Password account             | `onepassword`              | `mql shell onepassword --client-id ID --client-secret SECRET --account ACCOUNT_ID`                                                              |
 | Active Directory              | `activedirectory`          | `mql shell activedirectory --dc DC_HOST --user admin@corp.local --password PASSWORD`                                                            |
 | AI/MCP servers                | `mcp`                      | `mql shell mcp http http://localhost:8080/mcp`                                                                                                  |
 | Alibaba Cloud accounts        | `alicloud`                 | `mql shell alicloud --access-key-id ID --access-key-secret SECRET`                                                                              |

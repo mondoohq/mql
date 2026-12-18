@@ -1,0 +1,45 @@
+{
+  "connectors": [
+    {
+      "name": "onepassword",
+      "flags": [
+        {
+          "long": "account",
+          "type": "String"
+        },
+        {
+          "long": "api-url",
+          "type": "String"
+        },
+        {
+          "long": "client-id",
+          "type": "String"
+        },
+        {
+          "long": "client-secret",
+          "type": "String"
+        },
+        {
+          "long": "connect-host",
+          "type": "String"
+        },
+        {
+          "long": "connect-token",
+          "type": "String"
+        },
+        {
+          "long": "events-days",
+          "type": "Int"
+        },
+        {
+          "long": "scim-token",
+          "type": "String"
+        },
+        {
+          "long": "scim-url",
+          "type": "String"
+        }
+      ]
+    }
+  ]
+}
