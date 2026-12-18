@@ -1,0 +1,13 @@
+{
+  "connectors": [
+    {
+      "name": "heroku",
+      "flags": [
+        {
+          "long": "api-key",
+          "type": "String"
+        }
+      ]
+    }
+  ]
+}
