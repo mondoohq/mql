@@ -14700,9 +14700,10 @@ private binary @defaults("path name version") {
   // One of `goBuildInfo` (the build information the Go toolchain embeds),
   // `peVersionInfo` (the Windows version resource), `bundleInfo` (the
   // `Info.plist` of the macOS application bundle), `versionString` (a
-  // version string inside the binary), `installMetadata` (a file shipped
-  // beside the binary, such as a JDK's `release` file), or empty when no
-  // version was found.
+  // version string inside the binary), `symbolTable` (the ELF symbol table,
+  // which leads to the version string of a MongoDB server),
+  // `installMetadata` (a file shipped beside the binary, such as a JDK's
+  // `release` file), or empty when no version was found.
   versionSource() string
   // Vendor of the software, empty when unknown
   vendor() string

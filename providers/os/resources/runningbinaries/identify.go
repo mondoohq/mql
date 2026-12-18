@@ -24,6 +24,7 @@ const (
 	SourceGoBuildInfo     = "goBuildInfo"
 	SourcePEVersionInfo   = "peVersionInfo"
 	SourceVersionString   = "versionString"
+	SourceSymbolTable     = "symbolTable"
 	SourceInstallMetadata = "installMetadata"
 	SourceBundleInfo      = "bundleInfo"
 )
@@ -46,6 +47,9 @@ type knownRuntime struct {
 	fileName *regexp.Regexp
 	// metadata reads the version from a file installed beside the binary
 	metadata func(fs afero.Fs, path string) (version, vendor string, ok bool)
+	// symbols reads the version through the ELF symbol table of the binary,
+	// before versionString is tried
+	symbols func(io.ReaderAt) (version string, ok bool)
 	// versionString returns the pattern that finds the version inside the
 	// binary, in the first of its groups that matched, nil when there is
 	// none for this file name
@@ -68,9 +72,13 @@ type knownRuntime struct {
 // mysqld), 10.6.28, 10.11.19 and 13.0.2, MongoDB 5.0.33 and 6.0.28, Redis
 // 6.2.24, 7.4.11 and 8.10.2, HAProxy 2.8.31 and 3.4.7, memcached 1.6.45, Ruby
 // 3.3.12 and 4.0.8 and Perl 5.44.0, and the packages of Debian 13, Ubuntu
-// 24.04 and Alpine 3.22. That MongoDB 7.0 and 8.0 report no version is checked
-// against the tarballs of 7.0.2, 7.0.14, 7.0.21, 8.0.4 and 8.0.13 and the
-// images of 7.0.50 and 8.0.40.
+// 24.04 and Alpine 3.22. That the byte pattern finds no version of MongoDB 7.0
+// and 8.0 is checked against the tarballs of 7.0.2, 7.0.14, 7.0.21, 8.0.4 and
+// 8.0.13 and the images of 7.0.50 and 8.0.40. The symbol table gives the
+// version of MongoDB 4.4.29, 5.0.30, 6.0.5, 6.0.19, 7.0.14 (two distro
+// builds), 7.0.21, 8.0.4 and 8.0.13 (tarballs, x86_64), 7.0.2 and 8.0.4
+// (tarballs, aarch64) and 5.0.33, 6.0.28, 7.0.50 and 8.0.40 (images,
+// aarch64). MongoDB 4.2.25 has neither symbol.
 var knownRuntimes = []knownRuntime{
 	{
 		name:     "node",
@@ -156,6 +164,7 @@ var knownRuntimes = []knownRuntime{
 	{
 		name:     "mongodb",
 		fileName: regexp.MustCompile(`^mongod$`),
+		symbols:  mongodSymbolVersion,
 		versionString: fixedPattern(
 			// MongoDB 4.2 to 6.0 store the version, and the git hash in the
 			// official images, right before the names of the allocator and
@@ -163,7 +172,8 @@ var knownRuntimes = []knownRuntime{
 			// to anchor on, the version sits between strings that differ
 			// from build to build, and the binary holds many other dotted
 			// triples, such as 7.81.0, 8.5.0 and 1.2.13 of its libraries.
-			// No version is reported for them, rather than a guess.
+			// Those are read through the symbol table, which comes first;
+			// a binary without symbols has no version, rather than a guess.
 			`\x00(\d+\.\d+\.\d+)\x00+(?:[0-9a-f]{40}\x00+)?tcmalloc\x00+mozjs\x00`),
 	},
 	{
@@ -279,6 +289,7 @@ func Identify(fs afero.Fs, b Binary) Identity {
 	case b.VersionInfo != nil && peVersion(b.VersionInfo) != "":
 		id.Version = peVersion(b.VersionInfo)
 		id.VersionSource = SourcePEVersionInfo
+	case runtime != nil && runtime.symbols != nil && fs != nil && id.fromSymbols(fs, b, runtime):
 	case runtime != nil && runtime.versionString != nil && fs != nil:
 		if v, group, ok := scanVersionString(fs, b, runtime.versionString(fileName)); ok {
 			id.Version = v
@@ -323,6 +334,22 @@ func (id *Identity) fromMetadata(fs afero.Fs, path string, runtime *knownRuntime
 	if vendor != "" {
 		id.Vendor = vendor
 	}
+	return true
+}
+
+// fromSymbols reads the version through the runtime's symbol table reader.
+func (id *Identity) fromSymbols(fs afero.Fs, b Binary, runtime *knownRuntime) bool {
+	f, err := openContent(fs, b)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	version, ok := runtime.symbols(f)
+	if !ok {
+		return false
+	}
+	id.Version = version
+	id.VersionSource = SourceSymbolTable
 	return true
 }
 
