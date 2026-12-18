@@ -16,13 +16,13 @@ import (
 func TestSasAgentInstanceArgs(t *testing.T) {
 	// Synthetic: field names and example values from the ListUserClawInstance
 	// reference; no target showed this.
-	body := `{"Instances":[{"ApiKey":"sk-plaintext-secret","ApiKeyMasked":"****abcd1234","ClawId":"b7e2f9a4c1d84e6f9a0b3c5d7e8f1a2b","CreateTime":"1636962328000","Description":"demo","Model":"qwen-plus","Name":"Security Center SasClaw","RegionId":"cn-hangzhou","SpecLabel":"2C4G","Status":"RUNNING","Token":"9a8b7c6d5e4f3a2b1c0d9e8f7a6bdead","Url":"116.12.0.1:8000","WhiteIp":"0.0.0.0/0"}],"TotalCount":1}`
+	body := `{"Instances":[{"ApiKey":"fixture-apikey-must-not-leak","ApiKeyMasked":"****fake","ClawId":"claw-fixture-1","CreateTime":"1636962328000","Description":"demo","Model":"qwen-plus","Name":"Security Center SasClaw","RegionId":"cn-hangzhou","SpecLabel":"2C4G","Status":"RUNNING","Token":"fixture-token-must-not-leak","Url":"116.12.0.1:8000","WhiteIp":"0.0.0.0/0"}],"TotalCount":1}`
 	var resp sasclient.ListUserClawInstanceResponseBody
 	require.NoError(t, json.Unmarshal([]byte(body), &resp))
 	require.Len(t, resp.Instances, 1)
 	args := sasAgentInstanceArgs(resp.Instances[0])
 
-	assert.Equal(t, "alicloud.sas.agentInstance/b7e2f9a4c1d84e6f9a0b3c5d7e8f1a2b", args["__id"].Value)
+	assert.Equal(t, "alicloud.sas.agentInstance/claw-fixture-1", args["__id"].Value)
 	assert.Equal(t, "qwen-plus", args["model"].Value)
 	assert.Equal(t, "RUNNING", args["status"].Value)
 	assert.Equal(t, "116.12.0.1", args["urlHost"].Value)
@@ -35,9 +35,9 @@ func TestSasAgentInstanceArgs(t *testing.T) {
 	// the API key and chat token must not reach any field
 	for k, v := range args {
 		s := fmt.Sprint(v.Value)
-		assert.NotContains(t, s, "sk-plaintext-secret", k)
-		assert.NotContains(t, s, "abcd1234", k)
-		assert.NotContains(t, s, "9a8b7c6d5e4f3a2b1c0d9e8f7a6bdead", k)
+		assert.NotContains(t, s, "fixture-apikey-must-not-leak", k)
+		assert.NotContains(t, s, "****fake", k)
+		assert.NotContains(t, s, "fixture-token-must-not-leak", k)
 	}
 }
 
