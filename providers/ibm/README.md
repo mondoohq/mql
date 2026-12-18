@@ -1,6 +1,6 @@
 # IBM Cloud Provider
 
-The `ibm` provider connects to an [IBM Cloud](https://cloud.ibm.com/) account and inventories its
+The `ibm` provider connects to an [IBM Cloud](https://www.ibm.com/products/cloud) account and inventories its
 IAM configuration and users, resource groups and instances, VPC infrastructure, Power Virtual Server
 workspaces, Cloud Object Storage buckets, Key Protect keys, Activity Tracker Event Routing, IBM
 Cloud Databases, IBM Cloud Kubernetes Service and Red Hat OpenShift on IBM Cloud clusters, Cloud

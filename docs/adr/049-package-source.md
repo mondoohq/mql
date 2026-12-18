@@ -929,4 +929,4 @@ Answered 2026-10-05.
   `macos_packages.go`, `windows_packages.go`
 - `sbom/mql_sbom.proto`: `Package`
 - [Debian repository format](https://wiki.debian.org/DebianRepository/Format)
-- [PackageSignatureKind enumeration](https://learn.microsoft.com/en-us/uwp/api/windows.applicationmodel.packagesignaturekind)
+- [PackageSignatureKind enumeration](https://learn.microsoft.com/en-us/uwp/api/windows.applicationmodel.packagesignaturekind?view=winrt-28000)

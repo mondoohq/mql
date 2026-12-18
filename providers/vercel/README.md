@@ -5,7 +5,7 @@ Query configuration and security posture of your Vercel teams and projects.
 ## Authentication
 
 The provider authenticates with a Vercel API token. Create one at
-<https://vercel.com/account/tokens>. Grant the token access to the teams you want
+<https://vercel.com/account/settings/tokens>. Grant the token access to the teams you want
 to scan.
 
 Provide the token in one of two ways:
