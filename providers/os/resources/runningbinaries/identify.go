@@ -54,12 +54,17 @@ type knownRuntime struct {
 
 // The version strings below are checked against the released binaries:
 // node 22.22.0 (official tarball), php 8.3.6 (Ubuntu php8.3-cli),
-// python 3.13.16 (python3.13), and the binaries of the official container
-// images of nginx 1.31.8, httpd 2.4.69, PostgreSQL 18.6, MySQL 8.4.13 and
-// 26.10.0, MariaDB 10.6.28, 10.11.19 and 13.0.2, Redis 6.2.24, 7.4.11 and
-// 8.10.2, HAProxy 2.8.31 and 3.4.7, memcached 1.6.45, Ruby 3.3.12 and 4.0.8
-// and Perl 5.44.0, and the packages of Debian 13, Ubuntu 24.04 and Alpine
-// 3.22.
+// python 3.13.16 (python3.13), MySQL 5.7.44, 8.0.28, 8.0.36, 8.0.40 and
+// 8.4.3 (generic tarballs, glibc 2.12 to 2.28, x86_64 and aarch64) and
+// MongoDB 4.2.25, 4.4.29, 5.0.30, 6.0.5 and 6.0.19 (tarballs, x86_64), and
+// the binaries of the official container images of nginx 1.31.8, httpd
+// 2.4.69, PostgreSQL 18.6, MySQL 5.7.44, 8.0.46, 8.4.13 and 26.10.0, MariaDB
+// 10.6.28, 10.11.19 and 13.0.2, MongoDB 5.0.33 and 6.0.28, Redis 6.2.24,
+// 7.4.11 and 8.10.2, HAProxy 2.8.31 and 3.4.7, memcached 1.6.45, Ruby 3.3.12
+// and 4.0.8 and Perl 5.44.0, and the packages of Debian 13, Ubuntu 24.04 and
+// Alpine 3.22. That MongoDB 7.0 and 8.0 report no version is checked against
+// the tarballs of 7.0.2, 7.0.14, 7.0.21, 8.0.4 and 8.0.13 and the images of
+// 7.0.50 and 8.0.40.
 var knownRuntimes = []knownRuntime{
 	{
 		name:     "node",
@@ -122,11 +127,30 @@ var knownRuntimes = []knownRuntime{
 	{
 		name:     "mysql",
 		fileName: regexp.MustCompile(`^mysqld$`),
+		metadata: mysqlVersionHeader,
 		versionString: fixedPattern(
 			// the server version, stored before the compilation comment
-			// ("MySQL Community Server - GPL") since MySQL 8.4. MySQL 8.0
-			// keeps it apart from any string to anchor on.
-			`\x00(\d+\.\d+\.\d+)\x00+MySQL (?:Community|Enterprise|Cluster) Server`),
+			// ("MySQL Community Server - GPL") since MySQL 8.4, which the
+			// 8.0 builds do not have. MySQL 8.0 keeps its version apart from
+			// any string to anchor on, so the source file path the compiler
+			// embedded is used there, "/mysql-8.0.46/sql/mysqld.cc", as in
+			// Oracle's generic tarballs and rpm builds. A build from a
+			// directory of another name, "mysql-8.0-8.0.36" in Debian's
+			// packages, has no version.
+			`\x00(\d+\.\d+\.\d+)\x00+MySQL (?:Community|Enterprise|Cluster) Server|/mysql-(\d+\.\d+\.\d+)/sql/mysqld\.cc\x00`),
+	},
+	{
+		name:     "mongodb",
+		fileName: regexp.MustCompile(`^mongod$`),
+		versionString: fixedPattern(
+			// MongoDB 4.2 to 6.0 store the version, and the git hash in the
+			// official images, right before the names of the allocator and
+			// the JavaScript engine. MongoDB 7.0 and 8.0 have no neighbour
+			// to anchor on, the version sits between strings that differ
+			// from build to build, and the binary holds many other dotted
+			// triples, such as 7.81.0, 8.5.0 and 1.2.13 of its libraries.
+			// No version is reported for them, rather than a guess.
+			`\x00(\d+\.\d+\.\d+)\x00+(?:[0-9a-f]{40}\x00+)?tcmalloc\x00+mozjs\x00`),
 	},
 	{
 		name:     "mariadb",
@@ -234,7 +258,10 @@ func Identify(fs afero.Fs, b Binary) Identity {
 	}
 
 	switch {
-	case runtime != nil && runtime.metadata != nil && fs != nil && id.fromMetadata(fs, b.Path, runtime):
+	// A file beside the binary describes the file at its path. A binary
+	// replaced while it runs is no longer that file, so only its own
+	// contents are asked.
+	case runtime != nil && runtime.metadata != nil && fs != nil && b.ContentPath == "" && id.fromMetadata(fs, b.Path, runtime):
 	case b.VersionInfo != nil && peVersion(b.VersionInfo) != "":
 		id.Version = peVersion(b.VersionInfo)
 		id.VersionSource = SourcePEVersionInfo
@@ -493,6 +520,39 @@ func peVersion(vi *PEVersionInfo) string {
 	}
 	v, _, _ = strings.Cut(v, " ")
 	return v
+}
+
+// mysqlVersionHeader reads the version from the mysql_version.h header the
+// MySQL tarballs install beside the binary, <prefix>/bin/mysqld and
+// <prefix>/include/mysql_version.h. Only a plain version is taken: the
+// header of MariaDB or Percona Server carries a suffix, "10.6.18-MariaDB",
+// and has no version here rather than one of MySQL's. On Windows the
+// version resource of mysqld.exe is the source, as before.
+func mysqlVersionHeader(fs afero.Fs, path string) (string, string, bool) {
+	if strings.HasSuffix(strings.ToLower(path), ".exe") {
+		return "", "", false
+	}
+	bin, sep := dirOf(path)
+	prefix, _ := dirOf(bin)
+	f, err := fs.Open(prefix + sep + "include" + sep + "mysql_version.h")
+	if err != nil {
+		return "", "", false
+	}
+	defer f.Close()
+	v, ok := parseMysqlVersionHeader(f)
+	return v, "", ok
+}
+
+var mysqlServerVersionDefine = regexp.MustCompile(`^#define\s+MYSQL_SERVER_VERSION\s+"(\d+\.\d+\.\d+)"\s*$`)
+
+func parseMysqlVersionHeader(r io.Reader) (string, bool) {
+	scanner := bufio.NewScanner(r)
+	for scanner.Scan() {
+		if m := mysqlServerVersionDefine.FindStringSubmatch(scanner.Text()); m != nil {
+			return m[1], true
+		}
+	}
+	return "", false
 }
 
 // nodeVersionHeader reads the version from the node_version.h header the
