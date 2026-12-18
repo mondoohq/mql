@@ -29,11 +29,13 @@ type mqlBitbucketRepositoryBranchRestrictionInternal struct {
 // owning repository's full name.
 func newMqlBitbucketBranchRestriction(runtime *plugin.Runtime, repoFullName, workspaceSlug string, br *connection.BranchRestriction) (plugin.Resource, error) {
 	res, err := CreateResource(runtime, "bitbucket.repository.branchRestriction", map[string]*llx.RawData{
-		"__id":         llx.StringData(fmt.Sprintf("%s/branch-restrictions/%d", repoFullName, br.ID)),
-		"id":           llx.IntData(br.ID),
-		"kind":         llx.StringData(br.Kind),
-		"pattern":      llx.StringData(br.Pattern),
-		"minApprovals": llx.IntDataPtr(br.Value),
+		"__id":            llx.StringData(fmt.Sprintf("%s/branch-restrictions/%d", repoFullName, br.ID)),
+		"id":              llx.IntData(br.ID),
+		"kind":            llx.StringData(br.Kind),
+		"branchMatchKind": llx.StringData(br.BranchMatchKind),
+		"branchType":      llx.StringDataPtr(br.BranchType),
+		"pattern":         llx.StringDataPtr(br.Pattern),
+		"minApprovals":    llx.IntDataPtr(br.Value),
 	})
 	if err != nil {
 		return nil, err

@@ -5,6 +5,7 @@ package resources
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -104,6 +105,26 @@ func initBitbucketRepository(runtime *plugin.Runtime, args map[string]*llx.RawDa
 		return nil, nil, err
 	}
 	return args, res, nil
+}
+
+// pipelinesEnabled reads whether Bitbucket Pipelines is enabled on this
+// repository. A repository whose Pipelines were never configured answers 404,
+// which is a genuine absence and stays null; a refusal is an error.
+func (r *mqlBitbucketRepository) pipelinesEnabled() (bool, error) {
+	conn := r.MqlRuntime.Connection.(*connection.BitbucketConnection)
+	pc, err := conn.Client().GetPipelinesConfig(context.Background(), r.cacheWorkspaceSlug, r.cacheRepoSlug)
+	if errors.Is(err, connection.ErrNotFound) {
+		r.PipelinesEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if pc.Enabled == nil {
+		r.PipelinesEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *pc.Enabled, nil
 }
 
 // project resolves the project this repository belongs to, or null when the
@@ -275,7 +296,7 @@ func (r *mqlBitbucketRepository) userPermissions() ([]any, error) {
 }
 
 // groupPermissions lists the groups granted an explicit permission on this
-// repository.
+// repository, each carrying the level granted.
 func (r *mqlBitbucketRepository) groupPermissions() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.BitbucketConnection)
 	list, err := conn.Client().ListRepositoryGroupPermissions(context.Background(), r.cacheWorkspaceSlug, r.cacheRepoSlug)
@@ -285,7 +306,7 @@ func (r *mqlBitbucketRepository) groupPermissions() ([]any, error) {
 
 	all := make([]any, 0, len(list))
 	for _, p := range list {
-		res, err := newMqlBitbucketGroup(r.MqlRuntime, r.cacheWorkspaceSlug, p.Group.Slug, p.Group.Name)
+		res, err := newMqlBitbucketGroup(r.MqlRuntime, r.cacheWorkspaceSlug, p.Group.Slug, p.Group.Name, &p.Permission)
 		if err != nil {
 			return nil, err
 		}

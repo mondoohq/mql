@@ -25,18 +25,24 @@ type mqlBitbucketRepositoryDeploymentInternal struct {
 // MQL resource. Environment UUIDs are unique within a repository, so the cache
 // key composes the UUID with the owning repository's full name.
 func newMqlBitbucketDeployment(runtime *plugin.Runtime, repoFullName, workspaceSlug, repoSlug string, e *connection.Environment) (plugin.Resource, error) {
-	// An environment whose tier the API does not report stays null rather
-	// than claiming a tier outside the documented set.
-	var envType *string
+	// An environment whose stage the API does not report stays null rather
+	// than claiming a stage outside the documented set, and the same holds
+	// for a missing deploy restriction.
+	var stage *string
 	if e.EnvironmentType != nil {
-		envType = &e.EnvironmentType.Name
+		stage = &e.EnvironmentType.Name
+	}
+	var adminOnly *bool
+	if e.Restrictions != nil {
+		adminOnly = e.Restrictions.AdminOnly
 	}
 
 	res, err := CreateResource(runtime, "bitbucket.repository.deployment", map[string]*llx.RawData{
-		"__id":            llx.StringData(repoFullName + "/environments/" + e.UUID),
-		"id":              llx.StringData(e.UUID),
-		"name":            llx.StringData(e.Name),
-		"environmentType": llx.StringDataPtr(envType),
+		"__id":      llx.StringData(repoFullName + "/environments/" + e.UUID),
+		"id":        llx.StringData(e.UUID),
+		"name":      llx.StringData(e.Name),
+		"stage":     llx.StringDataPtr(stage),
+		"adminOnly": llx.BoolDataPtr(adminOnly),
 	})
 	if err != nil {
 		return nil, err

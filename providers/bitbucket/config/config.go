@@ -32,21 +32,21 @@ Use the bitbucket provider to query workspaces, projects, repositories,
 branch restrictions, deploy keys, and the members and groups of a Bitbucket
 Cloud workspace.
 
-Authentication uses either a workspace/repository Access Token:
+Authentication uses either a workspace, project or repository Access Token:
 
   cnspec shell bitbucket --workspace <workspace-slug> --token <token>
 
-or a username and App Password:
+or an Atlassian account email and API token with Bitbucket scopes:
 
-  cnspec shell bitbucket --workspace <workspace-slug> --username <user> --app-password <password>
+  cnspec shell bitbucket --workspace <workspace-slug> --email <email> --api-token <api-token>
 
 You can also use the default environment variables '%s', '%s', '%s', and
 '%s' to provide your workspace and credentials.
 `,
 				connection.BITBUCKET_WORKSPACE_VAR,
-				connection.BITBUCKET_USERNAME_VAR,
+				connection.BITBUCKET_EMAIL_VAR,
 				connection.BITBUCKET_TOKEN_VAR,
-				connection.BITBUCKET_APP_PASSWORD_VAR,
+				connection.BITBUCKET_API_TOKEN_VAR,
 			),
 			Discovery: []string{},
 			Flags: []plugin.Flag{
@@ -57,22 +57,22 @@ You can also use the default environment variables '%s', '%s', '%s', and
 					Desc:    "Bitbucket workspace slug (e.g. acme-corp)",
 				},
 				{
-					Long:    connection.OPTION_USERNAME,
+					Long:    connection.OPTION_EMAIL,
 					Type:    plugin.FlagType_String,
 					Default: "",
-					Desc:    "Bitbucket username, required together with --app-password",
+					Desc:    "Atlassian account email, required together with --api-token",
 				},
 				{
 					Long:    connection.OPTION_TOKEN,
 					Type:    plugin.FlagType_String,
 					Default: "",
-					Desc:    "Bitbucket workspace or repository Access Token (Bearer auth)",
+					Desc:    "Bitbucket workspace, project or repository Access Token (Bearer auth)",
 				},
 				{
-					Long:    connection.OPTION_APP_PASSWORD,
+					Long:    connection.OPTION_API_TOKEN,
 					Type:    plugin.FlagType_String,
 					Default: "",
-					Desc:    "Bitbucket App Password, required together with --username (Basic auth)",
+					Desc:    "Atlassian account API token with Bitbucket scopes, required together with --email (Basic auth)",
 				},
 			},
 		},

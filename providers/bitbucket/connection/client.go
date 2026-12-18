@@ -10,11 +10,13 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/cockroachdb/errors"
+	"go.mondoo.com/mql/llx"
 )
 
 // bitbucketAPIBaseURL is the Bitbucket Cloud REST API 2.0 base URL.
@@ -33,10 +35,8 @@ const maxResponseBytes = 10 << 20
 var ErrNotFound = errors.New("bitbucket: resource not found")
 
 // Client is a minimal, hand-written net/http client for the read endpoints
-// of the Bitbucket Cloud REST API 2.0 this provider needs. It is NOT
-// generated from Bitbucket's OpenAPI/Swagger spec; see
-// providers/bitbucket/README.md for why, and for the production intent (an
-// OpenAPI-generated client per ADR-034).
+// of the Bitbucket Cloud REST API 2.0 this provider needs. It is not
+// generated from Bitbucket's Swagger spec; ADR-202612180544 records why.
 type Client struct {
 	httpClient *http.Client
 
@@ -88,7 +88,8 @@ func (c *Client) get(ctx context.Context, rawURL string, out any) error {
 		return ErrNotFound
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return errors.Newf("bitbucket: request to %s failed with status %d: %s", rawURL, resp.StatusCode, string(body))
+		return classifyStatus(resp.StatusCode, resp.Header,
+			errors.Newf("bitbucket: request to %s failed with status %d: %s", rawURL, resp.StatusCode, string(body)))
 	}
 
 	if out == nil {
@@ -98,6 +99,38 @@ func (c *Client) get(ctx context.Context, rawURL string, out any) error {
 		return errors.Wrapf(err, "bitbucket: failed to decode response for %s", rawURL)
 	}
 	return nil
+}
+
+// classifyStatus wraps a failed API read in the error kind the status code
+// supports (ADR 046): 401 is Unauthenticated (the token was rejected), 403 is
+// Forbidden (the token lacks the scope, or the identity lacks the permission),
+// 429 is TooManyRequests with the server's Retry-After hint, and a 5xx is
+// Unavailable. Every other status stays unclassified, since a wrong kind is
+// worse than none. A 404 never reaches here: get returns ErrNotFound for it.
+func classifyStatus(status int, header http.Header, err error) error {
+	switch {
+	case status == http.StatusUnauthorized:
+		return llx.Unauthenticated(err)
+	case status == http.StatusForbidden:
+		return llx.Forbidden(err)
+	case status == http.StatusTooManyRequests:
+		if d := retryAfter(header); d > 0 {
+			return llx.TooManyRequests(err, llx.WithRetryAfter(d))
+		}
+		return llx.TooManyRequests(err)
+	case status >= 500 && status <= 599:
+		return llx.Unavailable(err)
+	}
+	return err
+}
+
+// retryAfter reads a Retry-After header given in seconds. Bitbucket does not
+// send the HTTP-date form, so anything else reads as no hint.
+func retryAfter(header http.Header) time.Duration {
+	if s, err := strconv.Atoi(strings.TrimSpace(header.Get("Retry-After"))); err == nil && s > 0 {
+		return time.Duration(s) * time.Second
+	}
+	return 0
 }
 
 // listAllPages walks every page of a paginated 2.0 API endpoint, starting at
@@ -192,14 +225,17 @@ type ProjectRef struct {
 // Project is a Bitbucket Cloud project,
 // GET /2.0/workspaces/{workspace}/projects/{project_key}.
 type Project struct {
-	UUID        string        `json:"uuid"`
-	Key         string        `json:"key"`
-	Name        string        `json:"name"`
-	Description string        `json:"description"`
-	IsPrivate   *bool         `json:"is_private"`
-	CreatedOn   *time.Time    `json:"created_on"`
-	UpdatedOn   *time.Time    `json:"updated_on"`
-	Workspace   *WorkspaceRef `json:"workspace"`
+	UUID        string `json:"uuid"`
+	Key         string `json:"key"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	IsPrivate   *bool  `json:"is_private"`
+	// HasPubliclyVisibleRepos is true when a private project holds at least
+	// one public repository.
+	HasPubliclyVisibleRepos *bool         `json:"has_publicly_visible_repos"`
+	CreatedOn               *time.Time    `json:"created_on"`
+	UpdatedOn               *time.Time    `json:"updated_on"`
+	Workspace               *WorkspaceRef `json:"workspace"`
 }
 
 // GetProject reads a single project by its key within a workspace.
@@ -296,9 +332,13 @@ type GroupRef struct {
 // BranchRestriction is a single branch restriction rule,
 // GET /2.0/repositories/{workspace}/{repo_slug}/branch-restrictions.
 type BranchRestriction struct {
-	ID      int64      `json:"id"`
-	Kind    string     `json:"kind"`
-	Pattern string     `json:"pattern"`
+	ID              int64   `json:"id"`
+	Kind            string  `json:"kind"`
+	BranchMatchKind string  `json:"branch_match_kind"`
+	BranchType      *string `json:"branch_type"`
+	// Pattern is a pointer because a branching_model restriction carries
+	// none; an empty pattern is not the same claim as no pattern.
+	Pattern *string    `json:"pattern"`
 	Value   *int64     `json:"value"`
 	Users   []User     `json:"users"`
 	Groups  []GroupRef `json:"groups"`
@@ -363,9 +403,13 @@ type GroupPermission struct {
 
 // LegacyGroup is a workspace group as returned by Bitbucket's older 1.0 API.
 type LegacyGroup struct {
-	Slug    string `json:"slug"`
-	Name    string `json:"name"`
-	Members []User `json:"members"`
+	Slug string `json:"slug"`
+	Name string `json:"name"`
+	// Permission is the group's default access to the workspace's
+	// repositories (read, write or admin); null when it grants none.
+	Permission *string `json:"permission"`
+	AutoAdd    *bool   `json:"auto_add"`
+	Members    []User  `json:"members"`
 }
 
 // ListGroupsLegacy lists every group in a workspace with its full member
@@ -473,12 +517,18 @@ type EnvironmentType struct {
 	Name string `json:"name"`
 }
 
+// EnvironmentRestrictions is the deploy restriction of an environment.
+type EnvironmentRestrictions struct {
+	AdminOnly *bool `json:"admin_only"`
+}
+
 // Environment is a Bitbucket deployment environment,
 // GET /2.0/repositories/{workspace}/{repo_slug}/environments/.
 type Environment struct {
-	UUID            string           `json:"uuid"`
-	Name            string           `json:"name"`
-	EnvironmentType *EnvironmentType `json:"environment_type"`
+	UUID            string                   `json:"uuid"`
+	Name            string                   `json:"name"`
+	EnvironmentType *EnvironmentType         `json:"environment_type"`
+	Restrictions    *EnvironmentRestrictions `json:"restrictions"`
 }
 
 // ListEnvironments lists every deployment environment configured on a
@@ -486,6 +536,22 @@ type Environment struct {
 func (c *Client) ListEnvironments(ctx context.Context, workspace, repoSlug string) ([]Environment, error) {
 	path := "/repositories/" + url.PathEscape(workspace) + "/" + url.PathEscape(repoSlug) + "/environments/"
 	return listAllPages[Environment](ctx, c, apiURL(path, nil))
+}
+
+// PipelinesConfig is a repository's Pipelines configuration,
+// GET /2.0/repositories/{workspace}/{repo_slug}/pipelines_config.
+type PipelinesConfig struct {
+	Enabled *bool `json:"enabled"`
+}
+
+// GetPipelinesConfig reads a repository's Pipelines configuration.
+func (c *Client) GetPipelinesConfig(ctx context.Context, workspace, repoSlug string) (*PipelinesConfig, error) {
+	var pc PipelinesConfig
+	path := "/repositories/" + url.PathEscape(workspace) + "/" + url.PathEscape(repoSlug) + "/pipelines_config"
+	if err := c.get(ctx, apiURL(path, nil), &pc); err != nil {
+		return nil, err
+	}
+	return &pc, nil
 }
 
 // ListRepositoryUserPermissions lists the explicit per-user permission grants
@@ -521,12 +587,13 @@ func (c *Client) ListProjectGroupPermissions(ctx context.Context, workspace, pro
 }
 
 // bitbucketAuthTransport injects either a bearer Access Token or HTTP Basic
-// App Password credentials into every request made by Client.
+// Atlassian account email + API token credentials into every request made by
+// Client.
 type bitbucketAuthTransport struct {
-	base        http.RoundTripper
-	token       string // Access Token, sent as "Bearer <token>"
-	username    string // App Password username (Basic auth)
-	appPassword string // App Password secret (Basic auth)
+	base     http.RoundTripper
+	token    string // Access Token, sent as "Bearer <token>"
+	email    string // Atlassian account email (Basic auth)
+	apiToken string // Atlassian account API token (Basic auth)
 }
 
 // bitbucketAPIHost is the only host credentials are attached to. The page
@@ -550,7 +617,7 @@ func (t *bitbucketAuthTransport) RoundTrip(req *http.Request) (*http.Response, e
 	if t.token != "" {
 		req.Header.Set("Authorization", "Bearer "+t.token)
 	} else {
-		req.SetBasicAuth(t.username, t.appPassword)
+		req.SetBasicAuth(t.email, t.apiToken)
 	}
 	return t.base.RoundTrip(req)
 }

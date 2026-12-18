@@ -25,14 +25,15 @@ type mqlBitbucketProjectInternal struct {
 // building the project's cache key and its typed workspace() reference.
 func newMqlBitbucketProject(runtime *plugin.Runtime, workspaceSlug string, p *connection.Project) (plugin.Resource, error) {
 	res, err := CreateResource(runtime, "bitbucket.project", map[string]*llx.RawData{
-		"__id":        llx.StringData(workspaceSlug + "/" + p.Key),
-		"id":          llx.StringData(p.UUID),
-		"key":         llx.StringData(p.Key),
-		"name":        llx.StringData(p.Name),
-		"isPrivate":   llx.BoolDataPtr(p.IsPrivate),
-		"description": llx.StringData(p.Description),
-		"createdOn":   llx.TimeDataPtr(p.CreatedOn),
-		"updatedOn":   llx.TimeDataPtr(p.UpdatedOn),
+		"__id":                    llx.StringData(workspaceSlug + "/" + p.Key),
+		"id":                      llx.StringData(p.UUID),
+		"key":                     llx.StringData(p.Key),
+		"name":                    llx.StringData(p.Name),
+		"isPrivate":               llx.BoolDataPtr(p.IsPrivate),
+		"hasPubliclyVisibleRepos": llx.BoolDataPtr(p.HasPubliclyVisibleRepos),
+		"description":             llx.StringData(p.Description),
+		"createdOn":               llx.TimeDataPtr(p.CreatedOn),
+		"updatedOn":               llx.TimeDataPtr(p.UpdatedOn),
 	})
 	if err != nil {
 		return nil, err
@@ -133,7 +134,7 @@ func (p *mqlBitbucketProject) userPermissions() ([]any, error) {
 }
 
 // groupPermissions lists the groups granted an explicit permission on this
-// project.
+// project, each carrying the level granted.
 func (p *mqlBitbucketProject) groupPermissions() ([]any, error) {
 	conn := p.MqlRuntime.Connection.(*connection.BitbucketConnection)
 	list, err := conn.Client().ListProjectGroupPermissions(context.Background(), p.cacheWorkspaceSlug, p.Key.Data)
@@ -143,7 +144,7 @@ func (p *mqlBitbucketProject) groupPermissions() ([]any, error) {
 
 	all := make([]any, 0, len(list))
 	for _, gp := range list {
-		res, err := newMqlBitbucketGroup(p.MqlRuntime, p.cacheWorkspaceSlug, gp.Group.Slug, gp.Group.Name)
+		res, err := newMqlBitbucketGroup(p.MqlRuntime, p.cacheWorkspaceSlug, gp.Group.Slug, gp.Group.Name, &gp.Permission)
 		if err != nil {
 			return nil, err
 		}

@@ -45,10 +45,10 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 		Options: map[string]string{},
 	}
 
-	var username string
-	if v, ok := flags[connection.OPTION_USERNAME]; ok && len(v.Value) != 0 {
-		username = string(v.Value)
-		conf.Options[connection.OPTION_USERNAME] = username
+	var email string
+	if v, ok := flags[connection.OPTION_EMAIL]; ok && len(v.Value) != 0 {
+		email = string(v.Value)
+		conf.Options[connection.OPTION_EMAIL] = email
 	}
 	if v, ok := flags[connection.OPTION_WORKSPACE]; ok && len(v.Value) != 0 {
 		conf.Options[connection.OPTION_WORKSPACE] = string(v.Value)
@@ -58,10 +58,10 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 		// trip through an inventory file or a vault.
 		conf.Credentials = append(conf.Credentials, &vault.Credential{Type: vault.CredentialType_bearer, Secret: v.Value})
 	}
-	if v, ok := flags[connection.OPTION_APP_PASSWORD]; ok && len(v.Value) != 0 {
-		// App Password: the credential's User field carries the username so
+	if v, ok := flags[connection.OPTION_API_TOKEN]; ok && len(v.Value) != 0 {
+		// API token: the credential's User field carries the account email so
 		// the connection can tell the two auth modes apart.
-		conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential(username, string(v.Value)))
+		conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential(email, string(v.Value)))
 	}
 
 	return &plugin.ParseCLIRes{
@@ -145,13 +145,7 @@ func (s *Service) detect(asset *inventory.Asset, conn *connection.BitbucketConne
 	asset.Id = conn.Conf.Type
 	asset.Name = conn.Workspace()
 
-	asset.Platform = &inventory.Platform{
-		Name:    "bitbucket",
-		Family:  []string{"bitbucket"},
-		Kind:    "api",
-		Runtime: "bitbucket",
-		Title:   "Bitbucket",
-	}
+	asset.Platform = connection.NewWorkspacePlatform()
 
 	asset.PlatformIds = []string{PlatformIDBitbucketWorkspace + conn.Workspace()}
 	return nil

@@ -19,13 +19,22 @@ type mqlBitbucketGroupInternal struct {
 }
 
 // newMqlBitbucketGroup maps a single API group (slug and name) to its MQL
-// resource. Group slugs are unique within a workspace, not globally, so the
-// cache key composes it with the workspace.
-func newMqlBitbucketGroup(runtime *plugin.Runtime, workspaceSlug, slug, name string) (plugin.Resource, error) {
+// resource, together with the permission level it was read under: the grant
+// on a repository or project, or the group's workspace default (nil when it
+// grants none). Group slugs are unique within a workspace, not globally, so
+// the cache key composes it with the workspace, and with the permission, so a
+// group read under one grant never reports the level of another, the same way
+// bitbucket.member is keyed.
+func newMqlBitbucketGroup(runtime *plugin.Runtime, workspaceSlug, slug, name string, permission *string) (plugin.Resource, error) {
+	perm := ""
+	if permission != nil {
+		perm = *permission
+	}
 	res, err := CreateResource(runtime, "bitbucket.group", map[string]*llx.RawData{
-		"__id": llx.StringData(workspaceSlug + "/" + slug),
-		"slug": llx.StringData(slug),
-		"name": llx.StringData(name),
+		"__id":       llx.StringData(workspaceSlug + "/" + slug + "/" + perm),
+		"slug":       llx.StringData(slug),
+		"name":       llx.StringData(name),
+		"permission": llx.StringDataPtr(permission),
 	})
 	if err != nil {
 		return nil, err
@@ -75,7 +84,7 @@ func initBitbucketGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (
 		if g.Slug != slug {
 			continue
 		}
-		res, err := newMqlBitbucketGroup(runtime, workspace, g.Slug, g.Name)
+		res, err := newMqlBitbucketGroup(runtime, workspace, g.Slug, g.Name, g.Permission)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -96,33 +105,55 @@ func (g *mqlBitbucketGroup) workspace() (*mqlBitbucketWorkspace, error) {
 	return res.(*mqlBitbucketWorkspace), nil
 }
 
-// members lists the members of this group, via Bitbucket's 1.0 API; see
-// Client.ListGroupsLegacy for why. Bitbucket does not attach an individual
-// permission level to group membership, so each member's permission is
-// left empty.
-func (g *mqlBitbucketGroup) members() ([]any, error) {
+// legacyGroup finds this group's record in the workspace's 1.0 group list,
+// which ListGroupsLegacy reads once per workspace.
+func (g *mqlBitbucketGroup) legacyGroup() (*connection.LegacyGroup, error) {
 	conn := g.MqlRuntime.Connection.(*connection.BitbucketConnection)
 	groups, err := conn.Client().ListGroupsLegacy(context.Background(), g.cacheWorkspaceSlug)
 	if err != nil {
 		return nil, err
 	}
-
-	for _, group := range groups {
-		if group.Slug != g.Slug.Data {
-			continue
+	for i := range groups {
+		if groups[i].Slug == g.Slug.Data {
+			return &groups[i], nil
 		}
-		all := make([]any, 0, len(group.Members))
-		for _, u := range group.Members {
-			res, err := newMqlBitbucketMember(g.MqlRuntime, u, "")
-			if err != nil {
-				return nil, err
-			}
-			all = append(all, res)
-		}
-		return all, nil
 	}
 	// The group was listed a moment ago and is gone now (renamed or deleted
-	// in between). An empty list here would read as "no members" and let a
-	// membership audit pass on data that was never read.
+	// in between). Reporting a value here would describe a group that was
+	// never read.
 	return nil, fmt.Errorf("bitbucket.group with slug %q in workspace %q: %w", g.Slug.Data, g.cacheWorkspaceSlug, connection.ErrNotFound)
+}
+
+// autoAdd reports whether new workspace members join this group
+// automatically. A record without the key stays null.
+func (g *mqlBitbucketGroup) autoAdd() (bool, error) {
+	group, err := g.legacyGroup()
+	if err != nil {
+		return false, err
+	}
+	if group.AutoAdd == nil {
+		g.AutoAdd.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *group.AutoAdd, nil
+}
+
+// members lists the members of this group, via Bitbucket's 1.0 API; see
+// Client.ListGroupsLegacy for why. Bitbucket does not attach an individual
+// permission level to group membership, so each member's permission is
+// left empty.
+func (g *mqlBitbucketGroup) members() ([]any, error) {
+	group, err := g.legacyGroup()
+	if err != nil {
+		return nil, err
+	}
+	all := make([]any, 0, len(group.Members))
+	for _, u := range group.Members {
+		res, err := newMqlBitbucketMember(g.MqlRuntime, u, "")
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, res)
+	}
+	return all, nil
 }

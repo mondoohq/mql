@@ -10,8 +10,10 @@ bitbucket.deployKey.label 14.0.0
 bitbucket.deployKey.lastUsed 14.0.0
 bitbucket.deployKey.repository 14.0.0
 bitbucket.group 14.0.0
+bitbucket.group.autoAdd 14.0.0
 bitbucket.group.members 14.0.0
 bitbucket.group.name 14.0.0
+bitbucket.group.permission 14.0.0
 bitbucket.group.slug 14.0.0
 bitbucket.group.workspace 14.0.0
 bitbucket.member 14.0.0
@@ -28,6 +30,7 @@ bitbucket.project 14.0.0
 bitbucket.project.createdOn 14.0.0
 bitbucket.project.description 14.0.0
 bitbucket.project.groupPermissions 14.0.0
+bitbucket.project.hasPubliclyVisibleRepos 14.0.0
 bitbucket.project.id 14.0.0
 bitbucket.project.isPrivate 14.0.0
 bitbucket.project.key 14.0.0
@@ -38,6 +41,8 @@ bitbucket.project.userPermissions 14.0.0
 bitbucket.project.workspace 14.0.0
 bitbucket.repository 14.0.0
 bitbucket.repository.branchRestriction 14.0.0
+bitbucket.repository.branchRestriction.branchMatchKind 14.0.0
+bitbucket.repository.branchRestriction.branchType 14.0.0
 bitbucket.repository.branchRestriction.groups 14.0.0
 bitbucket.repository.branchRestriction.id 14.0.0
 bitbucket.repository.branchRestriction.kind 14.0.0
@@ -50,11 +55,12 @@ bitbucket.repository.createdOn 14.0.0
 bitbucket.repository.defaultReviewers 14.0.0
 bitbucket.repository.deployKeys 14.0.0
 bitbucket.repository.deployment 14.0.0
-bitbucket.repository.deployment.environmentType 14.0.0
+bitbucket.repository.deployment.adminOnly 14.0.0
 bitbucket.repository.deployment.id 14.0.0
 bitbucket.repository.deployment.name 14.0.0
 bitbucket.repository.deployment.pipelineVariables 14.0.0
 bitbucket.repository.deployment.repository 14.0.0
+bitbucket.repository.deployment.stage 14.0.0
 bitbucket.repository.deployments 14.0.0
 bitbucket.repository.description 14.0.0
 bitbucket.repository.forkPolicy 14.0.0
@@ -68,6 +74,7 @@ bitbucket.repository.language 14.0.0
 bitbucket.repository.mainBranch 14.0.0
 bitbucket.repository.name 14.0.0
 bitbucket.repository.pipelineVariables 14.0.0
+bitbucket.repository.pipelinesEnabled 14.0.0
 bitbucket.repository.project 14.0.0
 bitbucket.repository.size 14.0.0
 bitbucket.repository.slug 14.0.0

@@ -147,7 +147,7 @@ func (w *mqlBitbucketWorkspace) groups() ([]any, error) {
 
 	all := make([]any, 0, len(list))
 	for _, g := range list {
-		res, err := newMqlBitbucketGroup(w.MqlRuntime, w.Slug.Data, g.Slug, g.Name)
+		res, err := newMqlBitbucketGroup(w.MqlRuntime, w.Slug.Data, g.Slug, g.Name, g.Permission)
 		if err != nil {
 			return nil, err
 		}

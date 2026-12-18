@@ -71,6 +71,11 @@ bitbucket.project @defaults("key name") @maturity("experimental") {
   isPrivate bool
   // Description
   description string
+  // Whether any repository in this private project is public
+  //
+  // A private project can still hold public repositories. True when at
+  // least one does, which is the exposure a private project hides.
+  hasPubliclyVisibleRepos bool
   // Workspace that owns this project
   workspace() bitbucket.workspace
   // Creation time
@@ -121,6 +126,8 @@ bitbucket.repository @defaults("fullName isPrivate") @maturity("experimental") {
   hasWiki bool
   // Name of the default (main) branch
   mainBranch string
+  // Whether Bitbucket Pipelines is enabled on this repository
+  pipelinesEnabled() bool
   // Project this repository belongs to
   project() bitbucket.project
   // Workspace that owns this repository
@@ -168,7 +175,20 @@ private bitbucket.repository.branchRestriction @defaults("kind pattern") @maturi
   // require_default_reviewer_approvals_to_merge, or
   // require_no_changes_requested.
   kind string
+  // How the restriction selects branches
+  //
+  // One of glob (the branch name matches `pattern`) or branching_model
+  // (the branch belongs to the `branchType` of the repository's branching
+  // model).
+  branchMatchKind string
+  // Branching-model branch type this restriction matches
+  //
+  // One of feature, bugfix, release, hotfix, development, or production.
+  // Null when `branchMatchKind` is glob.
+  branchType string
   // Branch name or glob pattern this restriction matches
+  //
+  // Null when `branchMatchKind` is branching_model.
   pattern string
   // Minimum number of approvals required
   //
@@ -234,12 +254,27 @@ bitbucket.member @defaults("displayName") @maturity("experimental") {
 // example `bitbucket.group(slug: "administrators")`). Groups are the
 // unit branch restrictions and repository permissions reference instead
 // of individual users, so auditing group membership surfaces broad
-// grants that a per-user view would miss.
+// grants that a per-user view would miss. Read through
+// `bitbucket.repository.groupPermissions` or
+// `bitbucket.project.groupPermissions`, `permission` is the level the group
+// holds there, so `groupPermissions.where(permission == "admin")` lists the
+// groups that administer a repository.
 bitbucket.group @defaults("slug name") @maturity("experimental") {
   // Group slug
   slug string
   // Group name
   name string
+  // Permission level this group holds
+  //
+  // Read through `groupPermissions` on a repository or project, the level
+  // granted there: one of read, write, or admin, plus create-repo on a
+  // project. Read through `bitbucket.workspace.groups` or
+  // `bitbucket.group(slug: ...)`, the group's default access to the
+  // workspace's repositories: one of read, write, or admin, or null when
+  // the group grants none.
+  permission string
+  // Whether new workspace members join this group automatically
+  autoAdd() bool
   // Workspace this group belongs to
   workspace() bitbucket.workspace
   // Members of this group
@@ -331,22 +366,26 @@ bitbucket.pipelineVariable @defaults("key secured") @maturity("experimental") {
 
 // Bitbucket deployment environment
 //
-// A deployment target configured on a repository (for example Test,
-// Staging, or Production), selected by its `name`. The environment scopes
-// its own set of `pipelineVariables`, so it is the place to check for
-// environment-specific secrets and configuration that differ from the
-// repository-wide variables.
-bitbucket.repository.deployment @defaults("name environmentType") @maturity("experimental") {
+// A deployment target configured on a repository, selected by its `name`
+// and grouped by `stage` (Test, Staging, or Production). `adminOnly`
+// reports whether only repository admins may deploy to it, the control
+// that keeps a production deployment out of reach of every writer. The
+// environment scopes its own set of `pipelineVariables`, so it is the place
+// to check for environment-specific secrets and configuration that differ
+// from the repository-wide variables.
+bitbucket.repository.deployment @defaults("name stage") @maturity("experimental") {
   // Environment UUID
   id string
   // Repository this environment belongs to
   repository() bitbucket.repository
   // Environment name
   name string
-  // Environment tier
+  // Deployment stage
   //
   // One of Test, Staging, or Production.
-  environmentType string
+  stage string
+  // Whether only repository admins can deploy to this environment
+  adminOnly bool
   // Pipelines variables scoped to this environment
   pipelineVariables() []bitbucket.pipelineVariable
 }

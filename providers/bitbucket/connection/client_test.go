@@ -16,6 +16,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"go.mondoo.com/mql/llx"
 )
 
 // Every Bitbucket API record in this package is decoded by struct tag alone,
@@ -25,6 +27,12 @@ import (
 // security-relevant tag against a payload shaped like the documented response,
 // and pair every positive case with a negative one (a deliberately wrong key)
 // so the tag itself is pinned rather than the field name.
+//
+// Synthetic: every payload in this file is built from the Bitbucket Cloud REST
+// API 2.0 reference (https://developer.atlassian.com/cloud/bitbucket/rest/)
+// and its swagger definition (https://api.bitbucket.org/swagger.json); no
+// live workspace was available to measure, so none of them is a captured
+// response.
 
 const testTime = "2026-01-01T00:00:00Z"
 
@@ -323,6 +331,7 @@ func TestProjectDecode(t *testing.T) {
 			"name": "API services",
 			"description": "internal services",
 			"is_private": true,
+			"has_publicly_visible_repos": true,
 			"created_on": %q,
 			"updated_on": %q,
 			"workspace": {"uuid":"{0}","slug":"example-workspace","name":"Example Workspace"}
@@ -330,6 +339,7 @@ func TestProjectDecode(t *testing.T) {
 
 		var p Project
 		decode(t, payload, &p)
+		wantBoolPtr(t, "HasPubliclyVisibleRepos", p.HasPubliclyVisibleRepos, true)
 		if p.Key != "API" || p.Name != "API services" || p.Description != "internal services" {
 			t.Errorf("identity fields: %+v", p)
 		}
@@ -350,8 +360,9 @@ func TestProjectDecode(t *testing.T) {
 
 	t.Run("absent keys stay null", func(t *testing.T) {
 		var p Project
-		decode(t, `{"key":"API","isPrivate":true}`, &p)
+		decode(t, `{"key":"API","isPrivate":true,"hasPubliclyVisibleRepos":true}`, &p)
 		wantNilBoolPtr(t, "IsPrivate", p.IsPrivate)
+		wantNilBoolPtr(t, "HasPubliclyVisibleRepos", p.HasPubliclyVisibleRepos)
 		if p.Workspace != nil {
 			t.Errorf("absent workspace should stay nil, got %+v", p.Workspace)
 		}
@@ -497,7 +508,7 @@ func TestBranchRestrictionValue(t *testing.T) {
 		}`
 		var br BranchRestriction
 		decode(t, payload, &br)
-		if br.ID != 5 || br.Kind != "require_approvals_to_merge" || br.Pattern != "main" {
+		if br.ID != 5 || br.Kind != "require_approvals_to_merge" || br.Pattern == nil || *br.Pattern != "main" {
 			t.Errorf("identity fields: %+v", br)
 		}
 		if len(br.Users) != 1 || br.Users[0].AccountID != "acct-1" || br.Users[0].DisplayName != "Person One" {
@@ -508,6 +519,128 @@ func TestBranchRestrictionValue(t *testing.T) {
 		}
 	})
 }
+
+// Synthetic: from the branchrestriction definition in
+// https://api.bitbucket.org/swagger.json (branch_match_kind, branch_type);
+// no target showed these.
+func TestBranchRestrictionMatchKind(t *testing.T) {
+	t.Run("glob restriction carries a pattern and no branch type", func(t *testing.T) {
+		var br BranchRestriction
+		decode(t, `{"id":1,"kind":"push","branch_match_kind":"glob","pattern":"release/*"}`, &br)
+		if br.BranchMatchKind != "glob" {
+			t.Errorf("BranchMatchKind = %q, want glob", br.BranchMatchKind)
+		}
+		if br.Pattern == nil || *br.Pattern != "release/*" {
+			t.Errorf("Pattern = %v, want release/*", br.Pattern)
+		}
+		if br.BranchType != nil {
+			t.Errorf("BranchType = %q, want nil", *br.BranchType)
+		}
+	})
+	t.Run("branching-model restriction carries a branch type and no pattern", func(t *testing.T) {
+		var br BranchRestriction
+		decode(t, `{"id":2,"kind":"force","branch_match_kind":"branching_model","branch_type":"production"}`, &br)
+		if br.BranchMatchKind != "branching_model" {
+			t.Errorf("BranchMatchKind = %q, want branching_model", br.BranchMatchKind)
+		}
+		if br.BranchType == nil || *br.BranchType != "production" {
+			t.Errorf("BranchType = %v, want production", br.BranchType)
+		}
+		if br.Pattern != nil {
+			t.Errorf("Pattern = %q, want nil (absent, not empty)", *br.Pattern)
+		}
+	})
+	t.Run("camel-case keys do not decode", func(t *testing.T) {
+		var br BranchRestriction
+		decode(t, `{"branchMatchKind":"glob","branchType":"feature"}`, &br)
+		if br.BranchMatchKind != "" || br.BranchType != nil {
+			t.Errorf("wrong keys decoded: %+v", br)
+		}
+	})
+}
+
+// Synthetic: from the deployment_environment definition in
+// https://api.bitbucket.org/swagger.json (environment_type.name,
+// restrictions.admin_only); no target showed these.
+func TestEnvironmentDecode(t *testing.T) {
+	t.Run("stage and admin-only restriction populate", func(t *testing.T) {
+		var e Environment
+		decode(t, `{"uuid":"{e1}","name":"Production","environment_type":{"name":"Production"},"restrictions":{"admin_only":true}}`, &e)
+		if e.EnvironmentType == nil || e.EnvironmentType.Name != "Production" {
+			t.Errorf("EnvironmentType = %+v", e.EnvironmentType)
+		}
+		if e.Restrictions == nil {
+			t.Fatal("Restrictions = nil")
+		}
+		wantBoolPtr(t, "AdminOnly", e.Restrictions.AdminOnly, true)
+	})
+	t.Run("absent restriction stays null", func(t *testing.T) {
+		var e Environment
+		decode(t, `{"uuid":"{e2}","name":"Test","environment_type":{"name":"Test"}}`, &e)
+		if e.Restrictions != nil {
+			t.Errorf("Restrictions = %+v, want nil", e.Restrictions)
+		}
+	})
+	t.Run("admin_only false is read, not dropped", func(t *testing.T) {
+		var e Environment
+		decode(t, `{"restrictions":{"admin_only":false}}`, &e)
+		wantBoolPtr(t, "AdminOnly", e.Restrictions.AdminOnly, false)
+	})
+}
+
+// Synthetic: from the 1.0 groups payload (slug, name, permission, auto_add)
+// documented at https://developer.atlassian.com/cloud/bitbucket/rest/api-group-workspaces/
+// and read by the Terraform provider's bitbucket_group; no target showed these.
+func TestLegacyGroupDecode(t *testing.T) {
+	var groups []LegacyGroup
+	decode(t, `[
+		{"slug":"admins","name":"Admins","permission":"admin","auto_add":false,"members":[{"uuid":"{u1}"}]},
+		{"slug":"everyone","name":"Everyone","permission":null,"auto_add":true,"members":[]},
+		{"slug":"bare","name":"Bare"}
+	]`, &groups)
+	if len(groups) != 3 {
+		t.Fatalf("len = %d", len(groups))
+	}
+	if groups[0].Permission == nil || *groups[0].Permission != "admin" {
+		t.Errorf("admins permission = %v, want admin", groups[0].Permission)
+	}
+	wantBoolPtr(t, "admins AutoAdd", groups[0].AutoAdd, false)
+	if groups[1].Permission != nil {
+		t.Errorf("everyone permission = %q, want nil (grants none)", *groups[1].Permission)
+	}
+	wantBoolPtr(t, "everyone AutoAdd", groups[1].AutoAdd, true)
+	wantNilBoolPtr(t, "bare AutoAdd", groups[2].AutoAdd)
+}
+
+// Synthetic: from the pipelines_config definition in
+// https://api.bitbucket.org/swagger.json; no target showed this.
+func TestGetPipelinesConfig(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/on":
+			_, _ = io.WriteString(w, `{"type":"repository_pipelines_configuration","enabled":true}`)
+		case "/off":
+			_, _ = io.WriteString(w, `{"type":"repository_pipelines_configuration","enabled":false}`)
+		default:
+			_, _ = io.WriteString(w, `{"type":"repository_pipelines_configuration"}`)
+		}
+	}))
+	defer srv.Close()
+	c := NewClient(srv.Client())
+	for path, want := range map[string]*bool{"/on": ptrBool(true), "/off": ptrBool(false), "/absent": nil} {
+		var pc PipelinesConfig
+		if err := c.get(context.Background(), srv.URL+path, &pc); err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		if want == nil {
+			wantNilBoolPtr(t, path, pc.Enabled)
+		} else {
+			wantBoolPtr(t, path, pc.Enabled, *want)
+		}
+	}
+}
+
+func ptrBool(v bool) *bool { return &v }
 
 func ptrInt64(v int64) *int64 { return &v }
 
@@ -531,11 +664,11 @@ func TestListAllPagesWalk(t *testing.T) {
 			w.Header().Set("Content-Type", "application/json")
 			switch r.URL.Path {
 			case "/page1":
-				fmt.Fprintf(w, `{"values":[{"id":"a"},{"id":"b"}],"next":%q}`, srv.URL+"/page2")
+				_, _ = fmt.Fprintf(w, `{"values":[{"id":"a"},{"id":"b"}],"next":%q}`, srv.URL+"/page2")
 			case "/page2":
-				fmt.Fprintf(w, `{"values":[{"id":"c"}],"next":%q}`, srv.URL+"/page3")
+				_, _ = fmt.Fprintf(w, `{"values":[{"id":"c"}],"next":%q}`, srv.URL+"/page3")
 			case "/page3":
-				io.WriteString(w, `{"values":[{"id":"d"}],"next":null}`)
+				_, _ = io.WriteString(w, `{"values":[{"id":"d"}],"next":null}`)
 			default:
 				t.Errorf("unexpected path %q", r.URL.Path)
 			}
@@ -571,7 +704,7 @@ func TestListAllPagesWalk(t *testing.T) {
 				var calls int32
 				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					atomic.AddInt32(&calls, 1)
-					io.WriteString(w, body)
+					_, _ = io.WriteString(w, body)
 				}))
 				defer srv.Close()
 
@@ -600,10 +733,10 @@ func TestListAllPagesWalk(t *testing.T) {
 			n := atomic.AddInt32(&calls, 1)
 			if n > maxCalls {
 				// Break the loop so the assertion below, not a hang, reports it.
-				io.WriteString(w, `{"values":[],"next":null}`)
+				_, _ = io.WriteString(w, `{"values":[],"next":null}`)
 				return
 			}
-			fmt.Fprintf(w, `{"values":[{"id":"a"}],"next":%q}`, pageURL(r))
+			_, _ = fmt.Fprintf(w, `{"values":[{"id":"a"}],"next":%q}`, pageURL(r))
 		}))
 		defer srv.Close()
 
@@ -626,11 +759,11 @@ func TestListAllPagesWalk(t *testing.T) {
 		var srv *httptest.Server
 		srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path == "/page1" {
-				fmt.Fprintf(w, `{"values":[{"id":"a"}],"next":%q}`, srv.URL+"/page2")
+				_, _ = fmt.Fprintf(w, `{"values":[{"id":"a"}],"next":%q}`, srv.URL+"/page2")
 				return
 			}
 			w.WriteHeader(http.StatusInternalServerError)
-			io.WriteString(w, `{"error":{"message":"boom"}}`)
+			_, _ = io.WriteString(w, `{"error":{"message":"boom"}}`)
 		}))
 		defer srv.Close()
 
@@ -649,7 +782,7 @@ func TestClientGetStatusHandling(t *testing.T) {
 	t.Run("404 yields ErrNotFound", func(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusNotFound)
-			io.WriteString(w, `{"type":"error","error":{"message":"Resource not found"}}`)
+			_, _ = io.WriteString(w, `{"type":"error","error":{"message":"Resource not found"}}`)
 		}))
 		defer srv.Close()
 
@@ -666,7 +799,7 @@ func TestClientGetStatusHandling(t *testing.T) {
 			t.Run(http.StatusText(status), func(t *testing.T) {
 				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					w.WriteHeader(status)
-					io.WriteString(w, `{"type":"error","error":{"message":"denied"}}`)
+					_, _ = io.WriteString(w, `{"type":"error","error":{"message":"denied"}}`)
 				}))
 				defer srv.Close()
 
@@ -682,6 +815,51 @@ func TestClientGetStatusHandling(t *testing.T) {
 				}
 				if !strings.Contains(err.Error(), fmt.Sprintf("status %d", status)) {
 					t.Errorf("error should name the status: %v", err)
+				}
+			})
+		}
+	})
+
+	// Synthetic: from https://developer.atlassian.com/cloud/bitbucket/rest/intro/#errors
+	// (401 rejected credentials, 403 missing scope or permission, 429 rate
+	// limit, 5xx server failure); no live target was available.
+	t.Run("failures carry an error kind", func(t *testing.T) {
+		cases := []struct {
+			status     int
+			retryAfter string
+			want       llx.ErrorKind
+			wantWait   time.Duration
+		}{
+			{http.StatusUnauthorized, "", llx.ErrorKind_ERROR_KIND_UNAUTHENTICATED, 0},
+			{http.StatusForbidden, "", llx.ErrorKind_ERROR_KIND_FORBIDDEN, 0},
+			{http.StatusTooManyRequests, "30", llx.ErrorKind_ERROR_KIND_TOO_MANY_REQUESTS, 30 * time.Second},
+			{http.StatusTooManyRequests, "soon", llx.ErrorKind_ERROR_KIND_TOO_MANY_REQUESTS, 0},
+			{http.StatusBadGateway, "", llx.ErrorKind_ERROR_KIND_UNAVAILABLE, 0},
+			{http.StatusServiceUnavailable, "", llx.ErrorKind_ERROR_KIND_UNAVAILABLE, 0},
+			// A 400 says nothing about access or availability, so it stays
+			// unclassified rather than taking a wrong kind.
+			{http.StatusBadRequest, "", llx.ErrorKind_ERROR_KIND_UNSPECIFIED, 0},
+		}
+		for _, tc := range cases {
+			t.Run(fmt.Sprintf("%d %s", tc.status, tc.retryAfter), func(t *testing.T) {
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if tc.retryAfter != "" {
+						w.Header().Set("Retry-After", tc.retryAfter)
+					}
+					w.WriteHeader(tc.status)
+					_, _ = io.WriteString(w, `{"type":"error","error":{"message":"refused"}}`)
+				}))
+				defer srv.Close()
+
+				err := NewClient(srv.Client()).get(context.Background(), srv.URL+"/things", nil)
+				if got := llx.KindOf(err); got != tc.want {
+					t.Fatalf("kind = %v, want %v (err: %v)", got, tc.want, err)
+				}
+				var le *llx.Error
+				if tc.wantWait > 0 {
+					if !stderrors.As(err, &le) || le.RetryAfter != tc.wantWait {
+						t.Errorf("RetryAfter = %v, want %v", le, tc.wantWait)
+					}
 				}
 			})
 		}
@@ -710,7 +888,7 @@ func TestClientGetStatusHandling(t *testing.T) {
 			if got := r.Header.Get("Accept"); got != "application/json" {
 				t.Errorf("Accept header = %q", got)
 			}
-			io.WriteString(w, `{"slug":"example-workspace","is_private":true}`)
+			_, _ = io.WriteString(w, `{"slug":"example-workspace","is_private":true}`)
 		}))
 		defer srv.Close()
 
@@ -726,7 +904,7 @@ func TestClientGetStatusHandling(t *testing.T) {
 
 	t.Run("malformed body errors", func(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			io.WriteString(w, `not json`)
+			_, _ = io.WriteString(w, `not json`)
 		}))
 		defer srv.Close()
 
@@ -786,13 +964,13 @@ func TestAuthTransportCredentialsOnlyTheAPIHost(t *testing.T) {
 		}
 	})
 	t.Run("basic to the legacy api host", func(t *testing.T) {
-		h := capture(t, &bitbucketAuthTransport{username: "alice", appPassword: "pw"}, bitbucketLegacyAPIBaseURL+"/groups/ws")
+		h := capture(t, &bitbucketAuthTransport{email: "alice@example.com", apiToken: "pw"}, bitbucketLegacyAPIBaseURL+"/groups/ws")
 		if got := h.Get("Authorization"); !strings.HasPrefix(got, "Basic ") {
 			t.Fatalf("Authorization = %q, want basic", got)
 		}
 	})
 	t.Run("nothing to another host", func(t *testing.T) {
-		for _, tr := range []*bitbucketAuthTransport{{token: "tok"}, {username: "alice", appPassword: "pw"}} {
+		for _, tr := range []*bitbucketAuthTransport{{token: "tok"}, {email: "alice@example.com", apiToken: "pw"}} {
 			h := capture(t, tr, "https://evil.invalid/2.0/workspaces/ws")
 			if got := h.Get("Authorization"); got != "" {
 				t.Fatalf("Authorization = %q leaked to a foreign host", got)
@@ -808,7 +986,7 @@ func TestListAllPagesRefusesForeignNext(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		atomic.AddInt32(&calls, 1)
 		w.Header().Set("Content-Type", "application/json")
-		io.WriteString(w, `{"values":[{"id":"a"}],"next":"https://evil.invalid/page2"}`)
+		_, _ = io.WriteString(w, `{"values":[{"id":"a"}],"next":"https://evil.invalid/page2"}`)
 	}))
 	defer srv.Close()
 

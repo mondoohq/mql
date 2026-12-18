@@ -207,6 +207,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"bitbucket.project.description": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlBitbucketProject).GetDescription()).ToDataRes(types.String)
 	},
+	"bitbucket.project.hasPubliclyVisibleRepos": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBitbucketProject).GetHasPubliclyVisibleRepos()).ToDataRes(types.Bool)
+	},
 	"bitbucket.project.workspace": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlBitbucketProject).GetWorkspace()).ToDataRes(types.Resource("bitbucket.workspace"))
 	},
@@ -261,6 +264,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"bitbucket.repository.mainBranch": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlBitbucketRepository).GetMainBranch()).ToDataRes(types.String)
 	},
+	"bitbucket.repository.pipelinesEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBitbucketRepository).GetPipelinesEnabled()).ToDataRes(types.Bool)
+	},
 	"bitbucket.repository.project": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlBitbucketRepository).GetProject()).ToDataRes(types.Resource("bitbucket.project"))
 	},
@@ -305,6 +311,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"bitbucket.repository.branchRestriction.kind": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlBitbucketRepositoryBranchRestriction).GetKind()).ToDataRes(types.String)
+	},
+	"bitbucket.repository.branchRestriction.branchMatchKind": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBitbucketRepositoryBranchRestriction).GetBranchMatchKind()).ToDataRes(types.String)
+	},
+	"bitbucket.repository.branchRestriction.branchType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBitbucketRepositoryBranchRestriction).GetBranchType()).ToDataRes(types.String)
 	},
 	"bitbucket.repository.branchRestriction.pattern": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlBitbucketRepositoryBranchRestriction).GetPattern()).ToDataRes(types.String)
@@ -356,6 +368,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"bitbucket.group.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlBitbucketGroup).GetName()).ToDataRes(types.String)
+	},
+	"bitbucket.group.permission": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBitbucketGroup).GetPermission()).ToDataRes(types.String)
+	},
+	"bitbucket.group.autoAdd": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBitbucketGroup).GetAutoAdd()).ToDataRes(types.Bool)
 	},
 	"bitbucket.group.workspace": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlBitbucketGroup).GetWorkspace()).ToDataRes(types.Resource("bitbucket.workspace"))
@@ -435,8 +453,11 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"bitbucket.repository.deployment.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlBitbucketRepositoryDeployment).GetName()).ToDataRes(types.String)
 	},
-	"bitbucket.repository.deployment.environmentType": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlBitbucketRepositoryDeployment).GetEnvironmentType()).ToDataRes(types.String)
+	"bitbucket.repository.deployment.stage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBitbucketRepositoryDeployment).GetStage()).ToDataRes(types.String)
+	},
+	"bitbucket.repository.deployment.adminOnly": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBitbucketRepositoryDeployment).GetAdminOnly()).ToDataRes(types.Bool)
 	},
 	"bitbucket.repository.deployment.pipelineVariables": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlBitbucketRepositoryDeployment).GetPipelineVariables()).ToDataRes(types.Array(types.Resource("bitbucket.pipelineVariable")))
@@ -537,6 +558,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlBitbucketProject).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"bitbucket.project.hasPubliclyVisibleRepos": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBitbucketProject).HasPubliclyVisibleRepos, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"bitbucket.project.workspace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlBitbucketProject).Workspace, ok = plugin.RawToTValue[*mqlBitbucketWorkspace](v.Value, v.Error)
 		return
@@ -613,6 +638,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlBitbucketRepository).MainBranch, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"bitbucket.repository.pipelinesEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBitbucketRepository).PipelinesEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"bitbucket.repository.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlBitbucketRepository).Project, ok = plugin.RawToTValue[*mqlBitbucketProject](v.Value, v.Error)
 		return
@@ -675,6 +704,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"bitbucket.repository.branchRestriction.kind": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlBitbucketRepositoryBranchRestriction).Kind, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"bitbucket.repository.branchRestriction.branchMatchKind": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBitbucketRepositoryBranchRestriction).BranchMatchKind, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"bitbucket.repository.branchRestriction.branchType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBitbucketRepositoryBranchRestriction).BranchType, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"bitbucket.repository.branchRestriction.pattern": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -755,6 +792,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"bitbucket.group.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlBitbucketGroup).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"bitbucket.group.permission": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBitbucketGroup).Permission, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"bitbucket.group.autoAdd": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBitbucketGroup).AutoAdd, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"bitbucket.group.workspace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -877,8 +922,12 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlBitbucketRepositoryDeployment).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
-	"bitbucket.repository.deployment.environmentType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlBitbucketRepositoryDeployment).EnvironmentType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+	"bitbucket.repository.deployment.stage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBitbucketRepositoryDeployment).Stage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"bitbucket.repository.deployment.adminOnly": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBitbucketRepositoryDeployment).AdminOnly, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"bitbucket.repository.deployment.pipelineVariables": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1146,17 +1195,18 @@ type mqlBitbucketProject struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlBitbucketProjectInternal
-	Id               plugin.TValue[string]
-	Key              plugin.TValue[string]
-	Name             plugin.TValue[string]
-	IsPrivate        plugin.TValue[bool]
-	Description      plugin.TValue[string]
-	Workspace        plugin.TValue[*mqlBitbucketWorkspace]
-	CreatedOn        plugin.TValue[*time.Time]
-	UpdatedOn        plugin.TValue[*time.Time]
-	Repositories     plugin.TValue[[]any]
-	UserPermissions  plugin.TValue[[]any]
-	GroupPermissions plugin.TValue[[]any]
+	Id                      plugin.TValue[string]
+	Key                     plugin.TValue[string]
+	Name                    plugin.TValue[string]
+	IsPrivate               plugin.TValue[bool]
+	Description             plugin.TValue[string]
+	HasPubliclyVisibleRepos plugin.TValue[bool]
+	Workspace               plugin.TValue[*mqlBitbucketWorkspace]
+	CreatedOn               plugin.TValue[*time.Time]
+	UpdatedOn               plugin.TValue[*time.Time]
+	Repositories            plugin.TValue[[]any]
+	UserPermissions         plugin.TValue[[]any]
+	GroupPermissions        plugin.TValue[[]any]
 }
 
 // createBitbucketProject creates a new instance of this resource
@@ -1209,6 +1259,10 @@ func (c *mqlBitbucketProject) GetIsPrivate() *plugin.TValue[bool] {
 
 func (c *mqlBitbucketProject) GetDescription() *plugin.TValue[string] {
 	return &c.Description
+}
+
+func (c *mqlBitbucketProject) GetHasPubliclyVisibleRepos() *plugin.TValue[bool] {
+	return &c.HasPubliclyVisibleRepos
 }
 
 func (c *mqlBitbucketProject) GetWorkspace() *plugin.TValue[*mqlBitbucketWorkspace] {
@@ -1300,6 +1354,7 @@ type mqlBitbucketRepository struct {
 	HasIssues          plugin.TValue[bool]
 	HasWiki            plugin.TValue[bool]
 	MainBranch         plugin.TValue[string]
+	PipelinesEnabled   plugin.TValue[bool]
 	Project            plugin.TValue[*mqlBitbucketProject]
 	Workspace          plugin.TValue[*mqlBitbucketWorkspace]
 	CreatedOn          plugin.TValue[*time.Time]
@@ -1392,6 +1447,12 @@ func (c *mqlBitbucketRepository) GetHasWiki() *plugin.TValue[bool] {
 
 func (c *mqlBitbucketRepository) GetMainBranch() *plugin.TValue[string] {
 	return &c.MainBranch
+}
+
+func (c *mqlBitbucketRepository) GetPipelinesEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.PipelinesEnabled, func() (bool, error) {
+		return c.pipelinesEnabled()
+	})
 }
 
 func (c *mqlBitbucketRepository) GetProject() *plugin.TValue[*mqlBitbucketProject] {
@@ -1567,13 +1628,15 @@ type mqlBitbucketRepositoryBranchRestriction struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlBitbucketRepositoryBranchRestrictionInternal
-	Id           plugin.TValue[int64]
-	Repository   plugin.TValue[*mqlBitbucketRepository]
-	Kind         plugin.TValue[string]
-	Pattern      plugin.TValue[string]
-	MinApprovals plugin.TValue[int64]
-	Users        plugin.TValue[[]any]
-	Groups       plugin.TValue[[]any]
+	Id              plugin.TValue[int64]
+	Repository      plugin.TValue[*mqlBitbucketRepository]
+	Kind            plugin.TValue[string]
+	BranchMatchKind plugin.TValue[string]
+	BranchType      plugin.TValue[string]
+	Pattern         plugin.TValue[string]
+	MinApprovals    plugin.TValue[int64]
+	Users           plugin.TValue[[]any]
+	Groups          plugin.TValue[[]any]
 }
 
 // createBitbucketRepositoryBranchRestriction creates a new instance of this resource
@@ -1630,6 +1693,14 @@ func (c *mqlBitbucketRepositoryBranchRestriction) GetRepository() *plugin.TValue
 
 func (c *mqlBitbucketRepositoryBranchRestriction) GetKind() *plugin.TValue[string] {
 	return &c.Kind
+}
+
+func (c *mqlBitbucketRepositoryBranchRestriction) GetBranchMatchKind() *plugin.TValue[string] {
+	return &c.BranchMatchKind
+}
+
+func (c *mqlBitbucketRepositoryBranchRestriction) GetBranchType() *plugin.TValue[string] {
+	return &c.BranchType
 }
 
 func (c *mqlBitbucketRepositoryBranchRestriction) GetPattern() *plugin.TValue[string] {
@@ -1822,10 +1893,12 @@ type mqlBitbucketGroup struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlBitbucketGroupInternal
-	Slug      plugin.TValue[string]
-	Name      plugin.TValue[string]
-	Workspace plugin.TValue[*mqlBitbucketWorkspace]
-	Members   plugin.TValue[[]any]
+	Slug       plugin.TValue[string]
+	Name       plugin.TValue[string]
+	Permission plugin.TValue[string]
+	AutoAdd    plugin.TValue[bool]
+	Workspace  plugin.TValue[*mqlBitbucketWorkspace]
+	Members    plugin.TValue[[]any]
 }
 
 // createBitbucketGroup creates a new instance of this resource
@@ -1866,6 +1939,16 @@ func (c *mqlBitbucketGroup) GetSlug() *plugin.TValue[string] {
 
 func (c *mqlBitbucketGroup) GetName() *plugin.TValue[string] {
 	return &c.Name
+}
+
+func (c *mqlBitbucketGroup) GetPermission() *plugin.TValue[string] {
+	return &c.Permission
+}
+
+func (c *mqlBitbucketGroup) GetAutoAdd() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AutoAdd, func() (bool, error) {
+		return c.autoAdd()
+	})
 }
 
 func (c *mqlBitbucketGroup) GetWorkspace() *plugin.TValue[*mqlBitbucketWorkspace] {
@@ -2154,7 +2237,8 @@ type mqlBitbucketRepositoryDeployment struct {
 	Id                plugin.TValue[string]
 	Repository        plugin.TValue[*mqlBitbucketRepository]
 	Name              plugin.TValue[string]
-	EnvironmentType   plugin.TValue[string]
+	Stage             plugin.TValue[string]
+	AdminOnly         plugin.TValue[bool]
 	PipelineVariables plugin.TValue[[]any]
 }
 
@@ -2214,8 +2298,12 @@ func (c *mqlBitbucketRepositoryDeployment) GetName() *plugin.TValue[string] {
 	return &c.Name
 }
 
-func (c *mqlBitbucketRepositoryDeployment) GetEnvironmentType() *plugin.TValue[string] {
-	return &c.EnvironmentType
+func (c *mqlBitbucketRepositoryDeployment) GetStage() *plugin.TValue[string] {
+	return &c.Stage
+}
+
+func (c *mqlBitbucketRepositoryDeployment) GetAdminOnly() *plugin.TValue[bool] {
+	return &c.AdminOnly
 }
 
 func (c *mqlBitbucketRepositoryDeployment) GetPipelineVariables() *plugin.TValue[[]any] {

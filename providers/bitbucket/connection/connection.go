@@ -18,26 +18,19 @@ import (
 
 // Flag options
 const (
-	OPTION_WORKSPACE    = "workspace"
-	OPTION_USERNAME     = "username"
-	OPTION_TOKEN        = "token"
-	OPTION_APP_PASSWORD = "app-password"
+	OPTION_WORKSPACE = "workspace"
+	OPTION_EMAIL     = "email"
+	OPTION_TOKEN     = "token"
+	OPTION_API_TOKEN = "api-token"
 )
 
 // Bitbucket environment variables
 const (
-	BITBUCKET_WORKSPACE_VAR    = "BITBUCKET_WORKSPACE"
-	BITBUCKET_USERNAME_VAR     = "BITBUCKET_USERNAME"
-	BITBUCKET_TOKEN_VAR        = "BITBUCKET_TOKEN"
-	BITBUCKET_APP_PASSWORD_VAR = "BITBUCKET_APP_PASSWORD"
+	BITBUCKET_WORKSPACE_VAR = "BITBUCKET_WORKSPACE"
+	BITBUCKET_EMAIL_VAR     = "BITBUCKET_EMAIL"
+	BITBUCKET_TOKEN_VAR     = "BITBUCKET_TOKEN"
+	BITBUCKET_API_TOKEN_VAR = "BITBUCKET_API_TOKEN"
 )
-
-// Platforms is the static catalog of platforms this provider emits. The build
-// exports it into dist/bitbucket.json so the CLI and generated docs can
-// list what the provider supports.
-var Platforms = []*plugin.PlatformInfo{
-	{Name: "bitbucket", Title: "Bitbucket", Family: []string{"bitbucket"}, Kind: []string{"api"}, Runtime: []string{"bitbucket"}},
-}
 
 type BitbucketConnection struct {
 	plugin.Connection
@@ -54,8 +47,10 @@ type BitbucketConnection struct {
 
 // NewBitbucketConnection resolves the workspace and credentials for a
 // Bitbucket Cloud connection and wires up the API client. Auth uses either a
-// workspace/repository Access Token (Bearer) or a username + App Password
-// (HTTP Basic); the Access Token, if present, takes precedence.
+// workspace, project or repository Access Token (Bearer) or an Atlassian
+// account email + API token (HTTP Basic); the Access Token, if present, takes
+// precedence. Bitbucket switched App Passwords off in June 2026, and the API
+// token replaces them on the same Basic auth path.
 func NewBitbucketConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*BitbucketConnection, error) {
 	conn := &BitbucketConnection{
 		Connection: plugin.NewConnection(id, asset),
@@ -72,29 +67,29 @@ func NewBitbucketConnection(id uint32, asset *inventory.Asset, conf *inventory.C
 	}
 	conn.workspace = workspace
 
-	username := os.Getenv(BITBUCKET_USERNAME_VAR)
-	if u := conf.Options[OPTION_USERNAME]; u != "" {
-		username = u
+	email := os.Getenv(BITBUCKET_EMAIL_VAR)
+	if u := conf.Options[OPTION_EMAIL]; u != "" {
+		email = u
 	}
 
 	token := os.Getenv(BITBUCKET_TOKEN_VAR)
-	appPassword := os.Getenv(BITBUCKET_APP_PASSWORD_VAR)
+	apiToken := os.Getenv(BITBUCKET_API_TOKEN_VAR)
 
-	// A vault credential (from --token/--app-password, or one injected by the
+	// A vault credential (from --token/--api-token, or one injected by the
 	// inventory) takes precedence over the environment. An Access Token
 	// arrives as a bearer credential, which is what ParseCLI emits for
-	// --token and what an inventory naturally carries for a token. An App
-	// Password is a password credential whose User field carries the
-	// username; a password credential without a user is a token handed over
-	// in the older form and is still honoured.
+	// --token and what an inventory naturally carries for a token. An API
+	// token is a password credential whose User field carries the account
+	// email; a password credential without a user is an Access Token handed
+	// over in the older form and is still honoured.
 	for _, cred := range conf.Credentials {
 		switch cred.Type {
 		case vault.CredentialType_bearer:
 			token = string(cred.Secret)
 		case vault.CredentialType_password:
 			if cred.User != "" {
-				username = cred.User
-				appPassword = string(cred.Secret)
+				email = cred.User
+				apiToken = string(cred.Secret)
 			} else {
 				token = string(cred.Secret)
 			}
@@ -108,14 +103,14 @@ func NewBitbucketConnection(id uint32, asset *inventory.Asset, conf *inventory.C
 	case token != "":
 		// workspace or repository Access Token
 		transport.token = token
-	case username != "" && appPassword != "":
-		// legacy App Password
-		transport.username, transport.appPassword = username, appPassword
+	case email != "" && apiToken != "":
+		// Atlassian account API token, sent with the account email
+		transport.email, transport.apiToken = email, apiToken
 	default:
 		return nil, errors.New(
 			"Bitbucket credentials are required: set " + BITBUCKET_TOKEN_VAR +
-				", or " + BITBUCKET_USERNAME_VAR + " + " + BITBUCKET_APP_PASSWORD_VAR +
-				" (or the matching --token / --username + --app-password flags)")
+				", or " + BITBUCKET_EMAIL_VAR + " + " + BITBUCKET_API_TOKEN_VAR +
+				" (or the matching --token / --email + --api-token flags)")
 	}
 
 	conn.client = NewClient(&http.Client{

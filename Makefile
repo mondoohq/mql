@@ -396,6 +396,7 @@ TEST_PROVIDERS := \
 	azure \
 	azuredevops \
 	bicep \
+	bitbucket \
 	cloudflare \
 	cloudformation \
 	depsdev \
