@@ -157,6 +157,8 @@ const (
 	ResourceStackitCdn                                     string = "stackit.cdn"
 	ResourceStackitCdnDistribution                         string = "stackit.cdn.distribution"
 	ResourceStackitCdnDistributionDomain                   string = "stackit.cdn.distribution.domain"
+	ResourceStackitCdnWafCustomRule                        string = "stackit.cdn.wafCustomRule"
+	ResourceStackitCdnWafCustomRuleCondition               string = "stackit.cdn.wafCustomRuleCondition"
 	ResourceStackitGit                                     string = "stackit.git"
 	ResourceStackitGitInstance                             string = "stackit.git.instance"
 	ResourceStackitGitAuthentication                       string = "stackit.git.authentication"
@@ -740,6 +742,14 @@ func init() {
 			// to override args, implement: initStackitCdnDistributionDomain(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createStackitCdnDistributionDomain,
 		},
+		"stackit.cdn.wafCustomRule": {
+			// to override args, implement: initStackitCdnWafCustomRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createStackitCdnWafCustomRule,
+		},
+		"stackit.cdn.wafCustomRuleCondition": {
+			// to override args, implement: initStackitCdnWafCustomRuleCondition(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createStackitCdnWafCustomRuleCondition,
+		},
 		"stackit.git": {
 			// to override args, implement: initStackitGit(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createStackitGit,
@@ -1045,6 +1055,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"stackit.ufw.rule.errorMessage": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitUfwRule).GetErrorMessage()).ToDataRes(types.String)
+	},
+	"stackit.ufw.rule.synced": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitUfwRule).GetSynced()).ToDataRes(types.Bool)
 	},
 	"stackit.ufw.rule.description": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitUfwRule).GetDescription()).ToDataRes(types.String)
@@ -2104,6 +2117,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"stackit.loadBalancer.targetPool.healthCheckSkipCertificateValidation": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitLoadBalancerTargetPool).GetHealthCheckSkipCertificateValidation()).ToDataRes(types.Bool)
+	},
+	"stackit.loadBalancer.targetPool.healthCheckConnectionReuseDisabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitLoadBalancerTargetPool).GetHealthCheckConnectionReuseDisabled()).ToDataRes(types.Bool)
 	},
 	"stackit.loadBalancer.targetPool.sessionPersistenceSourceIp": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitLoadBalancerTargetPool).GetSessionPersistenceSourceIp()).ToDataRes(types.Bool)
@@ -5126,6 +5142,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"stackit.cdn.distributions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitCdn).GetDistributions()).ToDataRes(types.Array(types.Resource("stackit.cdn.distribution")))
 	},
+	"stackit.cdn.wafCustomRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdn).GetWafCustomRules()).ToDataRes(types.Array(types.Resource("stackit.cdn.wafCustomRule")))
+	},
 	"stackit.cdn.distribution.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitCdnDistribution).GetId()).ToDataRes(types.String)
 	},
@@ -5183,11 +5202,35 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"stackit.cdn.distribution.wafDisabledRuleCollectionIds": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitCdnDistribution).GetWafDisabledRuleCollectionIds()).ToDataRes(types.Array(types.String))
 	},
+	"stackit.cdn.distribution.wafEnabledRuleIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetWafEnabledRuleIds()).ToDataRes(types.Array(types.String))
+	},
+	"stackit.cdn.distribution.wafEnabledRuleGroupIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetWafEnabledRuleGroupIds()).ToDataRes(types.Array(types.String))
+	},
+	"stackit.cdn.distribution.wafEnabledRuleCollectionIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetWafEnabledRuleCollectionIds()).ToDataRes(types.Array(types.String))
+	},
 	"stackit.cdn.distribution.wafLogOnlyRuleIds": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitCdnDistribution).GetWafLogOnlyRuleIds()).ToDataRes(types.Array(types.String))
 	},
+	"stackit.cdn.distribution.wafLogOnlyRuleGroupIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetWafLogOnlyRuleGroupIds()).ToDataRes(types.Array(types.String))
+	},
+	"stackit.cdn.distribution.wafLogOnlyRuleCollectionIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetWafLogOnlyRuleCollectionIds()).ToDataRes(types.Array(types.String))
+	},
 	"stackit.cdn.distribution.wafAllowedHttpMethods": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitCdnDistribution).GetWafAllowedHttpMethods()).ToDataRes(types.Array(types.String))
+	},
+	"stackit.cdn.distribution.wafAllowedHttpVersions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetWafAllowedHttpVersions()).ToDataRes(types.Array(types.String))
+	},
+	"stackit.cdn.distribution.wafAllowedRequestContentTypes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetWafAllowedRequestContentTypes()).ToDataRes(types.Array(types.String))
+	},
+	"stackit.cdn.distribution.wafCustomRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetWafCustomRules()).ToDataRes(types.Array(types.Resource("stackit.cdn.wafCustomRule")))
 	},
 	"stackit.cdn.distribution.blockedCountries": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitCdnDistribution).GetBlockedCountries()).ToDataRes(types.Array(types.String))
@@ -5233,6 +5276,42 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"stackit.cdn.distribution.domain.errors": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitCdnDistributionDomain).GetErrors()).ToDataRes(types.Array(types.String))
+	},
+	"stackit.cdn.wafCustomRule.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnWafCustomRule).GetId()).ToDataRes(types.String)
+	},
+	"stackit.cdn.wafCustomRule.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnWafCustomRule).GetName()).ToDataRes(types.String)
+	},
+	"stackit.cdn.wafCustomRule.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnWafCustomRule).GetDescription()).ToDataRes(types.String)
+	},
+	"stackit.cdn.wafCustomRule.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnWafCustomRule).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"stackit.cdn.wafCustomRule.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnWafCustomRule).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"stackit.cdn.wafCustomRule.transformations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnWafCustomRule).GetTransformations()).ToDataRes(types.Array(types.String))
+	},
+	"stackit.cdn.wafCustomRule.conditions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnWafCustomRule).GetConditions()).ToDataRes(types.Array(types.Resource("stackit.cdn.wafCustomRuleCondition")))
+	},
+	"stackit.cdn.wafCustomRule.distributions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnWafCustomRule).GetDistributions()).ToDataRes(types.Array(types.Resource("stackit.cdn.distribution")))
+	},
+	"stackit.cdn.wafCustomRuleCondition.variableType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnWafCustomRuleCondition).GetVariableType()).ToDataRes(types.String)
+	},
+	"stackit.cdn.wafCustomRuleCondition.variableValue": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnWafCustomRuleCondition).GetVariableValue()).ToDataRes(types.String)
+	},
+	"stackit.cdn.wafCustomRuleCondition.operatorType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnWafCustomRuleCondition).GetOperatorType()).ToDataRes(types.String)
+	},
+	"stackit.cdn.wafCustomRuleCondition.operatorValue": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnWafCustomRuleCondition).GetOperatorValue()).ToDataRes(types.String)
 	},
 	"stackit.git.instances": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitGit).GetInstances()).ToDataRes(types.Array(types.Resource("stackit.git.instance")))
@@ -5836,6 +5915,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"stackit.ufw.rule.errorMessage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitUfwRule).ErrorMessage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.ufw.rule.synced": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitUfwRule).Synced, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"stackit.ufw.rule.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -7368,6 +7451,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"stackit.loadBalancer.targetPool.healthCheckSkipCertificateValidation": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitLoadBalancerTargetPool).HealthCheckSkipCertificateValidation, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"stackit.loadBalancer.targetPool.healthCheckConnectionReuseDisabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitLoadBalancerTargetPool).HealthCheckConnectionReuseDisabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"stackit.loadBalancer.targetPool.sessionPersistenceSourceIp": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -11822,6 +11909,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlStackitCdn).Distributions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"stackit.cdn.wafCustomRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdn).WafCustomRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"stackit.cdn.distribution.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitCdnDistribution).__id, ok = v.Value.(string)
 		return
@@ -11902,12 +11993,44 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlStackitCdnDistribution).WafDisabledRuleCollectionIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"stackit.cdn.distribution.wafEnabledRuleIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).WafEnabledRuleIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.wafEnabledRuleGroupIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).WafEnabledRuleGroupIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.wafEnabledRuleCollectionIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).WafEnabledRuleCollectionIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"stackit.cdn.distribution.wafLogOnlyRuleIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitCdnDistribution).WafLogOnlyRuleIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"stackit.cdn.distribution.wafLogOnlyRuleGroupIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).WafLogOnlyRuleGroupIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.wafLogOnlyRuleCollectionIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).WafLogOnlyRuleCollectionIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"stackit.cdn.distribution.wafAllowedHttpMethods": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitCdnDistribution).WafAllowedHttpMethods, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.wafAllowedHttpVersions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).WafAllowedHttpVersions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.wafAllowedRequestContentTypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).WafAllowedRequestContentTypes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.wafCustomRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).WafCustomRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"stackit.cdn.distribution.blockedCountries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -11972,6 +12095,62 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"stackit.cdn.distribution.domain.errors": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitCdnDistributionDomain).Errors, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.wafCustomRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnWafCustomRule).__id, ok = v.Value.(string)
+		return
+	},
+	"stackit.cdn.wafCustomRule.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnWafCustomRule).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.wafCustomRule.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnWafCustomRule).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.wafCustomRule.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnWafCustomRule).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.wafCustomRule.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnWafCustomRule).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.wafCustomRule.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnWafCustomRule).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.wafCustomRule.transformations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnWafCustomRule).Transformations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.wafCustomRule.conditions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnWafCustomRule).Conditions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.wafCustomRule.distributions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnWafCustomRule).Distributions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.wafCustomRuleCondition.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnWafCustomRuleCondition).__id, ok = v.Value.(string)
+		return
+	},
+	"stackit.cdn.wafCustomRuleCondition.variableType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnWafCustomRuleCondition).VariableType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.wafCustomRuleCondition.variableValue": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnWafCustomRuleCondition).VariableValue, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.wafCustomRuleCondition.operatorType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnWafCustomRuleCondition).OperatorType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.wafCustomRuleCondition.operatorValue": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnWafCustomRuleCondition).OperatorValue, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"stackit.git.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -13373,6 +13552,7 @@ type mqlStackitUfwRule struct {
 	Stateful            plugin.TValue[bool]
 	Status              plugin.TValue[string]
 	ErrorMessage        plugin.TValue[string]
+	Synced              plugin.TValue[bool]
 	Description         plugin.TValue[string]
 	Offset              plugin.TValue[int64]
 	Region              plugin.TValue[string]
@@ -13470,6 +13650,10 @@ func (c *mqlStackitUfwRule) GetStatus() *plugin.TValue[string] {
 
 func (c *mqlStackitUfwRule) GetErrorMessage() *plugin.TValue[string] {
 	return &c.ErrorMessage
+}
+
+func (c *mqlStackitUfwRule) GetSynced() *plugin.TValue[bool] {
+	return &c.Synced
 }
 
 func (c *mqlStackitUfwRule) GetDescription() *plugin.TValue[string] {
@@ -17242,6 +17426,7 @@ type mqlStackitLoadBalancerTargetPool struct {
 	SessionPersistence                   plugin.TValue[any]
 	HealthCheckTlsEnabled                plugin.TValue[bool]
 	HealthCheckSkipCertificateValidation plugin.TValue[bool]
+	HealthCheckConnectionReuseDisabled   plugin.TValue[bool]
 	SessionPersistenceSourceIp           plugin.TValue[bool]
 }
 
@@ -17312,6 +17497,10 @@ func (c *mqlStackitLoadBalancerTargetPool) GetHealthCheckTlsEnabled() *plugin.TV
 
 func (c *mqlStackitLoadBalancerTargetPool) GetHealthCheckSkipCertificateValidation() *plugin.TValue[bool] {
 	return &c.HealthCheckSkipCertificateValidation
+}
+
+func (c *mqlStackitLoadBalancerTargetPool) GetHealthCheckConnectionReuseDisabled() *plugin.TValue[bool] {
+	return &c.HealthCheckConnectionReuseDisabled
 }
 
 func (c *mqlStackitLoadBalancerTargetPool) GetSessionPersistenceSourceIp() *plugin.TValue[bool] {
@@ -28866,7 +29055,8 @@ type mqlStackitCdn struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlStackitCdnInternal it will be used here
-	Distributions plugin.TValue[[]any]
+	Distributions  plugin.TValue[[]any]
+	WafCustomRules plugin.TValue[[]any]
 }
 
 // createStackitCdn creates a new instance of this resource
@@ -28922,42 +29112,66 @@ func (c *mqlStackitCdn) GetDistributions() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlStackitCdn) GetWafCustomRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.WafCustomRules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.cdn", c.__id, "wafCustomRules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.wafCustomRules()
+	})
+}
+
 // mqlStackitCdnDistribution for the stackit.cdn.distribution resource
 type mqlStackitCdnDistribution struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlStackitCdnDistributionInternal
-	Id                           plugin.TValue[string]
-	Status                       plugin.TValue[string]
-	CreatedAt                    plugin.TValue[*time.Time]
-	UpdatedAt                    plugin.TValue[*time.Time]
-	Errors                       plugin.TValue[[]any]
-	Labels                       plugin.TValue[map[string]any]
-	BackendType                  plugin.TValue[string]
-	OriginUrl                    plugin.TValue[string]
-	OriginRequestHeaderNames     plugin.TValue[[]any]
-	BucketUrl                    plugin.TValue[string]
-	BucketRegion                 plugin.TValue[string]
-	Tls10Enabled                 plugin.TValue[bool]
-	Tls11Enabled                 plugin.TValue[bool]
-	WafMode                      plugin.TValue[string]
-	WafType                      plugin.TValue[string]
-	WafParanoiaLevel             plugin.TValue[string]
-	WafDisabledRuleIds           plugin.TValue[[]any]
-	WafDisabledRuleGroupIds      plugin.TValue[[]any]
-	WafDisabledRuleCollectionIds plugin.TValue[[]any]
-	WafLogOnlyRuleIds            plugin.TValue[[]any]
-	WafAllowedHttpMethods        plugin.TValue[[]any]
-	BlockedCountries             plugin.TValue[[]any]
-	BlockedIps                   plugin.TValue[[]any]
-	Regions                      plugin.TValue[[]any]
-	LogSinkType                  plugin.TValue[string]
-	LogSinkPushUrl               plugin.TValue[string]
-	ForwardHostHeader            plugin.TValue[bool]
-	MonthlyLimitBytes            plugin.TValue[int64]
-	DefaultRootObject            plugin.TValue[string]
-	Custom404ErrorResponse       plugin.TValue[string]
-	Domains                      plugin.TValue[[]any]
+	Id                            plugin.TValue[string]
+	Status                        plugin.TValue[string]
+	CreatedAt                     plugin.TValue[*time.Time]
+	UpdatedAt                     plugin.TValue[*time.Time]
+	Errors                        plugin.TValue[[]any]
+	Labels                        plugin.TValue[map[string]any]
+	BackendType                   plugin.TValue[string]
+	OriginUrl                     plugin.TValue[string]
+	OriginRequestHeaderNames      plugin.TValue[[]any]
+	BucketUrl                     plugin.TValue[string]
+	BucketRegion                  plugin.TValue[string]
+	Tls10Enabled                  plugin.TValue[bool]
+	Tls11Enabled                  plugin.TValue[bool]
+	WafMode                       plugin.TValue[string]
+	WafType                       plugin.TValue[string]
+	WafParanoiaLevel              plugin.TValue[string]
+	WafDisabledRuleIds            plugin.TValue[[]any]
+	WafDisabledRuleGroupIds       plugin.TValue[[]any]
+	WafDisabledRuleCollectionIds  plugin.TValue[[]any]
+	WafEnabledRuleIds             plugin.TValue[[]any]
+	WafEnabledRuleGroupIds        plugin.TValue[[]any]
+	WafEnabledRuleCollectionIds   plugin.TValue[[]any]
+	WafLogOnlyRuleIds             plugin.TValue[[]any]
+	WafLogOnlyRuleGroupIds        plugin.TValue[[]any]
+	WafLogOnlyRuleCollectionIds   plugin.TValue[[]any]
+	WafAllowedHttpMethods         plugin.TValue[[]any]
+	WafAllowedHttpVersions        plugin.TValue[[]any]
+	WafAllowedRequestContentTypes plugin.TValue[[]any]
+	WafCustomRules                plugin.TValue[[]any]
+	BlockedCountries              plugin.TValue[[]any]
+	BlockedIps                    plugin.TValue[[]any]
+	Regions                       plugin.TValue[[]any]
+	LogSinkType                   plugin.TValue[string]
+	LogSinkPushUrl                plugin.TValue[string]
+	ForwardHostHeader             plugin.TValue[bool]
+	MonthlyLimitBytes             plugin.TValue[int64]
+	DefaultRootObject             plugin.TValue[string]
+	Custom404ErrorResponse        plugin.TValue[string]
+	Domains                       plugin.TValue[[]any]
 }
 
 // createStackitCdnDistribution creates a new instance of this resource
@@ -29073,12 +29287,56 @@ func (c *mqlStackitCdnDistribution) GetWafDisabledRuleCollectionIds() *plugin.TV
 	return &c.WafDisabledRuleCollectionIds
 }
 
+func (c *mqlStackitCdnDistribution) GetWafEnabledRuleIds() *plugin.TValue[[]any] {
+	return &c.WafEnabledRuleIds
+}
+
+func (c *mqlStackitCdnDistribution) GetWafEnabledRuleGroupIds() *plugin.TValue[[]any] {
+	return &c.WafEnabledRuleGroupIds
+}
+
+func (c *mqlStackitCdnDistribution) GetWafEnabledRuleCollectionIds() *plugin.TValue[[]any] {
+	return &c.WafEnabledRuleCollectionIds
+}
+
 func (c *mqlStackitCdnDistribution) GetWafLogOnlyRuleIds() *plugin.TValue[[]any] {
 	return &c.WafLogOnlyRuleIds
 }
 
+func (c *mqlStackitCdnDistribution) GetWafLogOnlyRuleGroupIds() *plugin.TValue[[]any] {
+	return &c.WafLogOnlyRuleGroupIds
+}
+
+func (c *mqlStackitCdnDistribution) GetWafLogOnlyRuleCollectionIds() *plugin.TValue[[]any] {
+	return &c.WafLogOnlyRuleCollectionIds
+}
+
 func (c *mqlStackitCdnDistribution) GetWafAllowedHttpMethods() *plugin.TValue[[]any] {
 	return &c.WafAllowedHttpMethods
+}
+
+func (c *mqlStackitCdnDistribution) GetWafAllowedHttpVersions() *plugin.TValue[[]any] {
+	return &c.WafAllowedHttpVersions
+}
+
+func (c *mqlStackitCdnDistribution) GetWafAllowedRequestContentTypes() *plugin.TValue[[]any] {
+	return &c.WafAllowedRequestContentTypes
+}
+
+func (c *mqlStackitCdnDistribution) GetWafCustomRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.WafCustomRules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.cdn.distribution", c.__id, "wafCustomRules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.wafCustomRules()
+	})
 }
 
 func (c *mqlStackitCdnDistribution) GetBlockedCountries() *plugin.TValue[[]any] {
@@ -29195,6 +29453,173 @@ func (c *mqlStackitCdnDistributionDomain) GetCertificateType() *plugin.TValue[st
 
 func (c *mqlStackitCdnDistributionDomain) GetErrors() *plugin.TValue[[]any] {
 	return &c.Errors
+}
+
+// mqlStackitCdnWafCustomRule for the stackit.cdn.wafCustomRule resource
+type mqlStackitCdnWafCustomRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlStackitCdnWafCustomRuleInternal
+	Id              plugin.TValue[string]
+	Name            plugin.TValue[string]
+	Description     plugin.TValue[string]
+	CreatedAt       plugin.TValue[*time.Time]
+	UpdatedAt       plugin.TValue[*time.Time]
+	Transformations plugin.TValue[[]any]
+	Conditions      plugin.TValue[[]any]
+	Distributions   plugin.TValue[[]any]
+}
+
+// createStackitCdnWafCustomRule creates a new instance of this resource
+func createStackitCdnWafCustomRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlStackitCdnWafCustomRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("stackit.cdn.wafCustomRule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlStackitCdnWafCustomRule) MqlName() string {
+	return "stackit.cdn.wafCustomRule"
+}
+
+func (c *mqlStackitCdnWafCustomRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlStackitCdnWafCustomRule) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlStackitCdnWafCustomRule) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlStackitCdnWafCustomRule) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlStackitCdnWafCustomRule) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlStackitCdnWafCustomRule) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlStackitCdnWafCustomRule) GetTransformations() *plugin.TValue[[]any] {
+	return &c.Transformations
+}
+
+func (c *mqlStackitCdnWafCustomRule) GetConditions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Conditions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.cdn.wafCustomRule", c.__id, "conditions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.conditions()
+	})
+}
+
+func (c *mqlStackitCdnWafCustomRule) GetDistributions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Distributions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("stackit.cdn.wafCustomRule", c.__id, "distributions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.distributions()
+	})
+}
+
+// mqlStackitCdnWafCustomRuleCondition for the stackit.cdn.wafCustomRuleCondition resource
+type mqlStackitCdnWafCustomRuleCondition struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlStackitCdnWafCustomRuleConditionInternal it will be used here
+	VariableType  plugin.TValue[string]
+	VariableValue plugin.TValue[string]
+	OperatorType  plugin.TValue[string]
+	OperatorValue plugin.TValue[string]
+}
+
+// createStackitCdnWafCustomRuleCondition creates a new instance of this resource
+func createStackitCdnWafCustomRuleCondition(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlStackitCdnWafCustomRuleCondition{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("stackit.cdn.wafCustomRuleCondition", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlStackitCdnWafCustomRuleCondition) MqlName() string {
+	return "stackit.cdn.wafCustomRuleCondition"
+}
+
+func (c *mqlStackitCdnWafCustomRuleCondition) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlStackitCdnWafCustomRuleCondition) GetVariableType() *plugin.TValue[string] {
+	return &c.VariableType
+}
+
+func (c *mqlStackitCdnWafCustomRuleCondition) GetVariableValue() *plugin.TValue[string] {
+	return &c.VariableValue
+}
+
+func (c *mqlStackitCdnWafCustomRuleCondition) GetOperatorType() *plugin.TValue[string] {
+	return &c.OperatorType
+}
+
+func (c *mqlStackitCdnWafCustomRuleCondition) GetOperatorValue() *plugin.TValue[string] {
+	return &c.OperatorValue
 }
 
 // mqlStackitGit for the stackit.git resource

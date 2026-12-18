@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"encoding/json"
 	"net/http"
 	"testing"
 
@@ -113,4 +114,17 @@ func TestUfwRulesNotOnboarded(t *testing.T) {
 	rules := ns.(*mqlStackitUfw).GetRules()
 	require.NoError(t, rules.Error)
 	assert.Empty(t, rules.Data)
+}
+
+// Synthetic: the three sync states the ufw v1api model allows; no live
+// project showed this.
+func TestUfwRuleSynced(t *testing.T) {
+	decode := func(payload string) *ufw.RuleResponse {
+		var r ufw.RuleResponse
+		require.NoError(t, json.Unmarshal([]byte(payload), &r))
+		return &r
+	}
+	assertBoolPtr(t, "SYNCED", ufwRuleSynced(decode(`{"product": "iaas", "instanceId": "i", "destination": "10.0.0.0/24", "sourceIP": "0.0.0.0/0", "status": "Active", "type": "ACL", "syncStatus": "SYNCED"}`)), new(true))
+	assertBoolPtr(t, "NOT_SYNCED", ufwRuleSynced(decode(`{"product": "iaas", "instanceId": "i", "destination": "10.0.0.0/24", "sourceIP": "0.0.0.0/0", "status": "Active", "type": "ACL", "syncStatus": "NOT_SYNCED"}`)), new(false))
+	assertBoolPtr(t, "absent", ufwRuleSynced(decode(`{"product": "iaas", "instanceId": "i", "destination": "10.0.0.0/24", "sourceIP": "0.0.0.0/0", "status": "Active", "type": "ACL"}`)), nil)
 }
