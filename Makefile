@@ -248,6 +248,7 @@ PROVIDERS := \
 	depsdev \
 	digitalocean \
 	dropbox \
+	duo \
 	elasticsearch \
 	exoscale \
 	fastly \

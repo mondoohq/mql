@@ -1,0 +1,234 @@
+{
+  "_comment": "Synthetic: from https://duo.com/docs/adminapi (field tables of Retrieve Users, Retrieve Groups, Retrieve Phones, Retrieve Hardware Tokens, Retrieve WebAuthn Credentials, Retrieve Administrators, Administrative Units, Policies, Integrations, Authentication Logs) and the settings and administrator-log fields of duo_client_python (https://github.com/duosecurity/duo_client_python/blob/master/duo_client/admin.py). No live account was read. Every response is wrapped in {stat: OK, response: ...} by the test server.",
+  "/admin/v1/settings": {
+    "lockout_threshold": 10,
+    "lockout_expire_duration": null,
+    "unenrolled_user_lockout_threshold": "100",
+    "inactive_user_expiration": 30,
+    "pending_deletion_days": 7,
+    "log_retention_days": 0,
+    "sms_batch": 1,
+    "sms_expiration": 0,
+    "sms_refresh": false,
+    "sms_message": "Enter a passcode",
+    "telephony_warning_min": 100,
+    "user_telephony_cost_max": 20,
+    "caller_id": "+15035551000",
+    "keypress_confirm": "#",
+    "keypress_fraud": "0",
+    "fraud_email_enabled": true,
+    "fraud_email": "security@example.com",
+    "timezone": "UTC",
+    "minimum_password_length": 12,
+    "password_requires_upper_alpha": true,
+    "password_requires_lower_alpha": true,
+    "password_requires_numeric": "1",
+    "password_requires_special": "0",
+    "helpdesk_bypass": "limit",
+    "helpdesk_bypass_expiration": 60,
+    "helpdesk_message": "",
+    "helpdesk_can_send_enroll_email": false,
+    "user_managers_can_put_users_in_bypass": true,
+    "security_checkup_enabled": true,
+    "email_activity_notification_enabled": true,
+    "push_activity_notification_enabled": false,
+    "enrollment_universal_prompt_enabled": true
+  },
+  "/admin/v1/admins/allowed_auth_methods": {
+    "hardware_token_enabled": true,
+    "mobile_otp_enabled": false,
+    "push_enabled": true,
+    "sms_enabled": true,
+    "verified_push_enabled": false,
+    "verified_push_length": null,
+    "voice_enabled": false,
+    "webauthn_enabled": true,
+    "yubikey_enabled": false
+  },
+  "/admin/v2/policies": [
+    {
+      "policy_key": "POGLOBALXXXXXXXXXXXX",
+      "policy_name": "Global Policy",
+      "is_global_policy": true,
+      "created_at": 1700000000,
+      "updated_at": 1730000000,
+      "sections": {
+        "new_user": {"new_user_behavior": "enroll"},
+        "authentication_policy": {"user_auth_behavior": "enforce"},
+        "authentication_methods": {
+          "allowed_auth_list": "duo-push,webauthn-platform,webauthn-roaming,hardware-token,sms",
+          "blocked_auth_list": "desktop,duo-passcode,phonecall"
+        }
+      }
+    },
+    {
+      "policy_key": "POBYPASSXXXXXXXXXXXX",
+      "policy_name": "Kiosk bypass",
+      "is_global_policy": false,
+      "sections": {
+        "authentication_policy": {"user_auth_behavior": "bypass"},
+        "new_user": {"new_user_behavior": "no-mfa"}
+      }
+    }
+  ],
+  "/admin/v1/admins": [
+    {
+      "admin_id": "DEADMIN1XXXXXXXXXXX",
+      "admin_units": [],
+      "created": 1640000000,
+      "email": "owner@example.com",
+      "hardtoken": {"serial": "0", "token_id": "DHTOKEN1XXXXXXXXXXXX", "type": "yk"},
+      "last_directory_sync": null,
+      "last_login": 1765000000,
+      "name": "Ada Owner",
+      "password_change_required": false,
+      "phone": "+15555550100",
+      "restricted_by_admin_units": false,
+      "role": "Owner",
+      "role_id": "owner",
+      "status": "Active",
+      "webauthncredentials": [
+        {"credential_name": "Desk key", "date_added": 1700000000, "date_last_used": 1765000000, "webauthnkey": "WAADMIN1XXXXXXXXXXXX"}
+      ]
+    },
+    {
+      "admin_id": "DEADMIN2XXXXXXXXXXX",
+      "admin_units": ["DHUNIT1XXXXXXXXXXXXX"],
+      "email": "helpdesk@example.com",
+      "hardtoken": null,
+      "last_directory_sync": null,
+      "last_login": null,
+      "name": "Hal Helpdesk",
+      "password_change_required": true,
+      "phone": null,
+      "restricted_by_admin_units": true,
+      "role": "Help Desk",
+      "role_id": "help_desk",
+      "status": "Expired",
+      "webauthncredentials": []
+    }
+  ],
+  "/admin/v1/administrative_units": [
+    {"admin_unit_id": "DHUNIT1XXXXXXXXXXXXX", "name": "EMEA", "description": "EMEA help desk", "restrict_by_groups": true, "restrict_by_integrations": false}
+  ],
+  "/admin/v1/administrative_units/DHUNIT1XXXXXXXXXXXXX": {
+    "admin_unit_id": "DHUNIT1XXXXXXXXXXXXX", "name": "EMEA", "description": "EMEA help desk",
+    "restrict_by_groups": true, "restrict_by_integrations": false,
+    "admins": ["DEADMIN2XXXXXXXXXXX"], "groups": ["DGGROUP1XXXXXXXXXXXX"], "integrations": ["DIWEBSDKXXXXXXXXXXXX"]
+  },
+  "/admin/v1/users": [
+    {
+      "alias1": "jsmith", "alias2": null, "alias3": null, "alias4": null,
+      "aliases": {"alias1": "jsmith", "alias2": "john.smith"},
+      "created": 1489612729,
+      "email": "jsmith@example.com",
+      "firstname": "John", "lastname": "Smith", "realname": "John Smith",
+      "groups": [{"desc": "Staff", "group_id": "DGGROUP1XXXXXXXXXXXX", "mobile_otp_enabled": false, "name": "Staff", "push_enabled": false, "sms_enabled": false, "status": "Active", "voice_enabled": false}],
+      "is_enrolled": true,
+      "last_directory_sync": 1508789163,
+      "last_login": 1765000000,
+      "lockout_reason": null,
+      "notes": "",
+      "directory_key": "DDDIRXXXXXXXXXXXXXXX",
+      "phones": [{"phone_id": "DPPHONE1XXXXXXXXXXXX", "platform": "Apple iOS"}],
+      "status": "active",
+      "tokens": [{"serial": "123456", "token_id": "DHTOKEN2XXXXXXXXXXXX", "type": "h6"}],
+      "u2ftokens": [],
+      "user_id": "DUUSER1XXXXXXXXXXXXX",
+      "username": "jsmith",
+      "webauthncredentials": [{"credential_name": "YubiKey", "date_added": 1700000000, "label": "Security Key", "webauthnkey": "WAUSER1XXXXXXXXXXXXX"}]
+    },
+    {
+      "alias1": null, "alias2": null, "alias3": null, "alias4": null,
+      "aliases": {},
+      "created": 1700000000,
+      "email": "",
+      "firstname": null, "lastname": null, "realname": null,
+      "groups": [{"desc": "Kiosks", "group_id": "DGGROUP2XXXXXXXXXXXX", "name": "Kiosks", "status": "Bypass"}],
+      "is_enrolled": false,
+      "last_directory_sync": null,
+      "last_login": null,
+      "lockout_reason": "Not enrolled",
+      "notes": "front desk",
+      "phones": [],
+      "status": "bypass",
+      "tokens": [],
+      "user_id": "DUUSER2XXXXXXXXXXXXX",
+      "username": "kiosk",
+      "webauthncredentials": []
+    }
+  ],
+  "/admin/v1/groups": [
+    {"desc": "Staff", "group_id": "DGGROUP1XXXXXXXXXXXX", "mobile_otp_enabled": false, "name": "Staff", "push_enabled": false, "sms_enabled": false, "status": "Active", "voice_enabled": false},
+    {"desc": "Kiosks", "group_id": "DGGROUP2XXXXXXXXXXXX", "mobile_otp_enabled": false, "name": "Kiosks", "push_enabled": false, "sms_enabled": false, "status": "Bypass", "voice_enabled": false}
+  ],
+  "/admin/v1/phones": [
+    {
+      "activated": true, "app_version": "4.80.0", "capabilities": ["auto", "push", "sms", "mobile_otp"],
+      "encrypted": "Encrypted", "extension": "", "fingerprint": "Configured", "last_seen": "2025-03-04T15:04:04",
+      "model": "Apple iPhone 15", "name": "Work phone", "number": "+15555550123", "os_version": "18.1",
+      "phone_id": "DPPHONE1XXXXXXXXXXXX", "platform": "Apple iOS", "postdelay": "", "predelay": "",
+      "quarantined": false, "screenlock": "Locked", "sms_passcodes_sent": false, "tampered": "Not tampered", "type": "mobile",
+      "users": [{"user_id": "DUUSER1XXXXXXXXXXXXX", "username": "jsmith"}]
+    },
+    {
+      "activated": false, "capabilities": ["phone", "sms"], "encrypted": "", "extension": "", "fingerprint": "", "last_seen": "",
+      "model": "Unknown", "name": "", "number": "+15555550199", "phone_id": "DPPHONE2XXXXXXXXXXXX", "platform": "Generic Smartphone",
+      "screenlock": "", "sms_passcodes_sent": true, "tampered": "", "type": "mobile", "users": []
+    }
+  ],
+  "/admin/v1/tokens": [
+    {"admins": [{"admin_id": "DEADMIN1XXXXXXXXXXX", "name": "Ada Owner"}], "serial": "0", "token_id": "DHTOKEN1XXXXXXXXXXXX", "totp_step": null, "type": "yk", "users": []},
+    {"admins": [], "serial": "123456", "token_id": "DHTOKEN2XXXXXXXXXXXX", "totp_step": null, "type": "h6", "users": [{"user_id": "DUUSER1XXXXXXXXXXXXX", "username": "jsmith"}]}
+  ],
+  "/admin/v1/webauthncredentials": [
+    {"aaguid": "cb69481e-8ff7-4039-93ec-0a2729a154a8", "admin": {"admin_id": "DEADMIN1XXXXXXXXXXX", "name": "Ada Owner"}, "backup_eligible": false, "backup_status": false,
+     "credential_id": "Y3JlZA", "credential_name": "Desk key", "date_added": 1700000000, "date_last_used": 1765000000, "label": "Security Key",
+     "registered_as": "cross-platform", "transports": ["usb", "nfc"], "user": null, "uv_capable": true, "webauthnkey": "WAADMIN1XXXXXXXXXXXX"},
+    {"aaguid": "", "admin": null, "backup_eligible": true, "backup_status": true, "credential_name": "YubiKey", "date_added": 1700000000, "date_last_used": null,
+     "label": "Security Key", "registered_as": "cross-platform", "transports": ["usb"], "user": {"user_id": "DUUSER1XXXXXXXXXXXXX", "username": "jsmith"},
+     "uv_capable": false, "webauthnkey": "WAUSER1XXXXXXXXXXXXX"}
+  ],
+  "/admin/v3/integrations": [
+    {
+      "adminapi_admins": 0, "adminapi_info": 0, "adminapi_integrations": 0, "adminapi_read_log": 0, "adminapi_read_resource": 0, "adminapi_settings": 0, "adminapi_write_resource": 0,
+      "enroll_policy": "", "greeting": "Welcome", "groups_allowed": ["DGGROUP1XXXXXXXXXXXX"], "integration_key": "DIWEBSDKXXXXXXXXXXXX",
+      "ip_whitelist": [], "name": "Intranet", "networks_for_api_access": "", "notes": "", "policy_key": "",
+      "prompt_v4_enabled": 1, "frameless_auth_prompt_enabled": 1, "secret_key": "********************************1234",
+      "self_service_allowed": false, "type": "websdk", "user_access": "PERMITTED_GROUPS", "username_normalization_policy": "None",
+      "web_referers_enabled": 0, "sensitivity_level": "High", "compliance_requirements": ["SOX"],
+      "business_owners": [{"email": "jsmith@example.com", "ukey": "DUUSER1XXXXXXXXXXXXX", "uname": "jsmith"}], "technical_owners": []
+    },
+    {
+      "adminapi_admins": 1, "adminapi_info": 1, "adminapi_integrations": 0, "adminapi_read_log": 1, "adminapi_read_resource": 1, "adminapi_settings": 1, "adminapi_write_resource": 0,
+      "enroll_policy": "", "greeting": "", "groups_allowed": [], "integration_key": "DIADMINXXXXXXXXXXXXX",
+      "name": "Posture scanner", "networks_for_api_access": "192.0.2.0/24, 198.51.100.7", "notes": "", "policy_key": "POBYPASSXXXXXXXXXXXX",
+      "secret_key": "********************************5678", "self_service_allowed": "0", "type": "adminapi", "user_access": "NO_USERS",
+      "username_normalization_policy": "None", "sensitivity_level": null
+    }
+  ],
+  "/admin/v2/logs/authentication": {
+    "authlogs": [
+      {
+        "access_device": {"browser": "Chrome", "browser_version": "120.0", "ip": "192.0.2.10", "location": {"city": "Ann Arbor", "country": "United States", "state": "Michigan"}, "os": "Mac OS X", "os_version": "14.2"},
+        "alias": "", "application": {"key": "DIWEBSDKXXXXXXXXXXXX", "name": "Intranet"},
+        "auth_device": {"ip": "192.0.2.11", "location": {"city": "Ann Arbor", "country": "United States", "state": "Michigan"}, "name": "Work phone"},
+        "email": "jsmith@example.com", "event_type": "authentication", "factor": "duo_push", "isotimestamp": "2026-12-17T10:00:00+00:00",
+        "reason": "user_approved", "result": "success", "timestamp": 1765965600, "trusted_endpoint_status": "not trusted",
+        "txid": "340a23e3-23f3-4b72-9a3f-3d7c5a3d2a4e", "user": {"groups": ["Staff"], "key": "DUUSER1XXXXXXXXXXXXX", "name": "jsmith"}
+      },
+      {
+        "access_device": {"ip": "203.0.113.5"}, "alias": "", "application": {"key": "DIDELETEDXXXXXXXXXXX", "name": "Old VPN"},
+        "auth_device": {}, "email": "", "event_type": "authentication", "factor": "not_available",
+        "reason": "user_not_in_permitted_group", "result": "denied", "timestamp": 1765965000, "txid": "8a4c2f1e-0000-4000-8000-000000000001",
+        "user": {"groups": [], "key": "", "name": "unknown-user"}
+      }
+    ],
+    "metadata": {"next_offset": ["1765965000000", "8a4c2f1e-0000-4000-8000-000000000001"], "total_objects": {"relation": "eq", "value": 2}}
+  },
+  "/admin/v1/logs/administrator": [
+    {"action": "admin_login", "description": "{\"ip_address\": \"192.0.2.10\", \"device\": \"+15555550100\", \"factor\": \"push\"}", "isotimestamp": "2026-12-17T09:00:00+00:00", "object": null, "timestamp": 1765962000, "username": "Ada Owner"},
+    {"action": "user_update", "description": "{\"status\": \"Bypass\"}", "isotimestamp": "2026-12-17T09:05:00+00:00", "object": "kiosk", "timestamp": 1765962300, "username": "Hal Helpdesk"},
+    {"action": "user_update", "description": "{\"status\": \"Bypass\"}", "isotimestamp": "2026-12-17T09:05:00+00:00", "object": "kiosk", "timestamp": 1765962300, "username": "Hal Helpdesk"}
+  ]
+}
