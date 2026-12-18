@@ -352,6 +352,7 @@ use (
    ./mql/providers/supabase
    ./mql/providers/tailscale
    ./mql/providers/talos
+   ./mql/providers/tencentcloud
    ./mql/providers/terraform
    ./mql/providers/vault
    ./mql/providers/vcd

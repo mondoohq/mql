@@ -1,0 +1,279 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+import core
+
+option provider = "go.mondoo.com/mql/providers/tencentcloud"
+option go_package = "go.mondoo.com/mql/providers/tencentcloud/resources"
+option root = "tencentcloud"
+
+// Tencent Cloud account
+//
+// Entry point for querying a Tencent Cloud account. Exposes the account
+// identity (ownerUin, the UIN of the caller, and appId) and the regions in
+// scope, and is the root from which the Cloud Access Management (CAM)
+// resources are reached.
+tencentcloud @root {
+  // UIN of the root account that owns the resources
+  ownerUin() string
+  // UIN of the identity the credential belongs to
+  //
+  // Equal to ownerUin when the scan runs as the root account, otherwise the
+  // UIN of the CAM user or role session.
+  uin() string
+  // Application ID of the account, used in COS bucket names
+  appId() int
+  // Regions in scope, for example ap-guangzhou
+  //
+  // The regions available to the account, narrowed to the ones the scan was
+  // restricted to with the regions option.
+  regions() []string
+}
+
+// Tencent Cloud Access Management
+//
+// Identity and access configuration for a Tencent Cloud account. Exposes the
+// CAM users, user groups, roles, and policies defined in the account, the
+// SAML identity providers it trusts, and the account-wide console password
+// policy.
+tencentcloud.cam {
+  // CAM users in the account
+  users() []tencentcloud.cam.user
+  // User groups in the account
+  groups() []tencentcloud.cam.group
+  // Roles in the account
+  roles() []tencentcloud.cam.role
+  // Policies in the account, both custom and preset
+  //
+  // Reading a policy's document costs one request per policy, so narrow the
+  // list first, for example `policies.where(type == "custom")`.
+  policies() []tencentcloud.cam.policy
+  // Console password policy for CAM users
+  passwordPolicy() tencentcloud.cam.consolePasswordPolicy
+  // SAML identity providers the account trusts for role-based single sign-on
+  //
+  // A role whose trust policy names a provider can be assumed by any identity
+  // that provider asserts, so each provider extends the account's trust to an
+  // external directory.
+  samlProviders() []tencentcloud.cam.samlProvider
+}
+
+// CAM user
+//
+// A single CAM user (sub-account). The `name` or `uin` field selects the user,
+// for example `tencentcloud.cam.user(name: "alice")`. Exposes the profile
+// (remark, email, phone number), whether the user may sign in to the console, recent
+// sign-in activity, the multi-factor authentication methods required at
+// sign-in and for sensitive operations, access key metadata, group
+// memberships, directly attached policies, and the permission boundary.
+tencentcloud.cam.user @defaults("name uin") {
+  // UIN of the user
+  uin int
+  // UID of the user
+  uid int
+  // User name, used to sign in and as the lookup key
+  name string
+  // Remark (description) of the user
+  remark string
+  // Whether the user may sign in to the console
+  consoleLoginEnabled bool
+  // Phone number bound to the user
+  phoneNumber string
+  // Country code of the phone number
+  countryCode string
+  // Email address bound to the user
+  email string
+  // Time the user was created
+  createdAt time
+  // Time of the user's most recent console sign-in
+  lastLoginAt() time
+  // Source IP address of the user's most recent console sign-in
+  lastLoginIp() string
+  // Methods that verify the user at console sign-in
+  //
+  // Subset of phone, softToken, hardToken, wechat, email, u2fToken, passkey,
+  // and custom. An empty list means console sign-in accepts the password
+  // alone.
+  loginMfaMethods() []string
+  // Whether console sign-in requires a second factor
+  loginMfaEnabled() bool
+  // Methods that verify the user before sensitive operations
+  //
+  // Same values as loginMfaMethods. An empty list means sensitive operations
+  // run without a second verification.
+  actionMfaMethods() []string
+  // Whether sensitive operations require a second factor
+  actionMfaEnabled() bool
+  // Access keys of the user (metadata only, never the SecretKey)
+  accessKeys() []tencentcloud.cam.accessKey
+  // User groups the user is a member of
+  groups() []tencentcloud.cam.group
+  // Policies attached directly to the user
+  //
+  // Policies the user receives through a group are on the group's
+  // attachedPolicies.
+  attachedPolicies() []tencentcloud.cam.policy
+  // Policy that sets the maximum permissions the user can have
+  permissionBoundary() tencentcloud.cam.policy
+}
+
+// CAM access key
+//
+// Metadata of one API key (SecretId) of a CAM user: status, creation time,
+// and last use. The SecretKey is never read.
+private tencentcloud.cam.accessKey @defaults("accessKeyId status") {
+  // SecretId of the key, which identifies it but grants nothing on its own
+  accessKeyId string
+  // Key status: Active or Inactive
+  status string
+  // Whether the key is active and can sign requests
+  active bool
+  // Time the key was created
+  createdAt time
+  // Description of the key
+  description string
+  // Date the key was last used to sign a request
+  //
+  // Reported with up to one day of delay. Null for a key that was never used.
+  lastUsedAt() time
+  // User the key belongs to
+  user() tencentcloud.cam.user
+}
+
+// CAM user group
+//
+// A user group. The `name` or `groupId` field selects the group, for example
+// `tencentcloud.cam.group(name: "admins")`. Exposes the remark, creation time, member
+// users, and the policies attached to the group, which every member receives.
+tencentcloud.cam.group @defaults("name") {
+  // Group ID
+  groupId int
+  // Group name
+  name string
+  // Remark (description) of the group
+  remark string
+  // Time the group was created
+  createdAt time
+  // Users that are members of the group
+  members() []tencentcloud.cam.user
+  // Policies attached to the group
+  attachedPolicies() []tencentcloud.cam.policy
+}
+
+// CAM role
+//
+// A role. The `name`, `roleId`, or `arn` field selects the role, for example
+// `tencentcloud.cam.role(name: "ops-admin")`. Exposes the trust policy (document), which says who
+// may assume the role, the maximum session duration, whether the role may
+// sign in to the console, the role type, tags, the attached policies, and the
+// permission boundary.
+tencentcloud.cam.role @defaults("name type") {
+  // Role ID
+  roleId string
+  // Role name
+  name string
+  // Resource name of the role, for example qcs::cam::uin/100000000001:roleName/admin
+  arn string
+  // Trust policy that says which principals may assume the role
+  document dict
+  // Description of the role
+  description string
+  // Whether the role may sign in to the console
+  consoleLoginEnabled bool
+  // Role type: user, system, or service_linked
+  type string
+  // Maximum validity of the role's temporary credentials, in seconds
+  sessionDurationSeconds int
+  // Time the role was created
+  createdAt time
+  // Time the role was last updated
+  updatedAt time
+  // Tags on the role
+  tags map[string]string
+  // Policies attached to the role
+  attachedPolicies() []tencentcloud.cam.policy
+  // Policy that sets the maximum permissions the role can have
+  permissionBoundary() tencentcloud.cam.policy
+}
+
+// CAM policy
+//
+// A custom or preset policy. The `policyId` or `name` field selects the policy,
+// for example `tencentcloud.cam.policy(name: "ReadOnlyAccess")`. Exposes the name, type,
+// description, the users, groups, and roles it is attached to, the service it
+// belongs to, and the policy document.
+tencentcloud.cam.policy @defaults("name type") {
+  // Policy ID
+  policyId int
+  // Policy name
+  name string
+  // Description of the policy
+  description string
+  // Policy type: custom or preset
+  type string
+  // Number of users, groups, and roles the policy is attached to
+  attachmentCount int
+  // Service the policy belongs to, for example cvm
+  serviceType string
+  // Whether the policy belongs to a service-linked role
+  serviceLinked bool
+  // Whether the policy was retired by Tencent Cloud
+  deactivated bool
+  // Time the policy was created
+  createdAt time
+  // Time the policy was last updated
+  updatedAt time
+  // Tags on the policy
+  tags map[string]string
+  // Policy document
+  document() dict
+  // Users the policy is attached to directly
+  users() []tencentcloud.cam.user
+  // User groups the policy is attached to
+  groups() []tencentcloud.cam.group
+  // Roles the policy is attached to
+  roles() []tencentcloud.cam.role
+}
+
+// CAM console password policy
+//
+// Account-wide rules for CAM user console passwords: minimum length,
+// required character classes, maximum age, reuse prevention, lockout after
+// failed attempts, and what happens when a password expires.
+private tencentcloud.cam.consolePasswordPolicy {
+  // Minimum password length
+  minimumLength int
+  // Character classes a password must contain
+  //
+  // Subset of uppercase, lowercase, number, and symbol.
+  mustContain []string
+  // Days after which a password must be changed, 0 when passwords never expire
+  maxPasswordAgeDays int
+  // Number of previous passwords that cannot be reused
+  reusePasswordLimit int
+  // Failed sign-in attempts within one hour before the user is locked out
+  retryPasswordLimit int
+  // Whether an expired password blocks sign-in until an administrator resets it
+  //
+  // When false, a user with an expired password can still sign in and must
+  // change the password afterwards.
+  expiredPasswordBlocksLogin bool
+  // Time the policy was last changed
+  updatedAt time
+}
+
+// CAM SAML identity provider
+//
+// A SAML identity provider the account trusts for role-based single sign-on.
+// The `name` field selects the provider, for example
+// `tencentcloud.cam.samlProvider(name: "okta")`.
+tencentcloud.cam.samlProvider @defaults("name") {
+  // Provider name
+  name string
+  // Description of the provider
+  description string
+  // Time the provider was created
+  createdAt time
+  // Time the provider was last modified
+  updatedAt time
+}

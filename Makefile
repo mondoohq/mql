@@ -306,6 +306,7 @@ PROVIDERS := \
 	supabase \
 	tailscale \
 	talos \
+	tencentcloud \
 	terraform \
 	together \
 	vault \
