@@ -4,6 +4,7 @@
 package runningbinaries
 
 import (
+	"bytes"
 	"debug/elf"
 	"encoding/binary"
 	"io"
@@ -34,12 +35,10 @@ var symbolVersionShape = regexp.MustCompile(`^\d+\.\d+\.\d+(-rc\d+)?$`)
 // table, which works for 4.4 to 8.0 where the byte pattern only finds 4.2 to
 // 6.0. MongoDB's released binaries keep .symtab. Two functions are looked
 // at, the version() method first, the initializer only when version() has
-// no reference to a version-shaped string. The result is taken only when
-// exactly one distinct such string is referenced: a wrong version is worse
-// than none, so anything unexpected gives none.
-//
-// Symbols() loads the whole table, about 7 MB and 280k symbols, which is
-// acceptable only because this runs solely for files named mongod.
+// no reference to a version-shaped string, and only when version() exists
+// too, because the initializer's name is generic. The result is taken only
+// when exactly one distinct such string is referenced: a wrong version is
+// worse than none, so anything unexpected gives none.
 func mongodSymbolVersion(r io.ReaderAt) (string, bool) {
 	f, err := elf.NewFile(r)
 	if err != nil {
@@ -48,24 +47,18 @@ func mongodSymbolVersion(r io.ReaderAt) (string, bool) {
 	if f.Class != elf.ELFCLASS64 || f.Data != elf.ELFDATA2LSB {
 		return "", false
 	}
+	if f.Type != elf.ET_EXEC && f.Type != elf.ET_DYN {
+		return "", false
+	}
 	if f.Machine != elf.EM_X86_64 && f.Machine != elf.EM_AARCH64 {
 		return "", false
 	}
-	syms, err := f.Symbols()
-	if err != nil {
+	versionFn, initFn, ok := findMongodSymbols(f)
+	if !ok || versionFn == nil {
 		return "", false
 	}
-	var versionFn, initFn *elf.Symbol
-	for i := range syms {
-		switch syms[i].Name {
-		case mongodVersionFunc:
-			versionFn = &syms[i]
-		case mongodVersionInit:
-			initFn = &syms[i]
-		}
-	}
 	for _, fn := range []*elf.Symbol{versionFn, initFn} {
-		if fn == nil || elf.ST_TYPE(fn.Info) != elf.STT_FUNC {
+		if fn == nil {
 			continue
 		}
 		versions, ok := referencedVersions(f, *fn)
@@ -81,6 +74,85 @@ func mongodSymbolVersion(r io.ReaderAt) (string, bool) {
 		return "", false
 	}
 	return "", false
+}
+
+const (
+	elfSymSize = 24
+	// Real mongod binaries measure (8.0.4, x86-64): .symtab 7.6 MiB and
+	// .strtab 52 MiB; the caps leave room and bound what a hostile file costs.
+	maxSymtabSize = 64 << 20
+	maxStrtabSize = 128 << 20
+	// symChunk is a multiple of elfSymSize.
+	symChunk = elfSymSize * 2730
+)
+
+// findMongodSymbols streams .symtab and returns the STT_FUNC symbols of
+// version() and of the initializer. It never calls elf.File.Symbols, which
+// copies every name and scans for each NUL: a hostile table of many symbols
+// pointing at one long string would cost without bound. Here the memory is
+// bounded by the two caps (the string table is read with a limit, so it
+// grows only with bytes the file really has), and each name is compared in
+// place against the wanted bytes plus NUL, never scanned.
+func findMongodSymbols(f *elf.File) (versionFn, initFn *elf.Symbol, ok bool) {
+	var symtab *elf.Section
+	for _, s := range f.Sections {
+		if s.Type == elf.SHT_SYMTAB {
+			symtab = s
+			break
+		}
+	}
+	if symtab == nil || symtab.Flags&elf.SHF_COMPRESSED != 0 ||
+		symtab.Size == 0 || symtab.Size > maxSymtabSize ||
+		symtab.Size%elfSymSize != 0 || symtab.Entsize != elfSymSize ||
+		uint64(symtab.Link) >= uint64(len(f.Sections)) {
+		return nil, nil, false
+	}
+	str := f.Sections[symtab.Link]
+	if str.Type != elf.SHT_STRTAB || str.Flags&elf.SHF_COMPRESSED != 0 ||
+		str.Size == 0 || str.Size > maxStrtabSize {
+		return nil, nil, false
+	}
+	strtab, err := io.ReadAll(io.LimitReader(str.Open(), int64(str.Size)))
+	if err != nil || uint64(len(strtab)) != str.Size {
+		return nil, nil, false
+	}
+	wantVersion := []byte(mongodVersionFunc + "\x00")
+	wantInit := []byte(mongodVersionInit + "\x00")
+	at := func(off uint32, want []byte) bool {
+		return uint64(off) < uint64(len(strtab)) && bytes.HasPrefix(strtab[off:], want)
+	}
+
+	rd := io.LimitReader(symtab.Open(), int64(symtab.Size))
+	buf := make([]byte, symChunk)
+	for {
+		n, err := io.ReadFull(rd, buf)
+		if n%elfSymSize != 0 {
+			return nil, nil, false
+		}
+		for i := 0; i < n; i += elfSymSize {
+			e := buf[i : i+elfSymSize]
+			info := e[4]
+			size := binary.LittleEndian.Uint64(e[16:])
+			if elf.ST_TYPE(info) != elf.STT_FUNC || size == 0 || size > maxSymbolFuncSize {
+				continue
+			}
+			name := binary.LittleEndian.Uint32(e)
+			sym := elf.Symbol{Info: info, Value: binary.LittleEndian.Uint64(e[8:]), Size: size}
+			switch {
+			case versionFn == nil && at(name, wantVersion):
+				versionFn = &sym
+			case initFn == nil && at(name, wantInit):
+				initFn = &sym
+			}
+			if versionFn != nil && initFn != nil {
+				return versionFn, initFn, true
+			}
+		}
+		if err != nil {
+			// io.EOF and io.ErrUnexpectedEOF are the normal end
+			return versionFn, initFn, err == io.EOF || err == io.ErrUnexpectedEOF
+		}
+	}
 }
 
 // referencedVersions returns the distinct version-shaped strings the
@@ -145,8 +217,16 @@ func adrpAddTargets(body []byte, addr uint64) []uint64 {
 			page[rd] = (addr+uint64(j))&^0xfff + uint64(imm<<12)
 			have[rd] = true
 		case w&0xffc00000 == 0x91000000: // add xd, xn, #imm12
-			if rn := w >> 5 & 31; have[rn] {
+			rn, rd := w>>5&31, w&31
+			if have[rn] {
 				out = append(out, page[rn]+uint64(w>>10&0xfff))
+			}
+			// the register now holds the sum, not the page
+			have[rd] = false
+		case w&0xfc000000 == 0x94000000, w&0xfffffc1f == 0xd63f0000: // bl, blr
+			// a call clobbers the caller-saved registers
+			for r := range 19 {
+				have[r] = false
 			}
 		}
 	}

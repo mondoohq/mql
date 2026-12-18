@@ -8,7 +8,9 @@ import (
 	"debug/elf"
 	"encoding/binary"
 	"encoding/hex"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
@@ -40,6 +42,13 @@ type synELF struct {
 	rodata  []byte
 	symbols []synSymbol
 	noSyms  bool
+	// hostile: repeated function symbols whose names all point at one long
+	// string without a NUL, and section sizes the headers claim
+	repeatSyms   int
+	longString   int
+	symtabClaim  uint64
+	strtabClaim  uint64
+	symtabLinkTo uint32
 }
 
 func (s synELF) bytes() []byte {
@@ -61,6 +70,20 @@ func (s synELF) bytes() []byte {
 			Value uint64
 			Size  uint64
 		}{name, uint8(sym.typ), 0, 1, sym.addr, sym.size})
+	}
+	if s.repeatSyms > 0 {
+		off := uint32(len(strtab))
+		strtab = append(strtab, bytes.Repeat([]byte("A"), s.longString)...)
+		for range s.repeatSyms {
+			_ = binary.Write(&symtab, binary.LittleEndian, struct {
+				Name  uint32
+				Info  uint8
+				Other uint8
+				Shndx uint16
+				Value uint64
+				Size  uint64
+			}{off, uint8(elf.STT_FUNC), 0, 1, synTextAddr, 16})
+		}
 	}
 	shstr := []byte("\x00.text\x00.rodata\x00.symtab\x00.strtab\x00.shstrtab\x00")
 	nameOf := func(n string) uint32 { return uint32(bytes.Index(shstr, []byte("\x00"+n+"\x00")) + 1) }
@@ -97,6 +120,15 @@ func (s synELF) bytes() []byte {
 	if s.noSyms {
 		// without the symbol table the section is a plain one of no meaning
 		hdrs[3].Type = uint32(elf.SHT_PROGBITS)
+	}
+	if s.symtabClaim != 0 {
+		hdrs[3].Size = s.symtabClaim
+	}
+	if s.strtabClaim != 0 {
+		hdrs[4].Size = s.strtabClaim
+	}
+	if s.symtabLinkTo != 0 {
+		hdrs[3].Link = s.symtabLinkTo
 	}
 	for _, h := range hdrs {
 		_ = binary.Write(&body, binary.LittleEndian, h)
@@ -275,4 +307,94 @@ func TestMongodWithoutSymbolsFallsBackToPattern(t *testing.T) {
 	// and a file that is no ELF at all, already covered by the pattern tests
 	fs := memFS(t, map[string]string{"/usr/bin/mongod": string(rodata)})
 	assert.Equal(t, "6.0.19", Identify(fs, Binary{Path: "/usr/bin/mongod"}).Version)
+}
+
+func TestMongodSymbolsInitializerNeedsVersionFunc(t *testing.T) {
+	rodata := []byte("8.0.13\x00")
+	init := initBodyX86(0)
+	text := append(make([]byte, 0x100), init...)
+	s := synELF{
+		machine: elf.EM_X86_64,
+		text:    text,
+		rodata:  rodata,
+		symbols: []synSymbol{{mongodVersionInit, synInitFn, uint64(len(init)), elf.STT_FUNC}},
+	}
+	assert.Equal(t, Identity{Name: "mongodb"}, identifySyn(t, s))
+
+	// with version() present the same initializer is read
+	s.symbols = append(s.symbols, synSymbol{mongodVersionFunc, synVersionFn, 9, elf.STT_FUNC})
+	assert.Equal(t, "8.0.13", identifySyn(t, s).Version)
+}
+
+func TestMongodSymbolsHostileTables(t *testing.T) {
+	body := withLea(mustHex("488d05aada87feba06000000c3"), 1, synVersionFn, synRodataAddr)
+	good := synELF{
+		machine: elf.EM_X86_64,
+		text:    body,
+		rodata:  []byte("7.0.14\x00"),
+		symbols: []synSymbol{{mongodVersionFunc, synVersionFn, uint64(len(body)), elf.STT_FUNC}},
+	}
+	require.Equal(t, "7.0.14", identifySyn(t, good).Version)
+
+	t.Run("many symbols on one long string", func(t *testing.T) {
+		s := good
+		s.symbols = nil
+		s.repeatSyms = 100_000
+		s.longString = 8 << 20
+		start := time.Now()
+		id := identifySyn(t, s)
+		assert.Less(t, time.Since(start), 5*time.Second)
+		assert.Equal(t, Identity{Name: "mongodb"}, id)
+	})
+	t.Run("symtab over the cap", func(t *testing.T) {
+		s := good
+		s.symtabClaim = maxSymtabSize + elfSymSize
+		assert.Equal(t, Identity{Name: "mongodb"}, identifySyn(t, s))
+	})
+	t.Run("strtab over the cap", func(t *testing.T) {
+		s := good
+		s.strtabClaim = maxStrtabSize + 1
+		assert.Equal(t, Identity{Name: "mongodb"}, identifySyn(t, s))
+	})
+	t.Run("symtab size not a multiple of an entry", func(t *testing.T) {
+		s := good
+		s.symtabClaim = 25
+		assert.Equal(t, Identity{Name: "mongodb"}, identifySyn(t, s))
+	})
+	t.Run("link out of range", func(t *testing.T) {
+		s := good
+		s.symtabLinkTo = 99
+		assert.Equal(t, Identity{Name: "mongodb"}, identifySyn(t, s))
+	})
+	t.Run("link to a section that is no string table", func(t *testing.T) {
+		s := good
+		s.symtabLinkTo = 1
+		assert.Equal(t, Identity{Name: "mongodb"}, identifySyn(t, s))
+	})
+}
+
+func TestAdrpAddTargetsStalePage(t *testing.T) {
+	adrpX0 := mustHex("e04ffff0") // adrp x0, page
+	bl := make([]byte, 4)
+	binary.LittleEndian.PutUint32(bl, 0x94000010)
+	add16 := mustHex("00402091") // add x0, x0, #16
+	body := slices.Concat(adrpX0, bl, add16)
+	assert.Empty(t, adrpAddTargets(body, synVersionFn))
+	// without the call the pair is decoded
+	assert.Len(t, adrpAddTargets(slices.Concat(adrpX0, add16), synVersionFn), 1)
+	// the sum is not a page: a second add on it gives nothing
+	assert.Len(t, adrpAddTargets(slices.Concat(adrpX0, add16, add16), synVersionFn), 1)
+}
+
+func TestMongodSymbolsRejectsRelocatableType(t *testing.T) {
+	body := withLea(mustHex("488d05aada87feba06000000c3"), 1, synVersionFn, synRodataAddr)
+	data := synELF{
+		machine: elf.EM_X86_64,
+		text:    body,
+		rodata:  []byte("7.0.14\x00"),
+		symbols: []synSymbol{{mongodVersionFunc, synVersionFn, uint64(len(body)), elf.STT_FUNC}},
+	}.bytes()
+	binary.LittleEndian.PutUint16(data[16:], uint16(elf.ET_REL))
+	_, ok := mongodSymbolVersion(bytes.NewReader(data))
+	assert.False(t, ok)
 }
