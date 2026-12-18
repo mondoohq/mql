@@ -268,6 +268,22 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"buildkite": {
+		Provider: &plugin.Provider{
+			Name:            "buildkite",
+			ID:              "go.mondoo.com/mql/providers/buildkite",
+			ConnectionTypes: []string{"buildkite"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "buildkite",
+					Use:   "buildkite",
+					Short: "a Buildkite organization",
+				},
+			},
+		},
+	},
+
 	"cassandra": {
 		Provider: &plugin.Provider{
 			Name:            "cassandra",

@@ -235,6 +235,7 @@ PROVIDERS := \
 	azuredevops \
 	bicep \
 	bitwarden \
+	buildkite \
 	cassandra \
 	claude \
 	clickhousecloud \
