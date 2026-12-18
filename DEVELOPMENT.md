@@ -329,6 +329,7 @@ use (
    ./mql/providers/n8n
    ./mql/providers/neon
    ./mql/providers/netlify
+   ./mql/providers/newrelic
    ./mql/providers/nextdns
    ./mql/providers/nmap
    ./mql/providers/notion

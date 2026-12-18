@@ -282,6 +282,7 @@ PROVIDERS := \
 	neon \
 	netlify \
 	network \
+	newrelic \
 	nextdns \
 	nmap \
 	notion \
