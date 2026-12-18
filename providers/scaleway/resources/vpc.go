@@ -212,6 +212,32 @@ func (r *mqlScalewayVpcPrivateNetwork) gatewayNetworks() ([]any, error) {
 	return out, nil
 }
 
+// setPrivateNetwork resolves a Private Network reference through the
+// once-listed Private Networks, marking the field null when it is unknown.
+func setPrivateNetwork(runtime *plugin.Runtime, field *plugin.TValue[*mqlScalewayVpcPrivateNetwork], id string) (*mqlScalewayVpcPrivateNetwork, error) {
+	if id == "" {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	rt, err := root(runtime)
+	if err != nil {
+		return nil, err
+	}
+	pns := rt.GetPrivateNetworks()
+	if pns.Error != nil {
+		return nil, pns.Error
+	}
+	pn, ok, err := lookupByID(runtime, pns.Data, id, func(pn *mqlScalewayVpcPrivateNetwork) string { return pn.Id.Data })
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return pn, nil
+}
+
 func (r *mqlScalewayInstanceServer) privateNetworks() ([]any, error) {
 	rt, err := root(r.MqlRuntime)
 	if err != nil {
