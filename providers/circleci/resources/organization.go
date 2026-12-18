@@ -149,11 +149,11 @@ func (s *projectSlugs) add(slug string) {
 	if slug == "" {
 		return
 	}
-	if _, ok := s.seen[slug]; ok {
-		return
-	}
 	if s.seen == nil {
 		s.seen = map[string]struct{}{}
+	}
+	if _, ok := s.seen[slug]; ok {
+		return
 	}
 	s.seen[slug] = struct{}{}
 	s.list = append(s.list, slug)

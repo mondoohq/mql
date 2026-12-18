@@ -143,6 +143,12 @@ func (p *mqlCircleciProject) prOnlyBranchOverrides() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	// An omitted key means the overrides were never read; only an explicit
+	// list (possibly empty) states that none are configured.
+	if s.PrOnlyBranchOverrides == nil {
+		p.PrOnlyBranchOverrides.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
 	return convert.SliceAnyToInterface(s.PrOnlyBranchOverrides), nil
 }
 

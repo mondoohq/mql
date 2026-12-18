@@ -141,11 +141,11 @@ func (w *pageWalker) next(cursor string) (next string, done bool, err error) {
 	if cursor == "" {
 		return "", true, nil
 	}
-	if _, dup := w.seen[cursor]; dup {
-		return "", false, errors.New("circleci> pagination did not advance: the same page cursor was issued twice")
-	}
 	if w.seen == nil {
 		w.seen = map[string]struct{}{}
+	}
+	if _, dup := w.seen[cursor]; dup {
+		return "", false, errors.New("circleci> pagination did not advance: the same page cursor was issued twice")
 	}
 	w.seen[cursor] = struct{}{}
 	return cursor, false, nil
