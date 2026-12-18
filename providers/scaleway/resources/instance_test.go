@@ -156,6 +156,19 @@ func TestIPNetString(t *testing.T) {
 	assert.Equal(t, "routed_ipv4", enumString(ip.Type))
 }
 
+func TestServerPrivateNetworkIDs(t *testing.T) {
+	// Synthetic: from https://www.scaleway.com/en/developers/api/instance/ (private_nics of a server)
+	var s instance.Server
+	require.NoError(t, json.Unmarshal([]byte(`{"id":"s1","private_nics":[
+		{"id":"nic-1","server_id":"s1","private_network_id":"pn-1","state":"available"},
+		{"id":"nic-2","server_id":"s1","private_network_id":"pn-2","state":"available"},
+		{"id":"nic-3","server_id":"s1","private_network_id":"pn-1","state":"available"}
+	]}`), &s))
+	assert.Equal(t, []string{"pn-1", "pn-2"}, serverPrivateNetworkIDs(&s))
+
+	assert.Empty(t, serverPrivateNetworkIDs(&instance.Server{}))
+}
+
 func sprintf(format string, position int) string {
 	return fmt.Sprintf(format, position)
 }

@@ -53,6 +53,9 @@ type mqlScalewayInstanceServerInternal struct {
 	cacheSecurityGroupID string
 	cachePublicIPIDs     []string
 	cacheVolumeIDs       []string
+	// cachePrivateNetworkIDs holds the Private Networks of the server's
+	// private NICs.
+	cachePrivateNetworkIDs []string
 }
 
 func (r *mqlScaleway) instanceServers() ([]any, error) {
@@ -82,6 +85,7 @@ func (r *mqlScaleway) instanceServers() ([]any, error) {
 		}
 		srv.cachePublicIPIDs = serverPublicIPIDs(s)
 		srv.cacheVolumeIDs = serverVolumeIDs(s)
+		srv.cachePrivateNetworkIDs = serverPrivateNetworkIDs(s)
 		out = append(out, res)
 	}
 	return out, nil
@@ -119,6 +123,18 @@ func serverPublicIPIDs(s *instance.Server) []string {
 	for _, ip := range s.PublicIPs {
 		if ip != nil && ip.ID != "" {
 			ids = append(ids, ip.ID)
+		}
+	}
+	return ids
+}
+
+// serverPrivateNetworkIDs returns the Private Networks of the server's
+// private NICs, once each.
+func serverPrivateNetworkIDs(s *instance.Server) []string {
+	ids := []string{}
+	for _, nic := range s.PrivateNics {
+		if nic != nil && nic.PrivateNetworkID != "" && !slices.Contains(ids, nic.PrivateNetworkID) {
+			ids = append(ids, nic.PrivateNetworkID)
 		}
 	}
 	return ids

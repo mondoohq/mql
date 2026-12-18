@@ -14,6 +14,7 @@ import (
 	smithyhttp "github.com/aws/smithy-go/transport/http"
 	"github.com/rs/zerolog/log"
 	registry "github.com/scaleway/scaleway-sdk-go/api/registry/v1"
+	vpcgw "github.com/scaleway/scaleway-sdk-go/api/vpcgw/v2"
 	"github.com/scaleway/scaleway-sdk-go/scw"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -211,6 +212,8 @@ type mqlScalewayInternal struct {
 	indexes idIndexes
 	// Container Registry images of a region, by namespace id
 	registryImages partitionCache[scw.Region, map[string][]*registry.Image]
+	// Public Gateway PAT rules of a zone, by gateway id
+	patRules partitionCache[scw.Zone, map[string][]*vpcgw.PatRule]
 }
 
 // partitionCache holds one value per partition (a zone or a region), read
