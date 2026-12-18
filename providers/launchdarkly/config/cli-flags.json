@@ -1,0 +1,17 @@
+{
+  "connectors": [
+    {
+      "name": "launchdarkly",
+      "flags": [
+        {
+          "long": "api-host",
+          "type": "String"
+        },
+        {
+          "long": "token",
+          "type": "String"
+        }
+      ]
+    }
+  ]
+}

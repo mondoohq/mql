@@ -272,6 +272,7 @@ PROVIDERS := \
 	keycloak \
 	kustomize \
 	ldap \
+	launchdarkly \
 	mikrotik \
 	mistral \
 	mondoo \
