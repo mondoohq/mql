@@ -1,0 +1,25 @@
+{
+  "connectors": [
+    {
+      "name": "akeyless",
+      "flags": [
+        {
+          "long": "access-id",
+          "type": "String"
+        },
+        {
+          "long": "access-key",
+          "type": "String"
+        },
+        {
+          "long": "gateway-url",
+          "type": "String"
+        },
+        {
+          "long": "token",
+          "type": "String"
+        }
+      ]
+    }
+  ]
+}

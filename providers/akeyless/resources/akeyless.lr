@@ -1,0 +1,432 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+import core
+
+option provider = "go.mondoo.com/mql/providers/akeyless"
+option go_package = "go.mondoo.com/mql/providers/akeyless/resources"
+option root = "akeyless"
+
+// Akeyless account
+//
+// The root of an Akeyless account, reached through an access ID and access
+// key or a token. It exposes the account settings, the auth methods and the
+// roles that grant them access, the targets, the items (secrets, keys and
+// certificates), and the gateways. Only metadata is read: secret values, key
+// material and target credentials never leave Akeyless.
+akeyless @maturity("experimental") @root {
+  // Account settings
+  settings() akeyless.accountSettings
+  // Auth methods of the account
+  authMethods() []akeyless.authMethod
+  // Roles of the account
+  roles() []akeyless.role
+  // Targets of the account
+  targets() []akeyless.target
+  // Items of the account: secrets, keys and certificates
+  items() []akeyless.item
+  // Gateway clusters of the account
+  gateways() []akeyless.gateway
+}
+
+// Akeyless account settings
+//
+// The account-wide security settings: the default protection key, the IP and
+// client-type restrictions on who may authenticate, the token TTL bounds, the
+// limits on dynamic secret TTLs and rotation intervals, the policy for
+// generated passwords, the sharing policy, usage events, item locking and
+// versioning.
+private akeyless.accountSettings @defaults("id companyName") {
+  // Account ID
+  id string
+  // Company name of the account
+  companyName string
+  // Account default protection key
+  //
+  // The key that encrypts every item, target and auth method that names no
+  // protection key of its own. Null when the key is not among the listed items.
+  defaultProtectionKey() akeyless.item
+  // Whether the default protection key is locked for the whole account
+  defaultProtectionKeyLocked bool
+  // Whether new items get delete protection by default
+  itemsProtectedByDefault bool
+  // Whether every new auth method must name an owner
+  authMethodOwnerRequired bool
+  // Whether users can request access to items they cannot read
+  accessRequestEnabled bool
+  // Whether static passwords are hidden in the console
+  staticPasswordHidden bool
+  // Whether the console hides the reveal and copy actions on secret values
+  secretRevealCopyHidden bool
+  // Client IP allowlist
+  //
+  // CIDR blocks that clients must authenticate from, account-wide. Empty when
+  // no restriction applies.
+  allowedClientIps []string
+  // Whether the client IP allowlist is locked against override by auth methods
+  allowedClientIpsLocked bool
+  // Gateway IP allowlist
+  //
+  // CIDR blocks that gateways must connect from, account-wide. Empty when no
+  // restriction applies.
+  allowedGatewayIps []string
+  // Whether the gateway IP allowlist is locked against override by auth methods
+  allowedGatewayIpsLocked bool
+  // Client types allowed to authenticate, for example `cli` or `ui`
+  allowedClientTypes []string
+  // Whether the client type list is locked against override by auth methods
+  allowedClientTypesLocked bool
+  // Default TTL of an authentication token, in minutes
+  jwtTtlDefaultMinutes int
+  // Minimum TTL of an authentication token, in minutes
+  jwtTtlMinimumMinutes int
+  // Maximum TTL of an authentication token, in minutes
+  jwtTtlMaximumMinutes int
+  // Whether a maximum TTL applies to dynamic secrets
+  dynamicSecretMaxTtlEnabled bool
+  // Maximum TTL of a dynamic secret, in minutes
+  dynamicSecretMaxTtlMinutes int
+  // Whether a maximum rotation interval applies to rotated secrets
+  rotationMaxIntervalEnabled bool
+  // Maximum rotation interval of a rotated secret, in days
+  rotationMaxIntervalDays int
+  // Length of passwords that Akeyless generates
+  passwordLength int
+  // Whether generated passwords include capital letters
+  passwordCapitalLettersEnabled bool
+  // Whether generated passwords include lowercase letters
+  passwordLowercaseLettersEnabled bool
+  // Whether generated passwords include numbers
+  passwordNumbersEnabled bool
+  // Whether generated passwords include special characters
+  passwordSpecialCharactersEnabled bool
+  // Whether items can be shared through a link
+  sharingEnabled bool
+  // Email domains that items can be shared with
+  sharingAllowedEmailDomains []string
+  // Default lifetime of a share link, in minutes
+  sharingDefaultLinkTtlMinutes int
+  // Whether an event fires for items unused for a while
+  itemUsageEventEnabled bool
+  // Days without use after which an item usage event fires
+  itemUsageEventIntervalDays int
+  // Whether an event fires for auth methods unused for a while
+  authUsageEventEnabled bool
+  // Days without use after which an auth method usage event fires
+  authUsageEventIntervalDays int
+  // Whether items can be locked while in use
+  itemLockingEnabled bool
+  // Maximum time an item can stay locked, in minutes
+  itemLockingMaxTtlMinutes int
+  // Whether classic keys are protected by the account's protection key
+  classicKeyProtectionEnabled bool
+  // Whether new items keep previous versions by default
+  defaultVersioning bool
+  // Whether every update must create a new version
+  forceNewVersions bool
+  // Email domains that event forwarders can send to
+  eventForwarderAllowedEmailDomains []string
+}
+
+// Akeyless auth method
+//
+// An auth method is how a person or workload authenticates to the account:
+// an API key, a cloud identity (AWS IAM, Azure AD, GCP, Alibaba Cloud, OCI),
+// Kubernetes, certificates, SAML, OIDC, OAuth2/JWT, LDAP, Kerberos, email or
+// universal identity. It carries the access restrictions (bound IPs, token
+// TTL, expiry, allowed client types), the type-specific access rules, and
+// the role associations that grant it permissions.
+private akeyless.authMethod @defaults("name type accessId") {
+  // Access ID that identifies the auth method, for example `p-1a2b3c4d5e6f`
+  accessId string
+  // Auth method ID
+  id int
+  // Auth method name, the full path including folders
+  name string
+  // Description
+  description string
+  // Auth method type
+  //
+  // For example `api_key`, `aws_iam`, `azure_ad`, `gcp`, `k8s`, `cert`,
+  // `saml2`, `oidc`, `oauth2`, `ldap`, `universal_identity`, `email`.
+  type string
+  // Access ID alias, for methods that authenticate by an alias
+  accessIdAlias string
+  // Owner of the auth method
+  owner string
+  // Expiry of the auth method's access; null when it never expires
+  expiresAt time
+  // CIDR blocks the auth method may authenticate from; empty when unrestricted
+  boundIps []string
+  // CIDR blocks of gateways the auth method may authenticate through; empty when unrestricted
+  gatewayBoundIps []string
+  // TTL of tokens issued to the auth method, in minutes
+  jwtTtlMinutes int
+  // Whether every role association must name sub-claims
+  forceSubClaims bool
+  // Sub-claims written to audit logs
+  auditLogsClaims []string
+  // Products the auth method can be used with
+  productTypes []string
+  // Client types the auth method may authenticate from
+  allowedClientTypes []string
+  // Whether the allowed client types are enforced
+  enforceClientType bool
+  // Whether the auth method is protected from deletion
+  deleteProtection bool
+  // Whether the auth method is approved
+  approved bool
+  // Type-specific access rules
+  //
+  // The bound identities that may use the method, for example `bound_arn` and
+  // `bound_role_name` for AWS IAM, `bound_namespaces` for Kubernetes,
+  // `bound_common_names` for certificates, or `issuer` and `bound_claims` for
+  // OIDC and OAuth2. Secret-bearing keys (client secrets, keys, certificates,
+  // password hashes) are left out.
+  accessRules dict
+  // Seconds before expiry at which expiration events fire
+  expirationEventsSecondsBefore []int
+  // Role associations of the auth method, with their sub-claims
+  roleAssociations() []akeyless.roleAssociation
+  // Roles the auth method is associated with
+  roles() []akeyless.role
+  // Gateways the auth method is associated with
+  gateways() []akeyless.gateway
+  // Creation time
+  createdAt time
+  // Last modification time
+  updatedAt time
+  // Last time the auth method was used
+  lastAccessedAt time
+}
+
+// Akeyless role
+//
+// A role grants permissions to the auth methods associated with it. Its
+// rules name a path (items, targets, roles, auth methods, secure remote
+// access or Agentic Runtime Authority) and the capabilities allowed or denied
+// on it. Access to audit logs, analytics, reports, Reverse RBAC, the event
+// center and event forwarders is reported as `none`, `own`, `scoped` or `all`.
+// For example, `akeyless.roles.where(admin)`.
+private akeyless.role @defaults("name") {
+  // Role ID
+  id int
+  // Role name
+  name string
+  // Description
+  description string
+  // Whether the role is protected from deletion
+  deleteProtection bool
+  // Whether the role grants account administrator access; null when the API does not say
+  admin bool
+  // Path rules of the role
+  rules() []akeyless.role.rule
+  // Access to audit logs: none, own, scoped, or all
+  auditAccess string
+  // Access to analytics: none, own, or all
+  analyticsAccess string
+  // Access to gateway analytics: none, scoped, or all
+  gwAnalyticsAccess string
+  // Access to secure remote access reports: none, scoped, or all
+  sraReportsAccess string
+  // Access to the Agentic Runtime Authority dashboard: none, scoped, or all
+  araReportsAccess string
+  // Access to usage reports: none or all
+  usageReportsAccess string
+  // Access to the event center: none, scoped, or all
+  eventCenterAccess string
+  // Access to event forwarders: none or all
+  eventForwardersAccess string
+  // Access to Reverse RBAC: none, scoped, or all
+  reverseRbacAccess string
+  // Rules of other types, as rule type to the paths they name
+  //
+  // Holds the rule types that neither `rules` nor an access field reports,
+  // so that a permission Akeyless adds later is still visible.
+  otherRules dict
+  // Auth method associations of the role, with their sub-claims
+  authMethodAssociations() []akeyless.roleAssociation
+  // Auth methods associated with the role
+  //
+  // For example, `akeyless.roles.where(admin) { name authMethods { name type } }`
+  // lists who can authenticate into an administrator role.
+  authMethods() []akeyless.authMethod
+  // Creation time
+  createdAt time
+  // Last modification time
+  updatedAt time
+  // Last time the role was used
+  lastAccessedAt time
+}
+
+// Akeyless role rule
+private akeyless.role.rule @defaults("type path capabilities") {
+  // Rule type: item-rule, target-rule, role-rule, auth-method-rule, sra-rule, or ara-rule
+  type string
+  // Path the rule applies to; `*` matches any suffix
+  path string
+  // Capabilities granted or denied: read, create, update, delete, list, deny
+  capabilities []string
+  // Whether the capabilities include `deny`
+  isDeny bool
+}
+
+// Akeyless role association
+//
+// The association of a role with an auth method. Sub-claims narrow it to the
+// identities whose claims match, for example `groups=admins`.
+private akeyless.roleAssociation @defaults("subClaims subClaimsCaseSensitive") {
+  // Association ID
+  id string
+  // Role of the association
+  role() akeyless.role
+  // Auth method of the association
+  authMethod() akeyless.authMethod
+  // Sub-claims an identity must carry, as claim name to allowed values
+  subClaims dict
+  // Whether sub-claims are matched case-sensitively
+  subClaimsCaseSensitive bool
+}
+
+// Akeyless target
+//
+// A target is a connection to an external system (a cloud account, database,
+// Kubernetes cluster, SSH host, certificate authority, and more) that dynamic
+// and rotated secrets use. Only metadata is read: target credentials and
+// connection details are never exposed.
+private akeyless.target @defaults("name type") {
+  // Target ID
+  id int
+  // Target name, the full path including folders
+  name string
+  // Target type, for example `aws`, `azure`, `gcp`, `db`, `ssh`, `k8s`
+  type string
+  // Target sub-type, for example the database engine of a `db` target
+  subType string
+  // Description
+  description string
+  // Key that encrypts the target's credentials; null when not among the listed items
+  protectionKey() akeyless.item
+  // Whether the target is protected from deletion
+  deleteProtection bool
+  // Whether users can request access to the target
+  accessRequestEnabled bool
+  // Whether the target's credentials are protected with a customer fragment
+  withCustomerFragment bool
+  // Latest version number of the target
+  lastVersion int
+  // Target this linked target points to
+  parentTarget() akeyless.target
+  // Items that use the target
+  items() []akeyless.item
+  // Creation time
+  createdAt time
+  // Last modification time
+  updatedAt time
+  // Last time the target was used
+  lastAccessedAt time
+}
+
+// Akeyless item
+//
+// An item is a secret, key or certificate: a static secret, a dynamic secret,
+// a rotated secret, a DFC or classic key, a certificate, an SSH or PKI
+// certificate issuer, or a tokenizer. Only metadata is read: the type, the
+// protection key, delete protection, the rotation settings and dates, tags
+// and versioning. Secret values are never read.
+private akeyless.item @defaults("name type") {
+  // Item ID
+  id int
+  // Display ID of the item
+  displayId string
+  // Item name, the full path including folders
+  name string
+  // Item type
+  //
+  // For example `STATIC_SECRET`, `DYNAMIC_SECRET`, `ROTATED_SECRET`,
+  // `AES256GCM`, `RSA2048`, `CLASSIC_KEY`, `CERTIFICATE`, `PKI_CERT_ISSUER`,
+  // `SSH_CERT_ISSUER`.
+  type string
+  // Item sub-type, for example `generic` or `password` for a static secret
+  subType string
+  // Description
+  description string
+  // Tags
+  tags []string
+  // Item state, for example `Enabled`, `Disabled`, or `PendingDeletion`
+  //
+  // Unlike `enabled`, it tells a disabled item from one scheduled for deletion.
+  state string
+  // Whether the item is enabled
+  enabled bool
+  // Whether the item is protected from deletion
+  deleteProtection bool
+  // Key that encrypts the item; null when not among the listed items
+  protectionKey() akeyless.item
+  // Type of the protection key, for example `dfc` or `classic-key`
+  protectionKeyType string
+  // Whether the item is protected with a customer fragment
+  withCustomerFragment bool
+  // Whether users can request access to the item
+  accessRequestEnabled bool
+  // Whether the item rotates automatically
+  autoRotate bool
+  // Rotation interval, in days
+  rotationIntervalDays int
+  // Last rotation time; null when the item never rotated
+  lastRotatedAt time
+  // Next scheduled rotation time; null when none is scheduled
+  nextRotationAt time
+  // Rotator type of a rotated secret, for example `target` or `password`
+  rotatorType string
+  // Status of the last rotation of a rotated secret
+  rotatorStatus string
+  // Latest version number of the item
+  lastVersion int
+  // Scheduled deletion time; null when the item is not pending deletion
+  deletionScheduledAt time
+  // Targets the item uses
+  targets() []akeyless.target
+  // Gateways that serve the item
+  gateways() []akeyless.gateway
+  // Creation time
+  createdAt time
+  // Last modification time
+  updatedAt time
+  // Last time the item was read
+  lastAccessedAt time
+}
+
+// Akeyless gateway cluster
+//
+// A gateway cluster runs in the customer's network, serves dynamic and
+// rotated secrets, and can hold customer fragments. It lists the auth methods
+// allowed to administer it and the key it encrypts new items with.
+private akeyless.gateway @defaults("name status") {
+  // Gateway cluster ID
+  id int
+  // Cluster name
+  name string
+  // Display name
+  displayName string
+  // Cluster URL
+  url string
+  // Status, for example `Running`
+  status string
+  // Status description
+  statusDescription string
+  // Serverless type of a managed gateway; empty for a self-hosted gateway
+  serverlessType string
+  // Auth methods allowed to access the gateway
+  allowedAuthMethods() []akeyless.authMethod
+  // IDs of the customer fragments the gateway holds
+  customerFragmentIds []string
+  // Key the gateway encrypts new items with; null when not among the listed items
+  defaultProtectionKey() akeyless.item
+  // Default folder for new secrets created on the gateway
+  defaultSecretLocation string
+  // Whether Kerberos authentication is enabled on the gateway
+  kerberosAuthEnabled bool
+  // Whether LDAP authentication is enabled on the gateway
+  ldapAuthEnabled bool
+}
