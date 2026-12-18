@@ -191,6 +191,30 @@ func TestIdentifyServerVersionStrings(t *testing.T) {
 		name:    "mysql",
 		version: "8.0.36",
 	}, {
+		// Percona Server 8.0.36-28 tarball
+		path:    "/opt/percona/bin/mysqld",
+		content: "/workspace/ps8.0-autobuild-RELEASE/test/percona-server-8.0.36-28/sql/mysqld.cc\x00\x00\x00\x00\x00\x00/",
+		name:    "percona-server",
+		version: "8.0.36-28",
+	}, {
+		// Percona Server 5.7.44-48 image
+		path:    "/usr/sbin/mysqld",
+		content: "rpmbuild/BUILD/percona-server-5.7.44-48/percona-server-5.7.44-48/sql/mysqld.cc\x00Unable",
+		name:    "percona-server",
+		version: "5.7.44-48",
+	}, {
+		// Percona Server 8.0.46-37 image
+		path:    "/usr/sbin/mysqld",
+		content: "1::basic_string<char> >&]\x00.ini\x00\x00\x00\x00../../percona-server-8.0.46-37/sql/mysqld.cc\x00\x00\x00\x00../",
+		name:    "percona-server",
+		version: "8.0.46-37",
+	}, {
+		// MariaDB 10.4.34 image, which still runs as mysqld
+		path:    "/usr/sbin/mysqld",
+		content: "TO_CLEAR\x00NO_INTERNAL_LOOKUP\x00Unknown\x00-log\x0010.4.34-MariaDB\x00x86_64",
+		name:    "mariadb",
+		version: "10.4.34",
+	}, {
 		path:    "/usr/bin/mongod",
 		content: "tConfig\x00outputConfig\x006.0.19\x00tcmalloc\x00mozjs\x00EnableVersionInfo\x00distmod\x00ubuntu2",
 		name:    "mongodb",
@@ -320,6 +344,44 @@ func TestIdentifyMysqlFromVersionHeader(t *testing.T) {
 		})
 		assert.Equal(t, Identity{Name: "mysql"}, Identify(fs, Binary{Path: "/opt/mysql/bin/mysqld"}), v)
 	}
+}
+
+func TestIdentifyPerconaFromVersionHeader(t *testing.T) {
+	// the lines of include/mysql_version.h of the Percona Server 8.0.36-28 tarball
+	header := `#define MYSQL_SERVER_VERSION       "8.0.36-28"
+#define MYSQL_COMPILATION_COMMENT  "Percona Server (GPL), Release 28, Revision 47601f19"
+#define MYSQL_COMPILATION_COMMENT_SERVER  "Percona Server (GPL), Release 28, Revision 47601f19"
+`
+	fs := memFS(t, map[string]string{
+		"/opt/percona/bin/mysqld":              "\x7fELF",
+		"/opt/percona/include/mysql_version.h": header,
+	})
+	assert.Equal(t, Identity{Name: "percona-server", Version: "8.0.36-28", VersionSource: SourceInstallMetadata},
+		Identify(fs, Binary{Path: "/opt/percona/bin/mysqld"}))
+
+	// the same header of a binary replaced while it runs is not asked.
+	// Synthetic layout; the source path is from the 8.0.40-31 tarball's mysqld.
+	fs = memFS(t, map[string]string{
+		"/opt/percona/bin/mysqld":              "\x7fELF",
+		"/opt/percona/include/mysql_version.h": header,
+		"/proc/4711/exe":                       "/workspace/ps8.0-autobuild-RELEASE/test/percona-server-8.0.40-31/sql/mysqld.cc\x00",
+	})
+	assert.Equal(t, Identity{Name: "percona-server", Version: "8.0.40-31", VersionSource: SourceVersionString},
+		Identify(fs, Binary{Path: "/opt/percona/bin/mysqld", ContentPath: "/proc/4711/exe"}))
+
+	// Synthetic: Percona's version without the Percona comment line is not
+	// taken, nor is Oracle's header taken for Percona.
+	fs = memFS(t, map[string]string{
+		"/opt/percona/bin/mysqld":              "\x7fELF",
+		"/opt/percona/include/mysql_version.h": "#define MYSQL_SERVER_VERSION       \"8.0.36-28\"\n#define MYSQL_COMPILATION_COMMENT  \"MySQL Community - GPL\"\n",
+	})
+	assert.Equal(t, Identity{Name: "mysql"}, Identify(fs, Binary{Path: "/opt/percona/bin/mysqld"}))
+	fs = memFS(t, map[string]string{
+		"/opt/mysql/bin/mysqld":              "\x7fELF",
+		"/opt/mysql/include/mysql_version.h": "#define MYSQL_SERVER_VERSION       \"8.0.36\"\n#define MYSQL_COMPILATION_COMMENT  \"Percona Server (GPL), Release 28, Revision 47601f19\"\n",
+	})
+	assert.Equal(t, Identity{Name: "mysql", Version: "8.0.36", VersionSource: SourceInstallMetadata},
+		Identify(fs, Binary{Path: "/opt/mysql/bin/mysqld"}))
 }
 
 func TestIdentifyRubyFromPkgConfig(t *testing.T) {
@@ -580,4 +642,14 @@ func TestIdentifyMysqlOnWindowsKeepsVersionResource(t *testing.T) {
 	id := Identify(fs, Binary{Path: `C:\mysql\bin\mysqld.exe`, VersionInfo: &PEVersionInfo{ProductVersion: "8.0.36.0"}})
 	assert.Equal(t, SourcePEVersionInfo, id.VersionSource)
 	assert.Equal(t, "8.0.36.0", id.Version)
+}
+
+func TestIdentifyMysqlWithTwoDigitMajorStaysMysql(t *testing.T) {
+	// MySQL 26.10.0 from the official container image: a major version of 10
+	// or more does not make a mysqld MariaDB
+	fs := memFS(t, map[string]string{
+		"/usr/sbin/mysqld": "ude/c++/14/bits/basic_string.h\x00\x00\x00\x00\x00\x0026.10.0\x00MySQL Community Server - GPL",
+	})
+	assert.Equal(t, Identity{Name: "mysql", Version: "26.10.0", VersionSource: SourceVersionString},
+		Identify(fs, Binary{Path: "/usr/sbin/mysqld"}))
 }
