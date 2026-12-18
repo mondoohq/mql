@@ -3991,6 +3991,9 @@ oci.oke.cluster.privateEndpoint 13.0.6
 oci.oke.cluster.publicEndpoint 13.0.6
 oci.oke.cluster.region 14.7.2
 oci.oke.cluster.securityAttributes 13.8.2
+oci.oke.cluster.serviceLbBackendNetworkSecurityGroups 14.14.1
+oci.oke.cluster.serviceLbPrivateSubnets 14.14.1
+oci.oke.cluster.serviceLbPublicSubnets 14.14.1
 oci.oke.cluster.serviceLbSubnets 13.20.1
 oci.oke.cluster.servicesCidr 13.20.1
 oci.oke.cluster.state 13.0.6
@@ -4094,6 +4097,8 @@ oci.opensearch.cluster.securityAttributes 13.17.2
 oci.opensearch.cluster.securityGroups 13.20.1
 oci.opensearch.cluster.securityMasterUserName 13.17.2
 oci.opensearch.cluster.securityMode 13.17.2
+oci.opensearch.cluster.serviceLogRetentionDays 14.14.1
+oci.opensearch.cluster.serviceLoggingEnabled 14.14.1
 oci.opensearch.cluster.softwareVersion 13.17.2
 oci.opensearch.cluster.state 13.17.2
 oci.opensearch.cluster.stateDetails 13.17.2
@@ -4262,6 +4267,7 @@ oci.redis.cluster.created 13.5.1
 oci.redis.cluster.createdBy 14.12.2
 oci.redis.cluster.definedTags 13.5.1
 oci.redis.cluster.discoveryEndpointIpAddress 13.5.1
+oci.redis.cluster.discoveryEndpointIpv6Address 14.14.1
 oci.redis.cluster.discoveryFqdn 13.5.1
 oci.redis.cluster.exposure 14.7.2
 oci.redis.cluster.freeformTags 13.5.1
@@ -4274,9 +4280,11 @@ oci.redis.cluster.nodeMemoryInGBs 13.5.1
 oci.redis.cluster.nodes 14.12.2
 oci.redis.cluster.primaryCluster 13.21.1
 oci.redis.cluster.primaryEndpointIpAddress 13.5.1
+oci.redis.cluster.primaryEndpointIpv6Address 14.14.1
 oci.redis.cluster.primaryFqdn 13.5.1
 oci.redis.cluster.region 14.7.2
 oci.redis.cluster.replicasEndpointIpAddress 13.5.1
+oci.redis.cluster.replicasEndpointIpv6Address 14.14.1
 oci.redis.cluster.replicasFqdn 13.5.1
 oci.redis.cluster.shardCount 13.5.1
 oci.redis.cluster.softwareVersion 13.5.1
