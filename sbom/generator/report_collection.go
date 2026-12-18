@@ -57,7 +57,8 @@ type BomPackage struct {
 	// used by running binaries, the hex SHA-256 digest of the executable
 	Sha256 string `json:"sha256,omitempty"`
 	// used by running binaries, the evidence the version was read from
-	// (goBuildInfo, peVersionInfo, bundleInfo, versionString, installMetadata)
+	// (goBuildInfo, peVersionInfo, bundleInfo, versionString, installMetadata,
+	// symbolTable)
 	VersionSource string `json:"versionSource,omitempty"`
 	// used by running binaries, the status of the code signature (macOS and
 	// Windows), empty where executables carry none
