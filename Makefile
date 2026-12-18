@@ -313,6 +313,7 @@ PROVIDERS := \
 	redfish \
 	redisdb \
 	scaleway \
+	sentry \
 	shodan \
 	slack \
 	snowflake \

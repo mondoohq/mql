@@ -1777,6 +1777,21 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"sentry": {
+		Provider: &plugin.Provider{
+			Name:            "sentry",
+			ID:              "go.mondoo.com/mql/providers/sentry",
+			ConnectionTypes: []string{"sentry"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "sentry",
+					Use:   "sentry [organization]",
+					Short: "a Sentry organization",
+				},
+			},
+		},
+	},
 	"shodan": {
 		Provider: &plugin.Provider{
 			Name:            "shodan",

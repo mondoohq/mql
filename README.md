@@ -214,6 +214,7 @@ To learn about Mondoo Platform, read the [Mondoo Platform docs](https://mondoo.c
 | Redfish controller (BMC)      | `redfish`                  | `mql shell redfish USER@HOST --ask-pass --insecure`                                                                                            |
 | Redis or Valkey server        | `redisdb`                  | `mql shell redisdb localhost --ask-pass`                                                                                                        |
 | Scaleway organizations        | `scaleway`                 | `mql shell scaleway --access-key SCW_ACCESS_KEY --secret-key SCW_SECRET_KEY`                                                                    |
+| Sentry organization           | `sentry`                   | `mql shell sentry ORG_SLUG --token AUTH_TOKEN`                                                                                                  |
 | Shodan organization           | `shodan`                   | `mql shell shodan`                                                                                                                              |
 | Slack team                    | `slack`                    | `mql shell slack --token TOKEN`                                                                                                                 |
 | Snowflake account             | `snowflake`                | `mql shell snowflake --account ACCOUNT_ID --region REGION --user USER --role ROLE --ask-pass`                                                   |
