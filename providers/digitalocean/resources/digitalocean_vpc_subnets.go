@@ -12,6 +12,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/digitalocean/connection"
+	"go.mondoo.com/mql/types"
 )
 
 // mqlDigitaloceanVpcSubnetInternal keeps the id of the VPC a subnet belongs
@@ -27,15 +28,18 @@ func vpcSubnetArgs(s *godo.VPCSubnet) (map[string]*llx.RawData, error) {
 	if err != nil {
 		return nil, err
 	}
+	memberCount, memberCountsByType := vpcSubnetStats(s.Meta)
 	return map[string]*llx.RawData{
-		"__id":    llx.StringData(id),
-		"id":      llx.StringData(s.ID),
-		"name":    llx.StringData(s.Name),
-		"ipRange": llx.StringData(s.IPRange),
-		"type":    llx.StringData(s.Type),
-		"region":  llx.StringData(s.Region),
-		"default": llx.BoolData(s.Default),
-		"urn":     llx.StringData(s.URN),
+		"__id":               llx.StringData(id),
+		"memberCount":        memberCount,
+		"memberCountsByType": memberCountsByType,
+		"id":                 llx.StringData(s.ID),
+		"name":               llx.StringData(s.Name),
+		"ipRange":            llx.StringData(s.IPRange),
+		"type":               llx.StringData(s.Type),
+		"region":             llx.StringData(s.Region),
+		"default":            llx.BoolData(s.Default),
+		"urn":                llx.StringData(s.URN),
 		// An absent creation time stays null rather than becoming the zero
 		// time, which would report 1 January year 1 as a real date.
 		"createdAt": llx.TimeDataPtr(timePtr(s.CreatedAt)),
@@ -194,4 +198,57 @@ func (r *mqlDigitaloceanLoadBalancer) subnet() (*mqlDigitaloceanVpcSubnet, error
 
 func (r *mqlDigitaloceanKubernetesCluster) workerSubnet() (*mqlDigitaloceanVpcSubnet, error) {
 	return resolveSubnetRef(r.MqlRuntime, &r.WorkerSubnet, r.WorkerSubnetUuid.Data)
+}
+
+// vpcSubnetStats maps the member statistics of a subnet. Both fields are null
+// when the API sends no statistics, so a subnet nothing was read for is not
+// reported as empty.
+func vpcSubnetStats(meta *godo.VPCSubnetMeta) (memberCount, memberCountsByType *llx.RawData) {
+	if meta == nil || meta.Stats == nil {
+		return llx.NilData, llx.NilData
+	}
+	byType := make(map[string]any, len(meta.Stats.Resources))
+	for k, v := range meta.Stats.Resources {
+		byType[k] = int64(v)
+	}
+	return llx.IntData(int64(meta.Stats.Members)), llx.MapData(byType, types.Int)
+}
+
+// members lists the resources attached to the subnet.
+func (r *mqlDigitaloceanVpcSubnet) members() ([]any, error) {
+	vpcID, subnetID := r.cacheVpcID, r.Id.Data
+	if vpcID == "" || subnetID == "" {
+		return nil, errors.New("cannot list subnet members without a VPC id and a subnet id")
+	}
+	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
+	client := conn.Client()
+
+	members, err := paginate(context.Background(), func(c context.Context, o *godo.ListOptions) ([]*godo.VPCMember, *godo.Response, error) {
+		return client.VPCs.ListSubnetMembers(c, vpcID, subnetID, nil, o)
+	})
+	if err != nil {
+		// A subnet removed between the listing and this call answers 404,
+		// which is genuinely no members.
+		if isDoNotFound(err) {
+			return []any{}, nil
+		}
+		return nil, classifyDoError(err)
+	}
+
+	out := make([]any, 0, len(members))
+	for _, m := range members {
+		if m == nil || m.URN == "" {
+			continue
+		}
+		args, err := vpcMemberArgs(vpcID, m)
+		if err != nil {
+			return nil, err
+		}
+		res, err := CreateResource(r.MqlRuntime, "digitalocean.vpc.member", args)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
 }

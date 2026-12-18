@@ -301,6 +301,7 @@ func (r *mqlDigitaloceanKubernetesCluster) nodePools() ([]any, error) {
 			"taints":           llx.ArrayData(taints, types.Dict),
 			"nodeTaints":       llx.ArrayData(nodeTaints, types.Resource("digitalocean.kubernetes.nodePool.taint")),
 			"gpuPartitionMode": stringOrNull(np.GPUPartitionMode),
+			"spotReclaimedAt":  llx.TimeDataPtr(np.SpotReclaimedAt),
 		})
 		if err != nil {
 			return nil, err
