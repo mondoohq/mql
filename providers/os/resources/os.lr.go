@@ -5324,6 +5324,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"file.size": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlFile).GetSize()).ToDataRes(types.Int)
 	},
+	"file.modified": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFile).GetModified()).ToDataRes(types.Time)
+	},
+	"file.accessed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFile).GetAccessed()).ToDataRes(types.Time)
+	},
+	"file.changed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFile).GetChanged()).ToDataRes(types.Time)
+	},
+	"file.inode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFile).GetInode()).ToDataRes(types.Int)
+	},
+	"file.sha256": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFile).GetSha256()).ToDataRes(types.String)
+	},
+	"file.sha1": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFile).GetSha1()).ToDataRes(types.String)
+	},
+	"file.md5": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFile).GetMd5()).ToDataRes(types.String)
+	},
 	"file.user": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlFile).GetUser()).ToDataRes(types.Resource("user"))
 	},
@@ -29006,6 +29027,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"file.size": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlFile).Size, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"file.modified": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFile).Modified, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"file.accessed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFile).Accessed, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"file.changed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFile).Changed, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"file.inode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFile).Inode, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"file.sha256": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFile).Sha256, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"file.sha1": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFile).Sha1, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"file.md5": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFile).Md5, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"file.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -65966,6 +66015,13 @@ type mqlFile struct {
 	Exists           plugin.TValue[bool]
 	Permissions      plugin.TValue[*mqlFilePermissions]
 	Size             plugin.TValue[int64]
+	Modified         plugin.TValue[*time.Time]
+	Accessed         plugin.TValue[*time.Time]
+	Changed          plugin.TValue[*time.Time]
+	Inode            plugin.TValue[int64]
+	Sha256           plugin.TValue[string]
+	Sha1             plugin.TValue[string]
+	Md5              plugin.TValue[string]
 	User             plugin.TValue[*mqlUser]
 	Group            plugin.TValue[*mqlGroup]
 	Empty            plugin.TValue[bool]
@@ -66097,6 +66153,98 @@ func (c *mqlFile) GetSize() *plugin.TValue[int64] {
 		}
 
 		return c.size(vargPath.Data)
+	})
+}
+
+func (c *mqlFile) GetModified() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.Modified, func() (*time.Time, error) {
+		vargPath := c.GetPath()
+		if vargPath.Error != nil {
+			return nil, vargPath.Error
+		}
+
+		return c.modified(vargPath.Data)
+	})
+}
+
+func (c *mqlFile) GetAccessed() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.Accessed, func() (*time.Time, error) {
+		vargPath := c.GetPath()
+		if vargPath.Error != nil {
+			return nil, vargPath.Error
+		}
+
+		return c.accessed(vargPath.Data)
+	})
+}
+
+func (c *mqlFile) GetChanged() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.Changed, func() (*time.Time, error) {
+		vargPath := c.GetPath()
+		if vargPath.Error != nil {
+			return nil, vargPath.Error
+		}
+
+		return c.changed(vargPath.Data)
+	})
+}
+
+func (c *mqlFile) GetInode() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.Inode, func() (int64, error) {
+		vargPath := c.GetPath()
+		if vargPath.Error != nil {
+			return 0, vargPath.Error
+		}
+
+		return c.inode(vargPath.Data)
+	})
+}
+
+func (c *mqlFile) GetSha256() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Sha256, func() (string, error) {
+		vargPath := c.GetPath()
+		if vargPath.Error != nil {
+			return "", vargPath.Error
+		}
+
+		vargExists := c.GetExists()
+		if vargExists.Error != nil {
+			return "", vargExists.Error
+		}
+
+		return c.sha256(vargPath.Data, vargExists.Data)
+	})
+}
+
+func (c *mqlFile) GetSha1() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Sha1, func() (string, error) {
+		vargPath := c.GetPath()
+		if vargPath.Error != nil {
+			return "", vargPath.Error
+		}
+
+		vargExists := c.GetExists()
+		if vargExists.Error != nil {
+			return "", vargExists.Error
+		}
+
+		return c.sha1(vargPath.Data, vargExists.Data)
+	})
+}
+
+func (c *mqlFile) GetMd5() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Md5, func() (string, error) {
+		vargPath := c.GetPath()
+		if vargPath.Error != nil {
+			return "", vargPath.Error
+		}
+
+		vargExists := c.GetExists()
+		if vargExists.Error != nil {
+			return "", vargExists.Error
+		}
+
+		return c.md5(vargPath.Data, vargExists.Data)
 	})
 }
 

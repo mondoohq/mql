@@ -288,6 +288,10 @@ func parseLinuxStat(name string, data string) (fi os.FileInfo, linkOnly bool, er
 	}
 
 	// statsData[5] is the access time (%X), statsData[6] the modification time (%Y)
+	atime, err := strconv.ParseInt(statsData[5], 10, 64)
+	if err != nil {
+		return nil, false, errors.Wrap(err, "could not stat "+name)
+	}
 	mtime, err := strconv.ParseInt(statsData[6], 10, 64)
 	if err != nil {
 		return nil, false, errors.Wrap(err, "could not stat "+name)
@@ -305,15 +309,16 @@ func parseLinuxStat(name string, data string) (fi os.FileInfo, linkOnly bool, er
 	}
 
 	return &shared.FileInfo{
-		FName:    filepath.Base(name),
-		FSize:    int64(size),
-		FMode:    mapMode,
-		FIsDir:   mapMode.IsDir(),
-		FModTime: time.Unix(mtime, 0),
-		Uid:      uid,
-		Gid:      gid,
-		Dev:      device,
-		HasDev:   true,
+		FName:       filepath.Base(name),
+		FSize:       int64(size),
+		FMode:       mapMode,
+		FIsDir:      mapMode.IsDir(),
+		FModTime:    time.Unix(mtime, 0),
+		FAccessTime: time.Unix(atime, 0),
+		Uid:         uid,
+		Gid:         gid,
+		Dev:         device,
+		HasDev:      true,
 	}, mask&S_IFMT == syscall.S_IFLNK, nil
 }
 
@@ -428,19 +433,24 @@ func (s *statHelper) unix(run CommandRunner, name string) (os.FileInfo, bool, er
 	}
 
 	// statsData[5] is the access time (%a), statsData[6] the modification time (%m)
+	atime, err := strconv.ParseInt(statsData[5], 10, 64)
+	if err != nil {
+		return nil, false, errors.Wrap(err, "could not stat "+name)
+	}
 	mtime, err := strconv.ParseInt(statsData[6], 10, 64)
 	if err != nil {
 		return nil, false, errors.Wrap(err, "could not stat "+name)
 	}
 
 	return &shared.FileInfo{
-		FName:    filepath.Base(name),
-		FSize:    int64(size),
-		FMode:    mode,
-		FIsDir:   mode.IsDir(),
-		FModTime: time.Unix(mtime, 0),
-		Uid:      uid,
-		Gid:      gid,
+		FName:       filepath.Base(name),
+		FSize:       int64(size),
+		FMode:       mode,
+		FIsDir:      mode.IsDir(),
+		FModTime:    time.Unix(mtime, 0),
+		FAccessTime: time.Unix(atime, 0),
+		Uid:         uid,
+		Gid:         gid,
 	}, mask&S_IFMT == syscall.S_IFLNK, nil
 }
 
