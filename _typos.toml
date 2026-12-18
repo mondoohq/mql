@@ -24,7 +24,12 @@ extend-exclude = [
 [default]
 # OpenSSH SHA-256 key fingerprints, as `ssh-keygen -l` prints them: base64,
 # so any two letters in them can look like a misspelled word.
-extend-ignore-re = ["SHA256:[A-Za-z0-9+/]{43}"]
+extend-ignore-re = [
+  "SHA256:[A-Za-z0-9+/]{43}",
+  # HCP Terraform API IDs (`ws-`, `sshkey-`, `team-`, ...): a type prefix and a
+  # random 16-character base62 suffix.
+  "\\b(at|oc|org|ot|ou|polset|prj|run|sshkey|team|tprj|tws|user|var|varset|ws)-[A-Za-z0-9]{16}\\b",
+]
 
 # Words typos must not flag. Each maps to itself (i.e. "this spelling is fine").
 # Three groups: real technical terms/abbreviations, a company name, and

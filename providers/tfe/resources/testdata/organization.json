@@ -1,0 +1,41 @@
+{
+  "data": {
+    "id": "hashicorp",
+    "type": "organizations",
+    "attributes": {
+      "external-id": "org-Bzyc2JuegvVLAibn",
+      "created-at": "2021-08-24T23:10:04.675Z",
+      "email": "hashicorp@example.com",
+      "session-timeout": null,
+      "session-remember": null,
+      "collaborator-auth-policy": "password",
+      "cost-estimation-enabled": false,
+      "send-passing-statuses-for-untriggered-speculative-plans": false,
+      "aggregated-commit-status-enabled": true,
+      "speculative-plan-management-enabled": true,
+      "allow-force-delete-workspaces": false,
+      "name": "hashicorp",
+      "permissions": {
+        "can-update": true,
+        "can-destroy": true,
+        "can-update-api-token": true,
+        "can-create-team": true,
+        "can-create-workspace": true,
+        "can-update-oauth": true,
+        "can-update-sentinel": true,
+        "can-traverse": true
+      },
+      "saml-enabled": false,
+      "owners-team-saml-role-id": null,
+      "two-factor-conformant": false,
+      "assessments-enforced": false,
+      "default-execution-mode": "remote",
+      "user-tokens-enabled": true
+    },
+    "relationships": {
+      "default-agent-pool": { "data": null },
+      "oauth-tokens": { "links": { "related": "/api/v2/organizations/hashicorp/oauth-tokens" } },
+      "authentication-token": { "links": { "related": "/api/v2/organizations/hashicorp/authentication-token" } }
+    }
+  }
+}
