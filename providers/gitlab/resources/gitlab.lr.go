@@ -824,6 +824,105 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gitlab.settings.auditEventsApiLimit": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGitlabSettings).GetAuditEventsApiLimit()).ToDataRes(types.Int)
 	},
+	"gitlab.settings.systemHooksCreateLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabSettings).GetSystemHooksCreateLimit()).ToDataRes(types.Int)
+	},
+	"gitlab.settings.groupHooksCreateLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabSettings).GetGroupHooksCreateLimit()).ToDataRes(types.Int)
+	},
+	"gitlab.settings.projectHooksCreateLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabSettings).GetProjectHooksCreateLimit()).ToDataRes(types.Int)
+	},
+	"gitlab.settings.membersDeleteLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabSettings).GetMembersDeleteLimit()).ToDataRes(types.Int)
+	},
+	"gitlab.settings.runnerManagerCreationLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabSettings).GetRunnerManagerCreationLimit()).ToDataRes(types.Int)
+	},
+	"gitlab.settings.projectRelationsExportLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabSettings).GetProjectRelationsExportLimit()).ToDataRes(types.Int)
+	},
+	"gitlab.settings.projectRelationsExportDownloadLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabSettings).GetProjectRelationsExportDownloadLimit()).ToDataRes(types.Int)
+	},
+	"gitlab.settings.groupRelationsExportLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabSettings).GetGroupRelationsExportLimit()).ToDataRes(types.Int)
+	},
+	"gitlab.settings.groupRelationsExportDownloadLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabSettings).GetGroupRelationsExportDownloadLimit()).ToDataRes(types.Int)
+	},
+	"gitlab.settings.projectRepositoriesBlameLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabSettings).GetProjectRepositoriesBlameLimit()).ToDataRes(types.Int)
+	},
+	"gitlab.settings.projectRepositoriesBlameUnauthenticatedLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabSettings).GetProjectRepositoriesBlameUnauthenticatedLimit()).ToDataRes(types.Int)
+	},
+	"gitlab.settings.githubGistsImportLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabSettings).GetGithubGistsImportLimit()).ToDataRes(types.Int)
+	},
+	"gitlab.settings.groupsApiLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabSettings).GetGroupsApiLimit()).ToDataRes(types.Int)
+	},
+	"gitlab.settings.groupApiLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabSettings).GetGroupApiLimit()).ToDataRes(types.Int)
+	},
+	"gitlab.settings.groupProjectsApiLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabSettings).GetGroupProjectsApiLimit()).ToDataRes(types.Int)
+	},
+	"gitlab.settings.groupInvitedGroupsApiLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabSettings).GetGroupInvitedGroupsApiLimit()).ToDataRes(types.Int)
+	},
+	"gitlab.settings.groupSharedGroupsApiLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabSettings).GetGroupSharedGroupsApiLimit()).ToDataRes(types.Int)
+	},
+	"gitlab.settings.groupArchiveUnarchiveApiLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabSettings).GetGroupArchiveUnarchiveApiLimit()).ToDataRes(types.Int)
+	},
+	"gitlab.settings.projectsApiLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabSettings).GetProjectsApiLimit()).ToDataRes(types.Int)
+	},
+	"gitlab.settings.projectApiLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabSettings).GetProjectApiLimit()).ToDataRes(types.Int)
+	},
+	"gitlab.settings.projectMembersApiLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabSettings).GetProjectMembersApiLimit()).ToDataRes(types.Int)
+	},
+	"gitlab.settings.projectInvitedGroupsApiLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabSettings).GetProjectInvitedGroupsApiLimit()).ToDataRes(types.Int)
+	},
+	"gitlab.settings.userProjectsApiLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabSettings).GetUserProjectsApiLimit()).ToDataRes(types.Int)
+	},
+	"gitlab.settings.userContributedProjectsApiLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabSettings).GetUserContributedProjectsApiLimit()).ToDataRes(types.Int)
+	},
+	"gitlab.settings.userStarredProjectsApiLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabSettings).GetUserStarredProjectsApiLimit()).ToDataRes(types.Int)
+	},
+	"gitlab.settings.createOrganizationApiLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabSettings).GetCreateOrganizationApiLimit()).ToDataRes(types.Int)
+	},
+	"gitlab.settings.notesCreateLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabSettings).GetNotesCreateLimit()).ToDataRes(types.Int)
+	},
+	"gitlab.settings.notesCreateLimitAllowlist": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabSettings).GetNotesCreateLimitAllowlist()).ToDataRes(types.Array(types.String))
+	},
+	"gitlab.settings.notesUpdateLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabSettings).GetNotesUpdateLimit()).ToDataRes(types.Int)
+	},
+	"gitlab.settings.discussionsResolveLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabSettings).GetDiscussionsResolveLimit()).ToDataRes(types.Int)
+	},
+	"gitlab.settings.draftNotesCreateLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabSettings).GetDraftNotesCreateLimit()).ToDataRes(types.Int)
+	},
+	"gitlab.settings.mergeRequestsCreateLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabSettings).GetMergeRequestsCreateLimit()).ToDataRes(types.Int)
+	},
+	"gitlab.settings.jobCancelLimitPerUserProject": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabSettings).GetJobCancelLimitPerUserProject()).ToDataRes(types.Int)
+	},
 	"gitlab.settings.restrictedVisibilityLevels": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGitlabSettings).GetRestrictedVisibilityLevels()).ToDataRes(types.Array(types.String))
 	},
@@ -859,6 +958,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gitlab.settings.allowGroupOwnersToManageLdap": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGitlabSettings).GetAllowGroupOwnersToManageLdap()).ToDataRes(types.Bool)
+	},
+	"gitlab.settings.memberPromotionManagementEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabSettings).GetMemberPromotionManagementEnabled()).ToDataRes(types.Bool)
 	},
 	"gitlab.settings.validRunnerRegistrars": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGitlabSettings).GetValidRunnerRegistrars()).ToDataRes(types.Array(types.String))
@@ -4719,6 +4821,138 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGitlabSettings).AuditEventsApiLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
+	"gitlab.settings.systemHooksCreateLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabSettings).SystemHooksCreateLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gitlab.settings.groupHooksCreateLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabSettings).GroupHooksCreateLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gitlab.settings.projectHooksCreateLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabSettings).ProjectHooksCreateLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gitlab.settings.membersDeleteLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabSettings).MembersDeleteLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gitlab.settings.runnerManagerCreationLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabSettings).RunnerManagerCreationLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gitlab.settings.projectRelationsExportLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabSettings).ProjectRelationsExportLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gitlab.settings.projectRelationsExportDownloadLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabSettings).ProjectRelationsExportDownloadLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gitlab.settings.groupRelationsExportLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabSettings).GroupRelationsExportLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gitlab.settings.groupRelationsExportDownloadLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabSettings).GroupRelationsExportDownloadLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gitlab.settings.projectRepositoriesBlameLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabSettings).ProjectRepositoriesBlameLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gitlab.settings.projectRepositoriesBlameUnauthenticatedLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabSettings).ProjectRepositoriesBlameUnauthenticatedLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gitlab.settings.githubGistsImportLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabSettings).GithubGistsImportLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gitlab.settings.groupsApiLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabSettings).GroupsApiLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gitlab.settings.groupApiLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabSettings).GroupApiLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gitlab.settings.groupProjectsApiLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabSettings).GroupProjectsApiLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gitlab.settings.groupInvitedGroupsApiLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabSettings).GroupInvitedGroupsApiLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gitlab.settings.groupSharedGroupsApiLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabSettings).GroupSharedGroupsApiLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gitlab.settings.groupArchiveUnarchiveApiLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabSettings).GroupArchiveUnarchiveApiLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gitlab.settings.projectsApiLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabSettings).ProjectsApiLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gitlab.settings.projectApiLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabSettings).ProjectApiLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gitlab.settings.projectMembersApiLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabSettings).ProjectMembersApiLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gitlab.settings.projectInvitedGroupsApiLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabSettings).ProjectInvitedGroupsApiLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gitlab.settings.userProjectsApiLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabSettings).UserProjectsApiLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gitlab.settings.userContributedProjectsApiLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabSettings).UserContributedProjectsApiLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gitlab.settings.userStarredProjectsApiLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabSettings).UserStarredProjectsApiLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gitlab.settings.createOrganizationApiLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabSettings).CreateOrganizationApiLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gitlab.settings.notesCreateLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabSettings).NotesCreateLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gitlab.settings.notesCreateLimitAllowlist": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabSettings).NotesCreateLimitAllowlist, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gitlab.settings.notesUpdateLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabSettings).NotesUpdateLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gitlab.settings.discussionsResolveLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabSettings).DiscussionsResolveLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gitlab.settings.draftNotesCreateLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabSettings).DraftNotesCreateLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gitlab.settings.mergeRequestsCreateLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabSettings).MergeRequestsCreateLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gitlab.settings.jobCancelLimitPerUserProject": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabSettings).JobCancelLimitPerUserProject, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
 	"gitlab.settings.restrictedVisibilityLevels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGitlabSettings).RestrictedVisibilityLevels, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -4765,6 +4999,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gitlab.settings.allowGroupOwnersToManageLdap": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGitlabSettings).AllowGroupOwnersToManageLdap, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gitlab.settings.memberPromotionManagementEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabSettings).MemberPromotionManagementEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"gitlab.settings.validRunnerRegistrars": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -9915,6 +10153,39 @@ type mqlGitlabSettings struct {
 	RawBlobRequestLimit                                    plugin.TValue[int64]
 	RawBlobRequestLimitUnauthenticated                     plugin.TValue[int64]
 	AuditEventsApiLimit                                    plugin.TValue[int64]
+	SystemHooksCreateLimit                                 plugin.TValue[int64]
+	GroupHooksCreateLimit                                  plugin.TValue[int64]
+	ProjectHooksCreateLimit                                plugin.TValue[int64]
+	MembersDeleteLimit                                     plugin.TValue[int64]
+	RunnerManagerCreationLimit                             plugin.TValue[int64]
+	ProjectRelationsExportLimit                            plugin.TValue[int64]
+	ProjectRelationsExportDownloadLimit                    plugin.TValue[int64]
+	GroupRelationsExportLimit                              plugin.TValue[int64]
+	GroupRelationsExportDownloadLimit                      plugin.TValue[int64]
+	ProjectRepositoriesBlameLimit                          plugin.TValue[int64]
+	ProjectRepositoriesBlameUnauthenticatedLimit           plugin.TValue[int64]
+	GithubGistsImportLimit                                 plugin.TValue[int64]
+	GroupsApiLimit                                         plugin.TValue[int64]
+	GroupApiLimit                                          plugin.TValue[int64]
+	GroupProjectsApiLimit                                  plugin.TValue[int64]
+	GroupInvitedGroupsApiLimit                             plugin.TValue[int64]
+	GroupSharedGroupsApiLimit                              plugin.TValue[int64]
+	GroupArchiveUnarchiveApiLimit                          plugin.TValue[int64]
+	ProjectsApiLimit                                       plugin.TValue[int64]
+	ProjectApiLimit                                        plugin.TValue[int64]
+	ProjectMembersApiLimit                                 plugin.TValue[int64]
+	ProjectInvitedGroupsApiLimit                           plugin.TValue[int64]
+	UserProjectsApiLimit                                   plugin.TValue[int64]
+	UserContributedProjectsApiLimit                        plugin.TValue[int64]
+	UserStarredProjectsApiLimit                            plugin.TValue[int64]
+	CreateOrganizationApiLimit                             plugin.TValue[int64]
+	NotesCreateLimit                                       plugin.TValue[int64]
+	NotesCreateLimitAllowlist                              plugin.TValue[[]any]
+	NotesUpdateLimit                                       plugin.TValue[int64]
+	DiscussionsResolveLimit                                plugin.TValue[int64]
+	DraftNotesCreateLimit                                  plugin.TValue[int64]
+	MergeRequestsCreateLimit                               plugin.TValue[int64]
+	JobCancelLimitPerUserProject                           plugin.TValue[int64]
 	RestrictedVisibilityLevels                             plugin.TValue[[]any]
 	DisablePersonalAccessTokens                            plugin.TValue[bool]
 	MaxSshKeyLifetime                                      plugin.TValue[int64]
@@ -9927,6 +10198,7 @@ type mqlGitlabSettings struct {
 	LockMembershipsToLdap                                  plugin.TValue[bool]
 	LockMembershipsToSaml                                  plugin.TValue[bool]
 	AllowGroupOwnersToManageLdap                           plugin.TValue[bool]
+	MemberPromotionManagementEnabled                       plugin.TValue[bool]
 	ValidRunnerRegistrars                                  plugin.TValue[[]any]
 	DnsRebindingProtectionEnabled                          plugin.TValue[bool]
 	OutboundLocalRequestsAllowlist                         plugin.TValue[[]any]
@@ -10349,6 +10621,138 @@ func (c *mqlGitlabSettings) GetAuditEventsApiLimit() *plugin.TValue[int64] {
 	return &c.AuditEventsApiLimit
 }
 
+func (c *mqlGitlabSettings) GetSystemHooksCreateLimit() *plugin.TValue[int64] {
+	return &c.SystemHooksCreateLimit
+}
+
+func (c *mqlGitlabSettings) GetGroupHooksCreateLimit() *plugin.TValue[int64] {
+	return &c.GroupHooksCreateLimit
+}
+
+func (c *mqlGitlabSettings) GetProjectHooksCreateLimit() *plugin.TValue[int64] {
+	return &c.ProjectHooksCreateLimit
+}
+
+func (c *mqlGitlabSettings) GetMembersDeleteLimit() *plugin.TValue[int64] {
+	return &c.MembersDeleteLimit
+}
+
+func (c *mqlGitlabSettings) GetRunnerManagerCreationLimit() *plugin.TValue[int64] {
+	return &c.RunnerManagerCreationLimit
+}
+
+func (c *mqlGitlabSettings) GetProjectRelationsExportLimit() *plugin.TValue[int64] {
+	return &c.ProjectRelationsExportLimit
+}
+
+func (c *mqlGitlabSettings) GetProjectRelationsExportDownloadLimit() *plugin.TValue[int64] {
+	return &c.ProjectRelationsExportDownloadLimit
+}
+
+func (c *mqlGitlabSettings) GetGroupRelationsExportLimit() *plugin.TValue[int64] {
+	return &c.GroupRelationsExportLimit
+}
+
+func (c *mqlGitlabSettings) GetGroupRelationsExportDownloadLimit() *plugin.TValue[int64] {
+	return &c.GroupRelationsExportDownloadLimit
+}
+
+func (c *mqlGitlabSettings) GetProjectRepositoriesBlameLimit() *plugin.TValue[int64] {
+	return &c.ProjectRepositoriesBlameLimit
+}
+
+func (c *mqlGitlabSettings) GetProjectRepositoriesBlameUnauthenticatedLimit() *plugin.TValue[int64] {
+	return &c.ProjectRepositoriesBlameUnauthenticatedLimit
+}
+
+func (c *mqlGitlabSettings) GetGithubGistsImportLimit() *plugin.TValue[int64] {
+	return &c.GithubGistsImportLimit
+}
+
+func (c *mqlGitlabSettings) GetGroupsApiLimit() *plugin.TValue[int64] {
+	return &c.GroupsApiLimit
+}
+
+func (c *mqlGitlabSettings) GetGroupApiLimit() *plugin.TValue[int64] {
+	return &c.GroupApiLimit
+}
+
+func (c *mqlGitlabSettings) GetGroupProjectsApiLimit() *plugin.TValue[int64] {
+	return &c.GroupProjectsApiLimit
+}
+
+func (c *mqlGitlabSettings) GetGroupInvitedGroupsApiLimit() *plugin.TValue[int64] {
+	return &c.GroupInvitedGroupsApiLimit
+}
+
+func (c *mqlGitlabSettings) GetGroupSharedGroupsApiLimit() *plugin.TValue[int64] {
+	return &c.GroupSharedGroupsApiLimit
+}
+
+func (c *mqlGitlabSettings) GetGroupArchiveUnarchiveApiLimit() *plugin.TValue[int64] {
+	return &c.GroupArchiveUnarchiveApiLimit
+}
+
+func (c *mqlGitlabSettings) GetProjectsApiLimit() *plugin.TValue[int64] {
+	return &c.ProjectsApiLimit
+}
+
+func (c *mqlGitlabSettings) GetProjectApiLimit() *plugin.TValue[int64] {
+	return &c.ProjectApiLimit
+}
+
+func (c *mqlGitlabSettings) GetProjectMembersApiLimit() *plugin.TValue[int64] {
+	return &c.ProjectMembersApiLimit
+}
+
+func (c *mqlGitlabSettings) GetProjectInvitedGroupsApiLimit() *plugin.TValue[int64] {
+	return &c.ProjectInvitedGroupsApiLimit
+}
+
+func (c *mqlGitlabSettings) GetUserProjectsApiLimit() *plugin.TValue[int64] {
+	return &c.UserProjectsApiLimit
+}
+
+func (c *mqlGitlabSettings) GetUserContributedProjectsApiLimit() *plugin.TValue[int64] {
+	return &c.UserContributedProjectsApiLimit
+}
+
+func (c *mqlGitlabSettings) GetUserStarredProjectsApiLimit() *plugin.TValue[int64] {
+	return &c.UserStarredProjectsApiLimit
+}
+
+func (c *mqlGitlabSettings) GetCreateOrganizationApiLimit() *plugin.TValue[int64] {
+	return &c.CreateOrganizationApiLimit
+}
+
+func (c *mqlGitlabSettings) GetNotesCreateLimit() *plugin.TValue[int64] {
+	return &c.NotesCreateLimit
+}
+
+func (c *mqlGitlabSettings) GetNotesCreateLimitAllowlist() *plugin.TValue[[]any] {
+	return &c.NotesCreateLimitAllowlist
+}
+
+func (c *mqlGitlabSettings) GetNotesUpdateLimit() *plugin.TValue[int64] {
+	return &c.NotesUpdateLimit
+}
+
+func (c *mqlGitlabSettings) GetDiscussionsResolveLimit() *plugin.TValue[int64] {
+	return &c.DiscussionsResolveLimit
+}
+
+func (c *mqlGitlabSettings) GetDraftNotesCreateLimit() *plugin.TValue[int64] {
+	return &c.DraftNotesCreateLimit
+}
+
+func (c *mqlGitlabSettings) GetMergeRequestsCreateLimit() *plugin.TValue[int64] {
+	return &c.MergeRequestsCreateLimit
+}
+
+func (c *mqlGitlabSettings) GetJobCancelLimitPerUserProject() *plugin.TValue[int64] {
+	return &c.JobCancelLimitPerUserProject
+}
+
 func (c *mqlGitlabSettings) GetRestrictedVisibilityLevels() *plugin.TValue[[]any] {
 	return &c.RestrictedVisibilityLevels
 }
@@ -10395,6 +10799,10 @@ func (c *mqlGitlabSettings) GetLockMembershipsToSaml() *plugin.TValue[bool] {
 
 func (c *mqlGitlabSettings) GetAllowGroupOwnersToManageLdap() *plugin.TValue[bool] {
 	return &c.AllowGroupOwnersToManageLdap
+}
+
+func (c *mqlGitlabSettings) GetMemberPromotionManagementEnabled() *plugin.TValue[bool] {
+	return &c.MemberPromotionManagementEnabled
 }
 
 func (c *mqlGitlabSettings) GetValidRunnerRegistrars() *plugin.TValue[[]any] {
