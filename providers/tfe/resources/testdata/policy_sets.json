@@ -24,10 +24,44 @@
         "updated-at": "2018-09-11T18:21:21.784Z"
       },
       "relationships": {
-        "organization": { "data": { "id": "hashicorp", "type": "organizations" } },
-        "projects": { "data": [ { "id": "prj-AwfuCJTkdai4xj9w", "type": "projects" } ] },
-        "workspaces": { "data": [ { "id": "ws-2HRvNs49EWPjDqT1", "type": "workspaces" } ] },
-        "workspace-exclusions": { "data": [ { "id": "ws-FVVvzCDaykN1oHiw", "type": "workspaces" } ] }
+        "organization": {
+          "data": {
+            "id": "hashicorp",
+            "type": "organizations"
+          }
+        },
+        "projects": {
+          "data": [
+            {
+              "id": "prj-AwfuCJTkdai4xj9w",
+              "type": "projects"
+            }
+          ]
+        },
+        "workspaces": {
+          "data": [
+            {
+              "id": "ws-2HRvNs49EWPjDqT1",
+              "type": "workspaces"
+            }
+          ]
+        },
+        "workspace-exclusions": {
+          "data": [
+            {
+              "id": "ws-FVVvzCDaykN1oHiw",
+              "type": "workspaces"
+            }
+          ]
+        },
+        "policies": {
+          "data": [
+            {
+              "id": "pol-u3S5p2Uwk21keu1s",
+              "type": "policies"
+            }
+          ]
+        }
       }
     }
   ]

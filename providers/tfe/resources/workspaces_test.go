@@ -256,6 +256,7 @@ func TestTeamAccessFromFixture(t *testing.T) {
 	assert.Equal(t, "none", perms["variables"])
 	assert.Equal(t, "none", perms["stateVersions"])
 	assert.Equal(t, false, perms["workspaceLocking"])
+	assert.True(t, a.CanApply.Data, "a custom level with runs apply can apply")
 	assert.Contains(t, fs.query["team-workspaces"][0], "filter%5Bworkspace%5D%5Bid%5D=ws-6jrRyVDv1J8zQMB5")
 
 	// The documented team and workspace are not in the fixture organization's lists.
@@ -285,6 +286,7 @@ func TestTeamProjectAccessFromFixture(t *testing.T) {
 	wa := a.WorkspaceAccess.Data.(map[string]any)
 	assert.Equal(t, "read", wa["runs"])
 	assert.Equal(t, false, wa["delete"])
+	assert.False(t, a.CanApply.Data, "a read level cannot apply")
 	assert.Contains(t, fs.query["team-projects"][0], "filter%5Bproject%5D%5Bid%5D=prj-W6k9K23oSXRHGpj3")
 
 	team, err := a.team()
