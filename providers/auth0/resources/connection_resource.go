@@ -73,14 +73,64 @@ func connectionDatabaseOptions(strategy *string, opts map[string]any) databaseOp
 	return res
 }
 
+// oidcOptions holds the settings promoted to typed fields from an OIDC or Okta
+// connection's options. A nil value means the API did not return it.
+type oidcOptions struct {
+	tokenEndpointAuthMethod, tokenEndpointAuthSigningAlgorithm  *string
+	dpopSigningAlgorithm                                        *string
+	idTokenSigningAlgorithms                                    []any
+	pushedAuthorizationRequestsEnabled, backChannelNonceEnabled *bool
+
+	idTokenEncryptionRequired          *bool
+	idTokenEncryptionAlgorithm         *string
+	idTokenContentEncryptionAlgorithms []any
+
+	userinfoEncryptionRequired          *bool
+	userinfoEncryptionAlgorithm         *string
+	userinfoContentEncryptionAlgorithms []any
+	userinfoSigningRequired             *bool
+	userinfoSigningAlgorithms           []any
+}
+
+// connectionOidcOptions reads the typed token and userinfo settings from an
+// OIDC or Okta connection's options. Other strategies carry a different
+// options shape, so their fields stay null. The userinfo settings exist for
+// the oidc strategy only.
+func connectionOidcOptions(strategy *string, opts map[string]any) oidcOptions {
+	var res oidcOptions
+	if strategy == nil || opts == nil || (*strategy != "oidc" && *strategy != "okta") {
+		return res
+	}
+	res.tokenEndpointAuthMethod = mapString(opts, "token_endpoint_auth_method")
+	res.tokenEndpointAuthSigningAlgorithm = mapString(opts, "token_endpoint_auth_signing_alg")
+	res.dpopSigningAlgorithm = mapString(opts, "dpop_signing_alg")
+	res.idTokenSigningAlgorithms = mapStrings(opts, "id_token_signed_response_algs")
+	res.pushedAuthorizationRequestsEnabled = mapBool(opts, "enable_pushed_authorization_requests")
+	res.backChannelNonceEnabled = mapBool(opts, "send_back_channel_nonce")
+	res.idTokenEncryptionRequired = mapBool(opts, "require_id_token_encrypted_response")
+	res.idTokenEncryptionAlgorithm = mapString(opts, "id_token_encrypted_response_alg")
+	res.idTokenContentEncryptionAlgorithms = mapStrings(opts, "id_token_encrypted_response_encs")
+	if *strategy != "oidc" {
+		return res
+	}
+	res.userinfoEncryptionRequired = mapBool(opts, "require_userinfo_encrypted_response")
+	res.userinfoEncryptionAlgorithm = mapString(opts, "userinfo_encrypted_response_alg")
+	res.userinfoContentEncryptionAlgorithms = mapStrings(opts, "userinfo_encrypted_response_encs")
+	res.userinfoSigningRequired = mapBool(opts, "require_userinfo_signed_response")
+	res.userinfoSigningAlgorithms = mapStrings(opts, "userinfo_signed_response_algs")
+	return res
+}
+
 // newMqlAuth0Connection maps a single SDK connection to its MQL resource,
-// promoting the database-strategy password and MFA options to typed fields.
+// promoting the database-strategy password and MFA options and the OIDC/Okta
+// token settings to typed fields.
 func newMqlAuth0Connection(runtime *plugin.Runtime, id, name, strategy *string, isDomain *bool, options *management.ConnectionOptions) (plugin.Resource, error) {
 	var opts map[string]any
 	if options != nil {
 		opts = *options
 	}
 	db := connectionDatabaseOptions(strategy, opts)
+	oidc := connectionOidcOptions(strategy, opts)
 
 	var optionsDict any
 	if opts != nil {
@@ -107,6 +157,21 @@ func newMqlAuth0Connection(runtime *plugin.Runtime, id, name, strategy *string, 
 		"otpEmailExpiry":            llx.IntDataPtr(db.otp.emailExpiry),
 		"otpPhoneLength":            llx.IntDataPtr(db.otp.phoneLength),
 		"otpPhoneExpiry":            llx.IntDataPtr(db.otp.phoneExpiry),
+
+		"tokenEndpointAuthMethod":             llx.StringDataPtr(oidc.tokenEndpointAuthMethod),
+		"tokenEndpointAuthSigningAlgorithm":   llx.StringDataPtr(oidc.tokenEndpointAuthSigningAlgorithm),
+		"dpopSigningAlgorithm":                llx.StringDataPtr(oidc.dpopSigningAlgorithm),
+		"idTokenSigningAlgorithms":            stringListData(oidc.idTokenSigningAlgorithms),
+		"pushedAuthorizationRequestsEnabled":  llx.BoolDataPtr(oidc.pushedAuthorizationRequestsEnabled),
+		"backChannelNonceEnabled":             llx.BoolDataPtr(oidc.backChannelNonceEnabled),
+		"idTokenEncryptionRequired":           llx.BoolDataPtr(oidc.idTokenEncryptionRequired),
+		"idTokenEncryptionAlgorithm":          llx.StringDataPtr(oidc.idTokenEncryptionAlgorithm),
+		"idTokenContentEncryptionAlgorithms":  stringListData(oidc.idTokenContentEncryptionAlgorithms),
+		"userinfoEncryptionRequired":          llx.BoolDataPtr(oidc.userinfoEncryptionRequired),
+		"userinfoEncryptionAlgorithm":         llx.StringDataPtr(oidc.userinfoEncryptionAlgorithm),
+		"userinfoContentEncryptionAlgorithms": stringListData(oidc.userinfoContentEncryptionAlgorithms),
+		"userinfoSigningRequired":             llx.BoolDataPtr(oidc.userinfoSigningRequired),
+		"userinfoSigningAlgorithms":           stringListData(oidc.userinfoSigningAlgorithms),
 	})
 	if err != nil {
 		return nil, err
