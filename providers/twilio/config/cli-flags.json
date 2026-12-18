@@ -1,0 +1,25 @@
+{
+  "connectors": [
+    {
+      "name": "twilio",
+      "flags": [
+        {
+          "long": "account-sid",
+          "type": "String"
+        },
+        {
+          "long": "api-key",
+          "type": "String"
+        },
+        {
+          "long": "api-secret",
+          "type": "String"
+        },
+        {
+          "long": "auth-token",
+          "type": "String"
+        }
+      ]
+    }
+  ]
+}
