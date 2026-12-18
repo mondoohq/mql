@@ -9003,13 +9003,13 @@ private aws.codebuild.project @defaults("arn name") {
   securityGroups() []aws.ec2.securitygroup
   // Build environment type
   //
-  // One of: LINUX_CONTAINER, LINUX_GPU_CONTAINER, WINDOWS_SERVER_2019_CONTAINER, ARM_CONTAINER, LINUX_LAMBDA_CONTAINER, ARM_LAMBDA_CONTAINER, MAC_ARM, WINDOWS_CONTAINER, WINDOWS_SERVER_2022_CONTAINER, LINUX_EC2, ARM_EC2, WINDOWS_EC2.
+  // One of: LINUX_CONTAINER, LINUX_GPU_CONTAINER, WINDOWS_SERVER_2019_CONTAINER, ARM_CONTAINER, LINUX_LAMBDA_CONTAINER, ARM_LAMBDA_CONTAINER, MAC_ARM, WINDOWS_CONTAINER, WINDOWS_SERVER_2022_CONTAINER, LINUX_EC2, ARM_EC2, WINDOWS_EC2, ARM_LAMBDA_MICROVM.
   environmentType string
   // Docker image tag or digest used for the build environment
   environmentImage string
   // Compute size used for builds
   //
-  // One of: BUILD_GENERAL1_SMALL, BUILD_GENERAL1_MEDIUM, BUILD_GENERAL1_LARGE, BUILD_GENERAL1_XLARGE, BUILD_GENERAL1_2XLARGE, BUILD_LAMBDA_1GB through BUILD_LAMBDA_10GB, ATTRIBUTE_BASED_COMPUTE, or CUSTOM_INSTANCE_TYPE.
+  // One of: BUILD_GENERAL1_SMALL, BUILD_GENERAL1_MEDIUM, BUILD_GENERAL1_LARGE, BUILD_GENERAL1_XLARGE, BUILD_GENERAL1_2XLARGE, BUILD_LAMBDA_1GB through BUILD_LAMBDA_10GB, BUILD_MICROVM_BASE_512MB through BUILD_MICROVM_BASE_8GB, ATTRIBUTE_BASED_COMPUTE, or CUSTOM_INSTANCE_TYPE.
   environmentComputeType string
   // ARN of an S3 object containing the PEM-encoded certificate for the build environment
   environmentCertificate string
@@ -13801,9 +13801,9 @@ private aws.cloudwatch.loggroup @defaults("arn") {
   deletionProtectionEnabled bool
   // Log class
   //
-  // One of STANDARD, INFREQUENT_ACCESS, or DELIVERY. STANDARD supports the
-  // full feature set of CloudWatch Logs; INFREQUENT_ACCESS supports a
-  // reduced feature set at lower cost; DELIVERY is reserved for Lambda log
+  // One of STANDARD, INFREQUENT_ACCESS, ESSENTIALS, or DELIVERY. STANDARD
+  // supports the full feature set of CloudWatch Logs; INFREQUENT_ACCESS and
+  // ESSENTIALS support a reduced feature set at lower cost; DELIVERY is reserved for Lambda log
   // delivery to S3 or Firehose with a one-day retention.
   logGroupClass string
   // Number of bytes stored in the log group

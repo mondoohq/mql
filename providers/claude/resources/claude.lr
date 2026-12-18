@@ -2002,10 +2002,11 @@ claude.organization.workspace @defaults("id name") {
   humanReviewEnabled() bool
   // Where safeguards data retained for the workspace is stored
   //
-  // One of internal or external. External sends the data Anthropic's
+  // One of internal, external, or none. External sends the data Anthropic's
   // safeguards systems retain to an External Storage bucket the
   // organization owns. Internal sends it to Anthropic's storage or, on a
-  // cloud provider's platform, to that provider's storage. A recent change
+  // cloud provider's platform, to that provider's storage. None means the
+  // organization's zero data retention applies. A recent change
   // may not have taken effect yet. Null when the organization is not
   // enabled for this setting.
   safeguardsStorageType() string

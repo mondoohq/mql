@@ -3290,9 +3290,10 @@ private gitlab.project.pipelineSchedule @defaults("id description cron active") 
   lastPipelineRef() string
   // Status of the most recent scheduled pipeline
   //
-  // One of `created`, `waiting_for_resource`, `preparing`, `pending`,
-  // `running`, `success`, `failed`, `canceled`, `skipped`, `manual`, or
-  // `scheduled`. Empty when the schedule has never run.
+  // One of `created`, `waiting_for_resource`, `preparing`,
+  // `waiting_for_callback`, `pending`, `running`, `success`, `failed`,
+  // `canceling`, `canceled`, `skipped`, `manual`, or `scheduled`. Empty when
+  // the schedule has never run.
   lastPipelineStatus() string
 }
 

@@ -1344,7 +1344,7 @@ databricks.connection @defaults("name connectionType credentialType owner") {
   // External system the connection reaches
   //
   // One of AWS_SECRETS_MANAGER, AZURE_KEY_VAULT, BIGQUERY, CONFLUENCE,
-  // DATABRICKS, DYNAMICS365, GA4_RAW_DATA, GITHUB, GLUE, GOOGLE_ADS,
+  // DATABRICKS, DBT_PLATFORM, DYNAMICS365, GA4_RAW_DATA, GITHUB, GLUE, GOOGLE_ADS,
   // HIVE_METASTORE, HTTP, HUBSPOT, JDBC, META_MARKETING, MYSQL, NETSUITE,
   // ORACLE, OUTLOOK, POSTGRESQL, POWER_BI, REDSHIFT, SALESFORCE,
   // SALESFORCE_DATA_CLOUD, SERVICENOW, SMARTSHEET, SNOWFLAKE, SQLDW,
@@ -1624,7 +1624,7 @@ databricks.deltaSharingRecipient @defaults("name authenticationType activated") 
   // Authentication type
   //
   // One of TOKEN (open sharing secured by a bearer token), DATABRICKS
-  // (Databricks-to-Databricks sharing between metastores),
+  // (Databricks-to-Databricks sharing between metastores), EMAIL,
   // OAUTH_CLIENT_CREDENTIALS, or OIDC_FEDERATION.
   authenticationType string
   // Whether the recipient's activation URL has been exercised

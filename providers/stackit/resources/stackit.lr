@@ -5095,18 +5095,19 @@ private stackit.alb.customRule @defaults("id action severity") {
 // Single match condition of a custom Web Application Firewall rule. The
 // condition tests a request variable against a value using an operator,
 // after applying any transformations. For example variableType
-// REQUEST_HEADERS with variableValue "User-Agent", operatorType CONTAINS
-// with operatorValue "curl", and a LOWERCASE transformation.
+// VARIABLE_REQUEST_HEADERS with variableValue "User-Agent", operatorType
+// OPERATOR_CONTAINS with operatorValue "curl", and a TRANSFORMATION_LOWERCASE
+// transformation.
 private stackit.alb.customRuleCondition @defaults("variableType operatorType operatorValue") {
-  // Request attribute the condition inspects (for example REQUEST_HEADERS, REQUEST_URI)
+  // Request attribute the condition inspects (for example VARIABLE_REQUEST_HEADERS, VARIABLE_REQUEST_URI_RAW)
   variableType string
   // Specifier for the variable, such as a header name (empty when not applicable)
   variableValue string
-  // Operator applied to the variable (for example CONTAINS, EQUALS, REGEX)
+  // Operator applied to the variable (for example OPERATOR_CONTAINS, OPERATOR_EQ, OPERATOR_RX)
   operatorType string
   // Value the operator compares the variable against
   operatorValue string
-  // Transformations applied to the variable before evaluation (for example LOWERCASE, URL_DECODE)
+  // Transformations applied to the variable before evaluation (for example TRANSFORMATION_LOWERCASE, TRANSFORMATION_URL_DECODE)
   transformations []string
 }
 

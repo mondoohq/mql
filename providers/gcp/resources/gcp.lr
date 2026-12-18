@@ -19980,7 +19980,7 @@ private gcp.project.identityPlatformService.config @defaults("mfaState improvedE
   passwordPolicyConstraints dict
   // reCAPTCHA enforcement state for email/password flows, one of OFF, AUDIT, or ENFORCE
   recaptchaEmailPasswordEnforcementState string
-  // reCAPTCHA enforcement state for phone flows, one of OFF, AUDIT, or ENFORCE
+  // reCAPTCHA enforcement state for phone flows, one of OFF or ENFORCE
   recaptchaPhoneEnforcementState string
   // Whether the reCAPTCHA account defender is used
   recaptchaUseAccountDefender bool
@@ -20045,7 +20045,7 @@ private gcp.project.identityPlatformService.tenant @defaults("displayName tenant
   passwordPolicyEnforcementState string
   // reCAPTCHA enforcement state for email/password flows, one of OFF, AUDIT, or ENFORCE
   recaptchaEmailPasswordEnforcementState string
-  // reCAPTCHA enforcement state for phone flows, one of OFF, AUDIT, or ENFORCE
+  // reCAPTCHA enforcement state for phone flows, one of OFF or ENFORCE
   recaptchaPhoneEnforcementState string
   // Test phone numbers and codes usable for multi-factor authentication
   testPhoneNumbers map[string]string
