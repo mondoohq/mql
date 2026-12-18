@@ -303,6 +303,7 @@ use (
    ./mql/providers/elasticsearch
    ./mql/providers/exoscale
    ./mql/providers/fastly
+   ./mql/providers/flyio
    ./mql/providers/gcp
    ./mql/providers/github
    ./mql/providers/gitlab

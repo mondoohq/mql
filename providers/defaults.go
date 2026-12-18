@@ -563,6 +563,22 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"flyio": {
+		Provider: &plugin.Provider{
+			Name:            "flyio",
+			ID:              "go.mondoo.com/mql/providers/flyio",
+			ConnectionTypes: []string{"flyio"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "flyio",
+					Use:   "flyio",
+					Short: "a Fly.io organization",
+				},
+			},
+		},
+	},
+
 	"fortios": {
 		Provider: &plugin.Provider{
 			Name:            "fortios",

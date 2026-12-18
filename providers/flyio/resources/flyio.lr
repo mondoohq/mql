@@ -1,0 +1,399 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+import core
+
+option provider = "go.mondoo.com/mql/providers/flyio"
+option go_package = "go.mondoo.com/mql/providers/flyio/resources"
+option root = "flyio"
+
+// Fly.io organization scanned by the API token
+//
+// The Fly.io organization the token is scoped to. `apps` lists every app in
+// it with its machines, volumes, IP addresses, TLS certificates and secret
+// names. The organization itself, with its members, tokens and WireGuard
+// peers, is `flyio.organization`.
+flyio @root {
+  // Apps in the organization
+  apps() []flyio.app
+}
+
+// Fly.io organization
+//
+// The Fly.io organization the scan is scoped to, including its type
+// (PERSONAL or SHARED), plan, members and their roles, limited-access tokens
+// such as deploy and org tokens, and WireGuard peers into its private network.
+// `flyio.organization` reads it; a `slug` other than the scanned
+// organization's is not found.
+flyio.organization @defaults("slug type") {
+  init(slug? string)
+  // Unique organization identifier
+  id string
+  // Display name
+  name string
+  // URL-safe slug, for example `personal` or `acme`
+  slug string
+  // Organization type
+  //
+  // One of PERSONAL or SHARED.
+  type string
+  // Whether the organization is on a paid plan
+  paidPlan bool
+  // Role of the token's principal in the organization
+  viewerRole string
+  // Whether any other organization may replay requests into this organization's network
+  allowAllCrossNetworkReplays bool
+  // Slugs of the organizations allowed to replay requests into this organization's network
+  allowedReplaySourceOrganizationSlugs []string
+  // Members of the organization and their roles
+  members() []flyio.organization.member
+  // Limited-access tokens of the organization, such as deploy and org tokens
+  tokens() []flyio.token
+  // WireGuard peers connected to the organization's private network
+  wireGuardPeers() []flyio.wireGuardPeer
+  // Apps in the organization
+  apps() []flyio.app
+}
+
+// Fly.io organization member
+//
+// A user's membership in a Fly.io organization: the user's identity, the
+// role (ADMIN or MEMBER), when they joined, and whether the account has
+// two-factor authentication turned on.
+private flyio.organization.member @defaults("email role") {
+  // Unique user identifier
+  id string
+  // User's display name
+  name string
+  // User's email address
+  email string
+  // Role in the organization
+  //
+  // One of ADMIN or MEMBER.
+  role string
+  // Time the user joined the organization
+  joinedAt time
+  // Whether the member receives the organization's alerts
+  alertsEnabled bool
+  // Whether the user's account has two-factor authentication turned on
+  //
+  // Null when the API does not disclose it for this user.
+  twoFactorEnabled() bool
+  // Limited-access tokens of the organization that the member created
+  tokens() []flyio.token
+}
+
+// Fly.io limited-access token
+//
+// Metadata of a limited-access token, such as a deploy token for one app or
+// an org token. Holds its name, profile, creation and expiry times, and
+// whether it was revoked. The token value is never read.
+private flyio.token @defaults("name profile expiresAt") {
+  // Unique token identifier
+  id string
+  // Token name
+  name string
+  // Token profile, which sets what the token may do, for example `deploy` or `org`
+  profile string
+  // Parameters of the token profile, such as the app a deploy token is limited to
+  profileParams dict
+  // Time the token was created
+  createdAt time
+  // Time the token expires
+  expiresAt time
+  // Time the token was revoked, null while the token is active
+  revokedAt time
+  // Principal that revoked the token, null while the token is active
+  //
+  // Fly reports it as free-form text, usually the email address of the user
+  // who revoked the token.
+  revokedBy string
+  // Organization member who created the token
+  //
+  // Null when the creator is no longer a member of the organization.
+  createdBy() flyio.organization.member
+  // App a deploy token is limited to
+  //
+  // Null for a token that is not limited to one app, or when the app is no
+  // longer in the organization.
+  app() flyio.app
+}
+
+// Fly.io WireGuard peer
+//
+// A WireGuard peer connected to an organization's private network, with its
+// name, region, public key and private-network address.
+private flyio.wireGuardPeer @defaults("name region") {
+  // Unique peer identifier
+  id string
+  // Peer name
+  name string
+  // Region of the gateway the peer connects through
+  region string
+  // Peer's address in the organization's private network
+  peerIp string
+  // Peer's WireGuard public key
+  publicKey string
+  // Name of the custom private network the peer belongs to, empty for the default network
+  network string
+}
+
+// Fly.io app
+//
+// A Fly.io app, with its status and private network, plus the machines,
+// volumes, IP addresses, TLS certificates, secret names and deploy tokens
+// that belong to it. Select one with
+// `flyio.apps.where(name == "my-app")`.
+private flyio.app @defaults("name status") {
+  // Unique app identifier
+  id string
+  // App name
+  name string
+  // App status
+  //
+  // One of pending, deployed or suspended.
+  status string
+  // Name of the private network the app is attached to, `default` unless a custom network was set
+  network string
+  // IPv6 range of the app's private network
+  networkCidr string
+  // Number of machines in the app
+  machineCount int
+  // Number of volumes in the app
+  volumeCount int
+  // Organization the app belongs to
+  organization() flyio.organization
+  // Machines of the app
+  machines() []flyio.machine
+  // Volumes of the app
+  volumes() []flyio.volume
+  // IP addresses allocated to the app
+  ipAddresses() []flyio.ipAddress
+  // Shared public IPv4 address of the app, null when the app has none
+  sharedIpAddress() string
+  // Whether the app is reachable from the internet
+  //
+  // True when the app has a shared public IPv4 address or any public IP
+  // address in `ipAddresses`.
+  isPublic() bool
+  // TLS certificates for the app's custom hostnames
+  certificates() []flyio.certificate
+  // Secrets of the app, by name and digest only
+  secrets() []flyio.app.secret
+  // Limited-access tokens scoped to the app, such as deploy tokens
+  tokens() []flyio.token
+}
+
+// Fly.io machine
+//
+// A Fly Machine, with its region, state, image, guest size, the services and
+// ports it exposes, health checks, restart policy and the volumes it mounts.
+// `publicPortRanges` and `publicPorts` list the ports its services accept
+// through the Fly proxy.
+private flyio.machine @defaults("name region state") {
+  // Unique machine identifier
+  id string
+  // Machine name
+  name string
+  // Machine state, for example started, stopped or suspended
+  state string
+  // Region the machine runs in, for example `ams`
+  region string
+  // Machine's address in the organization's private network
+  privateIp string
+  // Time the machine was created
+  createdAt time
+  // Time the machine was last updated
+  updatedAt time
+  // Image the machine runs
+  image string
+  // Image reference
+  //
+  // Holds `registry`, `repository`, `tag` and `digest`.
+  imageRef dict
+  // CPU kind, `shared` or `performance`
+  cpuKind string
+  // Number of CPUs
+  cpus int
+  // Memory in megabytes
+  memoryMb int
+  // Services the machine exposes through the Fly proxy
+  //
+  // Each entry holds `protocol`, `internalPort`, `autostop` (off, stop or
+  // suspend), `autostart`, `minMachinesRunning`, `ports` (each with `port`,
+  // `startPort`, `endPort`, `handlers`, `forceHttps` and `tlsVersions`) and
+  // `checks`.
+  services []dict
+  // Port ranges the machine's services accept through the Fly proxy
+  //
+  // Each entry holds `start` and `end`, inclusive. Overlapping and adjacent
+  // ranges are merged, a single port is a range whose `start` equals `end`.
+  // A port is reachable from the internet only when the app is public
+  // (`app.isPublic`).
+  publicPortRanges []dict
+  // Every port the machine's services accept through the Fly proxy
+  //
+  // The ports of `publicPortRanges`, one by one, for checks such as
+  // `publicPorts.contains(22)`.
+  publicPorts() []int
+  // Health checks on the machine
+  //
+  // Each entry holds `name`, `type`, `kind`, `port`, `interval`, `timeout`,
+  // `gracePeriod`, `method`, `path` and `protocol`.
+  checks []dict
+  // Current status of the machine's health checks
+  //
+  // Each entry holds `name`, `status` (passing, warning or critical) and
+  // `updatedAt`.
+  checkStatuses []dict
+  // Restart policy
+  //
+  // One of no, always or on-failure.
+  restartPolicy string
+  // Maximum number of restarts under the on-failure policy
+  restartMaxRetries int
+  // Whether the machine is destroyed once it exits
+  autoDestroy bool
+  // Run schedule, for example `daily`, empty for an always-on machine
+  schedule string
+  // Names of the machine's environment variables, values are not read
+  environmentVariableNames []string
+  // Metadata labels of the machine
+  metadata map[string]string
+  // Status of the host the machine runs on
+  //
+  // One of ok, unknown or unreachable.
+  hostStatus string
+  // Volume mounts
+  //
+  // Each entry holds `volume`, `path` and `name`.
+  mounts []dict
+  // Volumes the machine mounts
+  volumes() []flyio.volume
+  // App the machine belongs to
+  app() flyio.app
+}
+
+// Fly.io volume
+//
+// A Fly volume, with its size, region, encryption, snapshot retention and
+// daily backup setting, and the machine it is attached to.
+private flyio.volume @defaults("name region sizeGb encrypted") {
+  // Unique volume identifier
+  id string
+  // Volume name
+  name string
+  // Volume state, for example created or destroyed
+  state string
+  // Size in gigabytes
+  sizeGb int
+  // Region the volume is in
+  region string
+  // Hardware zone the volume is in
+  zone string
+  // Whether the volume is encrypted at rest
+  encrypted bool
+  // Time the volume was created
+  createdAt time
+  // Number of days snapshots are retained
+  snapshotRetentionDays int
+  // Whether daily automatic snapshots are taken
+  autoBackupEnabled bool
+  // Filesystem type, `ext4` or `raw`
+  filesystemType string
+  // Machine the volume is attached to
+  attachedMachine() flyio.machine
+  // App the volume belongs to
+  app() flyio.app
+}
+
+// Fly.io IP address
+//
+// An IP address allocated to an app. The `type` field tells a dedicated public
+// IPv4 (`v4`), a public IPv6 (`v6`), the shared IPv4 (`shared_v4`) and a
+// private Flycast address (`private_v6`) apart.
+private flyio.ipAddress @defaults("address type") {
+  // Unique IP address identifier
+  id string
+  // The IP address
+  address string
+  // Address type
+  //
+  // One of v4, v6, shared_v4 or private_v6.
+  type string
+  // Region the address is allocated in, `global` for anycast addresses
+  region string
+  // Time the address was allocated
+  createdAt time
+  // Name of the private network a Flycast address is reachable from
+  network string
+  // Service name of a Flycast address
+  serviceName string
+  // Whether the address is reachable from the internet
+  isPublic bool
+  // App the address is allocated to
+  app() flyio.app
+}
+
+// Fly.io TLS certificate
+//
+// A TLS certificate for a custom hostname of an app, with its validation
+// state, issuing authority and the expiry of each issued certificate.
+private flyio.certificate @defaults("hostname status expiresAt") {
+  // Unique certificate identifier
+  id string
+  // Hostname the certificate is for
+  hostname string
+  // Time the certificate was added
+  createdAt time
+  // Certificate status, for example `Ready` or `Awaiting configuration`
+  status string
+  // Whether the hostname's DNS is configured to reach the app
+  dnsConfigured bool
+  // Whether Fly checks the certificate
+  checkEnabled bool
+  // Whether the ACME DNS-01 challenge is configured
+  acmeDnsConfigured bool
+  // Whether the ACME TLS-ALPN-01 challenge is configured
+  acmeAlpnConfigured bool
+  // Whether the ACME HTTP-01 challenge is configured
+  acmeHttpConfigured bool
+  // Whether the hostname is an apex domain
+  isApex bool
+  // Whether the hostname is a wildcard
+  isWildcard bool
+  // Certificate authority that issued the certificate, for example `lets_encrypt`
+  certificateAuthority string
+  // Source of the certificate, for example `fly` or `custom`
+  source string
+  // DNS provider of the hostname
+  dnsProvider string
+  // Hostname of the DNS record that validates ownership
+  dnsValidationHostname string
+  // Target of the DNS record that validates ownership
+  dnsValidationTarget string
+  // Instructions for the DNS record that validates ownership
+  dnsValidationInstructions string
+  // Issued certificates
+  //
+  // Each entry holds `type` (rsa or ecdsa) and `expiresAt` (an RFC 3339
+  // timestamp in UTC, null when Fly reports none).
+  issued []dict
+  // Earliest expiry among the issued certificates, null when none is issued
+  expiresAt time
+}
+
+// Fly.io app secret
+//
+// The name and digest of a secret set on an app. The digest changes when the
+// value changes. The value is never read.
+private flyio.app.secret @defaults("name") {
+  // Secret name
+  name string
+  // Digest of the secret's value
+  digest string
+  // Time the secret was created
+  createdAt time
+  // Time the secret was last updated
+  updatedAt time
+}
