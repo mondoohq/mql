@@ -1,0 +1,18 @@
+{
+  "members": [
+    {
+      "user": {
+        "id": "P0XJYI9",
+        "type": "user_reference",
+        "summary": "Jane Doe",
+        "self": "https://api.pagerduty.com/users/P0XJYI9",
+        "html_url": "https://subdomain.pagerduty.com/users/P0XJYI9"
+      },
+      "role": "manager"
+    }
+  ],
+  "limit": 100,
+  "offset": 0,
+  "more": false,
+  "total": null
+}

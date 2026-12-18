@@ -340,6 +340,7 @@ use (
    ./mql/providers/openai
    ./mql/providers/opensearch
    ./mql/providers/openstack
+   ./mql/providers/pagerduty
    ./mql/providers/portainer
    ./mql/providers/postgresdb
    ./mql/providers/proxmox

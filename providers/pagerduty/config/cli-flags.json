@@ -1,0 +1,18 @@
+{
+  "connectors": [
+    {
+      "name": "pagerduty",
+      "flags": [
+        {
+          "long": "region",
+          "type": "String",
+          "default": "us"
+        },
+        {
+          "long": "token",
+          "type": "String"
+        }
+      ]
+    }
+  ]
+}
