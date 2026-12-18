@@ -39,6 +39,8 @@ exoscale @root {
   sshKeys() []exoscale.sshKey
   // Private networks in all zones
   privateNetworks() []exoscale.privateNetwork
+  // VPCs of the organization
+  vpcs() []exoscale.vpc
   // Elastic IPs in all zones
   elasticIps() []exoscale.elasticIp
   // Network load balancers in all zones
@@ -155,6 +157,8 @@ private exoscale.compute.instance @defaults("name zone state") {
   ipForwarding() bool
   // Whether application-consistent snapshots are enabled
   applicationConsistentSnapshotEnabled() bool
+  // VPC subnets the instance is attached to
+  vpcSubnets() []exoscale.vpc.subnet
   // Elastic IPs attached to the instance
   elasticIps() []exoscale.elasticIp
   // Anti-affinity groups the instance belongs to
@@ -295,6 +299,11 @@ private exoscale.compute.instancePool @defaults("name zone state size") {
   publicIpAssignment string
   // Whether IPv6 is enabled on pool members
   ipv6Enabled bool
+  // Whether IP forwarding is enabled on pool members
+  //
+  // Lets pool members route traffic in their VPC. Null when the API does not
+  // report it.
+  ipForwarding bool
   // Instances in the pool
   instances() []exoscale.compute.instance
   // Security groups attached to pool members
@@ -307,6 +316,8 @@ private exoscale.compute.instancePool @defaults("name zone state size") {
   elasticIps() []exoscale.elasticIp
   // SSH keys installed on pool members
   sshKeys() []exoscale.sshKey
+  // VPC subnets pool members are attached to
+  vpcSubnets() []exoscale.vpc.subnet
 }
 
 // Exoscale compute instance snapshot
@@ -348,6 +359,8 @@ private exoscale.securityGroup @defaults("name") {
   description string
   // External source CIDRs added to the group (for example, a load balancer's addresses)
   externalSources []string
+  // Labels
+  labels map[string]string
   // Ingress and egress rules
   rules() []exoscale.securityGroup.rule
   // Organization the security group belongs to
@@ -450,6 +463,59 @@ private exoscale.privateNetwork @defaults("name zone") {
   // DNS search domains advertised by DHCP
   domainSearch []string
   // Instances holding a DHCP lease on the network
+  instances() []exoscale.compute.instance
+}
+
+// Exoscale VPC
+//
+// A virtual private cloud of the organization, with its labels, the DHCP
+// options it advertises (DNS and NTP servers, search domains), whether it is
+// the organization's default VPC, and its subnets.
+private exoscale.vpc @defaults("name isDefault") {
+  // VPC ID
+  id string
+  // VPC name
+  name string
+  // VPC description
+  description string
+  // Whether this is the organization's default VPC
+  isDefault bool
+  // Labels
+  labels map[string]string
+  // Creation timestamp
+  createdAt time
+  // DNS servers advertised by DHCP
+  dnsServers []string
+  // NTP servers advertised by DHCP
+  ntpServers []string
+  // DNS search domains advertised by DHCP
+  domainSearch []string
+  // Subnets of the VPC
+  subnets() []exoscale.vpc.subnet
+}
+
+// Exoscale VPC subnet
+//
+// A subnet of a VPC, with its IPv4 block, address space, labels, and the
+// compute instances attached to it.
+private exoscale.vpc.subnet @defaults("name ipv4Block") {
+  // Subnet ID
+  id string
+  // Subnet name
+  name string
+  // Subnet description
+  description string
+  // Address space of the subnet, for example private
+  addressSpace string
+  // IPv4 block of the subnet in CIDR notation
+  ipv4Block string
+  // Labels
+  labels map[string]string
+  // Creation timestamp
+  createdAt time
+  // VPC the subnet belongs to
+  vpc() exoscale.vpc
+  // Compute instances attached to the subnet
   instances() []exoscale.compute.instance
 }
 
@@ -701,6 +767,33 @@ private exoscale.sks.nodepool @defaults("name zone version size") {
   kubeletMaxPods int
   // Add-ons enabled on the node pool
   addons []string
+  // Whether IP forwarding is enabled on the nodes
+  //
+  // Lets the nodes route traffic in their VPC. Applies to nodes created after
+  // the setting changed. Null when the API does not report it.
+  ipForwarding bool
+  // Resources reserved for Kubernetes system daemons on each node
+  //
+  // Keyed by cpu, memory, and ephemeral-storage, with Kubernetes quantities as
+  // values (for example `200m` or `512Mi`). Null when no reservation is set.
+  kubeReserved map[string]string
+  // Resources reserved for operating system daemons on each node
+  //
+  // Keyed by cpu, memory, and ephemeral-storage, with Kubernetes quantities as
+  // values. Null when no reservation is set.
+  systemReserved map[string]string
+  // Kubelet CPU manager policy: none or static
+  //
+  // Null when the node pool has no CPU manager configuration.
+  cpuManagerPolicy string
+  // Kubelet CPU manager policy options
+  //
+  // Null when the node pool has no CPU manager configuration.
+  cpuManagerPolicyOptions []string
+  // Kubelet CPU manager reconcile period, for example 10s
+  //
+  // Null when the node pool has no CPU manager configuration.
+  cpuManagerReconcilePeriod string
   // Cluster the node pool belongs to
   cluster() exoscale.sks.cluster
   // Instance pool backing the node pool
@@ -711,6 +804,8 @@ private exoscale.sks.nodepool @defaults("name zone version size") {
   privateNetworks() []exoscale.privateNetwork
   // Anti-affinity groups of the nodes
   antiAffinityGroups() []exoscale.antiAffinityGroup
+  // VPC subnets the nodes are attached to
+  vpcSubnets() []exoscale.vpc.subnet
 }
 
 // Exoscale block storage volume
@@ -839,6 +934,65 @@ private exoscale.dbaas.service @defaults("name type zone state") {
   // reachable. Null when ipFilter admits the internet but the API reports no
   // components.
   internetReachable() bool
+  // Whether the Kafka broker accepts OAUTHBEARER tokens for any audience
+  //
+  // True when the broker accepts a JWT without checking its audience, which
+  // applies when no expected audience is configured. Reports the documented
+  // default (false) when the setting is unset. Null for services that are not
+  // Kafka.
+  kafkaOauthbearerAllowUnverifiedAudience() bool
+  // Whether the Kafka broker accepts OAUTHBEARER tokens from any issuer
+  //
+  // True when the broker accepts a JWT without checking its issuer, which
+  // applies when no expected issuer is configured. Reports the documented
+  // default (false) when the setting is unset. Null for services that are not
+  // Kafka.
+  kafkaOauthbearerAllowUnverifiedIssuer() bool
+  // Kafka audit log configuration
+  //
+  // With `recordType` (user_operations for individual Kafka API calls,
+  // user_activity for higher-level user actions), `groupBy` (user or
+  // user_and_ip), `includeDenials` (whether denied authorization attempts are
+  // logged), and `aggregationPeriodSeconds`. Null when audit logging is not
+  // enabled or the service is not Kafka.
+  kafkaAuditLog() dict
+  // Kafka broker settings
+  //
+  // The broker configuration values set on the service, keyed by their API
+  // names (for example `auto_create_topics_enable`, `min_insync_replicas`, or
+  // `log_retention_hours`). Settings left at their default are absent. The
+  // JWKS endpoint URL is left out. Null for services that are not Kafka.
+  kafkaSettings() dict
+  // Whether the Schema Registry validates OAuth bearer tokens
+  //
+  // Reports the documented default (false) when the setting is unset. Null for
+  // services that are not Kafka.
+  schemaRegistryOauthbearerAuthenticationEnabled() bool
+  // Whether the Schema Registry enforces role-based authorization from the token's roles claim
+  //
+  // Reports the documented default (false) when the setting is unset. Null for
+  // services that are not Kafka.
+  schemaRegistryOauthbearerAuthorizationEnabled() bool
+  // Whether MySQL grants EXECUTE and ALTER ROUTINE to the creator of a stored routine
+  //
+  // Null when the setting is unset, which leaves the MySQL server default in
+  // place, or when the service is not MySQL.
+  mysqlAutomaticSpPrivileges() bool
+  // Maximum number of simultaneous MySQL client connections
+  //
+  // Null when the setting is unset, which leaves the plan limit in place, or
+  // when the service is not MySQL.
+  mysqlMaxConnections() int
+  // Maximum number of simultaneous connections per MySQL user account
+  //
+  // 0 means no per-account limit, which is also the default when the setting
+  // is unset. Null for services that are not MySQL.
+  mysqlMaxUserConnections() int
+  // Whether the MySQL event scheduler is on
+  //
+  // Null when the setting is unset, which leaves the MySQL server default in
+  // place, or when the service is not MySQL.
+  mysqlEventSchedulerEnabled() bool
 }
 
 // Exoscale KMS key
