@@ -4,9 +4,11 @@
 package resources
 
 import (
+	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"sync"
 
@@ -118,6 +120,18 @@ type dbaasDetail struct {
 	maintenance *v3.DBAASServiceMaintenance
 	routes      []string
 	components  []dbaasComponent
+	// Engine settings; kafka is set only for Kafka and mysql only for MySQL.
+	kafka *kafkaEngineSettings
+	mysql *mysqlEngineSettings
+}
+
+type kafkaEngineSettings struct {
+	broker         *v3.JSONSchemaKafka
+	schemaRegistry *v3.JSONSchemaSchemaRegistry
+}
+
+type mysqlEngineSettings struct {
+	settings *v3.JSONSchemaMysql
 }
 
 // dbaasComponent is one connection endpoint of a service. Every engine has
@@ -198,9 +212,11 @@ func fetchDbaasDetail(c *v3.Client, serviceType, name string) (*dbaasDetail, str
 		if err != nil {
 			return nil, "get-dbaas-service-mysql", err
 		}
-		return newDbaasDetail(str(s.Version), s.IPFilter, s.Maintenance, mapComponents(s.Components, func(c v3.DBAASServiceMysqlComponents) dbaasComponent {
+		d := newDbaasDetail(str(s.Version), s.IPFilter, s.Maintenance, mapComponents(s.Components, func(c v3.DBAASServiceMysqlComponents) dbaasComponent {
 			return dbaasComponent{component: c.Component, host: c.Host, port: c.Port, route: string(c.Route), usage: string(c.Usage)}
-		})), "", nil
+		}))
+		d.mysql = &mysqlEngineSettings{settings: s.MysqlSettings}
+		return d, "", nil
 	case "valkey":
 		s, err := c.GetDBAASServiceValkey(ctx(), name)
 		if err != nil {
@@ -214,9 +230,11 @@ func fetchDbaasDetail(c *v3.Client, serviceType, name string) (*dbaasDetail, str
 		if err != nil {
 			return nil, "get-dbaas-service-kafka", err
 		}
-		return newDbaasDetail(str(s.Version), s.IPFilter, s.Maintenance, mapComponents(s.Components, func(c v3.DBAASServiceKafkaComponents) dbaasComponent {
+		d := newDbaasDetail(str(s.Version), s.IPFilter, s.Maintenance, mapComponents(s.Components, func(c v3.DBAASServiceKafkaComponents) dbaasComponent {
 			return dbaasComponent{component: c.Component, host: c.Host, port: c.Port, route: string(c.Route), usage: string(c.Usage), kafkaAuth: string(c.KafkaAuthenticationMethod)}
-		})), "", nil
+		}))
+		d.kafka = &kafkaEngineSettings{broker: s.KafkaSettings, schemaRegistry: s.SchemaRegistrySettings}
+		return d, "", nil
 	case "opensearch":
 		s, err := c.GetDBAASServiceOpensearch(ctx(), name)
 		if err != nil {
@@ -287,6 +305,17 @@ func (r *mqlExoscaleDbaasService) applyDetail(d *dbaasDetail) {
 	set := plugin.StateIsSet
 	r.Version.State, r.IpFilter.State, r.MaintenanceDow.State, r.MaintenanceTime.State = null, null, null, null
 	r.Endpoints.State = null
+	s := engineSettingFields(d)
+	setFromRaw(&r.KafkaOauthbearerAllowUnverifiedAudience, s["kafkaOauthbearerAllowUnverifiedAudience"])
+	setFromRaw(&r.KafkaOauthbearerAllowUnverifiedIssuer, s["kafkaOauthbearerAllowUnverifiedIssuer"])
+	setFromRaw(&r.KafkaAuditLog, s["kafkaAuditLog"])
+	setFromRaw(&r.KafkaSettings, s["kafkaSettings"])
+	setFromRaw(&r.SchemaRegistryOauthbearerAuthenticationEnabled, s["schemaRegistryOauthbearerAuthenticationEnabled"])
+	setFromRaw(&r.SchemaRegistryOauthbearerAuthorizationEnabled, s["schemaRegistryOauthbearerAuthorizationEnabled"])
+	setFromRaw(&r.MysqlAutomaticSpPrivileges, s["mysqlAutomaticSpPrivileges"])
+	setFromRaw(&r.MysqlMaxConnections, s["mysqlMaxConnections"])
+	setFromRaw(&r.MysqlMaxUserConnections, s["mysqlMaxUserConnections"])
+	setFromRaw(&r.MysqlEventSchedulerEnabled, s["mysqlEventSchedulerEnabled"])
 	if d == nil {
 		return
 	}
@@ -306,6 +335,198 @@ func (r *mqlExoscaleDbaasService) applyDetail(d *dbaasDetail) {
 		r.MaintenanceDow.Data, r.MaintenanceDow.State = string(m.Dow), set
 		r.MaintenanceTime.Data, r.MaintenanceTime.State = m.Time, set
 	}
+}
+
+// setFromRaw fills a field from a computed value; nil or a nil value is null.
+func setFromRaw[T any](field *plugin.TValue[T], d *llx.RawData) {
+	if d == nil || d.Value == nil {
+		var zero T
+		field.Data, field.State = zero, plugin.StateIsSet|plugin.StateIsNull
+		return
+	}
+	field.Data, field.State = d.Value.(T), plugin.StateIsSet
+}
+
+// engineSettingFields computes the engine settings fields from the detail,
+// keyed by field name. Fields of another engine are absent, which reads as
+// null.
+func engineSettingFields(d *dbaasDetail) map[string]*llx.RawData {
+	out := map[string]*llx.RawData{}
+	if d == nil {
+		return out
+	}
+	if k := d.kafka; k != nil {
+		broker := k.broker
+		if broker == nil {
+			broker = &v3.JSONSchemaKafka{}
+		}
+		sr := k.schemaRegistry
+		if sr == nil {
+			sr = &v3.JSONSchemaSchemaRegistry{}
+		}
+		// The documented default of each flag is false.
+		out["kafkaOauthbearerAllowUnverifiedAudience"] = llx.BoolData(ptrOr(broker.SaslOauthbearerAllowUnverifiedAudience, false))
+		out["kafkaOauthbearerAllowUnverifiedIssuer"] = llx.BoolData(ptrOr(broker.SaslOauthbearerAllowUnverifiedIssuer, false))
+		out["schemaRegistryOauthbearerAuthenticationEnabled"] = llx.BoolData(ptrOr(sr.SaslOauthbearerAuthenticationEnabled, false))
+		out["schemaRegistryOauthbearerAuthorizationEnabled"] = llx.BoolData(ptrOr(sr.SaslOauthbearerAuthorizationEnabled, false))
+		out["kafkaAuditLog"] = kafkaAuditLogData(broker.AuditLog)
+		out["kafkaSettings"] = kafkaSettingsData(broker)
+	}
+	if m := d.mysql; m != nil {
+		s := m.settings
+		if s == nil {
+			s = &v3.JSONSchemaMysql{}
+		}
+		out["mysqlAutomaticSpPrivileges"] = llx.BoolDataPtr(s.AutomaticSPPrivileges)
+		// The API's minimum is 30, so 0 means the setting is unset.
+		if s.MaxConnections > 0 {
+			out["mysqlMaxConnections"] = llx.IntData(int64(s.MaxConnections))
+		}
+		// 0 is both the default and "no per-account limit".
+		out["mysqlMaxUserConnections"] = llx.IntData(int64(s.MaxUserConnections))
+		switch s.EventScheduler {
+		case v3.JSONSchemaMysqlEventSchedulerON:
+			out["mysqlEventSchedulerEnabled"] = llx.BoolData(true)
+		case v3.JSONSchemaMysqlEventSchedulerOFF:
+			out["mysqlEventSchedulerEnabled"] = llx.BoolData(false)
+		}
+	}
+	return out
+}
+
+func ptrOr[T any](p *T, def T) T {
+	if p == nil {
+		return def
+	}
+	return *p
+}
+
+// kafkaAuditLogData renders the audit log configuration; absent means audit
+// logging is off, which is null.
+func kafkaAuditLogData(a *v3.JSONSchemaKafkaAuditLog) *llx.RawData {
+	if a == nil {
+		return llx.NilData
+	}
+	var includeDenials, period any
+	if a.IncludeDenials != nil {
+		includeDenials = *a.IncludeDenials
+	}
+	if a.AggregationPeriodSec > 0 {
+		period = int64(a.AggregationPeriodSec)
+	}
+	return llx.DictData(map[string]any{
+		"recordType":               string(a.RecordType),
+		"groupBy":                  string(a.GroupBy),
+		"includeDenials":           includeDenials,
+		"aggregationPeriodSeconds": period,
+	})
+}
+
+// kafkaSettingsJWKSKey is left out of kafkaSettings: it is an outbound URL,
+// which may carry credentials.
+const kafkaSettingsJWKSKey = "sasl_oauthbearer_jwks_endpoint_url"
+
+// kafkaSettingsData renders the broker settings as set on the service, keyed
+// by their API names. Whole numbers are integers rather than JSON floats.
+func kafkaSettingsData(k *v3.JSONSchemaKafka) *llx.RawData {
+	out := map[string]any{}
+	raw, err := json.Marshal(k)
+	if err == nil {
+		_ = json.Unmarshal(raw, &out)
+	}
+	delete(out, kafkaSettingsJWKSKey)
+	return llx.DictData(wholeFloatsToInt(out))
+}
+
+func wholeFloatsToInt(v any) any {
+	switch t := v.(type) {
+	case float64:
+		if t == math.Trunc(t) && math.Abs(t) < 1<<53 {
+			return int64(t)
+		}
+		return t
+	case map[string]any:
+		for k, e := range t {
+			t[k] = wholeFloatsToInt(e)
+		}
+		return t
+	case []any:
+		for i, e := range t {
+			t[i] = wholeFloatsToInt(e)
+		}
+		return t
+	}
+	return v
+}
+
+func (r *mqlExoscaleDbaasService) kafkaOauthbearerAllowUnverifiedAudience() (bool, error) {
+	if err := r.loadDetail(); err != nil {
+		return false, err
+	}
+	return r.KafkaOauthbearerAllowUnverifiedAudience.Data, nil
+}
+
+func (r *mqlExoscaleDbaasService) kafkaOauthbearerAllowUnverifiedIssuer() (bool, error) {
+	if err := r.loadDetail(); err != nil {
+		return false, err
+	}
+	return r.KafkaOauthbearerAllowUnverifiedIssuer.Data, nil
+}
+
+func (r *mqlExoscaleDbaasService) kafkaAuditLog() (any, error) {
+	if err := r.loadDetail(); err != nil {
+		return nil, err
+	}
+	return r.KafkaAuditLog.Data, nil
+}
+
+func (r *mqlExoscaleDbaasService) kafkaSettings() (any, error) {
+	if err := r.loadDetail(); err != nil {
+		return nil, err
+	}
+	return r.KafkaSettings.Data, nil
+}
+
+func (r *mqlExoscaleDbaasService) schemaRegistryOauthbearerAuthenticationEnabled() (bool, error) {
+	if err := r.loadDetail(); err != nil {
+		return false, err
+	}
+	return r.SchemaRegistryOauthbearerAuthenticationEnabled.Data, nil
+}
+
+func (r *mqlExoscaleDbaasService) schemaRegistryOauthbearerAuthorizationEnabled() (bool, error) {
+	if err := r.loadDetail(); err != nil {
+		return false, err
+	}
+	return r.SchemaRegistryOauthbearerAuthorizationEnabled.Data, nil
+}
+
+func (r *mqlExoscaleDbaasService) mysqlAutomaticSpPrivileges() (bool, error) {
+	if err := r.loadDetail(); err != nil {
+		return false, err
+	}
+	return r.MysqlAutomaticSpPrivileges.Data, nil
+}
+
+func (r *mqlExoscaleDbaasService) mysqlMaxConnections() (int64, error) {
+	if err := r.loadDetail(); err != nil {
+		return 0, err
+	}
+	return r.MysqlMaxConnections.Data, nil
+}
+
+func (r *mqlExoscaleDbaasService) mysqlMaxUserConnections() (int64, error) {
+	if err := r.loadDetail(); err != nil {
+		return 0, err
+	}
+	return r.MysqlMaxUserConnections.Data, nil
+}
+
+func (r *mqlExoscaleDbaasService) mysqlEventSchedulerEnabled() (bool, error) {
+	if err := r.loadDetail(); err != nil {
+		return false, err
+	}
+	return r.MysqlEventSchedulerEnabled.Data, nil
 }
 
 func (r *mqlExoscaleDbaasService) version() (string, error) {

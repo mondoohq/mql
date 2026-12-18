@@ -259,6 +259,7 @@ type mqlExoscaleComputeInstancePoolInternal struct {
 	cacheAntiAffinityGroupIDs []string
 	cacheElasticIPIDs         []string
 	cacheSSHKeyNames          []string
+	cacheVpcSubnetIDs         []string
 }
 
 func (r *mqlExoscale) instancePools() ([]any, error) {
@@ -289,6 +290,7 @@ func (r *mqlExoscale) instancePools() ([]any, error) {
 			"instancePrefix":     llx.StringData(p.InstancePrefix),
 			"publicIpAssignment": llx.StringData(string(p.PublicIPAssignment)),
 			"ipv6Enabled":        boolData(p.Ipv6Enabled),
+			"ipForwarding":       boolData(p.IPForwarding),
 		})
 		if err != nil {
 			return nil, err
@@ -304,6 +306,9 @@ func (r *mqlExoscale) instancePools() ([]any, error) {
 		m.cacheAntiAffinityGroupIDs = uuidStrings(p.AntiAffinityGroups, func(a v3.AntiAffinityGroup) v3.UUID { return a.ID })
 		m.cacheElasticIPIDs = uuidStrings(p.ElasticIPS, func(e v3.ElasticIP) v3.UUID { return e.ID })
 		m.cacheSSHKeyNames = sshKeyNames(p.SSHKey, p.SSHKeys)
+		if p.Vpc != nil {
+			m.cacheVpcSubnetIDs = uuidStrings(p.Vpc.Subnets, func(s v3.InstancePoolVpcSubnets) v3.UUID { return s.ID })
+		}
 		out = append(out, m)
 	}
 	return out, nil
@@ -339,6 +344,10 @@ func (r *mqlExoscaleComputeInstancePool) elasticIps() ([]any, error) {
 
 func (r *mqlExoscaleComputeInstancePool) sshKeys() ([]any, error) {
 	return sshKeysByName(r.MqlRuntime, r.cacheSSHKeyNames)
+}
+
+func (r *mqlExoscaleComputeInstancePool) vpcSubnets() ([]any, error) {
+	return vpcSubnetsByID(r.MqlRuntime, r.cacheVpcSubnetIDs)
 }
 
 func instancePoolByID(runtime *plugin.Runtime, id string, field *plugin.TValue[*mqlExoscaleComputeInstancePool]) (*mqlExoscaleComputeInstancePool, error) {

@@ -31,6 +31,7 @@ type mqlExoscaleComputeInstanceInternal struct {
 	cacheElasticIPIDs         []string
 	cacheAntiAffinityGroupIDs []string
 	cacheSnapshotIDs          []string
+	cacheVpcSubnetIDs         []string
 }
 
 func (r *mqlExoscaleComputeInstance) id() (string, error) {
@@ -208,6 +209,9 @@ func (r *mqlExoscaleComputeInstance) loadDetail() error {
 	r.cacheElasticIPIDs = uuidStrings(d.ElasticIPS, func(e v3.ElasticIP) v3.UUID { return e.ID })
 	r.cacheAntiAffinityGroupIDs = uuidStrings(d.AntiAffinityGroups, func(a v3.AntiAffinityGroup) v3.UUID { return a.ID })
 	r.cacheSnapshotIDs = uuidStrings(d.Snapshots, func(s v3.Snapshot) v3.UUID { return s.ID })
+	if d.Vpc != nil {
+		r.cacheVpcSubnetIDs = uuidStrings(d.Vpc.Subnets, func(s v3.InstanceVpcSubnets) v3.UUID { return s.ID })
+	}
 	if dt := deployTargetDict(d.DeployTarget); dt != nil {
 		r.DeployTarget.Data, r.DeployTarget.State = dt, plugin.StateIsSet
 	} else {
@@ -355,6 +359,13 @@ func (r *mqlExoscaleComputeInstance) antiAffinityGroups() ([]any, error) {
 		return nil, err
 	}
 	return antiAffinityGroupsByID(r.MqlRuntime, r.cacheAntiAffinityGroupIDs)
+}
+
+func (r *mqlExoscaleComputeInstance) vpcSubnets() ([]any, error) {
+	if err := r.loadDetail(); err != nil {
+		return nil, err
+	}
+	return vpcSubnetsByID(r.MqlRuntime, r.cacheVpcSubnetIDs)
 }
 
 func (r *mqlExoscaleComputeInstance) snapshots() ([]any, error) {
