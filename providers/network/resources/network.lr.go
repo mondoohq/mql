@@ -16,41 +16,42 @@ import (
 
 // The MQL type names exposed as public consts for ease of reference.
 const (
-	ResourceSocket                    string = "socket"
-	ResourceHttp                      string = "http"
-	ResourceHttpGet                   string = "http.get"
-	ResourceHttpHeader                string = "http.header"
-	ResourceHttpHeaderSts             string = "http.header.sts"
-	ResourceHttpHeaderXssProtection   string = "http.header.xssProtection"
-	ResourceHttpHeaderContentType     string = "http.header.contentType"
-	ResourceHttpHeaderSetCookie       string = "http.header.setCookie"
-	ResourceUrl                       string = "url"
-	ResourceTls                       string = "tls"
-	ResourceTlsCipher                 string = "tls.cipher"
-	ResourceCertificates              string = "certificates"
-	ResourceCertificate               string = "certificate"
-	ResourcePkixName                  string = "pkix.name"
-	ResourcePkixExtension             string = "pkix.extension"
-	ResourcePkixSanExtension          string = "pkix.sanExtension"
-	ResourceOpenpgpEntities           string = "openpgp.entities"
-	ResourceOpenpgpEntity             string = "openpgp.entity"
-	ResourceOpenpgpPublicKey          string = "openpgp.publicKey"
-	ResourceOpenpgpIdentity           string = "openpgp.identity"
-	ResourceOpenpgpSignature          string = "openpgp.signature"
-	ResourceDomainName                string = "domainName"
-	ResourceDns                       string = "dns"
-	ResourceDnsRecord                 string = "dns.record"
-	ResourceDnsMxRecord               string = "dns.mxRecord"
-	ResourceDnsEchConfig              string = "dns.echConfig"
-	ResourceDnsDnssecConfig           string = "dns.dnssecConfig"
-	ResourceDnsDnssecKey              string = "dns.dnssecKey"
-	ResourceDnsDsRecord               string = "dns.dsRecord"
-	ResourceDnsRrsigRecord            string = "dns.rrsigRecord"
-	ResourceDnsDnssecValidationResult string = "dns.dnssecValidationResult"
-	ResourceDnsSpfRecord              string = "dns.spfRecord"
-	ResourceDnsDmarcRecord            string = "dns.dmarcRecord"
-	ResourceDnsDkimRecord             string = "dns.dkimRecord"
-	ResourceNetworkHost               string = "network.host"
+	ResourceSocket                       string = "socket"
+	ResourceHttp                         string = "http"
+	ResourceHttpGet                      string = "http.get"
+	ResourceHttpHeader                   string = "http.header"
+	ResourceHttpHeaderSts                string = "http.header.sts"
+	ResourceHttpHeaderXssProtection      string = "http.header.xssProtection"
+	ResourceHttpHeaderContentType        string = "http.header.contentType"
+	ResourceHttpHeaderSetCookie          string = "http.header.setCookie"
+	ResourceUrl                          string = "url"
+	ResourceTls                          string = "tls"
+	ResourceTlsCipher                    string = "tls.cipher"
+	ResourceCertificates                 string = "certificates"
+	ResourceCertificate                  string = "certificate"
+	ResourcePkixName                     string = "pkix.name"
+	ResourcePkixExtension                string = "pkix.extension"
+	ResourcePkixSanExtension             string = "pkix.sanExtension"
+	ResourceOpenpgpEntities              string = "openpgp.entities"
+	ResourceOpenpgpEntity                string = "openpgp.entity"
+	ResourceOpenpgpPublicKey             string = "openpgp.publicKey"
+	ResourceOpenpgpIdentity              string = "openpgp.identity"
+	ResourceOpenpgpSignature             string = "openpgp.signature"
+	ResourceDomainName                   string = "domainName"
+	ResourceDomainNameRegistrationRecord string = "domainName.registrationRecord"
+	ResourceDns                          string = "dns"
+	ResourceDnsRecord                    string = "dns.record"
+	ResourceDnsMxRecord                  string = "dns.mxRecord"
+	ResourceDnsEchConfig                 string = "dns.echConfig"
+	ResourceDnsDnssecConfig              string = "dns.dnssecConfig"
+	ResourceDnsDnssecKey                 string = "dns.dnssecKey"
+	ResourceDnsDsRecord                  string = "dns.dsRecord"
+	ResourceDnsRrsigRecord               string = "dns.rrsigRecord"
+	ResourceDnsDnssecValidationResult    string = "dns.dnssecValidationResult"
+	ResourceDnsSpfRecord                 string = "dns.spfRecord"
+	ResourceDnsDmarcRecord               string = "dns.dmarcRecord"
+	ResourceDnsDkimRecord                string = "dns.dkimRecord"
+	ResourceNetworkHost                  string = "network.host"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -144,6 +145,10 @@ func init() {
 		"domainName": {
 			Init:   initDomainName,
 			Create: createDomainName,
+		},
+		"domainName.registrationRecord": {
+			// to override args, implement: initDomainNameRegistrationRecord(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDomainNameRegistrationRecord,
 		},
 		"dns": {
 			Init:   initDns,
@@ -747,6 +752,48 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"domainName.labels": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDomainName).GetLabels()).ToDataRes(types.Array(types.String))
+	},
+	"domainName.registration": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDomainName).GetRegistration()).ToDataRes(types.Resource("domainName.registrationRecord"))
+	},
+	"domainName.registrationRecord.ldhName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDomainNameRegistrationRecord).GetLdhName()).ToDataRes(types.String)
+	},
+	"domainName.registrationRecord.handle": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDomainNameRegistrationRecord).GetHandle()).ToDataRes(types.String)
+	},
+	"domainName.registrationRecord.registrarName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDomainNameRegistrationRecord).GetRegistrarName()).ToDataRes(types.String)
+	},
+	"domainName.registrationRecord.registrarIanaId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDomainNameRegistrationRecord).GetRegistrarIanaId()).ToDataRes(types.Int)
+	},
+	"domainName.registrationRecord.registeredAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDomainNameRegistrationRecord).GetRegisteredAt()).ToDataRes(types.Time)
+	},
+	"domainName.registrationRecord.expiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDomainNameRegistrationRecord).GetExpiresAt()).ToDataRes(types.Time)
+	},
+	"domainName.registrationRecord.lastChangedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDomainNameRegistrationRecord).GetLastChangedAt()).ToDataRes(types.Time)
+	},
+	"domainName.registrationRecord.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDomainNameRegistrationRecord).GetStatus()).ToDataRes(types.Array(types.String))
+	},
+	"domainName.registrationRecord.eppStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDomainNameRegistrationRecord).GetEppStatus()).ToDataRes(types.Array(types.String))
+	},
+	"domainName.registrationRecord.transferLocked": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDomainNameRegistrationRecord).GetTransferLocked()).ToDataRes(types.Bool)
+	},
+	"domainName.registrationRecord.nameservers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDomainNameRegistrationRecord).GetNameservers()).ToDataRes(types.Array(types.Resource("dns")))
+	},
+	"domainName.registrationRecord.delegationSigned": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDomainNameRegistrationRecord).GetDelegationSigned()).ToDataRes(types.Bool)
+	},
+	"domainName.registrationRecord.registrantOrganization": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDomainNameRegistrationRecord).GetRegistrantOrganization()).ToDataRes(types.String)
 	},
 	"dns.fqdn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDns).GetFqdn()).ToDataRes(types.String)
@@ -1825,6 +1872,66 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"domainName.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDomainName).Labels, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"domainName.registration": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDomainName).Registration, ok = plugin.RawToTValue[*mqlDomainNameRegistrationRecord](v.Value, v.Error)
+		return
+	},
+	"domainName.registrationRecord.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDomainNameRegistrationRecord).__id, ok = v.Value.(string)
+		return
+	},
+	"domainName.registrationRecord.ldhName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDomainNameRegistrationRecord).LdhName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"domainName.registrationRecord.handle": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDomainNameRegistrationRecord).Handle, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"domainName.registrationRecord.registrarName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDomainNameRegistrationRecord).RegistrarName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"domainName.registrationRecord.registrarIanaId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDomainNameRegistrationRecord).RegistrarIanaId, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"domainName.registrationRecord.registeredAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDomainNameRegistrationRecord).RegisteredAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"domainName.registrationRecord.expiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDomainNameRegistrationRecord).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"domainName.registrationRecord.lastChangedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDomainNameRegistrationRecord).LastChangedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"domainName.registrationRecord.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDomainNameRegistrationRecord).Status, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"domainName.registrationRecord.eppStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDomainNameRegistrationRecord).EppStatus, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"domainName.registrationRecord.transferLocked": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDomainNameRegistrationRecord).TransferLocked, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"domainName.registrationRecord.nameservers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDomainNameRegistrationRecord).Nameservers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"domainName.registrationRecord.delegationSigned": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDomainNameRegistrationRecord).DelegationSigned, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"domainName.registrationRecord.registrantOrganization": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDomainNameRegistrationRecord).RegistrantOrganization, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"dns.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -4463,6 +4570,7 @@ type mqlDomainName struct {
 	Tld                 plugin.TValue[string]
 	TldIcannManaged     plugin.TValue[bool]
 	Labels              plugin.TValue[[]any]
+	Registration        plugin.TValue[*mqlDomainNameRegistrationRecord]
 }
 
 // createDomainName creates a new instance of this resource
@@ -4520,6 +4628,128 @@ func (c *mqlDomainName) GetTldIcannManaged() *plugin.TValue[bool] {
 
 func (c *mqlDomainName) GetLabels() *plugin.TValue[[]any] {
 	return &c.Labels
+}
+
+func (c *mqlDomainName) GetRegistration() *plugin.TValue[*mqlDomainNameRegistrationRecord] {
+	return plugin.GetOrCompute[*mqlDomainNameRegistrationRecord](&c.Registration, func() (*mqlDomainNameRegistrationRecord, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("domainName", c.__id, "registration")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDomainNameRegistrationRecord), nil
+			}
+		}
+
+		return c.registration()
+	})
+}
+
+// mqlDomainNameRegistrationRecord for the domainName.registrationRecord resource
+type mqlDomainNameRegistrationRecord struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlDomainNameRegistrationRecordInternal
+	LdhName                plugin.TValue[string]
+	Handle                 plugin.TValue[string]
+	RegistrarName          plugin.TValue[string]
+	RegistrarIanaId        plugin.TValue[int64]
+	RegisteredAt           plugin.TValue[*time.Time]
+	ExpiresAt              plugin.TValue[*time.Time]
+	LastChangedAt          plugin.TValue[*time.Time]
+	Status                 plugin.TValue[[]any]
+	EppStatus              plugin.TValue[[]any]
+	TransferLocked         plugin.TValue[bool]
+	Nameservers            plugin.TValue[[]any]
+	DelegationSigned       plugin.TValue[bool]
+	RegistrantOrganization plugin.TValue[string]
+}
+
+// createDomainNameRegistrationRecord creates a new instance of this resource
+func createDomainNameRegistrationRecord(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDomainNameRegistrationRecord{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("domainName.registrationRecord", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDomainNameRegistrationRecord) MqlName() string {
+	return "domainName.registrationRecord"
+}
+
+func (c *mqlDomainNameRegistrationRecord) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDomainNameRegistrationRecord) GetLdhName() *plugin.TValue[string] {
+	return &c.LdhName
+}
+
+func (c *mqlDomainNameRegistrationRecord) GetHandle() *plugin.TValue[string] {
+	return &c.Handle
+}
+
+func (c *mqlDomainNameRegistrationRecord) GetRegistrarName() *plugin.TValue[string] {
+	return &c.RegistrarName
+}
+
+func (c *mqlDomainNameRegistrationRecord) GetRegistrarIanaId() *plugin.TValue[int64] {
+	return &c.RegistrarIanaId
+}
+
+func (c *mqlDomainNameRegistrationRecord) GetRegisteredAt() *plugin.TValue[*time.Time] {
+	return &c.RegisteredAt
+}
+
+func (c *mqlDomainNameRegistrationRecord) GetExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.ExpiresAt
+}
+
+func (c *mqlDomainNameRegistrationRecord) GetLastChangedAt() *plugin.TValue[*time.Time] {
+	return &c.LastChangedAt
+}
+
+func (c *mqlDomainNameRegistrationRecord) GetStatus() *plugin.TValue[[]any] {
+	return &c.Status
+}
+
+func (c *mqlDomainNameRegistrationRecord) GetEppStatus() *plugin.TValue[[]any] {
+	return &c.EppStatus
+}
+
+func (c *mqlDomainNameRegistrationRecord) GetTransferLocked() *plugin.TValue[bool] {
+	return &c.TransferLocked
+}
+
+func (c *mqlDomainNameRegistrationRecord) GetNameservers() *plugin.TValue[[]any] {
+	return &c.Nameservers
+}
+
+func (c *mqlDomainNameRegistrationRecord) GetDelegationSigned() *plugin.TValue[bool] {
+	return &c.DelegationSigned
+}
+
+func (c *mqlDomainNameRegistrationRecord) GetRegistrantOrganization() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.RegistrantOrganization, func() (string, error) {
+		return c.registrantOrganization()
+	})
 }
 
 // mqlDns for the dns resource
