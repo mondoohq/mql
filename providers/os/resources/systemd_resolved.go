@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
 
 	"go.mondoo.com/mql/llx"
@@ -23,7 +24,7 @@ func (r *mqlSystemdResolved) id() (string, error) {
 }
 
 func (r *mqlSystemdResolved) active() (bool, error) {
-	return isSystemdUnitActive(r.MqlRuntime, "systemd-resolved")
+	return systemdUnitActiveField(r.MqlRuntime, "systemd-resolved", &r.Active)
 }
 
 type resolvedGlobal struct {
@@ -116,10 +117,7 @@ func (r *mqlSystemdResolved) resolveGlobal() (*resolvedGlobal, error) {
 	// starts systemd-resolved, and its DNS listener, on a host where it is
 	// installed but not running (stock Debian 9 to 11). So only a running
 	// resolved is asked; otherwise the settings come from the configuration.
-	running, err := isSystemdUnitActive(r.MqlRuntime, "systemd-resolved")
-	if err != nil {
-		return nil, err
-	}
+	running := isSystemdUnitKnownActive(r.MqlRuntime, "systemd-resolved")
 	g := &resolvedGlobal{}
 	if !running {
 		if conn, ok := r.MqlRuntime.Connection.(shared.Connection); ok && !resolvedInstalled(conn) {
@@ -741,6 +739,36 @@ func isSystemdUnitActive(runtime *plugin.Runtime, unit string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	cmd := o.(*mqlCommand)
-	return cmd.GetExitcode().Data == 0, nil
+	exit := o.(*mqlCommand).waitExitcode()
+	if exit.Error != nil {
+		return false, exit.Error
+	}
+	return exit.Data == 0, nil
+}
+
+// isSystemdUnitKnownActive reports whether a daemon is up and can be asked for
+// its state. A unit whose state cannot be read is not asked, so its settings
+// still come from the configuration, which a mounted disk has too.
+func isSystemdUnitKnownActive(runtime *plugin.Runtime, unit string) bool {
+	active, err := isSystemdUnitActive(runtime, unit)
+	if err != nil {
+		log.Debug().Err(err).Str("unit", unit).Msg("os> cannot tell whether the systemd unit is active")
+		return false
+	}
+	return active
+}
+
+// systemdUnitActiveField computes an `active` field. A mounted disk cannot say
+// whether a unit is active: the field is null there, or not applicable with
+// structured errors.
+func systemdUnitActiveField(runtime *plugin.Runtime, unit string, field *plugin.TValue[bool]) (bool, error) {
+	active, err := isSystemdUnitActive(runtime, unit)
+	if !errors.Is(err, plugin.ErrRunCommandNotImplemented) {
+		return active, err
+	}
+	if plugin.StructuredErrors() {
+		return false, llx.NotApplicable(errors.New("whether " + unit + " is active needs a running system, and this connection cannot run commands"))
+	}
+	field.State = plugin.StateIsSet | plugin.StateIsNull
+	return false, nil
 }

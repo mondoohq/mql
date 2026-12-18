@@ -18,7 +18,7 @@ func (t *mqlSystemdTimesyncd) id() (string, error) {
 }
 
 func (t *mqlSystemdTimesyncd) active() (bool, error) {
-	return isSystemdUnitActive(t.MqlRuntime, "systemd-timesyncd")
+	return systemdUnitActiveField(t.MqlRuntime, "systemd-timesyncd", &t.Active)
 }
 
 // parseTimedatectlStatusSynchronized extracts the synchronization state from
@@ -235,11 +235,7 @@ func (t *mqlSystemdTimesyncd) resolveState() (*timesyncdState, error) {
 	// activation when it is not running, and timesyncd conflicts with chrony
 	// and ntpd: one query would stop the host's NTP daemon, or restart a
 	// timesyncd an administrator stopped. So ask only a running daemon.
-	running, err := isSystemdUnitActive(t.MqlRuntime, "systemd-timesyncd")
-	if err != nil {
-		return nil, err
-	}
-	if running {
+	if isSystemdUnitKnownActive(t.MqlRuntime, "systemd-timesyncd") {
 		if stdout, ok, err := runSystemctl(t.MqlRuntime, "timedatectl show-timesync --no-pager"); err != nil {
 			return nil, err
 		} else if ok {
