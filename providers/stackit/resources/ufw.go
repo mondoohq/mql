@@ -165,6 +165,7 @@ func ufwRuleArgs(key string, rule *ufw.RuleResponse) map[string]*llx.RawData {
 		"stateful":     llx.BoolDataPtr(optBool(rule.GetStatefulOk())),
 		"status":       llx.StringData(string(rule.GetStatus())),
 		"errorMessage": llx.StringData(rule.GetErrorMessage()),
+		"synced":       llx.BoolDataPtr(ufwRuleSynced(rule)),
 		"description":  llx.StringData(rule.GetDescription()),
 		"offset":       llx.IntDataPtr(offset),
 		"region":       llx.StringData(rule.GetRegion()),
@@ -214,4 +215,21 @@ func projectSecurityGroup(runtime *plugin.Runtime, id string, field *plugin.TVal
 		return nil, err
 	}
 	return res.(*mqlStackitSecurityGroup), nil
+}
+
+// ufwRuleSynced reads the rule's sync status as a bool: true for SYNCED,
+// false for NOT_SYNCED, nil when the service reports none or a value this
+// SDK does not know.
+func ufwRuleSynced(rule *ufw.RuleResponse) *bool {
+	st, ok := rule.GetSyncStatusOk()
+	if !ok || st == nil {
+		return nil
+	}
+	switch *st {
+	case ufw.RULERESPONSESYNCSTATUS_SYNCED:
+		return new(true)
+	case ufw.RULERESPONSESYNCSTATUS_NOT_SYNCED:
+		return new(false)
+	}
+	return nil
 }
