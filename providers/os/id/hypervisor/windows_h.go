@@ -93,7 +93,7 @@ func (h *hyper) windowsSmbiosDetectionInfo() (string, bool) {
 	return windowsDetectionInfo(info), true
 }
 
-// windowsDetectionInfo is the input mapHypervisor gets from
+// windowsDetectionInfo is the input mapWindowsHypervisor gets from
 // windowsDetectionCommand, built from SMBIOS data.
 func windowsDetectionInfo(info *smbios.SmBiosInfo) string {
 	return info.SysInfo.Model + "|" + info.SysInfo.Vendor + "|" + info.BIOS.Version
