@@ -30,6 +30,8 @@ type mqlCircleciProjectInternal struct {
 	settingsDone atomic.Bool
 	settings     *connection.AdvancedSettings
 	settingsErr  error
+
+	oidc oidcClaimsCache
 }
 
 // advancedSettings fetches the project's advanced settings once and shares
@@ -136,16 +138,24 @@ func (p *mqlCircleciProject) autoCancelBuilds() (bool, error) {
 	return *s.AutocancelBuilds, nil
 }
 
+func (p *mqlCircleciProject) prOnlyBranchOverrides() ([]any, error) {
+	s, err := p.advancedSettings()
+	if err != nil {
+		return nil, err
+	}
+	return convert.SliceAnyToInterface(s.PrOnlyBranchOverrides), nil
+}
+
 func (p *mqlCircleciProject) oss() (bool, error) {
 	s, err := p.advancedSettings()
 	if err != nil {
 		return false, err
 	}
-	if s.OSS == nil {
+	if s.Oss == nil {
 		p.Oss.State = plugin.StateIsSet | plugin.StateIsNull
 		return false, nil
 	}
-	return *s.OSS, nil
+	return *s.Oss, nil
 }
 
 func (p *mqlCircleciProject) setupWorkflows() (bool, error) {
@@ -158,14 +168,6 @@ func (p *mqlCircleciProject) setupWorkflows() (bool, error) {
 		return false, nil
 	}
 	return *s.SetupWorkflows, nil
-}
-
-func (p *mqlCircleciProject) prOnlyBranchOverrides() ([]any, error) {
-	s, err := p.advancedSettings()
-	if err != nil {
-		return nil, err
-	}
-	return convert.SliceAnyToInterface(s.PrOnlyBranchOverrides), nil
 }
 
 // newMqlCircleciProject maps a single API project to its MQL resource.

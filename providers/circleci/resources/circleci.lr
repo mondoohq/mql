@@ -71,6 +71,17 @@ circleci.organization @defaults("name") @maturity("experimental") {
   // organization. An organization that claimed a namespace with another
   // name has an empty list.
   runnerResourceClasses() []circleci.runner.resourceClass
+  // Custom audience of the organization's OIDC identity tokens
+  //
+  // The `aud` claim of the OIDC tokens CircleCI issues to jobs of the
+  // organization. Null when no custom audience is configured, in which case
+  // tokens carry the organization ID as audience.
+  oidcAudience() []string
+  // Custom lifetime of the organization's OIDC identity tokens
+  //
+  // A duration such as "1h" or "30m". Null when no custom lifetime is
+  // configured and CircleCI's default applies.
+  oidcTtl() string
 }
 
 // CircleCI project
@@ -117,16 +128,29 @@ circleci.project @defaults("name") @maturity("experimental") {
   setGithubStatus() bool
   // Whether CircleCI automatically cancels redundant, in-progress builds on a branch when a newer build starts
   autoCancelBuilds() bool
-  // Whether the project is marked as free and open source, which makes its builds visible to everyone
-  oss() bool
-  // Whether setup workflows (dynamic configuration) are enabled
-  setupWorkflows() bool
   // Branch overrides to the build-pull-requests-only setting
   //
   // Branch names or regular expressions that build on every commit even
   // while buildPrsOnly is in effect, letting specific branches bypass the
   // pull-request-only restriction. Empty when no overrides are configured.
   prOnlyBranchOverrides() []string
+  // Whether the project is marked free and open source
+  //
+  // An open source project's builds, including their output, are visible to
+  // anyone through the web UI and the API.
+  oss() bool
+  // Whether dynamic configuration (setup workflows) is enabled
+  setupWorkflows() bool
+  // Project override of the OIDC token audience
+  //
+  // The `aud` claim of the OIDC tokens issued to the project's jobs, when
+  // the project overrides the organization's. Null when it does not.
+  oidcAudience() []string
+  // Project override of the OIDC token lifetime
+  //
+  // A duration such as "1h". Null when the project does not override the
+  // organization's.
+  oidcTtl() string
   // Outbound webhooks configured on the project
   webhooks() []circleci.webhook
 }

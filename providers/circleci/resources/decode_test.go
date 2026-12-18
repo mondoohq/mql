@@ -58,7 +58,7 @@ var advancedSettingsFields = []struct {
 	{"disable_ssh", func(s connection.AdvancedSettings) *bool { return s.DisableSsh }},
 	{"set_github_status", func(s connection.AdvancedSettings) *bool { return s.SetGithubStatus }},
 	{"autocancel_builds", func(s connection.AdvancedSettings) *bool { return s.AutocancelBuilds }},
-	{"oss", func(s connection.AdvancedSettings) *bool { return s.OSS }},
+	{"oss", func(s connection.AdvancedSettings) *bool { return s.Oss }},
 	{"setup_workflows", func(s connection.AdvancedSettings) *bool { return s.SetupWorkflows }},
 }
 
@@ -537,5 +537,21 @@ func TestCheckoutKeyRejectsHyphenatedFingerprint(t *testing.T) {
 	}
 	if rec.Fingerprint != "" {
 		t.Fatalf("finger-print must not decode into Fingerprint, got %q", rec.Fingerprint)
+	}
+}
+
+// TestOIDCClaimsDecodes pins the tags of the OIDC custom-claims response.
+// Synthetic: from https://circleci.com/docs/api/v2/ (ClaimResponse schema).
+func TestOIDCClaimsDecodes(t *testing.T) {
+	const payload = `{"audience":["sts.amazonaws.com","example-aud"],"audience_updated_at":"2026-01-02T03:04:05Z","org_id":"9f0b6c4e-0000-4000-8000-000000000001","ttl":"1h30m","ttl_updated_at":"2026-01-02T03:04:05Z"}`
+	var rec connection.OIDCClaims
+	if err := json.Unmarshal([]byte(payload), &rec); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if want := []string{"sts.amazonaws.com", "example-aud"}; !reflect.DeepEqual(rec.Audience, want) {
+		t.Fatalf("audience: expected %v, got %v", want, rec.Audience)
+	}
+	if rec.TTL != "1h30m" {
+		t.Fatalf("ttl: expected 1h30m, got %q", rec.TTL)
 	}
 }

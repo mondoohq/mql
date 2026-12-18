@@ -4,8 +4,9 @@ The `circleci` provider connects to a CircleCI account through its API v2
 and inventories organizations, projects, contexts, and checkout keys
 through read-only queries. It's built to audit pipeline secrets exposure
 (contexts, project environment variables), source access (checkout keys),
-and pull-request build settings (forked-PR builds) across an
-organization's CircleCI footprint.
+pull-request build settings (forked-PR builds), public build visibility
+(open source projects), and OIDC token claims across an organization's
+CircleCI footprint.
 
 The API client under `connection/` is a minimal, hand-written `net/http`
 client covering only the read endpoints the schema needs. The production
@@ -90,6 +91,21 @@ just this project.
 mql> circleci.projects.checkoutKeys.where( type != "deploy-key" ) { fingerprint type }
 ```
 
+**Projects whose builds are public**
+
+An open source project's build output is visible to anyone.
+
+```shell
+mql> circleci.projects.where( oss == true ) { name }
+```
+
+**OIDC token audience and lifetime**
+
+```shell
+mql> circleci.organizations { name oidcAudience oidcTtl }
+mql> circleci.projects.where( oidcAudience != null ) { name oidcAudience oidcTtl }
+```
+
 **Context environment variable names (values are never returned by the API)**
 
 ```shell
@@ -101,7 +117,9 @@ mql> circleci.contexts { name environmentVariables { name } }
 See `resources/circleci.lr` for the full schema. Top-level resources:
 `circleci`, `circleci.organization`, `circleci.project`,
 `circleci.project.environmentVariable`, `circleci.checkoutKey`,
-`circleci.context`, and `circleci.context.environmentVariable`.
+`circleci.context`, `circleci.context.environmentVariable`,
+`circleci.context.restriction`, `circleci.webhook`,
+`circleci.runner.resourceClass`, and `circleci.runner.token`.
 
 ## Verification
 

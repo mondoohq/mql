@@ -524,3 +524,42 @@ func TestAPIErrorMessage(t *testing.T) {
 		t.Fatalf("expected at most %d bytes of the body in the message, got %d", maxErrorMessageBytes, n)
 	}
 }
+
+// TestOIDCClaimsPaths pins the two claims endpoints. A project read sent to
+// the organization path would report the organization's claims as the
+// project's override.
+// Synthetic: from https://circleci.com/docs/api/v2/ (getOrgClaims, getProjectClaims).
+func TestOIDCClaimsPaths(t *testing.T) {
+	const orgID = "9f0b6c4e-0000-4000-8000-000000000001"
+	const projectID = "1c2d3e4f-0000-4000-8000-000000000002"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/org/" + orgID + "/oidc-custom-claims":
+			_, _ = io.WriteString(w, `{"org_id":"`+orgID+`","audience":["org-aud"],"ttl":"2h"}`)
+		case "/org/" + orgID + "/project/" + projectID + "/oidc-custom-claims":
+			_, _ = io.WriteString(w, `{"org_id":"`+orgID+`","project_id":"`+projectID+`"}`)
+		default:
+			t.Errorf("unexpected path %q", r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+	c := testClient(srv)
+
+	org, err := c.GetOrgOIDCClaims(context.Background(), orgID)
+	if err != nil {
+		t.Fatalf("GetOrgOIDCClaims: %v", err)
+	}
+	if len(org.Audience) != 1 || org.Audience[0] != "org-aud" || org.TTL != "2h" {
+		t.Fatalf("org claims: got %+v", org)
+	}
+
+	proj, err := c.GetProjectOIDCClaims(context.Background(), orgID, projectID)
+	if err != nil {
+		t.Fatalf("GetProjectOIDCClaims: %v", err)
+	}
+	// a project without an override returns neither claim; both stay unset
+	if proj.Audience != nil || proj.TTL != "" {
+		t.Fatalf("project claims: expected no override, got %+v", proj)
+	}
+}

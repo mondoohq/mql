@@ -195,6 +195,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"circleci.organization.runnerResourceClasses": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCircleciOrganization).GetRunnerResourceClasses()).ToDataRes(types.Array(types.Resource("circleci.runner.resourceClass")))
 	},
+	"circleci.organization.oidcAudience": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCircleciOrganization).GetOidcAudience()).ToDataRes(types.Array(types.String))
+	},
+	"circleci.organization.oidcTtl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCircleciOrganization).GetOidcTtl()).ToDataRes(types.String)
+	},
 	"circleci.project.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCircleciProject).GetId()).ToDataRes(types.String)
 	},
@@ -243,14 +249,20 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"circleci.project.autoCancelBuilds": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCircleciProject).GetAutoCancelBuilds()).ToDataRes(types.Bool)
 	},
+	"circleci.project.prOnlyBranchOverrides": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCircleciProject).GetPrOnlyBranchOverrides()).ToDataRes(types.Array(types.String))
+	},
 	"circleci.project.oss": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCircleciProject).GetOss()).ToDataRes(types.Bool)
 	},
 	"circleci.project.setupWorkflows": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCircleciProject).GetSetupWorkflows()).ToDataRes(types.Bool)
 	},
-	"circleci.project.prOnlyBranchOverrides": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlCircleciProject).GetPrOnlyBranchOverrides()).ToDataRes(types.Array(types.String))
+	"circleci.project.oidcAudience": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCircleciProject).GetOidcAudience()).ToDataRes(types.Array(types.String))
+	},
+	"circleci.project.oidcTtl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCircleciProject).GetOidcTtl()).ToDataRes(types.String)
 	},
 	"circleci.project.webhooks": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCircleciProject).GetWebhooks()).ToDataRes(types.Array(types.Resource("circleci.webhook")))
@@ -464,6 +476,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlCircleciOrganization).RunnerResourceClasses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"circleci.organization.oidcAudience": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCircleciOrganization).OidcAudience, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"circleci.organization.oidcTtl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCircleciOrganization).OidcTtl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"circleci.project.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCircleciProject).__id, ok = v.Value.(string)
 		return
@@ -532,6 +552,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlCircleciProject).AutoCancelBuilds, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"circleci.project.prOnlyBranchOverrides": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCircleciProject).PrOnlyBranchOverrides, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"circleci.project.oss": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCircleciProject).Oss, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -540,8 +564,12 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlCircleciProject).SetupWorkflows, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
-	"circleci.project.prOnlyBranchOverrides": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlCircleciProject).PrOnlyBranchOverrides, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+	"circleci.project.oidcAudience": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCircleciProject).OidcAudience, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"circleci.project.oidcTtl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCircleciProject).OidcTtl, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"circleci.project.webhooks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -946,7 +974,7 @@ func (c *mqlCircleciUser) GetName() *plugin.TValue[string] {
 type mqlCircleciOrganization struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlCircleciOrganizationInternal it will be used here
+	mqlCircleciOrganizationInternal
 	Id                    plugin.TValue[string]
 	Name                  plugin.TValue[string]
 	Slug                  plugin.TValue[string]
@@ -954,6 +982,8 @@ type mqlCircleciOrganization struct {
 	Projects              plugin.TValue[[]any]
 	Contexts              plugin.TValue[[]any]
 	RunnerResourceClasses plugin.TValue[[]any]
+	OidcAudience          plugin.TValue[[]any]
+	OidcTtl               plugin.TValue[string]
 }
 
 // createCircleciOrganization creates a new instance of this resource
@@ -1052,6 +1082,18 @@ func (c *mqlCircleciOrganization) GetRunnerResourceClasses() *plugin.TValue[[]an
 	})
 }
 
+func (c *mqlCircleciOrganization) GetOidcAudience() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.OidcAudience, func() ([]any, error) {
+		return c.oidcAudience()
+	})
+}
+
+func (c *mqlCircleciOrganization) GetOidcTtl() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.OidcTtl, func() (string, error) {
+		return c.oidcTtl()
+	})
+}
+
 // mqlCircleciProject for the circleci.project resource
 type mqlCircleciProject struct {
 	MqlRuntime *plugin.Runtime
@@ -1073,9 +1115,11 @@ type mqlCircleciProject struct {
 	DisableSsh                 plugin.TValue[bool]
 	SetGithubStatus            plugin.TValue[bool]
 	AutoCancelBuilds           plugin.TValue[bool]
+	PrOnlyBranchOverrides      plugin.TValue[[]any]
 	Oss                        plugin.TValue[bool]
 	SetupWorkflows             plugin.TValue[bool]
-	PrOnlyBranchOverrides      plugin.TValue[[]any]
+	OidcAudience               plugin.TValue[[]any]
+	OidcTtl                    plugin.TValue[string]
 	Webhooks                   plugin.TValue[[]any]
 }
 
@@ -1225,6 +1269,12 @@ func (c *mqlCircleciProject) GetAutoCancelBuilds() *plugin.TValue[bool] {
 	})
 }
 
+func (c *mqlCircleciProject) GetPrOnlyBranchOverrides() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PrOnlyBranchOverrides, func() ([]any, error) {
+		return c.prOnlyBranchOverrides()
+	})
+}
+
 func (c *mqlCircleciProject) GetOss() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.Oss, func() (bool, error) {
 		return c.oss()
@@ -1237,9 +1287,15 @@ func (c *mqlCircleciProject) GetSetupWorkflows() *plugin.TValue[bool] {
 	})
 }
 
-func (c *mqlCircleciProject) GetPrOnlyBranchOverrides() *plugin.TValue[[]any] {
-	return plugin.GetOrCompute[[]any](&c.PrOnlyBranchOverrides, func() ([]any, error) {
-		return c.prOnlyBranchOverrides()
+func (c *mqlCircleciProject) GetOidcAudience() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.OidcAudience, func() ([]any, error) {
+		return c.oidcAudience()
+	})
+}
+
+func (c *mqlCircleciProject) GetOidcTtl() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.OidcTtl, func() (string, error) {
+		return c.oidcTtl()
 	})
 }
 

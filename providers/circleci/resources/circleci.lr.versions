@@ -34,6 +34,8 @@ circleci.organization 14.0.0
 circleci.organization.contexts 14.0.0
 circleci.organization.id 14.0.0
 circleci.organization.name 14.0.0
+circleci.organization.oidcAudience 14.0.0
+circleci.organization.oidcTtl 14.0.0
 circleci.organization.projects 14.0.0
 circleci.organization.runnerResourceClasses 14.0.0
 circleci.organization.slug 14.0.0
@@ -54,6 +56,8 @@ circleci.project.environmentVariables 14.0.0
 circleci.project.forksReceiveSecretEnvVars 14.0.0
 circleci.project.id 14.0.0
 circleci.project.name 14.0.0
+circleci.project.oidcAudience 14.0.0
+circleci.project.oidcTtl 14.0.0
 circleci.project.organization 14.0.0
 circleci.project.oss 14.0.0
 circleci.project.prOnlyBranchOverrides 14.0.0

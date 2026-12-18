@@ -316,9 +316,9 @@ type AdvancedSettings struct {
 	DisableSsh                 *bool    `json:"disable_ssh"`
 	SetGithubStatus            *bool    `json:"set_github_status"`
 	AutocancelBuilds           *bool    `json:"autocancel_builds"`
-	OSS                        *bool    `json:"oss"`
-	SetupWorkflows             *bool    `json:"setup_workflows"`
 	PrOnlyBranchOverrides      []string `json:"pr_only_branch_overrides"`
+	Oss                        *bool    `json:"oss"`
+	SetupWorkflows             *bool    `json:"setup_workflows"`
 }
 
 // ProjectSettings is the response from GET /project/{project-slug}/settings,
@@ -360,6 +360,35 @@ func (c *Client) GetProjectSettings(ctx context.Context, projectSlug string) (*A
 		return nil, err
 	}
 	return &s.Advanced, nil
+}
+
+// OIDCClaims is the response from GET /org/{orgID}/oidc-custom-claims and
+// GET /org/{orgID}/project/{projectID}/oidc-custom-claims: the custom claims
+// CircleCI puts into the OIDC identity tokens of a job. Both fields are
+// absent when no custom value is configured at that level.
+type OIDCClaims struct {
+	Audience []string `json:"audience"`
+	TTL      string   `json:"ttl"`
+}
+
+// GetOrgOIDCClaims reads the organization-level OIDC token claims.
+func (c *Client) GetOrgOIDCClaims(ctx context.Context, orgID string) (*OIDCClaims, error) {
+	var claims OIDCClaims
+	if err := c.get(ctx, "/org/"+url.PathEscape(orgID)+"/oidc-custom-claims", nil, &claims); err != nil {
+		return nil, err
+	}
+	return &claims, nil
+}
+
+// GetProjectOIDCClaims reads the project-level OIDC token claims, which
+// override the organization's for jobs of that project.
+func (c *Client) GetProjectOIDCClaims(ctx context.Context, orgID, projectID string) (*OIDCClaims, error) {
+	var claims OIDCClaims
+	path := "/org/" + url.PathEscape(orgID) + "/project/" + url.PathEscape(projectID) + "/oidc-custom-claims"
+	if err := c.get(ctx, path, nil, &claims); err != nil {
+		return nil, err
+	}
+	return &claims, nil
 }
 
 // Pipeline is a single pipeline entry, used only to discover distinct
