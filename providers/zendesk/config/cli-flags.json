@@ -1,0 +1,25 @@
+{
+  "connectors": [
+    {
+      "name": "zendesk",
+      "flags": [
+        {
+          "long": "email",
+          "type": "String"
+        },
+        {
+          "long": "oauth-token",
+          "type": "String"
+        },
+        {
+          "long": "subdomain",
+          "type": "String"
+        },
+        {
+          "long": "token",
+          "type": "String"
+        }
+      ]
+    }
+  ]
+}
