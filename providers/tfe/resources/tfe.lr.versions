@@ -2,6 +2,16 @@
 # SPDX-License-Identifier: BUSL-1.1
 
 tfe 14.0.0
+tfe.agentPool 14.0.0
+tfe.agentPool.agentCount 14.0.0
+tfe.agentPool.allowedProjects 14.0.0
+tfe.agentPool.allowedWorkspaces 14.0.0
+tfe.agentPool.createdAt 14.0.0
+tfe.agentPool.excludedWorkspaces 14.0.0
+tfe.agentPool.id 14.0.0
+tfe.agentPool.name 14.0.0
+tfe.agentPool.organizationScoped 14.0.0
+tfe.agentPool.workspaces 14.0.0
 tfe.currentUser 14.0.0
 tfe.hostname 14.0.0
 tfe.oauthClient 14.0.0
@@ -14,12 +24,14 @@ tfe.oauthClient.organizationScoped 14.0.0
 tfe.oauthClient.serviceProvider 14.0.0
 tfe.oauthClient.serviceProviderDisplayName 14.0.0
 tfe.organization 14.0.0
+tfe.organization.agentPools 14.0.0
 tfe.organization.aggregatedCommitStatusEnabled 14.0.0
 tfe.organization.allowForceDeleteWorkspaces 14.0.0
 tfe.organization.assessmentsEnforced 14.0.0
 tfe.organization.collaboratorAuthPolicy 14.0.0
 tfe.organization.costEstimationEnabled 14.0.0
 tfe.organization.createdAt 14.0.0
+tfe.organization.defaultAgentPool 14.0.0
 tfe.organization.defaultExecutionMode 14.0.0
 tfe.organization.defaultProject 14.0.0
 tfe.organization.email 14.0.0
@@ -28,6 +40,7 @@ tfe.organization.memberships 14.0.0
 tfe.organization.name 14.0.0
 tfe.organization.oauthClients 14.0.0
 tfe.organization.ownersTeamSamlRoleId 14.0.0
+tfe.organization.policies 14.0.0
 tfe.organization.policySets 14.0.0
 tfe.organization.projects 14.0.0
 tfe.organization.samlEnabled 14.0.0
@@ -56,6 +69,16 @@ tfe.organizationToken.expiresAt 14.0.0
 tfe.organizationToken.id 14.0.0
 tfe.organizationToken.lastUsedAt 14.0.0
 tfe.organizations 14.0.0
+tfe.policy 14.0.0
+tfe.policy.blocking 14.0.0
+tfe.policy.description 14.0.0
+tfe.policy.enforcementLevel 14.0.0
+tfe.policy.id 14.0.0
+tfe.policy.kind 14.0.0
+tfe.policy.name 14.0.0
+tfe.policy.policySetCount 14.0.0
+tfe.policy.policySets 14.0.0
+tfe.policy.updatedAt 14.0.0
 tfe.policySet 14.0.0
 tfe.policySet.agentEnabled 14.0.0
 tfe.policySet.createdAt 14.0.0
@@ -66,6 +89,7 @@ tfe.policySet.id 14.0.0
 tfe.policySet.kind 14.0.0
 tfe.policySet.name 14.0.0
 tfe.policySet.overridable 14.0.0
+tfe.policySet.policies 14.0.0
 tfe.policySet.policiesPath 14.0.0
 tfe.policySet.policyCount 14.0.0
 tfe.policySet.policyToolVersion 14.0.0
@@ -111,12 +135,14 @@ tfe.team.visibility 14.0.0
 tfe.team.workspaceAccess 14.0.0
 tfe.teamAccess 14.0.0
 tfe.teamAccess.access 14.0.0
+tfe.teamAccess.canApply 14.0.0
 tfe.teamAccess.id 14.0.0
 tfe.teamAccess.permissions 14.0.0
 tfe.teamAccess.team 14.0.0
 tfe.teamAccess.workspace 14.0.0
 tfe.teamProjectAccess 14.0.0
 tfe.teamProjectAccess.access 14.0.0
+tfe.teamProjectAccess.canApply 14.0.0
 tfe.teamProjectAccess.id 14.0.0
 tfe.teamProjectAccess.project 14.0.0
 tfe.teamProjectAccess.projectAccess 14.0.0
@@ -161,6 +187,7 @@ tfe.variableSet.projects 14.0.0
 tfe.variableSet.variables 14.0.0
 tfe.variableSet.workspaces 14.0.0
 tfe.workspace 14.0.0
+tfe.workspace.agentPool 14.0.0
 tfe.workspace.allowDestroyPlan 14.0.0
 tfe.workspace.assessmentsEnabled 14.0.0
 tfe.workspace.autoApply 14.0.0

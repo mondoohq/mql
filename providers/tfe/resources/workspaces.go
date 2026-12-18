@@ -254,6 +254,9 @@ func newMqlTfeWorkspace(runtime *plugin.Runtime, org string, w *tfe.Workspace) (
 	if w.SSHKey != nil {
 		mqlW.cacheSSHKeyID = w.SSHKey.ID
 	}
+	if w.AgentPool != nil {
+		mqlW.cacheAgentPoolID = w.AgentPool.ID
+	}
 	if w.VCSRepo != nil {
 		mqlW.cacheOAuthTokenID = w.VCSRepo.OAuthTokenID
 	}
@@ -265,6 +268,7 @@ type mqlTfeWorkspaceInternal struct {
 	cacheRun          *tfe.Run
 	cacheProjectID    string
 	cacheSSHKeyID     string
+	cacheAgentPoolID  string
 	cacheOAuthTokenID string
 }
 
