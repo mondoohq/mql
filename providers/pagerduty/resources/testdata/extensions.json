@@ -1,0 +1,31 @@
+{
+  "extensions": [
+    {
+      "id": "PPGPXHO",
+      "self": "https://api.pagerduty.com/extensions/PPGPXHO",
+      "endpoint_url": "https://example.com/receive_a_pagerduty_webhook",
+      "name": "My Webhook",
+      "summary": "My Webhook",
+      "type": "extension",
+      "extension_schema": {
+        "id": "PJFWPEP",
+        "type": "extension_schema_reference",
+        "summary": "Generic Webhook",
+        "self": "https://api.pagerduty.com/extension_schemas/PJFWPEP"
+      },
+      "extension_objects": [
+        {
+          "id": "PIJ90N7",
+          "type": "service_reference",
+          "summary": "My Application Service",
+          "self": "https://api.pagerduty.com/services/PIJ90N7",
+          "html_url": "https://subdomain.pagerduty.com/service-directory/PIJ90N7"
+        }
+      ]
+    }
+  ],
+  "limit": 25,
+  "offset": 0,
+  "more": false,
+  "total": null
+}

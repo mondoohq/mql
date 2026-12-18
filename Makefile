@@ -294,6 +294,7 @@ PROVIDERS := \
 	opensearch \
 	openstack \
 	os \
+	pagerduty \
 	portainer \
 	postgresdb \
 	proxmox \

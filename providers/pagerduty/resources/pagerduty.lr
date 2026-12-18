@@ -1,0 +1,441 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+import core
+
+option provider = "go.mondoo.com/mql/providers/pagerduty"
+option go_package = "go.mondoo.com/mql/providers/pagerduty/resources"
+option root = "pagerduty"
+
+// PagerDuty account
+//
+// Configuration and access posture of a PagerDuty account: the `users` and
+// their roles, `teams` and their members, `services` with the escalation
+// policy and integrations behind each, `escalationPolicies`, on-call
+// `schedules` and their coverage gaps, `businessServices`, `eventOrchestrations`,
+// `extensions`, `webhookSubscriptions`, and the `abilities` the account's plan
+// enables.
+pagerduty @root {
+  // Users in the account
+  users() []pagerduty.user
+  // Teams in the account
+  teams() []pagerduty.team
+  // Technical services in the account
+  services() []pagerduty.service
+  // Escalation policies in the account
+  escalationPolicies() []pagerduty.escalationPolicy
+  // On-call schedules in the account
+  schedules() []pagerduty.schedule
+  // Business services in the account
+  businessServices() []pagerduty.businessService
+  // Global event orchestrations in the account
+  eventOrchestrations() []pagerduty.eventOrchestration
+  // Extensions (outbound integrations) attached to services
+  extensions() []pagerduty.extension
+  // Webhook subscriptions (v3 webhooks) in the account
+  webhookSubscriptions() []pagerduty.webhookSubscription
+  // Abilities the account's plan enables
+  //
+  // Feature names such as `teams`, `read_only_users`, `sso` or
+  // `event_orchestrations`. The set grows as PagerDuty adds features.
+  abilities() []string
+}
+
+// PagerDuty user
+//
+// A user in the PagerDuty account, with the account `role`, `jobTitle`,
+// `teams`, and how many contact methods and notification rules are configured.
+// `contactMethodCount == 0` finds users who can never be paged, and
+// `schedules` and `escalationPolicies` show where the user is on call. The `id`
+// field selects a user, for example `pagerduty.user(id: "PXPGF42")`.
+pagerduty.user @defaults("name email role") {
+  init(id string)
+  // Unique user ID
+  id string
+  // Display name
+  name string
+  // Login email address
+  email string
+  // Account role
+  //
+  // One of admin, limited_user, observer, owner, read_only_user,
+  // read_only_limited_user, restricted_access, or user.
+  role string
+  // Job title
+  jobTitle string
+  // Preferred time zone (IANA name)
+  timeZone string
+  // Free-form description
+  description string
+  // Whether the user has been sent an invitation
+  invitationSent bool
+  // Web URL of the user
+  htmlUrl string
+  // Teams the user belongs to
+  teams() []pagerduty.team
+  // Number of contact methods configured
+  contactMethodCount int
+  // Kinds of the configured contact methods
+  //
+  // One entry per contact method: email, phone, sms, or push_notification.
+  contactMethodTypes []string
+  // Number of notification rules configured
+  notificationRuleCount int
+  // Schedules the user is on
+  schedules() []pagerduty.schedule
+  // Escalation policies with a rule that notifies the user directly
+  //
+  // Policies that reach the user only through a schedule are not listed; see
+  // `schedules` for those.
+  escalationPolicies() []pagerduty.escalationPolicy
+}
+
+// PagerDuty team
+//
+// A team in the PagerDuty account. `members` lists every user with their team
+// role, `parent` names the parent team in a team hierarchy, and `services`,
+// `escalationPolicies` and `schedules` list what the team owns. The `id` field
+// selects a team, for example `pagerduty.team(id: "PQ9K7I8")`.
+pagerduty.team @defaults("name") {
+  init(id string)
+  // Unique team ID
+  id string
+  // Team name
+  name string
+  // Free-form description
+  description string
+  // Web URL of the team
+  htmlUrl string
+  // Default team role given to new members
+  //
+  // One of observer, responder, or manager, or null for accounts without
+  // team roles.
+  defaultRole string
+  // Parent team, or null for a top-level team
+  parent() pagerduty.team
+  // Members of the team with their team roles
+  members() []pagerduty.team.member
+  // Services owned by the team
+  services() []pagerduty.service
+  // Escalation policies associated with the team
+  escalationPolicies() []pagerduty.escalationPolicy
+  // Schedules associated with the team
+  schedules() []pagerduty.schedule
+}
+
+// PagerDuty team membership
+private pagerduty.team.member @defaults("user.name role") {
+  // Member user
+  user() pagerduty.user
+  // Team role
+  //
+  // One of observer, responder, or manager.
+  role string
+}
+
+// PagerDuty service
+//
+// A technical service that receives events and opens incidents. Carries the
+// `escalationPolicy` that is paged, the `integrations` that feed it, alert
+// creation and grouping settings, and the auto-resolve and acknowledgement
+// timeouts. The `id` field selects a service, for example
+// `pagerduty.service(id: "PIJ90N7")`.
+pagerduty.service @defaults("name status") {
+  init(id string)
+  // Unique service ID
+  id string
+  // Service name
+  name string
+  // Free-form description
+  description string
+  // Current state
+  //
+  // One of active, warning, critical, maintenance, or disabled.
+  status string
+  // Web URL of the service
+  htmlUrl string
+  // When the service was created
+  createdAt time
+  // When the most recent incident was opened, or null for none
+  lastIncidentAt time
+  // Seconds after which an open incident resolves itself
+  //
+  // Null when auto-resolve is disabled.
+  autoResolveTimeoutSeconds int
+  // Seconds after which an acknowledged incident re-triggers
+  //
+  // Null when acknowledgements never time out.
+  acknowledgementTimeoutSeconds int
+  // Whether events create incidents only or incidents with alerts
+  //
+  // One of create_incidents or create_alerts_and_incidents.
+  alertCreation string
+  // Alert grouping settings
+  //
+  // Holds `type` (time, intelligent, content_based, or content_based_intelligent)
+  // and its `config`, or null when grouping is off.
+  alertGroupingParameters dict
+  // Whether transient alerts pause notifications
+  autoPauseNotificationsEnabled bool
+  // Seconds notifications stay paused for a transient alert
+  autoPauseNotificationsTimeoutSeconds int
+  // Urgency assignment for incidents
+  //
+  // Holds `type` (constant or use_support_hours), `urgency`, and the
+  // `during_support_hours` and `outside_support_hours` rules.
+  incidentUrgencyRule dict
+  // Support hours, or null when none are set
+  //
+  // Holds `type`, `time_zone`, `start_time`, `end_time`, and `days_of_week`.
+  supportHours dict
+  // Escalation policy paged for incidents on this service
+  escalationPolicy() pagerduty.escalationPolicy
+  // Teams that own the service
+  teams() []pagerduty.team
+  // Integrations that send events to this service
+  integrations() []pagerduty.service.integration
+}
+
+// PagerDuty service integration
+//
+// An inbound integration on a service, such as an Events API v2 endpoint, an
+// email integration, or a vendor integration. The integration key and the
+// integration email address route events to the service and are never exposed.
+private pagerduty.service.integration @defaults("name type") {
+  // Unique integration ID
+  id string
+  // Integration name
+  name string
+  // Integration type
+  //
+  // For example events_api_v2_inbound_integration,
+  // generic_email_inbound_integration, or generic_events_api_inbound_integration.
+  type string
+  // Name of the vendor the integration is built for, or null for a generic one
+  vendorName string
+  // Web URL of the integration
+  htmlUrl string
+  // When the integration was created
+  createdAt time
+  // Which inbound emails an email integration accepts
+  //
+  // One of all-email, or-rules-email, or and-rules-email. Null for other types.
+  emailFilterMode string
+  // How an email integration turns emails into incidents
+  //
+  // One of on_new_email, on_new_email_subject, only_if_no_open_incidents, or
+  // use_rules. Null for other types.
+  emailIncidentCreation string
+  // Service the integration belongs to
+  service() pagerduty.service
+}
+
+// PagerDuty escalation policy
+//
+// The ordered `rules` that decide who is paged when an incident is not
+// acknowledged, how many times the policy repeats (`numLoops`), and the
+// `services` and `teams` it is attached to. The `id` field selects a policy,
+// for example `pagerduty.escalationPolicy(id: "PT20YPA")`.
+pagerduty.escalationPolicy @defaults("name") {
+  init(id string)
+  // Unique escalation policy ID
+  id string
+  // Policy name
+  name string
+  // Free-form description
+  description string
+  // Web URL of the policy
+  htmlUrl string
+  // Number of times the policy repeats after the last rule
+  numLoops int
+  // When on-call handoff notifications are sent
+  //
+  // One of if_has_services or always.
+  onCallHandoffNotifications string
+  // Escalation rules in order
+  rules() []pagerduty.escalationPolicy.rule
+  // Services that use the policy
+  services() []pagerduty.service
+  // Teams associated with the policy
+  teams() []pagerduty.team
+}
+
+// PagerDuty escalation rule
+//
+// One level of an escalation policy: who is notified (`users` and
+// `schedules`) and how many minutes pass before the next level.
+private pagerduty.escalationPolicy.rule @defaults("escalationDelayMinutes") {
+  // Unique rule ID
+  id string
+  // Minutes before the incident escalates to the next rule
+  escalationDelayMinutes int
+  // Users notified directly by the rule
+  users() []pagerduty.user
+  // Schedules whose on-call user is notified by the rule
+  schedules() []pagerduty.schedule
+}
+
+// PagerDuty schedule
+//
+// An on-call schedule with its rotation `layers`, the `users` on it, and the
+// final rendered schedule over the next 14 days. `coverageGaps` lists the
+// periods in that window when nobody is on call. The `id` field selects a
+// schedule, for example `pagerduty.schedule(id: "PI7DH85")`.
+pagerduty.schedule @defaults("name timeZone") {
+  init(id string)
+  // Unique schedule ID
+  id string
+  // Schedule name
+  name string
+  // Free-form description
+  description string
+  // Time zone of the schedule (IANA name)
+  timeZone string
+  // Web URL of the schedule
+  htmlUrl string
+  // Users on the schedule
+  users() []pagerduty.user
+  // Teams associated with the schedule
+  teams() []pagerduty.team
+  // Escalation policies that page this schedule
+  escalationPolicies() []pagerduty.escalationPolicy
+  // Rotation layers of the schedule
+  layers() []pagerduty.schedule.layer
+  // Percentage of the next 14 days the final schedule covers
+  finalScheduleCoveragePercentage() float
+  // Periods in the next 14 days when nobody is on call
+  //
+  // Each entry holds `start` and `end` as RFC 3339 timestamps in UTC. Empty when
+  // the final schedule covers the whole window.
+  coverageGaps() []dict
+}
+
+// PagerDuty schedule layer
+//
+// One rotation of a schedule: who rotates (`users`), the turn length, and the
+// `restrictions` that limit it to certain times of day or days of the week.
+private pagerduty.schedule.layer @defaults("name") {
+  // Unique layer ID
+  id string
+  // Layer name
+  name string
+  // When the layer starts
+  startsAt time
+  // When the layer ends, or null when it runs indefinitely
+  endsAt time
+  // Effective start of the rotation
+  rotationVirtualStartAt time
+  // Length of one on-call turn in seconds
+  rotationTurnLengthSeconds int
+  // Users in the rotation, in turn order
+  users() []pagerduty.user
+  // Time restrictions of the layer
+  //
+  // Each entry holds `type` (daily_restriction or weekly_restriction),
+  // `startTimeOfDay`, `startDayOfWeek` (weekly restrictions only), and
+  // `durationSeconds`.
+  restrictions []dict
+  // Percentage of the next 14 days this layer covers
+  renderedCoveragePercentage float
+}
+
+// PagerDuty business service
+//
+// A service that models a business capability, with its `team` owner and
+// `pointOfContact`.
+private pagerduty.businessService @defaults("name") {
+  // Unique business service ID
+  id string
+  // Business service name
+  name string
+  // Free-form description
+  description string
+  // Point of contact for the business service
+  pointOfContact string
+  // Web URL of the business service
+  htmlUrl string
+  // Team that owns the business service
+  team() pagerduty.team
+}
+
+// PagerDuty event orchestration
+//
+// A global event orchestration that routes incoming events to services by
+// rule. `routeCount` counts the routing rules. The routing keys of its
+// integrations are never exposed.
+private pagerduty.eventOrchestration @defaults("name routeCount") {
+  // Unique event orchestration ID
+  id string
+  // Orchestration name
+  name string
+  // Free-form description
+  description string
+  // Number of routing rules
+  routeCount int
+  // Team that owns the orchestration
+  team() pagerduty.team
+  // When the orchestration was created
+  createdAt time
+  // When the orchestration was last updated
+  updatedAt time
+}
+
+// PagerDuty extension
+//
+// An outbound extension that sends incident notifications from services to an
+// external endpoint. `endpointUrlScheme` and `endpointUrlHost` say where it
+// delivers; the rest of the URL and the extension configuration can carry
+// credentials and are never exposed.
+private pagerduty.extension @defaults("name schemaName") {
+  // Unique extension ID
+  id string
+  // Extension name
+  name string
+  // Name of the extension schema (vendor type) of the extension
+  schemaName string
+  // Web URL of the extension
+  htmlUrl string
+  // URL scheme of the delivery endpoint, such as https
+  endpointUrlScheme string
+  // Host name of the delivery endpoint
+  endpointUrlHost string
+  // Whether PagerDuty disabled the extension after repeated delivery failures
+  temporarilyDisabled bool
+  // Services the extension is attached to
+  services() []pagerduty.service
+}
+
+// PagerDuty webhook subscription
+//
+// A v3 webhook subscription: which `events` it sends, its `filterType` scope
+// (account, service, or team), and where it delivers. `deliveryUrlScheme == "https"`
+// verifies encrypted delivery. The rest of the URL and custom header values can
+// carry credentials and are never exposed.
+private pagerduty.webhookSubscription @defaults("description deliveryUrlHost") {
+  // Unique webhook subscription ID
+  id string
+  // Free-form description
+  description string
+  // Whether the subscription sends events
+  active bool
+  // Event types the subscription sends, such as incident.triggered
+  events []string
+  // Scope of the subscription
+  //
+  // One of account_reference, service_reference, or team_reference.
+  filterType string
+  // Service the subscription is limited to, or null when not scoped to a service
+  service() pagerduty.service
+  // Team the subscription is limited to, or null when not scoped to a team
+  team() pagerduty.team
+  // Delivery method type, such as http_delivery_method
+  deliveryMethodType string
+  // URL scheme of the delivery endpoint, such as https
+  deliveryUrlScheme string
+  // Host name of the delivery endpoint
+  deliveryUrlHost string
+  // Whether PagerDuty disabled delivery after repeated failures
+  deliveryTemporarilyDisabled bool
+  // Names of the custom headers sent with each delivery
+  customHeaderNames []string
+}
