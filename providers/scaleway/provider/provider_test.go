@@ -25,6 +25,7 @@ func TestParseCLI(t *testing.T) {
 			connection.OPTION_ORGANIZATION_ID: llx.StringPrimitive("org"),
 			connection.OPTION_PROJECT_ID:      llx.StringPrimitive("proj"),
 			connection.OPTION_ZONES:           llx.ArrayPrimitive([]*llx.Primitive{llx.StringPrimitive("fr-par-1"), llx.StringPrimitive("nl-ams-1")}, types.String),
+			connection.OPTION_REGIONS:         llx.ArrayPrimitive([]*llx.Primitive{llx.StringPrimitive("pl-waw")}, types.String),
 		},
 	})
 	require.NoError(t, err)
@@ -35,6 +36,7 @@ func TestParseCLI(t *testing.T) {
 	assert.Equal(t, "org", conf.Options[connection.OPTION_ORGANIZATION_ID])
 	assert.Equal(t, "proj", conf.Options[connection.OPTION_PROJECT_ID])
 	assert.Equal(t, "fr-par-1,nl-ams-1", conf.Options[connection.OPTION_ZONES])
+	assert.Equal(t, "pl-waw", conf.Options[connection.OPTION_REGIONS])
 
 	// Without key flags, no credential is added and the environment is used.
 	res, err = Init().ParseCLI(&plugin.ParseCLIReq{Connector: "scaleway"})
