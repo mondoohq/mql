@@ -55,6 +55,9 @@ func initTfeOrganization(runtime *plugin.Runtime, args map[string]*llx.RawData) 
 }
 
 func newMqlTfeOrganization(runtime *plugin.Runtime, org *tfe.Organization) (*mqlTfeOrganization, error) {
+	if cached, ok := cachedResource[*mqlTfeOrganization](runtime, "tfe.organization", "tfe.organization/"+org.Name); ok {
+		return cached, nil
+	}
 	res, err := CreateResource(runtime, "tfe.organization", map[string]*llx.RawData{
 		"__id":                   llx.StringData("tfe.organization/" + org.Name),
 		"name":                   llx.StringData(org.Name),
@@ -83,6 +86,9 @@ func newMqlTfeOrganization(runtime *plugin.Runtime, org *tfe.Organization) (*mql
 	if org.DefaultProject != nil {
 		mqlOrg.cacheDefaultProjectID = org.DefaultProject.ID
 	}
+	if org.DefaultAgentPool != nil {
+		mqlOrg.cacheDefaultAgentPoolID = org.DefaultAgentPool.ID
+	}
 	if org.Permissions != nil {
 		mqlOrg.canManageAPIToken = org.Permissions.CanUpdateAPIToken
 	}
@@ -90,7 +96,8 @@ func newMqlTfeOrganization(runtime *plugin.Runtime, org *tfe.Organization) (*mql
 }
 
 type mqlTfeOrganizationInternal struct {
-	cacheDefaultProjectID string
+	cacheDefaultProjectID   string
+	cacheDefaultAgentPoolID string
 	// canManageAPIToken is the caller's can-update-api-token permission on the
 	// organization.
 	canManageAPIToken bool

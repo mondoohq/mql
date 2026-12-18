@@ -227,6 +227,9 @@ func teamsByIDs(runtime *plugin.Runtime, org string, ids []string) ([]any, error
 }
 
 func newMqlTfeTeamAccess(runtime *plugin.Runtime, org string, a *tfe.TeamAccess) (*mqlTfeTeamAccess, error) {
+	if cached, ok := cachedResource[*mqlTfeTeamAccess](runtime, "tfe.teamAccess", a.ID); ok {
+		return cached, nil
+	}
 	res, err := CreateResource(runtime, "tfe.teamAccess", map[string]*llx.RawData{
 		"__id":   llx.StringData(a.ID),
 		"id":     llx.StringData(a.ID),
@@ -240,6 +243,7 @@ func newMqlTfeTeamAccess(runtime *plugin.Runtime, org string, a *tfe.TeamAccess)
 			"runTasks":         a.RunTasks,
 			"policyOverrides":  a.PolicyOverrides,
 		}),
+		"canApply": llx.BoolData(teamAccessCanApply(string(a.Access), string(a.Runs))),
 	})
 	if err != nil {
 		return nil, err
@@ -283,8 +287,34 @@ func (r *mqlTfeTeamAccess) workspace() (*mqlTfeWorkspace, error) {
 	return w, nil
 }
 
+// teamAccessCanApply reports whether a workspace access level lets the team
+// confirm and apply plans: the write and admin levels do, and a custom level
+// does when its runs permission is apply.
+func teamAccessCanApply(access, runs string) bool {
+	switch access {
+	case "write", "admin":
+		return true
+	case "custom":
+		return runs == "apply"
+	}
+	return false
+}
+
+// teamProjectAccessCanApply reports the same for a project access level, whose
+// write, maintain and admin levels apply in the project's workspaces.
+func teamProjectAccessCanApply(access, workspaceRuns string) bool {
+	switch access {
+	case "write", "maintain", "admin":
+		return true
+	case "custom":
+		return workspaceRuns == "apply"
+	}
+	return false
+}
+
 func newMqlTfeTeamProjectAccess(runtime *plugin.Runtime, org string, a *tfe.TeamProjectAccess) (*mqlTfeTeamProjectAccess, error) {
 	var projectAccess, workspaceAccess map[string]any
+	workspaceRuns := ""
 	if p := a.ProjectAccess; p != nil {
 		projectAccess = map[string]any{
 			"settings":     string(p.ProjectSettingsPermission),
@@ -293,6 +323,7 @@ func newMqlTfeTeamProjectAccess(runtime *plugin.Runtime, org string, a *tfe.Team
 		}
 	}
 	if w := a.WorkspaceAccess; w != nil {
+		workspaceRuns = string(w.WorkspaceRunsPermission)
 		workspaceAccess = map[string]any{
 			"runs":            string(w.WorkspaceRunsPermission),
 			"sentinelMocks":   string(w.WorkspaceSentinelMocksPermission),
@@ -306,12 +337,16 @@ func newMqlTfeTeamProjectAccess(runtime *plugin.Runtime, org string, a *tfe.Team
 			"policyOverrides": w.WorkspacePolicyOverridesPermission,
 		}
 	}
+	if cached, ok := cachedResource[*mqlTfeTeamProjectAccess](runtime, "tfe.teamProjectAccess", a.ID); ok {
+		return cached, nil
+	}
 	res, err := CreateResource(runtime, "tfe.teamProjectAccess", map[string]*llx.RawData{
 		"__id":            llx.StringData(a.ID),
 		"id":              llx.StringData(a.ID),
 		"access":          llx.StringData(string(a.Access)),
 		"projectAccess":   dictData(projectAccess),
 		"workspaceAccess": dictData(workspaceAccess),
+		"canApply":        llx.BoolData(teamProjectAccessCanApply(string(a.Access), workspaceRuns)),
 	})
 	if err != nil {
 		return nil, err
@@ -372,6 +407,9 @@ func newMqlTfeTeamToken(runtime *plugin.Runtime, org string, t *tfe.TeamToken) (
 	description := ""
 	if t.Description != nil {
 		description = *t.Description
+	}
+	if cached, ok := cachedResource[*mqlTfeTeamToken](runtime, "tfe.teamToken", t.ID); ok {
+		return cached, nil
 	}
 	res, err := CreateResource(runtime, "tfe.teamToken", map[string]*llx.RawData{
 		"__id":        llx.StringData(t.ID),

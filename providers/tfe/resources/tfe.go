@@ -299,6 +299,9 @@ func newMqlTfeUser(runtime *plugin.Runtime, u *tfe.User) (*mqlTfeUser, error) {
 		twoFactorEnabled = &u.TwoFactor.Enabled
 		twoFactorVerified = &u.TwoFactor.Verified
 	}
+	if cached, ok := cachedResource[*mqlTfeUser](runtime, "tfe.user", u.ID); ok {
+		return cached, nil
+	}
 	res, err := CreateResource(runtime, "tfe.user", map[string]*llx.RawData{
 		"__id":              llx.StringData(u.ID),
 		"id":                llx.StringData(u.ID),

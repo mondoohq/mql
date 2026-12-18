@@ -33,9 +33,22 @@
       "user-tokens-enabled": true
     },
     "relationships": {
-      "default-agent-pool": { "data": null },
-      "oauth-tokens": { "links": { "related": "/api/v2/organizations/hashicorp/oauth-tokens" } },
-      "authentication-token": { "links": { "related": "/api/v2/organizations/hashicorp/authentication-token" } }
+      "default-agent-pool": {
+        "data": {
+          "id": "apool-yoGUFz5zcRMMz53i",
+          "type": "agent-pools"
+        }
+      },
+      "oauth-tokens": {
+        "links": {
+          "related": "/api/v2/organizations/hashicorp/oauth-tokens"
+        }
+      },
+      "authentication-token": {
+        "links": {
+          "related": "/api/v2/organizations/hashicorp/authentication-token"
+        }
+      }
     }
   }
 }

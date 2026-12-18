@@ -1,0 +1,38 @@
+{
+  "data": [
+    {
+      "id": "pol-u3S5p2Uwk21keu1s",
+      "type": "policies",
+      "attributes": {
+        "name": "my-example-policy",
+        "description": "An example policy.",
+        "kind": "sentinel",
+        "enforcement-level": "advisory",
+        "enforce": [ { "path": "my-example-policy.sentinel", "mode": "advisory" } ],
+        "policy-set-count": 0,
+        "updated-at": "2017-10-10T20:52:13.898Z"
+      },
+      "relationships": {
+        "organization": { "data": { "id": "hashicorp", "type": "organizations" } }
+      }
+    },
+    {
+      "id": "pol-vM2rBfj7V2Faq8By",
+      "type": "policies",
+      "attributes": {
+        "name": "policy1",
+        "description": null,
+        "kind": "opa",
+        "query": "data.terraform.rules.policy1.rule",
+        "enforcement-level": "advisory",
+        "enforce": [ { "path": "policy1.rego", "mode": "advisory" } ],
+        "policy-set-count": 1,
+        "updated-at": "2022-09-13T04:57:43.516Z"
+      },
+      "relationships": {
+        "organization": { "data": { "id": "hashicorp", "type": "organizations" } },
+        "policy-sets": { "data": [ { "id": "polset-FYu3k5WY5eecwwdt", "type": "policy-sets" } ] }
+      }
+    }
+  ]
+}
