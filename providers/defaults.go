@@ -706,6 +706,22 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"heroku": {
+		Provider: &plugin.Provider{
+			Name:            "heroku",
+			ID:              "go.mondoo.com/mql/providers/heroku",
+			ConnectionTypes: []string{"heroku"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "heroku",
+					Use:   "heroku",
+					Short: "a Heroku account",
+				},
+			},
+		},
+	},
+
 	"hetzner": {
 		Provider: &plugin.Provider{
 			Name:            "hetzner",
