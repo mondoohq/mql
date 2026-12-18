@@ -1,0 +1,516 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+import core
+
+option provider = "go.mondoo.com/mql/providers/scaleway"
+option go_package = "go.mondoo.com/mql/providers/scaleway/resources"
+option root = "scaleway"
+
+// Scaleway organization
+//
+// Root of the Scaleway provider, scoped to the organization the connection
+// authenticates against. Organization-wide resources (projects, IAM users, API
+// keys, applications, groups, and policies) are listed once. Zonal Instance
+// resources (servers, security groups, flexible IPs, volumes, and snapshots)
+// are collected from every zone the connection is scoped to, and each carries
+// its `zone`.
+scaleway @root {
+  // Projects in the organization
+  projects() []scaleway.project
+  // Zones the connection queries for zonal resources, for example fr-par-1
+  zones() []string
+  // IAM users of the organization
+  iamUsers() []scaleway.iam.user
+  // IAM API keys of the organization's users and applications
+  iamApiKeys() []scaleway.iam.apiKey
+  // IAM applications (non-human principals)
+  iamApplications() []scaleway.iam.application
+  // IAM groups
+  iamGroups() []scaleway.iam.group
+  // IAM policies
+  iamPolicies() []scaleway.iam.policy
+  // Instance servers in all zones
+  instanceServers() []scaleway.instance.server
+  // Instance security groups in all zones
+  instanceSecurityGroups() []scaleway.instance.securityGroup
+  // Instance flexible IPs in all zones
+  instanceIps() []scaleway.instance.ip
+  // Instance volumes (local and legacy block volumes) in all zones
+  instanceVolumes() []scaleway.instance.volume
+  // Instance snapshots in all zones
+  instanceSnapshots() []scaleway.instance.snapshot
+}
+
+// Scaleway organization account
+//
+// Identity of the organization (id, name, alias), the login methods it
+// allows (password, magic code, OAuth2, SAML), and its security settings:
+// password renewal, login lockout threshold, session duration, and the
+// longest expiration an API key may have. Query it directly as
+// `scaleway.organization`.
+scaleway.organization @defaults("name id") {
+  // Organization ID
+  id string
+  // Organization name
+  name() string
+  // Organization alias, used to log in
+  alias() string
+  // Whether users can log in with a password
+  loginPasswordEnabled() bool
+  // Whether users can log in with a magic code sent by email
+  loginMagicCodeEnabled() bool
+  // Whether users can log in through OAuth2 (social login)
+  loginOauth2Enabled() bool
+  // Whether users can log in through SAML single sign-on
+  loginSamlEnabled() bool
+  // Whether users must renew their password periodically
+  passwordRenewalRequired() bool
+  // Grace period, in seconds, a user has to set up MFA or renew a password
+  gracePeriodSeconds() int
+  // Number of failed login attempts before a user is locked
+  loginAttemptsBeforeLocked() int
+  // Longest a login session may last, in seconds
+  maxLoginSessionSeconds() int
+  // Longest expiration an API key may have, in seconds
+  //
+  // 0 when the organization sets no limit, which allows API keys that never expire.
+  maxApiKeyExpirationSeconds() int
+}
+
+// Scaleway project
+//
+// A project groups the resources of an organization. Selected by its `id`.
+private scaleway.project @defaults("name id") {
+  // Project ID
+  id string
+  // Project name
+  name string
+  // Project description
+  description string
+  // When the project was created
+  createdAt time
+  // When the project was last updated
+  updatedAt time
+  // Organization the project belongs to
+  organization() scaleway.organization
+}
+
+// Scaleway IAM user
+//
+// A member of the organization: email, username, type (owner or member),
+// MFA status, lock status, last login, and the API keys, groups and
+// directly attached policies of the user.
+private scaleway.iam.user @defaults("email type mfaEnabled") {
+  // User ID
+  id string
+  // Email address
+  email string
+  // Username
+  username string
+  // First name
+  firstName string
+  // Last name
+  lastName string
+  // User type
+  //
+  // Either owner or member; the set may grow.
+  type string
+  // Whether multi-factor authentication is enabled
+  mfaEnabled bool
+  // Whether the user is locked out
+  locked bool
+  // Whether the user can be deleted
+  deletable bool
+  // Preferred locale
+  locale string
+  // Tags
+  tags []string
+  // When the user was created
+  createdAt time
+  // When the user was last updated
+  updatedAt time
+  // When the user last logged in; null if never
+  lastLoginAt time
+  // Organization the user belongs to
+  organization() scaleway.organization
+  // API keys the user bears
+  apiKeys() []scaleway.iam.apiKey
+  // Groups the user is a member of
+  groups() []scaleway.iam.group
+  // Policies attached directly to the user
+  policies() []scaleway.iam.policy
+}
+
+// Scaleway IAM API key
+//
+// Metadata of an API key: its access key (the public identifier), its bearer
+// (a user or an application), default project, creation IP, and creation and
+// expiration dates. The secret key is never read.
+private scaleway.iam.apiKey @defaults("accessKey description expiresAt") {
+  // Access key, the public identifier of the API key
+  accessKey string
+  // Description
+  description string
+  // When the API key was created
+  createdAt time
+  // When the API key was last updated
+  updatedAt time
+  // When the API key expires; null if it never expires
+  expiresAt time
+  // Whether the API key has expired
+  expired bool
+  // IP address the API key was created from
+  creationIp string
+  // Whether the API key can be edited
+  editable bool
+  // Whether the API key can be deleted
+  deletable bool
+  // Whether the API key is managed by Scaleway
+  managed bool
+  // Project used by default when a request names none
+  defaultProject() scaleway.project
+  // User bearing the API key; null when an application bears it
+  user() scaleway.iam.user
+  // Application bearing the API key; null when a user bears it
+  application() scaleway.iam.application
+}
+
+// Scaleway IAM application
+//
+// A non-human principal that authenticates with API keys, with its API keys,
+// groups, and directly attached policies.
+private scaleway.iam.application @defaults("name") {
+  // Application ID
+  id string
+  // Application name
+  name string
+  // Description
+  description string
+  // Tags
+  tags []string
+  // Whether the application can be edited
+  editable bool
+  // Whether the application can be deleted
+  deletable bool
+  // Whether the application is managed by Scaleway
+  managed bool
+  // When the application was created
+  createdAt time
+  // When the application was last updated
+  updatedAt time
+  // Organization the application belongs to
+  organization() scaleway.organization
+  // API keys the application bears
+  apiKeys() []scaleway.iam.apiKey
+  // Groups the application is a member of
+  groups() []scaleway.iam.group
+  // Policies attached directly to the application
+  policies() []scaleway.iam.policy
+}
+
+// Scaleway IAM group
+//
+// A set of users and applications that policies can be attached to.
+private scaleway.iam.group @defaults("name") {
+  // Group ID
+  id string
+  // Group name
+  name string
+  // Description
+  description string
+  // Tags
+  tags []string
+  // Whether the group can be edited
+  editable bool
+  // Whether the group can be deleted
+  deletable bool
+  // Whether the group is managed by Scaleway
+  managed bool
+  // When the group was created
+  createdAt time
+  // When the group was last updated
+  updatedAt time
+  // Organization the group belongs to
+  organization() scaleway.organization
+  // Users in the group
+  users() []scaleway.iam.user
+  // Applications in the group
+  applications() []scaleway.iam.application
+  // Policies attached to the group
+  policies() []scaleway.iam.policy
+}
+
+// Scaleway IAM policy
+//
+// Grants permission sets to one principal (a user, group, or application),
+// or to none, through its rules. Each rule scopes the permission sets to the
+// organization or to a list of projects.
+private scaleway.iam.policy @defaults("name") {
+  // Policy ID
+  id string
+  // Policy name
+  name string
+  // Description
+  description string
+  // Tags
+  tags []string
+  // Whether the policy can be edited
+  editable bool
+  // Whether the policy can be deleted
+  deletable bool
+  // Whether the policy is managed by Scaleway
+  managed bool
+  // Whether the policy is attached to no principal
+  noPrincipal bool
+  // When the policy was created
+  createdAt time
+  // When the policy was last updated
+  updatedAt time
+  // Organization the policy belongs to
+  organization() scaleway.organization
+  // User the policy is attached to; null otherwise
+  user() scaleway.iam.user
+  // Group the policy is attached to; null otherwise
+  group() scaleway.iam.group
+  // Application the policy is attached to; null otherwise
+  application() scaleway.iam.application
+  // Rules of the policy
+  rules() []scaleway.iam.rule
+}
+
+// Scaleway IAM policy rule
+//
+// Permission sets granted (or denied) on a scope: the whole organization, a
+// list of projects, or the account root user. `condition` narrows when the
+// rule applies.
+private scaleway.iam.rule @defaults("permissionSetNames") {
+  // Rule ID
+  id string
+  // Names of the permission sets the rule grants, for example AllProductsFullAccess
+  permissionSetNames []string
+  // Scope type of the permission sets
+  //
+  // One of projects, organization, or account_root_user.
+  permissionSetsScopeType string
+  // Condition expression that narrows when the rule applies; empty if none
+  condition string
+  // Effect of the rule: allow grants the permission sets, deny refuses them
+  effect string
+  // Organization the rule is scoped to; null when it is scoped to projects
+  organization() scaleway.organization
+  // Projects the rule is scoped to; empty when it is scoped to the organization
+  projects() []scaleway.project
+}
+
+// Scaleway Instance server
+//
+// A virtual machine: commercial type, image, state, boot type, protection,
+// public IPs, security group, attached volumes, and end-of-service status.
+private scaleway.instance.server @defaults("name zone state") {
+  // Server ID
+  id string
+  // Server name
+  name string
+  // Zone the server runs in, for example fr-par-1
+  zone string
+  // Commercial type of the server, for example DEV1-S
+  type string
+  // Server state
+  //
+  // One of running, stopped, stopped in place, starting, stopping, or locked.
+  state string
+  // Detail of the server state
+  stateDetail string
+  // Host name
+  hostname string
+  // CPU architecture: x86_64, arm, or arm64
+  arch string
+  // Boot type: local, bootscript, or rescue
+  bootType string
+  // Whether deletion protection is enabled
+  protected bool
+  // Whether a dynamic public IPv4 is attached at boot
+  dynamicIpRequired bool
+  // Whether the server's commercial type has reached end of service
+  endOfService bool
+  // ID of the image the server was created from
+  imageId string
+  // Name of the image the server was created from
+  imageName string
+  // Tags
+  tags []string
+  // When the server was created
+  createdAt time
+  // When the server was last modified
+  updatedAt time
+  // Project the server belongs to
+  project() scaleway.project
+  // Security group attached to the server
+  securityGroup() scaleway.instance.securityGroup
+  // Flexible IPs attached to the server
+  publicIps() []scaleway.instance.ip
+  // Instance volumes attached to the server
+  //
+  // Local and legacy block volumes. Block Storage (SBS) volumes are not listed by the Instance API and are absent here.
+  volumes() []scaleway.instance.volume
+}
+
+// Scaleway Instance security group
+//
+// Stateful or stateless firewall attached to Instance servers: default
+// inbound and outbound policies, rules, the servers it protects, and whether
+// it admits inbound traffic from the internet.
+private scaleway.instance.securityGroup @defaults("name zone") {
+  // Security group ID
+  id string
+  // Security group name
+  name string
+  // Description
+  description string
+  // Zone of the security group
+  zone string
+  // Whether the security group is stateful
+  stateful bool
+  // Default policy for inbound traffic that no rule matches: accept or drop
+  inboundDefaultPolicy string
+  // Default policy for outbound traffic that no rule matches: accept or drop
+  outboundDefaultPolicy string
+  // Whether Scaleway's default anti-spam rules (blocking outbound SMTP) are enabled
+  defaultSecurityEnabled bool
+  // Whether the security group is the project's default
+  projectDefault bool
+  // Security group state: available, syncing, or syncing_error
+  state string
+  // Tags
+  tags []string
+  // When the security group was created
+  createdAt time
+  // When the security group was last modified
+  updatedAt time
+  // Project the security group belongs to
+  project() scaleway.project
+  // Inbound and outbound rules
+  rules() []scaleway.instance.securityGroup.rule
+  // Servers the security group is attached to
+  servers() []scaleway.instance.server
+  // Whether the security group admits inbound traffic from the internet
+  //
+  // Rules are evaluated in position order for IPv4 and IPv6 separately. True when an inbound rule
+  // whose openToInternet holds comes before any inbound rule that drops every protocol and port
+  // from 0.0.0.0/0 or ::/0, or when the inbound default policy is accept and no such drop rule exists.
+  openToInternet() bool
+}
+
+// Scaleway Instance security group rule
+private scaleway.instance.securityGroup.rule @defaults("direction action protocol ipRange destPortFrom destPortTo") {
+  // Rule ID
+  id string
+  // Traffic direction: inbound or outbound
+  direction string
+  // Action: accept or drop
+  action string
+  // Protocol: TCP, UDP, ICMP, or ANY
+  protocol string
+  // Source (inbound) or destination (outbound) range in CIDR notation
+  ipRange string
+  // First destination port; null when the rule covers every port
+  destPortFrom int
+  // Last destination port; null when the rule covers a single port or every port
+  destPortTo int
+  // Position of the rule in the evaluation order
+  position int
+  // Whether the rule can be edited; false for the rules Scaleway adds
+  editable bool
+  // Whether the rule accepts inbound traffic from the whole internet
+  //
+  // True for an inbound accept rule whose ipRange is 0.0.0.0/0 or ::/0.
+  openToInternet bool
+}
+
+// Scaleway Instance flexible IP
+//
+// A public IP address that can move between servers: address or prefix, type,
+// reverse DNS, and the server it is attached to.
+private scaleway.instance.ip @defaults("address zone") {
+  // Flexible IP ID
+  id string
+  // IP address; empty for a routed IPv6 prefix
+  address string
+  // IP prefix in CIDR notation
+  prefix string
+  // IP type: routed_ipv4 or routed_ipv6
+  type string
+  // IP state: detached, attached, pending, or error
+  state string
+  // Reverse DNS name; empty if none
+  reverse string
+  // Zone of the IP
+  zone string
+  // Tags
+  tags []string
+  // Project the IP belongs to
+  project() scaleway.project
+  // Server the IP is attached to; null when detached
+  server() scaleway.instance.server
+}
+
+// Scaleway Instance volume
+//
+// A local or legacy block volume: type, size, state, and the server it is
+// attached to.
+private scaleway.instance.volume @defaults("name type sizeGb") {
+  // Volume ID
+  id string
+  // Volume name
+  name string
+  // Volume type, for example l_ssd, b_ssd, or scratch
+  type string
+  // Size in GB
+  sizeGb int
+  // Volume state
+  state string
+  // Zone of the volume
+  zone string
+  // Tags
+  tags []string
+  // When the volume was created
+  createdAt time
+  // When the volume was last modified
+  updatedAt time
+  // Project the volume belongs to
+  project() scaleway.project
+  // Server the volume is attached to; null when detached
+  server() scaleway.instance.server
+}
+
+// Scaleway Instance snapshot
+//
+// A point-in-time copy of an Instance volume: type, size, state, and the
+// volume it was taken from.
+private scaleway.instance.snapshot @defaults("name type sizeGb") {
+  // Snapshot ID
+  id string
+  // Snapshot name
+  name string
+  // Volume type of the snapshot, for example l_ssd
+  type string
+  // Size in GB
+  sizeGb int
+  // Snapshot state
+  state string
+  // Reason the snapshot failed; empty unless the state is error
+  errorReason string
+  // Zone of the snapshot
+  zone string
+  // Tags
+  tags []string
+  // When the snapshot was created
+  createdAt time
+  // When the snapshot was last modified
+  updatedAt time
+  // Project the snapshot belongs to
+  project() scaleway.project
+  // Volume the snapshot was taken from; null when that volume no longer exists
+  baseVolume() scaleway.instance.volume
+}

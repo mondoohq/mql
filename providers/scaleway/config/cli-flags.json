@@ -1,0 +1,29 @@
+{
+  "connectors": [
+    {
+      "name": "scaleway",
+      "flags": [
+        {
+          "long": "access-key",
+          "type": "String"
+        },
+        {
+          "long": "organization-id",
+          "type": "String"
+        },
+        {
+          "long": "project-id",
+          "type": "String"
+        },
+        {
+          "long": "secret-key",
+          "type": "String"
+        },
+        {
+          "long": "zones",
+          "type": "List"
+        }
+      ]
+    }
+  ]
+}

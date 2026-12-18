@@ -1558,6 +1558,22 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"scaleway": {
+		Provider: &plugin.Provider{
+			Name:            "scaleway",
+			ID:              "go.mondoo.com/mql/providers/scaleway",
+			ConnectionTypes: []string{"scaleway"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "scaleway",
+					Use:   "scaleway",
+					Short: "a Scaleway organization",
+				},
+			},
+		},
+	},
+
 	"shodan": {
 		Provider: &plugin.Provider{
 			Name:            "shodan",
