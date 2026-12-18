@@ -282,6 +282,16 @@ Hide synthetic `__id` values, don't expose them as `id` fields. When a sub-resou
   hostname() @maturity("deprecated") @replaced_by("os.base.hostname") string
   ```
 - Sub-resource only with a clear natural id (ARN, name-with-region; synthetic `<parentArn>/leaf` doesn't count), or to hold typed references to other modeled resources. Otherwise flatten scalars onto the parent with a prefix (`linuxMaxSwap int`, `fargatePlatformVersion string`), `map[string]string` for name/value lists (`environmentVariables`, `resourceRequirements["GPU"]`), `[]dict` for small heterogeneous structs where no field warrants its own audit query. A sub-resource costs a struct, `__id` stability, serialization, tests, and a versions entry per field.
+- **Field naming.** The convention decides a field's shape; the product (and its Terraform provider) decides the nouns. A user who knows one provider finds the same concept under the same shape in every other one.
+  - Times are `time` and end in `At` (`createdAt`, `updatedAt`, `expiresAt`, `lastUsedAt`, `lastLoginAt`), even when the API says `created`, `expiry`, `expired_at` or `last_login`. Certificate validity is `notBefore` and `notAfter`.
+  - Durations and sizes name their unit, in the API's own unit: `timeoutSeconds`, `sessionTimeoutMinutes`, `retentionDays`, `sizeBytes`, `sizeGb`.
+  - Booleans read as predicates: `…Enabled` for a setting (never a command verb like `enableSmtp`), `active` for a principal, credential or webhook, bare adjectives such as `archived` and `locked`. `isDefault` is the one `is…` name, since a bare `default` reads as a noun. Members have `twoFactorEnabled`, organizations `twoFactorRequired`; SSO is `ssoEnabled` (configured) and `ssoRequired` (enforced).
+  - No abbreviations, and acronyms are camel-cased: `organization`, not `org`; `allowedIps`, not `allowedIPs`.
+  - A resource's own fields are `id`, `name`, `state`, `type`, not `<resource>Name`.
+  - Groups and teams list people as `members()`. A creator is a typed `createdBy()`, with a raw `createdByName` beside it only for creators that can't be resolved. A log entry's actor is a typed `actor()`.
+  - Counts are `<noun>Count` (`memberCount`).
+  - A list and its element share the noun: `auditLog()` returns `<provider>.auditLogEntry`, `phoneNumbers()` returns `<provider>.phoneNumber`.
+  - Outbound URLs (webhooks, callbacks, log drains) are exposed as `urlHost` and `urlScheme`, never as the full URL: users embed credentials in them.
 - `isPublic()` means "reachable from the internet" on ~20 resources. Don't reuse it for another kind of open (an unrestricted policy); use `hasWildcardPolicy()` or similar.
 - Match SDK types faithfully: `*bool` → `bool` via `llx.BoolDataPtr()`, two-state enums → `bool`, `*type` intermediates with `llx.*DataPtr` to preserve nil. Follow how the resource's existing fields handle pointers.
 - Skip deprecated SDK fields and methods (`// Deprecated:`); they return empty on modern instances because the data moved. Comment if you must keep one.
