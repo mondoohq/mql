@@ -41,11 +41,13 @@ type MysqldbConnection struct {
 	port     int
 	user     string
 	password string
-	database string
-	tlsMode  string
-	tlsCA    string
-	tlsCert  string
-	tlsKey   string
+	// oidcToken is the OpenID Connect token (JWT) sent instead of a password.
+	oidcToken string
+	database  string
+	tlsMode   string
+	tlsCA     string
+	tlsCert   string
+	tlsKey    string
 	// tlsServerName is the name verified in the server certificate, when it
 	// differs from host (for example when connecting by IP address).
 	tlsServerName string
@@ -113,10 +115,21 @@ func NewMysqldbConnection(id uint32, asset *inventory.Asset, conf *inventory.Con
 
 	for i := range conf.Credentials {
 		cred := conf.Credentials[i]
-		if cred.Type == vault.CredentialType_password {
+		switch cred.Type {
+		case vault.CredentialType_password:
 			conn.user = cred.User
 			conn.password = string(cred.Secret)
+		case vault.CredentialType_bearer:
+			conn.user = cred.User
+			conn.oidcToken = string(cred.Secret)
 		}
+	}
+	if conn.oidcToken != "" {
+		mode, err := oidcTLSMode(conn.tlsMode)
+		if err != nil {
+			return nil, status.Error(codes.InvalidArgument, err.Error())
+		}
+		conn.tlsMode = mode
 	}
 
 	if conn.host == "" {
@@ -264,7 +277,27 @@ func (c *MysqldbConnection) driverConfig() (*mysqldriver.Config, error) {
 	cfg.Timeout = dialTimeout
 	cfg.ReadTimeout = ioTimeout
 	cfg.WriteTimeout = ioTimeout
+	if c.oidcToken != "" {
+		if err := cfg.Apply(mysqldriver.OIDCToken(c.oidcToken)); err != nil {
+			return nil, err
+		}
+	}
 	return cfg, nil
+}
+
+// oidcTLSMode resolves the TLS mode for a connection that authenticates with an
+// OpenID Connect token. The token is a bearer credential, so it is sent only
+// over TLS: plaintext is refused, and the default preferred mode, which skips
+// server verification when no CA is given and may fall back to plaintext,
+// becomes verified TLS. skip-verify stays as the user's explicit choice.
+func oidcTLSMode(mode string) (string, error) {
+	switch strings.ToLower(mode) {
+	case "false", "0":
+		return "", errors.New("--oidc-token requires TLS; use --tls-mode true (or skip-verify)")
+	case "", "preferred":
+		return "true", nil
+	}
+	return mode, nil
 }
 
 func (c *MysqldbConnection) dial() (*sql.DB, error) {
