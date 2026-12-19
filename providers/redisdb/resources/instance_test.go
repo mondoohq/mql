@@ -7,6 +7,10 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/redis/go-redis/v9"
+	"go.mondoo.com/mql/llx"
 )
 
 func TestConfigUnavailableFailsOnlyConfigFields(t *testing.T) {
@@ -129,4 +133,77 @@ func assertList(t *testing.T, name string, got, want []string) {
 	if strings.Join(got, "|") != strings.Join(want, "|") || len(got) != len(want) {
 		t.Errorf("%s = %q, want %q", name, got, want)
 	}
+}
+
+// Synthetic: replies shaped like the BACKUP STATUS documentation for Redis
+// 8.10; no live 8.10 server was scanned.
+func TestDecodeBackupStatus(t *testing.T) {
+	started := time.Unix(1765000000, 0)
+	ended := time.Unix(1765000300, 0)
+
+	t.Run("sealed backup", func(t *testing.T) {
+		b, err := decodeBackupStatus(&redis.BackupStatus{State: "sealed", StartTime: started, EndTime: ended}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !b.available || b.state != "sealed" || b.errMsg != "" {
+			t.Errorf("got %+v", b)
+		}
+		if b.startedAt == nil || !b.startedAt.Equal(started) || b.endedAt == nil || !b.endedAt.Equal(ended) {
+			t.Errorf("times = %v, %v", b.startedAt, b.endedAt)
+		}
+	})
+
+	t.Run("failed backup keeps its reason", func(t *testing.T) {
+		b, err := decodeBackupStatus(&redis.BackupStatus{State: "failed", Error: "aborted by user", StartTime: started}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if b.state != "failed" || b.errMsg != "aborted by user" {
+			t.Errorf("got %+v", b)
+		}
+		if b.endedAt != nil {
+			t.Errorf("endedAt = %v, want null for a backup never sealed", b.endedAt)
+		}
+	})
+
+	t.Run("idle server has no times", func(t *testing.T) {
+		b, err := decodeBackupStatus(&redis.BackupStatus{State: "idle"}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !b.available || b.startedAt != nil || b.endedAt != nil {
+			t.Errorf("got %+v, want available with null times", b)
+		}
+	})
+
+	t.Run("server without BACKUP reads null", func(t *testing.T) {
+		b, err := decodeBackupStatus(nil, errors.New("ERR unknown command 'backup', with args beginning with: 'status' "))
+		if err != nil {
+			t.Fatalf("err = %v, want nil on a server before 8.10", err)
+		}
+		if b.available {
+			t.Error("available on a server without BACKUP")
+		}
+	})
+
+	t.Run("refusal", func(t *testing.T) {
+		denied := errors.New("NOPERM User nobackup has no permissions to run the 'backup|status' command")
+		setStructuredErrors(t, true)
+		_, err := decodeBackupStatus(nil, denied)
+		if !errors.Is(err, llx.ErrForbidden) {
+			t.Errorf("err kind = %v, want forbidden", llx.KindOf(err))
+		}
+		setStructuredErrors(t, false)
+		b, err := decodeBackupStatus(nil, denied)
+		if err != nil || b.available {
+			t.Errorf("v13: got %+v, %v; want null fields and no error", b, err)
+		}
+	})
+
+	t.Run("other errors propagate", func(t *testing.T) {
+		if _, err := decodeBackupStatus(nil, errors.New("i/o timeout")); err == nil {
+			t.Error("a transport error was swallowed")
+		}
+	})
 }

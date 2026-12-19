@@ -5,7 +5,9 @@ package resources
 
 import (
 	"strings"
+	"time"
 
+	"github.com/redis/go-redis/v9"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/redisdb/connection"
@@ -269,4 +271,110 @@ func (r *mqlRedisdbInstance) config() (*mqlRedisdbConfig, error) {
 		return nil, err
 	}
 	return res.(*mqlRedisdbConfig), nil
+}
+
+// backupInfo is the BACKUP STATUS reply as the backup fields report it.
+// available is false on servers without the BACKUP command (Redis before 8.10,
+// Valkey) and when the credential may not run it; the fields are then null.
+type backupInfo struct {
+	available bool
+	state     string
+	errMsg    string
+	startedAt *time.Time
+	endedAt   *time.Time
+}
+
+// decodeBackupStatus turns a BACKUP STATUS result into backupInfo. An unknown
+// command is a server that has no backups to report, so the fields read null
+// rather than fail. A refusal carries the ACL command the credential lacks
+// (null in v13). Zero start and end times, which the server sends as 0, are
+// null rather than 1970.
+func decodeBackupStatus(status *redis.BackupStatus, err error) (backupInfo, error) {
+	if err != nil {
+		switch {
+		case isUnknownCommand(err):
+			return backupInfo{}, nil
+		case isNoPerm(err):
+			return backupInfo{}, refusedField(err, "+backup|status")
+		default:
+			return backupInfo{}, err
+		}
+	}
+	if status == nil {
+		return backupInfo{}, nil
+	}
+	info := backupInfo{available: true, state: status.State, errMsg: status.Error}
+	if !status.StartTime.IsZero() {
+		t := status.StartTime
+		info.startedAt = &t
+	}
+	if !status.EndTime.IsZero() {
+		t := status.EndTime
+		info.endedAt = &t
+	}
+	return info, nil
+}
+
+func (r *mqlRedisdbInstance) fetchBackup() (backupInfo, error) {
+	r.backupLock.Lock()
+	defer r.backupLock.Unlock()
+	if r.backupFetched {
+		return r.backup, r.backupErr
+	}
+	conn := redisdbConnection(r.MqlRuntime)
+	client, err := conn.Client()
+	if err != nil {
+		return backupInfo{}, err
+	}
+	r.backup, r.backupErr = decodeBackupStatus(client.BackupStatus(conn.Context()).Result())
+	r.backupFetched = true
+	return r.backup, r.backupErr
+}
+
+func (r *mqlRedisdbInstance) backupState() (string, error) {
+	b, err := r.fetchBackup()
+	if err != nil {
+		return "", err
+	}
+	if !b.available {
+		r.BackupState.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return b.state, nil
+}
+
+func (r *mqlRedisdbInstance) backupError() (string, error) {
+	b, err := r.fetchBackup()
+	if err != nil {
+		return "", err
+	}
+	if !b.available {
+		r.BackupError.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return b.errMsg, nil
+}
+
+func (r *mqlRedisdbInstance) backupStartedAt() (*time.Time, error) {
+	b, err := r.fetchBackup()
+	if err != nil {
+		return nil, err
+	}
+	if b.startedAt == nil {
+		r.BackupStartedAt.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return b.startedAt, nil
+}
+
+func (r *mqlRedisdbInstance) backupEndedAt() (*time.Time, error) {
+	b, err := r.fetchBackup()
+	if err != nil {
+		return nil, err
+	}
+	if b.endedAt == nil {
+		r.BackupEndedAt.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return b.endedAt, nil
 }

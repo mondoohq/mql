@@ -124,6 +124,27 @@ redisdb.instance @defaults("version isValkey protectedMode requirepassSet") {
   users() []redisdb.acl.user
   // Durability and resource-limit configuration
   config() redisdb.config
+  // State of the server's backup
+  //
+  // One of idle, pending, snapshotting, incrementing, sealed, or failed, as
+  // BACKUP STATUS reports it. A failed backup reads failed until the next
+  // backup starts or the backup is cleaned up. Null on servers without the
+  // BACKUP command (Redis before 8.10, Valkey).
+  backupState() string
+  // Why the server's last backup failed
+  //
+  // Empty unless backupState is failed, for example "aborted by user". Null on
+  // servers without the BACKUP command.
+  backupError() string
+  // When the current or last backup started
+  //
+  // Null when no backup has started, or on servers without the BACKUP command.
+  backupStartedAt() time
+  // When the last backup was sealed
+  //
+  // Null when no backup has been sealed, or on servers without the BACKUP
+  // command.
+  backupEndedAt() time
 }
 
 // Redis or Valkey access-control user
