@@ -80,6 +80,7 @@
     "batch.jobs.list",
     "bigquery.bireservations.get",
     "bigquery.capacityCommitments.list",
+    "bigquery.connections.get",
     "bigquery.connections.getIamPolicy",
     "bigquery.connections.list",
     "bigquery.reservationAssignments.list",
@@ -910,6 +911,12 @@
       "service": "bigquery",
       "action": "ListCapacityCommitments",
       "source_file": "bigquery_reservation.go"
+    },
+    {
+      "permission": "bigquery.connections.get",
+      "service": "bigquery",
+      "action": "Connections.Get",
+      "source_file": "bigquery_connection_mcp.go"
     },
     {
       "permission": "bigquery.connections.getIamPolicy",
@@ -1800,6 +1807,12 @@
       "source_file": "gke.go"
     },
     {
+      "permission": "container.clusters.list",
+      "service": "container",
+      "action": "Clusters.List",
+      "source_file": "gke_rest.go"
+    },
+    {
       "permission": "containeranalysis.occurrences.list",
       "service": "containeranalysis",
       "action": "GetGrafeasClient",
@@ -2218,6 +2231,12 @@
       "service": "dlp",
       "action": "ListTableDataProfiles",
       "source_file": "dlp.go"
+    },
+    {
+      "permission": "dlp.tableDataProfiles.list",
+      "service": "dlp",
+      "action": "TableDataProfiles.List",
+      "source_file": "dlp_rest.go"
     },
     {
       "permission": "dns.dnsKeys.list",

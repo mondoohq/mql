@@ -146,6 +146,7 @@ type mqlGcpProjectBigqueryServiceConnectionInternal struct {
 	cacheCloudSqlInstanceId string
 	cacheSpannerDatabase    string
 	cacheDataprocCluster    string
+	mcp                     bigqueryMcpState
 }
 
 // bigqueryConnectionFields holds the typed values lifted out of a

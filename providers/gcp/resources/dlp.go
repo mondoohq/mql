@@ -25,6 +25,7 @@ import (
 
 type mqlGcpProjectDlpServiceInternal struct {
 	serviceGate
+	restTableProfiles dlpRestTableProfiles
 }
 
 func (g *mqlGcpProject) dlp() (*mqlGcpProjectDlpService, error) {

@@ -968,6 +968,7 @@ var gcpServiceNameMap = map[string]string{
 	"iam":                  "iam",
 	"dns":                  "dns",
 	"bigquery":             "bigquery",
+	"bigqueryconnection":   "bigquery",
 	"logging":              "logging",
 	"monitoring":           "monitoring",
 	"container":            "container",

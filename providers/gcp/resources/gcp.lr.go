@@ -152,6 +152,7 @@ const (
 	ResourceGcpProjectGkeServiceClusterAddonsConfigGkeBackupAgentAddon                 string = "gcp.project.gkeService.cluster.addonsConfig.gkeBackupAgentAddon"
 	ResourceGcpProjectGkeServiceClusterAddonsConfigGcsFuseCsiDriverAddon               string = "gcp.project.gkeService.cluster.addonsConfig.gcsFuseCsiDriverAddon"
 	ResourceGcpProjectGkeServiceClusterAddonsConfigStatefulHaAddon                     string = "gcp.project.gkeService.cluster.addonsConfig.statefulHaAddon"
+	ResourceGcpProjectGkeServiceClusterAddonsConfigWizSensorAddon                      string = "gcp.project.gkeService.cluster.addonsConfig.wizSensorAddon"
 	ResourceGcpProjectGkeServiceClusterIpAllocationPolicy                              string = "gcp.project.gkeService.cluster.ipAllocationPolicy"
 	ResourceGcpProjectGkeServiceClusterNetworkConfig                                   string = "gcp.project.gkeService.cluster.networkConfig"
 	ResourceGcpProjectGkeServiceClusterNodepool                                        string = "gcp.project.gkeService.cluster.nodepool"
@@ -1210,6 +1211,10 @@ func init() {
 		"gcp.project.gkeService.cluster.addonsConfig.statefulHaAddon": {
 			// to override args, implement: initGcpProjectGkeServiceClusterAddonsConfigStatefulHaAddon(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createGcpProjectGkeServiceClusterAddonsConfigStatefulHaAddon,
+		},
+		"gcp.project.gkeService.cluster.addonsConfig.wizSensorAddon": {
+			// to override args, implement: initGcpProjectGkeServiceClusterAddonsConfigWizSensorAddon(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectGkeServiceClusterAddonsConfigWizSensorAddon,
 		},
 		"gcp.project.gkeService.cluster.ipAllocationPolicy": {
 			// to override args, implement: initGcpProjectGkeServiceClusterIpAllocationPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -3638,6 +3643,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.organization.firewallEndpoint.wildfireInlineCloudAnalysis": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpOrganizationFirewallEndpoint).GetWildfireInlineCloudAnalysis()).ToDataRes(types.Dict)
+	},
+	"gcp.organization.firewallEndpoint.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpOrganizationFirewallEndpoint).GetKmsKey()).ToDataRes(types.Resource("gcp.project.kmsService.keyring.cryptokey"))
 	},
 	"gcp.organization.firewallEndpoint.labels": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpOrganizationFirewallEndpoint).GetLabels()).ToDataRes(types.Map(types.String, types.String))
@@ -8199,6 +8207,30 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.bigqueryService.connection.salesforceIdentity": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectBigqueryServiceConnection).GetSalesforceIdentity()).ToDataRes(types.String)
 	},
+	"gcp.project.bigqueryService.connection.mcpServerUrlHost": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceConnection).GetMcpServerUrlHost()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.connection.mcpServerUrlScheme": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceConnection).GetMcpServerUrlScheme()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.connection.mcpAllowedTools": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceConnection).GetMcpAllowedTools()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.connection.mcpOauthGrantType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceConnection).GetMcpOauthGrantType()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.connection.mcpOauthScopes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceConnection).GetMcpOauthScopes()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.bigqueryService.connection.mcpOauthClientId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceConnection).GetMcpOauthClientId()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.connection.mcpOauthClientSecretSet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceConnection).GetMcpOauthClientSecretSet()).ToDataRes(types.Bool)
+	},
+	"gcp.project.bigqueryService.connection.mcpOauthClientSecret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceConnection).GetMcpOauthClientSecret()).ToDataRes(types.Resource("gcp.project.secretmanagerService.secret"))
+	},
 	"gcp.project.bigqueryService.connection.models": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectBigqueryServiceConnection).GetModels()).ToDataRes(types.Array(types.Resource("gcp.project.bigqueryService.model")))
 	},
@@ -9150,6 +9182,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.gkeService.cluster.addonsConfig.statefulHaAddon": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectGkeServiceClusterAddonsConfig).GetStatefulHaAddon()).ToDataRes(types.Resource("gcp.project.gkeService.cluster.addonsConfig.statefulHaAddon"))
 	},
+	"gcp.project.gkeService.cluster.addonsConfig.wizSensorAddon": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectGkeServiceClusterAddonsConfig).GetWizSensorAddon()).ToDataRes(types.Resource("gcp.project.gkeService.cluster.addonsConfig.wizSensorAddon"))
+	},
 	"gcp.project.gkeService.cluster.addonsConfig.httpLoadBalancingAddon.disabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectGkeServiceClusterAddonsConfigHttpLoadBalancingAddon).GetDisabled()).ToDataRes(types.Bool)
 	},
@@ -9188,6 +9223,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.gkeService.cluster.addonsConfig.statefulHaAddon.enabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectGkeServiceClusterAddonsConfigStatefulHaAddon).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.gkeService.cluster.addonsConfig.wizSensorAddon.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectGkeServiceClusterAddonsConfigWizSensorAddon).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.gkeService.cluster.addonsConfig.wizSensorAddon.imageTag": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectGkeServiceClusterAddonsConfigWizSensorAddon).GetImageTag()).ToDataRes(types.String)
+	},
+	"gcp.project.gkeService.cluster.addonsConfig.wizSensorAddon.effectiveImageTag": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectGkeServiceClusterAddonsConfigWizSensorAddon).GetEffectiveImageTag()).ToDataRes(types.String)
+	},
+	"gcp.project.gkeService.cluster.addonsConfig.wizSensorAddon.systemCriticalPriorityEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectGkeServiceClusterAddonsConfigWizSensorAddon).GetSystemCriticalPriorityEnabled()).ToDataRes(types.Bool)
 	},
 	"gcp.project.gkeService.cluster.ipAllocationPolicy.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectGkeServiceClusterIpAllocationPolicy).GetId()).ToDataRes(types.String)
@@ -9272,6 +9319,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.gkeService.cluster.networkConfig.enableCiliumClusterwideNetworkPolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectGkeServiceClusterNetworkConfig).GetEnableCiliumClusterwideNetworkPolicy()).ToDataRes(types.Bool)
+	},
+	"gcp.project.gkeService.cluster.networkConfig.networkSuite": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectGkeServiceClusterNetworkConfig).GetNetworkSuite()).ToDataRes(types.String)
+	},
+	"gcp.project.gkeService.cluster.networkConfig.granularNatEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectGkeServiceClusterNetworkConfig).GetGranularNatEnabled()).ToDataRes(types.Bool)
 	},
 	"gcp.project.gkeService.cluster.nodepool.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectGkeServiceClusterNodepool).GetId()).ToDataRes(types.String)
@@ -18564,6 +18617,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.vertexaiService.reasoningEngine.revision": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceReasoningEngine).GetRevision()).ToDataRes(types.String)
 	},
+	"gcp.project.vertexaiService.reasoningEngine.revisionPinned": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceReasoningEngine).GetRevisionPinned()).ToDataRes(types.Bool)
+	},
+	"gcp.project.vertexaiService.reasoningEngine.gitSourceUrlHost": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceReasoningEngine).GetGitSourceUrlHost()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.reasoningEngine.gitSourceUrlScheme": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceReasoningEngine).GetGitSourceUrlScheme()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.reasoningEngine.gitSourceDirectory": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceReasoningEngine).GetGitSourceDirectory()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.reasoningEngine.buildServiceAccount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceReasoningEngine).GetBuildServiceAccount()).ToDataRes(types.Resource("gcp.project.iamService.serviceAccount"))
+	},
+	"gcp.project.vertexaiService.reasoningEngine.buildWorkerPool": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceReasoningEngine).GetBuildWorkerPool()).ToDataRes(types.Resource("gcp.project.cloudBuildService.workerPool"))
+	},
 	"gcp.project.vertexaiService.reasoningEngine.containerImage": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceReasoningEngine).GetContainerImage()).ToDataRes(types.String)
 	},
@@ -22587,6 +22658,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.dlpService.tableDataProfile.bigqueryTable": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectDlpServiceTableDataProfile).GetBigqueryTable()).ToDataRes(types.Resource("gcp.project.bigqueryService.table"))
 	},
+	"gcp.project.dlpService.tableDataProfile.databaseId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDlpServiceTableDataProfile).GetDatabaseId()).ToDataRes(types.String)
+	},
+	"gcp.project.dlpService.tableDataProfile.schemaId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDlpServiceTableDataProfile).GetSchemaId()).ToDataRes(types.String)
+	},
+	"gcp.project.dlpService.tableDataProfile.dataStorageLocations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDlpServiceTableDataProfile).GetDataStorageLocations()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.dlpService.tableDataProfile.alloydbCluster": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDlpServiceTableDataProfile).GetAlloydbCluster()).ToDataRes(types.Resource("gcp.project.alloydbService.cluster"))
+	},
 	"gcp.project.dlpService.columnDataProfile.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectDlpServiceColumnDataProfile).GetName()).ToDataRes(types.String)
 	},
@@ -25834,6 +25917,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.organization.firewallEndpoint.wildfireInlineCloudAnalysis": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpOrganizationFirewallEndpoint).WildfireInlineCloudAnalysis, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"gcp.organization.firewallEndpoint.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpOrganizationFirewallEndpoint).KmsKey, ok = plugin.RawToTValue[*mqlGcpProjectKmsServiceKeyringCryptokey](v.Value, v.Error)
 		return
 	},
 	"gcp.organization.firewallEndpoint.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -32300,6 +32387,38 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectBigqueryServiceConnection).SalesforceIdentity, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.bigqueryService.connection.mcpServerUrlHost": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceConnection).McpServerUrlHost, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.connection.mcpServerUrlScheme": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceConnection).McpServerUrlScheme, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.connection.mcpAllowedTools": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceConnection).McpAllowedTools, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.connection.mcpOauthGrantType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceConnection).McpOauthGrantType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.connection.mcpOauthScopes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceConnection).McpOauthScopes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.connection.mcpOauthClientId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceConnection).McpOauthClientId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.connection.mcpOauthClientSecretSet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceConnection).McpOauthClientSecretSet, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.connection.mcpOauthClientSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceConnection).McpOauthClientSecret, ok = plugin.RawToTValue[*mqlGcpProjectSecretmanagerServiceSecret](v.Value, v.Error)
+		return
+	},
 	"gcp.project.bigqueryService.connection.models": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectBigqueryServiceConnection).Models, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -33652,6 +33771,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectGkeServiceClusterAddonsConfig).StatefulHaAddon, ok = plugin.RawToTValue[*mqlGcpProjectGkeServiceClusterAddonsConfigStatefulHaAddon](v.Value, v.Error)
 		return
 	},
+	"gcp.project.gkeService.cluster.addonsConfig.wizSensorAddon": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectGkeServiceClusterAddonsConfig).WizSensorAddon, ok = plugin.RawToTValue[*mqlGcpProjectGkeServiceClusterAddonsConfigWizSensorAddon](v.Value, v.Error)
+		return
+	},
 	"gcp.project.gkeService.cluster.addonsConfig.httpLoadBalancingAddon.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectGkeServiceClusterAddonsConfigHttpLoadBalancingAddon).__id, ok = v.Value.(string)
 		return
@@ -33750,6 +33873,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.gkeService.cluster.addonsConfig.statefulHaAddon.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectGkeServiceClusterAddonsConfigStatefulHaAddon).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.gkeService.cluster.addonsConfig.wizSensorAddon.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectGkeServiceClusterAddonsConfigWizSensorAddon).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.gkeService.cluster.addonsConfig.wizSensorAddon.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectGkeServiceClusterAddonsConfigWizSensorAddon).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.gkeService.cluster.addonsConfig.wizSensorAddon.imageTag": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectGkeServiceClusterAddonsConfigWizSensorAddon).ImageTag, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.gkeService.cluster.addonsConfig.wizSensorAddon.effectiveImageTag": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectGkeServiceClusterAddonsConfigWizSensorAddon).EffectiveImageTag, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.gkeService.cluster.addonsConfig.wizSensorAddon.systemCriticalPriorityEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectGkeServiceClusterAddonsConfigWizSensorAddon).SystemCriticalPriorityEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"gcp.project.gkeService.cluster.ipAllocationPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -33870,6 +34013,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.gkeService.cluster.networkConfig.enableCiliumClusterwideNetworkPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectGkeServiceClusterNetworkConfig).EnableCiliumClusterwideNetworkPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.gkeService.cluster.networkConfig.networkSuite": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectGkeServiceClusterNetworkConfig).NetworkSuite, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.gkeService.cluster.networkConfig.granularNatEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectGkeServiceClusterNetworkConfig).GranularNatEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"gcp.project.gkeService.cluster.nodepool.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -47404,6 +47555,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectVertexaiServiceReasoningEngine).Revision, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.vertexaiService.reasoningEngine.revisionPinned": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceReasoningEngine).RevisionPinned, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.reasoningEngine.gitSourceUrlHost": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceReasoningEngine).GitSourceUrlHost, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.reasoningEngine.gitSourceUrlScheme": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceReasoningEngine).GitSourceUrlScheme, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.reasoningEngine.gitSourceDirectory": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceReasoningEngine).GitSourceDirectory, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.reasoningEngine.buildServiceAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceReasoningEngine).BuildServiceAccount, ok = plugin.RawToTValue[*mqlGcpProjectIamServiceServiceAccount](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.reasoningEngine.buildWorkerPool": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceReasoningEngine).BuildWorkerPool, ok = plugin.RawToTValue[*mqlGcpProjectCloudBuildServiceWorkerPool](v.Value, v.Error)
+		return
+	},
 	"gcp.project.vertexaiService.reasoningEngine.containerImage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectVertexaiServiceReasoningEngine).ContainerImage, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -53248,6 +53423,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectDlpServiceTableDataProfile).BigqueryTable, ok = plugin.RawToTValue[*mqlGcpProjectBigqueryServiceTable](v.Value, v.Error)
 		return
 	},
+	"gcp.project.dlpService.tableDataProfile.databaseId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDlpServiceTableDataProfile).DatabaseId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dlpService.tableDataProfile.schemaId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDlpServiceTableDataProfile).SchemaId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dlpService.tableDataProfile.dataStorageLocations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDlpServiceTableDataProfile).DataStorageLocations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dlpService.tableDataProfile.alloydbCluster": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDlpServiceTableDataProfile).AlloydbCluster, ok = plugin.RawToTValue[*mqlGcpProjectAlloydbServiceCluster](v.Value, v.Error)
+		return
+	},
 	"gcp.project.dlpService.columnDataProfile.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectDlpServiceColumnDataProfile).__id, ok = v.Value.(string)
 		return
@@ -58556,6 +58747,7 @@ type mqlGcpOrganizationFirewallEndpoint struct {
 	WildfireLookupDurationMs    plugin.TValue[int64]
 	WildfireRegion              plugin.TValue[string]
 	WildfireInlineCloudAnalysis plugin.TValue[any]
+	KmsKey                      plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
 	Labels                      plugin.TValue[map[string]any]
 	Created                     plugin.TValue[*time.Time]
 	Updated                     plugin.TValue[*time.Time]
@@ -58680,6 +58872,22 @@ func (c *mqlGcpOrganizationFirewallEndpoint) GetWildfireRegion() *plugin.TValue[
 
 func (c *mqlGcpOrganizationFirewallEndpoint) GetWildfireInlineCloudAnalysis() *plugin.TValue[any] {
 	return &c.WildfireInlineCloudAnalysis
+}
+
+func (c *mqlGcpOrganizationFirewallEndpoint) GetKmsKey() *plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey] {
+	return plugin.GetOrCompute[*mqlGcpProjectKmsServiceKeyringCryptokey](&c.KmsKey, func() (*mqlGcpProjectKmsServiceKeyringCryptokey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.organization.firewallEndpoint", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectKmsServiceKeyringCryptokey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
 }
 
 func (c *mqlGcpOrganizationFirewallEndpoint) GetLabels() *plugin.TValue[map[string]any] {
@@ -74125,6 +74333,14 @@ type mqlGcpProjectBigqueryServiceConnection struct {
 	SalesforceInstanceUri             plugin.TValue[string]
 	SalesforceTenantId                plugin.TValue[string]
 	SalesforceIdentity                plugin.TValue[string]
+	McpServerUrlHost                  plugin.TValue[string]
+	McpServerUrlScheme                plugin.TValue[string]
+	McpAllowedTools                   plugin.TValue[string]
+	McpOauthGrantType                 plugin.TValue[string]
+	McpOauthScopes                    plugin.TValue[[]any]
+	McpOauthClientId                  plugin.TValue[string]
+	McpOauthClientSecretSet           plugin.TValue[bool]
+	McpOauthClientSecret              plugin.TValue[*mqlGcpProjectSecretmanagerServiceSecret]
 	Models                            plugin.TValue[[]any]
 	Routines                          plugin.TValue[[]any]
 	IamPolicy                         plugin.TValue[[]any]
@@ -74338,6 +74554,64 @@ func (c *mqlGcpProjectBigqueryServiceConnection) GetSalesforceTenantId() *plugin
 
 func (c *mqlGcpProjectBigqueryServiceConnection) GetSalesforceIdentity() *plugin.TValue[string] {
 	return &c.SalesforceIdentity
+}
+
+func (c *mqlGcpProjectBigqueryServiceConnection) GetMcpServerUrlHost() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.McpServerUrlHost, func() (string, error) {
+		return c.mcpServerUrlHost()
+	})
+}
+
+func (c *mqlGcpProjectBigqueryServiceConnection) GetMcpServerUrlScheme() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.McpServerUrlScheme, func() (string, error) {
+		return c.mcpServerUrlScheme()
+	})
+}
+
+func (c *mqlGcpProjectBigqueryServiceConnection) GetMcpAllowedTools() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.McpAllowedTools, func() (string, error) {
+		return c.mcpAllowedTools()
+	})
+}
+
+func (c *mqlGcpProjectBigqueryServiceConnection) GetMcpOauthGrantType() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.McpOauthGrantType, func() (string, error) {
+		return c.mcpOauthGrantType()
+	})
+}
+
+func (c *mqlGcpProjectBigqueryServiceConnection) GetMcpOauthScopes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.McpOauthScopes, func() ([]any, error) {
+		return c.mcpOauthScopes()
+	})
+}
+
+func (c *mqlGcpProjectBigqueryServiceConnection) GetMcpOauthClientId() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.McpOauthClientId, func() (string, error) {
+		return c.mcpOauthClientId()
+	})
+}
+
+func (c *mqlGcpProjectBigqueryServiceConnection) GetMcpOauthClientSecretSet() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.McpOauthClientSecretSet, func() (bool, error) {
+		return c.mcpOauthClientSecretSet()
+	})
+}
+
+func (c *mqlGcpProjectBigqueryServiceConnection) GetMcpOauthClientSecret() *plugin.TValue[*mqlGcpProjectSecretmanagerServiceSecret] {
+	return plugin.GetOrCompute[*mqlGcpProjectSecretmanagerServiceSecret](&c.McpOauthClientSecret, func() (*mqlGcpProjectSecretmanagerServiceSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.bigqueryService.connection", c.__id, "mcpOauthClientSecret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectSecretmanagerServiceSecret), nil
+			}
+		}
+
+		return c.mcpOauthClientSecret()
+	})
 }
 
 func (c *mqlGcpProjectBigqueryServiceConnection) GetModels() *plugin.TValue[[]any] {
@@ -77091,7 +77365,7 @@ func (c *mqlGcpProjectGkeServiceClusterControlPlaneEndpoints) GetDnsK8sCertsEnab
 type mqlGcpProjectGkeServiceClusterAddonsConfig struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlGcpProjectGkeServiceClusterAddonsConfigInternal it will be used here
+	mqlGcpProjectGkeServiceClusterAddonsConfigInternal
 	Id                               plugin.TValue[string]
 	HttpLoadBalancing                plugin.TValue[any]
 	HorizontalPodAutoscaling         plugin.TValue[any]
@@ -77117,6 +77391,7 @@ type mqlGcpProjectGkeServiceClusterAddonsConfig struct {
 	GkeBackupAgentAddon              plugin.TValue[*mqlGcpProjectGkeServiceClusterAddonsConfigGkeBackupAgentAddon]
 	GcsFuseCsiDriverAddon            plugin.TValue[*mqlGcpProjectGkeServiceClusterAddonsConfigGcsFuseCsiDriverAddon]
 	StatefulHaAddon                  plugin.TValue[*mqlGcpProjectGkeServiceClusterAddonsConfigStatefulHaAddon]
+	WizSensorAddon                   plugin.TValue[*mqlGcpProjectGkeServiceClusterAddonsConfigWizSensorAddon]
 }
 
 // createGcpProjectGkeServiceClusterAddonsConfig creates a new instance of this resource
@@ -77254,6 +77529,22 @@ func (c *mqlGcpProjectGkeServiceClusterAddonsConfig) GetGcsFuseCsiDriverAddon() 
 
 func (c *mqlGcpProjectGkeServiceClusterAddonsConfig) GetStatefulHaAddon() *plugin.TValue[*mqlGcpProjectGkeServiceClusterAddonsConfigStatefulHaAddon] {
 	return &c.StatefulHaAddon
+}
+
+func (c *mqlGcpProjectGkeServiceClusterAddonsConfig) GetWizSensorAddon() *plugin.TValue[*mqlGcpProjectGkeServiceClusterAddonsConfigWizSensorAddon] {
+	return plugin.GetOrCompute[*mqlGcpProjectGkeServiceClusterAddonsConfigWizSensorAddon](&c.WizSensorAddon, func() (*mqlGcpProjectGkeServiceClusterAddonsConfigWizSensorAddon, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.gkeService.cluster.addonsConfig", c.__id, "wizSensorAddon")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectGkeServiceClusterAddonsConfigWizSensorAddon), nil
+			}
+		}
+
+		return c.wizSensorAddon()
+	})
 }
 
 // mqlGcpProjectGkeServiceClusterAddonsConfigHttpLoadBalancingAddon for the gcp.project.gkeService.cluster.addonsConfig.httpLoadBalancingAddon resource
@@ -77789,6 +78080,65 @@ func (c *mqlGcpProjectGkeServiceClusterAddonsConfigStatefulHaAddon) GetEnabled()
 	return &c.Enabled
 }
 
+// mqlGcpProjectGkeServiceClusterAddonsConfigWizSensorAddon for the gcp.project.gkeService.cluster.addonsConfig.wizSensorAddon resource
+type mqlGcpProjectGkeServiceClusterAddonsConfigWizSensorAddon struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectGkeServiceClusterAddonsConfigWizSensorAddonInternal it will be used here
+	Enabled                       plugin.TValue[bool]
+	ImageTag                      plugin.TValue[string]
+	EffectiveImageTag             plugin.TValue[string]
+	SystemCriticalPriorityEnabled plugin.TValue[bool]
+}
+
+// createGcpProjectGkeServiceClusterAddonsConfigWizSensorAddon creates a new instance of this resource
+func createGcpProjectGkeServiceClusterAddonsConfigWizSensorAddon(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectGkeServiceClusterAddonsConfigWizSensorAddon{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.gkeService.cluster.addonsConfig.wizSensorAddon", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectGkeServiceClusterAddonsConfigWizSensorAddon) MqlName() string {
+	return "gcp.project.gkeService.cluster.addonsConfig.wizSensorAddon"
+}
+
+func (c *mqlGcpProjectGkeServiceClusterAddonsConfigWizSensorAddon) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectGkeServiceClusterAddonsConfigWizSensorAddon) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlGcpProjectGkeServiceClusterAddonsConfigWizSensorAddon) GetImageTag() *plugin.TValue[string] {
+	return &c.ImageTag
+}
+
+func (c *mqlGcpProjectGkeServiceClusterAddonsConfigWizSensorAddon) GetEffectiveImageTag() *plugin.TValue[string] {
+	return &c.EffectiveImageTag
+}
+
+func (c *mqlGcpProjectGkeServiceClusterAddonsConfigWizSensorAddon) GetSystemCriticalPriorityEnabled() *plugin.TValue[bool] {
+	return &c.SystemCriticalPriorityEnabled
+}
+
 // mqlGcpProjectGkeServiceClusterIpAllocationPolicy for the gcp.project.gkeService.cluster.ipAllocationPolicy resource
 type mqlGcpProjectGkeServiceClusterIpAllocationPolicy struct {
 	MqlRuntime *plugin.Runtime
@@ -77902,7 +78252,7 @@ func (c *mqlGcpProjectGkeServiceClusterIpAllocationPolicy) GetIpv6AccessType() *
 type mqlGcpProjectGkeServiceClusterNetworkConfig struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlGcpProjectGkeServiceClusterNetworkConfigInternal it will be used here
+	mqlGcpProjectGkeServiceClusterNetworkConfigInternal
 	Id                                   plugin.TValue[string]
 	NetworkPath                          plugin.TValue[string]
 	Network                              plugin.TValue[*mqlGcpProjectComputeServiceNetwork]
@@ -77918,6 +78268,8 @@ type mqlGcpProjectGkeServiceClusterNetworkConfig struct {
 	EnableMultiNetworking                plugin.TValue[bool]
 	EnableFqdnNetworkPolicy              plugin.TValue[bool]
 	EnableCiliumClusterwideNetworkPolicy plugin.TValue[bool]
+	NetworkSuite                         plugin.TValue[string]
+	GranularNatEnabled                   plugin.TValue[bool]
 }
 
 // createGcpProjectGkeServiceClusterNetworkConfig creates a new instance of this resource
@@ -78039,6 +78391,18 @@ func (c *mqlGcpProjectGkeServiceClusterNetworkConfig) GetEnableFqdnNetworkPolicy
 
 func (c *mqlGcpProjectGkeServiceClusterNetworkConfig) GetEnableCiliumClusterwideNetworkPolicy() *plugin.TValue[bool] {
 	return &c.EnableCiliumClusterwideNetworkPolicy
+}
+
+func (c *mqlGcpProjectGkeServiceClusterNetworkConfig) GetNetworkSuite() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.NetworkSuite, func() (string, error) {
+		return c.networkSuite()
+	})
+}
+
+func (c *mqlGcpProjectGkeServiceClusterNetworkConfig) GetGranularNatEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.GranularNatEnabled, func() (bool, error) {
+		return c.granularNatEnabled()
+	})
 }
 
 // mqlGcpProjectGkeServiceClusterNodepool for the gcp.project.gkeService.cluster.nodepool resource
@@ -110811,6 +111175,12 @@ type mqlGcpProjectVertexaiServiceReasoningEngine struct {
 	MaxInstances        plugin.TValue[int64]
 	SourceRepository    plugin.TValue[string]
 	Revision            plugin.TValue[string]
+	RevisionPinned      plugin.TValue[bool]
+	GitSourceUrlHost    plugin.TValue[string]
+	GitSourceUrlScheme  plugin.TValue[string]
+	GitSourceDirectory  plugin.TValue[string]
+	BuildServiceAccount plugin.TValue[*mqlGcpProjectIamServiceServiceAccount]
+	BuildWorkerPool     plugin.TValue[*mqlGcpProjectCloudBuildServiceWorkerPool]
 	ContainerImage      plugin.TValue[string]
 	PythonVersion       plugin.TValue[string]
 	Sessions            plugin.TValue[[]any]
@@ -111005,6 +111375,54 @@ func (c *mqlGcpProjectVertexaiServiceReasoningEngine) GetSourceRepository() *plu
 
 func (c *mqlGcpProjectVertexaiServiceReasoningEngine) GetRevision() *plugin.TValue[string] {
 	return &c.Revision
+}
+
+func (c *mqlGcpProjectVertexaiServiceReasoningEngine) GetRevisionPinned() *plugin.TValue[bool] {
+	return &c.RevisionPinned
+}
+
+func (c *mqlGcpProjectVertexaiServiceReasoningEngine) GetGitSourceUrlHost() *plugin.TValue[string] {
+	return &c.GitSourceUrlHost
+}
+
+func (c *mqlGcpProjectVertexaiServiceReasoningEngine) GetGitSourceUrlScheme() *plugin.TValue[string] {
+	return &c.GitSourceUrlScheme
+}
+
+func (c *mqlGcpProjectVertexaiServiceReasoningEngine) GetGitSourceDirectory() *plugin.TValue[string] {
+	return &c.GitSourceDirectory
+}
+
+func (c *mqlGcpProjectVertexaiServiceReasoningEngine) GetBuildServiceAccount() *plugin.TValue[*mqlGcpProjectIamServiceServiceAccount] {
+	return plugin.GetOrCompute[*mqlGcpProjectIamServiceServiceAccount](&c.BuildServiceAccount, func() (*mqlGcpProjectIamServiceServiceAccount, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.vertexaiService.reasoningEngine", c.__id, "buildServiceAccount")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectIamServiceServiceAccount), nil
+			}
+		}
+
+		return c.buildServiceAccount()
+	})
+}
+
+func (c *mqlGcpProjectVertexaiServiceReasoningEngine) GetBuildWorkerPool() *plugin.TValue[*mqlGcpProjectCloudBuildServiceWorkerPool] {
+	return plugin.GetOrCompute[*mqlGcpProjectCloudBuildServiceWorkerPool](&c.BuildWorkerPool, func() (*mqlGcpProjectCloudBuildServiceWorkerPool, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.vertexaiService.reasoningEngine", c.__id, "buildWorkerPool")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectCloudBuildServiceWorkerPool), nil
+			}
+		}
+
+		return c.buildWorkerPool()
+	})
 }
 
 func (c *mqlGcpProjectVertexaiServiceReasoningEngine) GetContainerImage() *plugin.TValue[string] {
@@ -125358,6 +125776,10 @@ type mqlGcpProjectDlpServiceTableDataProfile struct {
 	ExpirationTime       plugin.TValue[*time.Time]
 	Created              plugin.TValue[*time.Time]
 	BigqueryTable        plugin.TValue[*mqlGcpProjectBigqueryServiceTable]
+	DatabaseId           plugin.TValue[string]
+	SchemaId             plugin.TValue[string]
+	DataStorageLocations plugin.TValue[[]any]
+	AlloydbCluster       plugin.TValue[*mqlGcpProjectAlloydbServiceCluster]
 }
 
 // createGcpProjectDlpServiceTableDataProfile creates a new instance of this resource
@@ -125514,6 +125936,40 @@ func (c *mqlGcpProjectDlpServiceTableDataProfile) GetBigqueryTable() *plugin.TVa
 		}
 
 		return c.bigqueryTable()
+	})
+}
+
+func (c *mqlGcpProjectDlpServiceTableDataProfile) GetDatabaseId() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.DatabaseId, func() (string, error) {
+		return c.databaseId()
+	})
+}
+
+func (c *mqlGcpProjectDlpServiceTableDataProfile) GetSchemaId() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SchemaId, func() (string, error) {
+		return c.schemaId()
+	})
+}
+
+func (c *mqlGcpProjectDlpServiceTableDataProfile) GetDataStorageLocations() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DataStorageLocations, func() ([]any, error) {
+		return c.dataStorageLocations()
+	})
+}
+
+func (c *mqlGcpProjectDlpServiceTableDataProfile) GetAlloydbCluster() *plugin.TValue[*mqlGcpProjectAlloydbServiceCluster] {
+	return plugin.GetOrCompute[*mqlGcpProjectAlloydbServiceCluster](&c.AlloydbCluster, func() (*mqlGcpProjectAlloydbServiceCluster, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.dlpService.tableDataProfile", c.__id, "alloydbCluster")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectAlloydbServiceCluster), nil
+			}
+		}
+
+		return c.alloydbCluster()
 	})
 }
 
