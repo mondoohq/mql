@@ -16,6 +16,8 @@ import (
 // The MQL type names exposed as public consts for ease of reference.
 const (
 	ResourceTalos                    string = "talos"
+	ResourceTalosApiService          string = "talos.apiService"
+	ResourceTalosSideroLink          string = "talos.sideroLink"
 	ResourceTalosVersion             string = "talos.version"
 	ResourceTalosKernelParameter     string = "talos.kernelParameter"
 	ResourceTalosResources           string = "talos.resources"
@@ -31,6 +33,14 @@ func init() {
 		"talos": {
 			// to override args, implement: initTalos(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createTalos,
+		},
+		"talos.apiService": {
+			// to override args, implement: initTalosApiService(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTalosApiService,
+		},
+		"talos.sideroLink": {
+			// to override args, implement: initTalosSideroLink(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTalosSideroLink,
 		},
 		"talos.version": {
 			// to override args, implement: initTalosVersion(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -138,6 +148,36 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"talos.volumes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTalos).GetVolumes()).ToDataRes(types.Array(types.Resource("talos.volume")))
+	},
+	"talos.apiService": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTalos).GetApiService()).ToDataRes(types.Resource("talos.apiService"))
+	},
+	"talos.sideroLink": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTalos).GetSideroLink()).ToDataRes(types.Resource("talos.sideroLink"))
+	},
+	"talos.apiService.listenAddress": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTalosApiService).GetListenAddress()).ToDataRes(types.String)
+	},
+	"talos.apiService.readonlyRoleModeEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTalosApiService).GetReadonlyRoleModeEnabled()).ToDataRes(types.Bool)
+	},
+	"talos.apiService.sideroLinkInterface": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTalosApiService).GetSideroLinkInterface()).ToDataRes(types.String)
+	},
+	"talos.sideroLink.host": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTalosSideroLink).GetHost()).ToDataRes(types.String)
+	},
+	"talos.sideroLink.connected": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTalosSideroLink).GetConnected()).ToDataRes(types.Bool)
+	},
+	"talos.sideroLink.linkName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTalosSideroLink).GetLinkName()).ToDataRes(types.String)
+	},
+	"talos.sideroLink.nodeAddress": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTalosSideroLink).GetNodeAddress()).ToDataRes(types.String)
+	},
+	"talos.sideroLink.grpcTunnelEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTalosSideroLink).GetGrpcTunnelEnabled()).ToDataRes(types.Bool)
 	},
 	"talos.version.tag": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTalosVersion).GetTag()).ToDataRes(types.String)
@@ -283,6 +323,54 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"talos.volumes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTalos).Volumes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"talos.apiService": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalos).ApiService, ok = plugin.RawToTValue[*mqlTalosApiService](v.Value, v.Error)
+		return
+	},
+	"talos.sideroLink": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalos).SideroLink, ok = plugin.RawToTValue[*mqlTalosSideroLink](v.Value, v.Error)
+		return
+	},
+	"talos.apiService.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalosApiService).__id, ok = v.Value.(string)
+		return
+	},
+	"talos.apiService.listenAddress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalosApiService).ListenAddress, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"talos.apiService.readonlyRoleModeEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalosApiService).ReadonlyRoleModeEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"talos.apiService.sideroLinkInterface": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalosApiService).SideroLinkInterface, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"talos.sideroLink.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalosSideroLink).__id, ok = v.Value.(string)
+		return
+	},
+	"talos.sideroLink.host": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalosSideroLink).Host, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"talos.sideroLink.connected": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalosSideroLink).Connected, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"talos.sideroLink.linkName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalosSideroLink).LinkName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"talos.sideroLink.nodeAddress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalosSideroLink).NodeAddress, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"talos.sideroLink.grpcTunnelEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalosSideroLink).GrpcTunnelEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"talos.version.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -494,6 +582,8 @@ type mqlTalos struct {
 	KernelParameters plugin.TValue[[]any]
 	MachineConfig    plugin.TValue[[]any]
 	Volumes          plugin.TValue[[]any]
+	ApiService       plugin.TValue[*mqlTalosApiService]
+	SideroLink       plugin.TValue[*mqlTalosSideroLink]
 }
 
 // createTalos creates a new instance of this resource
@@ -585,6 +675,156 @@ func (c *mqlTalos) GetVolumes() *plugin.TValue[[]any] {
 
 		return c.volumes()
 	})
+}
+
+func (c *mqlTalos) GetApiService() *plugin.TValue[*mqlTalosApiService] {
+	return plugin.GetOrCompute[*mqlTalosApiService](&c.ApiService, func() (*mqlTalosApiService, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("talos", c.__id, "apiService")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTalosApiService), nil
+			}
+		}
+
+		return c.apiService()
+	})
+}
+
+func (c *mqlTalos) GetSideroLink() *plugin.TValue[*mqlTalosSideroLink] {
+	return plugin.GetOrCompute[*mqlTalosSideroLink](&c.SideroLink, func() (*mqlTalosSideroLink, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("talos", c.__id, "sideroLink")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTalosSideroLink), nil
+			}
+		}
+
+		return c.sideroLink()
+	})
+}
+
+// mqlTalosApiService for the talos.apiService resource
+type mqlTalosApiService struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlTalosApiServiceInternal it will be used here
+	ListenAddress           plugin.TValue[string]
+	ReadonlyRoleModeEnabled plugin.TValue[bool]
+	SideroLinkInterface     plugin.TValue[string]
+}
+
+// createTalosApiService creates a new instance of this resource
+func createTalosApiService(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTalosApiService{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("talos.apiService", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTalosApiService) MqlName() string {
+	return "talos.apiService"
+}
+
+func (c *mqlTalosApiService) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTalosApiService) GetListenAddress() *plugin.TValue[string] {
+	return &c.ListenAddress
+}
+
+func (c *mqlTalosApiService) GetReadonlyRoleModeEnabled() *plugin.TValue[bool] {
+	return &c.ReadonlyRoleModeEnabled
+}
+
+func (c *mqlTalosApiService) GetSideroLinkInterface() *plugin.TValue[string] {
+	return &c.SideroLinkInterface
+}
+
+// mqlTalosSideroLink for the talos.sideroLink resource
+type mqlTalosSideroLink struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlTalosSideroLinkInternal it will be used here
+	Host              plugin.TValue[string]
+	Connected         plugin.TValue[bool]
+	LinkName          plugin.TValue[string]
+	NodeAddress       plugin.TValue[string]
+	GrpcTunnelEnabled plugin.TValue[bool]
+}
+
+// createTalosSideroLink creates a new instance of this resource
+func createTalosSideroLink(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTalosSideroLink{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("talos.sideroLink", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTalosSideroLink) MqlName() string {
+	return "talos.sideroLink"
+}
+
+func (c *mqlTalosSideroLink) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTalosSideroLink) GetHost() *plugin.TValue[string] {
+	return &c.Host
+}
+
+func (c *mqlTalosSideroLink) GetConnected() *plugin.TValue[bool] {
+	return &c.Connected
+}
+
+func (c *mqlTalosSideroLink) GetLinkName() *plugin.TValue[string] {
+	return &c.LinkName
+}
+
+func (c *mqlTalosSideroLink) GetNodeAddress() *plugin.TValue[string] {
+	return &c.NodeAddress
+}
+
+func (c *mqlTalosSideroLink) GetGrpcTunnelEnabled() *plugin.TValue[bool] {
+	return &c.GrpcTunnelEnabled
 }
 
 // mqlTalosVersion for the talos.version resource
