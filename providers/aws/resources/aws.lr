@@ -1682,6 +1682,69 @@ aws.networkfirewall @defaults("firewalls") {
   ruleGroups() []aws.networkfirewall.rulegroup
   // List of Network Firewall TLS inspection configurations
   tlsInspectionConfigurations() []aws.networkfirewall.tlsInspectionConfiguration
+  // List of Network Firewall container associations
+  //
+  // Each association tracks the running containers of Amazon ECS or Amazon
+  // EKS clusters so firewall rule groups can match their addresses.
+  containerAssociations() []aws.networkfirewall.containerAssociation
+}
+
+// AWS Network Firewall container association
+//
+// Set of Amazon ECS or Amazon EKS workloads whose container addresses Network
+// Firewall resolves for use in rule groups. `monitoringConfigurations` names
+// the clusters and the attribute filters that select which containers are
+// tracked, and `ruleGroups` lists the rule groups that reference the
+// association, so the two together show which workloads a firewall inspects.
+private aws.networkfirewall.containerAssociation @defaults("name type status region") {
+  // ARN of the container association
+  arn string
+  // Name of the container association
+  name string
+  // Description of the container association
+  description string
+  // Region of the container association
+  region string
+  // Container platform the association monitors: ECS or EKS
+  type string
+  // Status of the association: ACTIVE, CREATING, UPDATING, or DELETING
+  status string
+  // Number of container IP addresses the association currently resolves
+  resolvedCidrCount int
+  // When the association was last updated
+  lastUpdatedAt time
+  // Clusters the association monitors and the filters that select containers in them
+  monitoringConfigurations []aws.networkfirewall.containerAssociation.monitoringConfiguration
+  // Rule groups in the same region that reference the association in their IP set references
+  ruleGroups() []aws.networkfirewall.rulegroup
+  // Tags of the container association
+  tags map[string]string
+}
+
+// Cluster monitored by a Network Firewall container association
+private aws.networkfirewall.containerAssociation.monitoringConfiguration @defaults("attributeFilters") {
+  // Monitored Amazon ECS cluster
+  //
+  // Null when the association monitors an EKS cluster.
+  ecsCluster() aws.ecs.cluster
+  // Monitored Amazon EKS cluster
+  //
+  // Null when the association monitors an ECS cluster.
+  eksCluster() aws.eks.cluster
+  // Attribute filters a container must all match to be tracked
+  //
+  // Each entry has `key` and `value`; values may contain `*` wildcards. For
+  // EKS the key is `namespace` or a Kubernetes label, for ECS a container
+  // instance attribute. Empty when the configuration uses
+  // `attributeFilterGroups` or tracks every container.
+  attributeFilters []dict
+  // Groups of attribute filters; a container is tracked when it matches every filter of at least one group
+  //
+  // Each group has `attributeFilters`, a list of entries with `key`, `value`,
+  // and `negated`. A negated filter matches containers that have the key with
+  // a value that does not match. Empty when the configuration uses
+  // `attributeFilters` or tracks every container.
+  attributeFilterGroups []dict
 }
 
 // AWS Network Firewall firewall
@@ -6745,6 +6808,19 @@ aws.ses {
   // billing cycle when a scheduled change is pending. One of NONE, ESSENTIALS,
   // PRO, or ENTERPRISE. Empty when no change is scheduled.
   nextPricingPlan() string
+  // Deliverability and authentication recommendations SES raised in each region
+  //
+  // Recommendations come from the Virtual Deliverability Manager and cover
+  // DKIM, SPF, DMARC, BIMI, and bounce or complaint problems. Regions where
+  // the caller lacks sesv2:ListRecommendations report no entries.
+  recommendations() []aws.ses.recommendation
+  // Account health report of each region
+  //
+  // One report per region where SES answers GetHealth, with the overall
+  // score and the state of the readiness, delivery, and engagement vitals.
+  healthReports() []aws.ses.healthReport
+  // Contact lists of each region, with their subscription topics
+  contactLists() []aws.ses.contactList
 }
 
 // SES email identity
@@ -6793,6 +6869,8 @@ private aws.ses.identity @defaults("name identityType verificationStatus verifie
   tags() map[string]string
   // S/MIME signing certificates associated with the identity
   certificates() []aws.ses.identity.certificate
+  // Recommendations SES raised for this identity
+  recommendations() []aws.ses.recommendation
 }
 
 // SES email identity S/MIME certificate
@@ -6858,6 +6936,143 @@ private aws.ses.configurationSet @defaults("name region") {
   trackingHttpsPolicy() string
   // Tags for the configuration set
   tags() map[string]string
+}
+
+// SES deliverability recommendation
+//
+// Recommendation the Virtual Deliverability Manager raised for a sending
+// resource, such as a missing DKIM, SPF, or DMARC record on a domain
+// identity. `type` names the check, `impact` how much it affects sending
+// (NONE, LOW, MEDIUM, HIGH, or CRITICAL), `status` whether it is still open,
+// and `identity` the identity it applies to, for example
+// `aws.ses.recommendations.where(status == "OPEN" && impact == "HIGH")`.
+private aws.ses.recommendation @defaults("type impact status title") {
+  // Recommendation ID
+  //
+  // Null when SES returned the recommendation without an ID.
+  id string
+  // Region where the recommendation was raised
+  region string
+  // One-line summary of the recommendation
+  title string
+  // Description of the problem, or a code that identifies it, such as DKIM1 or DKIM2
+  description string
+  // Recommendation type, such as DKIM, SPF, DMARC, BIMI, COMPLAINT, or BOUNCE
+  type string
+  // Impact on sending: NONE, LOW, MEDIUM, HIGH, or CRITICAL
+  impact string
+  // Status, such as OPEN, FIXED, PENDING_REVIEW, ACCEPTED, REJECTED, MONITORING, or REVERTED
+  status string
+  // Deliverability vital the recommendation concerns: READINESS, DELIVERY, or ENGAGEMENT
+  vital string
+  // ARN of the resource the recommendation applies to
+  //
+  // Usually an identity, in which case `identity` resolves it. Null when the
+  // recommendation applies to the whole account.
+  resourceArn string
+  // Email identity the recommendation applies to
+  //
+  // Null when the recommendation applies to another kind of resource or to
+  // the whole account.
+  identity() aws.ses.identity
+  // When the recommendation was first raised
+  createdAt time
+  // When the recommendation was last updated
+  updatedAt time
+}
+
+// SES account health in one region
+//
+// Deliverability health of the account in a region: a score out of 100, an
+// overall `status` (HEALTHY, INFO, WARNING, INSUFFICIENT_DATA, or DISABLED),
+// and the readiness, delivery, and engagement `vitals` with the issues that
+// lower each score, for example
+// `aws.ses.healthReports.all(status == "HEALTHY")`.
+private aws.ses.healthReport @defaults("region status score") {
+  // Region of the report
+  region string
+  // Overall health status: HEALTHY, INFO, WARNING, INSUFFICIENT_DATA, or DISABLED
+  status string
+  // Overall health score out of 100
+  //
+  // Null when SES has not computed a score.
+  score int
+  // When SES last updated the report
+  updatedAt time
+  // State of each deliverability vital
+  vitals []aws.ses.healthReport.vital
+}
+
+// Deliverability vital of an SES health report
+private aws.ses.healthReport.vital @defaults("name status score") {
+  // Vital name: READINESS, DELIVERY, or ENGAGEMENT
+  name string
+  // Status of the vital: HEALTHY, INFO, WARNING, INSUFFICIENT_DATA, or DISABLED
+  status string
+  // Why the vital has no regular score: PENDING, STALE, NOT_APPLICABLE, PROBATION, or SHUTDOWN
+  //
+  // Null when the vital is scored normally.
+  reason string
+  // Score of the vital
+  //
+  // Null when the vital is not scored.
+  score int
+  // Highest score the vital can reach
+  maxScore int
+  // Issues that lower the vital's score
+  issues []aws.ses.healthReport.issue
+}
+
+// Issue that lowers an SES deliverability vital
+private aws.ses.healthReport.issue @defaults("title points") {
+  // Summary of the issue
+  title string
+  // Points the issue deducts from the vital's score
+  points int
+  // Recommendations that fix the issue
+  recommendations() []aws.ses.recommendation
+}
+
+// SES contact list
+//
+// List of contacts with the subscription topics that recipients opt in to or
+// out of, keyed by its ARN, for example
+// `aws.ses.contactList(arn: "arn:aws:ses:us-east-1:123456789012:contact-list/newsletter")`.
+// Each topic in `topics` states its default subscription status and whether
+// SES manages subscribe and unsubscribe handling for it.
+private aws.ses.contactList @defaults("name region") {
+  // ARN of the contact list
+  arn string
+  // Name of the contact list
+  name string
+  // Region of the contact list
+  region string
+  // Description of the contact list
+  description string
+  // When the contact list was created
+  createdAt time
+  // When the contact list was last updated
+  updatedAt time
+  // Subscription topics of the contact list
+  topics []aws.ses.contactList.topic
+  // Types of the custom contact attributes, keyed by attribute name
+  attributesSchema map[string]string
+  // Tags of the contact list
+  tags map[string]string
+}
+
+// Subscription topic of an SES contact list
+private aws.ses.contactList.topic @defaults("name defaultSubscriptionStatus subscriptionManagementEnabled") {
+  // Topic name
+  name string
+  // Name shown to recipients on the subscription preference page
+  displayName string
+  // Description of the topic
+  description string
+  // Subscription status of a contact with no explicit preference: OPT_IN or OPT_OUT
+  defaultSubscriptionStatus string
+  // Whether SES manages subscribe and unsubscribe handling for the topic
+  subscriptionManagementEnabled bool
 }
 
 // Amazon Simple Notification Service (SNS)
@@ -10415,6 +10630,33 @@ aws.securityhub {
   // aggregates other regions, the home region's entries include packages from
   // the linked regions.
   softwarePackages() []aws.securityhub.softwarePackage
+  // Security Hub subscriptions of each region
+  //
+  // One entry per region where Security Hub (the version that succeeded
+  // Security Hub CSPM) is enabled, with its plan. Regions where it is not
+  // enabled, or where the caller lacks securityhub:DescribeSecurityHubV2,
+  // report no entries.
+  subscriptions() []aws.securityhub.subscription
+}
+
+// Security Hub subscription in one region
+//
+// Enablement of Security Hub (the version that succeeded Security Hub CSPM)
+// in a region: the `plan` (SECURITYHUB for the full plan or
+// SECURITYHUB_ESSENTIALS), when it was enabled, and the status of each
+// feature, for example
+// `aws.securityhub.subscriptions.all(plan == "SECURITYHUB")`.
+private aws.securityhub.subscription @defaults("region plan") {
+  // ARN of the Security Hub subscription
+  arn string
+  // Region of the subscription
+  region string
+  // Plan of the subscription: SECURITYHUB or SECURITYHUB_ESSENTIALS
+  plan string
+  // When Security Hub was enabled in the region
+  subscribedAt time
+  // Status of each feature, ENABLED or DISABLED, keyed by feature name
+  featureStatuses map[string]string
 }
 
 // AWS Security Hub hub
@@ -14095,6 +14337,91 @@ aws.cloudfront @defaults("distributions functions") {
   fieldLevelEncryptionConfigs() []aws.cloudfront.fieldLevelEncryptionConfig
   // Field-level encryption profiles defined in the account
   fieldLevelEncryptionProfiles() []aws.cloudfront.fieldLevelEncryptionProfile
+  // Distribution tenants of the account's multi-tenant distributions
+  distributionTenants() []aws.cloudfront.distributionTenant
+}
+
+// Amazon CloudFront distribution tenant
+//
+// Tenant of a multi-tenant distribution: the domains it serves, the
+// certificate, web ACL, and geographic restriction it overrides on the
+// distribution, and the values of the distribution's parameters. Each domain
+// in `domains` reports whether CloudFront serves it over HTTPS, and with
+// which certificate, or only over HTTP because no valid certificate covers
+// it, for example
+// `aws.cloudfront.distributionTenants { domains.all(statusReasonCode == /^https-/) }`.
+private aws.cloudfront.distributionTenant @defaults("name status enabled") {
+  // ARN of the distribution tenant
+  arn string
+  // ID of the distribution tenant
+  id string
+  // Name of the distribution tenant
+  name string
+  // Deployment status of the tenant, such as Deployed or InProgress
+  status string
+  // Whether the tenant is enabled
+  enabled bool
+  // Multi-tenant distribution the tenant belongs to
+  distribution() aws.cloudfront.distribution
+  // ID of the connection group the tenant uses
+  //
+  // Null when the tenant uses the default connection group.
+  connectionGroupId string
+  // Domains of the tenant and how CloudFront serves each
+  domains []aws.cloudfront.distributionTenant.domain
+  // ACM certificate the tenant presents instead of the distribution's
+  //
+  // Null when the tenant does not override the certificate.
+  certificate() aws.acm.certificate
+  // AWS WAF web ACL the tenant uses instead of the distribution's
+  //
+  // Null when the tenant does not override the web ACL or disables it.
+  webAcl() aws.waf.acl
+  // How the tenant changes the distribution's web ACL: override or disable
+  //
+  // With disable the tenant serves traffic with no web ACL. Null when the
+  // tenant does not change the web ACL.
+  webAclAction string
+  // Type of geographic restriction the tenant applies instead of the distribution's: none, whitelist, or blacklist
+  //
+  // Null when the tenant does not override the geographic restriction.
+  geoRestrictionType string
+  // Countries the tenant's geographic restriction allows or blocks
+  //
+  // ISO 3166-1 alpha-2 country codes. Empty when the tenant does not
+  // override the geographic restriction.
+  geoRestrictionLocations []string
+  // Values of the distribution's parameters for this tenant, keyed by parameter name
+  parameters() map[string]string
+  // When the tenant was created
+  createdAt time
+  // When the tenant was last modified
+  lastModifiedAt time
+  // Tags of the distribution tenant
+  tags() map[string]string
+}
+
+// Domain of a CloudFront distribution tenant
+private aws.cloudfront.distributionTenant.domain @defaults("domain status statusReasonCode") {
+  // Domain name
+  domain string
+  // Whether the domain is active or inactive
+  status string
+  // Code for how CloudFront serves the domain
+  //
+  // https-tenant-certificate and https-distribution-certificate mean HTTPS
+  // with the tenant's or the distribution's certificate.
+  // http-only-no-covering-certificate, http-only-expired-tenant-certificate,
+  // and http-only-expired-distribution-certificate mean HTTP only, because no
+  // certificate covers the domain or the covering one expired.
+  // domain-control-not-established means the domain is not served, and
+  // not-evaluated that CloudFront has not checked it yet. Null when CloudFront
+  // reports no code.
+  statusReasonCode string
+  // Explanation of the status reason code
+  statusReason string
+  // Where the domain is served: any, or anycast-ip-list-only
+  serveOn string
 }
 
 // Amazon CloudFront trust store (set of CA certificates for origin mTLS / Distribution Tenants)
@@ -14230,6 +14557,10 @@ private aws.cloudfront.distribution @defaults("domainName status") {
   //
   // Inferred from the provenance tags AWS injects on managed resources (for example cloudformation, elasticbeanstalk, eks). Falls back to "terraform" when no provenance tag is present but the callerReference carries Terraform's "terraform-" prefix. Empty when the distribution is unmanaged or managed by a tool that leaves no recognizable signal.
   managedBy() string
+  // Distribution tenants that belong to this distribution
+  //
+  // Empty unless the distribution is a multi-tenant distribution.
+  tenants() []aws.cloudfront.distributionTenant
 }
 
 // Amazon CloudFront distribution logging configuration
@@ -21514,6 +21845,32 @@ private aws.lambda.function @defaults("arn") {
   // A customer-managed key configured on the durable function. Null when the
   // function is not a durable function or relies on an AWS-owned key.
   durableExecutionKmsKey() aws.kms.key
+  // Jobs that stopped this durable function's executions in bulk, newest first
+  //
+  // Empty when the function is not a durable function.
+  durableExecutionJobs() []aws.lambda.function.durableExecutionJob
+}
+
+// Bulk-stop job over a Lambda durable function's executions
+private aws.lambda.function.durableExecutionJob @defaults("id type status startedAt") {
+  // ID of the job
+  id string
+  // Type of the job, such as StopDurableExecutionsByFunction
+  type string
+  // Status of the job: IN_PROGRESS, CANCELLING, CANCELLED, COMPLETED, FAILED, or TIMED_OUT
+  status string
+  // Whether the job was a dry run that stopped no execution
+  dryRun bool
+  // Function version or alias the job covers
+  //
+  // Null when the job covers every version of the function.
+  qualifier string
+  // When the job started
+  startedAt time
+  // When the job ended
+  //
+  // Null while the job runs.
+  endedAt time
 }
 
 // AWS Lambda function version
@@ -25764,6 +26121,44 @@ aws.eks.cluster @defaults("arn version status") {
   // objects with a `Cidrs` list of CIDR blocks that may contain hybrid nodes
   // or hybrid-node pods.
   remoteNetworkConfig() dict
+  // Update history of the cluster
+  //
+  // Control-plane updates of the cluster itself, such as version, platform
+  // version, endpoint access, logging, and configuration changes. Node group
+  // and add-on updates are not included.
+  updates() []aws.eks.update
+}
+
+// Amazon EKS cluster update
+//
+// Asynchronous change to an EKS cluster: its `type` (such as VersionUpdate,
+// EndpointAccessUpdate, LoggingUpdate, or PlatformVersionUpdate), `status`
+// (InProgress, Failed, Cancelled, or Successful), the parameters it set, and
+// the errors that made it fail, for example
+// `aws.eks.clusters { updates.none(status == "Failed") }`.
+private aws.eks.update @defaults("type status createdAt") {
+  // ID of the update
+  id string
+  // Type of the update, such as VersionUpdate, EndpointAccessUpdate, LoggingUpdate, or PlatformVersionUpdate
+  type string
+  // Status of the update: InProgress, Failed, Cancelled, or Successful
+  status string
+  // When the update was created
+  createdAt time
+  // Parameters of the update, keyed by parameter type, for example Version or PublicAccessCidrs
+  params map[string]string
+  // Errors of a failed update
+  //
+  // Each entry has `errorCode`, `errorMessage`, and `resourceIds`.
+  errors []dict
+  // Status of the update's cancellation: InProgress, Failed, or Successful
+  //
+  // Null when the update was not cancelled.
+  cancellationStatus string
+  // Reason for the update's cancellation or why the cancellation failed
+  //
+  // Null when the update was not cancelled.
+  cancellationReason string
 }
 
 // AWS EKS access entry for cluster RBAC
