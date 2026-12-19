@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"net/http"
 	"slices"
 	"strconv"
 
@@ -46,21 +47,40 @@ func newMqlPortainerApiKey(runtime *plugin.Runtime, k *models.PortainerAPIKey) (
 	return mqlKey, nil
 }
 
+// apiKeysError classifies a failed read of an account's API keys. Portainer
+// documents that only the account itself or an administrator may list them, but
+// it also refuses an administrator reading another administrator's keys, with
+// 403. That refusal says nothing about whether the account holds keys, so it is
+// Forbidden, not an empty list. A 401 means the server did not accept the token
+// at all, which is Unauthenticated. Portainer has no named permission for the
+// call, so none is attached. Anything else is returned as it came.
+func apiKeysError(err error) error {
+	code, ok := connection.StatusCode(err)
+	switch {
+	case !ok:
+		return err
+	case code == http.StatusForbidden:
+		return llx.Forbidden(err)
+	case code == http.StatusUnauthorized:
+		return llx.Unauthenticated(err)
+	default:
+		return err
+	}
+}
+
 // apiKeys returns the API keys issued for the account.
 func (r *mqlPortainerUser) apiKeys() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.PortainerConnection)
 
 	keys, err := conn.APIKeys(r.Id.Data)
-	if connection.IsForbidden(err) {
-		// Only an administrator, or the owner of the account, may list its
-		// keys. A refusal is not evidence that the account holds none, so the
-		// field is reported as null rather than as an empty list.
-		log.Debug().Int64("user", r.Id.Data).Msg("not permitted to list Portainer API keys for this account")
-		r.ApiKeys.State = plugin.StateIsNull | plugin.StateIsSet
-		return nil, nil
-	}
 	if err != nil {
-		return nil, err
+		if !plugin.StructuredErrors() && connection.IsForbidden(err) {
+			// v13 behavior: the refusal is reported as null.
+			log.Debug().Int64("user", r.Id.Data).Msg("not permitted to list Portainer API keys for this account")
+			r.ApiKeys.State = plugin.StateIsNull | plugin.StateIsSet
+			return nil, nil
+		}
+		return nil, apiKeysError(err)
 	}
 
 	res := make([]any, 0, len(keys))
