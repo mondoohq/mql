@@ -75,6 +75,23 @@ message FindingsUploadRequest {
   // the behaviour of a request without the field. A producer sends one
   // reporter per upload; a producer with two modes sends two uploads.
   string reporter = 14;
+  // A report in a third-party tool's own format, for the platform to convert.
+  // A producer that cannot convert a format itself sends the report here,
+  // with no findings; the platform converts it with its converter for the
+  // format and ingests the result as the findings of this request. Every other
+  // field keeps its meaning. A platform that predates the field rejects the
+  // file, so a producer sends it only for a format the platform lists as
+  // convertible (PolicyResolver.GetSupportedReportFormats).
+  ThirdPartyReport report = 15;
+}
+
+// ThirdPartyReport is a report file as a third-party tool wrote it.
+message ThirdPartyReport {
+  // The name of the platform's converter for the report, as
+  // GetSupportedReportFormats lists it (e.g. "nessus").
+  string format = 1;
+  // The report file, byte for byte.
+  bytes data = 2;
 }
 
 // FindingKind is a kind of document a FindingsUploadRequest carries.
