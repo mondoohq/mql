@@ -24,6 +24,23 @@ func TestSecretValue(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "multi\nline", string(v), "only the final newline is dropped")
 
+	// One line ending is dropped, whichever kind it is, and no more than
+	// one: a value may itself end in a newline.
+	for in, want := range map[string]string{
+		"value\n":     "value",
+		"value\r\n":   "value",
+		"value\r":     "value",
+		"value\n\n":   "value\n",
+		"value\r\n\n": "value\r\n",
+		"value":       "value",
+	} {
+		v, err = secretValue([]string{"id"}, strings.NewReader(in))
+		require.NoError(t, err)
+		assert.Equal(t, want, string(v), "stdin %q", in)
+	}
+
 	_, err = secretValue([]string{"id"}, strings.NewReader(""))
 	assert.Error(t, err)
+	_, err = secretValue([]string{"id"}, strings.NewReader("\n"))
+	assert.Error(t, err, "a line ending alone is no value")
 }

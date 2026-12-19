@@ -68,6 +68,25 @@ func TestResolveVaultRefsNamesFlagAndSecretButNotValues(t *testing.T) {
 	assert.NotContains(t, err.Error(), "hunter2")
 }
 
+// emptyVault answers every Get with neither a secret nor an error, as a
+// vault backend may for an ID it does not hold.
+type emptyVault struct{ vault.Vault }
+
+func (emptyVault) Get(context.Context, *vault.SecretID) (*vault.Secret, error) { return nil, nil }
+
+func TestResolveVaultRefsWhenTheVaultReturnsNoSecretAndNoError(t *testing.T) {
+	open := func() (vault.Vault, error) { return emptyVault{}, nil }
+
+	flags := map[string]*llx.Primitive{"token": llx.StringPrimitive("vault://missing")}
+	err := resolveVaultRefs(context.Background(), flags, open)
+	require.EqualError(t, err, `vault secret "missing" for --token not found`)
+
+	// The same inside a list.
+	flags = map[string]*llx.Primitive{"keys": llx.ArrayPrimitiveT([]string{"plain", "vault://missing"}, llx.StringPrimitive, types.String)}
+	err = resolveVaultRefs(context.Background(), flags, open)
+	require.EqualError(t, err, `vault secret "missing" for --keys not found`)
+}
+
 func TestOpenVaultConfig(t *testing.T) {
 	_, err := openVaultConfig("")
 	require.Error(t, err)
