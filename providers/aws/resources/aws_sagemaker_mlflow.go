@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws/arn"
 	"github.com/aws/aws-sdk-go-v2/service/sagemaker"
 	sagemakertypes "github.com/aws/aws-sdk-go-v2/service/sagemaker/types"
 	"go.mondoo.com/mql/llx"
@@ -324,6 +325,73 @@ func (a *mqlAwsSagemakerPartnerApp) adminUsers() ([]any, error) {
 		return []any{}, nil
 	}
 	return convert.SliceAnyToInterface[string](d.ApplicationConfig.AdminUsers), nil
+}
+
+// partnerAppEventBusName returns the event bus a partner app publishes alert
+// events to, "" when none is configured.
+func partnerAppEventBusName(cfg *sagemakertypes.PartnerAppConfig) string {
+	if cfg == nil || cfg.EventBridgeConfiguration == nil {
+		return ""
+	}
+	return convert.ToValue(cfg.EventBridgeConfiguration.EventBusName)
+}
+
+// partnerAppEventBusArn builds the ARN of a named event bus in the partner
+// app's account and region, which is where SageMaker requires the bus to be.
+// Returns "" when the app ARN does not parse or no bus is named.
+func partnerAppEventBusArn(appArn, busName string) string {
+	if busName == "" {
+		return ""
+	}
+	parsed, err := arn.Parse(appArn)
+	if err != nil {
+		return ""
+	}
+	return arn.ARN{
+		Partition: parsed.Partition,
+		Service:   "events",
+		Region:    parsed.Region,
+		AccountID: parsed.AccountID,
+		Resource:  "event-bus/" + busName,
+	}.String()
+}
+
+func (a *mqlAwsSagemakerPartnerApp) eventBusName() (string, error) {
+	d, err := a.fetchDetail()
+	if err != nil {
+		return "", err
+	}
+	var name string
+	if d != nil {
+		name = partnerAppEventBusName(d.ApplicationConfig)
+	}
+	if name == "" {
+		a.EventBusName.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return name, nil
+}
+
+func (a *mqlAwsSagemakerPartnerApp) eventBus() (*mqlAwsEventbridgeEventBus, error) {
+	d, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	var busArn string
+	if d != nil {
+		busArn = partnerAppEventBusArn(a.Arn.Data, partnerAppEventBusName(d.ApplicationConfig))
+	}
+	res, err := findEventbridgeArnMatch(a.MqlRuntime, busArn,
+		func(eb *mqlAwsEventbridge) *plugin.TValue[[]any] { return eb.GetEventBuses() },
+		func(item any) string { return item.(*mqlAwsEventbridgeEventBus).Arn.Data })
+	if err != nil {
+		return nil, err
+	}
+	if res == nil {
+		a.EventBus.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return res.(*mqlAwsEventbridgeEventBus), nil
 }
 
 func (a *mqlAwsSagemakerPartnerApp) baseUrl() (string, error) {

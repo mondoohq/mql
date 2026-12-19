@@ -10316,6 +10316,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.sagemaker.partnerApp.tier": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerPartnerApp).GetTier()).ToDataRes(types.String)
 	},
+	"aws.sagemaker.partnerApp.eventBus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSagemakerPartnerApp).GetEventBus()).ToDataRes(types.Resource("aws.eventbridge.eventBus"))
+	},
+	"aws.sagemaker.partnerApp.eventBusName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSagemakerPartnerApp).GetEventBusName()).ToDataRes(types.String)
+	},
 	"aws.sagemaker.notebookinstance.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerNotebookinstance).GetArn()).ToDataRes(types.String)
 	},
@@ -10696,6 +10702,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.sagemaker.trainingjob.wallClockTimeInSeconds": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerTrainingjob).GetWallClockTimeInSeconds()).ToDataRes(types.Int)
+	},
+	"aws.sagemaker.trainingjob.gpuMetricsLevel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSagemakerTrainingjob).GetGpuMetricsLevel()).ToDataRes(types.String)
+	},
+	"aws.sagemaker.trainingjob.hostMetricsLevel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSagemakerTrainingjob).GetHostMetricsLevel()).ToDataRes(types.String)
+	},
+	"aws.sagemaker.trainingjob.ncclMetricsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSagemakerTrainingjob).GetNcclMetricsEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.sagemaker.trainingjob.networkMetricsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSagemakerTrainingjob).GetNetworkMetricsEnabled()).ToDataRes(types.Bool)
 	},
 	"aws.sagemaker.trainingjob.channel.channelName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerTrainingjobChannel).GetChannelName()).ToDataRes(types.String)
@@ -13097,6 +13115,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.ses.contactLists": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSes).GetContactLists()).ToDataRes(types.Array(types.Resource("aws.ses.contactList")))
 	},
+	"aws.ses.vdmRecommendationActionMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSes).GetVdmRecommendationActionMode()).ToDataRes(types.String)
+	},
 	"aws.ses.identity.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSesIdentity).GetArn()).ToDataRes(types.String)
 	},
@@ -13201,6 +13222,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.ses.configurationSet.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSesConfigurationSet).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.ses.configurationSet.contactList": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesConfigurationSet).GetContactList()).ToDataRes(types.Resource("aws.ses.contactList"))
+	},
+	"aws.ses.configurationSet.contactListTopic": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesConfigurationSet).GetContactListTopic()).ToDataRes(types.Resource("aws.ses.contactList.topic"))
 	},
 	"aws.ses.recommendation.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSesRecommendation).GetId()).ToDataRes(types.String)
@@ -17264,6 +17291,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.ecs.capacityProvider.managedInstancesProvider": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEcsCapacityProvider).GetManagedInstancesProvider()).ToDataRes(types.Dict)
 	},
+	"aws.ecs.capacityProvider.managedInstancesStorageVolumeType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEcsCapacityProvider).GetManagedInstancesStorageVolumeType()).ToDataRes(types.String)
+	},
+	"aws.ecs.capacityProvider.managedInstancesStorageSizeGib": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEcsCapacityProvider).GetManagedInstancesStorageSizeGib()).ToDataRes(types.Int)
+	},
+	"aws.ecs.capacityProvider.managedInstancesStorageIops": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEcsCapacityProvider).GetManagedInstancesStorageIops()).ToDataRes(types.Int)
+	},
+	"aws.ecs.capacityProvider.managedInstancesStorageThroughputMibps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEcsCapacityProvider).GetManagedInstancesStorageThroughputMibps()).ToDataRes(types.Int)
+	},
 	"aws.ecs.accountSetting.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEcsAccountSetting).GetName()).ToDataRes(types.String)
 	},
@@ -19849,6 +19888,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.cloudwatch.loggroup.subscriptionfilter.applyOnTransformedLogs": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCloudwatchLoggroupSubscriptionfilter).GetApplyOnTransformedLogs()).ToDataRes(types.Bool)
+	},
+	"aws.cloudwatch.loggroup.subscriptionfilter.otlpEndpointHost": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudwatchLoggroupSubscriptionfilter).GetOtlpEndpointHost()).ToDataRes(types.String)
+	},
+	"aws.cloudwatch.loggroup.subscriptionfilter.otlpEndpointScheme": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudwatchLoggroupSubscriptionfilter).GetOtlpEndpointScheme()).ToDataRes(types.String)
+	},
+	"aws.cloudwatch.loggroup.subscriptionfilter.otlpAuthenticationType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudwatchLoggroupSubscriptionfilter).GetOtlpAuthenticationType()).ToDataRes(types.String)
+	},
+	"aws.cloudwatch.loggroup.subscriptionfilter.otlpSecret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudwatchLoggroupSubscriptionfilter).GetOtlpSecret()).ToDataRes(types.Resource("aws.secretsmanager.secret"))
 	},
 	"aws.cloudwatch.loggroup.subscriptionfilter.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCloudwatchLoggroupSubscriptionfilter).GetCreatedAt()).ToDataRes(types.Time)
@@ -30293,6 +30344,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.ec2.securitygroup.managedBy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEc2Securitygroup).GetManagedBy()).ToDataRes(types.String)
 	},
+	"aws.ec2.securitygroup.maxRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2Securitygroup).GetMaxRules()).ToDataRes(types.Int)
+	},
 	"aws.ec2.securitygroup.ippermission.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEc2SecuritygroupIppermission).GetId()).ToDataRes(types.String)
 	},
@@ -32621,6 +32675,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.codedeploy.deploymentGroup.autoScalingProcessesToSuspend": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCodedeployDeploymentGroup).GetAutoScalingProcessesToSuspend()).ToDataRes(types.Array(types.String))
 	},
+	"aws.codedeploy.deploymentGroup.deploymentQueueEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCodedeployDeploymentGroup).GetDeploymentQueueEnabled()).ToDataRes(types.Bool)
+	},
 	"aws.codedeploy.deployment.applicationName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCodedeployDeployment).GetApplicationName()).ToDataRes(types.String)
 	},
@@ -32677,6 +32734,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.codedeploy.deployment.rollbackInfo": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCodedeployDeployment).GetRollbackInfo()).ToDataRes(types.Dict)
+	},
+	"aws.codedeploy.deployment.priority": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCodedeployDeployment).GetPriority()).ToDataRes(types.String)
+	},
+	"aws.codedeploy.deployment.waitReason": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCodedeployDeployment).GetWaitReason()).ToDataRes(types.String)
+	},
+	"aws.codedeploy.deployment.waitingBehindDeployment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCodedeployDeployment).GetWaitingBehindDeployment()).ToDataRes(types.Resource("aws.codedeploy.deployment"))
 	},
 	"aws.workdocs.users": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsWorkdocs).GetUsers()).ToDataRes(types.Array(types.Resource("aws.workdocs.user")))
@@ -33020,6 +33086,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.appstream.stack.storageConnectorAuthentication": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsAppstreamStack).GetStorageConnectorAuthentication()).ToDataRes(types.String)
 	},
+	"aws.appstream.stack.networkOptimizerEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAppstreamStack).GetNetworkOptimizerEnabled()).ToDataRes(types.Bool)
+	},
 	"aws.appstream.stack.associatedFleets": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsAppstreamStack).GetAssociatedFleets()).ToDataRes(types.Array(types.Resource("aws.appstream.fleet")))
 	},
@@ -33199,6 +33268,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.appstream.image.publicBaseImageReleasedDate": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsAppstreamImage).GetPublicBaseImageReleasedDate()).ToDataRes(types.Time)
+	},
+	"aws.appstream.image.rootVolumeSizeInGb": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAppstreamImage).GetRootVolumeSizeInGb()).ToDataRes(types.Int)
 	},
 	"aws.appstream.image.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsAppstreamImage).GetTags()).ToDataRes(types.Map(types.String, types.String))
@@ -41312,6 +41384,33 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.identitycenter.instance.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsIdentitycenterInstance).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
+	"aws.identitycenter.instance.delegatedAdministrators": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIdentitycenterInstance).GetDelegatedAdministrators()).ToDataRes(types.Array(types.Resource("aws.account")))
+	},
+	"aws.identitycenter.instance.permissionSetsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIdentitycenterInstance).GetPermissionSetsEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.identitycenter.instance.encryptionKeyType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIdentitycenterInstance).GetEncryptionKeyType()).ToDataRes(types.String)
+	},
+	"aws.identitycenter.instance.encryptionStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIdentitycenterInstance).GetEncryptionStatus()).ToDataRes(types.String)
+	},
+	"aws.identitycenter.instance.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIdentitycenterInstance).GetKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.identitycenter.instance.vpcEndpointAccessRequired": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIdentitycenterInstance).GetVpcEndpointAccessRequired()).ToDataRes(types.Bool)
+	},
+	"aws.identitycenter.instance.allowedSourceVpcIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIdentitycenterInstance).GetAllowedSourceVpcIds()).ToDataRes(types.Array(types.String))
+	},
+	"aws.identitycenter.instance.allowedSourceIps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIdentitycenterInstance).GetAllowedSourceIps()).ToDataRes(types.Array(types.String))
+	},
+	"aws.identitycenter.instance.networkExcludedApplicationArns": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIdentitycenterInstance).GetNetworkExcludedApplicationArns()).ToDataRes(types.Array(types.String))
+	},
 	"aws.identitycenter.application.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsIdentitycenterApplication).GetArn()).ToDataRes(types.String)
 	},
@@ -43025,6 +43124,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.bedrock.agentCore.gateway.policyEngineMode": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockAgentCoreGateway).GetPolicyEngineMode()).ToDataRes(types.String)
 	},
+	"aws.bedrock.agentCore.gateway.mcpListingFailureMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockAgentCoreGateway).GetMcpListingFailureMode()).ToDataRes(types.String)
+	},
+	"aws.bedrock.agentCore.gateway.mcpSearchType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockAgentCoreGateway).GetMcpSearchType()).ToDataRes(types.String)
+	},
+	"aws.bedrock.agentCore.gateway.mcpSupportedVersions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockAgentCoreGateway).GetMcpSupportedVersions()).ToDataRes(types.Array(types.String))
+	},
+	"aws.bedrock.agentCore.gateway.mcpInstructions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockAgentCoreGateway).GetMcpInstructions()).ToDataRes(types.String)
+	},
 	"aws.bedrock.agentCore.gateway.interceptors": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockAgentCoreGateway).GetInterceptors()).ToDataRes(types.Array(types.Resource("aws.bedrock.agentCore.gatewayInterceptor")))
 	},
@@ -43258,6 +43369,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.bedrock.agentCore.gatewayTarget.oauthScopes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockAgentCoreGatewayTarget).GetOauthScopes()).ToDataRes(types.Array(types.String))
+	},
+	"aws.bedrock.agentCore.gatewayTarget.oauthScopeDiscoveryEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockAgentCoreGatewayTarget).GetOauthScopeDiscoveryEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.bedrock.agentCore.gatewayTarget.oauthGrantTypes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockAgentCoreGatewayTarget).GetOauthGrantTypes()).ToDataRes(types.Array(types.String))
 	},
 	"aws.bedrock.agentCore.gatewayTarget.apiKeyCredentialProviders": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockAgentCoreGatewayTarget).GetApiKeyCredentialProviders()).ToDataRes(types.Array(types.Resource("aws.bedrock.agentCore.apiKeyCredentialProvider")))
@@ -43783,6 +43900,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.bedrock.agentCore.oauth2CredentialProvider.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockAgentCoreOauth2CredentialProvider).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.bedrock.agentCore.oauth2CredentialProvider.clientId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockAgentCoreOauth2CredentialProvider).GetClientId()).ToDataRes(types.String)
+	},
+	"aws.bedrock.agentCore.oauth2CredentialProvider.discoveryUrlHost": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockAgentCoreOauth2CredentialProvider).GetDiscoveryUrlHost()).ToDataRes(types.String)
+	},
+	"aws.bedrock.agentCore.oauth2CredentialProvider.discoveryUrlScheme": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockAgentCoreOauth2CredentialProvider).GetDiscoveryUrlScheme()).ToDataRes(types.String)
+	},
+	"aws.bedrock.agentCore.oauth2CredentialProvider.clientAuthenticationMethod": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockAgentCoreOauth2CredentialProvider).GetClientAuthenticationMethod()).ToDataRes(types.String)
+	},
+	"aws.bedrock.agentCore.oauth2CredentialProvider.tokenRefreshBeforeExpirySeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockAgentCoreOauth2CredentialProvider).GetTokenRefreshBeforeExpirySeconds()).ToDataRes(types.Int)
+	},
+	"aws.bedrock.agentCore.oauth2CredentialProvider.privateEndpointType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockAgentCoreOauth2CredentialProvider).GetPrivateEndpointType()).ToDataRes(types.String)
+	},
+	"aws.bedrock.agentCore.oauth2CredentialProvider.privateEndpointVpc": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockAgentCoreOauth2CredentialProvider).GetPrivateEndpointVpc()).ToDataRes(types.Resource("aws.vpc"))
 	},
 	"aws.bedrock.agentCore.oauth2CredentialProvider.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockAgentCoreOauth2CredentialProvider).GetTags()).ToDataRes(types.Map(types.String, types.String))
@@ -46363,6 +46501,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.vpclattice.service.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsVpclatticeService).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.vpclattice.service.maxRequestDurationSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsVpclatticeService).GetMaxRequestDurationSeconds()).ToDataRes(types.Int)
+	},
+	"aws.vpclattice.service.idleTimeoutSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsVpclatticeService).GetIdleTimeoutSeconds()).ToDataRes(types.Int)
 	},
 	"aws.vpclattice.listener.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsVpclatticeListener).GetArn()).ToDataRes(types.String)
@@ -49954,6 +50098,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.connect.trafficDistributionGroup.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsConnectTrafficDistributionGroup).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.connect.trafficDistributionGroup.channelsDistribution": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectTrafficDistributionGroup).GetChannelsDistribution()).ToDataRes(types.Map(types.String, types.Bool))
 	},
 	"aws.connect.contactFlow.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsConnectContactFlow).GetArn()).ToDataRes(types.String)
@@ -55775,6 +55922,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsSagemakerPartnerApp).Tier, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"aws.sagemaker.partnerApp.eventBus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSagemakerPartnerApp).EventBus, ok = plugin.RawToTValue[*mqlAwsEventbridgeEventBus](v.Value, v.Error)
+		return
+	},
+	"aws.sagemaker.partnerApp.eventBusName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSagemakerPartnerApp).EventBusName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"aws.sagemaker.notebookinstance.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsSagemakerNotebookinstance).__id, ok = v.Value.(string)
 		return
@@ -56317,6 +56472,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.sagemaker.trainingjob.wallClockTimeInSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsSagemakerTrainingjob).WallClockTimeInSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.sagemaker.trainingjob.gpuMetricsLevel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSagemakerTrainingjob).GpuMetricsLevel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.sagemaker.trainingjob.hostMetricsLevel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSagemakerTrainingjob).HostMetricsLevel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.sagemaker.trainingjob.ncclMetricsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSagemakerTrainingjob).NcclMetricsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.sagemaker.trainingjob.networkMetricsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSagemakerTrainingjob).NetworkMetricsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"aws.sagemaker.trainingjob.channel.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -59847,6 +60018,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsSes).ContactLists, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"aws.ses.vdmRecommendationActionMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSes).VdmRecommendationActionMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"aws.ses.identity.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsSesIdentity).__id, ok = v.Value.(string)
 		return
@@ -59997,6 +60172,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.ses.configurationSet.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsSesConfigurationSet).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.ses.configurationSet.contactList": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesConfigurationSet).ContactList, ok = plugin.RawToTValue[*mqlAwsSesContactList](v.Value, v.Error)
+		return
+	},
+	"aws.ses.configurationSet.contactListTopic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesConfigurationSet).ContactListTopic, ok = plugin.RawToTValue[*mqlAwsSesContactListTopic](v.Value, v.Error)
 		return
 	},
 	"aws.ses.recommendation.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -65887,6 +66070,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsEcsCapacityProvider).ManagedInstancesProvider, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
+	"aws.ecs.capacityProvider.managedInstancesStorageVolumeType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEcsCapacityProvider).ManagedInstancesStorageVolumeType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ecs.capacityProvider.managedInstancesStorageSizeGib": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEcsCapacityProvider).ManagedInstancesStorageSizeGib, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.ecs.capacityProvider.managedInstancesStorageIops": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEcsCapacityProvider).ManagedInstancesStorageIops, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.ecs.capacityProvider.managedInstancesStorageThroughputMibps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEcsCapacityProvider).ManagedInstancesStorageThroughputMibps, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
 	"aws.ecs.accountSetting.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEcsAccountSetting).__id, ok = v.Value.(string)
 		return
@@ -69729,6 +69928,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.cloudwatch.loggroup.subscriptionfilter.applyOnTransformedLogs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsCloudwatchLoggroupSubscriptionfilter).ApplyOnTransformedLogs, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.cloudwatch.loggroup.subscriptionfilter.otlpEndpointHost": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudwatchLoggroupSubscriptionfilter).OtlpEndpointHost, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.cloudwatch.loggroup.subscriptionfilter.otlpEndpointScheme": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudwatchLoggroupSubscriptionfilter).OtlpEndpointScheme, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.cloudwatch.loggroup.subscriptionfilter.otlpAuthenticationType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudwatchLoggroupSubscriptionfilter).OtlpAuthenticationType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.cloudwatch.loggroup.subscriptionfilter.otlpSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudwatchLoggroupSubscriptionfilter).OtlpSecret, ok = plugin.RawToTValue[*mqlAwsSecretsmanagerSecret](v.Value, v.Error)
 		return
 	},
 	"aws.cloudwatch.loggroup.subscriptionfilter.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -84795,6 +85010,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsEc2Securitygroup).ManagedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"aws.ec2.securitygroup.maxRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2Securitygroup).MaxRules, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
 	"aws.ec2.securitygroup.ippermission.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEc2SecuritygroupIppermission).__id, ok = v.Value.(string)
 		return
@@ -88151,6 +88370,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsCodedeployDeploymentGroup).AutoScalingProcessesToSuspend, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"aws.codedeploy.deploymentGroup.deploymentQueueEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCodedeployDeploymentGroup).DeploymentQueueEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"aws.codedeploy.deployment.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsCodedeployDeployment).__id, ok = v.Value.(string)
 		return
@@ -88229,6 +88452,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.codedeploy.deployment.rollbackInfo": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsCodedeployDeployment).RollbackInfo, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"aws.codedeploy.deployment.priority": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCodedeployDeployment).Priority, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.codedeploy.deployment.waitReason": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCodedeployDeployment).WaitReason, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.codedeploy.deployment.waitingBehindDeployment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCodedeployDeployment).WaitingBehindDeployment, ok = plugin.RawToTValue[*mqlAwsCodedeployDeployment](v.Value, v.Error)
 		return
 	},
 	"aws.workdocs.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -88719,6 +88954,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsAppstreamStack).StorageConnectorAuthentication, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"aws.appstream.stack.networkOptimizerEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAppstreamStack).NetworkOptimizerEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"aws.appstream.stack.associatedFleets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsAppstreamStack).AssociatedFleets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -88977,6 +89216,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.appstream.image.publicBaseImageReleasedDate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsAppstreamImage).PublicBaseImageReleasedDate, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.appstream.image.rootVolumeSizeInGb": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAppstreamImage).RootVolumeSizeInGb, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"aws.appstream.image.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -100743,6 +100986,42 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsIdentitycenterInstance).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"aws.identitycenter.instance.delegatedAdministrators": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIdentitycenterInstance).DelegatedAdministrators, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.identitycenter.instance.permissionSetsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIdentitycenterInstance).PermissionSetsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.identitycenter.instance.encryptionKeyType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIdentitycenterInstance).EncryptionKeyType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.identitycenter.instance.encryptionStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIdentitycenterInstance).EncryptionStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.identitycenter.instance.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIdentitycenterInstance).KmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.identitycenter.instance.vpcEndpointAccessRequired": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIdentitycenterInstance).VpcEndpointAccessRequired, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.identitycenter.instance.allowedSourceVpcIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIdentitycenterInstance).AllowedSourceVpcIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.identitycenter.instance.allowedSourceIps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIdentitycenterInstance).AllowedSourceIps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.identitycenter.instance.networkExcludedApplicationArns": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIdentitycenterInstance).NetworkExcludedApplicationArns, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.identitycenter.application.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsIdentitycenterApplication).__id, ok = v.Value.(string)
 		return
@@ -103247,6 +103526,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsBedrockAgentCoreGateway).PolicyEngineMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"aws.bedrock.agentCore.gateway.mcpListingFailureMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockAgentCoreGateway).McpListingFailureMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.agentCore.gateway.mcpSearchType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockAgentCoreGateway).McpSearchType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.agentCore.gateway.mcpSupportedVersions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockAgentCoreGateway).McpSupportedVersions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.agentCore.gateway.mcpInstructions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockAgentCoreGateway).McpInstructions, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"aws.bedrock.agentCore.gateway.interceptors": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrockAgentCoreGateway).Interceptors, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -103577,6 +103872,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.bedrock.agentCore.gatewayTarget.oauthScopes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrockAgentCoreGatewayTarget).OauthScopes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.agentCore.gatewayTarget.oauthScopeDiscoveryEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockAgentCoreGatewayTarget).OauthScopeDiscoveryEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.agentCore.gatewayTarget.oauthGrantTypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockAgentCoreGatewayTarget).OauthGrantTypes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"aws.bedrock.agentCore.gatewayTarget.apiKeyCredentialProviders": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -104325,6 +104628,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.bedrock.agentCore.oauth2CredentialProvider.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrockAgentCoreOauth2CredentialProvider).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.agentCore.oauth2CredentialProvider.clientId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockAgentCoreOauth2CredentialProvider).ClientId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.agentCore.oauth2CredentialProvider.discoveryUrlHost": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockAgentCoreOauth2CredentialProvider).DiscoveryUrlHost, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.agentCore.oauth2CredentialProvider.discoveryUrlScheme": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockAgentCoreOauth2CredentialProvider).DiscoveryUrlScheme, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.agentCore.oauth2CredentialProvider.clientAuthenticationMethod": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockAgentCoreOauth2CredentialProvider).ClientAuthenticationMethod, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.agentCore.oauth2CredentialProvider.tokenRefreshBeforeExpirySeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockAgentCoreOauth2CredentialProvider).TokenRefreshBeforeExpirySeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.agentCore.oauth2CredentialProvider.privateEndpointType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockAgentCoreOauth2CredentialProvider).PrivateEndpointType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.agentCore.oauth2CredentialProvider.privateEndpointVpc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockAgentCoreOauth2CredentialProvider).PrivateEndpointVpc, ok = plugin.RawToTValue[*mqlAwsVpc](v.Value, v.Error)
 		return
 	},
 	"aws.bedrock.agentCore.oauth2CredentialProvider.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -108041,6 +108372,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.vpclattice.service.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsVpclatticeService).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.vpclattice.service.maxRequestDurationSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsVpclatticeService).MaxRequestDurationSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.vpclattice.service.idleTimeoutSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsVpclatticeService).IdleTimeoutSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"aws.vpclattice.listener.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -113205,6 +113544,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.connect.trafficDistributionGroup.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsConnectTrafficDistributionGroup).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.connect.trafficDistributionGroup.channelsDistribution": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectTrafficDistributionGroup).ChannelsDistribution, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 	"aws.connect.contactFlow.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -129067,6 +129410,8 @@ type mqlAwsSagemakerPartnerApp struct {
 	CurrentVersionEolDate         plugin.TValue[*time.Time]
 	AutoMinorVersionUpgrade       plugin.TValue[bool]
 	Tier                          plugin.TValue[string]
+	EventBus                      plugin.TValue[*mqlAwsEventbridgeEventBus]
+	EventBusName                  plugin.TValue[string]
 }
 
 // createAwsSagemakerPartnerApp creates a new instance of this resource
@@ -129202,6 +129547,28 @@ func (c *mqlAwsSagemakerPartnerApp) GetAutoMinorVersionUpgrade() *plugin.TValue[
 func (c *mqlAwsSagemakerPartnerApp) GetTier() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.Tier, func() (string, error) {
 		return c.tier()
+	})
+}
+
+func (c *mqlAwsSagemakerPartnerApp) GetEventBus() *plugin.TValue[*mqlAwsEventbridgeEventBus] {
+	return plugin.GetOrCompute[*mqlAwsEventbridgeEventBus](&c.EventBus, func() (*mqlAwsEventbridgeEventBus, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.sagemaker.partnerApp", c.__id, "eventBus")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsEventbridgeEventBus), nil
+			}
+		}
+
+		return c.eventBus()
+	})
+}
+
+func (c *mqlAwsSagemakerPartnerApp) GetEventBusName() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.EventBusName, func() (string, error) {
+		return c.eventBusName()
 	})
 }
 
@@ -130385,6 +130752,10 @@ type mqlAwsSagemakerTrainingjob struct {
 	FinalMetrics                          plugin.TValue[[]any]
 	CheckpointConfig                      plugin.TValue[any]
 	WallClockTimeInSeconds                plugin.TValue[int64]
+	GpuMetricsLevel                       plugin.TValue[string]
+	HostMetricsLevel                      plugin.TValue[string]
+	NcclMetricsEnabled                    plugin.TValue[bool]
+	NetworkMetricsEnabled                 plugin.TValue[bool]
 }
 
 // createAwsSagemakerTrainingjob creates a new instance of this resource
@@ -130717,6 +131088,30 @@ func (c *mqlAwsSagemakerTrainingjob) GetCheckpointConfig() *plugin.TValue[any] {
 func (c *mqlAwsSagemakerTrainingjob) GetWallClockTimeInSeconds() *plugin.TValue[int64] {
 	return plugin.GetOrCompute[int64](&c.WallClockTimeInSeconds, func() (int64, error) {
 		return c.wallClockTimeInSeconds()
+	})
+}
+
+func (c *mqlAwsSagemakerTrainingjob) GetGpuMetricsLevel() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.GpuMetricsLevel, func() (string, error) {
+		return c.gpuMetricsLevel()
+	})
+}
+
+func (c *mqlAwsSagemakerTrainingjob) GetHostMetricsLevel() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.HostMetricsLevel, func() (string, error) {
+		return c.hostMetricsLevel()
+	})
+}
+
+func (c *mqlAwsSagemakerTrainingjob) GetNcclMetricsEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.NcclMetricsEnabled, func() (bool, error) {
+		return c.ncclMetricsEnabled()
+	})
+}
+
+func (c *mqlAwsSagemakerTrainingjob) GetNetworkMetricsEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.NetworkMetricsEnabled, func() (bool, error) {
+		return c.networkMetricsEnabled()
 	})
 }
 
@@ -140245,13 +140640,14 @@ type mqlAwsSes struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAwsSesInternal
-	Identities        plugin.TValue[[]any]
-	ConfigurationSets plugin.TValue[[]any]
-	PricingPlan       plugin.TValue[string]
-	NextPricingPlan   plugin.TValue[string]
-	Recommendations   plugin.TValue[[]any]
-	HealthReports     plugin.TValue[[]any]
-	ContactLists      plugin.TValue[[]any]
+	Identities                  plugin.TValue[[]any]
+	ConfigurationSets           plugin.TValue[[]any]
+	PricingPlan                 plugin.TValue[string]
+	NextPricingPlan             plugin.TValue[string]
+	Recommendations             plugin.TValue[[]any]
+	HealthReports               plugin.TValue[[]any]
+	ContactLists                plugin.TValue[[]any]
+	VdmRecommendationActionMode plugin.TValue[string]
 }
 
 // createAwsSes creates a new instance of this resource
@@ -140380,6 +140776,12 @@ func (c *mqlAwsSes) GetContactLists() *plugin.TValue[[]any] {
 		}
 
 		return c.contactLists()
+	})
+}
+
+func (c *mqlAwsSes) GetVdmRecommendationActionMode() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.VdmRecommendationActionMode, func() (string, error) {
+		return c.vdmRecommendationActionMode()
 	})
 }
 
@@ -140660,6 +141062,8 @@ type mqlAwsSesConfigurationSet struct {
 	TrackingRedirectDomain   plugin.TValue[string]
 	TrackingHttpsPolicy      plugin.TValue[string]
 	Tags                     plugin.TValue[map[string]any]
+	ContactList              plugin.TValue[*mqlAwsSesContactList]
+	ContactListTopic         plugin.TValue[*mqlAwsSesContactListTopic]
 }
 
 // createAwsSesConfigurationSet creates a new instance of this resource
@@ -140751,6 +141155,38 @@ func (c *mqlAwsSesConfigurationSet) GetTrackingHttpsPolicy() *plugin.TValue[stri
 func (c *mqlAwsSesConfigurationSet) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
+	})
+}
+
+func (c *mqlAwsSesConfigurationSet) GetContactList() *plugin.TValue[*mqlAwsSesContactList] {
+	return plugin.GetOrCompute[*mqlAwsSesContactList](&c.ContactList, func() (*mqlAwsSesContactList, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.ses.configurationSet", c.__id, "contactList")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsSesContactList), nil
+			}
+		}
+
+		return c.contactList()
+	})
+}
+
+func (c *mqlAwsSesConfigurationSet) GetContactListTopic() *plugin.TValue[*mqlAwsSesContactListTopic] {
+	return plugin.GetOrCompute[*mqlAwsSesContactListTopic](&c.ContactListTopic, func() (*mqlAwsSesContactListTopic, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.ses.configurationSet", c.__id, "contactListTopic")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsSesContactListTopic), nil
+			}
+		}
+
+		return c.contactListTopic()
 	})
 }
 
@@ -155432,22 +155868,26 @@ type mqlAwsEcsCapacityProvider struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAwsEcsCapacityProviderInternal
-	Arn                                plugin.TValue[string]
-	Name                               plugin.TValue[string]
-	Region                             plugin.TValue[string]
-	Status                             plugin.TValue[string]
-	UpdateStatus                       plugin.TValue[string]
-	Tags                               plugin.TValue[map[string]any]
-	AutoScalingGroupArn                plugin.TValue[string]
-	AutoScalingGroup                   plugin.TValue[*mqlAwsAutoscalingGroup]
-	ManagedScalingStatus               plugin.TValue[string]
-	ManagedScalingTargetCapacity       plugin.TValue[int64]
-	ManagedScalingMinimumStepSize      plugin.TValue[int64]
-	ManagedScalingMaximumStepSize      plugin.TValue[int64]
-	ManagedScalingInstanceWarmupPeriod plugin.TValue[int64]
-	ManagedTerminationProtection       plugin.TValue[string]
-	ManagedDraining                    plugin.TValue[string]
-	ManagedInstancesProvider           plugin.TValue[any]
+	Arn                                    plugin.TValue[string]
+	Name                                   plugin.TValue[string]
+	Region                                 plugin.TValue[string]
+	Status                                 plugin.TValue[string]
+	UpdateStatus                           plugin.TValue[string]
+	Tags                                   plugin.TValue[map[string]any]
+	AutoScalingGroupArn                    plugin.TValue[string]
+	AutoScalingGroup                       plugin.TValue[*mqlAwsAutoscalingGroup]
+	ManagedScalingStatus                   plugin.TValue[string]
+	ManagedScalingTargetCapacity           plugin.TValue[int64]
+	ManagedScalingMinimumStepSize          plugin.TValue[int64]
+	ManagedScalingMaximumStepSize          plugin.TValue[int64]
+	ManagedScalingInstanceWarmupPeriod     plugin.TValue[int64]
+	ManagedTerminationProtection           plugin.TValue[string]
+	ManagedDraining                        plugin.TValue[string]
+	ManagedInstancesProvider               plugin.TValue[any]
+	ManagedInstancesStorageVolumeType      plugin.TValue[string]
+	ManagedInstancesStorageSizeGib         plugin.TValue[int64]
+	ManagedInstancesStorageIops            plugin.TValue[int64]
+	ManagedInstancesStorageThroughputMibps plugin.TValue[int64]
 }
 
 // createAwsEcsCapacityProvider creates a new instance of this resource
@@ -155561,6 +156001,22 @@ func (c *mqlAwsEcsCapacityProvider) GetManagedDraining() *plugin.TValue[string] 
 
 func (c *mqlAwsEcsCapacityProvider) GetManagedInstancesProvider() *plugin.TValue[any] {
 	return &c.ManagedInstancesProvider
+}
+
+func (c *mqlAwsEcsCapacityProvider) GetManagedInstancesStorageVolumeType() *plugin.TValue[string] {
+	return &c.ManagedInstancesStorageVolumeType
+}
+
+func (c *mqlAwsEcsCapacityProvider) GetManagedInstancesStorageSizeGib() *plugin.TValue[int64] {
+	return &c.ManagedInstancesStorageSizeGib
+}
+
+func (c *mqlAwsEcsCapacityProvider) GetManagedInstancesStorageIops() *plugin.TValue[int64] {
+	return &c.ManagedInstancesStorageIops
+}
+
+func (c *mqlAwsEcsCapacityProvider) GetManagedInstancesStorageThroughputMibps() *plugin.TValue[int64] {
+	return &c.ManagedInstancesStorageThroughputMibps
 }
 
 // mqlAwsEcsAccountSetting for the aws.ecs.accountSetting resource
@@ -166367,6 +166823,10 @@ type mqlAwsCloudwatchLoggroupSubscriptionfilter struct {
 	IamRole                plugin.TValue[*mqlAwsIamRole]
 	Distribution           plugin.TValue[string]
 	ApplyOnTransformedLogs plugin.TValue[bool]
+	OtlpEndpointHost       plugin.TValue[string]
+	OtlpEndpointScheme     plugin.TValue[string]
+	OtlpAuthenticationType plugin.TValue[string]
+	OtlpSecret             plugin.TValue[*mqlAwsSecretsmanagerSecret]
 	CreatedAt              plugin.TValue[*time.Time]
 	Region                 plugin.TValue[string]
 }
@@ -166494,6 +166954,34 @@ func (c *mqlAwsCloudwatchLoggroupSubscriptionfilter) GetDistribution() *plugin.T
 
 func (c *mqlAwsCloudwatchLoggroupSubscriptionfilter) GetApplyOnTransformedLogs() *plugin.TValue[bool] {
 	return &c.ApplyOnTransformedLogs
+}
+
+func (c *mqlAwsCloudwatchLoggroupSubscriptionfilter) GetOtlpEndpointHost() *plugin.TValue[string] {
+	return &c.OtlpEndpointHost
+}
+
+func (c *mqlAwsCloudwatchLoggroupSubscriptionfilter) GetOtlpEndpointScheme() *plugin.TValue[string] {
+	return &c.OtlpEndpointScheme
+}
+
+func (c *mqlAwsCloudwatchLoggroupSubscriptionfilter) GetOtlpAuthenticationType() *plugin.TValue[string] {
+	return &c.OtlpAuthenticationType
+}
+
+func (c *mqlAwsCloudwatchLoggroupSubscriptionfilter) GetOtlpSecret() *plugin.TValue[*mqlAwsSecretsmanagerSecret] {
+	return plugin.GetOrCompute[*mqlAwsSecretsmanagerSecret](&c.OtlpSecret, func() (*mqlAwsSecretsmanagerSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.cloudwatch.loggroup.subscriptionfilter", c.__id, "otlpSecret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsSecretsmanagerSecret), nil
+			}
+		}
+
+		return c.otlpSecret()
+	})
 }
 
 func (c *mqlAwsCloudwatchLoggroupSubscriptionfilter) GetCreatedAt() *plugin.TValue[*time.Time] {
@@ -203335,6 +203823,7 @@ type mqlAwsEc2Securitygroup struct {
 	Instances                    plugin.TValue[[]any]
 	CloudformationStack          plugin.TValue[*mqlAwsCloudformationStack]
 	ManagedBy                    plugin.TValue[string]
+	MaxRules                     plugin.TValue[int64]
 }
 
 // createAwsEc2Securitygroup creates a new instance of this resource
@@ -203520,6 +204009,10 @@ func (c *mqlAwsEc2Securitygroup) GetManagedBy() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.ManagedBy, func() (string, error) {
 		return c.managedBy()
 	})
+}
+
+func (c *mqlAwsEc2Securitygroup) GetMaxRules() *plugin.TValue[int64] {
+	return &c.MaxRules
 }
 
 // mqlAwsEc2SecuritygroupIppermission for the aws.ec2.securitygroup.ippermission resource
@@ -211940,6 +212433,7 @@ type mqlAwsCodedeployDeploymentGroup struct {
 	BlueGreenDeploymentConfiguration plugin.TValue[any]
 	LoadBalancerInfo                 plugin.TValue[any]
 	AutoScalingProcessesToSuspend    plugin.TValue[[]any]
+	DeploymentQueueEnabled           plugin.TValue[bool]
 }
 
 // createAwsCodedeployDeploymentGroup creates a new instance of this resource
@@ -212131,6 +212625,12 @@ func (c *mqlAwsCodedeployDeploymentGroup) GetAutoScalingProcessesToSuspend() *pl
 	})
 }
 
+func (c *mqlAwsCodedeployDeploymentGroup) GetDeploymentQueueEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.DeploymentQueueEnabled, func() (bool, error) {
+		return c.deploymentQueueEnabled()
+	})
+}
+
 // mqlAwsCodedeployDeployment for the aws.codedeploy.deployment resource
 type mqlAwsCodedeployDeployment struct {
 	MqlRuntime *plugin.Runtime
@@ -212155,6 +212655,9 @@ type mqlAwsCodedeployDeployment struct {
 	DeploymentOverview            plugin.TValue[any]
 	IsRollback                    plugin.TValue[bool]
 	RollbackInfo                  plugin.TValue[any]
+	Priority                      plugin.TValue[string]
+	WaitReason                    plugin.TValue[string]
+	WaitingBehindDeployment       plugin.TValue[*mqlAwsCodedeployDeployment]
 }
 
 // createAwsCodedeployDeployment creates a new instance of this resource
@@ -212279,6 +212782,34 @@ func (c *mqlAwsCodedeployDeployment) GetIsRollback() *plugin.TValue[bool] {
 func (c *mqlAwsCodedeployDeployment) GetRollbackInfo() *plugin.TValue[any] {
 	return plugin.GetOrCompute[any](&c.RollbackInfo, func() (any, error) {
 		return c.rollbackInfo()
+	})
+}
+
+func (c *mqlAwsCodedeployDeployment) GetPriority() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Priority, func() (string, error) {
+		return c.priority()
+	})
+}
+
+func (c *mqlAwsCodedeployDeployment) GetWaitReason() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.WaitReason, func() (string, error) {
+		return c.waitReason()
+	})
+}
+
+func (c *mqlAwsCodedeployDeployment) GetWaitingBehindDeployment() *plugin.TValue[*mqlAwsCodedeployDeployment] {
+	return plugin.GetOrCompute[*mqlAwsCodedeployDeployment](&c.WaitingBehindDeployment, func() (*mqlAwsCodedeployDeployment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.codedeploy.deployment", c.__id, "waitingBehindDeployment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsCodedeployDeployment), nil
+			}
+		}
+
+		return c.waitingBehindDeployment()
 	})
 }
 
@@ -213405,6 +213936,7 @@ type mqlAwsAppstreamStack struct {
 	WebAuthnRedirectionEnabled     plugin.TValue[bool]
 	WebAuthnRedirectionProcesses   plugin.TValue[[]any]
 	StorageConnectorAuthentication plugin.TValue[string]
+	NetworkOptimizerEnabled        plugin.TValue[bool]
 	AssociatedFleets               plugin.TValue[[]any]
 	Entitlements                   plugin.TValue[[]any]
 	Tags                           plugin.TValue[map[string]any]
@@ -213510,6 +214042,10 @@ func (c *mqlAwsAppstreamStack) GetWebAuthnRedirectionProcesses() *plugin.TValue[
 
 func (c *mqlAwsAppstreamStack) GetStorageConnectorAuthentication() *plugin.TValue[string] {
 	return &c.StorageConnectorAuthentication
+}
+
+func (c *mqlAwsAppstreamStack) GetNetworkOptimizerEnabled() *plugin.TValue[bool] {
+	return &c.NetworkOptimizerEnabled
 }
 
 func (c *mqlAwsAppstreamStack) GetAssociatedFleets() *plugin.TValue[[]any] {
@@ -213982,6 +214518,7 @@ type mqlAwsAppstreamImage struct {
 	AppstreamAgentVersion       plugin.TValue[string]
 	CreatedAt                   plugin.TValue[*time.Time]
 	PublicBaseImageReleasedDate plugin.TValue[*time.Time]
+	RootVolumeSizeInGb          plugin.TValue[int64]
 	Tags                        plugin.TValue[map[string]any]
 	Region                      plugin.TValue[string]
 }
@@ -214077,6 +214614,10 @@ func (c *mqlAwsAppstreamImage) GetCreatedAt() *plugin.TValue[*time.Time] {
 
 func (c *mqlAwsAppstreamImage) GetPublicBaseImageReleasedDate() *plugin.TValue[*time.Time] {
 	return &c.PublicBaseImageReleasedDate
+}
+
+func (c *mqlAwsAppstreamImage) GetRootVolumeSizeInGb() *plugin.TValue[int64] {
+	return &c.RootVolumeSizeInGb
 }
 
 func (c *mqlAwsAppstreamImage) GetTags() *plugin.TValue[map[string]any] {
@@ -243699,21 +244240,30 @@ type mqlAwsIdentitycenterInstance struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAwsIdentitycenterInstanceInternal
-	Arn                plugin.TValue[string]
-	Name               plugin.TValue[string]
-	IdentityStoreId    plugin.TValue[string]
-	Status             plugin.TValue[string]
-	CreatedAt          plugin.TValue[*time.Time]
-	OwnerAccountId     plugin.TValue[string]
-	StatusReason       plugin.TValue[string]
-	PrimaryRegion      plugin.TValue[string]
-	Regions            plugin.TValue[[]any]
-	PermissionSets     plugin.TValue[[]any]
-	AccountAssignments plugin.TValue[[]any]
-	Groups             plugin.TValue[[]any]
-	Users              plugin.TValue[[]any]
-	Applications       plugin.TValue[[]any]
-	Tags               plugin.TValue[map[string]any]
+	Arn                            plugin.TValue[string]
+	Name                           plugin.TValue[string]
+	IdentityStoreId                plugin.TValue[string]
+	Status                         plugin.TValue[string]
+	CreatedAt                      plugin.TValue[*time.Time]
+	OwnerAccountId                 plugin.TValue[string]
+	StatusReason                   plugin.TValue[string]
+	PrimaryRegion                  plugin.TValue[string]
+	Regions                        plugin.TValue[[]any]
+	PermissionSets                 plugin.TValue[[]any]
+	AccountAssignments             plugin.TValue[[]any]
+	Groups                         plugin.TValue[[]any]
+	Users                          plugin.TValue[[]any]
+	Applications                   plugin.TValue[[]any]
+	Tags                           plugin.TValue[map[string]any]
+	DelegatedAdministrators        plugin.TValue[[]any]
+	PermissionSetsEnabled          plugin.TValue[bool]
+	EncryptionKeyType              plugin.TValue[string]
+	EncryptionStatus               plugin.TValue[string]
+	KmsKey                         plugin.TValue[*mqlAwsKmsKey]
+	VpcEndpointAccessRequired      plugin.TValue[bool]
+	AllowedSourceVpcIds            plugin.TValue[[]any]
+	AllowedSourceIps               plugin.TValue[[]any]
+	NetworkExcludedApplicationArns plugin.TValue[[]any]
 }
 
 // createAwsIdentitycenterInstance creates a new instance of this resource
@@ -243872,6 +244422,80 @@ func (c *mqlAwsIdentitycenterInstance) GetApplications() *plugin.TValue[[]any] {
 func (c *mqlAwsIdentitycenterInstance) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
+	})
+}
+
+func (c *mqlAwsIdentitycenterInstance) GetDelegatedAdministrators() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DelegatedAdministrators, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.identitycenter.instance", c.__id, "delegatedAdministrators")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.delegatedAdministrators()
+	})
+}
+
+func (c *mqlAwsIdentitycenterInstance) GetPermissionSetsEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.PermissionSetsEnabled, func() (bool, error) {
+		return c.permissionSetsEnabled()
+	})
+}
+
+func (c *mqlAwsIdentitycenterInstance) GetEncryptionKeyType() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.EncryptionKeyType, func() (string, error) {
+		return c.encryptionKeyType()
+	})
+}
+
+func (c *mqlAwsIdentitycenterInstance) GetEncryptionStatus() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.EncryptionStatus, func() (string, error) {
+		return c.encryptionStatus()
+	})
+}
+
+func (c *mqlAwsIdentitycenterInstance) GetKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.KmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.identitycenter.instance", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlAwsIdentitycenterInstance) GetVpcEndpointAccessRequired() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.VpcEndpointAccessRequired, func() (bool, error) {
+		return c.vpcEndpointAccessRequired()
+	})
+}
+
+func (c *mqlAwsIdentitycenterInstance) GetAllowedSourceVpcIds() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AllowedSourceVpcIds, func() ([]any, error) {
+		return c.allowedSourceVpcIds()
+	})
+}
+
+func (c *mqlAwsIdentitycenterInstance) GetAllowedSourceIps() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AllowedSourceIps, func() ([]any, error) {
+		return c.allowedSourceIps()
+	})
+}
+
+func (c *mqlAwsIdentitycenterInstance) GetNetworkExcludedApplicationArns() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.NetworkExcludedApplicationArns, func() ([]any, error) {
+		return c.networkExcludedApplicationArns()
 	})
 }
 
@@ -250419,6 +251043,10 @@ type mqlAwsBedrockAgentCoreGateway struct {
 	PolicyEngineArn          plugin.TValue[string]
 	PolicyEngine             plugin.TValue[*mqlAwsBedrockAgentCorePolicyEngine]
 	PolicyEngineMode         plugin.TValue[string]
+	McpListingFailureMode    plugin.TValue[string]
+	McpSearchType            plugin.TValue[string]
+	McpSupportedVersions     plugin.TValue[[]any]
+	McpInstructions          plugin.TValue[string]
 	Interceptors             plugin.TValue[[]any]
 	ResourcePolicy           plugin.TValue[string]
 	PolicyStatements         plugin.TValue[[]any]
@@ -250695,6 +251323,30 @@ func (c *mqlAwsBedrockAgentCoreGateway) GetPolicyEngine() *plugin.TValue[*mqlAws
 func (c *mqlAwsBedrockAgentCoreGateway) GetPolicyEngineMode() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.PolicyEngineMode, func() (string, error) {
 		return c.policyEngineMode()
+	})
+}
+
+func (c *mqlAwsBedrockAgentCoreGateway) GetMcpListingFailureMode() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.McpListingFailureMode, func() (string, error) {
+		return c.mcpListingFailureMode()
+	})
+}
+
+func (c *mqlAwsBedrockAgentCoreGateway) GetMcpSearchType() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.McpSearchType, func() (string, error) {
+		return c.mcpSearchType()
+	})
+}
+
+func (c *mqlAwsBedrockAgentCoreGateway) GetMcpSupportedVersions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.McpSupportedVersions, func() ([]any, error) {
+		return c.mcpSupportedVersions()
+	})
+}
+
+func (c *mqlAwsBedrockAgentCoreGateway) GetMcpInstructions() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.McpInstructions, func() (string, error) {
+		return c.mcpInstructions()
 	})
 }
 
@@ -251309,6 +251961,8 @@ type mqlAwsBedrockAgentCoreGatewayTarget struct {
 	CredentialProviderTypes          plugin.TValue[[]any]
 	Oauth2CredentialProviders        plugin.TValue[[]any]
 	OauthScopes                      plugin.TValue[[]any]
+	OauthScopeDiscoveryEnabled       plugin.TValue[bool]
+	OauthGrantTypes                  plugin.TValue[[]any]
 	ApiKeyCredentialProviders        plugin.TValue[[]any]
 }
 
@@ -251562,6 +252216,18 @@ func (c *mqlAwsBedrockAgentCoreGatewayTarget) GetOauth2CredentialProviders() *pl
 func (c *mqlAwsBedrockAgentCoreGatewayTarget) GetOauthScopes() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.OauthScopes, func() ([]any, error) {
 		return c.oauthScopes()
+	})
+}
+
+func (c *mqlAwsBedrockAgentCoreGatewayTarget) GetOauthScopeDiscoveryEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.OauthScopeDiscoveryEnabled, func() (bool, error) {
+		return c.oauthScopeDiscoveryEnabled()
+	})
+}
+
+func (c *mqlAwsBedrockAgentCoreGatewayTarget) GetOauthGrantTypes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.OauthGrantTypes, func() ([]any, error) {
+		return c.oauthGrantTypes()
 	})
 }
 
@@ -253434,13 +254100,20 @@ type mqlAwsBedrockAgentCoreOauth2CredentialProvider struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAwsBedrockAgentCoreOauth2CredentialProviderInternal
-	Arn       plugin.TValue[string]
-	Name      plugin.TValue[string]
-	Region    plugin.TValue[string]
-	Vendor    plugin.TValue[string]
-	CreatedAt plugin.TValue[*time.Time]
-	UpdatedAt plugin.TValue[*time.Time]
-	Tags      plugin.TValue[map[string]any]
+	Arn                             plugin.TValue[string]
+	Name                            plugin.TValue[string]
+	Region                          plugin.TValue[string]
+	Vendor                          plugin.TValue[string]
+	CreatedAt                       plugin.TValue[*time.Time]
+	UpdatedAt                       plugin.TValue[*time.Time]
+	ClientId                        plugin.TValue[string]
+	DiscoveryUrlHost                plugin.TValue[string]
+	DiscoveryUrlScheme              plugin.TValue[string]
+	ClientAuthenticationMethod      plugin.TValue[string]
+	TokenRefreshBeforeExpirySeconds plugin.TValue[int64]
+	PrivateEndpointType             plugin.TValue[string]
+	PrivateEndpointVpc              plugin.TValue[*mqlAwsVpc]
+	Tags                            plugin.TValue[map[string]any]
 }
 
 // createAwsBedrockAgentCoreOauth2CredentialProvider creates a new instance of this resource
@@ -253502,6 +254175,58 @@ func (c *mqlAwsBedrockAgentCoreOauth2CredentialProvider) GetCreatedAt() *plugin.
 
 func (c *mqlAwsBedrockAgentCoreOauth2CredentialProvider) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
+}
+
+func (c *mqlAwsBedrockAgentCoreOauth2CredentialProvider) GetClientId() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ClientId, func() (string, error) {
+		return c.clientId()
+	})
+}
+
+func (c *mqlAwsBedrockAgentCoreOauth2CredentialProvider) GetDiscoveryUrlHost() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.DiscoveryUrlHost, func() (string, error) {
+		return c.discoveryUrlHost()
+	})
+}
+
+func (c *mqlAwsBedrockAgentCoreOauth2CredentialProvider) GetDiscoveryUrlScheme() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.DiscoveryUrlScheme, func() (string, error) {
+		return c.discoveryUrlScheme()
+	})
+}
+
+func (c *mqlAwsBedrockAgentCoreOauth2CredentialProvider) GetClientAuthenticationMethod() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ClientAuthenticationMethod, func() (string, error) {
+		return c.clientAuthenticationMethod()
+	})
+}
+
+func (c *mqlAwsBedrockAgentCoreOauth2CredentialProvider) GetTokenRefreshBeforeExpirySeconds() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.TokenRefreshBeforeExpirySeconds, func() (int64, error) {
+		return c.tokenRefreshBeforeExpirySeconds()
+	})
+}
+
+func (c *mqlAwsBedrockAgentCoreOauth2CredentialProvider) GetPrivateEndpointType() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.PrivateEndpointType, func() (string, error) {
+		return c.privateEndpointType()
+	})
+}
+
+func (c *mqlAwsBedrockAgentCoreOauth2CredentialProvider) GetPrivateEndpointVpc() *plugin.TValue[*mqlAwsVpc] {
+	return plugin.GetOrCompute[*mqlAwsVpc](&c.PrivateEndpointVpc, func() (*mqlAwsVpc, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.bedrock.agentCore.oauth2CredentialProvider", c.__id, "privateEndpointVpc")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsVpc), nil
+			}
+		}
+
+		return c.privateEndpointVpc()
+	})
 }
 
 func (c *mqlAwsBedrockAgentCoreOauth2CredentialProvider) GetTags() *plugin.TValue[map[string]any] {
@@ -262936,22 +263661,24 @@ type mqlAwsVpclatticeService struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAwsVpclatticeServiceInternal
-	Arn                   plugin.TValue[string]
-	Id                    plugin.TValue[string]
-	Name                  plugin.TValue[string]
-	Region                plugin.TValue[string]
-	Status                plugin.TValue[string]
-	AuthType              plugin.TValue[string]
-	CustomDomainName      plugin.TValue[string]
-	DnsEntry              plugin.TValue[any]
-	Certificate           plugin.TValue[*mqlAwsAcmCertificate]
-	CreatedAt             plugin.TValue[*time.Time]
-	LastUpdatedAt         plugin.TValue[*time.Time]
-	AuthPolicy            plugin.TValue[string]
-	AuthPolicyStatements  plugin.TValue[[]any]
-	HasWildcardAuthPolicy plugin.TValue[bool]
-	Listeners             plugin.TValue[[]any]
-	Tags                  plugin.TValue[map[string]any]
+	Arn                       plugin.TValue[string]
+	Id                        plugin.TValue[string]
+	Name                      plugin.TValue[string]
+	Region                    plugin.TValue[string]
+	Status                    plugin.TValue[string]
+	AuthType                  plugin.TValue[string]
+	CustomDomainName          plugin.TValue[string]
+	DnsEntry                  plugin.TValue[any]
+	Certificate               plugin.TValue[*mqlAwsAcmCertificate]
+	CreatedAt                 plugin.TValue[*time.Time]
+	LastUpdatedAt             plugin.TValue[*time.Time]
+	AuthPolicy                plugin.TValue[string]
+	AuthPolicyStatements      plugin.TValue[[]any]
+	HasWildcardAuthPolicy     plugin.TValue[bool]
+	Listeners                 plugin.TValue[[]any]
+	Tags                      plugin.TValue[map[string]any]
+	MaxRequestDurationSeconds plugin.TValue[int64]
+	IdleTimeoutSeconds        plugin.TValue[int64]
 }
 
 // createAwsVpclatticeService creates a new instance of this resource
@@ -263100,6 +263827,18 @@ func (c *mqlAwsVpclatticeService) GetListeners() *plugin.TValue[[]any] {
 func (c *mqlAwsVpclatticeService) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
+	})
+}
+
+func (c *mqlAwsVpclatticeService) GetMaxRequestDurationSeconds() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.MaxRequestDurationSeconds, func() (int64, error) {
+		return c.maxRequestDurationSeconds()
+	})
+}
+
+func (c *mqlAwsVpclatticeService) GetIdleTimeoutSeconds() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.IdleTimeoutSeconds, func() (int64, error) {
+		return c.idleTimeoutSeconds()
 	})
 }
 
@@ -276819,6 +277558,7 @@ type mqlAwsConnectTrafficDistributionGroup struct {
 	TelephonyDistribution plugin.TValue[map[string]any]
 	SignInDistribution    plugin.TValue[map[string]any]
 	Tags                  plugin.TValue[map[string]any]
+	ChannelsDistribution  plugin.TValue[map[string]any]
 }
 
 // createAwsConnectTrafficDistributionGroup creates a new instance of this resource
@@ -276899,6 +277639,12 @@ func (c *mqlAwsConnectTrafficDistributionGroup) GetSignInDistribution() *plugin.
 func (c *mqlAwsConnectTrafficDistributionGroup) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
+	})
+}
+
+func (c *mqlAwsConnectTrafficDistributionGroup) GetChannelsDistribution() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.ChannelsDistribution, func() (map[string]any, error) {
+		return c.channelsDistribution()
 	})
 }
 

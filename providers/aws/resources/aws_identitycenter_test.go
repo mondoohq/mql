@@ -420,3 +420,16 @@ func TestReadIdentitycenterInstances(t *testing.T) {
 		assert.Empty(t, got)
 	})
 }
+
+// Synthetic: encryption configurations as DescribeInstance documents them.
+func TestIdentitycenterCustomerKeyArn(t *testing.T) {
+	assert.Empty(t, identitycenterCustomerKeyArn(nil))
+	assert.Empty(t, identitycenterCustomerKeyArn(&ssotypes.EncryptionConfigurationDetails{
+		KeyType:   ssotypes.KmsKeyTypeAwsOwnedKmsKey,
+		KmsKeyArn: aws.String("arn:aws:kms:us-east-1:999999999999:key/aws-owned"),
+	}), "an AWS owned key is not a key in the customer's account")
+	assert.Equal(t, "arn:aws:kms:us-east-1:111111111111:key/abc", identitycenterCustomerKeyArn(&ssotypes.EncryptionConfigurationDetails{
+		KeyType:   ssotypes.KmsKeyTypeCustomerManagedKey,
+		KmsKeyArn: aws.String("arn:aws:kms:us-east-1:111111111111:key/abc"),
+	}))
+}

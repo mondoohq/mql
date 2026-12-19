@@ -249,3 +249,60 @@ func TestAgentRuntimeCpuArchitectures(t *testing.T) {
 	assert.Equal(t, []any{}, agentRuntimeCpuArchitectures(&bedrockagentcorecontrol.GetAgentRuntimeOutput{}))
 	assert.Equal(t, []any{}, agentRuntimeCpuArchitectures(nil))
 }
+
+// Synthetic: OAuth2 provider configurations as GetOauth2CredentialProvider documents them.
+func TestOauth2ProviderConfigOf(t *testing.T) {
+	t.Run("nil configuration", func(t *testing.T) {
+		c := oauth2ProviderConfigOf(nil)
+		assert.Nil(t, c.clientId)
+		assert.Empty(t, c.discoveryUrl)
+		assert.Nil(t, c.clientAuthenticationMethod)
+		assert.Nil(t, c.refreshBeforeExpirySeconds)
+		assert.Empty(t, c.privateEndpoint.kind)
+	})
+
+	t.Run("custom vendor", func(t *testing.T) {
+		c := oauth2ProviderConfigOf(&bacctypes.Oauth2ProviderConfigOutputMemberCustomOauth2ProviderConfig{Value: bacctypes.CustomOauth2ProviderConfigOutput{
+			ClientId:                   aws.String("client-1"),
+			OauthDiscovery:             &bacctypes.Oauth2DiscoveryMemberDiscoveryUrl{Value: "https://idp.example.com/.well-known/openid-configuration"},
+			ClientAuthenticationMethod: bacctypes.ClientAuthenticationMethodTypePrivateKeyJwt,
+			TokenRefreshConfig:         &bacctypes.TokenRefreshConfigType{RefreshBeforeExpirySeconds: aws.Int32(300)},
+			PrivateEndpoint: &bacctypes.PrivateEndpointMemberManagedVpcResource{Value: bacctypes.ManagedVpcResource{
+				VpcIdentifier: aws.String("vpc-0abc"),
+			}},
+		}})
+		require.NotNil(t, c.clientId)
+		assert.Equal(t, "client-1", *c.clientId)
+		assert.Equal(t, "https://idp.example.com/.well-known/openid-configuration", c.discoveryUrl)
+		require.NotNil(t, c.clientAuthenticationMethod)
+		assert.Equal(t, "PRIVATE_KEY_JWT", *c.clientAuthenticationMethod)
+		require.NotNil(t, c.refreshBeforeExpirySeconds)
+		assert.Equal(t, int32(300), *c.refreshBeforeExpirySeconds)
+		assert.Equal(t, "managedVpcResource", c.privateEndpoint.kind)
+		assert.Equal(t, "vpc-0abc", c.privateEndpoint.vpcId)
+	})
+
+	t.Run("custom vendor without optional settings", func(t *testing.T) {
+		c := oauth2ProviderConfigOf(&bacctypes.Oauth2ProviderConfigOutputMemberCustomOauth2ProviderConfig{Value: bacctypes.CustomOauth2ProviderConfigOutput{
+			ClientId: aws.String(""),
+			OauthDiscovery: &bacctypes.Oauth2DiscoveryMemberAuthorizationServerMetadata{Value: bacctypes.Oauth2AuthorizationServerMetadata{
+				Issuer: aws.String("https://idp.example.com"),
+			}},
+		}})
+		assert.Nil(t, c.clientId, "empty client ID reads as absent")
+		assert.Empty(t, c.discoveryUrl, "explicit metadata has no discovery URL")
+		assert.Nil(t, c.clientAuthenticationMethod)
+		assert.Nil(t, c.refreshBeforeExpirySeconds)
+	})
+
+	t.Run("built-in vendor", func(t *testing.T) {
+		c := oauth2ProviderConfigOf(&bacctypes.Oauth2ProviderConfigOutputMemberGithubOauth2ProviderConfig{Value: bacctypes.GithubOauth2ProviderConfigOutput{
+			ClientId:       aws.String("gh-client"),
+			OauthDiscovery: &bacctypes.Oauth2DiscoveryMemberDiscoveryUrl{Value: "https://github.com/.well-known"},
+		}})
+		require.NotNil(t, c.clientId)
+		assert.Equal(t, "gh-client", *c.clientId)
+		assert.Equal(t, "https://github.com/.well-known", c.discoveryUrl)
+		assert.Nil(t, c.refreshBeforeExpirySeconds)
+	})
+}

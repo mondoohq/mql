@@ -458,6 +458,7 @@ func newMqlAwsAppstreamStack(runtime *plugin.Runtime, region string, stack appst
 			"webAuthnRedirectionEnabled":     webAuthnRedirectionEnabled,
 			"webAuthnRedirectionProcesses":   llx.ArrayData(webAuthnProcesses, types.String),
 			"storageConnectorAuthentication": llx.StringDataPtr(nonEmptyEnum(stack.StorageConnectorAuthentication)),
+			"networkOptimizerEnabled":        llx.BoolDataPtr(appstreamNetworkOptimizerEnabled(stack.NetworkOptimizerConfiguration)),
 		})
 	if err != nil {
 		return nil, err
@@ -973,6 +974,7 @@ func newMqlAwsAppstreamImage(runtime *plugin.Runtime, region string, img appstre
 			"appstreamAgentVersion":       llx.StringDataPtr(img.AppstreamAgentVersion),
 			"createdAt":                   llx.TimeDataPtr(img.CreatedTime),
 			"publicBaseImageReleasedDate": llx.TimeDataPtr(img.PublicBaseImageReleasedDate),
+			"rootVolumeSizeInGb":          llx.IntDataPtr(appstreamRootVolumeSizeInGb(img.RootVolumeConfig)),
 			"region":                      llx.StringData(region),
 		})
 	if err != nil {
@@ -982,6 +984,25 @@ func newMqlAwsAppstreamImage(runtime *plugin.Runtime, region string, img appstre
 }
 
 func (a *mqlAwsAppstreamImage) id() (string, error) { return a.Arn.Data, nil }
+
+// appstreamNetworkOptimizerEnabled reads a stack's network optimizer status.
+// It is nil when the stack reports no network optimizer configuration.
+func appstreamNetworkOptimizerEnabled(cfg *appstreamtypes.NetworkOptimizerConfiguration) *bool {
+	if cfg == nil || cfg.Status == "" {
+		return nil
+	}
+	enabled := cfg.Status == appstreamtypes.NetworkOptimizerStatusEnabled
+	return &enabled
+}
+
+// appstreamRootVolumeSizeInGb reads an image's root volume size. It is nil
+// when the image reports no root volume configuration.
+func appstreamRootVolumeSizeInGb(cfg *appstreamtypes.VolumeConfig) *int32 {
+	if cfg == nil {
+		return nil
+	}
+	return cfg.VolumeSizeInGb
+}
 
 func (a *mqlAwsAppstreamImage) tags() (map[string]any, error) {
 	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)

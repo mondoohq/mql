@@ -3242,24 +3242,29 @@ func newMqlEcsCapacityProvider(runtime *plugin.Runtime, region string, cp *ecsty
 	if err != nil {
 		return nil, err
 	}
+	storage := ecsManagedInstancesStorage(cp.ManagedInstancesProvider)
 
 	mqlCP, err := CreateResource(runtime, ResourceAwsEcsCapacityProvider,
 		map[string]*llx.RawData{
-			"arn":                                llx.StringDataPtr(cp.CapacityProviderArn),
-			"name":                               llx.StringDataPtr(cp.Name),
-			"region":                             llx.StringData(region),
-			"status":                             llx.StringData(string(cp.Status)),
-			"updateStatus":                       llx.StringData(string(cp.UpdateStatus)),
-			"tags":                               llx.MapData(ecsTagsToMap(cp.Tags), types.String),
-			"autoScalingGroupArn":                llx.StringData(asgArn),
-			"managedScalingStatus":               llx.StringData(managedScalingStatus),
-			"managedScalingTargetCapacity":       llx.IntData(targetCapacity),
-			"managedScalingMinimumStepSize":      llx.IntData(minStep),
-			"managedScalingMaximumStepSize":      llx.IntData(maxStep),
-			"managedScalingInstanceWarmupPeriod": llx.IntData(warmup),
-			"managedTerminationProtection":       llx.StringData(managedTerminationProtection),
-			"managedDraining":                    llx.StringData(managedDraining),
-			"managedInstancesProvider":           llx.DictData(managedInstancesProvider),
+			"arn":                                    llx.StringDataPtr(cp.CapacityProviderArn),
+			"name":                                   llx.StringDataPtr(cp.Name),
+			"region":                                 llx.StringData(region),
+			"status":                                 llx.StringData(string(cp.Status)),
+			"updateStatus":                           llx.StringData(string(cp.UpdateStatus)),
+			"tags":                                   llx.MapData(ecsTagsToMap(cp.Tags), types.String),
+			"autoScalingGroupArn":                    llx.StringData(asgArn),
+			"managedScalingStatus":                   llx.StringData(managedScalingStatus),
+			"managedScalingTargetCapacity":           llx.IntData(targetCapacity),
+			"managedScalingMinimumStepSize":          llx.IntData(minStep),
+			"managedScalingMaximumStepSize":          llx.IntData(maxStep),
+			"managedScalingInstanceWarmupPeriod":     llx.IntData(warmup),
+			"managedTerminationProtection":           llx.StringData(managedTerminationProtection),
+			"managedDraining":                        llx.StringData(managedDraining),
+			"managedInstancesProvider":               llx.DictData(managedInstancesProvider),
+			"managedInstancesStorageVolumeType":      llx.StringDataPtr(storage.VolumeType),
+			"managedInstancesStorageSizeGib":         llx.IntDataPtr(storage.StorageSizeGiB),
+			"managedInstancesStorageIops":            llx.IntDataPtr(storage.Iops),
+			"managedInstancesStorageThroughputMibps": llx.IntDataPtr(storage.ThroughputMiBps),
 		})
 	if err != nil {
 		return nil, err
@@ -3268,6 +3273,16 @@ func newMqlEcsCapacityProvider(runtime *plugin.Runtime, region string, cp *ecsty
 	cpRes.cacheAutoScalingGroupArn = asgArn
 	cpRes.region = region
 	return mqlCP, nil
+}
+
+// ecsManagedInstancesStorage returns the data volume configuration of an ECS
+// Managed Instances capacity provider. Every field is nil when the provider
+// is not a Managed Instances provider or sets no storage configuration.
+func ecsManagedInstancesStorage(p *ecstypes.ManagedInstancesProvider) ecstypes.ManagedInstancesStorageConfiguration {
+	if p == nil || p.InstanceLaunchTemplate == nil || p.InstanceLaunchTemplate.StorageConfiguration == nil {
+		return ecstypes.ManagedInstancesStorageConfiguration{}
+	}
+	return *p.InstanceLaunchTemplate.StorageConfiguration
 }
 
 func (a *mqlAwsEcsCapacityProvider) id() (string, error) {

@@ -1276,6 +1276,7 @@ type mqlAwsSagemakerTrainingjobInternal struct {
 	cacheAutoMLJobArn                string
 	cacheLabelingJobArn              string
 	cacheTrainingStartTime           *time.Time
+	cacheObservability               *sagemakerTypes.DetailedObservabilityConfig
 }
 
 func (a *mqlAwsSagemakerTrainingjob) id() (string, error) {
@@ -1345,6 +1346,7 @@ func (a *mqlAwsSagemakerTrainingjob) fetchDetails() error {
 	a.cacheAutoMLJobArn = convert.ToValue(resp.AutoMLJobArn)
 	a.cacheLabelingJobArn = convert.ToValue(resp.LabelingJobArn)
 	a.cacheTrainingStartTime = resp.TrainingStartTime
+	a.cacheObservability = resp.DetailedObservabilityConfig
 	a.detailsFetched = true
 	return nil
 }
@@ -1481,6 +1483,78 @@ func (a *mqlAwsSagemakerTrainingjob) checkpointConfig() (map[string]any, error) 
 		return nil, nil
 	}
 	return a.cacheCheckpointConfig.(map[string]any), nil
+}
+
+// trainingJobMetricLevels is the metric level of each detailed observability
+// stream a training job publishes, "" for a stream it sets no level for.
+type trainingJobMetricLevels struct {
+	gpu, host, nccl, network string
+}
+
+func trainingJobMetricLevelsOf(cfg *sagemakerTypes.DetailedObservabilityConfig) trainingJobMetricLevels {
+	res := trainingJobMetricLevels{}
+	if cfg == nil {
+		return res
+	}
+	if cfg.DcgmMetrics != nil {
+		res.gpu = string(cfg.DcgmMetrics.MetricLevel)
+	}
+	if cfg.HostMetrics != nil {
+		res.host = string(cfg.HostMetrics.MetricLevel)
+	}
+	if cfg.NcclMetrics != nil {
+		res.nccl = string(cfg.NcclMetrics.MetricLevel)
+	}
+	if cfg.NetworkMetrics != nil {
+		res.network = string(cfg.NetworkMetrics.MetricLevel)
+	}
+	return res
+}
+
+func (a *mqlAwsSagemakerTrainingjob) gpuMetricsLevel() (string, error) {
+	if err := a.fetchDetails(); err != nil {
+		return "", err
+	}
+	level := trainingJobMetricLevelsOf(a.cacheObservability).gpu
+	if level == "" {
+		a.GpuMetricsLevel.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return level, nil
+}
+
+func (a *mqlAwsSagemakerTrainingjob) hostMetricsLevel() (string, error) {
+	if err := a.fetchDetails(); err != nil {
+		return "", err
+	}
+	level := trainingJobMetricLevelsOf(a.cacheObservability).host
+	if level == "" {
+		a.HostMetricsLevel.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return level, nil
+}
+
+func (a *mqlAwsSagemakerTrainingjob) ncclMetricsEnabled() (bool, error) {
+	if err := a.fetchDetails(); err != nil {
+		return false, err
+	}
+	level := trainingJobMetricLevelsOf(a.cacheObservability).nccl
+	if level == "" {
+		a.NcclMetricsEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return level == string(sagemakerTypes.NcclMetricLevelEnabled), nil
+}
+
+func (a *mqlAwsSagemakerTrainingjob) networkMetricsEnabled() (bool, error) {
+	if err := a.fetchDetails(); err != nil {
+		return false, err
+	}
+	level := trainingJobMetricLevelsOf(a.cacheObservability).network
+	if level == "" {
+		a.NetworkMetricsEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return level == string(sagemakerTypes.NetworkMetricLevelEnabled), nil
 }
 
 func (a *mqlAwsSagemakerTrainingjob) wallClockTimeInSeconds() (int64, error) {

@@ -228,3 +228,20 @@ func TestAgentCorePolicyCacheOutcomes(t *testing.T) {
 		assert.ErrorIs(t, err, boom)
 	})
 }
+
+// Synthetic: gateway protocol configurations as GetGateway documents them.
+func TestGatewayMcpConfiguration(t *testing.T) {
+	assert.Nil(t, gatewayMcpConfiguration(nil))
+
+	mcp := gatewayMcpConfiguration(&bacctypes.GatewayProtocolConfigurationMemberMcp{Value: bacctypes.MCPGatewayConfiguration{
+		ListingFailureMode: bacctypes.ListingFailureModeSkipFailed,
+		SearchType:         bacctypes.SearchTypeSemantic,
+		SupportedVersions:  []string{"2025-06-18"},
+		Instructions:       aws.String("use me"),
+	}})
+	require.NotNil(t, mcp)
+	assert.Equal(t, bacctypes.ListingFailureModeSkipFailed, mcp.ListingFailureMode)
+	assert.Equal(t, bacctypes.SearchTypeSemantic, mcp.SearchType)
+	assert.Equal(t, []string{"2025-06-18"}, mcp.SupportedVersions)
+	assert.Equal(t, "use me", *mcp.Instructions)
+}

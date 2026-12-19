@@ -873,6 +873,189 @@ type mqlAwsIdentitycenterInstanceInternal struct {
 	// cacheRegion is the instance's home (primary) region, empty when
 	// ListInstances did not report one; empty selects the default region.
 	cacheRegion string
+
+	describeFetched atomic.Bool
+	describeLock    sync.Mutex
+	describe        *ssoadmin.DescribeInstanceOutput
+}
+
+// fetchDescribe reads DescribeInstance once, from the instance's home region.
+// A refused call is a Forbidden error with structured errors on; with them
+// off it reads as no data, and every field it feeds is null.
+func (a *mqlAwsIdentitycenterInstance) fetchDescribe() (*ssoadmin.DescribeInstanceOutput, error) {
+	if a.describeFetched.Load() {
+		return a.describe, nil
+	}
+	a.describeLock.Lock()
+	defer a.describeLock.Unlock()
+	if a.describeFetched.Load() {
+		return a.describe, nil
+	}
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	svc := conn.SsoAdmin(a.cacheRegion)
+	instanceArn := a.Arn.Data
+	out, err := svc.DescribeInstance(context.Background(), &ssoadmin.DescribeInstanceInput{InstanceArn: &instanceArn})
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			if !plugin.StructuredErrors() {
+				log.Warn().Str("instance", instanceArn).Msg("access denied describing Identity Center instance")
+				a.describeFetched.Store(true)
+				return nil, nil
+			}
+			return nil, llx.Forbidden(err, llx.WithPermissions("sso:DescribeInstance"))
+		}
+		return nil, err
+	}
+	a.describe = out
+	a.describeFetched.Store(true)
+	return a.describe, nil
+}
+
+func (a *mqlAwsIdentitycenterInstance) delegatedAdministrators() ([]any, error) {
+	out, err := a.fetchDescribe()
+	if err != nil {
+		return nil, err
+	}
+	if out == nil {
+		a.DelegatedAdministrators.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res := []any{}
+	for _, id := range out.DelegatedAdministrators {
+		if id == "" {
+			continue
+		}
+		acct, err := NewResource(a.MqlRuntime, ResourceAwsAccount, map[string]*llx.RawData{"id": llx.StringData(id)})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, acct)
+	}
+	return res, nil
+}
+
+func (a *mqlAwsIdentitycenterInstance) permissionSetsEnabled() (bool, error) {
+	out, err := a.fetchDescribe()
+	if err != nil {
+		return false, err
+	}
+	if out == nil || out.PermissionSetsEnabled == nil {
+		a.PermissionSetsEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *out.PermissionSetsEnabled, nil
+}
+
+func (a *mqlAwsIdentitycenterInstance) encryption() (*ssotypes.EncryptionConfigurationDetails, error) {
+	out, err := a.fetchDescribe()
+	if err != nil || out == nil {
+		return nil, err
+	}
+	return out.EncryptionConfigurationDetails, nil
+}
+
+func (a *mqlAwsIdentitycenterInstance) encryptionKeyType() (string, error) {
+	enc, err := a.encryption()
+	if err != nil {
+		return "", err
+	}
+	if enc == nil || enc.KeyType == "" {
+		a.EncryptionKeyType.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return string(enc.KeyType), nil
+}
+
+func (a *mqlAwsIdentitycenterInstance) encryptionStatus() (string, error) {
+	enc, err := a.encryption()
+	if err != nil {
+		return "", err
+	}
+	if enc == nil || enc.EncryptionStatus == "" {
+		a.EncryptionStatus.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return string(enc.EncryptionStatus), nil
+}
+
+func (a *mqlAwsIdentitycenterInstance) kmsKey() (*mqlAwsKmsKey, error) {
+	enc, err := a.encryption()
+	if err != nil {
+		return nil, err
+	}
+	keyArn := identitycenterCustomerKeyArn(enc)
+	if keyArn == "" {
+		a.KmsKey.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := NewResource(a.MqlRuntime, ResourceAwsKmsKey, map[string]*llx.RawData{"arn": llx.StringData(keyArn)})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsKmsKey), nil
+}
+
+// identitycenterCustomerKeyArn returns the ARN of the customer managed key
+// that encrypts an instance, or "" when the instance uses an AWS owned key,
+// whose ARN is not a key in the customer's account.
+func identitycenterCustomerKeyArn(enc *ssotypes.EncryptionConfigurationDetails) string {
+	if enc == nil || enc.KeyType != ssotypes.KmsKeyTypeCustomerManagedKey {
+		return ""
+	}
+	return convert.ToValue(enc.KmsKeyArn)
+}
+
+func (a *mqlAwsIdentitycenterInstance) network() (*ssotypes.NetworkConfigurationInfo, error) {
+	out, err := a.fetchDescribe()
+	if err != nil || out == nil {
+		return nil, err
+	}
+	return out.NetworkConfigurationDetails, nil
+}
+
+func (a *mqlAwsIdentitycenterInstance) vpcEndpointAccessRequired() (bool, error) {
+	n, err := a.network()
+	if err != nil {
+		return false, err
+	}
+	if n == nil || n.VpceAccessRequired == nil {
+		a.VpcEndpointAccessRequired.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *n.VpceAccessRequired, nil
+}
+
+func (a *mqlAwsIdentitycenterInstance) allowedSourceVpcIds() ([]any, error) {
+	n, err := a.network()
+	if err != nil {
+		return nil, err
+	}
+	if n == nil {
+		return []any{}, nil
+	}
+	return convert.SliceAnyToInterface(n.RestrictSourceVpcs), nil
+}
+
+func (a *mqlAwsIdentitycenterInstance) allowedSourceIps() ([]any, error) {
+	n, err := a.network()
+	if err != nil {
+		return nil, err
+	}
+	if n == nil {
+		return []any{}, nil
+	}
+	return convert.SliceAnyToInterface(n.AllowSourceIps), nil
+}
+
+func (a *mqlAwsIdentitycenterInstance) networkExcludedApplicationArns() ([]any, error) {
+	n, err := a.network()
+	if err != nil {
+		return nil, err
+	}
+	if n == nil {
+		return []any{}, nil
+	}
+	return convert.SliceAnyToInterface(n.ExcludeApplicationArns), nil
 }
 
 func (a *mqlAwsIdentitycenterInstance) tags() (map[string]any, error) {

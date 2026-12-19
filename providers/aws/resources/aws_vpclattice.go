@@ -363,6 +363,30 @@ func (a *mqlAwsVpclatticeService) serviceDetail() (*vpclattice.GetServiceOutput,
 	return a.detail, a.detailErr
 }
 
+func (a *mqlAwsVpclatticeService) maxRequestDurationSeconds() (int64, error) {
+	detail, err := a.serviceDetail()
+	if err != nil {
+		return 0, err
+	}
+	if detail.MaxRequestDurationSeconds == nil {
+		a.MaxRequestDurationSeconds.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return int64(*detail.MaxRequestDurationSeconds), nil
+}
+
+func (a *mqlAwsVpclatticeService) idleTimeoutSeconds() (int64, error) {
+	detail, err := a.serviceDetail()
+	if err != nil {
+		return 0, err
+	}
+	if detail.IdleTimeoutSeconds == nil {
+		a.IdleTimeoutSeconds.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return int64(*detail.IdleTimeoutSeconds), nil
+}
+
 func (a *mqlAwsVpclatticeService) authType() (string, error) {
 	detail, err := a.serviceDetail()
 	if err != nil {
