@@ -24,9 +24,10 @@ var Config = plugin.Provider{
 	Platforms:       connection.Platforms,
 	Connectors: []plugin.Connector{
 		{
-			Name:  "mysqldb",
-			Use:   "mysqldb [host]",
-			Short: "a MySQL or MariaDB server",
+			Name:    "mysqldb",
+			Use:     "mysqldb [host]",
+			Short:   "a MySQL or MariaDB server",
+			MaxArgs: 1,
 			Long: `Use the mysqldb provider to query a MySQL, MariaDB, or Percona server.
 
 The provider connects to the server and runs read-only queries against
