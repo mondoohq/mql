@@ -37,6 +37,7 @@ func init() {
 	VaultCmd.AddCommand(vaultAddSecretCmd)
 
 	vaultDeleteSecretCmd.Flags().String("inventory-file", "", "Set the path to the inventory file")
+	_ = vaultDeleteSecretCmd.MarkFlagRequired("inventory-file")
 	VaultCmd.AddCommand(vaultDeleteSecretCmd)
 
 	rootCmd.AddCommand(VaultCmd)
