@@ -6981,7 +6981,7 @@ private gcp.project.gkeService.cluster.networkConfig @defaults("networkPath") {
   // One of NETWORK_SUITE_UNSPECIFIED, NETWORK_SUITE_ESSENTIALS,
   // NETWORK_SUITE_STANDARD, or NETWORK_SUITE_ENTERPRISE. Empty when the
   // cluster does not set one. Null when the cluster is not returned by the
-  // GKE REST API.
+  // GKE REST API or reports no network configuration.
   networkSuite() string
   // Whether granular Cloud NAT is enabled for the cluster
   //

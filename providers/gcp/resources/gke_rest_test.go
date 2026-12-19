@@ -44,6 +44,23 @@ func TestGkeNetworkSuiteAndGranularNat(t *testing.T) {
 	assert.False(t, gkeGranularNatEnabled(nil))
 }
 
+func TestGkeNetworkSuiteOf(t *testing.T) {
+	byId := decodeGkeRestClusters(t)
+	suite := gkeNetworkSuiteOf(byId["c1"])
+	if assert.NotNil(t, suite) {
+		assert.Equal(t, "NETWORK_SUITE_ENTERPRISE", *suite)
+	}
+	// Synthetic: a network config without a suite reads as empty, not null.
+	suite = gkeNetworkSuiteOf(byId["c2"])
+	if assert.NotNil(t, suite) {
+		assert.Equal(t, "", *suite)
+	}
+	// Synthetic: a cluster with no network config, and a missing cluster,
+	// read as null.
+	assert.Nil(t, gkeNetworkSuiteOf(&containerrest.Cluster{Id: "c3"}))
+	assert.Nil(t, gkeNetworkSuiteOf(nil))
+}
+
 func TestGkeWizSensorArgs(t *testing.T) {
 	byId := decodeGkeRestClusters(t)
 	args := gkeWizSensorArgs("ac1", byId["c1"].AddonsConfig.WizSensorConfig)

@@ -99,18 +99,26 @@ func (g *mqlGcpProjectGkeServiceClusterNetworkConfig) restNetworkConfig() (*cont
 }
 
 func (g *mqlGcpProjectGkeServiceClusterNetworkConfig) networkSuite() (string, error) {
-	nc, found, err := g.restNetworkConfig()
+	c, err := g.restClusters.cluster(g.cacheClusterId)
 	if err != nil {
 		return "", err
 	}
-	if !found {
+	suite := gkeNetworkSuiteOf(c)
+	if suite == nil {
 		g.NetworkSuite.State = plugin.StateIsSet | plugin.StateIsNull
 		return "", nil
 	}
-	if nc == nil {
-		return "", nil
+	return *suite, nil
+}
+
+// gkeNetworkSuiteOf reads the network suite of a REST cluster. It is nil when
+// the cluster is missing or reports no network config at all, since then
+// nothing was read; an empty string means the cluster sets no suite.
+func gkeNetworkSuiteOf(c *containerrest.Cluster) *string {
+	if c == nil || c.NetworkConfig == nil {
+		return nil
 	}
-	return nc.NetworkSuite, nil
+	return &c.NetworkConfig.NetworkSuite
 }
 
 func (g *mqlGcpProjectGkeServiceClusterNetworkConfig) granularNatEnabled() (bool, error) {
