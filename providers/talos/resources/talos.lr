@@ -35,6 +35,58 @@ talos @root {
   // and the directories Talos creates on them, each with its phase,
   // location and disk encryption.
   volumes() []talos.volume
+  // Talos API service (apid) settings
+  //
+  // The address apid listens on, whether read-only role mode is on, and the
+  // SideroLink interface the listener is bound to. Null on a node that
+  // doesn't serve the APIServiceConfig resource.
+  apiService() talos.apiService
+  // SideroLink connection of the node
+  //
+  // The SideroLink endpoint the node is enrolled to, such as an Omni
+  // instance, and the state of the link. Null on a node without SideroLink.
+  sideroLink() talos.sideroLink
+}
+
+// Talos API service (apid) settings of a node
+//
+// How apid listens, from the APIServiceConfig resource: the listen address,
+// whether read-only role mode is on, and the SideroLink interface the
+// listener is bound to. With sideroLinkInterface set and readonlyRoleModeEnabled
+// true, every SideroLink peer that reaches the API gets the Admin role.
+private talos.apiService @defaults("listenAddress readonlyRoleModeEnabled sideroLinkInterface") {
+  // Address apid listens on, such as [::]:50000
+  listenAddress string
+  // Whether apid runs in read-only role mode
+  readonlyRoleModeEnabled bool
+  // Name of the SideroLink interface the API listener is bound to
+  //
+  // When set, apid accepts connections only on this WireGuard interface, and
+  // in read-only role mode it grants the Admin role to every connection on
+  // it, since SideroLink authenticates each peer. Empty when the listener is
+  // not bound to SideroLink.
+  sideroLinkInterface string
+}
+
+// SideroLink connection of a Talos node
+//
+// The SideroLink endpoint the node is enrolled to, whether the link is
+// connected, the WireGuard interface and node address it uses, and whether
+// the WireGuard traffic is carried over a gRPC tunnel, from the
+// SiderolinkStatus resource.
+private talos.sideroLink @defaults("host connected") {
+  // SideroLink endpoint host, such as an Omni instance
+  host string
+  // Whether the SideroLink gRPC connection is up
+  connected bool
+  // Name of the WireGuard interface used for the link, such as siderolink
+  linkName string
+  // Address of the node on the SideroLink interface, with its prefix length
+  //
+  // Empty before the endpoint assigns one.
+  nodeAddress string
+  // Whether the WireGuard traffic is carried over a gRPC tunnel
+  grpcTunnelEnabled bool
 }
 
 // Talos version of a node
