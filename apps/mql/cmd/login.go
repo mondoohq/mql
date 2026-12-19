@@ -54,7 +54,7 @@ var errNoCredentials = errors.New("no credentials")
 
 func init() {
 	rootCmd.AddCommand(LoginCmd)
-	LoginCmd.Flags().StringP("token", "t", "", "Set a client registration token (default $"+registrationTokenEnv+")")
+	LoginCmd.Flags().StringP("token", "t", "", "Set a client registration token, or - to read it from stdin (default $"+registrationTokenEnv+")")
 	LoginCmd.Flags().StringToString("annotation", nil, "Set the client annotations")
 	LoginCmd.Flags().String("updates-url", "", "Set the updates URL for mql and provider updates")
 	LoginCmd.Flags().String("name", "", "Set asset name")
@@ -108,6 +108,14 @@ until you explicitly log out using the 'logout' subcommand.
 	RunE: func(cmd *cobra.Command, args []string) error {
 		defer providers.Coordinator.Shutdown()
 		flagToken, _ := cmd.Flags().GetString("token")
+		if flagToken == "-" {
+			// Read from stdin so the token never appears in the process list (ADR-202612190816).
+			data, err := secretValue([]string{"token"}, os.Stdin)
+			if err != nil {
+				return errors.New("could not read the registration token from stdin: " + err.Error())
+			}
+			flagToken = string(data)
+		}
 		token, tokenSource := registrationToken(flagToken, os.Getenv)
 		if tokenSource != "" {
 			log.Debug().Str("source", tokenSource).Msg("using a registration token")

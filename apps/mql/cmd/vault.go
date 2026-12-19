@@ -4,8 +4,12 @@
 package cmd
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"io"
+	"os"
 	"strings"
 
 	"github.com/rs/zerolog/log"
@@ -31,6 +35,9 @@ func init() {
 	vaultAddSecretCmd.Flags().String("inventory-file", "", "Set the path to the inventory file")
 	_ = vaultAddSecretCmd.MarkFlagRequired("inventory-file")
 	VaultCmd.AddCommand(vaultAddSecretCmd)
+
+	vaultDeleteSecretCmd.Flags().String("inventory-file", "", "Set the path to the inventory file")
+	VaultCmd.AddCommand(vaultDeleteSecretCmd)
 
 	rootCmd.AddCommand(VaultCmd)
 }
@@ -143,10 +150,35 @@ var vaultResetCmd = &cobra.Command{
 	},
 }
 
+var vaultDeleteSecretCmd = &cobra.Command{
+	Use:   "delete-secret SECRETID",
+	Short: "Remove a secret from a vault",
+	Args:  cobra.ExactArgs(1),
+	PreRun: func(cmd *cobra.Command, args []string) {
+		_ = viper.BindPFlag("inventory-file", cmd.Flags().Lookup("inventory-file"))
+	},
+	Run: func(cmd *cobra.Command, args []string) {
+		inventory, err := inventory.InventoryFromFile(viper.GetString("inventory-file"))
+		if err != nil {
+			log.Fatal().Err(err).Msg("could not load inventory")
+		}
+		v, err := inventory.GetVault()
+		if err != nil {
+			log.Fatal().Err(err).Msg("could not load vault configuration from inventory")
+		}
+		if _, err := v.Delete(context.Background(), &vault.SecretID{Key: args[0]}); err != nil {
+			log.Fatal().Err(err).Msg("could not remove secret")
+		}
+		log.Info().Msg("removed secret successfully")
+	},
+}
+
 var vaultAddSecretCmd = &cobra.Command{
-	Use:   "add-secret SECRETID SECRETVALUE",
+	Use:   "add-secret SECRETID [SECRETVALUE|-]",
 	Short: "Store a secret in a vault",
-	Args:  cobra.ExactArgs(2),
+	Long: `Store a secret in a vault. Without SECRETVALUE, or with "-", the value is
+read from stdin, so it never appears in the process list.`,
+	Args: cobra.RangeArgs(1, 2),
 	PreRun: func(cmd *cobra.Command, args []string) {
 		_ = viper.BindPFlag("inventory-file", cmd.Flags().Lookup("inventory-file"))
 	},
@@ -162,13 +194,35 @@ var vaultAddSecretCmd = &cobra.Command{
 			log.Fatal().Err(err).Msg("could not load vault configuration from inventory")
 		}
 
+		value, err := secretValue(args, os.Stdin)
+		if err != nil {
+			log.Fatal().Err(err).Msg("could not read the secret")
+		}
 		_, err = v.Set(context.Background(), &vault.Secret{
 			Key:  args[0],
-			Data: []byte(args[1]),
+			Data: value,
 		})
 		if err != nil {
 			log.Fatal().Err(err).Msg("could not store secret")
 		}
 		log.Info().Msg("stored secret successfully")
 	},
+}
+
+// secretValue is the secret to store: the second argument, or stdin when it is
+// missing or "-" (ADR-202612190816). A single trailing newline from stdin is dropped.
+func secretValue(args []string, stdin io.Reader) ([]byte, error) {
+	if len(args) > 1 && args[1] != "-" {
+		return []byte(args[1]), nil
+	}
+	data, err := io.ReadAll(io.LimitReader(stdin, 1<<20))
+	if err != nil {
+		return nil, err
+	}
+	data = bytes.TrimSuffix(data, []byte("\n"))
+	data = bytes.TrimSuffix(data, []byte("\r"))
+	if len(data) == 0 {
+		return nil, errors.New("no secret value given (pass it as an argument or on stdin)")
+	}
+	return data, nil
 }
