@@ -124,6 +124,9 @@ func NewMysqldbConnection(id uint32, asset *inventory.Asset, conf *inventory.Con
 			conn.oidcToken = string(cred.Secret)
 		}
 	}
+	if conn.oidcToken != "" && conn.password != "" {
+		return nil, status.Error(codes.InvalidArgument, "cannot use both a password and an OIDC token; choose one authentication method")
+	}
 	if conn.oidcToken != "" {
 		mode, err := oidcTLSMode(conn.tlsMode)
 		if err != nil {

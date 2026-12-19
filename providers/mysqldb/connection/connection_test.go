@@ -256,6 +256,16 @@ func TestNewConnectionOIDCToken(t *testing.T) {
 		}
 	}
 
+	if _, err := NewMysqldbConnection(1, &inventory.Asset{}, &inventory.Config{
+		Options: map[string]string{OptionHost: "db.example.com"},
+		Credentials: []*vault.Credential{
+			{Type: vault.CredentialType_password, User: "audit", Secret: []byte("pw")},
+			{Type: vault.CredentialType_bearer, User: "audit", Secret: []byte("eyJ.test.jwt")},
+		},
+	}); err == nil {
+		t.Error("a password and a token together: want an error")
+	}
+
 	c, err = newConn("skip-verify")
 	if err != nil {
 		t.Fatal(err)
