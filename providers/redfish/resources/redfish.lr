@@ -159,6 +159,96 @@ redfish.system @defaults("model powerState") {
   memory() []redfish.memory
   // Network interfaces attached to the system
   ethernetInterfaces() []redfish.ethernetInterface
+  // Storage subsystems of the system, each with its drives
+  storage() []redfish.storage
+}
+
+// Storage subsystem
+//
+// A storage subsystem of a managed system, such as a RAID controller or an
+// NVMe subsystem, with its encryption mode and the drives attached to it, for
+// example `redfish.systems { storage { drives { serialNumber encryptionStatus } } }`.
+redfish.storage @defaults("name drivesCount") {
+  // Identifier of the subsystem within the system
+  id string
+  // Display name
+  name string
+  // Encryption mode of the subsystem
+  //
+  // Disabled, UseExternalKey, UseLocalKey, PasswordOnly,
+  // PasswordWithExternalKey, or PasswordWithLocalKey. Null when the
+  // controller does not report it.
+  encryptionMode string
+  // Number of drives the subsystem reports
+  drivesCount int
+  // Health of the subsystem, such as OK, Warning, or Critical
+  health string
+  // State of the subsystem, such as Enabled or Absent
+  state string
+  // Drives attached to the subsystem
+  drives() []redfish.drive
+  // System the subsystem belongs to
+  system() redfish.system
+}
+
+// Drive
+//
+// A physical drive attached to a storage subsystem, with its identity
+// (manufacturer, model, serial number, firmware), its capacity and media, its
+// encryption ability and status, and its health predictions, for example
+// `redfish.systems { storage { drives.where(encryptionStatus != "Locked") { serialNumber } } }`.
+redfish.drive @defaults("model serialNumber encryptionStatus") {
+  // Identifier of the drive within its storage subsystem
+  id string
+  // Display name
+  name string
+  // Manufacturer of the drive
+  manufacturer string
+  // Model name
+  model string
+  // Serial number
+  serialNumber string
+  // Manufacturer part number
+  partNumber string
+  // Firmware version
+  //
+  // The FirmwareVersion property, or Revision on controllers that report only
+  // the older property.
+  firmwareVersion string
+  // Capacity in bytes
+  capacityBytes int
+  // Media type: HDD, SSD, or SMR
+  mediaType string
+  // Protocol the drive uses to talk to its controller, such as SAS, SATA, or NVMe
+  protocol string
+  // Encryption capability: None, SelfEncryptingDrive, or Other
+  encryptionAbility string
+  // Encryption status: Unencrypted, Unlocked, Locked, or Foreign
+  //
+  // Unlocked means the encrypted drive's data is readable; Foreign means it is
+  // encrypted with a key the controller does not hold. Null when the
+  // controller does not report it.
+  encryptionStatus string
+  // Whether the drive predicts a failure
+  //
+  // False when the controller does not report a prediction.
+  failurePredicted bool
+  // Percentage of the drive's media life left, for example for SSD wear
+  //
+  // Null when the controller does not report it.
+  predictedMediaLifeLeftPercent float
+  // Hot-spare role: None, Global, Chassis, or Dedicated
+  hotspareType string
+  // Speed in Gbit/s the drive is capable of
+  capableSpeedGbs float
+  // Speed in Gbit/s the drive negotiated with its controller
+  negotiatedSpeedGbs float
+  // Health of the drive, such as OK, Warning, or Critical
+  health string
+  // State of the drive, such as Enabled or Absent
+  state string
+  // Storage subsystem the drive is attached to
+  storage() redfish.storage
 }
 
 // Processor
