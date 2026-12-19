@@ -159,3 +159,50 @@ func TestPickByArn(t *testing.T) {
 	assert.Equal(t, []any{"arn:c", "arn:a"}, pickByArn(list, []string{"arn:c", "arn:missing", "arn:a", "arn:c"}, id))
 	assert.Equal(t, []any{}, pickByArn(list, nil, id))
 }
+
+// Synthetic: credential provider configurations as GetGatewayTarget documents them.
+func TestGatewayTargetCredentialsOfOauthSettings(t *testing.T) {
+	t.Run("no OAuth provider", func(t *testing.T) {
+		c := gatewayTargetCredentialsOf([]bacctypes.CredentialProviderConfiguration{{
+			CredentialProviderType: bacctypes.CredentialProviderTypeGatewayIamRole,
+		}})
+		assert.False(t, c.oauth)
+		assert.False(t, c.scopeDiscovery)
+		assert.Empty(t, c.grantTypes)
+	})
+
+	t.Run("OAuth without scope discovery", func(t *testing.T) {
+		c := gatewayTargetCredentialsOf([]bacctypes.CredentialProviderConfiguration{{
+			CredentialProviderType: bacctypes.CredentialProviderTypeOauth,
+			CredentialProvider: &bacctypes.CredentialProviderMemberOauthCredentialProvider{Value: bacctypes.OAuthCredentialProvider{
+				ProviderArn: aws.String("arn:p1"),
+				GrantType:   bacctypes.OAuthGrantTypeClientCredentials,
+			}},
+		}})
+		assert.True(t, c.oauth)
+		assert.False(t, c.scopeDiscovery)
+		assert.Equal(t, []string{"CLIENT_CREDENTIALS"}, c.grantTypes)
+	})
+
+	t.Run("any OAuth configuration enabling scope discovery", func(t *testing.T) {
+		c := gatewayTargetCredentialsOf([]bacctypes.CredentialProviderConfiguration{
+			{
+				CredentialProviderType: bacctypes.CredentialProviderTypeOauth,
+				CredentialProvider: &bacctypes.CredentialProviderMemberOauthCredentialProvider{Value: bacctypes.OAuthCredentialProvider{
+					ProviderArn:          aws.String("arn:p1"),
+					EnableScopeDiscovery: aws.Bool(false),
+				}},
+			},
+			{
+				CredentialProviderType: bacctypes.CredentialProviderTypeOauth,
+				CredentialProvider: &bacctypes.CredentialProviderMemberOauthCredentialProvider{Value: bacctypes.OAuthCredentialProvider{
+					ProviderArn:          aws.String("arn:p2"),
+					EnableScopeDiscovery: aws.Bool(true),
+					GrantType:            bacctypes.OAuthGrantTypeAuthorizationCode,
+				}},
+			},
+		})
+		assert.True(t, c.scopeDiscovery)
+		assert.Equal(t, []string{"AUTHORIZATION_CODE"}, c.grantTypes)
+	})
+}

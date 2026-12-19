@@ -375,3 +375,16 @@ func TestFindSagemakerEndpoint(t *testing.T) {
 		assert.False(t, found)
 	})
 }
+
+// Synthetic: detailed observability configuration as DescribeTrainingJob documents it.
+func TestTrainingJobMetricLevelsOf(t *testing.T) {
+	assert.Equal(t, trainingJobMetricLevels{}, trainingJobMetricLevelsOf(nil))
+	assert.Equal(t, trainingJobMetricLevels{}, trainingJobMetricLevelsOf(&sagemakerTypes.DetailedObservabilityConfig{}))
+	got := trainingJobMetricLevelsOf(&sagemakerTypes.DetailedObservabilityConfig{
+		DcgmMetrics:    &sagemakerTypes.DcgmMetrics{MetricLevel: sagemakerTypes.DcgmMetricLevelAdvanced},
+		HostMetrics:    &sagemakerTypes.HostMetrics{MetricLevel: sagemakerTypes.HostMetricLevelBasic},
+		NcclMetrics:    &sagemakerTypes.NcclMetrics{MetricLevel: sagemakerTypes.NcclMetricLevelEnabled},
+		NetworkMetrics: &sagemakerTypes.NetworkMetrics{MetricLevel: sagemakerTypes.NetworkMetricLevelDisabled},
+	})
+	assert.Equal(t, trainingJobMetricLevels{gpu: "ADVANCED", host: "BASIC", nccl: "ENABLED", network: "DISABLED"}, got)
+}

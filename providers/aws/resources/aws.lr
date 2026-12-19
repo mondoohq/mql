@@ -4489,6 +4489,16 @@ private aws.sagemaker.partnerApp @defaults("name type status") {
   autoMinorVersionUpgrade() bool
   // Tier of the app
   tier() string
+  // EventBridge event bus the app publishes alert events to
+  //
+  // Null when no event bus is configured, in which case the app publishes to the
+  // account's default event bus, or when the named bus does not exist.
+  eventBus() aws.eventbridge.eventBus
+  // Name of the EventBridge event bus the app publishes alert events to
+  //
+  // SageMaker does not check that the bus exists, so the name is set even when
+  // eventBus is null. Null when no event bus is configured.
+  eventBusName() string
 }
 
 // AWS SageMaker notebook instance
@@ -4815,6 +4825,22 @@ private aws.sagemaker.trainingjob @defaults("arn name status") {
   checkpointConfig() dict
   // Wall clock time in seconds
   wallClockTimeInSeconds() int
+  // Level of GPU (DCGM) metrics the training job publishes to CloudWatch
+  //
+  // One of DISABLED, BASIC, or ADVANCED. Null when the job sets no GPU metrics level.
+  gpuMetricsLevel() string
+  // Level of host metrics the training job publishes to CloudWatch
+  //
+  // One of DISABLED, BASIC, or ADVANCED. Null when the job sets no host metrics level.
+  hostMetricsLevel() string
+  // Whether the training job publishes NCCL metrics to CloudWatch
+  //
+  // Null when the job sets no NCCL metrics level.
+  ncclMetricsEnabled() bool
+  // Whether the training job publishes EFA network metrics to CloudWatch
+  //
+  // Null when the job sets no network metrics level.
+  networkMetricsEnabled() bool
 }
 
 // Input data channel for a SageMaker training job
@@ -6821,6 +6847,12 @@ aws.ses {
   healthReports() []aws.ses.healthReport
   // Contact lists of each region, with their subscription topics
   contactLists() []aws.ses.contactList
+  // Whether Virtual Deliverability Manager applies its recommendations automatically
+  //
+  // AUTO lets SES act on deliverability recommendations without approval, MANUAL waits
+  // for approval. Null when the account reports no Virtual Deliverability Manager
+  // recommendation settings.
+  vdmRecommendationActionMode() string
 }
 
 // SES email identity
@@ -6936,6 +6968,14 @@ private aws.ses.configurationSet @defaults("name region") {
   trackingHttpsPolicy() string
   // Tags for the configuration set
   tags() map[string]string
+  // Contact list SES applies to email sent through the configuration set
+  //
+  // Null when the configuration set does not apply list management.
+  contactList() aws.ses.contactList
+  // Contact list topic SES applies to email sent through the configuration set
+  //
+  // Null when the configuration set does not apply list management or names no topic.
+  contactListTopic() aws.ses.contactList.topic
 }
 
 // SES deliverability recommendation
@@ -11504,6 +11544,22 @@ private aws.ecs.capacityProvider @defaults("name status region") {
   // controlling instance profile, network configuration, capacity
   // reservations, and instance requirements).
   managedInstancesProvider dict
+  // EBS volume type of the ECS Managed Instances data volume
+  //
+  // For example gp3. Null when the capacity provider sets no storage configuration or no volume type.
+  managedInstancesStorageVolumeType string
+  // Size in GiB of the ECS Managed Instances data volume
+  //
+  // Null when the capacity provider sets no storage configuration or no size.
+  managedInstancesStorageSizeGib int
+  // Provisioned IOPS of the ECS Managed Instances data volume
+  //
+  // Null when the capacity provider sets no storage configuration or no IOPS.
+  managedInstancesStorageIops int
+  // Provisioned throughput in MiB/s of the ECS Managed Instances data volume
+  //
+  // Null when the capacity provider sets no storage configuration or no throughput.
+  managedInstancesStorageThroughputMibps int
 }
 
 // Amazon ECS account setting
@@ -14174,6 +14230,24 @@ private aws.cloudwatch.loggroup.subscriptionfilter @defaults("filterName destina
   distribution string
   // Whether the filter is applied on transformed log events
   applyOnTransformedLogs bool
+  // Host of the OTLP endpoint this filter sends log events to
+  //
+  // Set when the filter delivers to an OpenTelemetry (OTLP over HTTPS) endpoint
+  // outside AWS. Taken from the base endpoint, or from the logs endpoint when no
+  // base endpoint is set. Null when the filter has no OTLP destination.
+  otlpEndpointHost string
+  // URL scheme of the OTLP endpoint this filter sends log events to
+  //
+  // For example `https`. Null when the filter has no OTLP destination.
+  otlpEndpointScheme string
+  // How CloudWatch Logs authenticates to the OTLP endpoint
+  //
+  // One of API_KEY, BEARER_TOKEN, or HTTP_BASIC. Null when the filter has no OTLP destination.
+  otlpAuthenticationType string
+  // Secrets Manager secret holding the credential sent to the OTLP endpoint
+  //
+  // Null when the filter has no OTLP destination.
+  otlpSecret() aws.secretsmanager.secret
   // Creation time of the subscription filter
   createdAt time
   // Region where the subscription filter exists
@@ -25276,6 +25350,10 @@ private aws.ec2.securitygroup @defaults("id name region vpc.id") {
   //
   // Inferred from the provenance tags AWS injects on managed resources (for example cloudformation, elasticbeanstalk, eks). Empty when the security group is unmanaged or managed by a tool that leaves no recognizable tag.
   managedBy() string
+  // Maximum number of inbound or outbound rules set on this security group
+  //
+  // Overrides the account's rules-per-security-group quota for this group. Null when the group uses the account quota.
+  maxRules int
 }
 
 // Amazon EC2 security group IP permission
@@ -27709,6 +27787,11 @@ private aws.codedeploy.deploymentGroup @defaults("deploymentGroupName computePla
   // suspended, Auto Scaling does not replace unhealthy instances. Empty when
   // no processes are suspended.
   autoScalingProcessesToSuspend() []string
+  // Whether a deployment created while another is in progress waits instead of failing
+  //
+  // When enabled, the new deployment waits with status Queued and starts once the
+  // deployment group is free. Null when the group does not report a queue setting.
+  deploymentQueueEnabled() bool
 }
 
 // AWS CodeDeploy Deployment
@@ -27780,6 +27863,19 @@ private aws.codedeploy.deployment @defaults("deploymentId status applicationName
   // back, `RollbackTriggeringDeploymentId` the deployment whose failure
   // triggered the rollback, and `RollbackMessage` a description of the outcome.
   rollbackInfo() dict
+  // Priority of the deployment
+  //
+  // NORMAL or EXPEDITED. Null when the deployment does not report a priority.
+  priority() string
+  // Why the deployment is waiting to start
+  //
+  // TARGET_BUSY when another deployment is running in the deployment group or the
+  // group is reserved for a rollback. Null when the deployment is not waiting.
+  waitReason() string
+  // Deployment this deployment is waiting behind
+  //
+  // Null when the deployment is not waiting, or when no deployment is running in the deployment group.
+  waitingBehindDeployment() aws.codedeploy.deployment
 }
 
 // Amazon WorkDocs
@@ -28139,6 +28235,10 @@ private aws.appstream.stack @defaults("name region") {
   // removes the stored OneDrive and Google Drive authentication when a
   // session ends. Null when the stack does not report the setting.
   storageConnectorAuthentication string
+  // Whether the network optimizer is enabled for streaming sessions
+  //
+  // Null when the stack does not report a network optimizer configuration.
+  networkOptimizerEnabled bool
   // Fleets associated with the stack
   associatedFleets() []aws.appstream.fleet
   // Entitlements that gate which apps a SAML user can access in the stack
@@ -28305,6 +28405,10 @@ private aws.appstream.image @defaults("name state platform visibility region") {
   createdAt time
   // Date the underlying public base image was released by AWS
   publicBaseImageReleasedDate time
+  // Size of the root volume in GB
+  //
+  // Null when the image does not report a root volume configuration.
+  rootVolumeSizeInGb int
   // Tags associated with the image
   tags() map[string]string
   // Region where the image exists
@@ -36482,6 +36586,46 @@ private aws.identitycenter.instance @defaults("arn name status") {
   applications() []aws.identitycenter.application
   // Tags assigned to the instance
   tags() map[string]string
+  // Member accounts registered as delegated administrators for the instance
+  //
+  // Identity Center supports one delegated administrator at a time. Returned only for
+  // an organization instance, and only when the caller is the management account or
+  // the delegated administrator account. Empty when no delegated administrator is
+  // registered or the caller cannot see it.
+  delegatedAdministrators() []aws.account
+  // Whether permission sets are enabled for the instance
+  //
+  // Null when the instance does not report the setting.
+  permissionSetsEnabled() bool
+  // Type of KMS key that encrypts the instance's data
+  //
+  // AWS_OWNED_KMS_KEY or CUSTOMER_MANAGED_KEY. Null when the instance does not report an encryption configuration.
+  encryptionKeyType() string
+  // Status of the instance's encryption configuration
+  //
+  // For example ENABLED, UPDATING, or UPDATE_FAILED. Null when the instance does not report an encryption configuration.
+  encryptionStatus() string
+  // Customer managed KMS key that encrypts the instance's data
+  //
+  // Null when the instance uses an AWS owned key.
+  kmsKey() aws.kms.key
+  // Whether access to the instance and its applications must come from a VPC endpoint
+  //
+  // Null when no network configuration is set on the instance.
+  vpcEndpointAccessRequired() bool
+  // IDs of the VPCs whose VPC endpoints may reach the instance
+  //
+  // The VPCs can belong to any account in the organization. Empty when access is
+  // allowed from any VPC in the organization, or when no network configuration is set.
+  allowedSourceVpcIds() []string
+  // IPv4 and IPv6 CIDR blocks allowed to reach the instance besides the allowed VPCs
+  //
+  // Empty when no additional address ranges are allowed, or when no network configuration is set.
+  allowedSourceIps() []string
+  // ARNs or ARN patterns of the applications exempt from the network access control
+  //
+  // Patterns can contain wildcards. Empty when the control applies to every application, or when no network configuration is set.
+  networkExcludedApplicationArns() []string
 }
 
 // AWS IAM Identity Center application
@@ -38462,6 +38606,24 @@ private aws.bedrock.agentCore.gateway @defaults("name status protocolType") {
   //
   // One of ENFORCE or LOG_ONLY. Null when no policy engine is attached.
   policyEngineMode() string
+  // What the MCP gateway does when a target fails to list its tools
+  //
+  // FAIL_FAST fails the whole listing. SKIP_FAILED leaves the failing target's tools
+  // out and returns the rest, so a broken or unreachable target goes unnoticed by
+  // callers. Null when the gateway has no MCP configuration or does not report the setting.
+  mcpListingFailureMode() string
+  // Tool search type of the MCP gateway
+  //
+  // SEMANTIC enables semantic search over the gateway's tools. Null when tool search is not enabled.
+  mcpSearchType() string
+  // MCP protocol versions the gateway supports
+  //
+  // Null when the gateway has no MCP configuration.
+  mcpSupportedVersions() []string
+  // Instructions the MCP gateway gives clients about how to use it
+  //
+  // Null when the gateway has no MCP configuration or no instructions.
+  mcpInstructions() string
   // Lambda interceptors that see requests and responses passing through the gateway
   interceptors() []aws.bedrock.agentCore.gatewayInterceptor
   // Resource-based policy document controlling who may invoke the gateway
@@ -38747,6 +38909,20 @@ private aws.bedrock.agentCore.gatewayTarget @defaults("name status") {
   oauth2CredentialProviders() []aws.bedrock.agentCore.oauth2CredentialProvider
   // OAuth scopes the gateway requests when obtaining tokens for the target
   oauthScopes() []string
+  // Whether the gateway adds scopes the MCP server asks for to its token requests
+  //
+  // When true, the gateway sends unauthenticated requests to the MCP server and adds
+  // the scopes from each 401 response's WWW-Authenticate header to oauthScopes, so
+  // the remote server, not the administrator, decides part of the scopes requested.
+  // True when any OAuth credential configuration of the target enables it. Null when
+  // the target uses no OAuth credential provider.
+  oauthScopeDiscoveryEnabled() bool
+  // OAuth grant types the gateway uses to obtain tokens for the target
+  //
+  // Each one of CLIENT_CREDENTIALS, AUTHORIZATION_CODE, or TOKEN_EXCHANGE, one entry per
+  // OAuth credential configuration that sets a grant type. Empty when the target uses no
+  // OAuth credential provider.
+  oauthGrantTypes() []string
   // API-key credential providers whose keys the gateway presents to the target
   apiKeyCredentialProviders() []aws.bedrock.agentCore.apiKeyCredentialProvider
 }
@@ -39357,8 +39533,11 @@ private aws.bedrock.agentCore.filesystemConfiguration @defaults("type mountPath 
 //
 // An OAuth2 credential provider stores the configuration AgentCore
 // Identity uses to obtain OAuth2 tokens when agents authenticate
-// outbound to an external service. Examine the provider vendor and the
-// creation and update timestamps. The `name` field selects a provider.
+// outbound to an external service. The provider vendor, the OAuth2 client
+// ID, the authorization server's discovery URL host, the client
+// authentication method, the token refresh window, and the private endpoint
+// used to reach the authorization server are queryable; the client secret is
+// not. The `name` field selects a provider.
 private aws.bedrock.agentCore.oauth2CredentialProvider @defaults("name vendor") {
   // ARN of the credential provider
   arn string
@@ -39374,6 +39553,38 @@ private aws.bedrock.agentCore.oauth2CredentialProvider @defaults("name vendor") 
   createdAt time
   // Time the credential provider was last updated
   updatedAt time
+  // OAuth2 client ID AgentCore Identity presents to the authorization server
+  //
+  // Null when the provider does not report a client ID.
+  clientId() string
+  // Host of the authorization server's OpenID Connect discovery URL
+  //
+  // Null when the provider has no discovery URL, for example when it lists the
+  // authorization server metadata explicitly.
+  discoveryUrlHost() string
+  // URL scheme of the authorization server's OpenID Connect discovery URL
+  //
+  // For example `https`. Null when the provider has no discovery URL.
+  discoveryUrlScheme() string
+  // How AgentCore Identity authenticates the client to the authorization server
+  //
+  // One of CLIENT_SECRET_BASIC, CLIENT_SECRET_POST, AWS_IAM_ID_TOKEN_JWT, or PRIVATE_KEY_JWT.
+  // Null unless the vendor is CustomOauth2 and the method is set.
+  clientAuthenticationMethod() string
+  // Seconds before an access token expires at which AgentCore Identity obtains a new one
+  //
+  // Null unless the vendor is CustomOauth2 and a token refresh window is configured.
+  tokenRefreshBeforeExpirySeconds() int
+  // How AgentCore Identity reaches the authorization server privately
+  //
+  // `managedVpcResource` when AgentCore manages a VPC Lattice resource in the VPC,
+  // `selfManagedLatticeResource` when the provider uses an existing VPC Lattice
+  // resource configuration. Null when the authorization server is reached over the internet.
+  privateEndpointType() string
+  // VPC that hosts the managed private endpoint to the authorization server
+  //
+  // Null unless the private endpoint type is `managedVpcResource`.
+  privateEndpointVpc() aws.vpc
   // Tags assigned to the credential provider
   tags() map[string]string
 }
@@ -42241,6 +42452,14 @@ private aws.vpclattice.service @defaults("name authType status") {
   listeners() []aws.vpclattice.listener
   // Tags on the service
   tags() map[string]string
+  // Maximum time in seconds a request to the service can take before VPC Lattice ends it
+  //
+  // Null when the service does not report a limit.
+  maxRequestDurationSeconds() int
+  // Time in seconds a connection can stay idle before VPC Lattice closes it
+  //
+  // Null when the service does not report a limit.
+  idleTimeoutSeconds() int
 }
 
 // Amazon VPC Lattice listener
@@ -46045,6 +46264,8 @@ private aws.connect.trafficDistributionGroup @defaults("name status isDefault") 
   signInDistribution() map[string]bool
   // Tags on the traffic distribution group
   tags() map[string]string
+  // Regions that take non-voice contact channels, mapped to whether each is enabled
+  channelsDistribution() map[string]bool
 }
 
 // Amazon Connect flow

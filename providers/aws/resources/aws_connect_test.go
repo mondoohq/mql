@@ -283,3 +283,14 @@ func TestConnectOwnRegionalArn(t *testing.T) {
 		assert.Equal(t, c.want, connectOwnRegionalArn(c.arn, acct), c.arn)
 	}
 }
+
+// Synthetic: channel distribution as GetTrafficDistribution documents it.
+func TestConnectChannelsDistribution(t *testing.T) {
+	assert.Empty(t, connectChannelsDistribution(nil))
+	got := connectChannelsDistribution(&cntypes.ChannelsConfig{Distributions: []cntypes.ChannelsDistribution{
+		{Region: aws.String("us-east-1"), Enabled: true},
+		{Region: aws.String("us-west-2"), Enabled: false},
+		{Region: nil, Enabled: true},
+	}})
+	assert.Equal(t, map[string]any{"us-east-1": true, "us-west-2": false}, got)
+}

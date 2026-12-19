@@ -823,6 +823,8 @@ func awsConnectionMethodToService(method string) string {
 		"transfer":                 "transfer",
 		"osis":                     "osis",
 		"transcribe":               "transcribe",
+		"ssoadmin":                 "ssoadmin",
+		"identitystore":            "identitystore",
 	}
 	if svc, ok := knownMethods[lower]; ok {
 		return svc

@@ -49,3 +49,20 @@ func TestSagemakerOptionalFields(t *testing.T) {
 	assert.False(t, v)
 	assert.False(t, b.IsNull(), "an explicit false is a value")
 }
+
+// Synthetic: partner app event bus configuration as DescribePartnerApp documents it.
+func TestPartnerAppEventBus(t *testing.T) {
+	assert.Empty(t, partnerAppEventBusName(nil))
+	assert.Empty(t, partnerAppEventBusName(&sagemakertypes.PartnerAppConfig{}))
+	name := partnerAppEventBusName(&sagemakertypes.PartnerAppConfig{
+		EventBridgeConfiguration: &sagemakertypes.PartnerAppEventBridgeConfiguration{EventBusName: aws.String("comet-alerts")},
+	})
+	assert.Equal(t, "comet-alerts", name)
+
+	assert.Equal(t, "arn:aws:events:eu-west-1:111111111111:event-bus/comet-alerts",
+		partnerAppEventBusArn("arn:aws:sagemaker:eu-west-1:111111111111:partner-app/app-abc", name))
+	assert.Equal(t, "arn:aws-us-gov:events:us-gov-west-1:111111111111:event-bus/b",
+		partnerAppEventBusArn("arn:aws-us-gov:sagemaker:us-gov-west-1:111111111111:partner-app/app-abc", "b"))
+	assert.Empty(t, partnerAppEventBusArn("arn:aws:sagemaker:eu-west-1:111111111111:partner-app/app-abc", ""))
+	assert.Empty(t, partnerAppEventBusArn("not-an-arn", "b"))
+}
