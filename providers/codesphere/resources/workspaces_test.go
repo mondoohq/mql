@@ -78,13 +78,13 @@ func TestPipelineStageArgs(t *testing.T) {
 		 "steps": [], "replica": "1", "server": "web"}
 	]`), &list))
 	done := pipelineStageArgs(101, "prepare", &list[0])
-	assert.Equal(t, "101/prepare/codesphere-ide/0", done["__id"].Value)
+	assert.Equal(t, "101\x00prepare\x00codesphere-ide\x000", done["__id"].Value)
 	assert.Equal(t, "prepare", done["stage"].Value)
 	assert.Equal(t, "success", done["state"].Value)
 	assert.NotNil(t, done["finishedAt"].Value)
 
 	running := pipelineStageArgs(101, "run", &list[1])
-	assert.Equal(t, "101/run/web/1", running["__id"].Value)
+	assert.Equal(t, "101\x00run\x00web\x001", running["__id"].Value)
 	assert.Equal(t, "web", running["server"].Value)
 	assert.Nil(t, running["finishedAt"].Value, "a stage still running has no finish time")
 	assert.NotEqual(t, done["__id"].Value, running["__id"].Value)

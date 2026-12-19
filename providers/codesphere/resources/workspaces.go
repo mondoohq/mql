@@ -208,8 +208,7 @@ func (r *mqlCodesphereWorkspace) running() (bool, error) {
 		return false, connection.Classify(resp, err)
 	}
 	if st == nil {
-		r.Running.State = plugin.StateIsSet | plugin.StateIsNull
-		return false, nil
+		return false, fmt.Errorf("codesphere: empty status response for workspace %d", r.Id.Data)
 	}
 	return st.IsRunning, nil
 }
@@ -279,7 +278,7 @@ func (r *mqlCodesphereWorkspace) pipelineStages() ([]any, error) {
 
 func pipelineStageArgs(workspaceID int64, stage string, s *cs.WorkspacesPipelineStatus200ResponseInner) map[string]*llx.RawData {
 	return map[string]*llx.RawData{
-		"__id":       llx.StringData(fmt.Sprintf("%d/%s/%s/%s", workspaceID, stage, s.Server, s.Replica)),
+		"__id":       llx.StringData(fmt.Sprintf("%d\x00%s\x00%s\x00%s", workspaceID, stage, s.Server, s.Replica)),
 		"stage":      llx.StringData(stage),
 		"state":      llx.StringData(s.State),
 		"startedAt":  llx.TimeDataPtr(s.StartedAt),
