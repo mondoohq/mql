@@ -1448,6 +1448,36 @@ claude.organization @defaults("id name") {
   // Claude Enterprise plan, with an admin API key that has the
   // read:analytics scope.
   analyticsProjects() []claude.organization.analyticsProjectEntry
+  // Activity of each organization member
+  //
+  // One entry per member over the 30 UTC days before today: the last day
+  // with activity, web searches, requests run under a tag, and files moved
+  // through connectors. Available to organizations on a Claude Enterprise
+  // plan, with an admin API key that has the read:analytics scope.
+  analyticsUsers() []claude.organization.analyticsUserEntry
+  // Activity of each plugin
+  //
+  // One entry per plugin and product over the seven UTC days before today:
+  // installs, invocations, and users. Covers the organization's own plugins
+  // and plugins from other marketplaces. Available to organizations on a
+  // Claude Enterprise plan, with an admin API key that has the
+  // read:analytics scope.
+  analyticsPlugins() []claude.organization.analyticsPluginEntry
+  // Activity of each connector
+  //
+  // One entry per connector and product over the seven UTC days before
+  // today: read and write tool calls, and users on individual or
+  // organization-managed credentials. Available to organizations on a
+  // Claude Enterprise plan, with an admin API key that has the
+  // read:analytics scope.
+  analyticsConnectors() []claude.organization.analyticsConnectorEntry
+  // Activity of each skill
+  //
+  // One entry per skill over the seven UTC days before today: invocations,
+  // users, share status, and attributed spend. Available to organizations
+  // on a Claude Enterprise plan, with an admin API key that has the
+  // read:analytics scope.
+  analyticsSkills() []claude.organization.analyticsSkillEntry
   // Compliance review cases Anthropic sent about flagged messages
   //
   // Open and closed cases. Requires an admin API key with the
@@ -1774,6 +1804,195 @@ claude.organization.analyticsProjectEntry @defaults("name status messageCount us
   currency string
 }
 
+// Claude organization member activity
+//
+// Activity of one organization member over one window: the last day with
+// activity (`lastActivityAt`), web searches, requests run under a tag, and
+// files uploaded or downloaded through connectors. Read through
+// `claude.organization.analyticsUsers`.
+claude.organization.analyticsUserEntry @defaults("emailAddress lastActivityAt") {
+  // Window start timestamp
+  startingAt time
+  // Window end timestamp
+  endingAt time
+  // Organization member the entry describes
+  //
+  // Null when the user is no longer a member of the organization.
+  member() claude.organization.member
+  // Email address of the user
+  emailAddress string
+  // Last UTC day in the window with counted activity
+  //
+  // Null when the user had no counted activity in the window, or when
+  // last-activity reporting is not enabled for the organization.
+  lastActivityAt time
+  // Web searches the user performed
+  webSearchCount int
+  // Requests to Claude models that ran under a tag
+  //
+  // A request in a project counts if the project has a tag, any other
+  // request if its chat or session has one. Null when tags are not
+  // available to the organization or the count cannot be read.
+  taggedRequestCount int
+  // Files the user uploaded through connectors
+  //
+  // Completed uploads from any product. File content a connector takes
+  // inside a tool call does not count, which leaves out the Google Drive,
+  // Gmail, and Microsoft 365 connectors. Counted from 2026-12-14. Null when
+  // the organization has a customer-managed encryption key, or when the
+  // count cannot be read.
+  connectorFileUploadCount int
+  // Files the user downloaded through connectors
+  //
+  // Completed downloads into any product, counted the same way as
+  // connectorFileUploadCount. Null under the same conditions.
+  connectorFileDownloadCount int
+}
+
+// Claude organization plugin activity
+//
+// Activity of one plugin in one product over one window: distinct users
+// who installed it (`installCount`), invocations, and users. The
+// organization's own plugins link to `plugin`; plugins from other
+// marketplaces carry their `qualifiedName`. Read through
+// `claude.organization.analyticsPlugins`.
+claude.organization.analyticsPluginEntry @defaults("qualifiedName product invocationCount userCount") {
+  // Window start timestamp
+  startingAt time
+  // Window end timestamp
+  endingAt time
+  // The organization's own plugin the entry describes
+  //
+  // Null for plugins the organization does not own, and when the plugin is
+  // not known.
+  plugin() claude.organization.plugin
+  // Plugin name
+  name string
+  // Plugin and marketplace name
+  //
+  // For example `serena@claude-plugins-official`. Null when it is not
+  // known.
+  qualifiedName string
+  // Product the activity happened in
+  //
+  // One of claude_code, cowork, or chat_cowork_unified, and Anthropic may
+  // add values.
+  product string
+  // Distinct users who installed the plugin in the window
+  installCount int
+  // Plugin invocations in the window
+  invocationCount int
+  // Distinct users who installed or invoked the plugin in the window
+  userCount int
+}
+
+// Claude organization connector activity
+//
+// Activity of one connector in one product over one window: tool calls
+// split into read, write, and unclassified calls, and the users who ran it
+// on their own credential or on an organization-managed one. Read through
+// `claude.organization.analyticsConnectors`.
+claude.organization.analyticsConnectorEntry @defaults("name product writeCallCount userCount") {
+  // Window start timestamp
+  startingAt time
+  // Window end timestamp
+  endingAt time
+  // Connector name
+  //
+  // Some entries carry an opaque connector identifier here; displayName
+  // then holds the readable name.
+  name string
+  // Readable connector name for entries whose name is an identifier
+  //
+  // Null when name is already readable or cannot be resolved. Display
+  // names are not unique.
+  displayName string
+  // Product the activity happened in
+  //
+  // For example chat, claude_code, cowork, office_agent, or
+  // chat_cowork_unified.
+  product string
+  // Tool calls the connector marked read-only
+  //
+  // Null when the read and write split is not enabled for the
+  // organization.
+  readCallCount int
+  // Tool calls the connector marked as not read-only
+  //
+  // Null under the same conditions as readCallCount.
+  writeCallCount int
+  // Tool calls without a read-only annotation
+  //
+  // The annotation is optional and is discarded when connector access
+  // controls are active, so these calls are common. Null under the same
+  // conditions as readCallCount.
+  unclassifiedCallCount int
+  // Distinct users of the connector in the window
+  userCount int
+  // Distinct users who ran the connector on their own credential
+  individualAuthUserCount int
+  // Distinct users who ran the connector on an organization-managed credential
+  //
+  // A credential provisioned through the organization's identity provider
+  // (Enterprise Managed Auth). Null when managed-auth reporting is not
+  // enabled for the organization or no credentialed use was observed.
+  managedAuthUserCount int
+}
+
+// Claude organization skill activity
+//
+// Activity of one skill over one window: invocations, users, its
+// `shareStatus` in claude.ai, the plugin it came from, and the spend
+// attributed to it. Read through `claude.organization.analyticsSkills`.
+claude.organization.analyticsSkillEntry @defaults("name shareStatus invocationCount userCount") {
+  // Window start timestamp
+  startingAt time
+  // Window end timestamp
+  endingAt time
+  // Skill name
+  //
+  // An opaque identifier for skills whose names usage reports withhold;
+  // displayName then holds the readable name where it can be shown.
+  name string
+  // Readable skill name for entries whose name is an identifier
+  //
+  // Null for a member's own skills, Anthropic-provided plugin skills, and
+  // skills whose name cannot be resolved.
+  displayName string
+  // Who the skill is shared with in claude.ai
+  //
+  // One of private, organization, or public. Null for skills used only in
+  // Claude Code or Office, and when share-status reporting is not available
+  // for the organization.
+  shareStatus string
+  // Plugin the skill came from
+  //
+  // Null for Anthropic's plugins, skills not delivered by a plugin, and
+  // when the plugin is not known.
+  plugin() claude.organization.plugin
+  // Skill invocations in the window
+  //
+  // Null when invocation reporting is not enabled for the organization.
+  invocationCount int
+  // Distinct users who invoked the skill in the window
+  userCount int
+  // Estimated overage spend attributed to the skill
+  //
+  // Decimal string in fractional minor units of `currency`. An estimate,
+  // not a billing figure. Null when spend reporting is not enabled for the
+  // organization.
+  estimatedOverageSpend string
+  // Value of the requests that involved the skill at list price
+  //
+  // Decimal string in fractional minor units of `currency`. Covers Claude
+  // Code, Cowork, and Office Agent requests only.
+  listAmount string
+  // Currency code
+  //
+  // Null when both estimatedOverageSpend and listAmount are null.
+  currency string
+}
+
 // Claude compliance review case
 //
 // Case Anthropic opened about messages it flagged under its usage policy:
@@ -1939,18 +2158,28 @@ claude.organization.slackWorkspace.channel @defaults("slackChannelId enabled rep
 // Claude organization webhook endpoint
 //
 // Webhook endpoint that belongs to the organization rather than to one of
-// its workspaces: the HTTPS `url` deliveries go to, the `enabledEvents`
-// delivered there, whether deliveries are sent (`state`), and why Anthropic
-// disabled it automatically (`disabledReason`).
-claude.organization.webhook @defaults("id name url state") {
+// its workspaces: the host deliveries go to (`urlHost`, `urlScheme`), the
+// `enabledEvents` delivered there, whether deliveries are sent (`state`),
+// and why Anthropic disabled it automatically (`disabledReason`).
+claude.organization.webhook @defaults("id name urlHost state") {
   // Webhook endpoint identifier
   id string
   // Short label for the endpoint
   name string
   // Notes about the endpoint
   description string
-  // HTTPS URL that deliveries are sent to
-  url string
+  // Destination of deliveries, reduced to scheme and host
+  //
+  // Deprecated in favor of urlHost and urlScheme. Returns only the scheme
+  // and host, for example `https://hooks.example.com`, since a full URL can
+  // carry a credential in its path or query.
+  url @maturity("deprecated") string
+  // Host name deliveries are sent to
+  urlHost string
+  // Scheme of the delivery URL
+  //
+  // Always https for an endpoint the API accepts.
+  urlScheme string
   // Event types delivered to the endpoint
   //
   // For example user_profile.enforcement_action_opened and
