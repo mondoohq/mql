@@ -39,6 +39,10 @@ type ScanConfig struct {
 	// ConnectTimeout is used to check if a connection exists in the first place.
 	// It is only used for the initial verification OSI Layer 4
 	ConnectTimeout time.Duration
+	// SkipRevocation leaves out the OCSP and CRL lookups for the certificate
+	// chain, so the test contacts only the target. Findings.Revocations then
+	// stays empty: every certificate's revocation status is unknown.
+	SkipRevocation bool
 
 	// internal scan fields that users don't configure
 	version       string
@@ -95,6 +99,9 @@ type Tester struct {
 	proto      string
 	target     string
 	domainName string
+	// skipRevocation is ScanConfig.SkipRevocation of the running Test. It lives
+	// here because the probes build their own ScanConfig per handshake.
+	skipRevocation bool
 }
 
 // Findings tracks the current state of tested components and their findings
@@ -187,6 +194,7 @@ func (s *Tester) Test(conf ScanConfig) error {
 	if conf.ConnectTimeout == 0 {
 		conf.ConnectTimeout = DefaultTimeout
 	}
+	s.skipRevocation = conf.SkipRevocation
 
 	// The probes write TLS records to a stream. Over UDP that is no protocol a
 	// server speaks (DTLS frames its records differently), so a bound UDP
@@ -723,7 +731,7 @@ func (s *Tester) parseCertificate(data []byte, conf *ScanConfig) error {
 	}
 	s.sync.Unlock()
 
-	for i := 0; i+1 < len(certs); i++ {
+	for i := 0; !s.skipRevocation && i+1 < len(certs); i++ {
 		err := s.checkRevocation(certs[i], certs[i+1])
 		if err != nil {
 			s.addError(err.Error())
