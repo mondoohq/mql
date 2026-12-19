@@ -44,7 +44,7 @@ func (a *mqlActivedirectory) dnsZones() ([]any, error) {
 		partitions = append(partitions, forestDN)
 	}
 
-	attrs := []string{"name", "distinguishedName", "dnsProperty"}
+	attrs := []string{"name", "distinguishedName", "dNSProperty"}
 
 	for _, partDN := range partitions {
 		baseDN := fmt.Sprintf("CN=MicrosoftDNS,%s", partDN)
@@ -81,7 +81,7 @@ func (a *mqlActivedirectory) dnsZones() ([]any, error) {
 	for _, entry := range allEntries {
 		name := connection.GetStringAttr(entry, "name")
 		dn := connection.GetStringAttr(entry, "distinguishedName")
-		zoneType, dynamicUpdate, secureOnly := deriveDNSZoneSettings(entry.GetRawAttributeValues("dnsProperty"))
+		zoneType, dynamicUpdate, secureOnly := deriveDNSZoneSettings(dnsPropertyValues(entry))
 		if zoneType == "Unknown" {
 			zoneType = classifyZoneType(name)
 		}

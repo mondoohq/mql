@@ -4,6 +4,7 @@
 package connection
 
 import (
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"testing"
@@ -126,6 +127,12 @@ func TestBuildSMB2NegotiateRequest(t *testing.T) {
 	// First context type = 0x0001 (SMB2_PREAUTH_INTEGRITY_CAPABILITIES).
 	require.Greater(t, len(pkt), ctxOff+2)
 	assert.Equal(t, uint16(0x0001), le16(pkt[ctxOff:ctxOff+2]))
+
+	// Capabilities announce encryption: without it Samba 4.22 leaves the
+	// SMB2_ENCRYPTION_CAPABILITIES context out of its 3.1.1 answer, and the
+	// probe reports encryption as unsupported (measured on Samba 4.22.11,
+	// 2026-12-19).
+	assert.NotZero(t, le32(pkt[64+8:64+12])&0x40, "SMB2_GLOBAL_CAP_ENCRYPTION")
 }
 
 func TestBuildSMB1NegotiateRequest(t *testing.T) {
@@ -280,4 +287,60 @@ func le32Put(b []byte, v uint32) {
 	b[1] = byte(v >> 8)
 	b[2] = byte(v >> 16)
 	b[3] = byte(v >> 24)
+}
+
+func TestSMB1NegotiateAccepted(t *testing.T) {
+	// Measured: Samba 4.22.11 AD DC (Debian trixie), 2026-12-19, answering an
+	// SMB1 negotiate that offers only "NT LM 0.12". With the default server
+	// min protocol (SMB2_02) it still answers in SMB1, with DialectIndex
+	// 0xFFFF: no dialect accepted.
+	refused, err := hex.DecodeString("ff534d4272000000008813c00000000000000000000000000000fffe0000000001ffff0000")
+	require.NoError(t, err)
+	assert.False(t, smb1NegotiateAccepted(refused))
+
+	// Measured: the same DC with server min protocol = NT1 accepts dialect 0
+	// (the first 48 bytes of its answer).
+	accepted, err := hex.DecodeString("ff534d4272000000008853c80000000000000000000000000000fffe0000000011000007320001000441000000000100")
+	require.NoError(t, err)
+	assert.True(t, smb1NegotiateAccepted(accepted))
+
+	// Synthetic: an SMB1 error answer and a truncated one; no target showed
+	// these.
+	errored := append([]byte(nil), accepted...)
+	errored[5] = 0x22 // NT status other than success
+	assert.False(t, smb1NegotiateAccepted(errored))
+	assert.False(t, smb1NegotiateAccepted(accepted[:33]))
+}
+
+func TestIPCTreeConnectResult(t *testing.T) {
+	// Synthetic: the tree connect succeeds, so the null session is open.
+	open, err := ipcTreeConnectResult(nil)
+	require.NoError(t, err)
+	assert.True(t, open)
+
+	// Synthetic: the server refuses with an NT status, as a DC that restricts
+	// anonymous access does; the probe's live run against Samba showed the
+	// refusal, these bytes were not captured.
+	open, err = ipcTreeConnectResult(&gosmb.NTStatusError{
+		Op: "TreeConnect", Status: gosmb.StatusAccessDenied, Err: gosmb.StatusMap[gosmb.StatusAccessDenied],
+	})
+	require.NoError(t, err)
+	assert.False(t, open)
+
+	// Synthetic: an NT status go-smb has no sentinel for is still a refusal.
+	open, err = ipcTreeConnectResult(&gosmb.NTStatusError{Op: "TreeConnect", Status: 0xc0000999})
+	require.NoError(t, err)
+	assert.False(t, open)
+
+	// Synthetic: IPC$ demands encryption, which a null session cannot provide.
+	open, err = ipcTreeConnectResult(fmt.Errorf("share [IPC$]: %w", gosmb.ErrShareRequiresEncryption))
+	require.NoError(t, err)
+	assert.False(t, open)
+
+	// Synthetic: a transport failure answers nothing, so it is an error and
+	// not a refusal.
+	timeout := errors.New("read tcp 10.0.0.5:51234->10.0.0.1:445: i/o timeout")
+	open, err = ipcTreeConnectResult(timeout)
+	require.ErrorIs(t, err, timeout)
+	assert.False(t, open)
 }
