@@ -84,6 +84,11 @@ type mqlAlicloudSasConfigInternal struct {
 	checkLock sync.Mutex
 	checkDone bool
 	check     *sasclient.GetCheckConfigResponseBody
+
+	autoFixLock sync.Mutex
+	autoFixDone bool
+	autoFix     *sasclient.DescribeAutoFixConfigResponseBodyData
+	autoFixErr  error
 }
 
 // config exposes the account's Security Center settings. It is reached through
@@ -483,6 +488,242 @@ func sasStrings(in []*string) []any {
 			continue
 		}
 		res = append(res, *v)
+	}
+	return res
+}
+
+// ---------------------------------------------------------------------------
+// automatic vulnerability fixing
+// ---------------------------------------------------------------------------
+
+// autoFixConfig reads the automatic vulnerability fix configuration once and
+// memoizes it, so every autoFix field shares one call. The request carries no
+// ConfigId, which asks for the account's configuration. A nil result without
+// an error means automatic fixing was never configured.
+func (r *mqlAlicloudSasConfig) autoFixConfig() (*sasclient.DescribeAutoFixConfigResponseBodyData, error) {
+	r.autoFixLock.Lock()
+	defer r.autoFixLock.Unlock()
+	if r.autoFixDone {
+		return r.autoFix, r.autoFixErr
+	}
+	r.autoFixDone = true
+
+	if r.client == nil {
+		return nil, nil
+	}
+	resp, err := r.client.DescribeAutoFixConfig(&sasclient.DescribeAutoFixConfigRequest{})
+	if err != nil {
+		r.autoFixErr = classifyAlicloudError(err, "yundun-sas:DescribeAutoFixConfig")
+		return nil, r.autoFixErr
+	}
+	if resp != nil && resp.Body != nil {
+		r.autoFix = resp.Body.Data
+	}
+	return r.autoFix, nil
+}
+
+// sasAutoFixFlag reads the 0/1 switches of the auto-fix configuration. Only 1
+// is on, so an absent or unknown value fails an "is on" check.
+func sasAutoFixFlag(v *int32) bool {
+	return tea.Int32Value(v) == 1
+}
+
+// sasAutoFixIntervalDays converts the auto-fix interval to days. The API
+// gives the interval with a unit of day or week; any other unit, or a missing
+// or non-positive interval, is nil rather than a guessed number of days.
+func sasAutoFixIntervalDays(interval *int32, unit *string) *int64 {
+	if interval == nil || *interval <= 0 {
+		return nil
+	}
+	n := int64(*interval)
+	switch strings.ToLower(strings.TrimSpace(tea.StringValue(unit))) {
+	case "day":
+		return &n
+	case "week":
+		days := n * 7
+		return &days
+	}
+	return nil
+}
+
+// sasAutoFixPriorities splits the comma-separated fix priorities, for example
+// "asap,later,nntf".
+func sasAutoFixPriorities(necessity *string) []any {
+	res := []any{}
+	for _, p := range strings.Split(tea.StringValue(necessity), ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			res = append(res, p)
+		}
+	}
+	return res
+}
+
+func (r *mqlAlicloudSasConfig) autoFixEnabled() (bool, error) {
+	cfg, err := r.autoFixConfig()
+	if err != nil || cfg == nil {
+		return false, err
+	}
+	return sasAutoFixFlag(cfg.Enable), nil
+}
+
+func (r *mqlAlicloudSasConfig) autoFixType() (string, error) {
+	cfg, err := r.autoFixConfig()
+	if err != nil {
+		return "", err
+	}
+	if cfg == nil || tea.StringValue(cfg.Type) == "" {
+		r.AutoFixType.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *cfg.Type, nil
+}
+
+func (r *mqlAlicloudSasConfig) autoFixIntervalDays() (int64, error) {
+	cfg, err := r.autoFixConfig()
+	if err != nil {
+		return 0, err
+	}
+	var days *int64
+	if cfg != nil {
+		days = sasAutoFixIntervalDays(cfg.FixInterval, cfg.PeriodUnit)
+	}
+	if days == nil {
+		r.AutoFixIntervalDays.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return *days, nil
+}
+
+func (r *mqlAlicloudSasConfig) autoFixSnapshotEnabled() (bool, error) {
+	cfg, err := r.autoFixConfig()
+	if err != nil || cfg == nil {
+		return false, err
+	}
+	return sasAutoFixFlag(cfg.NeedSnapshot), nil
+}
+
+func (r *mqlAlicloudSasConfig) autoFixSnapshotRetentionDays() (int64, error) {
+	cfg, err := r.autoFixConfig()
+	if err != nil {
+		return 0, err
+	}
+	if cfg == nil || cfg.SnapshotTime == nil {
+		r.AutoFixSnapshotRetentionDays.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return int64(*cfg.SnapshotTime), nil
+}
+
+func (r *mqlAlicloudSasConfig) autoFixAllMachines() (bool, error) {
+	cfg, err := r.autoFixConfig()
+	if err != nil || cfg == nil {
+		return false, err
+	}
+	return sasAutoFixFlag(cfg.AllUuid), nil
+}
+
+func (r *mqlAlicloudSasConfig) autoFixAllVulnerabilities() (bool, error) {
+	cfg, err := r.autoFixConfig()
+	if err != nil || cfg == nil {
+		return false, err
+	}
+	return sasAutoFixFlag(cfg.AllRule), nil
+}
+
+func (r *mqlAlicloudSasConfig) autoFixPriorities() ([]any, error) {
+	cfg, err := r.autoFixConfig()
+	if err != nil || cfg == nil {
+		return []any{}, err
+	}
+	return sasAutoFixPriorities(cfg.Necessity), nil
+}
+
+// sasService returns the Security Center service resource, whose machine and
+// vulnerability lists the auto-fix references are resolved against.
+func (r *mqlAlicloudSasConfig) sasService() (*mqlAlicloudSas, error) {
+	svc, err := CreateResource(r.MqlRuntime, "alicloud.sas", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	return svc.(*mqlAlicloudSas), nil
+}
+
+// autoFixMachines resolves the configured machine UUIDs against the machine
+// listing, which is fetched once and shared. A UUID with no listed machine is
+// left out: the machine has left the inventory.
+func (r *mqlAlicloudSasConfig) autoFixMachines() ([]any, error) {
+	cfg, err := r.autoFixConfig()
+	if err != nil || cfg == nil || len(cfg.Uuids) == 0 {
+		return []any{}, err
+	}
+	svc, err := r.sasService()
+	if err != nil {
+		return nil, err
+	}
+	machines := svc.GetMachines()
+	if machines.Error != nil {
+		return nil, machines.Error
+	}
+	return sasMatchByKey(machines.Data, strPtrsToStrings(cfg.Uuids), func(x any) string {
+		if m, ok := x.(*mqlAlicloudSasMachine); ok {
+			return m.Uuid.Data
+		}
+		return ""
+	}), nil
+}
+
+// autoFixVulnerabilities resolves the configured fix rules against the
+// vulnerability listing by type and name, the vulnerability's identity.
+func (r *mqlAlicloudSasConfig) autoFixVulnerabilities() ([]any, error) {
+	cfg, err := r.autoFixConfig()
+	if err != nil || cfg == nil || len(cfg.Rules) == 0 {
+		return []any{}, err
+	}
+	keys := []string{}
+	for _, rule := range cfg.Rules {
+		if rule == nil || tea.StringValue(rule.Name) == "" {
+			continue
+		}
+		keys = append(keys, tea.StringValue(rule.Type)+"/"+tea.StringValue(rule.Name))
+	}
+	if len(keys) == 0 {
+		return []any{}, nil
+	}
+	svc, err := r.sasService()
+	if err != nil {
+		return nil, err
+	}
+	vulns := svc.GetVulnerabilities()
+	if vulns.Error != nil {
+		return nil, vulns.Error
+	}
+	return sasMatchByKey(vulns.Data, keys, func(x any) string {
+		if v, ok := x.(*mqlAlicloudSasVulnerability); ok {
+			return v.Type.Data + "/" + v.Name.Data
+		}
+		return ""
+	}), nil
+}
+
+// sasMatchByKey returns the items whose key is in keys, in the order of keys,
+// each at most once. Keys with no matching item are dropped.
+func sasMatchByKey(items []any, keys []string, key func(any) string) []any {
+	byKey := make(map[string]any, len(items))
+	for _, item := range items {
+		if k := key(item); k != "" {
+			byKey[k] = item
+		}
+	}
+	res := []any{}
+	seen := map[string]bool{}
+	for _, k := range keys {
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		if item, ok := byKey[k]; ok {
+			res = append(res, item)
+		}
 	}
 	return res
 }

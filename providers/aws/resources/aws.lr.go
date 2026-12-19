@@ -77,6 +77,8 @@ const (
 	ResourceAwsWafRegexPatternSet                                               string = "aws.waf.regexPatternSet"
 	ResourceAwsWafAclLoggingConfiguration                                       string = "aws.waf.acl.loggingConfiguration"
 	ResourceAwsNetworkfirewall                                                  string = "aws.networkfirewall"
+	ResourceAwsNetworkfirewallContainerAssociation                              string = "aws.networkfirewall.containerAssociation"
+	ResourceAwsNetworkfirewallContainerAssociationMonitoringConfiguration       string = "aws.networkfirewall.containerAssociation.monitoringConfiguration"
 	ResourceAwsNetworkfirewallFirewall                                          string = "aws.networkfirewall.firewall"
 	ResourceAwsNetworkfirewallPolicy                                            string = "aws.networkfirewall.policy"
 	ResourceAwsNetworkfirewallPolicyRoute53ResolvedIpValidation                 string = "aws.networkfirewall.policy.route53ResolvedIpValidation"
@@ -238,6 +240,12 @@ const (
 	ResourceAwsSesIdentity                                                      string = "aws.ses.identity"
 	ResourceAwsSesIdentityCertificate                                           string = "aws.ses.identity.certificate"
 	ResourceAwsSesConfigurationSet                                              string = "aws.ses.configurationSet"
+	ResourceAwsSesRecommendation                                                string = "aws.ses.recommendation"
+	ResourceAwsSesHealthReport                                                  string = "aws.ses.healthReport"
+	ResourceAwsSesHealthReportVital                                             string = "aws.ses.healthReport.vital"
+	ResourceAwsSesHealthReportIssue                                             string = "aws.ses.healthReport.issue"
+	ResourceAwsSesContactList                                                   string = "aws.ses.contactList"
+	ResourceAwsSesContactListTopic                                              string = "aws.ses.contactList.topic"
 	ResourceAwsSns                                                              string = "aws.sns"
 	ResourceAwsSnsTopic                                                         string = "aws.sns.topic"
 	ResourceAwsSnsSubscription                                                  string = "aws.sns.subscription"
@@ -319,6 +327,7 @@ const (
 	ResourceAwsDetectiveGraphMember                                             string = "aws.detective.graph.member"
 	ResourceAwsDetectiveOrganizationAdminAccount                                string = "aws.detective.organizationAdminAccount"
 	ResourceAwsSecurityhub                                                      string = "aws.securityhub"
+	ResourceAwsSecurityhubSubscription                                          string = "aws.securityhub.subscription"
 	ResourceAwsSecurityhubHub                                                   string = "aws.securityhub.hub"
 	ResourceAwsSecurityhubOrganizationConfiguration                             string = "aws.securityhub.organizationConfiguration"
 	ResourceAwsSecurityhubFindingAggregator                                     string = "aws.securityhub.findingAggregator"
@@ -453,6 +462,8 @@ const (
 	ResourceAwsCloudwatchLogAccountPolicy                                       string = "aws.cloudwatch.logAccountPolicy"
 	ResourceAwsCloudwatchLogAnomalyDetector                                     string = "aws.cloudwatch.logAnomalyDetector"
 	ResourceAwsCloudfront                                                       string = "aws.cloudfront"
+	ResourceAwsCloudfrontDistributionTenant                                     string = "aws.cloudfront.distributionTenant"
+	ResourceAwsCloudfrontDistributionTenantDomain                               string = "aws.cloudfront.distributionTenant.domain"
 	ResourceAwsCloudfrontTrustStore                                             string = "aws.cloudfront.trustStore"
 	ResourceAwsCloudfrontAnycastIpList                                          string = "aws.cloudfront.anycastIpList"
 	ResourceAwsCloudfrontDistribution                                           string = "aws.cloudfront.distribution"
@@ -636,6 +647,7 @@ const (
 	ResourceAwsLambda                                                           string = "aws.lambda"
 	ResourceAwsLambdaRuntimeManagementConfig                                    string = "aws.lambda.runtimeManagementConfig"
 	ResourceAwsLambdaFunction                                                   string = "aws.lambda.function"
+	ResourceAwsLambdaFunctionDurableExecutionJob                                string = "aws.lambda.function.durableExecutionJob"
 	ResourceAwsLambdaFunctionVersion                                            string = "aws.lambda.function.version"
 	ResourceAwsLambdaFunctionUrlConfig                                          string = "aws.lambda.function.urlConfig"
 	ResourceAwsLambdaFunctionLoggingConfig                                      string = "aws.lambda.function.loggingConfig"
@@ -752,6 +764,7 @@ const (
 	ResourceAwsEksNodegroup                                                     string = "aws.eks.nodegroup"
 	ResourceAwsEksAddon                                                         string = "aws.eks.addon"
 	ResourceAwsEksCluster                                                       string = "aws.eks.cluster"
+	ResourceAwsEksUpdate                                                        string = "aws.eks.update"
 	ResourceAwsEksAccessEntry                                                   string = "aws.eks.accessEntry"
 	ResourceAwsEksAccessPolicy                                                  string = "aws.eks.accessPolicy"
 	ResourceAwsEksFargateProfile                                                string = "aws.eks.fargateProfile"
@@ -1535,6 +1548,14 @@ func init() {
 			// to override args, implement: initAwsNetworkfirewall(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsNetworkfirewall,
 		},
+		"aws.networkfirewall.containerAssociation": {
+			// to override args, implement: initAwsNetworkfirewallContainerAssociation(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsNetworkfirewallContainerAssociation,
+		},
+		"aws.networkfirewall.containerAssociation.monitoringConfiguration": {
+			// to override args, implement: initAwsNetworkfirewallContainerAssociationMonitoringConfiguration(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsNetworkfirewallContainerAssociationMonitoringConfiguration,
+		},
 		"aws.networkfirewall.firewall": {
 			// to override args, implement: initAwsNetworkfirewallFirewall(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsNetworkfirewallFirewall,
@@ -2179,6 +2200,30 @@ func init() {
 			Init:   initAwsSesConfigurationSet,
 			Create: createAwsSesConfigurationSet,
 		},
+		"aws.ses.recommendation": {
+			// to override args, implement: initAwsSesRecommendation(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsSesRecommendation,
+		},
+		"aws.ses.healthReport": {
+			// to override args, implement: initAwsSesHealthReport(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsSesHealthReport,
+		},
+		"aws.ses.healthReport.vital": {
+			// to override args, implement: initAwsSesHealthReportVital(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsSesHealthReportVital,
+		},
+		"aws.ses.healthReport.issue": {
+			// to override args, implement: initAwsSesHealthReportIssue(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsSesHealthReportIssue,
+		},
+		"aws.ses.contactList": {
+			Init:   initAwsSesContactList,
+			Create: createAwsSesContactList,
+		},
+		"aws.ses.contactList.topic": {
+			// to override args, implement: initAwsSesContactListTopic(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsSesContactListTopic,
+		},
 		"aws.sns": {
 			// to override args, implement: initAwsSns(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsSns,
@@ -2502,6 +2547,10 @@ func init() {
 		"aws.securityhub": {
 			// to override args, implement: initAwsSecurityhub(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsSecurityhub,
+		},
+		"aws.securityhub.subscription": {
+			// to override args, implement: initAwsSecurityhubSubscription(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsSecurityhubSubscription,
 		},
 		"aws.securityhub.hub": {
 			// to override args, implement: initAwsSecurityhubHub(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -3038,6 +3087,14 @@ func init() {
 		"aws.cloudfront": {
 			// to override args, implement: initAwsCloudfront(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsCloudfront,
+		},
+		"aws.cloudfront.distributionTenant": {
+			// to override args, implement: initAwsCloudfrontDistributionTenant(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsCloudfrontDistributionTenant,
+		},
+		"aws.cloudfront.distributionTenant.domain": {
+			// to override args, implement: initAwsCloudfrontDistributionTenantDomain(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsCloudfrontDistributionTenantDomain,
 		},
 		"aws.cloudfront.trustStore": {
 			// to override args, implement: initAwsCloudfrontTrustStore(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -3771,6 +3828,10 @@ func init() {
 			Init:   initAwsLambdaFunction,
 			Create: createAwsLambdaFunction,
 		},
+		"aws.lambda.function.durableExecutionJob": {
+			// to override args, implement: initAwsLambdaFunctionDurableExecutionJob(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsLambdaFunctionDurableExecutionJob,
+		},
 		"aws.lambda.function.version": {
 			// to override args, implement: initAwsLambdaFunctionVersion(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsLambdaFunctionVersion,
@@ -4234,6 +4295,10 @@ func init() {
 		"aws.eks.cluster": {
 			Init:   initAwsEksCluster,
 			Create: createAwsEksCluster,
+		},
+		"aws.eks.update": {
+			// to override args, implement: initAwsEksUpdate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsEksUpdate,
 		},
 		"aws.eks.accessEntry": {
 			// to override args, implement: initAwsEksAccessEntry(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -7850,6 +7915,54 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.networkfirewall.tlsInspectionConfigurations": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsNetworkfirewall).GetTlsInspectionConfigurations()).ToDataRes(types.Array(types.Resource("aws.networkfirewall.tlsInspectionConfiguration")))
+	},
+	"aws.networkfirewall.containerAssociations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNetworkfirewall).GetContainerAssociations()).ToDataRes(types.Array(types.Resource("aws.networkfirewall.containerAssociation")))
+	},
+	"aws.networkfirewall.containerAssociation.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNetworkfirewallContainerAssociation).GetArn()).ToDataRes(types.String)
+	},
+	"aws.networkfirewall.containerAssociation.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNetworkfirewallContainerAssociation).GetName()).ToDataRes(types.String)
+	},
+	"aws.networkfirewall.containerAssociation.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNetworkfirewallContainerAssociation).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.networkfirewall.containerAssociation.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNetworkfirewallContainerAssociation).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.networkfirewall.containerAssociation.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNetworkfirewallContainerAssociation).GetType()).ToDataRes(types.String)
+	},
+	"aws.networkfirewall.containerAssociation.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNetworkfirewallContainerAssociation).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.networkfirewall.containerAssociation.resolvedCidrCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNetworkfirewallContainerAssociation).GetResolvedCidrCount()).ToDataRes(types.Int)
+	},
+	"aws.networkfirewall.containerAssociation.lastUpdatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNetworkfirewallContainerAssociation).GetLastUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.networkfirewall.containerAssociation.monitoringConfigurations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNetworkfirewallContainerAssociation).GetMonitoringConfigurations()).ToDataRes(types.Array(types.Resource("aws.networkfirewall.containerAssociation.monitoringConfiguration")))
+	},
+	"aws.networkfirewall.containerAssociation.ruleGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNetworkfirewallContainerAssociation).GetRuleGroups()).ToDataRes(types.Array(types.Resource("aws.networkfirewall.rulegroup")))
+	},
+	"aws.networkfirewall.containerAssociation.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNetworkfirewallContainerAssociation).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.networkfirewall.containerAssociation.monitoringConfiguration.ecsCluster": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNetworkfirewallContainerAssociationMonitoringConfiguration).GetEcsCluster()).ToDataRes(types.Resource("aws.ecs.cluster"))
+	},
+	"aws.networkfirewall.containerAssociation.monitoringConfiguration.eksCluster": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNetworkfirewallContainerAssociationMonitoringConfiguration).GetEksCluster()).ToDataRes(types.Resource("aws.eks.cluster"))
+	},
+	"aws.networkfirewall.containerAssociation.monitoringConfiguration.attributeFilters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNetworkfirewallContainerAssociationMonitoringConfiguration).GetAttributeFilters()).ToDataRes(types.Array(types.Dict))
+	},
+	"aws.networkfirewall.containerAssociation.monitoringConfiguration.attributeFilterGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNetworkfirewallContainerAssociationMonitoringConfiguration).GetAttributeFilterGroups()).ToDataRes(types.Array(types.Dict))
 	},
 	"aws.networkfirewall.firewall.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsNetworkfirewallFirewall).GetArn()).ToDataRes(types.String)
@@ -12975,6 +13088,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.ses.nextPricingPlan": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSes).GetNextPricingPlan()).ToDataRes(types.String)
 	},
+	"aws.ses.recommendations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSes).GetRecommendations()).ToDataRes(types.Array(types.Resource("aws.ses.recommendation")))
+	},
+	"aws.ses.healthReports": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSes).GetHealthReports()).ToDataRes(types.Array(types.Resource("aws.ses.healthReport")))
+	},
+	"aws.ses.contactLists": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSes).GetContactLists()).ToDataRes(types.Array(types.Resource("aws.ses.contactList")))
+	},
 	"aws.ses.identity.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSesIdentity).GetArn()).ToDataRes(types.String)
 	},
@@ -13029,6 +13151,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.ses.identity.certificates": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSesIdentity).GetCertificates()).ToDataRes(types.Array(types.Resource("aws.ses.identity.certificate")))
 	},
+	"aws.ses.identity.recommendations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesIdentity).GetRecommendations()).ToDataRes(types.Array(types.Resource("aws.ses.recommendation")))
+	},
 	"aws.ses.identity.certificate.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSesIdentityCertificate).GetArn()).ToDataRes(types.String)
 	},
@@ -13076,6 +13201,126 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.ses.configurationSet.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSesConfigurationSet).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.ses.recommendation.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesRecommendation).GetId()).ToDataRes(types.String)
+	},
+	"aws.ses.recommendation.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesRecommendation).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.ses.recommendation.title": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesRecommendation).GetTitle()).ToDataRes(types.String)
+	},
+	"aws.ses.recommendation.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesRecommendation).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.ses.recommendation.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesRecommendation).GetType()).ToDataRes(types.String)
+	},
+	"aws.ses.recommendation.impact": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesRecommendation).GetImpact()).ToDataRes(types.String)
+	},
+	"aws.ses.recommendation.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesRecommendation).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.ses.recommendation.vital": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesRecommendation).GetVital()).ToDataRes(types.String)
+	},
+	"aws.ses.recommendation.resourceArn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesRecommendation).GetResourceArn()).ToDataRes(types.String)
+	},
+	"aws.ses.recommendation.identity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesRecommendation).GetIdentity()).ToDataRes(types.Resource("aws.ses.identity"))
+	},
+	"aws.ses.recommendation.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesRecommendation).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.ses.recommendation.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesRecommendation).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.ses.healthReport.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesHealthReport).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.ses.healthReport.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesHealthReport).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.ses.healthReport.score": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesHealthReport).GetScore()).ToDataRes(types.Int)
+	},
+	"aws.ses.healthReport.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesHealthReport).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.ses.healthReport.vitals": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesHealthReport).GetVitals()).ToDataRes(types.Array(types.Resource("aws.ses.healthReport.vital")))
+	},
+	"aws.ses.healthReport.vital.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesHealthReportVital).GetName()).ToDataRes(types.String)
+	},
+	"aws.ses.healthReport.vital.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesHealthReportVital).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.ses.healthReport.vital.reason": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesHealthReportVital).GetReason()).ToDataRes(types.String)
+	},
+	"aws.ses.healthReport.vital.score": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesHealthReportVital).GetScore()).ToDataRes(types.Int)
+	},
+	"aws.ses.healthReport.vital.maxScore": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesHealthReportVital).GetMaxScore()).ToDataRes(types.Int)
+	},
+	"aws.ses.healthReport.vital.issues": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesHealthReportVital).GetIssues()).ToDataRes(types.Array(types.Resource("aws.ses.healthReport.issue")))
+	},
+	"aws.ses.healthReport.issue.title": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesHealthReportIssue).GetTitle()).ToDataRes(types.String)
+	},
+	"aws.ses.healthReport.issue.points": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesHealthReportIssue).GetPoints()).ToDataRes(types.Int)
+	},
+	"aws.ses.healthReport.issue.recommendations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesHealthReportIssue).GetRecommendations()).ToDataRes(types.Array(types.Resource("aws.ses.recommendation")))
+	},
+	"aws.ses.contactList.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesContactList).GetArn()).ToDataRes(types.String)
+	},
+	"aws.ses.contactList.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesContactList).GetName()).ToDataRes(types.String)
+	},
+	"aws.ses.contactList.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesContactList).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.ses.contactList.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesContactList).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.ses.contactList.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesContactList).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.ses.contactList.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesContactList).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.ses.contactList.topics": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesContactList).GetTopics()).ToDataRes(types.Array(types.Resource("aws.ses.contactList.topic")))
+	},
+	"aws.ses.contactList.attributesSchema": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesContactList).GetAttributesSchema()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.ses.contactList.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesContactList).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.ses.contactList.topic.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesContactListTopic).GetName()).ToDataRes(types.String)
+	},
+	"aws.ses.contactList.topic.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesContactListTopic).GetDisplayName()).ToDataRes(types.String)
+	},
+	"aws.ses.contactList.topic.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesContactListTopic).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.ses.contactList.topic.defaultSubscriptionStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesContactListTopic).GetDefaultSubscriptionStatus()).ToDataRes(types.String)
+	},
+	"aws.ses.contactList.topic.subscriptionManagementEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSesContactListTopic).GetSubscriptionManagementEnabled()).ToDataRes(types.Bool)
 	},
 	"aws.sns.topics": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSns).GetTopics()).ToDataRes(types.Array(types.Resource("aws.sns.topic")))
@@ -16214,6 +16459,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.securityhub.softwarePackages": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSecurityhub).GetSoftwarePackages()).ToDataRes(types.Array(types.Resource("aws.securityhub.softwarePackage")))
+	},
+	"aws.securityhub.subscriptions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSecurityhub).GetSubscriptions()).ToDataRes(types.Array(types.Resource("aws.securityhub.subscription")))
+	},
+	"aws.securityhub.subscription.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSecurityhubSubscription).GetArn()).ToDataRes(types.String)
+	},
+	"aws.securityhub.subscription.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSecurityhubSubscription).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.securityhub.subscription.plan": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSecurityhubSubscription).GetPlan()).ToDataRes(types.String)
+	},
+	"aws.securityhub.subscription.subscribedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSecurityhubSubscription).GetSubscribedAt()).ToDataRes(types.Time)
+	},
+	"aws.securityhub.subscription.featureStatuses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSecurityhubSubscription).GetFeatureStatuses()).ToDataRes(types.Map(types.String, types.String))
 	},
 	"aws.securityhub.hub.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSecurityhubHub).GetArn()).ToDataRes(types.String)
@@ -19731,6 +19994,75 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.cloudfront.fieldLevelEncryptionProfiles": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCloudfront).GetFieldLevelEncryptionProfiles()).ToDataRes(types.Array(types.Resource("aws.cloudfront.fieldLevelEncryptionProfile")))
 	},
+	"aws.cloudfront.distributionTenants": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudfront).GetDistributionTenants()).ToDataRes(types.Array(types.Resource("aws.cloudfront.distributionTenant")))
+	},
+	"aws.cloudfront.distributionTenant.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudfrontDistributionTenant).GetArn()).ToDataRes(types.String)
+	},
+	"aws.cloudfront.distributionTenant.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudfrontDistributionTenant).GetId()).ToDataRes(types.String)
+	},
+	"aws.cloudfront.distributionTenant.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudfrontDistributionTenant).GetName()).ToDataRes(types.String)
+	},
+	"aws.cloudfront.distributionTenant.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudfrontDistributionTenant).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.cloudfront.distributionTenant.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudfrontDistributionTenant).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.cloudfront.distributionTenant.distribution": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudfrontDistributionTenant).GetDistribution()).ToDataRes(types.Resource("aws.cloudfront.distribution"))
+	},
+	"aws.cloudfront.distributionTenant.connectionGroupId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudfrontDistributionTenant).GetConnectionGroupId()).ToDataRes(types.String)
+	},
+	"aws.cloudfront.distributionTenant.domains": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudfrontDistributionTenant).GetDomains()).ToDataRes(types.Array(types.Resource("aws.cloudfront.distributionTenant.domain")))
+	},
+	"aws.cloudfront.distributionTenant.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudfrontDistributionTenant).GetCertificate()).ToDataRes(types.Resource("aws.acm.certificate"))
+	},
+	"aws.cloudfront.distributionTenant.webAcl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudfrontDistributionTenant).GetWebAcl()).ToDataRes(types.Resource("aws.waf.acl"))
+	},
+	"aws.cloudfront.distributionTenant.webAclAction": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudfrontDistributionTenant).GetWebAclAction()).ToDataRes(types.String)
+	},
+	"aws.cloudfront.distributionTenant.geoRestrictionType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudfrontDistributionTenant).GetGeoRestrictionType()).ToDataRes(types.String)
+	},
+	"aws.cloudfront.distributionTenant.geoRestrictionLocations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudfrontDistributionTenant).GetGeoRestrictionLocations()).ToDataRes(types.Array(types.String))
+	},
+	"aws.cloudfront.distributionTenant.parameters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudfrontDistributionTenant).GetParameters()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.cloudfront.distributionTenant.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudfrontDistributionTenant).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.cloudfront.distributionTenant.lastModifiedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudfrontDistributionTenant).GetLastModifiedAt()).ToDataRes(types.Time)
+	},
+	"aws.cloudfront.distributionTenant.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudfrontDistributionTenant).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.cloudfront.distributionTenant.domain.domain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudfrontDistributionTenantDomain).GetDomain()).ToDataRes(types.String)
+	},
+	"aws.cloudfront.distributionTenant.domain.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudfrontDistributionTenantDomain).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.cloudfront.distributionTenant.domain.statusReasonCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudfrontDistributionTenantDomain).GetStatusReasonCode()).ToDataRes(types.String)
+	},
+	"aws.cloudfront.distributionTenant.domain.statusReason": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudfrontDistributionTenantDomain).GetStatusReason()).ToDataRes(types.String)
+	},
+	"aws.cloudfront.distributionTenant.domain.serveOn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudfrontDistributionTenantDomain).GetServeOn()).ToDataRes(types.String)
+	},
 	"aws.cloudfront.trustStore.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCloudfrontTrustStore).GetId()).ToDataRes(types.String)
 	},
@@ -19886,6 +20218,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.cloudfront.distribution.managedBy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCloudfrontDistribution).GetManagedBy()).ToDataRes(types.String)
+	},
+	"aws.cloudfront.distribution.tenants": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudfrontDistribution).GetTenants()).ToDataRes(types.Array(types.Resource("aws.cloudfront.distributionTenant")))
 	},
 	"aws.cloudfront.distribution.loggingConfig.enabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCloudfrontDistributionLoggingConfig).GetEnabled()).ToDataRes(types.Bool)
@@ -26562,6 +26897,30 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.lambda.function.durableExecutionKmsKey": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsLambdaFunction).GetDurableExecutionKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
 	},
+	"aws.lambda.function.durableExecutionJobs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLambdaFunction).GetDurableExecutionJobs()).ToDataRes(types.Array(types.Resource("aws.lambda.function.durableExecutionJob")))
+	},
+	"aws.lambda.function.durableExecutionJob.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLambdaFunctionDurableExecutionJob).GetId()).ToDataRes(types.String)
+	},
+	"aws.lambda.function.durableExecutionJob.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLambdaFunctionDurableExecutionJob).GetType()).ToDataRes(types.String)
+	},
+	"aws.lambda.function.durableExecutionJob.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLambdaFunctionDurableExecutionJob).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.lambda.function.durableExecutionJob.dryRun": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLambdaFunctionDurableExecutionJob).GetDryRun()).ToDataRes(types.Bool)
+	},
+	"aws.lambda.function.durableExecutionJob.qualifier": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLambdaFunctionDurableExecutionJob).GetQualifier()).ToDataRes(types.String)
+	},
+	"aws.lambda.function.durableExecutionJob.startedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLambdaFunctionDurableExecutionJob).GetStartedAt()).ToDataRes(types.Time)
+	},
+	"aws.lambda.function.durableExecutionJob.endedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLambdaFunctionDurableExecutionJob).GetEndedAt()).ToDataRes(types.Time)
+	},
 	"aws.lambda.function.version.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsLambdaFunctionVersion).GetArn()).ToDataRes(types.String)
 	},
@@ -30623,6 +30982,33 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.eks.cluster.remoteNetworkConfig": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEksCluster).GetRemoteNetworkConfig()).ToDataRes(types.Dict)
+	},
+	"aws.eks.cluster.updates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEksCluster).GetUpdates()).ToDataRes(types.Array(types.Resource("aws.eks.update")))
+	},
+	"aws.eks.update.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEksUpdate).GetId()).ToDataRes(types.String)
+	},
+	"aws.eks.update.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEksUpdate).GetType()).ToDataRes(types.String)
+	},
+	"aws.eks.update.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEksUpdate).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.eks.update.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEksUpdate).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.eks.update.params": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEksUpdate).GetParams()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.eks.update.errors": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEksUpdate).GetErrors()).ToDataRes(types.Array(types.Dict))
+	},
+	"aws.eks.update.cancellationStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEksUpdate).GetCancellationStatus()).ToDataRes(types.String)
+	},
+	"aws.eks.update.cancellationReason": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEksUpdate).GetCancellationReason()).ToDataRes(types.String)
 	},
 	"aws.eks.accessEntry.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEksAccessEntry).GetArn()).ToDataRes(types.String)
@@ -51913,6 +52299,78 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsNetworkfirewall).TlsInspectionConfigurations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"aws.networkfirewall.containerAssociations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNetworkfirewall).ContainerAssociations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.networkfirewall.containerAssociation.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNetworkfirewallContainerAssociation).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.networkfirewall.containerAssociation.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNetworkfirewallContainerAssociation).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.networkfirewall.containerAssociation.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNetworkfirewallContainerAssociation).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.networkfirewall.containerAssociation.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNetworkfirewallContainerAssociation).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.networkfirewall.containerAssociation.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNetworkfirewallContainerAssociation).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.networkfirewall.containerAssociation.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNetworkfirewallContainerAssociation).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.networkfirewall.containerAssociation.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNetworkfirewallContainerAssociation).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.networkfirewall.containerAssociation.resolvedCidrCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNetworkfirewallContainerAssociation).ResolvedCidrCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.networkfirewall.containerAssociation.lastUpdatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNetworkfirewallContainerAssociation).LastUpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.networkfirewall.containerAssociation.monitoringConfigurations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNetworkfirewallContainerAssociation).MonitoringConfigurations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.networkfirewall.containerAssociation.ruleGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNetworkfirewallContainerAssociation).RuleGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.networkfirewall.containerAssociation.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNetworkfirewallContainerAssociation).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.networkfirewall.containerAssociation.monitoringConfiguration.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNetworkfirewallContainerAssociationMonitoringConfiguration).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.networkfirewall.containerAssociation.monitoringConfiguration.ecsCluster": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNetworkfirewallContainerAssociationMonitoringConfiguration).EcsCluster, ok = plugin.RawToTValue[*mqlAwsEcsCluster](v.Value, v.Error)
+		return
+	},
+	"aws.networkfirewall.containerAssociation.monitoringConfiguration.eksCluster": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNetworkfirewallContainerAssociationMonitoringConfiguration).EksCluster, ok = plugin.RawToTValue[*mqlAwsEksCluster](v.Value, v.Error)
+		return
+	},
+	"aws.networkfirewall.containerAssociation.monitoringConfiguration.attributeFilters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNetworkfirewallContainerAssociationMonitoringConfiguration).AttributeFilters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.networkfirewall.containerAssociation.monitoringConfiguration.attributeFilterGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNetworkfirewallContainerAssociationMonitoringConfiguration).AttributeFilterGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.networkfirewall.firewall.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsNetworkfirewallFirewall).__id, ok = v.Value.(string)
 		return
@@ -59377,6 +59835,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsSes).NextPricingPlan, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"aws.ses.recommendations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSes).Recommendations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.ses.healthReports": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSes).HealthReports, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.ses.contactLists": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSes).ContactLists, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.ses.identity.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsSesIdentity).__id, ok = v.Value.(string)
 		return
@@ -59453,6 +59923,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsSesIdentity).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"aws.ses.identity.recommendations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesIdentity).Recommendations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.ses.identity.certificate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsSesIdentityCertificate).__id, ok = v.Value.(string)
 		return
@@ -59523,6 +59997,190 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.ses.configurationSet.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsSesConfigurationSet).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.ses.recommendation.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesRecommendation).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.ses.recommendation.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesRecommendation).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ses.recommendation.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesRecommendation).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ses.recommendation.title": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesRecommendation).Title, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ses.recommendation.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesRecommendation).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ses.recommendation.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesRecommendation).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ses.recommendation.impact": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesRecommendation).Impact, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ses.recommendation.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesRecommendation).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ses.recommendation.vital": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesRecommendation).Vital, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ses.recommendation.resourceArn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesRecommendation).ResourceArn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ses.recommendation.identity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesRecommendation).Identity, ok = plugin.RawToTValue[*mqlAwsSesIdentity](v.Value, v.Error)
+		return
+	},
+	"aws.ses.recommendation.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesRecommendation).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.ses.recommendation.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesRecommendation).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.ses.healthReport.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesHealthReport).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.ses.healthReport.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesHealthReport).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ses.healthReport.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesHealthReport).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ses.healthReport.score": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesHealthReport).Score, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.ses.healthReport.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesHealthReport).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.ses.healthReport.vitals": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesHealthReport).Vitals, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.ses.healthReport.vital.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesHealthReportVital).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.ses.healthReport.vital.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesHealthReportVital).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ses.healthReport.vital.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesHealthReportVital).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ses.healthReport.vital.reason": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesHealthReportVital).Reason, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ses.healthReport.vital.score": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesHealthReportVital).Score, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.ses.healthReport.vital.maxScore": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesHealthReportVital).MaxScore, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.ses.healthReport.vital.issues": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesHealthReportVital).Issues, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.ses.healthReport.issue.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesHealthReportIssue).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.ses.healthReport.issue.title": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesHealthReportIssue).Title, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ses.healthReport.issue.points": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesHealthReportIssue).Points, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.ses.healthReport.issue.recommendations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesHealthReportIssue).Recommendations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.ses.contactList.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesContactList).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.ses.contactList.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesContactList).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ses.contactList.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesContactList).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ses.contactList.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesContactList).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ses.contactList.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesContactList).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ses.contactList.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesContactList).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.ses.contactList.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesContactList).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.ses.contactList.topics": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesContactList).Topics, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.ses.contactList.attributesSchema": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesContactList).AttributesSchema, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.ses.contactList.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesContactList).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.ses.contactList.topic.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesContactListTopic).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.ses.contactList.topic.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesContactListTopic).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ses.contactList.topic.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesContactListTopic).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ses.contactList.topic.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesContactListTopic).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ses.contactList.topic.defaultSubscriptionStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesContactListTopic).DefaultSubscriptionStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ses.contactList.topic.subscriptionManagementEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSesContactListTopic).SubscriptionManagementEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"aws.sns.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -64031,6 +64689,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.securityhub.softwarePackages": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsSecurityhub).SoftwarePackages, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.securityhub.subscriptions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSecurityhub).Subscriptions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.securityhub.subscription.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSecurityhubSubscription).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.securityhub.subscription.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSecurityhubSubscription).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.securityhub.subscription.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSecurityhubSubscription).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.securityhub.subscription.plan": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSecurityhubSubscription).Plan, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.securityhub.subscription.subscribedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSecurityhubSubscription).SubscribedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.securityhub.subscription.featureStatuses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSecurityhubSubscription).FeatureStatuses, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 	"aws.securityhub.hub.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -69257,6 +69943,106 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsCloudfront).FieldLevelEncryptionProfiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"aws.cloudfront.distributionTenants": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudfront).DistributionTenants, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.cloudfront.distributionTenant.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudfrontDistributionTenant).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.cloudfront.distributionTenant.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudfrontDistributionTenant).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.cloudfront.distributionTenant.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudfrontDistributionTenant).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.cloudfront.distributionTenant.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudfrontDistributionTenant).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.cloudfront.distributionTenant.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudfrontDistributionTenant).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.cloudfront.distributionTenant.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudfrontDistributionTenant).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.cloudfront.distributionTenant.distribution": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudfrontDistributionTenant).Distribution, ok = plugin.RawToTValue[*mqlAwsCloudfrontDistribution](v.Value, v.Error)
+		return
+	},
+	"aws.cloudfront.distributionTenant.connectionGroupId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudfrontDistributionTenant).ConnectionGroupId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.cloudfront.distributionTenant.domains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudfrontDistributionTenant).Domains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.cloudfront.distributionTenant.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudfrontDistributionTenant).Certificate, ok = plugin.RawToTValue[*mqlAwsAcmCertificate](v.Value, v.Error)
+		return
+	},
+	"aws.cloudfront.distributionTenant.webAcl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudfrontDistributionTenant).WebAcl, ok = plugin.RawToTValue[*mqlAwsWafAcl](v.Value, v.Error)
+		return
+	},
+	"aws.cloudfront.distributionTenant.webAclAction": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudfrontDistributionTenant).WebAclAction, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.cloudfront.distributionTenant.geoRestrictionType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudfrontDistributionTenant).GeoRestrictionType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.cloudfront.distributionTenant.geoRestrictionLocations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudfrontDistributionTenant).GeoRestrictionLocations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.cloudfront.distributionTenant.parameters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudfrontDistributionTenant).Parameters, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.cloudfront.distributionTenant.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudfrontDistributionTenant).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.cloudfront.distributionTenant.lastModifiedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudfrontDistributionTenant).LastModifiedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.cloudfront.distributionTenant.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudfrontDistributionTenant).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.cloudfront.distributionTenant.domain.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudfrontDistributionTenantDomain).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.cloudfront.distributionTenant.domain.domain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudfrontDistributionTenantDomain).Domain, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.cloudfront.distributionTenant.domain.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudfrontDistributionTenantDomain).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.cloudfront.distributionTenant.domain.statusReasonCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudfrontDistributionTenantDomain).StatusReasonCode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.cloudfront.distributionTenant.domain.statusReason": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudfrontDistributionTenantDomain).StatusReason, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.cloudfront.distributionTenant.domain.serveOn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudfrontDistributionTenantDomain).ServeOn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"aws.cloudfront.trustStore.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsCloudfrontTrustStore).__id, ok = v.Value.(string)
 		return
@@ -69475,6 +70261,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.cloudfront.distribution.managedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsCloudfrontDistribution).ManagedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.cloudfront.distribution.tenants": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudfrontDistribution).Tenants, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"aws.cloudfront.distribution.loggingConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -79097,6 +79887,42 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsLambdaFunction).DurableExecutionKmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
 		return
 	},
+	"aws.lambda.function.durableExecutionJobs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLambdaFunction).DurableExecutionJobs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.lambda.function.durableExecutionJob.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLambdaFunctionDurableExecutionJob).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.lambda.function.durableExecutionJob.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLambdaFunctionDurableExecutionJob).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lambda.function.durableExecutionJob.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLambdaFunctionDurableExecutionJob).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lambda.function.durableExecutionJob.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLambdaFunctionDurableExecutionJob).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lambda.function.durableExecutionJob.dryRun": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLambdaFunctionDurableExecutionJob).DryRun, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.lambda.function.durableExecutionJob.qualifier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLambdaFunctionDurableExecutionJob).Qualifier, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lambda.function.durableExecutionJob.startedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLambdaFunctionDurableExecutionJob).StartedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.lambda.function.durableExecutionJob.endedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLambdaFunctionDurableExecutionJob).EndedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 	"aws.lambda.function.version.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsLambdaFunctionVersion).__id, ok = v.Value.(string)
 		return
@@ -84975,6 +85801,46 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.eks.cluster.remoteNetworkConfig": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEksCluster).RemoteNetworkConfig, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"aws.eks.cluster.updates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEksCluster).Updates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.eks.update.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEksUpdate).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.eks.update.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEksUpdate).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.eks.update.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEksUpdate).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.eks.update.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEksUpdate).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.eks.update.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEksUpdate).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.eks.update.params": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEksUpdate).Params, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.eks.update.errors": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEksUpdate).Errors, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.eks.update.cancellationStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEksUpdate).CancellationStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.eks.update.cancellationReason": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEksUpdate).CancellationReason, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"aws.eks.accessEntry.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -118636,6 +119502,7 @@ type mqlAwsNetworkfirewall struct {
 	Policies                    plugin.TValue[[]any]
 	RuleGroups                  plugin.TValue[[]any]
 	TlsInspectionConfigurations plugin.TValue[[]any]
+	ContainerAssociations       plugin.TValue[[]any]
 }
 
 // createAwsNetworkfirewall creates a new instance of this resource
@@ -118737,6 +119604,221 @@ func (c *mqlAwsNetworkfirewall) GetTlsInspectionConfigurations() *plugin.TValue[
 
 		return c.tlsInspectionConfigurations()
 	})
+}
+
+func (c *mqlAwsNetworkfirewall) GetContainerAssociations() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ContainerAssociations, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.networkfirewall", c.__id, "containerAssociations")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.containerAssociations()
+	})
+}
+
+// mqlAwsNetworkfirewallContainerAssociation for the aws.networkfirewall.containerAssociation resource
+type mqlAwsNetworkfirewallContainerAssociation struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsNetworkfirewallContainerAssociationInternal it will be used here
+	Arn                      plugin.TValue[string]
+	Name                     plugin.TValue[string]
+	Description              plugin.TValue[string]
+	Region                   plugin.TValue[string]
+	Type                     plugin.TValue[string]
+	Status                   plugin.TValue[string]
+	ResolvedCidrCount        plugin.TValue[int64]
+	LastUpdatedAt            plugin.TValue[*time.Time]
+	MonitoringConfigurations plugin.TValue[[]any]
+	RuleGroups               plugin.TValue[[]any]
+	Tags                     plugin.TValue[map[string]any]
+}
+
+// createAwsNetworkfirewallContainerAssociation creates a new instance of this resource
+func createAwsNetworkfirewallContainerAssociation(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsNetworkfirewallContainerAssociation{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.networkfirewall.containerAssociation", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsNetworkfirewallContainerAssociation) MqlName() string {
+	return "aws.networkfirewall.containerAssociation"
+}
+
+func (c *mqlAwsNetworkfirewallContainerAssociation) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsNetworkfirewallContainerAssociation) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsNetworkfirewallContainerAssociation) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsNetworkfirewallContainerAssociation) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsNetworkfirewallContainerAssociation) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsNetworkfirewallContainerAssociation) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlAwsNetworkfirewallContainerAssociation) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsNetworkfirewallContainerAssociation) GetResolvedCidrCount() *plugin.TValue[int64] {
+	return &c.ResolvedCidrCount
+}
+
+func (c *mqlAwsNetworkfirewallContainerAssociation) GetLastUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.LastUpdatedAt
+}
+
+func (c *mqlAwsNetworkfirewallContainerAssociation) GetMonitoringConfigurations() *plugin.TValue[[]any] {
+	return &c.MonitoringConfigurations
+}
+
+func (c *mqlAwsNetworkfirewallContainerAssociation) GetRuleGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RuleGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.networkfirewall.containerAssociation", c.__id, "ruleGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.ruleGroups()
+	})
+}
+
+func (c *mqlAwsNetworkfirewallContainerAssociation) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+// mqlAwsNetworkfirewallContainerAssociationMonitoringConfiguration for the aws.networkfirewall.containerAssociation.monitoringConfiguration resource
+type mqlAwsNetworkfirewallContainerAssociationMonitoringConfiguration struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsNetworkfirewallContainerAssociationMonitoringConfigurationInternal
+	EcsCluster            plugin.TValue[*mqlAwsEcsCluster]
+	EksCluster            plugin.TValue[*mqlAwsEksCluster]
+	AttributeFilters      plugin.TValue[[]any]
+	AttributeFilterGroups plugin.TValue[[]any]
+}
+
+// createAwsNetworkfirewallContainerAssociationMonitoringConfiguration creates a new instance of this resource
+func createAwsNetworkfirewallContainerAssociationMonitoringConfiguration(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsNetworkfirewallContainerAssociationMonitoringConfiguration{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.networkfirewall.containerAssociation.monitoringConfiguration", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsNetworkfirewallContainerAssociationMonitoringConfiguration) MqlName() string {
+	return "aws.networkfirewall.containerAssociation.monitoringConfiguration"
+}
+
+func (c *mqlAwsNetworkfirewallContainerAssociationMonitoringConfiguration) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsNetworkfirewallContainerAssociationMonitoringConfiguration) GetEcsCluster() *plugin.TValue[*mqlAwsEcsCluster] {
+	return plugin.GetOrCompute[*mqlAwsEcsCluster](&c.EcsCluster, func() (*mqlAwsEcsCluster, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.networkfirewall.containerAssociation.monitoringConfiguration", c.__id, "ecsCluster")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsEcsCluster), nil
+			}
+		}
+
+		return c.ecsCluster()
+	})
+}
+
+func (c *mqlAwsNetworkfirewallContainerAssociationMonitoringConfiguration) GetEksCluster() *plugin.TValue[*mqlAwsEksCluster] {
+	return plugin.GetOrCompute[*mqlAwsEksCluster](&c.EksCluster, func() (*mqlAwsEksCluster, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.networkfirewall.containerAssociation.monitoringConfiguration", c.__id, "eksCluster")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsEksCluster), nil
+			}
+		}
+
+		return c.eksCluster()
+	})
+}
+
+func (c *mqlAwsNetworkfirewallContainerAssociationMonitoringConfiguration) GetAttributeFilters() *plugin.TValue[[]any] {
+	return &c.AttributeFilters
+}
+
+func (c *mqlAwsNetworkfirewallContainerAssociationMonitoringConfiguration) GetAttributeFilterGroups() *plugin.TValue[[]any] {
+	return &c.AttributeFilterGroups
 }
 
 // mqlAwsNetworkfirewallFirewall for the aws.networkfirewall.firewall resource
@@ -139167,6 +140249,9 @@ type mqlAwsSes struct {
 	ConfigurationSets plugin.TValue[[]any]
 	PricingPlan       plugin.TValue[string]
 	NextPricingPlan   plugin.TValue[string]
+	Recommendations   plugin.TValue[[]any]
+	HealthReports     plugin.TValue[[]any]
+	ContactLists      plugin.TValue[[]any]
 }
 
 // createAwsSes creates a new instance of this resource
@@ -139250,6 +140335,54 @@ func (c *mqlAwsSes) GetNextPricingPlan() *plugin.TValue[string] {
 	})
 }
 
+func (c *mqlAwsSes) GetRecommendations() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Recommendations, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.ses", c.__id, "recommendations")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.recommendations()
+	})
+}
+
+func (c *mqlAwsSes) GetHealthReports() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.HealthReports, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.ses", c.__id, "healthReports")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.healthReports()
+	})
+}
+
+func (c *mqlAwsSes) GetContactLists() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ContactLists, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.ses", c.__id, "contactLists")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.contactLists()
+	})
+}
+
 // mqlAwsSesIdentity for the aws.ses.identity resource
 type mqlAwsSesIdentity struct {
 	MqlRuntime *plugin.Runtime
@@ -139273,6 +140406,7 @@ type mqlAwsSesIdentity struct {
 	Policies                    plugin.TValue[map[string]any]
 	Tags                        plugin.TValue[map[string]any]
 	Certificates                plugin.TValue[[]any]
+	Recommendations             plugin.TValue[[]any]
 }
 
 // createAwsSesIdentity creates a new instance of this resource
@@ -139410,6 +140544,22 @@ func (c *mqlAwsSesIdentity) GetCertificates() *plugin.TValue[[]any] {
 		}
 
 		return c.certificates()
+	})
+}
+
+func (c *mqlAwsSesIdentity) GetRecommendations() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Recommendations, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.ses.identity", c.__id, "recommendations")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.recommendations()
 	})
 }
 
@@ -139602,6 +140752,494 @@ func (c *mqlAwsSesConfigurationSet) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
 	})
+}
+
+// mqlAwsSesRecommendation for the aws.ses.recommendation resource
+type mqlAwsSesRecommendation struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsSesRecommendationInternal
+	Id          plugin.TValue[string]
+	Region      plugin.TValue[string]
+	Title       plugin.TValue[string]
+	Description plugin.TValue[string]
+	Type        plugin.TValue[string]
+	Impact      plugin.TValue[string]
+	Status      plugin.TValue[string]
+	Vital       plugin.TValue[string]
+	ResourceArn plugin.TValue[string]
+	Identity    plugin.TValue[*mqlAwsSesIdentity]
+	CreatedAt   plugin.TValue[*time.Time]
+	UpdatedAt   plugin.TValue[*time.Time]
+}
+
+// createAwsSesRecommendation creates a new instance of this resource
+func createAwsSesRecommendation(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsSesRecommendation{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.ses.recommendation", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsSesRecommendation) MqlName() string {
+	return "aws.ses.recommendation"
+}
+
+func (c *mqlAwsSesRecommendation) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsSesRecommendation) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsSesRecommendation) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsSesRecommendation) GetTitle() *plugin.TValue[string] {
+	return &c.Title
+}
+
+func (c *mqlAwsSesRecommendation) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsSesRecommendation) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlAwsSesRecommendation) GetImpact() *plugin.TValue[string] {
+	return &c.Impact
+}
+
+func (c *mqlAwsSesRecommendation) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsSesRecommendation) GetVital() *plugin.TValue[string] {
+	return &c.Vital
+}
+
+func (c *mqlAwsSesRecommendation) GetResourceArn() *plugin.TValue[string] {
+	return &c.ResourceArn
+}
+
+func (c *mqlAwsSesRecommendation) GetIdentity() *plugin.TValue[*mqlAwsSesIdentity] {
+	return plugin.GetOrCompute[*mqlAwsSesIdentity](&c.Identity, func() (*mqlAwsSesIdentity, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.ses.recommendation", c.__id, "identity")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsSesIdentity), nil
+			}
+		}
+
+		return c.identity()
+	})
+}
+
+func (c *mqlAwsSesRecommendation) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsSesRecommendation) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlAwsSesHealthReport for the aws.ses.healthReport resource
+type mqlAwsSesHealthReport struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsSesHealthReportInternal it will be used here
+	Region    plugin.TValue[string]
+	Status    plugin.TValue[string]
+	Score     plugin.TValue[int64]
+	UpdatedAt plugin.TValue[*time.Time]
+	Vitals    plugin.TValue[[]any]
+}
+
+// createAwsSesHealthReport creates a new instance of this resource
+func createAwsSesHealthReport(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsSesHealthReport{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.ses.healthReport", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsSesHealthReport) MqlName() string {
+	return "aws.ses.healthReport"
+}
+
+func (c *mqlAwsSesHealthReport) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsSesHealthReport) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsSesHealthReport) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsSesHealthReport) GetScore() *plugin.TValue[int64] {
+	return &c.Score
+}
+
+func (c *mqlAwsSesHealthReport) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsSesHealthReport) GetVitals() *plugin.TValue[[]any] {
+	return &c.Vitals
+}
+
+// mqlAwsSesHealthReportVital for the aws.ses.healthReport.vital resource
+type mqlAwsSesHealthReportVital struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsSesHealthReportVitalInternal it will be used here
+	Name     plugin.TValue[string]
+	Status   plugin.TValue[string]
+	Reason   plugin.TValue[string]
+	Score    plugin.TValue[int64]
+	MaxScore plugin.TValue[int64]
+	Issues   plugin.TValue[[]any]
+}
+
+// createAwsSesHealthReportVital creates a new instance of this resource
+func createAwsSesHealthReportVital(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsSesHealthReportVital{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.ses.healthReport.vital", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsSesHealthReportVital) MqlName() string {
+	return "aws.ses.healthReport.vital"
+}
+
+func (c *mqlAwsSesHealthReportVital) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsSesHealthReportVital) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsSesHealthReportVital) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsSesHealthReportVital) GetReason() *plugin.TValue[string] {
+	return &c.Reason
+}
+
+func (c *mqlAwsSesHealthReportVital) GetScore() *plugin.TValue[int64] {
+	return &c.Score
+}
+
+func (c *mqlAwsSesHealthReportVital) GetMaxScore() *plugin.TValue[int64] {
+	return &c.MaxScore
+}
+
+func (c *mqlAwsSesHealthReportVital) GetIssues() *plugin.TValue[[]any] {
+	return &c.Issues
+}
+
+// mqlAwsSesHealthReportIssue for the aws.ses.healthReport.issue resource
+type mqlAwsSesHealthReportIssue struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsSesHealthReportIssueInternal
+	Title           plugin.TValue[string]
+	Points          plugin.TValue[int64]
+	Recommendations plugin.TValue[[]any]
+}
+
+// createAwsSesHealthReportIssue creates a new instance of this resource
+func createAwsSesHealthReportIssue(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsSesHealthReportIssue{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.ses.healthReport.issue", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsSesHealthReportIssue) MqlName() string {
+	return "aws.ses.healthReport.issue"
+}
+
+func (c *mqlAwsSesHealthReportIssue) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsSesHealthReportIssue) GetTitle() *plugin.TValue[string] {
+	return &c.Title
+}
+
+func (c *mqlAwsSesHealthReportIssue) GetPoints() *plugin.TValue[int64] {
+	return &c.Points
+}
+
+func (c *mqlAwsSesHealthReportIssue) GetRecommendations() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Recommendations, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.ses.healthReport.issue", c.__id, "recommendations")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.recommendations()
+	})
+}
+
+// mqlAwsSesContactList for the aws.ses.contactList resource
+type mqlAwsSesContactList struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsSesContactListInternal it will be used here
+	Arn              plugin.TValue[string]
+	Name             plugin.TValue[string]
+	Region           plugin.TValue[string]
+	Description      plugin.TValue[string]
+	CreatedAt        plugin.TValue[*time.Time]
+	UpdatedAt        plugin.TValue[*time.Time]
+	Topics           plugin.TValue[[]any]
+	AttributesSchema plugin.TValue[map[string]any]
+	Tags             plugin.TValue[map[string]any]
+}
+
+// createAwsSesContactList creates a new instance of this resource
+func createAwsSesContactList(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsSesContactList{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.ses.contactList", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsSesContactList) MqlName() string {
+	return "aws.ses.contactList"
+}
+
+func (c *mqlAwsSesContactList) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsSesContactList) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsSesContactList) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsSesContactList) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsSesContactList) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsSesContactList) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsSesContactList) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsSesContactList) GetTopics() *plugin.TValue[[]any] {
+	return &c.Topics
+}
+
+func (c *mqlAwsSesContactList) GetAttributesSchema() *plugin.TValue[map[string]any] {
+	return &c.AttributesSchema
+}
+
+func (c *mqlAwsSesContactList) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+// mqlAwsSesContactListTopic for the aws.ses.contactList.topic resource
+type mqlAwsSesContactListTopic struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsSesContactListTopicInternal it will be used here
+	Name                          plugin.TValue[string]
+	DisplayName                   plugin.TValue[string]
+	Description                   plugin.TValue[string]
+	DefaultSubscriptionStatus     plugin.TValue[string]
+	SubscriptionManagementEnabled plugin.TValue[bool]
+}
+
+// createAwsSesContactListTopic creates a new instance of this resource
+func createAwsSesContactListTopic(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsSesContactListTopic{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.ses.contactList.topic", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsSesContactListTopic) MqlName() string {
+	return "aws.ses.contactList.topic"
+}
+
+func (c *mqlAwsSesContactListTopic) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsSesContactListTopic) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsSesContactListTopic) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlAwsSesContactListTopic) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsSesContactListTopic) GetDefaultSubscriptionStatus() *plugin.TValue[string] {
+	return &c.DefaultSubscriptionStatus
+}
+
+func (c *mqlAwsSesContactListTopic) GetSubscriptionManagementEnabled() *plugin.TValue[bool] {
+	return &c.SubscriptionManagementEnabled
 }
 
 // mqlAwsSns for the aws.sns resource
@@ -150562,6 +152200,7 @@ type mqlAwsSecurityhub struct {
 	Hubs                  plugin.TValue[[]any]
 	ConfigurationPolicies plugin.TValue[[]any]
 	SoftwarePackages      plugin.TValue[[]any]
+	Subscriptions         plugin.TValue[[]any]
 }
 
 // createAwsSecurityhub creates a new instance of this resource
@@ -150647,6 +152286,91 @@ func (c *mqlAwsSecurityhub) GetSoftwarePackages() *plugin.TValue[[]any] {
 
 		return c.softwarePackages()
 	})
+}
+
+func (c *mqlAwsSecurityhub) GetSubscriptions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Subscriptions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.securityhub", c.__id, "subscriptions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.subscriptions()
+	})
+}
+
+// mqlAwsSecurityhubSubscription for the aws.securityhub.subscription resource
+type mqlAwsSecurityhubSubscription struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsSecurityhubSubscriptionInternal it will be used here
+	Arn             plugin.TValue[string]
+	Region          plugin.TValue[string]
+	Plan            plugin.TValue[string]
+	SubscribedAt    plugin.TValue[*time.Time]
+	FeatureStatuses plugin.TValue[map[string]any]
+}
+
+// createAwsSecurityhubSubscription creates a new instance of this resource
+func createAwsSecurityhubSubscription(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsSecurityhubSubscription{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.securityhub.subscription", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsSecurityhubSubscription) MqlName() string {
+	return "aws.securityhub.subscription"
+}
+
+func (c *mqlAwsSecurityhubSubscription) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsSecurityhubSubscription) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsSecurityhubSubscription) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsSecurityhubSubscription) GetPlan() *plugin.TValue[string] {
+	return &c.Plan
+}
+
+func (c *mqlAwsSecurityhubSubscription) GetSubscribedAt() *plugin.TValue[*time.Time] {
+	return &c.SubscribedAt
+}
+
+func (c *mqlAwsSecurityhubSubscription) GetFeatureStatuses() *plugin.TValue[map[string]any] {
+	return &c.FeatureStatuses
 }
 
 // mqlAwsSecurityhubHub for the aws.securityhub.hub resource
@@ -165147,6 +166871,7 @@ type mqlAwsCloudfront struct {
 	KeyGroups                    plugin.TValue[[]any]
 	FieldLevelEncryptionConfigs  plugin.TValue[[]any]
 	FieldLevelEncryptionProfiles plugin.TValue[[]any]
+	DistributionTenants          plugin.TValue[[]any]
 }
 
 // createAwsCloudfront creates a new instance of this resource
@@ -165410,6 +167135,260 @@ func (c *mqlAwsCloudfront) GetFieldLevelEncryptionProfiles() *plugin.TValue[[]an
 	})
 }
 
+func (c *mqlAwsCloudfront) GetDistributionTenants() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DistributionTenants, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.cloudfront", c.__id, "distributionTenants")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.distributionTenants()
+	})
+}
+
+// mqlAwsCloudfrontDistributionTenant for the aws.cloudfront.distributionTenant resource
+type mqlAwsCloudfrontDistributionTenant struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsCloudfrontDistributionTenantInternal
+	Arn                     plugin.TValue[string]
+	Id                      plugin.TValue[string]
+	Name                    plugin.TValue[string]
+	Status                  plugin.TValue[string]
+	Enabled                 plugin.TValue[bool]
+	Distribution            plugin.TValue[*mqlAwsCloudfrontDistribution]
+	ConnectionGroupId       plugin.TValue[string]
+	Domains                 plugin.TValue[[]any]
+	Certificate             plugin.TValue[*mqlAwsAcmCertificate]
+	WebAcl                  plugin.TValue[*mqlAwsWafAcl]
+	WebAclAction            plugin.TValue[string]
+	GeoRestrictionType      plugin.TValue[string]
+	GeoRestrictionLocations plugin.TValue[[]any]
+	Parameters              plugin.TValue[map[string]any]
+	CreatedAt               plugin.TValue[*time.Time]
+	LastModifiedAt          plugin.TValue[*time.Time]
+	Tags                    plugin.TValue[map[string]any]
+}
+
+// createAwsCloudfrontDistributionTenant creates a new instance of this resource
+func createAwsCloudfrontDistributionTenant(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsCloudfrontDistributionTenant{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.cloudfront.distributionTenant", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsCloudfrontDistributionTenant) MqlName() string {
+	return "aws.cloudfront.distributionTenant"
+}
+
+func (c *mqlAwsCloudfrontDistributionTenant) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsCloudfrontDistributionTenant) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsCloudfrontDistributionTenant) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsCloudfrontDistributionTenant) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsCloudfrontDistributionTenant) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsCloudfrontDistributionTenant) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlAwsCloudfrontDistributionTenant) GetDistribution() *plugin.TValue[*mqlAwsCloudfrontDistribution] {
+	return plugin.GetOrCompute[*mqlAwsCloudfrontDistribution](&c.Distribution, func() (*mqlAwsCloudfrontDistribution, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.cloudfront.distributionTenant", c.__id, "distribution")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsCloudfrontDistribution), nil
+			}
+		}
+
+		return c.distribution()
+	})
+}
+
+func (c *mqlAwsCloudfrontDistributionTenant) GetConnectionGroupId() *plugin.TValue[string] {
+	return &c.ConnectionGroupId
+}
+
+func (c *mqlAwsCloudfrontDistributionTenant) GetDomains() *plugin.TValue[[]any] {
+	return &c.Domains
+}
+
+func (c *mqlAwsCloudfrontDistributionTenant) GetCertificate() *plugin.TValue[*mqlAwsAcmCertificate] {
+	return plugin.GetOrCompute[*mqlAwsAcmCertificate](&c.Certificate, func() (*mqlAwsAcmCertificate, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.cloudfront.distributionTenant", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsAcmCertificate), nil
+			}
+		}
+
+		return c.certificate()
+	})
+}
+
+func (c *mqlAwsCloudfrontDistributionTenant) GetWebAcl() *plugin.TValue[*mqlAwsWafAcl] {
+	return plugin.GetOrCompute[*mqlAwsWafAcl](&c.WebAcl, func() (*mqlAwsWafAcl, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.cloudfront.distributionTenant", c.__id, "webAcl")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsWafAcl), nil
+			}
+		}
+
+		return c.webAcl()
+	})
+}
+
+func (c *mqlAwsCloudfrontDistributionTenant) GetWebAclAction() *plugin.TValue[string] {
+	return &c.WebAclAction
+}
+
+func (c *mqlAwsCloudfrontDistributionTenant) GetGeoRestrictionType() *plugin.TValue[string] {
+	return &c.GeoRestrictionType
+}
+
+func (c *mqlAwsCloudfrontDistributionTenant) GetGeoRestrictionLocations() *plugin.TValue[[]any] {
+	return &c.GeoRestrictionLocations
+}
+
+func (c *mqlAwsCloudfrontDistributionTenant) GetParameters() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Parameters, func() (map[string]any, error) {
+		return c.parameters()
+	})
+}
+
+func (c *mqlAwsCloudfrontDistributionTenant) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsCloudfrontDistributionTenant) GetLastModifiedAt() *plugin.TValue[*time.Time] {
+	return &c.LastModifiedAt
+}
+
+func (c *mqlAwsCloudfrontDistributionTenant) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsCloudfrontDistributionTenantDomain for the aws.cloudfront.distributionTenant.domain resource
+type mqlAwsCloudfrontDistributionTenantDomain struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsCloudfrontDistributionTenantDomainInternal it will be used here
+	Domain           plugin.TValue[string]
+	Status           plugin.TValue[string]
+	StatusReasonCode plugin.TValue[string]
+	StatusReason     plugin.TValue[string]
+	ServeOn          plugin.TValue[string]
+}
+
+// createAwsCloudfrontDistributionTenantDomain creates a new instance of this resource
+func createAwsCloudfrontDistributionTenantDomain(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsCloudfrontDistributionTenantDomain{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.cloudfront.distributionTenant.domain", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsCloudfrontDistributionTenantDomain) MqlName() string {
+	return "aws.cloudfront.distributionTenant.domain"
+}
+
+func (c *mqlAwsCloudfrontDistributionTenantDomain) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsCloudfrontDistributionTenantDomain) GetDomain() *plugin.TValue[string] {
+	return &c.Domain
+}
+
+func (c *mqlAwsCloudfrontDistributionTenantDomain) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsCloudfrontDistributionTenantDomain) GetStatusReasonCode() *plugin.TValue[string] {
+	return &c.StatusReasonCode
+}
+
+func (c *mqlAwsCloudfrontDistributionTenantDomain) GetStatusReason() *plugin.TValue[string] {
+	return &c.StatusReason
+}
+
+func (c *mqlAwsCloudfrontDistributionTenantDomain) GetServeOn() *plugin.TValue[string] {
+	return &c.ServeOn
+}
+
 // mqlAwsCloudfrontTrustStore for the aws.cloudfront.trustStore resource
 type mqlAwsCloudfrontTrustStore struct {
 	MqlRuntime *plugin.Runtime
@@ -165635,6 +167614,7 @@ type mqlAwsCloudfrontDistribution struct {
 	CallerReference              plugin.TValue[string]
 	Tags                         plugin.TValue[map[string]any]
 	ManagedBy                    plugin.TValue[string]
+	Tenants                      plugin.TValue[[]any]
 }
 
 // createAwsCloudfrontDistribution creates a new instance of this resource
@@ -165867,6 +167847,22 @@ func (c *mqlAwsCloudfrontDistribution) GetTags() *plugin.TValue[map[string]any] 
 func (c *mqlAwsCloudfrontDistribution) GetManagedBy() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.ManagedBy, func() (string, error) {
 		return c.managedBy()
+	})
+}
+
+func (c *mqlAwsCloudfrontDistribution) GetTenants() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Tenants, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.cloudfront.distribution", c.__id, "tenants")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.tenants()
 	})
 }
 
@@ -189250,6 +191246,7 @@ type mqlAwsLambdaFunction struct {
 	CustomerManagedRuntimeAlias   plugin.TValue[string]
 	AcceleratorMemorySize         plugin.TValue[int64]
 	DurableExecutionKmsKey        plugin.TValue[*mqlAwsKmsKey]
+	DurableExecutionJobs          plugin.TValue[[]any]
 }
 
 // createAwsLambdaFunction creates a new instance of this resource
@@ -189839,6 +191836,101 @@ func (c *mqlAwsLambdaFunction) GetDurableExecutionKmsKey() *plugin.TValue[*mqlAw
 
 		return c.durableExecutionKmsKey()
 	})
+}
+
+func (c *mqlAwsLambdaFunction) GetDurableExecutionJobs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DurableExecutionJobs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.lambda.function", c.__id, "durableExecutionJobs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.durableExecutionJobs()
+	})
+}
+
+// mqlAwsLambdaFunctionDurableExecutionJob for the aws.lambda.function.durableExecutionJob resource
+type mqlAwsLambdaFunctionDurableExecutionJob struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsLambdaFunctionDurableExecutionJobInternal it will be used here
+	Id        plugin.TValue[string]
+	Type      plugin.TValue[string]
+	Status    plugin.TValue[string]
+	DryRun    plugin.TValue[bool]
+	Qualifier plugin.TValue[string]
+	StartedAt plugin.TValue[*time.Time]
+	EndedAt   plugin.TValue[*time.Time]
+}
+
+// createAwsLambdaFunctionDurableExecutionJob creates a new instance of this resource
+func createAwsLambdaFunctionDurableExecutionJob(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsLambdaFunctionDurableExecutionJob{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.lambda.function.durableExecutionJob", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsLambdaFunctionDurableExecutionJob) MqlName() string {
+	return "aws.lambda.function.durableExecutionJob"
+}
+
+func (c *mqlAwsLambdaFunctionDurableExecutionJob) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsLambdaFunctionDurableExecutionJob) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsLambdaFunctionDurableExecutionJob) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlAwsLambdaFunctionDurableExecutionJob) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsLambdaFunctionDurableExecutionJob) GetDryRun() *plugin.TValue[bool] {
+	return &c.DryRun
+}
+
+func (c *mqlAwsLambdaFunctionDurableExecutionJob) GetQualifier() *plugin.TValue[string] {
+	return &c.Qualifier
+}
+
+func (c *mqlAwsLambdaFunctionDurableExecutionJob) GetStartedAt() *plugin.TValue[*time.Time] {
+	return &c.StartedAt
+}
+
+func (c *mqlAwsLambdaFunctionDurableExecutionJob) GetEndedAt() *plugin.TValue[*time.Time] {
+	return &c.EndedAt
 }
 
 // mqlAwsLambdaFunctionVersion for the aws.lambda.function.version resource
@@ -203770,6 +205862,7 @@ type mqlAwsEksCluster struct {
 	ComputeConfig                           plugin.TValue[any]
 	StorageConfig                           plugin.TValue[any]
 	RemoteNetworkConfig                     plugin.TValue[any]
+	Updates                                 plugin.TValue[[]any]
 }
 
 // createAwsEksCluster creates a new instance of this resource
@@ -204275,6 +206368,106 @@ func (c *mqlAwsEksCluster) GetRemoteNetworkConfig() *plugin.TValue[any] {
 	return plugin.GetOrCompute[any](&c.RemoteNetworkConfig, func() (any, error) {
 		return c.remoteNetworkConfig()
 	})
+}
+
+func (c *mqlAwsEksCluster) GetUpdates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Updates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.eks.cluster", c.__id, "updates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.updates()
+	})
+}
+
+// mqlAwsEksUpdate for the aws.eks.update resource
+type mqlAwsEksUpdate struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsEksUpdateInternal it will be used here
+	Id                 plugin.TValue[string]
+	Type               plugin.TValue[string]
+	Status             plugin.TValue[string]
+	CreatedAt          plugin.TValue[*time.Time]
+	Params             plugin.TValue[map[string]any]
+	Errors             plugin.TValue[[]any]
+	CancellationStatus plugin.TValue[string]
+	CancellationReason plugin.TValue[string]
+}
+
+// createAwsEksUpdate creates a new instance of this resource
+func createAwsEksUpdate(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsEksUpdate{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.eks.update", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsEksUpdate) MqlName() string {
+	return "aws.eks.update"
+}
+
+func (c *mqlAwsEksUpdate) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsEksUpdate) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsEksUpdate) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlAwsEksUpdate) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsEksUpdate) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsEksUpdate) GetParams() *plugin.TValue[map[string]any] {
+	return &c.Params
+}
+
+func (c *mqlAwsEksUpdate) GetErrors() *plugin.TValue[[]any] {
+	return &c.Errors
+}
+
+func (c *mqlAwsEksUpdate) GetCancellationStatus() *plugin.TValue[string] {
+	return &c.CancellationStatus
+}
+
+func (c *mqlAwsEksUpdate) GetCancellationReason() *plugin.TValue[string] {
+	return &c.CancellationReason
 }
 
 // mqlAwsEksAccessEntry for the aws.eks.accessEntry resource

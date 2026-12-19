@@ -21,7 +21,8 @@ func TestFeatureFlagEnvironmentArgs(t *testing.T) {
 		"id": "44444444-4444-4444-4444-444444444444", "type": "environments",
 		"attributes": {"name": "production", "is_production": true, "require_feature_flag_approval": true,
 			"queries": ["env:prod"], "subject_authorization_state": "enabled",
-			"subject_authorization_oidc_provider_id": "55555555-5555-5555-5555-555555555555"}
+			"subject_authorization_oidc_provider_id": "55555555-5555-5555-5555-555555555555",
+			"terraform_managed": true}
 	}`)
 	args := featureFlagEnvironmentArgs(e)
 	for field, want := range map[string]any{
@@ -30,6 +31,7 @@ func TestFeatureFlagEnvironmentArgs(t *testing.T) {
 		"requireFeatureFlagApproval":         true,
 		"subjectAuthorizationState":          "enabled",
 		"subjectAuthorizationOidcProviderId": "55555555-5555-5555-5555-555555555555",
+		"terraformManaged":                   true,
 	} {
 		if got := args[field].Value; got != want {
 			t.Errorf("expected %s %v, got %v", field, want, got)
@@ -39,7 +41,7 @@ func TestFeatureFlagEnvironmentArgs(t *testing.T) {
 	// Synthetic: an environment reporting none of the optional settings. An
 	// unknown approval requirement read as false would fail a correct check.
 	bare := featureFlagEnvironmentArgs(decodeAs[datadogV2.Environment](t, `{"id":"66666666-6666-6666-6666-666666666666","type":"environments","attributes":{"name":"dev","subject_authorization_oidc_provider_id":null}}`))
-	for _, field := range []string{"isProduction", "requireFeatureFlagApproval", "subjectAuthorizationState", "subjectAuthorizationOidcProviderId"} {
+	for _, field := range []string{"isProduction", "requireFeatureFlagApproval", "subjectAuthorizationState", "subjectAuthorizationOidcProviderId", "terraformManaged"} {
 		if v := bare[field].Value; v != nil {
 			t.Errorf("expected %s to be null, got %v", field, v)
 		}

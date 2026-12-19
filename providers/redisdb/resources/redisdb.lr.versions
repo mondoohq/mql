@@ -29,6 +29,10 @@ redisdb.config.save 13.0.0
 redisdb.instance 13.0.0
 redisdb.instance.aclFile 13.0.0
 redisdb.instance.aclPubsubDefault 13.0.3
+redisdb.instance.backupEndedAt 14.1.2
+redisdb.instance.backupError 14.1.2
+redisdb.instance.backupStartedAt 14.1.2
+redisdb.instance.backupState 14.1.2
 redisdb.instance.bind 13.0.0
 redisdb.instance.bindsAllInterfaces 13.0.0
 redisdb.instance.config 13.0.0

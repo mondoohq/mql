@@ -334,9 +334,21 @@ type mqlClaudeOrganizationAnalyticsProjectEntryInternal struct {
 // holds the seven complete days before today; activity for today is
 // typically published a day later.
 func analyticsProjectWindow(now time.Time) (time.Time, time.Time) {
-	d := now.UTC()
-	return analyticsWindowStart(now), time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, time.UTC)
+	return analyticsDayWindow(now, 7)
 }
+
+// analyticsDayWindow is the window of the given number of complete UTC days
+// before today, for the reports that take whole days with an exclusive end
+// date.
+func analyticsDayWindow(now time.Time, days int) (time.Time, time.Time) {
+	d := now.UTC()
+	end := time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, time.UTC)
+	return end.AddDate(0, 0, -days), end
+}
+
+// analyticsUserWindowDays is the window the per-user report covers. The
+// report withholds the tagged request count for a window over 31 days.
+const analyticsUserWindowDays = 30
 
 func analyticsProjectArgs(scope string, start, end time.Time, item anthropic.BetaAnalyticsSessionProjectActivity) map[string]*llx.RawData {
 	return map[string]*llx.RawData{
@@ -425,4 +437,245 @@ func (r *mqlClaudeOrganizationAnalyticsProjectEntry) rbacGroup() (*mqlClaudeOrga
 		return nil, nil
 	}
 	return group, nil
+}
+
+// claude.organization.analyticsUserEntry
+
+type mqlClaudeOrganizationAnalyticsUserEntryInternal struct {
+	cacheUserID string
+}
+
+func analyticsUserArgs(start, end time.Time, item anthropic.AnalyticsUserActivity) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":                       llx.StringData("user/" + start.UTC().Format(time.DateOnly) + "/" + item.User.ID),
+		"startingAt":                 llx.TimeData(start),
+		"endingAt":                   llx.TimeData(end),
+		"emailAddress":               llx.StringDataPtr(nullableString(item.User.EmailAddress)),
+		"lastActivityAt":             llx.TimeDataPtr(nullableTime(item.LastActivityDate)),
+		"webSearchCount":             nullableRequests(item.JSON.WebSearchCount.Valid(), item.WebSearchCount),
+		"taggedRequestCount":         nullableRequests(item.JSON.ClaudeAppsTaggedRequestCount.Valid(), item.ClaudeAppsTaggedRequestCount),
+		"connectorFileUploadCount":   nullableRequests(item.JSON.ConnectorFileUploadCount.Valid(), item.ConnectorFileUploadCount),
+		"connectorFileDownloadCount": nullableRequests(item.JSON.ConnectorFileDownloadCount.Valid(), item.ConnectorFileDownloadCount),
+	}
+}
+
+func (r *mqlClaudeOrganization) analyticsUsers() ([]any, error) {
+	client, err := adminSDKClient(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	start, end := analyticsDayWindow(time.Now(), analyticsUserWindowDays)
+	items, err := collectCursorPages(client.Organization.Analytics.Users.List(context.Background(),
+		anthropic.OrganizationAnalyticsUserListParams{
+			StartingDate: anthropic.Time(start),
+			EndingDate:   anthropic.Time(end),
+			Limit:        anthropic.Int(1000),
+		}))
+	if err != nil {
+		return nil, classifyAnalyticsError(fmt.Errorf("listing user analytics: %w", err))
+	}
+
+	res := make([]any, 0, len(items))
+	for _, item := range items {
+		mqlEntry, err := CreateResource(r.MqlRuntime, "claude.organization.analyticsUserEntry", analyticsUserArgs(start, end, item))
+		if err != nil {
+			return nil, err
+		}
+		mqlEntry.(*mqlClaudeOrganizationAnalyticsUserEntry).cacheUserID = item.User.ID
+		res = append(res, mqlEntry)
+	}
+	return res, nil
+}
+
+func (r *mqlClaudeOrganizationAnalyticsUserEntry) member() (*mqlClaudeOrganizationMember, error) {
+	member, ok, err := lookupMember(r.MqlRuntime, r.cacheUserID)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		r.Member.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	return member, nil
+}
+
+// lookupPlugin resolves a Plugins API id against the organization's cached
+// plugin list.
+func lookupPlugin(runtime *plugin.Runtime, id string) (*mqlClaudeOrganizationPlugin, bool, error) {
+	return lookupOrganizationChild[*mqlClaudeOrganizationPlugin](runtime, id, (*mqlClaudeOrganization).GetPlugins)
+}
+
+// claude.organization.analyticsPluginEntry
+
+type mqlClaudeOrganizationAnalyticsPluginEntryInternal struct {
+	cachePluginID string
+}
+
+// analyticsPluginArgs maps a plugin activity row onto resource arguments.
+// The row's plugin_id carries the qualified name today and a Plugins API id
+// in a later API version, so the plugin is keyed by organization_plugin_id
+// and the row by every name it carries.
+func analyticsPluginArgs(start, end time.Time, item anthropic.AnalyticsPluginActivity) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id": llx.StringData("plugin/" + start.UTC().Format(time.DateOnly) + "/" + item.Product + "/" +
+			item.OrganizationPluginID + "/" + item.QualifiedPluginName + "/" + item.PluginName),
+		"startingAt":      llx.TimeData(start),
+		"endingAt":        llx.TimeData(end),
+		"name":            llx.StringDataPtr(nullableString(item.PluginName)),
+		"qualifiedName":   llx.StringDataPtr(nullableString(item.QualifiedPluginName)),
+		"product":         llx.StringDataPtr(nullableString(item.Product)),
+		"installCount":    nullableRequests(item.JSON.InstallCount.Valid(), item.InstallCount),
+		"invocationCount": nullableRequests(item.JSON.InvocationCount.Valid(), item.InvocationCount),
+		"userCount":       nullableRequests(item.JSON.DistinctUserCount.Valid(), item.DistinctUserCount),
+	}
+}
+
+func (r *mqlClaudeOrganization) analyticsPlugins() ([]any, error) {
+	client, err := adminSDKClient(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	start, end := analyticsDayWindow(time.Now(), 7)
+	items, err := collectCursorPages(client.Organization.Analytics.Plugins.List(context.Background(),
+		anthropic.OrganizationAnalyticsPluginListParams{
+			StartingDate: anthropic.Time(start),
+			EndingDate:   anthropic.Time(end),
+			GroupBy:      []anthropic.AnalyticsPluginGroupBy{anthropic.AnalyticsPluginGroupByProduct},
+			Limit:        anthropic.Int(1000),
+		}))
+	if err != nil {
+		return nil, classifyAnalyticsError(fmt.Errorf("listing plugin analytics: %w", err))
+	}
+
+	res := make([]any, 0, len(items))
+	for _, item := range items {
+		mqlEntry, err := CreateResource(r.MqlRuntime, "claude.organization.analyticsPluginEntry", analyticsPluginArgs(start, end, item))
+		if err != nil {
+			return nil, err
+		}
+		mqlEntry.(*mqlClaudeOrganizationAnalyticsPluginEntry).cachePluginID = item.OrganizationPluginID
+		res = append(res, mqlEntry)
+	}
+	return res, nil
+}
+
+func (r *mqlClaudeOrganizationAnalyticsPluginEntry) plugin() (*mqlClaudeOrganizationPlugin, error) {
+	p, ok, err := lookupPlugin(r.MqlRuntime, r.cachePluginID)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		r.Plugin.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	return p, nil
+}
+
+// claude.organization.analyticsConnectorEntry
+
+func analyticsConnectorArgs(start, end time.Time, item anthropic.AnalyticsConnectorActivity) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":                    llx.StringData("connector/" + start.UTC().Format(time.DateOnly) + "/" + item.Product + "/" + item.ConnectorName),
+		"startingAt":              llx.TimeData(start),
+		"endingAt":                llx.TimeData(end),
+		"name":                    llx.StringDataPtr(nullableString(item.ConnectorName)),
+		"displayName":             llx.StringDataPtr(nullableString(item.ConnectorDisplayName)),
+		"product":                 llx.StringDataPtr(nullableString(item.Product)),
+		"readCallCount":           nullableRequests(item.JSON.ReadCallCount.Valid(), item.ReadCallCount),
+		"writeCallCount":          nullableRequests(item.JSON.WriteCallCount.Valid(), item.WriteCallCount),
+		"unclassifiedCallCount":   nullableRequests(item.JSON.UnclassifiedCallCount.Valid(), item.UnclassifiedCallCount),
+		"userCount":               nullableRequests(item.JSON.DistinctUserCount.Valid(), item.DistinctUserCount),
+		"individualAuthUserCount": nullableRequests(item.JSON.IndividualAuthDistinctUserCount.Valid(), item.IndividualAuthDistinctUserCount),
+		"managedAuthUserCount":    nullableRequests(item.JSON.ManagedAuthDistinctUserCount.Valid(), item.ManagedAuthDistinctUserCount),
+	}
+}
+
+func (r *mqlClaudeOrganization) analyticsConnectors() ([]any, error) {
+	client, err := adminSDKClient(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	start, end := analyticsDayWindow(time.Now(), 7)
+	items, err := collectCursorPages(client.Organization.Analytics.Connectors.List(context.Background(),
+		anthropic.OrganizationAnalyticsConnectorListParams{
+			StartingDate: anthropic.Time(start),
+			EndingDate:   anthropic.Time(end),
+			GroupBy:      []anthropic.AnalyticsConnectorGroupBy{anthropic.AnalyticsConnectorGroupByProduct},
+			Limit:        anthropic.Int(1000),
+		}))
+	if err != nil {
+		return nil, classifyAnalyticsError(fmt.Errorf("listing connector analytics: %w", err))
+	}
+
+	res := make([]any, 0, len(items))
+	for _, item := range items {
+		mqlEntry, err := CreateResource(r.MqlRuntime, "claude.organization.analyticsConnectorEntry", analyticsConnectorArgs(start, end, item))
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, mqlEntry)
+	}
+	return res, nil
+}
+
+// claude.organization.analyticsSkillEntry
+
+type mqlClaudeOrganizationAnalyticsSkillEntryInternal struct {
+	cachePluginID string
+}
+
+func analyticsSkillArgs(start, end time.Time, item anthropic.AnalyticsSkillActivity) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":                  llx.StringData("skill/" + start.UTC().Format(time.DateOnly) + "/" + item.PluginID + "/" + item.SkillName),
+		"startingAt":            llx.TimeData(start),
+		"endingAt":              llx.TimeData(end),
+		"name":                  llx.StringDataPtr(nullableString(item.SkillName)),
+		"displayName":           llx.StringDataPtr(nullableString(item.SkillDisplayName)),
+		"shareStatus":           llx.StringDataPtr(nullableString(string(item.ShareStatus))),
+		"invocationCount":       nullableRequests(item.JSON.InvocationCount.Valid(), item.InvocationCount),
+		"userCount":             nullableRequests(item.JSON.DistinctUserCount.Valid(), item.DistinctUserCount),
+		"estimatedOverageSpend": llx.StringDataPtr(nullableString(item.EstimatedOverageSpend)),
+		"listAmount":            llx.StringDataPtr(nullableString(item.AttributedListPrice)),
+		"currency":              llx.StringDataPtr(nullableString(item.Currency)),
+	}
+}
+
+func (r *mqlClaudeOrganization) analyticsSkills() ([]any, error) {
+	client, err := adminSDKClient(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	start, end := analyticsDayWindow(time.Now(), 7)
+	items, err := collectCursorPages(client.Organization.Analytics.Skills.List(context.Background(),
+		anthropic.OrganizationAnalyticsSkillListParams{
+			StartingDate: anthropic.Time(start),
+			EndingDate:   anthropic.Time(end),
+			Limit:        anthropic.Int(1000),
+		}))
+	if err != nil {
+		return nil, classifyAnalyticsError(fmt.Errorf("listing skill analytics: %w", err))
+	}
+
+	res := make([]any, 0, len(items))
+	for _, item := range items {
+		mqlEntry, err := CreateResource(r.MqlRuntime, "claude.organization.analyticsSkillEntry", analyticsSkillArgs(start, end, item))
+		if err != nil {
+			return nil, err
+		}
+		mqlEntry.(*mqlClaudeOrganizationAnalyticsSkillEntry).cachePluginID = item.PluginID
+		res = append(res, mqlEntry)
+	}
+	return res, nil
+}
+
+func (r *mqlClaudeOrganizationAnalyticsSkillEntry) plugin() (*mqlClaudeOrganizationPlugin, error) {
+	p, ok, err := lookupPlugin(r.MqlRuntime, r.cachePluginID)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		r.Plugin.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	return p, nil
 }

@@ -5,6 +5,7 @@ package resources
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/DataDog/datadog-api-client-go/v2/api/datadogV2"
+	"go.mondoo.com/mql/llx"
 )
 
 func decodeLogsArchiveDestination(t *testing.T, payload string) datadogV2.LogsArchiveDestination {
@@ -181,5 +183,52 @@ func TestListRUMArchiveConfigsPaginates(t *testing.T) {
 	}
 	if got := args["retentionDays"].Value; got != int64(1) {
 		t.Fatalf("unexpected retentionDays %v", got)
+	}
+}
+
+func TestFetchRUMGeoIPProcessing(t *testing.T) {
+	const appId = "6f1c2a4e-8b3d-4c5a-9e7f-0a1b2c3d4e5f"
+	status := http.StatusOK
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.Contains(r.URL.Path, appId) {
+			t.Errorf("expected the application id in the path, got %q", r.URL.Path)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		if status != http.StatusOK {
+			fmt.Fprint(w, `{"errors":["denied"]}`)
+			return
+		}
+		// Synthetic: an application dropping client IPs but keeping
+		// geolocation, field names from the SDK's RUMGeoIPProcessingResponse;
+		// no target showed this.
+		fmt.Fprintf(w, `{"data":{"id":%q,"type":"rum_geoip_processing","attributes":{"remove_ip":true,"remove_geo":false}}}`, appId)
+	}))
+	defer srv.Close()
+	client, ctx := testApiClient(t, srv)
+	api := datadogV2.NewRUMApi(client)
+
+	attrs, err := fetchRUMGeoIPProcessing(ctx, api, appId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if attrs == nil || !attrs.RemoveIp || attrs.RemoveGeo {
+		t.Fatalf("expected remove_ip true and remove_geo false, got %+v", attrs)
+	}
+
+	// Synthetic: an application with no GeoIP settings reads null, not false.
+	status = http.StatusNotFound
+	attrs, err = fetchRUMGeoIPProcessing(ctx, api, appId)
+	if err != nil || attrs != nil {
+		t.Fatalf("expected no settings and no error on 404, got %+v, %v", attrs, err)
+	}
+
+	status = http.StatusForbidden
+	if _, err = fetchRUMGeoIPProcessing(ctx, api, appId); !errors.Is(err, llx.ErrForbidden) {
+		t.Fatalf("expected a forbidden error, got %v", err)
+	}
+
+	if _, err = fetchRUMGeoIPProcessing(ctx, api, "app-1"); err == nil {
+		t.Fatal("expected an error for an application id that is not a UUID")
 	}
 }

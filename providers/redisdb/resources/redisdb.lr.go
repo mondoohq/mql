@@ -7,6 +7,7 @@ package resources
 
 import (
 	"errors"
+	"time"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -192,6 +193,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"redisdb.instance.config": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlRedisdbInstance).GetConfig()).ToDataRes(types.Resource("redisdb.config"))
 	},
+	"redisdb.instance.backupState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedisdbInstance).GetBackupState()).ToDataRes(types.String)
+	},
+	"redisdb.instance.backupError": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedisdbInstance).GetBackupError()).ToDataRes(types.String)
+	},
+	"redisdb.instance.backupStartedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedisdbInstance).GetBackupStartedAt()).ToDataRes(types.Time)
+	},
+	"redisdb.instance.backupEndedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedisdbInstance).GetBackupEndedAt()).ToDataRes(types.Time)
+	},
 	"redisdb.acl.user.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlRedisdbAclUser).GetName()).ToDataRes(types.String)
 	},
@@ -373,6 +386,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"redisdb.instance.config": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlRedisdbInstance).Config, ok = plugin.RawToTValue[*mqlRedisdbConfig](v.Value, v.Error)
+		return
+	},
+	"redisdb.instance.backupState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedisdbInstance).BackupState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"redisdb.instance.backupError": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedisdbInstance).BackupError, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"redisdb.instance.backupStartedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedisdbInstance).BackupStartedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"redisdb.instance.backupEndedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedisdbInstance).BackupEndedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"redisdb.acl.user.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -569,6 +598,10 @@ type mqlRedisdbInstance struct {
 	AclPubsubDefault       plugin.TValue[string]
 	Users                  plugin.TValue[[]any]
 	Config                 plugin.TValue[*mqlRedisdbConfig]
+	BackupState            plugin.TValue[string]
+	BackupError            plugin.TValue[string]
+	BackupStartedAt        plugin.TValue[*time.Time]
+	BackupEndedAt          plugin.TValue[*time.Time]
 }
 
 // createRedisdbInstance creates a new instance of this resource
@@ -724,6 +757,30 @@ func (c *mqlRedisdbInstance) GetConfig() *plugin.TValue[*mqlRedisdbConfig] {
 		}
 
 		return c.config()
+	})
+}
+
+func (c *mqlRedisdbInstance) GetBackupState() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.BackupState, func() (string, error) {
+		return c.backupState()
+	})
+}
+
+func (c *mqlRedisdbInstance) GetBackupError() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.BackupError, func() (string, error) {
+		return c.backupError()
+	})
+}
+
+func (c *mqlRedisdbInstance) GetBackupStartedAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.BackupStartedAt, func() (*time.Time, error) {
+		return c.backupStartedAt()
+	})
+}
+
+func (c *mqlRedisdbInstance) GetBackupEndedAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.BackupEndedAt, func() (*time.Time, error) {
+		return c.backupEndedAt()
 	})
 }
 

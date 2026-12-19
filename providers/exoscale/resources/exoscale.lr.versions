@@ -64,6 +64,7 @@ exoscale.compute.instance.sshKeys 14.0.0
 exoscale.compute.instance.state 14.0.0
 exoscale.compute.instance.template 14.0.0
 exoscale.compute.instance.tpmEnabled 14.0.0
+exoscale.compute.instance.vpcRoutes 14.2.1
 exoscale.compute.instance.vpcSubnets 14.2.1
 exoscale.compute.instance.zone 14.0.0
 exoscale.compute.instancePool 14.0.0
@@ -409,6 +410,19 @@ exoscale.vpc.isDefault 14.2.1
 exoscale.vpc.labels 14.2.1
 exoscale.vpc.name 14.2.1
 exoscale.vpc.ntpServers 14.2.1
+exoscale.vpc.route 14.2.1
+exoscale.vpc.route.description 14.2.1
+exoscale.vpc.route.destination 14.2.1
+exoscale.vpc.route.id 14.2.1
+exoscale.vpc.route.isDefaultRoute 14.2.1
+exoscale.vpc.route.kind 14.2.1
+exoscale.vpc.route.subnet 14.2.1
+exoscale.vpc.route.target 14.2.1
+exoscale.vpc.route.targetInstance 14.2.1
+exoscale.vpc.route.targetSubnet 14.2.1
+exoscale.vpc.route.targetType 14.2.1
+exoscale.vpc.route.vpc 14.2.1
+exoscale.vpc.routes 14.2.1
 exoscale.vpc.subnet 14.2.1
 exoscale.vpc.subnet.addressSpace 14.2.1
 exoscale.vpc.subnet.createdAt 14.2.1
@@ -418,6 +432,7 @@ exoscale.vpc.subnet.instances 14.2.1
 exoscale.vpc.subnet.ipv4Block 14.2.1
 exoscale.vpc.subnet.labels 14.2.1
 exoscale.vpc.subnet.name 14.2.1
+exoscale.vpc.subnet.routes 14.2.1
 exoscale.vpc.subnet.vpc 14.2.1
 exoscale.vpc.subnets 14.2.1
 exoscale.vpcs 14.2.1

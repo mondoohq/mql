@@ -711,3 +711,40 @@ func (r *mqlAlicloudSasAlarmEvent) machine() (*mqlAlicloudSasMachine, error) {
 	r.Machine.State = plugin.StateIsSet | plugin.StateIsNull
 	return nil, nil
 }
+
+// sasInheritsManagementPolicy decodes the multi-account control mode: "1" is
+// the inherited management account policy and "0" a custom policy. Any other
+// value, including an absent one, is nil rather than a guess.
+func sasInheritsManagementPolicy(mode *string) *bool {
+	switch strings.TrimSpace(tea.StringValue(mode)) {
+	case "1":
+		return new(true)
+	case "0":
+		return new(false)
+	}
+	return nil
+}
+
+func (r *mqlAlicloudSas) inheritsManagementAccountPolicy() (bool, error) {
+	client, ok, err := r.sasClient()
+	if err != nil {
+		return false, err
+	}
+	if !ok {
+		r.InheritsManagementAccountPolicy.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	resp, err := client.DescribeMonitorAccountInfo(&sasclient.DescribeMonitorAccountInfoRequest{})
+	if err != nil {
+		return false, classifyAlicloudError(err, "yundun-sas:DescribeMonitorAccountInfo")
+	}
+	var v *bool
+	if resp != nil && resp.Body != nil {
+		v = sasInheritsManagementPolicy(resp.Body.AccountMode)
+	}
+	if v == nil {
+		r.InheritsManagementAccountPolicy.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *v, nil
+}

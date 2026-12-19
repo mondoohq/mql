@@ -22,6 +22,8 @@ import (
 
 	mysqldriver "github.com/go-sql-driver/mysql"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/vault"
 )
 
 func TestClassifyFlavor(t *testing.T) {
@@ -210,5 +212,65 @@ func TestDerivedServerID(t *testing.T) {
 	}
 	if strings.ContainsAny(a, "/:") || len(a) != 32 {
 		t.Errorf("id %q is not a 32-character hex segment", a)
+	}
+}
+
+// Synthetic: flag combinations; no OIDC-enabled server was available.
+func TestNewConnectionOIDCToken(t *testing.T) {
+	newConn := func(mode string) (*MysqldbConnection, error) {
+		opts := map[string]string{OptionHost: "db.example.com"}
+		if mode != "" {
+			opts[OptionTLSMode] = mode
+		}
+		return NewMysqldbConnection(1, &inventory.Asset{}, &inventory.Config{
+			Options: opts,
+			Credentials: []*vault.Credential{{
+				Type: vault.CredentialType_bearer, User: "audit", Secret: []byte("eyJ.test.jwt"),
+			}},
+		})
+	}
+
+	// the default preferred mode skips verification without a CA and may
+	// fall back to plaintext; a token makes it verified TLS
+	c, err := newConn("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.user != "audit" || c.oidcToken != "eyJ.test.jwt" || c.password != "" {
+		t.Errorf("user=%q token=%q password=%q", c.user, c.oidcToken, c.password)
+	}
+	cfg, err := c.driverConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.TLS == nil || cfg.TLS.InsecureSkipVerify || cfg.AllowFallbackToPlaintext {
+		t.Errorf("token over unverified or optional TLS: tls=%v fallback=%v", cfg.TLS, cfg.AllowFallbackToPlaintext)
+	}
+	if strings.Contains(cfg.FormatDSN(), "eyJ.test.jwt") {
+		t.Error("token leaked into the DSN")
+	}
+
+	for _, mode := range []string{"false", "0"} {
+		if _, err := newConn(mode); err == nil {
+			t.Errorf("tls-mode %q with a token: want an error, never plaintext", mode)
+		}
+	}
+
+	if _, err := NewMysqldbConnection(1, &inventory.Asset{}, &inventory.Config{
+		Options: map[string]string{OptionHost: "db.example.com"},
+		Credentials: []*vault.Credential{
+			{Type: vault.CredentialType_password, User: "audit", Secret: []byte("pw")},
+			{Type: vault.CredentialType_bearer, User: "audit", Secret: []byte("eyJ.test.jwt")},
+		},
+	}); err == nil {
+		t.Error("a password and a token together: want an error")
+	}
+
+	c, err = newConn("skip-verify")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.tlsMode != "skip-verify" {
+		t.Errorf("explicit skip-verify became %q", c.tlsMode)
 	}
 }
