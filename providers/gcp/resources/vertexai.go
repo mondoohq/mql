@@ -2638,6 +2638,10 @@ func newMqlVertexaiReasoningEngine(runtime *plugin.Runtime, projectId string, en
 		"maxInstances":        llx.IntDataPtr(deployment.maxInstances),
 		"sourceRepository":    llx.StringData(deployment.sourceRepository),
 		"revision":            llx.StringData(deployment.revision),
+		"revisionPinned":      llx.BoolDataPtr(deployment.revisionPinned),
+		"gitSourceUrlHost":    llx.StringData(deployment.gitSourceUrlHost),
+		"gitSourceUrlScheme":  llx.StringData(deployment.gitSourceUrlScheme),
+		"gitSourceDirectory":  llx.StringData(deployment.gitSourceDirectory),
 		"containerImage":      llx.StringData(deployment.containerImage),
 		"pythonVersion":       llx.StringData(deployment.pythonVersion),
 		"spec":                llx.DictData(spec),
@@ -2654,7 +2658,50 @@ func newMqlVertexaiReasoningEngine(runtime *plugin.Runtime, projectId string, en
 	mqlEngineRes.cacheKmsKeyName = engine.GetEncryptionSpec().GetKmsKeyName()
 	mqlEngineRes.cacheProjectId = projectId
 	mqlEngineRes.cacheSecrets = deployment.secrets
+	mqlEngineRes.cacheIdentityType = reasoningEngineIdentityTypeOf(engine.Spec)
+	mqlEngineRes.cacheBuildServiceAccount = engine.GetSpec().GetBuildSpec().GetServiceAccount()
+	mqlEngineRes.cacheBuildWorkerPool = engine.GetSpec().GetBuildSpec().GetWorkerPool()
 	return mqlEngineRes, nil
+}
+
+// reasoningEngineIdentityTypeOf reads the identity type of a reasoning engine
+// spec. The unspecified value reads as "", which is what the REST API, the
+// previous source of this field, returned for it.
+func reasoningEngineIdentityTypeOf(spec *aiplatformpb.ReasoningEngineSpec) string {
+	t := spec.GetIdentityType()
+	if t == aiplatformpb.ReasoningEngineSpec_IDENTITY_TYPE_UNSPECIFIED {
+		return ""
+	}
+	return t.String()
+}
+
+func (a *mqlGcpProjectVertexaiServiceReasoningEngine) buildServiceAccount() (*mqlGcpProjectIamServiceServiceAccount, error) {
+	return cesServiceAccount(a.MqlRuntime, &a.BuildServiceAccount, serviceAccountEmailOf(a.cacheBuildServiceAccount), a.cacheProjectId)
+}
+
+// serviceAccountEmailOf reads the email out of a service account reference
+// that is either a bare email or projects/{project}/serviceAccounts/{email}.
+func serviceAccountEmailOf(ref string) string {
+	if _, after, ok := strings.Cut(ref, "/serviceAccounts/"); ok {
+		return after
+	}
+	return ref
+}
+
+func (a *mqlGcpProjectVertexaiServiceReasoningEngine) buildWorkerPool() (*mqlGcpProjectCloudBuildServiceWorkerPool, error) {
+	if a.cacheBuildWorkerPool == "" {
+		a.BuildWorkerPool.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	pool, err := getCloudBuildWorkerPoolByName(a.MqlRuntime, a.cacheBuildWorkerPool, a.cacheProjectId)
+	if err != nil {
+		return nil, err
+	}
+	if pool == nil {
+		a.BuildWorkerPool.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return pool, nil
 }
 
 func (g *mqlGcpProjectVertexaiServiceReasoningEngine) id() (string, error) {
@@ -2681,50 +2728,35 @@ func (a *mqlGcpProjectVertexaiServiceReasoningEngine) serviceAccount() (*mqlGcpP
 	return res.(*mqlGcpProjectIamServiceServiceAccount), nil
 }
 
-// reasoningEngineIdentity is the identity a reasoning engine runs as.
-type reasoningEngineIdentity struct {
-	identityType      string
-	effectiveIdentity string
-}
-
-// reasoningEngineIdentityOf reads the identity settings of a reasoning engine
-// spec. The gRPC ReasoningEngineSpec does not carry them; the REST v1 one does.
-func reasoningEngineIdentityOf(engine *aiplatformrest.GoogleCloudAiplatformV1ReasoningEngine) reasoningEngineIdentity {
+// reasoningEngineEffectiveIdentityOf reads the principal a reasoning engine
+// runs as. The gRPC ReasoningEngineSpec does not carry it; the REST v1 one
+// does.
+func reasoningEngineEffectiveIdentityOf(engine *aiplatformrest.GoogleCloudAiplatformV1ReasoningEngine) string {
 	if engine == nil || engine.Spec == nil {
-		return reasoningEngineIdentity{}
+		return ""
 	}
-	return reasoningEngineIdentity{
-		identityType:      engine.Spec.IdentityType,
-		effectiveIdentity: engine.Spec.EffectiveIdentity,
-	}
+	return engine.Spec.EffectiveIdentity
 }
 
-// fetchIdentity reads the engine through the Vertex AI REST v1 API once and
-// caches the answer for identityType and effectiveIdentity.
-func (a *mqlGcpProjectVertexaiServiceReasoningEngine) fetchIdentity() (reasoningEngineIdentity, error) {
-	a.identityLock.Lock()
-	defer a.identityLock.Unlock()
-	if a.identityFetched {
-		return a.identity, a.identityErr
-	}
-	a.identity, a.identityErr = a.readIdentity()
-	a.identityFetched = true
-	return a.identity, a.identityErr
+func (a *mqlGcpProjectVertexaiServiceReasoningEngine) identityType() (string, error) {
+	return a.cacheIdentityType, nil
 }
 
-func (a *mqlGcpProjectVertexaiServiceReasoningEngine) readIdentity() (reasoningEngineIdentity, error) {
+// effectiveIdentity reads the engine through the Vertex AI REST v1 API. The
+// field is computed, so the runtime caches the answer.
+func (a *mqlGcpProjectVertexaiServiceReasoningEngine) effectiveIdentity() (string, error) {
 	if a.Name.Error != nil {
-		return reasoningEngineIdentity{}, a.Name.Error
+		return "", a.Name.Error
 	}
 	name := a.Name.Data
 	endpoint, err := vertexaiRESTEndpoint(vertexaiRegionFromName(name))
 	if err != nil {
-		return reasoningEngineIdentity{}, err
+		return "", err
 	}
 	conn := a.MqlRuntime.Connection.(*connection.GcpConnection)
 	client, err := conn.Client(aiplatformrest.CloudPlatformScope)
 	if err != nil {
-		return reasoningEngineIdentity{}, err
+		return "", err
 	}
 	ctx := context.Background()
 	svc, err := aiplatformrest.NewService(ctx,
@@ -2732,26 +2764,16 @@ func (a *mqlGcpProjectVertexaiServiceReasoningEngine) readIdentity() (reasoningE
 		option.WithEndpoint(endpoint),
 	)
 	if err != nil {
-		return reasoningEngineIdentity{}, err
+		return "", err
 	}
 	engine, err := svc.Projects.Locations.ReasoningEngines.Get(name).Context(ctx).Do()
 	if err != nil {
 		if rerr := classifyRefusal(err, "aiplatform.reasoningEngines.get"); rerr != nil {
-			return reasoningEngineIdentity{}, rerr
+			return "", rerr
 		}
-		return reasoningEngineIdentity{}, err
+		return "", err
 	}
-	return reasoningEngineIdentityOf(engine), nil
-}
-
-func (a *mqlGcpProjectVertexaiServiceReasoningEngine) identityType() (string, error) {
-	id, err := a.fetchIdentity()
-	return id.identityType, err
-}
-
-func (a *mqlGcpProjectVertexaiServiceReasoningEngine) effectiveIdentity() (string, error) {
-	id, err := a.fetchIdentity()
-	return id.effectiveIdentity, err
+	return reasoningEngineEffectiveIdentityOf(engine), nil
 }
 
 func (g *mqlGcpProjectVertexaiService) ragCorpora() ([]any, error) {
@@ -4373,10 +4395,9 @@ type mqlGcpProjectVertexaiServiceReasoningEngineInternal struct {
 	cacheProjectId  string
 	cacheSecrets    []reasoningEngineSecretRef
 
-	identityLock    sync.Mutex
-	identityFetched bool
-	identity        reasoningEngineIdentity
-	identityErr     error
+	cacheIdentityType        string
+	cacheBuildServiceAccount string
+	cacheBuildWorkerPool     string
 }
 
 // reasoningEngineSecretRef is a Secret Manager secret a reasoning engine
@@ -4395,8 +4416,28 @@ type reasoningEngineDeployment struct {
 	maxInstances      *int64
 	sourceRepository  string
 	revision          string
-	containerImage    string
-	pythonVersion     string
+	// revisionPinned is nil when the agent is not deployed from Git.
+	revisionPinned     *bool
+	gitSourceUrlHost   string
+	gitSourceUrlScheme string
+	gitSourceDirectory string
+	containerImage     string
+	pythonVersion      string
+}
+
+// isFullCommitSha reports whether a Git revision is a full commit SHA: 40 hex
+// digits for SHA-1, 64 for SHA-256. A branch, a tag or an abbreviated SHA is
+// not, since each can resolve to different code later.
+func isFullCommitSha(rev string) bool {
+	if len(rev) != 40 && len(rev) != 64 {
+		return false
+	}
+	for _, c := range rev {
+		if !strings.ContainsRune("0123456789abcdefABCDEF", c) {
+			return false
+		}
+	}
+	return true
 }
 
 // reasoningEngineDeploymentOf reads the deployment settings of a reasoning
@@ -4429,9 +4470,21 @@ func reasoningEngineDeploymentOf(spec *aiplatformpb.ReasoningEngineSpec, project
 		d.maxInstances = &v
 	}
 	src := spec.GetSourceCodeSpec()
+	fromGit := false
 	if cfg := src.GetDeveloperConnectSource().GetConfig(); cfg != nil {
 		d.sourceRepository = cfg.GetGitRepositoryLink()
 		d.revision = cfg.GetRevision()
+		fromGit = true
+	}
+	if git := src.GetGitSource(); git != nil {
+		d.gitSourceUrlHost, d.gitSourceUrlScheme = urlHostScheme(git.GetUrl())
+		d.gitSourceDirectory = git.GetDir()
+		d.revision = git.GetRevision()
+		fromGit = true
+	}
+	if fromGit {
+		pinned := isFullCommitSha(d.revision)
+		d.revisionPinned = &pinned
 	}
 	d.containerImage = spec.GetContainerSpec().GetImageUri()
 	d.pythonVersion = src.GetPythonSpec().GetVersion()

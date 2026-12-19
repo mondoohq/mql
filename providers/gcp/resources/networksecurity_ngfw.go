@@ -90,6 +90,7 @@ func networkSecurityHTTPClientFor(runtime *plugin.Runtime) (*http.Client, error)
 type mqlGcpOrganizationFirewallEndpointInternal struct {
 	cacheAssociations     []*networksecurity.FirewallEndpointAssociationReference
 	cacheBillingProjectId string
+	cacheKmsKeyName       string
 }
 
 func (g *mqlGcpOrganizationFirewallEndpoint) id() (string, error) {
@@ -174,7 +175,12 @@ func newMqlFirewallEndpoint(runtime *plugin.Runtime, e *networksecurity.Firewall
 	mqlEndpoint := res.(*mqlGcpOrganizationFirewallEndpoint)
 	mqlEndpoint.cacheAssociations = e.Associations
 	mqlEndpoint.cacheBillingProjectId = e.BillingProjectId
+	mqlEndpoint.cacheKmsKeyName = e.KmsKey
 	return mqlEndpoint, nil
+}
+
+func (g *mqlGcpOrganizationFirewallEndpoint) kmsKey() (*mqlGcpProjectKmsServiceKeyringCryptokey, error) {
+	return newKmsCryptoKeyRef(g.MqlRuntime, &g.KmsKey, g.cacheKmsKeyName)
 }
 
 func (g *mqlGcpOrganization) firewallEndpoints() ([]any, error) {

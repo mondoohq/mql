@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"reflect"
 	"regexp"
 	"strings"
@@ -28,6 +29,20 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 )
+
+// urlHostScheme splits a URL into its lower-cased host name and scheme. The
+// rest of the URL (user info, port, path, query) is dropped, because that is
+// where users embed credentials. Both are "" when the URL does not parse.
+func urlHostScheme(raw string) (host, scheme string) {
+	if raw == "" {
+		return "", ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "", ""
+	}
+	return strings.ToLower(u.Hostname()), strings.ToLower(u.Scheme)
+}
 
 // gcpRegionPattern is the shape of a GCP region name, e.g. us-central1.
 var gcpRegionPattern = regexp.MustCompile(`^[a-z]+(-[a-z]+)*[0-9]+$`)
