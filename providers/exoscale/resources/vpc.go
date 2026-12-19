@@ -5,6 +5,7 @@ package resources
 
 import (
 	"fmt"
+	"sync"
 
 	v3 "github.com/exoscale/egoscale/v3"
 	"go.mondoo.com/mql/llx"
@@ -117,6 +118,13 @@ func subnetArgs(s v3.ListSubnetEntry) map[string]*llx.RawData {
 
 type mqlExoscaleVpcSubnetInternal struct {
 	cacheVpc *mqlExoscaleVpc
+
+	// The list call leaves out the attached instances; one GetSubnet call
+	// reads them for instances() and for route target resolution.
+	detailLock     sync.Mutex
+	detailDone     bool
+	detailErr      error
+	cacheInstances []v3.SubnetInstances
 }
 
 func (r *mqlExoscaleVpcSubnet) vpc() (*mqlExoscaleVpc, error) {
@@ -127,24 +135,41 @@ func (r *mqlExoscaleVpcSubnet) vpc() (*mqlExoscaleVpc, error) {
 	return r.cacheVpc, nil
 }
 
-// instances reads GetSubnet, since the list call leaves out the attached
-// instances.
-func (r *mqlExoscaleVpcSubnet) instances() ([]any, error) {
+// loadDetail reads GetSubnet once, since the list call leaves out the
+// attached instances.
+func (r *mqlExoscaleVpcSubnet) loadDetail() error {
+	r.detailLock.Lock()
+	defer r.detailLock.Unlock()
+	if r.detailDone {
+		return r.detailErr
+	}
+	r.detailDone = true
 	if r.cacheVpc == nil {
-		return []any{}, nil
+		return nil
 	}
 	z, ok, err := zoneByName(r.MqlRuntime, r.cacheVpc.cacheZone)
 	if err != nil {
-		return nil, err
+		r.detailErr = err
+		return err
 	}
 	if !ok {
-		return nil, fmt.Errorf("exoscale.vpc.subnet %s: zone %q is not queried by this connection", r.Id.Data, r.cacheVpc.cacheZone)
+		r.detailErr = fmt.Errorf("exoscale.vpc.subnet %s: zone %q is not queried by this connection", r.Id.Data, r.cacheVpc.cacheZone)
+		return r.detailErr
 	}
 	s, err := conn(r.MqlRuntime).ZoneClient(z).GetSubnet(ctx(), v3.UUID(r.cacheVpc.Id.Data), v3.UUID(r.Id.Data))
 	if err != nil {
-		return nil, classifyError(err, "get-subnet")
+		r.detailErr = classifyError(err, "get-subnet")
+		return r.detailErr
 	}
-	return instancesByID(r.MqlRuntime, uuidStrings(s.Instances, func(i v3.SubnetInstances) v3.UUID { return i.ID }))
+	r.cacheInstances = s.Instances
+	return nil
+}
+
+func (r *mqlExoscaleVpcSubnet) instances() ([]any, error) {
+	if err := r.loadDetail(); err != nil {
+		return nil, err
+	}
+	return instancesByID(r.MqlRuntime, uuidStrings(r.cacheInstances, func(i v3.SubnetInstances) v3.UUID { return i.ID }))
 }
 
 // vpcSubnetsByID resolves subnet ids through the subnets of the listed VPCs.

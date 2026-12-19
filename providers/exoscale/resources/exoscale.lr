@@ -159,6 +159,10 @@ private exoscale.compute.instance @defaults("name zone state") {
   applicationConsistentSnapshotEnabled() bool
   // VPC subnets the instance is attached to
   vpcSubnets() []exoscale.vpc.subnet
+  // VPC routes that send packets to the instance
+  //
+  // The subnet routes whose ip target is one of the instance's VPC addresses, which makes the instance their next hop.
+  vpcRoutes() []exoscale.vpc.route
   // Elastic IPs attached to the instance
   elasticIps() []exoscale.elasticIp
   // Anti-affinity groups the instance belongs to
@@ -492,6 +496,10 @@ private exoscale.vpc @defaults("name isDefault") {
   domainSearch []string
   // Subnets of the VPC
   subnets() []exoscale.vpc.subnet
+  // Routes of the VPC
+  //
+  // The routes the API lists for the VPC, which apply to every subnet.
+  routes() []exoscale.vpc.route
 }
 
 // Exoscale VPC subnet
@@ -517,6 +525,55 @@ private exoscale.vpc.subnet @defaults("name ipv4Block") {
   vpc() exoscale.vpc
   // Compute instances attached to the subnet
   instances() []exoscale.compute.instance
+  // Routes of the subnet
+  //
+  // The routes the API lists for the subnet, including the routes created on it.
+  routes() []exoscale.vpc.route
+}
+
+// Exoscale VPC route
+//
+// A routing rule of a VPC: the destination CIDR it matches, its kind (Vpc for
+// the route Exoscale creates for each subnet and applies to the whole VPC,
+// Subnet for a route created on one subnet), its target, and the subnet or
+// compute instance the target points to. `isDefaultRoute` finds the routes
+// that send all traffic without a more specific route (`0.0.0.0/0`) to a
+// next-hop instance.
+private exoscale.vpc.route @defaults("destination target") {
+  // Route ID
+  id string
+  // Route kind
+  //
+  // Vpc for a route Exoscale creates for a subnet, which applies to every subnet of the VPC and cannot be deleted; Subnet for a route created on one subnet.
+  kind string
+  // Destination CIDR the route matches
+  destination string
+  // Route description
+  description string
+  // Route target, as the API returns it
+  //
+  // For example `ip=10.0.0.10` for a next-hop address or `cidr=10.0.0.0/24` for the block of a subnet.
+  target string
+  // Type of the route target
+  //
+  // The part of target before the equals sign, for example ip or cidr.
+  targetType string
+  // Whether the route matches every destination (0.0.0.0/0 or ::/0)
+  isDefaultRoute bool
+  // VPC the route belongs to
+  vpc() exoscale.vpc
+  // Subnet the route was created on
+  //
+  // Null for a route of kind Vpc, which applies to every subnet of the VPC.
+  subnet() exoscale.vpc.subnet
+  // Compute instance the route sends packets to
+  //
+  // The instance of the VPC whose subnet address equals the ip target. Null when the target is not an address, or when no instance of the VPC holds it, in which case the platform drops the packets.
+  targetInstance() exoscale.compute.instance
+  // Subnet whose IPv4 block is the cidr target
+  //
+  // Null when the target is not a CIDR block or matches no subnet of the VPC.
+  targetSubnet() exoscale.vpc.subnet
 }
 
 // Exoscale elastic IP
