@@ -175,9 +175,9 @@ redfish.storage @defaults("name drivesCount") {
   name string
   // Encryption mode of the subsystem
   //
-  // Disabled, UseExternalKey, UseLocalKey, PasswordOnly, or
-  // PasswordWithExternalKey or PasswordWithLocalKey. Null when the controller
-  // does not report it.
+  // Disabled, UseExternalKey, UseLocalKey, PasswordOnly,
+  // PasswordWithExternalKey, or PasswordWithLocalKey. Null when the
+  // controller does not report it.
   encryptionMode string
   // Number of drives the subsystem reports
   drivesCount int

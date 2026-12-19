@@ -54,7 +54,7 @@ func TestDriveArgsSelfEncryptingSSD(t *testing.T) {
 		"FailurePredicted": true,
 		"PredictedMediaLifeLeftPercent": 17.5,
 		"HotspareType": "None",
-		"CapableSpeedGbs": "12",
+		"CapableSpeedGbs": 12,
 		"NegotiatedSpeedGbs": 6,
 		"Status": {"State": "Enabled", "Health": "Warning"}
 	}`)
@@ -133,4 +133,19 @@ func TestStorageArgs(t *testing.T) {
 	if v := storageArgs(&bare)["encryptionMode"].Value; v != nil {
 		t.Errorf("encryptionMode = %#v, want null when not reported", v)
 	}
+}
+
+func TestDriveArgsStringSpeeds(t *testing.T) {
+	// Synthetic: speeds sent as JSON strings, which the Redfish schema types
+	// as numbers; gofish v0.29 decodes them leniently (stmcginnis/gofish#598)
+	// and the fields must still read as numbers.
+	d := decodeDrive(t, `{
+		"@odata.id": "/redfish/v1/Systems/1/Storage/1/Drives/0",
+		"Id": "0",
+		"CapableSpeedGbs": "12",
+		"NegotiatedSpeedGbs": "6"
+	}`)
+	args := driveArgs(d)
+	eqArg(t, args, "capableSpeedGbs", float64(12))
+	eqArg(t, args, "negotiatedSpeedGbs", float64(6))
 }
