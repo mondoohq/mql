@@ -390,7 +390,10 @@ func TestWebhookArgsDisabledEndpoint(t *testing.T) {
 	assert.Equal(t, "whep_0001", args["__id"].Value)
 	assert.Equal(t, "enforcement", args["name"].Value)
 	assert.Equal(t, "Pages the trust team", args["description"].Value)
-	assert.Equal(t, "https://hooks.example.invalid/claude", args["url"].Value)
+	// The deprecated url keeps only the scheme and host.
+	assert.Equal(t, "https://hooks.example.invalid", args["url"].Value)
+	assert.Equal(t, "hooks.example.invalid", args["urlHost"].Value)
+	assert.Equal(t, "https", args["urlScheme"].Value)
 	assert.Equal(t, []any{"user_profile.enforcement_action_opened", "user_profile.enforcement_action_resolved"}, args["enabledEvents"].Value)
 	assert.Equal(t, "disabled", args["state"].Value)
 	assert.Equal(t, "too_many_failed_deliveries", args["disabledReason"].Value)
@@ -418,6 +421,24 @@ func TestWebhookArgsEmptyStringsReadNull(t *testing.T) {
 	assert.Nil(t, args["description"].Value)
 	assert.Nil(t, args["disabledReason"].Value)
 	assert.Equal(t, "enabled", args["state"].Value)
+}
+
+func TestWebhookURLParts(t *testing.T) {
+	// Synthetic: a secret in the path, query, fragment and userinfo, a
+	// mixed-case host and an explicit port; only scheme and host survive.
+	host, scheme, origin := webhookURLParts("HTTPS://user:pass@Hooks.Example.invalid:8443/services/T0/B0/secret?token=abc#frag")
+	assert.Equal(t, "hooks.example.invalid", host)
+	assert.Equal(t, "https", scheme)
+	assert.Equal(t, "https://hooks.example.invalid:8443", origin)
+
+	// Synthetic: values that are not absolute URLs yield nothing, so the
+	// raw string never reaches a field.
+	for _, raw := range []string{"", "hooks.example.invalid/secret", "://bad", "https:///path-only"} {
+		host, scheme, origin := webhookURLParts(raw)
+		assert.Empty(t, host, raw)
+		assert.Empty(t, scheme, raw)
+		assert.Empty(t, origin, raw)
+	}
 }
 
 func TestCostEntryID(t *testing.T) {

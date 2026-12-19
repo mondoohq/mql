@@ -6,6 +6,8 @@ package resources
 import (
 	"context"
 	"fmt"
+	"net/url"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -982,16 +984,33 @@ func webhookArgs(w anthropic.BetaOrganizationWebhookEndpoint) map[string]*llx.Ra
 	for _, e := range w.EnabledEvents {
 		events = append(events, e)
 	}
+	host, scheme, origin := webhookURLParts(w.URL)
 	return map[string]*llx.RawData{
 		"__id":           llx.StringData(w.ID),
 		"id":             llx.StringData(w.ID),
 		"name":           llx.StringDataPtr(nullableString(w.Name)),
 		"description":    llx.StringDataPtr(nullableString(w.Description)),
-		"url":            llx.StringData(w.URL),
+		"url":            llx.StringDataPtr(nullableString(origin)),
+		"urlHost":        llx.StringDataPtr(nullableString(host)),
+		"urlScheme":      llx.StringDataPtr(nullableString(scheme)),
 		"enabledEvents":  llx.ArrayData(events, types.String),
 		"state":          llx.StringDataPtr(nullableString(string(w.State))),
 		"disabledReason": llx.StringDataPtr(nullableString(w.DisabledReason)),
 		"createdAt":      llx.TimeDataPtr(nullableTime(w.CreatedAt)),
 		"updatedAt":      llx.TimeDataPtr(nullableTime(w.UpdatedAt)),
 	}
+}
+
+// webhookURLParts splits a delivery URL into its lowercased host name and
+// scheme, and the scheme://host[:port] origin the deprecated url field
+// reports. Path, query, fragment and userinfo are dropped, since a webhook
+// URL can carry its secret in any of them. A value that does not parse as an
+// absolute URL yields empty parts.
+func webhookURLParts(raw string) (host, scheme, origin string) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme == "" || u.Hostname() == "" {
+		return "", "", ""
+	}
+	scheme = strings.ToLower(u.Scheme)
+	return strings.ToLower(u.Hostname()), scheme, scheme + "://" + strings.ToLower(u.Host)
 }
