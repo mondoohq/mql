@@ -61,7 +61,7 @@ func init() {
 	LoginCmd.Flags().String("api-endpoint", "", "Set the Mondoo API endpoint")
 	LoginCmd.Flags().Int("timer", 0, "Set the scan interval in minutes")
 	LoginCmd.Flags().Int("splay", 0, "Randomize the timer by up to this many minutes")
-	LoginCmd.Flags().Bool("no-browser", false, "Do not open a browser by itself; log in with a one-time code that you can enter on any device")
+	LoginCmd.Flags().Bool("no-browser", false, "Log in with a one-time code that you enter on any device, for a terminal you cannot paste into")
 	LoginCmd.Flags().String("scope", "", "Preselect this space or organization MRN on the approval page")
 	LoginCmd.Flags().Bool("insecure", false, "Allow browser login over unencrypted http to a non-loopback server")
 	LoginCmd.Flags().Bool("force", false, "Log in again even if a valid login session exists")
@@ -89,11 +89,12 @@ Log in to Mondoo Platform.
 Without arguments, login opens your browser and asks you to approve the login
 and pick a space or an organization. You are then logged in as yourself for a
 limited time; run login again when the login ends. While it is valid, login
-only confirms it; use '--force' to log in again. If the browser does not open or
-runs on another machine, open the URL login shows in any browser and paste the
-code it displays. On a machine without a browser (for example over SSH), or
-with '--no-browser', login prints a one-time code to enter at a URL on any
-device instead. This interactive login needs a terminal.
+only confirms it; use '--force' to log in again. If the browser does not open,
+or this machine has none (for example over SSH), open the URL login shows in
+any browser, approve, and paste the code the page displays into the terminal.
+Where you cannot paste into the terminal, use '--no-browser': login then prints
+a one-time code to enter at a URL on any device. This interactive login needs
+a terminal.
 
 To register this machine permanently, use a registration token instead and pass
 it with '--token' or the MONDOO_REGISTRATION_TOKEN environment variable; '--token'

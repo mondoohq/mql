@@ -4,9 +4,14 @@
 // Package oauthlogin implements interactive CLI login as a public OAuth 2.0
 // client. It supports two grants:
 //
-//   - authorization code with PKCE (RFC 7636) and a loopback redirect
-//     (RFC 8252), for machines with a browser, and
-//   - the device authorization grant (RFC 8628), for headless machines.
+//   - authorization code with PKCE (RFC 7636). The code comes back to a
+//     loopback redirect (RFC 8252) when the browser runs on this machine, or
+//     is pasted into the terminal from the server's manual redirect page when
+//     it does not, for example over SSH. This is the default.
+//   - the device authorization grant (RFC 8628), only when asked for, for a
+//     terminal that nothing can be pasted into. A one-time code is the easier
+//     grant to phish: whoever is tricked into entering it approves a login
+//     that someone else started. So it is never chosen by itself.
 //
 // The login server is found through the API endpoint (RFC 9728 protected
 // resource metadata, then RFC 8414 authorization server metadata), and its
@@ -31,7 +36,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/rs/zerolog/log"
 	"golang.org/x/oauth2"
 )
 
@@ -52,12 +56,15 @@ const (
 type Mode int
 
 const (
-	// ModeAuto picks the browser flow when a local browser is plausible and
-	// the device flow otherwise.
+	// ModeAuto uses the authorization code grant. It opens a browser only
+	// when one on this machine is plausible (see BrowserPlausible); otherwise
+	// it shows the manual login URL and waits for the pasted code.
 	ModeAuto Mode = iota
-	// ModeBrowser uses the authorization code grant with a loopback redirect.
+	// ModeBrowser uses the authorization code grant and always tries to open
+	// a browser.
 	ModeBrowser
-	// ModeDevice uses the device authorization grant.
+	// ModeDevice uses the device authorization grant. It is only used when
+	// asked for.
 	ModeDevice
 )
 
@@ -95,10 +102,11 @@ type Options struct {
 	// Interactive reports whether In and Out are terminals.
 	Interactive bool
 	// OpenBrowser opens a URL. Defaults to the system browser. When it fails
-	// in the browser flow, the login continues by pasting a code if the
-	// server supports it, and with the device flow otherwise.
+	// in the browser flow, the login continues by pasting a code. It never
+	// switches to the device flow.
 	OpenBrowser func(url string) error
-	// Getenv and GOOS feed mode detection. Default to the process values.
+	// Getenv and GOOS decide whether a local browser is plausible. Default
+	// to the process values.
 	Getenv func(string) string
 	GOOS   string
 
@@ -189,16 +197,12 @@ func Login(ctx context.Context, o Options) (*Result, error) {
 		return nil, err
 	}
 
-	mode := o.Mode
-	if mode == ModeAuto {
-		mode = DetectMode(o.Getenv, o.GOOS)
-	}
-	switch mode {
+	switch o.Mode {
 	case ModeDevice:
 		if md.DeviceAuthorizationEndpoint == "" {
 			return nil, errors.New("the server does not support device login")
 		}
-	case ModeBrowser:
+	default:
 		if md.AuthorizationEndpoint == "" {
 			return nil, errors.New("the server does not support browser login")
 		}
@@ -228,19 +232,13 @@ func Login(ctx context.Context, o Options) (*Result, error) {
 	ctx = context.WithValue(ctx, oauth2.HTTPClient, o.HTTPClient)
 
 	var tok *oauth2.Token
-	if mode == ModeDevice {
+	if o.Mode == ModeDevice {
 		tok, err = deviceFlow(ctx, &o, cfg, params, BrowserPlausible(o.Getenv, o.GOOS))
 	} else {
-		tok, err = loopbackFlow(ctx, &o, md, cfg, params)
-		var notOpened *browserNotOpenedError
-		if errors.As(err, &notOpened) && md.DeviceAuthorizationEndpoint != "" {
-			// No browser could be opened on this machine: log in with a
-			// one-time code instead. The device flow does not offer to open
-			// a browser either.
-			log.Debug().Err(notOpened.err).Msg("could not open a browser, using device login")
-			cfg.RedirectURL = ""
-			tok, err = deviceFlow(ctx, &o, cfg, params, false)
-		}
+		// Over SSH, or without a display, a browser opened here would not be
+		// the user's. Do not open one: show the manual login URL instead.
+		openBrowser := o.Mode == ModeBrowser || BrowserPlausible(o.Getenv, o.GOOS)
+		tok, err = loopbackFlow(ctx, &o, md, cfg, params, openBrowser)
 	}
 	if err != nil {
 		return nil, err
