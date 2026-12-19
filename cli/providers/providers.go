@@ -4,6 +4,7 @@
 package providers
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -21,6 +22,7 @@ import (
 	"go.mondoo.com/mql/providers"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/recording"
+	"go.mondoo.com/mql/providers-sdk/v1/vault"
 	"go.mondoo.com/mql/types"
 	"go.mondoo.com/mql/utils/piped"
 	"go.mondoo.com/ranger-rpc/status"
@@ -326,6 +328,11 @@ func genBuiltinFlags(discoveries ...string) []plugin.Flag {
 			Type: plugin.FlagType_String,
 			Desc: "Use a recording to inject resource data (read-only)",
 		},
+		{
+			Long: VaultConfigKey,
+			Type: plugin.FlagType_String,
+			Desc: "Set the inventory file whose spec.vault resolves vault://<secret-id> flag values (default $" + vaultConfigEnv + ")",
+		},
 	}
 }
 
@@ -334,6 +341,7 @@ var skipFlags = map[string]struct{}{
 	"ask-pass":      {},
 	"record":        {},
 	"use-recording": {},
+	VaultConfigKey:  {},
 }
 
 func attachPFlags(base *pflag.FlagSet, nu *pflag.FlagSet) {
@@ -605,6 +613,22 @@ func setConnector(provider *plugin.Provider, connector *plugin.Connector, run fu
 					flagVals[flag.Long] = v
 				}
 			}
+		}
+
+		// Flag values may name vault secrets instead of holding them (ADR-202612190816).
+		vaultCtx := cmd.Context()
+		if vaultCtx == nil {
+			vaultCtx = context.Background()
+		}
+		if err := resolveVaultRefs(vaultCtx, flagVals, func() (vault.Vault, error) {
+			vaultConfig, _ := cmd.Flags().GetString(VaultConfigKey)
+			if vaultConfig == "" {
+				vaultConfig = os.Getenv(vaultConfigEnv)
+			}
+			return openVaultConfig(vaultConfig)
+		}); err != nil {
+			providers.Coordinator.Shutdown()
+			log.Fatal().Msg(err.Error())
 		}
 
 		// TODO: add flag to set timeout and then use RuntimeWithShutdownTimeout
