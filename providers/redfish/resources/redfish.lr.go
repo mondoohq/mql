@@ -18,6 +18,8 @@ import (
 const (
 	ResourceRedfish                  string = "redfish"
 	ResourceRedfishSystem            string = "redfish.system"
+	ResourceRedfishStorage           string = "redfish.storage"
+	ResourceRedfishDrive             string = "redfish.drive"
 	ResourceRedfishProcessor         string = "redfish.processor"
 	ResourceRedfishMemory            string = "redfish.memory"
 	ResourceRedfishEthernetInterface string = "redfish.ethernetInterface"
@@ -48,6 +50,14 @@ func init() {
 		"redfish.system": {
 			// to override args, implement: initRedfishSystem(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createRedfishSystem,
+		},
+		"redfish.storage": {
+			// to override args, implement: initRedfishStorage(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createRedfishStorage,
+		},
+		"redfish.drive": {
+			// to override args, implement: initRedfishDrive(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createRedfishDrive,
 		},
 		"redfish.processor": {
 			// to override args, implement: initRedfishProcessor(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -295,6 +305,93 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"redfish.system.ethernetInterfaces": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlRedfishSystem).GetEthernetInterfaces()).ToDataRes(types.Array(types.Resource("redfish.ethernetInterface")))
+	},
+	"redfish.system.storage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishSystem).GetStorage()).ToDataRes(types.Array(types.Resource("redfish.storage")))
+	},
+	"redfish.storage.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishStorage).GetId()).ToDataRes(types.String)
+	},
+	"redfish.storage.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishStorage).GetName()).ToDataRes(types.String)
+	},
+	"redfish.storage.encryptionMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishStorage).GetEncryptionMode()).ToDataRes(types.String)
+	},
+	"redfish.storage.drivesCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishStorage).GetDrivesCount()).ToDataRes(types.Int)
+	},
+	"redfish.storage.health": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishStorage).GetHealth()).ToDataRes(types.String)
+	},
+	"redfish.storage.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishStorage).GetState()).ToDataRes(types.String)
+	},
+	"redfish.storage.drives": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishStorage).GetDrives()).ToDataRes(types.Array(types.Resource("redfish.drive")))
+	},
+	"redfish.storage.system": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishStorage).GetSystem()).ToDataRes(types.Resource("redfish.system"))
+	},
+	"redfish.drive.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishDrive).GetId()).ToDataRes(types.String)
+	},
+	"redfish.drive.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishDrive).GetName()).ToDataRes(types.String)
+	},
+	"redfish.drive.manufacturer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishDrive).GetManufacturer()).ToDataRes(types.String)
+	},
+	"redfish.drive.model": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishDrive).GetModel()).ToDataRes(types.String)
+	},
+	"redfish.drive.serialNumber": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishDrive).GetSerialNumber()).ToDataRes(types.String)
+	},
+	"redfish.drive.partNumber": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishDrive).GetPartNumber()).ToDataRes(types.String)
+	},
+	"redfish.drive.firmwareVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishDrive).GetFirmwareVersion()).ToDataRes(types.String)
+	},
+	"redfish.drive.capacityBytes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishDrive).GetCapacityBytes()).ToDataRes(types.Int)
+	},
+	"redfish.drive.mediaType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishDrive).GetMediaType()).ToDataRes(types.String)
+	},
+	"redfish.drive.protocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishDrive).GetProtocol()).ToDataRes(types.String)
+	},
+	"redfish.drive.encryptionAbility": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishDrive).GetEncryptionAbility()).ToDataRes(types.String)
+	},
+	"redfish.drive.encryptionStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishDrive).GetEncryptionStatus()).ToDataRes(types.String)
+	},
+	"redfish.drive.failurePredicted": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishDrive).GetFailurePredicted()).ToDataRes(types.Bool)
+	},
+	"redfish.drive.predictedMediaLifeLeftPercent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishDrive).GetPredictedMediaLifeLeftPercent()).ToDataRes(types.Float)
+	},
+	"redfish.drive.hotspareType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishDrive).GetHotspareType()).ToDataRes(types.String)
+	},
+	"redfish.drive.capableSpeedGbs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishDrive).GetCapableSpeedGbs()).ToDataRes(types.Float)
+	},
+	"redfish.drive.negotiatedSpeedGbs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishDrive).GetNegotiatedSpeedGbs()).ToDataRes(types.Float)
+	},
+	"redfish.drive.health": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishDrive).GetHealth()).ToDataRes(types.String)
+	},
+	"redfish.drive.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishDrive).GetState()).ToDataRes(types.String)
+	},
+	"redfish.drive.storage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishDrive).GetStorage()).ToDataRes(types.Resource("redfish.storage"))
 	},
 	"redfish.processor.manufacturer": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlRedfishProcessor).GetManufacturer()).ToDataRes(types.String)
@@ -1073,6 +1170,130 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"redfish.system.ethernetInterfaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlRedfishSystem).EthernetInterfaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"redfish.system.storage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishSystem).Storage, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"redfish.storage.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishStorage).__id, ok = v.Value.(string)
+		return
+	},
+	"redfish.storage.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishStorage).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"redfish.storage.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishStorage).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"redfish.storage.encryptionMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishStorage).EncryptionMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"redfish.storage.drivesCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishStorage).DrivesCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"redfish.storage.health": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishStorage).Health, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"redfish.storage.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishStorage).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"redfish.storage.drives": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishStorage).Drives, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"redfish.storage.system": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishStorage).System, ok = plugin.RawToTValue[*mqlRedfishSystem](v.Value, v.Error)
+		return
+	},
+	"redfish.drive.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishDrive).__id, ok = v.Value.(string)
+		return
+	},
+	"redfish.drive.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishDrive).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"redfish.drive.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishDrive).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"redfish.drive.manufacturer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishDrive).Manufacturer, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"redfish.drive.model": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishDrive).Model, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"redfish.drive.serialNumber": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishDrive).SerialNumber, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"redfish.drive.partNumber": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishDrive).PartNumber, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"redfish.drive.firmwareVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishDrive).FirmwareVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"redfish.drive.capacityBytes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishDrive).CapacityBytes, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"redfish.drive.mediaType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishDrive).MediaType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"redfish.drive.protocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishDrive).Protocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"redfish.drive.encryptionAbility": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishDrive).EncryptionAbility, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"redfish.drive.encryptionStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishDrive).EncryptionStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"redfish.drive.failurePredicted": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishDrive).FailurePredicted, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"redfish.drive.predictedMediaLifeLeftPercent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishDrive).PredictedMediaLifeLeftPercent, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"redfish.drive.hotspareType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishDrive).HotspareType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"redfish.drive.capableSpeedGbs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishDrive).CapableSpeedGbs, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"redfish.drive.negotiatedSpeedGbs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishDrive).NegotiatedSpeedGbs, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"redfish.drive.health": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishDrive).Health, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"redfish.drive.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishDrive).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"redfish.drive.storage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishDrive).Storage, ok = plugin.RawToTValue[*mqlRedfishStorage](v.Value, v.Error)
 		return
 	},
 	"redfish.processor.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2206,6 +2427,7 @@ type mqlRedfishSystem struct {
 	Processors                    plugin.TValue[[]any]
 	Memory                        plugin.TValue[[]any]
 	EthernetInterfaces            plugin.TValue[[]any]
+	Storage                       plugin.TValue[[]any]
 }
 
 // createRedfishSystem creates a new instance of this resource
@@ -2393,6 +2615,276 @@ func (c *mqlRedfishSystem) GetEthernetInterfaces() *plugin.TValue[[]any] {
 		}
 
 		return c.ethernetInterfaces()
+	})
+}
+
+func (c *mqlRedfishSystem) GetStorage() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Storage, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("redfish.system", c.__id, "storage")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.storage()
+	})
+}
+
+// mqlRedfishStorage for the redfish.storage resource
+type mqlRedfishStorage struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlRedfishStorageInternal
+	Id             plugin.TValue[string]
+	Name           plugin.TValue[string]
+	EncryptionMode plugin.TValue[string]
+	DrivesCount    plugin.TValue[int64]
+	Health         plugin.TValue[string]
+	State          plugin.TValue[string]
+	Drives         plugin.TValue[[]any]
+	System         plugin.TValue[*mqlRedfishSystem]
+}
+
+// createRedfishStorage creates a new instance of this resource
+func createRedfishStorage(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlRedfishStorage{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("redfish.storage", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlRedfishStorage) MqlName() string {
+	return "redfish.storage"
+}
+
+func (c *mqlRedfishStorage) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlRedfishStorage) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlRedfishStorage) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlRedfishStorage) GetEncryptionMode() *plugin.TValue[string] {
+	return &c.EncryptionMode
+}
+
+func (c *mqlRedfishStorage) GetDrivesCount() *plugin.TValue[int64] {
+	return &c.DrivesCount
+}
+
+func (c *mqlRedfishStorage) GetHealth() *plugin.TValue[string] {
+	return &c.Health
+}
+
+func (c *mqlRedfishStorage) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlRedfishStorage) GetDrives() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Drives, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("redfish.storage", c.__id, "drives")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.drives()
+	})
+}
+
+func (c *mqlRedfishStorage) GetSystem() *plugin.TValue[*mqlRedfishSystem] {
+	return plugin.GetOrCompute[*mqlRedfishSystem](&c.System, func() (*mqlRedfishSystem, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("redfish.storage", c.__id, "system")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlRedfishSystem), nil
+			}
+		}
+
+		return c.system()
+	})
+}
+
+// mqlRedfishDrive for the redfish.drive resource
+type mqlRedfishDrive struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlRedfishDriveInternal
+	Id                            plugin.TValue[string]
+	Name                          plugin.TValue[string]
+	Manufacturer                  plugin.TValue[string]
+	Model                         plugin.TValue[string]
+	SerialNumber                  plugin.TValue[string]
+	PartNumber                    plugin.TValue[string]
+	FirmwareVersion               plugin.TValue[string]
+	CapacityBytes                 plugin.TValue[int64]
+	MediaType                     plugin.TValue[string]
+	Protocol                      plugin.TValue[string]
+	EncryptionAbility             plugin.TValue[string]
+	EncryptionStatus              plugin.TValue[string]
+	FailurePredicted              plugin.TValue[bool]
+	PredictedMediaLifeLeftPercent plugin.TValue[float64]
+	HotspareType                  plugin.TValue[string]
+	CapableSpeedGbs               plugin.TValue[float64]
+	NegotiatedSpeedGbs            plugin.TValue[float64]
+	Health                        plugin.TValue[string]
+	State                         plugin.TValue[string]
+	Storage                       plugin.TValue[*mqlRedfishStorage]
+}
+
+// createRedfishDrive creates a new instance of this resource
+func createRedfishDrive(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlRedfishDrive{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("redfish.drive", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlRedfishDrive) MqlName() string {
+	return "redfish.drive"
+}
+
+func (c *mqlRedfishDrive) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlRedfishDrive) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlRedfishDrive) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlRedfishDrive) GetManufacturer() *plugin.TValue[string] {
+	return &c.Manufacturer
+}
+
+func (c *mqlRedfishDrive) GetModel() *plugin.TValue[string] {
+	return &c.Model
+}
+
+func (c *mqlRedfishDrive) GetSerialNumber() *plugin.TValue[string] {
+	return &c.SerialNumber
+}
+
+func (c *mqlRedfishDrive) GetPartNumber() *plugin.TValue[string] {
+	return &c.PartNumber
+}
+
+func (c *mqlRedfishDrive) GetFirmwareVersion() *plugin.TValue[string] {
+	return &c.FirmwareVersion
+}
+
+func (c *mqlRedfishDrive) GetCapacityBytes() *plugin.TValue[int64] {
+	return &c.CapacityBytes
+}
+
+func (c *mqlRedfishDrive) GetMediaType() *plugin.TValue[string] {
+	return &c.MediaType
+}
+
+func (c *mqlRedfishDrive) GetProtocol() *plugin.TValue[string] {
+	return &c.Protocol
+}
+
+func (c *mqlRedfishDrive) GetEncryptionAbility() *plugin.TValue[string] {
+	return &c.EncryptionAbility
+}
+
+func (c *mqlRedfishDrive) GetEncryptionStatus() *plugin.TValue[string] {
+	return &c.EncryptionStatus
+}
+
+func (c *mqlRedfishDrive) GetFailurePredicted() *plugin.TValue[bool] {
+	return &c.FailurePredicted
+}
+
+func (c *mqlRedfishDrive) GetPredictedMediaLifeLeftPercent() *plugin.TValue[float64] {
+	return &c.PredictedMediaLifeLeftPercent
+}
+
+func (c *mqlRedfishDrive) GetHotspareType() *plugin.TValue[string] {
+	return &c.HotspareType
+}
+
+func (c *mqlRedfishDrive) GetCapableSpeedGbs() *plugin.TValue[float64] {
+	return &c.CapableSpeedGbs
+}
+
+func (c *mqlRedfishDrive) GetNegotiatedSpeedGbs() *plugin.TValue[float64] {
+	return &c.NegotiatedSpeedGbs
+}
+
+func (c *mqlRedfishDrive) GetHealth() *plugin.TValue[string] {
+	return &c.Health
+}
+
+func (c *mqlRedfishDrive) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlRedfishDrive) GetStorage() *plugin.TValue[*mqlRedfishStorage] {
+	return plugin.GetOrCompute[*mqlRedfishStorage](&c.Storage, func() (*mqlRedfishStorage, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("redfish.drive", c.__id, "storage")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlRedfishStorage), nil
+			}
+		}
+
+		return c.storage()
 	})
 }
 
