@@ -227,6 +227,7 @@
     "Microsoft.Network/expressRouteLags/read",
     "Microsoft.Network/firewallPolicies/read",
     "Microsoft.Network/firewallPolicies/ruleCollectionGroups/read",
+    "Microsoft.Network/frontDoorWebApplicationFirewallManagedRuleSets/read",
     "Microsoft.Network/ipGroups/read",
     "Microsoft.Network/loadBalancers/read",
     "Microsoft.Network/localNetworkGateways/read",
@@ -282,6 +283,7 @@
     "Microsoft.OperationalInsights/workspaces/linkedServices/read",
     "Microsoft.OperationalInsights/workspaces/networkSecurityPerimeterConfigurations/read",
     "Microsoft.OperationalInsights/workspaces/read",
+    "Microsoft.OperationalInsights/workspaces/summaryLogs/read",
     "Microsoft.OperationalInsights/workspaces/tables/read",
     "Microsoft.PolicyInsights/attestations/read",
     "Microsoft.PolicyInsights/policyStates/queryResults/action",
@@ -392,11 +394,13 @@
     "Microsoft.Synapse/workspaces/sqlPools/read",
     "Microsoft.Synapse/workspaces/sqlPools/transparentDataEncryption/read",
     "Microsoft.Synapse/workspaces/vulnerabilityAssessments/read",
+    "Microsoft.Web/aigateways/read",
     "Microsoft.Web/certificates/read",
     "Microsoft.Web/hostingEnvironments/read",
     "Microsoft.Web/serverfarms/read",
     "Microsoft.Web/sites/functions/read",
     "Microsoft.Web/sites/hostNameBindings/read",
+    "Microsoft.Web/sites/networkSecurityPerimeterConfigurations/read",
     "Microsoft.Web/sites/read",
     "Microsoft.Web/sites/slots/read",
     "Microsoft.Web/staticSites/read"
@@ -1765,6 +1769,12 @@
       "source_file": "network.go"
     },
     {
+      "permission": "Microsoft.Network/frontDoorWebApplicationFirewallManagedRuleSets/read",
+      "service": "Microsoft.Network",
+      "action": "NewListPager",
+      "source_file": "frontdoor_waf.go"
+    },
+    {
       "permission": "Microsoft.Network/ipGroups/read",
       "service": "Microsoft.Network",
       "action": "Get",
@@ -2117,6 +2127,12 @@
       "service": "Microsoft.OperationalInsights",
       "action": "NewListPager",
       "source_file": "sentinel.go"
+    },
+    {
+      "permission": "Microsoft.OperationalInsights/workspaces/summaryLogs/read",
+      "service": "Microsoft.OperationalInsights",
+      "action": "NewListByWorkspacePager",
+      "source_file": "loganalytics.go"
     },
     {
       "permission": "Microsoft.OperationalInsights/workspaces/tables/read",
@@ -2797,6 +2813,12 @@
       "source_file": "synapse_security.go"
     },
     {
+      "permission": "Microsoft.Web/aigateways/read",
+      "service": "Microsoft.Web",
+      "action": "NewListBySubscriptionPager",
+      "source_file": "web_aigateways.go"
+    },
+    {
       "permission": "Microsoft.Web/certificates/read",
       "service": "Microsoft.Web",
       "action": "NewListPager",
@@ -2830,6 +2852,12 @@
       "permission": "Microsoft.Web/sites/hostNameBindings/read",
       "service": "Microsoft.Web",
       "action": "NewListHostNameBindingsPager",
+      "source_file": "web.go"
+    },
+    {
+      "permission": "Microsoft.Web/sites/networkSecurityPerimeterConfigurations/read",
+      "service": "Microsoft.Web",
+      "action": "NewListNetworkSecurityPerimeterConfigurationsPager",
       "source_file": "web.go"
     },
     {

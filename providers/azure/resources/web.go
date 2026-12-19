@@ -143,12 +143,13 @@ func createWebAppResourceFromSite(runtime *plugin.Runtime, resourceType string, 
 			ovr := site.Properties.OutboundVnetRouting
 			ovrRes, ovrErr := CreateResource(runtime, "azure.subscription.webService.appsite.outboundVnetRouting",
 				map[string]*llx.RawData{
-					"id":                          llx.StringData(*site.ID + "/outboundVnetRouting"),
-					"allTrafficEnabled":           llx.BoolDataPtr(ovr.AllTraffic),
-					"applicationTrafficEnabled":   llx.BoolDataPtr(ovr.ApplicationTraffic),
-					"backupRestoreTrafficEnabled": llx.BoolDataPtr(ovr.BackupRestoreTraffic),
-					"contentShareTrafficEnabled":  llx.BoolDataPtr(ovr.ContentShareTraffic),
-					"imagePullTrafficEnabled":     llx.BoolDataPtr(ovr.ImagePullTraffic),
+					"id":                            llx.StringData(*site.ID + "/outboundVnetRouting"),
+					"allTrafficEnabled":             llx.BoolDataPtr(ovr.AllTraffic),
+					"applicationTrafficEnabled":     llx.BoolDataPtr(ovr.ApplicationTraffic),
+					"backupRestoreTrafficEnabled":   llx.BoolDataPtr(ovr.BackupRestoreTraffic),
+					"contentShareTrafficEnabled":    llx.BoolDataPtr(ovr.ContentShareTraffic),
+					"imagePullTrafficEnabled":       llx.BoolDataPtr(ovr.ImagePullTraffic),
+					"managedIdentityTrafficEnabled": llx.BoolDataPtr(ovr.ManagedIdentityTraffic),
 				})
 			if ovrErr != nil {
 				return nil, ovrErr
@@ -156,6 +157,12 @@ func createWebAppResourceFromSite(runtime *plugin.Runtime, resourceType string, 
 			outboundVnetRoutingData = llx.ResourceData(ovrRes, "azure.subscription.webService.appsite.outboundVnetRouting")
 		}
 		args["outboundVnetRouting"] = outboundVnetRoutingData
+		args["maintenanceEnabled"] = llx.BoolDataPtr(site.Properties.MaintenanceEnabled)
+		args["platformReleaseChannel"] = llx.StringDataPtr(stringEnumPtr(site.Properties.PlatformReleaseChannel))
+		args["siteScopedCertificatesEnabled"] = llx.BoolDataPtr(site.Properties.SiteScopedCertificatesEnabled)
+		for k, v := range aiIntegrationArgs(site.Properties.AiIntegration) {
+			args[k] = v
+		}
 		args["identityType"] = llx.StringDataPtr(stringEnumPtr(siteIdentity.Type))
 		args["principalId"] = llx.StringDataPtr(siteIdentity.PrincipalID)
 		userAssignedIdentityIds = sortedUserAssignedIdentityIDs(siteIdentity.UserAssignedIdentities)
@@ -174,6 +181,9 @@ func createWebAppResourceFromSite(runtime *plugin.Runtime, resourceType string, 
 		mqlAppsite := res.(*mqlAzureSubscriptionWebServiceAppsite)
 		mqlAppsite.cacheSystemData = sysData
 		mqlAppsite.cacheUserAssignedIdentityIds = userAssignedIdentityIds
+		if site.Properties != nil && site.Properties.AiIntegration != nil && site.Properties.AiIntegration.Mcp != nil {
+			mqlAppsite.cacheMcpServers = site.Properties.AiIntegration.Mcp.Servers
+		}
 		if site.Identity != nil && site.Identity.TenantID != nil {
 			mqlAppsite.cacheIdentityTenantId = *site.Identity.TenantID
 		}
@@ -188,6 +198,102 @@ type mqlAzureSubscriptionWebServiceAppsiteInternal struct {
 	cacheSystemData              any
 	cacheUserAssignedIdentityIds []string
 	cacheIdentityTenantId        string
+	cacheMcpServers              []*web.McpServerConfig
+}
+
+// aiIntegrationArgs flattens the AI integration block of a site onto the
+// appsite fields. Every key is set on every path, so an app without AI
+// integration reads null rather than an unset field.
+func aiIntegrationArgs(ai *web.AiIntegration) map[string]*llx.RawData {
+	args := map[string]*llx.RawData{
+		"aiIntegrationApiSpecPath":            llx.NilData,
+		"mcpAuthAudience":                     llx.NilData,
+		"mcpAuthIssuer":                       llx.NilData,
+		"mcpAuthJwksUri":                      llx.NilData,
+		"mcpAuthScopes":                       llx.ArrayData([]any{}, types.String),
+		"mcpAuthWellKnownOpenIdConfiguration": llx.NilData,
+	}
+	if ai == nil {
+		return args
+	}
+	args["aiIntegrationApiSpecPath"] = llx.StringDataPtr(ai.APISpecPath)
+	if auth := ai.SiteAuth; auth != nil {
+		args["mcpAuthAudience"] = llx.StringDataPtr(auth.Audience)
+		args["mcpAuthIssuer"] = llx.StringDataPtr(auth.Issuer)
+		args["mcpAuthJwksUri"] = llx.StringDataPtr(auth.JwksURI)
+		args["mcpAuthScopes"] = llx.ArrayData(strPtrsToAny(auth.Scopes), types.String)
+		args["mcpAuthWellKnownOpenIdConfiguration"] = llx.StringDataPtr(auth.WellKnownOpenIDConfiguration)
+	}
+	return args
+}
+
+// mcpServers builds the MCP servers from the site document the app was
+// listed with. A server is keyed by its name within the app; a server
+// without a name has no stable key and is skipped.
+func (a *mqlAzureSubscriptionWebServiceAppsite) mcpServers() ([]any, error) {
+	return mcpServersToMql(a.MqlRuntime, a.Id.Data, a.cacheMcpServers)
+}
+
+func mcpServersToMql(runtime *plugin.Runtime, siteID string, servers []*web.McpServerConfig) ([]any, error) {
+	res := []any{}
+	for _, srv := range servers {
+		if srv == nil || srv.Name == nil || *srv.Name == "" {
+			continue
+		}
+		r, err := CreateResource(runtime, ResourceAzureSubscriptionWebServiceAppsiteMcpServer,
+			map[string]*llx.RawData{
+				"__id":        llx.StringData(siteID + "/mcpServers/" + *srv.Name),
+				"name":        llx.StringDataPtr(srv.Name),
+				"description": llx.StringDataPtr(srv.Description),
+				"enabled":     llx.BoolDataPtr(srv.Enabled),
+				"endpoint":    llx.StringDataPtr(srv.Endpoint),
+				"tools":       llx.ArrayData(strPtrsToAny(srv.ToolList), types.String),
+			})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, r)
+	}
+	return res, nil
+}
+
+// networkSecurityPerimeterConfigurations lists the network security perimeter
+// associations of the app through the shared configuration resource.
+func (a *mqlAzureSubscriptionWebServiceAppsite) networkSecurityPerimeterConfigurations() ([]any, error) {
+	conn, ok := a.MqlRuntime.Connection.(*connection.AzureConnection)
+	if !ok {
+		return nil, errors.New("invalid connection provided, it is not an Azure connection")
+	}
+	resourceID, err := ParseResourceID(a.Id.Data)
+	if err != nil {
+		return nil, err
+	}
+	site, err := resourceID.Component("sites")
+	if err != nil {
+		return nil, err
+	}
+	client, err := web.NewSitesClient(resourceID.SubscriptionID, conn.Token(), &arm.ClientOptions{
+		ClientOptions: conn.ClientOptions(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	ctx := context.Background()
+	pager := client.NewListNetworkSecurityPerimeterConfigurationsPager(resourceID.ResourceGroup, site, nil)
+	res := []any{}
+	for pager.More() {
+		page, err := pager.NextPage(ctx)
+		if err != nil {
+			return nspConfigurationsFailure(err, "app service site",
+				"Microsoft.Web/sites/networkSecurityPerimeterConfigurations/read")
+		}
+		items, err := nspConfigurationsToMql(a.MqlRuntime, page.Value)
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, items...)
+	}
+	return res, nil
 }
 
 type mqlAzureSubscriptionWebServiceAppslotInternal struct {
