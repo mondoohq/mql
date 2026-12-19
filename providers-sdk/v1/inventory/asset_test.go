@@ -88,6 +88,23 @@ func TestAddAnnotations(t *testing.T) {
 			"foo": "not-bar",
 		}, asset.Annotations)
 	})
+
+	t.Run("trims keys and values from a multi-line flag", func(t *testing.T) {
+		asset := &Asset{}
+		// --annotation "APP=web,\nGIT_PR=112 ,\nENV= prod\n" splits on commas
+		// into these entries.
+		asset.AddAnnotations(map[string]string{
+			"APP":      "web",
+			"\nGIT_PR": "112 ",
+			"\nENV":    " prod\n",
+			"\n":       "",
+		})
+		assert.Equal(t, map[string]string{
+			"APP":    "web",
+			"GIT_PR": "112",
+			"ENV":    "prod",
+		}, asset.Annotations)
+	})
 }
 
 func TestAssetCategoryUnmarshalJSON(t *testing.T) {

@@ -114,8 +114,15 @@ func (a *Asset) AddAnnotations(annotations map[string]string) {
 		a.Annotations = map[string]string{}
 	}
 
-	for k := range annotations {
-		a.Annotations[k] = annotations[k]
+	// Keys and values are trimmed: a multi-line --annotation value such as
+	// "A=1,\nB=2" splits into the key "\nB", which then matches no filter
+	// or rule for B. A key that is empty once trimmed is dropped.
+	for k, v := range annotations {
+		k = strings.TrimSpace(k)
+		if k == "" {
+			continue
+		}
+		a.Annotations[k] = strings.TrimSpace(v)
 	}
 }
 
