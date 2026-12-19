@@ -4,7 +4,9 @@
 package resources
 
 import (
+	"bytes"
 	"encoding/json"
+	"strconv"
 
 	"github.com/rs/zerolog/log"
 
@@ -31,17 +33,48 @@ type nspConfigurationRecord struct {
 		} `json:"networkSecurityPerimeter"`
 		Profile *struct {
 			Name                      *string          `json:"name"`
-			AccessRulesVersion        *int64           `json:"accessRulesVersion"`
-			DiagnosticSettingsVersion *int64           `json:"diagnosticSettingsVersion"`
+			AccessRulesVersion        nspVersion       `json:"accessRulesVersion"`
+			DiagnosticSettingsVersion nspVersion       `json:"diagnosticSettingsVersion"`
 			EnabledLogCategories      []string         `json:"enabledLogCategories"`
 			AccessRules               []map[string]any `json:"accessRules"`
 		} `json:"profile"`
-		ResourceAssociation *struct {
-			Name       *string `json:"name"`
-			AccessMode *string `json:"accessMode"`
-		} `json:"resourceAssociation"`
-		ProvisioningIssues []map[string]any `json:"provisioningIssues"`
+		ResourceAssociation *nspResourceAssociation `json:"resourceAssociation"`
+		// App Service names the same object in the plural.
+		ResourceAssociations *nspResourceAssociation `json:"resourceAssociations"`
+		ProvisioningIssues   []map[string]any        `json:"provisioningIssues"`
 	} `json:"properties"`
+}
+
+type nspResourceAssociation struct {
+	Name       *string `json:"name"`
+	AccessMode *string `json:"accessMode"`
+}
+
+// nspVersion is a profile version counter. Most resource providers send it as
+// a JSON number, App Service as a string of digits. Both decode; anything else
+// stays null rather than failing the whole configuration.
+type nspVersion struct {
+	value *int64
+}
+
+func (v *nspVersion) UnmarshalJSON(data []byte) error {
+	data = bytes.TrimSpace(data)
+	if bytes.Equal(data, []byte("null")) {
+		return nil
+	}
+	if len(data) > 1 && data[0] == '"' {
+		var s string
+		if err := json.Unmarshal(data, &s); err != nil {
+			return nil
+		}
+		data = []byte(s)
+	}
+	n, err := strconv.ParseInt(string(data), 10, 64)
+	if err != nil {
+		return nil
+	}
+	v.value = &n
+	return nil
 }
 
 // decodeNspConfiguration reads any SDK network security perimeter
@@ -91,8 +124,8 @@ func nspConfigurationArgs(rec *nspConfigurationRecord) map[string]*llx.RawData {
 	}
 	if p := props.Profile; p != nil {
 		args["profileName"] = llx.StringDataPtr(p.Name)
-		args["accessRulesVersion"] = llx.IntDataPtr(p.AccessRulesVersion)
-		args["diagnosticSettingsVersion"] = llx.IntDataPtr(p.DiagnosticSettingsVersion)
+		args["accessRulesVersion"] = llx.IntDataPtr(p.AccessRulesVersion.value)
+		args["diagnosticSettingsVersion"] = llx.IntDataPtr(p.DiagnosticSettingsVersion.value)
 		cats := make([]any, 0, len(p.EnabledLogCategories))
 		for _, c := range p.EnabledLogCategories {
 			cats = append(cats, c)
@@ -106,7 +139,11 @@ func nspConfigurationArgs(rec *nspConfigurationRecord) map[string]*llx.RawData {
 		}
 		args["accessRules"] = llx.ArrayData(rules, types.Dict)
 	}
-	if ra := props.ResourceAssociation; ra != nil {
+	ra := props.ResourceAssociation
+	if ra == nil {
+		ra = props.ResourceAssociations
+	}
+	if ra != nil {
 		args["associationName"] = llx.StringDataPtr(ra.Name)
 		args["associationAccessMode"] = llx.StringDataPtr(ra.AccessMode)
 	}

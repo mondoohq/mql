@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/arm"
 	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/frontdoor/armfrontdoor/v2"
@@ -26,8 +27,18 @@ import (
 // rather than a lossy mapping onto the Application Gateway one.
 
 type mqlAzureSubscriptionFrontDoorServiceWafPolicyInternal struct {
-	cacheCustomRules     []*armfrontdoor.CustomRule
-	cacheManagedRuleSets []*armfrontdoor.ManagedRuleSet
+	cacheCustomRules           []*armfrontdoor.CustomRule
+	cacheManagedRuleSets       []*armfrontdoor.ManagedRuleSet
+	cacheManagedRuleExceptions []*armfrontdoor.ManagedRuleSetException
+}
+
+type mqlAzureSubscriptionFrontDoorServiceManagedRuleSetDefinitionInternal struct {
+	cacheRuleGroups []*armfrontdoor.ManagedRuleGroupDefinition
+}
+
+type mqlAzureSubscriptionFrontDoorServiceManagedRuleSetDefinitionRuleGroupInternal struct {
+	baseID     string
+	cacheRules []*armfrontdoor.ManagedRuleDefinition
 }
 
 type mqlAzureSubscriptionFrontDoorServiceWafPolicyManagedRuleSetInternal struct {
@@ -245,6 +256,9 @@ func frontDoorWafPolicyToMql(runtime *plugin.Runtime, policy armfrontdoor.WebApp
 		}
 		if props.ManagedRules != nil {
 			mqlPolicy.cacheManagedRuleSets = props.ManagedRules.ManagedRuleSets
+			if props.ManagedRules.ExceptionsList != nil {
+				mqlPolicy.cacheManagedRuleExceptions = props.ManagedRules.ExceptionsList.Exceptions
+			}
 		}
 	}
 	return mqlPolicy, nil
@@ -458,6 +472,198 @@ func (a *mqlAzureSubscriptionFrontDoorServiceWafPolicyCustomRule) matchCondition
 		res = append(res, r)
 	}
 	return res, nil
+}
+
+// managedRuleExceptions builds the policy-level exceptions to the managed rule
+// sets. Exceptions carry no name, so each is keyed by its position in the
+// policy document.
+func (a *mqlAzureSubscriptionFrontDoorServiceWafPolicy) managedRuleExceptions() ([]any, error) {
+	res := []any{}
+	for i, e := range a.cacheManagedRuleExceptions {
+		if e == nil {
+			continue
+		}
+		scopes := []any{}
+		for _, sc := range e.Scopes {
+			if sc == nil {
+				continue
+			}
+			d, err := convert.JsonToDict(sc)
+			if err != nil {
+				return nil, err
+			}
+			scopes = append(scopes, d)
+		}
+		r, err := CreateResource(a.MqlRuntime, ResourceAzureSubscriptionFrontDoorServiceWafPolicyManagedRuleException,
+			map[string]*llx.RawData{
+				"__id":                  llx.StringData(fmt.Sprintf("%s/managedRuleExceptions/%d", a.Id.Data, i)),
+				"matchVariable":         llx.StringDataPtr(stringEnumPtr(e.MatchVariable)),
+				"valueMatchOperator":    llx.StringDataPtr(stringEnumPtr(e.ValueMatchOperator)),
+				"matchValues":           llx.ArrayData(strPtrsToAny(e.MatchValues), types.String),
+				"selector":              llx.StringDataPtr(e.Selector),
+				"selectorMatchOperator": llx.StringDataPtr(stringEnumPtr(e.SelectorMatchOperator)),
+				"scopes":                llx.ArrayData(scopes, types.Dict),
+			})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, r)
+	}
+	return res, nil
+}
+
+// managedRuleSetDefinitions lists the managed rule set catalog of the
+// subscription. Each version is keyed by its ARM ID.
+func (a *mqlAzureSubscriptionFrontDoorService) managedRuleSetDefinitions() ([]any, error) {
+	conn, ok := a.MqlRuntime.Connection.(*connection.AzureConnection)
+	if !ok {
+		return nil, errors.New("invalid connection provided, it is not an Azure connection")
+	}
+	client, err := armfrontdoor.NewManagedRuleSetsClient(a.SubscriptionId.Data, conn.Token(), &arm.ClientOptions{
+		ClientOptions: conn.ClientOptions(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	ctx := context.Background()
+	pager := client.NewListPager(nil)
+	res := []any{}
+	for pager.More() {
+		page, err := pager.NextPage(ctx)
+		if err != nil {
+			return nil, classifyAzureRefusal(err, "Microsoft.Network/frontDoorWebApplicationFirewallManagedRuleSets/read")
+		}
+		for _, def := range page.Value {
+			r, err := managedRuleSetDefinitionToMql(a.MqlRuntime, def)
+			if err != nil {
+				return nil, err
+			}
+			if r != nil {
+				res = append(res, r)
+			}
+		}
+	}
+	return res, nil
+}
+
+func managedRuleSetDefinitionToMql(runtime *plugin.Runtime, def *armfrontdoor.ManagedRuleSetDefinition) (*mqlAzureSubscriptionFrontDoorServiceManagedRuleSetDefinition, error) {
+	if def == nil || def.ID == nil || *def.ID == "" {
+		return nil, nil
+	}
+	props := orZero(def.Properties)
+	r, err := CreateResource(runtime, ResourceAzureSubscriptionFrontDoorServiceManagedRuleSetDefinition,
+		map[string]*llx.RawData{
+			"id":                llx.StringDataPtr(def.ID),
+			"name":              llx.StringDataPtr(def.Name),
+			"ruleSetId":         llx.StringDataPtr(props.RuleSetID),
+			"ruleSetType":       llx.StringDataPtr(props.RuleSetType),
+			"ruleSetVersion":    llx.StringDataPtr(props.RuleSetVersion),
+			"displayName":       llx.StringDataPtr(props.DisplayName),
+			"status":            llx.StringDataPtr(stringEnumPtr(props.Status)),
+			"provisioningState": llx.StringDataPtr(props.ProvisioningState),
+		})
+	if err != nil {
+		return nil, err
+	}
+	mqlDef := r.(*mqlAzureSubscriptionFrontDoorServiceManagedRuleSetDefinition)
+	mqlDef.cacheRuleGroups = props.RuleGroups
+	return mqlDef, nil
+}
+
+func (a *mqlAzureSubscriptionFrontDoorServiceManagedRuleSetDefinition) id() (string, error) {
+	return a.Id.Data, nil
+}
+
+func (a *mqlAzureSubscriptionFrontDoorServiceManagedRuleSetDefinition) ruleGroups() ([]any, error) {
+	res := []any{}
+	for _, g := range a.cacheRuleGroups {
+		if g == nil || g.RuleGroupName == nil {
+			continue
+		}
+		id := a.Id.Data + "/ruleGroups/" + *g.RuleGroupName
+		r, err := CreateResource(a.MqlRuntime, ResourceAzureSubscriptionFrontDoorServiceManagedRuleSetDefinitionRuleGroup,
+			map[string]*llx.RawData{
+				"__id":          llx.StringData(id),
+				"ruleGroupName": llx.StringDataPtr(g.RuleGroupName),
+				"description":   llx.StringDataPtr(g.Description),
+			})
+		if err != nil {
+			return nil, err
+		}
+		mqlGroup := r.(*mqlAzureSubscriptionFrontDoorServiceManagedRuleSetDefinitionRuleGroup)
+		mqlGroup.baseID = id
+		mqlGroup.cacheRules = g.Rules
+		res = append(res, mqlGroup)
+	}
+	return res, nil
+}
+
+func (a *mqlAzureSubscriptionFrontDoorServiceManagedRuleSetDefinitionRuleGroup) rules() ([]any, error) {
+	res := []any{}
+	for _, rule := range a.cacheRules {
+		if rule == nil || rule.RuleID == nil {
+			continue
+		}
+		r, err := CreateResource(a.MqlRuntime, ResourceAzureSubscriptionFrontDoorServiceManagedRuleSetDefinitionRule,
+			map[string]*llx.RawData{
+				"__id":               llx.StringData(a.baseID + "/rules/" + *rule.RuleID),
+				"ruleId":             llx.StringDataPtr(rule.RuleID),
+				"description":        llx.StringDataPtr(rule.Description),
+				"defaultAction":      llx.StringDataPtr(stringEnumPtr(rule.DefaultAction)),
+				"defaultState":       llx.StringDataPtr(stringEnumPtr(rule.DefaultState)),
+				"defaultSensitivity": llx.StringDataPtr(stringEnumPtr(rule.DefaultSensitivity)),
+				"paranoiaLevel":      llx.StringDataPtr(stringEnumPtr(rule.ParanoiaLevel)),
+			})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, r)
+	}
+	return res, nil
+}
+
+// definition resolves the catalog entry for the rule set type and version
+// through the subscription's cached catalog list, so every rule set of every
+// policy shares one list call.
+func (a *mqlAzureSubscriptionFrontDoorServiceWafPolicyManagedRuleSet) definition() (*mqlAzureSubscriptionFrontDoorServiceManagedRuleSetDefinition, error) {
+	policyID, _, _ := strings.Cut(a.baseID, "/managedRuleSets/")
+	resourceID, err := ParseResourceID(policyID)
+	if err != nil {
+		return nil, err
+	}
+	svc, err := NewResource(a.MqlRuntime, ResourceAzureSubscriptionFrontDoorService, map[string]*llx.RawData{
+		"subscriptionId": llx.StringData(resourceID.SubscriptionID),
+	})
+	if err != nil {
+		return nil, err
+	}
+	defs := svc.(*mqlAzureSubscriptionFrontDoorService).GetManagedRuleSetDefinitions()
+	if defs.Error != nil {
+		return nil, defs.Error
+	}
+	if def := findManagedRuleSetDefinition(defs.Data, a.RuleSetType.Data, a.RuleSetVersion.Data); def != nil {
+		return def, nil
+	}
+	a.Definition.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
+// findManagedRuleSetDefinition picks the catalog entry for a rule set type and
+// version. ARM compares both case-insensitively.
+func findManagedRuleSetDefinition(defs []any, ruleSetType, ruleSetVersion string) *mqlAzureSubscriptionFrontDoorServiceManagedRuleSetDefinition {
+	if ruleSetType == "" || ruleSetVersion == "" {
+		return nil
+	}
+	for _, d := range defs {
+		def, ok := d.(*mqlAzureSubscriptionFrontDoorServiceManagedRuleSetDefinition)
+		if !ok {
+			continue
+		}
+		if strings.EqualFold(def.RuleSetType.Data, ruleSetType) && strings.EqualFold(def.RuleSetVersion.Data, ruleSetVersion) {
+			return def
+		}
+	}
+	return nil
 }
 
 // frontDoorExclusionsToDicts converts managed rule exclusions, which Front Door
