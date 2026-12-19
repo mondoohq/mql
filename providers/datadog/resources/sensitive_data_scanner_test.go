@@ -134,8 +134,12 @@ func TestSdsRuleArgs(t *testing.T) {
 func TestSdsClassicGroupArgs(t *testing.T) {
 	_, groups := sdsConfigRules(t)
 	args := sdsClassicGroupArgs(groups[0])
-	if v := args["target"].Value; v != nil {
-		t.Fatalf("expected null target on a logs group, got %v", v)
+	// A logs group has no target and no management mode, which must read
+	// null rather than as a group subscribed to no labels.
+	for _, field := range []string{"target", "managementMode", "subscribedRuleLabels"} {
+		if v := args[field].Value; v != nil {
+			t.Errorf("expected %s to be null on a logs group, got %v", field, v)
+		}
 	}
 	if got := args["filter"].Value; got != "*" {
 		t.Fatalf("unexpected filter %v", got)
@@ -148,7 +152,8 @@ func TestSdsClassicGroupArgs(t *testing.T) {
 const sdsTargetPayload = `{
 	"data": [{
 		"id": "ag-1", "type": "sensitive_data_scanner_group",
-		"attributes": {"name": "Default", "description": "default group", "is_enabled": true, "targets": [{"type": "llm_observability"}]},
+		"attributes": {"name": "Default", "description": "default group", "is_enabled": true, "targets": [{"type": "llm_observability"}],
+			"management_mode": "managed", "subscribed_rule_labels": ["pii", "credentials"]},
 		"relationships": {"rules": {"data": [{"id": "tr-1", "type": "sensitive_data_scanner_rule"}, {"id": "tr-2", "type": "sensitive_data_scanner_rule"}, {"id": "tr-3", "type": "sensitive_data_scanner_rule"}]}}
 	}],
 	"included": [
@@ -173,6 +178,12 @@ func TestSdsTargetGroups(t *testing.T) {
 	args := sdsTargetGroupArgs(resp.Data[0])
 	if got := args["target"].Value; got != "llm_observability" {
 		t.Fatalf("unexpected target %v", got)
+	}
+	if got := args["managementMode"].Value; got != "managed" {
+		t.Fatalf("unexpected managementMode %v", got)
+	}
+	if got := args["subscribedRuleLabels"].Value.([]any); len(got) != 2 || got[0] != "pii" || got[1] != "credentials" {
+		t.Fatalf("unexpected subscribedRuleLabels %v", got)
 	}
 	// An Agent Observability group has no product list or filter, which must
 	// read null rather than as a group scanning nothing.

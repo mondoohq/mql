@@ -32,7 +32,9 @@ option root = "datadog"
 // pages the organization publishes, monitorNotificationRules the rules that
 // route monitor alerts to recipients, onCallEscalationPolicies how pages
 // escalate, and agentHealthIssues the problems Datadog reports for the Agents
-// that send it data.
+// that send it data. wafPolicies, wafCustomRules and wafExclusionFilters cover
+// the web application firewall of App and API Protection: which rules block
+// traffic, and which requests are exempt from them.
 datadog @root {
   // Organization the credentials authenticate against
   org() datadog.organization
@@ -148,6 +150,12 @@ datadog @root {
   rumArchiveConfigs() []datadog.rumArchiveConfig
   // Feature flag environments
   featureFlagEnvironments() []datadog.featureFlagEnvironment
+  // Web application firewall policies of App and API Protection
+  wafPolicies() []datadog.wafPolicy
+  // Web application firewall rules the organization wrote
+  wafCustomRules() []datadog.wafCustomRule
+  // Exclusion filters that exempt requests from web application firewall rules
+  wafExclusionFilters() []datadog.wafExclusionFilter
 }
 
 // Datadog Workflow Automation workflow
@@ -1101,6 +1109,21 @@ datadog.securityRule @defaults("id name type") {
   // Null when no restriction policy is set, in which case access follows the
   // organization-wide role permissions.
   restrictionPolicy() datadog.restrictionPolicy
+  // Datadog default rule this rule is based on
+  //
+  // Null when the rule is not based on a default rule, or that rule is no
+  // longer listed.
+  defaultRule() datadog.securityRule
+  // Tags Datadog sets on a default rule
+  //
+  // Also included in tags.
+  defaultTags []string
+  // Features or event types the rule needs to generate signals
+  dependencies []string
+  // Type of finding the rule generates
+  findingType string
+  // Whether Bits AI Security Analyst investigates the signals the rule generates
+  bitsSecurityAnalystEnabled bool
 }
 
 // Query of a Datadog security monitoring rule
@@ -1372,6 +1395,34 @@ datadog.team @defaults("id name") {
   handles []string
   // Whether the team is managed by an external source and cannot be edited in Datadog
   managed bool
+  // Direct and inherited members of the team
+  //
+  // Includes the members of every team below this one in the team hierarchy,
+  // one entry per user, with direct separating the team's own members.
+  // Service accounts are included.
+  effectiveMembers() []datadog.team.effectiveMember
+}
+
+// Member of a Datadog team, directly or through a team below it
+private datadog.team.effectiveMember @defaults("direct directRole") {
+  // User that is a member
+  user() datadog.user
+  // Team the user is a direct member of
+  //
+  // The team itself when direct is true, otherwise the team below it in the
+  // hierarchy the membership comes from. Null when that team is no longer
+  // listed.
+  team() datadog.team
+  // Whether the user is a direct member of the team
+  direct bool
+  // Role the user holds as a direct member
+  //
+  // Null when the user is not a direct member, or holds no role.
+  directRole string
+  // What created and manages the membership
+  //
+  // Null when the membership was created in Datadog.
+  provisionedBy string
 }
 
 // Datadog Sensitive Data Scanner Group
@@ -1402,6 +1453,17 @@ datadog.sensitiveDataScannerGroup @defaults("id name") {
   // llm_observability for an Agent Observability group. Null for a group that
   // scans the products in productList.
   target string
+  // How the rules of a target-scoped group are chosen
+  //
+  // managed includes every library rule carrying one of subscribedRuleLabels,
+  // and user only the rules added to the group. Null for a group that scans
+  // the products in productList.
+  managementMode string
+  // Labels of the library rules a managed group includes
+  //
+  // Empty for a user group. Null for a group that scans the products in
+  // productList.
+  subscribedRuleLabels []string
   // Rules in the group
   rules() []datadog.sensitiveDataScannerRule
 }
@@ -1684,6 +1746,10 @@ datadog.rumApplication @defaults("id name") {
   productAnalyticsReplaySampleRate int
   // Whether the Error Tracking exclusion filter is enabled
   errorTrackingExclusionFilterEnabled bool
+  // Whether the client IP is dropped from collected events
+  ipRemovalEnabled() bool
+  // Whether geolocation attributes derived from the client IP are dropped from collected events
+  geoRemovalEnabled() bool
 }
 
 // Datadog Synthetics Global Variable
@@ -1884,6 +1950,17 @@ datadog.integration.gcp @defaults("clientEmail isCspmEnabled") {
   regionFilterConfigs []string
   // Tags applied to every metric from this account
   accountTags []string
+  // Project ID patterns that decide which projects are monitored
+  //
+  // Patterns support the * and ? wildcards, and a leading ! makes a pattern
+  // an exclusion. Empty when projects are not filtered by ID.
+  projectIdFilters []string
+  // Project label patterns that decide which projects are monitored
+  //
+  // Each is a label in the form key:value, such as env:prod*, with the same
+  // wildcard and ! exclusion rules as projectIdFilters. Empty when projects
+  // are not filtered by label.
+  projectLabelFilters []string
 }
 
 // Azure integration
@@ -2174,14 +2251,33 @@ datadog.monitorNotificationRule @defaults("name recipients") {
   recipients []string
   // Conditions routing a notification to further recipients by its scope
   conditions []datadog.monitorNotificationRule.condition
-  // Recipients notified when no condition matches
+  // Recipients notified when no condition matches or no owner is found
+  //
+  // For a rule with conditions, the recipients used when no condition
+  // matches. For a rule with dynamicRecipientsType set, the recipients used
+  // when the alert names no team or service whose owners can be notified.
   fallbackRecipients []string
+  // How the rule finds the owners it notifies
+  //
+  // team notifies the teams in the alert's team tag, and service the owners
+  // of the service in the alert's service tag. Null when the rule notifies
+  // fixed recipients or uses conditions.
+  dynamicRecipientsType string
+  // Notification channels owners are reached through
+  //
+  // Values such as slack, email, microsoft-teams, pagerduty, servicenow, or
+  // oncall. Null when dynamicRecipientsType is null.
+  dynamicRecipientsChannelTypes []string
   // Whether notifications are sent as threads where the channel supports it
   isThreaded bool
   // Seconds notifications are bundled for before being sent
   //
   // Null when notifications are not bundled.
   bundleDuration int
+  // Whether alert bundling is enabled
+  //
+  // Null when the rule has no bundling configuration.
+  bundleEnabled @maturity("preview") bool
   // When the rule was created
   createdAt time
   // When the rule was last modified
@@ -2394,4 +2490,261 @@ datadog.featureFlagEnvironment @defaults("name isProduction requireFeatureFlagAp
   createdAt time
   // When the environment was last updated
   updatedAt time
+  // Whether the environment is managed by Terraform
+  terraformManaged bool
+}
+
+// Datadog web application firewall policy
+//
+// Policy of App and API Protection that decides which web application
+// firewall rules run for the services in its scopes, and which of them block
+// traffic. isDefault marks the policy applied to every service no other policy
+// is assigned to. protectionPresets lists the rule bundles the policy turns on,
+// and ruleOverrides the rules whose enabled or blocking setting the policy
+// changes. customRules lists the custom rules with a setting for this policy.
+// The `id` selects a policy, for example
+// datadog.wafPolicies.where(id == "00000000-0000-0000-0000-000000000000").
+datadog.wafPolicy @defaults("name isDefault") {
+  // Identifier of the policy
+  id string
+  // Name of the policy
+  name string
+  // Description of the policy
+  description string
+  // Whether the policy applies to every service not assigned to another policy
+  isDefault bool
+  // Rule bundles the policy turns on
+  //
+  // Values such as attack-tools, rasp, or all-confidence-one.
+  protectionPresets []string
+  // Version of the Datadog-maintained rule set the policy uses
+  //
+  // 0 means the latest release.
+  version int
+  // Services and environments the policy applies to
+  //
+  // Each scope is a dict with `service` and `env`. env is `none` for a scope
+  // without an environment.
+  scopes []dict
+  // Rules whose settings the policy overrides
+  ruleOverrides []datadog.wafPolicy.ruleOverride
+  // Custom rules with a setting for this policy
+  customRules() []datadog.wafCustomRule
+  // When the policy was created
+  createdAt time
+  // User that created the policy
+  //
+  // Null when the account has been removed from the organization.
+  createdBy() datadog.user
+  // When the policy was last modified
+  modifiedAt time
+  // User that last modified the policy
+  //
+  // Null when the account has been removed from the organization.
+  modifiedBy() datadog.user
+}
+
+// Override of one web application firewall rule in a policy
+private datadog.wafPolicy.ruleOverride @defaults("ruleId enabled blocking") {
+  // Identifier of the rule the override applies to
+  ruleId string
+  // Whether the rule matches traffic
+  enabled bool
+  // Whether the rule blocks the traffic it matches
+  blocking bool
+  // Whether the rule collects additional data from the firewall
+  extendedDataCollectionEnabled bool
+}
+
+// Datadog web application firewall custom rule
+//
+// Rule the organization wrote that matches requests when all of its conditions
+// match, and either blocks or redirects them (actionType) or only records a
+// security event. blocking and enabled are the rule's defaults, and
+// policySettings the values each policy sets instead. expiresAt marks a
+// temporary rule, such as a block on an attacking IP range. category and type
+// form the security activity recorded on matching traces. The `id` selects a
+// rule, for example
+// datadog.wafCustomRules.where(id == "00000000-0000-0000-0000-000000000000").
+datadog.wafCustomRule @defaults("name enabled blocking") {
+  // Identifier of the rule
+  id string
+  // Name of the rule
+  name string
+  // Whether the rule is enabled
+  enabled bool
+  // Whether the rule blocks the requests it matches
+  blocking bool
+  // Category of the rule
+  //
+  // One of business_logic, attack_attempt, security_response, or api_security.
+  category string
+  // Type of the rule, which together with category forms the security activity
+  type string
+  // What happens to a blocked request
+  //
+  // One of block_request, redirect_request, or block_by_auth. Null when the
+  // rule takes no action.
+  actionType string
+  // HTTP status code returned for a blocked or redirected request
+  //
+  // Null when the action sets none.
+  actionStatusCode int
+  // Path glob a request must match
+  pathGlob string
+  // When the rule expires
+  //
+  // Null when the rule does not expire.
+  expiresAt time
+  // Conditions that must all match for the rule to trigger
+  conditions []datadog.wafCondition
+  // Transformations applied to the inputs before the conditions are evaluated
+  transformers []string
+  // Services and environments the rule applies to
+  //
+  // Each scope is a dict with `service` and `env`.
+  scopes []dict
+  // Enabled and blocking settings of the rule in each policy
+  policySettings []datadog.wafCustomRule.policySetting
+  // When the rule was created
+  createdAt time
+  // User that created the rule
+  //
+  // Null when the account has been removed from the organization.
+  createdBy() datadog.user
+  // When the rule was last modified
+  modifiedAt time
+  // User that last modified the rule
+  //
+  // Null when the account has been removed from the organization.
+  modifiedBy() datadog.user
+}
+
+// Setting of a web application firewall custom rule in one policy
+private datadog.wafCustomRule.policySetting @defaults("enabled blocking") {
+  // Policy the setting applies to
+  //
+  // Null when the policy is no longer listed.
+  policy() datadog.wafPolicy
+  // Whether the rule is enabled in the policy
+  //
+  // Null when the policy keeps the rule's own setting.
+  enabled bool
+  // Whether the rule blocks requests in the policy
+  //
+  // Null when the policy keeps the rule's own setting.
+  blocking bool
+}
+
+// Condition of a web application firewall custom rule or exclusion filter
+private datadog.wafCondition @defaults("operator") {
+  // Operator the condition applies
+  //
+  // Values such as match_regex, phrase_match, exact_match, ip_match, is_xss,
+  // is_sqli, or exists, where a leading ! negates the operator.
+  operator string
+  // Request inputs the condition reads, at least one of which must match
+  //
+  // Each input is a dict with `address` (the firewall address, such as
+  // server.request.query or http.client_ip) and `keyPath` (list of keys
+  // selecting a value inside the input).
+  inputs []dict
+  // Values the operator compares against
+  values []string
+  // Regular expression of a match_regex condition
+  regex string
+  // Value a comparison operator compares against, or the tag an extracted value is stored in
+  value string
+  // Type of the value compared against
+  valueType string
+  // Identifier of the denylist the condition matches against
+  dataList string
+  // Whether matching is case sensitive
+  caseSensitive bool
+  // Minimum length of a value for it to be matched
+  minLength int
+}
+
+// Datadog web application firewall exclusion filter
+//
+// Filter that exempts matching requests from some or all web application
+// firewall rules, by path (pathGlob), client IP (ipList), request parameters
+// and conditions. rulesTargets names the rules it exempts requests from; an
+// empty list means every rule. An onMatch of monitor still records security
+// traces for the matched IPs without blocking them. A broad exclusion filter
+// is how attacks reach a service unblocked, which makes enabled filters with
+// no rulesTargets worth reviewing. The `id` selects a filter, for example
+// datadog.wafExclusionFilters.where(id == "00000000-0000-0000-0000-000000000000").
+datadog.wafExclusionFilter @defaults("description enabled pathGlob") {
+  // Identifier of the filter
+  id string
+  // Description of the filter
+  description string
+  // Whether the filter is enabled
+  enabled bool
+  // HTTP path glob the filter matches
+  pathGlob string
+  // Client IP addresses or CIDR ranges the filter matches
+  ipList []string
+  // Query string and body parameters the filter matches
+  //
+  // Nested parameters are joined with a dot.
+  parameters []string
+  // Request inputs excluded from the evaluation of the targeted rules
+  //
+  // Each input is a dict with `address` and `keyPath`.
+  inputs []dict
+  // Conditions that must all match for the filter to apply
+  conditions []datadog.wafCondition
+  // What happens when the filter matches
+  //
+  // monitor records security traces without blocking. Null when matching
+  // requests are neither recorded nor blocked.
+  onMatch string
+  // Rules the filter exempts requests from
+  //
+  // Empty when the filter applies to every rule.
+  rulesTargets []datadog.wafExclusionFilter.rulesTarget
+  // Services and environments the filter is deployed to
+  //
+  // Each scope is a dict with `service` and `env`.
+  scopes []dict
+  // Event query of a legacy exclusion filter
+  eventQuery string
+  // Trace search query that matches the requests the filter applies to
+  searchQuery string
+  // When the filter was created
+  createdAt time
+  // User that created the filter
+  //
+  // Null when the account has been removed from the organization.
+  createdBy() datadog.user
+  // When the filter was last modified
+  modifiedAt time
+  // User that last modified the filter
+  //
+  // Null when the account has been removed from the organization.
+  modifiedBy() datadog.user
+}
+
+// Web application firewall rules an exclusion filter targets
+private datadog.wafExclusionFilter.rulesTarget @defaults("ruleId ruleName tagCategory") {
+  // Identifier of the targeted rule
+  //
+  // Null when the target selects rules by tag.
+  ruleId string
+  // Name of the targeted rule
+  ruleName string
+  // Custom rule the target names
+  //
+  // Null when ruleId names a Datadog-managed rule or selects rules by tag.
+  customRule() datadog.wafCustomRule
+  // Category of the targeted rules
+  //
+  // Null when the target names a single rule.
+  tagCategory string
+  // Type of the targeted rules
+  //
+  // Null when the target names a single rule.
+  tagType string
 }
