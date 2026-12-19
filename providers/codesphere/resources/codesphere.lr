@@ -27,6 +27,8 @@ codesphere @root {
   resourceGroups() []codesphere.resourceGroup
   // Workspaces across every resource group the token can access
   workspaces() []codesphere.workspace
+  // Managed services across every resource group the token can access
+  managedServices() []codesphere.managedService
   // Data centers that host workspaces and resource groups
   dataCenters() []codesphere.dataCenter
   // Workspace plans offered by the installation
@@ -100,6 +102,61 @@ private codesphere.resourceGroup @defaults("name") @root {
   workspaces() []codesphere.workspace
   // Custom domains of the resource group
   customDomains() []codesphere.customDomain
+  // Shared vaults of the resource group
+  vaults() []codesphere.vault
+  // Managed services of the resource group, such as databases
+  managedServices() []codesphere.managedService
+}
+
+// Codesphere shared vault
+//
+// A named vault of a resource group that holds secrets shared by its
+// workspaces. The `secretNames` field lists the names of the secrets it
+// holds; the secret values are never read.
+private codesphere.vault @defaults("name") {
+  // Vault name
+  name string
+  // Names of the secrets in the vault, without their values
+  secretNames() []string
+  // Resource group that owns the vault
+  resourceGroup() codesphere.resourceGroup
+}
+
+// Codesphere managed service
+//
+// A service Codesphere runs for a resource group, such as a PostgreSQL
+// database, with its provider, state, and backup settings, for example
+// `codesphere.managedServices.where(backupsEnabled == false) { name providerName }`.
+// The service configuration is not exposed, since it can hold credentials.
+private codesphere.managedService @defaults("name providerName state") {
+  // Unique managed service ID
+  id string
+  // Managed service name
+  name string
+  // Name of the provider that runs the service, such as postgres
+  providerName string
+  // Version of the provider
+  providerVersion string
+  // Version of the service the provider runs, when it reports one
+  version string
+  // State of the service, such as synchronized
+  state string
+  // Whether the service is paused
+  paused bool
+  // Time the service was created
+  createdAt time
+  // Whether backups are enabled
+  backupsEnabled bool
+  // Days a backup is kept after the service is deleted
+  //
+  // Null when the provider does not report backup retention.
+  backupRetentionDays int
+  // Hours between scheduled backups
+  //
+  // Null when the provider does not report a backup interval.
+  backupIntervalHours int
+  // Resource group that owns the service
+  resourceGroup() codesphere.resourceGroup
 }
 
 // Codesphere resource group member
@@ -168,6 +225,35 @@ private codesphere.workspace @defaults("name") @root {
   persistentLogs bool
   // Message shown when the workspace opens
   welcomeMessage string
+  // Whether the workspace is running
+  running() bool
+  // Names of the workspace's secrets in the vault, without their values
+  secretNames() []string
+  // Names of the workspace's environment variables, without their values
+  environmentVariableNames() []string
+  // Status of the workspace's prepare, test, and run pipeline stages
+  //
+  // One entry per stage, server, and replica. A stage that has never run
+  // is not listed.
+  pipelineStages() []codesphere.workspace.pipelineStage
+}
+
+// Codesphere workspace pipeline stage
+private codesphere.workspace.pipelineStage @defaults("stage state") {
+  // Pipeline stage: prepare, test, or run
+  stage string
+  // State of the stage, such as running, success, failure, or aborted
+  state string
+  // Time the stage started, or null
+  startedAt time
+  // Time the stage finished, or null while it runs
+  finishedAt time
+  // Server the entry belongs to, such as codesphere-ide for the prepare and test stages
+  server string
+  // Replica the entry belongs to
+  replica string
+  // Workspace the stage belongs to
+  workspace() codesphere.workspace
 }
 
 // Codesphere custom domain
