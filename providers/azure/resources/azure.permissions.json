@@ -394,7 +394,6 @@
     "Microsoft.Synapse/workspaces/sqlPools/read",
     "Microsoft.Synapse/workspaces/sqlPools/transparentDataEncryption/read",
     "Microsoft.Synapse/workspaces/vulnerabilityAssessments/read",
-    "Microsoft.Web/aigateways/read",
     "Microsoft.Web/certificates/read",
     "Microsoft.Web/hostingEnvironments/read",
     "Microsoft.Web/serverfarms/read",
@@ -2811,12 +2810,6 @@
       "service": "Microsoft.Synapse",
       "action": "Get",
       "source_file": "synapse_security.go"
-    },
-    {
-      "permission": "Microsoft.Web/aigateways/read",
-      "service": "Microsoft.Web",
-      "action": "NewListBySubscriptionPager",
-      "source_file": "web_aigateways.go"
     },
     {
       "permission": "Microsoft.Web/certificates/read",
