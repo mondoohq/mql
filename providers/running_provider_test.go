@@ -727,3 +727,62 @@ func TestRunningProvider_RecordCrash_ConcurrentCallersAgreeOnOneDiagnostic(t *te
 		assert.Equal(t, results[0].Error(), results[i].Error(), "every caller sees the same stored diagnostic")
 	}
 }
+
+// Measured: cnspec 14.11.2 with the k8s provider 14.10.0 on kind v0.33.0,
+// 2026-12-19, `--discover ingresses,pods`: the namespace connection (2) was
+// disconnected once its Ingress and Pod children (3 to 8) were connected, and
+// kept for them until the last one was disconnected.
+func TestRestartableProvider_RetainsConnection(t *testing.T) {
+	mock := newMockPlugin()
+	rp := &RestartableProvider{
+		plugin:          mock,
+		connectionGraph: newConnectionGraph(),
+	}
+	const (
+		nsConn      = uint32(2)
+		ingressConn = uint32(3)
+		podConn     = uint32(4)
+	)
+	for _, req := range []*pp.ConnectReq{
+		connectReqFor(nsConn, 0),
+		connectReqFor(ingressConn, nsConn),
+		connectReqFor(podConn, nsConn),
+	} {
+		_, err := rp.Connect(req, nil)
+		require.NoError(t, err)
+	}
+	assert.False(t, rp.RetainsConnection(nsConn), "a connection that is not disconnected is not retained")
+
+	_, err := rp.Disconnect(&pp.DisconnectReq{Connection: nsConn})
+	require.NoError(t, err)
+	assert.True(t, rp.RetainsConnection(nsConn), "the children keep the namespace connection")
+	assert.False(t, rp.RetainsConnection(ingressConn), "an open child is not retained")
+
+	_, err = rp.Disconnect(&pp.DisconnectReq{Connection: podConn})
+	require.NoError(t, err)
+	assert.True(t, rp.RetainsConnection(nsConn), "one child is still open")
+	assert.False(t, rp.RetainsConnection(podConn), "a disconnected child without children is gone")
+
+	_, err = rp.Disconnect(&pp.DisconnectReq{Connection: ingressConn})
+	require.NoError(t, err)
+	assert.False(t, rp.RetainsConnection(nsConn), "no child is left to keep the namespace connection")
+}
+
+// Synthetic: a parent collected before its first child connects and brought
+// back for it (staged discovery); no target showed this.
+func TestRestartableProvider_RetainsReconnectedParent(t *testing.T) {
+	mock := newMockPlugin()
+	rp := &RestartableProvider{
+		plugin:          mock,
+		connectionGraph: newConnectionGraph(),
+	}
+	_, err := rp.Connect(connectReqFor(2, 0), nil)
+	require.NoError(t, err)
+	_, err = rp.Disconnect(&pp.DisconnectReq{Connection: 2})
+	require.NoError(t, err)
+	assert.False(t, rp.RetainsConnection(2), "collected, no child needs it")
+
+	_, err = rp.Connect(connectReqFor(10, 2), nil)
+	require.NoError(t, err)
+	assert.True(t, rp.RetainsConnection(2), "brought back for its child")
+}
