@@ -4,8 +4,11 @@
 package resources
 
 import (
+	"encoding/base64"
 	"encoding/binary"
 	"testing"
+
+	"github.com/go-ldap/ldap/v3"
 )
 
 func buildDNSZoneProperty(id uint32, value uint64) []byte {
@@ -63,5 +66,44 @@ func TestDeriveDNSZoneSettings(t *testing.T) {
 	}
 	if secureOnly {
 		t.Fatal("expected secureOnly false")
+	}
+}
+
+func TestDNSPropertyValues(t *testing.T) {
+	// Measured: Samba 4.22.11 AD DC (Debian trixie), 2026-12-19. The
+	// dNSProperty values of a new domain's zone, as the DC returned them to a
+	// search that asked for dnsProperty: under the schema's spelling. The
+	// second value is DSPROPERTY_ZONE_ALLOW_UPDATE with one data byte, 2
+	// (secure only).
+	measured := []string{
+		"BAAAAAAAAAAAAAAAAQAAAAEAAAABAAAAAAAAAA==",
+		"AQAAAAAAAAAAAAAAAQAAAAIAAAACAAAAAA==",
+		"CAAAAAAAAAAAAAAAAQAAAAgAAAAAAAAAAAAAAAAAAAA=",
+		"BAAAAAAAAAAAAAAAAQAAABAAAACoAAAAAAAAAA==",
+		"BAAAAAAAAAAAAAAAAQAAACAAAACoAAAAAAAAAA==",
+		"BAAAAAAAAAAAAAAAAQAAAEAAAAAAAAAAAAAAAA==",
+		"BAAAAAAAAAAAAAAAAQAAABIAAAAAAAAAAAAAAA==",
+	}
+	values := make([][]byte, 0, len(measured))
+	for _, v := range measured {
+		raw, err := base64.StdEncoding.DecodeString(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		values = append(values, raw)
+	}
+	entry := &ldap.Entry{Attributes: []*ldap.EntryAttribute{{Name: "dNSProperty", ByteValues: values}}}
+
+	zoneType, dynamicUpdate, secureOnly := deriveDNSZoneSettings(dnsPropertyValues(entry))
+	if zoneType != "Primary" {
+		t.Fatalf("zoneType = %q", zoneType)
+	}
+	if !dynamicUpdate || !secureOnly {
+		t.Fatalf("dynamicUpdate = %v, secureOnly = %v; want both true", dynamicUpdate, secureOnly)
+	}
+
+	// Synthetic: a zone without the attribute; no target showed this.
+	if got := dnsPropertyValues(&ldap.Entry{}); len(got) != 0 {
+		t.Fatalf("got %d values for an entry without dNSProperty", len(got))
 	}
 }
