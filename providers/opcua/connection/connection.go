@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 
 	"github.com/gopcua/opcua"
 	"github.com/gopcua/opcua/ua"
@@ -25,6 +26,8 @@ const (
 	OptionSecurityMode   = "security-mode"
 	OptionCertFile       = "cert-file"
 	OptionKeyFile        = "key-file"
+	// OptionForceNonce sends a non-empty ClientNonce under SecurityPolicy None.
+	OptionForceNonce = "force-nonce"
 )
 
 type OpcuaConnection struct {
@@ -46,6 +49,19 @@ type clientOptions struct {
 	keyFile        string
 	username       string
 	password       string
+	// forceNonce sends a random ClientNonce when opening a secure channel
+	// under SecurityPolicy None, where the nonce is null by default. Some
+	// servers close the connection on a null nonce.
+	forceNonce bool
+}
+
+// channelOptions returns the secure channel options every connection to the
+// server uses, the endpoint discovery included.
+func (o *clientOptions) channelOptions() []opcua.Option {
+	if o.forceNonce {
+		return []opcua.Option{opcua.ForceNonEmptyNonce()}
+	}
+	return nil
 }
 
 // tokenType returns the user identity token the configured credentials imply.
@@ -67,6 +83,14 @@ func newClientOptions(conf *inventory.Config) (*clientOptions, error) {
 		securityMode:   conf.Options[OptionSecurityMode],
 		certFile:       conf.Options[OptionCertFile],
 		keyFile:        conf.Options[OptionKeyFile],
+	}
+
+	if v := conf.Options[OptionForceNonce]; v != "" {
+		force, err := strconv.ParseBool(v)
+		if err != nil {
+			return nil, fmt.Errorf("invalid `force-nonce` value %q: use true or false", v)
+		}
+		opts.forceNonce = force
 	}
 
 	if (opts.certFile == "") != (opts.keyFile == "") {
@@ -133,7 +157,9 @@ func NewOpcuaConnection(id uint32, asset *inventory.Asset, conf *inventory.Confi
 // one leaves the asset unreachable. Walking down the list keeps a server that
 // only speaks None/None working exactly as before.
 func connectClient(ctx context.Context, opts *clientOptions) (*opcua.Client, []*ua.EndpointDescription, error) {
-	endpoints, err := opcua.GetEndpoints(ctx, opts.endpoint)
+	// discovery opens a None channel too, so a server that drops a null
+	// nonce needs the option here as well
+	endpoints, err := opcua.GetEndpoints(ctx, opts.endpoint, opts.channelOptions()...)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -172,6 +198,7 @@ func dialEndpoint(ctx context.Context, opts *clientOptions, ep *ua.EndpointDescr
 		opcua.ApplicationName(applicationName),
 		opcua.ApplicationURI(applicationURI),
 	}
+	clientOpts = append(clientOpts, opts.channelOptions()...)
 
 	if tokenType == ua.UserTokenTypeUserName {
 		clientOpts = append(clientOpts, opcua.AuthUsername(opts.username, opts.password))

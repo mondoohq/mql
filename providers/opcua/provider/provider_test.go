@@ -73,3 +73,18 @@ func TestParseCLI_NoFlags(t *testing.T) {
 	res := parseCLI(t, nil)
 	assert.Empty(t, res.Asset.Connections[0].Options)
 }
+
+func TestParseCLI_ForceNonce(t *testing.T) {
+	res := parseCLI(t, map[string]*llx.Primitive{
+		"endpoint":    llx.StringPrimitive("opc.tcp://server:4840"),
+		"force-nonce": llx.BoolPrimitive(true),
+	})
+	assert.Equal(t, "true", res.Asset.Connections[0].Options["force-nonce"])
+
+	res = parseCLI(t, map[string]*llx.Primitive{
+		"endpoint":    llx.StringPrimitive("opc.tcp://server:4840"),
+		"force-nonce": llx.BoolPrimitive(false),
+	})
+	_, ok := res.Asset.Connections[0].Options["force-nonce"]
+	assert.False(t, ok)
+}

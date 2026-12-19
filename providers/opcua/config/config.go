@@ -74,6 +74,12 @@ Examples:
 					Desc:    "Path to the PEM or DER encoded private key that belongs to the client certificate",
 				},
 				{
+					Long:    "force-nonce",
+					Type:    plugin.FlagType_Bool,
+					Default: "false",
+					Desc:    "Send a random client nonce when opening a secure channel under security policy None, for servers that drop the connection on an empty nonce",
+				},
+				{
 					Long:    "username",
 					Type:    plugin.FlagType_String,
 					Default: "",
