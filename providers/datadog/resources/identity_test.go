@@ -4,6 +4,11 @@
 package resources
 
 import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -281,5 +286,73 @@ func TestDashboardArchivedAt(t *testing.T) {
 	live := decodeAs[datadogV1.Dashboard](t, `{"title":"live","layout_type":"ordered","widgets":[],"archived_at":null}`)
 	if got := dashboardArchivedAt(live); got != nil {
 		t.Fatalf("expected a live dashboard to report no archive date, got %v", *got)
+	}
+}
+
+func TestListTeamHierarchyMembersPaginates(t *testing.T) {
+	const teamId = "11111111-1111-4111-8111-111111111111"
+	const subTeamId = "22222222-2222-4222-8222-222222222222"
+	size := int(teamHierarchyMemberPageSize)
+	total := size + 2
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.Contains(r.URL.Path, teamId) {
+			t.Errorf("expected the team id in the path, got %q", r.URL.Path)
+		}
+		if got := r.URL.Query().Get("filter[include_service_accounts]"); got != "true" {
+			t.Errorf("expected service accounts to be included, got %q", got)
+		}
+		page, _ := strconv.Atoi(r.URL.Query().Get("page[number]"))
+		start := page * size
+		n := max(min(total-start, size), 0)
+		// Synthetic: field names from the SDK's TeamHierarchyMembersResponse.
+		// The first member is direct with a role, the rest come from a sub-team;
+		// no target showed this.
+		records := make([]string, 0, n)
+		for i := range n {
+			idx := start + i
+			team, direct, role := subTeamId, "false", "null"
+			if idx == 0 {
+				team, direct, role = teamId, "true", `"admin"`
+			}
+			records = append(records, fmt.Sprintf(`{"id":"m-%d","type":"user_team_relationship",
+				"attributes":{"is_direct":%s,"direct_role":%s,"provisioned_by":null,"provisioned_by_id":null},
+				"relationships":{"team":{"data":{"id":%q,"type":"teams"}},"user":{"data":{"id":"00000000-0000-4000-8000-%012d","type":"users"}}}}`,
+				idx, direct, role, team, idx))
+		}
+		fmt.Fprintf(w, `{"data":[%s],"links":{},"meta":{"page":{"type":"number_size","first_number":0,"number":%d,"size":%d,"total":%d,"last_number":null,"next_number":null,"prev_number":null}}}`,
+			strings.Join(records, ","), page, size, total)
+	}))
+	defer srv.Close()
+
+	client, ctx := testApiClient(t, srv)
+	members, _, err := listTeamHierarchyMembers(ctx, datadogV2.NewTeamsApi(client), teamId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(members) != total {
+		t.Fatalf("expected %d members, got %d", total, len(members))
+	}
+
+	args, userId, sourceTeam := teamEffectiveMemberArgs(teamId, members[0])
+	if args["direct"].Value != true || args["directRole"].Value != "admin" {
+		t.Fatalf("unexpected direct member %v %v", args["direct"].Value, args["directRole"].Value)
+	}
+	if userId != "00000000-0000-4000-8000-000000000000" || sourceTeam != teamId {
+		t.Fatalf("unexpected references %q %q", userId, sourceTeam)
+	}
+	if v := args["provisionedBy"].Value; v != nil {
+		t.Fatalf("expected null provisionedBy, got %v", v)
+	}
+
+	args, _, sourceTeam = teamEffectiveMemberArgs(teamId, members[1])
+	if args["direct"].Value != false || args["directRole"].Value != nil {
+		t.Fatalf("expected an inherited member without a role, got %v %v", args["direct"].Value, args["directRole"].Value)
+	}
+	if sourceTeam != subTeamId {
+		t.Fatalf("expected the membership to come from the sub-team, got %q", sourceTeam)
+	}
+	other, _, _ := teamEffectiveMemberArgs(teamId, members[2])
+	if args["__id"].Value == other["__id"].Value {
+		t.Fatalf("expected distinct ids for distinct members, both %v", other["__id"].Value)
 	}
 }

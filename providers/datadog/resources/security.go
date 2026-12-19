@@ -5,6 +5,7 @@ package resources
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -14,8 +15,10 @@ import (
 
 	"github.com/DataDog/datadog-api-client-go/v2/api/datadogV1"
 	"github.com/DataDog/datadog-api-client-go/v2/api/datadogV2"
+	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/datadog/connection"
 	"go.mondoo.com/mql/types"
 )
@@ -320,6 +323,87 @@ func (r *mqlDatadog) rumApplications() ([]any, error) {
 
 type mqlDatadogRumApplicationInternal struct {
 	cacheDisabledByHandle string
+
+	geoIPFetched atomic.Bool
+	geoIPLock    sync.Mutex
+	geoIP        *datadogV2.RUMGeoIPProcessingAttributes
+}
+
+// rumGeoIPProcessingFetcher is the part of RUMApi the GeoIP lookup needs.
+type rumGeoIPProcessingFetcher interface {
+	GetRUMGeoIPProcessing(ctx context.Context, appId uuid.UUID) (datadogV2.RUMGeoIPProcessingResponse, *http.Response, error)
+}
+
+// fetchRUMGeoIPProcessing reads the GeoIP processing settings of one
+// application. An application with no settings reads nil, which leaves both
+// fields null.
+func fetchRUMGeoIPProcessing(ctx context.Context, api rumGeoIPProcessingFetcher, appId string) (*datadogV2.RUMGeoIPProcessingAttributes, error) {
+	id, err := uuid.Parse(appId)
+	if err != nil {
+		return nil, fmt.Errorf("datadog> RUM application id %q is not a UUID: %w", appId, err)
+	}
+	resp, httpResp, err := api.GetRUMGeoIPProcessing(ctx, id)
+	if err != nil {
+		switch {
+		case isForbidden(httpResp):
+			return nil, llx.Forbidden(err)
+		case isNotFound(httpResp):
+			return nil, nil
+		}
+		return nil, err
+	}
+	data, ok := resp.GetDataOk()
+	if !ok || data == nil {
+		return nil, nil
+	}
+	attrs, ok := data.GetAttributesOk()
+	if !ok || attrs == nil {
+		return nil, nil
+	}
+	return attrs, nil
+}
+
+func (r *mqlDatadogRumApplication) fetchGeoIP() (*datadogV2.RUMGeoIPProcessingAttributes, error) {
+	if r.geoIPFetched.Load() {
+		return r.geoIP, nil
+	}
+	r.geoIPLock.Lock()
+	defer r.geoIPLock.Unlock()
+	if r.geoIPFetched.Load() {
+		return r.geoIP, nil
+	}
+	conn := r.MqlRuntime.Connection.(*connection.DatadogConnection)
+	attrs, err := fetchRUMGeoIPProcessing(conn.AuthCtx(), datadogV2.NewRUMApi(conn.ApiClient()), r.Id.Data)
+	if err != nil {
+		return nil, err
+	}
+	r.geoIP = attrs
+	r.geoIPFetched.Store(true)
+	return attrs, nil
+}
+
+func (r *mqlDatadogRumApplication) ipRemovalEnabled() (bool, error) {
+	attrs, err := r.fetchGeoIP()
+	if err != nil {
+		return false, err
+	}
+	if attrs == nil {
+		r.IpRemovalEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return attrs.RemoveIp, nil
+}
+
+func (r *mqlDatadogRumApplication) geoRemovalEnabled() (bool, error) {
+	attrs, err := r.fetchGeoIP()
+	if err != nil {
+		return false, err
+	}
+	if attrs == nil {
+		r.GeoRemovalEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return attrs.RemoveGeo, nil
 }
 
 func rumApplicationArgs(app datadogV2.RUMApplicationList) map[string]*llx.RawData {

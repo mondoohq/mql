@@ -73,6 +73,7 @@ func featureFlagEnvironmentArgs(e datadogV2.Environment) map[string]*llx.RawData
 		"subjectAuthorizationOidcProviderId": llx.StringDataPtr(oidcProvider),
 		"createdAt":                          llx.TimeDataPtr(attrs.CreatedAt),
 		"updatedAt":                          llx.TimeDataPtr(attrs.UpdatedAt),
+		"terraformManaged":                   llx.BoolDataPtr(attrs.TerraformManaged),
 	}
 }
 

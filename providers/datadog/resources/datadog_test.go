@@ -377,3 +377,41 @@ func TestSecurityRuleQueryArgs(t *testing.T) {
 		}
 	}
 }
+
+func TestSecurityRuleArgsLineage(t *testing.T) {
+	// Synthetic: a customized copy of a default rule, field names from the
+	// SDK's SecurityMonitoringStandardRuleResponse; no target showed this.
+	rule := decodeAs[datadogV2.SecurityMonitoringStandardRuleResponse](t, `{
+		"id": "abc-123", "name": "custom brute force", "type": "log_detection",
+		"defaultRuleId": "def-000", "defaultTags": ["source:auth0"], "dependencies": ["auth0_logs"],
+		"findingType": "misconfiguration", "isBitsSecurityAnalystEnabled": true,
+		"tags": ["source:auth0", "team:sec"]
+	}`)
+	args := securityRuleArgs(rule)
+	if got := args["defaultTags"].Value.([]any); len(got) != 1 || got[0] != "source:auth0" {
+		t.Fatalf("unexpected defaultTags %v", got)
+	}
+	if got := args["dependencies"].Value.([]any); len(got) != 1 || got[0] != "auth0_logs" {
+		t.Fatalf("unexpected dependencies %v", got)
+	}
+	if got := args["findingType"].Value; got != "misconfiguration" {
+		t.Fatalf("unexpected findingType %v", got)
+	}
+	if got := args["bitsSecurityAnalystEnabled"].Value; got != true {
+		t.Fatalf("expected bitsSecurityAnalystEnabled true, got %v", got)
+	}
+	if got := rule.GetDefaultRuleId(); got != "def-000" {
+		t.Fatalf("unexpected defaultRuleId %q", got)
+	}
+
+	// Synthetic: a rule reporting none of the lineage fields.
+	bare := securityRuleArgs(decodeAs[datadogV2.SecurityMonitoringStandardRuleResponse](t, `{"id":"x","name":"n","type":"log_detection"}`))
+	for _, field := range []string{"findingType", "bitsSecurityAnalystEnabled"} {
+		if v := bare[field].Value; v != nil {
+			t.Errorf("expected %s to be null, got %v", field, v)
+		}
+	}
+	if got := bare["defaultTags"].Value.([]any); len(got) != 0 {
+		t.Fatalf("expected no defaultTags, got %v", got)
+	}
+}

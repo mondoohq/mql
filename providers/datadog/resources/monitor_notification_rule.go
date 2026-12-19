@@ -62,27 +62,47 @@ func monitorNotificationRuleArgs(d datadogV2.MonitorNotificationRuleData) (map[s
 		fallback = cr.FallbackRecipients
 	}
 
+	// Dynamic recipients exclude conditional ones, so the two never compete
+	// for fallbackRecipients.
+	dynamicType, dynamicChannels := llx.NilData, llx.NilData
+	if dr, ok := attrs.GetDynamicRecipientsOk(); ok && dr != nil {
+		dynamicType = llx.StringData(string(dr.Type))
+		channels := make([]any, 0, len(dr.ChannelTypes))
+		for _, c := range dr.ChannelTypes {
+			channels = append(channels, string(c))
+		}
+		dynamicChannels = llx.ArrayData(channels, types.String)
+		if len(fallback) == 0 {
+			fallback = dr.FallbackRecipients
+		}
+	}
+
 	var isThreaded *bool
 	if o, ok := attrs.GetRuleOptionsOk(); ok && o != nil {
 		v := o.IsThreaded
 		isThreaded = &v
 	}
 	var bundleDuration *int32
+	var bundleEnabled *bool
 	if b, ok := attrs.GetBundleConfigOk(); ok && b != nil {
 		bundleDuration = b.Duration
+		bundleEnabled = b.Enabled
 	}
 
 	return map[string]*llx.RawData{
-		"id":                 llx.StringData(d.GetId()),
-		"name":               llx.StringDataPtr(attrs.Name),
-		"filterTags":         filterTags,
-		"filterScope":        filterScope,
-		"recipients":         llx.ArrayData(toAnyStrings(attrs.Recipients), types.String),
-		"fallbackRecipients": llx.ArrayData(toAnyStrings(fallback), types.String),
-		"isThreaded":         llx.BoolDataPtr(isThreaded),
-		"bundleDuration":     llx.IntDataPtr(bundleDuration),
-		"createdAt":          llx.TimeDataPtr(attrs.Created),
-		"modifiedAt":         llx.TimeDataPtr(attrs.Modified),
+		"id":                            llx.StringData(d.GetId()),
+		"name":                          llx.StringDataPtr(attrs.Name),
+		"filterTags":                    filterTags,
+		"filterScope":                   filterScope,
+		"recipients":                    llx.ArrayData(toAnyStrings(attrs.Recipients), types.String),
+		"fallbackRecipients":            llx.ArrayData(toAnyStrings(fallback), types.String),
+		"isThreaded":                    llx.BoolDataPtr(isThreaded),
+		"bundleDuration":                llx.IntDataPtr(bundleDuration),
+		"bundleEnabled":                 llx.BoolDataPtr(bundleEnabled),
+		"dynamicRecipientsType":         dynamicType,
+		"dynamicRecipientsChannelTypes": dynamicChannels,
+		"createdAt":                     llx.TimeDataPtr(attrs.Created),
+		"modifiedAt":                    llx.TimeDataPtr(attrs.Modified),
 	}, conditions
 }
 
