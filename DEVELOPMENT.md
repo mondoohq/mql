@@ -303,6 +303,7 @@ use (
    ./mql/providers/datadog
    ./mql/providers/depsdev
    ./mql/providers/digitalocean
+   ./mql/providers/dockercloud
    ./mql/providers/dropbox
    ./mql/providers/duo
    ./mql/providers/elasticsearch

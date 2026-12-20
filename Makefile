@@ -251,6 +251,7 @@ PROVIDERS := \
 	datadog \
 	depsdev \
 	digitalocean \
+	dockercloud \
 	dropbox \
 	duo \
 	elasticsearch \
