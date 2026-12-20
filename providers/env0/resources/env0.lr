@@ -1,0 +1,875 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+import core
+
+option provider = "go.mondoo.com/mql/providers/env0"
+option go_package = "go.mondoo.com/mql/providers/env0/resources"
+option root = "env0"
+
+// env0
+//
+// Posture and configuration of the env0 organization the API key belongs to.
+// The `organization` field holds the organization settings and policies, and
+// every collection below it: users, custom roles, teams, projects, templates,
+// environments, configuration variables, deployment credentials, API keys,
+// agents, approval policies, custom flows, notifications, SSH keys, and VCS
+// connections. No secret value (variable values, credential secrets, API key
+// secrets, SSH private keys, notification webhook URLs) is ever read.
+env0 @root {
+  // Organization the API key belongs to
+  organization() env0.organization
+}
+
+// env0 organization
+//
+// Organization-wide settings and policies: the default and maximum
+// environment TTL, `oidcEnabled`, pull request plan and apply controls,
+// `requireDestroyEnvironmentPermission`, the API key lifetime limit, the IP
+// allowlist, and the single sign-on configuration (`ssoEnabled`, `ssoType`).
+// The collection fields list every user, custom role, team, project,
+// template, environment, and organization-level configuration item. Use it to
+// audit identity, access, deployment guardrails, and credential hygiene.
+env0.organization @defaults("name mode") {
+  // Unique organization identifier
+  id string
+  // Organization name
+  name string
+  // Organization description
+  description string
+  // Billing mode of the organization
+  //
+  // One of `paying` or `free`.
+  mode string
+  // Organization role the API key holds, such as Admin or User
+  apiKeyRole string
+  // Time the organization was created
+  createdAt time
+  // Time the organization was last updated
+  updatedAt time
+  // Maximum TTL an environment may have
+  //
+  // A duration such as `6-h`, `12-h`, `1-d`, `3-d`, `1-w`, `2-w`, or `1-M`.
+  // Null means no maximum, so environments may run forever.
+  maxTtl string
+  // Maximum TTL an environment may have, in hours
+  //
+  // Derived from the duration string; a month counts as 30 days. Null when
+  // there is no limit or the value is not a fixed duration.
+  maxTtlHours int
+  // TTL given to new environments
+  //
+  // A duration such as `6-h`, `1-d`, or `1-w`. Null means new environments get
+  // no TTL.
+  defaultTtl string
+  // TTL given to new environments, in hours
+  //
+  // Derived from the duration string; a month counts as 30 days. Null when
+  // there is no limit or the value is not a fixed duration.
+  defaultTtlHours int
+  // Whether skipped status checks are left unreported to the VCS
+  doNotReportSkippedStatusChecks bool
+  // Whether merge commits are ignored when running pull request plans
+  doNotConsiderMergeCommitsForPrPlans bool
+  // Whether OIDC tokens are issued to deployments
+  oidcEnabled bool
+  // Whether a pull request comment command runs only for a commenter with permission
+  enforcePrCommenterPermissions bool
+  // Whether a pull request comment command needs a verified VCS user ID
+  requireVerifiedVcsUserIds bool
+  // Whether a mergeable pull request may apply without the approval check
+  allowMergeableBypassForPrApply bool
+  // Whether destroying an environment needs the DESTROY_ENVIRONMENT permission
+  requireDestroyEnvironmentPermission bool
+  // Whether applies triggered from a pull request need approval
+  requireApprovalForPrApplies bool
+  // Whether env0 posting plan comments on pull requests is turned off
+  prCommentsDisabled bool
+  // Whether `${env0:...}` secret references are allowed in variables
+  allowEnv0Secrets bool
+  // Whether two active environments in one project may share a name
+  allowDuplicateEnvironmentNames bool
+  // Longest lifetime of a new API key, in seconds
+  //
+  // Null means API keys never have to expire.
+  apiKeyMaxLifetimeSeconds int
+  // How project custom flows combine with template custom flows
+  //
+  // One of MERGE_WITH_TEMPLATES or OVERRIDE_TEMPLATES.
+  projectCustomFlowsPolicy string
+  // Whether env0.yml files in a template repository run
+  //
+  // One of ALLOW, VERIFIED_USERS, or BLOCK. Null means ALLOW.
+  repositoryCustomFlowsPolicy string
+  // Whether managing custom flows needs the MANAGE_CUSTOM_FLOWS permission
+  requireManageCustomFlowsPermission bool
+  // Whether the organization runs deployments on a self-hosted Kubernetes agent
+  selfHosted bool
+  // IP allowlist rules for the organization
+  //
+  // Each entry has a `type` (address, subnet, or range) and the matching
+  // `address`, `network` and `prefix`, or `start` and `end`. An empty list
+  // means requests from any IP address are accepted.
+  ipAllowlist []dict
+  // Whether single sign-on is configured
+  ssoEnabled() bool
+  // Single sign-on provider type
+  //
+  // One of `saml` or `azure-ad`. Null when single sign-on is not configured.
+  ssoType() string
+  // Name of the single sign-on connection
+  ssoConnectionName() string
+  // Users and pending invitations of the organization
+  users() []env0.user
+  // Custom roles defined in the organization
+  customRoles() []env0.customRole
+  // Teams of the organization
+  teams() []env0.team
+  // Team role assignments at the organization level
+  teamRoleAssignments() []env0.teamRoleAssignment
+  // Projects of the organization, including sub-projects
+  projects() []env0.project
+  // Templates of the organization
+  templates() []env0.template
+  // Environments across every project
+  environments() []env0.environment
+  // Configuration variables set at the organization (global) scope
+  configurationVariables() []env0.configurationVariable
+  // Deployment and cost credentials of the organization
+  credentials() []env0.credential
+  // Organization API keys
+  apiKeys() []env0.apiKey
+  // Self-hosted and SaaS agents of the organization
+  agents() []env0.agent
+  // Agent used by projects that have no agent assigned
+  defaultAgent() env0.agent
+  // Approval policies of the organization
+  approvalPolicies() []env0.approvalPolicy
+  // Custom flows assigned to the organization or to any project
+  customFlows() []env0.customFlow
+  // Notification endpoints of the organization
+  notifications() []env0.notification
+  // SSH keys stored for fetching private modules
+  sshKeys() []env0.sshKey
+  // VCS connections of the organization
+  vcsConnections() []env0.vcsConnection
+}
+
+// env0 user
+//
+// A member of the organization or a pending invitation, with the `role` the
+// user holds in the organization and the `status` (Active or Invited). The
+// `customRole` field resolves a custom organization role; it is null for the
+// built-in Admin and User roles. Use it to review who administers the
+// organization.
+private env0.user @defaults("email role") {
+  // Unique user identifier
+  id string
+  // Email address
+  email string
+  // Display name
+  name string
+  // Given name
+  givenName string
+  // Family name
+  familyName string
+  // Organization role
+  //
+  // Admin or User for the built-in roles, or the identifier of a custom role.
+  role string
+  // Custom organization role, or null for a built-in role
+  customRole() env0.customRole
+  // Membership status, one of Active or Invited
+  status string
+  // Whether the user is blocked from signing in
+  blocked bool
+  // Time the user was created
+  createdAt time
+  // Time the user last signed in
+  lastLoginAt time
+  // Teams the user is a member of
+  teams() []env0.team
+  // Project access of the user
+  //
+  // One entry per project the user can reach, directly, through a team, or as
+  // an organization administrator. The organization role is in `role`.
+  roleAssignments() []env0.userRoleAssignment
+}
+
+// env0 custom role
+//
+// A custom role and the permissions it grants, such as RUN_APPLY,
+// EDIT_ORGANIZATION_SETTINGS, or MANAGE_CREDENTIALS. `isDefault` marks the
+// role given to new users. Use it to find roles that grant administrative
+// permissions.
+private env0.customRole @defaults("name") {
+  // Unique role identifier
+  id string
+  // Role name
+  name string
+  // Permissions the role grants
+  permissions []string
+  // Whether the role is given to new users by default
+  isDefault bool
+}
+
+// env0 team
+//
+// A team of users and the roles it holds. The `members` field lists the users
+// and `roleAssignments` lists the team's roles at the organization level; the
+// project and environment level assignments are on `env0.project` and
+// `env0.environment`.
+private env0.team @defaults("name") {
+  // Unique team identifier
+  id string
+  // Team name
+  name string
+  // Team description
+  description string
+  // Whether this is the organization's default team
+  isDefault bool
+  // Members of the team
+  members() []env0.user
+  // Organization-level role assignments of the team
+  roleAssignments() []env0.teamRoleAssignment
+}
+
+// env0 team role assignment
+//
+// A role a team holds on the organization, a project, or an environment. The
+// `scope` field says which; `project` or `environment` names the target. The
+// `role` is Admin, Deployer, Planner, Viewer, or User for the built-in roles,
+// and `customRole` resolves a custom one.
+private env0.teamRoleAssignment @defaults("scope role") {
+  // Scope of the assignment, one of ORGANIZATION, PROJECT, or ENVIRONMENT
+  scope string
+  // Team that holds the role
+  team() env0.team
+  // Role name or custom role identifier
+  role string
+  // Custom role, or null for a built-in role
+  customRole() env0.customRole
+  // Project the role applies to, or null for another scope
+  project() env0.project
+  // Environment the role applies to, or null for another scope
+  environment() env0.environment
+  // Whether the assignment is inherited from a parent project
+  inherited bool
+}
+
+// env0 user role assignment
+//
+// A user's access to a project or an environment. On a project, the
+// `accessSource` field says how the access arises: project_assignment for a
+// direct assignment, team_assignment through `team`, or organization_admin
+// for an organization administrator.
+private env0.userRoleAssignment @defaults("scope role") {
+  // Scope of the assignment, one of PROJECT or ENVIRONMENT
+  scope string
+  // User that holds the role
+  user() env0.user
+  // Role name or custom role identifier
+  role string
+  // Custom role, or null for a built-in role
+  customRole() env0.customRole
+  // Project the role applies to, or null for another scope
+  project() env0.project
+  // Environment the role applies to, or null for another scope
+  environment() env0.environment
+  // How the access arises
+  //
+  // One of project_assignment, team_assignment, or organization_admin for a
+  // project, and environment_assignment for an environment.
+  accessSource string
+  // Team the access comes through, or null when it does not come from a team
+  team() env0.team
+  // Whether the access is inherited from a parent project
+  inherited bool
+}
+
+// env0 project
+//
+// A project and its place in the project hierarchy (`parentProject`,
+// `subProjects`), its deployment policy (`policy`: approval required, drift
+// detection, TTL limits, environment limits), its cost budget, the
+// environments it holds, the templates it may deploy, the variables, credentials, approval
+// policies, custom flows, and notifications assigned to it, and who has access
+// through `teamRoleAssignments` and `userRoleAssignments`.
+private env0.project @defaults("name") {
+  // Unique project identifier
+  id string
+  // Project name
+  name string
+  // Project description
+  description string
+  // Project tags
+  //
+  // A flat list of labels. Templates and environments carry key/value tags
+  // instead.
+  tags []string
+  // Whether the project is archived
+  archived bool
+  // Path of project identifiers from the root project to this one
+  hierarchy string
+  // Parent project, or null for a root project
+  parentProject() env0.project
+  // Direct sub-projects
+  subProjects() []env0.project
+  // Deployment policy of the project
+  policy() env0.projectPolicy
+  // Cost budget of the project, or null when no budget is set
+  budget() env0.projectBudget
+  // Environments of the project
+  environments() []env0.environment
+  // Templates the project can deploy
+  templates() []env0.template
+  // Configuration variables set at the project scope
+  configurationVariables() []env0.configurationVariable
+  // Deployment credentials assigned to the project
+  credentials() []env0.credential
+  // Agent that runs the project's deployments
+  agent() env0.agent
+  // Approval policies assigned to the project
+  approvalPolicies() []env0.approvalPolicy
+  // Custom flows assigned to the project
+  customFlows() []env0.customFlow
+  // Notification endpoints assigned to the project, with the events each one receives
+  notificationAssignments() []env0.notificationProjectAssignment
+  // Team role assignments on the project
+  teamRoleAssignments() []env0.teamRoleAssignment
+  // Users with access to the project
+  userRoleAssignments() []env0.userRoleAssignment
+}
+
+// env0 project policy
+//
+// Deployment guardrails of a project: `requiresApprovalDefault`,
+// `driftDetectionEnabled` and its cron schedule, automatic drift remediation,
+// the default and maximum environment TTL, environment count limits,
+// `destroyEnvironmentsDisabled`, `forceRemoteBackend`, cost estimation, and the
+// pull request and continuous deployment defaults.
+private env0.projectPolicy @defaults("requiresApprovalDefault driftDetectionEnabled") {
+  // Unique policy identifier
+  id string
+  // Whether new environments require approval before apply
+  requiresApprovalDefault bool
+  // Whether scheduled drift detection is turned on for new environments
+  driftDetectionEnabled bool
+  // Cron schedule of drift detection
+  driftDetectionCron string
+  // Automatic drift remediation strategy
+  //
+  // One of DISABLED, CODE_TO_CLOUD, CLOUD_TO_CODE, or SMART_REMEDIATION.
+  autoDriftRemediation string
+  // Maximum TTL an environment of the project may have
+  //
+  // A duration such as `6-h`, `1-d`, or `1-w`, or `inherit`. Null means no
+  // maximum.
+  maxTtl string
+  // Maximum TTL an environment of the project may have, in hours
+  //
+  // Derived from the duration string; a month counts as 30 days. Null when
+  // there is no limit or the value is not a fixed duration.
+  maxTtlHours int
+  // TTL given to new environments of the project
+  //
+  // Null means new environments get no TTL.
+  defaultTtl string
+  // TTL given to new environments of the project, in hours
+  //
+  // Derived from the duration string; a month counts as 30 days. Null when
+  // there is no limit or the value is not a fixed duration.
+  defaultTtlHours int
+  // Maximum number of active environments per user, or null for no limit
+  numberOfEnvironments int
+  // Maximum number of active environments in the project, or null for no limit
+  numberOfEnvironmentsTotal int
+  // Whether destroying environments is blocked
+  destroyEnvironmentsDisabled bool
+  // Whether environments must use the env0 remote backend
+  forceRemoteBackend bool
+  // Whether cost estimation runs on plans
+  includeCostEstimation bool
+  // Whether apply is skipped when the plan has no changes
+  skipApplyWhenPlanIsEmpty bool
+  // Whether deployments of an unchanged revision are skipped
+  skipRedundantDeployments bool
+  // Whether new environments plan on pull requests by default
+  runPullRequestPlanDefault bool
+  // Whether new environments deploy on push by default
+  continuousDeploymentDefault bool
+  // Whether new environments comment on pull requests by default
+  vcsPrCommentsEnabledDefault bool
+  // Whether environment outputs may be used as inputs of other environments
+  outputsAsInputsEnabled bool
+  // Whether destroys triggered by a TTL check out the latest revision
+  forceCheckoutOnTtlDestroy bool
+}
+
+// env0 project budget
+//
+// A cost budget on a project: the `amount`, the `timeframe` it covers, and the
+// percentage `thresholds` at which notifications are sent.
+private env0.projectBudget @defaults("amount timeframe") {
+  // Unique budget identifier
+  id string
+  // Budget amount in US dollars
+  amount float
+  // Period the budget covers, one of WEEKLY, MONTHLY, QUARTERLY, or YEARLY
+  timeframe string
+  // Percentages of the amount at which notifications are sent
+  thresholds []int
+}
+
+// env0 template
+//
+// A template that environments deploy from: the IaC `type` and tool version
+// (`terraformVersion`, `opentofuVersion`, `terragruntVersion`), the source
+// `repository`, `revision` and `path`, the VCS integration that reads it, the
+// SSH keys used to fetch private modules, retry settings, and the projects it
+// is assigned to. The variables set on the template are in
+// `configurationVariables`.
+private env0.template @defaults("name type") {
+  // Unique template identifier
+  id string
+  // Template name
+  name string
+  // Template description
+  description string
+  // IaC type
+  //
+  // For example terraform, opentofu, terragrunt, pulumi, k8s, cloudformation,
+  // helm, ansible, or workflow.
+  type string
+  // Git repository URL
+  repository string
+  // Git revision: a branch, tag, or commit
+  revision string
+  // Path of the IaC code inside the repository
+  path string
+  // File name of a workflow or CloudFormation template
+  fileName string
+  // Chart name, for a template from a Helm repository
+  helmChartName string
+  // Terraform version
+  terraformVersion string
+  // OpenTofu version
+  opentofuVersion string
+  // Terragrunt version
+  terragruntVersion string
+  // Binary Terragrunt runs, one of opentofu or terraform
+  terragruntTfBinary string
+  // Pulumi version
+  pulumiVersion string
+  // Ansible version
+  ansibleVersion string
+  // Whether Terragrunt runs `run-all` on the template
+  terragruntRunAllEnabled bool
+  // Git provider that hosts the repository
+  //
+  // One of github, githubEnterprise, gitlab, gitlabEnterprise, bitbucket,
+  // bitbucketServer, or azureDevops. Null when the repository is read through
+  // a VCS connection (see vcsConnection) or with a plain git token.
+  vcsProvider string
+  // Whether the source is a Helm repository
+  helmRepository bool
+  // GitHub App installation that reads the repository, or null
+  githubInstallationId int
+  // Name of the git token that reads the repository, or null
+  //
+  // The token's name only, never its value.
+  tokenName string
+  // VCS connection that reads the repository, or null
+  vcsConnection() env0.vcsConnection
+  // SSH keys used to fetch private modules
+  sshKeys() []env0.sshKey
+  // Number of times a failed deploy is retried
+  retriesOnDeploy int
+  // Error pattern a failed deploy must match to be retried
+  retryOnDeployOnlyWhenMatchesRegex string
+  // Number of times a failed destroy is retried
+  retriesOnDestroy int
+  // Error pattern a failed destroy must match to be retried
+  retryOnDestroyOnlyWhenMatchesRegex string
+  // Whether the template is available to every project
+  allProjects bool
+  // Projects the template is assigned to
+  projects() []env0.project
+  // Template tags
+  //
+  // A map from each tag key to the list of its values, for example
+  // `{"team": ["platform"]}`.
+  tags dict
+  // Configuration variables set at the template scope
+  configurationVariables() []env0.configurationVariable
+  // Time the template was created
+  createdAt time
+  // Time the template was last updated
+  updatedAt time
+}
+
+// env0 environment
+//
+// A deployed environment: its `status` and drift state, whether a deploy
+// requires approval, drift detection (`driftDetectionEnabled`,
+// `driftDetectionCron`), auto-deploy on push and pull request plans, the TTL,
+// the remote backend `workspace`, the `project` and `template` it comes from,
+// who created it and who deployed it last, and who has access to it.
+private env0.environment @defaults("name status") {
+  // Unique environment identifier
+  id string
+  // Environment name
+  name string
+  // Environment status
+  //
+  // For example ACTIVE, INACTIVE, FAILED, DRIFTED, NEVER_DEPLOYED, or
+  // WAITING_FOR_USER.
+  status string
+  // Drift detection state, one of OK, DRIFTED, ERROR, NEVER_RUN, or DISABLED
+  driftStatus string
+  // Whether scheduled drift detection is turned on
+  driftDetectionEnabled() bool
+  // Cron schedule of drift detection, or null when it is off
+  driftDetectionCron() string
+  // Automatic drift remediation strategy, or null when it is off
+  autoDriftRemediation() string
+  // Whether a deploy waits for approval before apply
+  requiresApproval bool
+  // Whether a push to the tracked branch deploys the environment
+  deployOnPush bool
+  // Whether a pull request runs a plan
+  runPlanOnPullRequests bool
+  // Whether auto-deploy runs only when files under the template path change
+  autoDeployOnPathChangesOnly bool
+  // Glob of the files whose change triggers auto-deploy
+  autoDeployByCustomGlob string
+  // Whether the environment comments on pull requests
+  vcsPrCommentsEnabled bool
+  // Time the environment is destroyed by its TTL, or null when it has no TTL
+  ttlExpiresAt time
+  // Remote backend workspace name
+  workspace string
+  // Whether state is kept in the env0 remote backend
+  remoteBackendEnabled bool
+  // Whether remote apply from the Terraform CLI is allowed
+  remoteApplyEnabled bool
+  // Whether the environment is archived
+  archived bool
+  // Whether the environment is locked against deploys
+  locked bool
+  // Kubernetes namespace, for a Kubernetes or Helm template
+  k8sNamespace string
+  // Terragrunt working directory
+  terragruntWorkingDirectory string
+  // Environment tags
+  //
+  // A map from each tag key to the list of its values, for example
+  // `{"team": ["platform"]}`.
+  tags dict
+  // Project the environment belongs to
+  project() env0.project
+  // Template the environment deploys
+  template() env0.template
+  // User who created the environment
+  createdBy() env0.user
+  // Team that owns the environment, or null
+  ownerTeam() env0.team
+  // User who started the latest deployment
+  lastDeployedBy() env0.user
+  // Type of the latest deployment, such as deploy, destroy, or driftDetection
+  lastDeploymentType string
+  // Status of the latest deployment, such as SUCCESS or FAILURE
+  lastDeploymentStatus string
+  // Time the latest deployment started
+  lastDeployedAt time
+  // Revision the latest deployment used
+  lastDeploymentRevision string
+  // Configuration variables set at the environment scope
+  configurationVariables() []env0.configurationVariable
+  // Team role assignments on the environment
+  teamRoleAssignments() []env0.teamRoleAssignment
+  // User role assignments on the environment
+  userRoleAssignments() []env0.userRoleAssignment
+  // Time the environment was created
+  createdAt time
+  // Time the environment was last updated
+  updatedAt time
+}
+
+// env0 configuration variable
+//
+// A variable set on the organization, a project, a template, or an
+// environment: its `name`, `scope`, `type` (environment or terraform), and
+// whether it is `sensitive`, read-only, or required. The value is never read,
+// sensitive or not. Use it to find variables whose name suggests a secret but
+// that are not marked sensitive.
+private env0.configurationVariable @defaults("name scope sensitive") {
+  // Unique variable identifier
+  id string
+  // Variable name
+  name string
+  // Variable description
+  description string
+  // Scope the variable is set on
+  //
+  // One of GLOBAL (the organization), PROJECT, BLUEPRINT (a template), or
+  // ENVIRONMENT.
+  scope string
+  // Variable type, one of environment or terraform
+  type string
+  // Whether the value is sensitive and stored as a secret
+  sensitive bool
+  // Whether lower scopes may not override the value
+  readOnly bool
+  // Whether a value must be given before deploy
+  required bool
+  // Pattern the value must match
+  regex string
+  // Value format, one of HCL, JSON, or ENVIRONMENT_OUTPUT; null for plain text
+  format string
+  // Values the variable is restricted to
+  enumValues []string
+  // Project the variable is set on, or null for another scope
+  project() env0.project
+  // Template the variable is set on, or null for another scope
+  template() env0.template
+  // Environment the variable is set on, or null for another scope
+  environment() env0.environment
+}
+
+// env0 credential
+//
+// A deployment or cost credential: its `name`, its `type` (for example
+// AWS_ASSUMED_ROLE_FOR_DEPLOYMENT, AWS_OIDC, GCP_OIDC, AZURE_OIDC, or
+// AZURE_SERVICE_PRINCIPAL_FOR_DEPLOYMENT), and the projects it is assigned to.
+// Only metadata is read; the secret never leaves env0.
+private env0.credential @defaults("name type") {
+  // Unique credential identifier
+  id string
+  // Credential name
+  name string
+  // Credential type
+  type string
+  // AWS account the credential deploys to, or null
+  awsAccountId string
+  // Project that owns the credential, or null for an organization credential
+  ownerProject() env0.project
+  // Projects the credential is assigned to
+  projects() []env0.project
+  // User who created the credential
+  createdBy() env0.user
+  // Time the credential was last updated
+  updatedAt time
+}
+
+// env0 API key
+//
+// An organization API key: its `organizationRole` (Admin, User, or the
+// identifier of a custom role, resolved by `customRole`), when it was created
+// and last used, its expiry, and its IP allowlist. `keyId` is the
+// key's public identifier; the secret is never read. Use it to review admin
+// keys and keys that have not been used for a long time.
+private env0.apiKey @defaults("name organizationRole lastUsedAt") {
+  // Unique API key identifier
+  id string
+  // API key name
+  name string
+  // Public key identifier, used as the basic auth user name
+  keyId string
+  // Organization role of the key
+  //
+  // Admin or User for the built-in roles, or the identifier of a custom role.
+  organizationRole string
+  // Custom organization role of the key, or null for a built-in role
+  customRole() env0.customRole
+  // Whether the key is read-only
+  readOnly bool
+  // Whether the key is blocked
+  blocked bool
+  // Whether the key's lifetime exceeds the organization's API key lifetime limit
+  exceedsMaxLifetime bool
+  // IP allowlist rules of the key
+  //
+  // An empty list means requests from any IP address are accepted.
+  ipAllowlist []dict
+  // User who created the key
+  createdBy() env0.user
+  // Time the key was created
+  createdAt time
+  // Time the key was last used, or null when it was never used
+  lastUsedAt time
+  // Time the key expires, or null when it never expires
+  expiresAt time
+}
+
+// env0 agent
+//
+// A deployment agent: a self-hosted agent pool or the env0 SaaS agent, with
+// its `status` (ACTIVE, DEGRADED, or INACTIVE), `version`, whether it is the
+// default agent, its IP allowlist, and the projects that run on it.
+private env0.agent @defaults("name status") {
+  // Unique agent identifier
+  id string
+  // Agent name
+  name string
+  // Agent description
+  description string
+  // Agent key that identifies the agent
+  agentKey string
+  // Agent status, one of ACTIVE, DEGRADED, or INACTIVE
+  status string
+  // Agent version
+  version string
+  // Whether this is the env0 SaaS agent
+  saas bool
+  // Whether this is the organization's default agent
+  isDefault bool
+  // IP allowlist rules of the agent
+  ipAllowlist []dict
+  // Projects whose deployments run on the agent
+  //
+  // The projects assigned to the agent and, for the default agent, the
+  // projects with no agent assignment.
+  projects() []env0.project
+  // User who created the agent
+  createdBy() env0.user
+  // Time the agent was created
+  createdAt time
+  // Time the agent was last updated
+  updatedAt time
+}
+
+// env0 approval policy
+//
+// An approval policy: OPA policy code in a repository that decides whether a
+// deployment needs approval. The `assignments` field lists the organization,
+// projects, templates, and environments it applies to, and `projects`
+// resolves the project assignments.
+private env0.approvalPolicy @defaults("name") {
+  // Unique approval policy identifier
+  id string
+  // Approval policy name
+  name string
+  // Git repository URL of the policy
+  repository string
+  // Git revision of the policy
+  revision string
+  // Path of the policy inside the repository
+  path string
+  // Git provider that hosts the repository
+  //
+  // One of github, githubEnterprise, gitlab, gitlabEnterprise, bitbucket,
+  // bitbucketServer, or azureDevops. Null when the repository is read through
+  // a VCS connection (see vcsConnection) or with a plain git token.
+  vcsProvider string
+  // VCS connection that reads the repository, or null
+  vcsConnection() env0.vcsConnection
+  // Scopes the policy is assigned to
+  //
+  // Each entry has `scope` (ORGANIZATION, PROJECT, BLUEPRINT, or ENVIRONMENT),
+  // `scopeId`, and `scopeName`.
+  assignments []dict
+  // Projects the policy is assigned to
+  projects() []env0.project
+}
+
+// env0 custom flow
+//
+// A custom flow: hooks from a repository that run before or after deployment
+// steps. The `assignments` field lists the organization, projects, and
+// templates it applies to; `projects` and `templates` resolve the project and
+// template assignments.
+private env0.customFlow @defaults("name") {
+  // Unique custom flow identifier
+  id string
+  // Custom flow name
+  name string
+  // Git repository URL of the custom flow
+  repository string
+  // Git revision of the custom flow
+  revision string
+  // Path of the custom flow file inside the repository
+  path string
+  // Git provider that hosts the repository
+  //
+  // One of github, githubEnterprise, gitlab, gitlabEnterprise, bitbucket,
+  // bitbucketServer, or azureDevops. Null when the repository is read through
+  // a VCS connection (see vcsConnection) or with a plain git token.
+  vcsProvider string
+  // VCS connection that reads the repository, or null
+  vcsConnection() env0.vcsConnection
+  // SSH keys used to fetch the repository
+  sshKeys() []env0.sshKey
+  // Scopes the custom flow is assigned to
+  //
+  // Each entry has `scope` (ORGANIZATION, PROJECT, or BLUEPRINT), `scopeId`,
+  // and `order`.
+  assignments []dict
+  // Projects the custom flow is assigned to
+  projects() []env0.project
+  // Templates the custom flow is assigned to
+  templates() []env0.template
+}
+
+// env0 notification endpoint
+//
+// A notification endpoint: its `name` and `type` (Slack, Teams, Email, or
+// Webhook). The destination is not read, because a Slack or Teams webhook URL
+// is a credential.
+private env0.notification @defaults("name type") {
+  // Unique notification endpoint identifier
+  id string
+  // Notification endpoint name
+  name string
+  // Endpoint type, one of Slack, Teams, Email, or Webhook
+  type string
+  // User who created the endpoint
+  createdBy() env0.user
+}
+
+// Notification endpoint assigned to a project, with the events it receives
+private env0.notificationProjectAssignment @defaults("eventNames") {
+  // Notification endpoint
+  notification() env0.notification
+  // Deployment events sent to the endpoint
+  //
+  // For example deployFailed, driftDetected, or budgetExceeded.
+  eventNames []string
+}
+
+// env0 SSH key
+//
+// An SSH key stored to fetch private modules during deployment. Only the name
+// is read, never the key material.
+private env0.sshKey @defaults("name") {
+  // Unique SSH key identifier
+  id string
+  // SSH key name
+  name string
+  // User who added the key
+  createdBy() env0.user
+}
+
+// env0 VCS connection
+//
+// A connection to a self-hosted or cloud VCS: its `type` (for example GitHub,
+// GitLab, Bitbucket Server, or Azure DevOps), `url`, and the agent that reaches
+// it when the VCS is on a private network.
+private env0.vcsConnection @defaults("name type") {
+  // Unique VCS connection identifier
+  id string
+  // VCS connection name
+  name string
+  // VCS type
+  type string
+  // VCS URL
+  url string
+  // Access scope of the connection
+  accessScope string
+  // Agent that reaches the VCS, or null
+  agent() env0.agent
+  // Time the connection was created
+  createdAt time
+  // Time the connection was last updated
+  updatedAt time
+}

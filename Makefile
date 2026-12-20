@@ -252,6 +252,7 @@ PROVIDERS := \
 	digitalocean \
 	dropbox \
 	elasticsearch \
+	env0 \
 	exoscale \
 	fastly \
 	flyio \
