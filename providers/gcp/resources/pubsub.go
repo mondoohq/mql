@@ -576,11 +576,7 @@ func (g *mqlGcpProjectPubsubServiceTopic) subscriptions() ([]any, error) {
 			break
 		}
 		if err != nil {
-			if s, ok := status.FromError(err); ok && s.Code() == codes.PermissionDenied {
-				log.Warn().Str("project", projectId).Str("topic", name).Err(err).Msg("could not list topic subscriptions")
-				return nil, nil
-			}
-			return nil, err
+			return listRefusal(err, "could not list topic subscriptions", "pubsub.topics.listSubscriptions")
 		}
 		subProjectId, subName := subscriptionRef(fullName, projectId)
 		mqlSub, err := newPubsubSubscription(g.MqlRuntime, subProjectId, subName)
