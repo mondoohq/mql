@@ -56,7 +56,26 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 		Options: map[string]string{},
 	}
 
-	if v := stringFlag(flags, "secret-id", connection.EnvSecretID); v != "" {
+	// Workload identity federation replaces the static key. Its flags and a
+	// static key on the command line are an error; a static key in the
+	// environment is not read.
+	federated := false
+	for _, name := range []string{connection.OptionOIDCProviderID, connection.OptionRoleArn, connection.OptionIdentityTokenFile} {
+		if v := stringFlag(flags, name); v != "" {
+			conf.Options[name] = v
+			federated = true
+		}
+	}
+	if federated {
+		for _, name := range []string{"secret-id", "secret-key", "security-token"} {
+			if stringFlag(flags, name) != "" {
+				return nil, errors.New("tencentcloud: --" + name + " cannot be combined with --" +
+					connection.OptionOIDCProviderID + ", --" + connection.OptionRoleArn + " or --" + connection.OptionIdentityTokenFile)
+			}
+		}
+	}
+
+	if v := stringFlag(flags, "secret-id", connection.EnvSecretID); v != "" && !federated {
 		conf.Options[connection.OptionSecretID] = v
 	}
 	if v := stringFlag(flags, "region", connection.EnvRegion); v != "" {
@@ -68,10 +87,10 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 
 	// The SecretKey and security token are secrets: carry them through the
 	// credential vault rather than the plaintext options map.
-	if v := stringFlag(flags, "secret-key", connection.EnvSecretKey); v != "" {
+	if v := stringFlag(flags, "secret-key", connection.EnvSecretKey); v != "" && !federated {
 		conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential("", v))
 	}
-	if v := stringFlag(flags, "security-token", connection.EnvSecurityToken); v != "" {
+	if v := stringFlag(flags, "security-token", connection.EnvSecurityToken); v != "" && !federated {
 		conf.Credentials = append(conf.Credentials, &vault.Credential{
 			Type:   vault.CredentialType_bearer,
 			Secret: []byte(v),

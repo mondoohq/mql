@@ -75,7 +75,9 @@ type TencentcloudConnection struct {
 
 // NewTencentcloudConnection resolves credentials from the connection options
 // and credential vault, falling back to the TENCENTCLOUD_* environment
-// variables and then to the shared credentials file (~/.tencentcloud/credentials).
+// variables, then to the shared credentials file (~/.tencentcloud/credentials),
+// and last to the TKE workload identity environment variables. The workload
+// identity federation options replace all of these.
 func NewTencentcloudConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*TencentcloudConnection, error) {
 	opts := conf.Options
 	if opts == nil {
@@ -94,12 +96,41 @@ func NewTencentcloudConnection(id uint32, asset *inventory.Asset, conf *inventor
 		transport:    newRetryTransport(),
 	}
 
-	secretID := firstNonEmpty(opts[OptionSecretID], os.Getenv(EnvSecretID))
-	secretKey, token := vaultSecrets(conf.Credentials, os.Getenv(EnvSecretKey), os.Getenv(EnvSecurityToken))
+	var cred common.CredentialIface
+	if oidcFlagsSet(opts) {
+		// Workload identity federation: a static key given alongside is an
+		// error, and the TENCENTCLOUD_* key in the environment is not read.
+		if key, token := vaultSecrets(conf.Credentials, "", ""); opts[OptionSecretID] != "" || key != "" || token != "" {
+			return nil, errors.New("tencentcloud: a SecretId, SecretKey or security token cannot be combined with --" +
+				OptionOIDCProviderID + ", --" + OptionRoleArn + " or --" + OptionIdentityTokenFile)
+		}
+		cfg, _, err := oidcConfigFrom(opts)
+		if err != nil {
+			return nil, err
+		}
+		cred, err = newOIDCCredential(cfg, conn.region, conn.endpoint, conn.insecureHTTP, conn.transport)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		secretID := firstNonEmpty(opts[OptionSecretID], os.Getenv(EnvSecretID))
+		secretKey, token := vaultSecrets(conf.Credentials, os.Getenv(EnvSecretKey), os.Getenv(EnvSecurityToken))
 
-	cred, err := resolveCredential(secretID, secretKey, token)
-	if err != nil {
-		return nil, err
+		var err error
+		cred, err = resolveCredential(secretID, secretKey, token)
+		if errors.Is(err, errNoCredentials) {
+			// Last, the TKE workload identity environment variables.
+			cfg, ok, cfgErr := oidcConfigFrom(nil)
+			switch {
+			case cfgErr != nil:
+				return nil, cfgErr
+			case ok:
+				cred, err = newOIDCCredential(cfg, conn.region, conn.endpoint, conn.insecureHTTP, conn.transport)
+			}
+		}
+		if err != nil {
+			return nil, err
+		}
 	}
 	conn.cred = cred
 	conn.cosHTTPClient = newCosHTTPClient(cred, conn.transport)
@@ -126,7 +157,8 @@ func vaultSecrets(creds []*vault.Credential, secretKey, token string) (string, s
 
 // resolveCredential builds a credential from a static SecretId/SecretKey pair
 // (with an optional security token for temporary credentials). Without a pair
-// it falls back to the shared credentials file.
+// it falls back to the shared credentials file, and returns errNoCredentials
+// when there is none.
 func resolveCredential(secretID, secretKey, token string) (common.CredentialIface, error) {
 	switch {
 	case secretID != "" && secretKey != "" && token != "":
@@ -138,11 +170,15 @@ func resolveCredential(secretID, secretKey, token string) (common.CredentialIfac
 	}
 	cred, err := common.DefaultProfileProvider().GetCredential()
 	if err != nil {
-		return nil, errors.New("tencentcloud: no credentials found; pass --secret-id and --secret-key, or set " +
-			EnvSecretID + " and " + EnvSecretKey)
+		return nil, errNoCredentials
 	}
 	return cred, nil
 }
+
+// errNoCredentials means neither a key pair nor a credentials file was found.
+var errNoCredentials = errors.New("tencentcloud: no credentials found; pass --secret-id and --secret-key, set " +
+	EnvSecretID + " and " + EnvSecretKey + ", or configure workload identity federation with --" +
+	OptionOIDCProviderID + ", --" + OptionRoleArn + " and --" + OptionIdentityTokenFile)
 
 func (c *TencentcloudConnection) Name() string {
 	return "tencentcloud"

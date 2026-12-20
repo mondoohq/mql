@@ -207,10 +207,12 @@ type cosCredentialTransport struct {
 }
 
 func (t *cosCredentialTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	// One read, so a refresh between fields cannot mix two credentials.
+	secretID, secretKey, token := t.cred.GetCredential()
 	auth := &cos.AuthorizationTransport{
-		SecretID:     t.cred.GetSecretId(),
-		SecretKey:    t.cred.GetSecretKey(),
-		SessionToken: t.cred.GetToken(),
+		SecretID:     secretID,
+		SecretKey:    secretKey,
+		SessionToken: token,
 		Transport:    t.next,
 	}
 	return auth.RoundTrip(req)
