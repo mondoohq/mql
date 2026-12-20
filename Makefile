@@ -304,6 +304,7 @@ PROVIDERS := \
 	proxmox \
 	redfish \
 	redisdb \
+	scaleway \
 	shodan \
 	slack \
 	snowflake \
