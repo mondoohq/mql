@@ -101,16 +101,18 @@ func NewDigitaloceanConnection(id uint32, asset *inventory.Asset, conf *inventor
 		asset:      asset,
 	}
 
-	token := os.Getenv("DIGITALOCEAN_TOKEN")
-	if len(conf.Credentials) > 0 {
-		for _, cred := range conf.Credentials {
-			if cred.Type == vault.CredentialType_password {
-				token = string(cred.Secret)
-			}
+	token := ""
+	for _, cred := range conf.Credentials {
+		if cred.Type == vault.CredentialType_password {
+			token = string(cred.Secret)
 		}
 	}
+	token, err := ResolveToken(token, conf.Options[OptionContext])
+	if err != nil {
+		return nil, err
+	}
 	if token == "" {
-		return nil, errors.New("a valid DigitalOcean token is required (set DIGITALOCEAN_TOKEN or use --token)")
+		return nil, errors.New("a valid DigitalOcean token is required (use --token, set DIGITALOCEAN_TOKEN, or log in with `doctl auth init`)")
 	}
 
 	tokenSource := oauth2.StaticTokenSource(&oauth2.Token{AccessToken: token})
