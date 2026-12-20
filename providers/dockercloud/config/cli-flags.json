@@ -1,0 +1,25 @@
+{
+  "connectors": [
+    {
+      "name": "dockercloud",
+      "aliases": [
+        "dockerhub"
+      ],
+      "flags": [
+        {
+          "long": "organization",
+          "type": "String"
+        },
+        {
+          "long": "token",
+          "type": "String"
+        },
+        {
+          "long": "user",
+          "short": "u",
+          "type": "String"
+        }
+      ]
+    }
+  ]
+}

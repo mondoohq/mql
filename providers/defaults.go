@@ -561,6 +561,23 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"dockercloud": {
+		Provider: &plugin.Provider{
+			Name:            "dockercloud",
+			ID:              "go.mondoo.com/mql/providers/dockercloud",
+			ConnectionTypes: []string{"dockercloud"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:    "dockercloud",
+					Use:     "dockercloud",
+					Short:   "a Docker organization or account (Docker Hub and Docker Sandboxes)",
+					Aliases: []string{"dockerhub"},
+				},
+			},
+		},
+	},
+
 	"dropbox": {
 		Provider: &plugin.Provider{
 			Name:            "dropbox",

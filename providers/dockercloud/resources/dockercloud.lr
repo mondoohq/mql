@@ -1,0 +1,523 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+import core
+
+option provider = "go.mondoo.com/mql/providers/dockercloud"
+option go_package = "go.mondoo.com/mql/providers/dockercloud/resources"
+option root = "dockercloud"
+
+// Docker organization or account
+//
+// The Docker organization or account the scan covers. Docker Hub posture
+// (repositories, access tokens, the organization with its members, teams,
+// and settings) is under `dockercloud.hub`. Docker Sandboxes posture (the
+// organization's AI Governance policies, the account's Cloud sandboxes and
+// personal policies) is under `dockercloud.sandboxes`.
+dockercloud @root {
+}
+
+// Docker Hub
+//
+// Docker Hub posture of the scanned namespace. `repositories` lists the
+// repositories of the namespace (the organization when the scan covers one,
+// otherwise the authenticated account), and `personalAccessTokens` lists the
+// personal access tokens of the authenticated user. The organization the scan
+// covers is `dockercloud.hub.organization`.
+dockercloud.hub {
+  // Repositories in the scanned namespace
+  repositories() []dockercloud.hub.repository
+  // Personal access tokens of the authenticated user
+  personalAccessTokens() []dockercloud.hub.personalAccessToken
+}
+
+// Docker Hub organization
+//
+// The Docker Hub organization the scan covers (set with `--organization`),
+// with its members, pending invites, teams, repositories, organization access
+// tokens, and audit log. Image Access Management, Registry Access Management,
+// and namespace settings (public repository creation, pushes to member
+// namespaces, default repository visibility) audit what members can pull and
+// publish.
+dockercloud.hub.organization @defaults("name") {
+  // Organization name, which is also its namespace
+  name string
+  // Display name
+  fullName() string
+  // Company
+  company() string
+  // Location
+  location() string
+  // Time the organization was created
+  createdAt() time
+  // Members of the organization
+  members() []dockercloud.hub.organization.member
+  // Pending invitations to join the organization
+  //
+  // Only organization owners can read invites.
+  invites() []dockercloud.hub.organization.invite
+  // Teams in the organization
+  teams() []dockercloud.hub.organization.team
+  // Repositories in the organization namespace
+  repositories() []dockercloud.hub.repository
+  // Organization access tokens
+  accessTokens() []dockercloud.hub.organization.accessToken
+  // Whether Image Access Management is enabled
+  //
+  // When enabled, members can pull only the image types the organization
+  // allows. The setting takes effect only on a Docker Business subscription.
+  imageAccessManagementEnabled() bool
+  // Whether Image Access Management allows Docker Official Images
+  imageAccessManagementOfficialImagesAllowed() bool
+  // Whether Image Access Management allows Docker Verified Publisher images
+  imageAccessManagementVerifiedPublishersAllowed() bool
+  // Whether Registry Access Management is enabled
+  //
+  // When enabled, Docker Desktop restricts members to the allowed registries.
+  registryAccessManagementEnabled() bool
+  // Whether Registry Access Management allows Docker Hub
+  registryAccessManagementDockerHubAllowed() bool
+  // Additional registries in Registry Access Management
+  //
+  // Each entry has `address`, `friendlyName`, and `allowed`.
+  registryAccessManagementCustomRegistries() []dict
+  // Whether members are prevented from creating public repositories
+  publicRepositoriesDisabled() bool
+  // Whether members are prevented from pushing to their personal namespaces
+  memberNamespacePushDisabled() bool
+  // Whether the repository allowlist is enabled
+  repositoryAllowlistEnabled() bool
+  // Visibility of a newly created repository, for example public or private
+  defaultRepositoryVisibility() string
+  // Audit log events of the last 30 days, newest first
+  //
+  // At most 1,000 events are returned. Audit logs require a Docker Team or
+  // Business subscription.
+  auditLog() []dockercloud.hub.organization.auditLogEntry
+}
+
+// Docker Hub organization member
+//
+// A member of a Docker Hub organization with role, guest status, teams, and
+// sign-in activity. Select a member with
+// `dockercloud.hub.organization.members.where(username == "jdoe")`.
+private dockercloud.hub.organization.member @defaults("username role") {
+  // Member identifier
+  id string
+  // Docker ID
+  username string
+  // Full name
+  fullName string
+  // Email address
+  email string
+  // Account type
+  //
+  // User for a person. Org when the member entry is an organization account.
+  type string
+  // Organization role: Owner, Editor, or Member
+  role string
+  // Whether the member is a guest without a seat in the organization
+  isGuest bool
+  // Time the account was created
+  createdAt time
+  // Time of the last sign-in
+  //
+  // Null unless Insights is enabled for the organization.
+  lastLoginAt time
+  // Time the member was last active
+  //
+  // Null unless Insights is enabled for the organization.
+  lastSeenAt time
+  // Teams the member belongs to
+  teams() []dockercloud.hub.organization.team
+}
+
+// Docker Hub organization invite
+//
+// A pending invitation to join a Docker Hub organization, with the invitee,
+// the inviting member, the team the invitee joins, and when it was sent.
+private dockercloud.hub.organization.invite @defaults("invitee team.name") {
+  // Invite identifier
+  id string
+  // Email address or Docker ID of the invited user
+  invitee string
+  // Docker ID of the member who sent the invite
+  inviterUsername string
+  // Member who sent the invite
+  //
+  // Null when the inviter is no longer a member of the organization.
+  inviter() dockercloud.hub.organization.member
+  // Team the invitee joins
+  team() dockercloud.hub.organization.team
+  // Organization role the invitee receives
+  role string
+  // Time the invite was sent
+  createdAt time
+}
+
+// Docker Hub organization team
+//
+// A team in a Docker Hub organization, with its role and members. Repository
+// access for a team is listed in `dockercloud.hub.repository.teamPermissions`.
+private dockercloud.hub.organization.team @defaults("name memberCount") {
+  // Team identifier
+  id int
+  // Team UUID
+  uuid string
+  // Team name
+  name string
+  // Team description
+  description string
+  // Number of members
+  memberCount int
+  // Organization role granted to team members
+  //
+  // For example owner, editor, member, or a custom role.
+  role string
+  // Members of the team
+  members() []dockercloud.hub.organization.member
+}
+
+// Docker Hub repository
+//
+// A Docker Hub repository with visibility, descriptions, activity, immutable
+// tag settings, and team permissions. Select a repository with
+// `dockercloud.hub.repositories.where(name == "app")`.
+private dockercloud.hub.repository @defaults("namespace name private") {
+  // Repository namespace, an organization or a Docker ID
+  namespace string
+  // Repository name
+  name string
+  // Short description
+  description string
+  // Full description (the repository overview)
+  fullDescription() string
+  // Whether the repository is private
+  private bool
+  // Repository type, for example image or plugin
+  repositoryType string
+  // Repository status, active or inactive
+  status string
+  // Number of stars
+  starCount int
+  // Number of pulls
+  pullCount int
+  // Storage used by the repository, in bytes
+  storageSizeBytes int
+  // Time the repository was created
+  createdAt time
+  // Time of the last push
+  lastPushedAt time
+  // Time the repository metadata was last changed
+  lastModifiedAt time
+  // Whether immutable tags are enabled
+  //
+  // An immutable tag cannot be overwritten once pushed. Null when the
+  // repository reports no immutable tag settings.
+  immutableTagsEnabled() bool
+  // Rules that select the tags that are immutable
+  immutableTagsRules() []string
+  // Team permissions on the repository
+  //
+  // Docker Hub has no endpoint that lists the teams of a repository, so this
+  // makes one request per team of the organization for each repository it is
+  // read on. On an organization with many teams and repositories, query it on
+  // the repositories you need. Empty for a repository in a personal namespace.
+  teamPermissions() []dockercloud.hub.repository.teamPermission
+}
+
+// Docker Hub repository team permission
+//
+// The permission a team holds on a repository: read, write, or admin.
+private dockercloud.hub.repository.teamPermission @defaults("team.name permission") {
+  // Team that holds the permission
+  team() dockercloud.hub.organization.team
+  // Permission: read, write, or admin
+  permission string
+}
+
+// Docker Hub personal access token
+//
+// A personal access token of the authenticated user, with its label, scopes,
+// state, and expiry. Never carries the token value. The `expiresAt` field is
+// null for a token that never expires.
+private dockercloud.hub.personalAccessToken @defaults("label scopes") {
+  // Token UUID
+  uuid string
+  // Token label
+  label string
+  // Scopes, for example repo:read, repo:write, repo:admin, or repo:public_read
+  scopes []string
+  // Whether the token is active
+  active bool
+  // How the token was created, for example manual
+  generatedBy string
+  // Client the token was created for
+  clientId string
+  // IP address the token was created from
+  creatorIp string
+  // User agent the token was created from
+  creatorUserAgent string
+  // Time the token was created
+  createdAt time
+  // Time the token was last used
+  lastUsedAt time
+  // Time the token expires
+  expiresAt time
+}
+
+// Docker Hub organization access token
+//
+// An organization access token with its label, creator, state, expiry, and
+// the resources and scopes it grants. Never carries the token value. The
+// `expiresAt` field is null for a token that never expires.
+private dockercloud.hub.organization.accessToken @defaults("label active") {
+  // Token identifier
+  id string
+  // Token label
+  label string
+  // Token description
+  //
+  // Null when the token has none.
+  description() string
+  // Docker ID of the member who created the token
+  createdByUsername string
+  // Member who created the token
+  //
+  // Null when the creator is no longer a member of the organization.
+  createdBy() dockercloud.hub.organization.member
+  // Whether the token is active
+  active bool
+  // Time the token was created
+  createdAt time
+  // Time the token was last used
+  lastUsedAt time
+  // Time the token expires
+  expiresAt time
+  // Resources the token grants access to
+  //
+  // Each entry has `type` (TYPE_REPO or TYPE_ORG), `path` (for example
+  // `myorg/myrepo` or `myorg/*`), and `scopes`.
+  resources() []dict
+}
+
+// Docker Hub audit log entry
+private dockercloud.hub.organization.auditLogEntry @defaults("createdAt action actorName") {
+  // Action, for example repo.tag.push
+  action string
+  // Name of the object the action applied to
+  name string
+  // Docker ID of the user who performed the action
+  actorName string
+  // Member who performed the action
+  //
+  // Null when the actor is not a member of the organization.
+  actor() dockercloud.hub.organization.member
+  // Description of the action
+  actionDescription string
+  // Additional event data
+  data dict
+  // Time of the event
+  createdAt time
+}
+
+// Docker Sandboxes
+//
+// Docker Sandboxes posture. `organizationPolicies` lists the AI Governance
+// policies of the organization the scan covers: the network, HTTP, and
+// filesystem allowlists and the MCP policies that govern its members'
+// sandboxes, org-wide or per team. `sandboxes` and `personalPolicies` list
+// the Cloud sandboxes and the personal policies of the authenticated account,
+// which need a personal access token with Cloud Sandboxes access.
+dockercloud.sandboxes {
+  // AI Governance policies of the organization
+  //
+  // Requires the AI Governance plan and the organization owner role, a custom
+  // role with Governance permissions, or an organization access token with
+  // the governance policy read scope.
+  organizationPolicies() []dockercloud.sandboxes.organizationPolicy
+  // Cloud sandboxes of the authenticated account
+  sandboxes() @maturity("preview") []dockercloud.sandboxes.sandbox
+  // Personal sandbox policies of the authenticated account
+  //
+  // Includes the built-in policies and the ones a sandbox manages.
+  personalPolicies() @maturity("preview") []dockercloud.sandboxes.personalPolicy
+}
+
+// Docker AI Governance policy
+//
+// An AI Governance policy of the organization. An `allowlist_v0` policy holds
+// network, HTTP, or filesystem `rules`; a `cedar_v1` policy holds a Cedar
+// policy, used for MCP servers and tools. Sandboxes deny everything no policy
+// allows, and a deny rule always wins. The policy applies to the teams in
+// `teams`, or to the whole organization when `orgWide` is true.
+private dockercloud.sandboxes.organizationPolicy @defaults("name type") {
+  // Policy identifier
+  id string
+  // Policy name, unique within the organization
+  name string
+  // Policy type: allowlist_v0 or cedar_v1
+  type string
+  // Whether the policy applies to the whole organization
+  orgWide bool
+  // Teams the policy applies to
+  //
+  // Empty when the policy applies to the whole organization.
+  teams() []dockercloud.hub.organization.team
+  // Time the policy was created
+  createdAt time
+  // Time the policy was last changed
+  updatedAt time
+  // Rule domain of an allowlist policy: network or filesystem
+  //
+  // HTTP rules count as network. Null for a Cedar policy and for an
+  // allowlist policy without rules.
+  domain() string
+  // Rules of an allowlist policy
+  //
+  // Empty for a Cedar policy.
+  rules() []dockercloud.sandboxes.organizationPolicy.rule
+  // Cedar policy text
+  //
+  // Null for an allowlist policy.
+  cedarPolicy() string
+  // Cedar schema the policy is written against
+  //
+  // For example https://schemas.docker.com/policy/cedar/v1/mcp/v0 for MCP.
+  // Null for an allowlist policy.
+  cedarSchemaUrl() string
+}
+
+// Docker AI Governance policy rule
+//
+// A rule of an allowlist policy: the actions it covers, the destinations or
+// paths it matches, and whether it allows or denies them.
+private dockercloud.sandboxes.organizationPolicy.rule @defaults("name decision actions") {
+  // Rule identifier
+  id string
+  // Rule name
+  name string
+  // Actions the rule covers
+  //
+  // Network: connect:tcp, connect:udp. Filesystem: read, write. HTTP:
+  // request:get, request:post, and the other request methods.
+  actions []string
+  // Hostnames, CIDRs, or paths the rule matches
+  //
+  // Network rules take hostnames (`*.` and `**.` wildcards, optional port)
+  // and CIDRs, filesystem rules take paths (`*` for one segment, `**` for any
+  // depth). Empty for an HTTP rule.
+  resources []string
+  // HTTP targets the rule matches
+  //
+  // Each entry has `host`, `port` (null for every port), `path`, and
+  // `queryParameters` (each with `name` and `valuePattern`). Empty for a
+  // network or filesystem rule.
+  httpResources []dict
+  // Decision: allow or deny
+  decision string
+}
+
+// Docker Cloud sandbox
+//
+// A Cloud sandbox of the authenticated account, with its status, image, the
+// kits it was created with, how the credentials and volumes the kits declare
+// were bound, and its effective network policy.
+private dockercloud.sandboxes.sandbox @defaults("displayName status") @maturity("preview") {
+  // Sandbox identifier
+  id string
+  // Display name
+  displayName string
+  // Status, for example creating, running, stopped, failed, or degraded
+  status string
+  // OCI reference of the sandbox image
+  imageRef string
+  // Time the sandbox was created
+  createdAt time
+  // Action the sandbox takes when its deadline passes: delete, stop, or restart
+  onTimeout string
+  // Kits the sandbox was created with, the workload kit first
+  //
+  // Each entry has `ref`, `digest`, `kind` (workload or mixin), and `name`.
+  kits []dict
+  // Credentials the kits declare and how each was answered
+  //
+  // Each entry has `service`, `secretId`, `outcome` (bound or skipped), and
+  // `declaredBy`. Never carries a secret value.
+  credentialBindings []dict
+  // Volume paths the kits declare and how each was answered
+  //
+  // Each entry has `path`, `volumeId`, `outcome` (bound, ephemeral, or
+  // retained), and `declaredBy`.
+  volumeBindings []dict
+  // Mode of the effective network policy: allow_all or deny_all
+  //
+  // Null when no effective policy is reported.
+  networkPolicyMode() string
+  // Destinations the effective network policy allows
+  //
+  // Each entry has `network` and `layer`, the policy layer the destination
+  // comes from (org, owner, kit, attached, gateway, or default).
+  allowedNetworks() []dict
+  // Destinations the effective network policy denies
+  //
+  // Each entry has `network` and `layer`.
+  deniedNetworks() []dict
+}
+
+// Docker Sandboxes personal policy
+//
+// A personal policy of the authenticated account, with the sandboxes it
+// governs, its approval gate, and its rules. Policies the owner wrote, the
+// built-in ones, and the ones a sandbox manages are all listed.
+private dockercloud.sandboxes.personalPolicy @defaults("name appliesTo enabled") @maturity("preview") {
+  // Policy identifier
+  id string
+  // Display name
+  name string
+  // Description
+  description string
+  // Sandboxes the policy governs: attached_sandboxes or all_sandboxes
+  appliesTo string
+  // Whether the policy is active
+  enabled bool
+  // Who manages the policy: owner or sandbox
+  managedBy string
+  // Whether the policy is a built-in policy
+  builtIn bool
+  // Approval gate: none, persistent, or per_request
+  approval string
+  // Time the policy was created
+  createdAt time
+  // Time the policy was last changed
+  updatedAt time
+  // Rules of the policy
+  rules() []dockercloud.sandboxes.personalPolicy.rule
+}
+
+// Docker Sandboxes personal policy rule
+//
+// A rule of a personal policy: the actions it covers, the targets it
+// matches, and whether it allows or denies them.
+private dockercloud.sandboxes.personalPolicy.rule @defaults("name decision actions") @maturity("preview") {
+  // Rule identifier
+  id string
+  // Display name
+  name string
+  // Decision: allow or deny
+  decision string
+  // Actions the rule covers
+  //
+  // For example connect_tcp, connect_udp, mount_read, mount_write, or
+  // http_get.
+  actions []string
+  // Domains or CIDRs for connect actions, paths for mount actions
+  targets []string
+  // HTTP targets the rule matches
+  //
+  // Each entry has `host`, `port` (null for every port), `path`, and
+  // `queryParameters` (each with `name` and `valuePattern`).
+  httpTargets []dict
+  // Targets the rule excludes
+  excludedTargets []string
+}
