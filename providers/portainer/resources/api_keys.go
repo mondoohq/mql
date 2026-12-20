@@ -4,7 +4,6 @@
 package resources
 
 import (
-	"net/http"
 	"slices"
 	"strconv"
 
@@ -47,27 +46,6 @@ func newMqlPortainerApiKey(runtime *plugin.Runtime, k *models.PortainerAPIKey) (
 	return mqlKey, nil
 }
 
-// apiKeysError classifies a failed read of an account's API keys. Portainer
-// documents that only the account itself or an administrator may list them, but
-// it also refuses an administrator reading another administrator's keys, with
-// 403. That refusal says nothing about whether the account holds keys, so it is
-// Forbidden, not an empty list. A 401 means the server did not accept the token
-// at all, which is Unauthenticated. Portainer has no named permission for the
-// call, so none is attached. Anything else is returned as it came.
-func apiKeysError(err error) error {
-	code, ok := connection.StatusCode(err)
-	switch {
-	case !ok:
-		return err
-	case code == http.StatusForbidden:
-		return llx.Forbidden(err)
-	case code == http.StatusUnauthorized:
-		return llx.Unauthenticated(err)
-	default:
-		return err
-	}
-}
-
 // apiKeys returns the API keys issued for the account.
 func (r *mqlPortainerUser) apiKeys() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.PortainerConnection)
@@ -80,7 +58,10 @@ func (r *mqlPortainerUser) apiKeys() ([]any, error) {
 			r.ApiKeys.State = plugin.StateIsNull | plugin.StateIsSet
 			return nil, nil
 		}
-		return nil, apiKeysError(err)
+		// Portainer documents that only the account itself or an administrator
+		// may list its keys, but it also refuses an administrator reading
+		// another administrator's keys, with 403.
+		return nil, refusalError(err)
 	}
 
 	res := make([]any, 0, len(keys))

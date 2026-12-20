@@ -6,49 +6,21 @@ package resources
 import (
 	"errors"
 	"net/http"
-	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql"
 	"go.mondoo.com/mql/llx"
-	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
-	"go.mondoo.com/mql/providers-sdk/v1/vault"
-	"go.mondoo.com/mql/providers/portainer/connection"
-	"go.mondoo.com/mql/utils/syncx"
 )
 
-// testAPIKeysUser connects to a test server standing in for Portainer and
-// returns the user resource for account 3. The server answers the two calls a
-// connection makes on connect, and hands GET /api/users/3/tokens to tokens.
+// testAPIKeysUser returns the user resource for account 3 on a test server
+// that hands GET /api/users/3/tokens to tokens.
 func testAPIKeysUser(t *testing.T, tokens http.HandlerFunc) *mqlPortainerUser {
 	t.Helper()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		switch r.URL.Path {
-		case "/api/system/status":
-			_, _ = w.Write([]byte(`{"InstanceID":"test-instance","Version":"2.45.6"}`))
-		case "/api/endpoints":
-			_, _ = w.Write([]byte(`[]`))
-		case "/api/users/3/tokens":
-			assert.Equal(t, http.MethodGet, r.Method)
-			tokens(w, r)
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	t.Cleanup(srv.Close)
-
-	conn, err := connection.NewPortainerConnection(1, &inventory.Asset{}, &inventory.Config{
-		Options:     map[string]string{connection.OptionAddress: srv.URL},
-		Credentials: []*vault.Credential{{Type: vault.CredentialType_password, Secret: []byte("ptr_token")}},
-	})
-	require.NoError(t, err)
-
 	return &mqlPortainerUser{
-		MqlRuntime: &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}},
+		MqlRuntime: testPortainerRuntime(t, "/users/3/tokens", tokens),
 		Id:         plugin.TValue[int64]{Data: 3, State: plugin.StateIsSet},
 	}
 }
