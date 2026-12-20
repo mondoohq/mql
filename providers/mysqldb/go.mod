@@ -6,6 +6,7 @@ go 1.27.5
 
 require (
 	github.com/go-sql-driver/mysql v1.11.0
+	github.com/stretchr/testify v1.12.1
 	go.mondoo.com/mql v0.0.0-20261218184632-04e4897b3500
 	go.mondoo.com/ranger-rpc v0.8.3
 )
@@ -89,6 +90,7 @@ require (
 	go.opentelemetry.io/otel/trace v1.48.0 // indirect
 	go.uber.org/mock v0.6.0 // indirect
 	go.yaml.in/yaml/v2 v2.4.5 // indirect
+	go.yaml.in/yaml/v3 v3.0.6 // indirect
 	golang.org/x/crypto v0.62.0 // indirect
 	golang.org/x/mod v0.44.0 // indirect
 	golang.org/x/net v0.65.0 // indirect
