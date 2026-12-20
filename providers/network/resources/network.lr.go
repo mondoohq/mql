@@ -40,6 +40,7 @@ const (
 	ResourceOpenpgpSignature             string = "openpgp.signature"
 	ResourceDomainName                   string = "domainName"
 	ResourceDomainNameRegistrationRecord string = "domainName.registrationRecord"
+	ResourceDomainNameCtCertificate      string = "domainName.ctCertificate"
 	ResourceDns                          string = "dns"
 	ResourceDnsRecord                    string = "dns.record"
 	ResourceDnsMxRecord                  string = "dns.mxRecord"
@@ -154,6 +155,10 @@ func init() {
 		"domainName.registrationRecord": {
 			// to override args, implement: initDomainNameRegistrationRecord(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createDomainNameRegistrationRecord,
+		},
+		"domainName.ctCertificate": {
+			// to override args, implement: initDomainNameCtCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDomainNameCtCertificate,
 		},
 		"dns": {
 			Init:   initDns,
@@ -782,6 +787,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"domainName.registration": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDomainName).GetRegistration()).ToDataRes(types.Resource("domainName.registrationRecord"))
 	},
+	"domainName.ctCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDomainName).GetCtCertificates()).ToDataRes(types.Array(types.Resource("domainName.ctCertificate")))
+	},
 	"domainName.registrationRecord.ldhName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDomainNameRegistrationRecord).GetLdhName()).ToDataRes(types.String)
 	},
@@ -820,6 +828,36 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"domainName.registrationRecord.registrantOrganization": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDomainNameRegistrationRecord).GetRegistrantOrganization()).ToDataRes(types.String)
+	},
+	"domainName.ctCertificate.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDomainNameCtCertificate).GetId()).ToDataRes(types.Int)
+	},
+	"domainName.ctCertificate.issuerCaId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDomainNameCtCertificate).GetIssuerCaId()).ToDataRes(types.Int)
+	},
+	"domainName.ctCertificate.issuerName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDomainNameCtCertificate).GetIssuerName()).ToDataRes(types.String)
+	},
+	"domainName.ctCertificate.commonName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDomainNameCtCertificate).GetCommonName()).ToDataRes(types.String)
+	},
+	"domainName.ctCertificate.nameValue": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDomainNameCtCertificate).GetNameValue()).ToDataRes(types.Array(types.String))
+	},
+	"domainName.ctCertificate.serialNumber": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDomainNameCtCertificate).GetSerialNumber()).ToDataRes(types.String)
+	},
+	"domainName.ctCertificate.notBefore": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDomainNameCtCertificate).GetNotBefore()).ToDataRes(types.Time)
+	},
+	"domainName.ctCertificate.notAfter": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDomainNameCtCertificate).GetNotAfter()).ToDataRes(types.Time)
+	},
+	"domainName.ctCertificate.entryTimestamp": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDomainNameCtCertificate).GetEntryTimestamp()).ToDataRes(types.Time)
+	},
+	"domainName.ctCertificate.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDomainNameCtCertificate).GetCertificate()).ToDataRes(types.Resource("certificate"))
 	},
 	"dns.fqdn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDns).GetFqdn()).ToDataRes(types.String)
@@ -1942,6 +1980,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDomainName).Registration, ok = plugin.RawToTValue[*mqlDomainNameRegistrationRecord](v.Value, v.Error)
 		return
 	},
+	"domainName.ctCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDomainName).CtCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"domainName.registrationRecord.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDomainNameRegistrationRecord).__id, ok = v.Value.(string)
 		return
@@ -1996,6 +2038,50 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"domainName.registrationRecord.registrantOrganization": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDomainNameRegistrationRecord).RegistrantOrganization, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"domainName.ctCertificate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDomainNameCtCertificate).__id, ok = v.Value.(string)
+		return
+	},
+	"domainName.ctCertificate.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDomainNameCtCertificate).Id, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"domainName.ctCertificate.issuerCaId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDomainNameCtCertificate).IssuerCaId, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"domainName.ctCertificate.issuerName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDomainNameCtCertificate).IssuerName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"domainName.ctCertificate.commonName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDomainNameCtCertificate).CommonName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"domainName.ctCertificate.nameValue": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDomainNameCtCertificate).NameValue, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"domainName.ctCertificate.serialNumber": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDomainNameCtCertificate).SerialNumber, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"domainName.ctCertificate.notBefore": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDomainNameCtCertificate).NotBefore, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"domainName.ctCertificate.notAfter": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDomainNameCtCertificate).NotAfter, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"domainName.ctCertificate.entryTimestamp": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDomainNameCtCertificate).EntryTimestamp, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"domainName.ctCertificate.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDomainNameCtCertificate).Certificate, ok = plugin.RawToTValue[*mqlCertificate](v.Value, v.Error)
 		return
 	},
 	"dns.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -4742,6 +4828,7 @@ type mqlDomainName struct {
 	TldIcannManaged     plugin.TValue[bool]
 	Labels              plugin.TValue[[]any]
 	Registration        plugin.TValue[*mqlDomainNameRegistrationRecord]
+	CtCertificates      plugin.TValue[[]any]
 }
 
 // createDomainName creates a new instance of this resource
@@ -4814,6 +4901,22 @@ func (c *mqlDomainName) GetRegistration() *plugin.TValue[*mqlDomainNameRegistrat
 		}
 
 		return c.registration()
+	})
+}
+
+func (c *mqlDomainName) GetCtCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CtCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("domainName", c.__id, "ctCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.ctCertificates()
 	})
 }
 
@@ -4920,6 +5023,107 @@ func (c *mqlDomainNameRegistrationRecord) GetDelegationSigned() *plugin.TValue[b
 func (c *mqlDomainNameRegistrationRecord) GetRegistrantOrganization() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.RegistrantOrganization, func() (string, error) {
 		return c.registrantOrganization()
+	})
+}
+
+// mqlDomainNameCtCertificate for the domainName.ctCertificate resource
+type mqlDomainNameCtCertificate struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlDomainNameCtCertificateInternal
+	Id             plugin.TValue[int64]
+	IssuerCaId     plugin.TValue[int64]
+	IssuerName     plugin.TValue[string]
+	CommonName     plugin.TValue[string]
+	NameValue      plugin.TValue[[]any]
+	SerialNumber   plugin.TValue[string]
+	NotBefore      plugin.TValue[*time.Time]
+	NotAfter       plugin.TValue[*time.Time]
+	EntryTimestamp plugin.TValue[*time.Time]
+	Certificate    plugin.TValue[*mqlCertificate]
+}
+
+// createDomainNameCtCertificate creates a new instance of this resource
+func createDomainNameCtCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDomainNameCtCertificate{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("domainName.ctCertificate", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDomainNameCtCertificate) MqlName() string {
+	return "domainName.ctCertificate"
+}
+
+func (c *mqlDomainNameCtCertificate) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDomainNameCtCertificate) GetId() *plugin.TValue[int64] {
+	return &c.Id
+}
+
+func (c *mqlDomainNameCtCertificate) GetIssuerCaId() *plugin.TValue[int64] {
+	return &c.IssuerCaId
+}
+
+func (c *mqlDomainNameCtCertificate) GetIssuerName() *plugin.TValue[string] {
+	return &c.IssuerName
+}
+
+func (c *mqlDomainNameCtCertificate) GetCommonName() *plugin.TValue[string] {
+	return &c.CommonName
+}
+
+func (c *mqlDomainNameCtCertificate) GetNameValue() *plugin.TValue[[]any] {
+	return &c.NameValue
+}
+
+func (c *mqlDomainNameCtCertificate) GetSerialNumber() *plugin.TValue[string] {
+	return &c.SerialNumber
+}
+
+func (c *mqlDomainNameCtCertificate) GetNotBefore() *plugin.TValue[*time.Time] {
+	return &c.NotBefore
+}
+
+func (c *mqlDomainNameCtCertificate) GetNotAfter() *plugin.TValue[*time.Time] {
+	return &c.NotAfter
+}
+
+func (c *mqlDomainNameCtCertificate) GetEntryTimestamp() *plugin.TValue[*time.Time] {
+	return &c.EntryTimestamp
+}
+
+func (c *mqlDomainNameCtCertificate) GetCertificate() *plugin.TValue[*mqlCertificate] {
+	return plugin.GetOrCompute[*mqlCertificate](&c.Certificate, func() (*mqlCertificate, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("domainName.ctCertificate", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlCertificate), nil
+			}
+		}
+
+		return c.certificate()
 	})
 }
 
