@@ -6,9 +6,9 @@ go 1.27.5
 
 require (
 	github.com/hashicorp/go-tfe v1.112.0
-	github.com/hashicorp/jsonapi v1.4.3-0.20250220162346-81a76b606f3e
+	github.com/hashicorp/jsonapi v1.5.0
 	github.com/stretchr/testify v1.12.1
-	go.mondoo.com/mql v0.0.0-00010101000000-000000000000
+	go.mondoo.com/mql v0.0.0-20261220173118-d9a5541c0599
 )
 
 require (
@@ -56,7 +56,7 @@ require (
 	github.com/hashicorp/go-hclog v1.6.3 // indirect
 	github.com/hashicorp/go-plugin v1.8.1-0.20260626113307-2d71c1b8b0e6 // indirect
 	github.com/hashicorp/go-retryablehttp v0.7.8 // indirect
-	github.com/hashicorp/go-slug v0.16.8 // indirect
+	github.com/hashicorp/go-slug v1.0.0 // indirect
 	github.com/hashicorp/go-version v1.9.0 // indirect
 	github.com/hashicorp/yamux v0.1.2 // indirect
 	github.com/hokaccha/go-prettyjson v0.0.0-20211117102719-0474bc63780f // indirect
@@ -84,7 +84,7 @@ require (
 	github.com/spf13/afero v1.16.1 // indirect
 	github.com/spf13/pflag v1.1.0 // indirect
 	github.com/xanzy/ssh-agent v0.3.3 // indirect
-	go.mondoo.com/ranger-rpc v0.8.3 // indirect
+	go.mondoo.com/ranger-rpc v0.8.4 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.2 // indirect
 	go.opentelemetry.io/otel v1.48.0 // indirect
 	go.opentelemetry.io/otel/log v1.48.0 // indirect

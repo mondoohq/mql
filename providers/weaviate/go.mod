@@ -9,8 +9,8 @@ require (
 	github.com/rs/zerolog v1.35.1
 	github.com/stretchr/testify v1.12.1
 	github.com/weaviate/weaviate-go-client/v6 v6.1.0
-	go.mondoo.com/mql v0.0.0-20261218184632-04e4897b3500
-	go.mondoo.com/ranger-rpc v0.8.3
+	go.mondoo.com/mql v0.0.0-20261220173118-d9a5541c0599
+	go.mondoo.com/ranger-rpc v0.8.4
 )
 
 require (
@@ -51,7 +51,7 @@ require (
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/go-openapi/errors v0.22.9 // indirect
 	github.com/go-openapi/jsonpointer v1.0.4 // indirect
-	github.com/go-viper/mapstructure/v2 v2.5.0 // indirect
+	github.com/go-viper/mapstructure/v2 v2.6.0 // indirect
 	github.com/gofrs/uuid v4.4.0+incompatible // indirect
 	github.com/gogo/protobuf v1.3.2 // indirect
 	github.com/golang-jwt/jwt/v5 v5.4.0 // indirect

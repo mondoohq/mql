@@ -5,8 +5,8 @@ replace go.mondoo.com/mql => ../..
 go 1.27.5
 
 require (
-	go.mondoo.com/mql v0.0.0-20261218184632-04e4897b3500
-	go.mondoo.com/ranger-rpc v0.8.3
+	go.mondoo.com/mql v0.0.0-20261220173118-d9a5541c0599
+	go.mondoo.com/ranger-rpc v0.8.4
 	go.mongodb.org/mongo-driver/v2 v2.11.0
 )
 

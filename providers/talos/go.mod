@@ -7,7 +7,7 @@ go 1.27.5
 require (
 	github.com/cosi-project/runtime v1.17.1
 	github.com/siderolabs/talos/pkg/machinery v1.14.8
-	go.mondoo.com/mql v0.0.0-20261218184632-04e4897b3500
+	go.mondoo.com/mql v0.0.0-20261220173118-d9a5541c0599
 	go.yaml.in/yaml/v4 v4.0.0
 	google.golang.org/grpc v1.86.0
 )
@@ -115,7 +115,7 @@ require (
 	github.com/spf13/afero v1.16.1 // indirect
 	github.com/spf13/pflag v1.1.0 // indirect
 	github.com/xanzy/ssh-agent v0.3.3 // indirect
-	go.mondoo.com/ranger-rpc v0.8.3 // indirect
+	go.mondoo.com/ranger-rpc v0.8.4 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.2 // indirect
 	go.opentelemetry.io/otel v1.48.0 // indirect
 	go.opentelemetry.io/otel/log v1.48.0 // indirect

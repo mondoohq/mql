@@ -7,8 +7,8 @@ go 1.27.5
 require (
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/stretchr/testify v1.12.1
-	go.mondoo.com/mql v0.0.0-20261218184632-04e4897b3500
-	go.mondoo.com/ranger-rpc v0.8.3
+	go.mondoo.com/mql v0.0.0-20261220173118-d9a5541c0599
+	go.mondoo.com/ranger-rpc v0.8.4
 )
 
 require (
