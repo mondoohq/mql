@@ -11,8 +11,8 @@ option root = "tencentcloud"
 //
 // Entry point for querying a Tencent Cloud account. Exposes the account
 // identity (ownerUin, the UIN of the caller, and appId) and the regions in
-// scope, and is the root from which the Cloud Access Management (CAM)
-// resources are reached.
+// scope, and is the root from which the Cloud Access Management (CAM), CVM,
+// CBS, and VPC resources are reached.
 tencentcloud @root {
   // UIN of the root account that owns the resources
   ownerUin() string
@@ -62,10 +62,10 @@ tencentcloud.cam {
 //
 // A single CAM user (sub-account). The `name` or `uin` field selects the user,
 // for example `tencentcloud.cam.user(name: "alice")`. Exposes the profile
-// (remark, email, phone number), whether the user may sign in to the console, recent
-// sign-in activity, the multi-factor authentication methods required at
-// sign-in and for sensitive operations, access key metadata, group
-// memberships, directly attached policies, and the permission boundary.
+// (remark, email, phone number), whether the user may sign in to the console,
+// recent sign-in activity, the multi-factor authentication methods required at
+// sign-in and for sensitive operations, access key metadata, group memberships,
+// directly attached policies, and the permission boundary.
 tencentcloud.cam.user @defaults("name uin") {
   // UIN of the user
   uin int
@@ -143,8 +143,9 @@ private tencentcloud.cam.accessKey @defaults("accessKeyId status") {
 // CAM user group
 //
 // A user group. The `name` or `groupId` field selects the group, for example
-// `tencentcloud.cam.group(name: "admins")`. Exposes the remark, creation time, member
-// users, and the policies attached to the group, which every member receives.
+// `tencentcloud.cam.group(name: "admins")`. Exposes the remark, creation time,
+// member users, and the policies attached to the group, which every member
+// receives.
 tencentcloud.cam.group @defaults("name") {
   // Group ID
   groupId int
@@ -163,10 +164,10 @@ tencentcloud.cam.group @defaults("name") {
 // CAM role
 //
 // A role. The `name`, `roleId`, or `arn` field selects the role, for example
-// `tencentcloud.cam.role(name: "ops-admin")`. Exposes the trust policy (document), which says who
-// may assume the role, the maximum session duration, whether the role may
-// sign in to the console, the role type, tags, the attached policies, and the
-// permission boundary.
+// `tencentcloud.cam.role(name: "ops-admin")`. Exposes the trust policy
+// (document), which says who may assume the role, the maximum session duration,
+// whether the role may sign in to the console, the role type, tags, the
+// attached policies, and the permission boundary.
 tencentcloud.cam.role @defaults("name type") {
   // Role ID
   roleId string
@@ -199,9 +200,9 @@ tencentcloud.cam.role @defaults("name type") {
 // CAM policy
 //
 // A custom or preset policy. The `policyId` or `name` field selects the policy,
-// for example `tencentcloud.cam.policy(name: "ReadOnlyAccess")`. Exposes the name, type,
-// description, the users, groups, and roles it is attached to, the service it
-// belongs to, and the policy document.
+// for example `tencentcloud.cam.policy(name: "ReadOnlyAccess")`. Exposes the
+// name, type, description, the users, groups, and roles it is attached to, the
+// service it belongs to, and the policy document.
 tencentcloud.cam.policy @defaults("name type") {
   // Policy ID
   policyId int
@@ -276,4 +277,497 @@ tencentcloud.cam.samlProvider @defaults("name") {
   createdAt time
   // Time the provider was last modified
   updatedAt time
+}
+
+// Tencent Cloud Virtual Machine
+//
+// Compute configuration of a Tencent Cloud account across the regions in
+// scope. Exposes the CVM instances and the custom images (private and shared
+// with the account).
+tencentcloud.cvm {
+  // CVM instances in the regions in scope
+  instances() []tencentcloud.cvm.instance
+  // Custom images in the regions in scope: private images and images shared with the account
+  images() []tencentcloud.cvm.image
+}
+
+// CVM instance
+//
+// A Cloud Virtual Machine instance. The `instanceId` field selects the
+// instance, for example
+// `tencentcloud.cvm.instance(instanceId: "ins-example1")`. Exposes the size,
+// state, operating system, public and private addresses, outbound internet
+// bandwidth, the VPC, subnet, and security groups it is placed in, the image it
+// was launched from, its CBS disks, the CAM role it carries, login key pair
+// IDs, termination protection, and tags.
+tencentcloud.cvm.instance @defaults("instanceId name region state") {
+  // Instance ID, for example ins-example1
+  instanceId string
+  // Instance name
+  name string
+  // Region of the instance
+  region string
+  // Availability zone of the instance
+  zone string
+  // ID of the project the instance belongs to
+  projectId int
+  // Instance type, for example S5.MEDIUM4
+  type string
+  // Number of vCPUs
+  cpu int
+  // Memory in GiB
+  memoryGb int
+  // Instance state, for example RUNNING or STOPPED
+  state string
+  // Operating system name
+  osName string
+  // Host name of the instance
+  hostname string
+  // Billing mode, for example PREPAID or POSTPAID_BY_HOUR
+  chargeType string
+  // Time the instance was created
+  createdAt time
+  // Time a prepaid instance expires
+  expiresAt time
+  // Private IPv4 addresses of the primary network interface
+  privateIpAddresses []string
+  // Public IPv4 addresses of the instance
+  publicIpAddresses []string
+  // IPv6 addresses of the instance
+  ipv6Addresses []string
+  // Whether the instance has a public IPv4 address
+  publicIpAssigned bool
+  // Maximum outbound public bandwidth in Mbps, 0 when the instance has no public bandwidth
+  internetMaxBandwidthOut int
+  // Billing mode of the public bandwidth
+  internetChargeType string
+  // IDs of the SSH key pairs bound to the instance
+  keyIds []string
+  // Whether the instance is protected against termination through the API
+  terminationProtectionEnabled bool
+  // Tags on the instance
+  tags map[string]string
+  // Image the instance was launched from
+  image() tencentcloud.cvm.image
+  // VPC the instance is placed in
+  vpc() tencentcloud.vpc.vpc
+  // Subnet the instance is placed in
+  subnet() tencentcloud.vpc.subnet
+  // Security groups bound to the instance
+  securityGroups() []tencentcloud.vpc.securityGroup
+  // CBS disks attached to the instance, system disk included
+  disks() []tencentcloud.cbs.disk
+  // CAM role the instance carries, whose temporary credentials it can fetch from the metadata service
+  camRole() tencentcloud.cam.role
+}
+
+// CVM image
+//
+// A CVM image. The `imageId` field selects one of the account's custom images,
+// for example `tencentcloud.cvm.image(imageId: "img-example1")`. Exposes the
+// type (public, private, or shared), operating system, architecture, state,
+// source, creation time, and the accounts a private image is shared with.
+tencentcloud.cvm.image @defaults("imageId name type") {
+  // Image ID, for example img-example1
+  imageId string
+  // Image name
+  name string
+  // Description of the image
+  description string
+  // Image type: PUBLIC_IMAGE, PRIVATE_IMAGE, SHARED_IMAGE, or MARKET_IMAGE
+  type string
+  // Region of the image
+  region string
+  // Operating system name
+  osName string
+  // Operating system family, for example TencentOS or Ubuntu
+  platform string
+  // CPU architecture, for example x86_64 or arm
+  architecture string
+  // Image state, for example NORMAL
+  state string
+  // How the image was created, for example CREATE_IMAGE or IMPORT_IMAGE
+  source string
+  // Image size in GiB
+  sizeGb int
+  // Whether the image supports cloud-init
+  supportsCloudInit bool
+  // Whether the image is deprecated
+  deprecated bool
+  // Time the image was created
+  createdAt time
+  // Tags on the image
+  tags map[string]string
+  // Account IDs a private image is shared with
+  //
+  // Each account can launch instances from the image and read whatever was
+  // baked into it. Empty for public and shared images, which the account
+  // does not own.
+  sharedWithAccounts() []string
+}
+
+// Tencent Cloud Block Storage
+//
+// Cloud Block Storage (CBS) disks across the regions in scope, with their
+// encryption, attachment, and snapshot policy state.
+tencentcloud.cbs {
+  // CBS disks in the regions in scope
+  disks() []tencentcloud.cbs.disk
+}
+
+// CBS disk
+//
+// A Cloud Block Storage disk. The `diskId` field selects the disk, for example
+// `tencentcloud.cbs.disk(diskId: "disk-example1")`. Exposes the type, usage
+// (system or data disk), size, state, whether it is encrypted, whether it is
+// attached and to which instance, whether a scheduled snapshot policy covers
+// it, and tags.
+tencentcloud.cbs.disk @defaults("diskId name encrypted") {
+  // Disk ID, for example disk-example1
+  diskId string
+  // Disk name
+  name string
+  // Region of the disk
+  region string
+  // Availability zone of the disk
+  zone string
+  // ID of the project the disk belongs to
+  projectId int
+  // Disk media type, for example CLOUD_PREMIUM or CLOUD_SSD
+  type string
+  // Disk usage: SYSTEM_DISK or DATA_DISK
+  usage string
+  // Disk size in GiB
+  sizeGb int
+  // Disk state, for example ATTACHED or UNATTACHED
+  state string
+  // Whether the disk is encrypted
+  encrypted bool
+  // Whether the disk is attached to an instance
+  attached bool
+  // Whether the disk is released together with its instance
+  deleteWithInstance bool
+  // Whether the disk can be detached and attached independently of an instance
+  portable bool
+  // Billing mode, for example PREPAID or POSTPAID_BY_HOUR
+  chargeType string
+  // Number of snapshots of the disk
+  snapshotCount int
+  // Whether a scheduled snapshot policy is bound to the disk
+  autoSnapshotEnabled bool
+  // Time the disk was created
+  createdAt time
+  // Tags on the disk
+  tags map[string]string
+  // Instance the disk is attached to
+  instance() tencentcloud.cvm.instance
+}
+
+// Tencent Cloud Virtual Private Cloud
+//
+// Network configuration of a Tencent Cloud account across the regions in
+// scope. Exposes the VPCs, subnets, security groups, network ACLs, elastic IP
+// addresses, and flow logs.
+tencentcloud.vpc {
+  // VPCs in the regions in scope
+  vpcs() []tencentcloud.vpc.vpc
+  // Subnets in the regions in scope
+  subnets() []tencentcloud.vpc.subnet
+  // Security groups in the regions in scope
+  securityGroups() []tencentcloud.vpc.securityGroup
+  // Network ACLs in the regions in scope
+  networkAcls() []tencentcloud.vpc.networkAcl
+  // Elastic IP addresses in the regions in scope
+  eips() []tencentcloud.vpc.eip
+  // Flow logs in the regions in scope
+  flowLogs() []tencentcloud.vpc.flowLog
+}
+
+// VPC
+//
+// A Virtual Private Cloud network. The `vpcId` field selects the VPC, for
+// example `tencentcloud.vpc.vpc(vpcId: "vpc-example1")`. Exposes the CIDR
+// blocks, whether it is the region's default VPC, DNS settings, the subnets
+// inside it, the flow logs that capture its traffic, and tags.
+tencentcloud.vpc.vpc @defaults("vpcId name cidrBlock region") {
+  // VPC ID, for example vpc-example1
+  vpcId string
+  // VPC name
+  name string
+  // Region of the VPC
+  region string
+  // Primary IPv4 CIDR block
+  cidrBlock string
+  // IPv6 CIDR block
+  ipv6CidrBlock string
+  // Secondary IPv4 CIDR blocks
+  assistantCidrs []string
+  // Whether this is the region's default VPC
+  isDefault bool
+  // Whether multicast is enabled
+  multicastEnabled bool
+  // DNS servers handed out by DHCP
+  dnsServers []string
+  // DHCP domain name
+  domainName string
+  // Time the VPC was created
+  createdAt time
+  // Tags on the VPC
+  tags map[string]string
+  // Subnets in the VPC
+  subnets() []tencentcloud.vpc.subnet
+  // Flow logs that capture traffic in the VPC
+  flowLogs() []tencentcloud.vpc.flowLog
+}
+
+// VPC subnet
+//
+// A subnet of a VPC. The `subnetId` field selects the subnet, for example
+// `tencentcloud.vpc.subnet(subnetId: "subnet-example1")`. Exposes the CIDR
+// blocks, zone, whether it is a default subnet, IP address usage, the VPC it
+// belongs to, the network ACL bound to it, and tags.
+tencentcloud.vpc.subnet @defaults("subnetId name cidrBlock zone") {
+  // Subnet ID, for example subnet-example1
+  subnetId string
+  // Subnet name
+  name string
+  // Region of the subnet
+  region string
+  // Availability zone of the subnet
+  zone string
+  // IPv4 CIDR block
+  cidrBlock string
+  // IPv6 CIDR block
+  ipv6CidrBlock string
+  // Whether this is a default subnet
+  isDefault bool
+  // Whether broadcast is enabled
+  broadcastEnabled bool
+  // Number of unused IPv4 addresses
+  availableIpCount int
+  // Total number of IPv4 addresses
+  totalIpCount int
+  // Time the subnet was created
+  createdAt time
+  // Tags on the subnet
+  tags map[string]string
+  // VPC the subnet belongs to
+  vpc() tencentcloud.vpc.vpc
+  // Network ACL bound to the subnet
+  networkAcl() tencentcloud.vpc.networkAcl
+}
+
+// Security group
+//
+// A security group. The `securityGroupId` field selects the group, for example
+// `tencentcloud.vpc.securityGroup(securityGroupId: "sg-example1")`. Exposes the
+// name, description, project, whether it is the default group, its inbound
+// and outbound rules, and the CVM instances it is bound to.
+tencentcloud.vpc.securityGroup @defaults("securityGroupId name region") {
+  // Security group ID, for example sg-example1
+  securityGroupId string
+  // Security group name
+  name string
+  // Description of the security group
+  description string
+  // Region of the security group
+  region string
+  // ID of the project the security group belongs to
+  projectId int
+  // Whether this is the project's default security group
+  isDefault bool
+  // Time the security group was created
+  createdAt time
+  // Time the security group was last updated
+  updatedAt time
+  // Tags on the security group
+  tags map[string]string
+  // Inbound rules, in evaluation order
+  ingressRules() []tencentcloud.vpc.securityGroup.rule
+  // Outbound rules, in evaluation order
+  egressRules() []tencentcloud.vpc.securityGroup.rule
+  // CVM instances the security group is bound to
+  instances() []tencentcloud.cvm.instance
+}
+
+// Security group rule
+//
+// One inbound or outbound rule of a security group.
+private tencentcloud.vpc.securityGroup.rule @defaults("direction action protocol port cidrBlock") {
+  // Direction: ingress or egress
+  direction string
+  // Position of the rule; rules are evaluated from 0 upwards and the first match wins
+  policyIndex int
+  // Protocol: TCP, UDP, ICMP, ICMPv6, GRE, or ALL
+  protocol string
+  // Ports as written in the rule, for example 22, 80-90, 22,3389, or ALL
+  //
+  // Empty when the rule matches a protocol and port template (serviceTemplateId or serviceTemplateGroupId).
+  port string
+  // Port ranges the rule covers, each a dict with from and to
+  //
+  // ALL decodes to one range from 0 to 65535. Empty when port is empty.
+  portRanges []dict
+  // IPv4 source (ingress) or destination (egress) CIDR block
+  //
+  // Empty when the rule matches a peer security group or an IP address template.
+  cidrBlock string
+  // IPv6 source (ingress) or destination (egress) CIDR block
+  ipv6CidrBlock string
+  // ID of the IP address template the rule matches, for example ipm-example1
+  addressTemplateId string
+  // ID of the IP address template group the rule matches, for example ipmg-example1
+  addressTemplateGroupId string
+  // ID of the protocol and port template the rule matches, for example ppm-example1
+  serviceTemplateId string
+  // ID of the protocol and port template group the rule matches, for example ppmg-example1
+  serviceTemplateGroupId string
+  // Whether the rule accepts traffic from or to any address (0.0.0.0/0 or ::/0)
+  //
+  // Null when the rule matches an IP address template, whose addresses are not read.
+  openToInternet bool
+  // Action: ACCEPT or DROP
+  action string
+  // Description of the rule
+  description string
+  // Time the rule was last modified
+  updatedAt time
+  // Security group the rule matches as its source or destination
+  peerSecurityGroup() tencentcloud.vpc.securityGroup
+}
+
+// Network ACL
+//
+// A stateless network ACL. The `networkAclId` field selects the ACL, for
+// example `tencentcloud.vpc.networkAcl(networkAclId: "acl-12345678")`. Exposes
+// the VPC it belongs to, the subnets it is bound to, and its inbound and
+// outbound entries.
+tencentcloud.vpc.networkAcl @defaults("networkAclId name") {
+  // Network ACL ID, for example acl-12345678
+  networkAclId string
+  // Network ACL name
+  name string
+  // Region of the network ACL
+  region string
+  // Rule format: TRIPLE (protocol, port, address) or QUINTUPLE (adds source and destination ports)
+  type string
+  // Time the network ACL was created
+  createdAt time
+  // Tags on the network ACL
+  tags map[string]string
+  // Inbound entries, in evaluation order
+  ingressEntries []tencentcloud.vpc.networkAcl.entry
+  // Outbound entries, in evaluation order
+  egressEntries []tencentcloud.vpc.networkAcl.entry
+  // VPC the network ACL belongs to
+  vpc() tencentcloud.vpc.vpc
+  // Subnets the network ACL is bound to
+  subnets() []tencentcloud.vpc.subnet
+}
+
+// Network ACL entry
+//
+// One inbound or outbound entry of a network ACL.
+private tencentcloud.vpc.networkAcl.entry @defaults("direction action protocol port cidrBlock") {
+  // Direction: ingress or egress
+  direction string
+  // Priority of the entry; lower values are evaluated first
+  priority int
+  // Protocol: TCP, UDP, ICMP, ICMPv6, or ALL
+  protocol string
+  // Ports as written in the entry, for example 22, 80-90, or ALL
+  port string
+  // Port ranges the entry covers, each a dict with from and to
+  portRanges []dict
+  // IPv4 source (ingress) or destination (egress) CIDR block
+  cidrBlock string
+  // IPv6 source (ingress) or destination (egress) CIDR block
+  ipv6CidrBlock string
+  // Whether the entry accepts traffic from or to any address (0.0.0.0/0 or ::/0)
+  openToInternet bool
+  // Action: ACCEPT or DROP
+  action string
+  // Description of the entry
+  description string
+  // Time the entry was last modified
+  updatedAt time
+}
+
+// Elastic IP address
+//
+// An elastic IP address (EIP). The `addressId` or `publicIp` field selects the
+// EIP, for example `tencentcloud.vpc.eip(addressId: "eip-example1")`. Exposes
+// the public IP, the type, the state, what it is bound to, bandwidth and
+// billing, whether it is blocked, and tags.
+tencentcloud.vpc.eip @defaults("addressId publicIp status") {
+  // EIP ID, for example eip-example1
+  addressId string
+  // EIP name
+  name string
+  // Region of the EIP
+  region string
+  // Public IP address
+  publicIp string
+  // Private IP address the EIP maps to
+  privateIp string
+  // EIP state, for example BIND or UNBIND
+  status string
+  // EIP type, for example EIP, AnycastEIP, or HighQualityEIP
+  type string
+  // Type of resource the EIP is bound to, for example CVM, NAT, or NetworkInterface
+  boundResourceType string
+  // Line the EIP uses, for example BGP
+  internetServiceProvider string
+  // Billing mode of the bandwidth
+  internetChargeType string
+  // Maximum bandwidth in Mbps
+  bandwidth int
+  // Whether the EIP is blocked, for example after a security incident
+  blocked bool
+  // Time the EIP was created
+  createdAt time
+  // Tags on the EIP
+  tags map[string]string
+  // CVM instance the EIP is bound to
+  instance() tencentcloud.cvm.instance
+}
+
+// VPC flow log
+//
+// A flow log. The `flowLogId` field selects the flow log, for example
+// `tencentcloud.vpc.flowLog(flowLogId: "fl-example1")`. Exposes what it
+// captures (a VPC, subnet, network interface, or gateway), which traffic
+// (accepted, rejected, or all), whether it is enabled, and where the records
+// are stored.
+tencentcloud.vpc.flowLog @defaults("flowLogId name trafficType enabled") {
+  // Flow log ID, for example fl-example1
+  flowLogId string
+  // Flow log name
+  name string
+  // Description of the flow log
+  description string
+  // Region of the flow log
+  region string
+  // Type of resource captured: VPC, SUBNET, NETWORKINTERFACE, CCN, NAT, or DCG
+  resourceType string
+  // ID of the captured resource
+  //
+  // What the ID names depends on resourceType: a VPC (vpc-...), a subnet (subnet-...), a network interface (eni-...), a Cloud Connect Network (ccn-...), a NAT gateway (nat-...), or a Direct Connect gateway (dcg-...).
+  resourceId string
+  // Traffic captured: ACCEPT, REJECT, or ALL
+  trafficType string
+  // Whether the flow log is enabled
+  enabled bool
+  // Where records are stored: cls or ckafka
+  storageType string
+  // ID of the Cloud Log Service logset that receives the records
+  cloudLogId string
+  // Time the flow log was created
+  createdAt time
+  // Tags on the flow log
+  tags map[string]string
+  // VPC the flow log belongs to
+  vpc() tencentcloud.vpc.vpc
+  // Subnet the flow log captures, null unless resourceType is SUBNET
+  subnet() tencentcloud.vpc.subnet
 }

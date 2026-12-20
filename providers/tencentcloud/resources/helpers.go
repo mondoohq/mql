@@ -209,3 +209,12 @@ func listOf(list *plugin.TValue[[]any]) ([]any, error) {
 	}
 	return list.Data, nil
 }
+
+// nonEmpty returns nil for a nil or empty string, so an absent ID reads as
+// null rather than as an empty string.
+func nonEmpty(s *string) *string {
+	if s == nil || *s == "" {
+		return nil
+	}
+	return s
+}

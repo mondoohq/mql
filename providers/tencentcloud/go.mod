@@ -9,8 +9,10 @@ require (
 	github.com/rs/zerolog v1.35.1
 	github.com/stretchr/testify v1.12.1
 	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cam v1.3.234
+	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cbs v1.3.179
 	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common v1.3.235
 	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cvm v1.3.230
+	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/vpc v1.3.235
 	go.mondoo.com/mql v0.0.0-00010101000000-000000000000
 )
 
