@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
@@ -572,7 +571,9 @@ func getTLS(ingress *networkingv1.Ingress, objId string, runtime *plugin.Runtime
 		// This returns ALL Secrets found in the cluster!
 		secretsInterface := getSecrets()
 		if secretsInterface.Error != nil {
-			return nil, fmt.Errorf("failed to fetch Secrets referenced in Ingress: %s", secretsInterface.Error)
+			// %w keeps the error's kind: a refused list (Forbidden, under
+			// structured errors) stays a refusal.
+			return nil, fmt.Errorf("failed to fetch Secrets referenced in Ingress: %w", secretsInterface.Error)
 		}
 
 		// Build up a map of Secrets found in the same Namespace as this Ingress resource
@@ -592,20 +593,27 @@ func getTLS(ingress *networkingv1.Ingress, objId string, runtime *plugin.Runtime
 
 		// Every spec.tls entry is listed as written. The Secret it names may be
 		// missing (always the case in a manifest scan, or in a cluster when the
-		// Secret was never created), or its tls.crt may be absent or not
-		// parseable. Then the entry keeps its hosts and secretName, the secret is
-		// null, and certificates is empty.
+		// Secret was never created; the controller then serves its default
+		// certificate), or its tls.crt may be absent or hold no certificate that
+		// parses. Then the entry keeps its hosts and secretName, the secret is
+		// null (missing Secret), and certificates is empty.
+		//
+		// An error reading the certificates of a Secret that exists is not one of
+		// these: k8s.secret.certificates already skips blocks that do not parse,
+		// so its error means the certificates could not be built (for example the
+		// network provider that parses them is unreachable). Returning an empty
+		// list then would read as "this Ingress serves no certificate" and pass
+		// or skip every certificate check, so the error fails the field.
 		for i, tls := range ingress.Spec.TLS {
 			secret := secrets[tls.SecretName]
 			certs := []any{}
 			if secret != nil {
 				c := secret.GetCertificates()
 				if c.Error != nil {
-					log.Debug().Err(c.Error).
-						Str("ingress", ingress.Name).
-						Str("secret", tls.SecretName).
-						Msg("ingress TLS entry's certificate could not be read")
-				} else if c.Data != nil {
+					return nil, fmt.Errorf("cannot read the certificates of Secret %s/%s referenced in Ingress %s: %w",
+						ingress.Namespace, tls.SecretName, ingress.Name, c.Error)
+				}
+				if c.Data != nil {
 					certs = c.Data
 				}
 			}
