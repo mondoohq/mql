@@ -9,10 +9,13 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/rs/zerolog/log"
 )
 
 const (
@@ -26,28 +29,31 @@ const (
 	// cliExpiryDelta treats a token about to expire as expired, as the CLI
 	// does, so a scan doesn't start with a token that dies on the first call.
 	cliExpiryDelta = 10 * time.Second
+
+	ibmCloudIAMHost = "iam.cloud.ibm.com"
 )
 
 // cliConfig is the part of the IBM Cloud CLI's config.json that holds the
 // session of `ibmcloud login`. IAMToken is the access token with its
-// "Bearer " prefix; Account is the account the session targets.
+// "Bearer " prefix; IAMEndpoint is the IAM the session signed in to.
 type cliConfig struct {
-	IAMToken string
-	Account  struct {
-		GUID string
-	}
+	IAMToken    string
+	IAMEndpoint string
 }
 
 // iamTokenClaims are the claims of an IBM Cloud IAM access token that the
-// provider reads: the expiry, and the account the token was issued for.
+// provider reads: the issuer, the expiry, and the account the token was
+// issued for.
 type iamTokenClaims struct {
-	Expiry  int64 `json:"exp"`
+	Issuer  string `json:"iss"`
+	Expiry  int64  `json:"exp"`
 	Account struct {
 		BSS string `json:"bss"`
 	} `json:"account"`
 }
 
-// CLILogin is the IAM access token of an `ibmcloud login` session.
+// CLILogin is an IAM access token, with the account it was issued for. Path
+// is the CLI config it was read from, if any.
 type CLILogin struct {
 	Token     string
 	AccountID string
@@ -109,6 +115,7 @@ func ResolveCLILogin() (*CLILogin, error) {
 func (s cliSources) resolve() (*CLILogin, error) {
 	path, err := s.configPath()
 	if err != nil {
+		log.Debug().Err(err).Msg("ibm> cannot locate the IBM Cloud CLI config")
 		return nil, nil
 	}
 	data, err := os.ReadFile(path)
@@ -133,26 +140,55 @@ func (c *cliConfig) login(path string, now time.Time) (*CLILogin, error) {
 	if token == "" {
 		return nil, nil
 	}
+	// The provider sends the token only to the public IBM Cloud endpoints
+	// the SDKs default to. A session of another IBM Cloud environment is
+	// refused rather than sent there.
+	if c.IAMEndpoint != "" && !isIBMCloudIAMURL(c.IAMEndpoint) {
+		return nil, fmt.Errorf("the IBM Cloud CLI login in %s belongs to the IAM endpoint %s, which is not IBM Cloud's (iam.cloud.ibm.com); use an API key instead", path, c.IAMEndpoint)
+	}
+	t, err := ParseIAMToken(token, now)
+	if err != nil {
+		return nil, fmt.Errorf("the IBM Cloud CLI login in %s: %w", path, err)
+	}
+	t.Path = path
+	return t, nil
+}
+
+// ParseIAMToken reads the account and expiry of an IBM Cloud IAM access
+// token, and refuses one that has expired, that IBM Cloud's IAM did not
+// issue, or that names no account.
+func ParseIAMToken(token string, now time.Time) (*CLILogin, error) {
 	claims, err := decodeIAMToken(token)
 	if err != nil {
-		return nil, fmt.Errorf("the IBM Cloud CLI login in %s has an unreadable IAM token (run `ibmcloud login`): %w", path, err)
+		return nil, fmt.Errorf("unreadable IAM token (run `ibmcloud login`): %w", err)
+	}
+	if !isIBMCloudIAMURL(claims.Issuer) {
+		return nil, fmt.Errorf("the IAM token was issued by %q, not by IBM Cloud's IAM (iam.cloud.ibm.com); use an API key instead", claims.Issuer)
 	}
 	if claims.Expiry == 0 {
-		return nil, fmt.Errorf("the IBM Cloud CLI login in %s has an IAM token without an expiry (run `ibmcloud login`)", path)
+		return nil, errors.New("the IAM token has no expiry (run `ibmcloud login`)")
 	}
 	expiresAt := time.Unix(claims.Expiry, 0)
 	if !expiresAt.After(now.Add(cliExpiryDelta)) {
-		return nil, fmt.Errorf("the IBM Cloud CLI login in %s expired at %s; run `ibmcloud login` to sign in again, or pass an API key with --api-key or %s",
-			path, expiresAt.UTC().Format(time.RFC3339), APIKeyEnvVar)
+		return nil, fmt.Errorf("the IAM token expired at %s; run `ibmcloud login` to sign in again, or pass an API key with --api-key or %s",
+			expiresAt.UTC().Format(time.RFC3339), APIKeyEnvVar)
 	}
-	account := claims.Account.BSS
-	if account == "" {
-		account = strings.TrimSpace(c.Account.GUID)
+	if claims.Account.BSS == "" {
+		return nil, errors.New("the IAM token names no account; run `ibmcloud target -c <account>`")
 	}
-	if account == "" {
-		return nil, fmt.Errorf("the IBM Cloud CLI login in %s targets no account; run `ibmcloud target -c <account>`", path)
+	return &CLILogin{Token: token, AccountID: claims.Account.BSS, ExpiresAt: expiresAt}, nil
+}
+
+// isIBMCloudIAMURL reports whether a URL is on IBM Cloud's public IAM host,
+// iam.cloud.ibm.com, or one of its private endpoints such as
+// private.us-south.iam.cloud.ibm.com.
+func isIBMCloudIAMURL(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" {
+		return false
 	}
-	return &CLILogin{Token: token, AccountID: account, ExpiresAt: expiresAt, Path: path}, nil
+	h := strings.ToLower(u.Hostname())
+	return h == ibmCloudIAMHost || strings.HasSuffix(h, "."+ibmCloudIAMHost)
 }
 
 // decodeIAMToken reads the claims of a JWT without checking its signature:

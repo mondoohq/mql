@@ -53,7 +53,9 @@ mql shell ibm
 
 The provider reads the CLI's `config.json` where the CLI keeps it: `$IBMCLOUD_CONFIG_HOME`, else
 `~/.ibmcloud` if it exists, else `~/.bluemix`, with `$IBMCLOUD_HOME` in place of the home
-directory when it is set. It never changes that file. IAM access tokens are valid for about an
+directory when it is set. It never changes that file. Only a session signed in to IBM Cloud's
+IAM (`iam.cloud.ibm.com`) is used, and only from the command line: an inventory file never picks up
+the CLI session of the machine that runs the scan. IAM access tokens are valid for about an
 hour; when the session's token has expired, the provider stops with an error, and `ibmcloud login`
 signs in again. For long or unattended scans, use an API key.
 

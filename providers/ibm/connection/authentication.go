@@ -50,6 +50,9 @@ func GetAPIKey(conf *inventory.Config) (string, error) {
 	}
 
 	for _, cred := range conf.Credentials {
+		if cred.Type == vault.CredentialType_bearer {
+			continue
+		}
 		if cred.Type != vault.CredentialType_password {
 			log.Warn().Str("credential-type", cred.Type.String()).Msg("ibm> unsupported credential type")
 			continue
@@ -59,6 +62,19 @@ func GetAPIKey(conf *inventory.Config) (string, error) {
 		}
 	}
 	return key, nil
+}
+
+// BearerToken is the IAM access token on the inventory config, which ParseCLI
+// puts there from the `ibmcloud login` session. The connection never reads
+// the CLI's files itself, so an inventory cannot make it pick up this host's
+// CLI session.
+func BearerToken(conf *inventory.Config) string {
+	for _, cred := range conf.Credentials {
+		if cred.Type == vault.CredentialType_bearer && len(cred.Secret) != 0 {
+			return strings.TrimSpace(string(cred.Secret))
+		}
+	}
+	return ""
 }
 
 func readAPIKeyFile(path string) (string, error) {

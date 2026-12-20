@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -47,6 +48,28 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 	if v, ok := flags[connection.OptionAPIKeyFile]; ok && len(v.Value) != 0 {
 		conf.Options[connection.OptionAPIKeyFile] = string(v.Value)
 	}
+	// Without an API key from a flag, a file, or the environment, use the
+	// `ibmcloud login` session of this machine. It is read here, on the
+	// interactive CLI path, and travels as a bearer credential; the
+	// connection never reads the CLI's files for an inventory.
+	key, err := connection.GetAPIKey(conf)
+	if err != nil {
+		return nil, err
+	}
+	if key == "" {
+		login, err := connection.ResolveCLILogin()
+		if err != nil {
+			return nil, err
+		}
+		if login != nil {
+			log.Debug().Str("path", login.Path).Msg("ibm> using the IBM Cloud CLI login")
+			conf.Credentials = append(conf.Credentials, &vault.Credential{
+				Type:   vault.CredentialType_bearer,
+				Secret: []byte(login.Token),
+			})
+		}
+	}
+
 	if v, ok := flags[connection.OptionRegions]; ok && len(v.Array) != 0 {
 		regions := make([]string, 0, len(v.Array))
 		for i := range v.Array {

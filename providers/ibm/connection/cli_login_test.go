@@ -22,6 +22,9 @@ var cliTestNow = time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
 func testJWT(t *testing.T, claims map[string]any) string {
 	t.Helper()
 	enc := base64.RawURLEncoding
+	if _, ok := claims["iss"]; !ok {
+		claims["iss"] = "https://iam.cloud.ibm.com/identity"
+	}
 	payload, err := json.Marshal(claims)
 	require.NoError(t, err)
 	return enc.EncodeToString([]byte(`{"alg":"RS256","typ":"JWT"}`)) + "." + enc.EncodeToString(payload) + ".sig"
@@ -100,7 +103,6 @@ func TestResolveCLILogin(t *testing.T) {
 		home := t.TempDir()
 		path := writeCLIConfig(t, filepath.Join(home, ".bluemix"), map[string]any{
 			"IAMToken": "Bearer " + valid,
-			"Account":  map[string]any{"GUID": "acct-from-config"},
 		})
 		login, err := testCLISources(nil, home).resolve()
 		require.NoError(t, err)
@@ -111,17 +113,32 @@ func TestResolveCLILogin(t *testing.T) {
 		assert.Equal(t, path, login.Path)
 	})
 
-	t.Run("account from config", func(t *testing.T) {
-		// Synthetic: a token without the account claim falls back to the
-		// config's targeted account.
+	t.Run("foreign IAM endpoint", func(t *testing.T) {
+		// Synthetic: a session signed in to another IAM must not be sent to
+		// IBM Cloud's endpoints, nor one whose token another issuer signed.
+		for _, ep := range []string{"https://iam.test.cloud.ibm.com", "https://iam.cloud.ibm.com.evil.example", "http://iam.cloud.ibm.com"} {
+			home := t.TempDir()
+			writeCLIConfig(t, filepath.Join(home, ".bluemix"), map[string]any{"IAMToken": "Bearer " + valid, "IAMEndpoint": ep})
+			_, err := testCLISources(nil, home).resolve()
+			assert.ErrorContains(t, err, "not IBM Cloud's", ep)
+		}
 		home := t.TempDir()
 		writeCLIConfig(t, filepath.Join(home, ".bluemix"), map[string]any{
-			"IAMToken": "Bearer " + testJWT(t, map[string]any{"exp": cliTestNow.Add(time.Hour).Unix()}),
-			"Account":  map[string]any{"GUID": "acct-from-config"},
+			"IAMToken": testJWT(t, map[string]any{"iss": "https://iam.evil.example/identity", "exp": cliTestNow.Add(time.Hour).Unix(), "account": map[string]any{"bss": "a"}}),
 		})
-		login, err := testCLISources(nil, home).resolve()
-		require.NoError(t, err)
-		assert.Equal(t, "acct-from-config", login.AccountID)
+		_, err := testCLISources(nil, home).resolve()
+		assert.ErrorContains(t, err, "not by IBM Cloud's IAM")
+	})
+
+	t.Run("IBM Cloud IAM endpoint", func(t *testing.T) {
+		// Synthetic: the public and private IAM endpoints are accepted.
+		for _, ep := range []string{"https://iam.cloud.ibm.com", "https://private.us-south.iam.cloud.ibm.com"} {
+			home := t.TempDir()
+			writeCLIConfig(t, filepath.Join(home, ".bluemix"), map[string]any{"IAMToken": "Bearer " + valid, "IAMEndpoint": ep})
+			login, err := testCLISources(nil, home).resolve()
+			require.NoError(t, err, ep)
+			assert.Equal(t, valid, login.Token)
+		}
 	})
 
 	t.Run("no account", func(t *testing.T) {
@@ -132,6 +149,7 @@ func TestResolveCLILogin(t *testing.T) {
 		})
 		_, err := testCLISources(nil, home).resolve()
 		assert.ErrorContains(t, err, "ibmcloud target -c")
+		assert.ErrorContains(t, err, home)
 	})
 
 	t.Run("expired", func(t *testing.T) {
@@ -154,7 +172,7 @@ func TestResolveCLILogin(t *testing.T) {
 			"IAMToken": testJWT(t, map[string]any{"account": map[string]any{"bss": "a"}}),
 		})
 		_, err := testCLISources(nil, home).resolve()
-		assert.ErrorContains(t, err, "without an expiry")
+		assert.ErrorContains(t, err, "has no expiry")
 	})
 
 	t.Run("malformed", func(t *testing.T) {

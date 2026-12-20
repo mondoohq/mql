@@ -101,15 +101,16 @@ func NewIbmConnection(id uint32, asset *inventory.Asset, conf *inventory.Config)
 		iam.Client = newHTTPClient()
 		auth = iam
 	} else {
-		login, err := ResolveCLILogin()
-		if err != nil {
-			return nil, err
-		}
-		if login == nil {
+		bearer := BearerToken(conf)
+		if bearer == "" {
 			return nil, fmt.Errorf("an IBM Cloud API key or CLI login is required. Use the --api-key or --%s flag, set the %s environment variable, or run `ibmcloud login`",
 				OptionAPIKeyFile, APIKeyEnvVar)
 		}
-		log.Debug().Str("path", login.Path).Time("expires", login.ExpiresAt).Msg("ibm> using the IBM Cloud CLI login")
+		login, err := ParseIAMToken(bearer, time.Now())
+		if err != nil {
+			return nil, err
+		}
+		log.Debug().Time("expires", login.ExpiresAt).Msg("ibm> using an IAM access token")
 		auth, err = core.NewBearerTokenAuthenticator(login.Token)
 		if err != nil {
 			return nil, fmt.Errorf("configuring IBM Cloud authentication from the CLI login: %w", err)

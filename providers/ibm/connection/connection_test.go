@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/vault"
 )
 
 func TestFilterRegions(t *testing.T) {
@@ -71,18 +72,21 @@ func TestNewIbmConnectionCredentialSource(t *testing.T) {
 	t.Setenv(EnvCLIConfigHome, cliDir)
 	t.Setenv(APIKeyEnvVar, "")
 	t.Setenv(LegacyAPIKeyEnvVar, "")
-
-	// Synthetic: no API key and no CLI login.
-	_, err := NewIbmConnection(1, &inventory.Asset{}, &inventory.Config{})
-	assert.ErrorContains(t, err, "run `ibmcloud login`")
-
-	// Synthetic: a valid CLI login gives a bearer token and the token's account.
 	tok := testJWT(t, map[string]any{
 		"exp":     time.Now().Add(time.Hour).Unix(),
 		"account": map[string]any{"bss": "acct-cli"},
 	})
+
+	// Synthetic: an inventory without credentials does not pick up this
+	// host's CLI session; only ParseCLI reads it.
 	writeCLIConfig(t, cliDir, map[string]any{"IAMToken": "Bearer " + tok})
-	conn, err := NewIbmConnection(1, &inventory.Asset{}, &inventory.Config{})
+	_, err := NewIbmConnection(1, &inventory.Asset{}, &inventory.Config{})
+	assert.ErrorContains(t, err, "run `ibmcloud login`")
+
+	// Synthetic: a bearer credential gives a bearer authenticator and the
+	// token's account.
+	bearerConf := &inventory.Config{Credentials: []*vault.Credential{{Type: vault.CredentialType_bearer, Secret: []byte(tok)}}}
+	conn, err := NewIbmConnection(1, &inventory.Asset{}, bearerConf)
 	require.NoError(t, err)
 	bearer, ok := conn.auth.(*core.BearerTokenAuthenticator)
 	require.True(t, ok, "auth is %T", conn.auth)
@@ -93,9 +97,14 @@ func TestNewIbmConnectionCredentialSource(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, tok, got)
 
-	// Synthetic: an API key wins over the CLI login.
+	// Synthetic: a bearer credential from another issuer is refused.
+	foreign := testJWT(t, map[string]any{"iss": "https://iam.evil.example/identity", "exp": time.Now().Add(time.Hour).Unix(), "account": map[string]any{"bss": "a"}})
+	_, err = NewIbmConnection(1, &inventory.Asset{}, &inventory.Config{Credentials: []*vault.Credential{{Type: vault.CredentialType_bearer, Secret: []byte(foreign)}}})
+	assert.ErrorContains(t, err, "not by IBM Cloud's IAM")
+
+	// Synthetic: an API key wins over a bearer credential.
 	t.Setenv(APIKeyEnvVar, "key")
-	conn, err = NewIbmConnection(1, &inventory.Asset{}, &inventory.Config{})
+	conn, err = NewIbmConnection(1, &inventory.Asset{}, bearerConf)
 	require.NoError(t, err)
 	_, ok = conn.auth.(*core.IamAuthenticator)
 	assert.True(t, ok, "auth is %T", conn.auth)
