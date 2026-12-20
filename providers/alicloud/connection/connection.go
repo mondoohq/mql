@@ -129,11 +129,21 @@ func vaultSecrets(creds []*vault.Credential, accessKeySecret, securityToken stri
 }
 
 // resolveCredential builds a Darabonba credential from the supplied static
-// values. When a role ARN is present it assumes that role; when an access key
+// values. Workload identity federation (an OIDC provider ARN, a role ARN and an
+// identity token file) exchanges the token for STS credentials. When a role ARN
+// and an access key are present it assumes that role; when an access key
 // pair is present it uses it directly (with an optional STS token); otherwise it
 // falls back to the default credential chain (environment, profile, or an ECS
 // instance RAM role).
 func resolveCredential(opts map[string]string, accessKeyID, accessKeySecret, securityToken string) (credential.Credential, error) {
+	oidc, ok, err := oidcSettingsFromOpts(opts, accessKeyID != "" || accessKeySecret != "")
+	if err != nil {
+		return nil, err
+	}
+	if ok {
+		return credential.FromCredentialsProvider("oidc_role_arn", newOIDCCredentialsProvider(oidc)), nil
+	}
+
 	roleArn := opts[OptionRoleArn]
 
 	switch {
