@@ -54,7 +54,11 @@ func (s *Spdx) convertToSpdx(bom *Sbom) *spdx.Document {
 		SPDXVersion:                spdx.Version,
 		SPDXIdentifier:             "DOCUMENT",
 		ExternalDocumentReferences: nil,
-		DocumentComment:            "",
+		// Lockfile history coverage and the versions only seen in history,
+		// which SPDX has no field for, one line per entry in the property
+		// names the CycloneDX rendering uses. A historical version is not an
+		// SPDX package, which would read as installed.
+		DocumentComment: strings.Join(historyCommentLines(documentHistoryProperties(bom)), "\n"),
 
 		// The three fields below are mandatory in SPDX 2.x and were left at
 		// their zero values, which made every document this renderer produced
@@ -432,6 +436,7 @@ func (s *Spdx) convertToSbom(doc *spdx.Document) *Sbom {
 		}
 
 		readSpdxPackageLicensing(bomPkg, pkg)
+		readVersionRangeComment(bomPkg, pkg.PackageComment)
 
 		for _, ref := range pkg.PackageExternalReferences {
 			if ref.RefType == spdx.PackageManagerPURL {
@@ -462,6 +467,7 @@ func (s *Spdx) convertToSbom(doc *spdx.Document) *Sbom {
 		if s.opts.IncludeEvidence {
 			bomPkg.EvidenceList = append(bomPkg.EvidenceList, networkEvidenceFromComment(pkg.PackageComment)...)
 		}
+		bomPkg.PresenceIntervals = presenceIntervalsFromComment(pkg.PackageComment)
 
 		bom.Packages = append(bom.Packages, bomPkg)
 	}
@@ -512,6 +518,9 @@ func (s *Spdx) convertToSbom(doc *spdx.Document) *Sbom {
 		}
 		setYoctoPlatform(bom)
 	}
+
+	bom.HistoryCoverage = historyCoverageFromComment(doc.DocumentComment)
+	bom.HistoricalPackages = historicalPackagesFromComment(doc.DocumentComment)
 
 	return bom
 }
@@ -1193,10 +1202,11 @@ func spdxPackageFileName(pkg *Package) string {
 }
 
 // spdxPackageComment states what SPDX has no field for: how a binary's
-// identity was concluded, the network services it was observed on and its code
-// signature, one statement per line, in the property names the CycloneDX
-// rendering uses. Empty when there is none. Network services are evidence, and
-// are stated only when evidence is included, as in CycloneDX.
+// identity was concluded, the network services it was observed on, its code
+// signature and the lockfile history it was present in, one statement per
+// line, in the property names the CycloneDX rendering uses. Empty when there
+// is none. Network services are evidence, and are stated only when evidence is
+// included, as in CycloneDX.
 func spdxPackageComment(pkg *Package, includeEvidence bool) string {
 	var lines []string
 	for _, e := range pkg.GetIdentityEvidence() {
@@ -1213,6 +1223,7 @@ func spdxPackageComment(pkg *Package, includeEvidence bool) string {
 		}
 		lines = append(lines, line)
 	}
+	lines = append(lines, versionRangeCommentLines(pkg)...)
 	if includeEvidence {
 		for _, p := range networkEvidenceProperties(pkg) {
 			lines = append(lines, p.Name+": "+p.Value)
@@ -1229,5 +1240,6 @@ func spdxPackageComment(pkg *Package, includeEvidence bool) string {
 			}
 		}
 	}
+	lines = append(lines, historyCommentLines(presenceIntervalProperties(pkg))...)
 	return strings.Join(lines, "\n")
 }

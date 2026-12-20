@@ -2388,6 +2388,7 @@ func buildSecurityGroupResource(runtime *plugin.Runtime, region, accountID strin
 		"tags":        llx.MapData(toInterfaceMap(ec2TagsToMap(group.Tags)), types.String),
 		"region":      llx.StringData(region),
 		"ownerId":     llx.StringDataPtr(group.OwnerId),
+		"maxRules":    llx.IntDataPtr(group.MaxRules),
 	}
 	mqlSG, err := CreateResource(runtime, ResourceAwsEc2Securitygroup, args)
 	if err != nil {

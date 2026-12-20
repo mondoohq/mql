@@ -16,6 +16,12 @@
           ]
         },
         {
+          "long": "insecure",
+          "short": "k",
+          "type": "Bool",
+          "default": "false"
+        },
+        {
           "long": "organization",
           "type": "String"
         },

@@ -306,8 +306,11 @@ private auth0.client.myOrganizationConfiguration @defaults("enforcePermissionCei
 // and the `passwordHistory*`/`passwordDictionaryEnabled` fields describe
 // the credential strength Auth0 enforces at signup and password reset, and
 // `mfaActive` reports whether multi-factor authentication is required for
-// logins through this connection. `enabledClients` resolves the
-// applications permitted to authenticate against it.
+// logins through this connection. For OIDC and Okta connections, the
+// `tokenEndpoint*`, `idToken*` and `userinfo*` fields describe how tokens and
+// userinfo responses from the identity provider are signed and encrypted.
+// `enabledClients` resolves the applications permitted to authenticate
+// against it.
 auth0.connection @defaults("name strategy") @maturity("experimental") {
   // Connection ID
   id string
@@ -378,6 +381,70 @@ auth0.connection @defaults("name strategy") @maturity("experimental") {
   // feature is not enabled for the tenant or the phone channel is not
   // configured, in which case Auth0 uses 900 seconds.
   otpPhoneExpiry int
+  // Client authentication method at the identity provider's token endpoint
+  //
+  // OIDC and Okta connections only. One of client_secret_post or
+  // private_key_jwt.
+  tokenEndpointAuthMethod string
+  // Algorithm that signs the private_key_jwt client assertion
+  //
+  // OIDC and Okta connections only. One of ES256, ES384, PS256, PS384, RS256,
+  // RS384, or RS512.
+  tokenEndpointAuthSigningAlgorithm string
+  // Algorithms accepted for the identity provider's ID token signature
+  //
+  // OIDC and Okta connections only. Values include ES256, ES384, PS256, PS384,
+  // RS256, RS384, and RS512.
+  idTokenSigningAlgorithms []string
+  // Algorithm that signs DPoP proofs sent to the identity provider
+  //
+  // OIDC and Okta connections only. One of ES256, ES384, ES512, or Ed25519.
+  dpopSigningAlgorithm string
+  // Whether authorization requests to the identity provider use pushed authorization requests (PAR)
+  //
+  // OIDC and Okta connections only.
+  pushedAuthorizationRequestsEnabled bool
+  // Whether the nonce is sent in back-channel (form_post) authorization requests
+  //
+  // OIDC and Okta connections only.
+  backChannelNonceEnabled bool
+  // Whether the identity provider must return an encrypted ID token
+  //
+  // OIDC and Okta connections only.
+  idTokenEncryptionRequired bool
+  // Key management algorithm for the encrypted ID token
+  //
+  // OIDC and Okta connections only. One of RSA-OAEP-256, RSA-OAEP-384,
+  // RSA-OAEP-512, ECDH-ES, ECDH-ES+A128KW, ECDH-ES+A192KW, or ECDH-ES+A256KW.
+  idTokenEncryptionAlgorithm string
+  // Content encryption algorithms accepted for the encrypted ID token
+  //
+  // OIDC and Okta connections only. Values include A128CBC-HS256,
+  // A192CBC-HS384, A256CBC-HS512, A128GCM, A192GCM, and A256GCM.
+  idTokenContentEncryptionAlgorithms []string
+  // Whether the identity provider must return an encrypted userinfo response
+  //
+  // OIDC connections only.
+  userinfoEncryptionRequired bool
+  // Key management algorithm for the encrypted userinfo response
+  //
+  // OIDC connections only. One of RSA-OAEP-256, RSA-OAEP-384, RSA-OAEP-512,
+  // ECDH-ES, ECDH-ES+A128KW, ECDH-ES+A192KW, or ECDH-ES+A256KW.
+  userinfoEncryptionAlgorithm string
+  // Content encryption algorithms accepted for the encrypted userinfo response
+  //
+  // OIDC connections only. Values include A128CBC-HS256, A192CBC-HS384,
+  // A256CBC-HS512, A128GCM, A192GCM, and A256GCM.
+  userinfoContentEncryptionAlgorithms []string
+  // Whether the identity provider must return a signed userinfo response
+  //
+  // OIDC connections only.
+  userinfoSigningRequired bool
+  // Algorithms accepted for the userinfo response signature
+  //
+  // OIDC connections only. Values include ES256, ES384, PS256, PS384, RS256,
+  // RS384, and RS512.
+  userinfoSigningAlgorithms []string
 }
 
 // Auth0 user

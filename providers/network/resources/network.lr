@@ -221,6 +221,13 @@ tls @defaults("socket domainName") @global {
   socket socket
   // An optional domain name to test
   domainName string
+  // Application protocol that upgrades the connection to TLS, e.g. smtp
+  //
+  // Every handshake on the connection is preceded by that protocol's
+  // exchange, such as SMTP's EHLO and STARTTLS. Empty for an endpoint that
+  // speaks TLS from the first byte. Set when this connection is reached
+  // through `smtp.tls`.
+  startTls string
   // Raw TLS/SSL handshake findings for this connection
   //
   // Dict with the keys `versions`, `ciphers`, `extensions`, `groups`,
@@ -283,9 +290,7 @@ tls @defaults("socket domainName") @global {
   // Each scheme is offered on its own, and counts when the server's
   // CertificateVerify uses it. This lists every scheme the endpoint has a
   // certificate for, not only the one it prefers, so an endpoint with both an
-  // ECDSA and an RSA certificate lists schemes of both, and one that also has
-  // an ML-DSA certificate lists that scheme even when certificates shows a
-  // classical chain. The
+  // ECDSA and an RSA certificate lists schemes of both. The
   // post-quantum schemes are mldsa44, mldsa65, and mldsa87; the classical
   // ones are ecdsa_secp256r1_sha256, ecdsa_secp384r1_sha384,
   // ecdsa_secp521r1_sha512, rsa_pss_rsae_sha256 through _sha512,
@@ -297,6 +302,11 @@ tls @defaults("socket domainName") @global {
   // Cipher suite negotiated by a modern client (e.g., "TLS_AES_128_GCM_SHA256")
   negotiatedCipher(socket, domainName) string
   // Certificates provided in this TLS/SSL connection
+  //
+  // The chain a modern client receives, leaf first. An endpoint that has an
+  // ML-DSA certificate next to a classical one presents the ML-DSA chain to
+  // clients that accept it, and that chain is listed here. The classical
+  // chain of such an endpoint is not listed.
   certificates(socket, domainName) []certificate
   // Certificates provided without server name indication (SNI)
   nonSniCertificates(socket, domainName) []certificate
@@ -348,6 +358,51 @@ private tls.cipher @defaults("name") {
   anonymous bool
   // Whether the suite uses CBC mode, which is exposed to a class of padding attacks
   cbc bool
+}
+
+// SMTP server
+//
+// Mail server endpoint as a client sees it on the unencrypted connection,
+// before any STARTTLS. Initialize with `smtp("mx.example.com:25")`; the port
+// defaults to 25, and 587 (submission) works the same way. The greeting, the
+// extensions the EHLO reply advertises, whether STARTTLS is offered, and the
+// AUTH mechanisms offered before TLS are queryable, for audits such as
+// `smtp("mx.example.com").startTlsOffered` and
+// `smtp("mx.example.com:587").plaintextAuthMechanisms.length == 0`. A
+// server on port 465 (submissions) speaks TLS from the first byte; inspect it
+// with `tls("mx.example.com:465")` instead.
+smtp @defaults("socket banner") @global {
+  init(target string)
+  // Socket of this connection
+  socket socket
+  // Greeting the server sends when the connection opens
+  //
+  // Text of the 220 reply, with the lines of a multi-line greeting joined by
+  // newlines. It usually names the host and often the server software and
+  // version.
+  banner() string
+  // Extensions the server advertises in its EHLO reply
+  //
+  // Keyed by extension keyword uppercased (for example `STARTTLS`, `SIZE`,
+  // `PIPELINING`, `8BITMIME`, or `AUTH`) with the parameters that follow the
+  // keyword, for example `52428800` for `SIZE` or `PLAIN LOGIN` for `AUTH`.
+  // Empty when the server rejects EHLO.
+  extensions() map[string]string
+  // Whether the server offers STARTTLS on this connection
+  startTlsOffered() bool
+  // AUTH mechanisms the server offers before the connection is encrypted
+  //
+  // Mechanism names uppercased, for example `PLAIN` and `LOGIN`. A mechanism
+  // offered here can carry the password in clear text. Empty when the server
+  // offers AUTH only after STARTTLS, or not at all.
+  plaintextAuthMechanisms() []string
+  // TLS connection the server negotiates after STARTTLS
+  //
+  // The versions, cipher suites, key exchange groups, and certificates the
+  // server offers once a client has sent EHLO and STARTTLS, for audits such
+  // as `smtp("mx.example.com").tls.versions.none(_ == "tls1.0")`.
+  // Null when the server does not offer STARTTLS.
+  tls() tls
 }
 
 // X.509 certificate bundle
@@ -678,6 +733,72 @@ domainName @defaults("fqdn") @global {
   tldIcannManaged bool
   // Domain labels
   labels []string
+  // Registration data of the registrable domain, read over RDAP
+  //
+  // Looks up the registrable domain (`example.com` for `www.example.com`) at
+  // the RDAP server that IANA's bootstrap registry lists for its TLD. Null for
+  // an IP address and for a name the registry reports as not registered. A TLD
+  // whose registry runs no RDAP service is an error of kind not applicable.
+  registration() domainName.registrationRecord
+}
+
+// Domain registration record
+//
+// Registration data a domain's registry publishes over RDAP (RFC 9083): the
+// registrar and its IANA id, the registration, expiration and last-changed
+// dates, the status codes, the delegated nameservers, and whether the
+// delegation is DNSSEC signed. Contact data of people is never read; the
+// only registrant detail is an organization name the registry or registrar
+// publishes, for example
+// `domainName("example.com").registration.expiresAt > time.now + 30 * time.day`.
+private domainName.registrationRecord @defaults("ldhName registrarName expiresAt") {
+  // Registered domain name in letters-digits-hyphen form, lower case
+  ldhName string
+  // Registry object identifier of the domain
+  handle string
+  // Name of the sponsoring registrar
+  registrarName string
+  // IANA Registrar ID of the sponsoring registrar
+  //
+  // Null when the registry publishes none, which is common for country-code
+  // TLDs whose registrars are not ICANN accredited.
+  registrarIanaId int
+  // When the domain was registered
+  registeredAt time
+  // When the registration expires
+  expiresAt time
+  // When the registration was last changed at the registry
+  lastChangedAt time
+  // RDAP status values as published
+  //
+  // RFC 9083 status strings, for example `client transfer prohibited` or
+  // `active`. Use `eppStatus` to match on EPP status codes instead.
+  status []string
+  // EPP status codes of the registration
+  //
+  // The `status` values mapped to EPP codes per RFC 8056, for example
+  // `clientTransferProhibited`, `serverDeleteProhibited` or `ok`. RDAP values
+  // with no EPP counterpart are left out.
+  eppStatus []string
+  // Whether a registrar or registry transfer lock is set
+  //
+  // True when `eppStatus` contains `clientTransferProhibited` or
+  // `serverTransferProhibited`.
+  transferLocked bool
+  // Nameservers the domain is delegated to at the registry
+  nameservers []dns
+  // Whether the registry publishes a DS record for the domain
+  //
+  // The RDAP `secureDNS.delegationSigned` flag. Null when the registry does
+  // not report it.
+  delegationSigned bool
+  // Registrant organization, where published
+  //
+  // The organization of the registrant contact. Null when the registry and
+  // the registrar both redact it or publish none. When the registry carries no
+  // registrant at all, as thin registries such as .com do, the registrar's
+  // RDAP record linked from the registry answer is read instead.
+  registrantOrganization() string
 }
 
 // DNS resource
@@ -833,6 +954,11 @@ dns.mxRecord @defaults("domainName") {
   preference int
   // Domain name
   domainName string
+  // SMTP server this record names, on port 25
+  //
+  // Null for a null MX (RFC 7505, a domainName of "."), which says the
+  // domain accepts no mail.
+  smtp() smtp
 }
 
 // Encrypted Client Hello (ECH) configuration
@@ -1290,4 +1416,6 @@ network.host @defaults("fqdn") @root {
   dns() dns
   // TLS endpoint of this host
   tls() tls
+  // SMTP endpoint of this host, on port 25
+  smtp() smtp
 }

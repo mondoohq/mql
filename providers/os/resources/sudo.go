@@ -115,7 +115,12 @@ func lookupSudoViaCommand(conn shared.Connection) string {
 // lookupViaCommand asks the remote shell to resolve a binary on $PATH.
 // `command` is a shell builtin, which sudo cannot run ("sudo: command:
 // command not found"), so the lookup runs in its own shell.
+// Windows has no such shell: the lookup would only start PowerShell to fail,
+// so a Windows asset gets the "not found" answer without running anything.
 func lookupViaCommand(conn shared.Connection, name string) string {
+	if isWindowsAsset(conn) {
+		return ""
+	}
 	cmd, err := conn.RunCommand(lookupViaCommandLine(name))
 	if err != nil || cmd.ExitStatus != 0 || cmd.Stdout == nil {
 		return ""

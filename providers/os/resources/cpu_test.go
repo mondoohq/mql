@@ -8,9 +8,13 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/mock"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/powershell"
+	"go.mondoo.com/mql/utils/syncx"
 )
 
 func TestGetCpuInfoLinuxX64(t *testing.T) {
@@ -419,4 +423,38 @@ func TestGetCpuInfoLinuxArmNoLscpu(t *testing.T) {
 	assert.Equal(t, int64(1), info.ProcessorCount)
 	// ARM: no CPUCores info, falls back to processor count for cores
 	assert.Equal(t, int64(2), info.Cores)
+}
+
+// commandCounter counts the commands a connection runs.
+type commandCounter struct {
+	shared.Connection
+	runs int
+}
+
+func (c *commandCounter) RunCommand(command string) (*shared.Command, error) {
+	c.runs++
+	return c.Connection.RunCommand(command)
+}
+
+// machine.cpu's init runs for every query that reads the resource, so without
+// reuse machine.cpu.coreCount and machine.cpu.processorCount each read the CPU.
+func TestMachineCpuIsReadOnce(t *testing.T) {
+	// Synthetic: a minimal answer of cpuWindowsScript; no target showed this.
+	mockConn, err := mock.New(0, &inventory.Asset{Platform: windowsPlatform}, mock.WithData(&mock.TomlData{
+		Commands: map[string]*mock.Command{
+			powershell.Encode(cpuWindowsScript): {
+				Stdout: `{"Name":"cpu","Manufacturer":"GenuineIntel","MaxClockSpeed":2400,"NumberOfCores":4,"ProcessorCount":1}`,
+			},
+		},
+	}))
+	require.NoError(t, err)
+	conn := &commandCounter{Connection: mockConn}
+	runtime := &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}
+
+	for range 2 {
+		res, err := NewResource(runtime, "machine.cpu", map[string]*llx.RawData{})
+		require.NoError(t, err)
+		assert.Equal(t, int64(4), res.(*mqlMachineCpu).GetCoreCount().Data)
+	}
+	assert.Equal(t, 1, conn.runs)
 }

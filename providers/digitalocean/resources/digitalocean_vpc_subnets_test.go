@@ -96,3 +96,66 @@ func TestVpcSubnetRoutes(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, key, routes[1].(*mqlDigitaloceanVpcRoute).__id)
 }
+
+// Synthetic: subnet member statistics in the shape of godo v1.260 VPCSubnet JSON; no live account was checked.
+func TestVpcSubnetArgs_Stats(t *testing.T) {
+	var s godo.VPCSubnet
+	require.NoError(t, json.Unmarshal([]byte(`{"id":"sn-1","meta":{"stats":{"members":3,"resources":{"droplet":2,"load_balancer":1}}}}`), &s))
+	args, err := vpcSubnetArgs(&s)
+	require.NoError(t, err)
+	assert.Equal(t, int64(3), args["memberCount"].Value)
+	assert.Equal(t, map[string]any{"droplet": int64(2), "load_balancer": int64(1)}, args["memberCountsByType"].Value)
+
+	// Synthetic: an empty subnet reports zero members, not null.
+	s = godo.VPCSubnet{}
+	require.NoError(t, json.Unmarshal([]byte(`{"id":"sn-2","meta":{"stats":{"members":0}}}`), &s))
+	args, err = vpcSubnetArgs(&s)
+	require.NoError(t, err)
+	assert.Equal(t, int64(0), args["memberCount"].Value)
+	assert.Equal(t, map[string]any{}, args["memberCountsByType"].Value)
+
+	// Synthetic: a subnet the API sends no statistics for reads null.
+	args, err = vpcSubnetArgs(&godo.VPCSubnet{ID: "sn-3"})
+	require.NoError(t, err)
+	assert.Nil(t, args["memberCount"].Value)
+	assert.Nil(t, args["memberCountsByType"].Value)
+}
+
+// Synthetic: a subnet's members are the same resources the VPC's member list returns; no live account was checked.
+func TestVpcSubnetMembers(t *testing.T) {
+	routes := subnetRoutes()
+	routes["/v2/vpcs/vpc-1/subnets/sn-1/members"] = route{200, `{"members":[
+		{"urn":"do:droplet:7","name":"web-1","created_at":"2026-10-02T10:00:00Z"},
+		{"urn":"do:loadbalancer:lb-1","name":"edge"},
+		{"urn":"","name":"broken"}
+	],"links":{},"meta":{"total":3}}`}
+	routes["/v2/vpcs/vpc-1/members"] = route{200, `{"members":[{"urn":"do:droplet:7","name":"web-1"}],"links":{},"meta":{"total":1}}`}
+	rt := statusRuntime(t, routes)
+
+	k := &mqlDigitaloceanKubernetesCluster{MqlRuntime: rt, WorkerSubnetUuid: plugin.TValue[string]{Data: "sn-1", State: plugin.StateIsSet}}
+	s, err := k.workerSubnet()
+	require.NoError(t, err)
+	require.NotNil(t, s)
+
+	members, err := s.members()
+	require.NoError(t, err)
+	require.Len(t, members, 2, "a member without a URN cannot be keyed and is skipped")
+	web := members[0].(*mqlDigitaloceanVpcMember)
+	assert.Equal(t, "do:droplet:7", web.Urn.Data)
+	assert.Equal(t, "droplet", web.ResourceType.Data)
+	assert.Equal(t, "vpc-1", web.VpcId.Data)
+
+	v, err := s.vpc()
+	require.NoError(t, err)
+	vpcMembers, err := v.members()
+	require.NoError(t, err)
+	require.Len(t, vpcMembers, 1)
+	assert.Equal(t, web.__id, vpcMembers[0].(*mqlDigitaloceanVpcMember).__id)
+
+	// Synthetic: a subnet removed since it was listed has no members.
+	gone := &mqlDigitaloceanVpcSubnet{MqlRuntime: rt, Id: strVal("sn-gone")}
+	gone.cacheVpcID = "vpc-1"
+	out, err := gone.members()
+	require.NoError(t, err)
+	assert.Equal(t, []any{}, out)
+}

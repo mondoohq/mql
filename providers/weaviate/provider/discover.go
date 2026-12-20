@@ -27,11 +27,7 @@ func (s *Service) discover(conn *connection.WeaviateConnection) (*inventory.Inve
 		return nil, nil
 	}
 
-	client, err := conn.Client()
-	if err != nil {
-		return nil, err
-	}
-	schema, err := client.Schema().Getter().Do(context.Background())
+	schema, err := conn.Schema(context.Background())
 	if err != nil {
 		return nil, err
 	}
@@ -39,6 +35,9 @@ func (s *Service) discover(conn *connection.WeaviateConnection) (*inventory.Inve
 	serverID := conn.ServerID()
 	in := &inventory.Inventory{Spec: &inventory.InventorySpec{Assets: []*inventory.Asset{}}}
 	for _, class := range schema.Classes {
+		if class == nil {
+			continue
+		}
 		collConf := conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.ID()))
 		if collConf.Options == nil {
 			collConf.Options = map[string]string{}

@@ -15,7 +15,7 @@ import (
 var Config = plugin.Provider{
 	Name:    "aws",
 	ID:      "go.mondoo.com/mql/providers/aws",
-	Version: "14.28.0",
+	Version: "14.28.1",
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
 		{ID: "go.mondoo.com/mql/providers/network", Name: "network", MinVersion: "13.0.0"},
@@ -171,7 +171,7 @@ Notes:
 					Long:    "scope",
 					Type:    plugin.FlagType_String,
 					Default: "",
-					Desc:    "Set the scope for the AWS WAFV2 to either CLOUDFRONT or REGIONAL",
+					Desc:    "Limit aws.waf to CLOUDFRONT or REGIONAL resources. Without it, aws.waf lists both",
 				},
 				{
 					Long:    "ssh-agent",

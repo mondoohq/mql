@@ -1635,23 +1635,8 @@ func dictContainsAll(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) 
 		return &RawData{Type: bind.Type, Error: errors.New("tried to call function with a non-array, please make sure the argument is an array")}, 0, nil
 		// filters = []any{arg.Value}
 	}
-	filters := make([]any, len(argFilters))
-	copy(filters, argFilters)
 
-	for i := range org {
-		for j := range filters {
-			if org[i] == filters[j] {
-				filters = append(filters[0:j], filters[j+1:]...)
-				break
-			}
-		}
-		if len(filters) == 0 {
-			filters = nil
-			break
-		}
-	}
-
-	return &RawData{Type: bind.Type, Value: filters}, 0, nil
+	return &RawData{Type: bind.Type, Value: missingValues(org, argFilters, rawValuesEqual)}, 0, nil
 }
 
 func dictContainsNone(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawData, uint64, error) {

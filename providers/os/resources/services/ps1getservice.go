@@ -144,10 +144,13 @@ func (s *WindowsServiceManager) List() ([]*Service, error) {
 	// scans, ask the Service Control Manager directly instead of starting
 	// PowerShell. If the services cannot be enumerated, use Get-Service.
 	if useNativeWindowsServices(s.conn, runtime.GOOS) {
+		done := shared.NativeCall("services")
 		res, err := listNativeWindowsServices()
+		done(err)
 		if err == nil {
 			return res, nil
 		}
+		shared.NativeFallback("services", err)
 		log.Debug().Err(err).Msg("could not list services through the service control manager, falling back to PowerShell")
 	}
 	return s.listPowerShell()

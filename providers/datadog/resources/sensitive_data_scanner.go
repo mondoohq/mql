@@ -336,6 +336,9 @@ func sdsClassicGroupArgs(group datadogV2.SensitiveDataScannerGroupIncludedItem) 
 		"productList": llx.ArrayData(productList, types.String),
 		"filter":      llx.StringData(filterQuery),
 		"target":      llx.NilData,
+		// Only target-scoped groups carry a management mode.
+		"managementMode":       llx.NilData,
+		"subscribedRuleLabels": llx.NilData,
 	}
 }
 
@@ -360,14 +363,20 @@ func sdsTargetGroupArgs(group datadogV2.SensitiveDataScannerTargetGroupData) map
 	if targets := group.Attributes.Targets; len(targets) > 0 {
 		target = llx.StringData(string(targets[0].Type))
 	}
+	managementMode := llx.NilData
+	if m := group.Attributes.ManagementMode; m != nil {
+		managementMode = llx.StringData(string(*m))
+	}
 	return map[string]*llx.RawData{
-		"id":          llx.StringData(group.Id),
-		"name":        llx.StringData(group.Attributes.Name),
-		"description": llx.StringData(group.Attributes.Description),
-		"isEnabled":   llx.BoolData(group.Attributes.IsEnabled),
-		"productList": llx.NilData,
-		"filter":      llx.NilData,
-		"target":      target,
+		"managementMode":       managementMode,
+		"subscribedRuleLabels": llx.ArrayData(toAnyStrings(group.Attributes.SubscribedRuleLabels), types.String),
+		"id":                   llx.StringData(group.Id),
+		"name":                 llx.StringData(group.Attributes.Name),
+		"description":          llx.StringData(group.Attributes.Description),
+		"isEnabled":            llx.BoolData(group.Attributes.IsEnabled),
+		"productList":          llx.NilData,
+		"filter":               llx.NilData,
+		"target":               target,
 	}
 }
 

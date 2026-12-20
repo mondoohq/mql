@@ -1,0 +1,64 @@
+{
+  "assets": {
+    "//explorer.api.mondoo.com/assets/windows-hotpatch": {
+      "mrn": "//explorer.api.mondoo.com/assets/windows-hotpatch",
+      "name": "windows-hotpatch",
+      "trace_id": "trace-windows-hotpatch"
+    }
+  },
+  "data": {
+    "//explorer.api.mondoo.com/assets/windows-hotpatch": {
+      "values": {
+        "//local.cnquery.io/run/local-execution/queries/mondoo-sbom-asset": {
+          "content": {
+            "asset": {
+              "version": "26100",
+              "build": "33922",
+              "arch": "AMD64",
+              "platform": "windows",
+              "family": [
+                "windows",
+                "os"
+              ],
+              "ids": [
+                "//platformid.api.mondoo.app/hostname/windows-hotpatch"
+              ],
+              "name": "windows-hotpatch",
+              "labels": {
+                "windows.mondoo.com/display-version": "24H2",
+                "windows.mondoo.com/edition-id": "ServerTurbine",
+                "windows.mondoo.com/hotpatch": "true",
+                "windows.mondoo.com/product-type": "3"
+              }
+            }
+          }
+        },
+        "//local.cnquery.io/run/local-execution/queries/mondoo-sbom-windows-hotpatch": {
+          "content": {
+            "windows.hotpatch": {
+              "vbsConfigured": true,
+              "rebootlessUpdatesPolicy": null,
+              "vbsRunning": true,
+              "eligible": true,
+              "hotPatchTableSize": 8192,
+              "enrollmentPackage": null,
+              "enrolled": true,
+              "servicingBranch": "lt_release_svc_hotpatch_im"
+            }
+          }
+        },
+        "//local.cnquery.io/run/local-execution/queries/mondoo-sbom-windows-hotpatch-updates": {
+          "content": {
+            "windows.hotpatch.updates": [
+              {
+                "date": "2026-12-10T06:26:34.7724508+01:00",
+                "kbId": "KB5143588",
+                "updateId": "Package_for_HotpatchFix_33922~31bf3856ad364e35~amd64~~26100.33922.1.0"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

@@ -14,7 +14,7 @@ var Config = plugin.Provider{
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root:    "weaviate.instance",
 	ID:      "go.mondoo.com/mql/providers/weaviate",
-	Version: "14.3.2",
+	Version: "14.3.3",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
@@ -23,9 +23,10 @@ var Config = plugin.Provider{
 	Platforms:       connection.Platforms,
 	Connectors: []plugin.Connector{
 		{
-			Name:  "weaviate",
-			Use:   "weaviate [host]",
-			Short: "a Weaviate vector database",
+			Name:    "weaviate",
+			Use:     "weaviate [host]",
+			Short:   "a Weaviate vector database",
+			MaxArgs: 1,
 			Long: `Use the weaviate provider to query a Weaviate vector database server.
 
 The provider connects to the server's REST API and runs read-only requests to

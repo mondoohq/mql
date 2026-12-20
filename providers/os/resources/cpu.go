@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -19,6 +20,7 @@ import (
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/powershell"
 	"go.mondoo.com/mql/providers/os/resources/procfs"
+	"go.mondoo.com/mql/providers/os/resources/windows"
 )
 
 type cpuInfo struct {
@@ -33,6 +35,12 @@ type cpuInfo struct {
 func initMachineCpu(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	if len(args) > 2 {
 		return args, nil, nil
+	}
+
+	// init runs for every query that reads machine.cpu, before the runtime
+	// looks for an existing resource. Reuse it, so a scan reads the CPU once.
+	if cpu, ok := runtime.Resources.Get("machine.cpu\x00"); ok {
+		return nil, cpu, nil
 	}
 
 	conn := runtime.Connection.(shared.Connection)
@@ -213,6 +221,23 @@ $result | ConvertTo-Json
 `
 
 func getCpuInfoWindows(conn shared.Connection) (*cpuInfo, error) {
+	if shared.WindowsNative(conn) {
+		done := shared.NativeCall("cpu")
+		cpu, err := windows.NativeProcessors()
+		done(err)
+		if err == nil {
+			return &cpuInfo{
+				Model:          strings.TrimSpace(cpu.Name),
+				Manufacturer:   normalizeManufacturer(strings.TrimSpace(cpu.Manufacturer)),
+				Cores:          cpu.Cores,
+				ProcessorCount: cpu.Count,
+				MaxClockSpeed:  cpu.MaxClockSpeed,
+			}, nil
+		}
+		shared.NativeFallback("cpu", err)
+		log.Debug().Err(err).Msg("could not read the processors natively, falling back to PowerShell")
+	}
+
 	cmd, err := conn.RunCommand(powershell.Encode(cpuWindowsScript))
 	if err != nil {
 		return nil, err

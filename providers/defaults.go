@@ -11,7 +11,6 @@ import "go.mondoo.com/mql/providers-sdk/v1/plugin"
 // to tell users what providers are used for common connections, when there
 // is no other way to find out.
 var DefaultProviders Providers = map[string]*Provider{
-
 	"activedirectory": {
 		Provider: &plugin.Provider{
 			Name:            "activedirectory",
@@ -39,6 +38,22 @@ var DefaultProviders Providers = map[string]*Provider{
 					Name:  "mcp",
 					Use:   "mcp http://example.com",
 					Short: "Model Context Protocol Provider",
+				},
+			},
+		},
+	},
+
+	"aiven": {
+		Provider: &plugin.Provider{
+			Name:            "aiven",
+			ID:              "go.mondoo.com/mql/providers/aiven",
+			ConnectionTypes: []string{"aiven"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "aiven",
+					Use:   "aiven",
+					Short: "an Aiven account",
 				},
 			},
 		},
@@ -268,6 +283,22 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"buildkite": {
+		Provider: &plugin.Provider{
+			Name:            "buildkite",
+			ID:              "go.mondoo.com/mql/providers/buildkite",
+			ConnectionTypes: []string{"buildkite"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "buildkite",
+					Use:   "buildkite",
+					Short: "a Buildkite organization",
+				},
+			},
+		},
+	},
+
 	"cassandra": {
 		Provider: &plugin.Provider{
 			Name:            "cassandra",
@@ -412,6 +443,21 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"consul": {
+		Provider: &plugin.Provider{
+			Name:            "consul",
+			ID:              "go.mondoo.com/mql/providers/consul",
+			ConnectionTypes: []string{"consul"},
+			Connectors: []plugin.Connector{
+				{
+					Name:  "consul",
+					Use:   "consul",
+					Short: "a HashiCorp Consul agent",
+				},
+			},
+		},
+	},
+
 	"core": {
 		Provider: &plugin.Provider{
 			Name:            "core",
@@ -532,6 +578,22 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"env0": {
+		Provider: &plugin.Provider{
+			Name:            "env0",
+			ID:              "go.mondoo.com/mql/providers/env0",
+			ConnectionTypes: []string{"env0"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "env0",
+					Use:   "env0",
+					Short: "an env0 organization",
+				},
+			},
+		},
+	},
+
 	"exoscale": {
 		Provider: &plugin.Provider{
 			Name:            "exoscale",
@@ -558,6 +620,22 @@ var DefaultProviders Providers = map[string]*Provider{
 					Name:  "fastly",
 					Use:   "fastly",
 					Short: "a Fastly account",
+				},
+			},
+		},
+	},
+
+	"flyio": {
+		Provider: &plugin.Provider{
+			Name:            "flyio",
+			ID:              "go.mondoo.com/mql/providers/flyio",
+			ConnectionTypes: []string{"flyio"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "flyio",
+					Use:   "flyio",
+					Short: "a Fly.io organization",
 				},
 			},
 		},
@@ -621,6 +699,22 @@ var DefaultProviders Providers = map[string]*Provider{
 					Name:  "gitlab",
 					Use:   "gitlab",
 					Short: "a GitLab group or project",
+				},
+			},
+		},
+	},
+
+	"godaddy": {
+		Provider: &plugin.Provider{
+			Name:            "godaddy",
+			ID:              "go.mondoo.com/mql/providers/godaddy",
+			ConnectionTypes: []string{"godaddy"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "godaddy",
+					Use:   "godaddy",
+					Short: "a GoDaddy account",
 				},
 			},
 		},
@@ -852,6 +946,21 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"jenkins": {
+		Provider: &plugin.Provider{
+			Name:            "jenkins",
+			ID:              "go.mondoo.com/mql/providers/jenkins",
+			ConnectionTypes: []string{"jenkins"},
+			Connectors: []plugin.Connector{
+				{
+					Name:  "jenkins",
+					Use:   "jenkins",
+					Short: "a Jenkins controller",
+				},
+			},
+		},
+	},
+
 	"jumpcloud": {
 		Provider: &plugin.Provider{
 			Name:            "jumpcloud",
@@ -929,6 +1038,38 @@ var DefaultProviders Providers = map[string]*Provider{
 					Name:  "kustomize",
 					Use:   "kustomize PATH",
 					Short: "a Kustomize overlay directory",
+				},
+			},
+		},
+	},
+
+	"ldap": {
+		Provider: &plugin.Provider{
+			Name:            "ldap",
+			ID:              "go.mondoo.com/mql/providers/ldap",
+			ConnectionTypes: []string{"ldap"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "ldap",
+					Use:   "ldap",
+					Short: "an LDAP directory server",
+				},
+			},
+		},
+	},
+
+	"linode": {
+		Provider: &plugin.Provider{
+			Name:            "linode",
+			ID:              "go.mondoo.com/mql/providers/linode",
+			ConnectionTypes: []string{"linode"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "linode",
+					Use:   "linode",
+					Short: "a Linode (Akamai Cloud Computing) account",
 				},
 			},
 		},
@@ -1197,6 +1338,21 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"newrelic": {
+		Provider: &plugin.Provider{
+			Name:            "newrelic",
+			ID:              "go.mondoo.com/mql/providers/newrelic",
+			ConnectionTypes: []string{"newrelic"},
+			Connectors: []plugin.Connector{
+				{
+					Name:  "newrelic",
+					Use:   "newrelic",
+					Short: "a New Relic account",
+				},
+			},
+		},
+	},
+
 	"nextdns": {
 		Provider: &plugin.Provider{
 			Name:            "nextdns",
@@ -1224,6 +1380,22 @@ var DefaultProviders Providers = map[string]*Provider{
 					Name:  "nmap",
 					Use:   "nmap",
 					Short: "a Nmap network scanner",
+				},
+			},
+		},
+	},
+
+	"nomad": {
+		Provider: &plugin.Provider{
+			Name:            "nomad",
+			ID:              "go.mondoo.com/mql/providers/nomad",
+			ConnectionTypes: []string{"nomad"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "nomad",
+					Use:   "nomad [ADDRESS]",
+					Short: "a HashiCorp Nomad cluster",
 				},
 			},
 		},
@@ -1304,6 +1476,21 @@ var DefaultProviders Providers = map[string]*Provider{
 					Name:  "ollama",
 					Use:   "ollama",
 					Short: "an Ollama instance",
+				},
+			},
+		},
+	},
+
+	"onepassword": {
+		Provider: &plugin.Provider{
+			Name:            "onepassword",
+			ID:              "go.mondoo.com/mql/providers/onepassword",
+			ConnectionTypes: []string{"onepassword"},
+			Connectors: []plugin.Connector{
+				{
+					Name:  "onepassword",
+					Use:   "onepassword",
+					Short: "a 1Password Business account",
 				},
 			},
 		},
@@ -1448,6 +1635,22 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"pagerduty": {
+		Provider: &plugin.Provider{
+			Name:            "pagerduty",
+			ID:              "go.mondoo.com/mql/providers/pagerduty",
+			ConnectionTypes: []string{"pagerduty"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "pagerduty",
+					Use:   "pagerduty",
+					Short: "a PagerDuty account",
+				},
+			},
+		},
+	},
+
 	"panos": {
 		Provider: &plugin.Provider{
 			Name:            "panos",
@@ -1538,6 +1741,22 @@ var DefaultProviders Providers = map[string]*Provider{
 					Name:  "redisdb",
 					Use:   "redisdb [host]",
 					Short: "a Redis or Valkey server",
+				},
+			},
+		},
+	},
+
+	"scaleway": {
+		Provider: &plugin.Provider{
+			Name:            "scaleway",
+			ID:              "go.mondoo.com/mql/providers/scaleway",
+			ConnectionTypes: []string{"scaleway"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "scaleway",
+					Use:   "scaleway",
+					Short: "a Scaleway organization",
 				},
 			},
 		},
@@ -1650,6 +1869,23 @@ var DefaultProviders Providers = map[string]*Provider{
 					Name:  "talos",
 					Use:   "talos [node]",
 					Short: "a Talos Linux node",
+				},
+			},
+		},
+	},
+
+	"tencentcloud": {
+		Provider: &plugin.Provider{
+			Name:            "tencentcloud",
+			ID:              "go.mondoo.com/mql/providers/tencentcloud",
+			ConnectionTypes: []string{"tencentcloud"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:    "tencentcloud",
+					Use:     "tencentcloud",
+					Short:   "a Tencent Cloud account",
+					Aliases: []string{"tencent"},
 				},
 			},
 		},
@@ -1827,6 +2063,22 @@ var DefaultProviders Providers = map[string]*Provider{
 					Name:  "yugabyte",
 					Use:   "yugabyte [host]",
 					Short: "a YugabyteDB cluster",
+				},
+			},
+		},
+	},
+
+	"zendesk": {
+		Provider: &plugin.Provider{
+			Name:            "zendesk",
+			ID:              "go.mondoo.com/mql/providers/zendesk",
+			ConnectionTypes: []string{"zendesk"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "zendesk",
+					Use:   "zendesk",
+					Short: "a Zendesk account",
 				},
 			},
 		},

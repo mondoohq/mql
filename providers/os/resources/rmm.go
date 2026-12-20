@@ -18,6 +18,7 @@ type mqlRmmInternal struct {
 	lock           sync.Mutex
 	cacheResolved  bool
 	cacheProducts  []any
+	cacheErr       error
 	cachePackages  []any
 	cacheServices  []any
 	cacheProcesses []any
@@ -71,7 +72,7 @@ func (r *mqlRmm) detect() ([]any, error) {
 	defer r.lock.Unlock()
 
 	if r.cacheResolved {
-		return r.cacheProducts, nil
+		return r.cacheProducts, r.cacheErr
 	}
 
 	platform := agentPlatform(r.MqlRuntime)
@@ -86,8 +87,15 @@ func (r *mqlRmm) detect() ([]any, error) {
 	r.cacheServices = inv.services
 	r.cacheProcesses = inv.processes
 
+	detections, err := detectAgents(inv, rmm.Detect)
+	if err != nil {
+		r.cacheErr = err
+		r.cacheResolved = true
+		return nil, err
+	}
+
 	products := []any{}
-	for _, d := range rmm.Detect(inv.Inventory) {
+	for _, d := range detections {
 		product, err := r.newProduct(d)
 		if err != nil {
 			return nil, err

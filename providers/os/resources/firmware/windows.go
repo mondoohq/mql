@@ -5,6 +5,7 @@ package firmware
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 )
@@ -151,4 +152,28 @@ type winVideoController struct {
 	Name                 string `json:"Name"`
 	DriverVersion        string `json:"DriverVersion"`
 	AdapterCompatibility string `json:"AdapterCompatibility"`
+}
+
+// ParseWindowsSMBIOSIntelME parses the output of:
+// [Convert]::ToBase64String((Get-CimInstance -Namespace root/wmi -ClassName MSSmBios_RawSMBiosTables | Select-Object -First 1).SMBiosData)
+// the raw SMBIOS table without the RawSMBIOSData header, and returns the
+// Intel ME device, or nil when the table holds no ME firmware version.
+func ParseWindowsSMBIOSIntelME(r io.Reader) (*Device, error) {
+	raw, err := io.ReadAll(r)
+	if err != nil {
+		return nil, err
+	}
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	table, err := base64.StdEncoding.DecodeString(string(raw))
+	if err != nil {
+		return nil, err
+	}
+	version, sku, ok := ParseSMBIOSIntelME(table)
+	if !ok {
+		return nil, nil
+	}
+	return NewIntelMEDevice(version, IntelMEPluginSMBIOS, sku), nil
 }

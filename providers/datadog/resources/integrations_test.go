@@ -206,3 +206,28 @@ func TestOciTenancyArgsWithoutRegionsConfig(t *testing.T) {
 		}
 	}
 }
+
+func TestGcpProjectFilters(t *testing.T) {
+	// Synthetic: both filter types configured, field names from the SDK's
+	// GCPSTSServiceAccountAttributes; no target showed this.
+	attrs := decodeAs[datadogV2.GCPSTSServiceAccountAttributes](t, `{
+		"project_filter_configs": [
+			{"type": "project_id", "filters": ["prod-*", "!prod-sandbox"]},
+			{"type": "project_label", "filters": ["env:prod*"]}
+		]
+	}`)
+	ids, labels := gcpProjectFilters(attrs.ProjectFilterConfigs)
+	if len(ids) != 2 || ids[0] != "prod-*" || ids[1] != "!prod-sandbox" {
+		t.Fatalf("unexpected project ID filters %v", ids)
+	}
+	if len(labels) != 1 || labels[0] != "env:prod*" {
+		t.Fatalf("unexpected project label filters %v", labels)
+	}
+
+	// Synthetic: no filters reads as empty lists, so every accessible project
+	// passes.
+	ids, labels = gcpProjectFilters(nil)
+	if ids == nil || labels == nil || len(ids) != 0 || len(labels) != 0 {
+		t.Fatalf("expected empty filter lists, got %v and %v", ids, labels)
+	}
+}

@@ -582,3 +582,18 @@ func TestLocationFromResourceName(t *testing.T) {
 		assert.Equal(t, want, locationFromResourceName(in), "locationFromResourceName(%q)", in)
 	}
 }
+
+func TestUrlHostScheme(t *testing.T) {
+	// Synthetic: credentials, port, path and query are dropped, host and
+	// scheme lower-cased.
+	host, scheme := urlHostScheme("HTTPS://user:token@MCP.Example.com:8443/mcp?key=secret")
+	assert.Equal(t, "mcp.example.com", host)
+	assert.Equal(t, "https", scheme)
+	// Synthetic: empty and unparsable URLs give empty parts.
+	host, scheme = urlHostScheme("")
+	assert.Empty(t, host)
+	assert.Empty(t, scheme)
+	host, scheme = urlHostScheme("https://exa mple.com/%zz")
+	assert.Empty(t, host)
+	assert.Empty(t, scheme)
+}

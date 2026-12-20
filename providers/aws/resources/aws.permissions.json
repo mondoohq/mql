@@ -1,7 +1,7 @@
 {
   "provider": "aws",
-  "version": "14.27.1",
-  "generated_at": "2026-12-11T09:54:23-08:00",
+  "version": "14.28.0",
+  "generated_at": "2026-12-15T17:47:53-08:00",
   "permissions": [
     "access-analyzer:GetFinding",
     "access-analyzer:ListAnalyzers",
@@ -135,6 +135,7 @@
     "bedrock-agentcore:GetGatewayTarget",
     "bedrock-agentcore:GetHarness",
     "bedrock-agentcore:GetMemory",
+    "bedrock-agentcore:GetOauth2CredentialProvider",
     "bedrock-agentcore:GetPaymentConnector",
     "bedrock-agentcore:GetPaymentManager",
     "bedrock-agentcore:GetRegistry",
@@ -235,10 +236,12 @@
     "cloudfront:DescribeKeyValueStore",
     "cloudfront:GetAnycastIpList",
     "cloudfront:GetDistribution",
+    "cloudfront:GetDistributionTenant",
     "cloudfront:GetTrustStore",
     "cloudfront:ListAnycastIpLists",
     "cloudfront:ListCachePolicies",
     "cloudfront:ListContinuousDeploymentPolicies",
+    "cloudfront:ListDistributionTenants",
     "cloudfront:ListDistributions",
     "cloudfront:ListFieldLevelEncryptionConfigs",
     "cloudfront:ListFieldLevelEncryptionProfiles",
@@ -538,6 +541,7 @@
     "eks:DescribeInsight",
     "eks:DescribeNodegroup",
     "eks:DescribePodIdentityAssociation",
+    "eks:DescribeUpdate",
     "eks:ListAccessEntries",
     "eks:ListAddons",
     "eks:ListAssociatedAccessPolicies",
@@ -547,6 +551,7 @@
     "eks:ListInsights",
     "eks:ListNodegroups",
     "eks:ListPodIdentityAssociations",
+    "eks:ListUpdates",
     "elasticache:DescribeCacheClusters",
     "elasticache:DescribeCacheParameterGroups",
     "elasticache:DescribeCacheParameters",
@@ -820,6 +825,7 @@
     "lambda:GetPolicy",
     "lambda:GetRuntimeManagementConfig",
     "lambda:ListAliases",
+    "lambda:ListDurableExecutionJobs",
     "lambda:ListEventSourceMappings",
     "lambda:ListFunctions",
     "lambda:ListLayerVersions",
@@ -901,11 +907,13 @@
     "neptune-graph:GetGraph",
     "neptune-graph:ListGraphs",
     "neptune-graph:ListTagsForResource",
+    "network-firewall:DescribeContainerAssociation",
     "network-firewall:DescribeFirewall",
     "network-firewall:DescribeFirewallPolicy",
     "network-firewall:DescribeLoggingConfiguration",
     "network-firewall:DescribeRuleGroup",
     "network-firewall:DescribeTLSInspectionConfiguration",
+    "network-firewall:ListContainerAssociations",
     "network-firewall:ListFirewallPolicies",
     "network-firewall:ListFirewalls",
     "network-firewall:ListRuleGroups",
@@ -1237,6 +1245,7 @@
     "securityhub:BatchGetStandardsControlAssociations",
     "securityhub:DescribeHub",
     "securityhub:DescribeOrganizationConfiguration",
+    "securityhub:DescribeSecurityHubV2",
     "securityhub:GetConfigurationPolicy",
     "securityhub:GetEnabledStandards",
     "securityhub:GetFindingAggregator",
@@ -1257,10 +1266,14 @@
     "securitylake:ListSubscribers",
     "ses:GetAccount",
     "ses:GetConfigurationSet",
+    "ses:GetContactList",
     "ses:GetEmailIdentity",
+    "ses:GetHealth",
     "ses:ListConfigurationSets",
+    "ses:ListContactLists",
     "ses:ListEmailIdentities",
     "ses:ListEmailIdentityCertificates",
+    "ses:ListRecommendations",
     "shield:DescribeDRTAccess",
     "shield:DescribeEmergencyContactSettings",
     "shield:DescribeSubscription",
@@ -1298,6 +1311,10 @@
     "ssm:ListDocuments",
     "ssm:ListResourceComplianceSummaries",
     "ssm:ListTagsForResource",
+    "sso:DescribeInstance",
+    "sso:DescribePermissionSet",
+    "sso:GetInlinePolicyForPermissionSet",
+    "sso:GetPermissionsBoundaryForPermissionSet",
     "sso:ListAccountAssignments",
     "sso:ListAccountsForProvisionedPermissionSet",
     "sso:ListApplications",
@@ -2259,6 +2276,12 @@
       "source_file": "aws_bedrock_agentcore.go"
     },
     {
+      "permission": "bedrock-agentcore:GetOauth2CredentialProvider",
+      "service": "bedrock-agentcore",
+      "action": "GetOauth2CredentialProvider",
+      "source_file": "aws_bedrock_agentcore.go"
+    },
+    {
       "permission": "bedrock-agentcore:GetPaymentConnector",
       "service": "bedrock-agentcore",
       "action": "GetPaymentConnector",
@@ -2889,6 +2912,12 @@
       "source_file": "aws_cloudfront.go"
     },
     {
+      "permission": "cloudfront:GetDistributionTenant",
+      "service": "cloudfront",
+      "action": "GetDistributionTenant",
+      "source_file": "aws_cloudfront_tenants.go"
+    },
+    {
       "permission": "cloudfront:GetTrustStore",
       "service": "cloudfront",
       "action": "GetTrustStore",
@@ -2911,6 +2940,12 @@
       "service": "cloudfront",
       "action": "ListContinuousDeploymentPolicies",
       "source_file": "aws_cloudfront_policies.go"
+    },
+    {
+      "permission": "cloudfront:ListDistributionTenants",
+      "service": "cloudfront",
+      "action": "ListDistributionTenants",
+      "source_file": "aws_cloudfront_tenants.go"
     },
     {
       "permission": "cloudfront:ListDistributions",
@@ -4785,6 +4820,12 @@
       "source_file": "aws_eks.go"
     },
     {
+      "permission": "eks:DescribeUpdate",
+      "service": "eks",
+      "action": "DescribeUpdate",
+      "source_file": "aws_eks_updates.go"
+    },
+    {
       "permission": "eks:ListAccessEntries",
       "service": "eks",
       "action": "ListAccessEntries",
@@ -4837,6 +4878,12 @@
       "service": "eks",
       "action": "ListPodIdentityAssociations",
       "source_file": "aws_eks.go"
+    },
+    {
+      "permission": "eks:ListUpdates",
+      "service": "eks",
+      "action": "ListUpdates",
+      "source_file": "aws_eks_updates.go"
     },
     {
       "permission": "elasticache:DescribeCacheClusters",
@@ -6507,6 +6554,12 @@
       "source_file": "aws_lambda.go"
     },
     {
+      "permission": "lambda:ListDurableExecutionJobs",
+      "service": "lambda",
+      "action": "ListDurableExecutionJobs",
+      "source_file": "aws_lambda_durable.go"
+    },
+    {
       "permission": "lambda:ListEventSourceMappings",
       "service": "lambda",
       "action": "ListEventSourceMappings",
@@ -6999,6 +7052,12 @@
       "source_file": "aws_neptune_analytics.go"
     },
     {
+      "permission": "network-firewall:DescribeContainerAssociation",
+      "service": "network-firewall",
+      "action": "DescribeContainerAssociation",
+      "source_file": "aws_networkfirewall_containers.go"
+    },
+    {
       "permission": "network-firewall:DescribeFirewall",
       "service": "network-firewall",
       "action": "DescribeFirewall",
@@ -7027,6 +7086,12 @@
       "service": "network-firewall",
       "action": "DescribeTLSInspectionConfiguration",
       "source_file": "aws_networkfirewall.go"
+    },
+    {
+      "permission": "network-firewall:ListContainerAssociations",
+      "service": "network-firewall",
+      "action": "ListContainerAssociations",
+      "source_file": "aws_networkfirewall_containers.go"
     },
     {
       "permission": "network-firewall:ListFirewallPolicies",
@@ -9141,6 +9206,12 @@
       "source_file": "aws_securityhub.go"
     },
     {
+      "permission": "securityhub:DescribeSecurityHubV2",
+      "service": "securityhub",
+      "action": "DescribeSecurityHubV2",
+      "source_file": "aws_securityhub_subscriptions.go"
+    },
+    {
       "permission": "securityhub:GetConfigurationPolicy",
       "service": "securityhub",
       "action": "GetConfigurationPolicy",
@@ -9261,16 +9332,34 @@
       "source_file": "aws_ses.go"
     },
     {
+      "permission": "ses:GetContactList",
+      "service": "ses",
+      "action": "GetContactList",
+      "source_file": "aws_ses_contactlists.go"
+    },
+    {
       "permission": "ses:GetEmailIdentity",
       "service": "ses",
       "action": "GetEmailIdentity",
       "source_file": "aws_ses.go"
     },
     {
+      "permission": "ses:GetHealth",
+      "service": "ses",
+      "action": "GetHealth",
+      "source_file": "aws_ses_health.go"
+    },
+    {
       "permission": "ses:ListConfigurationSets",
       "service": "ses",
       "action": "ListConfigurationSets",
       "source_file": "aws_ses.go"
+    },
+    {
+      "permission": "ses:ListContactLists",
+      "service": "ses",
+      "action": "ListContactLists",
+      "source_file": "aws_ses_contactlists.go"
     },
     {
       "permission": "ses:ListEmailIdentities",
@@ -9283,6 +9372,12 @@
       "service": "ses",
       "action": "ListEmailIdentityCertificates",
       "source_file": "aws_ses_certificates.go"
+    },
+    {
+      "permission": "ses:ListRecommendations",
+      "service": "ses",
+      "action": "ListRecommendations",
+      "source_file": "aws_ses_recommendations.go"
     },
     {
       "permission": "shield:DescribeDRTAccess",
@@ -9529,6 +9624,30 @@
       "service": "ssm",
       "action": "ListTagsForResource",
       "source_file": "aws_ssm_state.go"
+    },
+    {
+      "permission": "sso:DescribeInstance",
+      "service": "sso",
+      "action": "DescribeInstance",
+      "source_file": "aws_identitycenter.go"
+    },
+    {
+      "permission": "sso:DescribePermissionSet",
+      "service": "sso",
+      "action": "DescribePermissionSet",
+      "source_file": "aws_identitycenter.go"
+    },
+    {
+      "permission": "sso:GetInlinePolicyForPermissionSet",
+      "service": "sso",
+      "action": "GetInlinePolicyForPermissionSet",
+      "source_file": "aws_identitycenter.go"
+    },
+    {
+      "permission": "sso:GetPermissionsBoundaryForPermissionSet",
+      "service": "sso",
+      "action": "GetPermissionsBoundaryForPermissionSet",
+      "source_file": "aws_identitycenter.go"
     },
     {
       "permission": "sso:ListAccountAssignments",

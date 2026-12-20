@@ -58,20 +58,42 @@ func CollectNative() (devices []Device, ok bool) {
 	devices = []Device{}
 
 	// Phase 1: SMBIOS BIOS table
-	bios, biosOK := readSMBIOSBios()
-	if bios != nil {
+	table, biosOK := readSMBIOSTable()
+	if bios := parseSMBIOSBiosTable(table); bios != nil {
 		devices = append(devices, *bios)
 	}
 
-	// Phase 2: PnP device enumeration for disk/GPU firmware
+	// Phase 2: the Intel ME firmware, from the SMBIOS table or else from the
+	// firmware itself through the MEI driver
+	if me := readIntelMEWindows(table); me != nil {
+		devices = append(devices, *me)
+	}
+
+	// Phase 3: PnP device enumeration for disk/GPU firmware
 	pnp, pnpOK := enumeratePnPDevices()
 	devices = append(devices, pnp...)
 
 	return devices, biosOK || pnpOK
 }
 
-// readSMBIOSBios reads the SMBIOS Type 0 (BIOS) table via GetSystemFirmwareTable.
-func readSMBIOSBios() (*Device, bool) {
+// readIntelMEWindows returns the Intel ME device, or nil on a system with no
+// Intel ME or none that answers. table is the raw SMBIOS table with its
+// 8-byte RawSMBIOSData header, or nil.
+func readIntelMEWindows(table []byte) *Device {
+	if len(table) > 8 {
+		if version, sku, ok := ParseSMBIOSIntelME(table[8:]); ok {
+			return NewIntelMEDevice(version, IntelMEPluginSMBIOS, sku)
+		}
+	}
+	if version, ok := readIntelMEMKHI(); ok {
+		return NewIntelMEDevice(version, IntelMEPluginMKHI, "")
+	}
+	return nil
+}
+
+// readSMBIOSTable reads the raw SMBIOS table, with the 8-byte RawSMBIOSData
+// header in front, via GetSystemFirmwareTable.
+func readSMBIOSTable() ([]byte, bool) {
 	// First call: get required buffer size
 	size, _, _ := procGetSystemFirmwareTable.Call(
 		uintptr(smbiosSignature),
@@ -90,11 +112,11 @@ func readSMBIOSBios() (*Device, bool) {
 		uintptr(unsafe.Pointer(&buf[0])),
 		size,
 	)
-	if ret == 0 {
+	if ret == 0 || ret > size {
 		return nil, false
 	}
 
-	return parseSMBIOSBiosTable(buf[:ret]), true
+	return buf[:ret], true
 }
 
 // enumeratePnPDevices uses SetupDi APIs to enumerate PnP devices and extract

@@ -3,7 +3,11 @@
 
 package resources
 
-import "encoding/binary"
+import (
+	"encoding/binary"
+
+	"github.com/go-ldap/ldap/v3"
+)
 
 const (
 	dnsZonePropertyType        = 0x00000001
@@ -92,4 +96,11 @@ func deriveDNSZoneSettings(rawValues [][]byte) (string, bool, bool) {
 	}
 
 	return zoneType, dynamicUpdate, secureOnly
+}
+
+// dnsPropertyValues returns the dNSProperty values of a dnsZone entry. The
+// name is matched without regard to case: the directory answers with the
+// schema's spelling, dNSProperty, whatever spelling the request used.
+func dnsPropertyValues(entry *ldap.Entry) [][]byte {
+	return entry.GetEqualFoldRawAttributeValues("dNSProperty")
 }

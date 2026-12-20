@@ -181,6 +181,12 @@ private stackit.ufw.rule @defaults("product instanceName type sourceIp portRange
   status string
   // Error message for a rule in the Error status (empty when none)
   errorMessage string
+  // Whether the rule is applied to the product it belongs to
+  //
+  // From the sync status the Unified Firewall reports (SYNCED or
+  // NOT_SYNCED). False means the firewall lists the rule but the product
+  // may not enforce it. Null when the service reports no sync status.
+  synced bool
   // Description
   description string
   // Position of the rule in the product's rule list (null when not reported)
@@ -1552,6 +1558,11 @@ private stackit.loadBalancer.targetPool @defaults("name targetPort") {
   // which the service documents as insecure and for testing only. Null
   // when the pool has no HTTP health check or the API reports no setting.
   healthCheckSkipCertificateValidation bool
+  // Whether health probes open a new connection for every check
+  //
+  // From activeHealthCheck.httpHealthChecks.disableConnectionReuse. Null
+  // when the pool has no HTTP health check or the API reports no setting.
+  healthCheckConnectionReuseDisabled bool
   // Whether clients are pinned to a backend by source address
   //
   // From sessionPersistence.useSourceIpAddress. Null when the API reports
@@ -5095,18 +5106,19 @@ private stackit.alb.customRule @defaults("id action severity") {
 // Single match condition of a custom Web Application Firewall rule. The
 // condition tests a request variable against a value using an operator,
 // after applying any transformations. For example variableType
-// REQUEST_HEADERS with variableValue "User-Agent", operatorType CONTAINS
-// with operatorValue "curl", and a LOWERCASE transformation.
+// VARIABLE_REQUEST_HEADERS with variableValue "User-Agent", operatorType
+// OPERATOR_CONTAINS with operatorValue "curl", and a TRANSFORMATION_LOWERCASE
+// transformation.
 private stackit.alb.customRuleCondition @defaults("variableType operatorType operatorValue") {
-  // Request attribute the condition inspects (for example REQUEST_HEADERS, REQUEST_URI)
+  // Request attribute the condition inspects (for example VARIABLE_REQUEST_HEADERS, VARIABLE_REQUEST_URI_RAW)
   variableType string
   // Specifier for the variable, such as a header name (empty when not applicable)
   variableValue string
-  // Operator applied to the variable (for example CONTAINS, EQUALS, REGEX)
+  // Operator applied to the variable (for example OPERATOR_CONTAINS, OPERATOR_EQ, OPERATOR_RX)
   operatorType string
   // Value the operator compares the variable against
   operatorValue string
-  // Transformations applied to the variable before evaluation (for example LOWERCASE, URL_DECODE)
+  // Transformations applied to the variable before evaluation (for example TRANSFORMATION_LOWERCASE, TRANSFORMATION_URL_DECODE)
   transformations []string
 }
 
@@ -5624,6 +5636,8 @@ private stackit.vpn.tunnel @defaults("remoteAddress") {
 stackit.cdn {
   // CDN distributions
   distributions() []stackit.cdn.distribution
+  // Custom web application firewall rules defined in the project
+  wafCustomRules() []stackit.cdn.wafCustomRule
 }
 
 // STACKIT CDN distribution
@@ -5682,10 +5696,36 @@ private stackit.cdn.distribution @defaults("id status backendType wafMode") {
   wafDisabledRuleGroupIds []string
   // IDs of the firewall rule collections explicitly disabled
   wafDisabledRuleCollectionIds []string
+  // IDs of the firewall rules explicitly enabled to block matches
+  //
+  // Holds built-in rule IDs and custom rule UUIDs. Rules can also be
+  // enabled through an enabled rule group or collection, so this is not
+  // the full set of active rules.
+  wafEnabledRuleIds []string
+  // IDs of the firewall rule groups explicitly enabled
+  wafEnabledRuleGroupIds []string
+  // IDs of the firewall rule collections explicitly enabled
+  wafEnabledRuleCollectionIds []string
   // IDs of the firewall rules set to log matches without blocking
   wafLogOnlyRuleIds []string
+  // IDs of the firewall rule groups set to log matches without blocking
+  wafLogOnlyRuleGroupIds []string
+  // IDs of the firewall rule collections set to log matches without blocking
+  wafLogOnlyRuleCollectionIds []string
   // HTTP methods the firewall lets through; empty when unrestricted
   wafAllowedHttpMethods []string
+  // HTTP versions the firewall lets through; empty when unrestricted
+  wafAllowedHttpVersions []string
+  // Request body content types the firewall lets through; empty when unrestricted
+  //
+  // Each entry is a type/subtype such as application/json.
+  wafAllowedRequestContentTypes []string
+  // Custom firewall rules bound to the distribution
+  //
+  // The project's custom rules whose UUID the distribution lists as
+  // enabled (blocking) or log-only. Compare with wafEnabledRuleIds and
+  // wafLogOnlyRuleIds to tell the two apart.
+  wafCustomRules() []stackit.cdn.wafCustomRule
   // Countries (ISO 3166-1 alpha-2 codes) whose requests are blocked
   blockedCountries []string
   // Client IP addresses whose requests are blocked
@@ -5732,6 +5772,60 @@ private stackit.cdn.distribution.domain @defaults("name type status certificateT
   certificateType string
   // Errors the service reports for the domain, in English
   errors []string
+}
+
+// STACKIT CDN custom web application firewall rule
+//
+// User-defined firewall rule of the project, keyed by its UUID `id`. A
+// rule matches when all of its `conditions` hold, after the
+// `transformations` are applied to the inspected value. The rule itself
+// carries no action: each distribution decides whether it blocks matches
+// (listed in wafEnabledRuleIds), only logs them (wafLogOnlyRuleIds), or
+// ignores the rule. `distributions` lists the distributions that bind it,
+// so `stackit.cdn.wafCustomRules.where(distributions.length == 0)` finds
+// rules no distribution uses.
+private stackit.cdn.wafCustomRule @defaults("name id") {
+  // Rule UUID
+  id string
+  // Rule name
+  name string
+  // Rule description
+  description string
+  // When the rule was created
+  createdAt time
+  // When the rule was last updated
+  updatedAt time
+  // Transformations applied, in order, before the conditions are matched
+  //
+  // For example LOWERCASE, URL_DECODE, REMOVE_WHITESPACE,
+  // COMPRESS_WHITESPACE, or HTML_ENTITY_DECODE.
+  transformations []string
+  // Match conditions, all of which must hold for the rule to match
+  conditions() []stackit.cdn.wafCustomRuleCondition
+  // Distributions that bind the rule as enabled or log-only
+  distributions() []stackit.cdn.distribution
+}
+
+// STACKIT CDN custom web application firewall rule condition
+//
+// Single match condition of a custom CDN firewall rule. For example
+// variableType REQUEST_HEADER with variableValue USER_AGENT, operatorType
+// CONTAINS, and operatorValue "curl".
+private stackit.cdn.wafCustomRuleCondition @defaults("variableType variableValue operatorType operatorValue") {
+  // Request attribute the condition inspects
+  //
+  // REQUEST_HEADER for a header, otherwise the request variable, for
+  // example REMOTE_ADDR, REQUEST_URI, QUERY_STRING, or REQUEST_METHOD.
+  variableType string
+  // Header the condition inspects; empty when variableType is not REQUEST_HEADER
+  //
+  // A predefined header such as USER_AGENT or AUTHORIZATION, or the name
+  // of a custom header.
+  variableValue string
+  // Operator applied to the variable (for example BEGINS_WITH, CONTAINS, EQUALS, REGEX, MATCH_IP)
+  operatorType string
+  // Value the operator compares the variable against
+  operatorValue string
 }
 
 // STACKIT Git namespace

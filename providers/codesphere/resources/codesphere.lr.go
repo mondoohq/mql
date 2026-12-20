@@ -20,8 +20,11 @@ const (
 	ResourceCodesphereOrganization           string = "codesphere.organization"
 	ResourceCodesphereOrganizationMember     string = "codesphere.organization.member"
 	ResourceCodesphereResourceGroup          string = "codesphere.resourceGroup"
+	ResourceCodesphereVault                  string = "codesphere.vault"
+	ResourceCodesphereManagedService         string = "codesphere.managedService"
 	ResourceCodesphereResourceGroupMember    string = "codesphere.resourceGroup.member"
 	ResourceCodesphereWorkspace              string = "codesphere.workspace"
+	ResourceCodesphereWorkspacePipelineStage string = "codesphere.workspace.pipelineStage"
 	ResourceCodesphereCustomDomain           string = "codesphere.customDomain"
 	ResourceCodesphereCustomDomainConnection string = "codesphere.customDomain.connection"
 	ResourceCodesphereDataCenter             string = "codesphere.dataCenter"
@@ -50,6 +53,14 @@ func init() {
 			Init:   initCodesphereResourceGroup,
 			Create: createCodesphereResourceGroup,
 		},
+		"codesphere.vault": {
+			// to override args, implement: initCodesphereVault(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createCodesphereVault,
+		},
+		"codesphere.managedService": {
+			// to override args, implement: initCodesphereManagedService(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createCodesphereManagedService,
+		},
 		"codesphere.resourceGroup.member": {
 			// to override args, implement: initCodesphereResourceGroupMember(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createCodesphereResourceGroupMember,
@@ -57,6 +68,10 @@ func init() {
 		"codesphere.workspace": {
 			Init:   initCodesphereWorkspace,
 			Create: createCodesphereWorkspace,
+		},
+		"codesphere.workspace.pipelineStage": {
+			// to override args, implement: initCodesphereWorkspacePipelineStage(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createCodesphereWorkspacePipelineStage,
 		},
 		"codesphere.customDomain": {
 			// to override args, implement: initCodesphereCustomDomain(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -165,6 +180,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"codesphere.workspaces": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCodesphere).GetWorkspaces()).ToDataRes(types.Array(types.Resource("codesphere.workspace")))
 	},
+	"codesphere.managedServices": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCodesphere).GetManagedServices()).ToDataRes(types.Array(types.Resource("codesphere.managedService")))
+	},
 	"codesphere.dataCenters": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCodesphere).GetDataCenters()).ToDataRes(types.Array(types.Resource("codesphere.dataCenter")))
 	},
@@ -236,6 +254,57 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"codesphere.resourceGroup.customDomains": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCodesphereResourceGroup).GetCustomDomains()).ToDataRes(types.Array(types.Resource("codesphere.customDomain")))
+	},
+	"codesphere.resourceGroup.vaults": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCodesphereResourceGroup).GetVaults()).ToDataRes(types.Array(types.Resource("codesphere.vault")))
+	},
+	"codesphere.resourceGroup.managedServices": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCodesphereResourceGroup).GetManagedServices()).ToDataRes(types.Array(types.Resource("codesphere.managedService")))
+	},
+	"codesphere.vault.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCodesphereVault).GetName()).ToDataRes(types.String)
+	},
+	"codesphere.vault.secretNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCodesphereVault).GetSecretNames()).ToDataRes(types.Array(types.String))
+	},
+	"codesphere.vault.resourceGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCodesphereVault).GetResourceGroup()).ToDataRes(types.Resource("codesphere.resourceGroup"))
+	},
+	"codesphere.managedService.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCodesphereManagedService).GetId()).ToDataRes(types.String)
+	},
+	"codesphere.managedService.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCodesphereManagedService).GetName()).ToDataRes(types.String)
+	},
+	"codesphere.managedService.providerName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCodesphereManagedService).GetProviderName()).ToDataRes(types.String)
+	},
+	"codesphere.managedService.providerVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCodesphereManagedService).GetProviderVersion()).ToDataRes(types.String)
+	},
+	"codesphere.managedService.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCodesphereManagedService).GetVersion()).ToDataRes(types.String)
+	},
+	"codesphere.managedService.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCodesphereManagedService).GetState()).ToDataRes(types.String)
+	},
+	"codesphere.managedService.paused": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCodesphereManagedService).GetPaused()).ToDataRes(types.Bool)
+	},
+	"codesphere.managedService.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCodesphereManagedService).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"codesphere.managedService.backupsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCodesphereManagedService).GetBackupsEnabled()).ToDataRes(types.Bool)
+	},
+	"codesphere.managedService.backupRetentionDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCodesphereManagedService).GetBackupRetentionDays()).ToDataRes(types.Int)
+	},
+	"codesphere.managedService.backupIntervalHours": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCodesphereManagedService).GetBackupIntervalHours()).ToDataRes(types.Int)
+	},
+	"codesphere.managedService.resourceGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCodesphereManagedService).GetResourceGroup()).ToDataRes(types.Resource("codesphere.resourceGroup"))
 	},
 	"codesphere.resourceGroup.member.userId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCodesphereResourceGroupMember).GetUserId()).ToDataRes(types.Int)
@@ -314,6 +383,39 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"codesphere.workspace.welcomeMessage": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCodesphereWorkspace).GetWelcomeMessage()).ToDataRes(types.String)
+	},
+	"codesphere.workspace.running": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCodesphereWorkspace).GetRunning()).ToDataRes(types.Bool)
+	},
+	"codesphere.workspace.secretNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCodesphereWorkspace).GetSecretNames()).ToDataRes(types.Array(types.String))
+	},
+	"codesphere.workspace.environmentVariableNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCodesphereWorkspace).GetEnvironmentVariableNames()).ToDataRes(types.Array(types.String))
+	},
+	"codesphere.workspace.pipelineStages": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCodesphereWorkspace).GetPipelineStages()).ToDataRes(types.Array(types.Resource("codesphere.workspace.pipelineStage")))
+	},
+	"codesphere.workspace.pipelineStage.stage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCodesphereWorkspacePipelineStage).GetStage()).ToDataRes(types.String)
+	},
+	"codesphere.workspace.pipelineStage.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCodesphereWorkspacePipelineStage).GetState()).ToDataRes(types.String)
+	},
+	"codesphere.workspace.pipelineStage.startedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCodesphereWorkspacePipelineStage).GetStartedAt()).ToDataRes(types.Time)
+	},
+	"codesphere.workspace.pipelineStage.finishedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCodesphereWorkspacePipelineStage).GetFinishedAt()).ToDataRes(types.Time)
+	},
+	"codesphere.workspace.pipelineStage.server": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCodesphereWorkspacePipelineStage).GetServer()).ToDataRes(types.String)
+	},
+	"codesphere.workspace.pipelineStage.replica": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCodesphereWorkspacePipelineStage).GetReplica()).ToDataRes(types.String)
+	},
+	"codesphere.workspace.pipelineStage.workspace": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCodesphereWorkspacePipelineStage).GetWorkspace()).ToDataRes(types.Resource("codesphere.workspace"))
 	},
 	"codesphere.customDomain.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCodesphereCustomDomain).GetName()).ToDataRes(types.String)
@@ -464,6 +566,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlCodesphere).Workspaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"codesphere.managedServices": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCodesphere).ManagedServices, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"codesphere.dataCenters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCodesphere).DataCenters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -570,6 +676,82 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"codesphere.resourceGroup.customDomains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCodesphereResourceGroup).CustomDomains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"codesphere.resourceGroup.vaults": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCodesphereResourceGroup).Vaults, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"codesphere.resourceGroup.managedServices": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCodesphereResourceGroup).ManagedServices, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"codesphere.vault.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCodesphereVault).__id, ok = v.Value.(string)
+		return
+	},
+	"codesphere.vault.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCodesphereVault).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"codesphere.vault.secretNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCodesphereVault).SecretNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"codesphere.vault.resourceGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCodesphereVault).ResourceGroup, ok = plugin.RawToTValue[*mqlCodesphereResourceGroup](v.Value, v.Error)
+		return
+	},
+	"codesphere.managedService.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCodesphereManagedService).__id, ok = v.Value.(string)
+		return
+	},
+	"codesphere.managedService.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCodesphereManagedService).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"codesphere.managedService.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCodesphereManagedService).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"codesphere.managedService.providerName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCodesphereManagedService).ProviderName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"codesphere.managedService.providerVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCodesphereManagedService).ProviderVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"codesphere.managedService.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCodesphereManagedService).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"codesphere.managedService.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCodesphereManagedService).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"codesphere.managedService.paused": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCodesphereManagedService).Paused, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"codesphere.managedService.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCodesphereManagedService).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"codesphere.managedService.backupsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCodesphereManagedService).BackupsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"codesphere.managedService.backupRetentionDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCodesphereManagedService).BackupRetentionDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"codesphere.managedService.backupIntervalHours": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCodesphereManagedService).BackupIntervalHours, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"codesphere.managedService.resourceGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCodesphereManagedService).ResourceGroup, ok = plugin.RawToTValue[*mqlCodesphereResourceGroup](v.Value, v.Error)
 		return
 	},
 	"codesphere.resourceGroup.member.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -682,6 +864,54 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"codesphere.workspace.welcomeMessage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCodesphereWorkspace).WelcomeMessage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"codesphere.workspace.running": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCodesphereWorkspace).Running, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"codesphere.workspace.secretNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCodesphereWorkspace).SecretNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"codesphere.workspace.environmentVariableNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCodesphereWorkspace).EnvironmentVariableNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"codesphere.workspace.pipelineStages": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCodesphereWorkspace).PipelineStages, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"codesphere.workspace.pipelineStage.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCodesphereWorkspacePipelineStage).__id, ok = v.Value.(string)
+		return
+	},
+	"codesphere.workspace.pipelineStage.stage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCodesphereWorkspacePipelineStage).Stage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"codesphere.workspace.pipelineStage.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCodesphereWorkspacePipelineStage).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"codesphere.workspace.pipelineStage.startedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCodesphereWorkspacePipelineStage).StartedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"codesphere.workspace.pipelineStage.finishedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCodesphereWorkspacePipelineStage).FinishedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"codesphere.workspace.pipelineStage.server": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCodesphereWorkspacePipelineStage).Server, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"codesphere.workspace.pipelineStage.replica": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCodesphereWorkspacePipelineStage).Replica, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"codesphere.workspace.pipelineStage.workspace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCodesphereWorkspacePipelineStage).Workspace, ok = plugin.RawToTValue[*mqlCodesphereWorkspace](v.Value, v.Error)
 		return
 	},
 	"codesphere.customDomain.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -893,14 +1123,15 @@ type mqlCodesphere struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlCodesphereInternal it will be used here
-	ApiUrl         plugin.TValue[string]
-	Organizations  plugin.TValue[[]any]
-	ResourceGroups plugin.TValue[[]any]
-	Workspaces     plugin.TValue[[]any]
-	DataCenters    plugin.TValue[[]any]
-	WorkspacePlans plugin.TValue[[]any]
-	BaseImages     plugin.TValue[[]any]
-	SshKeys        plugin.TValue[[]any]
+	ApiUrl          plugin.TValue[string]
+	Organizations   plugin.TValue[[]any]
+	ResourceGroups  plugin.TValue[[]any]
+	Workspaces      plugin.TValue[[]any]
+	ManagedServices plugin.TValue[[]any]
+	DataCenters     plugin.TValue[[]any]
+	WorkspacePlans  plugin.TValue[[]any]
+	BaseImages      plugin.TValue[[]any]
+	SshKeys         plugin.TValue[[]any]
 }
 
 // createCodesphere creates a new instance of this resource
@@ -989,6 +1220,22 @@ func (c *mqlCodesphere) GetWorkspaces() *plugin.TValue[[]any] {
 		}
 
 		return c.workspaces()
+	})
+}
+
+func (c *mqlCodesphere) GetManagedServices() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ManagedServices, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("codesphere", c.__id, "managedServices")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.managedServices()
 	})
 }
 
@@ -1236,6 +1483,8 @@ type mqlCodesphereResourceGroup struct {
 	Members           plugin.TValue[[]any]
 	Workspaces        plugin.TValue[[]any]
 	CustomDomains     plugin.TValue[[]any]
+	Vaults            plugin.TValue[[]any]
+	ManagedServices   plugin.TValue[[]any]
 }
 
 // createCodesphereResourceGroup creates a new instance of this resource
@@ -1367,6 +1616,217 @@ func (c *mqlCodesphereResourceGroup) GetCustomDomains() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlCodesphereResourceGroup) GetVaults() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Vaults, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("codesphere.resourceGroup", c.__id, "vaults")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.vaults()
+	})
+}
+
+func (c *mqlCodesphereResourceGroup) GetManagedServices() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ManagedServices, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("codesphere.resourceGroup", c.__id, "managedServices")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.managedServices()
+	})
+}
+
+// mqlCodesphereVault for the codesphere.vault resource
+type mqlCodesphereVault struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlCodesphereVaultInternal
+	Name          plugin.TValue[string]
+	SecretNames   plugin.TValue[[]any]
+	ResourceGroup plugin.TValue[*mqlCodesphereResourceGroup]
+}
+
+// createCodesphereVault creates a new instance of this resource
+func createCodesphereVault(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlCodesphereVault{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("codesphere.vault", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlCodesphereVault) MqlName() string {
+	return "codesphere.vault"
+}
+
+func (c *mqlCodesphereVault) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlCodesphereVault) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlCodesphereVault) GetSecretNames() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SecretNames, func() ([]any, error) {
+		return c.secretNames()
+	})
+}
+
+func (c *mqlCodesphereVault) GetResourceGroup() *plugin.TValue[*mqlCodesphereResourceGroup] {
+	return plugin.GetOrCompute[*mqlCodesphereResourceGroup](&c.ResourceGroup, func() (*mqlCodesphereResourceGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("codesphere.vault", c.__id, "resourceGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlCodesphereResourceGroup), nil
+			}
+		}
+
+		return c.resourceGroup()
+	})
+}
+
+// mqlCodesphereManagedService for the codesphere.managedService resource
+type mqlCodesphereManagedService struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlCodesphereManagedServiceInternal
+	Id                  plugin.TValue[string]
+	Name                plugin.TValue[string]
+	ProviderName        plugin.TValue[string]
+	ProviderVersion     plugin.TValue[string]
+	Version             plugin.TValue[string]
+	State               plugin.TValue[string]
+	Paused              plugin.TValue[bool]
+	CreatedAt           plugin.TValue[*time.Time]
+	BackupsEnabled      plugin.TValue[bool]
+	BackupRetentionDays plugin.TValue[int64]
+	BackupIntervalHours plugin.TValue[int64]
+	ResourceGroup       plugin.TValue[*mqlCodesphereResourceGroup]
+}
+
+// createCodesphereManagedService creates a new instance of this resource
+func createCodesphereManagedService(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlCodesphereManagedService{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("codesphere.managedService", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlCodesphereManagedService) MqlName() string {
+	return "codesphere.managedService"
+}
+
+func (c *mqlCodesphereManagedService) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlCodesphereManagedService) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlCodesphereManagedService) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlCodesphereManagedService) GetProviderName() *plugin.TValue[string] {
+	return &c.ProviderName
+}
+
+func (c *mqlCodesphereManagedService) GetProviderVersion() *plugin.TValue[string] {
+	return &c.ProviderVersion
+}
+
+func (c *mqlCodesphereManagedService) GetVersion() *plugin.TValue[string] {
+	return &c.Version
+}
+
+func (c *mqlCodesphereManagedService) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlCodesphereManagedService) GetPaused() *plugin.TValue[bool] {
+	return &c.Paused
+}
+
+func (c *mqlCodesphereManagedService) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlCodesphereManagedService) GetBackupsEnabled() *plugin.TValue[bool] {
+	return &c.BackupsEnabled
+}
+
+func (c *mqlCodesphereManagedService) GetBackupRetentionDays() *plugin.TValue[int64] {
+	return &c.BackupRetentionDays
+}
+
+func (c *mqlCodesphereManagedService) GetBackupIntervalHours() *plugin.TValue[int64] {
+	return &c.BackupIntervalHours
+}
+
+func (c *mqlCodesphereManagedService) GetResourceGroup() *plugin.TValue[*mqlCodesphereResourceGroup] {
+	return plugin.GetOrCompute[*mqlCodesphereResourceGroup](&c.ResourceGroup, func() (*mqlCodesphereResourceGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("codesphere.managedService", c.__id, "resourceGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlCodesphereResourceGroup), nil
+			}
+		}
+
+		return c.resourceGroup()
+	})
+}
+
 // mqlCodesphereResourceGroupMember for the codesphere.resourceGroup.member resource
 type mqlCodesphereResourceGroupMember struct {
 	MqlRuntime *plugin.Runtime
@@ -1446,25 +1906,29 @@ type mqlCodesphereWorkspace struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlCodesphereWorkspaceInternal
-	Id              plugin.TValue[int64]
-	Name            plugin.TValue[string]
-	CreatedAt       plugin.TValue[*time.Time]
-	ResourceGroup   plugin.TValue[*mqlCodesphereResourceGroup]
-	Creator         plugin.TValue[*mqlCodesphereResourceGroupMember]
-	SourceWorkspace plugin.TValue[*mqlCodesphereWorkspace]
-	WorkspacePlan   plugin.TValue[*mqlCodesphereWorkspacePlan]
-	Replicas        plugin.TValue[int64]
-	DataCenter      plugin.TValue[*mqlCodesphereDataCenter]
-	BaseImage       plugin.TValue[*mqlCodesphereBaseImage]
-	GitUrl          plugin.TValue[string]
-	InitialBranch   plugin.TValue[string]
-	IsPrivateRepo   plugin.TValue[bool]
-	Restricted      plugin.TValue[bool]
-	DevDomain       plugin.TValue[string]
-	HasVpnConfig    plugin.TValue[bool]
-	CollectTraces   plugin.TValue[bool]
-	PersistentLogs  plugin.TValue[bool]
-	WelcomeMessage  plugin.TValue[string]
+	Id                       plugin.TValue[int64]
+	Name                     plugin.TValue[string]
+	CreatedAt                plugin.TValue[*time.Time]
+	ResourceGroup            plugin.TValue[*mqlCodesphereResourceGroup]
+	Creator                  plugin.TValue[*mqlCodesphereResourceGroupMember]
+	SourceWorkspace          plugin.TValue[*mqlCodesphereWorkspace]
+	WorkspacePlan            plugin.TValue[*mqlCodesphereWorkspacePlan]
+	Replicas                 plugin.TValue[int64]
+	DataCenter               plugin.TValue[*mqlCodesphereDataCenter]
+	BaseImage                plugin.TValue[*mqlCodesphereBaseImage]
+	GitUrl                   plugin.TValue[string]
+	InitialBranch            plugin.TValue[string]
+	IsPrivateRepo            plugin.TValue[bool]
+	Restricted               plugin.TValue[bool]
+	DevDomain                plugin.TValue[string]
+	HasVpnConfig             plugin.TValue[bool]
+	CollectTraces            plugin.TValue[bool]
+	PersistentLogs           plugin.TValue[bool]
+	WelcomeMessage           plugin.TValue[string]
+	Running                  plugin.TValue[bool]
+	SecretNames              plugin.TValue[[]any]
+	EnvironmentVariableNames plugin.TValue[[]any]
+	PipelineStages           plugin.TValue[[]any]
 }
 
 // createCodesphereWorkspace creates a new instance of this resource
@@ -1650,6 +2114,126 @@ func (c *mqlCodesphereWorkspace) GetPersistentLogs() *plugin.TValue[bool] {
 
 func (c *mqlCodesphereWorkspace) GetWelcomeMessage() *plugin.TValue[string] {
 	return &c.WelcomeMessage
+}
+
+func (c *mqlCodesphereWorkspace) GetRunning() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Running, func() (bool, error) {
+		return c.running()
+	})
+}
+
+func (c *mqlCodesphereWorkspace) GetSecretNames() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SecretNames, func() ([]any, error) {
+		return c.secretNames()
+	})
+}
+
+func (c *mqlCodesphereWorkspace) GetEnvironmentVariableNames() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.EnvironmentVariableNames, func() ([]any, error) {
+		return c.environmentVariableNames()
+	})
+}
+
+func (c *mqlCodesphereWorkspace) GetPipelineStages() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PipelineStages, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("codesphere.workspace", c.__id, "pipelineStages")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.pipelineStages()
+	})
+}
+
+// mqlCodesphereWorkspacePipelineStage for the codesphere.workspace.pipelineStage resource
+type mqlCodesphereWorkspacePipelineStage struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlCodesphereWorkspacePipelineStageInternal
+	Stage      plugin.TValue[string]
+	State      plugin.TValue[string]
+	StartedAt  plugin.TValue[*time.Time]
+	FinishedAt plugin.TValue[*time.Time]
+	Server     plugin.TValue[string]
+	Replica    plugin.TValue[string]
+	Workspace  plugin.TValue[*mqlCodesphereWorkspace]
+}
+
+// createCodesphereWorkspacePipelineStage creates a new instance of this resource
+func createCodesphereWorkspacePipelineStage(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlCodesphereWorkspacePipelineStage{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("codesphere.workspace.pipelineStage", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlCodesphereWorkspacePipelineStage) MqlName() string {
+	return "codesphere.workspace.pipelineStage"
+}
+
+func (c *mqlCodesphereWorkspacePipelineStage) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlCodesphereWorkspacePipelineStage) GetStage() *plugin.TValue[string] {
+	return &c.Stage
+}
+
+func (c *mqlCodesphereWorkspacePipelineStage) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlCodesphereWorkspacePipelineStage) GetStartedAt() *plugin.TValue[*time.Time] {
+	return &c.StartedAt
+}
+
+func (c *mqlCodesphereWorkspacePipelineStage) GetFinishedAt() *plugin.TValue[*time.Time] {
+	return &c.FinishedAt
+}
+
+func (c *mqlCodesphereWorkspacePipelineStage) GetServer() *plugin.TValue[string] {
+	return &c.Server
+}
+
+func (c *mqlCodesphereWorkspacePipelineStage) GetReplica() *plugin.TValue[string] {
+	return &c.Replica
+}
+
+func (c *mqlCodesphereWorkspacePipelineStage) GetWorkspace() *plugin.TValue[*mqlCodesphereWorkspace] {
+	return plugin.GetOrCompute[*mqlCodesphereWorkspace](&c.Workspace, func() (*mqlCodesphereWorkspace, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("codesphere.workspace.pipelineStage", c.__id, "workspace")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlCodesphereWorkspace), nil
+			}
+		}
+
+		return c.workspace()
+	})
 }
 
 // mqlCodesphereCustomDomain for the codesphere.customDomain resource

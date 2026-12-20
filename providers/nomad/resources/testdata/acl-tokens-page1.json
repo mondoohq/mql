@@ -1,0 +1,6 @@
+[
+  {"AccessorID": "1b5c9f7e-0000-4000-8000-000000000001", "Name": "Bootstrap Token", "Type": "management",
+   "Policies": null, "Roles": null, "Global": true, "CreateTime": "2026-11-02T10:15:30.123456789Z",
+   "CreateIndex": 7, "ModifyIndex": 7,
+   "SecretID": "PLACEHOLDER-SECRET-NEVER-RETURNED-1"}
+]

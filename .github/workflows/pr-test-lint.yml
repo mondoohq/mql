@@ -9,22 +9,44 @@ on:
     paths:
       - "**.go"
       - "**.mod"
-      - "go.sum"
+      - "**/go.sum"
       - "Makefile"
       - ".github/workflows/pr-test-lint.yml"
       - ".github/workflows/reusable-lint-providers.yml"
       - "**.toml" # run tests when any recording changed
+      - "**/testdata/**"
+      - "**.lr"
+      - "**.proto"
+      - "scripts/changed*"
+      - "scripts/provider_ci*"
+      - ".github/env"
+      - ".github/actions/**"
+      - ".golangci.yaml"
+      - "sbom/*_license_ids.txt"
+      - "sbom/spdx_exception_ids.txt"
   # Still validate merges to main.
   push:
     branches: [main]
     paths:
       - "**.go"
       - "**.mod"
-      - "go.sum"
+      - "**/go.sum"
       - "Makefile"
       - ".github/workflows/pr-test-lint.yml"
       - ".github/workflows/reusable-lint-providers.yml"
       - "**.toml" # run tests when any recording changed
+      - "**/testdata/**"
+      - "**.lr"
+      - "**.proto"
+      - "scripts/changed*"
+      - "scripts/provider_ci*"
+      - ".github/env"
+      - ".github/actions/**"
+      - ".golangci.yaml"
+      - "sbom/*_license_ids.txt"
+      - "sbom/spdx_exception_ids.txt"
+
+  workflow_dispatch:
 
 concurrency:
   group: pr-test-lint-${{ github.event.pull_request.number || github.ref }}
@@ -39,19 +61,29 @@ jobs:
     outputs:
       providers: ${{ steps.changed.outputs.providers }}
       all: ${{ steps.changed.outputs.all }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+      has-providers: ${{ steps.plan.outputs.has-providers }}
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          fetch-depth: 2
 
       - name: Determine changed providers
         id: changed
         env:
-          # Set on pull_request events; empty on push to main, where
-          # scripts/changed-providers.sh falls back to merge-base with origin/main.
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          DIFF_MODE: ${{ github.event_name == 'push' && 'direct' || 'merge-base' }}
+          FORCE_ALL: ${{ github.event_name == 'workflow_dispatch' }}
         run: bash scripts/changed-providers.sh
+
+      - name: Plan balanced provider jobs
+        id: plan
+        if: ${{ !github.event.pull_request.draft }}
+        env:
+          ALL: ${{ steps.changed.outputs.all }}
+          PROVIDERS: ${{ steps.changed.outputs.providers }}
+        run: python3 scripts/provider_ci.py plan
 
   # Check if there is any dirty change for go mod tidy
   go-mod:
@@ -61,19 +93,19 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Import environment variables from file
-        run: cat ".github/env" >> $GITHUB_ENV
+        run: cat ".github/env" >> "$GITHUB_ENV"
 
       - name: Install Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "${{ env.golang-version }}"
-          check-latest: true
-          cache: false
+          cache: true
+          cache-dependency-path: go.sum
 
       - name: Check go mod
         run: |
           go mod tidy
-          git diff --exit-code go.mod
+          git diff --exit-code -- go.mod go.sum
 
   golangci-lint:
     runs-on: ubuntu-latest
@@ -82,14 +114,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Import environment variables from file
-        run: cat ".github/env" >> $GITHUB_ENV
+        run: cat ".github/env" >> "$GITHUB_ENV"
 
       - name: Install Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "${{ env.golang-version }}"
-          check-latest: true
-          cache: false
+          cache: true
+          cache-dependency-path: go.sum
 
       - run: make providers/build/core
 
@@ -108,6 +140,7 @@ jobs:
     uses: ./.github/workflows/reusable-lint-providers.yml
     with:
       only-new-issues: false
+      all-providers: ${{ needs.detect-changed-providers.outputs.all == 'true' }}
       providers: ${{ needs.detect-changed-providers.outputs.all == 'true' && '' || needs.detect-changed-providers.outputs.providers }}
 
   # Core (non-provider) tests only. Provider packages are tested in the
@@ -121,15 +154,20 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        # The ARC fetch path has stalled with HTTP/2 CANCEL/early EOF.
+        # Scope the transport workaround to this step, without global config.
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: http.version
+          GIT_CONFIG_VALUE_0: HTTP/1.1
 
       - name: Import environment variables from file
-        run: cat ".github/env" >> $GITHUB_ENV
+        run: cat ".github/env" >> "$GITHUB_ENV"
 
       - name: Install Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "${{ env.golang-version }}"
-          check-latest: true
           cache: false
 
       - name: Test mql
@@ -141,71 +179,80 @@ jobs:
           name: test-results
           path: "report.xml"
 
-  # Provider tests. Only the changed providers are built and tested. When a
-  # shared dependency changes (detect-changed-providers -> all=true) or the
-  # changed list is empty (e.g. pushes to main), every provider is tested.
-  go-test-providers:
+  # Full runs use four balanced shards. Scoped runs create only as many jobs
+  # as needed, and no provider change creates no expensive runner jobs.
+  go-test-providers-shard:
+    name: Provider tests (shard ${{ matrix.shard }})
     needs: detect-changed-providers
-    if: ${{ !github.event.pull_request.draft }} # skip on draft PRs (runs on ready_for_review / push to main)
+    if: ${{ needs.detect-changed-providers.outputs.has-providers == 'true' }}
     runs-on:
       group: arc-runners
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: ${{ fromJSON(needs.detect-changed-providers.outputs.matrix) }}
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        # The ARC fetch path has stalled with HTTP/2 CANCEL/early EOF.
+        # Scope the transport workaround to this step, without global config.
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: http.version
+          GIT_CONFIG_VALUE_0: HTTP/1.1
 
       - name: Import environment variables from file
-        run: cat ".github/env" >> $GITHUB_ENV
+        run: cat ".github/env" >> "$GITHUB_ENV"
 
       - name: Install Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "${{ env.golang-version }}"
-          check-latest: true
           cache: false
 
       - name: "Set up gcloud CLI"
         uses: "google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db" # v3.0.1
 
       - name: Set provider env
-        run: echo "PROVIDERS_PATH=${PWD}/.providers" >> $GITHUB_ENV
+        run: echo "PROVIDERS_PATH=${PWD}/.providers" >> "$GITHUB_ENV"
 
       - name: Prepare tools and generated code
-        run: make prep/tools test/generate
+        run: make prep/tools/gotestsum test/generate
 
       - name: Test providers
         env:
-          ALL: ${{ needs.detect-changed-providers.outputs.all }}
-          PROVIDERS: ${{ needs.detect-changed-providers.outputs.providers }}
-        run: |
-          set -euo pipefail
-          if [ "$ALL" = "true" ] || [ -z "$PROVIDERS" ]; then
-            echo "=== Testing all providers ==="
-            # -k: build and test every provider, then fail, so one run shows
-            # every failing provider instead of only the first.
-            rc=0
-            make -k providers/build || rc=1
-            make -k providers/test || rc=1
-            exit "$rc"
-          else
-            echo "=== Testing changed providers: $PROVIDERS ==="
-            # Test every changed provider even if one fails, then report all
-            # failures at the end (mirrors reusable-lint-providers.yml).
-            failed=""
-            for p in $PROVIDERS; do
-              make "providers/test/$p" || failed="$failed $p"
-            done
-            if [ -n "$failed" ]; then
-              echo "=== Failed providers:$failed ==="
-              exit 1
-            fi
-          fi
+          PROVIDERS: ${{ matrix.providers }}
+          TEST_PROVIDERS: ${{ matrix.tests }}
+        run: python3 scripts/provider_ci.py run
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: success() || failure() # run this step even if previous step failed
         with:
-          name: test-results-providers
+          name: test-results-providers-${{ matrix.shard }}
           path: "report_*.xml"
+
+  # Preserve the required check name and automerge dependency independently of
+  # matrix size. A legitimate empty plan succeeds; a planner/shard failure or
+  # cancellation can never turn into a green aggregate.
+  go-test-providers:
+    needs: [detect-changed-providers, go-test-providers-shard]
+    if: ${{ always() && !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check provider results
+        env:
+          DETECTION: ${{ needs.detect-changed-providers.result }}
+          HAS_PROVIDERS: ${{ needs.detect-changed-providers.outputs.has-providers }}
+          SHARDS: ${{ needs.go-test-providers-shard.result }}
+        run: |
+          test "$DETECTION" = success
+          if [ "$HAS_PROVIDERS" = true ]; then
+            test "$SHARDS" = success
+          else
+            test "$HAS_PROVIDERS" = false
+            test "$SHARDS" = skipped
+          fi
 
   go-test-integration:
     if: ${{ !github.event.pull_request.draft }} # skip on draft PRs (runs on ready_for_review / push to main)
@@ -215,24 +262,29 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        # The ARC fetch path has stalled with HTTP/2 CANCEL/early EOF.
+        # Scope the transport workaround to this step, without global config.
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: http.version
+          GIT_CONFIG_VALUE_0: HTTP/1.1
 
       - name: Import environment variables from file
-        run: cat ".github/env" >> $GITHUB_ENV
+        run: cat ".github/env" >> "$GITHUB_ENV"
 
       - name: Install Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "${{ env.golang-version }}"
-          check-latest: true
           cache: false
 
       - name: "Set up gcloud CLI"
         uses: "google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db" # v3.0.1
 
       - name: Set provider env
-        run: echo "PROVIDERS_PATH=${PWD}/.providers" >> $GITHUB_ENV
+        run: echo "PROVIDERS_PATH=${PWD}/.providers" >> "$GITHUB_ENV"
       - name: Display Provider Path
-        run: echo $PROVIDERS_PATH
+        run: echo "$PROVIDERS_PATH"
 
       - name: Test mql CLI and Providers
         run: make test/integration
@@ -250,14 +302,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Import environment variables from file
-        run: cat ".github/env" >> $GITHUB_ENV
+        run: cat ".github/env" >> "$GITHUB_ENV"
 
       - name: Install Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "${{ env.golang-version }}"
-          check-latest: true
-          cache: false
+          cache: true
+          cache-dependency-path: go.sum
 
       - name: Run race detector on selected packages
         run: make race/go

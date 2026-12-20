@@ -15,6 +15,8 @@ package sftp
 
 import (
 	"os"
+	"path"
+	"strconv"
 	"strings"
 	"time"
 
@@ -112,8 +114,9 @@ func (s Fs) MkdirAll(path string, perm os.FileMode) error {
 }
 
 func (s Fs) Open(path string) (afero.File, error) {
-	// NOTE: procfs cannot be read via scp, so we fall-back to catfs all paths there
-	if strings.HasPrefix(path, "/proc") {
+	// procfs files report a size of 0, which sftp reads as empty, so they
+	// are read with cat
+	if isProcfsFile(path) {
 		return s.catFs.Open(path)
 	}
 
@@ -151,6 +154,18 @@ func (s Fs) Lstat(p string) (os.FileInfo, error) {
 	return s.client.Lstat(p)
 }
 
+// LstatIfPossible returns the file info of a path without following a final
+// symbolic link.
+func (s Fs) LstatIfPossible(name string) (os.FileInfo, bool, error) {
+	fi, err := s.client.Lstat(name)
+	return fi, true, err
+}
+
+// ReadlinkIfPossible returns the target of a symbolic link.
+func (s Fs) ReadlinkIfPossible(name string) (string, error) {
+	return s.client.ReadLink(name)
+}
+
 func (s Fs) Chmod(name string, mode os.FileMode) error {
 	return s.client.Chmod(name, mode)
 }
@@ -161,4 +176,37 @@ func (s Fs) Chtimes(name string, atime time.Time, mtime time.Time) error {
 
 func (s Fs) Chown(name string, uid, gid int) error {
 	return s.client.Chown(name, uid, gid)
+}
+
+// isProcfsFile reports whether a path is a file of procfs itself. The files
+// below /proc/<pid>/root and /proc/<pid>/cwd, and /proc/<pid>/exe, are
+// files of the filesystem the process sees, with their real sizes, so sftp
+// reads them, a large binary included.
+func isProcfsFile(p string) bool {
+	rest, ok := strings.CutPrefix(path.Clean(p), "/proc")
+	if !ok || (rest != "" && rest[0] != '/') {
+		return false
+	}
+	parts := strings.SplitN(strings.TrimPrefix(rest, "/"), "/", 3)
+	if len(parts) < 2 || !isProcessDir(parts[0]) {
+		return true
+	}
+	switch parts[1] {
+	case "exe":
+		return len(parts) != 2
+	case "root":
+		// the process's own /proc is procfs too
+		return len(parts) != 3 || isProcfsFile("/"+parts[2])
+	case "cwd":
+		return len(parts) != 3
+	}
+	return true
+}
+
+func isProcessDir(name string) bool {
+	if name == "self" || name == "thread-self" {
+		return true
+	}
+	_, err := strconv.Atoi(name)
+	return err == nil
 }

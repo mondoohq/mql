@@ -5,10 +5,12 @@ package date
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"time"
 
+	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/powershell"
 )
@@ -38,6 +40,59 @@ func (w *Windows) Get() (*Result, error) {
 		return &Result{Timezone: "UTC"}, nil
 	}
 
+	if shared.WindowsNative(w.conn) {
+		done := shared.NativeCall("date")
+		res, err := w.nativeGet()
+		done(err)
+		if err == nil {
+			return res, nil
+		}
+		shared.NativeFallback("date", err)
+		log.Debug().Err(err).Msg("could not read the time zone natively, falling back to PowerShell")
+	}
+	return w.powershellGet()
+}
+
+// windowsZone is the system time zone as GetDynamicTimeZoneInformation
+// reports it. The biases are in minutes west of UTC.
+type windowsZone struct {
+	id string
+	// period is the TIME_ZONE_ID_* the call returned: which of the two
+	// biases applies now.
+	period                           uint32
+	bias, standardBias, daylightBias int32
+}
+
+const (
+	timeZoneIDStandard = 1
+	timeZoneIDDaylight = 2
+)
+
+// utcOffset returns the offset from UTC in effect now, in seconds east.
+func (z *windowsZone) utcOffset() int64 {
+	bias := z.bias
+	switch z.period {
+	case timeZoneIDStandard:
+		bias += z.standardBias
+	case timeZoneIDDaylight:
+		bias += z.daylightBias
+	}
+	return -int64(bias) * 60
+}
+
+func (w *Windows) nativeGet() (*Result, error) {
+	zone, err := nativeWindowsZone()
+	if err != nil {
+		return nil, err
+	}
+	if zone.id == "" {
+		return nil, errors.New("the system time zone has no ID")
+	}
+	offset := zone.utcOffset()
+	return windowsResult(time.Now().UTC().Truncate(time.Second), zone.id, &offset), nil
+}
+
+func (w *Windows) powershellGet() (*Result, error) {
 	cmd, err := w.conn.RunCommand(powershell.Encode(windowsDateCmd))
 	if err != nil {
 		return nil, fmt.Errorf("failed to get system date: %w", err)
@@ -62,22 +117,27 @@ func (w *Windows) parse(r io.Reader) (*Result, error) {
 		return nil, fmt.Errorf("failed to parse datetime %q: %w", res.DateTime, err)
 	}
 
+	return windowsResult(t, res.Timezone, res.UtcOffset), nil
+}
+
+// windowsResult builds the result for a UTC time and the zone Windows reports.
+func windowsResult(t time.Time, zoneID string, utcOffset *int64) *Result {
 	// Windows reports its own zone IDs ("W. Europe Standard Time"), not IANA
 	// names. CLDR maps them; an ID it does not know is kept as is.
-	tz := res.Timezone
+	tz := zoneID
 	if iana, ok := WindowsZoneToIANA(tz); ok {
 		tz = iana
 	}
 	var windowsTZ *string
-	if res.Timezone != "" {
-		windowsTZ = &res.Timezone
+	if zoneID != "" {
+		windowsTZ = &zoneID
 	}
 
-	lt, offset := localize(&t, tz, res.UtcOffset)
+	lt, offset := localize(&t, tz, utcOffset)
 	return &Result{
 		Time:            lt,
 		Timezone:        tz,
 		WindowsTimezone: windowsTZ,
 		UTCOffset:       offset,
-	}, nil
+	}
 }

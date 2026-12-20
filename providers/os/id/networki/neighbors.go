@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/cockroachdb/errors"
+	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers/os/connection/shared"
@@ -282,6 +283,20 @@ func parseNdpAn(out string) []Neighbor {
 // ── Windows ────────────────────────────────────────────────────────────────
 
 func (n *neti) detectWindowsNeighbors() ([]Neighbor, error) {
+	if shared.WindowsNative(n.connection) {
+		done := shared.NativeCall("network-neighbors")
+		neighbors, err := nativeWindowsNeighbors()
+		done(err)
+		if err == nil {
+			return neighbors, nil
+		}
+		shared.NativeFallback("network-neighbors", err)
+		log.Debug().Err(err).Msg("could not read the network neighbors natively, falling back to PowerShell")
+	}
+	return n.powershellNeighbors()
+}
+
+func (n *neti) powershellNeighbors() ([]Neighbor, error) {
 	// State is an enum; "$($_.State)" forces its label (e.g. Reachable).
 	cmd := `Get-NetNeighbor | Select-Object @{Name='Ip';Expression={$_.IPAddress}}, @{Name='Mac';Expression={$_.LinkLayerAddress}}, @{Name='Interface';Expression={$_.InterfaceAlias}}, @{Name='State';Expression={"$($_.State)"}} | ConvertTo-Json`
 	out, err := n.RunCommand(cmd)
@@ -312,6 +327,10 @@ func parseWindowsNeighbors(out string) ([]Neighbor, error) {
 	if err := json.Unmarshal([]byte(out), &entries); err != nil {
 		return nil, err
 	}
+	return windowsNeighbors(entries), nil
+}
+
+func windowsNeighbors(entries []winNeighborEntry) []Neighbor {
 	neighbors := make([]Neighbor, 0, len(entries))
 	for _, e := range entries {
 		if e.IP == "" {
@@ -324,5 +343,5 @@ func parseWindowsNeighbors(out string) ([]Neighbor, error) {
 			State:     strings.ToLower(e.State),
 		})
 	}
-	return neighbors, nil
+	return neighbors
 }

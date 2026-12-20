@@ -12,8 +12,20 @@ PROVIDER_PATH=$REPOROOT/providers/$PROVIDER_NAME
 PROVIDER_DIST=$PROVIDER_PATH/dist
 BUNDLE_DIST=$REPOROOT/dist
 
-# Maximum number of parallel arch builds (default: 1 — serial builds are faster due to reduced CPU/IO contention)
+# Keep architecture builds serial by default to avoid CPU/memory contention.
 MAX_PARALLEL=${MAX_PARALLEL:-1}
+# Measured: the local 40,555,922-byte mql binary, 2026-12-13: xz -6 took
+# 7.64s / 9,489,920 bytes, versus -9 at 13.30s / 9,378,332 bytes. The archive
+# format is unchanged; use PROVIDER_XZ_LEVEL=9 when size is more important.
+PROVIDER_XZ_LEVEL=${PROVIDER_XZ_LEVEL:-6}
+if ! [[ "$MAX_PARALLEL" =~ ^[1-4]$ ]]; then
+  echo "MAX_PARALLEL must be an integer from 1 to 4." >&2
+  exit 1
+fi
+if ! [[ "$PROVIDER_XZ_LEVEL" =~ ^[0-9]$ ]]; then
+  echo "PROVIDER_XZ_LEVEL must be an integer from 0 to 9." >&2
+  exit 1
+fi
 
 cd $REPOROOT
 
@@ -105,7 +117,7 @@ build_bundle(){
 
   # Create the archive, pulling the binary from the arch dir and json files from the common dist dir
   tar -cf ${BUNDLE_DIST}/${PROVIDER_NAME}_${PROVIDER_VERSION}_${GOOS}_${GOARCH}.tar.xz \
-    ${TAR_FLAGS} --use-compress-program='xz -9v' \
+    ${TAR_FLAGS} --use-compress-program="xz -${PROVIDER_XZ_LEVEL}v" \
     -C ${ARCH_DIST} ${PROVIDER_EXECUTABLE} \
     -C ${PROVIDER_DIST} ${PROVIDER_NAME}.json ${PROVIDER_NAME}.resources.json
 

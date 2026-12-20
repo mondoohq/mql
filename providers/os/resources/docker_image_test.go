@@ -112,3 +112,57 @@ func TestDockerImageCreated(t *testing.T) {
 	require.Error(t, err)
 	assert.ErrorIs(t, err, llx.ErrMalformedData)
 }
+
+func TestDockerImageHistorySteps(t *testing.T) {
+	// Measured: `GET /images/mqltest/history:1/history` on docker:dind (Docker
+	// 29.10.2), 2026-12-15, for an image built with buildkit from
+	// `FROM alpine:3.21`, `ENV APP=demo`, `RUN apk update`,
+	// `RUN apk add --no-cache curl`, `LABEL x=y`, `USER nobody`.
+	const raw = `[{"Comment":"buildkit.dockerfile.v0","Created":1797361499,"CreatedBy":"USER nobody","Id":"sha256:5ebe7ea373c21fc2c799c7ab50d7f59703ce282d9d160eca2c79fba8cfe7780c","Size":0,"Tags":["mqltest/history:1"]},{"Comment":"buildkit.dockerfile.v0","Created":1797361499,"CreatedBy":"LABEL x=y","Id":"<missing>","Size":0,"Tags":null},{"Comment":"buildkit.dockerfile.v0","Created":1797361499,"CreatedBy":"RUN /bin/sh -c apk add --no-cache curl # buildkit","Id":"<missing>","Size":5185536,"Tags":null},{"Comment":"buildkit.dockerfile.v0","Created":1797361498,"CreatedBy":"RUN /bin/sh -c apk update # buildkit","Id":"<missing>","Size":2486272,"Tags":null},{"Comment":"buildkit.dockerfile.v0","Created":1797361498,"CreatedBy":"ENV APP=demo","Id":"<missing>","Size":0,"Tags":null},{"Comment":"buildkit.dockerfile.v0","Created":1793901648,"CreatedBy":"CMD [\"/bin/sh\"]","Id":"<missing>","Size":0,"Tags":null},{"Comment":"buildkit.dockerfile.v0","Created":1793901648,"CreatedBy":"ADD alpine-minirootfs-3.21.10-aarch64.tar.gz / # buildkit","Id":"<missing>","Size":8798208,"Tags":null}]`
+	var items []image.HistoryResponseItem
+	require.NoError(t, json.Unmarshal([]byte(raw), &items))
+
+	steps := dockerImageHistorySteps(items)
+	require.Len(t, steps, 7)
+
+	createdBy := make([]string, len(steps))
+	for i, s := range steps {
+		createdBy[i] = s.createdBy
+	}
+	// Build order: the base image's steps first, the image's last step last.
+	assert.Equal(t, []string{
+		"ADD alpine-minirootfs-3.21.10-aarch64.tar.gz / # buildkit",
+		`CMD ["/bin/sh"]`,
+		"ENV APP=demo",
+		"RUN /bin/sh -c apk update # buildkit",
+		"RUN /bin/sh -c apk add --no-cache curl # buildkit",
+		"LABEL x=y",
+		"USER nobody",
+	}, createdBy)
+
+	assert.False(t, steps[0].emptyLayer)
+	assert.Equal(t, int64(8798208), steps[0].size)
+	assert.True(t, steps[1].emptyLayer, "CMD changes metadata only")
+	assert.True(t, steps[2].emptyLayer, "ENV changes metadata only")
+	assert.False(t, steps[3].emptyLayer)
+	assert.Equal(t, "buildkit.dockerfile.v0", steps[3].comment)
+	require.NotNil(t, steps[3].createdAt)
+	assert.Equal(t, time.Unix(1797361498, 0).UTC(), *steps[3].createdAt)
+
+	// Measured: the same daemon, a `RUN true` step that changed no file still
+	// adds a layer (4096 bytes in the containerd image store), so it is not an
+	// empty layer, matching the image config, which leaves empty_layer unset.
+	steps = dockerImageHistorySteps([]image.HistoryResponseItem{
+		{CreatedBy: "RUN /bin/sh -c true # buildkit", Created: 1797361507, Size: 4096, Comment: "buildkit.dockerfile.v0"},
+	})
+	assert.False(t, steps[0].emptyLayer)
+
+	// Synthetic: an image that records no build time (Created 0) reports a
+	// null time, not 1970.
+	steps = dockerImageHistorySteps([]image.HistoryResponseItem{{CreatedBy: "imported", Created: 0, Size: 100}})
+	assert.Nil(t, steps[0].createdAt)
+	assert.Nil(t, steps[0].args()["createdAt"].Value)
+
+	// Synthetic: an image without history.
+	assert.Empty(t, dockerImageHistorySteps(nil))
+}

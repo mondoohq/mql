@@ -51,15 +51,16 @@ func (r *mqlPortainer) roles() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.PortainerConnection)
 
 	roles, err := conn.Roles()
-	if connection.IsForbidden(err) {
+	if err != nil {
 		// Listing role definitions is administrator-only; a refusal is not
 		// evidence that the instance defines none.
-		log.Debug().Msg("not permitted to list Portainer role definitions")
-		r.Roles.State = plugin.StateIsNull | plugin.StateIsSet
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
+		if !plugin.StructuredErrors() && connection.IsForbidden(err) {
+			// v13 behavior: the refusal is reported as null.
+			log.Debug().Msg("not permitted to list Portainer role definitions")
+			r.Roles.State = plugin.StateIsNull | plugin.StateIsSet
+			return nil, nil
+		}
+		return nil, refusalError(err)
 	}
 
 	res := make([]any, 0, len(roles))

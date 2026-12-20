@@ -62,3 +62,11 @@ func (r *mqlNetworkHost) tls() (*mqlTls, error) {
 	}
 	return o.(*mqlTls), nil
 }
+
+func (r *mqlNetworkHost) smtp() (*mqlSmtp, error) {
+	o, err := NewResource(r.MqlRuntime, "smtp", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	return o.(*mqlSmtp), nil
+}

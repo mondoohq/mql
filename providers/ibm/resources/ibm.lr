@@ -1277,6 +1277,15 @@ private ibm.power.workspace @defaults("name zone state") {
   defaultNetworkSecurityGroup() ibm.power.networkSecurityGroup
   // Network address groups of the workspace, which network security group rules name as remotes; empty when network security groups are not enabled
   networkAddressGroups() []ibm.power.networkAddressGroup
+  // Instance snapshots in the workspace
+  snapshots() []ibm.power.snapshot
+  // Whether the workspace's datacenter supports zonal instance snapshots; null when the datacenter does not report it
+  zonalSnapshotsSupported() bool
+  // Whether the workspace's datacenter supports regional instance snapshots
+  //
+  // A regional snapshot is copied to a paired site. Null when the datacenter
+  // does not report it.
+  regionalSnapshotsSupported() bool
   // User tags, for example env:prod
   tags() []string
   // Access management tags, which IAM policies can grant access by
@@ -1330,10 +1339,76 @@ private ibm.power.instance @defaults("name status osType") {
   networkSecurityGroups() []ibm.power.networkSecurityGroup
   // Volumes attached to the instance
   volumes() []ibm.power.volume
+  // Instance snapshots taken of the instance
+  snapshots() []ibm.power.snapshot
+  // Network boot mode
+  //
+  // One of a (boot from disk copy A), b (boot from disk copy B), c (reserved
+  // for IBM lab use), or d (boot from media or the network). Null when the
+  // instance has no network boot configuration.
+  netbootBootMode() string
+  // Network boot operating mode, normal or manual; null when the instance has no network boot configuration
+  netbootOperatingMode() string
+  // IP address of the iSCSI target the instance boots from; null when it does not boot over iSCSI
+  netbootIscsiTargetIpAddress() string
+  // iSCSI Qualified Name (IQN) of the target the instance boots from; null when it does not boot over iSCSI
+  netbootIscsiTargetName() string
+  // Port of the iSCSI target the instance boots from; null when it does not boot over iSCSI
+  netbootIscsiTargetPort() string
+  // iSCSI Qualified Name (IQN) of the instance as iSCSI initiator; null when it does not boot over iSCSI
+  netbootIscsiInitiatorName() string
+  // IP address of the NFS server the instance boots from; null when it does not boot over NFS
+  netbootNfsServerIpAddress() string
+  // Directory on the NFS server that holds the boot or installation image; null when the instance does not boot over NFS
+  netbootNfsServerDirectory() string
   // User tags, for example env:prod
   tags() []string
   // Access management tags, which IAM policies can grant access by
   accessTags() []string
+}
+
+// IBM Power Virtual Server instance snapshot
+//
+// A point-in-time snapshot of a Power virtual server instance's volumes, with
+// its type, status, and completion times. `remoteCopy` is the peer snapshot
+// in another workspace that a zonal or regional snapshot is replicated to,
+// and `remoteCopyStatus` and `remoteCopyCompletedAt` tell whether the
+// snapshot exists outside its own site.
+private ibm.power.snapshot @defaults("name type status createdAt") {
+  // Snapshot ID
+  id string
+  // Snapshot CRN
+  crn string
+  // Snapshot name
+  name string
+  // Snapshot description
+  description string
+  // Snapshot type, for example in-place, zonal, or regional
+  type string
+  // Status of the snapshot, for example available or error
+  status string
+  // Details on the last action performed on the snapshot
+  statusDetail string
+  // Completion percentage of the snapshot operation
+  percentComplete int
+  // Creation timestamp
+  createdAt time
+  // Last update timestamp
+  updatedAt time
+  // When the snapshot completed; for a zonal snapshot with a remote copy, when both completed
+  completedAt time
+  // When the zonal snapshot completed
+  zonalCompletedAt time
+  // User tags, for example env:prod
+  tags []string
+  // Instance the snapshot was taken of; null for a regional snapshot received from another site
+  instance() ibm.power.instance
+  // Peer snapshot in another workspace that this snapshot is replicated to or from; null when there is none or its workspace is not visible
+  remoteCopy() ibm.power.snapshot
+  // Status of the remote peer snapshot; empty when there is none
+  remoteCopyStatus string
+  // When the remote peer snapshot completed; null when there is none
+  remoteCopyCompletedAt time
 }
 
 // IBM Power Virtual Server network

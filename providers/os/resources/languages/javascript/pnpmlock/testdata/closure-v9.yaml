@@ -1,0 +1,111 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    dependencies:
+      express:
+        specifier: ^4.18.2
+        version: 4.18.2
+    devDependencies:
+      typescript:
+        specifier: ^5.0.0
+        version: 5.0.0
+
+  packages/a:
+    dependencies:
+      b:
+        specifier: workspace:*
+        version: link:../b
+      react:
+        specifier: ^18.2.0
+        version: 18.2.0
+      react-dom:
+        specifier: ^18.2.0
+        version: 18.2.0(react@18.2.0)
+      string-width-cjs:
+        specifier: npm:string-width@^4.2.0
+        version: string-width@4.2.3
+    devDependencies:
+      cyc-a:
+        specifier: ^1.0.0
+        version: 1.0.0
+
+  packages/b:
+    dependencies:
+      git-dep:
+        specifier: git+ssh://git@example.com/example/git-dep.git
+        version: git+ssh://git@example.com/example/git-dep.git#5555555555555555555555555555555555555555
+    devDependencies:
+      typescript:
+        specifier: ^5.0.0
+        version: 5.0.0
+
+packages:
+
+  accepts@1.3.8:
+    resolution: {integrity: sha512-accepts==}
+
+  cyc-a@1.0.0:
+    resolution: {integrity: sha512-cyca==}
+
+  cyc-b@1.0.0:
+    resolution: {integrity: sha512-cycb==}
+
+  express@4.18.2:
+    resolution: {integrity: sha512-express==}
+
+  git-dep@git+ssh://git@example.com/example/git-dep.git#5555555555555555555555555555555555555555:
+    resolution: {commit: 5555555555555555555555555555555555555555, repo: ssh://git@example.com/example/git-dep.git, type: git}
+    version: 2.0.0
+
+  orphan@1.0.0:
+    resolution: {integrity: sha512-orphan==}
+
+  react-dom@18.2.0:
+    resolution: {integrity: sha512-reactdom==}
+    peerDependencies:
+      react: ^18.2.0
+
+  react@18.2.0:
+    resolution: {integrity: sha512-react==}
+
+  string-width@4.2.3:
+    resolution: {integrity: sha512-stringwidth==}
+
+  typescript@5.0.0:
+    resolution: {integrity: sha512-typescript==}
+
+snapshots:
+
+  accepts@1.3.8: {}
+
+  cyc-a@1.0.0:
+    dependencies:
+      cyc-b: 1.0.0
+
+  cyc-b@1.0.0:
+    dependencies:
+      cyc-a: 1.0.0
+
+  express@4.18.2:
+    dependencies:
+      accepts: 1.3.8
+
+  git-dep@git+ssh://git@example.com/example/git-dep.git#5555555555555555555555555555555555555555: {}
+
+  orphan@1.0.0: {}
+
+  react-dom@18.2.0(react@18.2.0):
+    dependencies:
+      react: 18.2.0
+
+  react@18.2.0: {}
+
+  string-width@4.2.3: {}
+
+  typescript@5.0.0: {}

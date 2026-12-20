@@ -12,7 +12,24 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 )
+
+// A tls created with a socket, as the k8s provider does, gets an empty
+// startTls rather than an unset field; one created by smtp.tls keeps its own.
+func TestInitTlsSetsStartTls(t *testing.T) {
+	args, _, err := initTls(nil, map[string]*llx.RawData{"socket": llx.StringData("placeholder")})
+	require.NoError(t, err)
+	require.Contains(t, args, "startTls")
+	assert.Equal(t, "", args["startTls"].Value)
+
+	args, _, err = initTls(nil, map[string]*llx.RawData{
+		"socket":   llx.StringData("placeholder"),
+		"startTls": llx.StringData("smtp"),
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "smtp", args["startTls"].Value)
+}
 
 func TestAcceptedGroups(t *testing.T) {
 	t.Run("accepted groups sorted by name", func(t *testing.T) {

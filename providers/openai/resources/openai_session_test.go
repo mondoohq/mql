@@ -4,10 +4,13 @@
 package resources
 
 import (
+	"net/http"
 	"testing"
 
 	"github.com/openai/openai-go/v4"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // No account with access to the beta Agents API was available, so every
@@ -161,4 +164,92 @@ func TestSubagentArgs(t *testing.T) {
 	assert.Equal(t, int64(1764723600), timeValue(t, closed, "closedAt").Unix())
 	assertNullFields(t, closed, "name", "inputTokens", "cachedInputTokens", "outputTokens",
 		"reasoningOutputTokens", "totalTokens")
+}
+
+// Synthetic, from openai-go v4.14.0 (betaagent.go): a session that expires
+// after an hour of inactivity and carries an outcome.
+func TestAgentSessionArgsExpiryAndOutcome(t *testing.T) {
+	s := decodeJSON[openai.AgentSession](t, `{
+		"id": "sess_0003",
+		"object": "agent.session",
+		"agent": {"id": "agent_0001", "name": "triage", "model": "gpt-5"},
+		"status": "in_progress",
+		"expires_after": {"anchor": "last_active_at", "minutes": 60},
+		"outcome": {
+			"id": "outcome_0001",
+			"input": "all tests pass",
+			"max_iterations": 5,
+			"model": "gpt-5-mini",
+			"remaining_iterations": 0
+		},
+		"vault_ids": []
+	}`)
+	args, refs := agentSessionArgs(s)
+	assert.Equal(t, int64(60), args["expiresAfterMinutes"].Value)
+	assert.Equal(t, "gpt-5-mini", args["outcomeModel"].Value)
+	assert.Equal(t, int64(5), args["outcomeMaxIterations"].Value)
+	assert.Equal(t, int64(0), args["outcomeRemainingIterations"].Value, "zero iterations left is a value, not null")
+	assert.Equal(t, "outcome_0001", refs.outcomeID)
+	assertAbsent(t, args, "all tests pass")
+}
+
+// Synthetic: a session that never expires and has no outcome.
+func TestAgentSessionArgsNoExpiryNoOutcome(t *testing.T) {
+	s := decodeJSON[openai.AgentSession](t, `{
+		"id": "sess_0004",
+		"object": "agent.session",
+		"agent": {"id": "agent_0001", "model": "gpt-5"},
+		"status": "idle",
+		"expires_after": null,
+		"outcome": null,
+		"vault_ids": []
+	}`)
+	args, refs := agentSessionArgs(s)
+	assertNullFields(t, args, "expiresAfterMinutes", "outcomeModel", "outcomeMaxIterations", "outcomeRemainingIterations")
+	assert.Empty(t, refs.outcomeID)
+}
+
+// Synthetic: a failed evaluation without usage, and a completed one; the
+// feedback text stays out of the schema.
+func TestOutcomeEvaluationArgs(t *testing.T) {
+	failed := decodeJSON[openai.OutcomeEvaluation](t, `{
+		"id": "oeval_0001", "outcome_id": "outcome_0001", "session_id": "sess_0003",
+		"iteration": 1, "status": "failed", "verdict": null,
+		"error": {"code": "server_error", "message": "evaluator unavailable"},
+		"feedback": "sentinel-feedback-text", "turn_id": "turn_1", "usage": null
+	}`)
+	args := outcomeEvaluationArgs("sess_0003", failed)
+	assert.Equal(t, "sess_0003/outcomeEvaluation/oeval_0001", args["__id"].Value)
+	assert.Equal(t, int64(1), args["iteration"].Value)
+	assert.Equal(t, "failed", args["status"].Value)
+	assert.Equal(t, "server_error", args["errorCode"].Value)
+	assert.Equal(t, "evaluator unavailable", args["errorMessage"].Value)
+	assertNullFields(t, args, "verdict", "inputTokens", "totalTokens")
+	assertAbsent(t, args, "sentinel-feedback-text")
+
+	completed := decodeJSON[openai.OutcomeEvaluation](t, `{
+		"id": "oeval_0002", "outcome_id": "outcome_0001", "session_id": "sess_0003",
+		"iteration": 2, "status": "completed", "verdict": "needs_revision", "error": null,
+		"feedback": "", "turn_id": "turn_2",
+		"usage": {"input_tokens": 100, "input_tokens_details": {"cached_tokens": 10},
+			"output_tokens": 20, "output_tokens_details": {"reasoning_tokens": 5}, "total_tokens": 120}
+	}`)
+	args = outcomeEvaluationArgs("sess_0003", completed)
+	assert.Equal(t, "needs_revision", args["verdict"].Value)
+	assert.Equal(t, int64(100), args["inputTokens"].Value)
+	assert.Equal(t, int64(10), args["cachedInputTokens"].Value)
+	assert.Equal(t, int64(120), args["totalTokens"].Value)
+	assertNullFields(t, args, "errorCode", "errorMessage")
+}
+
+// Synthetic: a session without an outcome reads its evaluations as null
+// without calling the API.
+func TestOutcomeEvaluationsWithoutOutcome(t *testing.T) {
+	r := &mqlOpenaiAgentSession{MqlRuntime: newAdminRuntime(t, func(w http.ResponseWriter, req *http.Request) {
+		t.Errorf("unexpected request to %s", req.URL.Path)
+	})}
+	list, err := r.outcomeEvaluations()
+	require.NoError(t, err)
+	assert.Nil(t, list)
+	assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, r.OutcomeEvaluations.State)
 }

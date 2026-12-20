@@ -170,8 +170,12 @@ func TestApplyPrimaryGroupMemberships(t *testing.T) {
 	if !pm.SchemaAdmins[schemaAdminDN] || !pm.AllPrivileged[schemaAdminDN] {
 		t.Errorf("forest-root account with primaryGroupID 518 is not a Schema Admin")
 	}
-	if !pm.ProtectedUsers[protectedDN] || !pm.AllPrivileged[protectedDN] {
+	if !pm.ProtectedUsers[protectedDN] {
 		t.Errorf("account with primaryGroupID 525 is not in Protected Users")
+	}
+	// Protected Users restricts its members and grants no privilege.
+	if pm.AllPrivileged[protectedDN] {
+		t.Errorf("account with primaryGroupID 525 (Protected Users) must not be privileged")
 	}
 	if pm.AllPrivileged["CN=Child 519,CN=Users,DC=child,DC=example,DC=com"] {
 		t.Errorf("RID 519 relative to a non-root domain must not map to Enterprise Admins")
@@ -216,5 +220,18 @@ func TestMarkPrivileged(t *testing.T) {
 	if len(pm.DomainAdmins) != 0 || len(pm.EnterpriseAdmins) != 0 ||
 		len(pm.SchemaAdmins) != 0 || len(pm.ProtectedUsers) != 0 {
 		t.Errorf("markPrivileged with no field must not populate a dedicated set")
+	}
+
+	// Measured: Samba 4.22.11 AD DC (cep test bed, pass state), 2026-12-20:
+	// a plain user added to Protected Users read protectedUser true and
+	// isPrivileged true. Protected Users restricts its members and grants
+	// no privilege.
+	const plainDN = "CN=cep-plain,CN=Users,DC=cep,DC=test"
+	markPrivileged(pm, "ProtectedUsers", plainDN)
+	if !pm.ProtectedUsers[plainDN] {
+		t.Errorf("Protected Users member is not recorded in ProtectedUsers")
+	}
+	if pm.AllPrivileged[plainDN] {
+		t.Errorf("Protected Users member must not be privileged")
 	}
 }

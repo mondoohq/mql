@@ -29,6 +29,8 @@ func TestProjectTagKeyArgsActive(t *testing.T) {
 	assert.Equal(t, false, args["allowAnyValue"].Value)
 	assert.Equal(t, false, args["archived"].Value)
 	assert.Nil(t, args["archivedAt"].Value)
+	// The v2.21.0 shape has no allow_on_chats_and_sessions: null, not false.
+	assert.Nil(t, args["allowOnChatsAndSessions"].Value)
 	assert.Equal(t, time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), args["createdAt"].Value.(*time.Time).UTC())
 }
 
@@ -46,6 +48,22 @@ func TestProjectTagKeyArgsArchived(t *testing.T) {
 	assert.Equal(t, true, args["allowAnyValue"].Value)
 	assert.Equal(t, true, args["archived"].Value)
 	assert.Equal(t, time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), args["archivedAt"].Value.(*time.Time).UTC())
+}
+
+func TestProjectTagKeyArgsAllowOnChatsAndSessions(t *testing.T) {
+	// Synthetic: shaped like the project tag key object of the v2.22.0 SDK;
+	// no target showed this.
+	on := projectTagKeyArgs(decodeAPI[anthropic.BetaProjectTagKey](t, `{
+		"id": "tkey_03", "key": "cost-center", "allow_any_value": false,
+		"allow_on_chats_and_sessions": true, "archived_at": null
+	}`))
+	assert.Equal(t, true, on["allowOnChatsAndSessions"].Value)
+
+	off := projectTagKeyArgs(decodeAPI[anthropic.BetaProjectTagKey](t, `{
+		"id": "tkey_04", "key": "team", "allow_any_value": true,
+		"allow_on_chats_and_sessions": false, "archived_at": null
+	}`))
+	assert.Equal(t, false, off["allowOnChatsAndSessions"].Value)
 }
 
 func TestProjectTagValueArgs(t *testing.T) {

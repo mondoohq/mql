@@ -61,23 +61,18 @@ func (r *mqlPortainer) edgeJobs() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.PortainerConnection)
 
 	jobs, err := conn.EdgeJobs()
-	if connection.IsForbidden(err) {
-		// Listing Edge jobs is administrator-only; a refusal is not evidence
-		// that the instance schedules none.
-		log.Debug().Msg("not permitted to list Portainer Edge jobs")
-		r.EdgeJobs.State = plugin.StateIsNull | plugin.StateIsSet
-		return nil, nil
-	}
-	if connection.IsFeatureDisabled(err) {
-		// Edge Compute is switched off, so the instance refuses to answer. That
-		// is not the same as "there are no Edge jobs", so the field is reported
-		// as null rather than as an empty list an audit would read as a pass.
-		log.Debug().Msg("Portainer Edge Compute features are disabled, Edge jobs are unavailable")
-		r.EdgeJobs.State = plugin.StateIsNull | plugin.StateIsSet
-		return nil, nil
-	}
 	if err != nil {
-		return nil, err
+		// Listing Edge jobs is administrator-only, and with Edge Compute
+		// switched off the instance does not answer at all. Neither is the same
+		// as "there are no Edge jobs", so neither is an empty list an audit
+		// would read as a pass.
+		if !plugin.StructuredErrors() && (connection.IsForbidden(err) || connection.IsFeatureDisabled(err)) {
+			// v13 behavior: the refusal is reported as null.
+			log.Debug().Err(err).Msg("Portainer Edge jobs are not available to this token")
+			r.EdgeJobs.State = plugin.StateIsNull | plugin.StateIsSet
+			return nil, nil
+		}
+		return nil, edgeError(err)
 	}
 
 	res := make([]any, 0, len(jobs))

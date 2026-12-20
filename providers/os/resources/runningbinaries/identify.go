@@ -24,6 +24,7 @@ const (
 	SourceGoBuildInfo     = "goBuildInfo"
 	SourcePEVersionInfo   = "peVersionInfo"
 	SourceVersionString   = "versionString"
+	SourceSymbolTable     = "symbolTable"
 	SourceInstallMetadata = "installMetadata"
 	SourceBundleInfo      = "bundleInfo"
 )
@@ -46,20 +47,38 @@ type knownRuntime struct {
 	fileName *regexp.Regexp
 	// metadata reads the version from a file installed beside the binary
 	metadata func(fs afero.Fs, path string) (version, vendor string, ok bool)
+	// symbols reads the version through the ELF symbol table of the binary,
+	// before versionString is tried
+	symbols func(io.ReaderAt) (version string, ok bool)
 	// versionString returns the pattern that finds the version inside the
 	// binary, in the first of its groups that matched, nil when there is
 	// none for this file name
 	versionString func(fileName string) *regexp.Regexp
+	// products names the software a named group of the versionString
+	// pattern stands for, when it is not the runtime's own name
+	products map[string]string
 }
 
-// The version strings below are checked against the released binaries:
-// node 22.22.0 (official tarball), php 8.3.6 (Ubuntu php8.3-cli),
-// python 3.13.16 (python3.13), and the binaries of the official container
-// images of nginx 1.31.8, httpd 2.4.69, PostgreSQL 18.6, MySQL 8.4.13 and
-// 26.10.0, MariaDB 10.6.28, 10.11.19 and 13.0.2, Redis 6.2.24, 7.4.11 and
-// 8.10.2, HAProxy 2.8.31 and 3.4.7, memcached 1.6.45, Ruby 3.3.12 and 4.0.8
-// and Perl 5.44.0, and the packages of Debian 13, Ubuntu 24.04 and Alpine
-// 3.22.
+// The version strings below are checked against the released binaries: node
+// 22.22.0 (official tarball), php 8.3.6 (Ubuntu php8.3-cli), python 3.13.16
+// (python3.13), MySQL 5.7.44, 8.0.28, 8.0.36, 8.0.40 and 8.4.3 (generic
+// tarballs, glibc 2.12 to 2.28, x86_64 and aarch64) and MongoDB 4.2.25,
+// 4.4.29, 5.0.30, 6.0.5 and 6.0.19 (tarballs, x86_64), Percona Server
+// 5.7.44-48, 8.0.36-28, 8.0.40-31, 8.4.3-3 and 8.4.6-6 (tarballs, x86_64, by
+// header and by binary alone) and MariaDB 10.3.39 and 10.4.34 as mysqld
+// (tarballs, x86_64), and the binaries of the official container images of
+// nginx 1.31.8, httpd 2.4.69, PostgreSQL 18.6, MySQL 5.7.44, 8.0.46, 8.4.13
+// and 26.10.0, Percona Server 5.7.44-48 and 8.0.46-37, MariaDB 10.4.34 (as
+// mysqld), 10.6.28, 10.11.19 and 13.0.2, MongoDB 5.0.33 and 6.0.28, Redis
+// 6.2.24, 7.4.11 and 8.10.2, HAProxy 2.8.31 and 3.4.7, memcached 1.6.45, Ruby
+// 3.3.12 and 4.0.8 and Perl 5.44.0, and the packages of Debian 13, Ubuntu
+// 24.04 and Alpine 3.22. That the byte pattern finds no version of MongoDB 7.0
+// and 8.0 is checked against the tarballs of 7.0.2, 7.0.14, 7.0.21, 8.0.4 and
+// 8.0.13 and the images of 7.0.50 and 8.0.40. The symbol table gives the
+// version of MongoDB 4.4.29, 5.0.30, 6.0.5, 6.0.19, 7.0.14 (two distro
+// builds), 7.0.21, 8.0.4 and 8.0.13 (tarballs, x86_64), 7.0.2 and 8.0.4
+// (tarballs, aarch64) and 5.0.33, 6.0.28, 7.0.50 and 8.0.40 (images,
+// aarch64). MongoDB 4.2.25 has neither symbol.
 var knownRuntimes = []knownRuntime{
 	{
 		name:     "node",
@@ -122,11 +141,40 @@ var knownRuntimes = []knownRuntime{
 	{
 		name:     "mysql",
 		fileName: regexp.MustCompile(`^mysqld$`),
+		metadata: mysqlVersionHeader,
+		products: map[string]string{"percona": "percona-server", "mariadb": "mariadb"},
 		versionString: fixedPattern(
 			// the server version, stored before the compilation comment
-			// ("MySQL Community Server - GPL") since MySQL 8.4. MySQL 8.0
-			// keeps it apart from any string to anchor on.
-			`\x00(\d+\.\d+\.\d+)\x00+MySQL (?:Community|Enterprise|Cluster) Server`),
+			// ("MySQL Community Server - GPL") since MySQL 8.4, which the
+			// 8.0 builds do not have. MySQL 8.0 keeps its version apart from
+			// any string to anchor on, so the source file path the compiler
+			// embedded is used there, "/mysql-8.0.46/sql/mysqld.cc", as in
+			// Oracle's generic tarballs and rpm builds. A build from a
+			// directory of another name, "mysql-8.0-8.0.36" in Debian's
+			// packages, has no version.
+			//
+			// Two named groups are other products that run as mysqld.
+			// Percona Server's source path carries its full version,
+			// "/percona-server-8.0.36-28/sql/mysqld.cc". MariaDB up to 10.4
+			// stores its version as "10.4.34-MariaDB", as mariadbd does.
+			`\x00(\d+\.\d+\.\d+)\x00+MySQL (?:Community|Enterprise|Cluster) Server|/mysql-(\d+\.\d+\.\d+)/sql/mysqld\.cc\x00` +
+				`|/percona-server-(?P<percona>\d+\.\d+\.\d+-\d+)/sql/mysqld\.cc\x00` +
+				`|\x00(?P<mariadb>\d+\.\d+\.\d+)-MariaDB\x00`),
+	},
+	{
+		name:     "mongodb",
+		fileName: regexp.MustCompile(`^mongod$`),
+		symbols:  mongodSymbolVersion,
+		versionString: fixedPattern(
+			// MongoDB 4.2 to 6.0 store the version, and the git hash in the
+			// official images, right before the names of the allocator and
+			// the JavaScript engine. MongoDB 7.0 and 8.0 have no neighbour
+			// to anchor on, the version sits between strings that differ
+			// from build to build, and the binary holds many other dotted
+			// triples, such as 7.81.0, 8.5.0 and 1.2.13 of its libraries.
+			// Those are read through the symbol table, which comes first;
+			// a binary without symbols has no version, rather than a guess.
+			`\x00(\d+\.\d+\.\d+)\x00+(?:[0-9a-f]{40}\x00+)?tcmalloc\x00+mozjs\x00`),
 	},
 	{
 		name:     "mariadb",
@@ -234,29 +282,41 @@ func Identify(fs afero.Fs, b Binary) Identity {
 	}
 
 	switch {
-	case runtime != nil && runtime.metadata != nil && fs != nil && id.fromMetadata(fs, b.Path, runtime):
+	// A file beside the binary describes the file at its path. A binary
+	// replaced while it runs is no longer that file, so only its own
+	// contents are asked.
+	case runtime != nil && runtime.metadata != nil && fs != nil && b.ContentPath == "" && id.fromMetadata(fs, b.Path, runtime):
 	case b.VersionInfo != nil && peVersion(b.VersionInfo) != "":
 		id.Version = peVersion(b.VersionInfo)
 		id.VersionSource = SourcePEVersionInfo
+	case runtime != nil && runtime.symbols != nil && fs != nil && id.fromSymbols(fs, b, runtime):
 	case runtime != nil && runtime.versionString != nil && fs != nil:
-		if v, ok := scanVersionString(fs, b, runtime.versionString(fileName)); ok {
+		if v, group, ok := scanVersionString(fs, b, runtime.versionString(fileName)); ok {
 			id.Version = v
 			id.VersionSource = SourceVersionString
+			if product := runtime.products[group]; product != "" {
+				id.Name = product
+			}
 		}
 	}
 
+	// The header gives a version with a release number, "8.0.36-28", only
+	// when its compilation comment says Percona Server.
+	if runtime != nil && runtime.name == "mysql" && id.VersionSource == SourceInstallMetadata && perconaVersion.MatchString(id.Version) {
+		id.Name = "percona-server"
+	}
+
 	// MariaDB 10.0 and later and XAMPP's MariaDB 10.1 still run as mysqld.
-	// The same rules as the Windows package scan decide: the version
-	// resource's product name first, then the version (MySQL went from 5.7 to
-	// 8.0). A mysqld they can't classify stays mysql. The mariadbd.exe sibling
-	// the package scan also uses is not looked at here, since mariadbd is its
-	// own known runtime.
-	if runtime != nil && runtime.name == "mysql" {
-		productName := ""
-		if b.VersionInfo != nil {
-			productName = b.VersionInfo.ProductName
-		}
-		if mariadb, ok := packages.IsMariaDBServer(productName, id.Version); ok && mariadb {
+	// A binary with a version resource is decided by the same rules as the
+	// Windows package scan: the product name first, then the version (MySQL
+	// went from 5.7 to 8.0). A mysqld they can't classify stays mysql. The
+	// mariadbd.exe sibling the package scan also uses is not looked at here,
+	// since mariadbd is its own known runtime.
+	// Without a version resource the binary's own strings have already
+	// named MariaDB, and the version is not asked: MySQL 26.10.0 is not
+	// MariaDB.
+	if runtime != nil && id.Name == "mysql" && b.VersionInfo != nil {
+		if mariadb, ok := packages.IsMariaDBServer(b.VersionInfo.ProductName, id.Version); ok && mariadb {
 			id.Name = "mariadb"
 		}
 	}
@@ -274,6 +334,22 @@ func (id *Identity) fromMetadata(fs afero.Fs, path string, runtime *knownRuntime
 	if vendor != "" {
 		id.Vendor = vendor
 	}
+	return true
+}
+
+// fromSymbols reads the version through the runtime's symbol table reader.
+func (id *Identity) fromSymbols(fs afero.Fs, b Binary, runtime *knownRuntime) bool {
+	f, err := openContent(fs, b)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	version, ok := runtime.symbols(f)
+	if !ok {
+		return false
+	}
+	id.Version = version
+	id.VersionSource = SourceSymbolTable
 	return true
 }
 
@@ -423,17 +499,19 @@ func SHA256(fs afero.Fs, b Binary) (string, error) {
 // string. The node binary carries its version 50 MB into 123 MB.
 const maxVersionScan = 256 << 20
 
-func scanVersionString(fs afero.Fs, b Binary, re *regexp.Regexp) (string, bool) {
+// scanVersionString returns the version and the name of the group of re it
+// was found in, empty for an unnamed one.
+func scanVersionString(fs afero.Fs, b Binary, re *regexp.Regexp) (version, group string, ok bool) {
 	f, err := openContent(fs, b)
 	if err != nil {
-		return "", false
+		return "", "", false
 	}
 	defer f.Close()
-	v, err := findInReader(f, re, maxVersionScan)
+	version, group, err = findGroupInReader(f, re, maxVersionScan)
 	if err != nil {
-		return "", false
+		return "", "", false
 	}
-	return v, v != ""
+	return version, group, version != ""
 }
 
 const (
@@ -446,6 +524,14 @@ const (
 // findInReader returns the first group that matched in re's first match
 // within the first limit bytes of r, or "" when there is none.
 func findInReader(r io.Reader, re *regexp.Regexp, limit int64) (string, error) {
+	v, _, err := findGroupInReader(r, re, limit)
+	return v, err
+}
+
+// findGroupInReader is findInReader that also returns the name of the group
+// that matched.
+func findGroupInReader(r io.Reader, re *regexp.Regexp, limit int64) (string, string, error) {
+	names := re.SubexpNames()
 	buf := make([]byte, 0, scanChunk+scanOverlap)
 	chunk := make([]byte, scanChunk)
 	var read int64
@@ -454,23 +540,23 @@ func findInReader(r io.Reader, re *regexp.Regexp, limit int64) (string, error) {
 		read += int64(n)
 		buf = append(buf, chunk[:n]...)
 		if m := re.FindSubmatch(buf); len(m) > 1 {
-			for _, group := range m[1:] {
+			for i, group := range m[1:] {
 				if len(group) > 0 {
-					return string(group), nil
+					return string(group), names[i+1], nil
 				}
 			}
 		}
 		if err == io.EOF || errors.Is(err, io.ErrUnexpectedEOF) {
-			return "", nil
+			return "", "", nil
 		}
 		if err != nil {
-			return "", err
+			return "", "", err
 		}
 		if len(buf) > scanOverlap {
 			buf = append(buf[:0], buf[len(buf)-scanOverlap:]...)
 		}
 	}
-	return "", nil
+	return "", "", nil
 }
 
 // peVersion is the version of a Windows version resource: the product
@@ -493,6 +579,57 @@ func peVersion(vi *PEVersionInfo) string {
 	}
 	v, _, _ = strings.Cut(v, " ")
 	return v
+}
+
+// mysqlVersionHeader reads the version from the mysql_version.h header the
+// MySQL tarballs install beside the binary, <prefix>/bin/mysqld and
+// <prefix>/include/mysql_version.h. Only a plain version is taken: the
+// header of MariaDB carries a suffix, "10.6.18-MariaDB", and has no version
+// here rather than one of MySQL's. Percona Server's is "8.0.36-28", taken
+// only when its compilation comment names Percona Server. On Windows the
+// version resource of mysqld.exe is the source, as before.
+func mysqlVersionHeader(fs afero.Fs, path string) (string, string, bool) {
+	if strings.HasSuffix(strings.ToLower(path), ".exe") {
+		return "", "", false
+	}
+	bin, sep := dirOf(path)
+	prefix, _ := dirOf(bin)
+	f, err := fs.Open(prefix + sep + "include" + sep + "mysql_version.h")
+	if err != nil {
+		return "", "", false
+	}
+	defer f.Close()
+	v, ok := parseMysqlVersionHeader(f)
+	return v, "", ok
+}
+
+var (
+	mysqlServerVersionDefine = regexp.MustCompile(`^#define\s+MYSQL_SERVER_VERSION\s+"(\d+\.\d+\.\d+(?:-\d+)?)"\s*$`)
+	perconaCommentDefine     = regexp.MustCompile(`^#define\s+MYSQL_COMPILATION_COMMENT\s+"Percona Server[ ,(]`)
+	// perconaVersion is Percona Server's version, MySQL's with its own
+	// release number: "8.0.36-28"
+	perconaVersion = regexp.MustCompile(`^\d+\.\d+\.\d+-\d+$`)
+)
+
+// parseMysqlVersionHeader returns the server version. A version with a
+// Percona release number is returned only when the header's compilation
+// comment says Percona Server.
+func parseMysqlVersionHeader(r io.Reader) (string, bool) {
+	var version string
+	var percona bool
+	scanner := bufio.NewScanner(r)
+	for scanner.Scan() {
+		line := scanner.Text()
+		if m := mysqlServerVersionDefine.FindStringSubmatch(line); m != nil && version == "" {
+			version = m[1]
+		} else if perconaCommentDefine.MatchString(line) {
+			percona = true
+		}
+	}
+	if version == "" || (perconaVersion.MatchString(version) && !percona) {
+		return "", false
+	}
+	return version, true
 }
 
 // nodeVersionHeader reads the version from the node_version.h header the

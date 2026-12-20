@@ -10,12 +10,13 @@ import (
 	"go.mondoo.com/mql/providers/os/detector"
 	"go.mondoo.com/mql/providers/os/resources/discovery/docker_engine"
 	"go.mondoo.com/mql/providers/os/resources/discovery/mcp_servers"
+	"go.mondoo.com/mql/providers/os/resources/discovery/websites"
 )
 
 var Config = plugin.Provider{
 	Name:    "os",
 	ID:      "go.mondoo.com/mql/providers/os",
-	Version: "14.67.0",
+	Version: "14.74.0",
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
 		{ID: "go.mondoo.com/mql/providers/network", Name: "network", MinVersion: "13.4.0"},
@@ -73,6 +74,7 @@ Examples:
 				// advertising the target in --discover help does NOT enable it
 				// (opt-in only).
 				mcp_servers.DiscoveryMCPServers,
+				websites.DiscoveryWebsites,
 			},
 			Flags: []plugin.Flag{
 				{
@@ -103,6 +105,9 @@ Examples:
 `,
 			MinArgs: 1,
 			MaxArgs: 1,
+			Discovery: []string{
+				websites.DiscoveryWebsites,
+			},
 			Flags: []plugin.Flag{
 				{
 					Long:    "sudo",
@@ -164,6 +169,9 @@ Domain accounts use the down-level logon name or the user principal name:
 `,
 			MinArgs: 1,
 			MaxArgs: 1,
+			Discovery: []string{
+				websites.DiscoveryWebsites,
+			},
 			Flags: []plugin.Flag{
 				{
 					Long:    "insecure",
@@ -245,10 +253,11 @@ Scan a container registry:
   Docker Hub:
     cnspec scan container registry index.docker.io/NAMESPACE/REPOSITORY
 
-  Amazon Elastic Container Registry (ECR), using your AWS credentials:
+  Amazon Elastic Container Registry (ECR) (log in with aws ecr get-login-password,
+  or configure docker-credential-ecr-login):
     cnspec scan container registry 123456789012.dkr.ecr.us-east-1.amazonaws.com/REPOSITORY
 
-  Azure Container Registry (ACR), using your Azure credentials:
+  Azure Container Registry (ACR) (log in with az acr login):
     cnspec scan container registry NAME.azurecr.io
     cnspec scan container registry NAME.azurecr.io/REPOSITORY
 

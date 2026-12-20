@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
@@ -55,6 +56,17 @@ func TestWafScopesFor(t *testing.T) {
 	// picking either would report a partial estate as the whole one.
 	assert.Equal(t, both, wafScopesFor("Regional"))
 	assert.Equal(t, both, wafScopesFor("global"))
+}
+
+// TestWafScopeArg pins where aws.waf takes its scope from: a scope named in the
+// query wins, the connection's --scope applies when the query names none, and
+// neither means both scopes.
+func TestWafScopeArg(t *testing.T) {
+	named := map[string]*llx.RawData{"scope": llx.StringData("CLOUDFRONT")}
+	assert.Equal(t, "CLOUDFRONT", wafScopeArg(named, "REGIONAL"), "the query's scope wins over --scope")
+
+	assert.Equal(t, "REGIONAL", wafScopeArg(map[string]*llx.RawData{}, "REGIONAL"), "--scope applies when the query names none")
+	assert.Equal(t, "", wafScopeArg(map[string]*llx.RawData{}, ""), "no scope anywhere lists both")
 }
 
 // TestWafRegionsFor pins where each scope is queried. CLOUDFRONT is pinned to

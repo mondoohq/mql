@@ -39,6 +39,10 @@ type ScanConfig struct {
 	// ConnectTimeout is used to check if a connection exists in the first place.
 	// It is only used for the initial verification OSI Layer 4
 	ConnectTimeout time.Duration
+	// SkipRevocation leaves out the OCSP and CRL lookups for the certificate
+	// chain, so the test contacts only the target. Findings.Revocations then
+	// stays empty: every certificate's revocation status is unknown.
+	SkipRevocation bool
 
 	// internal scan fields that users don't configure
 	version       string
@@ -95,6 +99,43 @@ type Tester struct {
 	proto      string
 	target     string
 	domainName string
+	// skipRevocation is ScanConfig.SkipRevocation of the running Test. It lives
+	// here because the probes build their own ScanConfig per handshake.
+	skipRevocation bool
+	// StartTLS, when set, runs on every probe connection before its
+	// ClientHello: the exchange an application protocol needs before it
+	// upgrades to TLS, such as SMTP's EHLO and STARTTLS. Nil for a port that
+	// speaks TLS from the first byte.
+	StartTLS func(net.Conn) error
+}
+
+// StartTLSTimeout bounds the StartTLS exchange of one probe connection. Mail
+// servers that delay their greeting to catch clients that talk first commonly
+// wait 5 to 15 seconds. A var so tests can shorten it.
+var StartTLSTimeout = 30 * time.Second
+
+// dialProbe connects for one probe handshake, runs StartTLS when it is set,
+// and leaves the connection with the probe's response deadline.
+func (s *Tester) dialProbe() (net.Conn, error) {
+	conn, err := net.DialTimeout(s.proto, s.target, probeDialTimeout)
+	if err != nil {
+		return nil, multierr.Wrap(err, "failed to connect to target")
+	}
+	if s.StartTLS != nil {
+		if err := conn.SetDeadline(time.Now().Add(StartTLSTimeout)); err != nil {
+			conn.Close()
+			return nil, err
+		}
+		if err := s.StartTLS(conn); err != nil {
+			conn.Close()
+			return nil, multierr.Wrap(err, "failed to start TLS")
+		}
+	}
+	if err := conn.SetDeadline(time.Now().Add(probeResponseTimeout)); err != nil {
+		conn.Close()
+		return nil, err
+	}
+	return conn, nil
 }
 
 // Findings tracks the current state of tested components and their findings
@@ -187,6 +228,7 @@ func (s *Tester) Test(conf ScanConfig) error {
 	if conf.ConnectTimeout == 0 {
 		conf.ConnectTimeout = DefaultTimeout
 	}
+	s.skipRevocation = conf.SkipRevocation
 
 	// The probes write TLS records to a stream. Over UDP that is no protocol a
 	// server speaks (DTLS frames its records differently), so a bound UDP
@@ -257,7 +299,7 @@ func (s *Tester) Test(conf ScanConfig) error {
 						SecureClientRenegotiation: conf.SecureClientRenegotiation,
 					}
 					// we don't record separate per-version errors for now
-					_, _ = s.testTLS(s.proto, s.target, curConf)
+					_, _ = s.testTLS(curConf)
 				}
 
 				if conf.FakeSNI {
@@ -267,7 +309,7 @@ func (s *Tester) Test(conf ScanConfig) error {
 						FakeSNI:       conf.FakeSNI,
 					}
 					// we don't record separate per-version errors for now
-					_, _ = s.testTLS(s.proto, s.target, curConf)
+					_, _ = s.testTLS(curConf)
 				}
 			}
 		})
@@ -322,7 +364,7 @@ func (s *Tester) probeCiphers(conf *ScanConfig) error {
 
 	for round := 0; ; round++ {
 		conf.negotiatedID = ""
-		remaining, err := s.testTLS(s.proto, s.target, conf)
+		remaining, err := s.testTLS(conf)
 		if err != nil {
 			return err
 		}
@@ -380,7 +422,7 @@ func (s *Tester) probeGroup(id string) {
 		ciphersFilter: func(string) bool { return true },
 		groupProbe:    id,
 	}
-	if _, err := s.testTLS(s.proto, s.target, conf); err != nil {
+	if _, err := s.testTLS(conf); err != nil {
 		s.addError("failed to probe key exchange group " + NAMED_GROUPS[id] + ": " + err.Error())
 		return
 	}
@@ -410,15 +452,12 @@ func (s *Tester) recordGroup(id []byte) {
 // results in the Tester.
 // Returns the number of remaining ciphers to test (if so desired)
 // and any potential error
-func (s *Tester) testTLS(proto string, target string, conf *ScanConfig) (int, error) {
-	conn, err := net.DialTimeout(proto, target, probeDialTimeout)
+func (s *Tester) testTLS(conf *ScanConfig) (int, error) {
+	conn, err := s.dialProbe()
 	if err != nil {
-		return 0, multierr.Wrap(err, "failed to connect to target")
-	}
-	defer conn.Close()
-	if err := conn.SetDeadline(time.Now().Add(probeResponseTimeout)); err != nil {
 		return 0, err
 	}
+	defer conn.Close()
 
 	return s.testTLSWithConn(conn, conf)
 }
@@ -723,7 +762,7 @@ func (s *Tester) parseCertificate(data []byte, conf *ScanConfig) error {
 	}
 	s.sync.Unlock()
 
-	for i := 0; i+1 < len(certs); i++ {
+	for i := 0; !s.skipRevocation && i+1 < len(certs); i++ {
 		err := s.checkRevocation(certs[i], certs[i+1])
 		if err != nil {
 			s.addError(err.Error())

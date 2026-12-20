@@ -44,6 +44,8 @@ var unixNpmPaths = []string{
 	"/usr/lib64",
 	// Fedora and RHEL 10 nodejs streams, e.g. nodejs24-npm
 	"/usr/lib/node_modules_*",
+	// yarn and corepack in the Alpine-based Docker Hardened Images
+	"/usr/share/node_modules",
 	// Debian and Ubuntu packaged modules (node-*, npm)
 	"/usr/share/nodejs",
 	"/usr/lib/nodejs",
@@ -65,6 +67,9 @@ var unixNpmPaths = []string{
 
 var windowsNpmPaths = []string{
 	"C:\\Users\\*\\AppData\\Roaming\\npm",
+	// npm install -g run as LocalSystem (e.g. by a software deployment tool)
+	// uses the SYSTEM profile's AppData, which is not under C:\Users
+	"C:\\Windows\\System32\\config\\systemprofile\\AppData\\Roaming\\npm",
 	"C:\\Program Files\\nodejs\\node_modules\\npm",
 	"C:\\Users\\*\\node_modules",
 }
@@ -204,7 +209,11 @@ func collectNpmPackagesInPaths(runtime *plugin.Runtime, fs afero.Fs, paths []str
 		// Debian's module directories (/usr/share/nodejs, over 1,500
 		// packages) are not searched below each package: every package there
 		// belongs to a Debian package, and one more round trip per package
-		// would double the time a scan over SSH takes.
+		// would double the time a scan over SSH takes. The exception is a
+		// package whose manifest says it ships its dependencies inside it,
+		// such as the npm that Docker Hardened Images install in
+		// /usr/lib/nodejs: those dependencies belong to no other package and
+		// are on disk only there.
 		nested := isNodeModulesDir(p)
 		for _, pkg := range nodeModuleRootPackages(fs, p) {
 			bom, err := (&packagejson.Extractor{Installed: true}).Parse(bytes.NewReader(pkg.manifest), pkg.manifestPath)
@@ -213,7 +222,7 @@ func collectNpmPackagesInPaths(runtime *plugin.Runtime, fs afero.Fs, paths []str
 				continue
 			}
 			addBom(bom)
-			if nested {
+			if nested || declaresBundledDependencies(pkg.manifest) {
 				addNested(filepath.Dir(pkg.manifestPath))
 			}
 		}

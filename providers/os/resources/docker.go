@@ -7,10 +7,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"sync"
 
 	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/swarm"
 	"github.com/moby/moby/api/types/system"
 	"github.com/moby/moby/client"
 	"github.com/rs/zerolog/log"
@@ -393,6 +395,76 @@ func (e *mqlDockerEngine) id() (string, error) {
 	return "docker.engine", nil
 }
 
+// initDockerSwarm resolves a bare `docker.swarm` through docker's accessor,
+// which fills it.
+func initDockerSwarm(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if len(args) > 0 {
+		return args, nil, nil
+	}
+	d, err := NewResource(runtime, "docker", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, nil, err
+	}
+	sw := d.(*mqlDocker).GetSwarm()
+	if sw.Error != nil {
+		return nil, nil, sw.Error
+	}
+	return nil, sw.Data, nil
+}
+
+// swarm reads the host's swarm state from the engine's system information,
+// the same call docker.engine reads.
+func (p *mqlDocker) swarm() (*mqlDockerSwarm, error) {
+	e := p.GetEngine()
+	if e.Error != nil {
+		return nil, e.Error
+	}
+	info, err := e.Data.info()
+	if err != nil {
+		return nil, err
+	}
+	o, err := CreateResource(p.MqlRuntime, "docker.swarm", dockerSwarmArgs(info.Swarm))
+	if err != nil {
+		return nil, err
+	}
+	return o.(*mqlDockerSwarm), nil
+}
+
+// dockerSwarmArgs maps the Swarm object of the engine's system information to
+// docker.swarm's fields. Only a manager carries the cluster; its settings are
+// null elsewhere, not false or zero, since a worker cannot read them.
+func dockerSwarmArgs(s swarm.Info) map[string]*llx.RawData {
+	managers := make([]any, 0, len(s.RemoteManagers))
+	for _, m := range s.RemoteManagers {
+		managers = append(managers, m.Addr)
+	}
+	args := map[string]*llx.RawData{
+		"localNodeState":         llx.StringData(string(s.LocalNodeState)),
+		"nodeId":                 llx.StringData(s.NodeID),
+		"nodeAddr":               llx.StringData(s.NodeAddr),
+		"manager":                llx.BoolData(s.ControlAvailable),
+		"error":                  llx.StringData(s.Error),
+		"managerAddresses":       llx.ArrayData(managers, types.String),
+		"clusterId":              llx.NilData,
+		"autoLockManagers":       llx.NilData,
+		"nodeCertExpirySeconds":  llx.NilData,
+		"heartbeatPeriodSeconds": llx.NilData,
+	}
+	if c := s.Cluster; c != nil {
+		args["clusterId"] = llx.StringData(c.ID)
+		args["autoLockManagers"] = llx.BoolData(c.Spec.EncryptionConfig.AutoLockManagers)
+		args["nodeCertExpirySeconds"] = llx.IntData(int64(c.Spec.CAConfig.NodeCertExpiry.Seconds()))
+		args["heartbeatPeriodSeconds"] = llx.IntData(int64(c.Spec.Dispatcher.HeartbeatPeriod.Seconds()))
+	}
+	return args
+}
+
+// id is fixed: a docker resource reaches one engine, which is in at most one
+// swarm.
+func (s *mqlDockerSwarm) id() (string, error) {
+	return "docker.swarm", nil
+}
+
 // dockerEngineName names the engine from the components its version lists:
 // Podman's Docker-compatible API reports a "Podman Engine" component.
 func dockerEngineName(components []string) string {
@@ -417,6 +489,16 @@ func (p *mqlDockerContainer) running() (*llx.AssetValue, error) {
 	if !p.isRunning() {
 		p.Running.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
+	}
+	// MqlAsset connects to the container through the daemon on the machine
+	// running mql. A container of a remote target's daemon is not there.
+	streamer, err := dockerDaemonReach(p.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	if streamer != nil {
+		return nil, llx.NotApplicable(errors.New(
+			"connecting to a container as its own asset needs its Docker daemon on the machine running mql, not on the scanned host"))
 	}
 	return &llx.AssetValue{
 		ResourceType: p.MqlName(),
@@ -464,14 +546,20 @@ func (p *mqlDockerContainer) id() (string, error) {
 	return p.Id.Data, nil
 }
 
-// dockerClient builds a client from the provider process's own environment, so
-// it always reaches the daemon on the machine running mql. That is the asset's
-// daemon only when the connection is local or docker-backed; on any other
-// transport the resource would report the scanner's images and containers as
+// dockerClient builds a client for the asset's Docker daemon. On a local or
+// docker-backed connection that is the daemon the provider process reaches
+// from its own environment. On a connection that runs commands on a remote
+// target, such as SSH, it is the target's daemon, reached through the docker
+// CLI on the target (dockerStreamClient). Any other transport has no daemon to
+// reach: the scanner's own daemon would report its images and containers as
 // the scanned host's.
 func dockerClient(runtime *plugin.Runtime) (*client.Client, error) {
-	if err := checkDockerDaemonIsTheAssets(runtime); err != nil {
+	streamer, err := dockerDaemonReach(runtime)
+	if err != nil {
 		return nil, err
+	}
+	if streamer != nil {
+		return dockerStreamClient(runtime, streamer)
 	}
 
 	// Honor DOCKER_HOST and the active docker CLI context (rootless / remote),
@@ -483,6 +571,37 @@ func dockerClient(runtime *plugin.Runtime) (*client.Client, error) {
 		return nil, err
 	}
 	log.Debug().Msgf("docker client> negotiated API version %s", cl.ClientVersion())
+	return cl, nil
+}
+
+// dockerStreamClient reaches the daemon of a remote target by running
+// `docker system dial-stdio` there for each connection the client opens, with
+// the connection's sudo settings, the way `docker -H ssh://host` does. The
+// daemon's socket is usually root:docker 0660, so a login user outside the
+// docker group needs sudo for it.
+//
+// One client serves the whole scan: it keeps idle streams for the next
+// request, so the many short calls of a scan (a container inspect per
+// container) do not each start a new command on the target.
+func dockerStreamClient(runtime *plugin.Runtime, streamer shared.ConnectionWithCommandStream) (*client.Client, error) {
+	r, err := NewResource(runtime, "docker", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	d := r.(*mqlDocker)
+	d.streamClientLock.Lock()
+	defer d.streamClientLock.Unlock()
+	if d.streamClient != nil {
+		return d.streamClient, nil
+	}
+	cl, err := dockerclient.NewNegotiatedStreamClient(context.Background(), func(ctx context.Context) (io.ReadWriteCloser, error) {
+		return streamer.StreamCommand(ctx, dockerclient.DialStdioCommand)
+	})
+	if err != nil {
+		return nil, err
+	}
+	log.Debug().Msgf("docker client> negotiated API version %s with the target's daemon", cl.ClientVersion())
+	d.streamClient = cl
 	return cl, nil
 }
 
@@ -501,15 +620,20 @@ var dockerLocalDaemonConnections = map[shared.ConnectionType]struct{}{
 	"mock":                        {},
 }
 
-func checkDockerDaemonIsTheAssets(runtime *plugin.Runtime) error {
+// dockerDaemonReach says how the asset's daemon is reached: nil for the daemon
+// the provider process reaches itself, the connection's command streams for a
+// remote target that runs commands, else an error.
+func dockerDaemonReach(runtime *plugin.Runtime) (shared.ConnectionWithCommandStream, error) {
 	conn, ok := runtime.Connection.(shared.Connection)
 	if !ok {
-		return nil
+		return nil, nil
 	}
 	if _, ok := dockerLocalDaemonConnections[conn.Type()]; ok {
-		return nil
+		return nil, nil
 	}
-	return fmt.Errorf(
-		"the docker resource reads the Docker daemon on the machine running mql, which is not the daemon of this %s connection",
-		conn.Type())
+	if streamer, ok := conn.(shared.ConnectionWithCommandStream); ok && conn.Capabilities().Has(shared.Capability_RunCommand) {
+		return streamer, nil
+	}
+	return nil, llx.NotApplicable(fmt.Errorf(
+		"the docker resource cannot reach a Docker daemon over this %s connection", conn.Type()))
 }

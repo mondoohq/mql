@@ -274,6 +274,7 @@ func TestVolumePersistentVolumeClaim(t *testing.T) {
 		"cache":  "apps/scratch-cache",
 		"gone":   "",
 		"tmp":    "",
+		"sticky": "",
 	}, claimOf(vols.Data))
 
 	obj, err = NewResource(runtime, "k8s.deployment", map[string]*llx.RawData{
@@ -284,4 +285,52 @@ func TestVolumePersistentVolumeClaim(t *testing.T) {
 	vols = obj.(*mqlK8sDeployment).GetVolumes()
 	require.NoError(t, vols.Error)
 	assert.Equal(t, map[string]string{"cache": ""}, claimOf(vols.Data))
+}
+
+// TestVolumeEmptyDirMode checks that an emptyDir's mode reads as its integer
+// value and that an unset mode stays null.
+// Synthetic: a manifest with mode 01777 (EmptyDirVolumeMode, Beta in
+// Kubernetes 1.38); no cluster showed this.
+func TestVolumeEmptyDirMode(t *testing.T) {
+	runtime := storageEdgesRuntime(t)
+	obj, err := NewResource(runtime, "k8s.pod", map[string]*llx.RawData{
+		"name":      llx.StringData("scratch"),
+		"namespace": llx.StringData("apps"),
+	})
+	require.NoError(t, err)
+	vols := obj.(*mqlK8sPod).GetVolumes()
+	require.NoError(t, vols.Error)
+	byName := map[string]*mqlK8sVolume{}
+	for _, v := range vols.Data {
+		byName[v.(*mqlK8sVolume).Name.Data] = v.(*mqlK8sVolume)
+	}
+	require.Contains(t, byName, "sticky")
+	assert.Equal(t, int64(0o1777), byName["sticky"].EmptyDirMode.Data)
+	assert.NotZero(t, byName["tmp"].EmptyDirMode.State&plugin.StateIsNull, "emptyDir without mode")
+	assert.NotZero(t, byName["shared"].EmptyDirMode.State&plugin.StateIsNull, "not an emptyDir")
+	assert.NotZero(t, byName["tmp"].DefaultFileUser.State&plugin.StateIsNull, "emptyDir has no file owner")
+}
+
+// TestVolumeFileUsers checks the owner UIDs of atomically written volume files.
+// Synthetic: sources shaped after the k8s.io/api v0.38.0 types
+// (AtomicWriteVolumeUserFields, Beta in Kubernetes 1.38); no cluster showed this.
+func TestVolumeFileUsers(t *testing.T) {
+	uid := func(v int64) *int64 { return &v }
+
+	assert.Nil(t, volumeDefaultFileUser(corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}))
+	assert.Nil(t, volumeDefaultFileUser(corev1.VolumeSource{Secret: &corev1.SecretVolumeSource{}}))
+	assert.Equal(t, int64(1000), *volumeDefaultFileUser(corev1.VolumeSource{Secret: &corev1.SecretVolumeSource{DefaultUser: uid(1000)}}))
+	assert.Equal(t, int64(2000), *volumeDefaultFileUser(corev1.VolumeSource{Projected: &corev1.ProjectedVolumeSource{DefaultUser: uid(2000)}}))
+
+	assert.Equal(t, []any{}, volumeFileUsers(corev1.VolumeSource{ConfigMap: &corev1.ConfigMapVolumeSource{
+		Items: []corev1.KeyToPath{{Key: "a", Path: "a"}},
+	}}), "items without an owner")
+
+	projected := corev1.VolumeSource{Projected: &corev1.ProjectedVolumeSource{Sources: []corev1.VolumeProjection{
+		{Secret: &corev1.SecretProjection{Items: []corev1.KeyToPath{{Key: "a", Path: "a", User: uid(0)}, {Key: "b", Path: "b", User: uid(1000)}}}},
+		{ConfigMap: &corev1.ConfigMapProjection{Items: []corev1.KeyToPath{{Key: "c", Path: "c", User: uid(1000)}}}},
+		{DownwardAPI: &corev1.DownwardAPIProjection{Items: []corev1.DownwardAPIVolumeFile{{Path: "labels", User: uid(3000)}}}},
+		{ServiceAccountToken: &corev1.ServiceAccountTokenProjection{Path: "token", User: uid(4000)}},
+	}}}
+	assert.Equal(t, []any{int64(0), int64(1000), int64(3000), int64(4000)}, volumeFileUsers(projected))
 }

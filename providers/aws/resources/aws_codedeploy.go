@@ -349,6 +349,25 @@ func (dg *mqlAwsCodedeployDeploymentGroup) loadBalancerInfo() (any, error) {
 	return convert.JsonToDict(dg.sdkData.LoadBalancerInfo)
 }
 
+func (dg *mqlAwsCodedeployDeploymentGroup) deploymentQueueEnabled() (bool, error) {
+	enabled := codedeployQueueEnabled(dg.sdkData.DeploymentQueue)
+	if enabled == nil {
+		dg.DeploymentQueueEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *enabled, nil
+}
+
+// codedeployQueueEnabled reads a deployment group's queue setting. It is nil
+// when the group reports no queue setting.
+func codedeployQueueEnabled(q *codedeploytypes.DeploymentQueue) *bool {
+	if q == nil || q.Status == "" {
+		return nil
+	}
+	enabled := q.Status == codedeploytypes.DeploymentQueueStatusEnabled
+	return &enabled
+}
+
 func (dg *mqlAwsCodedeployDeploymentGroup) autoScalingProcessesToSuspend() ([]any, error) {
 	return codedeployProcessesToSuspend(dg.sdkData.Ec2DeploymentOptions), nil
 }
@@ -416,6 +435,55 @@ func (d *mqlAwsCodedeployDeployment) rollbackInfo() (any, error) {
 	return convert.JsonToDict(d.sdkData.RollbackInfo)
 }
 
+func (d *mqlAwsCodedeployDeployment) priority() (string, error) {
+	if d.sdkData.Priority == "" {
+		d.Priority.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return string(d.sdkData.Priority), nil
+}
+
+func (d *mqlAwsCodedeployDeployment) waitReason() (string, error) {
+	if d.sdkData.WaitInfo == nil || d.sdkData.WaitInfo.Reason == "" {
+		d.WaitReason.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return string(d.sdkData.WaitInfo.Reason), nil
+}
+
+func (d *mqlAwsCodedeployDeployment) waitingBehindDeployment() (*mqlAwsCodedeployDeployment, error) {
+	var behindId string
+	if d.sdkData.WaitInfo != nil {
+		behindId = aws.ToString(d.sdkData.WaitInfo.WaitingBehindDeploymentId)
+	}
+	if behindId == "" {
+		d.WaitingBehindDeployment.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	// The blocking deployment runs in the same deployment group, so when the
+	// group's deployments were listed it is already in the cache.
+	conn := d.MqlRuntime.Connection.(*connection.AwsConnection)
+	behindArn := codedeployDeploymentArn(d.Region.Data, conn.AccountId(), d.ApplicationName.Data, d.DeploymentGroupName.Data, behindId)
+	if cached := cachedByArn(d.MqlRuntime, ResourceAwsCodedeployDeployment, behindArn); cached != nil {
+		return cached.(*mqlAwsCodedeployDeployment), nil
+	}
+	dep, err := getDeploymentResource(d.MqlRuntime, d.Region.Data, &d.ApplicationName.Data, &d.DeploymentGroupName.Data, &behindId)
+	if err != nil {
+		return nil, err
+	}
+	if dep == nil {
+		d.WaitingBehindDeployment.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return dep, nil
+}
+
+// codedeployDeploymentArn builds the synthetic ARN that keys a deployment.
+// CodeDeploy has no deployment ARN of its own.
+func codedeployDeploymentArn(region, accountId, appName, groupName, deploymentId string) string {
+	return fmt.Sprintf("arn:aws:codedeploy:%s:%s:deployment/%s/%s/%s", region, accountId, appName, groupName, deploymentId)
+}
+
 // Helper function to list deployments
 func listDeployments(runtime *plugin.Runtime, region string, appName, dgName *string) ([]any, error) {
 	conn := runtime.Connection.(*connection.AwsConnection)
@@ -445,11 +513,8 @@ func listDeployments(runtime *plugin.Runtime, region string, appName, dgName *st
 
 			for _, depInfo := range batchGetOutput.DeploymentsInfo {
 				// Construct a synthetic ARN or use deploymentId for uniqueness
-				syntheticArn := fmt.Sprintf(
-					"arn:aws:codedeploy:%s:%s:deployment/%s/%s/%s",
-					region, conn.AccountId(), aws.ToString(depInfo.ApplicationName),
-					aws.ToString(depInfo.DeploymentGroupName), aws.ToString(depInfo.DeploymentId),
-				)
+				syntheticArn := codedeployDeploymentArn(region, conn.AccountId(), aws.ToString(depInfo.ApplicationName),
+					aws.ToString(depInfo.DeploymentGroupName), aws.ToString(depInfo.DeploymentId))
 
 				args := map[string]*llx.RawData{
 					"__id":                          llx.StringData(syntheticArn),
@@ -515,8 +580,8 @@ func getDeploymentResource(runtime *plugin.Runtime, region string, appName, dgNa
 		return nil, nil // Deployment info not found
 	}
 	depInfo := getOutput.DeploymentInfo
-	syntheticArn := fmt.Sprintf("arn:aws:codedeploy:%s:%s:deployment/%s/%s/%s",
-		region, conn.AccountId(), aws.ToString(depInfo.ApplicationName), aws.ToString(depInfo.DeploymentGroupName), aws.ToString(depInfo.DeploymentId))
+	syntheticArn := codedeployDeploymentArn(region, conn.AccountId(), aws.ToString(depInfo.ApplicationName),
+		aws.ToString(depInfo.DeploymentGroupName), aws.ToString(depInfo.DeploymentId))
 
 	args := map[string]*llx.RawData{
 		"__id":                          llx.StringData(syntheticArn),

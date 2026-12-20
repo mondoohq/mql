@@ -14,6 +14,7 @@ import (
 	plugin "github.com/hashicorp/go-plugin"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/diagnostics"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/encoding"
@@ -119,6 +120,20 @@ func (m *GRPCClient) ResolveAsset(req *ResolveAssetReq) (*ResolveAssetRes, error
 	return m.client.ResolveAsset(context.Background(), req)
 }
 
+// diagnosticsTimeout bounds a Diagnostics call. Stopping writes the profiles
+// to disk, which can take a few seconds for a large heap; a provider that
+// does not answer in this time is reported without diagnostics rather than
+// holding up the caller's shutdown.
+const diagnosticsTimeout = 30 * time.Second
+
+// Diagnostics implements DiagnosticsClient. A provider built before the RPC
+// existed answers with codes.Unimplemented.
+func (m *GRPCClient) Diagnostics(req *DiagnosticsReq) (*DiagnosticsRes, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), diagnosticsTimeout)
+	defer cancel()
+	return m.client.Diagnostics(ctx, req)
+}
+
 // recoverPanic converts a panic into a gRPC Internal error. The full stack
 // trace is logged locally; only a short message is sent over the wire.
 // The message is prefixed with "panic in provider " so the caller can
@@ -170,6 +185,14 @@ func (m *GRPCServer) ResolveAsset(ctx context.Context, req *ResolveAssetReq) (re
 	defer recoverPanic("ResolveAsset", &err)
 	defer m.trackRequest()()
 	return m.Impl.ResolveAsset(req)
+}
+
+// Diagnostics is answered here for the whole process rather than by the
+// provider implementation: counters and profiles belong to the process.
+func (m *GRPCServer) Diagnostics(ctx context.Context, req *DiagnosticsReq) (resp *DiagnosticsRes, err error) {
+	defer recoverPanic("Diagnostics", &err)
+	defer m.trackRequest()()
+	return HandleDiagnostics(req), nil
 }
 
 func (m *GRPCServer) ParseCLI(ctx context.Context, req *ParseCLIReq) (resp *ParseCLIRes, err error) {
@@ -247,7 +270,16 @@ func (m *GRPCServer) MockConnect(ctx context.Context, req *ConnectReq) (resp *Co
 
 func (m *GRPCServer) Shutdown(ctx context.Context, req *ShutdownReq) (resp *ShutdownRes, err error) {
 	defer recoverPanic("Shutdown", &err)
-	return m.Impl.Shutdown(req)
+	resp, err = m.Impl.Shutdown(req)
+	// The caller kills the process right after Shutdown returns. Stop
+	// diagnostics here, after the provider's own shutdown work, so a CPU
+	// profile that is still running is flushed to disk instead of left
+	// truncated. A caller that wanted the counters has already asked for
+	// them; this only matters for the profiles.
+	if diagnostics.Enabled() {
+		diagnostics.Stop()
+	}
+	return resp, err
 }
 
 func (m *GRPCServer) GetData(ctx context.Context, req *DataReq) (resp *DataRes, err error) {

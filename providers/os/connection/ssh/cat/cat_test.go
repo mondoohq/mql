@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/kballard/go-shellquote"
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
@@ -186,4 +187,48 @@ func TestCatFsStatDanglingSymlink(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, ok)
 	assert.NotZero(t, fi.Mode()&os.ModeSymlink)
+}
+
+// readlinkRunner answers `readlink` for the links it knows and fails, as
+// readlink does, for anything else.
+type readlinkRunner struct {
+	links    map[string]string
+	commands []string
+}
+
+func (r *readlinkRunner) RunCommand(command string) (*shared.Command, error) {
+	r.commands = append(r.commands, command)
+	args, err := shellquote.Split(command)
+	if err != nil || len(args) != 2 || args[0] != "readlink" {
+		return nil, errors.New("unexpected command " + command)
+	}
+	target, ok := r.links[args[1]]
+	if !ok {
+		return &shared.Command{Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}, ExitStatus: 1}, nil
+	}
+	return &shared.Command{Stdout: bytes.NewBufferString(target + "\n"), Stderr: &bytes.Buffer{}}, nil
+}
+
+func TestCatFsReadlink(t *testing.T) {
+	// Measured: `readlink /proc/1/ns/mnt` over ssh on a Debian 13 host,
+	// 2026-12-16.
+	r := &readlinkRunner{links: map[string]string{
+		"/proc/1/ns/mnt": "mnt:[4026531832]",
+		"./-dash":        "target",
+	}}
+	catfs := cat.New(r)
+	var _ afero.LinkReader = catfs
+
+	got, err := catfs.ReadlinkIfPossible("/proc/1/ns/mnt")
+	require.NoError(t, err)
+	assert.Equal(t, "mnt:[4026531832]", got)
+
+	// Synthetic: a name starting with a dash is not read as an option, and
+	// a path that is not a link is an error.
+	got, err = catfs.ReadlinkIfPossible("-dash")
+	require.NoError(t, err)
+	assert.Equal(t, "target", got)
+	_, err = catfs.ReadlinkIfPossible("/etc/host name; id")
+	assert.ErrorIs(t, err, os.ErrInvalid)
+	assert.Equal(t, `readlink '/etc/host name; id'`, r.commands[len(r.commands)-1])
 }

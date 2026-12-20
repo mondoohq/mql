@@ -4,6 +4,7 @@
 package packages
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -403,6 +404,14 @@ func ResolveSystemPkgManagers(conn shared.Connection) ([]OperatingSystemPkgManag
 	// of oraInst.loc/oratab on Unix and a registry read on Windows (see
 	// oracle_packages.go).
 	if pm := resolveOraclePkgManager(conn, asset.Platform); pm != nil {
+		pms = append(pms, pm)
+	}
+
+	// Zabbix built from source (the official Zabbix container images, a
+	// `make install`) is in no package database either. The probe is a Stat
+	// of the component paths; the managers resolved so far are the ones it
+	// asks whether a package owns a Zabbix file (see zabbix_packages.go).
+	if pm := resolveZabbixPkgManager(conn, asset.Platform, slices.Clone(pms)); pm != nil {
 		pms = append(pms, pm)
 	}
 

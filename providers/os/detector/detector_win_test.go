@@ -355,7 +355,11 @@ func peWithMachine(machine uint16) []byte {
 	b = append(b, "PE\x00\x00"...)
 	hdr := make([]byte, 20)
 	binary.LittleEndian.PutUint16(hdr[0:], machine)
-	return append(b, hdr...)
+	b = append(b, hdr...)
+	// debug/pe reads the first 96 bytes in one ReadAt, and a short read
+	// returns io.EOF from an os.File or bytes.Reader; afero's MemMapFs does
+	// too from v1.16. Pad to that size, as any real PE file is larger.
+	return append(b, make([]byte, 96-len(b))...)
 }
 
 type archHive map[string]registry.RegistryKeyItem

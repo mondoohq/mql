@@ -265,6 +265,7 @@ func (r *mqlStackitLoadBalancer) targetPools() ([]any, error) {
 			"sessionPersistence":                   llx.DictData(toDict(tp.GetSessionPersistence())),
 			"healthCheckTlsEnabled":                llx.BoolDataPtr(hcTls),
 			"healthCheckSkipCertificateValidation": llx.BoolDataPtr(hcSkip),
+			"healthCheckConnectionReuseDisabled":   llx.BoolDataPtr(poolHealthCheckConnectionReuseDisabled(tp)),
 			"sessionPersistenceSourceIp":           llx.BoolDataPtr(poolSessionPersistenceSourceIp(tp)),
 		}
 		res, err := CreateResource(r.MqlRuntime, "stackit.loadBalancer.targetPool", args)

@@ -4,14 +4,17 @@
 package resources
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/DataDog/datadog-api-client-go/v2/api/datadogV1"
 	"github.com/DataDog/datadog-api-client-go/v2/api/datadogV2"
+	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -892,6 +895,118 @@ func userTeamUserId(membership datadogV2.UserTeam) string {
 		return ""
 	}
 	return data.GetId()
+}
+
+const teamHierarchyMemberPageSize = int64(100)
+
+// teamHierarchyMemberLister is the part of TeamsApi the hierarchy walk needs.
+type teamHierarchyMemberLister interface {
+	ListTeamHierarchyMembers(ctx context.Context, teamId string, o ...datadogV2.ListTeamHierarchyMembersOptionalParameters) (datadogV2.TeamHierarchyMembersResponse, *http.Response, error)
+}
+
+// listTeamHierarchyMembers walks every page of a team's direct and inherited
+// members, service accounts included. Pages are numbered from 0 and the
+// response reports the total.
+func listTeamHierarchyMembers(ctx context.Context, api teamHierarchyMemberLister, teamId string) ([]datadogV2.TeamHierarchyMember, *http.Response, error) {
+	return walkPagedList("team hierarchy members", teamHierarchyMemberPageSize,
+		func(m datadogV2.TeamHierarchyMember) string { return m.Id },
+		func(page int64) ([]datadogV2.TeamHierarchyMember, int64, *http.Response, error) {
+			resp, httpResp, err := api.ListTeamHierarchyMembers(ctx, teamId,
+				*datadogV2.NewListTeamHierarchyMembersOptionalParameters().
+					WithFilterIncludeServiceAccounts(true).
+					WithPageNumber(page).
+					WithPageSize(teamHierarchyMemberPageSize))
+			if err != nil {
+				return nil, 0, httpResp, err
+			}
+			var total int64
+			switch page := resp.Meta.Page; {
+			case page.TeamHierarchyMembersNumberPage != nil:
+				total = page.TeamHierarchyMembersNumberPage.Total
+			case page.TeamHierarchyMembersOffsetPage != nil:
+				total = page.TeamHierarchyMembersOffsetPage.Total
+			}
+			return resp.Data, total, httpResp, nil
+		})
+}
+
+// teamEffectiveMemberArgs maps one hierarchy member. The member and team
+// references are returned separately for the accessors to resolve.
+func teamEffectiveMemberArgs(teamId string, m datadogV2.TeamHierarchyMember) (args map[string]*llx.RawData, userId, sourceTeamId string) {
+	if id := m.Relationships.User.Data.Id; id != uuid.Nil {
+		userId = id.String()
+	}
+	if id := m.Relationships.Team.Data.Id; id != uuid.Nil {
+		sourceTeamId = id.String()
+	}
+	return map[string]*llx.RawData{
+		"__id":          llx.StringData("datadog.team/" + teamId + "/effectiveMember/" + m.Id),
+		"direct":        llx.BoolData(m.Attributes.IsDirect),
+		"directRole":    llx.StringDataPtr(m.Attributes.DirectRole.Get()),
+		"provisionedBy": llx.StringDataPtr(m.Attributes.ProvisionedBy.Get()),
+	}, userId, sourceTeamId
+}
+
+func (r *mqlDatadogTeam) effectiveMembers() ([]any, error) {
+	conn := r.MqlRuntime.Connection.(*connection.DatadogConnection)
+	members, httpResp, err := listTeamHierarchyMembers(conn.AuthCtx(), datadogV2.NewTeamsApi(conn.ApiClient()), r.Id.Data)
+	if err != nil {
+		if isForbidden(httpResp) {
+			return nil, llx.Forbidden(err, llx.WithPermissions("teams_read"))
+		}
+		return nil, err
+	}
+
+	out := make([]any, 0, len(members))
+	for _, m := range members {
+		args, userId, sourceTeamId := teamEffectiveMemberArgs(r.Id.Data, m)
+		res, err := CreateResource(r.MqlRuntime, "datadog.team.effectiveMember", args)
+		if err != nil {
+			return nil, err
+		}
+		member := res.(*mqlDatadogTeamEffectiveMember)
+		member.cacheUserId = userId
+		member.cacheTeamId = sourceTeamId
+		out = append(out, member)
+	}
+	return out, nil
+}
+
+type mqlDatadogTeamEffectiveMemberInternal struct {
+	cacheUserId string
+	cacheTeamId string
+}
+
+func (r *mqlDatadogTeamEffectiveMember) user() (*mqlDatadogUser, error) {
+	return resolveUserRef(r.MqlRuntime, r.cacheUserId, &r.User)
+}
+
+// team resolves the team the membership comes from against the cached team
+// list rather than one lookup per member.
+func (r *mqlDatadogTeamEffectiveMember) team() (*mqlDatadogTeam, error) {
+	if r.cacheTeamId == "" {
+		r.Team.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	root, err := datadogRoot(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	teams, err := root.fetchTeams()
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range teams {
+		if t.GetId() == r.cacheTeamId {
+			res, err := CreateResource(r.MqlRuntime, "datadog.team", teamArgs(t))
+			if err != nil {
+				return nil, err
+			}
+			return res.(*mqlDatadogTeam), nil
+		}
+	}
+	r.Team.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
 }
 
 // --- Key ownership ---

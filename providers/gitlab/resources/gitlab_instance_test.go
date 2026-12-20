@@ -750,3 +750,108 @@ func TestDecodeHooksKeepsUnreportedDeployTokenEventsNull(t *testing.T) {
 	assert.Nil(t, presence[2].ResourceDeployTokenEvents,
 		"a release that does not carry the attribute must read null, not 'trigger switched off'")
 }
+
+func TestInstanceSettingsPolicyDecodesEndpointRateLimits(t *testing.T) {
+	// Synthetic: attribute names from the GitLab application settings API
+	// (client-go v3.70.0 Settings tags); no live instance was read. Every
+	// attribute gets a distinct value, so a tag or arg pointing at a neighbour
+	// fails instead of matching by accident.
+	cases := []struct {
+		attribute string
+		field     string
+		value     int64
+	}{
+		{"system_hooks_create_limit", "systemHooksCreateLimit", 101},
+		{"group_hooks_create_limit", "groupHooksCreateLimit", 102},
+		{"project_hooks_create_limit", "projectHooksCreateLimit", 103},
+		{"members_delete_limit", "membersDeleteLimit", 104},
+		{"runner_manager_creation_limit", "runnerManagerCreationLimit", 105},
+		{"project_relations_export_limit", "projectRelationsExportLimit", 106},
+		{"project_relations_export_download_limit", "projectRelationsExportDownloadLimit", 107},
+		{"group_relations_export_limit", "groupRelationsExportLimit", 108},
+		{"group_relations_export_download_limit", "groupRelationsExportDownloadLimit", 109},
+		{"project_repositories_blame_limit", "projectRepositoriesBlameLimit", 110},
+		{"project_repositories_blame_unauthenticated_limit", "projectRepositoriesBlameUnauthenticatedLimit", 111},
+		{"github_gists_import_limit", "githubGistsImportLimit", 112},
+		{"groups_api_limit", "groupsApiLimit", 113},
+		{"group_api_limit", "groupApiLimit", 114},
+		{"group_projects_api_limit", "groupProjectsApiLimit", 115},
+		{"group_invited_groups_api_limit", "groupInvitedGroupsApiLimit", 116},
+		{"group_shared_groups_api_limit", "groupSharedGroupsApiLimit", 117},
+		{"group_archive_unarchive_api_limit", "groupArchiveUnarchiveApiLimit", 118},
+		{"projects_api_limit", "projectsApiLimit", 119},
+		{"project_api_limit", "projectApiLimit", 120},
+		{"project_members_api_limit", "projectMembersApiLimit", 121},
+		{"project_invited_groups_api_limit", "projectInvitedGroupsApiLimit", 122},
+		{"user_projects_api_limit", "userProjectsApiLimit", 123},
+		{"user_contributed_projects_api_limit", "userContributedProjectsApiLimit", 124},
+		{"user_starred_projects_api_limit", "userStarredProjectsApiLimit", 125},
+		{"create_organization_api_limit", "createOrganizationApiLimit", 126},
+		{"notes_create_limit", "notesCreateLimit", 127},
+		{"notes_update_limit", "notesUpdateLimit", 128},
+		{"discussions_resolve_limit", "discussionsResolveLimit", 129},
+		{"draft_notes_create_limit", "draftNotesCreateLimit", 130},
+		{"merge_requests_create_limit", "mergeRequestsCreateLimit", 131},
+		{"job_cancel_limit_per_user_project", "jobCancelLimitPerUserProject", 0},
+	}
+
+	payload := map[string]any{}
+	for _, c := range cases {
+		payload[c.attribute] = c.value
+	}
+	raw, err := json.Marshal(payload)
+	require.NoError(t, err)
+
+	policy := &instanceSettingsPolicy{}
+	require.NoError(t, json.Unmarshal(raw, policy))
+	args := map[string]*llx.RawData{}
+	setInstanceSettingsPolicyArgs(args, policy)
+
+	for _, c := range cases {
+		require.Contains(t, args, c.field)
+		assert.Equal(t, c.value, args[c.field].Value, "%s from %s", c.field, c.attribute)
+	}
+}
+
+func TestInstanceSettingsPolicyMemberPromotionManagement(t *testing.T) {
+	// Synthetic: the attribute name GitLab reports; no live instance was read.
+	for _, want := range []bool{true, false} {
+		policy := &instanceSettingsPolicy{}
+		require.NoError(t, json.Unmarshal([]byte(`{"enable_member_promotion_management":`+strconv.FormatBool(want)+`}`), policy))
+		args := map[string]*llx.RawData{}
+		setInstanceSettingsPolicyArgs(args, policy)
+		assert.Equal(t, want, args["memberPromotionManagementEnabled"].Value)
+	}
+
+	// Synthetic: Free, Premium, and older instances omit the attribute.
+	args := map[string]*llx.RawData{}
+	setInstanceSettingsPolicyArgs(args, &instanceSettingsPolicy{})
+	assert.Nil(t, args["memberPromotionManagementEnabled"].Value,
+		"an instance that does not report the setting must read null, not 'approval not required'")
+}
+
+func TestInstanceSettingsPolicyNotesCreateLimitAllowlist(t *testing.T) {
+	cases := []struct {
+		name    string
+		payload string
+		want    any
+	}{
+		// Synthetic: the separators GitLab's settings API documents for the raw form.
+		{"comma separated", `{"notes_create_limit_allowlist_raw":"alice,bob"}`, []any{"alice", "bob"}},
+		{"newline separated", `{"notes_create_limit_allowlist_raw":"alice\nbob\n"}`, []any{"alice", "bob"}},
+		{"mixed with spaces", `{"notes_create_limit_allowlist_raw":" alice, bob\r\ncarol  dave "}`, []any{"alice", "bob", "carol", "dave"}},
+		// Synthetic: an allowlist that exempts no one.
+		{"empty", `{"notes_create_limit_allowlist_raw":""}`, []any{}},
+		// Synthetic: an instance that does not report the setting.
+		{"absent", `{}`, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			policy := &instanceSettingsPolicy{}
+			require.NoError(t, json.Unmarshal([]byte(c.payload), policy))
+			args := map[string]*llx.RawData{}
+			setInstanceSettingsPolicyArgs(args, policy)
+			assert.Equal(t, c.want, args["notesCreateLimitAllowlist"].Value)
+		})
+	}
+}

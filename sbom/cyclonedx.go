@@ -60,6 +60,9 @@ func (ccx *CycloneDX) convertToCycloneDx(bom *Sbom) (*cyclonedx.BOM, error) {
 			Name: subject,
 		},
 	}
+	if history := documentHistoryProperties(bom); len(history) > 0 {
+		sbom.Metadata.Properties = &history
+	}
 
 	components := []cyclonedx.Component{}
 	// emitted tracks the component bom-refs already added, so a document never
@@ -204,6 +207,12 @@ func (ccx *CycloneDX) convertToCycloneDx(bom *Sbom) (*cyclonedx.BOM, error) {
 			bomPkg.Scope = cyclonedx.ScopeExcluded
 		}
 		bomPkg.Properties = packageProperties(pkg)
+		if intervals := presenceIntervalProperties(pkg); len(intervals) > 0 {
+			if bomPkg.Properties == nil {
+				bomPkg.Properties = &[]cyclonedx.Property{}
+			}
+			*bomPkg.Properties = append(*bomPkg.Properties, intervals...)
+		}
 		if ccx.opts.IncludeEvidence {
 			if network := networkEvidenceProperties(pkg); len(network) > 0 {
 				if bomPkg.Properties == nil {
@@ -418,14 +427,15 @@ func (ccx *CycloneDX) convertCycloneDxToSbom(bom *cyclonedx.BOM) (*Sbom, error) 
 			// should expect.
 			applyPlatformProperties(sbom.Asset.Platform, component.Properties)
 			sbom.Packages = append(sbom.Packages, pkg)
-		case cyclonedx.ComponentTypeLibrary:
+		case cyclonedx.ComponentTypeLibrary, cyclonedx.ComponentTypeApplication:
 			applyPackageProperties(pkg, component.Properties)
-			sbom.Packages = append(sbom.Packages, pkg)
-		case cyclonedx.ComponentTypeApplication:
-			applyPackageProperties(pkg, component.Properties)
+			pkg.PresenceIntervals = presenceIntervalsFromProperties(cdxProperties(component.Properties))
 			sbom.Packages = append(sbom.Packages, pkg)
 		}
 	}
+
+	sbom.HistoryCoverage = historyCoverageFromProperties(cdxProperties(bom.Metadata.Properties))
+	sbom.HistoricalPackages = historicalPackagesFromProperties(cdxProperties(bom.Metadata.Properties))
 
 	sbom.Dependencies = cycloneDXDependencies(bom)
 

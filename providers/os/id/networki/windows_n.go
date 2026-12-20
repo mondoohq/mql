@@ -11,6 +11,7 @@ import (
 
 	"github.com/cockroachdb/errors"
 	"github.com/rs/zerolog/log"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 )
 
 // Compiled once: the header pattern is matched against every line of ipconfig
@@ -31,6 +32,20 @@ func (n *neti) detectWindowsInterfaces() ([]Interface, error) {
 		n.getWindowsGetNetIPInterfaceCmdInterfaces,
 		n.getWindowsIpconfigCmdInterfaces,
 	}
+	if shared.WindowsNative(n.connection) {
+		// The loop below moves on to the next detector on an error or an
+		// empty result; the native read is counted the same way.
+		native := func() ([]Interface, error) {
+			done := shared.NativeCall("network-interfaces")
+			res, err := nativeWindowsInterfaces()
+			done(err)
+			if err != nil || len(res) == 0 {
+				shared.NativeFallback("network-interfaces", err)
+			}
+			return res, err
+		}
+		detectors = append([]func() ([]Interface, error){native}, detectors...)
+	}
 
 	for _, detectFn := range detectors {
 		detectedInterfaces, err := detectFn()
@@ -50,24 +65,34 @@ func (n *neti) detectWindowsInterfaces() ([]Interface, error) {
 	return interfaces, nil
 }
 
-func (n *neti) getWindowsGetNetIPInterfaceCmdInterfaces() (interfaces []Interface, err error) {
-	cmd := `
-  Get-NetIPInterface | 
+// windowsInterfacesScript reads every cmdlet once and joins the results on the
+// interface index. Each cmdlet call is a CIM query of its own, so a lookup per
+// Get-NetIPInterface row (one per interface and address family) took most of
+// the script's time on a host with many adapters. The gateways are joined into
+// one string: Windows PowerShell 5.1 writes a list of them as an object with
+// the keys value and Count, PowerShell 7 as an array.
+const windowsInterfacesScript = `
+  $adapters = @{}
+  Get-NetAdapter | ForEach-Object { $adapters["$($_.InterfaceIndex)"] = $_ }
+  $addresses = @{}
+  Get-NetIPAddress | ForEach-Object { $addresses["$($_.InterfaceIndex)"] += @($_) }
+  $gateways = @{}
+  Get-NetRoute | Where-Object { $_.DestinationPrefix -eq '0.0.0.0/0' -or $_.DestinationPrefix -eq '::/0' } |
+    ForEach-Object { $gateways["$($_.InterfaceIndex)"] += @($_.NextHop) }
+  Get-NetIPInterface |
     Select-Object InterfaceIndex, InterfaceAlias, NlMtu, ConnectionState, AddressFamily,
-    @{ Name='MacAddress'; Expression={ (Get-NetAdapter -InterfaceIndex $_.InterfaceIndex).MacAddress } },
+    @{ Name='MacAddress'; Expression={ $adapters["$($_.InterfaceIndex)"].MacAddress } },
     @{ Name='IPAddresses'; Expression={
-      (Get-NetIPAddress -InterfaceIndex $_.InterfaceIndex) |
-      Select-Object InterfaceAlias, AddressFamily, IPAddress, PrefixLength |
-      ConvertTo-Json
+      $ips = $addresses["$($_.InterfaceIndex)"]
+      if ($ips) { $ips | Select-Object InterfaceAlias, AddressFamily, IPAddress, PrefixLength | ConvertTo-Json }
     } },
-    @{ Name='DefaultGateway'; Expression={
-      (Get-NetRoute -InterfaceIndex $_.InterfaceIndex | Where-Object { $_.DestinationPrefix -eq '0.0.0.0/0' -or $_.DestinationPrefix -eq '::/0' }) |
-      Select-Object -ExpandProperty NextHop -ErrorAction SilentlyContinue
-    } },
-    @{ Name='Virtual'; Expression={ (Get-NetAdapter -InterfaceIndex $_.InterfaceIndex).Virtual } } |
+    @{ Name='DefaultGateway'; Expression={ $gateways["$($_.InterfaceIndex)"] -join ',' } },
+    @{ Name='Virtual'; Expression={ $adapters["$($_.InterfaceIndex)"].Virtual } } |
     ConvertTo-Json
 	`
-	output, err := n.RunCommand(cmd)
+
+func (n *neti) getWindowsGetNetIPInterfaceCmdInterfaces() (interfaces []Interface, err error) {
+	output, err := n.RunCommand(windowsInterfacesScript)
 	if err != nil {
 		return nil, err
 	}
@@ -119,23 +144,13 @@ func (n *neti) getWindowsGetNetIPInterfaceCmdInterfaces() (interfaces []Interfac
 			iinterface.Virtual = &virtual
 		}
 
-		// Get default gateway
-		if value, ok := adapter["DefaultGateway"].(string); ok {
-			iinterface.enrichments = func(in *Interface) {
-				// IPv4 (default)
-				gatewayVersion := IPv4
-				if strings.Contains(value, ":") {
-					// IPv6
-					gatewayVersion = IPv6
-				}
-				for i := range in.IPAddresses {
-					if version, ok := in.IPAddresses[i].Version(); ok && version == gatewayVersion {
-						in.IPAddresses[i].Gateway = value
-					}
-				}
-			}
+		// Get default gateways, one per default route
+		var gateways []string
+		if value, ok := adapter["DefaultGateway"].(string); ok && value != "" {
+			gateways = strings.Split(value, ",")
 		}
 
+		var ips []IPAddress
 		// Get IP Addresses (v4 or v6) in JSON format
 		if data, ok := adapter["IPAddresses"].(string); ok {
 			// This error stays local: one undecodable address list must not
@@ -164,11 +179,12 @@ func (n *neti) getWindowsGetNetIPInterfaceCmdInterfaces() (interfaces []Interfac
 					}
 
 					if valid {
-						iinterface.AddOrUpdateIP(ipaddress)
+						ips = append(ips, ipaddress)
 					}
 				}
 			}
 		}
+		updateWindowsNetInterface(&iinterface, ips, gateways)
 
 		interfaces = append(interfaces, iinterface)
 	}

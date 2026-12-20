@@ -368,7 +368,7 @@ func TestKeyPairPublicKeyArgs(t *testing.T) {
 	unknownType := "ssh-future@example.com"
 	unknownBlob := blobOfType(unknownType)
 	unknownLine := unknownType + " " + base64.StdEncoding.EncodeToString(unknownBlob)
-	mldsaType := "ssh-mldsa44-ed25519"
+	mldsaType := "ssh-mldsa44-ed25519@openssh.com"
 	mldsaBlob := blobOfType(mldsaType)
 	mldsaLine := mldsaType + " " + base64.StdEncoding.EncodeToString(mldsaBlob)
 
@@ -415,12 +415,13 @@ func TestKeyPairPublicKeyArgs(t *testing.T) {
 			wantSHA256:    "SHA256:" + base64.RawStdEncoding.EncodeToString(sha256Sum(unknownBlob)),
 		},
 		{
-			// Synthetic: an ML-DSA hybrid key has the size ssh-keygen -l
-			// prints for its type (OpenSSH 10.6).
+			// Synthetic: an ML-DSA hybrid key under the name OpenSSH 10.5 gave
+			// it, which golang.org/x/crypto/ssh does not know (v0.61 reads the
+			// unsuffixed name), has the size ssh-keygen -l prints for its type.
 			name:          "ML-DSA hybrid key type",
 			publicKey:     mldsaLine,
 			wantAlgorithm: mldsaType,
-			wantBits:      int64(512),
+			wantBits:      int64(256),
 			wantSHA256:    "SHA256:" + base64.RawStdEncoding.EncodeToString(sha256Sum(mldsaBlob)),
 		},
 		{

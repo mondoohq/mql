@@ -6,6 +6,7 @@ package provider
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -127,9 +128,20 @@ func (s *Service) detect(asset *inventory.Asset, conn *connection.IpinfoConnecti
 	asset.Platform = &inventory.Platform{}
 	PlatformByName("ipinfo").Apply(asset.Platform)
 
-	// TODO: Add platform IDs
-	asset.PlatformIds = []string{"//platformid.api.mondoo.app/runtime/oci/"}
+	asset.PlatformIds = []string{platformID(conn.Conf.Host)}
 	return nil
+}
+
+// platformID names what an ipinfo asset looks up: the address in the
+// connection's host, or, when there is none, the scanner's own public
+// address.
+func platformID(host string) string {
+	const baseID = "//platformid.api.mondoo.app/runtime/ipinfo"
+	host = strings.TrimSpace(host)
+	if host == "" {
+		return baseID + "/public-ip"
+	}
+	return baseID + "/ip/" + strings.ToLower(host)
 }
 
 func (s *Service) MockConnect(req *plugin.ConnectReq, callback plugin.ProviderCallback) (*plugin.ConnectRes, error) {

@@ -94,6 +94,57 @@ After that step `go test ./...` builds. To run the core suite the way CI does, u
 make test/go
 ```
 
+### CI scope and performance
+
+Provider checks compare PRs against their merge base and pushes against the
+push's `before` commit. `scripts/changed-providers.sh` emits an explicit all,
+scoped, or empty selection. Shared implementation changes (including the
+compiler, runtime, SDK and builtin providers) require all providers; scoped
+changes include transitive consumers found in Go imports and declared peer
+dependencies. Missing Git history selects all providers. Root test-only changes
+and their fixtures keep the core checks without starting provider jobs.
+
+Full provider runs use at most four weighted shards. Their inventory comes from
+`make providers/ci-list`, so compile-only providers retain their checks. Unit
+tests generate schemas without packaging standalone binaries; integration
+tests still build the binaries they launch. The `go-test-providers` aggregate
+check stays stable across empty, scoped and full runs. Manual Code Test and
+Generated Code Test runs select all providers.
+
+To inspect a plan or test the CI helpers locally:
+
+```bash
+BASE_SHA=origin/main bash scripts/changed-providers.sh
+ALL=true python3 scripts/provider_ci.py plan
+make providers/test-unit/network
+python3 -m unittest discover -s scripts -p '*_test.py'
+bats -r .github/scripts/tests
+```
+
+Scheduling weights in `scripts/provider_ci.py` and
+`.github/scripts/provider-release-build-plan.sh` record their measured source
+runs. Refresh them after material changes to providers or runner capacity.
+Release dispatch inputs bound provider concurrency to 1-16 (default 4) and
+architecture concurrency to 1-4 (default 1). Increase those only after measuring
+CPU and memory use; each Go build already uses parallel compilation.
+
+Provider releases use XZ level 6 by default, with levels 3 and 9 available on
+dispatch. A local benchmark of the 40,555,922-byte mql binary (Darwin arm64,
+XZ 5.8.4, 2026-12-13) took 7.64 seconds at level 6 versus 13.30 seconds at
+level 9; archives were 9,489,920 and 9,378,332 bytes respectively. This measures
+compression only, not the complete release pipeline.
+
+GitHub-hosted jobs cache Go modules/build outputs and lint analysis separately.
+ARC jobs retain the runner's shared module cache and `GOCACHEPROG`; they do not
+upload a second archive of the same Go cache. ARC test and provider-release
+checkouts use step-scoped HTTP/1.1: the 2026-12-13 run 49143511629 stalled for
+10 minutes on an HTTP/2 CANCEL/early EOF, then fetched successfully on retry.
+The setting uses Git's runtime configuration environment variables, without
+changing the runner's global configuration.
+
+CI tool versions are pinned in
+the Makefile, and each target installs only the tools it needs.
+
 ## Debug providers
 
 `mql` uses a plugin mechanism. Each provider has its own go modules. This ensures that dependencies are only used on
@@ -226,6 +277,7 @@ go 1.25
 use (
    ./mql
    ./mql/providers/activedirectory
+   ./mql/providers/aiven
    ./mql/providers/alicloud
    ./mql/providers/ansible
    ./mql/providers/arista
@@ -236,6 +288,7 @@ use (
    ./mql/providers/azure
    ./mql/providers/azuredevops
    ./mql/providers/bitwarden
+   ./mql/providers/buildkite
    ./mql/providers/cassandra
    ./mql/providers/claude
    ./mql/providers/clickhousecloud
@@ -244,17 +297,21 @@ use (
    ./mql/providers/cloudformation
    ./mql/providers/cockroachdb
    ./mql/providers/codesphere
+   ./mql/providers/consul
    ./mql/providers/databricks
    ./mql/providers/datadog
    ./mql/providers/depsdev
    ./mql/providers/digitalocean
    ./mql/providers/dropbox
    ./mql/providers/elasticsearch
+   ./mql/providers/env0
    ./mql/providers/exoscale
    ./mql/providers/fastly
+   ./mql/providers/flyio
    ./mql/providers/gcp
    ./mql/providers/github
    ./mql/providers/gitlab
+   ./mql/providers/godaddy
    ./mql/providers/google-workspace
    ./mql/providers/grafana
    ./mql/providers/hcp
@@ -264,9 +321,12 @@ use (
    ./mql/providers/ipinfo
    ./mql/providers/ipmi
    ./mql/providers/iru
+   ./mql/providers/jenkins
    ./mql/providers/jumpcloud
    ./mql/providers/k8s
    ./mql/providers/keycloak
+   ./mql/providers/ldap
+   ./mql/providers/linode
    ./mql/providers/mikrotik
    ./mql/providers/mistral
    ./mql/providers/mondoo
@@ -277,22 +337,27 @@ use (
    ./mql/providers/n8n
    ./mql/providers/neon
    ./mql/providers/netlify
+   ./mql/providers/newrelic
    ./mql/providers/nextdns
    ./mql/providers/nmap
+   ./mql/providers/nomad
    ./mql/providers/notion
    ./mql/providers/nutanix
    ./mql/providers/oci
    ./mql/providers/okta
    ./mql/providers/ollama
+   ./mql/providers/onepassword
    ./mql/providers/opcua
    ./mql/providers/openai
    ./mql/providers/opensearch
    ./mql/providers/openstack
+   ./mql/providers/pagerduty
    ./mql/providers/portainer
    ./mql/providers/postgresdb
    ./mql/providers/proxmox
    ./mql/providers/redfish
    ./mql/providers/redisdb
+   ./mql/providers/scaleway
    ./mql/providers/shodan
    ./mql/providers/slack
    ./mql/providers/snowflake
@@ -300,6 +365,7 @@ use (
    ./mql/providers/supabase
    ./mql/providers/tailscale
    ./mql/providers/talos
+   ./mql/providers/tencentcloud
    ./mql/providers/terraform
    ./mql/providers/vault
    ./mql/providers/vcd
@@ -309,6 +375,7 @@ use (
    ./mql/providers/weaviate
    ./cnspec
    ./mql/providers/yugabyte
+   ./mql/providers/zendesk
    ./mql/providers/zoom
 )
 ```

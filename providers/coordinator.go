@@ -673,7 +673,7 @@ func (c *coordinator) unsafeStartProvider(id string, update UpdateProvidersConfi
 				plugin.ProtocolNetRPC, plugin.ProtocolGRPC,
 			},
 			Logger:   pluginLogger,
-			Stderr:   crashLog,
+			Stderr:   newProviderOutputWriter(crashLog, provider, pluginCmd),
 			MinPort:  ports.Min,
 			MaxPort:  ports.Max,
 			AutoMTLS: providerTransportUsesMTLS(),
@@ -699,6 +699,10 @@ func (c *coordinator) unsafeStartProvider(id string, update UpdateProvidersConfi
 		// (crashed) subprocess, whose exit disposition is what crash
 		// diagnostics still need to report.
 		procTracker.track(client, pluginCmd)
+
+		// connectFunc runs for the first start and for every restart, so a
+		// provider started or restarted while diagnostics are on joins them.
+		startDiagnosticsOnNewProcess(raw.(pp.ProviderPlugin), provider.Name)
 
 		return raw.(pp.ProviderPlugin), client, nil
 	}

@@ -280,9 +280,6 @@ func TestExecutionPolicyTargetDecode(t *testing.T) {
 func testExecutionPolicyApi(t *testing.T, srv *httptest.Server) (*datadogV2.ExecutionPolicyApi, context.Context) {
 	t.Helper()
 	cfg := datadog.NewConfiguration()
-	if !cfg.SetUnstableOperationEnabled("v2.ListExecutionPolicies", true) {
-		t.Fatal("v2.ListExecutionPolicies is not an unstable operation in this SDK version")
-	}
 	cfg.Servers = datadog.ServerConfigurations{{URL: srv.URL}}
 
 	ctx := context.WithValue(context.Background(), datadog.ContextAPIKeys, map[string]datadog.APIKey{
@@ -466,27 +463,6 @@ func TestListExecutionPoliciesReturnsResponseOnError(t *testing.T) {
 	// error. Dropping it turns a permission gap into a failed scan.
 	if !isForbidden(httpResp) {
 		t.Fatalf("expected the 403 response to be returned with the error, got %v", httpResp)
-	}
-}
-
-func TestListExecutionPoliciesRequiresUnstableEnabled(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		t.Error("the SDK must refuse the call before it reaches the server")
-	}))
-	defer srv.Close()
-
-	// This is why the connection turns the operation on. Without it the client
-	// refuses locally and every organization reports an error rather than data.
-	cfg := datadog.NewConfiguration()
-	cfg.Servers = datadog.ServerConfigurations{{URL: srv.URL}}
-	api := datadogV2.NewExecutionPolicyApi(datadog.NewAPIClient(cfg))
-
-	_, _, err := listExecutionPolicies(context.Background(), api)
-	if err == nil {
-		t.Fatal("expected the call to be refused while the unstable operation is disabled")
-	}
-	if !strings.Contains(err.Error(), "v2.ListExecutionPolicies") {
-		t.Fatalf("expected the error to name the disabled operation, got %v", err)
 	}
 }
 

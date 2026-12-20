@@ -17,10 +17,11 @@ import (
 // claude.organization.effectiveSpendLimit
 
 type mqlClaudeOrganizationEffectiveSpendLimitInternal struct {
-	cacheUserID            string
-	cacheSourceRbacGroupID string
-	cacheSourceWorkspaceID string
-	cacheSpendLimitID      string
+	cacheUserID             string
+	cacheSourceRbacGroupID  string
+	cacheSourceWorkspaceID  string
+	cacheSpendLimitID       string
+	cacheAutoRaiseRequestID string
 }
 
 func (r *mqlClaudeOrganization) effectiveSpendLimits() ([]any, error) {
@@ -50,6 +51,7 @@ func (r *mqlClaudeOrganization) effectiveSpendLimits() ([]any, error) {
 		limit.cacheSourceRbacGroupID = row.Source.RBACGroupID
 		limit.cacheSourceWorkspaceID = row.Source.WorkspaceID
 		limit.cacheSpendLimitID = row.SpendLimitID
+		limit.cacheAutoRaiseRequestID = row.AutoRaise.SpendLimitIncreaseRequestID
 		res = append(res, mqlRow)
 	}
 	return res, nil
@@ -100,7 +102,12 @@ func effectiveSpendLimitArgs(row anthropic.BetaSpendSummary) (map[string]*llx.Ra
 		row.Scope.Type, row.Scope.UserID + row.Scope.WorkspaceID + row.Scope.RBACGroupID + row.Scope.SeatTier + row.Scope.Service,
 	}, "/")
 
-	return map[string]*llx.RawData{
+	raise, err := autoRaiseArgs(row.AutoRaise, row.JSON.AutoRaise.Valid())
+	if err != nil {
+		return nil, err
+	}
+
+	return mergeArgs(raise, map[string]*llx.RawData{
 		"__id":              llx.StringData(key),
 		"actorType":         llx.StringDataPtr(nullableString(row.Actor.Type)),
 		"actorEmail":        llx.StringDataPtr(nullableString(row.Actor.EmailAddress)),
@@ -114,7 +121,19 @@ func effectiveSpendLimitArgs(row anthropic.BetaSpendSummary) (map[string]*llx.Ra
 		"sourceSeatTier":    llx.StringDataPtr(nullableString(row.Source.SeatTier)),
 		"sourceService":     llx.StringDataPtr(nullableString(row.Source.Service)),
 		"spendLimitId":      llx.StringDataPtr(nullableString(row.SpendLimitID)),
-	}, nil
+	}), nil
+}
+
+func (r *mqlClaudeOrganizationEffectiveSpendLimit) autoRaiseIncreaseRequest() (*mqlClaudeOrganizationSpendLimitIncreaseRequest, error) {
+	req, ok, err := lookupSpendLimitIncreaseRequest(r.MqlRuntime, r.cacheAutoRaiseRequestID)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		r.AutoRaiseIncreaseRequest.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	return req, nil
 }
 
 func (r *mqlClaudeOrganizationEffectiveSpendLimit) user() (*mqlClaudeOrganizationMember, error) {

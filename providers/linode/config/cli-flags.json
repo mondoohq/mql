@@ -1,0 +1,13 @@
+{
+  "connectors": [
+    {
+      "name": "linode",
+      "flags": [
+        {
+          "long": "token",
+          "type": "String"
+        }
+      ]
+    }
+  ]
+}

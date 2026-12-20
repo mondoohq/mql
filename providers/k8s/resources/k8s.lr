@@ -124,6 +124,8 @@ k8s @root {
   storageClasses() []k8s.storageclass
   // Kubernetes CSIDrivers
   csiDrivers() []k8s.csiDriver
+  // Kubernetes CSINodes, the CSI drivers registered on each node
+  csiNodes() []k8s.csiNode
   // Kubernetes PriorityClasses
   priorityClasses() []k8s.priorityclass
   // Kubernetes HorizontalPodAutoscalers
@@ -186,6 +188,8 @@ k8s @root {
   resourceClaims() []k8s.resourceclaim
   // Kubernetes dynamic resource allocation ResourceClaimTemplates
   resourceClaimTemplates() []k8s.resourceclaimtemplate
+  // Kubernetes dynamic resource allocation DeviceTaintRules
+  deviceTaintRules() []k8s.deviceTaintRule
   // Kubernetes RuntimeClasses
   runtimeClasses() []k8s.runtimeclass
   // Kubernetes Events
@@ -584,6 +588,13 @@ private k8s.node @defaults("name labels['kubernetes.io/arch'] labels['kubernetes
   // mismatch detectable. Null when the kubelet advertises no handler features
   // at all, which is not the same as reporting that the feature is absent.
   supportsUserNamespaces() bool
+  // Whether any runtime handler on the node supports cgroup namespaces
+  //
+  // A pod that sets hostCgroupNamespace on a container fails to start on a
+  // node whose runtime cannot choose the cgroup namespace. Null when the kubelet
+  // advertises no handler features at all, which is not the same as reporting
+  // that the feature is absent.
+  supportsCgroupNamespaces() bool
   // Whether the node's runtime supports SupplementalGroupsPolicy
   //
   // Read from the node's reported features. When true the runtime honors a
@@ -620,6 +631,11 @@ private k8s.node @defaults("name labels['kubernetes.io/arch'] labels['kubernetes
   // renewTime shows when the kubelet last reported in. Null when the node has
   // no Lease, or when the asset does not cover the kube-node-lease namespace.
   lease() k8s.lease
+  // CSINode that lists the CSI drivers registered on this node
+  //
+  // Null when the kubelet has not created one, which it does once a CSI driver
+  // registers, or when the asset does not cover cluster-scoped objects.
+  csiNode() k8s.csiNode
   // Network exposures published on the node's addresses
   //
   // NodePort and LoadBalancer Services that are reachable from the Internet
@@ -705,7 +721,10 @@ private k8s.pod @defaults("namespace name created") @context("k8s.context") @roo
   dropsAllCapabilities() bool
   // Linux capabilities added to any container, deduplicated across all containers
   addedCapabilities() []string
-  // Whether the pod shares the host network, PID, or IPC namespace
+  // Whether the pod shares a host namespace
+  //
+  // True when the pod sets hostNetwork, hostPID, or hostIPC, or any container
+  // sets hostCgroupNamespace.
   usesHostNamespaces() bool
   // Whether the pod mounts a hostPath volume
   usesHostPath() bool
@@ -922,6 +941,13 @@ private k8s.pod @defaults("namespace name created") @context("k8s.context") @roo
   usesAzureWorkloadIdentity() bool
   // Whether the pod shares the host network namespace
   hostNetwork() bool
+  // Pod network attachment of the pod
+  //
+  // One of `Default`, which attaches the pod to the pod network, or `Isolated`,
+  // which gives the pod a network namespace with only a loopback interface, no
+  // pod IP, and no Service membership. Empty when not set, which behaves as
+  // `Default` for a pod without hostNetwork. Parsed from `spec.podNetwork`.
+  podNetwork() string
   // Whether NetworkPolicy does not apply to this pod
   //
   // True when the pod uses host networking, so Kubernetes NetworkPolicy governs
@@ -1014,6 +1040,20 @@ private k8s.pod @defaults("namespace name created") @context("k8s.context") @roo
   reason() string
   // Human-readable message about the pod's current phase
   message() string
+  // Node allocatable resources that devices add to the pod's footprint
+  //
+  // Each entry has `containerName` (empty for the pod-level entry), `requests`,
+  // and `limits`, the resource quantities, such as `cpu` or `memory`, that the
+  // pod's dynamically allocated devices consume beyond its spec. Parsed from
+  // `status.extraNodeAllocatableResources`.
+  extraNodeAllocatableResources() []dict
+  // Status of the individual volumes the pod uses
+  //
+  // Each entry has `name`, the volume's name in the pod spec, `healthStatus`
+  // (with `healthConditions` and `lastTransitionTime`), and `hostPhase`, the
+  // phase of a node-local ephemeral volume on the host, such as `Pending`,
+  // `HostMounted`, or `Unmounting`. Parsed from `status.volumeStatuses`.
+  volumeStatuses() []dict
   // ReplicaSet that owns this pod (null if not owned by one)
   replicaSet() k8s.replicaset
   // ReplicationController that owns this pod (null if not owned by one)
@@ -1113,7 +1153,10 @@ private k8s.deployment @defaults("namespace name desiredReplicas readyReplicas c
   dropsAllCapabilities() bool
   // Linux capabilities added to any container, deduplicated across all containers
   addedCapabilities() []string
-  // Whether the pod shares the host network, PID, or IPC namespace
+  // Whether the pod shares a host namespace
+  //
+  // True when the pod sets hostNetwork, hostPID, or hostIPC, or any container
+  // sets hostCgroupNamespace.
   usesHostNamespaces() bool
   // Whether the pod mounts a hostPath volume
   usesHostPath() bool
@@ -1272,6 +1315,13 @@ private k8s.deployment @defaults("namespace name desiredReplicas readyReplicas c
   selector() dict
   // Rollout strategy (Recreate or RollingUpdate with maxSurge/maxUnavailable)
   strategy() dict
+  // Workload-aware scheduling settings for the deployment's pods
+  //
+  // Keys `schedulingPolicy` (`basic`, or `gang` with `minCount` for all-or-nothing
+  // placement), `schedulingConstraints` (`topology`), `disruptionMode`
+  // (`single` or `all`), and `resourceClaims` shared by the pod group. Null when
+  // the deployment sets none. Parsed from `spec.scheduling`.
+  scheduling() dict
   // Number of old ReplicaSets retained to allow rollback
   revisionHistoryLimit() int
   // Maximum seconds for the deployment to make progress before being marked failed
@@ -1386,7 +1436,10 @@ private k8s.daemonset @defaults("namespace name desiredNumberScheduled numberRea
   dropsAllCapabilities() bool
   // Linux capabilities added to any container, deduplicated across all containers
   addedCapabilities() []string
-  // Whether the pod shares the host network, PID, or IPC namespace
+  // Whether the pod shares a host namespace
+  //
+  // True when the pod sets hostNetwork, hostPID, or hostIPC, or any container
+  // sets hostCgroupNamespace.
   usesHostNamespaces() bool
   // Whether the pod mounts a hostPath volume
   usesHostPath() bool
@@ -1638,7 +1691,10 @@ private k8s.statefulset @defaults("namespace name desiredReplicas readyReplicas 
   dropsAllCapabilities() bool
   // Linux capabilities added to any container, deduplicated across all containers
   addedCapabilities() []string
-  // Whether the pod shares the host network, PID, or IPC namespace
+  // Whether the pod shares a host namespace
+  //
+  // True when the pod sets hostNetwork, hostPID, or hostIPC, or any container
+  // sets hostCgroupNamespace.
   usesHostNamespaces() bool
   // Whether the pod mounts a hostPath volume
   usesHostPath() bool
@@ -1926,7 +1982,10 @@ private k8s.replicaset @defaults("namespace name desiredReplicas readyReplicas c
   dropsAllCapabilities() bool
   // Linux capabilities added to any container, deduplicated across all containers
   addedCapabilities() []string
-  // Whether the pod shares the host network, PID, or IPC namespace
+  // Whether the pod shares a host namespace
+  //
+  // True when the pod sets hostNetwork, hostPID, or hostIPC, or any container
+  // sets hostCgroupNamespace.
   usesHostNamespaces() bool
   // Whether the pod mounts a hostPath volume
   usesHostPath() bool
@@ -2190,7 +2249,10 @@ private k8s.replicationcontroller @defaults("namespace name desiredReplicas read
   dropsAllCapabilities() bool
   // Linux capabilities added to any container, deduplicated across all containers
   addedCapabilities() []string
-  // Whether the pod shares the host network, PID, or IPC namespace
+  // Whether the pod shares a host namespace
+  //
+  // True when the pod sets hostNetwork, hostPID, or hostIPC, or any container
+  // sets hostCgroupNamespace.
   usesHostNamespaces() bool
   // Whether the pod mounts a hostPath volume
   usesHostPath() bool
@@ -2429,7 +2491,10 @@ private k8s.job @defaults("namespace name succeeded failed created") @context("k
   dropsAllCapabilities() bool
   // Linux capabilities added to any container, deduplicated across all containers
   addedCapabilities() []string
-  // Whether the pod shares the host network, PID, or IPC namespace
+  // Whether the pod shares a host namespace
+  //
+  // True when the pod sets hostNetwork, hostPID, or hostIPC, or any container
+  // sets hostCgroupNamespace.
   usesHostNamespaces() bool
   // Whether the pod mounts a hostPath volume
   usesHostPath() bool
@@ -2605,6 +2670,13 @@ private k8s.job @defaults("namespace name succeeded failed created") @context("k
   suspend() bool
   // Policy for replacing pods that are terminating (TerminatingOrFailed or Failed)
   podReplacementPolicy() string
+  // Rules that decide how the job handles a failed pod
+  //
+  // The rules of `spec.podFailurePolicy`, in the order the job controller
+  // evaluates them; the first rule that matches a failed pod decides. Empty
+  // when the job sets no pod failure policy, in which case every failure counts
+  // against backoffLimit.
+  podFailurePolicyRules() []k8s.job.podFailurePolicyRule
   // Label selector that identifies pods owned by this job
   //
   // Matches pods against the job's `matchLabels` (equality on label
@@ -2636,6 +2708,41 @@ private k8s.job @defaults("namespace name succeeded failed created") @context("k
   // Resolved from the Job's controller owner reference. Null for a Job created
   // on its own or whose CronJob is gone.
   cronJob() k8s.cronjob
+}
+
+// Pod failure policy rule of a Kubernetes job
+private k8s.job.podFailurePolicyRule @defaults("name action") {
+  // Name of the rule
+  //
+  // When the rule fails the job, the message of the job's failure condition
+  // names it; unnamed rules appear there by index. Null when the rule sets no
+  // name or the API server does not keep the field.
+  name string
+  // Position of the rule in the policy, starting at 0
+  index int
+  // Action taken when the rule matches a failed pod
+  //
+  // One of `FailJob`, which fails the whole job, `FailIndex`, which fails the
+  // pod's completion index, `Ignore`, which does not count the failure against
+  // backoffLimit, or `Count`, which counts it as usual.
+  action string
+  // Container whose exit code the rule checks
+  //
+  // Null when the rule checks every container, or when it matches on pod
+  // conditions instead of exit codes.
+  onExitCodesContainerName string
+  // Comparison applied to the exit codes
+  //
+  // One of `In` or `NotIn`. Empty when the rule matches on pod conditions
+  // instead of exit codes.
+  onExitCodesOperator string
+  // Exit codes the rule compares against
+  onExitCodesValues []int
+  // Pod conditions the rule matches, keyed by condition type
+  //
+  // Each value is the condition status the rule requires, for example
+  // `DisruptionTarget: "True"`. Empty when the rule matches on exit codes.
+  onPodConditions map[string]string
 }
 
 // Kubernetes CronJob
@@ -2704,7 +2811,10 @@ private k8s.cronjob @defaults("namespace name schedule suspend created") @contex
   dropsAllCapabilities() bool
   // Linux capabilities added to any container, deduplicated across all containers
   addedCapabilities() []string
-  // Whether the pod shares the host network, PID, or IPC namespace
+  // Whether the pod shares a host namespace
+  //
+  // True when the pod sets hostNetwork, hostPID, or hostIPC, or any container
+  // sets hostCgroupNamespace.
   usesHostNamespaces() bool
   // Whether the pod mounts a hostPath volume
   usesHostPath() bool
@@ -2987,10 +3097,37 @@ private k8s.container @defaults("name") {
   droppedCapabilities []string
   // Seccomp profile type applied to the container
   //
-  // One of `RuntimeDefault`, `Localhost`, or `Unconfined`. Empty when the
-  // container sets no seccomp profile, in which case the pod-level profile (if
-  // any) applies. Parsed from `securityContext.seccompProfile.type`.
+  // One of `RuntimeDefault`, `Localhost`, `Unconfined`, or `OCI`. Empty when
+  // the container sets no seccomp profile, in which case the pod-level profile
+  // (if any) applies. Parsed from `securityContext.seccompProfile.type`.
   seccompProfileType string
+  // OCI reference of the container's seccomp profile
+  //
+  // The digest-pinned registry reference the container runtime pulls the
+  // profile from, for example `registry.example.com/profiles/app@sha256:...`.
+  // Set only when `seccompProfileType` is `OCI`. Parsed from
+  // `securityContext.seccompProfile.oci.ref`.
+  seccompProfileOciReference string
+  // Base profile type merged with the container's OCI seccomp profile
+  //
+  // One of `RuntimeDefault` or `Localhost`. The effective profile permits an
+  // operation only if both the OCI profile and the base profile permit it.
+  // Empty when no base profile is set, in which case the runtime default
+  // applies. Parsed from `securityContext.seccompProfile.oci.baseProfile.type`.
+  seccompProfileOciBaseProfileType string
+  // Whether the container shares the host's cgroup namespace
+  //
+  // True lets the container see cgroups beyond its own. Null when not set, in
+  // which case the container runtime decides. Parsed from
+  // `hostCgroupNamespace`.
+  hostCgroupNamespace bool
+  // How the cgroup filesystem is mounted in the container
+  //
+  // One of `ReadOnly` or `ReadWrite`. `ReadWrite` lets the container write to
+  // the cgroup v2 filesystem. Empty when not set, in which case the container
+  // runtime default applies. Parsed from
+  // `securityContext.cgroupOptions.mountMode`.
+  cgroupMountMode string
   // AppArmor profile type applied to the container
   //
   // One of `RuntimeDefault`, `Localhost`, or `Unconfined`. Empty when the
@@ -3208,10 +3345,37 @@ private k8s.initContainer @defaults("name") {
   droppedCapabilities []string
   // Seccomp profile type applied to the container
   //
-  // One of `RuntimeDefault`, `Localhost`, or `Unconfined`. Empty when the
-  // container sets no seccomp profile, in which case the pod-level profile (if
-  // any) applies. Parsed from `securityContext.seccompProfile.type`.
+  // One of `RuntimeDefault`, `Localhost`, `Unconfined`, or `OCI`. Empty when
+  // the container sets no seccomp profile, in which case the pod-level profile
+  // (if any) applies. Parsed from `securityContext.seccompProfile.type`.
   seccompProfileType string
+  // OCI reference of the container's seccomp profile
+  //
+  // The digest-pinned registry reference the container runtime pulls the
+  // profile from, for example `registry.example.com/profiles/app@sha256:...`.
+  // Set only when `seccompProfileType` is `OCI`. Parsed from
+  // `securityContext.seccompProfile.oci.ref`.
+  seccompProfileOciReference string
+  // Base profile type merged with the container's OCI seccomp profile
+  //
+  // One of `RuntimeDefault` or `Localhost`. The effective profile permits an
+  // operation only if both the OCI profile and the base profile permit it.
+  // Empty when no base profile is set, in which case the runtime default
+  // applies. Parsed from `securityContext.seccompProfile.oci.baseProfile.type`.
+  seccompProfileOciBaseProfileType string
+  // Whether the container shares the host's cgroup namespace
+  //
+  // True lets the container see cgroups beyond its own. Null when not set, in
+  // which case the container runtime decides. Parsed from
+  // `hostCgroupNamespace`.
+  hostCgroupNamespace bool
+  // How the cgroup filesystem is mounted in the container
+  //
+  // One of `ReadOnly` or `ReadWrite`. `ReadWrite` lets the container write to
+  // the cgroup v2 filesystem. Empty when not set, in which case the container
+  // runtime default applies. Parsed from
+  // `securityContext.cgroupOptions.mountMode`.
+  cgroupMountMode string
   // AppArmor profile type applied to the container
   //
   // One of `RuntimeDefault`, `Localhost`, or `Unconfined`. Empty when the
@@ -3355,10 +3519,37 @@ private k8s.ephemeralContainer @defaults("name") {
   droppedCapabilities []string
   // Seccomp profile type applied to the container
   //
-  // One of `RuntimeDefault`, `Localhost`, or `Unconfined`. Empty when the
-  // container sets no seccomp profile, in which case the pod-level profile (if
-  // any) applies. Parsed from `securityContext.seccompProfile.type`.
+  // One of `RuntimeDefault`, `Localhost`, `Unconfined`, or `OCI`. Empty when
+  // the container sets no seccomp profile, in which case the pod-level profile
+  // (if any) applies. Parsed from `securityContext.seccompProfile.type`.
   seccompProfileType string
+  // OCI reference of the container's seccomp profile
+  //
+  // The digest-pinned registry reference the container runtime pulls the
+  // profile from, for example `registry.example.com/profiles/app@sha256:...`.
+  // Set only when `seccompProfileType` is `OCI`. Parsed from
+  // `securityContext.seccompProfile.oci.ref`.
+  seccompProfileOciReference string
+  // Base profile type merged with the container's OCI seccomp profile
+  //
+  // One of `RuntimeDefault` or `Localhost`. The effective profile permits an
+  // operation only if both the OCI profile and the base profile permit it.
+  // Empty when no base profile is set, in which case the runtime default
+  // applies. Parsed from `securityContext.seccompProfile.oci.baseProfile.type`.
+  seccompProfileOciBaseProfileType string
+  // Whether the container shares the host's cgroup namespace
+  //
+  // True lets the container see cgroups beyond its own. Null when not set, in
+  // which case the container runtime decides. Parsed from
+  // `hostCgroupNamespace`.
+  hostCgroupNamespace bool
+  // How the cgroup filesystem is mounted in the container
+  //
+  // One of `ReadOnly` or `ReadWrite`. `ReadWrite` lets the container write to
+  // the cgroup v2 filesystem. Empty when not set, in which case the container
+  // runtime default applies. Parsed from
+  // `securityContext.cgroupOptions.mountMode`.
+  cgroupMountMode string
   // AppArmor profile type applied to the container
   //
   // One of `RuntimeDefault`, `Localhost`, or `Unconfined`. Empty when the
@@ -5501,6 +5692,26 @@ private k8s.volume @defaults("name type") {
   // Null when the volume is not an emptyDir or sets no limit, in which case it
   // may grow until the node's ephemeral storage is exhausted.
   emptyDirSizeLimit string
+  // Permission bits of an emptyDir volume's directory
+  //
+  // The mode as an integer, for example 1023 for `01777`, which makes the
+  // directory world-writable with the sticky bit. Null when the volume is not
+  // an emptyDir or sets no mode, in which case the directory gets `0777`.
+  // Parsed from `emptyDir.mode`.
+  emptyDirMode int
+  // Default owner UID of the files the volume writes
+  //
+  // The UID that owns the files of a secret, configMap, downwardAPI, or
+  // projected volume unless an item sets its own. Null when the volume sets no
+  // default, in which case the kubelet's default owner applies, and for every
+  // other volume type. Parsed from `defaultUser` of the volume source.
+  defaultFileUser int
+  // Owner UIDs that individual files of the volume set
+  //
+  // The distinct `user` values of the volume's items and projections, which
+  // take precedence over defaultFileUser for the files they name. Empty when no
+  // item sets an owner.
+  fileUsers []int
   // Name of the CSI driver backing an inline CSI volume
   //
   // Null for every volume type other than an inline csi volume.
@@ -8072,6 +8283,76 @@ private k8s.csiDriver.tokenRequest @defaults("audience expirationSeconds") {
   expirationSeconds int
 }
 
+// Kubernetes CSINode
+//
+// Cluster-scoped record of the Container Storage Interface drivers registered
+// on one node, selected by the node name. The drivers field lists each
+// driver's node ID, the topology keys it reports, and how many volumes it can
+// attach on the node; a node missing a driver that its pods' volumes need
+// cannot mount them. The node field links to the node the record describes,
+// for example `k8s.csiNodes { drivers { name == "ebs.csi.aws.com" } }`.
+private k8s.csiNode @defaults("name") {
+  // Mondoo ID for the Kubernetes object
+  id string
+  // Kubernetes object UID
+  uid string
+  // Kubernetes resource version
+  resourceVersion string
+  // Kubernetes labels
+  labels() map[string]string
+  // Kubernetes annotations
+  annotations() map[string]string
+  // Owner references describing the controllers and parent objects that own this object
+  ownerReferences() []k8s.ownerReference
+  // Server-side apply records describing which field managers own which fields
+  managedFields() []k8s.managedField
+  // Name of the node the CSINode describes
+  name string
+  // Kubernetes object type
+  kind string
+  // Kubernetes object creation timestamp
+  created time
+  // Full resource manifest
+  manifest() dict
+  // Node the CSINode describes
+  //
+  // Null when the node no longer exists or the asset does not cover nodes.
+  node() k8s.node
+  // CSI drivers registered on the node
+  drivers() []k8s.csiNode.driver
+  // Drivers registered with only their node ID, keyed by driver name
+  //
+  // Drivers that get their node information from the controller register here
+  // with the node ID as the value, until the controller fills in their topology
+  // and volume limits. Empty when no driver registered this way. Parsed from
+  // `spec.driverRegistrations`.
+  driverRegistrations map[string]string
+}
+
+// CSI driver registered on a node
+private k8s.csiNode.driver @defaults("name nodeId") {
+  // Name of the CSI driver, for example `ebs.csi.aws.com`
+  name string
+  // ID of the node as the driver knows it
+  //
+  // The storage system's own name for the node, such as a cloud instance ID,
+  // which it uses to attach volumes.
+  nodeId string
+  // Topology label keys the driver reports for the node
+  //
+  // For example `topology.ebs.csi.aws.com/zone`. The scheduler uses them to
+  // place pods only on nodes that can reach a volume.
+  topologyKeys []string
+  // Maximum number of the driver's volumes the node can use
+  //
+  // Null when the driver reports no limit.
+  allocatableVolumes int
+  // CSIDriver object of the driver
+  //
+  // Null when the cluster has no CSIDriver object for the driver.
+  csiDriver() k8s.csiDriver
+}
+
 // Kubernetes ClusterTrustBundle
 //
 // Cluster-scoped set of X.509 trust anchors that pods can mount through a
@@ -8476,11 +8757,100 @@ private k8s.deviceclass @defaults("name created") {
   //
   // Empty when the class is only reachable through an explicit ResourceClaim.
   extendedResourceName string
+  // Capacity an extended resource request consumes from a shareable device
+  //
+  // Holds `capacity` with `requests`, the device capacity, keyed by name, that
+  // one unit of the extendedResourceName request takes from a device that
+  // allows multiple allocations. Null when the class sets none.
+  extendedResourceRequest dict
   // Whether the class admits every device its driver publishes
   //
   // True when the class declares no selectors, so any device the driver
   // publishes satisfies it.
   selectsAllDevices bool
+}
+
+// Kubernetes DeviceTaintRule
+//
+// Dynamic resource allocation rule that taints devices, selected by name. The
+// driver, pool, and device fields narrow which published devices the rule
+// matches, and selectsAllDevices reports a rule that taints every device in the
+// cluster. The taintKey, taintValue, and taintEffect fields describe the taint,
+// where `NoExecute` evicts pods already using a matching device. The
+// resourceSlices field lists the slices that publish a matching device.
+private k8s.deviceTaintRule @defaults("name taintKey taintEffect") {
+  // Mondoo ID for the Kubernetes object
+  id string
+  // Kubernetes object UID
+  uid string
+  // Kubernetes resource version
+  resourceVersion string
+  // Kubernetes labels
+  labels() map[string]string
+  // Kubernetes annotations
+  annotations() map[string]string
+  // Owner references describing the controllers and parent objects that own this object
+  ownerReferences() []k8s.ownerReference
+  // Server-side apply records describing which field managers own which fields
+  managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
+  // Kubernetes object name
+  name string
+  // Kubernetes object type
+  kind string
+  // Kubernetes object creation timestamp
+  created time
+  // Full resource manifest
+  manifest() dict
+  // Driver whose devices the rule taints
+  //
+  // Null when the rule does not narrow by driver.
+  driver string
+  // Pool whose devices the rule taints
+  //
+  // Null when the rule does not narrow by pool.
+  pool string
+  // Name of the single device the rule taints
+  //
+  // Null when the rule does not narrow by device name.
+  device string
+  // Whether the rule taints every device in the cluster
+  //
+  // True when the selector sets `all`, or sets none of driver, pool, and
+  // device. False when the rule has no selector at all, which matches no device.
+  selectsAllDevices bool
+  // Key of the taint the rule applies
+  taintKey string
+  // Value of the taint the rule applies
+  taintValue string
+  // Effect of the taint
+  //
+  // One of `None`, `NoSchedule`, which keeps new pods from allocating a
+  // matching device, or `NoExecute`, which also evicts pods already using one.
+  taintEffect string
+  // Time at which the taint was added
+  //
+  // Null when the API server has not set it.
+  taintTimeAdded time
+  // Status conditions of the rule
+  //
+  // Each entry has `type`, `status`, `reason`, `message`, and
+  // `lastTransitionTime`. `EvictionInProgress` reports pod eviction for a
+  // `NoExecute` taint.
+  conditions []dict
+  // ResourceSlices that publish a device the rule taints
+  resourceSlices() []k8s.resourceslice
 }
 
 // Kubernetes ResourceSlice
@@ -8553,8 +8923,18 @@ private k8s.resourceslice @defaults("name driver nodeName deviceCount") {
   // Each entry has `name`, `attributes` (driver-published values such as
   // `pciAddress`, `pfName`, or `vendor`, rendered as strings), `capacity`
   // (quantities keyed by name), `allowMultipleAllocations`, `nodeName`,
-  // `allNodes`, `taints`, and `bindingConditions`.
+  // `allNodes`, `taints`, `bindingConditions`, and `consumesCounters` (the
+  // `counterSet` and `counters` the device draws from the slice's shared
+  // counters).
   devices []dict
+  // DeviceTaintRules that taint a device the slice publishes
+  taintRules() []k8s.deviceTaintRule
+  // Counter sets the slice's devices share
+  //
+  // Each entry has `name` and `counters`, keyed by counter name, each with a
+  // `value` and an optional `consumptionPolicy`. A device that consumes from a
+  // counter set reduces what the other devices of the set can allocate.
+  sharedCounters []dict
   // Names of the devices the slice publishes
   deviceNames []string
   // Number of devices the slice publishes
@@ -8626,7 +9006,9 @@ private k8s.resourceclaim @defaults("namespace name allocated created") {
   // Devices the scheduler allocated
   //
   // Each entry has `request`, `driver`, `pool`, `device`, `adminAccess`,
-  // `tolerations`, and `bindingConditions`. Empty while the claim is pending.
+  // `tolerations`, `bindingConditions`, and `consumedCounters` (the counter
+  // amounts the allocation took from each shared counter set). Empty while the
+  // claim is pending.
   allocatedDevices []dict
   // Node selector that records where the allocated devices are available
   allocationNodeSelector dict

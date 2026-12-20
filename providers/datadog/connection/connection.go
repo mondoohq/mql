@@ -23,8 +23,6 @@ import (
 // depends on, so leaving them off would make the resource return an error
 // instead of data on every organization.
 var unstableOperations = []string{
-	"v2.ListExecutionPolicies",
-	"v2.GetExecutionPolicy",
 	"v2.ListSecurityFindingsAutomationInboxRules",
 	"v2.ListSecurityFindingsAutomationDefaultInboxRules",
 	"v2.ListSnowflakeIntegrationAccounts",

@@ -4,12 +4,17 @@
 package resources
 
 import (
+	"bytes"
+	"errors"
 	"os"
 	"path"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/mock"
@@ -597,6 +602,122 @@ func TestSystemdResolved_NotInstalledIsNull(t *testing.T) {
 	}
 }
 
+// commandFuncConn answers every command with run, whatever the command is.
+type commandFuncConn struct {
+	*mock.Connection
+	run func(command string) (*shared.Command, error)
+}
+
+func (c *commandFuncConn) RunCommand(command string) (*shared.Command, error) {
+	return c.run(command)
+}
+
+func commandFuncRuntime(t *testing.T, files map[string]*mock.MockFileData, run func(string) (*shared.Command, error)) *plugin.Runtime {
+	t.Helper()
+	runtime := resolvedMockRuntime(t, nil, files)
+	runtime.Connection = &commandFuncConn{Connection: runtime.Connection.(*mock.Connection), run: run}
+	return runtime
+}
+
+// systemdActiveFields reads `active` of every resource that reports a unit.
+func systemdActiveFields(t *testing.T, runtime *plugin.Runtime) map[string]*plugin.TValue[bool] {
+	t.Helper()
+	resolved, err := CreateResource(runtime, "systemd.resolved", nil)
+	require.NoError(t, err)
+	timesyncd, err := CreateResource(runtime, "systemd.timesyncd", nil)
+	require.NoError(t, err)
+	return map[string]*plugin.TValue[bool]{
+		"systemd.resolved":  resolved.(*mqlSystemdResolved).GetActive(),
+		"systemd.timesyncd": timesyncd.(*mqlSystemdTimesyncd).GetActive(),
+	}
+}
+
+// Synthetic: the error is the one filesystem and device connections return for
+// every command; no target showed this.
+func TestSystemdActiveWithoutCommands(t *testing.T) {
+	noCommands := func(string) (*shared.Command, error) { return nil, plugin.ErrRunCommandNotImplemented }
+
+	t.Run("null", func(t *testing.T) {
+		withStructuredErrors(t, false)
+		for name, active := range systemdActiveFields(t, commandFuncRuntime(t, nil, noCommands)) {
+			require.NoError(t, active.Error, name)
+			assert.True(t, active.IsNull(), name)
+			assert.False(t, active.Data, name)
+		}
+	})
+
+	t.Run("not applicable with structured errors", func(t *testing.T) {
+		withStructuredErrors(t, true)
+		for name, active := range systemdActiveFields(t, commandFuncRuntime(t, nil, noCommands)) {
+			assert.Equal(t, llx.ErrorKind_ERROR_KIND_NOT_APPLICABLE, llx.KindOf(active.Error), name)
+		}
+	})
+
+	t.Run("settings still come from the configuration", func(t *testing.T) {
+		runtime := commandFuncRuntime(t, map[string]*mock.MockFileData{
+			"/etc/systemd/resolved.conf":       resolvedFile("[Resolve]\nDNS=192.0.2.53\nDNSSEC=yes\n"),
+			"/lib/systemd/systemd-resolved":    resolvedFile(""),
+			"/etc/systemd/resolved.conf.d":     {StatData: mock.FileInfo{Mode: os.ModeDir | 0o755, IsDir: true}},
+			"/usr/lib/systemd/resolved.conf.d": {StatData: mock.FileInfo{Mode: os.ModeDir | 0o755, IsDir: true}},
+		}, noCommands)
+		raw, err := CreateResource(runtime, "systemd.resolved", nil)
+		require.NoError(t, err)
+		dns := raw.(*mqlSystemdResolved).GetDns()
+		require.NoError(t, dns.Error)
+		assert.Equal(t, []any{"192.0.2.53"}, dns.Data)
+		assert.Equal(t, "yes", raw.(*mqlSystemdResolved).GetDnssec().Data)
+
+		raw, err = CreateResource(runtime, "systemd.timesyncd", nil)
+		require.NoError(t, err)
+		servers := raw.(*mqlSystemdTimesyncd).GetServers()
+		require.NoError(t, servers.Error)
+		assert.True(t, servers.IsNull(), "an unread daemon has no known servers")
+	})
+}
+
+// Synthetic: a command that fails to run on a live connection, such as a
+// dropped session, is not an active unit; no target showed this.
+func TestSystemdActiveCommandError(t *testing.T) {
+	lost := errors.New("connection lost")
+	runtime := commandFuncRuntime(t, nil, func(string) (*shared.Command, error) { return nil, lost })
+	for name, active := range systemdActiveFields(t, runtime) {
+		assert.ErrorIs(t, active.Error, lost, name)
+	}
+}
+
+// Synthetic: fields are computed concurrently, so two of them can ask for the
+// same unit while systemctl still runs. The second must wait for the answer,
+// not read the unfinished command as active. No target showed this.
+func TestIsSystemdUnitActiveConcurrent(t *testing.T) {
+	started, release := make(chan struct{}), make(chan struct{})
+	var startOnce sync.Once
+	runtime := commandFuncRuntime(t, nil, func(string) (*shared.Command, error) {
+		startOnce.Do(func() { close(started) })
+		<-release
+		// systemctl is-active exits 3 for an inactive unit
+		return &shared.Command{Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}, ExitStatus: 3}, nil
+	})
+
+	check := func(done chan<- struct{}) {
+		defer close(done)
+		active, err := isSystemdUnitActive(runtime, "systemd-timesyncd")
+		assert.NoError(t, err)
+		assert.False(t, active)
+	}
+	first, second := make(chan struct{}), make(chan struct{})
+	go check(first)
+	<-started
+	go check(second)
+	// long enough for a second caller that does not wait to answer wrongly
+	select {
+	case <-second:
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(release)
+	<-first
+	<-second
+}
+
 // Synthetic: the unit file alone (merged /usr layout) marks resolved as
 // installed; no target showed a unit without its binary.
 func TestResolvedInstalled(t *testing.T) {
@@ -671,4 +792,29 @@ func TestSystemdRelease(t *testing.T) {
 			assert.Equal(t, tc.want, got)
 		})
 	}
+}
+
+// Synthetic: systemctl would report the unit active if it ran, so a Windows
+// asset that runs it fails on the value as well as on the recorded command.
+// No target showed this; a real Windows host has no systemctl.
+func TestIsSystemdUnitActiveRunsNothingOnWindows(t *testing.T) {
+	answers := map[string]*mock.Command{
+		"systemctl is-active -- systemd-timesyncd": {Stdout: "active\n"},
+	}
+
+	t.Run("windows", func(t *testing.T) {
+		runtime, rec := newCommandRecorder(t, windowsTestPlatform(), answers)
+		active, err := isSystemdUnitActive(runtime, "systemd-timesyncd")
+		require.NoError(t, err)
+		assert.False(t, active)
+		assert.Empty(t, rec.commands)
+	})
+
+	t.Run("linux", func(t *testing.T) {
+		runtime, rec := newCommandRecorder(t, ubuntuTestPlatform(), answers)
+		active, err := isSystemdUnitActive(runtime, "systemd-timesyncd")
+		require.NoError(t, err)
+		assert.True(t, active)
+		assert.Equal(t, []string{"systemctl is-active -- systemd-timesyncd"}, rec.commands)
+	})
 }

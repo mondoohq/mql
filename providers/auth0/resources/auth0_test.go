@@ -112,3 +112,20 @@ func TestNonZeroTime(t *testing.T) {
 	require.NotNil(t, nonZeroTime(ts))
 	assert.Equal(t, ts, *nonZeroTime(ts))
 }
+
+func TestMapStrings(t *testing.T) {
+	// Synthetic: decoded JSON lists, a non-list value and an absent key.
+	m := map[string]any{
+		"algs":  []any{"RS256", 7.0, "PS256"},
+		"empty": []any{},
+		"str":   "RS256",
+	}
+	assert.Equal(t, []any{"RS256", "PS256"}, mapStrings(m, "algs"))
+	assert.Equal(t, []any{}, mapStrings(m, "empty"))
+	assert.Nil(t, mapStrings(m, "str"))
+	assert.Nil(t, mapStrings(m, "missing"))
+	assert.Nil(t, mapStrings(nil, "algs"))
+
+	assert.True(t, stringListData(nil).Value == nil)
+	assert.Equal(t, []any{"RS256"}, stringListData([]any{"RS256"}).Value)
+}

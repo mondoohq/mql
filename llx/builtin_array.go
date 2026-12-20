@@ -709,62 +709,7 @@ func arrayFieldDuplicatesV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref u
 			arr[k] = v
 		}
 
-		// The field's type comes from the first entry that has a typed value:
-		// an entry whose field failed or is a bare null carries no type.
-		var fieldType types.Type
-		var firstErr error
-		for i := range arr {
-			if arr[i].Error != nil {
-				if firstErr == nil {
-					firstErr = arr[i].Error
-				}
-				continue
-			}
-			if arr[i].Type == types.Nil || arr[i].Type == "" {
-				continue
-			}
-			fieldType = arr[i].Type
-			break
-		}
-		if fieldType == "" {
-			// no entry has a typed value: report the first failure, or no
-			// duplicates when every field is null
-			data := &RawData{Type: items.Type, Error: firstErr}
-			if firstErr == nil {
-				data.Type = bind.Type
-				data.Value = []any{}
-			}
-			e.cache.Store(ref, &stepCache{
-				Result:   data,
-				IsStatic: false,
-			})
-			e.triggerChain(ref, data)
-			return
-		}
-
-		equalFunc, ok := types.Equal[fieldType]
-		if !ok {
-			data := &RawData{
-				Type:  items.Type,
-				Error: errors.New("cannot extract duplicates from array, field must be a basic type"),
-			}
-			e.cache.Store(ref, &stepCache{
-				Result:   data,
-				IsStatic: false,
-			})
-			e.triggerChain(ref, data)
-			return
-		}
-
-		resList := []any{}
-		for _, idx := range duplicateFieldIndices(arr, equalFunc) {
-			resList = append(resList, list[idx])
-		}
-
-		data := &RawData{
-			Type:  bind.Type,
-			Value: resList,
-		}
+		data := fieldDuplicates(list, arr, items.Type, bind.Type)
 		e.cache.Store(ref, &stepCache{
 			Result:   data,
 			IsStatic: false,
@@ -989,25 +934,40 @@ func arrayContainsAll(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64)
 		return nil, 0, errors.New("cannot compare array entries")
 	}
 
-	org := bind.Value.([]any)
-	argFilters := arg.Value.([]any)
-	filters := make([]any, len(argFilters))
-	copy(filters, argFilters)
-
-	for i := range org {
-		for j := range filters {
-			if equalFunc(org[i], filters[j]) {
-				filters = append(filters[0:j], filters[j+1:]...)
-				break
-			}
-		}
-		if len(filters) == 0 {
-			filters = nil
-			break
-		}
+	org, ok := bind.Value.([]any)
+	if !ok {
+		return &RawData{Type: bind.Type, Error: errors.New("cannot call containsAll on a non-array")}, 0, nil
+	}
+	filters, ok := arg.Value.([]any)
+	if !ok {
+		return &RawData{Type: bind.Type, Error: errors.New("containsAll needs an array argument")}, 0, nil
 	}
 
-	return &RawData{Type: bind.Type, Value: filters}, 0, nil
+	return &RawData{Type: bind.Type, Value: missingValues(org, filters, equalFunc)}, 0, nil
+}
+
+// missingValues returns the values of want that have no equal entry in have,
+// each listed once and in the order of their first occurrence in want. How
+// often a value repeats in either list does not matter. It returns nil when
+// every value of want is in have, and never modifies either slice.
+func missingValues(have []any, want []any, equal func(any, any) bool) []any {
+	var missing []any
+	for _, w := range want {
+		if containsValue(have, w, equal) || containsValue(missing, w, equal) {
+			continue
+		}
+		missing = append(missing, w)
+	}
+	return missing
+}
+
+func containsValue(list []any, v any, equal func(any, any) bool) bool {
+	for i := range list {
+		if equal(list[i], v) {
+			return true
+		}
+	}
+	return false
 }
 
 func arrayContainsNone(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawData, uint64, error) {
@@ -1050,15 +1010,19 @@ func arrayContainsNone(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64
 		return nil, 0, errors.New("cannot compare array entries")
 	}
 
-	org := bind.Value.([]any)
-	filters := arg.Value.([]any)
+	org, ok := bind.Value.([]any)
+	if !ok {
+		return &RawData{Type: bind.Type, Error: errors.New("cannot call containsNone on a non-array")}, 0, nil
+	}
+	filters, ok := arg.Value.([]any)
+	if !ok {
+		return &RawData{Type: bind.Type, Error: errors.New("containsNone needs an array argument")}, 0, nil
+	}
 
 	res := make([]any, 0)
 	for i := range org {
-		for j := range filters {
-			if equalFunc(org[i], filters[j]) {
-				res = append(res, org[i])
-			}
+		if containsValue(filters, org[i], equalFunc) {
+			res = append(res, org[i])
 		}
 	}
 
@@ -1732,4 +1696,54 @@ func floatarrayNotRegexV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uin
 	return rawboolNotOpV2(e, bind, chunk, ref, func(left *RawData, right *RawData) bool {
 		return cmpArrayOne(left, right, opFloatCmpRegex)
 	})
+}
+
+// fieldDuplicates is what fieldDuplicates gives for a list, once the field's
+// value is there for every entry: the entries whose field equals that of
+// another entry.
+func fieldDuplicates(list []any, arr []*RawData, itemsType types.Type, bindType types.Type) *RawData {
+	// The field's type comes from the first entry that has a typed value:
+	// an entry whose field failed or is a bare null carries no type.
+	var fieldType types.Type
+	var firstErr error
+	for i := range arr {
+		if arr[i].Error != nil {
+			if firstErr == nil {
+				firstErr = arr[i].Error
+			}
+			continue
+		}
+		if arr[i].Type == types.Nil || arr[i].Type == "" {
+			continue
+		}
+		fieldType = arr[i].Type
+		break
+	}
+	if fieldType == "" {
+		// no entry has a typed value: report the first failure, or no
+		// duplicates when every field is null
+		data := &RawData{Type: itemsType, Error: firstErr}
+		if firstErr == nil {
+			data.Type = bindType
+			data.Value = []any{}
+		}
+		return data
+	}
+
+	equalFunc, ok := types.Equal[fieldType]
+	if !ok {
+		return &RawData{
+			Type:  itemsType,
+			Error: errors.New("cannot extract duplicates from array, field must be a basic type"),
+		}
+	}
+
+	resList := []any{}
+	for _, idx := range duplicateFieldIndices(arr, equalFunc) {
+		resList = append(resList, list[idx])
+	}
+	return &RawData{
+		Type:  bindType,
+		Value: resList,
+	}
 }

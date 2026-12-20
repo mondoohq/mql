@@ -15,11 +15,7 @@ func aliasResourceID(serverID, name string) string {
 // aliases lists the collection aliases defined on the server. A server older
 // than aliases answers 404, which means it has none.
 func (r *mqlWeaviateInstance) aliases() ([]any, error) {
-	client, err := weaviateConnection(r.MqlRuntime).Client()
-	if err != nil {
-		return nil, err
-	}
-	aliases, err := client.Alias().Getter().Do(weaviateContext())
+	aliases, err := weaviateConnection(r.MqlRuntime).Aliases(weaviateContext())
 	if err != nil {
 		if isNotFound(err) || (!plugin.StructuredErrors() && isForbidden(err)) {
 			return []any{}, nil
@@ -28,7 +24,7 @@ func (r *mqlWeaviateInstance) aliases() ([]any, error) {
 	}
 	list := make([]any, 0, len(aliases))
 	for _, a := range aliases {
-		res, err := newWeaviateAlias(r, a.Alias, a.Class)
+		res, err := newWeaviateAlias(r, a.Alias, a.Collection)
 		if err != nil {
 			return nil, err
 		}

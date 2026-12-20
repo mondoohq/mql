@@ -1,0 +1,17 @@
+{
+  "connectors": [
+    {
+      "name": "flyio",
+      "flags": [
+        {
+          "long": "org",
+          "type": "String"
+        },
+        {
+          "long": "token",
+          "type": "String"
+        }
+      ]
+    }
+  ]
+}

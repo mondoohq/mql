@@ -295,3 +295,49 @@ func TestMicroVMEgressRuleArgs(t *testing.T) {
 	assert.Equal(t, "192.0.2.10", ip["ip"].Value)
 	assert.NotEqual(t, d["__id"].Value, ip["__id"].Value)
 }
+
+// Synthetic: privileged mode and image mounts in the shape of godo v1.260 MicroVM JSON; no live account was checked.
+func TestMicroDropletArgs_PrivilegedAndImageMounts(t *testing.T) {
+	var md godo.MicroVM
+	require.NoError(t, json.Unmarshal([]byte(`{
+		"id":"aaa-111","name":"builder","privileged":true,
+		"image_mounts":[
+			{"oci_ref":"docker.io/library/golang:1.26","target":"/opt/go"},
+			{"oci_ref":"registry.digitalocean.com/team/tools:v2","target":"/opt/tools"}
+		]
+	}`), &md))
+	args, err := microDropletArgs(&md)
+	require.NoError(t, err)
+	assert.Equal(t, true, args["privileged"].Value)
+
+	rt := statusRuntime(t, map[string]route{})
+	res, err := newMicroDroplet(rt, &md)
+	require.NoError(t, err)
+	mounts, err := res.imageMounts()
+	require.NoError(t, err)
+	require.Len(t, mounts, 2)
+	first := mounts[0].(*mqlDigitaloceanMicroDropletImageMount)
+	second := mounts[1].(*mqlDigitaloceanMicroDropletImageMount)
+	assert.Equal(t, "docker.io/library/golang:1.26", first.Image.Data)
+	assert.Equal(t, "/opt/go", first.Target.Data)
+	assert.Equal(t, "registry.digitalocean.com/team/tools:v2", second.Image.Data)
+	assert.Equal(t, "/opt/tools", second.Target.Data)
+	assert.NotEqual(t, first.__id, second.__id)
+	assert.Contains(t, first.__id, "aaa-111")
+}
+
+// Synthetic: an instance created without privileged mode or mounts omits both keys; no live account was checked.
+func TestMicroDropletArgs_NoPrivilegedNoMounts(t *testing.T) {
+	var md godo.MicroVM
+	require.NoError(t, json.Unmarshal([]byte(`{"id":"bbb-222","name":"web"}`), &md))
+	args, err := microDropletArgs(&md)
+	require.NoError(t, err)
+	assert.Equal(t, false, args["privileged"].Value, "an omitted privileged flag is an unprivileged instance")
+
+	rt := statusRuntime(t, map[string]route{})
+	res, err := newMicroDroplet(rt, &md)
+	require.NoError(t, err)
+	mounts, err := res.imageMounts()
+	require.NoError(t, err)
+	assert.Equal(t, []any{}, mounts)
+}

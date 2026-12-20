@@ -71,7 +71,7 @@ func TestGatherTlsCertificatesWithoutSNI(t *testing.T) {
 
 	// The host is a name, as in a scan of https://localhost:<port>: a dial
 	// that derives ServerName from it sends SNI in both handshakes.
-	certs, nonSni, nonSniErr, err := gatherTlsCertificates("tcp", "localhost", port, "localhost")
+	certs, nonSni, nonSniErr, err := gatherTlsCertificates("tcp", "localhost", port, "localhost", nil)
 	require.NoError(t, err)
 	require.NoError(t, nonSniErr)
 	require.Len(t, certs, 1)
@@ -119,7 +119,7 @@ func TestGatherTlsCertificatesServerRefusesNoSNI(t *testing.T) {
 		},
 	})
 
-	certs, nonSni, nonSniErr, err := gatherTlsCertificates("tcp", "localhost", port, "localhost")
+	certs, nonSni, nonSniErr, err := gatherTlsCertificates("tcp", "localhost", port, "localhost", nil)
 	require.NoError(t, err)
 	require.NoError(t, nonSniErr)
 	require.Len(t, certs, 1)
@@ -142,7 +142,7 @@ func TestGatherTlsCertificatesNoSNIHandshakeFails(t *testing.T) {
 		Certificates: []tls.Certificate{sni},
 	})
 
-	certs, nonSni, nonSniErr, err := gatherTlsCertificates("tcp", "localhost", port, "localhost")
+	certs, nonSni, nonSniErr, err := gatherTlsCertificates("tcp", "localhost", port, "localhost", nil)
 	require.NoError(t, err)
 	require.Error(t, nonSniErr)
 	require.Len(t, certs, 1)
@@ -194,7 +194,7 @@ func TestGatherTlsCertificatesRSAKeyExchangeOnly(t *testing.T) {
 
 	host, port, err := net.SplitHostPort(ln.Addr().String())
 	require.NoError(t, err)
-	sniCerts, nonSniCerts, nonSniErr, err := gatherTlsCertificates("tcp", host, port, "legacy.example")
+	sniCerts, nonSniCerts, nonSniErr, err := gatherTlsCertificates("tcp", host, port, "legacy.example", nil)
 	require.NoError(t, err)
 	require.NoError(t, nonSniErr)
 	require.Len(t, sniCerts, 1)

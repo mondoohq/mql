@@ -245,6 +245,7 @@ gcp.organization.firewallEndpoint.created 14.2.1
 gcp.organization.firewallEndpoint.description 14.2.1
 gcp.organization.firewallEndpoint.httpPartialResponseBlocked 14.3.1
 gcp.organization.firewallEndpoint.jumboFramesEnabled 14.2.1
+gcp.organization.firewallEndpoint.kmsKey 14.20.3
 gcp.organization.firewallEndpoint.labels 14.2.1
 gcp.organization.firewallEndpoint.name 14.2.1
 gcp.organization.firewallEndpoint.reconciling 14.2.1
@@ -1034,6 +1035,14 @@ gcp.project.bigqueryService.connection.friendlyName 13.11.2
 gcp.project.bigqueryService.connection.hasCredential 13.11.2
 gcp.project.bigqueryService.connection.iamPolicy 14.16.3
 gcp.project.bigqueryService.connection.location 13.11.2
+gcp.project.bigqueryService.connection.mcpAllowedTools 14.20.3
+gcp.project.bigqueryService.connection.mcpOauthClientId 14.20.3
+gcp.project.bigqueryService.connection.mcpOauthClientSecret 14.20.3
+gcp.project.bigqueryService.connection.mcpOauthClientSecretSet 14.20.3
+gcp.project.bigqueryService.connection.mcpOauthGrantType 14.20.3
+gcp.project.bigqueryService.connection.mcpOauthScopes 14.20.3
+gcp.project.bigqueryService.connection.mcpServerUrlHost 14.20.3
+gcp.project.bigqueryService.connection.mcpServerUrlScheme 14.20.3
 gcp.project.bigqueryService.connection.models 14.16.3
 gcp.project.bigqueryService.connection.modified 13.11.2
 gcp.project.bigqueryService.connection.name 13.11.2
@@ -4507,9 +4516,12 @@ gcp.project.dlpService.storedInfoType.name 13.6.1
 gcp.project.dlpService.storedInfoType.pendingVersions 13.6.1
 gcp.project.dlpService.storedInfoTypes 13.6.1
 gcp.project.dlpService.tableDataProfile 13.14.2
+gcp.project.dlpService.tableDataProfile.alloydbCluster 14.20.3
 gcp.project.dlpService.tableDataProfile.bigqueryTable 13.14.2
 gcp.project.dlpService.tableDataProfile.created 13.14.2
 gcp.project.dlpService.tableDataProfile.dataRiskLevel 13.14.2
+gcp.project.dlpService.tableDataProfile.dataStorageLocations 14.20.3
+gcp.project.dlpService.tableDataProfile.databaseId 14.20.3
 gcp.project.dlpService.tableDataProfile.datasetId 13.14.2
 gcp.project.dlpService.tableDataProfile.datasetLocation 13.14.2
 gcp.project.dlpService.tableDataProfile.datasetProjectId 13.14.2
@@ -4529,6 +4541,7 @@ gcp.project.dlpService.tableDataProfile.resourceVisibility 13.14.2
 gcp.project.dlpService.tableDataProfile.riskLevel 13.37.1
 gcp.project.dlpService.tableDataProfile.rowCount 13.14.2
 gcp.project.dlpService.tableDataProfile.scannedColumnCount 13.14.2
+gcp.project.dlpService.tableDataProfile.schemaId 14.20.3
 gcp.project.dlpService.tableDataProfile.sensitivity 13.37.1
 gcp.project.dlpService.tableDataProfile.sensitivityScore 13.14.2
 gcp.project.dlpService.tableDataProfile.state 13.14.2
@@ -4850,6 +4863,11 @@ gcp.project.gkeService.cluster.addonsConfig.networkPolicyConfig 9.0.0
 gcp.project.gkeService.cluster.addonsConfig.statefulHaAddon 13.37.1
 gcp.project.gkeService.cluster.addonsConfig.statefulHaAddon.enabled 13.37.1
 gcp.project.gkeService.cluster.addonsConfig.statefulHaConfig 9.0.0
+gcp.project.gkeService.cluster.addonsConfig.wizSensorAddon 14.20.3
+gcp.project.gkeService.cluster.addonsConfig.wizSensorAddon.effectiveImageTag 14.20.3
+gcp.project.gkeService.cluster.addonsConfig.wizSensorAddon.enabled 14.20.3
+gcp.project.gkeService.cluster.addonsConfig.wizSensorAddon.imageTag 14.20.3
+gcp.project.gkeService.cluster.addonsConfig.wizSensorAddon.systemCriticalPriorityEnabled 14.20.3
 gcp.project.gkeService.cluster.aggregationCaPool 14.18.1
 gcp.project.gkeService.cluster.anonymousAuthenticationConfig 13.16.3
 gcp.project.gkeService.cluster.authenticatorGroupsEnabled 13.32.1
@@ -4965,9 +4983,11 @@ gcp.project.gkeService.cluster.networkConfig.enableFqdnNetworkPolicy 9.0.0
 gcp.project.gkeService.cluster.networkConfig.enableIntraNodeVisibility 9.0.0
 gcp.project.gkeService.cluster.networkConfig.enableL4IlbSubsetting 9.0.0
 gcp.project.gkeService.cluster.networkConfig.enableMultiNetworking 9.0.0
+gcp.project.gkeService.cluster.networkConfig.granularNatEnabled 14.20.3
 gcp.project.gkeService.cluster.networkConfig.id 9.0.0
 gcp.project.gkeService.cluster.networkConfig.network 9.0.0
 gcp.project.gkeService.cluster.networkConfig.networkPath 9.0.0
+gcp.project.gkeService.cluster.networkConfig.networkSuite 14.20.3
 gcp.project.gkeService.cluster.networkConfig.privateIpv6GoogleAccess 9.0.0
 gcp.project.gkeService.cluster.networkConfig.serviceExternalIpsConfig 9.0.0
 gcp.project.gkeService.cluster.networkConfig.subnetwork 9.0.0
@@ -6191,6 +6211,7 @@ gcp.project.pubsubService.topic.name 9.0.0
 gcp.project.pubsubService.topic.project 14.19.4
 gcp.project.pubsubService.topic.projectId 9.0.0
 gcp.project.pubsubService.topic.public 13.12.2
+gcp.project.pubsubService.topic.subscriptions 14.20.3
 gcp.project.pubsubService.topics 9.0.0
 gcp.project.recommendations 9.0.0
 gcp.project.redis 11.0.79
@@ -7583,6 +7604,8 @@ gcp.project.vertexaiService.ragEngineConfig.tier 14.16.3
 gcp.project.vertexaiService.ragEngineConfigs 14.16.3
 gcp.project.vertexaiService.reasoningEngine 13.20.2
 gcp.project.vertexaiService.reasoningEngine.agentFramework 13.20.2
+gcp.project.vertexaiService.reasoningEngine.buildServiceAccount 14.20.3
+gcp.project.vertexaiService.reasoningEngine.buildWorkerPool 14.20.3
 gcp.project.vertexaiService.reasoningEngine.containerImage 14.7.5
 gcp.project.vertexaiService.reasoningEngine.createdAt 13.20.2
 gcp.project.vertexaiService.reasoningEngine.description 13.20.2
@@ -7591,6 +7614,9 @@ gcp.project.vertexaiService.reasoningEngine.effectiveIdentity 14.15.1
 gcp.project.vertexaiService.reasoningEngine.encryptionSpec 13.20.2
 gcp.project.vertexaiService.reasoningEngine.envVarNames 14.7.5
 gcp.project.vertexaiService.reasoningEngine.etag 13.20.2
+gcp.project.vertexaiService.reasoningEngine.gitSourceDirectory 14.20.3
+gcp.project.vertexaiService.reasoningEngine.gitSourceUrlHost 14.20.3
+gcp.project.vertexaiService.reasoningEngine.gitSourceUrlScheme 14.20.3
 gcp.project.vertexaiService.reasoningEngine.iamPolicy 14.7.5
 gcp.project.vertexaiService.reasoningEngine.identityType 14.15.1
 gcp.project.vertexaiService.reasoningEngine.kmsKey 13.20.2
@@ -7603,6 +7629,7 @@ gcp.project.vertexaiService.reasoningEngine.networkAttachment 14.7.5
 gcp.project.vertexaiService.reasoningEngine.public 14.7.5
 gcp.project.vertexaiService.reasoningEngine.pythonVersion 14.7.5
 gcp.project.vertexaiService.reasoningEngine.revision 14.7.5
+gcp.project.vertexaiService.reasoningEngine.revisionPinned 14.20.3
 gcp.project.vertexaiService.reasoningEngine.secrets 14.7.5
 gcp.project.vertexaiService.reasoningEngine.serviceAccount 13.20.2
 gcp.project.vertexaiService.reasoningEngine.serviceAccountEmail 13.20.2

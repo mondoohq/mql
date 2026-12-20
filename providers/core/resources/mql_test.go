@@ -720,6 +720,36 @@ func TestArray(t *testing.T) {
 			Code:        "a = [1,2]; [1,2,3].containsAll(a); [1,2,4].containsAll(a)",
 			ResultIndex: 2, Expectation: []any(nil),
 		},
+		// Regression: a value repeated in the argument is satisfied by a single
+		// occurrence in the receiver, and a missing value is listed once.
+		{
+			Code:        "[80,443].containsAll([80,80,443])",
+			ResultIndex: 0, Expectation: []any(nil),
+		},
+		{
+			Code:        "[80,443].containsAll([80,80,443])",
+			ResultIndex: 1, Expectation: true,
+		},
+		{
+			Code:        "[80].containsAll([22,80,22,443,22])",
+			Expectation: []any{int64(22), int64(443)},
+		},
+		{
+			Code:        "[{a: 1}].containsAll([{a: 1}, {a: 1}])",
+			ResultIndex: 1, Expectation: true,
+		},
+		{
+			Code:        "parse.json(content: '[\"a\",\"b\"]').params.containsAll(['a','a','b'])",
+			ResultIndex: 1, Expectation: true,
+		},
+		{
+			Code:        "parse.json(content: '[\"a\"]').params.containsAll(['b','a','b'])",
+			Expectation: []any{"b"},
+		},
+		{
+			Code:        "[1].containsNone([1,1])",
+			Expectation: []any{int64(1)},
+		},
 		{
 			Code:        "[2,1,2,2].containsNone([1])",
 			Expectation: []any{int64(1)},

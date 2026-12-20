@@ -150,6 +150,10 @@ func ParseWindowsProcesses(r io.Reader) ([]WindowsProcess, error) {
 	return processes, nil
 }
 
+// errNativeProcessUnanswered records, for diagnostics, a native process read
+// that could not answer and left the pid to PowerShell.
+var errNativeProcessUnanswered = errors.New("native process read could not answer")
+
 type WindowsProcessManager struct {
 	conn shared.Connection
 }
@@ -189,9 +193,13 @@ func (wpm *WindowsProcessManager) List() ([]*OSProcess, error) {
 // Exists reports whether a process with the pid is running.
 func (wpm *WindowsProcessManager) Exists(pid int64) (bool, error) {
 	if shared.WindowsNative(wpm.conn) {
+		done := shared.NativeCall("process-exists")
 		if exists, ok := nativeProcessExists(pid); ok {
+			done(nil)
 			return exists, nil
 		}
+		done(errNativeProcessUnanswered)
+		shared.NativeFallback("process-exists", errNativeProcessUnanswered)
 	}
 	p, err := wpm.processByID(pid)
 	if err != nil {
@@ -205,9 +213,13 @@ func (wpm *WindowsProcessManager) Process(pid int64) (*OSProcess, error) {
 	if shared.WindowsNative(wpm.conn) {
 		// A process the agent may not query (a protected process, or pid 0
 		// and 4) is answered by the PowerShell path below.
+		done := shared.NativeCall("process")
 		if p, ok := nativeProcess(pid); ok {
+			done(nil)
 			return p, nil
 		}
+		done(errNativeProcessUnanswered)
+		shared.NativeFallback("process", errNativeProcessUnanswered)
 	}
 	p, err := wpm.processByID(pid)
 	if err != nil {

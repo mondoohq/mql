@@ -13,6 +13,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/registry"
 	"go.mondoo.com/mql/providers/os/resources/windows"
 	"go.mondoo.com/ranger-rpc/codes"
@@ -421,14 +422,7 @@ func (w *mqlWindowsEventlog) loadState() (*windows.EventLogChannel, error) {
 		return w.state, w.stateErr
 	}
 
-	stdout, err := runWindowsPowerShell(w.MqlRuntime, windows.EventLogChannelScript(w.Name.Data),
-		"read the Event Log channel "+w.Name.Data)
-	if err != nil {
-		w.stateErr = err
-		return nil, err
-	}
-
-	state, err := windows.ParseEventLogChannel(stdout)
+	state, err := w.readState()
 	if err != nil {
 		w.stateErr = err
 		return nil, err
@@ -437,6 +431,29 @@ func (w *mqlWindowsEventlog) loadState() (*windows.EventLogChannel, error) {
 	w.state = state
 	w.stateLoaded.Store(true)
 	return state, nil
+}
+
+// readState reads the live channel state through the Event Log API on a local
+// Windows scan and through PowerShell otherwise. PowerShell also answers for
+// a channel the API could not read, so its error is the one reported.
+func (w *mqlWindowsEventlog) readState() (*windows.EventLogChannel, error) {
+	if conn, ok := w.MqlRuntime.Connection.(shared.Connection); ok && shared.WindowsNative(conn) {
+		done := shared.NativeCall("eventlog")
+		state, err := windows.NativeEventLogChannel(w.Name.Data)
+		done(err)
+		if err == nil {
+			return state, nil
+		}
+		shared.NativeFallback("eventlog", err)
+		log.Debug().Err(err).Str("channel", w.Name.Data).Msg("could not read the Event Log channel natively, falling back to PowerShell")
+	}
+
+	stdout, err := runWindowsPowerShell(w.MqlRuntime, windows.EventLogChannelScript(w.Name.Data),
+		"read the Event Log channel "+w.Name.Data)
+	if err != nil {
+		return nil, err
+	}
+	return windows.ParseEventLogChannel(stdout)
 }
 
 func (w *mqlWindowsEventlog) enabled() (bool, error) {

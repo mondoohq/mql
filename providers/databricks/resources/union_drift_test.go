@@ -91,10 +91,11 @@ func TestTaskTypeOfHandlesEverySdkTaskKind(t *testing.T) {
 
 func TestTriggerTypeOfHandlesEverySdkTriggerKind(t *testing.T) {
 	// A trigger configuration carries members that are not the discriminator:
-	// PauseStatus is a plain string, and SqlCondition gates a trigger of any
-	// kind rather than selecting one. Everything else is a pointer to a
+	// PauseStatus is a plain string, SqlCondition gates a trigger of any kind
+	// rather than selecting one, and Overrides sets job parameters for the runs
+	// a trigger of any kind starts. Everything else is a pointer to a
 	// *TriggerConfiguration struct and names a kind.
-	notAKind := map[string]bool{"PauseStatus": true, "SqlCondition": true}
+	notAKind := map[string]bool{"PauseStatus": true, "SqlCondition": true, "Overrides": true}
 
 	typ := reflect.TypeFor[jobs.TriggerConfiguration]()
 	for _, f := range unionMembers(t, typ) {

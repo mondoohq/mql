@@ -6,8 +6,10 @@ package resources
 import (
 	"testing"
 
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore/to"
 	web "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/appservice/armappservice/v6"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestSiteConfigCorsAllowedOrigins(t *testing.T) {
@@ -55,4 +57,66 @@ func TestCertificateByThumbprint(t *testing.T) {
 	assert.Same(t, a, certificateByThumbprint(certs, "AAAA1111"))
 	assert.Nil(t, certificateByThumbprint(certs, "CCCC3333"))
 	assert.Nil(t, certificateByThumbprint(nil, "AAAA1111"))
+}
+
+func TestAiIntegrationArgs(t *testing.T) {
+	t.Run("no AI integration reads null", func(t *testing.T) {
+		// Synthetic: an app with no aiIntegration block; no target showed this.
+		args := aiIntegrationArgs(nil)
+		assert.Nil(t, args["aiIntegrationApiSpecPath"].Value)
+		assert.Nil(t, args["mcpAuthIssuer"].Value)
+		assert.Nil(t, args["mcpAuthWellKnownOpenIdConfiguration"].Value)
+		assert.Equal(t, []any{}, args["mcpAuthScopes"].Value)
+	})
+	t.Run("MCP without site auth keeps auth null", func(t *testing.T) {
+		// Synthetic: MCP configured, no external JWT validation; no target showed this.
+		args := aiIntegrationArgs(&web.AiIntegration{APISpecPath: to.Ptr("site/wwwroot/openapi.json")})
+		assert.Equal(t, "site/wwwroot/openapi.json", args["aiIntegrationApiSpecPath"].Value)
+		assert.Nil(t, args["mcpAuthAudience"].Value)
+		assert.Nil(t, args["mcpAuthJwksUri"].Value)
+	})
+	t.Run("site auth is flattened", func(t *testing.T) {
+		// Synthetic: every SiteAuthInfo member set; no target showed this.
+		args := aiIntegrationArgs(&web.AiIntegration{SiteAuth: &web.SiteAuthInfo{
+			Audience:                     to.Ptr("api://mcp"),
+			Issuer:                       to.Ptr("https://login.example.com/tenant/v2.0"),
+			JwksURI:                      to.Ptr("https://login.example.com/tenant/discovery/keys"),
+			Scopes:                       []*string{to.Ptr("mcp.read"), nil, to.Ptr("mcp.write")},
+			WellKnownOpenIDConfiguration: to.Ptr("https://login.example.com/tenant/.well-known/openid-configuration"),
+		}})
+		assert.Equal(t, "api://mcp", args["mcpAuthAudience"].Value)
+		assert.Equal(t, "https://login.example.com/tenant/v2.0", args["mcpAuthIssuer"].Value)
+		assert.Equal(t, "https://login.example.com/tenant/discovery/keys", args["mcpAuthJwksUri"].Value)
+		assert.Equal(t, []any{"mcp.read", "mcp.write"}, args["mcpAuthScopes"].Value)
+		assert.Equal(t, "https://login.example.com/tenant/.well-known/openid-configuration", args["mcpAuthWellKnownOpenIdConfiguration"].Value)
+	})
+}
+
+func TestMcpServersToMql(t *testing.T) {
+	// Synthetic: two apps exposing a server of the same name, plus a nil and
+	// a nameless entry; no target showed this.
+	runtime := cacheIDTestRuntime()
+	const siteA = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Web/sites/a"
+	const siteB = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Web/sites/b"
+	a, err := mcpServersToMql(runtime, siteA, []*web.McpServerConfig{
+		nil,
+		{Endpoint: to.Ptr("/nameless")},
+		{Name: to.Ptr("orders"), Enabled: to.Ptr(true), Endpoint: to.Ptr("/mcp"), ToolList: []*string{to.Ptr("listOrders")}},
+	})
+	require.NoError(t, err)
+	b, err := mcpServersToMql(runtime, siteB, []*web.McpServerConfig{
+		{Name: to.Ptr("orders"), Enabled: to.Ptr(false)},
+	})
+	require.NoError(t, err)
+	require.Len(t, a, 1)
+	require.Len(t, b, 1)
+
+	srvA := a[0].(*mqlAzureSubscriptionWebServiceAppsiteMcpServer)
+	srvB := b[0].(*mqlAzureSubscriptionWebServiceAppsiteMcpServer)
+	assert.True(t, srvA.Enabled.Data)
+	assert.Equal(t, "/mcp", srvA.Endpoint.Data)
+	assert.Equal(t, []any{"listOrders"}, srvA.Tools.Data)
+	// Same server name on another app must not alias the first one.
+	assert.False(t, srvB.Enabled.Data)
+	assert.NotEqual(t, srvA.MqlID(), srvB.MqlID())
 }

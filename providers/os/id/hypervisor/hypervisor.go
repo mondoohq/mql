@@ -49,6 +49,9 @@ var knownHypervisors = map[string]string{
 	"microsoft": "Hyper-V",
 	// systemd's token for GCE; the DMI vendor reads "Google" / "Google Compute Engine".
 	"google": "Google Compute Engine",
+	// GCE's product name, which names the platform where "google" names only
+	// the vendor, so it still matches where hardwareVendorKeys are skipped.
+	"google compute engine": "Google Compute Engine",
 	// systemd's token for Apple Virtualization.framework. The longer keys above
 	// cannot match it, because "apple" contains neither of them.
 	"apple": "Apple Virtualization",
@@ -100,6 +103,11 @@ func Hypervisor(conn shared.Connection, pf *inventory.Platform) (hypervisor stri
 
 // mapHypervisor maps known hypervisors to their names.
 func mapHypervisor(info string) (string, bool) {
+	return mapHypervisorSkipping(info, nil)
+}
+
+// mapHypervisorSkipping is mapHypervisor without the keys in skip.
+func mapHypervisorSkipping(info string, skip map[string]bool) (string, bool) {
 	// make sure it is lower case, and trimmed so an exact match is not defeated
 	// by the trailing newline a command leaves behind
 	info = strings.TrimSpace(strings.ToLower(info))
@@ -109,6 +117,9 @@ func mapHypervisor(info string) (string, bool) {
 	// randomises map iteration, so picking whichever came first made the answer
 	// differ between runs. The longest match is the most specific one.
 	for _, key := range hypervisorKeysByLength() {
+		if skip[key] {
+			continue
+		}
 		if exactMatchHypervisors[key] {
 			if info == key {
 				return knownHypervisors[key], true

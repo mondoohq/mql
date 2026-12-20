@@ -4,14 +4,17 @@
 package resources
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/mock"
 	detwin "go.mondoo.com/mql/providers/os/detector/windows"
+	"go.mondoo.com/mql/providers/os/resources/windows"
 	"go.mondoo.com/mql/utils/syncx"
 )
 
@@ -151,7 +154,7 @@ func TestWindowsHotpatchUnknownPlatform(t *testing.T) {
 }
 
 func TestWindowsHotpatchReadFailure(t *testing.T) {
-	r := newWindowsHotpatch(t, hotpatchTestPlatform("Windows Server 2022 Datacenter", "20348", "2762", "AMD64", "3"), "")
+	r := newWindowsHotpatch(t, hotpatchTestPlatform("Windows Server 2022 Datacenter: Azure Edition", "20348", "2762", "AMD64", "3"), "")
 	// eligibility needs only the platform
 	assert.True(t, r.GetEligible().Data)
 	assert.Error(t, r.GetEnrolled().Error)
@@ -164,4 +167,54 @@ func TestWindowsHotpatchNotWindows(t *testing.T) {
 	r := &mqlWindowsHotpatch{MqlRuntime: &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}}
 	assert.Error(t, r.GetEligible().Error)
 	assert.Error(t, r.GetEnrolled().Error)
+}
+
+func TestWindowsHotpatchUpdates(t *testing.T) {
+	pf := hotpatchTestPlatform("Windows Server 2025 Datacenter Azure Edition", "26100", "33922", "AMD64", "3")
+	newHotpatch := func(t *testing.T, stdout string, exit int) *mqlWindowsHotpatch {
+		data := &mock.TomlData{Commands: map[string]*mock.Command{
+			windows.HotpatchUpdatesCommand(): {Stdout: stdout, ExitStatus: exit},
+		}}
+		conn, err := mock.New(0, &inventory.Asset{Platform: pf}, mock.WithData(data))
+		require.NoError(t, err)
+		return &mqlWindowsHotpatch{MqlRuntime: &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}}
+	}
+
+	// Measured: Windows Server 2025 Datacenter Azure Edition, hotpatching on,
+	// 2026-12-13; the command output of that host.
+	t.Run("installed hotpatch", func(t *testing.T) {
+		got, err := newHotpatch(t, `[{"PackageName":"Package_for_HotpatchFix_33922~31bf3856ad364e35~amd64~~26100.33922.1.0","Identifier":"KB5143588","ReleaseType":"Security Update","InstallTimeHigh":31295591,"InstallTimeLow":93732572}]`, 0).updates()
+		require.NoError(t, err)
+		require.Len(t, got, 1)
+		e := got[0].(*mqlWindowsUpdateEntry)
+		assert.Equal(t, "KB5143588", e.KbId.Data)
+		assert.Equal(t, "Package_for_HotpatchFix_33922~31bf3856ad364e35~amd64~~26100.33922.1.0", e.UpdateId.Data)
+		assert.Equal(t, "Security Updates", e.Classification.Data)
+		require.NotNil(t, e.Date.Data)
+		assert.Equal(t, 2026, e.Date.Data.Year())
+	})
+
+	// Synthetic: a host without hotpatches.
+	t.Run("none installed", func(t *testing.T) {
+		got, err := newHotpatch(t, "[]", 0).updates()
+		require.NoError(t, err)
+		assert.Empty(t, got)
+	})
+
+	// Synthetic: a failed command is an error, not an empty list, even when it
+	// printed a list before failing.
+	t.Run("command fails", func(t *testing.T) {
+		_, err := newHotpatch(t, "[]", 1).updates()
+		require.Error(t, err)
+	})
+
+	// Synthetic: not applicable off Windows.
+	t.Run("not windows", func(t *testing.T) {
+		conn, err := mock.New(0, &inventory.Asset{Platform: &inventory.Platform{Name: "ubuntu", Family: []string{"linux", "unix", "os"}}})
+		require.NoError(t, err)
+		w := &mqlWindowsHotpatch{MqlRuntime: &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}}
+		_, err = w.updates()
+		require.Error(t, err)
+		assert.True(t, errors.Is(err, llx.ErrNotApplicable), err)
+	})
 }

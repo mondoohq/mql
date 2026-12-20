@@ -24,7 +24,8 @@ type Lockfile struct {
 	// string from 6 on. Version returns it as a number.
 	LockfileVersion any
 	// Importers are the workspace's projects, keyed by directory relative to
-	// the lockfile ("." is the root).
+	// the lockfile ("." is the root). A single-project lockfile before 9,
+	// which lists its dependencies at the top level, has the one importer ".".
 	Importers map[string]Importer
 	// Packages are the resolved packages. From lockfile 9 on they hold the
 	// resolution only, and the dependency graph is in Snapshots.
@@ -107,6 +108,12 @@ type pnpmDocument struct {
 	Importers       map[string]docImporter `yaml:"importers"`
 	Packages        map[string]Package     `yaml:"packages"`
 	Snapshots       map[string]Snapshot    `yaml:"snapshots"`
+
+	// A lockfile before 9 for a single project, not a workspace, has no
+	// importers: the project's dependencies are at the top level.
+	Dependencies         map[string]ImporterDependency `yaml:"dependencies"`
+	DevDependencies      map[string]ImporterDependency `yaml:"devDependencies"`
+	OptionalDependencies map[string]ImporterDependency `yaml:"optionalDependencies"`
 }
 
 // docImporter is an importer with the sections only an environment document
@@ -163,6 +170,13 @@ func ReadLockfile(r io.Reader) (*Lockfile, error) {
 		}
 		for dir, imp := range doc.Importers {
 			lock.Importers[dir] = imp.Importer
+		}
+		if len(doc.Importers) == 0 && (len(doc.Dependencies) > 0 || len(doc.DevDependencies) > 0 || len(doc.OptionalDependencies) > 0) {
+			lock.Importers["."] = Importer{
+				Dependencies:         doc.Dependencies,
+				DevDependencies:      doc.DevDependencies,
+				OptionalDependencies: doc.OptionalDependencies,
+			}
 		}
 		maps.Copy(lock.Packages, doc.Packages)
 		maps.Copy(lock.Snapshots, doc.Snapshots)

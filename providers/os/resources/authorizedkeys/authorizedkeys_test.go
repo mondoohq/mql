@@ -125,7 +125,8 @@ func TestParseKeepsKeysOfTypesXCryptoCannotRead(t *testing.T) {
 
 	mldsa := res.Entries[1]
 	assert.Equal(t, int64(2), mldsa.Line)
-	assert.Nil(t, mldsa.Key)
+	// golang.org/x/crypto/ssh reads this type from v0.61 on, so the entry
+	// may come from either path; what it reports must not change.
 	assert.Equal(t, "ssh-mldsa44-ed25519", mldsa.Type)
 	assert.Equal(t, "mldsa@test", mldsa.Label)
 	assert.Equal(t, []string{`from="192.0.2.0/24"`, `command="echo hi"`}, mldsa.Options)
@@ -180,4 +181,30 @@ func TestSplitOptions(t *testing.T) {
 func fingerprint(blob []byte) string {
 	sum := sha256.Sum256(blob)
 	return "SHA256:" + base64.RawStdEncoding.EncodeToString(sum[:])
+}
+
+// Measured: the ssh-dss host key from debian:bookworm (OpenSSH_9.2),
+// 2026-12-03, that sshutil's tests use; ssh-keygen -lf reports 1024 bits.
+// golang.org/x/crypto/ssh stopped parsing ssh-dss in v0.59.0, so the line is
+// read without it; it must neither fail the file nor drop the keys around it.
+const measuredDSA = "ssh-dss AAAAB3NzaC1kc3MAAACBAPuTleleKhXtqBRQruoculDZJO0bvfw1TDFxioOpVndudMTWetqIiFNscIwo5KNrO4bxiWXvoNV6qfB8tq3KuQGQ9AnXlHljeQ4I2p8GdlX2VuVUGjuFeTX/G05T0wReRo483KqkL9PgamUo5XBGdCCA58D9xJ/rSsCmzfCiZKi1AAAAFQCPRmVTFta7EncfwT7NA2+6SQjHSQAAAIBPsXodZypuNEeKu84/0QKCkzGYqUC3VMKeVs8fr4pgUcpeF1K1ju8ujyJDCeNDP1yIWCgYLx7YZfWWrVyLkxaJHA+psAoyeoRzHvi37XJN+L+3v8aQvqrF+Tjs/AsOTXMyxz0o6LUC+gkKSTcxa6iBmNTtkoxzeuPeO4JjkPsHRQAAAIEA2vNxW9jpeFQidwx31HsotmP5rZWP9tpEwiX16Ngub2zdZ2fCHp60HenkTA7dGVnkDcUb8grYdr1T5kwheV5GVHUbn8kiqV64Z2MJHHj2MYrEyjlFHcB5DJQudPOgr6TW3DZLb6uCoqiYjoq7wXY8Nt6wPufuFSD1wkTNvRdww3k="
+
+func TestParseKeepsDSAKeys(t *testing.T) {
+	content := longLineTestKey + " first\n" +
+		`from="10.0.0.1" ` + measuredDSA + " legacy@host\n" +
+		longLineTestKey + " last\n"
+
+	res, err := Parse(strings.NewReader(content))
+	require.NoError(t, err)
+	require.Len(t, res.Entries, 3)
+	assert.Equal(t, 0, res.Unreadable)
+
+	dss := res.Entries[1]
+	assert.Equal(t, int64(2), dss.Line)
+	assert.Equal(t, "ssh-dss", dss.Type)
+	assert.Equal(t, "legacy@host", dss.Label)
+	assert.Equal(t, []string{`from="10.0.0.1"`}, dss.Options)
+	assert.Equal(t, int64(1024), dss.Bits())
+	assert.Equal(t, strings.Fields(measuredDSA)[1], dss.Base64Key())
+	assert.Equal(t, "last", res.Entries[2].Label)
 }

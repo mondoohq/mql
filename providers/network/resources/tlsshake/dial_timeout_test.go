@@ -24,7 +24,7 @@ func TestTestTLS_GivesUpOnAnUnansweredConnect(t *testing.T) {
 	tester := New("tcp", "example.com", "192.0.2.1", 443)
 	done := make(chan error, 1)
 	go func() {
-		_, err := tester.testTLS("tcp", "192.0.2.1:443", &ScanConfig{version: "tls1.2", ciphersFilter: func(string) bool { return true }})
+		_, err := tester.testTLS(&ScanConfig{version: "tls1.2", ciphersFilter: func(string) bool { return true }})
 		done <- err
 	}()
 

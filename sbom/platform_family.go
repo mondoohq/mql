@@ -78,6 +78,7 @@ var osFamilies = map[string][]string{
 	"debian":                       {"debian", "linux", "unix", "os"},
 	"debian-like":                  {"debian", "linux", "unix", "os"},
 	"deepin":                       {"debian", "linux", "unix", "os"},
+	"dhi":                          {"linux", "unix", "os"}, // Debian or Alpine based; a foreign SBOM does not say which
 	"dragonflybsd":                 {"bsd", "unix", "os"},
 	"echo":                         {"linux", "unix", "os"},
 	"elementary":                   {"debian", "linux", "unix", "os"},
@@ -93,6 +94,7 @@ var osFamilies = map[string][]string{
 	"generic-linux":                {"linux", "unix", "os"},
 	"gentoo":                       {"linux", "unix", "os"},
 	"hce":                          {"euler", "linux", "unix", "os"},
+	"hummingbird":                  {"redhat", "linux", "unix", "os"},
 	"kali":                         {"debian", "linux", "unix", "os"},
 	"lede":                         {"linux", "unix", "os"},
 	"linuxmint":                    {"debian", "linux", "unix", "os"},
@@ -127,6 +129,7 @@ var osFamilies = map[string][]string{
 	"redhat":                       {"redhat", "linux", "unix", "os"},
 	"rhcos":                        {"redhat", "linux", "unix", "os"},
 	"rockylinux":                   {"redhat", "linux", "unix", "os"},
+	"sangoma":                      {"redhat", "linux", "unix", "os"},
 	"scientific":                   {"redhat", "linux", "unix", "os"},
 	"sles":                         {"suse", "linux", "unix", "os"},
 	"solaris":                      {"unix", "os"},

@@ -1,0 +1,17 @@
+# Measured: docker.io/nixos/nix:latest (linux/amd64, image version 2.36.1),
+# pulled 2026-12-14. No /etc/os-release. The channel path is a chain of
+# symlinks in the image:
+#   /nix/var/nix/profiles/per-user/root/channels -> channels-1-link
+#     -> /nix/store/a24ga9lzsvqrvj3qm3g1ayk5md32gzy3-channel-nixos
+#   .../channel-nixos/nixpkgs -> /nix/store/8dnrjwmmxbrh2a8n6q5wi8kqsmg4bakl-source
+# The mock has no symlinks, so the files sit at the resolved path.
+
+[files."/nix/store"]
+[files."/nix/store".stat]
+isdir = true
+
+[files."/nix/var/nix/profiles/per-user/root/channels/nixpkgs/lib/.version"]
+content = "26.11"
+
+[files."/nix/var/nix/profiles/per-user/root/channels/nixpkgs/.version-suffix"]
+content = ".2320.ff8c1669a92f"

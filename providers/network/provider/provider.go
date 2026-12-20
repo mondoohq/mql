@@ -50,17 +50,27 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 		options[connection.OPTION_FOLLOW_REDIRECTS] = strconv.FormatBool(found.RawData().Value.(bool))
 	}
 
-	asset := inventory.Asset{
-		Connections: []*inventory.Config{{
-			Type:     "host",
-			Port:     int32(port),
-			Host:     host,
-			Path:     path,
-			Runtime:  scheme,
-			Insecure: insecure,
-			Options:  options,
-		}},
+	conf := &inventory.Config{
+		Type:     "host",
+		Port:     int32(port),
+		Host:     host,
+		Path:     path,
+		Runtime:  scheme,
+		Insecure: insecure,
+		Options:  options,
 	}
+	// --discover says what a domain is scanned with; none scans the domain
+	// alone. Left out, the connection has no discovery and that means auto
+	// (see discoversHosts).
+	if found, ok := req.Flags["discover"]; ok && len(found.Array) != 0 {
+		targets := make([]string, 0, len(found.Array))
+		for i := range found.Array {
+			targets = append(targets, string(found.Array[i].Value))
+		}
+		conf.Discover = &inventory.Discovery{Targets: targets}
+	}
+
+	asset := inventory.Asset{Connections: []*inventory.Config{conf}}
 
 	return &plugin.ParseCLIRes{Asset: &asset}, nil
 }

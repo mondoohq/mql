@@ -14,7 +14,7 @@ var Config = plugin.Provider{
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root:    "mongo",
 	ID:      "go.mondoo.com/mql/providers/mongo",
-	Version: "14.1.1",
+	Version: "14.1.3",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
@@ -44,8 +44,9 @@ Examples:
 			// The positional host; without MaxArgs the CLI rejects it as an
 			// unknown command.
 			MaxArgs: 1,
-			// auto and all are added by the CLI for every connector.
 			Discovery: []string{
+				connection.DiscoveryAuto,
+				connection.DiscoveryAll,
 				connection.DiscoveryInstance,
 				connection.DiscoveryDatabases,
 				connection.DiscoveryNone,
@@ -90,7 +91,7 @@ Examples:
 					Long:    "auth-db",
 					Type:    plugin.FlagType_String,
 					Default: "admin",
-					Desc:    "Authentication database (default admin)",
+					Desc:    "Authentication database",
 				},
 				{
 					Long:    "tls",

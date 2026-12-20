@@ -32,6 +32,17 @@ const (
 // Callers use errors.Is to distinguish "not configured" from transport failures.
 var ErrRegistryValueNotFound = errors.New("registry value not found")
 
+// ErrRegistryKeyNotFound indicates the key that should hold the queried
+// value does not exist.
+var ErrRegistryKeyNotFound = errors.New("registry key not found")
+
+// isRegistryFileNotFound reports whether err is a winreg call answered with
+// ERROR_FILE_NOT_FOUND, which BaseRegOpenKey returns for a missing key.
+func isRegistryFileNotFound(err error) bool {
+	var statusErr *dcerpc.StatusError
+	return errors.As(err, &statusErr) && statusErr.Code == msrrp.ErrorFileNotFound
+}
+
 func init() {
 	// The upstream msrrp package logs expected missing-value errors before returning
 	// them. We rely on the returned error path instead of duplicate stderr noise.
@@ -161,13 +172,31 @@ func probeSMB1Negotiate(addr string) (bool, error) {
 
 	// SMB1 response magic: \xFFSMB
 	if resp[0] == 0xFF && resp[1] == 'S' && resp[2] == 'M' && resp[3] == 'B' {
-		return true, nil
+		return smb1NegotiateAccepted(resp), nil
 	}
 	// SMB2 response magic: \xFESMB — server rejected SMB1 and responded with SMB2.
 	if resp[0] == 0xFE && resp[1] == 'S' && resp[2] == 'M' && resp[3] == 'B' {
 		return false, nil
 	}
 	return false, fmt.Errorf("unexpected response magic: %02x%02x%02x%02x", resp[0], resp[1], resp[2], resp[3])
+}
+
+// smb1NegotiateAccepted reports whether an SMB1 negotiate response accepts
+// the offered dialect. A server with SMB1 turned off may still answer in
+// SMB1, as Samba does, with a DialectIndex of 0xFFFF: none of the dialects
+// offered (MS-CIFS 2.2.4.52.2).
+func smb1NegotiateAccepted(resp []byte) bool {
+	const headerSize = 32
+	if len(resp) < headerSize+3 {
+		return false
+	}
+	if status := binary.LittleEndian.Uint32(resp[5:9]); status != 0 {
+		return false
+	}
+	if resp[headerSize] == 0 { // WordCount
+		return false
+	}
+	return binary.LittleEndian.Uint16(resp[headerSize+1:headerSize+3]) != 0xFFFF
 }
 
 // ---------------------------------------------------------------------------
@@ -220,7 +249,9 @@ func buildSMB2NegotiateRequest() []byte {
 	binary.LittleEndian.PutUint16(body[2:4], uint16(len(dialects)))
 	binary.LittleEndian.PutUint16(body[4:6], uint16(gosmb.SecurityModeSigningEnabled))
 	// body[6:8] Reserved = 0
-	// body[8:12] Capabilities = 0
+	// body[8:12] Capabilities: encryption. Samba answers a 3.1.1 negotiate
+	// with SMB2_ENCRYPTION_CAPABILITIES only when the client sets it.
+	binary.LittleEndian.PutUint32(body[8:12], gosmb.GlobalCapEncryption)
 	// body[12:28] ClientGuid = 0
 	// body[28:32] NegotiateContextOffset (from header start)
 	binary.LittleEndian.PutUint32(body[28:32], uint32(ctxOffset))
@@ -272,10 +303,12 @@ func buildSMB1NegotiateRequest() []byte {
 	copy(pkt[0:4], []byte{0xFF, 'S', 'M', 'B'}) // ProtocolId
 	pkt[4] = 0x72                               // Command: SMB_COM_NEGOTIATE
 
+	// Status occupies bytes 5-8, so Flags is byte 9 and Flags2 bytes 10-11
+	// (MS-CIFS 2.2.3.1).
 	// Flags: case-insensitive pathnames.
-	pkt[13] = 0x08
-	// Flags2: knows long names, knows extended attributes.
-	binary.LittleEndian.PutUint16(pkt[14:16], 0xC001)
+	pkt[9] = 0x08
+	// Flags2: unicode, NT status codes, long names allowed.
+	binary.LittleEndian.PutUint16(pkt[10:12], 0xC001)
 
 	// WordCount = 0 (no parameter words for negotiate).
 	pkt[headerSize] = 0
@@ -441,7 +474,30 @@ func (c *ActiveDirectoryConnection) ProbeSMBNullSession() (bool, error) {
 	}
 	defer smbConn.Close()
 
-	return smbConn.IsNullSession(), nil
+	if !smbConn.IsNullSession() {
+		return false, nil
+	}
+	// A server may accept the anonymous session setup and then refuse the
+	// session every share, as Samba does with restrict anonymous = 2: the
+	// null session is open only when IPC$ accepts it.
+	return ipcTreeConnectResult(smbConn.TreeConnect("IPC$"))
+}
+
+// ipcTreeConnectResult turns the outcome of a null session's tree connect
+// to IPC$ into the probe's answer. Success means the null session is open.
+// An NT status from the server, or a share that demands encryption a null
+// session cannot provide, means the server refused it. Anything else, such
+// as a timeout or a dropped connection, leaves the question open and is
+// returned as an error rather than read as a refusal.
+func ipcTreeConnectResult(err error) (bool, error) {
+	if err == nil {
+		return true, nil
+	}
+	var status *gosmb.NTStatusError
+	if errors.As(err, &status) || errors.Is(err, gosmb.ErrShareRequiresEncryption) {
+		return false, nil
+	}
+	return false, fmt.Errorf("SMB null session probe: tree connect to IPC$: %w", err)
 }
 
 // ProbeSMBGuestAccess tests whether the DC falls back to a guest session
@@ -591,6 +647,9 @@ func (c *ActiveDirectoryConnection) ProbeRegistryDWORD(hive byte, subkeyPath, va
 	// Open subkey path.
 	hSubKey, err := rpc.OpenSubKey(hKey, subkeyPath)
 	if err != nil {
+		if isRegistryFileNotFound(err) {
+			return 0, fmt.Errorf("opening subkey %q: %w", subkeyPath, ErrRegistryKeyNotFound)
+		}
 		return 0, fmt.Errorf("opening subkey %q: %w", subkeyPath, err)
 	}
 	defer func() { _ = rpc.CloseKeyHandle(hSubKey) }()

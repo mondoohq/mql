@@ -35,6 +35,12 @@ const (
 	rightGenericWrite    = 0x40000000
 	rightWriteProperty   = 0x00000020
 	rightDSControlAccess = 0x00000100
+
+	// rightFullControl is GenericAll as Active Directory stores it: the
+	// directory maps generic rights to specific ones when it writes an ACE,
+	// so a GenericAll grant reads back as 0x000F01FF, never with the
+	// GenericAll bit.
+	rightFullControl = 0x000F01FF
 )
 
 // Low-privilege SID prefixes and exact matches used to detect risky ACLs.
@@ -70,6 +76,25 @@ func hasDangerousRights(mask uint32) bool {
 		mask&rightWriteDACL != 0 ||
 		mask&rightWriteOwner != 0 ||
 		mask&rightGenericWrite != 0
+}
+
+// writesAllProperties reports whether an allow ACE grants WriteProperty on
+// every attribute of the object: a basic ACE, or an object ACE with no
+// object type. This is GenericWrite as Active Directory stores it
+// (READ_CONTROL | WRITE_PROPERTY | SELF, 0x00020028), since the generic bit
+// is mapped away when the ACE is written. An object ACE that names one
+// property or property set is narrower and does not count.
+func writesAllProperties(ace aceEntry) bool {
+	if ace.mask&rightWriteProperty == 0 {
+		return false
+	}
+	return ace.aceType == 0x00 || (ace.aceType == 0x05 && ace.objectGUID == "")
+}
+
+// hasDangerousACE reports whether an ACE grants full control, WriteDACL,
+// WriteOwner or GenericWrite, in generic or in stored (mapped) form.
+func hasDangerousACE(ace aceEntry) bool {
+	return hasDangerousRights(ace.mask) || writesAllProperties(ace)
 }
 
 // parseSecurityDescriptor parses a raw Windows SECURITY_DESCRIPTOR binary

@@ -488,7 +488,7 @@ func sessionResourceArgs(sessionID string, res anthropic.BetaManagedAgentsSessio
 		case "branch":
 			args["checkoutRef"] = llx.StringDataPtr(nullableString(res.Checkout.Name))
 		case "commit":
-			args["checkoutRef"] = llx.StringDataPtr(nullableString(res.Checkout.Sha))
+			args["checkoutRef"] = llx.StringDataPtr(nullableString(res.Checkout.SHA))
 		}
 	case "memory_store":
 		args["access"] = llx.StringDataPtr(nullableString(string(res.Access)))

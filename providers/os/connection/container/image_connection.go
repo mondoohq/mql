@@ -12,7 +12,6 @@ import (
 
 	"github.com/google/go-containerregistry/pkg/name"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
-	"github.com/google/go-containerregistry/pkg/v1/cache"
 	"github.com/google/go-containerregistry/pkg/v1/mutate"
 	"github.com/google/go-containerregistry/pkg/v1/tarball"
 	"github.com/rs/zerolog/log"
@@ -35,22 +34,21 @@ const (
 )
 
 // NewImageConnection uses a container image reference as input and creates a tar connection.
-// Optional cleanupDirs are removed when the connection is closed.
-func NewImageConnection(id uint32, conf *inventory.Config, asset *inventory.Asset, img v1.Image, ref name.Reference, cleanupDirs ...string) (*tar.Connection, error) {
+func NewImageConnection(id uint32, conf *inventory.Config, asset *inventory.Asset, img v1.Image, ref name.Reference) (*tar.Connection, error) {
 	// FIXME: DEPRECATED, remove in v12.0 vv
 	// The DelayDiscovery flag should always be set from v12
 	if conf.Options == nil || conf.Options[plugin.DISABLE_DELAYED_DISCOVERY_OPTION] == "" {
 		conf.DelayDiscovery = true // Delay discovery, to make sure we don't directly download the image
 	}
 	// ^^
-	return newImageTarConnection(id, conf, asset, img, ref, includeOciTar(conf), cleanupDirs...)
+	return newImageTarConnection(id, conf, asset, img, ref, includeOciTar(conf))
 }
 
 // newImageTarConnection extracts img's flattened filesystem to a temporary tar
 // file and wraps it in a tar.Connection. When includeOci is true and ref is
 // non-nil, it also writes a sibling OCI-format tarball alongside. The temp
-// files are removed on connection close, along with any cleanupDirs.
-func newImageTarConnection(id uint32, conf *inventory.Config, asset *inventory.Asset, img v1.Image, ref name.Reference, includeOci bool, cleanupDirs ...string) (*tar.Connection, error) {
+// files are removed on connection close.
+func newImageTarConnection(id uint32, conf *inventory.Config, asset *inventory.Asset, img v1.Image, ref name.Reference, includeOci bool) (*tar.Connection, error) {
 	if conf.Options == nil {
 		conf.Options = map[string]string{}
 	}
@@ -72,8 +70,21 @@ func newImageTarConnection(id uint32, conf *inventory.Config, asset *inventory.A
 
 	return tar.NewConnection(id, conf, asset,
 		tar.WithFetchFn(func() (string, error) {
+			removeTmpFiles := func() {
+				_ = extractedFsTar.Close()
+				_ = os.Remove(extractedFsTar.Name())
+				if ociTar != nil {
+					_ = ociTar.Close()
+					_ = os.Remove(ociTar.Name())
+				}
+			}
+			limit, err := imageSizeLimit()
+			if err != nil {
+				removeTmpFiles()
+				return "", err
+			}
 			log.Debug().Str("tar", extractedFsTar.Name()).Msg("tar> starting image extract to temporary file")
-			if err := tar.StreamToTmpFile(mutate.Extract(img), extractedFsTar); err != nil {
+			if err := tar.StreamToTmpFile(limitImageSize(mutate.Extract(img), limit), extractedFsTar); err != nil {
 				log.Debug().Str("tar", extractedFsTar.Name()).Msg("tar> failed to save image tar")
 				_ = os.Remove(extractedFsTar.Name())
 				if ociTar != nil {
@@ -97,15 +108,6 @@ func newImageTarConnection(id uint32, conf *inventory.Config, asset *inventory.A
 			_ = os.Remove(extractedFsTar.Name())
 			if ociTar != nil {
 				_ = os.Remove(ociTar.Name())
-			}
-			for _, dir := range cleanupDirs {
-				if dir == "" {
-					continue
-				}
-				log.Debug().Str("dir", dir).Msg("tar> remove temporary cache directory on connection close")
-				if err := os.RemoveAll(dir); err != nil {
-					log.Warn().Err(err).Str("dir", dir).Msg("tar> failed to remove temporary cache directory")
-				}
 			}
 		}),
 	)
@@ -142,26 +144,11 @@ func NewRegistryImage(id uint32, conf *inventory.Config, asset *inventory.Asset)
 		conf.Options = map[string]string{}
 	}
 
-	// Wrap the image with a filesystem cache so that compressed layer data
-	// is written to disk instead of being held in memory. This prevents OOM
-	// kills when scanning large container images.
-	var cleanupDirs []string
-	if conf.Options["disable-cache"] != "true" {
-		cacheDir, err := tmp.Dir()
-		if err != nil {
-			return nil, err
-		}
-		img = cache.Image(img, cache.NewFilesystemCache(cacheDir))
-		cleanupDirs = append(cleanupDirs, cacheDir)
-	}
-
-	conn, err := NewImageConnection(id, conf, asset, img, ref, cleanupDirs...)
+	// The layers are read once, straight from the registry, while the image is
+	// flattened into the temporary tar file. They are not held in memory and
+	// not written to disk a second time.
+	conn, err := NewImageConnection(id, conf, asset, img, ref)
 	if err != nil {
-		for _, dir := range cleanupDirs {
-			if err := os.RemoveAll(dir); err != nil {
-				log.Warn().Err(err).Str("dir", dir).Msg("tar> failed to remove cache directory after connection error")
-			}
-		}
 		return nil, err
 	}
 

@@ -52,6 +52,7 @@ const (
 	ResourceIbmVpcFlowLogCollector             string = "ibm.vpc.flowLogCollector"
 	ResourceIbmPowerWorkspace                  string = "ibm.power.workspace"
 	ResourceIbmPowerInstance                   string = "ibm.power.instance"
+	ResourceIbmPowerSnapshot                   string = "ibm.power.snapshot"
 	ResourceIbmPowerNetwork                    string = "ibm.power.network"
 	ResourceIbmPowerVolume                     string = "ibm.power.volume"
 	ResourceIbmPowerNetworkSecurityGroup       string = "ibm.power.networkSecurityGroup"
@@ -233,6 +234,10 @@ func init() {
 		"ibm.power.instance": {
 			// to override args, implement: initIbmPowerInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createIbmPowerInstance,
+		},
+		"ibm.power.snapshot": {
+			// to override args, implement: initIbmPowerSnapshot(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createIbmPowerSnapshot,
 		},
 		"ibm.power.network": {
 			// to override args, implement: initIbmPowerNetwork(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -1873,6 +1878,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ibm.power.workspace.networkAddressGroups": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmPowerWorkspace).GetNetworkAddressGroups()).ToDataRes(types.Array(types.Resource("ibm.power.networkAddressGroup")))
 	},
+	"ibm.power.workspace.snapshots": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerWorkspace).GetSnapshots()).ToDataRes(types.Array(types.Resource("ibm.power.snapshot")))
+	},
+	"ibm.power.workspace.zonalSnapshotsSupported": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerWorkspace).GetZonalSnapshotsSupported()).ToDataRes(types.Bool)
+	},
+	"ibm.power.workspace.regionalSnapshotsSupported": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerWorkspace).GetRegionalSnapshotsSupported()).ToDataRes(types.Bool)
+	},
 	"ibm.power.workspace.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmPowerWorkspace).GetTags()).ToDataRes(types.Array(types.String))
 	},
@@ -1939,11 +1953,89 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ibm.power.instance.volumes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmPowerInstance).GetVolumes()).ToDataRes(types.Array(types.Resource("ibm.power.volume")))
 	},
+	"ibm.power.instance.snapshots": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerInstance).GetSnapshots()).ToDataRes(types.Array(types.Resource("ibm.power.snapshot")))
+	},
+	"ibm.power.instance.netbootBootMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerInstance).GetNetbootBootMode()).ToDataRes(types.String)
+	},
+	"ibm.power.instance.netbootOperatingMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerInstance).GetNetbootOperatingMode()).ToDataRes(types.String)
+	},
+	"ibm.power.instance.netbootIscsiTargetIpAddress": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerInstance).GetNetbootIscsiTargetIpAddress()).ToDataRes(types.String)
+	},
+	"ibm.power.instance.netbootIscsiTargetName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerInstance).GetNetbootIscsiTargetName()).ToDataRes(types.String)
+	},
+	"ibm.power.instance.netbootIscsiTargetPort": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerInstance).GetNetbootIscsiTargetPort()).ToDataRes(types.String)
+	},
+	"ibm.power.instance.netbootIscsiInitiatorName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerInstance).GetNetbootIscsiInitiatorName()).ToDataRes(types.String)
+	},
+	"ibm.power.instance.netbootNfsServerIpAddress": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerInstance).GetNetbootNfsServerIpAddress()).ToDataRes(types.String)
+	},
+	"ibm.power.instance.netbootNfsServerDirectory": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerInstance).GetNetbootNfsServerDirectory()).ToDataRes(types.String)
+	},
 	"ibm.power.instance.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmPowerInstance).GetTags()).ToDataRes(types.Array(types.String))
 	},
 	"ibm.power.instance.accessTags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmPowerInstance).GetAccessTags()).ToDataRes(types.Array(types.String))
+	},
+	"ibm.power.snapshot.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerSnapshot).GetId()).ToDataRes(types.String)
+	},
+	"ibm.power.snapshot.crn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerSnapshot).GetCrn()).ToDataRes(types.String)
+	},
+	"ibm.power.snapshot.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerSnapshot).GetName()).ToDataRes(types.String)
+	},
+	"ibm.power.snapshot.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerSnapshot).GetDescription()).ToDataRes(types.String)
+	},
+	"ibm.power.snapshot.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerSnapshot).GetType()).ToDataRes(types.String)
+	},
+	"ibm.power.snapshot.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerSnapshot).GetStatus()).ToDataRes(types.String)
+	},
+	"ibm.power.snapshot.statusDetail": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerSnapshot).GetStatusDetail()).ToDataRes(types.String)
+	},
+	"ibm.power.snapshot.percentComplete": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerSnapshot).GetPercentComplete()).ToDataRes(types.Int)
+	},
+	"ibm.power.snapshot.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerSnapshot).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"ibm.power.snapshot.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerSnapshot).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"ibm.power.snapshot.completedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerSnapshot).GetCompletedAt()).ToDataRes(types.Time)
+	},
+	"ibm.power.snapshot.zonalCompletedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerSnapshot).GetZonalCompletedAt()).ToDataRes(types.Time)
+	},
+	"ibm.power.snapshot.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerSnapshot).GetTags()).ToDataRes(types.Array(types.String))
+	},
+	"ibm.power.snapshot.instance": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerSnapshot).GetInstance()).ToDataRes(types.Resource("ibm.power.instance"))
+	},
+	"ibm.power.snapshot.remoteCopy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerSnapshot).GetRemoteCopy()).ToDataRes(types.Resource("ibm.power.snapshot"))
+	},
+	"ibm.power.snapshot.remoteCopyStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerSnapshot).GetRemoteCopyStatus()).ToDataRes(types.String)
+	},
+	"ibm.power.snapshot.remoteCopyCompletedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmPowerSnapshot).GetRemoteCopyCompletedAt()).ToDataRes(types.Time)
 	},
 	"ibm.power.network.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmPowerNetwork).GetId()).ToDataRes(types.String)
@@ -5196,6 +5288,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlIbmPowerWorkspace).NetworkAddressGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"ibm.power.workspace.snapshots": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerWorkspace).Snapshots, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.power.workspace.zonalSnapshotsSupported": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerWorkspace).ZonalSnapshotsSupported, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ibm.power.workspace.regionalSnapshotsSupported": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerWorkspace).RegionalSnapshotsSupported, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"ibm.power.workspace.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIbmPowerWorkspace).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -5288,12 +5392,120 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlIbmPowerInstance).Volumes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"ibm.power.instance.snapshots": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerInstance).Snapshots, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.power.instance.netbootBootMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerInstance).NetbootBootMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.power.instance.netbootOperatingMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerInstance).NetbootOperatingMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.power.instance.netbootIscsiTargetIpAddress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerInstance).NetbootIscsiTargetIpAddress, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.power.instance.netbootIscsiTargetName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerInstance).NetbootIscsiTargetName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.power.instance.netbootIscsiTargetPort": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerInstance).NetbootIscsiTargetPort, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.power.instance.netbootIscsiInitiatorName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerInstance).NetbootIscsiInitiatorName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.power.instance.netbootNfsServerIpAddress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerInstance).NetbootNfsServerIpAddress, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.power.instance.netbootNfsServerDirectory": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerInstance).NetbootNfsServerDirectory, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"ibm.power.instance.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIbmPowerInstance).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"ibm.power.instance.accessTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIbmPowerInstance).AccessTags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.power.snapshot.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerSnapshot).__id, ok = v.Value.(string)
+		return
+	},
+	"ibm.power.snapshot.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerSnapshot).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.power.snapshot.crn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerSnapshot).Crn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.power.snapshot.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerSnapshot).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.power.snapshot.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerSnapshot).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.power.snapshot.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerSnapshot).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.power.snapshot.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerSnapshot).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.power.snapshot.statusDetail": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerSnapshot).StatusDetail, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.power.snapshot.percentComplete": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerSnapshot).PercentComplete, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ibm.power.snapshot.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerSnapshot).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ibm.power.snapshot.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerSnapshot).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ibm.power.snapshot.completedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerSnapshot).CompletedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ibm.power.snapshot.zonalCompletedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerSnapshot).ZonalCompletedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ibm.power.snapshot.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerSnapshot).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.power.snapshot.instance": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerSnapshot).Instance, ok = plugin.RawToTValue[*mqlIbmPowerInstance](v.Value, v.Error)
+		return
+	},
+	"ibm.power.snapshot.remoteCopy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerSnapshot).RemoteCopy, ok = plugin.RawToTValue[*mqlIbmPowerSnapshot](v.Value, v.Error)
+		return
+	},
+	"ibm.power.snapshot.remoteCopyStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerSnapshot).RemoteCopyStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.power.snapshot.remoteCopyCompletedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmPowerSnapshot).RemoteCopyCompletedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"ibm.power.network.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -12056,6 +12268,9 @@ type mqlIbmPowerWorkspace struct {
 	NetworkSecurityGroups        plugin.TValue[[]any]
 	DefaultNetworkSecurityGroup  plugin.TValue[*mqlIbmPowerNetworkSecurityGroup]
 	NetworkAddressGroups         plugin.TValue[[]any]
+	Snapshots                    plugin.TValue[[]any]
+	ZonalSnapshotsSupported      plugin.TValue[bool]
+	RegionalSnapshotsSupported   plugin.TValue[bool]
 	Tags                         plugin.TValue[[]any]
 	AccessTags                   plugin.TValue[[]any]
 }
@@ -12289,6 +12504,34 @@ func (c *mqlIbmPowerWorkspace) GetNetworkAddressGroups() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlIbmPowerWorkspace) GetSnapshots() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Snapshots, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.power.workspace", c.__id, "snapshots")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.snapshots()
+	})
+}
+
+func (c *mqlIbmPowerWorkspace) GetZonalSnapshotsSupported() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ZonalSnapshotsSupported, func() (bool, error) {
+		return c.zonalSnapshotsSupported()
+	})
+}
+
+func (c *mqlIbmPowerWorkspace) GetRegionalSnapshotsSupported() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.RegionalSnapshotsSupported, func() (bool, error) {
+		return c.regionalSnapshotsSupported()
+	})
+}
+
 func (c *mqlIbmPowerWorkspace) GetTags() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Tags, func() ([]any, error) {
 		return c.tags()
@@ -12306,28 +12549,37 @@ type mqlIbmPowerInstance struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlIbmPowerInstanceInternal
-	Id                    plugin.TValue[string]
-	Crn                   plugin.TValue[string]
-	Name                  plugin.TValue[string]
-	Status                plugin.TValue[string]
-	OsType                plugin.TValue[string]
-	OperatingSystem       plugin.TValue[string]
-	Processors            plugin.TValue[float64]
-	ProcessorType         plugin.TValue[string]
-	Memory                plugin.TValue[float64]
-	SystemType            plugin.TValue[string]
-	StorageType           plugin.TValue[string]
-	IpAddresses           plugin.TValue[[]any]
-	ExternalIps           plugin.TValue[[]any]
-	CreatedAt             plugin.TValue[*time.Time]
-	UpdatedAt             plugin.TValue[*time.Time]
-	Image                 plugin.TValue[*mqlIbmPowerImage]
-	Networks              plugin.TValue[[]any]
-	PublicNetworks        plugin.TValue[[]any]
-	NetworkSecurityGroups plugin.TValue[[]any]
-	Volumes               plugin.TValue[[]any]
-	Tags                  plugin.TValue[[]any]
-	AccessTags            plugin.TValue[[]any]
+	Id                          plugin.TValue[string]
+	Crn                         plugin.TValue[string]
+	Name                        plugin.TValue[string]
+	Status                      plugin.TValue[string]
+	OsType                      plugin.TValue[string]
+	OperatingSystem             plugin.TValue[string]
+	Processors                  plugin.TValue[float64]
+	ProcessorType               plugin.TValue[string]
+	Memory                      plugin.TValue[float64]
+	SystemType                  plugin.TValue[string]
+	StorageType                 plugin.TValue[string]
+	IpAddresses                 plugin.TValue[[]any]
+	ExternalIps                 plugin.TValue[[]any]
+	CreatedAt                   plugin.TValue[*time.Time]
+	UpdatedAt                   plugin.TValue[*time.Time]
+	Image                       plugin.TValue[*mqlIbmPowerImage]
+	Networks                    plugin.TValue[[]any]
+	PublicNetworks              plugin.TValue[[]any]
+	NetworkSecurityGroups       plugin.TValue[[]any]
+	Volumes                     plugin.TValue[[]any]
+	Snapshots                   plugin.TValue[[]any]
+	NetbootBootMode             plugin.TValue[string]
+	NetbootOperatingMode        plugin.TValue[string]
+	NetbootIscsiTargetIpAddress plugin.TValue[string]
+	NetbootIscsiTargetName      plugin.TValue[string]
+	NetbootIscsiTargetPort      plugin.TValue[string]
+	NetbootIscsiInitiatorName   plugin.TValue[string]
+	NetbootNfsServerIpAddress   plugin.TValue[string]
+	NetbootNfsServerDirectory   plugin.TValue[string]
+	Tags                        plugin.TValue[[]any]
+	AccessTags                  plugin.TValue[[]any]
 }
 
 // createIbmPowerInstance creates a new instance of this resource
@@ -12502,6 +12754,70 @@ func (c *mqlIbmPowerInstance) GetVolumes() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlIbmPowerInstance) GetSnapshots() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Snapshots, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.power.instance", c.__id, "snapshots")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.snapshots()
+	})
+}
+
+func (c *mqlIbmPowerInstance) GetNetbootBootMode() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.NetbootBootMode, func() (string, error) {
+		return c.netbootBootMode()
+	})
+}
+
+func (c *mqlIbmPowerInstance) GetNetbootOperatingMode() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.NetbootOperatingMode, func() (string, error) {
+		return c.netbootOperatingMode()
+	})
+}
+
+func (c *mqlIbmPowerInstance) GetNetbootIscsiTargetIpAddress() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.NetbootIscsiTargetIpAddress, func() (string, error) {
+		return c.netbootIscsiTargetIpAddress()
+	})
+}
+
+func (c *mqlIbmPowerInstance) GetNetbootIscsiTargetName() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.NetbootIscsiTargetName, func() (string, error) {
+		return c.netbootIscsiTargetName()
+	})
+}
+
+func (c *mqlIbmPowerInstance) GetNetbootIscsiTargetPort() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.NetbootIscsiTargetPort, func() (string, error) {
+		return c.netbootIscsiTargetPort()
+	})
+}
+
+func (c *mqlIbmPowerInstance) GetNetbootIscsiInitiatorName() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.NetbootIscsiInitiatorName, func() (string, error) {
+		return c.netbootIscsiInitiatorName()
+	})
+}
+
+func (c *mqlIbmPowerInstance) GetNetbootNfsServerIpAddress() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.NetbootNfsServerIpAddress, func() (string, error) {
+		return c.netbootNfsServerIpAddress()
+	})
+}
+
+func (c *mqlIbmPowerInstance) GetNetbootNfsServerDirectory() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.NetbootNfsServerDirectory, func() (string, error) {
+		return c.netbootNfsServerDirectory()
+	})
+}
+
 func (c *mqlIbmPowerInstance) GetTags() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Tags, func() ([]any, error) {
 		return c.tags()
@@ -12512,6 +12828,154 @@ func (c *mqlIbmPowerInstance) GetAccessTags() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.AccessTags, func() ([]any, error) {
 		return c.accessTags()
 	})
+}
+
+// mqlIbmPowerSnapshot for the ibm.power.snapshot resource
+type mqlIbmPowerSnapshot struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlIbmPowerSnapshotInternal
+	Id                    plugin.TValue[string]
+	Crn                   plugin.TValue[string]
+	Name                  plugin.TValue[string]
+	Description           plugin.TValue[string]
+	Type                  plugin.TValue[string]
+	Status                plugin.TValue[string]
+	StatusDetail          plugin.TValue[string]
+	PercentComplete       plugin.TValue[int64]
+	CreatedAt             plugin.TValue[*time.Time]
+	UpdatedAt             plugin.TValue[*time.Time]
+	CompletedAt           plugin.TValue[*time.Time]
+	ZonalCompletedAt      plugin.TValue[*time.Time]
+	Tags                  plugin.TValue[[]any]
+	Instance              plugin.TValue[*mqlIbmPowerInstance]
+	RemoteCopy            plugin.TValue[*mqlIbmPowerSnapshot]
+	RemoteCopyStatus      plugin.TValue[string]
+	RemoteCopyCompletedAt plugin.TValue[*time.Time]
+}
+
+// createIbmPowerSnapshot creates a new instance of this resource
+func createIbmPowerSnapshot(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlIbmPowerSnapshot{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ibm.power.snapshot", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlIbmPowerSnapshot) MqlName() string {
+	return "ibm.power.snapshot"
+}
+
+func (c *mqlIbmPowerSnapshot) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlIbmPowerSnapshot) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlIbmPowerSnapshot) GetCrn() *plugin.TValue[string] {
+	return &c.Crn
+}
+
+func (c *mqlIbmPowerSnapshot) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlIbmPowerSnapshot) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlIbmPowerSnapshot) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlIbmPowerSnapshot) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlIbmPowerSnapshot) GetStatusDetail() *plugin.TValue[string] {
+	return &c.StatusDetail
+}
+
+func (c *mqlIbmPowerSnapshot) GetPercentComplete() *plugin.TValue[int64] {
+	return &c.PercentComplete
+}
+
+func (c *mqlIbmPowerSnapshot) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlIbmPowerSnapshot) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlIbmPowerSnapshot) GetCompletedAt() *plugin.TValue[*time.Time] {
+	return &c.CompletedAt
+}
+
+func (c *mqlIbmPowerSnapshot) GetZonalCompletedAt() *plugin.TValue[*time.Time] {
+	return &c.ZonalCompletedAt
+}
+
+func (c *mqlIbmPowerSnapshot) GetTags() *plugin.TValue[[]any] {
+	return &c.Tags
+}
+
+func (c *mqlIbmPowerSnapshot) GetInstance() *plugin.TValue[*mqlIbmPowerInstance] {
+	return plugin.GetOrCompute[*mqlIbmPowerInstance](&c.Instance, func() (*mqlIbmPowerInstance, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.power.snapshot", c.__id, "instance")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlIbmPowerInstance), nil
+			}
+		}
+
+		return c.instance()
+	})
+}
+
+func (c *mqlIbmPowerSnapshot) GetRemoteCopy() *plugin.TValue[*mqlIbmPowerSnapshot] {
+	return plugin.GetOrCompute[*mqlIbmPowerSnapshot](&c.RemoteCopy, func() (*mqlIbmPowerSnapshot, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.power.snapshot", c.__id, "remoteCopy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlIbmPowerSnapshot), nil
+			}
+		}
+
+		return c.remoteCopy()
+	})
+}
+
+func (c *mqlIbmPowerSnapshot) GetRemoteCopyStatus() *plugin.TValue[string] {
+	return &c.RemoteCopyStatus
+}
+
+func (c *mqlIbmPowerSnapshot) GetRemoteCopyCompletedAt() *plugin.TValue[*time.Time] {
+	return &c.RemoteCopyCompletedAt
 }
 
 // mqlIbmPowerNetwork for the ibm.power.network resource

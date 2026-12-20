@@ -7,7 +7,8 @@ import "strings"
 
 const (
 	// SMBIOS table types
-	smbiosTypeBIOS = 0
+	smbiosTypeBIOS       = 0
+	smbiosTypeEndOfTable = 127
 )
 
 // parseSMBIOSBiosTable parses the raw SMBIOS firmware table and extracts
@@ -18,48 +19,60 @@ func parseSMBIOSBiosTable(raw []byte) *Device {
 		return nil
 	}
 
+	var dev *Device
 	// Skip the 8-byte RawSMBIOSData header
-	data := raw[8:]
+	forEachSMBIOSStructure(raw[8:], func(typ byte, formatted []byte, strs []string) bool {
+		if typ != smbiosTypeBIOS || len(formatted) < 0x12 {
+			return true
+		}
+		// Type 0: BIOS Information
+		// Byte 4: Vendor (string index)
+		// Byte 5: BIOS Version (string index)
+		// Byte 8: BIOS Release Date (string index)
+		vendor := smbiosString(strs, formatted[4])
+		version := smbiosString(strs, formatted[5])
+		releaseDate := smbiosString(strs, formatted[8])
 
-	// Walk SMBIOS structures looking for Type 0 (BIOS)
+		if version == "" {
+			return false
+		}
+
+		name := "System BIOS"
+		dev = &Device{
+			Name:    name,
+			Version: version,
+			Vendor:  vendor,
+			Summary: biosSummary(releaseDate),
+			Plugin:  "GetSystemFirmwareTable",
+			Purl:    GeneratePurl(vendor, name, version),
+		}
+		return false
+	})
+	return dev
+}
+
+// forEachSMBIOSStructure walks the structures of an SMBIOS table, given
+// without the Windows RawSMBIOSData header, and calls fn with each
+// structure's type, its formatted area (header included) and its strings.
+// The walk stops when fn returns false, at the end-of-table structure, or at
+// a structure that does not fit the table.
+func forEachSMBIOSStructure(data []byte, fn func(typ byte, formatted []byte, strs []string) bool) {
 	offset := 0
 	for offset < len(data)-4 {
 		structType := data[offset]
 		structLen := int(data[offset+1])
 
 		if structLen < 4 || offset+structLen > len(data) {
-			break
+			return
 		}
 
-		if structType == smbiosTypeBIOS && structLen >= 0x12 {
-			// Type 0: BIOS Information
-			// Byte 4: Vendor (string index)
-			// Byte 5: BIOS Version (string index)
-			// Byte 8: BIOS Release Date (string index)
-			vendorIdx := data[offset+4]
-			versionIdx := data[offset+5]
-			releaseDateIdx := data[offset+8]
-
-			// Extract strings from the string table after the formatted area
-			strs := extractSMBIOSStrings(data[offset+structLen:])
-
-			vendor := smbiosString(strs, vendorIdx)
-			version := smbiosString(strs, versionIdx)
-			releaseDate := smbiosString(strs, releaseDateIdx)
-
-			if version == "" {
-				return nil
-			}
-
-			name := "System BIOS"
-			return &Device{
-				Name:    name,
-				Version: version,
-				Vendor:  vendor,
-				Summary: biosSummary(releaseDate),
-				Plugin:  "GetSystemFirmwareTable",
-				Purl:    GeneratePurl(vendor, name, version),
-			}
+		// Extract strings from the string table after the formatted area
+		strs := extractSMBIOSStrings(data[offset+structLen:])
+		if !fn(structType, data[offset:offset+structLen], strs) {
+			return
+		}
+		if structType == smbiosTypeEndOfTable {
+			return
 		}
 
 		// Skip to next structure: walk past formatted area + string table
@@ -74,8 +87,6 @@ func parseSMBIOSBiosTable(raw []byte) *Device {
 		}
 		offset = strStart
 	}
-
-	return nil
 }
 
 // extractSMBIOSStrings reads null-terminated strings from the SMBIOS string

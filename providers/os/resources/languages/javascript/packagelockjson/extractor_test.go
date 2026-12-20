@@ -212,3 +212,35 @@ func TestPackageLockWithByteOrderMark(t *testing.T) {
 	assert.ElementsMatch(t, plain.Transitive(), withBOM.Transitive())
 	assert.Equal(t, plain.Root(), withBOM.Root())
 }
+
+// An npm alias ("request": "npm:@cypress/request@^3.0.10") installs one package
+// under another's name. The inventory names the package installed, so its own
+// advisories match and the alias's name is not reported at a version it never
+// had.
+func TestPackageLockAlias(t *testing.T) {
+	for _, file := range []string{"lockfile-v3-alias.json", "lockfile-v1-alias.json"} {
+		t.Run(file, func(t *testing.T) {
+			f, err := os.Open("./testdata/" + file)
+			require.NoError(t, err)
+			defer f.Close()
+
+			info, err := (&Extractor{}).Parse(f, "path/to/package-lock.json")
+			require.NoError(t, err)
+
+			pkgs := info.Transitive()
+			assert.Nil(t, pkgs.Find("request"), "the alias is not a package")
+			fork := pkgs.Find("@cypress/request")
+			require.NotNil(t, fork)
+			assert.Equal(t, "3.0.10", fork.Version)
+			assert.Equal(t, "pkg:npm/%40cypress/request@3.0.10", fork.Purl)
+
+			if file == "lockfile-v3-alias.json" {
+				direct := info.Direct()
+				require.Len(t, direct, 1)
+				assert.Equal(t, "@cypress/request", direct[0].Name)
+				assert.Equal(t, fork.Purl, direct[0].Purl)
+				assert.Equal(t, []string{"pkg:npm/tough-cookie@5.1.2"}, direct[0].DependsOn)
+			}
+		})
+	}
+}

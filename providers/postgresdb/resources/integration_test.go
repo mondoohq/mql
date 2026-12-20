@@ -683,6 +683,12 @@ func TestIntegrationNonSuperuserRefusals(t *testing.T) {
 		if s := inst.GetSettings(); !errors.Is(s.Error, llx.ErrForbidden) {
 			t.Errorf("settings = %d entries (err=%v), want Forbidden", len(s.Data), s.Error)
 		}
+		if h := inst.GetHbaRules(); !errors.Is(h.Error, llx.ErrForbidden) {
+			t.Errorf("hbaRules = %d entries (err=%v), want Forbidden", len(h.Data), h.Error)
+		}
+		if s := inst.GetSubscriptions(); !errors.Is(s.Error, llx.ErrForbidden) {
+			t.Errorf("subscriptions = %d entries (err=%v), want Forbidden", len(s.Data), s.Error)
+		}
 	})
 
 	t.Run("structured errors off keeps v13 values", func(t *testing.T) {
@@ -695,6 +701,12 @@ func TestIntegrationNonSuperuserRefusals(t *testing.T) {
 		if s := inst.GetSettings(); s.Error != nil || len(s.Data) == 0 {
 			t.Errorf("settings = %d entries (err=%v), want the visible subset", len(s.Data), s.Error)
 		}
+		if h := inst.GetHbaRules(); h.Error != nil || h.Data == nil || len(h.Data) != 0 {
+			t.Errorf("hbaRules = %d entries (err=%v), want an empty list", len(h.Data), h.Error)
+		}
+		if s := inst.GetSubscriptions(); s.Error != nil || s.Data == nil || len(s.Data) != 0 {
+			t.Errorf("subscriptions = %d entries (err=%v), want an empty list", len(s.Data), s.Error)
+		}
 	})
 
 	t.Run("superuser reads both", func(t *testing.T) {
@@ -706,6 +718,12 @@ func TestIntegrationNonSuperuserRefusals(t *testing.T) {
 		}
 		if s := inst.GetSettings(); s.Error != nil {
 			t.Errorf("settings errored: %v", s.Error)
+		}
+		if h := inst.GetHbaRules(); h.Error != nil || len(h.Data) == 0 {
+			t.Errorf("hbaRules = %d entries (err=%v), want the server's rules", len(h.Data), h.Error)
+		}
+		if s := inst.GetSubscriptions(); s.Error != nil {
+			t.Errorf("subscriptions errored: %v", s.Error)
 		}
 	})
 }

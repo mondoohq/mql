@@ -44,11 +44,7 @@ const maxNodeModulesDepth = 64
 func (p *packageLock) purlIndex() map[string]string {
 	idx := make(map[string]string, len(p.Packages))
 	for k, v := range p.Packages {
-		name := packageLockPackageName(k)
-		if k == "" {
-			name = v.Name
-		}
-		idx[k] = javascript.NewPackageUrl(name, v.Version)
+		idx[k] = javascript.NewPackageUrl(packageLockEntryName(k, v), v.Version)
 	}
 	return idx
 }
@@ -175,4 +171,32 @@ func packageLockPackageName(path string) string {
 		return after
 	}
 	return path
+}
+
+// packageLockEntryName is the name of the package a lockfileVersion 2+
+// `packages` entry installs. npm records `name` on an entry only when the
+// install path does not say it: the root package, a workspace directory, and
+// an alias. An alias ("request": "npm:@cypress/request@3.0.10" in
+// package.json) installs @cypress/request at node_modules/request, so the path
+// names the alias while `name` names the package actually installed.
+func packageLockEntryName(key string, v packageLockPackage) string {
+	if v.Name != "" {
+		return v.Name
+	}
+	return packageLockPackageName(key)
+}
+
+// packageLockAlias splits a lockfileVersion 1 alias version,
+// "npm:@cypress/request@3.0.10", into the installed package's name and
+// version. ok is false for any other version string.
+func packageLockAlias(version string) (name, ver string, ok bool) {
+	spec, found := strings.CutPrefix(version, "npm:")
+	if !found {
+		return "", "", false
+	}
+	i := strings.LastIndex(spec, "@")
+	if i <= 0 {
+		return "", "", false
+	}
+	return spec[:i], spec[i+1:], true
 }

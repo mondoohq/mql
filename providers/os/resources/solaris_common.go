@@ -73,12 +73,13 @@ func execSolarisCommand(runtime *plugin.Runtime, command string) (solarisCommand
 // refuses a user without the Audit Configuration rights profile with
 // "insufficient privileges" and ipadm with "Insufficient user
 // authorizations"; Solaris prints EPERM as "Not owner" and EACCES as
-// "Permission denied" (Intro(2)). Those are refusals. Anything else is
+// "Permission denied" (Intro(2)); consadm refuses a user who is not root
+// with "must be root to run this program". Those are refusals. Anything else is
 // returned unclassified.
 func solarisCommandError(command string, exit int64, stderr string) error {
 	err := fmt.Errorf("%q exited with %d: %s", command, exit, strings.TrimSpace(stderr))
 	lower := strings.ToLower(stderr)
-	for _, refusal := range []string{"insufficient privilege", "insufficient user authorization", "not owner", "permission denied"} {
+	for _, refusal := range []string{"insufficient privilege", "insufficient user authorization", "not owner", "permission denied", "must be root"} {
 		if strings.Contains(lower, refusal) {
 			return llx.Forbidden(err)
 		}

@@ -10,6 +10,8 @@
 exclude_path = [
   "node_modules",
   ".git",
+  # Test fixtures copied from third-party projects, not our documentation.
+  "testdata",
 ]
 
 # API endpoints named in docs as code, not pages: they answer 404/405 to a
@@ -17,6 +19,10 @@ exclude_path = [
 exclude = [
   '^https://api\.zoom\.us/v2',
   '^https://zoom\.us/oauth/token',
+  # Account consoles that always redirect an anonymous client to sign-in.
+  '^https://www\.dropbox\.com/developers/apps',
+  '^https://api\.together\.ai/settings/',
+  '^https://vercel\.com/account/',
 ]
 
 # Don't check localhost / private IPs used in examples

@@ -48,6 +48,7 @@ func initGcpProjectGkeService(runtime *plugin.Runtime, args map[string]*llx.RawD
 
 type mqlGcpProjectGkeServiceInternal struct {
 	serviceGate
+	restClusters gkeRestClusters
 }
 
 func (g *mqlGcpProjectGkeService) id() (string, error) {
@@ -394,6 +395,7 @@ func (g *mqlGcpProjectGkeService) clusters() ([]any, error) {
 		return nil, err
 	}
 	res := []any{}
+	g.restClusters.setProject(g.MqlRuntime, projectId)
 
 	for i := range resp.Clusters {
 		c := resp.Clusters[i]
@@ -438,6 +440,9 @@ func (g *mqlGcpProjectGkeService) clusters() ([]any, error) {
 			if err != nil {
 				return nil, err
 			}
+			ac := addonsConfig.(*mqlGcpProjectGkeServiceClusterAddonsConfig)
+			ac.restClusters = &g.restClusters
+			ac.cacheClusterId = c.Id
 		}
 
 		var workloadIdCfg map[string]any
@@ -512,6 +517,9 @@ func (g *mqlGcpProjectGkeService) clusters() ([]any, error) {
 			if err != nil {
 				return nil, err
 			}
+			nc := networkConfig.(*mqlGcpProjectGkeServiceClusterNetworkConfig)
+			nc.restClusters = &g.restClusters
+			nc.cacheClusterId = c.Id
 		}
 
 		var binaryAuthorizationEvaluationMode string

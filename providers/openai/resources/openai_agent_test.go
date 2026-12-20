@@ -776,3 +776,113 @@ func TestAgentToolMemoryAndHistory(t *testing.T) {
 	args, _ = agentToolArgs("agent_0001", 2, mcp)
 	assertNullFields(t, args, "instructions")
 }
+
+// Agent default environments: Synthetic, built from the JSON tags and field
+// documentation of openai-go v4.14.0 (shared/shared.go,
+// agent_environment.go); no live agent carried one.
+
+// decodeDefaultEnvironment decodes an agent payload and reads its default
+// environment the way newAgent does.
+func decodeDefaultEnvironment(t *testing.T, payload string) agentDefaultEnvironment {
+	t.Helper()
+	a := decodeJSON[openai.Agent](t, payload)
+	env, err := a.DefaultEnvironment()
+	require.NoError(t, err)
+	return readAgentDefaultEnvironment(env)
+}
+
+// Synthetic: an OpenAI-published agent with every block set.
+func TestReadAgentDefaultEnvironmentHosted(t *testing.T) {
+	env := decodeDefaultEnvironment(t, `{
+		"id": "agent_0001", "object": "agent", "model": "gpt-5",
+		"default_environment": {
+			"type": "openai_hosted",
+			"container_size": "large",
+			"desktop": {"enabled": true},
+			"network": {"access": "restricted", "allowed_domains": ["pypi.org"]},
+			"packages": {"npm": ["typescript"], "python": ["requests"], "system": []},
+			"setup_commands": [{"command": "make setup", "cwd": "/work"}],
+			"skills": [{"type": "skill_reference", "skill_id": "skill_0001", "version": "latest"}]
+		}
+	}`)
+	require.NotNil(t, env.envType)
+	assert.Equal(t, "openai_hosted", *env.envType)
+	require.NotNil(t, env.containerSize)
+	assert.Equal(t, "large", *env.containerSize)
+	require.NotNil(t, env.desktopEnabled)
+	assert.True(t, *env.desktopEnabled)
+	require.NotNil(t, env.networkPolicyType)
+	assert.Equal(t, "restricted", *env.networkPolicyType)
+	assert.True(t, env.hasNetwork)
+	assert.Equal(t, []any{"pypi.org"}, env.allowedDomains)
+	assert.True(t, env.hasPackages)
+	assert.Equal(t, []any{"typescript"}, env.npmPackages)
+	assert.Equal(t, []any{"requests"}, env.pythonPackages)
+	assert.Equal(t, []any{}, env.systemPackages, "an empty package list is a setting, not an absence")
+	assert.True(t, env.hasSetupCommands)
+	assert.Equal(t, []any{map[string]any{"command": "make setup", "cwd": "/work"}}, env.setupCommands)
+	assert.True(t, env.hasSkills)
+	require.Len(t, env.skills, 1)
+	assert.Equal(t, "skill_0001", env.skills[0].SkillID)
+	assert.Equal(t, "latest", env.skills[0].Version)
+}
+
+// Synthetic: a project agent that leaves network, desktop, size, setup
+// commands and skills to the session or project.
+func TestReadAgentDefaultEnvironmentHostedNulls(t *testing.T) {
+	env := decodeDefaultEnvironment(t, `{
+		"id": "agent_0002", "object": "agent", "model": "gpt-5",
+		"default_environment": {
+			"type": "openai_hosted",
+			"container_size": null,
+			"desktop": null,
+			"network": null,
+			"packages": {"npm": [], "python": [], "system": []},
+			"setup_commands": null,
+			"skills": null
+		}
+	}`)
+	require.NotNil(t, env.envType)
+	assert.Nil(t, env.containerSize)
+	assert.Nil(t, env.desktopEnabled)
+	assert.Nil(t, env.networkPolicyType)
+	assert.False(t, env.hasNetwork)
+	assert.True(t, env.hasPackages)
+	assert.False(t, env.hasSetupCommands)
+	assert.False(t, env.hasSkills)
+}
+
+// Synthetic: a none environment carries only its type, and an agent without
+// default_environment carries nothing.
+func TestReadAgentDefaultEnvironmentNoneAndAbsent(t *testing.T) {
+	none := decodeDefaultEnvironment(t, `{"id": "agent_0003", "object": "agent", "model": "gpt-5",
+		"default_environment": {"type": "none"}}`)
+	require.NotNil(t, none.envType)
+	assert.Equal(t, "none", *none.envType)
+	assert.False(t, none.hasPackages)
+	assert.Nil(t, none.networkPolicyType)
+
+	absent := decodeDefaultEnvironment(t, `{"id": "agent_0004", "object": "agent", "model": "gpt-5"}`)
+	assert.Equal(t, agentDefaultEnvironment{}, absent)
+
+	explicitNull := decodeDefaultEnvironment(t, `{"id": "agent_0005", "object": "agent", "model": "gpt-5",
+		"default_environment": null}`)
+	assert.Equal(t, agentDefaultEnvironment{}, explicitNull)
+}
+
+// Synthetic: a default_environment that is not an object fails the fields
+// with a MalformedData error instead of reading as null. The SDK decoder
+// tolerates mistyped members inside the object, so only a non-object value
+// reaches this path.
+func TestAgentDefaultEnvironmentMalformed(t *testing.T) {
+	a := decodeJSON[openai.Agent](t, `{"id": "agent_0006", "object": "agent", "model": "gpt-5",
+		"default_environment": "openai_hosted"}`)
+	runtime := newAdminRuntime(t, func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("unexpected request to %s", r.URL.Path)
+	})
+	res, err := newAgent(runtime, a)
+	require.NoError(t, err)
+	_, err = res.(*mqlOpenaiAgent).defaultEnvironmentType()
+	require.Error(t, err)
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_MALFORMED_DATA, llx.KindOf(err))
+}

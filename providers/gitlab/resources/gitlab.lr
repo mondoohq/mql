@@ -367,6 +367,156 @@ gitlab.settings @defaults("requireTwoFactorAuthentication") @root {
   //
   // Null on instances that do not report the setting.
   auditEventsApiLimit int
+  // System hooks each user may create per minute
+  //
+  // Zero disables the limit. Null on instances that do not report the setting
+  // (added to the API in GitLab 19.6).
+  systemHooksCreateLimit int
+  // Group webhooks each user may create per minute in one group
+  //
+  // Zero disables the limit. Null on instances that do not report the setting
+  // (added to the API in GitLab 19.6).
+  groupHooksCreateLimit int
+  // Project webhooks each user may create per minute in one project
+  //
+  // Zero disables the limit. Null on instances that do not report the setting
+  // (added to the API in GitLab 19.6).
+  projectHooksCreateLimit int
+  // Member deletions each user may make per minute in one group or project
+  //
+  // Zero disables the limit. Null on instances that do not report the setting.
+  membersDeleteLimit int
+  // Runner managers each runner may register every 10 minutes
+  //
+  // Zero disables the limit. Null on instances that do not report the setting
+  // (added to the API in GitLab 19.6).
+  runnerManagerCreationLimit int
+  // Project relations export requests each user may make per minute for one project
+  //
+  // Applies to direct transfer migrations. Zero disables the limit. Null on
+  // instances that do not report the setting (added to the API in GitLab 19.6).
+  projectRelationsExportLimit int
+  // Project relations export downloads each user may make per minute for one project
+  //
+  // Applies to direct transfer migrations. Zero disables the limit. Null on
+  // instances that do not report the setting (added to the API in GitLab 19.6).
+  projectRelationsExportDownloadLimit int
+  // Group relations export requests each user may make per minute for one group
+  //
+  // Applies to direct transfer migrations. Zero disables the limit. Null on
+  // instances that do not report the setting (added to the API in GitLab 19.6).
+  groupRelationsExportLimit int
+  // Group relations export downloads each user may make per minute for one group
+  //
+  // Applies to direct transfer migrations. Zero disables the limit. Null on
+  // instances that do not report the setting (added to the API in GitLab 19.6).
+  groupRelationsExportDownloadLimit int
+  // Authenticated requests per minute allowed to the file blame API
+  //
+  // Zero disables the limit. Null on instances that do not report the setting
+  // (added to the API in GitLab 19.6).
+  projectRepositoriesBlameLimit int
+  // Unauthenticated requests per minute allowed to the file blame API from each IP address
+  //
+  // Zero disables the limit. Null on instances that do not report the setting
+  // (added to the API in GitLab 19.6).
+  projectRepositoriesBlameUnauthenticatedLimit int
+  // GitHub gists import requests each user may make per minute
+  //
+  // Zero disables the limit. Null on instances that do not report the setting.
+  githubGistsImportLimit int
+  // Requests per minute each user or IP address may make to `GET /groups`
+  //
+  // Zero disables the limit. Null on instances that do not report the setting.
+  groupsApiLimit int
+  // Requests per minute each user or IP address may make to `GET /groups/:id`
+  //
+  // Zero disables the limit. Null on instances that do not report the setting.
+  groupApiLimit int
+  // Requests per minute each user or IP address may make to `GET /groups/:id/projects`
+  //
+  // Zero disables the limit. Null on instances that do not report the setting.
+  groupProjectsApiLimit int
+  // Requests per minute each user or IP address may make to `GET /groups/:id/invited_groups`
+  //
+  // Zero disables the limit. Null on instances that do not report the setting.
+  groupInvitedGroupsApiLimit int
+  // Requests per minute each user or IP address may make to `GET /groups/:id/groups/shared`
+  //
+  // Zero disables the limit. Null on instances that do not report the setting.
+  groupSharedGroupsApiLimit int
+  // Requests per minute each user or IP address may make to the group archive and unarchive endpoints
+  //
+  // Zero disables the limit. Null on instances that do not report the setting.
+  groupArchiveUnarchiveApiLimit int
+  // Authenticated requests each user may make every 10 minutes to `GET /projects`
+  //
+  // Zero disables the limit. Null on instances that do not report the setting.
+  projectsApiLimit int
+  // Requests per minute each user or IP address may make to `GET /projects/:id`
+  //
+  // Zero disables the limit. Null on instances that do not report the setting.
+  projectApiLimit int
+  // Requests per minute each user or IP address may make to `GET /projects/:id/members/all`
+  //
+  // Zero disables the limit. Null on instances that do not report the setting
+  // (added in GitLab 18.6).
+  projectMembersApiLimit int
+  // Requests per minute each user or IP address may make to `GET /projects/:id/invited_groups`
+  //
+  // Zero disables the limit. Null on instances that do not report the setting.
+  projectInvitedGroupsApiLimit int
+  // Requests per minute each user or IP address may make to `GET /users/:user_id/projects`
+  //
+  // Zero disables the limit. Null on instances that do not report the setting.
+  userProjectsApiLimit int
+  // Requests per minute each user or IP address may make to `GET /users/:user_id/contributed_projects`
+  //
+  // Zero disables the limit. Null on instances that do not report the setting.
+  userContributedProjectsApiLimit int
+  // Requests per minute each user or IP address may make to `GET /users/:user_id/starred_projects`
+  //
+  // Zero disables the limit. Null on instances that do not report the setting.
+  userStarredProjectsApiLimit int
+  // Organizations each user may create per minute through `POST /organizations`
+  //
+  // Zero disables the limit. Null on instances that do not report the setting.
+  createOrganizationApiLimit int
+  // Note creation requests each user may make per minute
+  //
+  // Users in notesCreateLimitAllowlist are exempt. Zero disables the limit. Null
+  // on instances that do not report the setting.
+  notesCreateLimit int
+  // Usernames exempt from the note create, draft note create, and note edit rate limits
+  //
+  // Read from the setting's raw comma, newline, or whitespace separated form.
+  // An empty list exempts no one. Null on instances that do not report the setting.
+  notesCreateLimitAllowlist []string
+  // Note edit requests each user may make per minute
+  //
+  // Users in notesCreateLimitAllowlist are exempt. Zero disables the limit. Null
+  // on instances that do not report the setting (added in GitLab 19.7).
+  notesUpdateLimit int
+  // Thread resolve and unresolve requests each user may make per minute
+  //
+  // Zero disables the limit. Null on instances that do not report the setting
+  // (added in GitLab 19.6).
+  discussionsResolveLimit int
+  // Draft note creation requests each user may make per minute
+  //
+  // Users in notesCreateLimitAllowlist are exempt. Zero disables the limit. Null
+  // on instances that do not report the setting (added in GitLab 19.6).
+  draftNotesCreateLimit int
+  // Merge requests each user may create per minute
+  //
+  // Zero disables the limit. Null on instances that do not report the setting
+  // (added in GitLab 19.6).
+  mergeRequestsCreateLimit int
+  // Job cancellation requests each user may make in one project within GitLab's rate-limit window
+  //
+  // GitLab's API documentation does not state the window. Zero disables the
+  // limit. Null on instances that do not report the setting (added in GitLab 19.6).
+  jobCancelLimitPerUserProject int
   // Visibility levels that only administrators may assign to groups, projects, and snippets
   //
   // One or more of private, internal, or public. Null on instances that do not
@@ -419,6 +569,13 @@ gitlab.settings @defaults("requireTwoFactorAuthentication") @root {
   //
   // Null on instances that do not report the setting.
   allowGroupOwnersToManageLdap bool
+  // Whether promoting a member to a billable role needs administrator approval
+  //
+  // When true, a group or project owner who raises a member from a non-billable
+  // role (such as Guest) to a billable one (such as Developer) creates a request
+  // an administrator must approve. GitLab Ultimate on self-managed instances.
+  // Null on instances that do not report the setting.
+  memberPromotionManagementEnabled bool
   // Scopes at which users may register runners
   //
   // One or more of group and project. An empty list leaves runner registration
@@ -3290,9 +3447,10 @@ private gitlab.project.pipelineSchedule @defaults("id description cron active") 
   lastPipelineRef() string
   // Status of the most recent scheduled pipeline
   //
-  // One of `created`, `waiting_for_resource`, `preparing`, `pending`,
-  // `running`, `success`, `failed`, `canceled`, `skipped`, `manual`, or
-  // `scheduled`. Empty when the schedule has never run.
+  // One of `created`, `waiting_for_resource`, `preparing`,
+  // `waiting_for_callback`, `pending`, `running`, `success`, `failed`,
+  // `canceling`, `canceled`, `skipped`, `manual`, or `scheduled`. Empty when
+  // the schedule has never run.
   lastPipelineStatus() string
 }
 

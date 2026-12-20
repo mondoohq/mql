@@ -262,11 +262,7 @@ func (r *mqlWeaviateRole) permissions() ([]any, error) {
 
 func (r *mqlWeaviateRole) assignedUsers() ([]any, error) {
 	conn := weaviateConnection(r.MqlRuntime)
-	client, err := conn.Client()
-	if err != nil {
-		return nil, err
-	}
-	assignments, err := client.Roles().UserAssignmentGetter().WithRole(r.Name.Data).Do(weaviateContext())
+	assignments, err := conn.RoleUserAssignments(weaviateContext(), r.Name.Data)
 	if err != nil {
 		if !plugin.StructuredErrors() && isForbidden(err) {
 			return []any{}, nil
@@ -278,11 +274,11 @@ func (r *mqlWeaviateRole) assignedUsers() ([]any, error) {
 	seen := map[string]struct{}{}
 	list := []any{}
 	for _, a := range assignments {
-		if _, dup := seen[a.UserID]; dup {
+		if _, dup := seen[a.ID]; dup {
 			continue
 		}
-		seen[a.UserID] = struct{}{}
-		list = append(list, a.UserID)
+		seen[a.ID] = struct{}{}
+		list = append(list, a.ID)
 	}
 	return list, nil
 }
@@ -293,11 +289,7 @@ func (r *mqlWeaviateRole) assignedUsers() ([]any, error) {
 // holds it.
 func (r *mqlWeaviateRole) assignedGroups() ([]any, error) {
 	conn := weaviateConnection(r.MqlRuntime)
-	client, err := conn.Client()
-	if err != nil {
-		return nil, err
-	}
-	assignments, err := client.Roles().GroupAssignmentGetter().WithRole(r.Name.Data).Do(weaviateContext())
+	assignments, err := conn.RoleGroupAssignments(weaviateContext(), r.Name.Data)
 	if err != nil {
 		if isNotFound(err) || (!plugin.StructuredErrors() && isForbidden(err)) {
 			return []any{}, nil
@@ -311,12 +303,12 @@ func (r *mqlWeaviateRole) assignedGroups() ([]any, error) {
 	seen := map[string]struct{}{}
 	list := []any{}
 	for _, a := range assignments {
-		key := string(a.GroupType) + "/" + a.Group
+		key := a.Type + "/" + a.ID
 		if _, dup := seen[key]; dup {
 			continue
 		}
 		seen[key] = struct{}{}
-		mqlGroup, err := newWeaviateGroup(r.MqlRuntime, serverID, a.Group, string(a.GroupType))
+		mqlGroup, err := newWeaviateGroup(r.MqlRuntime, serverID, a.ID, a.Type)
 		if err != nil {
 			return nil, err
 		}
@@ -327,11 +319,7 @@ func (r *mqlWeaviateRole) assignedGroups() ([]any, error) {
 
 func (r *mqlWeaviateInstance) groups() ([]any, error) {
 	conn := weaviateConnection(r.MqlRuntime)
-	client, err := conn.Client()
-	if err != nil {
-		return nil, err
-	}
-	names, err := client.Groups().OIDC().GetKnownGroups().Do(weaviateContext())
+	names, err := conn.KnownGroups(weaviateContext(), groupTypeOIDC)
 	if err != nil {
 		// No OpenID Connect configuration: no group holds a role here.
 		if isNotFound(err) || (!plugin.StructuredErrors() && isForbidden(err)) {
@@ -387,14 +375,9 @@ func (r *mqlWeaviateGroup) roles() ([]any, error) {
 
 func (r *mqlWeaviateInstance) users() ([]any, error) {
 	conn := weaviateConnection(r.MqlRuntime)
-	client, err := conn.Client()
-	if err != nil {
-		return nil, err
-	}
-	// WithLastUsedTime asks for ?includeLastUsedTime=true; without it the
-	// server omits the field and every key looks as though it has never been
-	// used.
-	infos, err := client.Users().DB().Lister().WithLastUsedTime().Do(weaviateContext())
+	// DBUsers asks for ?includeLastUsedTime=true; without it the server omits
+	// the field and every key looks as though it has never been used.
+	infos, err := conn.DBUsers(weaviateContext())
 	if err != nil {
 		if !plugin.StructuredErrors() && isForbidden(err) {
 			return []any{}, nil
@@ -407,9 +390,9 @@ func (r *mqlWeaviateInstance) users() ([]any, error) {
 	for i := range infos {
 		info := infos[i]
 		res, err := CreateResource(r.MqlRuntime, "weaviate.user", map[string]*llx.RawData{
-			"__id":       llx.StringData(userResourceID(serverID, info.UserID)),
-			"userId":     llx.StringData(info.UserID),
-			"userType":   llx.StringData(string(info.UserType)),
+			"__id":       llx.StringData(userResourceID(serverID, info.ID)),
+			"userId":     llx.StringData(info.ID),
+			"userType":   llx.StringData(info.Type),
 			"active":     llx.BoolData(info.Active),
 			"createdAt":  llx.TimeDataPtr(nonZeroTime(info.CreatedAt)),
 			"lastUsedAt": llx.TimeDataPtr(nonZeroTime(info.LastUsedAt)),
@@ -418,13 +401,7 @@ func (r *mqlWeaviateInstance) users() ([]any, error) {
 			return nil, err
 		}
 		mqlUser := res.(*mqlWeaviateUser)
-		names := make([]string, 0, len(info.Roles))
-		for _, role := range info.Roles {
-			if role != nil {
-				names = append(names, role.Name)
-			}
-		}
-		mqlUser.cacheRoleNames = names
+		mqlUser.cacheRoleNames = append(make([]string, 0, len(info.Roles)), info.Roles...)
 		list = append(list, mqlUser)
 	}
 	return list, nil

@@ -1,0 +1,9 @@
+[
+  {
+    "request": "/api/json?tree=mode%2CquietingDown",
+    "response": {
+      "status": 401,
+      "text": "\u003chtml\u003enon-JSON body elided\u003c/html\u003e"
+    }
+  }
+]

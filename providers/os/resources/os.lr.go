@@ -95,8 +95,11 @@ const (
 	ResourceSshKnownHosts                                  string = "ssh.knownHosts"
 	ResourceSshKnownHostsEntry                             string = "ssh.knownHosts.entry"
 	ResourceInetd                                          string = "inetd"
+	ResourceInetdService                                   string = "inetd.service"
 	ResourceInetdConfig                                    string = "inetd.config"
 	ResourceInetdConfigEntry                               string = "inetd.config.entry"
+	ResourceRpc                                            string = "rpc"
+	ResourceRpcProgram                                     string = "rpc.program"
 	ResourceSnmpd                                          string = "snmpd"
 	ResourceSnmpdConfig                                    string = "snmpd.config"
 	ResourceSnmpdConfigUser                                string = "snmpd.config.user"
@@ -221,6 +224,19 @@ const (
 	ResourceHaproxyConfigResolversSection                  string = "haproxy.config.resolversSection"
 	ResourceHaproxyConfigUserlist                          string = "haproxy.config.userlist"
 	ResourceHaproxyConfigPeersSection                      string = "haproxy.config.peersSection"
+	ResourceTraefik                                        string = "traefik"
+	ResourceTraefikConfig                                  string = "traefik.config"
+	ResourceTraefikEntryPoint                              string = "traefik.entryPoint"
+	ResourceTraefikProvider                                string = "traefik.provider"
+	ResourceTraefikCertificateResolver                     string = "traefik.certificateResolver"
+	ResourceTraefikPlugin                                  string = "traefik.plugin"
+	ResourceTraefikRouter                                  string = "traefik.router"
+	ResourceTraefikService                                 string = "traefik.service"
+	ResourceTraefikMiddleware                              string = "traefik.middleware"
+	ResourceTraefikServersTransport                        string = "traefik.serversTransport"
+	ResourceTraefikTlsOption                               string = "traefik.tlsOption"
+	ResourceTraefikTlsCertificate                          string = "traefik.tlsCertificate"
+	ResourceTraefikTlsStore                                string = "traefik.tlsStore"
 	ResourcePostgresql                                     string = "postgresql"
 	ResourcePostgresqlConf                                 string = "postgresql.conf"
 	ResourcePostgresqlHba                                  string = "postgresql.hba"
@@ -241,6 +257,9 @@ const (
 	ResourceCassandraConf                                  string = "cassandra.conf"
 	ResourceCassandraEnv                                   string = "cassandra.env"
 	ResourceCassandraRackdc                                string = "cassandra.rackdc"
+	ResourceCassandraLogback                               string = "cassandra.logback"
+	ResourceCassandraLogbackLogger                         string = "cassandra.logback.logger"
+	ResourceCassandraLogbackAppender                       string = "cassandra.logback.appender"
 	ResourceJournaldConfig                                 string = "journald.config"
 	ResourceJournaldConfigSection                          string = "journald.config.section"
 	ResourceJournaldConfigSectionParam                     string = "journald.config.section.param"
@@ -273,6 +292,7 @@ const (
 	ResourceCgroup                                         string = "cgroup"
 	ResourceDocker                                         string = "docker"
 	ResourceDockerEngine                                   string = "docker.engine"
+	ResourceDockerSwarm                                    string = "docker.swarm"
 	ResourceDockerFile                                     string = "docker.file"
 	ResourceDockerFileStage                                string = "docker.file.stage"
 	ResourceDockerFileOci                                  string = "docker.file.oci"
@@ -293,6 +313,7 @@ const (
 	ResourceDockerFileStopsignal                           string = "docker.file.stopsignal"
 	ResourceDockerFileOnbuild                              string = "docker.file.onbuild"
 	ResourceDockerImage                                    string = "docker.image"
+	ResourceDockerImageHistoryStep                         string = "docker.image.historyStep"
 	ResourceDockerContainer                                string = "docker.container"
 	ResourceDockerContainerUlimit                          string = "docker.container.ulimit"
 	ResourceDockerContainerPort                            string = "docker.container.port"
@@ -333,7 +354,9 @@ const (
 	ResourcePodmanVolume                                   string = "podman.volume"
 	ResourcePodmanNetwork                                  string = "podman.network"
 	ResourceIptables                                       string = "iptables"
+	ResourceIptablesRulesFile                              string = "iptables.rulesFile"
 	ResourceIp6tables                                      string = "ip6tables"
+	ResourceIp6tablesRulesFile                             string = "ip6tables.rulesFile"
 	ResourceIptablesTable                                  string = "iptables.table"
 	ResourceIptablesChain                                  string = "iptables.chain"
 	ResourceIptablesEntry                                  string = "iptables.entry"
@@ -358,6 +381,7 @@ const (
 	ResourcePfTable                                        string = "pf.table"
 	ResourceIpfilter                                       string = "ipfilter"
 	ResourceIpfw                                           string = "ipfw"
+	ResourceFreebsdUpdate                                  string = "freebsd.update"
 	ResourceGeli                                           string = "geli"
 	ResourceGeliProvider                                   string = "geli.provider"
 	ResourceFstab                                          string = "fstab"
@@ -395,6 +419,8 @@ const (
 	ResourceRsyslogRuleset                                 string = "rsyslog.ruleset"
 	ResourceRsyslogRule                                    string = "rsyslog.rule"
 	ResourceLogindefs                                      string = "logindefs"
+	ResourceUseradd                                        string = "useradd"
+	ResourceUseraddDefaults                                string = "useradd.defaults"
 	ResourceUmask                                          string = "umask"
 	ResourceUmaskSetting                                   string = "umask.setting"
 	ResourceUmaskPamModule                                 string = "umask.pamModule"
@@ -432,6 +458,7 @@ const (
 	ResourceSelinux                                        string = "selinux"
 	ResourceSelinuxBoolean                                 string = "selinux.boolean"
 	ResourceSelinuxModule                                  string = "selinux.module"
+	ResourceSelinuxContext                                 string = "selinux.context"
 	ResourcePolkit                                         string = "polkit"
 	ResourcePolkitAction                                   string = "polkit.action"
 	ResourcePolkitRule                                     string = "polkit.rule"
@@ -470,6 +497,7 @@ const (
 	ResourceContainerRepository                            string = "container.repository"
 	ResourceKubelet                                        string = "kubelet"
 	ResourcePython                                         string = "python"
+	ResourcePythonInterpreter                              string = "python.interpreter"
 	ResourcePythonPackage                                  string = "python.package"
 	ResourceNpmPackages                                    string = "npm.packages"
 	ResourceNpmPackage                                     string = "npm.package"
@@ -741,13 +769,19 @@ const (
 	ResourceSolarisIpadm                                   string = "solaris.ipadm"
 	ResourceSolarisIpadmProperty                           string = "solaris.ipadm.property"
 	ResourceSolarisIpadmInterfaceProperty                  string = "solaris.ipadm.interfaceProperty"
+	ResourceSolarisRouteadm                                string = "solaris.routeadm"
+	ResourceSolarisRouteadmOption                          string = "solaris.routeadm.option"
 	ResourceSolarisAudit                                   string = "solaris.audit"
 	ResourceSolarisAuditPlugin                             string = "solaris.audit.plugin"
 	ResourceSolarisIps                                     string = "solaris.ips"
 	ResourceSolarisIpsPublisher                            string = "solaris.ips.publisher"
+	ResourceSolarisConsadm                                 string = "solaris.consadm"
 	ResourceSolarisCoreadm                                 string = "solaris.coreadm"
+	ResourceSolarisEeprom                                  string = "solaris.eeprom"
 	ResourceSolarisSecurityExtensions                      string = "solaris.securityExtensions"
 	ResourceSolarisSecurityExtension                       string = "solaris.securityExtension"
+	ResourceSolarisPoweradm                                string = "solaris.poweradm"
+	ResourceSolarisPoweradmProperty                        string = "solaris.poweradm.property"
 	ResourceSolarisSecurityDefaultPasswd                   string = "solaris.security.defaultPasswd"
 	ResourceSolarisSecurityDefaultLogin                    string = "solaris.security.defaultLogin"
 	ResourceSolarisSecurityPolicyConf                      string = "solaris.security.policyConf"
@@ -897,6 +931,8 @@ const (
 	ResourceJavaTruststores                                string = "java.truststores"
 	ResourceJavaSecurityConfig                             string = "java.securityConfig"
 	ResourceJavaSecurityConfigs                            string = "java.securityConfigs"
+	ResourceJavaRuntimes                                   string = "java.runtimes"
+	ResourceJavaRuntime                                    string = "java.runtime"
 	ResourceAixInittab                                     string = "aix.inittab"
 	ResourceAixInittabEntry                                string = "aix.inittab.entry"
 	ResourceAixDevice                                      string = "aix.device"
@@ -1236,6 +1272,10 @@ func init() {
 			// to override args, implement: initInetd(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createInetd,
 		},
+		"inetd.service": {
+			// to override args, implement: initInetdService(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createInetdService,
+		},
 		"inetd.config": {
 			Init:   initInetdConfig,
 			Create: createInetdConfig,
@@ -1243,6 +1283,14 @@ func init() {
 		"inetd.config.entry": {
 			// to override args, implement: initInetdConfigEntry(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createInetdConfigEntry,
+		},
+		"rpc": {
+			// to override args, implement: initRpc(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createRpc,
+		},
+		"rpc.program": {
+			// to override args, implement: initRpcProgram(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createRpcProgram,
 		},
 		"snmpd": {
 			// to override args, implement: initSnmpd(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -1740,6 +1788,58 @@ func init() {
 			// to override args, implement: initHaproxyConfigPeersSection(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createHaproxyConfigPeersSection,
 		},
+		"traefik": {
+			// to override args, implement: initTraefik(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTraefik,
+		},
+		"traefik.config": {
+			Init:   initTraefikConfig,
+			Create: createTraefikConfig,
+		},
+		"traefik.entryPoint": {
+			// to override args, implement: initTraefikEntryPoint(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTraefikEntryPoint,
+		},
+		"traefik.provider": {
+			// to override args, implement: initTraefikProvider(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTraefikProvider,
+		},
+		"traefik.certificateResolver": {
+			// to override args, implement: initTraefikCertificateResolver(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTraefikCertificateResolver,
+		},
+		"traefik.plugin": {
+			// to override args, implement: initTraefikPlugin(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTraefikPlugin,
+		},
+		"traefik.router": {
+			// to override args, implement: initTraefikRouter(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTraefikRouter,
+		},
+		"traefik.service": {
+			// to override args, implement: initTraefikService(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTraefikService,
+		},
+		"traefik.middleware": {
+			// to override args, implement: initTraefikMiddleware(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTraefikMiddleware,
+		},
+		"traefik.serversTransport": {
+			// to override args, implement: initTraefikServersTransport(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTraefikServersTransport,
+		},
+		"traefik.tlsOption": {
+			// to override args, implement: initTraefikTlsOption(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTraefikTlsOption,
+		},
+		"traefik.tlsCertificate": {
+			// to override args, implement: initTraefikTlsCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTraefikTlsCertificate,
+		},
+		"traefik.tlsStore": {
+			// to override args, implement: initTraefikTlsStore(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTraefikTlsStore,
+		},
 		"postgresql": {
 			// to override args, implement: initPostgresql(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createPostgresql,
@@ -1819,6 +1919,18 @@ func init() {
 		"cassandra.rackdc": {
 			Init:   initCassandraRackdc,
 			Create: createCassandraRackdc,
+		},
+		"cassandra.logback": {
+			Init:   initCassandraLogback,
+			Create: createCassandraLogback,
+		},
+		"cassandra.logback.logger": {
+			// to override args, implement: initCassandraLogbackLogger(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createCassandraLogbackLogger,
+		},
+		"cassandra.logback.appender": {
+			// to override args, implement: initCassandraLogbackAppender(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createCassandraLogbackAppender,
 		},
 		"journald.config": {
 			Init:   initJournaldConfig,
@@ -1948,6 +2060,10 @@ func init() {
 			Init:   initDockerEngine,
 			Create: createDockerEngine,
 		},
+		"docker.swarm": {
+			Init:   initDockerSwarm,
+			Create: createDockerSwarm,
+		},
 		"docker.file": {
 			Init:   initDockerFile,
 			Create: createDockerFile,
@@ -2027,6 +2143,10 @@ func init() {
 		"docker.image": {
 			Init:   initDockerImage,
 			Create: createDockerImage,
+		},
+		"docker.image.historyStep": {
+			// to override args, implement: initDockerImageHistoryStep(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDockerImageHistoryStep,
 		},
 		"docker.container": {
 			Init:   initDockerContainer,
@@ -2188,9 +2308,17 @@ func init() {
 			// to override args, implement: initIptables(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createIptables,
 		},
+		"iptables.rulesFile": {
+			// to override args, implement: initIptablesRulesFile(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createIptablesRulesFile,
+		},
 		"ip6tables": {
 			// to override args, implement: initIp6tables(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createIp6tables,
+		},
+		"ip6tables.rulesFile": {
+			// to override args, implement: initIp6tablesRulesFile(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createIp6tablesRulesFile,
 		},
 		"iptables.table": {
 			// to override args, implement: initIptablesTable(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -2287,6 +2415,10 @@ func init() {
 		"ipfw": {
 			// to override args, implement: initIpfw(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createIpfw,
+		},
+		"freebsd.update": {
+			// to override args, implement: initFreebsdUpdate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createFreebsdUpdate,
 		},
 		"geli": {
 			// to override args, implement: initGeli(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -2436,6 +2568,14 @@ func init() {
 			Init:   initLogindefs,
 			Create: createLogindefs,
 		},
+		"useradd": {
+			// to override args, implement: initUseradd(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createUseradd,
+		},
+		"useradd.defaults": {
+			// to override args, implement: initUseraddDefaults(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createUseraddDefaults,
+		},
 		"umask": {
 			Init:   initUmask,
 			Create: createUmask,
@@ -2583,6 +2723,10 @@ func init() {
 		"selinux.module": {
 			// to override args, implement: initSelinuxModule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createSelinuxModule,
+		},
+		"selinux.context": {
+			// to override args, implement: initSelinuxContext(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createSelinuxContext,
 		},
 		"polkit": {
 			// to override args, implement: initPolkit(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -2735,6 +2879,10 @@ func init() {
 		"python": {
 			Init:   initPython,
 			Create: createPython,
+		},
+		"python.interpreter": {
+			Init:   initPythonInterpreter,
+			Create: createPythonInterpreter,
 		},
 		"python.package": {
 			Init:   initPythonPackage,
@@ -3820,6 +3968,14 @@ func init() {
 			// to override args, implement: initSolarisIpadmInterfaceProperty(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createSolarisIpadmInterfaceProperty,
 		},
+		"solaris.routeadm": {
+			// to override args, implement: initSolarisRouteadm(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createSolarisRouteadm,
+		},
+		"solaris.routeadm.option": {
+			Init:   initSolarisRouteadmOption,
+			Create: createSolarisRouteadmOption,
+		},
 		"solaris.audit": {
 			// to override args, implement: initSolarisAudit(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createSolarisAudit,
@@ -3836,9 +3992,17 @@ func init() {
 			// to override args, implement: initSolarisIpsPublisher(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createSolarisIpsPublisher,
 		},
+		"solaris.consadm": {
+			// to override args, implement: initSolarisConsadm(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createSolarisConsadm,
+		},
 		"solaris.coreadm": {
 			// to override args, implement: initSolarisCoreadm(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createSolarisCoreadm,
+		},
+		"solaris.eeprom": {
+			// to override args, implement: initSolarisEeprom(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createSolarisEeprom,
 		},
 		"solaris.securityExtensions": {
 			// to override args, implement: initSolarisSecurityExtensions(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -3847,6 +4011,14 @@ func init() {
 		"solaris.securityExtension": {
 			Init:   initSolarisSecurityExtension,
 			Create: createSolarisSecurityExtension,
+		},
+		"solaris.poweradm": {
+			// to override args, implement: initSolarisPoweradm(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createSolarisPoweradm,
+		},
+		"solaris.poweradm.property": {
+			Init:   initSolarisPoweradmProperty,
+			Create: createSolarisPoweradmProperty,
 		},
 		"solaris.security.defaultPasswd": {
 			// to override args, implement: initSolarisSecurityDefaultPasswd(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -4444,6 +4616,14 @@ func init() {
 			// to override args, implement: initJavaSecurityConfigs(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createJavaSecurityConfigs,
 		},
+		"java.runtimes": {
+			// to override args, implement: initJavaRuntimes(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createJavaRuntimes,
+		},
+		"java.runtime": {
+			Init:   initJavaRuntime,
+			Create: createJavaRuntime,
+		},
 		"aix.inittab": {
 			// to override args, implement: initAixInittab(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAixInittab,
@@ -5024,6 +5204,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"os.base.updates": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOsBase).GetUpdates()).ToDataRes(types.Array(types.Resource("os.update")))
 	},
+	"os.base.updatesMetadataAge": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOsBase).GetUpdatesMetadataAge()).ToDataRes(types.Time)
+	},
 	"os.base.lastUpdate": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOsBase).GetLastUpdate()).ToDataRes(types.Time)
 	},
@@ -5141,6 +5324,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"file.size": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlFile).GetSize()).ToDataRes(types.Int)
 	},
+	"file.modified": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFile).GetModified()).ToDataRes(types.Time)
+	},
+	"file.accessed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFile).GetAccessed()).ToDataRes(types.Time)
+	},
+	"file.changed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFile).GetChanged()).ToDataRes(types.Time)
+	},
+	"file.inode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFile).GetInode()).ToDataRes(types.Int)
+	},
+	"file.sha256": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFile).GetSha256()).ToDataRes(types.String)
+	},
+	"file.sha1": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFile).GetSha1()).ToDataRes(types.String)
+	},
+	"file.md5": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFile).GetMd5()).ToDataRes(types.String)
+	},
 	"file.user": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlFile).GetUser()).ToDataRes(types.Resource("user"))
 	},
@@ -5152,6 +5356,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"file.acl": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlFile).GetAcl()).ToDataRes(types.Resource("windows.acl"))
+	},
+	"file.writableBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFile).GetWritableBy()).ToDataRes(types.Array(types.Resource("user")))
+	},
+	"file.writableByGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFile).GetWritableByGroups()).ToDataRes(types.Array(types.Resource("group")))
+	},
+	"file.writableByOthers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFile).GetWritableByOthers()).ToDataRes(types.Bool)
+	},
+	"file.readableBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFile).GetReadableBy()).ToDataRes(types.Array(types.Resource("user")))
+	},
+	"file.readableByGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFile).GetReadableByGroups()).ToDataRes(types.Array(types.Resource("group")))
+	},
+	"file.readableByOthers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFile).GetReadableByOthers()).ToDataRes(types.Bool)
 	},
 	"file.context.file": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlFileContext).GetFile()).ToDataRes(types.Resource("file"))
@@ -5239,6 +5461,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"files.find.localOnly": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlFilesFind).GetLocalOnly()).ToDataRes(types.Bool)
+	},
+	"files.find.noUser": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFilesFind).GetNoUser()).ToDataRes(types.Bool)
+	},
+	"files.find.noGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFilesFind).GetNoGroup()).ToDataRes(types.Bool)
+	},
+	"files.find.xattr": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFilesFind).GetXattr()).ToDataRes(types.Bool)
 	},
 	"files.find.list": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlFilesFind).GetList()).ToDataRes(types.Array(types.Resource("file")))
@@ -5363,6 +5594,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"user.hasLoginShell": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlUser).GetHasLoginShell()).ToDataRes(types.Bool)
 	},
+	"user.loginPath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlUser).GetLoginPath()).ToDataRes(types.Array(types.String))
+	},
 	"privatekey.pem": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPrivatekey).GetPem()).ToDataRes(types.String)
 	},
@@ -5380,6 +5614,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"privatekey.publicKeyBits": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPrivatekey).GetPublicKeyBits()).ToDataRes(types.Int)
+	},
+	"privatekey.fingerprint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPrivatekey).GetFingerprint()).ToDataRes(types.String)
 	},
 	"users.list": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlUsers).GetList()).ToDataRes(types.Array(types.Resource("user")))
@@ -5455,6 +5692,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"authorizedkeys.entry.bits": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAuthorizedkeysEntry).GetBits()).ToDataRes(types.Int)
+	},
+	"authorizedkeys.entry.fingerprint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuthorizedkeysEntry).GetFingerprint()).ToDataRes(types.String)
 	},
 	"group.gid": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGroup).GetGid()).ToDataRes(types.Int)
@@ -5873,6 +6113,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ssh.knownHosts.entry.context": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSshKnownHostsEntry).GetContext()).ToDataRes(types.Resource("file.context"))
 	},
+	"inetd.running": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlInetd).GetRunning()).ToDataRes(types.Bool)
+	},
+	"inetd.services": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlInetd).GetServices()).ToDataRes(types.Array(types.Resource("inetd.service")))
+	},
+	"inetd.service.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlInetdService).GetName()).ToDataRes(types.String)
+	},
+	"inetd.service.command": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlInetdService).GetCommand()).ToDataRes(types.String)
+	},
+	"inetd.service.arguments": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlInetdService).GetArguments()).ToDataRes(types.String)
+	},
+	"inetd.service.active": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlInetdService).GetActive()).ToDataRes(types.Bool)
+	},
 	"inetd.config.file": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlInetdConfig).GetFile()).ToDataRes(types.Resource("file"))
 	},
@@ -5914,6 +6172,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"inetd.config.entry.context": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlInetdConfigEntry).GetContext()).ToDataRes(types.Resource("file.context"))
+	},
+	"rpc.programs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRpc).GetPrograms()).ToDataRes(types.Array(types.Resource("rpc.program")))
+	},
+	"rpc.program.program": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRpcProgram).GetProgram()).ToDataRes(types.Int)
+	},
+	"rpc.program.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRpcProgram).GetVersion()).ToDataRes(types.Int)
+	},
+	"rpc.program.protocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRpcProgram).GetProtocol()).ToDataRes(types.String)
+	},
+	"rpc.program.port": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRpcProgram).GetPort()).ToDataRes(types.Int)
+	},
+	"rpc.program.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRpcProgram).GetName()).ToDataRes(types.String)
 	},
 	"snmpd.config.file": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSnmpdConfig).GetFile()).ToDataRes(types.Resource("file"))
@@ -9497,6 +9773,513 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"haproxy.config.peersSection.file": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHaproxyConfigPeersSection).GetFile()).ToDataRes(types.String)
 	},
+	"traefik.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefik).GetVersion()).ToDataRes(types.String)
+	},
+	"traefik.config.source": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetSource()).ToDataRes(types.String)
+	},
+	"traefik.config.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"traefik.config.files": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetFiles()).ToDataRes(types.Array(types.Resource("file")))
+	},
+	"traefik.config.entryPoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetEntryPoints()).ToDataRes(types.Array(types.Resource("traefik.entryPoint")))
+	},
+	"traefik.config.providers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetProviders()).ToDataRes(types.Array(types.Resource("traefik.provider")))
+	},
+	"traefik.config.certificateResolvers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetCertificateResolvers()).ToDataRes(types.Array(types.Resource("traefik.certificateResolver")))
+	},
+	"traefik.config.plugins": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetPlugins()).ToDataRes(types.Array(types.Resource("traefik.plugin")))
+	},
+	"traefik.config.apiEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetApiEnabled()).ToDataRes(types.Bool)
+	},
+	"traefik.config.apiInsecure": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetApiInsecure()).ToDataRes(types.Bool)
+	},
+	"traefik.config.apiDashboard": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetApiDashboard()).ToDataRes(types.Bool)
+	},
+	"traefik.config.apiDebug": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetApiDebug()).ToDataRes(types.Bool)
+	},
+	"traefik.config.pingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetPingEnabled()).ToDataRes(types.Bool)
+	},
+	"traefik.config.logLevel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetLogLevel()).ToDataRes(types.String)
+	},
+	"traefik.config.logFormat": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetLogFormat()).ToDataRes(types.String)
+	},
+	"traefik.config.logFilePath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetLogFilePath()).ToDataRes(types.String)
+	},
+	"traefik.config.accessLogEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetAccessLogEnabled()).ToDataRes(types.Bool)
+	},
+	"traefik.config.accessLogFilePath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetAccessLogFilePath()).ToDataRes(types.String)
+	},
+	"traefik.config.accessLogFormat": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetAccessLogFormat()).ToDataRes(types.String)
+	},
+	"traefik.config.accessLogHeadersMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetAccessLogHeadersMode()).ToDataRes(types.String)
+	},
+	"traefik.config.metricsExporters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetMetricsExporters()).ToDataRes(types.Array(types.String))
+	},
+	"traefik.config.tracingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetTracingEnabled()).ToDataRes(types.Bool)
+	},
+	"traefik.config.checkNewVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetCheckNewVersion()).ToDataRes(types.Bool)
+	},
+	"traefik.config.sendAnonymousUsage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetSendAnonymousUsage()).ToDataRes(types.Bool)
+	},
+	"traefik.config.serversTransportInsecureSkipVerify": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetServersTransportInsecureSkipVerify()).ToDataRes(types.Bool)
+	},
+	"traefik.config.serversTransportRootCAs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetServersTransportRootCAs()).ToDataRes(types.Array(types.String))
+	},
+	"traefik.config.tcpServersTransportInsecureSkipVerify": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetTcpServersTransportInsecureSkipVerify()).ToDataRes(types.Bool)
+	},
+	"traefik.config.routers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetRouters()).ToDataRes(types.Array(types.Resource("traefik.router")))
+	},
+	"traefik.config.services": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetServices()).ToDataRes(types.Array(types.Resource("traefik.service")))
+	},
+	"traefik.config.middlewares": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetMiddlewares()).ToDataRes(types.Array(types.Resource("traefik.middleware")))
+	},
+	"traefik.config.serversTransports": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetServersTransports()).ToDataRes(types.Array(types.Resource("traefik.serversTransport")))
+	},
+	"traefik.config.tlsOptions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetTlsOptions()).ToDataRes(types.Array(types.Resource("traefik.tlsOption")))
+	},
+	"traefik.config.tlsCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetTlsCertificates()).ToDataRes(types.Array(types.Resource("traefik.tlsCertificate")))
+	},
+	"traefik.config.tlsStores": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetTlsStores()).ToDataRes(types.Array(types.Resource("traefik.tlsStore")))
+	},
+	"traefik.config.errors": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetErrors()).ToDataRes(types.Array(types.String))
+	},
+	"traefik.entryPoint.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetName()).ToDataRes(types.String)
+	},
+	"traefik.entryPoint.address": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetAddress()).ToDataRes(types.String)
+	},
+	"traefik.entryPoint.host": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetHost()).ToDataRes(types.String)
+	},
+	"traefik.entryPoint.port": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetPort()).ToDataRes(types.Int)
+	},
+	"traefik.entryPoint.protocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetProtocol()).ToDataRes(types.String)
+	},
+	"traefik.entryPoint.implicit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetImplicit()).ToDataRes(types.Bool)
+	},
+	"traefik.entryPoint.asDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetAsDefault()).ToDataRes(types.Bool)
+	},
+	"traefik.entryPoint.redirectTo": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetRedirectTo()).ToDataRes(types.String)
+	},
+	"traefik.entryPoint.redirectEntryPoint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetRedirectEntryPoint()).ToDataRes(types.Resource("traefik.entryPoint"))
+	},
+	"traefik.entryPoint.redirectScheme": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetRedirectScheme()).ToDataRes(types.String)
+	},
+	"traefik.entryPoint.redirectPermanent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetRedirectPermanent()).ToDataRes(types.Bool)
+	},
+	"traefik.entryPoint.tlsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetTlsEnabled()).ToDataRes(types.Bool)
+	},
+	"traefik.entryPoint.tlsCertResolver": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetTlsCertResolver()).ToDataRes(types.Resource("traefik.certificateResolver"))
+	},
+	"traefik.entryPoint.tlsOptions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetTlsOptions()).ToDataRes(types.Resource("traefik.tlsOption"))
+	},
+	"traefik.entryPoint.tlsDomains": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetTlsDomains()).ToDataRes(types.Array(types.String))
+	},
+	"traefik.entryPoint.middlewares": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetMiddlewares()).ToDataRes(types.Array(types.Resource("traefik.middleware")))
+	},
+	"traefik.entryPoint.middlewareNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetMiddlewareNames()).ToDataRes(types.Array(types.String))
+	},
+	"traefik.entryPoint.forwardedHeadersInsecure": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetForwardedHeadersInsecure()).ToDataRes(types.Bool)
+	},
+	"traefik.entryPoint.forwardedHeadersTrustedIPs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetForwardedHeadersTrustedIPs()).ToDataRes(types.Array(types.String))
+	},
+	"traefik.entryPoint.proxyProtocolEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetProxyProtocolEnabled()).ToDataRes(types.Bool)
+	},
+	"traefik.entryPoint.proxyProtocolInsecure": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetProxyProtocolInsecure()).ToDataRes(types.Bool)
+	},
+	"traefik.entryPoint.proxyProtocolTrustedIPs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetProxyProtocolTrustedIPs()).ToDataRes(types.Array(types.String))
+	},
+	"traefik.entryPoint.readTimeout": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetReadTimeout()).ToDataRes(types.Int)
+	},
+	"traefik.entryPoint.writeTimeout": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetWriteTimeout()).ToDataRes(types.Int)
+	},
+	"traefik.entryPoint.idleTimeout": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetIdleTimeout()).ToDataRes(types.Int)
+	},
+	"traefik.entryPoint.http3Enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetHttp3Enabled()).ToDataRes(types.Bool)
+	},
+	"traefik.entryPoint.sanitizePath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikEntryPoint).GetSanitizePath()).ToDataRes(types.Bool)
+	},
+	"traefik.provider.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikProvider).GetName()).ToDataRes(types.String)
+	},
+	"traefik.provider.endpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikProvider).GetEndpoints()).ToDataRes(types.Array(types.String))
+	},
+	"traefik.provider.exposedByDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikProvider).GetExposedByDefault()).ToDataRes(types.Bool)
+	},
+	"traefik.provider.watch": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikProvider).GetWatch()).ToDataRes(types.Bool)
+	},
+	"traefik.provider.tlsInsecureSkipVerify": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikProvider).GetTlsInsecureSkipVerify()).ToDataRes(types.Bool)
+	},
+	"traefik.provider.allowCrossNamespace": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikProvider).GetAllowCrossNamespace()).ToDataRes(types.Bool)
+	},
+	"traefik.provider.allowExternalNameServices": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikProvider).GetAllowExternalNameServices()).ToDataRes(types.Bool)
+	},
+	"traefik.provider.namespaces": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikProvider).GetNamespaces()).ToDataRes(types.Array(types.String))
+	},
+	"traefik.provider.constraints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikProvider).GetConstraints()).ToDataRes(types.String)
+	},
+	"traefik.provider.defaultRule": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikProvider).GetDefaultRule()).ToDataRes(types.String)
+	},
+	"traefik.provider.filename": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikProvider).GetFilename()).ToDataRes(types.String)
+	},
+	"traefik.provider.directory": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikProvider).GetDirectory()).ToDataRes(types.String)
+	},
+	"traefik.provider.settings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikProvider).GetSettings()).ToDataRes(types.Dict)
+	},
+	"traefik.certificateResolver.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikCertificateResolver).GetName()).ToDataRes(types.String)
+	},
+	"traefik.certificateResolver.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikCertificateResolver).GetType()).ToDataRes(types.String)
+	},
+	"traefik.certificateResolver.email": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikCertificateResolver).GetEmail()).ToDataRes(types.String)
+	},
+	"traefik.certificateResolver.caServer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikCertificateResolver).GetCaServer()).ToDataRes(types.String)
+	},
+	"traefik.certificateResolver.storage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikCertificateResolver).GetStorage()).ToDataRes(types.String)
+	},
+	"traefik.certificateResolver.storageFile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikCertificateResolver).GetStorageFile()).ToDataRes(types.Resource("file"))
+	},
+	"traefik.certificateResolver.keyType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikCertificateResolver).GetKeyType()).ToDataRes(types.String)
+	},
+	"traefik.certificateResolver.challenge": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikCertificateResolver).GetChallenge()).ToDataRes(types.String)
+	},
+	"traefik.certificateResolver.challengeEntryPoint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikCertificateResolver).GetChallengeEntryPoint()).ToDataRes(types.Resource("traefik.entryPoint"))
+	},
+	"traefik.certificateResolver.dnsProvider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikCertificateResolver).GetDnsProvider()).ToDataRes(types.String)
+	},
+	"traefik.certificateResolver.certificatesDuration": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikCertificateResolver).GetCertificatesDuration()).ToDataRes(types.Int)
+	},
+	"traefik.plugin.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikPlugin).GetName()).ToDataRes(types.String)
+	},
+	"traefik.plugin.moduleName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikPlugin).GetModuleName()).ToDataRes(types.String)
+	},
+	"traefik.plugin.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikPlugin).GetVersion()).ToDataRes(types.String)
+	},
+	"traefik.plugin.hash": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikPlugin).GetHash()).ToDataRes(types.String)
+	},
+	"traefik.plugin.local": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikPlugin).GetLocal()).ToDataRes(types.Bool)
+	},
+	"traefik.plugin.useUnsafe": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikPlugin).GetUseUnsafe()).ToDataRes(types.Bool)
+	},
+	"traefik.router.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikRouter).GetName()).ToDataRes(types.String)
+	},
+	"traefik.router.protocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikRouter).GetProtocol()).ToDataRes(types.String)
+	},
+	"traefik.router.provider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikRouter).GetProvider()).ToDataRes(types.String)
+	},
+	"traefik.router.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikRouter).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"traefik.router.container": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikRouter).GetContainer()).ToDataRes(types.Resource("docker.container"))
+	},
+	"traefik.router.entryPoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikRouter).GetEntryPoints()).ToDataRes(types.Array(types.Resource("traefik.entryPoint")))
+	},
+	"traefik.router.rule": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikRouter).GetRule()).ToDataRes(types.String)
+	},
+	"traefik.router.priority": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikRouter).GetPriority()).ToDataRes(types.Int)
+	},
+	"traefik.router.service": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikRouter).GetService()).ToDataRes(types.Resource("traefik.service"))
+	},
+	"traefik.router.serviceName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikRouter).GetServiceName()).ToDataRes(types.String)
+	},
+	"traefik.router.middlewares": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikRouter).GetMiddlewares()).ToDataRes(types.Array(types.Resource("traefik.middleware")))
+	},
+	"traefik.router.middlewareNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikRouter).GetMiddlewareNames()).ToDataRes(types.Array(types.String))
+	},
+	"traefik.router.tlsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikRouter).GetTlsEnabled()).ToDataRes(types.Bool)
+	},
+	"traefik.router.tlsPassthrough": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikRouter).GetTlsPassthrough()).ToDataRes(types.Bool)
+	},
+	"traefik.router.tlsCertResolver": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikRouter).GetTlsCertResolver()).ToDataRes(types.Resource("traefik.certificateResolver"))
+	},
+	"traefik.router.tlsOptions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikRouter).GetTlsOptions()).ToDataRes(types.Resource("traefik.tlsOption"))
+	},
+	"traefik.router.tlsDomains": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikRouter).GetTlsDomains()).ToDataRes(types.Array(types.String))
+	},
+	"traefik.service.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikService).GetName()).ToDataRes(types.String)
+	},
+	"traefik.service.protocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikService).GetProtocol()).ToDataRes(types.String)
+	},
+	"traefik.service.provider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikService).GetProvider()).ToDataRes(types.String)
+	},
+	"traefik.service.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikService).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"traefik.service.container": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikService).GetContainer()).ToDataRes(types.Resource("docker.container"))
+	},
+	"traefik.service.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikService).GetType()).ToDataRes(types.String)
+	},
+	"traefik.service.servers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikService).GetServers()).ToDataRes(types.Array(types.String))
+	},
+	"traefik.service.services": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikService).GetServices()).ToDataRes(types.Array(types.Resource("traefik.service")))
+	},
+	"traefik.service.serviceNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikService).GetServiceNames()).ToDataRes(types.Array(types.String))
+	},
+	"traefik.service.passHostHeader": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikService).GetPassHostHeader()).ToDataRes(types.Bool)
+	},
+	"traefik.service.healthCheckEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikService).GetHealthCheckEnabled()).ToDataRes(types.Bool)
+	},
+	"traefik.service.healthCheckPath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikService).GetHealthCheckPath()).ToDataRes(types.String)
+	},
+	"traefik.service.stickyCookieEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikService).GetStickyCookieEnabled()).ToDataRes(types.Bool)
+	},
+	"traefik.service.stickyCookieSecure": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikService).GetStickyCookieSecure()).ToDataRes(types.Bool)
+	},
+	"traefik.service.stickyCookieHttpOnly": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikService).GetStickyCookieHttpOnly()).ToDataRes(types.Bool)
+	},
+	"traefik.service.stickyCookieSameSite": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikService).GetStickyCookieSameSite()).ToDataRes(types.String)
+	},
+	"traefik.service.serversTransport": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikService).GetServersTransport()).ToDataRes(types.Resource("traefik.serversTransport"))
+	},
+	"traefik.middleware.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikMiddleware).GetName()).ToDataRes(types.String)
+	},
+	"traefik.middleware.protocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikMiddleware).GetProtocol()).ToDataRes(types.String)
+	},
+	"traefik.middleware.provider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikMiddleware).GetProvider()).ToDataRes(types.String)
+	},
+	"traefik.middleware.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikMiddleware).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"traefik.middleware.container": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikMiddleware).GetContainer()).ToDataRes(types.Resource("docker.container"))
+	},
+	"traefik.middleware.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikMiddleware).GetType()).ToDataRes(types.String)
+	},
+	"traefik.middleware.settings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikMiddleware).GetSettings()).ToDataRes(types.Dict)
+	},
+	"traefik.serversTransport.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikServersTransport).GetName()).ToDataRes(types.String)
+	},
+	"traefik.serversTransport.protocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikServersTransport).GetProtocol()).ToDataRes(types.String)
+	},
+	"traefik.serversTransport.provider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikServersTransport).GetProvider()).ToDataRes(types.String)
+	},
+	"traefik.serversTransport.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikServersTransport).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"traefik.serversTransport.serverName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikServersTransport).GetServerName()).ToDataRes(types.String)
+	},
+	"traefik.serversTransport.insecureSkipVerify": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikServersTransport).GetInsecureSkipVerify()).ToDataRes(types.Bool)
+	},
+	"traefik.serversTransport.rootCAs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikServersTransport).GetRootCAs()).ToDataRes(types.Array(types.String))
+	},
+	"traefik.serversTransport.rootCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikServersTransport).GetRootCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"traefik.serversTransport.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikServersTransport).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"traefik.serversTransport.minVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikServersTransport).GetMinVersion()).ToDataRes(types.String)
+	},
+	"traefik.serversTransport.disableHTTP2": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikServersTransport).GetDisableHTTP2()).ToDataRes(types.Bool)
+	},
+	"traefik.tlsOption.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsOption).GetName()).ToDataRes(types.String)
+	},
+	"traefik.tlsOption.provider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsOption).GetProvider()).ToDataRes(types.String)
+	},
+	"traefik.tlsOption.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsOption).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"traefik.tlsOption.implicit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsOption).GetImplicit()).ToDataRes(types.Bool)
+	},
+	"traefik.tlsOption.minVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsOption).GetMinVersion()).ToDataRes(types.String)
+	},
+	"traefik.tlsOption.maxVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsOption).GetMaxVersion()).ToDataRes(types.String)
+	},
+	"traefik.tlsOption.cipherSuites": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsOption).GetCipherSuites()).ToDataRes(types.Array(types.String))
+	},
+	"traefik.tlsOption.curvePreferences": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsOption).GetCurvePreferences()).ToDataRes(types.Array(types.String))
+	},
+	"traefik.tlsOption.clientAuthType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsOption).GetClientAuthType()).ToDataRes(types.String)
+	},
+	"traefik.tlsOption.clientAuthCAFiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsOption).GetClientAuthCAFiles()).ToDataRes(types.Array(types.String))
+	},
+	"traefik.tlsOption.clientAuthCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsOption).GetClientAuthCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"traefik.tlsOption.sniStrict": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsOption).GetSniStrict()).ToDataRes(types.Bool)
+	},
+	"traefik.tlsOption.alpnProtocols": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsOption).GetAlpnProtocols()).ToDataRes(types.Array(types.String))
+	},
+	"traefik.tlsOption.disableSessionTickets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsOption).GetDisableSessionTickets()).ToDataRes(types.Bool)
+	},
+	"traefik.tlsCertificate.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsCertificate).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"traefik.tlsCertificate.certFile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsCertificate).GetCertFile()).ToDataRes(types.String)
+	},
+	"traefik.tlsCertificate.keyFile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsCertificate).GetKeyFile()).ToDataRes(types.String)
+	},
+	"traefik.tlsCertificate.stores": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsCertificate).GetStores()).ToDataRes(types.Array(types.String))
+	},
+	"traefik.tlsCertificate.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsCertificate).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"traefik.tlsStore.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsStore).GetName()).ToDataRes(types.String)
+	},
+	"traefik.tlsStore.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsStore).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"traefik.tlsStore.defaultCertFile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsStore).GetDefaultCertFile()).ToDataRes(types.String)
+	},
+	"traefik.tlsStore.defaultCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsStore).GetDefaultCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"traefik.tlsStore.defaultGeneratedCertResolver": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsStore).GetDefaultGeneratedCertResolver()).ToDataRes(types.Resource("traefik.certificateResolver"))
+	},
+	"traefik.tlsStore.defaultGeneratedCertDomain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikTlsStore).GetDefaultGeneratedCertDomain()).ToDataRes(types.String)
+	},
 	"postgresql.conf.file": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPostgresqlConf).GetFile()).ToDataRes(types.Resource("file"))
 	},
@@ -10586,6 +11369,45 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"cassandra.rackdc.dcSuffix": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCassandraRackdc).GetDcSuffix()).ToDataRes(types.String)
 	},
+	"cassandra.logback.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraLogback).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"cassandra.logback.rootLevel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraLogback).GetRootLevel()).ToDataRes(types.String)
+	},
+	"cassandra.logback.rootAppenders": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraLogback).GetRootAppenders()).ToDataRes(types.Array(types.String))
+	},
+	"cassandra.logback.loggers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraLogback).GetLoggers()).ToDataRes(types.Array(types.Resource("cassandra.logback.logger")))
+	},
+	"cassandra.logback.appenders": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraLogback).GetAppenders()).ToDataRes(types.Array(types.Resource("cassandra.logback.appender")))
+	},
+	"cassandra.logback.logger.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraLogbackLogger).GetName()).ToDataRes(types.String)
+	},
+	"cassandra.logback.logger.level": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraLogbackLogger).GetLevel()).ToDataRes(types.String)
+	},
+	"cassandra.logback.logger.additivity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraLogbackLogger).GetAdditivity()).ToDataRes(types.Bool)
+	},
+	"cassandra.logback.logger.appenders": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraLogbackLogger).GetAppenders()).ToDataRes(types.Array(types.String))
+	},
+	"cassandra.logback.appender.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraLogbackAppender).GetName()).ToDataRes(types.String)
+	},
+	"cassandra.logback.appender.class": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraLogbackAppender).GetClass()).ToDataRes(types.String)
+	},
+	"cassandra.logback.appender.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraLogbackAppender).GetFile()).ToDataRes(types.String)
+	},
+	"cassandra.logback.appender.appenders": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraLogbackAppender).GetAppenders()).ToDataRes(types.Array(types.String))
+	},
 	"journald.config.file": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlJournaldConfig).GetFile()).ToDataRes(types.Resource("file"))
 	},
@@ -10879,6 +11701,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"systemd.unit.inaccessiblePaths": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSystemdUnit).GetInaccessiblePaths()).ToDataRes(types.Array(types.String))
+	},
+	"systemd.unit.execFiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSystemdUnit).GetExecFiles()).ToDataRes(types.Array(types.Resource("file")))
 	},
 	"systemd.units.list": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSystemdUnits).GetList()).ToDataRes(types.Array(types.Resource("systemd.unit")))
@@ -11240,6 +12065,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"docker.engine": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDocker).GetEngine()).ToDataRes(types.Resource("docker.engine"))
 	},
+	"docker.swarm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDocker).GetSwarm()).ToDataRes(types.Resource("docker.swarm"))
+	},
 	"docker.engine.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDockerEngine).GetName()).ToDataRes(types.String)
 	},
@@ -11260,6 +12088,36 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"docker.engine.operatingSystem": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDockerEngine).GetOperatingSystem()).ToDataRes(types.String)
+	},
+	"docker.swarm.localNodeState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerSwarm).GetLocalNodeState()).ToDataRes(types.String)
+	},
+	"docker.swarm.nodeId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerSwarm).GetNodeId()).ToDataRes(types.String)
+	},
+	"docker.swarm.nodeAddr": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerSwarm).GetNodeAddr()).ToDataRes(types.String)
+	},
+	"docker.swarm.manager": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerSwarm).GetManager()).ToDataRes(types.Bool)
+	},
+	"docker.swarm.error": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerSwarm).GetError()).ToDataRes(types.String)
+	},
+	"docker.swarm.managerAddresses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerSwarm).GetManagerAddresses()).ToDataRes(types.Array(types.String))
+	},
+	"docker.swarm.clusterId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerSwarm).GetClusterId()).ToDataRes(types.String)
+	},
+	"docker.swarm.autoLockManagers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerSwarm).GetAutoLockManagers()).ToDataRes(types.Bool)
+	},
+	"docker.swarm.nodeCertExpirySeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerSwarm).GetNodeCertExpirySeconds()).ToDataRes(types.Int)
+	},
+	"docker.swarm.heartbeatPeriodSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerSwarm).GetHeartbeatPeriodSeconds()).ToDataRes(types.Int)
 	},
 	"docker.file.file": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDockerFile).GetFile()).ToDataRes(types.Resource("file"))
@@ -11720,8 +12578,26 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"docker.image.layers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDockerImage).GetLayers()).ToDataRes(types.Array(types.String))
 	},
+	"docker.image.history": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerImage).GetHistory()).ToDataRes(types.Array(types.Resource("docker.image.historyStep")))
+	},
 	"docker.image.containers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDockerImage).GetContainers()).ToDataRes(types.Array(types.Resource("docker.container")))
+	},
+	"docker.image.historyStep.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerImageHistoryStep).GetCreatedBy()).ToDataRes(types.String)
+	},
+	"docker.image.historyStep.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerImageHistoryStep).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"docker.image.historyStep.size": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerImageHistoryStep).GetSize()).ToDataRes(types.Int)
+	},
+	"docker.image.historyStep.emptyLayer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerImageHistoryStep).GetEmptyLayer()).ToDataRes(types.Bool)
+	},
+	"docker.image.historyStep.comment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerImageHistoryStep).GetComment()).ToDataRes(types.String)
 	},
 	"docker.container.running": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDockerContainer).GetRunning()).ToDataRes(types.Asset("os.any"))
@@ -12038,6 +12914,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"docker.daemon.hosts": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDockerDaemon).GetHosts()).ToDataRes(types.Array(types.String))
 	},
+	"docker.daemon.sockets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerDaemon).GetSockets()).ToDataRes(types.Array(types.Resource("file")))
+	},
 	"docker.daemon.tls": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDockerDaemon).GetTls()).ToDataRes(types.Bool)
 	},
@@ -12142,6 +13021,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"containerd.grpcGid": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlContainerd).GetGrpcGid()).ToDataRes(types.Int)
+	},
+	"containerd.socket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlContainerd).GetSocket()).ToDataRes(types.Resource("file"))
 	},
 	"containerd.grpcTcpAddress": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlContainerd).GetGrpcTcpAddress()).ToDataRes(types.String)
@@ -12481,6 +13363,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"crio.streamTlsEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCrio).GetStreamTlsEnabled()).ToDataRes(types.Bool)
+	},
+	"crio.socket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCrio).GetSocket()).ToDataRes(types.Resource("file"))
 	},
 	"crio.namespaceSignaturePolicy.namespace": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCrioNamespaceSignaturePolicy).GetNamespace()).ToDataRes(types.String)
@@ -13241,6 +14126,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"iptables.outputPolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIptables).GetOutputPolicy()).ToDataRes(types.String)
 	},
+	"iptables.ruleset": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIptables).GetRuleset()).ToDataRes(types.Array(types.String))
+	},
+	"iptables.savedRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIptables).GetSavedRules()).ToDataRes(types.Resource("iptables.rulesFile"))
+	},
+	"iptables.rulesFile.path": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIptablesRulesFile).GetPath()).ToDataRes(types.String)
+	},
+	"iptables.rulesFile.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIptablesRulesFile).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"iptables.rulesFile.ruleset": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIptablesRulesFile).GetRuleset()).ToDataRes(types.Array(types.String))
+	},
+	"iptables.rulesFile.matchesLoaded": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIptablesRulesFile).GetMatchesLoaded()).ToDataRes(types.Bool)
+	},
 	"ip6tables.installed": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIp6tables).GetInstalled()).ToDataRes(types.Bool)
 	},
@@ -13264,6 +14167,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ip6tables.outputPolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIp6tables).GetOutputPolicy()).ToDataRes(types.String)
+	},
+	"ip6tables.ruleset": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIp6tables).GetRuleset()).ToDataRes(types.Array(types.String))
+	},
+	"ip6tables.savedRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIp6tables).GetSavedRules()).ToDataRes(types.Resource("ip6tables.rulesFile"))
+	},
+	"ip6tables.rulesFile.path": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIp6tablesRulesFile).GetPath()).ToDataRes(types.String)
+	},
+	"ip6tables.rulesFile.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIp6tablesRulesFile).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"ip6tables.rulesFile.ruleset": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIp6tablesRulesFile).GetRuleset()).ToDataRes(types.Array(types.String))
+	},
+	"ip6tables.rulesFile.matchesLoaded": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIp6tablesRulesFile).GetMatchesLoaded()).ToDataRes(types.Bool)
 	},
 	"iptables.table.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIptablesTable).GetName()).ToDataRes(types.String)
@@ -13910,6 +14831,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ipfw.defaultAccept": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIpfw).GetDefaultAccept()).ToDataRes(types.Bool)
 	},
+	"freebsd.update.workDir": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFreebsdUpdate).GetWorkDir()).ToDataRes(types.String)
+	},
+	"freebsd.update.pendingInstall": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFreebsdUpdate).GetPendingInstall()).ToDataRes(types.Bool)
+	},
 	"geli.providers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGeli).GetProviders()).ToDataRes(types.Array(types.Resource("geli.provider")))
 	},
@@ -14240,6 +15167,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"process.flags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlProcess).GetFlags()).ToDataRes(types.Map(types.String, types.String))
 	},
+	"process.selinuxContext": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProcess).GetSelinuxContext()).ToDataRes(types.Resource("selinux.context"))
+	},
 	"processes.list": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlProcesses).GetList()).ToDataRes(types.Array(types.Resource("process")))
 	},
@@ -14315,6 +15245,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ports.list": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPorts).GetList()).ToDataRes(types.Array(types.Resource("port")))
 	},
+	"websites.domains": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWebsites).GetDomains()).ToDataRes(types.Array(types.Resource("domainName")))
+	},
 	"websites.list": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlWebsites).GetList()).ToDataRes(types.Array(types.Resource("website")))
 	},
@@ -14329,6 +15262,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"website.tls": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlWebsite).GetTls()).ToDataRes(types.Bool)
+	},
+	"website.domain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWebsite).GetDomain()).ToDataRes(types.Resource("domainName"))
 	},
 	"website.sources": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlWebsite).GetSources()).ToDataRes(types.Array(types.String))
@@ -14689,6 +15625,30 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"logindefs.params": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlLogindefs).GetParams()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"useradd.defaults.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlUseraddDefaults).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"useradd.defaults.settings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlUseraddDefaults).GetSettings()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"useradd.defaults.inactive": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlUseraddDefaults).GetInactive()).ToDataRes(types.Int)
+	},
+	"useradd.defaults.expire": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlUseraddDefaults).GetExpire()).ToDataRes(types.String)
+	},
+	"useradd.defaults.shell": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlUseraddDefaults).GetShell()).ToDataRes(types.String)
+	},
+	"useradd.defaults.skel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlUseraddDefaults).GetSkel()).ToDataRes(types.String)
+	},
+	"useradd.defaults.baseDirectory": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlUseraddDefaults).GetBaseDirectory()).ToDataRes(types.String)
+	},
+	"useradd.defaults.group": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlUseraddDefaults).GetGroup()).ToDataRes(types.Resource("group"))
 	},
 	"umask.user": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlUmask).GetUser()).ToDataRes(types.String)
@@ -15416,6 +16376,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"selinux.module.priority": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSelinuxModule).GetPriority()).ToDataRes(types.Int)
 	},
+	"selinux.context.label": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSelinuxContext).GetLabel()).ToDataRes(types.String)
+	},
+	"selinux.context.user": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSelinuxContext).GetUser()).ToDataRes(types.String)
+	},
+	"selinux.context.role": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSelinuxContext).GetRole()).ToDataRes(types.String)
+	},
+	"selinux.context.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSelinuxContext).GetType()).ToDataRes(types.String)
+	},
+	"selinux.context.level": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSelinuxContext).GetLevel()).ToDataRes(types.String)
+	},
 	"polkit.installed": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPolkit).GetInstalled()).ToDataRes(types.Bool)
 	},
@@ -15724,6 +16699,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"mount.point.blockDevice": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMountPoint).GetBlockDevice()).ToDataRes(types.Resource("lsblk.entry"))
+	},
+	"mount.point.userQuotaEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMountPoint).GetUserQuotaEnabled()).ToDataRes(types.Bool)
+	},
+	"mount.point.groupQuotaEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMountPoint).GetGroupQuotaEnabled()).ToDataRes(types.Bool)
+	},
+	"mount.point.projectQuotaEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMountPoint).GetProjectQuotaEnabled()).ToDataRes(types.Bool)
 	},
 	"shadow.list": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlShadow).GetList()).ToDataRes(types.Array(types.Resource("shadow.entry")))
@@ -16168,6 +17152,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"python.toplevel": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPython).GetToplevel()).ToDataRes(types.Array(types.Resource("python.package")))
+	},
+	"python.interpreters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPython).GetInterpreters()).ToDataRes(types.Array(types.Resource("python.interpreter")))
+	},
+	"python.interpreter.path": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPythonInterpreter).GetPath()).ToDataRes(types.String)
+	},
+	"python.interpreter.isDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPythonInterpreter).GetIsDefault()).ToDataRes(types.Bool)
+	},
+	"python.interpreter.virtualEnv": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPythonInterpreter).GetVirtualEnv()).ToDataRes(types.Bool)
+	},
+	"python.interpreter.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPythonInterpreter).GetVersion()).ToDataRes(types.String)
+	},
+	"python.interpreter.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPythonInterpreter).GetFile()).ToDataRes(types.Resource("file"))
 	},
 	"python.package.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPythonPackage).GetId()).ToDataRes(types.String)
@@ -18421,6 +19423,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"windows.hotpatch.vbsRunning": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlWindowsHotpatch).GetVbsRunning()).ToDataRes(types.Bool)
+	},
+	"windows.hotpatch.updates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWindowsHotpatch).GetUpdates()).ToDataRes(types.Array(types.Resource("windows.update.entry")))
 	},
 	"windows.serverFeature.path": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlWindowsServerFeature).GetPath()).ToDataRes(types.String)
@@ -21806,6 +22811,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"crontab.entry.file": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCrontabEntry).GetFile()).ToDataRes(types.Resource("file"))
 	},
+	"crontab.entry.commandFiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCrontabEntry).GetCommandFiles()).ToDataRes(types.Array(types.Resource("file")))
+	},
 	"jetbrains.plugins": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlJetbrains).GetPlugins()).ToDataRes(types.Array(types.Resource("jetbrains.plugin")))
 	},
@@ -22388,6 +23396,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"solaris.ipadm.interfaceProperty.possible": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSolarisIpadmInterfaceProperty).GetPossible()).ToDataRes(types.Array(types.String))
 	},
+	"solaris.routeadm.options": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisRouteadm).GetOptions()).ToDataRes(types.Array(types.Resource("solaris.routeadm.option")))
+	},
+	"solaris.routeadm.option.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisRouteadmOption).GetName()).ToDataRes(types.String)
+	},
+	"solaris.routeadm.option.persistent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisRouteadmOption).GetPersistent()).ToDataRes(types.String)
+	},
+	"solaris.routeadm.option.default": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisRouteadmOption).GetDefault()).ToDataRes(types.String)
+	},
+	"solaris.routeadm.option.current": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisRouteadmOption).GetCurrent()).ToDataRes(types.String)
+	},
 	"solaris.audit.condition": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSolarisAudit).GetCondition()).ToDataRes(types.String)
 	},
@@ -22481,6 +23504,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"solaris.ips.publisher.proxies": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSolarisIpsPublisher).GetProxies()).ToDataRes(types.Map(types.String, types.String))
 	},
+	"solaris.consadm.activeDevices": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisConsadm).GetActiveDevices()).ToDataRes(types.Array(types.String))
+	},
+	"solaris.consadm.persistentDevices": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisConsadm).GetPersistentDevices()).ToDataRes(types.Array(types.String))
+	},
 	"solaris.coreadm.globalPattern": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSolarisCoreadm).GetGlobalPattern()).ToDataRes(types.String)
 	},
@@ -22523,6 +23552,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"solaris.coreadm.settings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSolarisCoreadm).GetSettings()).ToDataRes(types.Map(types.String, types.String))
 	},
+	"solaris.eeprom.variables": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisEeprom).GetVariables()).ToDataRes(types.Map(types.String, types.String))
+	},
 	"solaris.securityExtensions.list": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSolarisSecurityExtensions).GetList()).ToDataRes(types.Array(types.Resource("solaris.securityExtension")))
 	},
@@ -22564,6 +23596,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"solaris.securityExtension.pending": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSolarisSecurityExtension).GetPending()).ToDataRes(types.Bool)
+	},
+	"solaris.poweradm.properties": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisPoweradm).GetProperties()).ToDataRes(types.Array(types.Resource("solaris.poweradm.property")))
+	},
+	"solaris.poweradm.property.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisPoweradmProperty).GetName()).ToDataRes(types.String)
+	},
+	"solaris.poweradm.property.current": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisPoweradmProperty).GetCurrent()).ToDataRes(types.String)
+	},
+	"solaris.poweradm.property.smf": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisPoweradmProperty).GetSmf()).ToDataRes(types.String)
+	},
+	"solaris.poweradm.property.platform": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisPoweradmProperty).GetPlatform()).ToDataRes(types.String)
 	},
 	"solaris.security.defaultPasswd.file": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSolarisSecurityDefaultPasswd).GetFile()).ToDataRes(types.Resource("file"))
@@ -26618,6 +27665,36 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"java.securityConfigs.list": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlJavaSecurityConfigs).GetList()).ToDataRes(types.Array(types.Resource("java.securityConfig")))
 	},
+	"java.runtimes.homes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJavaRuntimes).GetHomes()).ToDataRes(types.Array(types.String))
+	},
+	"java.runtimes.list": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJavaRuntimes).GetList()).ToDataRes(types.Array(types.Resource("java.runtime")))
+	},
+	"java.runtime.home": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJavaRuntime).GetHome()).ToDataRes(types.String)
+	},
+	"java.runtime.isDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJavaRuntime).GetIsDefault()).ToDataRes(types.Bool)
+	},
+	"java.runtime.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJavaRuntime).GetVersion()).ToDataRes(types.String)
+	},
+	"java.runtime.runtimeVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJavaRuntime).GetRuntimeVersion()).ToDataRes(types.String)
+	},
+	"java.runtime.vendor": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJavaRuntime).GetVendor()).ToDataRes(types.String)
+	},
+	"java.runtime.vendorVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJavaRuntime).GetVendorVersion()).ToDataRes(types.String)
+	},
+	"java.runtime.release": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJavaRuntime).GetRelease()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"java.runtime.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJavaRuntime).GetFile()).ToDataRes(types.Resource("file"))
+	},
 	"aix.inittab.list": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAixInittab).GetList()).ToDataRes(types.Array(types.Resource("aix.inittab.entry")))
 	},
@@ -26834,6 +27911,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aix.security.limit.nofilesHard": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAixSecurityLimit).GetNofilesHard()).ToDataRes(types.Int)
 	},
+	"aix.security.passwd.missing": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAixSecurityPasswd).GetMissing()).ToDataRes(types.Array(types.Resource("user")))
+	},
+	"aix.security.passwd.orphaned": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAixSecurityPasswd).GetOrphaned()).ToDataRes(types.Array(types.Resource("aix.security.passwd.entry")))
+	},
+	"aix.security.passwd.unshadowed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAixSecurityPasswd).GetUnshadowed()).ToDataRes(types.Array(types.Resource("user")))
+	},
 	"aix.security.passwd.list": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAixSecurityPasswd).GetList()).ToDataRes(types.Array(types.Resource("aix.security.passwd.entry")))
 	},
@@ -26854,6 +27940,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aix.security.passwd.entry.flags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAixSecurityPasswdEntry).GetFlags()).ToDataRes(types.Array(types.String))
+	},
+	"aix.security.passwd.entry.invalidAttributes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAixSecurityPasswdEntry).GetInvalidAttributes()).ToDataRes(types.Array(types.String))
 	},
 	"aix.trustedExecution.enabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAixTrustedExecution).GetEnabled()).ToDataRes(types.Bool)
@@ -27744,6 +28833,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOsBase).Updates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"os.base.updatesMetadataAge": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOsBase).UpdatesMetadataAge, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 	"os.base.lastUpdate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOsBase).LastUpdate, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
@@ -27936,6 +29029,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlFile).Size, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
+	"file.modified": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFile).Modified, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"file.accessed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFile).Accessed, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"file.changed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFile).Changed, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"file.inode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFile).Inode, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"file.sha256": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFile).Sha256, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"file.sha1": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFile).Sha1, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"file.md5": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFile).Md5, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"file.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlFile).User, ok = plugin.RawToTValue[*mqlUser](v.Value, v.Error)
 		return
@@ -27950,6 +29071,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"file.acl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlFile).Acl, ok = plugin.RawToTValue[*mqlWindowsAcl](v.Value, v.Error)
+		return
+	},
+	"file.writableBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFile).WritableBy, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"file.writableByGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFile).WritableByGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"file.writableByOthers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFile).WritableByOthers, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"file.readableBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFile).ReadableBy, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"file.readableByGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFile).ReadableByGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"file.readableByOthers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFile).ReadableByOthers, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"file.context.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -28082,6 +29227,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"files.find.localOnly": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlFilesFind).LocalOnly, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"files.find.noUser": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFilesFind).NoUser, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"files.find.noGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFilesFind).NoGroup, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"files.find.xattr": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFilesFind).Xattr, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"files.find.list": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -28280,6 +29437,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlUser).HasLoginShell, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"user.loginPath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUser).LoginPath, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"privatekey.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlPrivatekey).__id, ok = v.Value.(string)
 		return
@@ -28306,6 +29467,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"privatekey.publicKeyBits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlPrivatekey).PublicKeyBits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"privatekey.fingerprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPrivatekey).Fingerprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"users.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -28426,6 +29591,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"authorizedkeys.entry.bits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAuthorizedkeysEntry).Bits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"authorizedkeys.entry.fingerprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuthorizedkeysEntry).Fingerprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"group.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -29080,6 +30249,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlInetd).__id, ok = v.Value.(string)
 		return
 	},
+	"inetd.running": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlInetd).Running, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"inetd.services": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlInetd).Services, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"inetd.service.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlInetdService).__id, ok = v.Value.(string)
+		return
+	},
+	"inetd.service.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlInetdService).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"inetd.service.command": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlInetdService).Command, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"inetd.service.arguments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlInetdService).Arguments, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"inetd.service.active": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlInetdService).Active, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"inetd.config.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlInetdConfig).__id, ok = v.Value.(string)
 		return
@@ -29142,6 +30339,38 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"inetd.config.entry.context": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlInetdConfigEntry).Context, ok = plugin.RawToTValue[*mqlFileContext](v.Value, v.Error)
+		return
+	},
+	"rpc.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRpc).__id, ok = v.Value.(string)
+		return
+	},
+	"rpc.programs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRpc).Programs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"rpc.program.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRpcProgram).__id, ok = v.Value.(string)
+		return
+	},
+	"rpc.program.program": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRpcProgram).Program, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"rpc.program.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRpcProgram).Version, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"rpc.program.protocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRpcProgram).Protocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"rpc.program.port": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRpcProgram).Port, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"rpc.program.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRpcProgram).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"snmpd.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -34416,6 +35645,734 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlHaproxyConfigPeersSection).File, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"traefik.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefik).__id, ok = v.Value.(string)
+		return
+	},
+	"traefik.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefik).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.config.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).__id, ok = v.Value.(string)
+		return
+	},
+	"traefik.config.source": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).Source, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.config.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"traefik.config.files": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).Files, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.config.entryPoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).EntryPoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.config.providers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).Providers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.config.certificateResolvers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).CertificateResolvers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.config.plugins": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).Plugins, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.config.apiEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).ApiEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.config.apiInsecure": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).ApiInsecure, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.config.apiDashboard": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).ApiDashboard, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.config.apiDebug": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).ApiDebug, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.config.pingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).PingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.config.logLevel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).LogLevel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.config.logFormat": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).LogFormat, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.config.logFilePath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).LogFilePath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.config.accessLogEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).AccessLogEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.config.accessLogFilePath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).AccessLogFilePath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.config.accessLogFormat": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).AccessLogFormat, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.config.accessLogHeadersMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).AccessLogHeadersMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.config.metricsExporters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).MetricsExporters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.config.tracingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).TracingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.config.checkNewVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).CheckNewVersion, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.config.sendAnonymousUsage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).SendAnonymousUsage, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.config.serversTransportInsecureSkipVerify": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).ServersTransportInsecureSkipVerify, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.config.serversTransportRootCAs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).ServersTransportRootCAs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.config.tcpServersTransportInsecureSkipVerify": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).TcpServersTransportInsecureSkipVerify, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.config.routers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).Routers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.config.services": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).Services, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.config.middlewares": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).Middlewares, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.config.serversTransports": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).ServersTransports, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.config.tlsOptions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).TlsOptions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.config.tlsCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).TlsCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.config.tlsStores": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).TlsStores, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.config.errors": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).Errors, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).__id, ok = v.Value.(string)
+		return
+	},
+	"traefik.entryPoint.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.address": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).Address, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.host": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).Host, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.port": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).Port, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.protocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).Protocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.implicit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).Implicit, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.asDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).AsDefault, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.redirectTo": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).RedirectTo, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.redirectEntryPoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).RedirectEntryPoint, ok = plugin.RawToTValue[*mqlTraefikEntryPoint](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.redirectScheme": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).RedirectScheme, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.redirectPermanent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).RedirectPermanent, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.tlsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).TlsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.tlsCertResolver": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).TlsCertResolver, ok = plugin.RawToTValue[*mqlTraefikCertificateResolver](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.tlsOptions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).TlsOptions, ok = plugin.RawToTValue[*mqlTraefikTlsOption](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.tlsDomains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).TlsDomains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.middlewares": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).Middlewares, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.middlewareNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).MiddlewareNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.forwardedHeadersInsecure": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).ForwardedHeadersInsecure, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.forwardedHeadersTrustedIPs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).ForwardedHeadersTrustedIPs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.proxyProtocolEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).ProxyProtocolEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.proxyProtocolInsecure": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).ProxyProtocolInsecure, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.proxyProtocolTrustedIPs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).ProxyProtocolTrustedIPs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.readTimeout": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).ReadTimeout, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.writeTimeout": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).WriteTimeout, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.idleTimeout": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).IdleTimeout, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.http3Enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).Http3Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.entryPoint.sanitizePath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikEntryPoint).SanitizePath, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.provider.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikProvider).__id, ok = v.Value.(string)
+		return
+	},
+	"traefik.provider.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikProvider).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.provider.endpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikProvider).Endpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.provider.exposedByDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikProvider).ExposedByDefault, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.provider.watch": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikProvider).Watch, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.provider.tlsInsecureSkipVerify": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikProvider).TlsInsecureSkipVerify, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.provider.allowCrossNamespace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikProvider).AllowCrossNamespace, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.provider.allowExternalNameServices": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikProvider).AllowExternalNameServices, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.provider.namespaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikProvider).Namespaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.provider.constraints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikProvider).Constraints, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.provider.defaultRule": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikProvider).DefaultRule, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.provider.filename": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikProvider).Filename, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.provider.directory": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikProvider).Directory, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.provider.settings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikProvider).Settings, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"traefik.certificateResolver.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikCertificateResolver).__id, ok = v.Value.(string)
+		return
+	},
+	"traefik.certificateResolver.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikCertificateResolver).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.certificateResolver.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikCertificateResolver).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.certificateResolver.email": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikCertificateResolver).Email, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.certificateResolver.caServer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikCertificateResolver).CaServer, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.certificateResolver.storage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikCertificateResolver).Storage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.certificateResolver.storageFile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikCertificateResolver).StorageFile, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"traefik.certificateResolver.keyType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikCertificateResolver).KeyType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.certificateResolver.challenge": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikCertificateResolver).Challenge, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.certificateResolver.challengeEntryPoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikCertificateResolver).ChallengeEntryPoint, ok = plugin.RawToTValue[*mqlTraefikEntryPoint](v.Value, v.Error)
+		return
+	},
+	"traefik.certificateResolver.dnsProvider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikCertificateResolver).DnsProvider, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.certificateResolver.certificatesDuration": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikCertificateResolver).CertificatesDuration, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"traefik.plugin.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikPlugin).__id, ok = v.Value.(string)
+		return
+	},
+	"traefik.plugin.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikPlugin).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.plugin.moduleName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikPlugin).ModuleName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.plugin.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikPlugin).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.plugin.hash": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikPlugin).Hash, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.plugin.local": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikPlugin).Local, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.plugin.useUnsafe": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikPlugin).UseUnsafe, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.router.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikRouter).__id, ok = v.Value.(string)
+		return
+	},
+	"traefik.router.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikRouter).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.router.protocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikRouter).Protocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.router.provider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikRouter).Provider, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.router.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikRouter).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"traefik.router.container": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikRouter).Container, ok = plugin.RawToTValue[*mqlDockerContainer](v.Value, v.Error)
+		return
+	},
+	"traefik.router.entryPoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikRouter).EntryPoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.router.rule": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikRouter).Rule, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.router.priority": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikRouter).Priority, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"traefik.router.service": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikRouter).Service, ok = plugin.RawToTValue[*mqlTraefikService](v.Value, v.Error)
+		return
+	},
+	"traefik.router.serviceName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikRouter).ServiceName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.router.middlewares": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikRouter).Middlewares, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.router.middlewareNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikRouter).MiddlewareNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.router.tlsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikRouter).TlsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.router.tlsPassthrough": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikRouter).TlsPassthrough, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.router.tlsCertResolver": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikRouter).TlsCertResolver, ok = plugin.RawToTValue[*mqlTraefikCertificateResolver](v.Value, v.Error)
+		return
+	},
+	"traefik.router.tlsOptions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikRouter).TlsOptions, ok = plugin.RawToTValue[*mqlTraefikTlsOption](v.Value, v.Error)
+		return
+	},
+	"traefik.router.tlsDomains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikRouter).TlsDomains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.service.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikService).__id, ok = v.Value.(string)
+		return
+	},
+	"traefik.service.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikService).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.service.protocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikService).Protocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.service.provider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikService).Provider, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.service.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikService).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"traefik.service.container": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikService).Container, ok = plugin.RawToTValue[*mqlDockerContainer](v.Value, v.Error)
+		return
+	},
+	"traefik.service.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikService).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.service.servers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikService).Servers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.service.services": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikService).Services, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.service.serviceNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikService).ServiceNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.service.passHostHeader": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikService).PassHostHeader, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.service.healthCheckEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikService).HealthCheckEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.service.healthCheckPath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikService).HealthCheckPath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.service.stickyCookieEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikService).StickyCookieEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.service.stickyCookieSecure": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikService).StickyCookieSecure, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.service.stickyCookieHttpOnly": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikService).StickyCookieHttpOnly, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.service.stickyCookieSameSite": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikService).StickyCookieSameSite, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.service.serversTransport": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikService).ServersTransport, ok = plugin.RawToTValue[*mqlTraefikServersTransport](v.Value, v.Error)
+		return
+	},
+	"traefik.middleware.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikMiddleware).__id, ok = v.Value.(string)
+		return
+	},
+	"traefik.middleware.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikMiddleware).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.middleware.protocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikMiddleware).Protocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.middleware.provider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikMiddleware).Provider, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.middleware.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikMiddleware).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"traefik.middleware.container": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikMiddleware).Container, ok = plugin.RawToTValue[*mqlDockerContainer](v.Value, v.Error)
+		return
+	},
+	"traefik.middleware.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikMiddleware).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.middleware.settings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikMiddleware).Settings, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"traefik.serversTransport.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikServersTransport).__id, ok = v.Value.(string)
+		return
+	},
+	"traefik.serversTransport.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikServersTransport).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.serversTransport.protocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikServersTransport).Protocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.serversTransport.provider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikServersTransport).Provider, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.serversTransport.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikServersTransport).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"traefik.serversTransport.serverName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikServersTransport).ServerName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.serversTransport.insecureSkipVerify": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikServersTransport).InsecureSkipVerify, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.serversTransport.rootCAs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikServersTransport).RootCAs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.serversTransport.rootCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikServersTransport).RootCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.serversTransport.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikServersTransport).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.serversTransport.minVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikServersTransport).MinVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.serversTransport.disableHTTP2": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikServersTransport).DisableHTTP2, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsOption.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsOption).__id, ok = v.Value.(string)
+		return
+	},
+	"traefik.tlsOption.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsOption).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsOption.provider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsOption).Provider, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsOption.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsOption).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsOption.implicit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsOption).Implicit, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsOption.minVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsOption).MinVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsOption.maxVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsOption).MaxVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsOption.cipherSuites": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsOption).CipherSuites, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsOption.curvePreferences": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsOption).CurvePreferences, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsOption.clientAuthType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsOption).ClientAuthType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsOption.clientAuthCAFiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsOption).ClientAuthCAFiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsOption.clientAuthCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsOption).ClientAuthCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsOption.sniStrict": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsOption).SniStrict, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsOption.alpnProtocols": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsOption).AlpnProtocols, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsOption.disableSessionTickets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsOption).DisableSessionTickets, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsCertificate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsCertificate).__id, ok = v.Value.(string)
+		return
+	},
+	"traefik.tlsCertificate.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsCertificate).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsCertificate.certFile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsCertificate).CertFile, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsCertificate.keyFile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsCertificate).KeyFile, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsCertificate.stores": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsCertificate).Stores, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsCertificate.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsCertificate).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsStore.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsStore).__id, ok = v.Value.(string)
+		return
+	},
+	"traefik.tlsStore.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsStore).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsStore.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsStore).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsStore.defaultCertFile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsStore).DefaultCertFile, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsStore.defaultCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsStore).DefaultCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsStore.defaultGeneratedCertResolver": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsStore).DefaultGeneratedCertResolver, ok = plugin.RawToTValue[*mqlTraefikCertificateResolver](v.Value, v.Error)
+		return
+	},
+	"traefik.tlsStore.defaultGeneratedCertDomain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikTlsStore).DefaultGeneratedCertDomain, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"postgresql.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlPostgresql).__id, ok = v.Value.(string)
 		return
@@ -35948,6 +37905,70 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlCassandraRackdc).DcSuffix, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"cassandra.logback.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraLogback).__id, ok = v.Value.(string)
+		return
+	},
+	"cassandra.logback.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraLogback).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"cassandra.logback.rootLevel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraLogback).RootLevel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cassandra.logback.rootAppenders": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraLogback).RootAppenders, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cassandra.logback.loggers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraLogback).Loggers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cassandra.logback.appenders": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraLogback).Appenders, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cassandra.logback.logger.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraLogbackLogger).__id, ok = v.Value.(string)
+		return
+	},
+	"cassandra.logback.logger.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraLogbackLogger).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cassandra.logback.logger.level": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraLogbackLogger).Level, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cassandra.logback.logger.additivity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraLogbackLogger).Additivity, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"cassandra.logback.logger.appenders": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraLogbackLogger).Appenders, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cassandra.logback.appender.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraLogbackAppender).__id, ok = v.Value.(string)
+		return
+	},
+	"cassandra.logback.appender.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraLogbackAppender).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cassandra.logback.appender.class": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraLogbackAppender).Class, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cassandra.logback.appender.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraLogbackAppender).File, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cassandra.logback.appender.appenders": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraLogbackAppender).Appenders, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"journald.config.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlJournaldConfig).__id, ok = v.Value.(string)
 		return
@@ -36386,6 +38407,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"systemd.unit.inaccessiblePaths": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlSystemdUnit).InaccessiblePaths, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"systemd.unit.execFiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSystemdUnit).ExecFiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"systemd.units.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -36944,6 +38969,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDocker).Engine, ok = plugin.RawToTValue[*mqlDockerEngine](v.Value, v.Error)
 		return
 	},
+	"docker.swarm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDocker).Swarm, ok = plugin.RawToTValue[*mqlDockerSwarm](v.Value, v.Error)
+		return
+	},
 	"docker.engine.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDockerEngine).__id, ok = v.Value.(string)
 		return
@@ -36974,6 +39003,50 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"docker.engine.operatingSystem": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDockerEngine).OperatingSystem, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"docker.swarm.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerSwarm).__id, ok = v.Value.(string)
+		return
+	},
+	"docker.swarm.localNodeState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerSwarm).LocalNodeState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"docker.swarm.nodeId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerSwarm).NodeId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"docker.swarm.nodeAddr": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerSwarm).NodeAddr, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"docker.swarm.manager": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerSwarm).Manager, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"docker.swarm.error": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerSwarm).Error, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"docker.swarm.managerAddresses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerSwarm).ManagerAddresses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"docker.swarm.clusterId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerSwarm).ClusterId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"docker.swarm.autoLockManagers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerSwarm).AutoLockManagers, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"docker.swarm.nodeCertExpirySeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerSwarm).NodeCertExpirySeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"docker.swarm.heartbeatPeriodSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerSwarm).HeartbeatPeriodSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"docker.file.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -37668,8 +39741,36 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDockerImage).Layers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"docker.image.history": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerImage).History, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"docker.image.containers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDockerImage).Containers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"docker.image.historyStep.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerImageHistoryStep).__id, ok = v.Value.(string)
+		return
+	},
+	"docker.image.historyStep.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerImageHistoryStep).CreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"docker.image.historyStep.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerImageHistoryStep).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"docker.image.historyStep.size": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerImageHistoryStep).Size, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"docker.image.historyStep.emptyLayer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerImageHistoryStep).EmptyLayer, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"docker.image.historyStep.comment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerImageHistoryStep).Comment, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"docker.container.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -38128,6 +40229,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDockerDaemon).Hosts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"docker.daemon.sockets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerDaemon).Sockets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"docker.daemon.tls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDockerDaemon).Tls, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -38274,6 +40379,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"containerd.grpcGid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlContainerd).GrpcGid, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"containerd.socket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlContainerd).Socket, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
 		return
 	},
 	"containerd.grpcTcpAddress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -38750,6 +40859,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"crio.streamTlsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCrio).StreamTlsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"crio.socket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCrio).Socket, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
 		return
 	},
 	"crio.namespaceSignaturePolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -39856,6 +41969,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlIptables).OutputPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"iptables.ruleset": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIptables).Ruleset, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"iptables.savedRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIptables).SavedRules, ok = plugin.RawToTValue[*mqlIptablesRulesFile](v.Value, v.Error)
+		return
+	},
+	"iptables.rulesFile.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIptablesRulesFile).__id, ok = v.Value.(string)
+		return
+	},
+	"iptables.rulesFile.path": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIptablesRulesFile).Path, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"iptables.rulesFile.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIptablesRulesFile).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"iptables.rulesFile.ruleset": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIptablesRulesFile).Ruleset, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"iptables.rulesFile.matchesLoaded": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIptablesRulesFile).MatchesLoaded, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"ip6tables.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIp6tables).__id, ok = v.Value.(string)
 		return
@@ -39890,6 +42031,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ip6tables.outputPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIp6tables).OutputPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ip6tables.ruleset": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIp6tables).Ruleset, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ip6tables.savedRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIp6tables).SavedRules, ok = plugin.RawToTValue[*mqlIp6tablesRulesFile](v.Value, v.Error)
+		return
+	},
+	"ip6tables.rulesFile.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIp6tablesRulesFile).__id, ok = v.Value.(string)
+		return
+	},
+	"ip6tables.rulesFile.path": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIp6tablesRulesFile).Path, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ip6tables.rulesFile.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIp6tablesRulesFile).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"ip6tables.rulesFile.ruleset": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIp6tablesRulesFile).Ruleset, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ip6tables.rulesFile.matchesLoaded": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIp6tablesRulesFile).MatchesLoaded, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"iptables.table.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -40848,6 +43017,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlIpfw).DefaultAccept, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"freebsd.update.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFreebsdUpdate).__id, ok = v.Value.(string)
+		return
+	},
+	"freebsd.update.workDir": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFreebsdUpdate).WorkDir, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"freebsd.update.pendingInstall": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFreebsdUpdate).PendingInstall, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"geli.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGeli).__id, ok = v.Value.(string)
 		return
@@ -41348,6 +43529,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlProcess).Flags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"process.selinuxContext": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProcess).SelinuxContext, ok = plugin.RawToTValue[*mqlSelinuxContext](v.Value, v.Error)
+		return
+	},
 	"processes.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlProcesses).__id, ok = v.Value.(string)
 		return
@@ -41472,6 +43657,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlWebsites).__id, ok = v.Value.(string)
 		return
 	},
+	"websites.domains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWebsites).Domains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"websites.list": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlWebsites).List, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -41494,6 +43683,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"website.tls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlWebsite).Tls, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"website.domain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWebsite).Domain, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
 		return
 	},
 	"website.sources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -42034,6 +44227,46 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"logindefs.params": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlLogindefs).Params, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"useradd.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUseradd).__id, ok = v.Value.(string)
+		return
+	},
+	"useradd.defaults.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUseraddDefaults).__id, ok = v.Value.(string)
+		return
+	},
+	"useradd.defaults.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUseraddDefaults).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"useradd.defaults.settings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUseraddDefaults).Settings, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"useradd.defaults.inactive": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUseraddDefaults).Inactive, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"useradd.defaults.expire": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUseraddDefaults).Expire, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"useradd.defaults.shell": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUseraddDefaults).Shell, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"useradd.defaults.skel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUseraddDefaults).Skel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"useradd.defaults.baseDirectory": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUseraddDefaults).BaseDirectory, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"useradd.defaults.group": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUseraddDefaults).Group, ok = plugin.RawToTValue[*mqlGroup](v.Value, v.Error)
 		return
 	},
 	"umask.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -43152,6 +45385,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlSelinuxModule).Priority, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
+	"selinux.context.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSelinuxContext).__id, ok = v.Value.(string)
+		return
+	},
+	"selinux.context.label": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSelinuxContext).Label, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"selinux.context.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSelinuxContext).User, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"selinux.context.role": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSelinuxContext).Role, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"selinux.context.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSelinuxContext).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"selinux.context.level": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSelinuxContext).Level, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"polkit.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlPolkit).__id, ok = v.Value.(string)
 		return
@@ -43634,6 +45891,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"mount.point.blockDevice": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMountPoint).BlockDevice, ok = plugin.RawToTValue[*mqlLsblkEntry](v.Value, v.Error)
+		return
+	},
+	"mount.point.userQuotaEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMountPoint).UserQuotaEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"mount.point.groupQuotaEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMountPoint).GroupQuotaEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"mount.point.projectQuotaEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMountPoint).ProjectQuotaEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"shadow.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -44306,6 +46575,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"python.toplevel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlPython).Toplevel, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"python.interpreters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPython).Interpreters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"python.interpreter.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPythonInterpreter).__id, ok = v.Value.(string)
+		return
+	},
+	"python.interpreter.path": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPythonInterpreter).Path, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"python.interpreter.isDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPythonInterpreter).IsDefault, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"python.interpreter.virtualEnv": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPythonInterpreter).VirtualEnv, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"python.interpreter.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPythonInterpreter).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"python.interpreter.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPythonInterpreter).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
 		return
 	},
 	"python.package.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -47734,6 +50031,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"windows.hotpatch.vbsRunning": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlWindowsHotpatch).VbsRunning, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"windows.hotpatch.updates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWindowsHotpatch).Updates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"windows.serverFeature.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -52796,6 +55097,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlCrontabEntry).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
 		return
 	},
+	"crontab.entry.commandFiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCrontabEntry).CommandFiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"jetbrains.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlJetbrains).__id, ok = v.Value.(string)
 		return
@@ -53684,6 +55989,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlSolarisIpadmInterfaceProperty).Possible, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"solaris.routeadm.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisRouteadm).__id, ok = v.Value.(string)
+		return
+	},
+	"solaris.routeadm.options": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisRouteadm).Options, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.routeadm.option.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisRouteadmOption).__id, ok = v.Value.(string)
+		return
+	},
+	"solaris.routeadm.option.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisRouteadmOption).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.routeadm.option.persistent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisRouteadmOption).Persistent, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.routeadm.option.default": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisRouteadmOption).Default, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.routeadm.option.current": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisRouteadmOption).Current, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"solaris.audit.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlSolarisAudit).__id, ok = v.Value.(string)
 		return
@@ -53824,6 +56157,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlSolarisIpsPublisher).Proxies, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"solaris.consadm.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisConsadm).__id, ok = v.Value.(string)
+		return
+	},
+	"solaris.consadm.activeDevices": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisConsadm).ActiveDevices, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.consadm.persistentDevices": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisConsadm).PersistentDevices, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"solaris.coreadm.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlSolarisCoreadm).__id, ok = v.Value.(string)
 		return
@@ -53882,6 +56227,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"solaris.coreadm.settings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlSolarisCoreadm).Settings, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"solaris.eeprom.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisEeprom).__id, ok = v.Value.(string)
+		return
+	},
+	"solaris.eeprom.variables": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisEeprom).Variables, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 	"solaris.securityExtensions.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -53946,6 +56299,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"solaris.securityExtension.pending": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlSolarisSecurityExtension).Pending, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"solaris.poweradm.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisPoweradm).__id, ok = v.Value.(string)
+		return
+	},
+	"solaris.poweradm.properties": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisPoweradm).Properties, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.poweradm.property.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisPoweradmProperty).__id, ok = v.Value.(string)
+		return
+	},
+	"solaris.poweradm.property.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisPoweradmProperty).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.poweradm.property.current": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisPoweradmProperty).Current, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.poweradm.property.smf": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisPoweradmProperty).Smf, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.poweradm.property.platform": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisPoweradmProperty).Platform, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"solaris.security.defaultPasswd.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -59948,6 +62329,54 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlJavaSecurityConfigs).List, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"java.runtimes.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJavaRuntimes).__id, ok = v.Value.(string)
+		return
+	},
+	"java.runtimes.homes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJavaRuntimes).Homes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"java.runtimes.list": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJavaRuntimes).List, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"java.runtime.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJavaRuntime).__id, ok = v.Value.(string)
+		return
+	},
+	"java.runtime.home": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJavaRuntime).Home, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"java.runtime.isDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJavaRuntime).IsDefault, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"java.runtime.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJavaRuntime).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"java.runtime.runtimeVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJavaRuntime).RuntimeVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"java.runtime.vendor": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJavaRuntime).Vendor, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"java.runtime.vendorVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJavaRuntime).VendorVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"java.runtime.release": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJavaRuntime).Release, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"java.runtime.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJavaRuntime).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
 	"aix.inittab.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAixInittab).__id, ok = v.Value.(string)
 		return
@@ -60272,6 +62701,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAixSecurityPasswd).__id, ok = v.Value.(string)
 		return
 	},
+	"aix.security.passwd.missing": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAixSecurityPasswd).Missing, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aix.security.passwd.orphaned": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAixSecurityPasswd).Orphaned, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aix.security.passwd.unshadowed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAixSecurityPasswd).Unshadowed, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aix.security.passwd.list": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAixSecurityPasswd).List, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -60302,6 +62743,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aix.security.passwd.entry.flags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAixSecurityPasswdEntry).Flags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aix.security.passwd.entry.invalidAttributes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAixSecurityPasswdEntry).InvalidAttributes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"aix.trustedExecution.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -62664,23 +65109,24 @@ type mqlOsBase struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlOsBaseInternal
-	Machine          plugin.TValue[*mqlMachine]
-	Hypervisor       plugin.TValue[string]
-	Machineid        plugin.TValue[string]
-	Date             plugin.TValue[*mqlOsDate]
-	Name             plugin.TValue[string]
-	Env              plugin.TValue[map[string]any]
-	Path             plugin.TValue[[]any]
-	Uptime           plugin.TValue[*time.Time]
-	Updates          plugin.TValue[[]any]
-	LastUpdate       plugin.TValue[*time.Time]
-	LastUpdateAge    plugin.TValue[*time.Time]
-	LastUpdateSource plugin.TValue[string]
-	Rebootpending    plugin.TValue[bool]
-	Elevated         plugin.TValue[bool]
-	Hostname         plugin.TValue[string]
-	Groups           plugin.TValue[*mqlGroups]
-	Users            plugin.TValue[*mqlUsers]
+	Machine            plugin.TValue[*mqlMachine]
+	Hypervisor         plugin.TValue[string]
+	Machineid          plugin.TValue[string]
+	Date               plugin.TValue[*mqlOsDate]
+	Name               plugin.TValue[string]
+	Env                plugin.TValue[map[string]any]
+	Path               plugin.TValue[[]any]
+	Uptime             plugin.TValue[*time.Time]
+	Updates            plugin.TValue[[]any]
+	UpdatesMetadataAge plugin.TValue[*time.Time]
+	LastUpdate         plugin.TValue[*time.Time]
+	LastUpdateAge      plugin.TValue[*time.Time]
+	LastUpdateSource   plugin.TValue[string]
+	Rebootpending      plugin.TValue[bool]
+	Elevated           plugin.TValue[bool]
+	Hostname           plugin.TValue[string]
+	Groups             plugin.TValue[*mqlGroups]
+	Users              plugin.TValue[*mqlUsers]
 }
 
 // createOsBase creates a new instance of this resource
@@ -62806,6 +65252,12 @@ func (c *mqlOsBase) GetUpdates() *plugin.TValue[[]any] {
 		}
 
 		return c.updates()
+	})
+}
+
+func (c *mqlOsBase) GetUpdatesMetadataAge() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.UpdatesMetadataAge, func() (*time.Time, error) {
+		return c.updatesMetadataAge()
 	})
 }
 
@@ -63556,17 +66008,30 @@ type mqlFile struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlFileInternal
-	Path        plugin.TValue[string]
-	Basename    plugin.TValue[string]
-	Dirname     plugin.TValue[string]
-	Content     plugin.TValue[string]
-	Exists      plugin.TValue[bool]
-	Permissions plugin.TValue[*mqlFilePermissions]
-	Size        plugin.TValue[int64]
-	User        plugin.TValue[*mqlUser]
-	Group       plugin.TValue[*mqlGroup]
-	Empty       plugin.TValue[bool]
-	Acl         plugin.TValue[*mqlWindowsAcl]
+	Path             plugin.TValue[string]
+	Basename         plugin.TValue[string]
+	Dirname          plugin.TValue[string]
+	Content          plugin.TValue[string]
+	Exists           plugin.TValue[bool]
+	Permissions      plugin.TValue[*mqlFilePermissions]
+	Size             plugin.TValue[int64]
+	Modified         plugin.TValue[*time.Time]
+	Accessed         plugin.TValue[*time.Time]
+	Changed          plugin.TValue[*time.Time]
+	Inode            plugin.TValue[int64]
+	Sha256           plugin.TValue[string]
+	Sha1             plugin.TValue[string]
+	Md5              plugin.TValue[string]
+	User             plugin.TValue[*mqlUser]
+	Group            plugin.TValue[*mqlGroup]
+	Empty            plugin.TValue[bool]
+	Acl              plugin.TValue[*mqlWindowsAcl]
+	WritableBy       plugin.TValue[[]any]
+	WritableByGroups plugin.TValue[[]any]
+	WritableByOthers plugin.TValue[bool]
+	ReadableBy       plugin.TValue[[]any]
+	ReadableByGroups plugin.TValue[[]any]
+	ReadableByOthers plugin.TValue[bool]
 }
 
 // createFile creates a new instance of this resource
@@ -63691,6 +66156,98 @@ func (c *mqlFile) GetSize() *plugin.TValue[int64] {
 	})
 }
 
+func (c *mqlFile) GetModified() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.Modified, func() (*time.Time, error) {
+		vargPath := c.GetPath()
+		if vargPath.Error != nil {
+			return nil, vargPath.Error
+		}
+
+		return c.modified(vargPath.Data)
+	})
+}
+
+func (c *mqlFile) GetAccessed() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.Accessed, func() (*time.Time, error) {
+		vargPath := c.GetPath()
+		if vargPath.Error != nil {
+			return nil, vargPath.Error
+		}
+
+		return c.accessed(vargPath.Data)
+	})
+}
+
+func (c *mqlFile) GetChanged() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.Changed, func() (*time.Time, error) {
+		vargPath := c.GetPath()
+		if vargPath.Error != nil {
+			return nil, vargPath.Error
+		}
+
+		return c.changed(vargPath.Data)
+	})
+}
+
+func (c *mqlFile) GetInode() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.Inode, func() (int64, error) {
+		vargPath := c.GetPath()
+		if vargPath.Error != nil {
+			return 0, vargPath.Error
+		}
+
+		return c.inode(vargPath.Data)
+	})
+}
+
+func (c *mqlFile) GetSha256() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Sha256, func() (string, error) {
+		vargPath := c.GetPath()
+		if vargPath.Error != nil {
+			return "", vargPath.Error
+		}
+
+		vargExists := c.GetExists()
+		if vargExists.Error != nil {
+			return "", vargExists.Error
+		}
+
+		return c.sha256(vargPath.Data, vargExists.Data)
+	})
+}
+
+func (c *mqlFile) GetSha1() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Sha1, func() (string, error) {
+		vargPath := c.GetPath()
+		if vargPath.Error != nil {
+			return "", vargPath.Error
+		}
+
+		vargExists := c.GetExists()
+		if vargExists.Error != nil {
+			return "", vargExists.Error
+		}
+
+		return c.sha1(vargPath.Data, vargExists.Data)
+	})
+}
+
+func (c *mqlFile) GetMd5() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Md5, func() (string, error) {
+		vargPath := c.GetPath()
+		if vargPath.Error != nil {
+			return "", vargPath.Error
+		}
+
+		vargExists := c.GetExists()
+		if vargExists.Error != nil {
+			return "", vargExists.Error
+		}
+
+		return c.md5(vargPath.Data, vargExists.Data)
+	})
+}
+
 func (c *mqlFile) GetUser() *plugin.TValue[*mqlUser] {
 	return plugin.GetOrCompute[*mqlUser](&c.User, func() (*mqlUser, error) {
 		if c.MqlRuntime.HasRecording {
@@ -63752,6 +66309,82 @@ func (c *mqlFile) GetAcl() *plugin.TValue[*mqlWindowsAcl] {
 		}
 
 		return c.acl(vargPath.Data)
+	})
+}
+
+func (c *mqlFile) GetWritableBy() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.WritableBy, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("file", c.__id, "writableBy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.writableBy()
+	})
+}
+
+func (c *mqlFile) GetWritableByGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.WritableByGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("file", c.__id, "writableByGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.writableByGroups()
+	})
+}
+
+func (c *mqlFile) GetWritableByOthers() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.WritableByOthers, func() (bool, error) {
+		return c.writableByOthers()
+	})
+}
+
+func (c *mqlFile) GetReadableBy() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ReadableBy, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("file", c.__id, "readableBy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.readableBy()
+	})
+}
+
+func (c *mqlFile) GetReadableByGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ReadableByGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("file", c.__id, "readableByGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.readableByGroups()
+	})
+}
+
+func (c *mqlFile) GetReadableByOthers() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ReadableByOthers, func() (bool, error) {
+		return c.readableByOthers()
 	})
 }
 
@@ -64016,6 +66649,9 @@ type mqlFilesFind struct {
 	Name        plugin.TValue[string]
 	Depth       plugin.TValue[int64]
 	LocalOnly   plugin.TValue[bool]
+	NoUser      plugin.TValue[bool]
+	NoGroup     plugin.TValue[bool]
+	Xattr       plugin.TValue[bool]
 	List        plugin.TValue[[]any]
 }
 
@@ -64086,6 +66722,18 @@ func (c *mqlFilesFind) GetDepth() *plugin.TValue[int64] {
 
 func (c *mqlFilesFind) GetLocalOnly() *plugin.TValue[bool] {
 	return &c.LocalOnly
+}
+
+func (c *mqlFilesFind) GetNoUser() *plugin.TValue[bool] {
+	return &c.NoUser
+}
+
+func (c *mqlFilesFind) GetNoGroup() *plugin.TValue[bool] {
+	return &c.NoGroup
+}
+
+func (c *mqlFilesFind) GetXattr() *plugin.TValue[bool] {
+	return &c.Xattr
 }
 
 func (c *mqlFilesFind) GetList() *plugin.TValue[[]any] {
@@ -64722,6 +67370,7 @@ type mqlUser struct {
 	NtuserDat      plugin.TValue[string]
 	System         plugin.TValue[bool]
 	HasLoginShell  plugin.TValue[bool]
+	LoginPath      plugin.TValue[[]any]
 }
 
 // createUser creates a new instance of this resource
@@ -64876,6 +67525,12 @@ func (c *mqlUser) GetHasLoginShell() *plugin.TValue[bool] {
 	})
 }
 
+func (c *mqlUser) GetLoginPath() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.LoginPath, func() ([]any, error) {
+		return c.loginPath()
+	})
+}
+
 // mqlPrivatekey for the privatekey resource
 type mqlPrivatekey struct {
 	MqlRuntime *plugin.Runtime
@@ -64887,6 +67542,7 @@ type mqlPrivatekey struct {
 	Encrypted          plugin.TValue[bool]
 	PublicKeyAlgorithm plugin.TValue[string]
 	PublicKeyBits      plugin.TValue[int64]
+	Fingerprint        plugin.TValue[string]
 }
 
 // createPrivatekey creates a new instance of this resource
@@ -64955,6 +67611,12 @@ func (c *mqlPrivatekey) GetPublicKeyAlgorithm() *plugin.TValue[string] {
 func (c *mqlPrivatekey) GetPublicKeyBits() *plugin.TValue[int64] {
 	return plugin.GetOrCompute[int64](&c.PublicKeyBits, func() (int64, error) {
 		return c.publicKeyBits()
+	})
+}
+
+func (c *mqlPrivatekey) GetFingerprint() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Fingerprint, func() (string, error) {
+		return c.fingerprint()
 	})
 }
 
@@ -65291,13 +67953,14 @@ type mqlAuthorizedkeysEntry struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlAuthorizedkeysEntryInternal it will be used here
-	Line    plugin.TValue[int64]
-	Type    plugin.TValue[string]
-	Key     plugin.TValue[string]
-	Label   plugin.TValue[string]
-	Options plugin.TValue[[]any]
-	File    plugin.TValue[*mqlFile]
-	Bits    plugin.TValue[int64]
+	Line        plugin.TValue[int64]
+	Type        plugin.TValue[string]
+	Key         plugin.TValue[string]
+	Label       plugin.TValue[string]
+	Options     plugin.TValue[[]any]
+	File        plugin.TValue[*mqlFile]
+	Bits        plugin.TValue[int64]
+	Fingerprint plugin.TValue[string]
 }
 
 // createAuthorizedkeysEntry creates a new instance of this resource
@@ -65363,6 +68026,12 @@ func (c *mqlAuthorizedkeysEntry) GetFile() *plugin.TValue[*mqlFile] {
 
 func (c *mqlAuthorizedkeysEntry) GetBits() *plugin.TValue[int64] {
 	return &c.Bits
+}
+
+func (c *mqlAuthorizedkeysEntry) GetFingerprint() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Fingerprint, func() (string, error) {
+		return c.fingerprint()
+	})
 }
 
 // mqlGroup for the group resource
@@ -67633,6 +70302,8 @@ type mqlInetd struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlInetdInternal it will be used here
+	Running  plugin.TValue[bool]
+	Services plugin.TValue[[]any]
 }
 
 // createInetd creates a new instance of this resource
@@ -67646,7 +70317,12 @@ func createInetd(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.
 		return res, err
 	}
 
-	// to override __id implement: id() (string, error)
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
 
 	if runtime.HasRecording {
 		args, err = runtime.ResourceFromRecording("inetd", res.__id)
@@ -67665,6 +70341,87 @@ func (c *mqlInetd) MqlName() string {
 
 func (c *mqlInetd) MqlID() string {
 	return c.__id
+}
+
+func (c *mqlInetd) GetRunning() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Running, func() (bool, error) {
+		return c.running()
+	})
+}
+
+func (c *mqlInetd) GetServices() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Services, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("inetd", c.__id, "services")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.services()
+	})
+}
+
+// mqlInetdService for the inetd.service resource
+type mqlInetdService struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlInetdServiceInternal it will be used here
+	Name      plugin.TValue[string]
+	Command   plugin.TValue[string]
+	Arguments plugin.TValue[string]
+	Active    plugin.TValue[bool]
+}
+
+// createInetdService creates a new instance of this resource
+func createInetdService(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlInetdService{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("inetd.service", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlInetdService) MqlName() string {
+	return "inetd.service"
+}
+
+func (c *mqlInetdService) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlInetdService) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlInetdService) GetCommand() *plugin.TValue[string] {
+	return &c.Command
+}
+
+func (c *mqlInetdService) GetArguments() *plugin.TValue[string] {
+	return &c.Arguments
+}
+
+func (c *mqlInetdService) GetActive() *plugin.TValue[bool] {
+	return &c.Active
 }
 
 // mqlInetdConfig for the inetd.config resource
@@ -67890,6 +70647,131 @@ func (c *mqlInetdConfigEntry) GetContext() *plugin.TValue[*mqlFileContext] {
 
 		return c.context()
 	})
+}
+
+// mqlRpc for the rpc resource
+type mqlRpc struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlRpcInternal it will be used here
+	Programs plugin.TValue[[]any]
+}
+
+// createRpc creates a new instance of this resource
+func createRpc(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlRpc{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("rpc", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlRpc) MqlName() string {
+	return "rpc"
+}
+
+func (c *mqlRpc) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlRpc) GetPrograms() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Programs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("rpc", c.__id, "programs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.programs()
+	})
+}
+
+// mqlRpcProgram for the rpc.program resource
+type mqlRpcProgram struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlRpcProgramInternal it will be used here
+	Program  plugin.TValue[int64]
+	Version  plugin.TValue[int64]
+	Protocol plugin.TValue[string]
+	Port     plugin.TValue[int64]
+	Name     plugin.TValue[string]
+}
+
+// createRpcProgram creates a new instance of this resource
+func createRpcProgram(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlRpcProgram{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("rpc.program", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlRpcProgram) MqlName() string {
+	return "rpc.program"
+}
+
+func (c *mqlRpcProgram) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlRpcProgram) GetProgram() *plugin.TValue[int64] {
+	return &c.Program
+}
+
+func (c *mqlRpcProgram) GetVersion() *plugin.TValue[int64] {
+	return &c.Version
+}
+
+func (c *mqlRpcProgram) GetProtocol() *plugin.TValue[string] {
+	return &c.Protocol
+}
+
+func (c *mqlRpcProgram) GetPort() *plugin.TValue[int64] {
+	return &c.Port
+}
+
+func (c *mqlRpcProgram) GetName() *plugin.TValue[string] {
+	return &c.Name
 }
 
 // mqlSnmpd for the snmpd resource
@@ -80980,6 +83862,1911 @@ func (c *mqlHaproxyConfigPeersSection) GetFile() *plugin.TValue[string] {
 	return &c.File
 }
 
+// mqlTraefik for the traefik resource
+type mqlTraefik struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlTraefikInternal it will be used here
+	Version plugin.TValue[string]
+}
+
+// createTraefik creates a new instance of this resource
+func createTraefik(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTraefik{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("traefik", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTraefik) MqlName() string {
+	return "traefik"
+}
+
+func (c *mqlTraefik) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTraefik) GetVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Version, func() (string, error) {
+		return c.version()
+	})
+}
+
+// mqlTraefikConfig for the traefik.config resource
+type mqlTraefikConfig struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTraefikConfigInternal
+	Source                                plugin.TValue[string]
+	File                                  plugin.TValue[*mqlFile]
+	Files                                 plugin.TValue[[]any]
+	EntryPoints                           plugin.TValue[[]any]
+	Providers                             plugin.TValue[[]any]
+	CertificateResolvers                  plugin.TValue[[]any]
+	Plugins                               plugin.TValue[[]any]
+	ApiEnabled                            plugin.TValue[bool]
+	ApiInsecure                           plugin.TValue[bool]
+	ApiDashboard                          plugin.TValue[bool]
+	ApiDebug                              plugin.TValue[bool]
+	PingEnabled                           plugin.TValue[bool]
+	LogLevel                              plugin.TValue[string]
+	LogFormat                             plugin.TValue[string]
+	LogFilePath                           plugin.TValue[string]
+	AccessLogEnabled                      plugin.TValue[bool]
+	AccessLogFilePath                     plugin.TValue[string]
+	AccessLogFormat                       plugin.TValue[string]
+	AccessLogHeadersMode                  plugin.TValue[string]
+	MetricsExporters                      plugin.TValue[[]any]
+	TracingEnabled                        plugin.TValue[bool]
+	CheckNewVersion                       plugin.TValue[bool]
+	SendAnonymousUsage                    plugin.TValue[bool]
+	ServersTransportInsecureSkipVerify    plugin.TValue[bool]
+	ServersTransportRootCAs               plugin.TValue[[]any]
+	TcpServersTransportInsecureSkipVerify plugin.TValue[bool]
+	Routers                               plugin.TValue[[]any]
+	Services                              plugin.TValue[[]any]
+	Middlewares                           plugin.TValue[[]any]
+	ServersTransports                     plugin.TValue[[]any]
+	TlsOptions                            plugin.TValue[[]any]
+	TlsCertificates                       plugin.TValue[[]any]
+	TlsStores                             plugin.TValue[[]any]
+	Errors                                plugin.TValue[[]any]
+}
+
+// createTraefikConfig creates a new instance of this resource
+func createTraefikConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTraefikConfig{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("traefik.config", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTraefikConfig) MqlName() string {
+	return "traefik.config"
+}
+
+func (c *mqlTraefikConfig) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTraefikConfig) GetSource() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Source, func() (string, error) {
+		return c.source()
+	})
+}
+
+func (c *mqlTraefikConfig) GetFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.File, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.config", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.file()
+	})
+}
+
+func (c *mqlTraefikConfig) GetFiles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Files, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.config", c.__id, "files")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.files()
+	})
+}
+
+func (c *mqlTraefikConfig) GetEntryPoints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.EntryPoints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.config", c.__id, "entryPoints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.entryPoints()
+	})
+}
+
+func (c *mqlTraefikConfig) GetProviders() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Providers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.config", c.__id, "providers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.providers()
+	})
+}
+
+func (c *mqlTraefikConfig) GetCertificateResolvers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CertificateResolvers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.config", c.__id, "certificateResolvers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificateResolvers()
+	})
+}
+
+func (c *mqlTraefikConfig) GetPlugins() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Plugins, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.config", c.__id, "plugins")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.plugins()
+	})
+}
+
+func (c *mqlTraefikConfig) GetApiEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ApiEnabled, func() (bool, error) {
+		return c.apiEnabled()
+	})
+}
+
+func (c *mqlTraefikConfig) GetApiInsecure() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ApiInsecure, func() (bool, error) {
+		return c.apiInsecure()
+	})
+}
+
+func (c *mqlTraefikConfig) GetApiDashboard() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ApiDashboard, func() (bool, error) {
+		return c.apiDashboard()
+	})
+}
+
+func (c *mqlTraefikConfig) GetApiDebug() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ApiDebug, func() (bool, error) {
+		return c.apiDebug()
+	})
+}
+
+func (c *mqlTraefikConfig) GetPingEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.PingEnabled, func() (bool, error) {
+		return c.pingEnabled()
+	})
+}
+
+func (c *mqlTraefikConfig) GetLogLevel() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.LogLevel, func() (string, error) {
+		return c.logLevel()
+	})
+}
+
+func (c *mqlTraefikConfig) GetLogFormat() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.LogFormat, func() (string, error) {
+		return c.logFormat()
+	})
+}
+
+func (c *mqlTraefikConfig) GetLogFilePath() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.LogFilePath, func() (string, error) {
+		return c.logFilePath()
+	})
+}
+
+func (c *mqlTraefikConfig) GetAccessLogEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AccessLogEnabled, func() (bool, error) {
+		return c.accessLogEnabled()
+	})
+}
+
+func (c *mqlTraefikConfig) GetAccessLogFilePath() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.AccessLogFilePath, func() (string, error) {
+		return c.accessLogFilePath()
+	})
+}
+
+func (c *mqlTraefikConfig) GetAccessLogFormat() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.AccessLogFormat, func() (string, error) {
+		return c.accessLogFormat()
+	})
+}
+
+func (c *mqlTraefikConfig) GetAccessLogHeadersMode() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.AccessLogHeadersMode, func() (string, error) {
+		return c.accessLogHeadersMode()
+	})
+}
+
+func (c *mqlTraefikConfig) GetMetricsExporters() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.MetricsExporters, func() ([]any, error) {
+		return c.metricsExporters()
+	})
+}
+
+func (c *mqlTraefikConfig) GetTracingEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.TracingEnabled, func() (bool, error) {
+		return c.tracingEnabled()
+	})
+}
+
+func (c *mqlTraefikConfig) GetCheckNewVersion() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.CheckNewVersion, func() (bool, error) {
+		return c.checkNewVersion()
+	})
+}
+
+func (c *mqlTraefikConfig) GetSendAnonymousUsage() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.SendAnonymousUsage, func() (bool, error) {
+		return c.sendAnonymousUsage()
+	})
+}
+
+func (c *mqlTraefikConfig) GetServersTransportInsecureSkipVerify() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ServersTransportInsecureSkipVerify, func() (bool, error) {
+		return c.serversTransportInsecureSkipVerify()
+	})
+}
+
+func (c *mqlTraefikConfig) GetServersTransportRootCAs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ServersTransportRootCAs, func() ([]any, error) {
+		return c.serversTransportRootCAs()
+	})
+}
+
+func (c *mqlTraefikConfig) GetTcpServersTransportInsecureSkipVerify() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.TcpServersTransportInsecureSkipVerify, func() (bool, error) {
+		return c.tcpServersTransportInsecureSkipVerify()
+	})
+}
+
+func (c *mqlTraefikConfig) GetRouters() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Routers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.config", c.__id, "routers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.routers()
+	})
+}
+
+func (c *mqlTraefikConfig) GetServices() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Services, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.config", c.__id, "services")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.services()
+	})
+}
+
+func (c *mqlTraefikConfig) GetMiddlewares() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Middlewares, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.config", c.__id, "middlewares")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.middlewares()
+	})
+}
+
+func (c *mqlTraefikConfig) GetServersTransports() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ServersTransports, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.config", c.__id, "serversTransports")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.serversTransports()
+	})
+}
+
+func (c *mqlTraefikConfig) GetTlsOptions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TlsOptions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.config", c.__id, "tlsOptions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.tlsOptions()
+	})
+}
+
+func (c *mqlTraefikConfig) GetTlsCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TlsCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.config", c.__id, "tlsCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.tlsCertificates()
+	})
+}
+
+func (c *mqlTraefikConfig) GetTlsStores() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TlsStores, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.config", c.__id, "tlsStores")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.tlsStores()
+	})
+}
+
+func (c *mqlTraefikConfig) GetErrors() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Errors, func() ([]any, error) {
+		return c.errors()
+	})
+}
+
+// mqlTraefikEntryPoint for the traefik.entryPoint resource
+type mqlTraefikEntryPoint struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTraefikEntryPointInternal
+	Name                       plugin.TValue[string]
+	Address                    plugin.TValue[string]
+	Host                       plugin.TValue[string]
+	Port                       plugin.TValue[int64]
+	Protocol                   plugin.TValue[string]
+	Implicit                   plugin.TValue[bool]
+	AsDefault                  plugin.TValue[bool]
+	RedirectTo                 plugin.TValue[string]
+	RedirectEntryPoint         plugin.TValue[*mqlTraefikEntryPoint]
+	RedirectScheme             plugin.TValue[string]
+	RedirectPermanent          plugin.TValue[bool]
+	TlsEnabled                 plugin.TValue[bool]
+	TlsCertResolver            plugin.TValue[*mqlTraefikCertificateResolver]
+	TlsOptions                 plugin.TValue[*mqlTraefikTlsOption]
+	TlsDomains                 plugin.TValue[[]any]
+	Middlewares                plugin.TValue[[]any]
+	MiddlewareNames            plugin.TValue[[]any]
+	ForwardedHeadersInsecure   plugin.TValue[bool]
+	ForwardedHeadersTrustedIPs plugin.TValue[[]any]
+	ProxyProtocolEnabled       plugin.TValue[bool]
+	ProxyProtocolInsecure      plugin.TValue[bool]
+	ProxyProtocolTrustedIPs    plugin.TValue[[]any]
+	ReadTimeout                plugin.TValue[int64]
+	WriteTimeout               plugin.TValue[int64]
+	IdleTimeout                plugin.TValue[int64]
+	Http3Enabled               plugin.TValue[bool]
+	SanitizePath               plugin.TValue[bool]
+}
+
+// createTraefikEntryPoint creates a new instance of this resource
+func createTraefikEntryPoint(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTraefikEntryPoint{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("traefik.entryPoint", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTraefikEntryPoint) MqlName() string {
+	return "traefik.entryPoint"
+}
+
+func (c *mqlTraefikEntryPoint) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTraefikEntryPoint) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTraefikEntryPoint) GetAddress() *plugin.TValue[string] {
+	return &c.Address
+}
+
+func (c *mqlTraefikEntryPoint) GetHost() *plugin.TValue[string] {
+	return &c.Host
+}
+
+func (c *mqlTraefikEntryPoint) GetPort() *plugin.TValue[int64] {
+	return &c.Port
+}
+
+func (c *mqlTraefikEntryPoint) GetProtocol() *plugin.TValue[string] {
+	return &c.Protocol
+}
+
+func (c *mqlTraefikEntryPoint) GetImplicit() *plugin.TValue[bool] {
+	return &c.Implicit
+}
+
+func (c *mqlTraefikEntryPoint) GetAsDefault() *plugin.TValue[bool] {
+	return &c.AsDefault
+}
+
+func (c *mqlTraefikEntryPoint) GetRedirectTo() *plugin.TValue[string] {
+	return &c.RedirectTo
+}
+
+func (c *mqlTraefikEntryPoint) GetRedirectEntryPoint() *plugin.TValue[*mqlTraefikEntryPoint] {
+	return plugin.GetOrCompute[*mqlTraefikEntryPoint](&c.RedirectEntryPoint, func() (*mqlTraefikEntryPoint, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.entryPoint", c.__id, "redirectEntryPoint")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTraefikEntryPoint), nil
+			}
+		}
+
+		return c.redirectEntryPoint()
+	})
+}
+
+func (c *mqlTraefikEntryPoint) GetRedirectScheme() *plugin.TValue[string] {
+	return &c.RedirectScheme
+}
+
+func (c *mqlTraefikEntryPoint) GetRedirectPermanent() *plugin.TValue[bool] {
+	return &c.RedirectPermanent
+}
+
+func (c *mqlTraefikEntryPoint) GetTlsEnabled() *plugin.TValue[bool] {
+	return &c.TlsEnabled
+}
+
+func (c *mqlTraefikEntryPoint) GetTlsCertResolver() *plugin.TValue[*mqlTraefikCertificateResolver] {
+	return plugin.GetOrCompute[*mqlTraefikCertificateResolver](&c.TlsCertResolver, func() (*mqlTraefikCertificateResolver, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.entryPoint", c.__id, "tlsCertResolver")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTraefikCertificateResolver), nil
+			}
+		}
+
+		return c.tlsCertResolver()
+	})
+}
+
+func (c *mqlTraefikEntryPoint) GetTlsOptions() *plugin.TValue[*mqlTraefikTlsOption] {
+	return plugin.GetOrCompute[*mqlTraefikTlsOption](&c.TlsOptions, func() (*mqlTraefikTlsOption, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.entryPoint", c.__id, "tlsOptions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTraefikTlsOption), nil
+			}
+		}
+
+		return c.tlsOptions()
+	})
+}
+
+func (c *mqlTraefikEntryPoint) GetTlsDomains() *plugin.TValue[[]any] {
+	return &c.TlsDomains
+}
+
+func (c *mqlTraefikEntryPoint) GetMiddlewares() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Middlewares, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.entryPoint", c.__id, "middlewares")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.middlewares()
+	})
+}
+
+func (c *mqlTraefikEntryPoint) GetMiddlewareNames() *plugin.TValue[[]any] {
+	return &c.MiddlewareNames
+}
+
+func (c *mqlTraefikEntryPoint) GetForwardedHeadersInsecure() *plugin.TValue[bool] {
+	return &c.ForwardedHeadersInsecure
+}
+
+func (c *mqlTraefikEntryPoint) GetForwardedHeadersTrustedIPs() *plugin.TValue[[]any] {
+	return &c.ForwardedHeadersTrustedIPs
+}
+
+func (c *mqlTraefikEntryPoint) GetProxyProtocolEnabled() *plugin.TValue[bool] {
+	return &c.ProxyProtocolEnabled
+}
+
+func (c *mqlTraefikEntryPoint) GetProxyProtocolInsecure() *plugin.TValue[bool] {
+	return &c.ProxyProtocolInsecure
+}
+
+func (c *mqlTraefikEntryPoint) GetProxyProtocolTrustedIPs() *plugin.TValue[[]any] {
+	return &c.ProxyProtocolTrustedIPs
+}
+
+func (c *mqlTraefikEntryPoint) GetReadTimeout() *plugin.TValue[int64] {
+	return &c.ReadTimeout
+}
+
+func (c *mqlTraefikEntryPoint) GetWriteTimeout() *plugin.TValue[int64] {
+	return &c.WriteTimeout
+}
+
+func (c *mqlTraefikEntryPoint) GetIdleTimeout() *plugin.TValue[int64] {
+	return &c.IdleTimeout
+}
+
+func (c *mqlTraefikEntryPoint) GetHttp3Enabled() *plugin.TValue[bool] {
+	return &c.Http3Enabled
+}
+
+func (c *mqlTraefikEntryPoint) GetSanitizePath() *plugin.TValue[bool] {
+	return &c.SanitizePath
+}
+
+// mqlTraefikProvider for the traefik.provider resource
+type mqlTraefikProvider struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlTraefikProviderInternal it will be used here
+	Name                      plugin.TValue[string]
+	Endpoints                 plugin.TValue[[]any]
+	ExposedByDefault          plugin.TValue[bool]
+	Watch                     plugin.TValue[bool]
+	TlsInsecureSkipVerify     plugin.TValue[bool]
+	AllowCrossNamespace       plugin.TValue[bool]
+	AllowExternalNameServices plugin.TValue[bool]
+	Namespaces                plugin.TValue[[]any]
+	Constraints               plugin.TValue[string]
+	DefaultRule               plugin.TValue[string]
+	Filename                  plugin.TValue[string]
+	Directory                 plugin.TValue[string]
+	Settings                  plugin.TValue[any]
+}
+
+// createTraefikProvider creates a new instance of this resource
+func createTraefikProvider(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTraefikProvider{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("traefik.provider", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTraefikProvider) MqlName() string {
+	return "traefik.provider"
+}
+
+func (c *mqlTraefikProvider) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTraefikProvider) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTraefikProvider) GetEndpoints() *plugin.TValue[[]any] {
+	return &c.Endpoints
+}
+
+func (c *mqlTraefikProvider) GetExposedByDefault() *plugin.TValue[bool] {
+	return &c.ExposedByDefault
+}
+
+func (c *mqlTraefikProvider) GetWatch() *plugin.TValue[bool] {
+	return &c.Watch
+}
+
+func (c *mqlTraefikProvider) GetTlsInsecureSkipVerify() *plugin.TValue[bool] {
+	return &c.TlsInsecureSkipVerify
+}
+
+func (c *mqlTraefikProvider) GetAllowCrossNamespace() *plugin.TValue[bool] {
+	return &c.AllowCrossNamespace
+}
+
+func (c *mqlTraefikProvider) GetAllowExternalNameServices() *plugin.TValue[bool] {
+	return &c.AllowExternalNameServices
+}
+
+func (c *mqlTraefikProvider) GetNamespaces() *plugin.TValue[[]any] {
+	return &c.Namespaces
+}
+
+func (c *mqlTraefikProvider) GetConstraints() *plugin.TValue[string] {
+	return &c.Constraints
+}
+
+func (c *mqlTraefikProvider) GetDefaultRule() *plugin.TValue[string] {
+	return &c.DefaultRule
+}
+
+func (c *mqlTraefikProvider) GetFilename() *plugin.TValue[string] {
+	return &c.Filename
+}
+
+func (c *mqlTraefikProvider) GetDirectory() *plugin.TValue[string] {
+	return &c.Directory
+}
+
+func (c *mqlTraefikProvider) GetSettings() *plugin.TValue[any] {
+	return &c.Settings
+}
+
+// mqlTraefikCertificateResolver for the traefik.certificateResolver resource
+type mqlTraefikCertificateResolver struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTraefikCertificateResolverInternal
+	Name                 plugin.TValue[string]
+	Type                 plugin.TValue[string]
+	Email                plugin.TValue[string]
+	CaServer             plugin.TValue[string]
+	Storage              plugin.TValue[string]
+	StorageFile          plugin.TValue[*mqlFile]
+	KeyType              plugin.TValue[string]
+	Challenge            plugin.TValue[string]
+	ChallengeEntryPoint  plugin.TValue[*mqlTraefikEntryPoint]
+	DnsProvider          plugin.TValue[string]
+	CertificatesDuration plugin.TValue[int64]
+}
+
+// createTraefikCertificateResolver creates a new instance of this resource
+func createTraefikCertificateResolver(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTraefikCertificateResolver{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("traefik.certificateResolver", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTraefikCertificateResolver) MqlName() string {
+	return "traefik.certificateResolver"
+}
+
+func (c *mqlTraefikCertificateResolver) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTraefikCertificateResolver) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTraefikCertificateResolver) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlTraefikCertificateResolver) GetEmail() *plugin.TValue[string] {
+	return &c.Email
+}
+
+func (c *mqlTraefikCertificateResolver) GetCaServer() *plugin.TValue[string] {
+	return &c.CaServer
+}
+
+func (c *mqlTraefikCertificateResolver) GetStorage() *plugin.TValue[string] {
+	return &c.Storage
+}
+
+func (c *mqlTraefikCertificateResolver) GetStorageFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.StorageFile, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.certificateResolver", c.__id, "storageFile")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.storageFile()
+	})
+}
+
+func (c *mqlTraefikCertificateResolver) GetKeyType() *plugin.TValue[string] {
+	return &c.KeyType
+}
+
+func (c *mqlTraefikCertificateResolver) GetChallenge() *plugin.TValue[string] {
+	return &c.Challenge
+}
+
+func (c *mqlTraefikCertificateResolver) GetChallengeEntryPoint() *plugin.TValue[*mqlTraefikEntryPoint] {
+	return plugin.GetOrCompute[*mqlTraefikEntryPoint](&c.ChallengeEntryPoint, func() (*mqlTraefikEntryPoint, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.certificateResolver", c.__id, "challengeEntryPoint")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTraefikEntryPoint), nil
+			}
+		}
+
+		return c.challengeEntryPoint()
+	})
+}
+
+func (c *mqlTraefikCertificateResolver) GetDnsProvider() *plugin.TValue[string] {
+	return &c.DnsProvider
+}
+
+func (c *mqlTraefikCertificateResolver) GetCertificatesDuration() *plugin.TValue[int64] {
+	return &c.CertificatesDuration
+}
+
+// mqlTraefikPlugin for the traefik.plugin resource
+type mqlTraefikPlugin struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlTraefikPluginInternal it will be used here
+	Name       plugin.TValue[string]
+	ModuleName plugin.TValue[string]
+	Version    plugin.TValue[string]
+	Hash       plugin.TValue[string]
+	Local      plugin.TValue[bool]
+	UseUnsafe  plugin.TValue[bool]
+}
+
+// createTraefikPlugin creates a new instance of this resource
+func createTraefikPlugin(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTraefikPlugin{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("traefik.plugin", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTraefikPlugin) MqlName() string {
+	return "traefik.plugin"
+}
+
+func (c *mqlTraefikPlugin) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTraefikPlugin) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTraefikPlugin) GetModuleName() *plugin.TValue[string] {
+	return &c.ModuleName
+}
+
+func (c *mqlTraefikPlugin) GetVersion() *plugin.TValue[string] {
+	return &c.Version
+}
+
+func (c *mqlTraefikPlugin) GetHash() *plugin.TValue[string] {
+	return &c.Hash
+}
+
+func (c *mqlTraefikPlugin) GetLocal() *plugin.TValue[bool] {
+	return &c.Local
+}
+
+func (c *mqlTraefikPlugin) GetUseUnsafe() *plugin.TValue[bool] {
+	return &c.UseUnsafe
+}
+
+// mqlTraefikRouter for the traefik.router resource
+type mqlTraefikRouter struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTraefikRouterInternal
+	Name            plugin.TValue[string]
+	Protocol        plugin.TValue[string]
+	Provider        plugin.TValue[string]
+	File            plugin.TValue[*mqlFile]
+	Container       plugin.TValue[*mqlDockerContainer]
+	EntryPoints     plugin.TValue[[]any]
+	Rule            plugin.TValue[string]
+	Priority        plugin.TValue[int64]
+	Service         plugin.TValue[*mqlTraefikService]
+	ServiceName     plugin.TValue[string]
+	Middlewares     plugin.TValue[[]any]
+	MiddlewareNames plugin.TValue[[]any]
+	TlsEnabled      plugin.TValue[bool]
+	TlsPassthrough  plugin.TValue[bool]
+	TlsCertResolver plugin.TValue[*mqlTraefikCertificateResolver]
+	TlsOptions      plugin.TValue[*mqlTraefikTlsOption]
+	TlsDomains      plugin.TValue[[]any]
+}
+
+// createTraefikRouter creates a new instance of this resource
+func createTraefikRouter(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTraefikRouter{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("traefik.router", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTraefikRouter) MqlName() string {
+	return "traefik.router"
+}
+
+func (c *mqlTraefikRouter) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTraefikRouter) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTraefikRouter) GetProtocol() *plugin.TValue[string] {
+	return &c.Protocol
+}
+
+func (c *mqlTraefikRouter) GetProvider() *plugin.TValue[string] {
+	return &c.Provider
+}
+
+func (c *mqlTraefikRouter) GetFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.File, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.router", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.file()
+	})
+}
+
+func (c *mqlTraefikRouter) GetContainer() *plugin.TValue[*mqlDockerContainer] {
+	return plugin.GetOrCompute[*mqlDockerContainer](&c.Container, func() (*mqlDockerContainer, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.router", c.__id, "container")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDockerContainer), nil
+			}
+		}
+
+		return c.container()
+	})
+}
+
+func (c *mqlTraefikRouter) GetEntryPoints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.EntryPoints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.router", c.__id, "entryPoints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.entryPoints()
+	})
+}
+
+func (c *mqlTraefikRouter) GetRule() *plugin.TValue[string] {
+	return &c.Rule
+}
+
+func (c *mqlTraefikRouter) GetPriority() *plugin.TValue[int64] {
+	return &c.Priority
+}
+
+func (c *mqlTraefikRouter) GetService() *plugin.TValue[*mqlTraefikService] {
+	return plugin.GetOrCompute[*mqlTraefikService](&c.Service, func() (*mqlTraefikService, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.router", c.__id, "service")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTraefikService), nil
+			}
+		}
+
+		return c.service()
+	})
+}
+
+func (c *mqlTraefikRouter) GetServiceName() *plugin.TValue[string] {
+	return &c.ServiceName
+}
+
+func (c *mqlTraefikRouter) GetMiddlewares() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Middlewares, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.router", c.__id, "middlewares")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.middlewares()
+	})
+}
+
+func (c *mqlTraefikRouter) GetMiddlewareNames() *plugin.TValue[[]any] {
+	return &c.MiddlewareNames
+}
+
+func (c *mqlTraefikRouter) GetTlsEnabled() *plugin.TValue[bool] {
+	return &c.TlsEnabled
+}
+
+func (c *mqlTraefikRouter) GetTlsPassthrough() *plugin.TValue[bool] {
+	return &c.TlsPassthrough
+}
+
+func (c *mqlTraefikRouter) GetTlsCertResolver() *plugin.TValue[*mqlTraefikCertificateResolver] {
+	return plugin.GetOrCompute[*mqlTraefikCertificateResolver](&c.TlsCertResolver, func() (*mqlTraefikCertificateResolver, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.router", c.__id, "tlsCertResolver")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTraefikCertificateResolver), nil
+			}
+		}
+
+		return c.tlsCertResolver()
+	})
+}
+
+func (c *mqlTraefikRouter) GetTlsOptions() *plugin.TValue[*mqlTraefikTlsOption] {
+	return plugin.GetOrCompute[*mqlTraefikTlsOption](&c.TlsOptions, func() (*mqlTraefikTlsOption, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.router", c.__id, "tlsOptions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTraefikTlsOption), nil
+			}
+		}
+
+		return c.tlsOptions()
+	})
+}
+
+func (c *mqlTraefikRouter) GetTlsDomains() *plugin.TValue[[]any] {
+	return &c.TlsDomains
+}
+
+// mqlTraefikService for the traefik.service resource
+type mqlTraefikService struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTraefikServiceInternal
+	Name                 plugin.TValue[string]
+	Protocol             plugin.TValue[string]
+	Provider             plugin.TValue[string]
+	File                 plugin.TValue[*mqlFile]
+	Container            plugin.TValue[*mqlDockerContainer]
+	Type                 plugin.TValue[string]
+	Servers              plugin.TValue[[]any]
+	Services             plugin.TValue[[]any]
+	ServiceNames         plugin.TValue[[]any]
+	PassHostHeader       plugin.TValue[bool]
+	HealthCheckEnabled   plugin.TValue[bool]
+	HealthCheckPath      plugin.TValue[string]
+	StickyCookieEnabled  plugin.TValue[bool]
+	StickyCookieSecure   plugin.TValue[bool]
+	StickyCookieHttpOnly plugin.TValue[bool]
+	StickyCookieSameSite plugin.TValue[string]
+	ServersTransport     plugin.TValue[*mqlTraefikServersTransport]
+}
+
+// createTraefikService creates a new instance of this resource
+func createTraefikService(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTraefikService{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("traefik.service", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTraefikService) MqlName() string {
+	return "traefik.service"
+}
+
+func (c *mqlTraefikService) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTraefikService) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTraefikService) GetProtocol() *plugin.TValue[string] {
+	return &c.Protocol
+}
+
+func (c *mqlTraefikService) GetProvider() *plugin.TValue[string] {
+	return &c.Provider
+}
+
+func (c *mqlTraefikService) GetFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.File, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.service", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.file()
+	})
+}
+
+func (c *mqlTraefikService) GetContainer() *plugin.TValue[*mqlDockerContainer] {
+	return plugin.GetOrCompute[*mqlDockerContainer](&c.Container, func() (*mqlDockerContainer, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.service", c.__id, "container")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDockerContainer), nil
+			}
+		}
+
+		return c.container()
+	})
+}
+
+func (c *mqlTraefikService) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlTraefikService) GetServers() *plugin.TValue[[]any] {
+	return &c.Servers
+}
+
+func (c *mqlTraefikService) GetServices() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Services, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.service", c.__id, "services")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.services()
+	})
+}
+
+func (c *mqlTraefikService) GetServiceNames() *plugin.TValue[[]any] {
+	return &c.ServiceNames
+}
+
+func (c *mqlTraefikService) GetPassHostHeader() *plugin.TValue[bool] {
+	return &c.PassHostHeader
+}
+
+func (c *mqlTraefikService) GetHealthCheckEnabled() *plugin.TValue[bool] {
+	return &c.HealthCheckEnabled
+}
+
+func (c *mqlTraefikService) GetHealthCheckPath() *plugin.TValue[string] {
+	return &c.HealthCheckPath
+}
+
+func (c *mqlTraefikService) GetStickyCookieEnabled() *plugin.TValue[bool] {
+	return &c.StickyCookieEnabled
+}
+
+func (c *mqlTraefikService) GetStickyCookieSecure() *plugin.TValue[bool] {
+	return &c.StickyCookieSecure
+}
+
+func (c *mqlTraefikService) GetStickyCookieHttpOnly() *plugin.TValue[bool] {
+	return &c.StickyCookieHttpOnly
+}
+
+func (c *mqlTraefikService) GetStickyCookieSameSite() *plugin.TValue[string] {
+	return &c.StickyCookieSameSite
+}
+
+func (c *mqlTraefikService) GetServersTransport() *plugin.TValue[*mqlTraefikServersTransport] {
+	return plugin.GetOrCompute[*mqlTraefikServersTransport](&c.ServersTransport, func() (*mqlTraefikServersTransport, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.service", c.__id, "serversTransport")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTraefikServersTransport), nil
+			}
+		}
+
+		return c.serversTransport()
+	})
+}
+
+// mqlTraefikMiddleware for the traefik.middleware resource
+type mqlTraefikMiddleware struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTraefikMiddlewareInternal
+	Name      plugin.TValue[string]
+	Protocol  plugin.TValue[string]
+	Provider  plugin.TValue[string]
+	File      plugin.TValue[*mqlFile]
+	Container plugin.TValue[*mqlDockerContainer]
+	Type      plugin.TValue[string]
+	Settings  plugin.TValue[any]
+}
+
+// createTraefikMiddleware creates a new instance of this resource
+func createTraefikMiddleware(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTraefikMiddleware{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("traefik.middleware", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTraefikMiddleware) MqlName() string {
+	return "traefik.middleware"
+}
+
+func (c *mqlTraefikMiddleware) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTraefikMiddleware) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTraefikMiddleware) GetProtocol() *plugin.TValue[string] {
+	return &c.Protocol
+}
+
+func (c *mqlTraefikMiddleware) GetProvider() *plugin.TValue[string] {
+	return &c.Provider
+}
+
+func (c *mqlTraefikMiddleware) GetFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.File, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.middleware", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.file()
+	})
+}
+
+func (c *mqlTraefikMiddleware) GetContainer() *plugin.TValue[*mqlDockerContainer] {
+	return plugin.GetOrCompute[*mqlDockerContainer](&c.Container, func() (*mqlDockerContainer, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.middleware", c.__id, "container")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDockerContainer), nil
+			}
+		}
+
+		return c.container()
+	})
+}
+
+func (c *mqlTraefikMiddleware) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlTraefikMiddleware) GetSettings() *plugin.TValue[any] {
+	return &c.Settings
+}
+
+// mqlTraefikServersTransport for the traefik.serversTransport resource
+type mqlTraefikServersTransport struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTraefikServersTransportInternal
+	Name               plugin.TValue[string]
+	Protocol           plugin.TValue[string]
+	Provider           plugin.TValue[string]
+	File               plugin.TValue[*mqlFile]
+	ServerName         plugin.TValue[string]
+	InsecureSkipVerify plugin.TValue[bool]
+	RootCAs            plugin.TValue[[]any]
+	RootCertificates   plugin.TValue[[]any]
+	Certificates       plugin.TValue[[]any]
+	MinVersion         plugin.TValue[string]
+	DisableHTTP2       plugin.TValue[bool]
+}
+
+// createTraefikServersTransport creates a new instance of this resource
+func createTraefikServersTransport(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTraefikServersTransport{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("traefik.serversTransport", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTraefikServersTransport) MqlName() string {
+	return "traefik.serversTransport"
+}
+
+func (c *mqlTraefikServersTransport) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTraefikServersTransport) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTraefikServersTransport) GetProtocol() *plugin.TValue[string] {
+	return &c.Protocol
+}
+
+func (c *mqlTraefikServersTransport) GetProvider() *plugin.TValue[string] {
+	return &c.Provider
+}
+
+func (c *mqlTraefikServersTransport) GetFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.File, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.serversTransport", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.file()
+	})
+}
+
+func (c *mqlTraefikServersTransport) GetServerName() *plugin.TValue[string] {
+	return &c.ServerName
+}
+
+func (c *mqlTraefikServersTransport) GetInsecureSkipVerify() *plugin.TValue[bool] {
+	return &c.InsecureSkipVerify
+}
+
+func (c *mqlTraefikServersTransport) GetRootCAs() *plugin.TValue[[]any] {
+	return &c.RootCAs
+}
+
+func (c *mqlTraefikServersTransport) GetRootCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RootCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.serversTransport", c.__id, "rootCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.rootCertificates()
+	})
+}
+
+func (c *mqlTraefikServersTransport) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.serversTransport", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
+}
+
+func (c *mqlTraefikServersTransport) GetMinVersion() *plugin.TValue[string] {
+	return &c.MinVersion
+}
+
+func (c *mqlTraefikServersTransport) GetDisableHTTP2() *plugin.TValue[bool] {
+	return &c.DisableHTTP2
+}
+
+// mqlTraefikTlsOption for the traefik.tlsOption resource
+type mqlTraefikTlsOption struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTraefikTlsOptionInternal
+	Name                   plugin.TValue[string]
+	Provider               plugin.TValue[string]
+	File                   plugin.TValue[*mqlFile]
+	Implicit               plugin.TValue[bool]
+	MinVersion             plugin.TValue[string]
+	MaxVersion             plugin.TValue[string]
+	CipherSuites           plugin.TValue[[]any]
+	CurvePreferences       plugin.TValue[[]any]
+	ClientAuthType         plugin.TValue[string]
+	ClientAuthCAFiles      plugin.TValue[[]any]
+	ClientAuthCertificates plugin.TValue[[]any]
+	SniStrict              plugin.TValue[bool]
+	AlpnProtocols          plugin.TValue[[]any]
+	DisableSessionTickets  plugin.TValue[bool]
+}
+
+// createTraefikTlsOption creates a new instance of this resource
+func createTraefikTlsOption(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTraefikTlsOption{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("traefik.tlsOption", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTraefikTlsOption) MqlName() string {
+	return "traefik.tlsOption"
+}
+
+func (c *mqlTraefikTlsOption) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTraefikTlsOption) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTraefikTlsOption) GetProvider() *plugin.TValue[string] {
+	return &c.Provider
+}
+
+func (c *mqlTraefikTlsOption) GetFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.File, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.tlsOption", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.file()
+	})
+}
+
+func (c *mqlTraefikTlsOption) GetImplicit() *plugin.TValue[bool] {
+	return &c.Implicit
+}
+
+func (c *mqlTraefikTlsOption) GetMinVersion() *plugin.TValue[string] {
+	return &c.MinVersion
+}
+
+func (c *mqlTraefikTlsOption) GetMaxVersion() *plugin.TValue[string] {
+	return &c.MaxVersion
+}
+
+func (c *mqlTraefikTlsOption) GetCipherSuites() *plugin.TValue[[]any] {
+	return &c.CipherSuites
+}
+
+func (c *mqlTraefikTlsOption) GetCurvePreferences() *plugin.TValue[[]any] {
+	return &c.CurvePreferences
+}
+
+func (c *mqlTraefikTlsOption) GetClientAuthType() *plugin.TValue[string] {
+	return &c.ClientAuthType
+}
+
+func (c *mqlTraefikTlsOption) GetClientAuthCAFiles() *plugin.TValue[[]any] {
+	return &c.ClientAuthCAFiles
+}
+
+func (c *mqlTraefikTlsOption) GetClientAuthCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ClientAuthCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.tlsOption", c.__id, "clientAuthCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.clientAuthCertificates()
+	})
+}
+
+func (c *mqlTraefikTlsOption) GetSniStrict() *plugin.TValue[bool] {
+	return &c.SniStrict
+}
+
+func (c *mqlTraefikTlsOption) GetAlpnProtocols() *plugin.TValue[[]any] {
+	return &c.AlpnProtocols
+}
+
+func (c *mqlTraefikTlsOption) GetDisableSessionTickets() *plugin.TValue[bool] {
+	return &c.DisableSessionTickets
+}
+
+// mqlTraefikTlsCertificate for the traefik.tlsCertificate resource
+type mqlTraefikTlsCertificate struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTraefikTlsCertificateInternal
+	File         plugin.TValue[*mqlFile]
+	CertFile     plugin.TValue[string]
+	KeyFile      plugin.TValue[string]
+	Stores       plugin.TValue[[]any]
+	Certificates plugin.TValue[[]any]
+}
+
+// createTraefikTlsCertificate creates a new instance of this resource
+func createTraefikTlsCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTraefikTlsCertificate{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("traefik.tlsCertificate", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTraefikTlsCertificate) MqlName() string {
+	return "traefik.tlsCertificate"
+}
+
+func (c *mqlTraefikTlsCertificate) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTraefikTlsCertificate) GetFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.File, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.tlsCertificate", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.file()
+	})
+}
+
+func (c *mqlTraefikTlsCertificate) GetCertFile() *plugin.TValue[string] {
+	return &c.CertFile
+}
+
+func (c *mqlTraefikTlsCertificate) GetKeyFile() *plugin.TValue[string] {
+	return &c.KeyFile
+}
+
+func (c *mqlTraefikTlsCertificate) GetStores() *plugin.TValue[[]any] {
+	return &c.Stores
+}
+
+func (c *mqlTraefikTlsCertificate) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.tlsCertificate", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
+}
+
+// mqlTraefikTlsStore for the traefik.tlsStore resource
+type mqlTraefikTlsStore struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTraefikTlsStoreInternal
+	Name                         plugin.TValue[string]
+	File                         plugin.TValue[*mqlFile]
+	DefaultCertFile              plugin.TValue[string]
+	DefaultCertificates          plugin.TValue[[]any]
+	DefaultGeneratedCertResolver plugin.TValue[*mqlTraefikCertificateResolver]
+	DefaultGeneratedCertDomain   plugin.TValue[string]
+}
+
+// createTraefikTlsStore creates a new instance of this resource
+func createTraefikTlsStore(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTraefikTlsStore{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("traefik.tlsStore", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTraefikTlsStore) MqlName() string {
+	return "traefik.tlsStore"
+}
+
+func (c *mqlTraefikTlsStore) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTraefikTlsStore) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTraefikTlsStore) GetFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.File, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.tlsStore", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.file()
+	})
+}
+
+func (c *mqlTraefikTlsStore) GetDefaultCertFile() *plugin.TValue[string] {
+	return &c.DefaultCertFile
+}
+
+func (c *mqlTraefikTlsStore) GetDefaultCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DefaultCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.tlsStore", c.__id, "defaultCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.defaultCertificates()
+	})
+}
+
+func (c *mqlTraefikTlsStore) GetDefaultGeneratedCertResolver() *plugin.TValue[*mqlTraefikCertificateResolver] {
+	return plugin.GetOrCompute[*mqlTraefikCertificateResolver](&c.DefaultGeneratedCertResolver, func() (*mqlTraefikCertificateResolver, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.tlsStore", c.__id, "defaultGeneratedCertResolver")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTraefikCertificateResolver), nil
+			}
+		}
+
+		return c.defaultGeneratedCertResolver()
+	})
+}
+
+func (c *mqlTraefikTlsStore) GetDefaultGeneratedCertDomain() *plugin.TValue[string] {
+	return &c.DefaultGeneratedCertDomain
+}
+
 // mqlPostgresql for the postgresql resource
 type mqlPostgresql struct {
 	MqlRuntime *plugin.Runtime
@@ -86203,6 +90990,233 @@ func (c *mqlCassandraRackdc) GetDcSuffix() *plugin.TValue[string] {
 	})
 }
 
+// mqlCassandraLogback for the cassandra.logback resource
+type mqlCassandraLogback struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlCassandraLogbackInternal
+	File          plugin.TValue[*mqlFile]
+	RootLevel     plugin.TValue[string]
+	RootAppenders plugin.TValue[[]any]
+	Loggers       plugin.TValue[[]any]
+	Appenders     plugin.TValue[[]any]
+}
+
+// createCassandraLogback creates a new instance of this resource
+func createCassandraLogback(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlCassandraLogback{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("cassandra.logback", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlCassandraLogback) MqlName() string {
+	return "cassandra.logback"
+}
+
+func (c *mqlCassandraLogback) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlCassandraLogback) GetFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.File, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cassandra.logback", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.file()
+	})
+}
+
+func (c *mqlCassandraLogback) GetRootLevel() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.RootLevel, func() (string, error) {
+		return c.rootLevel()
+	})
+}
+
+func (c *mqlCassandraLogback) GetRootAppenders() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RootAppenders, func() ([]any, error) {
+		return c.rootAppenders()
+	})
+}
+
+func (c *mqlCassandraLogback) GetLoggers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Loggers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cassandra.logback", c.__id, "loggers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.loggers()
+	})
+}
+
+func (c *mqlCassandraLogback) GetAppenders() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Appenders, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cassandra.logback", c.__id, "appenders")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.appenders()
+	})
+}
+
+// mqlCassandraLogbackLogger for the cassandra.logback.logger resource
+type mqlCassandraLogbackLogger struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlCassandraLogbackLoggerInternal it will be used here
+	Name       plugin.TValue[string]
+	Level      plugin.TValue[string]
+	Additivity plugin.TValue[bool]
+	Appenders  plugin.TValue[[]any]
+}
+
+// createCassandraLogbackLogger creates a new instance of this resource
+func createCassandraLogbackLogger(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlCassandraLogbackLogger{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("cassandra.logback.logger", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlCassandraLogbackLogger) MqlName() string {
+	return "cassandra.logback.logger"
+}
+
+func (c *mqlCassandraLogbackLogger) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlCassandraLogbackLogger) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlCassandraLogbackLogger) GetLevel() *plugin.TValue[string] {
+	return &c.Level
+}
+
+func (c *mqlCassandraLogbackLogger) GetAdditivity() *plugin.TValue[bool] {
+	return &c.Additivity
+}
+
+func (c *mqlCassandraLogbackLogger) GetAppenders() *plugin.TValue[[]any] {
+	return &c.Appenders
+}
+
+// mqlCassandraLogbackAppender for the cassandra.logback.appender resource
+type mqlCassandraLogbackAppender struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlCassandraLogbackAppenderInternal it will be used here
+	Name      plugin.TValue[string]
+	Class     plugin.TValue[string]
+	File      plugin.TValue[string]
+	Appenders plugin.TValue[[]any]
+}
+
+// createCassandraLogbackAppender creates a new instance of this resource
+func createCassandraLogbackAppender(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlCassandraLogbackAppender{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("cassandra.logback.appender", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlCassandraLogbackAppender) MqlName() string {
+	return "cassandra.logback.appender"
+}
+
+func (c *mqlCassandraLogbackAppender) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlCassandraLogbackAppender) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlCassandraLogbackAppender) GetClass() *plugin.TValue[string] {
+	return &c.Class
+}
+
+func (c *mqlCassandraLogbackAppender) GetFile() *plugin.TValue[string] {
+	return &c.File
+}
+
+func (c *mqlCassandraLogbackAppender) GetAppenders() *plugin.TValue[[]any] {
+	return &c.Appenders
+}
+
 // mqlJournaldConfig for the journald.config resource
 type mqlJournaldConfig struct {
 	MqlRuntime *plugin.Runtime
@@ -87065,7 +92079,7 @@ func (c *mqlSystemdTargets) GetList() *plugin.TValue[[]any] {
 type mqlSystemdUnit struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlSystemdUnitInternal it will be used here
+	mqlSystemdUnitInternal
 	Name                       plugin.TValue[string]
 	Description                plugin.TValue[string]
 	Installed                  plugin.TValue[bool]
@@ -87110,6 +92124,7 @@ type mqlSystemdUnit struct {
 	ReadWritePaths             plugin.TValue[[]any]
 	ReadOnlyPaths              plugin.TValue[[]any]
 	InaccessiblePaths          plugin.TValue[[]any]
+	ExecFiles                  plugin.TValue[[]any]
 }
 
 // createSystemdUnit creates a new instance of this resource
@@ -87323,6 +92338,22 @@ func (c *mqlSystemdUnit) GetReadOnlyPaths() *plugin.TValue[[]any] {
 
 func (c *mqlSystemdUnit) GetInaccessiblePaths() *plugin.TValue[[]any] {
 	return &c.InaccessiblePaths
+}
+
+func (c *mqlSystemdUnit) GetExecFiles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ExecFiles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("systemd.unit", c.__id, "execFiles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.execFiles()
+	})
 }
 
 // mqlSystemdUnits for the systemd.units resource
@@ -88937,6 +93968,7 @@ type mqlDocker struct {
 	Networks   plugin.TValue[[]any]
 	Volumes    plugin.TValue[[]any]
 	Engine     plugin.TValue[*mqlDockerEngine]
+	Swarm      plugin.TValue[*mqlDockerSwarm]
 }
 
 // createDocker creates a new instance of this resource
@@ -89067,6 +94099,22 @@ func (c *mqlDocker) GetEngine() *plugin.TValue[*mqlDockerEngine] {
 	})
 }
 
+func (c *mqlDocker) GetSwarm() *plugin.TValue[*mqlDockerSwarm] {
+	return plugin.GetOrCompute[*mqlDockerSwarm](&c.Swarm, func() (*mqlDockerSwarm, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("docker", c.__id, "swarm")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDockerSwarm), nil
+			}
+		}
+
+		return c.swarm()
+	})
+}
+
 // mqlDockerEngine for the docker.engine resource
 type mqlDockerEngine struct {
 	MqlRuntime *plugin.Runtime
@@ -89148,6 +94196,100 @@ func (c *mqlDockerEngine) GetOperatingSystem() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.OperatingSystem, func() (string, error) {
 		return c.operatingSystem()
 	})
+}
+
+// mqlDockerSwarm for the docker.swarm resource
+type mqlDockerSwarm struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDockerSwarmInternal it will be used here
+	LocalNodeState         plugin.TValue[string]
+	NodeId                 plugin.TValue[string]
+	NodeAddr               plugin.TValue[string]
+	Manager                plugin.TValue[bool]
+	Error                  plugin.TValue[string]
+	ManagerAddresses       plugin.TValue[[]any]
+	ClusterId              plugin.TValue[string]
+	AutoLockManagers       plugin.TValue[bool]
+	NodeCertExpirySeconds  plugin.TValue[int64]
+	HeartbeatPeriodSeconds plugin.TValue[int64]
+}
+
+// createDockerSwarm creates a new instance of this resource
+func createDockerSwarm(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDockerSwarm{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("docker.swarm", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDockerSwarm) MqlName() string {
+	return "docker.swarm"
+}
+
+func (c *mqlDockerSwarm) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDockerSwarm) GetLocalNodeState() *plugin.TValue[string] {
+	return &c.LocalNodeState
+}
+
+func (c *mqlDockerSwarm) GetNodeId() *plugin.TValue[string] {
+	return &c.NodeId
+}
+
+func (c *mqlDockerSwarm) GetNodeAddr() *plugin.TValue[string] {
+	return &c.NodeAddr
+}
+
+func (c *mqlDockerSwarm) GetManager() *plugin.TValue[bool] {
+	return &c.Manager
+}
+
+func (c *mqlDockerSwarm) GetError() *plugin.TValue[string] {
+	return &c.Error
+}
+
+func (c *mqlDockerSwarm) GetManagerAddresses() *plugin.TValue[[]any] {
+	return &c.ManagerAddresses
+}
+
+func (c *mqlDockerSwarm) GetClusterId() *plugin.TValue[string] {
+	return &c.ClusterId
+}
+
+func (c *mqlDockerSwarm) GetAutoLockManagers() *plugin.TValue[bool] {
+	return &c.AutoLockManagers
+}
+
+func (c *mqlDockerSwarm) GetNodeCertExpirySeconds() *plugin.TValue[int64] {
+	return &c.NodeCertExpirySeconds
+}
+
+func (c *mqlDockerSwarm) GetHeartbeatPeriodSeconds() *plugin.TValue[int64] {
+	return &c.HeartbeatPeriodSeconds
 }
 
 // mqlDockerFile for the docker.file resource
@@ -90869,6 +96011,7 @@ type mqlDockerImage struct {
 	HealthcheckTest     plugin.TValue[[]any]
 	HealthcheckInterval plugin.TValue[int64]
 	Layers              plugin.TValue[[]any]
+	History             plugin.TValue[[]any]
 	Containers          plugin.TValue[[]any]
 }
 
@@ -91019,6 +96162,22 @@ func (c *mqlDockerImage) GetLayers() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlDockerImage) GetHistory() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.History, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("docker.image", c.__id, "history")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.history()
+	})
+}
+
 func (c *mqlDockerImage) GetContainers() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Containers, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -91033,6 +96192,70 @@ func (c *mqlDockerImage) GetContainers() *plugin.TValue[[]any] {
 
 		return c.containers()
 	})
+}
+
+// mqlDockerImageHistoryStep for the docker.image.historyStep resource
+type mqlDockerImageHistoryStep struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDockerImageHistoryStepInternal it will be used here
+	CreatedBy  plugin.TValue[string]
+	CreatedAt  plugin.TValue[*time.Time]
+	Size       plugin.TValue[int64]
+	EmptyLayer plugin.TValue[bool]
+	Comment    plugin.TValue[string]
+}
+
+// createDockerImageHistoryStep creates a new instance of this resource
+func createDockerImageHistoryStep(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDockerImageHistoryStep{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("docker.image.historyStep", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDockerImageHistoryStep) MqlName() string {
+	return "docker.image.historyStep"
+}
+
+func (c *mqlDockerImageHistoryStep) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDockerImageHistoryStep) GetCreatedBy() *plugin.TValue[string] {
+	return &c.CreatedBy
+}
+
+func (c *mqlDockerImageHistoryStep) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlDockerImageHistoryStep) GetSize() *plugin.TValue[int64] {
+	return &c.Size
+}
+
+func (c *mqlDockerImageHistoryStep) GetEmptyLayer() *plugin.TValue[bool] {
+	return &c.EmptyLayer
+}
+
+func (c *mqlDockerImageHistoryStep) GetComment() *plugin.TValue[string] {
+	return &c.Comment
 }
 
 // mqlDockerContainer for the docker.container resource
@@ -91990,6 +97213,7 @@ type mqlDockerDaemon struct {
 	RegistryMirrors      plugin.TValue[[]any]
 	AuthorizationPlugins plugin.TValue[[]any]
 	Hosts                plugin.TValue[[]any]
+	Sockets              plugin.TValue[[]any]
 	Tls                  plugin.TValue[bool]
 	TlsVerify            plugin.TValue[bool]
 	TlsCaCert            plugin.TValue[*mqlFile]
@@ -92150,6 +97374,22 @@ func (c *mqlDockerDaemon) GetAuthorizationPlugins() *plugin.TValue[[]any] {
 func (c *mqlDockerDaemon) GetHosts() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Hosts, func() ([]any, error) {
 		return c.hosts()
+	})
+}
+
+func (c *mqlDockerDaemon) GetSockets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Sockets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("docker.daemon", c.__id, "sockets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.sockets()
 	})
 }
 
@@ -92399,6 +97639,7 @@ type mqlContainerd struct {
 	GrpcAddress                        plugin.TValue[string]
 	GrpcUid                            plugin.TValue[int64]
 	GrpcGid                            plugin.TValue[int64]
+	Socket                             plugin.TValue[*mqlFile]
 	GrpcTcpAddress                     plugin.TValue[string]
 	DisabledPlugins                    plugin.TValue[[]any]
 	SandboxImage                       plugin.TValue[string]
@@ -92576,6 +97817,22 @@ func (c *mqlContainerd) GetGrpcUid() *plugin.TValue[int64] {
 func (c *mqlContainerd) GetGrpcGid() *plugin.TValue[int64] {
 	return plugin.GetOrCompute[int64](&c.GrpcGid, func() (int64, error) {
 		return c.grpcGid()
+	})
+}
+
+func (c *mqlContainerd) GetSocket() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.Socket, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("containerd", c.__id, "socket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.socket()
 	})
 }
 
@@ -93417,6 +98674,7 @@ type mqlCrio struct {
 	StreamAddress              plugin.TValue[string]
 	StreamPort                 plugin.TValue[int64]
 	StreamTlsEnabled           plugin.TValue[bool]
+	Socket                     plugin.TValue[*mqlFile]
 }
 
 // createCrio creates a new instance of this resource
@@ -93622,6 +98880,22 @@ func (c *mqlCrio) GetStreamPort() *plugin.TValue[int64] {
 func (c *mqlCrio) GetStreamTlsEnabled() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.StreamTlsEnabled, func() (bool, error) {
 		return c.streamTlsEnabled()
+	})
+}
+
+func (c *mqlCrio) GetSocket() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.Socket, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("crio", c.__id, "socket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.socket()
 	})
 }
 
@@ -96253,6 +101527,8 @@ type mqlIptables struct {
 	InputPolicy   plugin.TValue[string]
 	ForwardPolicy plugin.TValue[string]
 	OutputPolicy  plugin.TValue[string]
+	Ruleset       plugin.TValue[[]any]
+	SavedRules    plugin.TValue[*mqlIptablesRulesFile]
 }
 
 // createIptables creates a new instance of this resource
@@ -96375,6 +101651,108 @@ func (c *mqlIptables) GetOutputPolicy() *plugin.TValue[string] {
 	})
 }
 
+func (c *mqlIptables) GetRuleset() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Ruleset, func() ([]any, error) {
+		return c.ruleset()
+	})
+}
+
+func (c *mqlIptables) GetSavedRules() *plugin.TValue[*mqlIptablesRulesFile] {
+	return plugin.GetOrCompute[*mqlIptablesRulesFile](&c.SavedRules, func() (*mqlIptablesRulesFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("iptables", c.__id, "savedRules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlIptablesRulesFile), nil
+			}
+		}
+
+		return c.savedRules()
+	})
+}
+
+// mqlIptablesRulesFile for the iptables.rulesFile resource
+type mqlIptablesRulesFile struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlIptablesRulesFileInternal it will be used here
+	Path          plugin.TValue[string]
+	File          plugin.TValue[*mqlFile]
+	Ruleset       plugin.TValue[[]any]
+	MatchesLoaded plugin.TValue[bool]
+}
+
+// createIptablesRulesFile creates a new instance of this resource
+func createIptablesRulesFile(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlIptablesRulesFile{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("iptables.rulesFile", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlIptablesRulesFile) MqlName() string {
+	return "iptables.rulesFile"
+}
+
+func (c *mqlIptablesRulesFile) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlIptablesRulesFile) GetPath() *plugin.TValue[string] {
+	return &c.Path
+}
+
+func (c *mqlIptablesRulesFile) GetFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.File, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("iptables.rulesFile", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.file()
+	})
+}
+
+func (c *mqlIptablesRulesFile) GetRuleset() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Ruleset, func() ([]any, error) {
+		return c.ruleset()
+	})
+}
+
+func (c *mqlIptablesRulesFile) GetMatchesLoaded() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.MatchesLoaded, func() (bool, error) {
+		return c.matchesLoaded()
+	})
+}
+
 // mqlIp6tables for the ip6tables resource
 type mqlIp6tables struct {
 	MqlRuntime *plugin.Runtime
@@ -96388,6 +101766,8 @@ type mqlIp6tables struct {
 	InputPolicy   plugin.TValue[string]
 	ForwardPolicy plugin.TValue[string]
 	OutputPolicy  plugin.TValue[string]
+	Ruleset       plugin.TValue[[]any]
+	SavedRules    plugin.TValue[*mqlIp6tablesRulesFile]
 }
 
 // createIp6tables creates a new instance of this resource
@@ -96507,6 +101887,108 @@ func (c *mqlIp6tables) GetForwardPolicy() *plugin.TValue[string] {
 func (c *mqlIp6tables) GetOutputPolicy() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.OutputPolicy, func() (string, error) {
 		return c.outputPolicy()
+	})
+}
+
+func (c *mqlIp6tables) GetRuleset() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Ruleset, func() ([]any, error) {
+		return c.ruleset()
+	})
+}
+
+func (c *mqlIp6tables) GetSavedRules() *plugin.TValue[*mqlIp6tablesRulesFile] {
+	return plugin.GetOrCompute[*mqlIp6tablesRulesFile](&c.SavedRules, func() (*mqlIp6tablesRulesFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ip6tables", c.__id, "savedRules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlIp6tablesRulesFile), nil
+			}
+		}
+
+		return c.savedRules()
+	})
+}
+
+// mqlIp6tablesRulesFile for the ip6tables.rulesFile resource
+type mqlIp6tablesRulesFile struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlIp6tablesRulesFileInternal it will be used here
+	Path          plugin.TValue[string]
+	File          plugin.TValue[*mqlFile]
+	Ruleset       plugin.TValue[[]any]
+	MatchesLoaded plugin.TValue[bool]
+}
+
+// createIp6tablesRulesFile creates a new instance of this resource
+func createIp6tablesRulesFile(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlIp6tablesRulesFile{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ip6tables.rulesFile", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlIp6tablesRulesFile) MqlName() string {
+	return "ip6tables.rulesFile"
+}
+
+func (c *mqlIp6tablesRulesFile) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlIp6tablesRulesFile) GetPath() *plugin.TValue[string] {
+	return &c.Path
+}
+
+func (c *mqlIp6tablesRulesFile) GetFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.File, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ip6tables.rulesFile", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.file()
+	})
+}
+
+func (c *mqlIp6tablesRulesFile) GetRuleset() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Ruleset, func() ([]any, error) {
+		return c.ruleset()
+	})
+}
+
+func (c *mqlIp6tablesRulesFile) GetMatchesLoaded() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.MatchesLoaded, func() (bool, error) {
+		return c.matchesLoaded()
 	})
 }
 
@@ -98952,6 +104434,64 @@ func (c *mqlIpfw) GetDefaultAccept() *plugin.TValue[bool] {
 	})
 }
 
+// mqlFreebsdUpdate for the freebsd.update resource
+type mqlFreebsdUpdate struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlFreebsdUpdateInternal
+	WorkDir        plugin.TValue[string]
+	PendingInstall plugin.TValue[bool]
+}
+
+// createFreebsdUpdate creates a new instance of this resource
+func createFreebsdUpdate(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlFreebsdUpdate{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("freebsd.update", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlFreebsdUpdate) MqlName() string {
+	return "freebsd.update"
+}
+
+func (c *mqlFreebsdUpdate) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlFreebsdUpdate) GetWorkDir() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.WorkDir, func() (string, error) {
+		return c.workDir()
+	})
+}
+
+func (c *mqlFreebsdUpdate) GetPendingInstall() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.PendingInstall, func() (bool, error) {
+		return c.pendingInstall()
+	})
+}
+
 // mqlGeli for the geli resource
 type mqlGeli struct {
 	MqlRuntime *plugin.Runtime
@@ -100262,11 +105802,12 @@ type mqlProcess struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlProcessInternal
-	Pid        plugin.TValue[int64]
-	State      plugin.TValue[string]
-	Executable plugin.TValue[string]
-	Command    plugin.TValue[string]
-	Flags      plugin.TValue[map[string]any]
+	Pid            plugin.TValue[int64]
+	State          plugin.TValue[string]
+	Executable     plugin.TValue[string]
+	Command        plugin.TValue[string]
+	Flags          plugin.TValue[map[string]any]
+	SelinuxContext plugin.TValue[*mqlSelinuxContext]
 }
 
 // createProcess creates a new instance of this resource
@@ -100331,6 +105872,22 @@ func (c *mqlProcess) GetCommand() *plugin.TValue[string] {
 func (c *mqlProcess) GetFlags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Flags, func() (map[string]any, error) {
 		return c.flags()
+	})
+}
+
+func (c *mqlProcess) GetSelinuxContext() *plugin.TValue[*mqlSelinuxContext] {
+	return plugin.GetOrCompute[*mqlSelinuxContext](&c.SelinuxContext, func() (*mqlSelinuxContext, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("process", c.__id, "selinuxContext")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlSelinuxContext), nil
+			}
+		}
+
+		return c.selinuxContext()
 	})
 }
 
@@ -100799,7 +106356,8 @@ type mqlWebsites struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlWebsitesInternal it will be used here
-	List plugin.TValue[[]any]
+	Domains plugin.TValue[[]any]
+	List    plugin.TValue[[]any]
 }
 
 // createWebsites creates a new instance of this resource
@@ -100834,6 +106392,22 @@ func (c *mqlWebsites) MqlID() string {
 	return c.__id
 }
 
+func (c *mqlWebsites) GetDomains() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Domains, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("websites", c.__id, "domains")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.domains()
+	})
+}
+
 func (c *mqlWebsites) GetList() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.List, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -100859,6 +106433,7 @@ type mqlWebsite struct {
 	Address      plugin.TValue[string]
 	Port         plugin.TValue[int64]
 	Tls          plugin.TValue[bool]
+	Domain       plugin.TValue[plugin.Resource]
 	Sources      plugin.TValue[[]any]
 	File         plugin.TValue[*mqlFile]
 	Certificates plugin.TValue[[]any]
@@ -100914,6 +106489,22 @@ func (c *mqlWebsite) GetPort() *plugin.TValue[int64] {
 
 func (c *mqlWebsite) GetTls() *plugin.TValue[bool] {
 	return &c.Tls
+}
+
+func (c *mqlWebsite) GetDomain() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Domain, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("website", c.__id, "domain")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.domain()
+	})
 }
 
 func (c *mqlWebsite) GetSources() *plugin.TValue[[]any] {
@@ -102668,6 +108259,170 @@ func (c *mqlLogindefs) GetParams() *plugin.TValue[map[string]any] {
 		}
 
 		return c.params(vargContent.Data)
+	})
+}
+
+// mqlUseradd for the useradd resource
+type mqlUseradd struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlUseraddInternal it will be used here
+}
+
+// createUseradd creates a new instance of this resource
+func createUseradd(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlUseradd{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("useradd", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlUseradd) MqlName() string {
+	return "useradd"
+}
+
+func (c *mqlUseradd) MqlID() string {
+	return c.__id
+}
+
+// mqlUseraddDefaults for the useradd.defaults resource
+type mqlUseraddDefaults struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlUseraddDefaultsInternal
+	File          plugin.TValue[*mqlFile]
+	Settings      plugin.TValue[map[string]any]
+	Inactive      plugin.TValue[int64]
+	Expire        plugin.TValue[string]
+	Shell         plugin.TValue[string]
+	Skel          plugin.TValue[string]
+	BaseDirectory plugin.TValue[string]
+	Group         plugin.TValue[*mqlGroup]
+}
+
+// createUseraddDefaults creates a new instance of this resource
+func createUseraddDefaults(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlUseraddDefaults{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("useradd.defaults", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlUseraddDefaults) MqlName() string {
+	return "useradd.defaults"
+}
+
+func (c *mqlUseraddDefaults) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlUseraddDefaults) GetFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.File, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("useradd.defaults", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.file()
+	})
+}
+
+func (c *mqlUseraddDefaults) GetSettings() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Settings, func() (map[string]any, error) {
+		return c.settings()
+	})
+}
+
+func (c *mqlUseraddDefaults) GetInactive() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.Inactive, func() (int64, error) {
+		return c.inactive()
+	})
+}
+
+func (c *mqlUseraddDefaults) GetExpire() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Expire, func() (string, error) {
+		return c.expire()
+	})
+}
+
+func (c *mqlUseraddDefaults) GetShell() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Shell, func() (string, error) {
+		return c.shell()
+	})
+}
+
+func (c *mqlUseraddDefaults) GetSkel() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Skel, func() (string, error) {
+		return c.skel()
+	})
+}
+
+func (c *mqlUseraddDefaults) GetBaseDirectory() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.BaseDirectory, func() (string, error) {
+		return c.baseDirectory()
+	})
+}
+
+func (c *mqlUseraddDefaults) GetGroup() *plugin.TValue[*mqlGroup] {
+	return plugin.GetOrCompute[*mqlGroup](&c.Group, func() (*mqlGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("useradd.defaults", c.__id, "group")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGroup), nil
+			}
+		}
+
+		return c.group()
 	})
 }
 
@@ -106074,6 +111829,75 @@ func (c *mqlSelinuxModule) GetPriority() *plugin.TValue[int64] {
 	return &c.Priority
 }
 
+// mqlSelinuxContext for the selinux.context resource
+type mqlSelinuxContext struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlSelinuxContextInternal it will be used here
+	Label plugin.TValue[string]
+	User  plugin.TValue[string]
+	Role  plugin.TValue[string]
+	Type  plugin.TValue[string]
+	Level plugin.TValue[string]
+}
+
+// createSelinuxContext creates a new instance of this resource
+func createSelinuxContext(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlSelinuxContext{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("selinux.context", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlSelinuxContext) MqlName() string {
+	return "selinux.context"
+}
+
+func (c *mqlSelinuxContext) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlSelinuxContext) GetLabel() *plugin.TValue[string] {
+	return &c.Label
+}
+
+func (c *mqlSelinuxContext) GetUser() *plugin.TValue[string] {
+	return &c.User
+}
+
+func (c *mqlSelinuxContext) GetRole() *plugin.TValue[string] {
+	return &c.Role
+}
+
+func (c *mqlSelinuxContext) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlSelinuxContext) GetLevel() *plugin.TValue[string] {
+	return &c.Level
+}
+
 // mqlPolkit for the polkit resource
 type mqlPolkit struct {
 	MqlRuntime *plugin.Runtime
@@ -107528,16 +113352,19 @@ func (c *mqlNfsMount) GetOptions() *plugin.TValue[[]any] {
 type mqlMountPoint struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlMountPointInternal it will be used here
-	Device      plugin.TValue[string]
-	Path        plugin.TValue[string]
-	Fstype      plugin.TValue[string]
-	Options     plugin.TValue[map[string]any]
-	Mounted     plugin.TValue[bool]
-	Size        plugin.TValue[int64]
-	Used        plugin.TValue[int64]
-	Available   plugin.TValue[int64]
-	BlockDevice plugin.TValue[*mqlLsblkEntry]
+	mqlMountPointInternal
+	Device              plugin.TValue[string]
+	Path                plugin.TValue[string]
+	Fstype              plugin.TValue[string]
+	Options             plugin.TValue[map[string]any]
+	Mounted             plugin.TValue[bool]
+	Size                plugin.TValue[int64]
+	Used                plugin.TValue[int64]
+	Available           plugin.TValue[int64]
+	BlockDevice         plugin.TValue[*mqlLsblkEntry]
+	UserQuotaEnabled    plugin.TValue[bool]
+	GroupQuotaEnabled   plugin.TValue[bool]
+	ProjectQuotaEnabled plugin.TValue[bool]
 }
 
 // createMountPoint creates a new instance of this resource
@@ -107628,6 +113455,24 @@ func (c *mqlMountPoint) GetBlockDevice() *plugin.TValue[*mqlLsblkEntry] {
 		}
 
 		return c.blockDevice()
+	})
+}
+
+func (c *mqlMountPoint) GetUserQuotaEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.UserQuotaEnabled, func() (bool, error) {
+		return c.userQuotaEnabled()
+	})
+}
+
+func (c *mqlMountPoint) GetGroupQuotaEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.GroupQuotaEnabled, func() (bool, error) {
+		return c.groupQuotaEnabled()
+	})
+}
+
+func (c *mqlMountPoint) GetProjectQuotaEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ProjectQuotaEnabled, func() (bool, error) {
+		return c.projectQuotaEnabled()
 	})
 }
 
@@ -109630,9 +115475,10 @@ type mqlPython struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlPythonInternal it will be used here
-	Path     plugin.TValue[string]
-	Packages plugin.TValue[[]any]
-	Toplevel plugin.TValue[[]any]
+	Path         plugin.TValue[string]
+	Packages     plugin.TValue[[]any]
+	Toplevel     plugin.TValue[[]any]
+	Interpreters plugin.TValue[[]any]
 }
 
 // createPython creates a new instance of this resource
@@ -109705,6 +115551,105 @@ func (c *mqlPython) GetToplevel() *plugin.TValue[[]any] {
 		}
 
 		return c.toplevel()
+	})
+}
+
+func (c *mqlPython) GetInterpreters() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Interpreters, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("python", c.__id, "interpreters")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.interpreters()
+	})
+}
+
+// mqlPythonInterpreter for the python.interpreter resource
+type mqlPythonInterpreter struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlPythonInterpreterInternal it will be used here
+	Path       plugin.TValue[string]
+	IsDefault  plugin.TValue[bool]
+	VirtualEnv plugin.TValue[bool]
+	Version    plugin.TValue[string]
+	File       plugin.TValue[*mqlFile]
+}
+
+// createPythonInterpreter creates a new instance of this resource
+func createPythonInterpreter(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlPythonInterpreter{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("python.interpreter", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlPythonInterpreter) MqlName() string {
+	return "python.interpreter"
+}
+
+func (c *mqlPythonInterpreter) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlPythonInterpreter) GetPath() *plugin.TValue[string] {
+	return &c.Path
+}
+
+func (c *mqlPythonInterpreter) GetIsDefault() *plugin.TValue[bool] {
+	return &c.IsDefault
+}
+
+func (c *mqlPythonInterpreter) GetVirtualEnv() *plugin.TValue[bool] {
+	return &c.VirtualEnv
+}
+
+func (c *mqlPythonInterpreter) GetVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Version, func() (string, error) {
+		return c.version()
+	})
+}
+
+func (c *mqlPythonInterpreter) GetFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.File, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("python.interpreter", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.file()
 	})
 }
 
@@ -120083,6 +126028,7 @@ type mqlWindowsHotpatch struct {
 	RebootlessUpdatesPolicy plugin.TValue[bool]
 	VbsConfigured           plugin.TValue[bool]
 	VbsRunning              plugin.TValue[bool]
+	Updates                 plugin.TValue[[]any]
 }
 
 // createWindowsHotpatch creates a new instance of this resource
@@ -120167,6 +126113,22 @@ func (c *mqlWindowsHotpatch) GetVbsConfigured() *plugin.TValue[bool] {
 func (c *mqlWindowsHotpatch) GetVbsRunning() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.VbsRunning, func() (bool, error) {
 		return c.vbsRunning()
+	})
+}
+
+func (c *mqlWindowsHotpatch) GetUpdates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Updates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("windows.hotpatch", c.__id, "updates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.updates()
 	})
 }
 
@@ -123423,7 +129385,7 @@ func (c *mqlWindowsAuditPolicySubcategory) GetExclusionSetting() *plugin.TValue[
 type mqlWindowsFirewall struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlWindowsFirewallInternal it will be used here
+	mqlWindowsFirewallInternal
 	Settings plugin.TValue[any]
 	Profiles plugin.TValue[[]any]
 	Rules    plugin.TValue[[]any]
@@ -123774,47 +129736,69 @@ func (c *mqlWindowsFirewallRule) GetProfiles() *plugin.TValue[[]any] {
 }
 
 func (c *mqlWindowsFirewallRule) GetProtocol() *plugin.TValue[string] {
-	return &c.Protocol
+	return plugin.GetOrCompute[string](&c.Protocol, func() (string, error) {
+		return c.protocol()
+	})
 }
 
 func (c *mqlWindowsFirewallRule) GetLocalPorts() *plugin.TValue[[]any] {
-	return &c.LocalPorts
+	return plugin.GetOrCompute[[]any](&c.LocalPorts, func() ([]any, error) {
+		return c.localPorts()
+	})
 }
 
 func (c *mqlWindowsFirewallRule) GetRemotePorts() *plugin.TValue[[]any] {
-	return &c.RemotePorts
+	return plugin.GetOrCompute[[]any](&c.RemotePorts, func() ([]any, error) {
+		return c.remotePorts()
+	})
 }
 
 func (c *mqlWindowsFirewallRule) GetLocalAddresses() *plugin.TValue[[]any] {
-	return &c.LocalAddresses
+	return plugin.GetOrCompute[[]any](&c.LocalAddresses, func() ([]any, error) {
+		return c.localAddresses()
+	})
 }
 
 func (c *mqlWindowsFirewallRule) GetRemoteAddresses() *plugin.TValue[[]any] {
-	return &c.RemoteAddresses
+	return plugin.GetOrCompute[[]any](&c.RemoteAddresses, func() ([]any, error) {
+		return c.remoteAddresses()
+	})
 }
 
 func (c *mqlWindowsFirewallRule) GetIcmpTypes() *plugin.TValue[[]any] {
-	return &c.IcmpTypes
+	return plugin.GetOrCompute[[]any](&c.IcmpTypes, func() ([]any, error) {
+		return c.icmpTypes()
+	})
 }
 
 func (c *mqlWindowsFirewallRule) GetProgram() *plugin.TValue[string] {
-	return &c.Program
+	return plugin.GetOrCompute[string](&c.Program, func() (string, error) {
+		return c.program()
+	})
 }
 
 func (c *mqlWindowsFirewallRule) GetServiceName() *plugin.TValue[string] {
-	return &c.ServiceName
+	return plugin.GetOrCompute[string](&c.ServiceName, func() (string, error) {
+		return c.serviceName()
+	})
 }
 
 func (c *mqlWindowsFirewallRule) GetInterfaceTypes() *plugin.TValue[[]any] {
-	return &c.InterfaceTypes
+	return plugin.GetOrCompute[[]any](&c.InterfaceTypes, func() ([]any, error) {
+		return c.interfaceTypes()
+	})
 }
 
 func (c *mqlWindowsFirewallRule) GetAuthorizedUsers() *plugin.TValue[string] {
-	return &c.AuthorizedUsers
+	return plugin.GetOrCompute[string](&c.AuthorizedUsers, func() (string, error) {
+		return c.authorizedUsers()
+	})
 }
 
 func (c *mqlWindowsFirewallRule) GetAuthorizedComputers() *plugin.TValue[string] {
-	return &c.AuthorizedComputers
+	return plugin.GetOrCompute[string](&c.AuthorizedComputers, func() (string, error) {
+		return c.authorizedComputers()
+	})
 }
 
 // mqlWindowsSmb for the windows.smb resource
@@ -133113,16 +139097,17 @@ func (c *mqlCrontab) GetFiles() *plugin.TValue[[]any] {
 type mqlCrontabEntry struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlCrontabEntryInternal it will be used here
-	LineNumber plugin.TValue[int64]
-	Minute     plugin.TValue[string]
-	Hour       plugin.TValue[string]
-	DayOfMonth plugin.TValue[string]
-	Month      plugin.TValue[string]
-	DayOfWeek  plugin.TValue[string]
-	User       plugin.TValue[string]
-	Command    plugin.TValue[string]
-	File       plugin.TValue[*mqlFile]
+	mqlCrontabEntryInternal
+	LineNumber   plugin.TValue[int64]
+	Minute       plugin.TValue[string]
+	Hour         plugin.TValue[string]
+	DayOfMonth   plugin.TValue[string]
+	Month        plugin.TValue[string]
+	DayOfWeek    plugin.TValue[string]
+	User         plugin.TValue[string]
+	Command      plugin.TValue[string]
+	File         plugin.TValue[*mqlFile]
+	CommandFiles plugin.TValue[[]any]
 }
 
 // createCrontabEntry creates a new instance of this resource
@@ -133196,6 +139181,22 @@ func (c *mqlCrontabEntry) GetCommand() *plugin.TValue[string] {
 
 func (c *mqlCrontabEntry) GetFile() *plugin.TValue[*mqlFile] {
 	return &c.File
+}
+
+func (c *mqlCrontabEntry) GetCommandFiles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CommandFiles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("crontab.entry", c.__id, "commandFiles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.commandFiles()
+	})
 }
 
 // mqlJetbrains for the jetbrains resource
@@ -135723,6 +141724,131 @@ func (c *mqlSolarisIpadmInterfaceProperty) GetPossible() *plugin.TValue[[]any] {
 	return &c.Possible
 }
 
+// mqlSolarisRouteadm for the solaris.routeadm resource
+type mqlSolarisRouteadm struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlSolarisRouteadmInternal it will be used here
+	Options plugin.TValue[[]any]
+}
+
+// createSolarisRouteadm creates a new instance of this resource
+func createSolarisRouteadm(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlSolarisRouteadm{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("solaris.routeadm", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlSolarisRouteadm) MqlName() string {
+	return "solaris.routeadm"
+}
+
+func (c *mqlSolarisRouteadm) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlSolarisRouteadm) GetOptions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Options, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("solaris.routeadm", c.__id, "options")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.options()
+	})
+}
+
+// mqlSolarisRouteadmOption for the solaris.routeadm.option resource
+type mqlSolarisRouteadmOption struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlSolarisRouteadmOptionInternal it will be used here
+	Name       plugin.TValue[string]
+	Persistent plugin.TValue[string]
+	Default    plugin.TValue[string]
+	Current    plugin.TValue[string]
+}
+
+// createSolarisRouteadmOption creates a new instance of this resource
+func createSolarisRouteadmOption(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlSolarisRouteadmOption{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("solaris.routeadm.option", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlSolarisRouteadmOption) MqlName() string {
+	return "solaris.routeadm.option"
+}
+
+func (c *mqlSolarisRouteadmOption) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlSolarisRouteadmOption) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlSolarisRouteadmOption) GetPersistent() *plugin.TValue[string] {
+	return &c.Persistent
+}
+
+func (c *mqlSolarisRouteadmOption) GetDefault() *plugin.TValue[string] {
+	return &c.Default
+}
+
+func (c *mqlSolarisRouteadmOption) GetCurrent() *plugin.TValue[string] {
+	return &c.Current
+}
+
 // mqlSolarisAudit for the solaris.audit resource
 type mqlSolarisAudit struct {
 	MqlRuntime *plugin.Runtime
@@ -136104,6 +142230,64 @@ func (c *mqlSolarisIpsPublisher) GetProxies() *plugin.TValue[map[string]any] {
 	return &c.Proxies
 }
 
+// mqlSolarisConsadm for the solaris.consadm resource
+type mqlSolarisConsadm struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlSolarisConsadmInternal it will be used here
+	ActiveDevices     plugin.TValue[[]any]
+	PersistentDevices plugin.TValue[[]any]
+}
+
+// createSolarisConsadm creates a new instance of this resource
+func createSolarisConsadm(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlSolarisConsadm{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("solaris.consadm", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlSolarisConsadm) MqlName() string {
+	return "solaris.consadm"
+}
+
+func (c *mqlSolarisConsadm) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlSolarisConsadm) GetActiveDevices() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ActiveDevices, func() ([]any, error) {
+		return c.activeDevices()
+	})
+}
+
+func (c *mqlSolarisConsadm) GetPersistentDevices() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PersistentDevices, func() ([]any, error) {
+		return c.persistentDevices()
+	})
+}
+
 // mqlSolarisCoreadm for the solaris.coreadm resource
 type mqlSolarisCoreadm struct {
 	MqlRuntime *plugin.Runtime
@@ -136243,6 +142427,57 @@ func (c *mqlSolarisCoreadm) GetRetentionPolicy() *plugin.TValue[string] {
 func (c *mqlSolarisCoreadm) GetSettings() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Settings, func() (map[string]any, error) {
 		return c.settings()
+	})
+}
+
+// mqlSolarisEeprom for the solaris.eeprom resource
+type mqlSolarisEeprom struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlSolarisEepromInternal it will be used here
+	Variables plugin.TValue[map[string]any]
+}
+
+// createSolarisEeprom creates a new instance of this resource
+func createSolarisEeprom(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlSolarisEeprom{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("solaris.eeprom", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlSolarisEeprom) MqlName() string {
+	return "solaris.eeprom"
+}
+
+func (c *mqlSolarisEeprom) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlSolarisEeprom) GetVariables() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Variables, func() (map[string]any, error) {
+		return c.variables()
 	})
 }
 
@@ -136414,6 +142649,131 @@ func (c *mqlSolarisSecurityExtension) GetRebootRequired() *plugin.TValue[bool] {
 
 func (c *mqlSolarisSecurityExtension) GetPending() *plugin.TValue[bool] {
 	return &c.Pending
+}
+
+// mqlSolarisPoweradm for the solaris.poweradm resource
+type mqlSolarisPoweradm struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlSolarisPoweradmInternal it will be used here
+	Properties plugin.TValue[[]any]
+}
+
+// createSolarisPoweradm creates a new instance of this resource
+func createSolarisPoweradm(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlSolarisPoweradm{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("solaris.poweradm", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlSolarisPoweradm) MqlName() string {
+	return "solaris.poweradm"
+}
+
+func (c *mqlSolarisPoweradm) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlSolarisPoweradm) GetProperties() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Properties, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("solaris.poweradm", c.__id, "properties")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.properties()
+	})
+}
+
+// mqlSolarisPoweradmProperty for the solaris.poweradm.property resource
+type mqlSolarisPoweradmProperty struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlSolarisPoweradmPropertyInternal it will be used here
+	Name     plugin.TValue[string]
+	Current  plugin.TValue[string]
+	Smf      plugin.TValue[string]
+	Platform plugin.TValue[string]
+}
+
+// createSolarisPoweradmProperty creates a new instance of this resource
+func createSolarisPoweradmProperty(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlSolarisPoweradmProperty{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("solaris.poweradm.property", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlSolarisPoweradmProperty) MqlName() string {
+	return "solaris.poweradm.property"
+}
+
+func (c *mqlSolarisPoweradmProperty) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlSolarisPoweradmProperty) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlSolarisPoweradmProperty) GetCurrent() *plugin.TValue[string] {
+	return &c.Current
+}
+
+func (c *mqlSolarisPoweradmProperty) GetSmf() *plugin.TValue[string] {
+	return &c.Smf
+}
+
+func (c *mqlSolarisPoweradmProperty) GetPlatform() *plugin.TValue[string] {
+	return &c.Platform
 }
 
 // mqlSolarisSecurityDefaultPasswd for the solaris.security.defaultPasswd resource
@@ -152935,6 +159295,185 @@ func (c *mqlJavaSecurityConfigs) GetList() *plugin.TValue[[]any] {
 	})
 }
 
+// mqlJavaRuntimes for the java.runtimes resource
+type mqlJavaRuntimes struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlJavaRuntimesInternal
+	Homes plugin.TValue[[]any]
+	List  plugin.TValue[[]any]
+}
+
+// createJavaRuntimes creates a new instance of this resource
+func createJavaRuntimes(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlJavaRuntimes{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("java.runtimes", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlJavaRuntimes) MqlName() string {
+	return "java.runtimes"
+}
+
+func (c *mqlJavaRuntimes) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlJavaRuntimes) GetHomes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Homes, func() ([]any, error) {
+		return c.homes()
+	})
+}
+
+func (c *mqlJavaRuntimes) GetList() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.List, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("java.runtimes", c.__id, "list")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		vargHomes := c.GetHomes()
+		if vargHomes.Error != nil {
+			return nil, vargHomes.Error
+		}
+
+		return c.list(vargHomes.Data)
+	})
+}
+
+// mqlJavaRuntime for the java.runtime resource
+type mqlJavaRuntime struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlJavaRuntimeInternal
+	Home           plugin.TValue[string]
+	IsDefault      plugin.TValue[bool]
+	Version        plugin.TValue[string]
+	RuntimeVersion plugin.TValue[string]
+	Vendor         plugin.TValue[string]
+	VendorVersion  plugin.TValue[string]
+	Release        plugin.TValue[map[string]any]
+	File           plugin.TValue[*mqlFile]
+}
+
+// createJavaRuntime creates a new instance of this resource
+func createJavaRuntime(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlJavaRuntime{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("java.runtime", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlJavaRuntime) MqlName() string {
+	return "java.runtime"
+}
+
+func (c *mqlJavaRuntime) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlJavaRuntime) GetHome() *plugin.TValue[string] {
+	return &c.Home
+}
+
+func (c *mqlJavaRuntime) GetIsDefault() *plugin.TValue[bool] {
+	return &c.IsDefault
+}
+
+func (c *mqlJavaRuntime) GetVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Version, func() (string, error) {
+		return c.version()
+	})
+}
+
+func (c *mqlJavaRuntime) GetRuntimeVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.RuntimeVersion, func() (string, error) {
+		return c.runtimeVersion()
+	})
+}
+
+func (c *mqlJavaRuntime) GetVendor() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Vendor, func() (string, error) {
+		return c.vendor()
+	})
+}
+
+func (c *mqlJavaRuntime) GetVendorVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.VendorVersion, func() (string, error) {
+		return c.vendorVersion()
+	})
+}
+
+func (c *mqlJavaRuntime) GetRelease() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Release, func() (map[string]any, error) {
+		return c.release()
+	})
+}
+
+func (c *mqlJavaRuntime) GetFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.File, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("java.runtime", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.file()
+	})
+}
+
 // mqlAixInittab for the aix.inittab resource
 type mqlAixInittab struct {
 	MqlRuntime *plugin.Runtime
@@ -153748,8 +160287,11 @@ func (c *mqlAixSecurityLimit) GetNofilesHard() *plugin.TValue[int64] {
 type mqlAixSecurityPasswd struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlAixSecurityPasswdInternal it will be used here
-	List plugin.TValue[[]any]
+	mqlAixSecurityPasswdInternal
+	Missing    plugin.TValue[[]any]
+	Orphaned   plugin.TValue[[]any]
+	Unshadowed plugin.TValue[[]any]
+	List       plugin.TValue[[]any]
 }
 
 // createAixSecurityPasswd creates a new instance of this resource
@@ -153789,6 +160331,54 @@ func (c *mqlAixSecurityPasswd) MqlID() string {
 	return c.__id
 }
 
+func (c *mqlAixSecurityPasswd) GetMissing() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Missing, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aix.security.passwd", c.__id, "missing")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.missing()
+	})
+}
+
+func (c *mqlAixSecurityPasswd) GetOrphaned() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Orphaned, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aix.security.passwd", c.__id, "orphaned")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.orphaned()
+	})
+}
+
+func (c *mqlAixSecurityPasswd) GetUnshadowed() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Unshadowed, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aix.security.passwd", c.__id, "unshadowed")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.unshadowed()
+	})
+}
+
 func (c *mqlAixSecurityPasswd) GetList() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.List, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -153810,12 +160400,13 @@ type mqlAixSecurityPasswdEntry struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlAixSecurityPasswdEntryInternal it will be used here
-	Name          plugin.TValue[string]
-	User          plugin.TValue[*mqlUser]
-	State         plugin.TValue[string]
-	HashAlgorithm plugin.TValue[string]
-	LastUpdate    plugin.TValue[*time.Time]
-	Flags         plugin.TValue[[]any]
+	Name              plugin.TValue[string]
+	User              plugin.TValue[*mqlUser]
+	State             plugin.TValue[string]
+	HashAlgorithm     plugin.TValue[string]
+	LastUpdate        plugin.TValue[*time.Time]
+	Flags             plugin.TValue[[]any]
+	InvalidAttributes plugin.TValue[[]any]
 }
 
 // createAixSecurityPasswdEntry creates a new instance of this resource
@@ -153884,6 +160475,10 @@ func (c *mqlAixSecurityPasswdEntry) GetLastUpdate() *plugin.TValue[*time.Time] {
 
 func (c *mqlAixSecurityPasswdEntry) GetFlags() *plugin.TValue[[]any] {
 	return &c.Flags
+}
+
+func (c *mqlAixSecurityPasswdEntry) GetInvalidAttributes() *plugin.TValue[[]any] {
+	return &c.InvalidAttributes
 }
 
 // mqlAixTrustedExecution for the aix.trustedExecution resource

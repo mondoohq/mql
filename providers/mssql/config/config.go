@@ -14,7 +14,7 @@ var Config = plugin.Provider{
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root:    "mssql",
 	ID:      "go.mondoo.com/mql/providers/mssql",
-	Version: "14.1.1",
+	Version: "14.1.2",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
@@ -111,7 +111,7 @@ Examples:
 					Long:    "auth",
 					Type:    plugin.FlagType_String,
 					Default: "sql",
-					Desc:    "Authentication mode: sql, windows, kerberos, or azure",
+					Desc:    "Authentication mode: sql, windows, or azure",
 					// Not persisted to the CLI config: cnquery's own config
 					// reserves the top-level `auth` key for an authentication
 					// map, and binding a string flag onto it makes every

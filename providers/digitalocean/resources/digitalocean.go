@@ -6,6 +6,7 @@ package resources
 import (
 	"context"
 	"errors"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -73,6 +74,53 @@ func initDigitaloceanAccount(runtime *plugin.Runtime, args map[string]*llx.RawDa
 	args["teamUuid"] = llx.StringData(teamUuid)
 	args["teamName"] = llx.StringData(teamName)
 	return args, nil, nil
+}
+
+func (r *mqlDigitaloceanAccount) resourceLimits() ([]any, error) {
+	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
+	client := conn.Client()
+
+	limits, err := paginate(context.Background(), func(c context.Context, o *godo.ListOptions) ([]godo.ResourceLimit, *godo.Response, error) {
+		return client.Account.ResourceLimits(c, &godo.ResourceLimitsListOptions{ListOptions: *o})
+	})
+	if err != nil {
+		return nil, classifyDoError(err)
+	}
+
+	out := make([]any, 0, len(limits))
+	for i := range limits {
+		args, err := accountResourceLimitArgs(&limits[i])
+		if err != nil {
+			return nil, err
+		}
+		res, err := CreateResource(r.MqlRuntime, "digitalocean.account.resourceLimit", args)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
+}
+
+// accountResourceLimitArgs maps one resource limit. A product and resource
+// name the limit, so together they key it. A limit beyond the int64 range
+// is capped there rather than wrapping to a negative number.
+func accountResourceLimitArgs(l *godo.ResourceLimit) (map[string]*llx.RawData, error) {
+	id, err := resourceID("digitalocean.account.resourceLimit", "product="+l.Product, "resource="+l.Resource)
+	if err != nil {
+		return nil, err
+	}
+	limit := int64(math.MaxInt64)
+	if l.Limit <= math.MaxInt64 {
+		limit = int64(l.Limit)
+	}
+	return map[string]*llx.RawData{
+		"__id":     llx.StringData(id),
+		"product":  stringOrNull(l.Product),
+		"resource": stringOrNull(l.Resource),
+		"limit":    llx.IntData(limit),
+		"unit":     stringOrNull(l.Unit),
+	}, nil
 }
 
 func toStringSlice(s []string) []any {

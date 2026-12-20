@@ -332,6 +332,8 @@ func specRestrictedRunAsUser(spec *corev1.PodSpec) bool {
 
 // pssSeccompAllowed reports whether a seccomp profile type is one the Pod
 // Security Standards accept when it is set: RuntimeDefault or Localhost.
+// OCI is not accepted: pod-security-admission v0.38.0 rejects it at baseline,
+// and a Kubernetes 1.38 API server denied a pod with an OCI profile.
 func pssSeccompAllowed(p *corev1.SeccompProfile) bool {
 	return p.Type == corev1.SeccompProfileTypeRuntimeDefault || p.Type == corev1.SeccompProfileTypeLocalhost
 }
@@ -398,9 +400,27 @@ func specRestrictedCapabilities(spec *corev1.PodSpec) bool {
 	return true
 }
 
+// specRestrictedCgroupOptions reports whether every container leaves
+// cgroupOptions.mountMode unset or ReadOnly. Restricted forbids a writable
+// cgroup filesystem since Kubernetes 1.38; the upstream check does not exempt
+// Windows pods.
+func specRestrictedCgroupOptions(spec *corev1.PodSpec) bool {
+	for _, c := range allWorkloadContainers(spec) {
+		if c.SecurityContext == nil || c.SecurityContext.CgroupOptions == nil {
+			continue
+		}
+		m := c.SecurityContext.CgroupOptions.MountMode
+		if m != nil && *m != corev1.CgroupMountModeReadOnly {
+			return false
+		}
+	}
+	return true
+}
+
 func specMeetsPodSecurityRestricted(spec *corev1.PodSpec) bool {
 	return specMeetsPodSecurityBaseline(spec) &&
 		specRestrictedVolumeTypes(spec) &&
+		specRestrictedCgroupOptions(spec) &&
 		// Since Kubernetes 1.35 a pod with its own user namespace
 		// (hostUsers: false) may run as UID 0, which maps to an unprivileged
 		// user on the node.

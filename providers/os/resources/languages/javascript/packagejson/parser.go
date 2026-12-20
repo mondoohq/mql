@@ -31,6 +31,7 @@ type packageJson struct {
 	Engines         enginesField          `json:"engines"`
 	CPU             []string              `json:"cpu"`
 	OS              []string              `json:"os"`
+	Workspaces      workspacesField       `json:"workspaces"`
 
 	// evidence is a list of file paths where the package.json was found
 	evidence []string `json:"-"`
@@ -60,6 +61,47 @@ func (v *versionField) UnmarshalJSON(data []byte) error {
 	case json.Number:
 		*v = versionField(t.String())
 	}
+	return nil
+}
+
+// workspacesField is the `workspaces` field of a package.json. npm and yarn
+// read it as an array of globs:
+//
+//	"workspaces": ["packages/*"]
+//
+// yarn classic also reads an object whose `packages` member is that array,
+// next to its own options such as `nohoist`:
+//
+//	"workspaces": { "packages": ["packages/*"], "nohoist": ["**/react"] }
+//
+// Both forms are read. Any other shape, and any member that is not a non-empty
+// string, declares no workspace this can read; it is dropped instead of failing
+// the whole file.
+type workspacesField []string
+
+func (w *workspacesField) UnmarshalJSON(data []byte) error {
+	*w = nil
+
+	var raw any
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+
+	if obj, ok := raw.(map[string]any); ok {
+		raw = obj["packages"]
+	}
+	list, ok := raw.([]any)
+	if !ok {
+		return nil
+	}
+
+	var patterns workspacesField
+	for _, item := range list {
+		if s, ok := item.(string); ok && s != "" {
+			patterns = append(patterns, s)
+		}
+	}
+	*w = patterns
 	return nil
 }
 

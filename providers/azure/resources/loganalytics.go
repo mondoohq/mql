@@ -298,6 +298,7 @@ func (a *mqlAzureSubscriptionMonitorServiceWorkspace) features() (*mqlAzureSubsc
 			"clusterResourceId":                           llx.StringDataPtr(feat.ClusterResourceID),
 			"unifiedSentinelBillingOnly":                  llx.BoolDataPtr(feat.UnifiedSentinelBillingOnly),
 			"associations":                                llx.ArrayData(associations, types.String),
+			"dataAuthorizationModeEnabled":                llx.BoolDataPtr(feat.DataAuthorizationMode),
 		})
 	if err != nil {
 		return nil, err
@@ -613,6 +614,7 @@ func (a *mqlAzureSubscriptionMonitorServiceWorkspace) tables() ([]any, error) {
 			}
 
 			var plan, lastPlanModifiedDate, provisioningState string
+			var protectionLevel *string
 			var retentionInDays, totalRetentionInDays, archiveRetentionInDays int64
 			var retentionInDaysAsDefault, totalRetentionInDaysAsDefault bool
 			var schema, restoredLogs, searchResults, resultStatistics any
@@ -626,6 +628,7 @@ func (a *mqlAzureSubscriptionMonitorServiceWorkspace) tables() ([]any, error) {
 				if t.Properties.ProvisioningState != nil {
 					provisioningState = string(*t.Properties.ProvisioningState)
 				}
+				protectionLevel = stringEnumPtr(t.Properties.ProtectionLevel)
 				if t.Properties.RetentionInDays != nil {
 					retentionInDays = int64(*t.Properties.RetentionInDays)
 				}
@@ -676,6 +679,7 @@ func (a *mqlAzureSubscriptionMonitorServiceWorkspace) tables() ([]any, error) {
 					"totalRetentionInDaysAsDefault": llx.BoolData(totalRetentionInDaysAsDefault),
 					"lastPlanModifiedDate":          llx.StringData(lastPlanModifiedDate),
 					"provisioningState":             llx.StringData(provisioningState),
+					"protectionLevel":               llx.StringDataPtr(protectionLevel),
 					"schema":                        llx.DictData(schema),
 					"restoredLogs":                  llx.DictData(restoredLogs),
 					"searchResults":                 llx.DictData(searchResults),
@@ -704,6 +708,125 @@ type mqlAzureSubscriptionMonitorServiceWorkspaceTableInternal struct {
 }
 
 func (a *mqlAzureSubscriptionMonitorServiceWorkspaceTable) systemMetadata() (*mqlAzureSubscriptionSystemData, error) {
+	return systemMetadataFromRaw(a.MqlRuntime, a.Id.Data, a.cacheSystemData, &a.SystemMetadata)
+}
+
+// summaryRules lists the summary rules of the workspace.
+func (a *mqlAzureSubscriptionMonitorServiceWorkspace) summaryRules() ([]any, error) {
+	conn, ok := a.MqlRuntime.Connection.(*connection.AzureConnection)
+	if !ok {
+		return nil, errors.New("invalid connection provided, it is not an Azure connection")
+	}
+	resourceID, err := ParseResourceID(a.Id.Data)
+	if err != nil {
+		return nil, err
+	}
+	workspaceName, err := resourceID.Component("workspaces")
+	if err != nil {
+		return nil, err
+	}
+	client, err := armoperationalinsights.NewSummaryLogsClient(resourceID.SubscriptionID, conn.Token(), &arm.ClientOptions{
+		ClientOptions: conn.ClientOptions(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	ctx := context.Background()
+	pager := client.NewListByWorkspacePager(resourceID.ResourceGroup, workspaceName, nil)
+	res := []any{}
+	for pager.More() {
+		page, err := pager.NextPage(ctx)
+		if err != nil {
+			return nil, classifyAzureRefusal(err, "Microsoft.OperationalInsights/workspaces/summaryLogs/read")
+		}
+		for _, rule := range page.Value {
+			r, err := summaryRuleToMql(a.MqlRuntime, rule)
+			if err != nil {
+				return nil, err
+			}
+			if r != nil {
+				res = append(res, r)
+			}
+		}
+	}
+	return res, nil
+}
+
+// summaryRuleArgs builds the summary rule fields. Values the service did not
+// send stay null rather than reading as an empty string, zero, or year 1.
+func summaryRuleArgs(rule *armoperationalinsights.SummaryLogs) map[string]*llx.RawData {
+	args := map[string]*llx.RawData{
+		"id":                llx.StringDataPtr(rule.ID),
+		"name":              llx.StringDataPtr(rule.Name),
+		"type":              llx.StringDataPtr(rule.Type),
+		"displayName":       llx.NilData,
+		"description":       llx.NilData,
+		"ruleType":          llx.NilData,
+		"active":            llx.NilData,
+		"provisioningState": llx.NilData,
+		"statusCode":        llx.NilData,
+		"query":             llx.NilData,
+		"destinationTable":  llx.NilData,
+		"binSizeMinutes":    llx.NilData,
+		"binDelaySeconds":   llx.NilData,
+		"binStartAt":        llx.NilData,
+		"timeSelector":      llx.NilData,
+	}
+	props := rule.Properties
+	if props == nil {
+		return args
+	}
+	args["displayName"] = llx.StringDataPtr(props.DisplayName)
+	args["description"] = llx.StringDataPtr(props.Description)
+	args["ruleType"] = llx.StringDataPtr(stringEnumPtr(props.RuleType))
+	args["active"] = llx.BoolDataPtr(props.IsActive)
+	args["provisioningState"] = llx.StringDataPtr(stringEnumPtr(props.ProvisioningState))
+	args["statusCode"] = llx.StringDataPtr(stringEnumPtr(props.StatusCode))
+	if def := props.RuleDefinition; def != nil {
+		args["query"] = llx.StringDataPtr(def.Query)
+		args["destinationTable"] = llx.StringDataPtr(def.DestinationTable)
+		args["binSizeMinutes"] = intDataPtr32(def.BinSize)
+		args["binDelaySeconds"] = intDataPtr32(def.BinDelay)
+		args["binStartAt"] = llx.TimeDataPtr(def.BinStartTime)
+		args["timeSelector"] = llx.StringDataPtr(stringEnumPtr(def.TimeSelector))
+	}
+	return args
+}
+
+// summaryRuleToMql builds one summary rule. A rule without an ARM ID has no
+// cache key and is skipped (nil, nil).
+func summaryRuleToMql(runtime *plugin.Runtime, rule *armoperationalinsights.SummaryLogs) (*mqlAzureSubscriptionMonitorServiceWorkspaceSummaryRule, error) {
+	if rule == nil || rule.ID == nil || *rule.ID == "" {
+		return nil, nil
+	}
+	args := summaryRuleArgs(rule)
+	identity := orZero(rule.Identity)
+	if err := setResourceIdentity(runtime, args, sortedUserAssignedIdentityIDs(identity.UserAssignedIdentities),
+		identityType(identity.Type), identityPrincipalId(identity.PrincipalID), identityTenantId(identity.TenantID)); err != nil {
+		return nil, err
+	}
+	r, err := CreateResource(runtime, ResourceAzureSubscriptionMonitorServiceWorkspaceSummaryRule, args)
+	if err != nil {
+		return nil, err
+	}
+	mqlRule := r.(*mqlAzureSubscriptionMonitorServiceWorkspaceSummaryRule)
+	sysData, err := convert.JsonToDict(rule.SystemData)
+	if err != nil {
+		return nil, err
+	}
+	mqlRule.cacheSystemData = sysData
+	return mqlRule, nil
+}
+
+type mqlAzureSubscriptionMonitorServiceWorkspaceSummaryRuleInternal struct {
+	cacheSystemData any
+}
+
+func (a *mqlAzureSubscriptionMonitorServiceWorkspaceSummaryRule) id() (string, error) {
+	return a.Id.Data, nil
+}
+
+func (a *mqlAzureSubscriptionMonitorServiceWorkspaceSummaryRule) systemMetadata() (*mqlAzureSubscriptionSystemData, error) {
 	return systemMetadataFromRaw(a.MqlRuntime, a.Id.Data, a.cacheSystemData, &a.SystemMetadata)
 }
 

@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	ole "github.com/go-ole/go-ole"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -99,6 +100,30 @@ func TestQueryNoRowsLive(t *testing.T) {
 	rows, err := Query("SELECT Name FROM Win32_Service WHERE Name = 'no-such-service-mql'", "Name")
 	require.NoError(t, err)
 	assert.Empty(t, rows)
+}
+
+// A failed query must not read as one that matched nothing: to a caller an
+// empty list is an answer.
+func TestQueryFailuresLive(t *testing.T) {
+	for name, q := range map[string]string{
+		"syntax error":     "SELECT FROM WHERE",
+		"unknown class":    "SELECT Name FROM Win32_NoSuchClassMql",
+		"unknown property": "SELECT Name FROM Win32_Service WHERE NoSuchProperty = 1",
+	} {
+		rows, err := Query(q, "Name")
+		assert.Error(t, err, name)
+		assert.Nil(t, rows, name)
+	}
+
+	_, err := QueryNamespace(`root\NoSuchNamespaceMql`, "SELECT Name FROM Win32_Service", "Name")
+	assert.Error(t, err)
+}
+
+func TestEnumError(t *testing.T) {
+	assert.NoError(t, enumError(nil))
+	assert.NoError(t, enumError(ole.NewError(1)), "S_FALSE ends the rows")
+	assert.Error(t, enumError(ole.NewError(0x80041003)), "WBEM_E_ACCESS_DENIED")
+	assert.Error(t, enumError(errors.New("other")))
 }
 
 // Queries from several goroutines each set COM up on their own locked thread.

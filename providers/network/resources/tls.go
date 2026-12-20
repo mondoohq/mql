@@ -51,6 +51,12 @@ func connTlsPort(conn *connection.HostConnection) int64 {
 }
 
 func initTls(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	// a connection is implicit TLS unless its creator names the protocol that
+	// upgrades it (smtp.tls does)
+	if _, ok := args["startTls"]; !ok {
+		args["startTls"] = llx.StringData("")
+	}
+
 	// if the socket is set already, we have nothing else to do
 	if _, ok := args["socket"]; ok {
 		return args, nil, nil
@@ -123,9 +129,14 @@ type mqlTlsInternal struct {
 	// during TLS detection, if we find any issue, we record it here
 	Error error
 	// cached stdlib TLS connection state for negotiated* fields
-	connState     *tls.ConnectionState
-	connStateErr  error
-	connStateDone bool
+	connState *tls.ConnectionState
+	// handshake13 caches readTLS13Handshake, which certificates and the
+	// negotiated parameters share.
+	handshake13     *tlsshake.Handshake13
+	handshake13Err  error
+	handshake13Done bool
+	connStateErr    error
+	connStateDone   bool
 }
 
 // id carries the domain name when it is not the socket's own address: one host
@@ -135,6 +146,11 @@ func (s *mqlTls) id() (string, error) {
 	id := "tls+" + s.Socket.Data.__id
 	if s.DomainName.Data != "" && s.DomainName.Data != s.Socket.Data.Address.Data {
 		id += "+" + s.DomainName.Data
+	}
+	// a STARTTLS connection is a different handshake from implicit TLS on the
+	// same socket
+	if s.StartTls.Data != "" {
+		id += "+starttls=" + s.StartTls.Data
 	}
 	return id, nil
 }
@@ -420,23 +436,18 @@ func (s *mqlTls) extensions(params any) ([]any, error) {
 // returned as nonSniErr, and a server that refuses such clients with a TLS
 // alert, as Cloudflare does, presents no certificate to them at all, so that
 // case yields no non-SNI certificates and no error.
-func gatherTlsCertificates(proto, host, port, domainName string) (sniCerts, nonSniCerts []*x509.Certificate, nonSniErr, err error) {
+func gatherTlsCertificates(proto, host, port, domainName string, upgrade func(net.Conn) error) (sniCerts, nonSniCerts []*x509.Certificate, nonSniErr, err error) {
 	isSNIcert := map[string]struct{}{}
-	dialer := &net.Dialer{Timeout: DefaultDialerTimeout}
 	addr := net.JoinHostPort(host, port)
 	log.Trace().
 		Str("address", addr).
 		Str("domain_name", domainName).
 		Dur("timeout", DefaultDialerTimeout).
 		Msg("network.tls> gathering tls certificates")
-	// Every version and suite Go implements, so a legacy server's certificate can still be
-	// read and judged; the server picks what is negotiated. Nothing secret is sent.
-	conn, err := tls.DialWithDialer(dialer, proto, addr, &tls.Config{ // nosemgrep: go-insecure-tls
+	conn, err := dialTLSClient(proto, addr, &tls.Config{
 		InsecureSkipVerify: true,
-		ServerName:         domainName,
-		MinVersion:         tls.VersionTLS10,
-		CipherSuites:       connection.LegacyCipherSuites(),
-	})
+		ServerName:         sniName(domainName, host),
+	}, upgrade)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -449,7 +460,7 @@ func gatherTlsCertificates(proto, host, port, domainName string) (sniCerts, nonS
 	}
 
 	nonSniCerts = []*x509.Certificate{}
-	potentialNonSniCerts, err := nonSniPeerCertificates(dialer, proto, addr)
+	potentialNonSniCerts, err := nonSniPeerCertificates(proto, addr, upgrade)
 	if err != nil {
 		// crypto/tls reports an alert the server sent as a "remote error".
 		var opErr *net.OpError
@@ -468,31 +479,88 @@ func gatherTlsCertificates(proto, host, port, domainName string) (sniCerts, nonS
 }
 
 // nonSniPeerCertificates returns the certificates the server presents to a
-// client that sends no SNI. It cannot use tls.DialWithDialer, which sets
-// ServerName from the address and so sends the host name as SNI; tls.Client
-// over a plain connection leaves it empty. The dialer's timeout covers the
-// handshake too, as it does in tls.DialWithDialer.
-func nonSniPeerCertificates(dialer *net.Dialer, proto, addr string) ([]*x509.Certificate, error) {
-	raw, err := dialer.Dial(proto, addr)
+// client that sends no SNI: an empty ServerName leaves the extension out.
+func nonSniPeerCertificates(proto, addr string, upgrade func(net.Conn) error) ([]*x509.Certificate, error) {
+	conn, err := dialTLSClient(proto, addr, &tls.Config{InsecureSkipVerify: true}, upgrade)
 	if err != nil {
 		return nil, err
 	}
-	defer raw.Close()
-	if dialer.Timeout > 0 {
-		if err := raw.SetDeadline(time.Now().Add(dialer.Timeout)); err != nil {
+	defer conn.Close()
+	return conn.ConnectionState().PeerCertificates, nil
+}
+
+// sniName is the server name Go's TLS client sends: the domain name under
+// test, else the dialed host, as tls.Dial derives it from the address. An IP
+// address there sends no SNI.
+func sniName(domainName, host string) string {
+	if domainName != "" {
+		return domainName
+	}
+	return host
+}
+
+// dialTCP connects to addr, runs upgrade when it is set, and leaves the
+// connection with DefaultDialerTimeout to complete the handshake that follows.
+// upgrade is the exchange an application protocol needs before TLS, such as
+// SMTP's EHLO and STARTTLS; nil for a port that speaks TLS from the first byte.
+func dialTCP(proto, addr string, upgrade func(net.Conn) error) (net.Conn, error) {
+	conn, err := (&net.Dialer{Timeout: DefaultDialerTimeout}).Dial(proto, addr)
+	if err != nil {
+		return nil, err
+	}
+	if upgrade != nil {
+		if err := conn.SetDeadline(time.Now().Add(tlsshake.StartTLSTimeout)); err != nil {
+			conn.Close()
+			return nil, err
+		}
+		if err := upgrade(conn); err != nil {
+			conn.Close()
 			return nil, err
 		}
 	}
-	// As in gatherTlsCertificates: every version and suite, to read a legacy server's certificate.
-	conn := tls.Client(raw, &tls.Config{ // nosemgrep: go-insecure-tls
-		InsecureSkipVerify: true,
-		MinVersion:         tls.VersionTLS10,
-		CipherSuites:       connection.LegacyCipherSuites(),
-	})
-	if err := conn.Handshake(); err != nil {
+	if err := conn.SetDeadline(time.Now().Add(DefaultDialerTimeout)); err != nil {
+		conn.Close()
 		return nil, err
 	}
-	return conn.ConnectionState().PeerCertificates, nil
+	return conn, nil
+}
+
+// dialTLSClient completes Go's TLS client handshake over dialTCP. The deadline
+// dialTCP set covers the handshake, as the dialer's timeout does in tls.Dial.
+//
+// The handshake offers every version and suite Go implements, so a legacy
+// server's certificate and connection state can still be read and judged. Go
+// leaves RSA key exchange and 3DES out of a client's defaults, and since Go 1.27
+// no GODEBUG puts them back: they are offered only when the config lists them.
+// The server still picks what is negotiated, TLS 1.3 ignores the suite list, and
+// nothing secret is sent over these connections.
+func dialTLSClient(proto, addr string, conf *tls.Config, upgrade func(net.Conn) error) (*tls.Conn, error) {
+	raw, err := dialTCP(proto, addr, upgrade)
+	if err != nil {
+		return nil, err
+	}
+	conf = conf.Clone()
+	conf.MinVersion = tls.VersionTLS10                  // nosemgrep: go-insecure-tls
+	conf.CipherSuites = connection.LegacyCipherSuites() // nosemgrep: go-insecure-tls
+	conn := tls.Client(raw, conf)
+	if err := conn.Handshake(); err != nil {
+		raw.Close()
+		return nil, err
+	}
+	return conn, nil
+}
+
+// upgrade is the exchange that precedes every handshake on this connection,
+// nil when the endpoint speaks TLS from the first byte.
+func (s *mqlTls) upgrade() (func(net.Conn) error, error) {
+	switch s.StartTls.Data {
+	case "":
+		return nil, nil
+	case "smtp":
+		return smtpStartTLS, nil
+	default:
+		return nil, errors.New("unsupported startTls protocol: " + s.StartTls.Data)
+	}
 }
 
 // explainRefusedHandshake adds the likely cause to a handshake_failure alert
@@ -618,7 +686,14 @@ func (s *mqlTls) unsafeTLSTest(socket *mqlSocket, domainName string) error {
 	port := socket.Port.Data
 	proto := socket.Protocol.Data
 
+	upgrade, err := s.upgrade()
+	if err != nil {
+		s.tlsEnabled = new(false)
+		s.Error = err
+		return err
+	}
 	s.tester = tlsshake.New(proto, domainName, host, int(port))
+	s.tester.StartTLS = upgrade
 	if err := s.tester.Test(tlsshake.DefaultScanConfig()); err != nil {
 
 		log.Debug().
@@ -677,6 +752,84 @@ func (s *mqlTls) TLSEnabled(socket *mqlSocket, domainName string) (enabled bool,
 
 	return
 }
+
+// certificatesWithFallback returns the leaf chain to report. It prefers the
+// chain the live crypto/tls connection negotiated. When that handshake failed,
+// it falls back to the chain the handshake tester already read off the wire
+// during detection.
+//
+// The fallback matters for an endpoint that offers only RSA key exchange or
+// 3DES. Go 1.27 removed both from its TLS client, and no GODEBUG restores them,
+// so tls.DialWithDialer cannot complete a handshake and gatherTlsCertificates
+// returns nothing. The handshake tester speaks the protocol on a raw
+// connection and does not depend on crypto/tls negotiating a shared suite, so
+// it still receives and parses the server's Certificate message. Surfacing that
+// chain lets such legacy endpoints report certificate posture instead of
+// leaving every certificate check unevaluated. The live chain is still
+// preferred whenever it is available, because it is the chain the reported
+// connection parameters describe.
+func certificatesWithFallback(dialed []*x509.Certificate, dialErr error, tester *tlsshake.Tester) ([]*x509.Certificate, error) {
+	if dialErr == nil {
+		return dialed, nil
+	}
+	if tester != nil {
+		if certs := tester.Findings.Certificates; len(certs) != 0 {
+			return certs, nil
+		}
+		if certs := tester.Findings.NonSNIcertificates; len(certs) != 0 {
+			return certs, nil
+		}
+	}
+	return nil, dialErr
+}
+
+// readTLS13Handshake connects to the server as a TLS 1.3 client that accepts
+// ML-DSA certificates and returns what the server presents to it.
+func readTLS13Handshake(proto, host, port, domainName string, upgrade func(net.Conn) error) (*tlsshake.Handshake13, error) {
+	conn, err := dialTCP(proto, net.JoinHostPort(host, port), upgrade)
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+	return tlsshake.ReadHandshake13(conn, domainName)
+}
+
+// tls13Handshake returns the result of readTLS13Handshake and connects only
+// once per resource. Callers hold s.lock.
+func (s *mqlTls) tls13Handshake(proto, host, port, domainName string) (*tlsshake.Handshake13, error) {
+	if !s.handshake13Done {
+		upgrade, err := s.upgrade()
+		if err != nil {
+			return nil, err
+		}
+		s.handshake13, s.handshake13Err = readTLS13Handshake(proto, host, port, domainName, upgrade)
+		s.handshake13Done = true
+	}
+	return s.handshake13, s.handshake13Err
+}
+
+// preferMLDSAChain decides between the chain Go's TLS client received and the
+// one the server presents to a client that accepts ML-DSA certificates.
+//
+// Go 1.27 does not accept certificate chains signed with ML-DSA. A server that
+// only has such a chain refuses Go's client, and a server that also has a
+// classical certificate presents that one to it. The ML-DSA chain is what a
+// post-quantum client gets and what post-quantum readiness depends on, so it
+// is reported whenever the server has one. It also stands in when Go's client
+// was refused. In every other case Go's result is kept unchanged.
+func preferMLDSAChain(hs *tlsshake.Handshake13, certs, nonSniCerts []*x509.Certificate, nonSniErr, err error) ([]*x509.Certificate, []*x509.Certificate, error, error) {
+	if hs == nil || len(hs.Certificates) == 0 {
+		return certs, nonSniCerts, nonSniErr, err
+	}
+	if err != nil {
+		return hs.Certificates, []*x509.Certificate{}, nil, nil
+	}
+	if hs.Certificates[0].PublicKeyAlgorithm == x509.MLDSA {
+		return hs.Certificates, nonSniCerts, nonSniErr, nil
+	}
+	return certs, nonSniCerts, nonSniErr, err
+}
+
 func (s *mqlTls) populateCertificates(socket *mqlSocket, domainName string) error {
 	enabled, err := s.TLSEnabled(socket, domainName)
 	if err != nil {
@@ -694,7 +847,19 @@ func (s *mqlTls) populateCertificates(socket *mqlSocket, domainName string) erro
 	port := socket.Port.Data
 	proto := socket.Protocol.Data
 
-	certs, nonSniCerts, nonSniErr, err := gatherTlsCertificates(proto, host, strconv.FormatInt(port, 10), domainName)
+	upgrade, err := s.upgrade()
+	if err != nil {
+		return err
+	}
+	certs, nonSniCerts, nonSniErr, err := gatherTlsCertificates(proto, host, strconv.FormatInt(port, 10), domainName, upgrade)
+	if s.tls13Probed() {
+		if hs, hsErr := s.tls13Handshake(proto, host, strconv.FormatInt(port, 10), domainName); hsErr == nil {
+			certs, nonSniCerts, nonSniErr, err = preferMLDSAChain(hs, certs, nonSniCerts, nonSniErr, err)
+		} else {
+			log.Debug().Err(hsErr).Msg("network.tls> could not read the certificates as a client that accepts ML-DSA")
+		}
+	}
+	certs, err = certificatesWithFallback(certs, err, s.tester)
 	if err != nil {
 		err = explainRefusedHandshake(err, s.tls13Probed())
 		s.Certificates = plugin.TValue[[]any]{Error: err, State: plugin.StateIsSet}
@@ -825,16 +990,13 @@ func (s *mqlTls) getConnectionState(socket *mqlSocket, domainName string) (*tls.
 	proto := socket.Protocol.Data
 	addr := net.JoinHostPort(host, strconv.FormatInt(port, 10))
 
-	conn, err := tls.DialWithDialer(
-		&net.Dialer{Timeout: DefaultDialerTimeout},
-		proto, addr,
-		// Every version and suite, so TLS detection succeeds on a legacy-only server.
-		&tls.Config{ // nosemgrep: go-insecure-tls
-			InsecureSkipVerify: true,
-			ServerName:         domainName,
-			MinVersion:         tls.VersionTLS10,
-			CipherSuites:       connection.LegacyCipherSuites(),
-		},
+	upgrade, err := s.upgrade()
+	if err != nil {
+		return nil, err
+	}
+	conn, err := dialTLSClient(proto, addr,
+		&tls.Config{InsecureSkipVerify: true, ServerName: sniName(domainName, host)},
+		upgrade,
 	)
 
 	s.lock.Lock()
@@ -847,6 +1009,20 @@ func (s *mqlTls) getConnectionState(socket *mqlSocket, domainName string) (*tls.
 		return s.connState, s.connStateErr
 	}
 	s.connStateDone = true
+	if err != nil && s.tls13Probed() {
+		// Go's TLS client is refused by a server whose only certificate chain
+		// is signed with ML-DSA. The client that accepts such chains reads the
+		// same parameters.
+		if hs, hsErr := s.tls13Handshake(proto, host, strconv.FormatInt(port, 10), domainName); hsErr == nil {
+			s.connState = &tls.ConnectionState{
+				Version:          tls.VersionTLS13,
+				CipherSuite:      hs.CipherSuite,
+				CurveID:          tls.CurveID(hs.Group),
+				PeerCertificates: hs.Certificates,
+			}
+			return s.connState, nil
+		}
+	}
 	if err != nil {
 		s.connStateErr = explainRefusedHandshake(err, s.tls13Probed())
 		return nil, s.connStateErr

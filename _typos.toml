@@ -47,6 +47,8 @@ iif = "iif"
 # TKE: Tencent Kubernetes Engine, a cluster product Alibaba Cloud Security Center reports.
 tke = "tke"
 oif = "oif"
+# LKE: Linode Kubernetes Engine, and its API scope `lke:read_only`.
+lke = "lke"
 # imput is the publisher of the Helium browser: its install directory and the
 # Publisher of its web apps on Windows is "imput\Helium".
 imput = "imput"
@@ -154,6 +156,10 @@ deactive = "deactive"
 # Documenting the operator set any other way would not match what a rule
 # actually compares on.
 nin = "nin"
+# Tencent Cloud CAM API and Go SDK field Deactived (StrategyInfo,
+# AttachPolicyInfo): the API's own spelling of "deactivated", so reads of it
+# and fixtures built from its documented responses cannot be renamed.
+deactived = "deactived"
 # Databricks Go SDK type name GetPrivateAccesRequest (missing the second "s").
 # The SDK's own spelling, so references to it cannot be renamed.
 acces = "acces"
@@ -196,3 +202,6 @@ TouPromptDisabled = "TouPromptDisabled"
 HSA_OVERRIDE_GFX_VERSION = "HSA_OVERRIDE_GFX_VERSION"
 # AWS Glue ConnectionType VERTICA, the Vertica analytics database connector.
 VERTICA = "VERTICA"
+# Alibaba Cloud Security Center agent instance status DETETE_FAILED, the API's
+# own spelling of a failed deletion, documented in ListUserClawInstance.
+DETETE_FAILED = "DETETE_FAILED"

@@ -289,12 +289,13 @@ func TestSshKeyArgs(t *testing.T) {
 			wantBits:      nil,
 		},
 		{
-			// Synthetic: an ML-DSA hybrid key, which x/crypto/ssh does not
-			// know, has the size ssh-keygen -l prints for its type (OpenSSH 10.6).
+			// Synthetic: an ML-DSA hybrid key under the name OpenSSH 10.5 gave
+			// it, which golang.org/x/crypto/ssh does not know (v0.61 reads the
+			// unsuffixed name), has the size ssh-keygen -l prints for its type.
 			name:          "ML-DSA hybrid type",
-			key:           strPtr(sshBlobLine("ssh-mldsa44-ed25519", []byte("opaque"))),
-			wantAlgorithm: "ssh-mldsa44-ed25519",
-			wantBits:      int64(512),
+			key:           strPtr(sshBlobLine("ssh-mldsa44-ed25519@openssh.com", []byte("opaque"))),
+			wantAlgorithm: "ssh-mldsa44-ed25519@openssh.com",
+			wantBits:      int64(256),
 		},
 		{
 			// Synthetic: GitHub omitted the key.

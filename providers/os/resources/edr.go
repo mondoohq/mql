@@ -22,6 +22,7 @@ type mqlEdrInternal struct {
 	lock           sync.Mutex
 	cacheResolved  bool
 	cacheProducts  []any
+	cacheErr       error
 	cachePackages  []any
 	cacheServices  []any
 	cacheProcesses []any
@@ -77,7 +78,7 @@ func (e *mqlEdr) detect() ([]any, error) {
 	defer e.lock.Unlock()
 
 	if e.cacheResolved {
-		return e.cacheProducts, nil
+		return e.cacheProducts, e.cacheErr
 	}
 
 	platform := agentPlatform(e.MqlRuntime)
@@ -93,8 +94,15 @@ func (e *mqlEdr) detect() ([]any, error) {
 	e.cacheProcesses = inv.processes
 	e.cacheSysExts = inv.sysExts
 
+	detections, err := detectAgents(inv, edr.Detect)
+	if err != nil {
+		e.cacheErr = err
+		e.cacheResolved = true
+		return nil, err
+	}
+
 	products := []any{}
-	for _, d := range edr.Detect(inv.Inventory) {
+	for _, d := range detections {
 		product, err := e.newProduct(d)
 		if err != nil {
 			return nil, err

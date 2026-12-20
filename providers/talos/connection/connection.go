@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
+	"slices"
 	"strings"
 	"sync"
 
@@ -15,6 +17,7 @@ import (
 	"github.com/cosi-project/runtime/pkg/resource/meta/spec"
 	"github.com/cosi-project/runtime/pkg/state"
 	"github.com/siderolabs/talos/pkg/machinery/client"
+	clientconfig "github.com/siderolabs/talos/pkg/machinery/client/config"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.yaml.in/yaml/v4"
@@ -63,13 +66,15 @@ func NewTalosConnection(id uint32, asset *inventory.Asset, conf *inventory.Confi
 		conf.Options = map[string]string{}
 	}
 
-	opts := []client.OptionFunc{}
-	if path := conf.Options[OptionTalosconfig]; path != "" {
-		opts = append(opts, client.WithConfigFromFile(path))
-	} else {
-		opts = append(opts, client.WithDefaultConfig())
+	// Without a path, Open reads TALOSCONFIG, then ~/.talos/config, as
+	// client.WithDefaultConfig does.
+	cfg, err := clientconfig.Open(conf.Options[OptionTalosconfig])
+	if err != nil {
+		return nil, fmt.Errorf("talos: failed to read the talosconfig: %w", err)
 	}
-	if name := conf.Options[OptionContext]; name != "" {
+	opts := []client.OptionFunc{client.WithConfig(cfg)}
+	name := conf.Options[OptionContext]
+	if name != "" {
 		opts = append(opts, client.WithContextName(name))
 	}
 	var endpoints []string
@@ -80,6 +85,9 @@ func NewTalosConnection(id uint32, asset *inventory.Asset, conf *inventory.Confi
 			}
 		}
 		opts = append(opts, client.WithEndpoints(endpoints...))
+	}
+	if err := checkContext(cfg, name, len(endpoints) > 0); err != nil {
+		return nil, err
 	}
 
 	c, err := client.New(context.Background(), opts...)
@@ -97,10 +105,10 @@ func NewTalosConnection(id uint32, asset *inventory.Asset, conf *inventory.Confi
 		conn.node = cfgCtx.Nodes[0]
 	}
 	if conn.node == "" && len(endpoints) > 0 {
-		conn.node = endpoints[0]
+		conn.node = endpointHost(endpoints[0])
 	}
 	if conn.node == "" && cfgCtx != nil && len(cfgCtx.Endpoints) > 0 {
-		conn.node = cfgCtx.Endpoints[0]
+		conn.node = endpointHost(cfgCtx.Endpoints[0])
 	}
 	if conn.node == "" {
 		c.Close() //nolint:errcheck
@@ -108,6 +116,50 @@ func NewTalosConnection(id uint32, asset *inventory.Asset, conf *inventory.Confi
 	}
 
 	return conn, nil
+}
+
+// checkContext reports a context the talosconfig does not have. The Talos
+// client only says "failed to determine endpoints" for it. With endpoints
+// passed, a missing current context is no error: the endpoints replace it.
+func checkContext(cfg *clientconfig.Config, name string, haveEndpoints bool) error {
+	if name != "" {
+		if _, ok := cfg.Contexts[name]; !ok {
+			return fmt.Errorf("talos: context %q not found in the talosconfig%s", name, contextList(cfg))
+		}
+		return nil
+	}
+	if haveEndpoints {
+		return nil
+	}
+	if len(cfg.Contexts) == 0 {
+		return errors.New("talos: the talosconfig has no contexts: pass --talosconfig, or --endpoints and --node")
+	}
+	if _, ok := cfg.Contexts[cfg.Context]; !ok {
+		return fmt.Errorf("talos: the talosconfig's current context %q is not one of its contexts, pass --context%s", cfg.Context, contextList(cfg))
+	}
+	return nil
+}
+
+func contextList(cfg *clientconfig.Config) string {
+	if len(cfg.Contexts) == 0 {
+		return ", which has no contexts"
+	}
+	names := make([]string, 0, len(cfg.Contexts))
+	for n := range cfg.Contexts {
+		names = append(names, n)
+	}
+	slices.Sort(names)
+	return " (it has: " + strings.Join(names, ", ") + ")"
+}
+
+// endpointHost returns an endpoint without its port, so it can name the node:
+// "10.5.0.2:50000" is "10.5.0.2", "[fd00::2]:50000" is "fd00::2". An endpoint
+// without a port is returned as is, an IPv6 one without its brackets.
+func endpointHost(endpoint string) string {
+	if host, _, err := net.SplitHostPort(endpoint); err == nil {
+		return host
+	}
+	return strings.TrimSuffix(strings.TrimPrefix(endpoint, "["), "]")
 }
 
 func (c *TalosConnection) Name() string {

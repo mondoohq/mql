@@ -449,6 +449,7 @@ func loadSavedDump(conn shared.Connection, binary string) (*SavedDump, bool, err
 	if err != nil {
 		return nil, false, err
 	}
+	dump.Raw = string(stdout)
 	// iptables-save 1.6 (Ubuntu 16.04) run without root cannot read
 	// /proc/net/ip_tables_names, yet exits 0 with no output. Every kernel
 	// with iptables loaded lists at least one table, so an empty dump is not

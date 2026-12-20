@@ -172,6 +172,30 @@ func TestEffectiveSpendLimitArgsUncappedReadsNull(t *testing.T) {
 	assert.Nil(t, args["amount"].Value)
 	assert.Equal(t, float64(0), args["periodToDateSpend"].Value)
 	assert.Nil(t, args["actorEmail"].Value)
+	assert.Nil(t, args["autoRaiseExpiresAt"].Value)
+	assert.Nil(t, args["autoRaiseRevertsTo"].Value)
+}
+
+// Synthetic: a member whose own limit was raised automatically, shaped after
+// the v2.22.0 SDK; no target showed this.
+func TestEffectiveSpendLimitArgsAutoRaise(t *testing.T) {
+	row := decode[anthropic.BetaSpendSummary](t, `{
+		"actor": {"type": "user_actor", "user_id": "user_01"},
+		"amount": "15000", "currency": "USD", "period": "monthly", "period_to_date_spend": "10500",
+		"scope": {"type": "user", "user_id": "user_01"},
+		"source": {"type": "user", "user_id": "user_01"}, "spend_limit_id": "spl_10",
+		"auto_raise": {
+			"expires_at": "2027-01-01T00:00:00Z",
+			"reverts_to": {"type": "amount", "amount": "10000"},
+			"spend_limit_increase_request_id": "slir_10"
+		}
+	}`)
+
+	args, err := effectiveSpendLimitArgs(row)
+	require.NoError(t, err)
+	assert.NotNil(t, args["autoRaiseExpiresAt"].Value)
+	assert.Equal(t, "amount", args["autoRaiseRevertsTo"].Value)
+	assert.Equal(t, int64(10000), args["autoRaiseRevertsToAmount"].Value)
 }
 
 func TestEffectiveSpendLimitArgsRejectsMalformedAmount(t *testing.T) {
@@ -203,7 +227,7 @@ func TestEffectiveSpendLimitUserIDFallsBackToScope(t *testing.T) {
 // Plugins
 
 func TestPluginArgsOrganizationOwned(t *testing.T) {
-	p := decode[anthropic.BetaPlugin](t, `{
+	p := decode[anthropic.Plugin](t, `{
 		"id": "plugin_01", "type": "plugin", "name": "deploy-helper", "display_name": "Deploy Helper",
 		"description": "ships things", "manifest_version": "1.2.0", "marketplace_id": "marketplace_org",
 		"owner": {"type": "organization"},
@@ -235,14 +259,14 @@ func TestPluginArgsOrganizationOwned(t *testing.T) {
 
 	comps := pluginComponents(p)
 	require.Len(t, comps, 1)
-	assert.Equal(t, anthropic.BetaPluginComponentType("mcp_server"), comps[0].Type)
+	assert.Equal(t, anthropic.PluginComponentType("mcp_server"), comps[0].Type)
 }
 
 // A member-owned plugin has no organization-wide setting, and an unscanned
 // version has no verdict. Both must read as null: an empty assessment would
 // compare unequal to "fail" and pass a "no failing plugins" check.
 func TestPluginArgsMemberOwnedUnscannedReadsNull(t *testing.T) {
-	p := decode[anthropic.BetaPlugin](t, `{
+	p := decode[anthropic.Plugin](t, `{
 		"id": "plugin_02", "name": "mine", "marketplace_id": "marketplace_user",
 		"owner": {"type": "user", "user_id": "user_01"},
 		"reach": null,
@@ -262,22 +286,22 @@ func TestPluginArgsMemberOwnedUnscannedReadsNull(t *testing.T) {
 	assert.Nil(t, args["createdByType"].Value)
 	assert.Nil(t, pluginComponents(p), "components not enumerated must stay apart from none")
 
-	empty := decode[anthropic.BetaPlugin](t, `{"id": "plugin_03", "components": []}`)
+	empty := decode[anthropic.Plugin](t, `{"id": "plugin_03", "components": []}`)
 	comps := pluginComponents(empty)
 	assert.NotNil(t, comps)
 	assert.Empty(t, comps)
 }
 
 func TestPluginComponentArgsKeyedByType(t *testing.T) {
-	skill := anthropic.BetaPluginComponent{Name: "deploy", Type: "skill"}
-	command := anthropic.BetaPluginComponent{Name: "deploy", Type: "command"}
+	skill := anthropic.PluginComponent{Name: "deploy", Type: "skill"}
+	command := anthropic.PluginComponent{Name: "deploy", Type: "command"}
 	assert.NotEqual(t,
 		pluginComponentArgs("plugin_01", skill)["__id"].Value,
 		pluginComponentArgs("plugin_01", command)["__id"].Value)
 }
 
 func TestPluginMarketplaceArgs(t *testing.T) {
-	synced := decode[anthropic.BetaPluginMarketplace](t, `{
+	synced := decode[anthropic.PluginMarketplace](t, `{
 		"id": "marketplace_1", "type": "plugin_marketplace", "name": "acme-plugins", "source": "github",
 		"owner": {"type": "organization"}, "default_installation_preference": "available",
 		"sync_status": "failed_auth", "last_sync_ended_at": "2026-09-05T10:00:00Z",
@@ -292,7 +316,7 @@ func TestPluginMarketplaceArgs(t *testing.T) {
 	assert.Equal(t, "0123abcd", args["lastSyncReadSha"].Value)
 	assert.Equal(t, time.Date(2026, 9, 5, 10, 0, 0, 0, time.UTC), *args["lastSyncEndedAt"].Value.(*time.Time))
 
-	manual := decode[anthropic.BetaPluginMarketplace](t, `{
+	manual := decode[anthropic.PluginMarketplace](t, `{
 		"id": "marketplace_2", "name": "library", "source": "manual",
 		"owner": {"type": "user", "user_id": "user_01"}, "default_installation_preference": null,
 		"sync_status": null, "last_sync_ended_at": null, "last_sync_read_sha": null,

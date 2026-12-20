@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/keycloak/connection"
@@ -277,12 +278,61 @@ func (r *mqlKeycloakRealm) users() ([]any, error) {
 	}
 
 	res := make([]any, 0, len(records))
+	seen := make(map[string]struct{}, len(records))
 	for i := range records {
 		user, err := newKeycloakUser(r.MqlRuntime, r, &records[i])
 		if err != nil {
 			return nil, err
 		}
+		seen[user.Id.Data] = struct{}{}
 		res = append(res, user)
+	}
+
+	accounts, err := r.serviceAccountUsers()
+	if err != nil {
+		return nil, err
+	}
+	for _, user := range accounts {
+		if _, ok := seen[user.Id.Data]; ok {
+			continue
+		}
+		seen[user.Id.Data] = struct{}{}
+		res = append(res, user)
+	}
+	return res, nil
+}
+
+// serviceAccountUsers returns the accounts the realm's clients authenticate
+// as. The realm's user list leaves service accounts out, so they are read
+// through each client that has service accounts enabled, from the realm's
+// cached client list.
+func (r *mqlKeycloakRealm) serviceAccountUsers() ([]*mqlKeycloakUser, error) {
+	clients := r.GetClients()
+	if clients.Error != nil {
+		// A token that may read users but not clients still answers the user
+		// list, so the people in the realm are reported without the accounts.
+		if connection.IsForbidden(clients.Error) {
+			log.Debug().Err(clients.Error).Str("realm", r.realmName()).
+				Msg("keycloak> cannot list clients, service account users are left out of the realm's users")
+			return nil, nil
+		}
+		return nil, clients.Error
+	}
+
+	var res []*mqlKeycloakUser
+	for _, it := range clients.Data {
+		client, ok := it.(*mqlKeycloakClient)
+		if !ok || !client.ServiceAccountsEnabled.Data {
+			continue
+		}
+		account := client.GetServiceAccountUser()
+		if account.Error != nil {
+			return nil, account.Error
+		}
+		if account.Data == nil {
+			continue
+		}
+		res = append(res, account.Data)
 	}
 	return res, nil
 }

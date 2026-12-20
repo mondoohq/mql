@@ -21,6 +21,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
+	"go.mondoo.com/mql/providers/os/connection/dockerclient"
 )
 
 type mqlDockerContainerInternal struct {
@@ -40,6 +41,11 @@ type mqlDockerInternal struct {
 	infoFetched   atomic.Bool
 	daemonSecVal  dockerDaemonSecurity
 	daemonInfoErr error
+
+	// streamClient reaches the daemon of a remote target, built once per
+	// scan (dockerStreamClient).
+	streamClientLock sync.Mutex
+	streamClient     *client.Client
 }
 
 // dockerDaemonSecurity holds the daemon's security defaults, which apply to
@@ -104,10 +110,21 @@ func classifyDockerError(err error) error {
 		return llx.Forbidden(err)
 	case client.IsErrConnectionFailed(err) && strings.HasPrefix(err.Error(), "permission denied"):
 		return llx.Forbidden(err)
+	case isDialStdioPermissionDenied(err):
+		return llx.Forbidden(err)
 	case cerrdefs.IsNotFound(err):
 		return llx.NotFound(err)
 	}
 	return err
+}
+
+// isDialStdioPermissionDenied reports a remote target's docker CLI that may
+// not open the daemon's socket, as `docker system dial-stdio` writes it to
+// standard error: "permission denied while trying to connect to the docker API
+// at unix:///var/run/docker.sock".
+func isDialStdioPermissionDenied(err error) bool {
+	msg := err.Error()
+	return strings.Contains(msg, dockerclient.DialStdioCommand) && strings.Contains(msg, "permission denied")
 }
 
 // loadInspect reads the container's full configuration, which the container

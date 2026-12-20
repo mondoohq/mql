@@ -11,6 +11,8 @@ import (
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
@@ -603,4 +605,96 @@ func TestCrioRuntimeListUnset(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []any{}, sysctls)
 	assert.False(t, c.DefaultSysctls.IsNull())
+}
+
+func TestCrioSocket(t *testing.T) {
+	linux := &inventory.Platform{Name: "ubuntu", Family: []string{"debian", "linux", "unix"}}
+	crioOn := func(t *testing.T, mfs afero.Fs, platform *inventory.Platform, cfg map[string]any) *mqlCrio {
+		c := &mqlCrio{MqlRuntime: memFSRuntimeOn(t, mfs, platform)}
+		c.Configuration = plugin.TValue[any]{Data: cfg, State: plugin.StateIsSet}
+		return c
+	}
+
+	// Synthetic: the effective configuration fixture sets the default path
+	effective, err := parseCrioConfig(readCrioFixture(t, "kubeadm/config.toml"))
+	require.NoError(t, err)
+	assert.Equal(t, "/var/run/crio/crio.sock", crioListenPath(effective))
+	// Synthetic: nothing configured is CRI-O's default
+	assert.Equal(t, crioSocket, crioListenPath(map[string]any{}))
+	// Synthetic: a drop-in moves the socket
+	moved := map[string]any{"crio": map[string]any{"api": map[string]any{"listen": "/run/crio/other.sock"}}}
+	assert.Equal(t, "/run/crio/other.sock", crioListenPath(moved))
+
+	// Synthetic: --listen on the command line, in the forms CRI-O accepts
+	for command, want := range map[string]string{
+		"/usr/bin/crio": "",
+		"/usr/bin/crio --listen /run/crio/flag.sock":                       "/run/crio/flag.sock",
+		"/usr/bin/crio --log-level=info --listen=/run/a.sock":              "/run/a.sock",
+		"/usr/bin/crio -listen unix:///run/a.sock --root /data":            "/run/a.sock",
+		"/usr/bin/crio --stream-address 127.0.0.1 -- --listen /run/a.sock": "",
+		"/usr/bin/crio --listen-other /run/a.sock":                         "",
+	} {
+		assert.Equal(t, want, crioListenFlag(command), command)
+	}
+
+	t.Run("configured socket", func(t *testing.T) {
+		// Synthetic
+		fsys := socketTestFs(t, nil, "/run/crio/other.sock", crioSocket)
+		f, err := crioOn(t, fsys, linux, moved).socket()
+		require.NoError(t, err)
+		require.NotNil(t, f)
+		assert.Equal(t, "/run/crio/other.sock", f.Path.Data)
+	})
+
+	t.Run("default socket", func(t *testing.T) {
+		// Synthetic
+		f, err := crioOn(t, socketTestFs(t, nil, crioSocket), linux, map[string]any{}).socket()
+		require.NoError(t, err)
+		require.NotNil(t, f)
+		assert.Equal(t, crioSocket, f.Path.Data)
+	})
+
+	t.Run("symlinks resolved", func(t *testing.T) {
+		// Synthetic: /var/run links to /run
+		fsys := socketTestFs(t, nil, "/run/crio/crio.sock")
+		fsys.links = map[string]string{"/var/run": "/run"}
+		f, err := crioOn(t, fsys, linux, map[string]any{}).socket()
+		require.NoError(t, err)
+		require.NotNil(t, f)
+		assert.Equal(t, "/run/crio/crio.sock", f.Path.Data)
+	})
+
+	t.Run("socket does not exist", func(t *testing.T) {
+		// Synthetic: no CRI-O on the target
+		c := crioOn(t, afero.NewMemMapFs(), linux, map[string]any{})
+		f, err := c.socket()
+		require.NoError(t, err)
+		assert.Nil(t, f)
+		assert.True(t, c.Socket.IsNull())
+	})
+
+	t.Run("a regular file is no socket", func(t *testing.T) {
+		// Synthetic: a file left at the socket's path
+		c := crioOn(t, socketTestFs(t, map[string]string{crioSocket: ""}), linux, map[string]any{})
+		f, err := c.socket()
+		require.NoError(t, err)
+		assert.Nil(t, f)
+		assert.True(t, c.Socket.IsNull())
+	})
+
+	t.Run("socket cannot be checked", func(t *testing.T) {
+		// Synthetic
+		c := crioOn(t, &denyFs{Fs: afero.NewMemMapFs(), deny: "/var/run/crio"}, linux, map[string]any{})
+		_, err := c.socket()
+		assert.ErrorIs(t, err, llx.ErrForbidden)
+	})
+
+	t.Run("windows", func(t *testing.T) {
+		// Synthetic: CRI-O does not run on Windows
+		c := crioOn(t, afero.NewMemMapFs(), &inventory.Platform{Name: "windows", Family: []string{"windows"}}, map[string]any{})
+		f, err := c.socket()
+		require.NoError(t, err)
+		assert.Nil(t, f)
+		assert.True(t, c.Socket.IsNull())
+	})
 }

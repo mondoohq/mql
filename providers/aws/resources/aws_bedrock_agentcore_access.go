@@ -466,6 +466,71 @@ func (a *mqlAwsBedrockAgentCoreGateway) policyEngineMode() (string, error) {
 	return string(detail.PolicyEngineConfiguration.Mode), nil
 }
 
+// gatewayMcpConfiguration returns the MCP protocol configuration of a
+// gateway, or nil when the gateway has none.
+func gatewayMcpConfiguration(pc bacctypes.GatewayProtocolConfiguration) *bacctypes.MCPGatewayConfiguration {
+	if v, ok := pc.(*bacctypes.GatewayProtocolConfigurationMemberMcp); ok {
+		return &v.Value
+	}
+	return nil
+}
+
+func (a *mqlAwsBedrockAgentCoreGateway) mcpConfiguration() (*bacctypes.MCPGatewayConfiguration, error) {
+	detail, err := a.fetchDetail()
+	if err != nil || detail == nil {
+		return nil, err
+	}
+	return gatewayMcpConfiguration(detail.ProtocolConfiguration), nil
+}
+
+func (a *mqlAwsBedrockAgentCoreGateway) mcpListingFailureMode() (string, error) {
+	mcp, err := a.mcpConfiguration()
+	if err != nil {
+		return "", err
+	}
+	if mcp == nil || mcp.ListingFailureMode == "" {
+		a.McpListingFailureMode.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return string(mcp.ListingFailureMode), nil
+}
+
+func (a *mqlAwsBedrockAgentCoreGateway) mcpSearchType() (string, error) {
+	mcp, err := a.mcpConfiguration()
+	if err != nil {
+		return "", err
+	}
+	if mcp == nil || mcp.SearchType == "" {
+		a.McpSearchType.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return string(mcp.SearchType), nil
+}
+
+func (a *mqlAwsBedrockAgentCoreGateway) mcpSupportedVersions() ([]any, error) {
+	mcp, err := a.mcpConfiguration()
+	if err != nil {
+		return nil, err
+	}
+	if mcp == nil {
+		a.McpSupportedVersions.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return stringsToArrayData(mcp.SupportedVersions), nil
+}
+
+func (a *mqlAwsBedrockAgentCoreGateway) mcpInstructions() (string, error) {
+	mcp, err := a.mcpConfiguration()
+	if err != nil {
+		return "", err
+	}
+	if mcp == nil || convert.ToValue(mcp.Instructions) == "" {
+		a.McpInstructions.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *mcp.Instructions, nil
+}
+
 func (a *mqlAwsBedrockAgentCoreGateway) interceptors() ([]any, error) {
 	detail, err := a.fetchDetail()
 	if err != nil {

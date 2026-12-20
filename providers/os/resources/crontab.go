@@ -245,6 +245,9 @@ func (c *mqlCrontab) parseCrontabFile(afs *afero.Afero, path string, hasUserFiel
 		if err != nil {
 			return nil, nil, err
 		}
+		if e, ok := entryRes.(*mqlCrontabEntry); ok {
+			e.cronPath = entry.Path
+		}
 		resources = append(resources, entryRes)
 	}
 
@@ -623,6 +626,14 @@ func collectUserCrontabFiles(afs *afero.Afero, dirs []string, flavor cronFlavor)
 	return out, nil
 }
 
+// mqlCrontabEntryInternal holds what commandFiles needs from the crontab
+// beyond the entry's own fields.
+type mqlCrontabEntryInternal struct {
+	// cronPath is the PATH the crontab sets before the entry, empty when it
+	// sets none
+	cronPath string
+}
+
 func (e *mqlCrontabEntry) id() (string, error) {
 	file := e.GetFile()
 	if file.Error != nil {
@@ -643,4 +654,90 @@ func (e *mqlCrontabEntry) id() (string, error) {
 	}
 
 	return fmt.Sprintf("%s:%d", path.Data, lineNum.Data), nil
+}
+
+// commandFiles returns the files the entry's command executes, as far as
+// the command line itself tells (see execResolver).
+func (e *mqlCrontabEntry) commandFiles() ([]any, error) {
+	conn, ok := e.MqlRuntime.Connection.(shared.Connection)
+	if !ok {
+		return nil, llx.NotApplicable(errors.New("crontab.entry.commandFiles is not supported on this connection"))
+	}
+	fsys := conn.FileSystem()
+	if fsys == nil {
+		return nil, llx.NotApplicable(errors.New("crontab.entry.commandFiles needs a filesystem"))
+	}
+
+	r := execResolver{lookup: executableLookup(fsys)}
+	files, err := r.shellLineFiles(cronShellCommand(e.Command.Data), execContext{path: cronSearchPath(e.cronPath)})
+	if err != nil {
+		return nil, err
+	}
+	return fileResources(e.MqlRuntime, files)
+}
+
+// fileResources returns the file resource of each path.
+func fileResources(runtime *plugin.Runtime, paths []string) ([]any, error) {
+	res := make([]any, 0, len(paths))
+	for _, p := range paths {
+		f, err := CreateResource(runtime, "file", map[string]*llx.RawData{
+			"path": llx.StringData(p),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, f)
+	}
+	return res, nil
+}
+
+// cronDefaultPath is the PATH Debian's cron and cronie run a command with
+// when the crontab sets none.
+var cronDefaultPath = []string{"/usr/bin", "/bin"}
+
+// cronSearchPath splits the PATH a crontab sets, or returns the cron default
+// when it sets none. An empty element stands for the current directory, as it
+// does for the shell.
+func cronSearchPath(value string) []string {
+	if value == "" {
+		return cronDefaultPath
+	}
+	return splitSearchPath(value)
+}
+
+// cronShellCommand returns the part of a crontab command that cron hands to
+// the shell: an unescaped "%" ends it (the rest is the command's standard
+// input), and "\%" stands for a literal "%".
+func cronShellCommand(command string) string {
+	var b strings.Builder
+	for i := 0; i < len(command); i++ {
+		c := command[i]
+		if c == '\\' && i+1 < len(command) && command[i+1] == '%' {
+			b.WriteByte('%')
+			i++
+			continue
+		}
+		if c == '%' {
+			break
+		}
+		b.WriteByte(c)
+	}
+	return b.String()
+}
+
+// executableLookup reports whether a file the shell would run exists at a
+// path: a file that is not a directory and has an execute bit set. A path
+// that does not exist is not one; a path the scan may not look at is an
+// error, since the file may be there.
+func executableLookup(fsys afero.Fs) func(string) (bool, error) {
+	return func(p string) (bool, error) {
+		info, err := fsys.Stat(p)
+		if err != nil {
+			if isAbsentPath(err) {
+				return false, nil
+			}
+			return false, classifyFsError(fmt.Errorf("cannot look up %s: %w", p, err))
+		}
+		return !info.IsDir() && info.Mode().Perm()&0o111 != 0, nil
+	}
 }

@@ -8799,6 +8799,29 @@ private azure.subscription.webService {
   certificates() []azure.subscription.webService.certificate
   // List of static web apps
   staticSites() []azure.subscription.webService.staticSite
+  // List of App Service AI gateways
+  aiGateways() []azure.subscription.webService.aiGateway
+}
+
+// Azure App Service AI gateway
+//
+// A Microsoft.Web/aigateways resource in the subscription, with its
+// location, tags, and the `aiGatewayId` Azure assigns it.
+private azure.subscription.webService.aiGateway @defaults("name location") {
+  // AI gateway resource ID
+  id string
+  // AI gateway name
+  name string
+  // AI gateway location
+  location string
+  // Resource type
+  type string
+  // AI gateway tags
+  tags map[string]string
+  // Identifier Azure assigns to the AI gateway
+  aiGatewayId string
+  // Creation and last-modification provenance recorded by Azure Resource Manager
+  systemMetadata() azure.subscription.systemData
 }
 
 // Azure Web App runtime stack
@@ -8934,6 +8957,45 @@ azure.subscription.webService.appsite @defaults("id name location") {
   redundancyMode string
   // Outbound VNet routing configuration for the app
   outboundVnetRouting azure.subscription.webService.appsite.outboundVnetRouting
+  // Whether the app is in maintenance mode
+  maintenanceEnabled bool
+  // Platform release channel the app takes App Service platform updates from
+  //
+  // One of "Latest" (receives updates first), "Standard" (after Latest), or
+  // "Extended" (receives updates last, with extended support).
+  platformReleaseChannel string
+  // Whether certificates uploaded to the app are scoped to this app only
+  siteScopedCertificatesEnabled bool
+  // Path of the API specification file used for AI integration, relative to /home in the site files
+  aiIntegrationApiSpecPath string
+  // MCP servers the app exposes
+  //
+  // Each entry is a Model Context Protocol server hosted by the app, with its
+  // endpoint path, whether it is enabled, and the tools it exposes. Empty
+  // when the app has no AI integration configured.
+  mcpServers() []azure.subscription.webService.appsite.mcpServer
+  // Expected audience (aud claim) of tokens presented to the MCP endpoint
+  //
+  // Part of the token validation the app applies to MCP callers when App
+  // Service Authentication (Easy Auth) is off. Null when none is configured.
+  mcpAuthAudience string
+  // Expected issuer (iss claim) of tokens presented to the MCP endpoint
+  //
+  // Null when no token validation is configured for the MCP endpoint, or
+  // when it is given through mcpAuthWellKnownOpenIdConfiguration instead.
+  mcpAuthIssuer string
+  // URL of the JSON Web Key Set used to verify the signatures of MCP caller tokens
+  mcpAuthJwksUri string
+  // OAuth scopes advertised in the protected resource metadata of the MCP endpoint
+  mcpAuthScopes []string
+  // OpenID Connect metadata URL of the identity provider that issues MCP caller tokens
+  mcpAuthWellKnownOpenIdConfiguration string
+  // Network security perimeter configurations of the app
+  //
+  // Each configuration associates the app with a network security perimeter;
+  // only an associationAccessMode of "Enforced" blocks traffic that violates
+  // the perimeter rules.
+  networkSecurityPerimeterConfigurations() []azure.subscription.networkSecurityPerimeterConfiguration
   // Hostname bindings for the web app site
   hostNameBindings() []azure.subscription.webService.appsite.hostNameBinding
   // Virtual network connections for the web app site
@@ -8974,6 +9036,26 @@ private azure.subscription.webService.appsite.outboundVnetRouting @defaults("all
   contentShareTrafficEnabled bool
   // Whether container image pull traffic is routed through VNet
   imagePullTrafficEnabled bool
+  // Whether managed identity traffic is routed through VNet
+  managedIdentityTrafficEnabled bool
+}
+
+// MCP server exposed by an Azure App Service app
+//
+// A Model Context Protocol server hosted by an app, selected by `name`.
+// `endpoint` is the path the server answers on, `enabled` whether it is
+// served, and `tools` the tools it exposes to callers.
+private azure.subscription.webService.appsite.mcpServer @defaults("name endpoint enabled") {
+  // MCP server name
+  name string
+  // MCP server description
+  description string
+  // Whether the MCP server is enabled
+  enabled bool
+  // Endpoint path the MCP server answers on
+  endpoint string
+  // Tools the MCP server exposes
+  tools []string
 }
 
 // Network security perimeter configuration of an Azure resource
@@ -16876,6 +16958,16 @@ azure.subscription.containerRegistryService.registry @defaults("id name location
   creationDate time
   // Provisioning state
   provisioningState string
+  // IP protocols the registry endpoints accept ("IPv4" or "IPv4AndIPv6")
+  endpointProtocol string
+  // Whether regional endpoints are enabled
+  //
+  // A registry with regional endpoints gets an extra hostname per region,
+  // listed in regionalEndpointHostNames, which firewall and private DNS
+  // rules must cover as well as loginServer.
+  regionalEndpointsEnabled bool
+  // Regional endpoint hostnames of the registry
+  regionalEndpointHostNames []string
   // Network rule set configuration
   networkRuleSet() azure.subscription.containerRegistryService.registry.networkRuleSet
   // Registry policies (trust, retention, quarantine, export)
@@ -16924,6 +17016,16 @@ private azure.subscription.containerRegistryService.registry.networkRuleSet @def
   defaultAction string
   // IP rules
   ipRules() []azure.subscription.containerRegistryService.registry.networkRuleSet.ipRule
+  // Virtual network rules, each admitting a subnet
+  virtualNetworkRules() []azure.subscription.containerRegistryService.registry.networkRuleSet.virtualNetworkRule
+}
+
+// Virtual network rule in a container registry network rule set
+private azure.subscription.containerRegistryService.registry.networkRuleSet.virtualNetworkRule @defaults("action") {
+  // Subnet the rule admits
+  subnet() azure.subscription.networkService.subnet
+  // Action ("Allow")
+  action string
 }
 
 // IP rule in a container registry network rule set
@@ -17251,6 +17353,12 @@ azure.subscription.monitorService.workspace @defaults("id name location skuName"
   tables() []azure.subscription.monitorService.workspace.table
   // Network Security Perimeter configurations
   networkSecurityPerimeterConfigurations() []azure.subscription.monitorService.workspace.nspConfiguration
+  // Summary rules of the workspace
+  //
+  // Each rule runs a stored KQL query on a schedule and writes the results to
+  // another table, running as the user-assigned identity in its
+  // resourceIdentity.
+  summaryRules() []azure.subscription.monitorService.workspace.summaryRule
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
 }
@@ -17285,6 +17393,54 @@ private azure.subscription.monitorService.workspace.features @defaults("disableL
   unifiedSentinelBillingOnly bool
   // List of associations indicating Microsoft Defender for Cloud, Sentinel, etc. attachments
   associations []string
+  // Whether data authorization mode is enabled
+  //
+  // With it on, reading or exporting data in Protected tables needs explicit,
+  // scoped authorization rather than workspace-wide read access.
+  dataAuthorizationModeEnabled bool
+}
+
+// Summary rule of a Log Analytics workspace
+//
+// A scheduled KQL query, selected by `name`, that aggregates data in bins of
+// `binSizeMinutes` and writes the results to `destinationTable`. `active`
+// reports whether the rule still runs and `statusCode` why it stopped. The
+// rule reads data as the user-assigned identity in `resourceIdentity`.
+private azure.subscription.monitorService.workspace.summaryRule @defaults("name destinationTable active") {
+  // Summary rule resource ID
+  id string
+  // Summary rule name
+  name string
+  // Resource type
+  type string
+  // Display name
+  displayName string
+  // Description
+  description string
+  // Rule type ("User")
+  ruleType string
+  // Whether the rule is active; an inactive rule no longer runs
+  active bool
+  // Provisioning state ("Succeeded", "Updating", "Deleting", "Failed", or "Canceled")
+  provisioningState string
+  // Reason the rule was deactivated ("UserAction" or "DataPlaneError")
+  statusCode string
+  // KQL query the rule runs
+  query string
+  // Table the rule writes its results to
+  destinationTable string
+  // Length of each aggregation bin, in minutes
+  binSizeMinutes int
+  // Minimum delay before a bin is processed, in seconds
+  binDelaySeconds int
+  // Time the rule starts running
+  binStartAt time
+  // Time column the rule bins by (for example "TimeGenerated")
+  timeSelector string
+  // Managed identity the rule runs as
+  resourceIdentity azure.subscription.resourceIdentity
+  // Creation and last-modification provenance recorded by Azure Resource Manager
+  systemMetadata() azure.subscription.systemData
 }
 
 // Data export rule for a Log Analytics workspace
@@ -17375,6 +17531,11 @@ private azure.subscription.monitorService.workspace.table @defaults("name plan r
   totalRetentionInDaysAsDefault bool
   // Timestamp when the table plan was last modified
   lastPlanModifiedDate string
+  // Protection level of the table ("General" or "Protected")
+  //
+  // Data in a Protected table can only be read or exported with explicit,
+  // scoped authorization when the workspace has data authorization mode on.
+  protectionLevel string
   // Provisioning state
   provisioningState string
   // Table schema (columns, description, source, categories)
@@ -18957,6 +19118,69 @@ private azure.subscription.frontDoorService {
   // shape. A Front Door profile reaches the policy protecting it through
   // the security policy binding it.
   wafPolicies() []azure.subscription.frontDoorService.wafPolicy
+  // Managed rule set versions Front Door firewall policies can apply
+  //
+  // The catalog Azure publishes, one entry per rule set type and version,
+  // with its lifecycle status and the default settings and paranoia level of
+  // each rule.
+  managedRuleSetDefinitions() []azure.subscription.frontDoorService.managedRuleSetDefinition
+}
+
+// Managed rule set version available to Front Door firewall policies
+//
+// One version of a managed rule set, selected by `ruleSetType` and
+// `ruleSetVersion` (for example "Microsoft_DefaultRuleSet" 2.1). `status`
+// reports where the version is in its lifecycle: "GA", "Preview",
+// "Supported", or "Deprecated".
+private azure.subscription.frontDoorService.managedRuleSetDefinition @defaults("ruleSetType ruleSetVersion status") {
+  // Resource ID of the managed rule set definition
+  id string
+  // Resource name
+  name string
+  // Identifier of the managed rule set
+  ruleSetId string
+  // Rule set type (for example "Microsoft_DefaultRuleSet" or "Microsoft_BotManagerRuleSet")
+  ruleSetType string
+  // Rule set version
+  ruleSetVersion string
+  // Display name (for example "Default Ruleset 2.2 (Latest, Recommended)")
+  displayName string
+  // Lifecycle status of the version ("GA", "Preview", "Supported", or "Deprecated")
+  status string
+  // Provisioning state
+  provisioningState string
+  // Rule groups of the rule set
+  ruleGroups() []azure.subscription.frontDoorService.managedRuleSetDefinition.ruleGroup
+}
+
+// Rule group of a Front Door managed rule set version
+private azure.subscription.frontDoorService.managedRuleSetDefinition.ruleGroup @defaults("ruleGroupName") {
+  // Rule group name
+  ruleGroupName string
+  // Rule group description
+  description string
+  // Rules of the group
+  rules() []azure.subscription.frontDoorService.managedRuleSetDefinition.rule
+}
+
+// Rule of a Front Door managed rule set version
+private azure.subscription.frontDoorService.managedRuleSetDefinition.rule @defaults("ruleId defaultState paranoiaLevel") {
+  // Rule identifier
+  ruleId string
+  // Rule description
+  description string
+  // Action applied by default when the rule matches
+  defaultAction string
+  // Whether the rule is enabled by default ("Enabled" or "Disabled")
+  defaultState string
+  // Default detection sensitivity ("High", "Medium", or "Low")
+  defaultSensitivity string
+  // OWASP CRS paranoia level of the rule ("PL1" to "PL4")
+  //
+  // Higher levels catch more attacks at the cost of more false positives.
+  // Null for rules outside the default rule sets, such as bot manager and
+  // DDoS rules.
+  paranoiaLevel string
 }
 
 // Azure Front Door web application firewall policy
@@ -19028,6 +19252,12 @@ azure.subscription.frontDoorService.wafPolicy @defaults("name mode enabled sku")
   resourceState string
   // Managed rule sets applied by the policy, with their overrides and exclusions
   managedRules() []azure.subscription.frontDoorService.wafPolicy.managedRuleSet
+  // Exceptions that exempt matching requests from the managed rule sets
+  //
+  // A request that matches an exception is not inspected by the rule sets,
+  // rule groups, or rules the exception is scoped to, so an exception
+  // bypasses the firewall for that traffic.
+  managedRuleExceptions() []azure.subscription.frontDoorService.wafPolicy.managedRuleException
   // Custom rules evaluated before the managed rule sets
   //
   // Ordered by priority, lowest first. A custom Allow rule takes
@@ -19071,6 +19301,34 @@ private azure.subscription.frontDoorService.wafPolicy.managedRuleSet @defaults("
   // `selectorMatchOperator`. An exclusion at set level removes the named
   // request part from inspection by all of the set's rules.
   exclusions []dict
+  // Catalog entry for this rule set type and version
+  //
+  // Carries the lifecycle status of the version, so a policy running a
+  // "Deprecated" version can be found, and the paranoia level of each rule.
+  // Null when the catalog has no entry for the type and version.
+  definition() azure.subscription.frontDoorService.managedRuleSetDefinition
+}
+
+// Managed rule exception on a Front Door firewall policy
+//
+// Requests whose `matchVariable` compares true against `matchValues` using
+// `valueMatchOperator` skip the managed rules named in `scopes`. Each scope
+// names a `ruleSetType` and `ruleSetVersion`, optionally narrowed by
+// `ruleGroupScopes` to rule groups (`ruleGroupName`) and their `ruleScopes`
+// (`ruleId`).
+private azure.subscription.frontDoorService.wafPolicy.managedRuleException @defaults("matchVariable valueMatchOperator matchValues") {
+  // Request part the exception evaluates ("RequestHeaderNames", "RequestUri", or "SocketAddr")
+  matchVariable string
+  // Comparison operator ("Contains", "EndsWith", "Equals", "EqualsAny", "IPMatch", or "StartsWith")
+  valueMatchOperator string
+  // Values the request part is compared against
+  matchValues []string
+  // Element of the request part the exception applies to, when it is a collection
+  selector string
+  // Comparison operator applied to the selector ("Equals")
+  selectorMatchOperator string
+  // Managed rule sets, rule groups, and rules the exception exempts requests from
+  scopes []dict
 }
 
 // Rule group override within a Front Door managed rule set
@@ -19171,8 +19429,8 @@ private azure.subscription.frontDoorService.wafPolicy.customRule.matchCondition 
   // Request part inspected by the condition
   //
   // One of "RemoteAddr", "RequestMethod", "QueryString", "PostArgs",
-  // "RequestUri", "RequestHeader", "RequestBody", "Cookies", or
-  // "SocketAddr".
+  // "RequestUri", "RequestHeader", "RequestBody", "Cookies", "SocketAddr",
+  // or "JA4".
   matchVariable string
   // Element of the request part to inspect, when it is a collection
   selector string
@@ -19180,8 +19438,8 @@ private azure.subscription.frontDoorService.wafPolicy.customRule.matchCondition 
   //
   // One of "Any", "IPMatch", "GeoMatch", "Equal", "Contains",
   // "LessThan", "GreaterThan", "LessThanOrEqual", "GreaterThanOrEqual",
-  // "BeginsWith", "EndsWith", "RegEx", or "ServiceTagMatch". "Any"
-  // matches unconditionally.
+  // "BeginsWith", "EndsWith", "RegEx", "ServiceTagMatch", "AsnMatch", or
+  // "ClientFingerprint". "Any" matches unconditionally.
   operator string
   // Whether the condition's result is inverted
   negate bool

@@ -38,13 +38,13 @@ func rightTypeLabel(ace aceEntry) string {
 	}
 
 	switch {
-	case ace.mask&rightGenericAll != 0:
+	case ace.mask&rightGenericAll != 0, ace.mask&rightFullControl == rightFullControl:
 		return "GenericAll"
 	case ace.mask&rightWriteOwner != 0:
 		return "WriteOwner"
 	case ace.mask&rightWriteDACL != 0:
 		return "WriteDACL"
-	case ace.mask&rightGenericWrite != 0:
+	case ace.mask&rightGenericWrite != 0, writesAllProperties(ace):
 		return "GenericWrite"
 	default:
 		return fmt.Sprintf("0x%08x", ace.mask)
@@ -180,11 +180,11 @@ func scanTargetACL(conn *connection.ActiveDirectoryConnection, target criticalTa
 					dangerous = true
 				}
 			}
-			if !dangerous && hasDangerousRights(ace.mask) {
+			if !dangerous && hasDangerousACE(ace) {
 				dangerous = true
 			}
 		case 0x00: // Basic ACE
-			dangerous = hasDangerousRights(ace.mask)
+			dangerous = hasDangerousACE(ace)
 		}
 
 		if !dangerous {

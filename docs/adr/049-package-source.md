@@ -6,6 +6,12 @@ Accepted. Implemented in the os provider; the sections below were corrected
 on 2026-10-05 where the implementation, run against real systems, disproved
 what this ADR first said. Each correction says what it replaces.
 
+Amended 2026-12-15: a deb repository that serves the base system is an
+operating system repository, whoever signed it (see "dpkg cases").
+
+Amended 2026-12-16: a deb package whose version no index lists is a vendor's
+when the version proves it, rather than null (see "dpkg cases").
+
 Deciders: @tas50, @chris-rock
 
 ## Context
@@ -128,7 +134,7 @@ re-signs its EPEL mirror (`ol9_developer_EPEL`) with its release key.
 | Backend | `osProvided` | null when | Verified |
 |---|---|---|---|
 | rpm | The package's signature key ID (`RSAHEADER`, `DSAHEADER`, `SIGPGP` or `SIGGPG`) is a key, or a subkey, in a file owned by the OS key package. SUSE signs with version 3 signature packets, which the OpenPGP library skips, so those are read directly. | the platform has no entry in the key package list | almalinux:9 (container, image, EC2), amazonlinux:2023 (EC2); the matrix below |
-| dpkg | Debian signs repositories, not packages. The installed `(name, version, arch)` is matched against the apt indexes in `/var/lib/apt/lists`. The match is `true` when that index's `InRelease` (or `Release` with `Release.gpg`) is signed by a key in the OS keyring. See the next section for the rest of the cases. | see the next section | debian:12 (container, image, EC2), Ubuntu 22.04 and 24.04 Pro (EC2) |
+| dpkg | Debian signs repositories, not packages. The installed `(name, version, arch)` is matched against the apt indexes in `/var/lib/apt/lists`. The match is `true` when that index's `InRelease` (or `Release` with `Release.gpg`) is signed by a key in the OS keyring, or when that index serves the host's base system (`dpkg`, `libc6` and `base-files`), or is signed by a key that signed such an index, whoever that key is. See the next section for the rest of the cases. | see the next section | debian:12 (container, image, EC2), Ubuntu 22.04 and 24.04 Pro (EC2) |
 | macOS | The bundle's leaf signing certificate (`signed_by[0]`) is `macOS Software Signing`, or the bundle is under `/System/`. The second covers Safari, which lives on the App cryptex under `/System/Cryptexes` and which mql lists without a signer, and the applications mql finds by listing the folders. | never | macOS 27.0 |
 | AppX | See "How each platform resolves it". | the package was found on disk without PowerShell and is not under `SystemApps` | Windows 11 24H2 |
 | Win32 (registry) | `true` only for Edge, WebView2 and Edge Update when Edge Update records Windows as their install source, and for the .NET Framework 4.x runtime. | every other program: Windows records nothing that says it came with Windows | Windows 11 24H2 |
@@ -141,22 +147,90 @@ spells out every case:
 | Installed `(name, version)` | `osProvided` |
 |---|---|
 | in an index signed by the OS keyring | `true` |
+| in an index that lists the host's installed base packages, or that shares a signing key with one, whoever signed it | `true` |
 | only in indexes signed by other keys | `false` |
 | name in no index at all, and every component the sources enable has an index | `false`: installed from a local `.deb` |
 | name in no index at all, and some enabled component has no index | null |
 | version in no index, name only in OS-signed indexes | `true`: an OS package that missed an update. The Debian archive lists only current versions. |
-| version in no index, name also in a third-party index | null |
+| version in no index, name also in a third-party index | null, unless the version's shape and maintainer say it is the vendor's (below) |
 | no indexes on the host | null |
+
+An index serves the host's base system when it lists every one of the installed
+`dpkg`, `libc6` and `base-files`. The rule applies only when at least two of
+the three are installed. A mirror that republishes Debian or Ubuntu under its
+own key (Pulp, Katello, Artifactory, aptly) passes it, and so does a
+repository for another suite of the same mirror that lists none of the three
+but carries the same signature. An unsigned index can qualify only on its own
+list. *Added 2026-12-15.*
 
 The null rows are null on purpose. An Ubuntu cloud image ships the main and
 restricted indexes and none for universe until the first `apt-get update`, so
 a universe package from the image build is in no index; calling it a local
 install would be a confident wrong answer. *Added 2026-10-05.*
 
-The last two rows of the table are also null on purpose. A rule that matched on the name alone
+The null rows are also null on purpose. A rule that matched on the name alone
 would send an outdated Debian `nginx` to nginx.org's index and call a Debian
 build third-party: the wrong answer for exactly the case this field exists
 for.
+
+*Added 2026-12-16.* A vendor that keeps only its latest build (packages.sury.org
+does) leaves a host that ran `apt update` without `apt upgrade` with a package
+in no index, exactly when it is outdated. Such a package is the vendor's when
+all of the following hold; otherwise it stays null:
+
+- the platform is `debian`, `ubuntu` or unknown: the distribution-revision check
+  knows only those two, so on another derivative nothing would rule out a
+  distribution build;
+- its version carries no distribution mark: `~debNNuN`, `ubuntuN`, `~NN.NN`, a
+  backport (`~bpoNN+N`) or a binary rebuild (`+bN`);
+- the installed version and every version the indexes list for the name parse;
+- exactly one third-party release lists the name for its architecture, and none
+  of unknown trust does;
+- the version is not newer than that release's newest build;
+- its *shape* equals that of at least one build the vendor lists. The shape of a
+  version is the string with its epoch dropped and every dotted run of digits
+  replaced by one placeholder: `2.4.71-1+debsuryorg13.1+2` and
+  `2.4.72-1+debsuryorg13.1+1` share one (`#-#+debsuryorg#+#`), and `2.2.4-1` and
+  `2025.01-1` are both `#-#`. This holds when no OS index lists the name as well;
+- when an OS-signed index lists the name, its shape equals none of the builds
+  listed there, nor any of them with the distribution suffix stripped;
+- the installed package's `Maintainer` equals the `Maintainer` of one of the
+  vendor's stanzas for the name. Without one on either side it stays null.
+
+Why each piece. A name match alone sends an outdated Debian `nginx` to
+nginx.org's index, and a package a distribution upgrade left behind (a Debian 12
+`php8.2-imagick` on a host that moved to Debian 13 and added a PHP repository)
+to the vendor that now lists the name; no OS index lists it at all. Order does
+not help either: the normal situation for an outdated vendor build is that
+Debian's security update overtook it (`2.4.71-1+debsuryorg13.1+2` is older than
+Debian's `2.4.72-1~deb13u1`), so it is older than the distribution's index just
+like a distribution package that missed an update. What tells them apart is how
+the version is written. The vendor's builds follow one revision scheme, so the
+installed build must share a shape with one of them. Debian's release-day build
+is plain (`3.0.10-8`) and its update carries the suffix (`3.0.10-8+deb12u1`), so
+the plain build would share a shape with a plain vendor build (NVIDIA's `3.4.5-1`);
+stripping the suffix from the distribution's builds before taking their shapes
+is what excludes it. A vendor with maintainers of its own (NVIDIA, CrowdSec) is
+told apart from Debian's package of the same name by the maintainer too. A vendor
+that rebuilds Debian's packaging keeps Debian's maintainers (packages.sury.org,
+apt.postgresql.org), so for it the maintainer decides nothing and the shape does.
+The index reader keeps the `Maintainer` only for installed names of releases the
+operating system did not sign, so the other stanzas of an index allocate nothing
+for it, and the filtered read over SSH prints it with the
+other fields. Versions are ordered with the deb comparer.
+
+There is no rule that a version newer than every OS build is the vendor's: it
+would be a bare name match for every package the OS does not list at all.
+
+Still not told apart: a vendor that keeps the distribution's maintainers and
+writes its versions in a plain shape, whenever no OS index lists the name (a package a distribution upgrade left
+behind reads as the vendor's; when the OS lists it, its plain release-day build
+blocks it); a locally installed build of the vendor's own lineage (a `.deb` from its download page installed with `dpkg -i`) that is
+not newer than the vendor's newest, which reads as the vendor's. The rule is
+deliberately inert for vendors whose versions carry a distribution mark
+(`1:11.4.9+maria~deb12`) and for most Ubuntu PPAs
+(`8.4.28-2+ubuntu24.04.1+deb.sury.org+1`). A pocket the host removed from its
+sources drops its builds from the OS side.
 
 ### What the checks showed
 
@@ -179,6 +253,16 @@ Both vendor repositories keep old versions in their index. nginx.org still
 listed `1.30.4-1~bookworm` next to the installed `1.30.5`. Docker listed
 `29.8.1`, `29.8.0` and `29.7.2` next to `29.8.2`. So a host that skipped vendor
 updates still matches its vendor repository exactly.
+
+**dpkg, re-signed mirrors.** *Added 2026-12-15.* A mirror that republishes
+the distribution under its own key (Pulp or Katello, Artifactory) is not signed
+by a key in the OS keyring, so every package of the host matched only that
+index and read `vendor-repository`, although the mirror serves the
+distribution's own packages. The key cannot tell this mirror from a vendor.
+What the index lists can: it carries `dpkg`, `libc6` and `base-files`, which a
+vendor repository normally does not ship. The rule is in "dpkg cases". Not measured against a
+live mirror: the cases are covered by `TestDpkgSourcesBaseRelease` with
+synthetic indexes.
 
 **rpm.** On `almalinux:9` with Docker's repository added:
 
@@ -235,8 +319,10 @@ repositories embed tokens there.
 
 #### How each platform resolves it
 
-**Linux.** dpkg: an exact index match signed by the OS keyring is `os`, by
-another key `vendor-repository`. A name in no index is `direct`. dnf: the repo
+**Linux.** dpkg: an exact index match signed by the OS keyring is `os`, as is
+one in an index that serves the host's base system or shares a signing key
+with one (*amended 2026-12-15*); a match signed by another key is
+`vendor-repository`. A name in no index is `direct`. dnf: the repo
 id in the transaction history (`/var/lib/dnf/history.sqlite`,
 `/usr/lib/sysimage/libdnf5/transaction_history.sqlite`), with the signing key
 deciding `os` against `vendor-repository`. `@commandline`, or no history entry
@@ -748,6 +834,22 @@ and named `apt-cache policy` as the SSH mitigation.
 
 ## Alternatives Considered
 
+### Trust the key only, for dpkg
+
+This was the rule until 2026-12-15. It is exact for a key nobody else uses, and
+wrong for a mirror that re-signs the distribution. The base-package rule
+replaces it for those mirrors and keeps the key rule next to it. The trade-off
+is real, in both directions:
+
+- A third-party repository that itself ships `dpkg`, `libc6` and `base-files`,
+  such as a derivative distribution's repository added to a Debian host, now
+  reads `os`, for every package it lists. So does a repository that merges a
+  distribution mirror with vendor packages under one key.
+- A mirror that serves only a subset without the base packages, and is signed
+  by a key no base release uses, stays `vendor-repository`.
+- A repository that lists only some of the anchors, as Armbian's lists only
+  `base-files`, does not qualify.
+
 ### Report evidence only, and classify on the platform
 
 The first draft of this ADR did this: repository name, signer and packager
@@ -827,4 +929,4 @@ Answered 2026-10-05.
   `macos_packages.go`, `windows_packages.go`
 - `sbom/mql_sbom.proto`: `Package`
 - [Debian repository format](https://wiki.debian.org/DebianRepository/Format)
-- [PackageSignatureKind enumeration](https://learn.microsoft.com/en-us/uwp/api/windows.applicationmodel.packagesignaturekind)
+- [PackageSignatureKind enumeration](https://learn.microsoft.com/en-us/uwp/api/windows.applicationmodel.packagesignaturekind?view=winrt-28000)

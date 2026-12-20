@@ -85,6 +85,7 @@ alias os.base.squid = squid
 alias os.base.t3code = t3code
 alias os.base.tomcat = tomcat
 alias os.base.trae = trae
+alias os.base.traefik = traefik
 alias os.base.vscode = vscode
 alias os.base.vulnmgmt = vulnmgmt
 alias os.base.warp = warp
@@ -98,6 +99,7 @@ alias os.unix.aide = aide
 alias os.unix.crontab = crontab
 alias os.unix.exim = exim
 alias os.unix.inetd = inetd
+alias os.unix.rpc = rpc
 alias os.unix.jail = jail
 alias os.unix.ipfilter = ipfilter
 alias os.unix.geli = geli
@@ -117,6 +119,7 @@ alias os.unix.sudo = sudo
 alias os.unix.sudoers = sudoers
 alias os.unix.sysrc = sysrc
 alias os.unix.umask = umask
+alias os.unix.useradd = useradd
 alias os.unix.wireguard = wireguard
 alias os.unix.zfs = zfs
 alias os.linux.auditd = auditd
@@ -208,6 +211,7 @@ alias os.any.sudoers = sudoers
 alias os.any.sysrc = sysrc
 alias os.any.ufw = ufw
 alias os.any.umask = umask
+alias os.any.useradd = useradd
 alias os.any.usb = usb
 alias os.any.windows = windows
 alias os.any.zfs = zfs
@@ -622,8 +626,15 @@ memory @defaults("total available") {
 // The devices on this system that report a firmware version: on Linux the
 // devices fwupd manages, on macOS the boot ROM and the storage, USB,
 // Thunderbolt, Bluetooth and display controllers, on Windows the system BIOS
-// and the storage and display devices. Asking on another platform, or over a
-// connection that cannot run commands, is a not-applicable error.
+// and the storage and display devices. On Linux and Windows the list also
+// holds the Intel Management Engine (CSME, TXE or SPS firmware): where fwupd
+// does not report it, it is read from the kernel's mei driver, the SMBIOS
+// table or the Windows MEI driver, and listed with the name
+// `Intel Management Engine` and the version format `intel-me`. Where fwupd
+// is not installed or fails, the Intel Management Engine is the only device
+// listed, and with no Intel Management Engine either the fwupd error is the
+// answer. Asking on another platform, or over a connection that cannot run
+// commands, is a not-applicable error.
 firmware @defaults("devices") {
   // All firmware devices detected on the system
   devices() []firmware.device
@@ -652,6 +663,12 @@ private firmware.device @defaults("name version vendor") {
   // Device GUIDs
   guid []string
   // Plugin or data source name
+  //
+  // The fwupd plugin on Linux, the system_profiler data type on macOS, the
+  // CIM class or Windows API on Windows. For the Intel Management Engine read
+  // without fwupd: `mei-sysfs` (the kernel's mei driver), `smbios-fvi` (the
+  // firmware version record the BIOS writes into the SMBIOS table) or
+  // `heci-mkhi` (a version request through the Windows MEI driver)
   plugin string
   // Firmware update protocols, joined by "," when there are several
   protocol string
@@ -897,13 +914,24 @@ os.base @root {
   // List of available OS updates
   //
   // Pending patches on SUSE (zypper), advisories on Red Hat family systems,
-  // Fedora, Amazon Linux, and openEuler (dnf or yum), upgradable packages on
-  // Debian-family systems (apt), Windows Update, and macOS software update.
-  // dnf, yum, and apt answer from the repository metadata already on the
-  // system without refreshing it (yum downloads it only when it has none),
-  // so the list is as current as the system's last metadata refresh. An
-  // error when there is no metadata to read.
+  // Fedora, Amazon Linux, and openEuler (dnf or yum) and on Photon OS
+  // (tdnf), upgradable packages on Debian-family systems (apt), Windows
+  // Update, and macOS software update. dnf, yum, tdnf, and apt answer from
+  // the repository metadata already on the system without refreshing it
+  // (yum downloads it only when it has none), so the list is as current as
+  // the system's last metadata refresh, which `updatesMetadataAge` reports.
+  // An error when there is no metadata to read.
   updates() []os.update
+  // Time since the repository metadata behind `updates` was refreshed
+  //
+  // A duration, like `lastUpdateAge`, measured from the oldest refresh among
+  // the enabled repositories, since `updates` is only as current as its
+  // stalest repository. Read from what dnf (version 4), yum, and tdnf record
+  // for each repository, without refreshing anything. A check that no
+  // security update is pending can require recent metadata, for example
+  // `os.base.updatesMetadataAge.days < 2 && os.base.updates.none(category == "security")`.
+  // Null on systems with other package managers, including dnf5.
+  updatesMetadataAge() time
   // Time the most recent operating system update was installed
   //
   // Newest completed update the platform's own update mechanism recorded
@@ -1169,6 +1197,52 @@ file @defaults("path size permissions.string") {
   permissions(path) file.permissions
   // Size of this file on disk in bytes
   size(path) int
+  // Time this file's content was last modified
+  //
+  // Follows symbolic links. Null for a path that does not exist, and where the
+  // asset records no modification time, such as container image layers built
+  // with every timestamp set to zero.
+  modified(path) time
+  // Time this file was last read
+  //
+  // Follows symbolic links. As the filesystem records it, which depends on its
+  // mount options: with `noatime` it never moves, and with `relatime` (the Linux
+  // default) it moves at most once a day unless the file changed. Reading the
+  // file, as `content` and the hashes do, can move it too. Null for a path that
+  // does not exist, and where the asset does not report it, as on container
+  // images, which store no access times.
+  accessed(path) time
+  // Time this file's content or metadata last changed
+  //
+  // The inode change time: the last change to the content, permissions,
+  // ownership or link count. It is not the creation time, and it cannot be set
+  // back the way `modified` can, so a `changed` later than `modified` shows
+  // metadata changed after the last write. Follows symbolic links. Null for a
+  // path that does not exist, on Windows, and where the asset does not report
+  // it, such as assets reached over SSH.
+  changed(path) time
+  // Inode number of this file
+  //
+  // Identifies the file within its filesystem: two paths with the same inode on
+  // one filesystem are hard links to the same file. Follows symbolic links. Null
+  // for a path that does not exist, on Windows, and where the asset does not
+  // report it, such as assets reached over SSH and container images.
+  inode(path) int
+  // SHA-256 hash of this file's content
+  //
+  // Lower-case hex digest of a regular file, following symbolic links, up to
+  // 1 GiB. Null for a path that does not exist. Directories, FIFOs, devices,
+  // sockets and larger files return an error. One read computes `sha256`, `sha1`
+  // and `md5` together.
+  sha256(path, exists) string
+  // SHA-1 hash of this file's content
+  //
+  // Lower-case hex digest, computed like `sha256`.
+  sha1(path, exists) string
+  // MD5 hash of this file's content
+  //
+  // Lower-case hex digest, computed like `sha256`.
+  md5(path, exists) string
   // Ownership information about the user
   user() user
   // Ownership information about the group
@@ -1182,6 +1256,71 @@ file @defaults("path size permissions.string") {
   // example `files.find(from: "C:\\inetpub", type: "directory") { acl { ... } }`.
   // On POSIX systems read `permissions` instead.
   acl(path) windows.acl
+  // Local users other than root who can change this file's content
+  //
+  // Every user of `users` who can write the file in place or replace it: by the
+  // permission bits, by ownership (an owner can change the mode), by POSIX ACL
+  // entries limited by the mask, and by write and search permission on the parent
+  // directory, subject to its sticky bit, and on every ancestor directory up to
+  // `/`, since renaming an ancestor replaces the path. Symbolic links are followed,
+  // and a user who can replace a link is counted too. For a path that does not
+  // exist, the users who can create it. Group grants count for the group's members
+  // and for users whose primary group it is. An empty list means that no listed
+  // local user can, not that nobody can: accounts known only to a directory service
+  // are not listed, so read `writableByOthers` for whether any account can and
+  // `writableByGroups` for the groups whose members can. Capabilities, immutable
+  // attributes, read-only mounts, SELinux and AppArmor are not considered; each can
+  // only remove access. Answered on Linux with `getfacl` or GNU `ls` installed and
+  // on macOS, for assets that run commands. An error where POSIX ACLs cannot be
+  // read (BusyBox without `getfacl`, the BSDs, a macOS ACL that allows access), on
+  // container images, snapshots and other assets that cannot run commands, and on
+  // Windows, where `acl` answers this.
+  writableBy() []user
+  // Groups whose membership lets an account change this file's content
+  //
+  // The groups whose member can do what writableBy counts where an account in no
+  // group of the path cannot, whether the group gives the write itself or the
+  // search permission on a directory above. Judged for a member of that group
+  // alone. Includes the owning groups and POSIX ACL group entries that `groups`
+  // does not hold, such as a directory service group: those have a `gid`, no
+  // `name`, and `members` that cannot be read. Empty when writableByOthers is
+  // true, since no membership is needed then. Computed like writableBy, with the
+  // same errors.
+  writableByGroups() []group
+  // Whether any account can change this file's content
+  //
+  // True when an account that is not the owner of, and in no group of, the file
+  // and the directories on its path can do what writableBy counts: the access is
+  // given to everyone, including accounts that `users` does not hold. Computed
+  // like writableBy, with the same errors.
+  writableByOthers() bool
+  // Local users other than root who can read this file's content
+  //
+  // Every user of `users` with read permission on the file, by permission bits,
+  // ownership or POSIX ACL entries, and search permission on every ancestor
+  // directory. Symbolic links are followed. An empty list means that no listed
+  // local user can; read `readableByGroups` for groups whose members can, and
+  // `readableByOthers` for whether any account can. Null for a path that does
+  // not exist. Computed like writableBy, with the same errors.
+  readableBy() []user
+  // Groups whose membership lets an account read this file's content
+  //
+  // The groups whose member can read the file where an account in no group of
+  // the path cannot, whether the group gives the read itself or the search
+  // permission on a directory above. Judged for a member of that group alone.
+  // Includes the owning groups and POSIX ACL group entries that `groups` does
+  // not hold, such as a directory service group: those have a `gid`, no `name`,
+  // and `members` that cannot be read. Empty when readableByOthers is true, since
+  // no membership is needed then. Null for a path that does not exist. Computed
+  // like writableBy, with the same errors.
+  readableByGroups() []group
+  // Whether any account can read this file's content
+  //
+  // True when an account that is not the owner of, and in no group of, the file
+  // and the directories on its path can read it, including accounts that `users`
+  // does not hold. Null for a path that does not exist. Computed like writableBy,
+  // with the same errors.
+  readableByOthers() bool
 }
 
 // File context is a range of lines/columns in a file
@@ -1261,8 +1400,10 @@ files {}
 // Narrow the walk with `type` (file, directory, device, and so on),
 // `regex` (path/name pattern), `permissions` (octal mode floor),
 // `name` (filename glob), `depth` (maximum traversal depth), `xdev`
-// (whether to cross into other mounted filesystems), and `localOnly`
-// (skip remote and pseudo filesystems). Resolves
+// (whether to cross into other mounted filesystems), `localOnly`
+// (skip remote and pseudo filesystems), `noUser` and `noGroup` (owner
+// or group that no account resolves), and `xattr` (extended attributes
+// present). Resolves
 // to the matching `[]file` list, so content, ownership, and permission
 // checks can be layered on the result. For example
 // `files.find(from: "/etc", type: "file", permissions: 0002) { path }`
@@ -1278,8 +1419,9 @@ files.find {
   xdev bool
   // Restrict results to a single file type
   //
-  // One of file, directory, link, character, block, or socket. Empty
-  // matches every type.
+  // One of file, directory, link, brokenLink, character, block, or socket.
+  // Empty matches every type. brokenLink matches symlinks whose target does
+  // not exist, for example `files.find(from: "/", localOnly: true, type: "brokenLink")`.
   type string
   // Regular expression matched against the full path of each candidate
   regex string
@@ -1307,6 +1449,27 @@ files.find {
   // example `files.find(from: "/", localOnly: true, permissions: 04000)`
   // finds every SUID file on local filesystems. Not supported on Windows.
   localOnly bool
+  // Whether to match only files whose owner no user account resolves
+  //
+  // Matches files whose numeric user ID has no entry in the user database
+  // (find's -nouser), for example files left behind by a deleted user:
+  // `files.find(from: "/", localOnly: true, noUser: true)`. Like the other
+  // filters, it tests the target of a symlink. A scan of a disk or image reads
+  // the accounts from its /etc/passwd. Not supported on Windows.
+  noUser bool
+  // Whether to match only files whose group no group account resolves
+  //
+  // Matches files whose numeric group ID has no entry in the group database
+  // (find's -nogroup), for example `files.find(from: "/", localOnly: true, noGroup: true)`.
+  // A scan of a disk or image reads the groups from its /etc/group. Not
+  // supported on Windows.
+  noGroup bool
+  // Whether to match only files that carry extended attributes
+  //
+  // Uses find's -xattr, which only Oracle Solaris and macOS find provide.
+  // On any other system, and on a scan of a disk or image, the search is an
+  // error rather than an empty list.
+  xattr bool
 }
 
 // Parse INI configuration files
@@ -1510,6 +1673,19 @@ user @defaults("name uid gid") {
   // consulted: login and sshd do not read it, and some distributions list
   // /bin/false in it. Null on Windows.
   hasLoginShell() bool
+  // Directories in the PATH of root's login shell
+  //
+  // The PATH `su -l root` sets up after /etc/profile, /etc/profile.d, and
+  // root's own dot files, which is not the scanner's own `os.path`. Read
+  // only for accounts with uid 0: starting another user's login shell would
+  // run dot files that user controls inside the scan. An empty entry, from
+  // `::` or a leading or trailing `:`, is kept as an empty string, since the
+  // shell searches the current directory for it. Starting the login shell
+  // needs root, so a scan without it returns an error. Null for every
+  // account other than uid 0, for accounts without a login shell, and where
+  // commands cannot run. For example
+  // `user(name: "root").loginPath.containsNone([".", ""])`.
+  loginPath() []string
 }
 
 // Private key on disk
@@ -1535,6 +1711,25 @@ privatekey {
   publicKeyAlgorithm() string
   // Key size in bits (e.g., 2048, 256, 384, 521)
   publicKeyBits() int
+  // SHA-256 fingerprint of the public key, as ssh-keygen -lf prints it
+  //
+  // `SHA256:` followed by the unpadded base64 of the SHA-256 digest of the
+  // public key in SSH wire format, for example
+  // `SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU`. It equals
+  // authorizedkeys.entry.fingerprint on every host that trusts the key. The
+  // private part is never decrypted. The public key is taken from the key
+  // file: an unencrypted key, the clear header of an OpenSSH-format key, or
+  // the public lines of a PuTTY key. Only an encrypted PEM or PKCS#8 key,
+  // which hides its public key, is answered from the `.pub` file beside it,
+  // and only when that is a regular file and not a symbolic link, so that
+  // value is what the `.pub` file states. Errors: not-found for an encrypted
+  // PEM or PKCS#8 key with no `.pub` file; forbidden when the `.pub` file
+  // cannot be read; malformed-data when the file holds no private key that
+  // decodes or the `.pub` file holds no public key; not-applicable for a key
+  // that has no SSH key type, such as P-224, or whose encoding is not
+  // supported, such as an EC key with explicit curve parameters. Null when
+  // pem is null.
+  fingerprint() string
 }
 
 // All user accounts configured on the system
@@ -1683,6 +1878,15 @@ authorizedkeys.entry @defaults("key") {
   // key (512 for ssh-mldsa44-ed25519). Null for a key type whose size is
   // not known, such as a security-key type.
   bits int
+  // SHA-256 fingerprint of the trusted key, as ssh-keygen -lf prints it
+  //
+  // Same encoding as privatekey.fingerprint. For a certificate entry, the
+  // fingerprint of the certified key, not of the certificate. For a
+  // `cert-authority` entry, the fingerprint of the CA key, so read options
+  // to tell a trusted key from a trusted CA. Errors: malformed-data when key
+  // does not decode; not-applicable for a certificate of a type whose
+  // certified key cannot be read.
+  fingerprint() string
 }
 
 // Group on the system
@@ -2620,11 +2824,45 @@ private ssh.knownHosts.entry @defaults("hosts keyType") @context("file.context")
   bits int
 }
 
-// inetd super-server namespace
+// inetd super-server
 //
-// Namespace hosting `inetd.config`, the entry point for examining which
-// network services the inetd super-server launches on demand.
-inetd {}
+// Whether the inetd super-server is running and the services it serves now,
+// next to `inetd.config`, which holds what inetd is configured to serve
+// after its next start or refresh. On AIX `running` and `services` come from
+// the System Resource Controller (`lssrc -s inetd` and `lssrc -ls inetd`),
+// so `services` reflects a changed /etc/inetd.conf only after
+// `refresh -s inetd`. On other platforms `running` is true while an inetd
+// process (inetd or inetutils-inetd) runs, and `services` holds the
+// entries of `inetd.config` while it does, so a change that inetd has not
+// reloaded yet is not reflected. When inetd is not running, `services` is
+// empty. On Solaris, where inetd serves SMF services, read them with the
+// `service` resource. Reading either field runs commands or lists
+// processes, so it needs a connection that can run commands. For example
+// `inetd.services.where(name == "telnet" && active) == empty`.
+inetd {
+  // Whether the inetd super-server is running
+  running() bool
+  // Services the running inetd serves
+  services() []inetd.service
+}
+
+// Service of the running inetd
+//
+// One subserver the running inetd serves. On AIX it is a row of
+// `lssrc -ls inetd`: the service name, the server program (`internal` for a
+// built-in service), its arguments as lssrc lists them starting with the
+// program name, and whether it is active. Elsewhere it comes from the
+// matching `inetd.config` entry and is always active.
+private inetd.service @defaults("name active command") {
+  // Service name, such as telnet or ftp
+  name string
+  // Server program path, or internal for a built-in service
+  command string
+  // Arguments the server program is started with
+  arguments string
+  // Whether inetd serves the service now (lssrc Status active)
+  active bool
+}
 
 // inetd super-server configuration
 //
@@ -2680,6 +2918,41 @@ private inetd.config.entry @defaults("name protocol server") @context("file.cont
   server string
   // Arguments passed to the server program
   arguments string
+}
+
+// ONC RPC programs registered with the portmapper
+//
+// The ONC RPC programs registered with the portmapper (portmap on AIX,
+// rpcbind on Linux and Solaris), as `rpcinfo -p` lists them. `programs`
+// holds one entry per registered program, version and protocol, so
+// `rpc.programs.where(name != "portmapper") == empty` asserts that nothing
+// but the portmapper itself is registered. When the portmapper is not
+// running, nothing is registered and `programs` is empty. Reading it runs
+// rpcinfo, so it needs a connection that can run commands, and it is an
+// error on a host without rpcinfo, where it cannot tell what is registered.
+rpc {
+  // Programs registered with the portmapper
+  programs() []rpc.program
+}
+
+// ONC RPC program registration
+//
+// One registration from `rpcinfo -p`: the program number, its version, the
+// transport protocol and the port it listens on, and its name from
+// /etc/rpc. `name` is empty when /etc/rpc does not name the program, so
+// match on `program` to find one regardless, for example
+// `rpc.programs.where(program == 100001)`.
+private rpc.program @defaults("program version protocol port name") {
+  // Program number, such as 100000 for the portmapper
+  program int
+  // Program version
+  version int
+  // Transport protocol, such as tcp or udp
+  protocol string
+  // Port the program listens on
+  port int
+  // Program name from /etc/rpc, such as portmapper or status; empty when unknown
+  name string
 }
 
 // Net-SNMP daemon (snmpd) namespace
@@ -6914,6 +7187,510 @@ private haproxy.config.peersSection @defaults("name") {
   file string
 }
 
+// Traefik reverse proxy
+//
+// The Traefik binary installed on the system. Its configuration is
+// `traefik.config`.
+traefik {
+  // Traefik version (for example, "3.8.2")
+  //
+  // Read from the Go build information of the traefik binary, which works on
+  // a container image or a mounted filesystem. Null when no traefik binary is
+  // found.
+  version() string
+}
+
+// Traefik configuration
+//
+// The static configuration Traefik starts with and the routing it reads from
+// configuration files and Docker labels. Traefik reads its static
+// configuration from exactly one source: the file `--configFile` names, or
+// else the first traefik.toml, traefik.yaml or traefik.yml in /etc/traefik,
+// $XDG_CONFIG_HOME, $HOME/.config or its working directory; without a file,
+// its command-line flags; without flags, its TRAEFIK_ environment variables.
+// The command line, environment and working directory come from the running
+// traefik process, the process a scanned container image starts, or the
+// traefik systemd service. A traefik process in a container on the scanned
+// host is read through its process root, so its paths are those the container
+// sees, and only when no traefik runs outside a container. Settings that are
+// not configured report Traefik's defaults, and `entryPoints` includes the
+// entry points Traefik adds itself.
+// Routing comes from the file provider's files and, when the Docker provider
+// is on and the scan can reach the Docker daemon, from the labels of running
+// containers. Routing from Kubernetes, key-value stores and the other
+// providers exists only inside the running Traefik and is not included. Pass
+// `traefik.config("/path/traefik.yml")` to read a specific static
+// configuration file.
+traefik.config {
+  init(path? string)
+  // Source of the static configuration: `file`, `flags`, `environment`, or `defaults` when Traefik starts without any
+  source() string
+  // Static configuration file, null when the static configuration comes from flags or the environment
+  file() file
+  // Configuration files read: the static configuration file and the file provider's files
+  files() []file
+  // Entry points, the addresses Traefik listens on
+  entryPoints() []traefik.entryPoint
+  // Providers Traefik reads routing from
+  providers() []traefik.provider
+  // Certificate resolvers that obtain TLS certificates (ACME or Tailscale)
+  certificateResolvers() []traefik.certificateResolver
+  // Plugins Traefik downloads from its plugin catalog or loads from local sources
+  plugins() []traefik.plugin
+  // Whether the API is enabled
+  apiEnabled() bool
+  // Whether the API and dashboard are served without authentication
+  //
+  // When true, Traefik serves the API and dashboard on the `traefik` entry
+  // point (port 8080 unless configured otherwise) to anyone who can reach it.
+  apiInsecure() bool
+  // Whether the dashboard is enabled, which is Traefik's default when the API is enabled
+  apiDashboard() bool
+  // Whether the debug and profiling endpoints of the API are enabled
+  apiDebug() bool
+  // Whether the ping health-check endpoint is enabled
+  pingEnabled() bool
+  // Log level, ERROR unless configured
+  logLevel() string
+  // Log format: common (the default) or json
+  logFormat() string
+  // File Traefik writes its log to, empty when it logs to standard output
+  logFilePath() string
+  // Whether access logs are enabled
+  accessLogEnabled() bool
+  // File access logs are written to, empty for standard output or when access logs are off
+  accessLogFilePath() string
+  // Access log format: common (the default), genericCLF or json; empty when access logs are off
+  accessLogFormat() string
+  // How access logs record request headers unless configured per header
+  //
+  // One of drop (the default), keep or redact; empty when access logs are
+  // off. With keep, access logs record headers such as Authorization and
+  // Cookie.
+  accessLogHeadersMode() string
+  // Metrics exporters that are enabled: prometheus, datadog, statsD, influxDB2 or otlp
+  metricsExporters() []string
+  // Whether tracing is enabled
+  tracingEnabled() bool
+  // Whether Traefik checks for new versions, which it does unless configured otherwise
+  checkNewVersion() bool
+  // Whether Traefik sends anonymous usage statistics, which it does only when configured to
+  sendAnonymousUsage() bool
+  // Whether Traefik skips verifying the TLS certificates of HTTP backend servers that use no named servers transport
+  serversTransportInsecureSkipVerify() bool
+  // CA certificates trusted for HTTP backend servers that use no named servers transport, each a file path or inline PEM content
+  serversTransportRootCAs() []string
+  // Whether Traefik skips verifying the TLS certificates of TCP backend servers that use no named servers transport
+  tcpServersTransportInsecureSkipVerify() bool
+  // HTTP, TCP and UDP routers
+  routers() []traefik.router
+  // HTTP, TCP and UDP services
+  services() []traefik.service
+  // HTTP and TCP middlewares
+  middlewares() []traefik.middleware
+  // Servers transports, which configure how Traefik connects to backend servers
+  serversTransports() []traefik.serversTransport
+  // TLS options for routers, including the `default` option Traefik uses when none is declared
+  tlsOptions() []traefik.tlsOption
+  // TLS certificates the file provider adds to TLS stores
+  tlsCertificates() []traefik.tlsCertificate
+  // TLS stores declared in the file provider's files
+  tlsStores() []traefik.tlsStore
+  // Problems reading the configuration
+  //
+  // One entry per problem: a configuration file that cannot be read or
+  // parsed, a `--configFile` that is not on the scanned filesystem, or a
+  // declaration Traefik skips because an earlier file declares the same name.
+  // Traefik refuses all of the file provider's routing when one of its files
+  // cannot be parsed, so a parse problem in a routing file means Traefik
+  // serves none of the routers reported from that provider.
+  errors() []string
+}
+
+// Traefik entry point
+//
+// An address Traefik listens on, with the defaults it applies to the routers
+// that use it: TLS, middlewares and redirection. The forwarded-header and
+// PROXY protocol settings decide whose client address Traefik trusts, and the
+// timeouts bound how long a client can hold a connection.
+private traefik.entryPoint @defaults("name address protocol") {
+  // Entry point name
+  name string
+  // Listening address as configured (for example, ":443" or "127.0.0.1:8080")
+  address string
+  // Host or IP address the entry point binds, empty for every address
+  host string
+  // Port the entry point listens on
+  port int
+  // Transport protocol: tcp or udp
+  protocol string
+  // Whether Traefik adds this entry point itself
+  //
+  // Traefik adds `http` on port 80 when the configuration defines no entry
+  // point, and `traefik` on port 8080 for an insecure API, a ping or
+  // Prometheus endpoint routed to it automatically, or an insecure REST
+  // provider.
+  implicit bool
+  // Whether routers that name no entry point use this one
+  asDefault bool
+  // Target of the redirection every request gets: an entry point name or a port, empty when the entry point does not redirect
+  redirectTo string
+  // Entry point requests are redirected to, null when the entry point does not redirect or redirects to a port
+  redirectEntryPoint() traefik.entryPoint
+  // Scheme of the redirection, https unless configured
+  redirectScheme string
+  // Whether the redirection is permanent, which it is unless configured otherwise
+  redirectPermanent bool
+  // Whether every router on the entry point serves TLS
+  tlsEnabled bool
+  // Certificate resolver the entry point's routers use, null when none is configured
+  tlsCertResolver() traefik.certificateResolver
+  // TLS option the entry point's routers use, null when none is configured
+  tlsOptions() traefik.tlsOption
+  // Domains the entry point requests certificates for
+  tlsDomains []string
+  // Middlewares applied to every router on the entry point
+  middlewares() []traefik.middleware
+  // Middlewares applied to every router on the entry point, as configured
+  //
+  // Includes middlewares other providers declare (`auth@docker`), which
+  // `middlewares` cannot resolve.
+  middlewareNames []string
+  // Whether X-Forwarded-* headers from every client are trusted
+  forwardedHeadersInsecure bool
+  // IP addresses and ranges whose X-Forwarded-* headers are trusted
+  forwardedHeadersTrustedIPs []string
+  // Whether the entry point accepts the PROXY protocol
+  proxyProtocolEnabled bool
+  // Whether the PROXY protocol header of every client is trusted
+  proxyProtocolInsecure bool
+  // IP addresses and ranges whose PROXY protocol header is trusted
+  proxyProtocolTrustedIPs []string
+  // Seconds Traefik waits to read a whole request, 0 for no limit (60 unless configured)
+  readTimeout int
+  // Seconds Traefik waits to write a response, 0 for no limit (the default)
+  writeTimeout int
+  // Seconds an idle keep-alive connection stays open, 0 for no limit (180 unless configured)
+  idleTimeout int
+  // Whether HTTP/3 is enabled
+  http3Enabled bool
+  // Whether request paths are cleaned of `/./`, `/../` and repeated slashes before routing, which they are unless configured otherwise
+  sanitizePath bool
+}
+
+// Traefik provider
+//
+// A source Traefik reads routing from: Docker, files, Kubernetes, a key-value
+// store, an HTTP endpoint or a plugin. Settings that do not apply to the
+// provider's type are null.
+private traefik.provider @defaults("name") {
+  // Provider type as Traefik names it (docker, file, kubernetesCRD, ...), or `plugin.<name>` for a provider plugin
+  name string
+  // Endpoints the provider connects to: the Docker socket or API, the Kubernetes API, or the key-value store
+  endpoints []string
+  // Whether containers or services without an explicit enable label are routed, which they are unless configured otherwise
+  exposedByDefault bool
+  // Whether the provider watches for changes
+  watch bool
+  // Whether the provider skips verifying the TLS certificate of its endpoint
+  tlsInsecureSkipVerify bool
+  // Whether resources may reference resources in other Kubernetes namespaces, which they may not unless configured
+  allowCrossNamespace bool
+  // Whether Kubernetes services of type ExternalName may be routed to, which they may not unless configured
+  allowExternalNameServices bool
+  // Kubernetes namespaces the provider watches, empty for all
+  namespaces []string
+  // Constraint expression that selects which containers or services are routed
+  constraints string
+  // Rule of the router Traefik creates for a container or service that defines none
+  defaultRule string
+  // File the file provider reads, empty when it reads a directory
+  filename string
+  // Directory the file provider reads, empty when it reads a single file
+  directory string
+  // Every setting of the provider
+  //
+  // Option names as configured; flags and environment variables give them
+  // in lowercase. Passwords, tokens, secret keys and the headers the provider
+  // sends are replaced with `<redacted>`.
+  settings dict
+}
+
+// Traefik certificate resolver
+//
+// Obtains TLS certificates for routers, from an ACME certificate authority
+// such as Let's Encrypt or from Tailscale. The ACME storage file holds the
+// account key and every certificate's private key.
+private traefik.certificateResolver @defaults("name type") {
+  // Resolver name
+  name string
+  // Resolver type: acme or tailscale
+  type string
+  // Email address registered with the ACME certificate authority
+  email string
+  // ACME directory URL, Let's Encrypt's production directory unless configured
+  caServer string
+  // ACME storage path as configured (acme.json unless configured)
+  storage string
+  // ACME storage file, which holds the account key and the certificates with their private keys
+  storageFile() file
+  // Type of the certificates' private keys, RSA4096 unless configured
+  keyType string
+  // ACME challenge type: http, tls or dns; empty when none is configured
+  challenge string
+  // Entry point that answers the HTTP-01 challenge, null for other challenge types
+  challengeEntryPoint() traefik.entryPoint
+  // DNS provider that answers the DNS-01 challenge, empty for other challenge types
+  dnsProvider string
+  // Hours certificates are valid for, 2160 unless configured
+  certificatesDuration int
+}
+
+// Traefik plugin
+//
+// A middleware or provider plugin. Traefik downloads a catalog plugin at the
+// configured version when it starts, and loads a local plugin from its
+// plugins-local directory.
+private traefik.plugin @defaults("name moduleName version") {
+  // Name the plugin is configured under
+  name string
+  // Plugin's Go module name (for example, "github.com/traefik/plugindemo")
+  moduleName string
+  // Version Traefik downloads, empty for a local plugin
+  version string
+  // Hash Traefik verifies the downloaded plugin against, empty when none is configured
+  hash string
+  // Whether the plugin is loaded from a local directory instead of the plugin catalog
+  local bool
+  // Whether the plugin may use Go's unsafe and syscall packages
+  useUnsafe bool
+}
+
+// Traefik router
+//
+// Matches requests on entry points by a rule and sends them through
+// middlewares to a service. TCP routers can pass TLS through to the service
+// without terminating it; UDP routers have no rule.
+private traefik.router @defaults("name protocol rule") {
+  // Router name
+  name string
+  // Protocol: http, tcp or udp
+  protocol string
+  // Provider that declares the router: file or docker
+  provider string
+  // Configuration file that declares the router, null for one from Docker labels
+  file() file
+  // Docker container whose labels declare the router, null for one from a file
+  container() docker.container
+  // Entry points the router listens on, the default entry points when it names none
+  entryPoints() []traefik.entryPoint
+  // Matching rule (for example, "Host(`example.com`) && PathPrefix(`/api`)"), empty for UDP routers
+  rule string
+  // Priority among routers on the same entry point, 0 when Traefik uses the length of the rule
+  priority int
+  // Service the router sends requests to, null when it is declared by another provider or is internal
+  service() traefik.service
+  // Service the router sends requests to, as configured
+  //
+  // Includes services Traefik provides itself (`api@internal`,
+  // `dashboard@internal`) and services of other providers, which `service`
+  // cannot resolve.
+  serviceName string
+  // Middlewares applied in order
+  middlewares() []traefik.middleware
+  // Middlewares applied in order, as configured, including those of other providers
+  middlewareNames []string
+  // Whether the router serves TLS
+  //
+  // A router on an entry point that serves TLS for every router serves TLS
+  // too; see the entry point's tlsEnabled.
+  tlsEnabled bool
+  // Whether a TCP router passes TLS through to the service without terminating it
+  tlsPassthrough bool
+  // Certificate resolver that obtains the router's certificates, null when none is configured
+  tlsCertResolver() traefik.certificateResolver
+  // TLS option the router uses, null when it is not configured or not resolvable
+  tlsOptions() traefik.tlsOption
+  // Domains the router requests certificates for
+  tlsDomains []string
+}
+
+// Traefik service
+//
+// Where a router sends requests: a load balancer over servers, or a weighted,
+// mirroring, failover or highest-random-weight service over other services.
+private traefik.service @defaults("name protocol type") {
+  // Service name
+  name string
+  // Protocol: http, tcp or udp
+  protocol string
+  // Provider that declares the service: file or docker
+  provider string
+  // Configuration file that declares the service, null for one from Docker labels
+  file() file
+  // Docker container whose labels declare the service, null for one from a file
+  container() docker.container
+  // Service type: loadBalancer, weighted, mirroring, failover or highestRandomWeight
+  type string
+  // Servers of a load balancer: URLs for HTTP (for example, "http://10.0.0.5:8080"), addresses for TCP and UDP
+  servers []string
+  // Services a weighted, mirroring, failover or highestRandomWeight service sends requests to
+  services() []traefik.service
+  // Services a weighted, mirroring, failover or highestRandomWeight service sends requests to, as configured, including those of other providers
+  serviceNames []string
+  // Whether an HTTP load balancer forwards the client's Host header, which it does unless configured otherwise; null for other services
+  passHostHeader bool
+  // Whether servers are actively health-checked
+  healthCheckEnabled bool
+  // Path of the HTTP health check, empty when there is none
+  healthCheckPath string
+  // Whether sessions stick to a server by cookie
+  stickyCookieEnabled bool
+  // Whether the sticky-session cookie is marked Secure
+  stickyCookieSecure bool
+  // Whether the sticky-session cookie is marked HttpOnly
+  stickyCookieHttpOnly bool
+  // SameSite attribute of the sticky-session cookie (none, lax or strict), empty when not set
+  stickyCookieSameSite string
+  // Servers transport used to connect to the servers, null for the default one
+  serversTransport() traefik.serversTransport
+}
+
+// Traefik middleware
+//
+// Changes a request or response on its way between router and service, such
+// as authentication, IP allow lists, security headers, rate limits and
+// redirects.
+private traefik.middleware @defaults("name type") {
+  // Middleware name
+  name string
+  // Protocol: http or tcp
+  protocol string
+  // Provider that declares the middleware: file or docker
+  provider string
+  // Configuration file that declares the middleware, null for one from Docker labels
+  file() file
+  // Docker container whose labels declare the middleware, null for one from a file
+  container() docker.container
+  // Middleware type as Traefik names it (for example, basicAuth, headers, ipAllowList or rateLimit), or `plugin.<name>` for a plugin
+  type string
+  // Settings of the middleware
+  //
+  // The options under the middleware's type, for example `stsSeconds` and
+  // `frameDeny` for headers or `sourceRange` for ipAllowList. Option names as
+  // configured. The password hashes of basicAuth and digestAuth users are
+  // replaced with `<redacted>` after their scheme (`admin:$apr1$<redacted>`),
+  // which keeps the strength of the hash checkable, and passwords, tokens and
+  // private keys with `<redacted>`.
+  settings dict
+}
+
+// Traefik servers transport
+//
+// How Traefik connects to the servers of a service: certificate
+// verification, trusted CAs, client certificates and the TLS server name.
+private traefik.serversTransport @defaults("name protocol insecureSkipVerify") {
+  // Servers transport name
+  name string
+  // Protocol: http or tcp
+  protocol string
+  // Provider that declares the servers transport: file or docker
+  provider string
+  // Configuration file that declares the servers transport, null for one from Docker labels
+  file() file
+  // Server name sent for SNI and checked against the servers' certificates
+  serverName string
+  // Whether Traefik skips verifying the servers' TLS certificates
+  insecureSkipVerify bool
+  // CA certificates trusted for the servers, each a file path or inline PEM content
+  rootCAs []string
+  // Parsed CA certificates trusted for the servers
+  rootCertificates() []network.certificate
+  // Parsed client certificates Traefik presents to the servers
+  certificates() []network.certificate
+  // Minimum TLS version for connections to the servers, empty for Go's default
+  minVersion string
+  // Whether HTTP/2 to the servers is disabled
+  disableHTTP2 bool
+}
+
+// Traefik TLS option
+//
+// TLS settings routers use: protocol versions, cipher suites, curves, client
+// certificate authentication and strict SNI. Routers that name no option use
+// the one named `default`, which Traefik creates with its defaults when no
+// configuration declares it.
+private traefik.tlsOption @defaults("name minVersion") {
+  // TLS option name
+  name string
+  // Provider that declares the TLS option, file; empty for the default option Traefik creates
+  provider string
+  // Configuration file that declares the TLS option, null for the default option Traefik creates
+  file() file
+  // Whether Traefik creates this option itself because no configuration declares a `default` option
+  implicit bool
+  // Minimum TLS version, VersionTLS12 unless configured
+  minVersion string
+  // Maximum TLS version, empty for the newest Traefik supports
+  maxVersion string
+  // Cipher suites for TLS 1.2 and earlier, empty for Go's defaults
+  cipherSuites []string
+  // Elliptic curves and key exchanges in preference order, empty for Go's defaults
+  curvePreferences []string
+  // Client certificate policy, NoClientCert unless configured
+  //
+  // One of NoClientCert, RequestClientCert, RequireAnyClientCert,
+  // VerifyClientCertIfGiven or RequireAndVerifyClientCert.
+  clientAuthType string
+  // CA certificates client certificates are verified against, each a file path or inline PEM content
+  clientAuthCAFiles []string
+  // Parsed CA certificates client certificates are verified against
+  clientAuthCertificates() []network.certificate
+  // Whether connections without a server name matching a certificate are refused
+  sniStrict bool
+  // ALPN protocols offered
+  alpnProtocols []string
+  // Whether TLS session tickets are disabled
+  disableSessionTickets bool
+}
+
+// Traefik TLS certificate
+//
+// A certificate and key the file provider adds to TLS stores. Traefik
+// presents it for the server names it covers.
+private traefik.tlsCertificate @defaults("certFile") {
+  // Configuration file that declares the certificate
+  file() file
+  // Certificate file path, empty when the certificate is inline PEM content
+  certFile string
+  // Private key file path, empty when the key is inline PEM content
+  keyFile string
+  // TLS stores the certificate is added to, empty for the default store
+  stores []string
+  // Parsed certificates (the certificate and any chain that follows it)
+  certificates() []network.certificate
+}
+
+// Traefik TLS store
+//
+// A set of certificates with the default certificate Traefik presents when no
+// other certificate matches the server name. Without a default certificate,
+// Traefik presents a self-signed one it generates.
+private traefik.tlsStore @defaults("name") {
+  // TLS store name
+  name string
+  // Configuration file that declares the store
+  file() file
+  // Default certificate file path, empty when the certificate is inline PEM content or not configured
+  defaultCertFile string
+  // Parsed default certificates
+  defaultCertificates() []network.certificate
+  // Certificate resolver that obtains the default certificate, null when none is configured
+  defaultGeneratedCertResolver() traefik.certificateResolver
+  // Domain the resolver obtains the default certificate for, empty when none is configured
+  defaultGeneratedCertDomain string
+}
+
 // PostgreSQL server namespace
 //
 // Namespace hosting `postgresql.conf`, `postgresql.hba`, and
@@ -8349,6 +9126,64 @@ cassandra.rackdc @defaults("dc rack") {
   dcSuffix(params) string
 }
 
+// Apache Cassandra logback configuration
+//
+// The logback.xml file next to cassandra.yaml, which decides what a node
+// logs and where: the root logger's level, the level of each named logger,
+// and the appenders that write the log files. `rootLevel` is the level the
+// root logger runs at, logback's default DEBUG when the file sets none, so
+// `cassandra.logback.rootLevel != "OFF"` checks that logging is not switched
+// off. Levels a running node was given with `nodetool setlogginglevel` are
+// not in the file. By default the file is located by probing the well-known
+// paths for Debian/Ubuntu, RPM, and tarball installations; pass an explicit
+// path with `cassandra.logback("/path/to/logback.xml")`. With no file every
+// field is null.
+cassandra.logback @defaults("rootLevel") {
+  init(path? string)
+  // Configuration file
+  file() file
+  // Level of the root logger, such as INFO or OFF
+  //
+  // Upper-cased. DEBUG when the root logger sets no level, as logback
+  // defaults it, and for a name logback does not know. A ${...} substitution
+  // is reported as written.
+  rootLevel() string
+  // Names of the appenders the root logger writes to
+  rootAppenders() []string
+  // Named loggers, such as org.apache.cassandra
+  loggers() []cassandra.logback.logger
+  // Appenders, the destinations log events are written to
+  appenders() []cassandra.logback.appender
+}
+
+// Named logger in a Cassandra logback configuration
+private cassandra.logback.logger @defaults("name level") {
+  // Logger name, a Java package or class such as org.apache.cassandra
+  name string
+  // Level, upper-cased; null when the logger inherits its parent's level
+  level string
+  // Whether events also go to the appenders of the parent loggers
+  //
+  // True unless the logger sets additivity="false".
+  additivity bool
+  // Names of the appenders this logger writes to
+  appenders []string
+}
+
+// Appender in a Cassandra logback configuration
+private cassandra.logback.appender @defaults("name class") {
+  // Appender name, which loggers reference
+  name string
+  // Implementation class, such as ch.qos.logback.core.rolling.RollingFileAppender
+  class string
+  // File the appender writes, as written with ${...} references unexpanded
+  //
+  // Null for an appender that writes no file, such as a console appender.
+  file string
+  // Names of the appenders a wrapping appender, such as an AsyncAppender, forwards to
+  appenders []string
+}
+
 // systemd journald configuration
 //
 // Configuration for the systemd journal daemon parsed from
@@ -8757,6 +9592,26 @@ systemd.unit @defaults("name user noNewPrivileges protectSystem") {
   readOnlyPaths []string
   // Paths made entirely inaccessible to the unit (InaccessiblePaths)
   inaccessiblePaths []string
+  // Files the unit executes
+  //
+  // The program of every command in the ExecStart, ExecStartPre,
+  // ExecStartPost, ExecCondition, ExecReload, ExecStop and ExecStopPost
+  // settings (and ExecStopPre on a socket unit) of the unit file and its
+  // drop-ins, in that order, after an empty assignment has reset the lines
+  // before it. Where the program is a wrapper or an interpreter, what it runs
+  // is listed too: the script of `sh /path/script`, the commands of
+  // `sh -c '...'`, the command of `env`, `nice`, `ionice`, `nohup`, `timeout`,
+  // `chronic`, `setsid`, `systemd-cat`, `flock`, `sudo` and `su -c`, the script
+  // of `python`, `perl`, `ruby`, `php` and `node`, a file read with `.` or
+  // `source`, and the directory of `run-parts`. An absolute path is listed
+  // whether or not the file exists. A bare name is listed in the first
+  // directory of ExecSearchPath, or of the default search path, that has it.
+  // The list is a lower bound: a word with a variable, a specifier, a
+  // substitution or a glob, a relative path, a shell builtin, an option that
+  // is not recognized, and a bare name found in no search directory add
+  // nothing. Empty for a unit with no such setting, such as a target, or one
+  // that is masked or not installed.
+  execFiles() []file
 }
 
 // All systemd service units on the system
@@ -8784,6 +9639,8 @@ systemd.units {
 // `active` is null. Useful for asserting that DNSSEC or DNS-over-TLS is enforced.
 systemd.resolved @defaults("active dns") {
   // Whether the systemd-resolved daemon is currently active
+  //
+  // Null on a mounted disk, where no command can run.
   active() bool
   // Effective DNS server addresses for the Global scope
   dns() []string
@@ -8829,6 +9686,8 @@ systemd.resolved @defaults("active dns") {
 // synchronized to an approved source.
 systemd.timesyncd @defaults("active synchronized serverName") {
   // Whether the systemd-timesyncd daemon is currently active
+  //
+  // Null on a mounted disk, where no command can run.
   active() bool
   // Whether the system clock is synchronized to a time source
   synchronized() bool
@@ -9458,13 +10317,16 @@ private cgroup @defaults("path unitType memoryMax") {
 
 // Docker host
 //
-// Images and containers managed by the local Docker daemon. The `images`
-// field lists every image stored on the host with its ID, tags, digests, size,
-// and labels; `containers` lists running and stopped containers with their
-// state, image, command, and labels. Use it to audit what is deployed on a
-// Docker host, for example `docker.containers.where(status == /Up/)` for
-// currently running workloads. `daemon` reports the configuration the Docker
-// daemon runs with.
+// Images and containers managed by the scanned host's Docker daemon. The
+// `images` field lists every image stored on the host with its ID, tags,
+// digests, size, and labels; `containers` lists running and stopped containers
+// with their state, image, command, and labels. Use it to audit what is
+// deployed on a Docker host, for example
+// `docker.containers.where(status == /Up/)` for currently running workloads.
+// `daemon` reports the configuration the Docker daemon runs with. Over SSH the
+// daemon is reached through the docker CLI on the host
+// (`docker system dial-stdio`), with the connection's sudo settings, so the
+// login user needs access to the daemon's socket or sudo.
 docker {
   // All Docker images stored on the host
   images() []docker.image
@@ -9478,6 +10340,8 @@ docker {
   volumes() []docker.volume
   // Engine serving the Docker API: Docker, or Podman through its Docker-compatible API
   engine() docker.engine
+  // Swarm membership and configuration of the Docker host
+  swarm() docker.swarm
 }
 
 // Engine serving the Docker API
@@ -9500,6 +10364,45 @@ private docker.engine @defaults("name version") {
   hostname() string
   // Operating system of the machine the engine runs on (e.g., Ubuntu 24.04.1 LTS, Docker Desktop)
   operatingSystem() string
+}
+
+// Swarm state of the Docker host
+//
+// Whether the Docker host is a swarm node and how the swarm is configured,
+// from the engine's system information. `localNodeState` is `inactive` on a
+// host that is not part of a swarm, and `manager` tells a manager from a
+// worker. The cluster settings (`autoLockManagers`, `nodeCertExpirySeconds`,
+// `heartbeatPeriodSeconds`, `clusterId`) are only known to managers and are
+// null on workers and inactive hosts, for example
+// `docker.swarm.manager == false || docker.swarm.autoLockManagers == true`.
+private docker.swarm @defaults("localNodeState manager") {
+  // State of this node in the swarm: inactive, pending, active, error, or locked
+  localNodeState string
+  // ID of this node in the swarm; empty when inactive
+  nodeId string
+  // Address this node is reached at by other swarm nodes; empty when inactive
+  nodeAddr string
+  // Whether this node is a swarm manager
+  manager bool
+  // Error the node reports for its swarm membership; empty when there is none
+  error string
+  // Addresses of the swarm's managers known to this node (e.g., 10.0.0.5:2377)
+  managerAddresses []string
+  // ID of the swarm; null on a worker or inactive host
+  clusterId string
+  // Whether managers' TLS keys and Raft data are encrypted at rest and must be unlocked after a restart
+  //
+  // Set with `docker swarm init --autolock` or `docker swarm update --autolock`.
+  // Null on a worker or inactive host, which cannot read the cluster settings.
+  autoLockManagers bool
+  // Validity of the node certificates the swarm CA issues, in seconds
+  //
+  // Docker's default is 90 days (7776000). Null on a worker or inactive host.
+  nodeCertExpirySeconds int
+  // Interval at which nodes send heartbeats to the managers, in seconds
+  //
+  // Docker's default is 5. Null on a worker or inactive host.
+  heartbeatPeriodSeconds int
 }
 
 // Dockerfile parser
@@ -10141,8 +11044,33 @@ docker.image {
   // same whichever registry or compression the image came from, so a layer of
   // a known base image can be found in images built from it.
   layers() []string
+  // Build history of the image, one entry per step, base image's steps first
+  //
+  // The instruction behind each step, untruncated, as `docker history
+  // --no-trunc` shows it but in build order. Steps of the base image come
+  // first, for example
+  // `docker.images.all(history.none(createdBy == /apk update\s*(# buildkit)?$/))`
+  // finds images that refresh the package index in a step of its own.
+  history() []docker.image.historyStep
   // Containers created from the image, running or stopped
   containers() []docker.container
+}
+
+// Step of a Docker image's build history
+private docker.image.historyStep @defaults("createdBy") {
+  // Instruction that created the step (e.g., RUN /bin/sh -c apk add curl # buildkit)
+  createdBy string
+  // Time the step ran, null when the image does not record it
+  createdAt time
+  // Size in bytes of the layer the step added, 0 when it added none
+  size int
+  // Whether the step only changed the image's metadata, such as ENV, LABEL, or USER
+  //
+  // True when the step added no layer content (`size` is 0), as the engine
+  // reports for the image config's empty layers.
+  emptyLayer bool
+  // Comment the builder recorded for the step (e.g., buildkit.dockerfile.v0), empty when there is none
+  comment string
 }
 
 // Single Docker container on the host
@@ -10553,11 +11481,31 @@ docker.daemon @defaults("configFile.path hosts") {
   // Addresses the Engine API listens on
   //
   // As configured, for example "unix:///var/run/docker.sock", "fd://" (the
-  // socket systemd passes in) or "tcp://0.0.0.0:2376". When none is
+  // sockets systemd passes in) or "tcp://0.0.0.0:2376". Without a running
+  // dockerd they are the ones the configuration file sets, else the ones on
+  // the dockerd command line of the docker.service systemd unit. When none is
   // configured dockerd listens on "unix:///var/run/docker.sock" alone, or on
   // Windows on the "npipe:////./pipe/docker_engine" named pipe, which is what
   // this reports then. Null when the target has no dockerd.
   hosts() []string
+  // Unix sockets of the Engine API
+  //
+  // The sockets at the `unix://` entries of `hosts`, and for an `fd://` entry
+  // the sockets of every systemd socket unit that activates docker.service.
+  // Such a socket is listed while dockerd is stopped too: systemd holds it
+  // open and starts dockerd on the first connection. Each socket is listed
+  // once, under its path with symlinks resolved, so /var/run/docker.sock is
+  // /run/docker.sock where /var/run links to /run. Their permissions, user
+  // and group say who can use the API, which is as good as root on the host.
+  // A path with no socket at it is left out, so the list is empty for a
+  // daemon that listens on TCP only, for a stopped one without socket
+  // activation, and on Windows, where dockerd listens on a named pipe. This
+  // reads what is at each path, not whether anything accepts connections
+  // there: a socket file that stays behind after its listener stopped, as
+  // systemd leaves one when a socket unit is stopped, is listed too. The
+  // socket of a rootless dockerd that a user runs is not listed. Null when
+  // the target has no dockerd.
+  sockets() []file
   // Whether the Engine API serves TLS on its TCP listeners
   //
   // Set by `tls`, and turned on by any `tlsverify` setting, true or false.
@@ -10701,6 +11649,17 @@ containerd {
   grpcUid() int
   // Group ID that owns the API socket; containerd's default is 0
   grpcGid() int
+  // Unix socket containerd serves its API on
+  //
+  // The socket `grpcAddress` names, under its path with symlinks resolved.
+  // Its permissions, user and group say who can use the API, which is as good
+  // as root on the host. The socket of a second containerd on the target,
+  // such as the one dockerd or K3s starts next to a standalone containerd, is
+  // not reported. A socket file that stays behind after containerd stopped
+  // is reported too. Null when containerd is not on the target, when no
+  // socket is at that path, and on Windows, where containerd listens on a
+  // named pipe.
+  socket() file
   // TCP address containerd also serves its API on; empty when it serves the socket only
   grpcTcpAddress() string
   // Plugins containerd does not load (for example "io.containerd.grpc.v1.cri" for Docker's containerd)
@@ -11077,6 +12036,15 @@ crio {
   streamPort() int
   // Whether the streaming server serves TLS
   streamTlsEnabled() bool
+  // Unix socket CRI-O serves its API on
+  //
+  // The socket at the path the `--listen` flag of the running CRI-O sets,
+  // else at the `listen` setting of the `api` table of `configuration`, by
+  // default /var/run/crio/crio.sock, under its path with symlinks resolved.
+  // Its permissions, user and group say who can use the API, which is as good
+  // as root on the host. Null when no socket is at that path, as on a target
+  // without CRI-O or with a stopped one.
+  socket() file
 }
 
 // Signature policy CRI-O applies to the pods of one Kubernetes namespace
@@ -11966,6 +12934,43 @@ iptables {
   forwardPolicy() string
   // Default policy for the OUTPUT chain (e.g., ACCEPT, DROP)
   outputPolicy() string
+  // Loaded ruleset as `iptables-save` prints it, one line per entry
+  //
+  // Tables, chain declarations, rules, and `COMMIT` lines in the order
+  // `iptables-save` uses, without comments, blank lines, or packet and byte
+  // counters, so that it compares equal to a rules file saved from it.
+  ruleset() []string
+  // Rules file restored at boot
+  //
+  // The first of `/etc/sysconfig/iptables` (Red Hat), `/etc/iptables/rules.v4`
+  // (Debian iptables-persistent), or `/etc/iptables/iptables.rules` (Arch)
+  // that exists. Null when none does. Compare it with the loaded ruleset
+  // through `matchesLoaded`, for example
+  // `iptables.savedRules.matchesLoaded == true`.
+  savedRules() iptables.rulesFile
+}
+
+// iptables rules file
+//
+// A file in `iptables-save` format, such as the one the iptables service
+// restores at boot. `ruleset` holds its lines without comments and counters, and
+// `matchesLoaded` says whether that is the ruleset loaded in the kernel.
+// Select a file with `iptables.rulesFile("/etc/sysconfig/iptables")`.
+iptables.rulesFile @defaults("path") {
+  init(path string)
+  // Path to the rules file
+  path string
+  // Rules file
+  file() file
+  // Rules in the file, normalized like `iptables.ruleset`
+  //
+  // Null when the file does not exist.
+  ruleset() []string
+  // Whether the file holds the loaded ruleset
+  //
+  // True when `ruleset` equals `iptables.ruleset`, line for line. False when
+  // the file does not exist.
+  matchesLoaded() bool
 }
 
 // IPv6 packet filter (ip6tables)
@@ -11995,6 +13000,43 @@ ip6tables {
   forwardPolicy() string
   // Default policy for the OUTPUT chain (e.g., ACCEPT, DROP)
   outputPolicy() string
+  // Loaded ruleset as `ip6tables-save` prints it, one line per entry
+  //
+  // Tables, chain declarations, rules, and `COMMIT` lines in the order
+  // `ip6tables-save` uses, without comments, blank lines, or packet and byte
+  // counters, so that it compares equal to a rules file saved from it.
+  ruleset() []string
+  // Rules file restored at boot
+  //
+  // The first of `/etc/sysconfig/ip6tables` (Red Hat), `/etc/iptables/rules.v6`
+  // (Debian iptables-persistent), or `/etc/iptables/ip6tables.rules` (Arch)
+  // that exists. Null when none does. Compare it with the loaded ruleset
+  // through `matchesLoaded`, for example
+  // `ip6tables.savedRules.matchesLoaded == true`.
+  savedRules() ip6tables.rulesFile
+}
+
+// ip6tables rules file
+//
+// A file in `ip6tables-save` format, such as the one the ip6tables service
+// restores at boot. `ruleset` holds its lines without comments and counters, and
+// `matchesLoaded` says whether that is the ruleset loaded in the kernel.
+// Select a file with `ip6tables.rulesFile("/etc/sysconfig/ip6tables")`.
+ip6tables.rulesFile @defaults("path") {
+  init(path string)
+  // Path to the rules file
+  path string
+  // Rules file
+  file() file
+  // Rules in the file, normalized like `ip6tables.ruleset`
+  //
+  // Null when the file does not exist.
+  ruleset() []string
+  // Whether the file holds the loaded ruleset
+  //
+  // True when `ruleset` equals `ip6tables.ruleset`, line for line. False when
+  // the file does not exist.
+  matchesLoaded() bool
 }
 
 // iptables table (filter, nat, mangle, raw)
@@ -12951,6 +13993,29 @@ ipfw @defaults("enabled") {
   defaultAccept() bool
 }
 
+// FreeBSD base system updates
+//
+// State of freebsd-update(8), read from disk: the `workDir` it stages updates
+// in, and `pendingInstall`, whether an update set fetched with
+// `freebsd-update fetch` still waits for `freebsd-update install`. For example
+// `freebsd.update.pendingInstall == false` asserts that no fetched base system
+// patch is left uninstalled. Null on hosts without `/etc/freebsd-update.conf`.
+freebsd.update @defaults("pendingInstall workDir") {
+  // Working directory of freebsd-update
+  //
+  // The `WorkDir` setting in `/etc/freebsd-update.conf`, or
+  // `/var/db/freebsd-update` when the file does not set it. A `-d` option
+  // given on the freebsd-update command line is not visible here.
+  workDir() string
+  // Whether a fetched update waits to be installed
+  //
+  // True when the work directory holds the `<hash>-install` link that
+  // `freebsd-update fetch` leaves for the base system at `/`, the same test
+  // `freebsd-update updatesready` makes. False once `freebsd-update install`
+  // has applied the update.
+  pendingInstall() bool
+}
+
 // GELI disk encryption
 //
 // The GELI-encrypted providers attached on a FreeBSD host, as `geli list`
@@ -13574,6 +14639,14 @@ process @defaults("executable pid state") {
   // and `-d` are different flags. On Windows, `/name` switches are flags too,
   // and flag names are lowercased. Positional arguments are not included.
   flags() map[string]string
+  // SELinux security context the process runs in
+  //
+  // Read on Linux from `/proc/<pid>/attr/current`, the context `ps -eZ`
+  // prints. Null when SELinux is not enabled in the running kernel, and on
+  // systems other than Linux. For example
+  // `processes.none(selinuxContext.type == "unconfined_service_t")` finds
+  // services that run in the unconfined service domain.
+  selinuxContext() selinux.context
 }
 
 // All processes running on the system
@@ -13627,9 +14700,10 @@ private binary @defaults("path name version") {
   // One of `goBuildInfo` (the build information the Go toolchain embeds),
   // `peVersionInfo` (the Windows version resource), `bundleInfo` (the
   // `Info.plist` of the macOS application bundle), `versionString` (a
-  // version string inside the binary), `installMetadata` (a file shipped
-  // beside the binary, such as a JDK's `release` file), or empty when no
-  // version was found.
+  // version string inside the binary), `symbolTable` (the ELF symbol table,
+  // which leads to the version string of a MongoDB server),
+  // `installMetadata` (a file shipped beside the binary, such as a JDK's
+  // `release` file), or empty when no version was found.
   versionSource() string
   // Vendor of the software, empty when unknown
   vendor() string
@@ -13744,13 +14818,21 @@ ports {
 // `website` per host name on each listener, whatever software serves it:
 // nginx, Apache HTTP Server, HAProxy, Traefik, or IIS. Each web server is
 // read only when it is installed or running, and a site is listed whether or
-// not its server is running. A Traefik that runs in a container is read on
-// the container's own asset rather than on its host. A web server whose
+// not its server is running. A Traefik that runs in a container on the host
+// is read through its process root, so its sites are listed on the host too. A web server whose
 // configuration cannot be read is left out, and the sites of the others are
 // still listed. Configuration audits of each web server stay on `nginx.conf`,
 // `apache2.conf`, `haproxy.config`, and `iis`.
 websites {
   []website
+  // Domain names of the sites
+  //
+  // The domain name of each site, as on `website.domain`, once each and
+  // sorted. `effectiveTLDPlusOne` gives the registrable domain each belongs
+  // to, for example
+  // `websites.domains.map(effectiveTLDPlusOne)` for the registrable domains
+  // this host serves.
+  domains() []network.domainName
 }
 
 // Host name a web server answers for on one listener
@@ -13785,6 +14867,18 @@ private website @defaults("name port tls") {
   port int
   // Whether the listener speaks TLS
   tls bool
+  // Domain name the site answers for
+  //
+  // The site's `name` as a domain name, such as `omv.home.example.com`, with
+  // `effectiveTLDPlusOne` giving the registrable domain it belongs to
+  // (`example.com`). A wildcard keeps its first label, as in
+  // `*.example.com`; nginx's `.example.com` gives `example.com`. A name under
+  // a suffix that is not ICANN managed, such as `app.internal` or
+  // `nas.local`, gives a domain whose `tldIcannManaged` is false. Null when
+  // `name` is empty, a regular expression, a pattern with a wildcard
+  // elsewhere than its first label (`www.*`, `www.example.*`), an IP address,
+  // a single label such as `localhost`, or a public suffix itself.
+  domain() network.domainName
   // Web servers whose configuration declares the site
   //
   // One or more of `nginx`, `apache2`, `haproxy`, `traefik`, and `iis`.
@@ -14454,6 +15548,64 @@ logindefs {
   // comments: `PASS_MIN_DAYS 3 # x` has the value `3 # x`, which the shadow
   // tools reject as a number.
   params(content) map[string]string
+}
+
+// useradd account creation tool
+//
+// The account creation tool of Linux and Oracle Solaris. `defaults` holds
+// the values it gives new accounts.
+useradd {}
+
+// Defaults of useradd for new accounts
+//
+// The values `useradd` gives a new account when the command line does not
+// set them: the inactivity period (`inactive`), the expiry date (`expire`),
+// the login `shell`, the skeleton directory (`skel`), the base of home
+// directories (`baseDirectory`), and the primary `group`. On Linux they are
+// read from /etc/default/useradd, and a key the file does not set takes
+// the shadow-utils default where every distribution agrees; on a system
+// without the file and without useradd, such as a busybox-based image,
+// each field reports a not-applicable error. On Oracle
+// Solaris they are what `useradd -D` prints, which includes the RBAC
+// defaults in `settings`. For example `useradd.defaults.inactive >= 1`.
+useradd.defaults @defaults("inactive expire shell") {
+  // File that stores the defaults
+  //
+  // /etc/default/useradd on Linux, /usr/sadm/defadduser on Solaris. Null
+  // when the file does not exist, in which case the built-in defaults
+  // apply.
+  file() file
+  // Every setting, keyed by name
+  //
+  // On Linux the keys the file sets, such as INACTIVE or SHELL, without
+  // built-in defaults. On Solaris every key `useradd -D` prints, such as
+  // inactive, basedir, or roles.
+  settings() map[string]string
+  // Days until an unused account is disabled (INACTIVE, inactive)
+  //
+  // On Linux the days after a password expires until the account is
+  // locked, -1 (the default) for never. On Solaris the days an account may
+  // go unused before it is locked, 0 for never.
+  inactive() int
+  // Date new accounts expire (EXPIRE, expire)
+  //
+  // Null when new accounts do not expire, the default.
+  expire() string
+  // Login shell (SHELL, shell)
+  //
+  // Null on Linux when the file does not set it: the built-in default
+  // differs between distributions.
+  shell() string
+  // Skeleton directory copied into new home directories (SKEL, skel)
+  skel() string
+  // Directory new home directories are created in (HOME, basedir)
+  baseDirectory() string
+  // Primary group (GROUP, group)
+  //
+  // On Linux used only for accounts that get no group of their own. Null
+  // when the group does not exist, or on Linux when the file does not set
+  // it.
+  group() group
 }
 
 // Default file creation mask (umask) of user sessions
@@ -15560,6 +16712,26 @@ private selinux.module @defaults("name status") {
   priority int
 }
 
+// SELinux security context
+//
+// A security context in the form `user:role:type:level`, for example
+// `system_u:system_r:sshd_t:s0-s0:c0.c1023`. For a process, `type` is the
+// domain it runs in.
+private selinux.context @defaults("label") {
+  // Full context string, for example `system_u:system_r:sshd_t:s0`
+  label string
+  // SELinux user, for example `system_u` or `unconfined_u`
+  user string
+  // SELinux role, for example `system_r` or `object_r`
+  role string
+  // SELinux type, for example `sshd_t`, `initrc_t`, or `unconfined_service_t`
+  type string
+  // MLS or MCS sensitivity level and categories, for example `s0-s0:c0.c1023`
+  //
+  // Null when the loaded policy has no MLS or MCS levels.
+  level string
+}
+
 // Polkit authorization framework
 //
 // System-wide polkit (formerly PolicyKit) authorization state: the `actions`
@@ -16115,6 +17287,26 @@ mount.point @defaults("device path fstype") {
   // block device backs, such as tmpfs, proc, overlay, or network filesystems,
   // and for Windows volumes.
   blockDevice() lsblk.entry
+  // Whether user quota enforcement is on
+  //
+  // The state `quotaon -p` reports for the mount. Null when the file system
+  // has no user quota support, when the quota tools are not installed, and
+  // where commands cannot run. The `usrquota` mount option alone does not
+  // turn enforcement on, so check both: for example
+  // `mount.point(path: "/home").userQuotaEnabled == true`.
+  userQuotaEnabled() bool
+  // Whether group quota enforcement is on
+  //
+  // The state `quotaon -p` reports for the mount. Null when the file system
+  // has no group quota support, when the quota tools are not installed, and
+  // where commands cannot run.
+  groupQuotaEnabled() bool
+  // Whether project quota enforcement is on
+  //
+  // The state `quotaon -p` reports for the mount. Null when the file system
+  // has no project quota support, when the quota tools are not installed,
+  // and where commands cannot run.
+  projectQuotaEnabled() bool
 }
 
 // Shadow password file (/etc/shadow)
@@ -16797,6 +17989,48 @@ python {
 
   // List of all packages that were specifically installed (i.e., not auto-installed as a dependency)
   toplevel() []python.package
+
+  // Python interpreters installed on the asset
+  //
+  // Every pythonX.Y executable in /usr/local/bin, /usr/bin, /bin,
+  // /opt/homebrew/bin and the python.org framework on macOS, one entry per
+  // file however many names lead to it, plus every virtual environment (a
+  // directory holding a pyvenv.cfg file) in the locations `packages`
+  // searches. The default interpreter is included even when it is installed
+  // elsewhere. Read from disk, so it works on container images and mounted
+  // filesystems. Not available on Windows.
+  interpreters() []python.interpreter
+}
+
+// Python interpreter
+//
+// A Python executable and the version it runs, read from disk without
+// running it. `python.interpreter` without an argument is the default
+// interpreter, the one that `python3` (or `python` when there is no
+// `python3`) on the default PATH resolves to. On macOS, where /usr/bin/python3
+// is a launcher for the Command Line Tools, that is the Command Line Tools'
+// Python. Select another with `python.interpreter(path: "/usr/bin/python3.12")`.
+python.interpreter @defaults("path version") {
+  init(path? string)
+  // Path of the executable, with links resolved for an installed interpreter
+  //
+  // For a virtual environment, the python3 (or python) executable in the
+  // environment's bin directory.
+  path string
+  // Whether this is the default interpreter, the one `python3` on the default PATH resolves to
+  isDefault bool
+  // Whether the interpreter belongs to a virtual environment (a pyvenv.cfg file sits above its bin directory)
+  virtualEnv bool
+  // Python version, such as 3.12.8
+  //
+  // From the virtual environment's pyvenv.cfg, from the PY_VERSION in the
+  // installation's patchlevel.h, or from the version string compiled into
+  // the interpreter or its libpython library, in that order. When none of
+  // them carries it, the major and minor version from the executable's name,
+  // such as 3.12. Null when not even that is known.
+  version() string
+  // Executable file, for ownership and permission checks
+  file() file
 }
 
 // Python package information
@@ -19805,8 +21039,10 @@ private windows.update.policy @defaults("automaticUpdatesEnabled noAutoUpdate sc
 windows.hotpatch @defaults("eligible enrolled") {
   // Whether the OS, edition, build and architecture allow hotpatch
   //
-  // True for Windows Server 2022 and later (build 20348 and later, including
-  // domain controllers) and for Windows 11 clients from build 26100.2033 on
+  // True for Windows Server 2022 Datacenter: Azure Edition, for Windows Server
+  // 2025 Standard, Datacenter and Datacenter: Azure Edition (including domain
+  // controllers), but not for Windows Server 2022 Standard or Datacenter or
+  // Windows Server 23H2. True for Windows 11 clients from build 26100.2033 on
   // x64 or 26100.4929 on arm64 on an edition that can be enrolled (Pro,
   // Pro for Workstations, Pro Education, Enterprise, Education, and IoT
   // Enterprise, but not Home or SE). It says nothing about enrollment. Null
@@ -19863,6 +21099,16 @@ windows.hotpatch @defaults("eligible enrolled") {
   // (enabled and running). Null when WMI cannot be queried, such as in a scan
   // of a disk image or without an elevated session.
   vbsRunning() bool
+  // Hotpatch updates installed on the host
+  //
+  // One entry per installed hotpatch package of the Windows servicing store
+  // (`Package_for_HotpatchFix_<n>`): `kbId` from the package manifest, the
+  // package name as `updateId`, and the install `date`. The version at the
+  // end of the package name, such as `26100.33922.1.0`, is the OS build the
+  // hotpatch raises the host to. Read from the servicing store, not the
+  // Windows Update history, which has no record of a hotpatch that came with
+  // the image. Empty when no hotpatch is installed.
+  updates() []windows.update.entry
 }
 
 // Windows Server role, role service, or feature
@@ -19872,7 +21118,11 @@ windows.hotpatch @defaults("eligible enrolled") {
 // `windows.serverFeature(name: "Web-Server")`, to check whether a role such
 // as IIS, DNS, or Hyper-V is present. `installed` is the simple boolean check,
 // while `installState` distinguishes fully installed from removed or
-// available-for-install states.
+// available-for-install states. A name that `Get-WindowsFeature` does not
+// list is reported as not found rather than as `installed == false`, and on a
+// client edition the lookup is not applicable. To pass when a feature is
+// absent, check the list instead:
+// `windows.serverFeatures.none(name == "Web-Server" && installed)`.
 private windows.serverFeature @defaults("name") {
   init(name string)
   // Feature full path
@@ -21610,22 +22860,22 @@ windows.firewall.rule {
   // A well-known name such as `TCP`, `UDP`, `ICMPv4`, or `ICMPv6`, the
   // literal `Any`, or the IANA protocol number for protocols with no
   // well-known name.
-  protocol string
+  protocol() string
   // Local ports the rule matches
   //
   // Individual ports, inclusive ranges such as `8554-8558`, the literal
   // `Any`, or one of the dynamic keywords Windows accepts in place of a
   // port number (`RPC`, `RPCEPMap`, `IPHTTPS`, `PlayToDiscovery`).
-  localPorts []string
+  localPorts() []string
   // Remote ports the rule matches
   //
   // Same value space as `localPorts`.
-  remotePorts []string
+  remotePorts() []string
   // Local addresses the rule matches
   //
   // Individual addresses, CIDR blocks, inclusive ranges, or the literal
   // `Any`.
-  localAddresses []string
+  localAddresses() []string
   // Remote addresses the rule matches
   //
   // Individual addresses, CIDR blocks, inclusive ranges, the literal `Any`,
@@ -21634,30 +22884,30 @@ windows.firewall.rule {
   // `DefaultGateway`, `PlayToDevice`). An inbound allow rule whose remote
   // addresses are `Any` accepts traffic from anywhere that can reach the
   // host.
-  remoteAddresses []string
+  remoteAddresses() []string
   // ICMP types and codes the rule matches
   //
   // Each entry is either a type number such as `8`, a `type:code` pair such
   // as `3:4`, or the literal `Any`. Rules whose protocol is not ICMP report
   // `Any` rather than an empty list, so read this together with `protocol`.
-  icmpTypes []string
+  icmpTypes() []string
   // Path of the program the rule is scoped to
   //
   // An absolute path, the literal `Any` when the rule applies to every
   // program, or `System` for kernel-mode traffic. Null when the host
   // reported no application condition for the rule.
-  program string
+  program() string
   // Windows service the rule is scoped to
   //
   // The service short name, or the literal `Any` when the rule is not
   // scoped to a service. Null when the host reported no service condition
   // for the rule.
-  serviceName string
+  serviceName() string
   // Interface types the rule applies to
   //
   // Any combination of `Wired`, `Wireless`, and `RemoteAccess`, or the
   // single value `Any`.
-  interfaceTypes []string
+  interfaceTypes() []string
   // Authorized remote users
   //
   // The literal `Any` when the rule places no user condition on the traffic
@@ -21665,14 +22915,14 @@ windows.firewall.rule {
   // ships with. Otherwise an SDDL security descriptor restricting the rule
   // to connections whose authenticated remote user matches it. Null when
   // the host reported no security condition for the rule.
-  authorizedUsers string
+  authorizedUsers() string
   // Authorized remote computers
   //
   // The literal `Any` when the rule places no machine condition on the
   // traffic it permits. Otherwise an SDDL security descriptor restricting
   // the rule to connections from authenticated remote machines that match
   // it. Null when the host reported no security condition for the rule.
-  authorizedComputers string
+  authorizedComputers() string
 }
 
 // Windows SMB (Server Message Block) server
@@ -24968,6 +26218,24 @@ private crontab.entry @defaults("user command") {
   command string
   // File containing this entry
   file file
+  // Files the entry executes
+  //
+  // The program of every command in `command`, in order: the commands joined
+  // by `;`, `&&`, `||` and `|`, up to an unescaped `%`. Where the program is a
+  // wrapper or an interpreter, what it runs is listed too: the script of
+  // `sh /path/script`, the commands of `sh -c '...'`, the command of `env`,
+  // `nice`, `ionice`, `nohup`, `timeout`, `chronic`, `setsid`, `systemd-cat`,
+  // `flock`, `sudo` and `su -c`, the script of `python`, `perl`, `ruby`, `php`
+  // and `node`, a file read with `.` or `source`, and the directory of
+  // `run-parts`. An absolute path is listed whether or not the file exists. A
+  // bare name is listed in the first directory that has it of the PATH the
+  // crontab sets before the entry, or of `/usr/bin:/bin` when it sets none. A
+  // path relative to a `cd` directory is listed in that directory. The list
+  // is a lower bound: a word with a variable, a substitution, a glob or a
+  // brace expansion, a relative path with no `cd` before it, a shell builtin,
+  // an option that is not recognized, and a bare name found in no PATH
+  // directory add nothing.
+  commandFiles() []file
 }
 
 // JetBrains IDE plugins
@@ -25730,6 +26998,47 @@ private solaris.ipadm.interfaceProperty @defaults("interface protocol name curre
   possible []string
 }
 
+// Solaris routing and forwarding options
+//
+// The IP forwarding and routing options as `routeadm -p` reports them:
+// whether IPv4 and IPv6 packets are forwarded (`ipv4-forwarding`,
+// `ipv6-forwarding`), whether a routing daemon runs (`ipv4-routing`,
+// `ipv6-routing`), the legacy routing daemon settings, and the routing
+// services. Each option has the value in effect now, the value set to
+// apply after the next boot, and the default. Read one option with
+// `solaris.routeadm.option`, for example
+// `solaris.routeadm.option(name: "ipv4-forwarding").current`. Oracle
+// Solaris only.
+solaris.routeadm {
+  // Options (routeadm -p)
+  options() []solaris.routeadm.option
+}
+
+// Solaris routing or forwarding option
+//
+// One option as `routeadm -p` reports it, such as ipv4-forwarding or
+// ipv6-routing. The `name` field selects the option, for example
+// `solaris.routeadm.option(name: "ipv4-routing").current == "disabled"`.
+// Oracle Solaris only.
+solaris.routeadm.option @defaults("name current persistent") {
+  init(name string)
+  // Option name, such as ipv4-forwarding, ipv6-routing, or routing-svcs
+  name string
+  // Value set to apply after the next boot (persistent)
+  //
+  // enabled or disabled for the forwarding and routing options, the
+  // configured string for the others. Null when routeadm reports
+  // persistent=default, which leaves the option at its default.
+  persistent string
+  // Default value (default)
+  default string
+  // Value in effect now (current)
+  //
+  // enabled or disabled. Null for the routing daemon and routing services
+  // options, which routeadm reports no current value for.
+  current string
+}
+
 // Solaris auditing
 //
 // The audit service as `auditconfig` reports it: whether auditing runs
@@ -25859,6 +27168,21 @@ private solaris.ips.publisher @defaults("name enabled origins") {
   proxies map[string]string
 }
 
+// Solaris auxiliary consoles
+//
+// Auxiliary console devices as `consadm` reports them: serial devices that
+// receive console messages besides the system console and that root can log
+// in on in single-user mode. `activeDevices` are the ones in use now,
+// `persistentDevices` the ones enabled again at every boot. Both are empty
+// when no auxiliary console is configured. Reading them requires root;
+// without it each field reports a permission error. Oracle Solaris only.
+solaris.consadm {
+  // Auxiliary console devices in use now (consadm), such as /dev/term/a
+  activeDevices() []string
+  // Auxiliary console devices enabled at every boot (consadm -p)
+  persistentDevices() []string
+}
+
 // Solaris core file configuration
 //
 // How the system writes core files, as `coreadm` reports it: the global
@@ -25898,6 +27222,23 @@ solaris.coreadm @defaults("globalEnabled globalSetidEnabled processSetidEnabled"
   retentionPolicy() string
   // Every setting coreadm reports, keyed by its label
   settings() map[string]string
+}
+
+// Solaris firmware variables
+//
+// Variables `eeprom` reports. On SPARC these are the OpenBoot PROM
+// variables, such as `security-mode`, which decides whether the firmware
+// asks for a password before it boots or accepts commands, and
+// `auto-boot?`. On x86 they are the boot environment variables of
+// /boot/solaris/bootenv.rc, such as `console`. The value of
+// `security-password` is never returned. Oracle Solaris only.
+solaris.eeprom {
+  // Variables and their values, keyed by name (eeprom)
+  //
+  // A variable the firmware does not hold is absent. A multi-line value,
+  // such as nvramrc on SPARC, keeps its line breaks. security-password is
+  // always absent.
+  variables() map[string]string
 }
 
 // Solaris security extensions
@@ -25970,6 +27311,47 @@ solaris.securityExtension @defaults("name status configuration") {
   rebootRequired bool
   // Whether a configuration change waits for a reboot (flag p)
   pending bool
+}
+
+// Solaris power management
+//
+// Power management properties as `poweradm list` reports them, such as
+// `suspend/suspend-enable`, which decides whether the system can be
+// suspended, and `active_control/administrative-authority`, which decides
+// whether the values in effect come from SMF or from the platform. Read one
+// property with `solaris.poweradm.property`, for example
+// `solaris.poweradm.property(name: "suspend/suspend-enable").current`.
+// poweradm is part of the system/kernel/power package; on a system without
+// it each field reports a not-applicable error. Oracle Solaris only.
+solaris.poweradm {
+  // Properties (poweradm list)
+  properties() []solaris.poweradm.property
+}
+
+// Solaris power management property
+//
+// One property as `poweradm list` reports it: the value in effect
+// (`current`), the value stored in the svc:/system/power SMF service
+// (`smf`), and the value the platform supplies (`platform`). The value in
+// effect follows SMF or the platform depending on
+// `active_control/administrative-authority`. The `name` field selects the
+// property as poweradm lists it, with its property group, for example
+// `solaris.poweradm.property(name: "suspend/suspend-enable").current == "false"`.
+// Oracle Solaris only.
+solaris.poweradm.property @defaults("name current smf") {
+  init(name string)
+  // Property name with its property group, such as suspend/suspend-enable or platform-disabled
+  name string
+  // Value in effect (current)
+  current string
+  // Value stored in SMF (smf)
+  //
+  // Null when poweradm reports no SMF value, as for platform-disabled.
+  smf string
+  // Value the platform supplies (platform)
+  //
+  // Null when poweradm reports no platform value, as for administrative-authority and suspend-enable.
+  platform string
 }
 
 // Solaris password policy defaults
@@ -32989,6 +34371,61 @@ java.securityConfigs {
   paths() []string
 }
 
+// Java runtimes installed on the asset
+//
+// Every JDK or JRE found in the locations `java.truststores` searches, and
+// the default runtime when it is installed elsewhere, with the version and
+// vendor each one records in its `release` file. Read from disk, so it works
+// on container images and mounted filesystems. A runtime that several names
+// lead to, such as a Debian JDK and its java-1.N.0 alias, is reported once.
+java.runtimes {
+  []java.runtime(homes)
+  // Home directories of the runtimes that were found
+  homes() []string
+}
+
+// Java runtime
+//
+// A JDK or JRE, read from the `release` file in its home directory: the Java
+// version, the vendor that built it and the vendor's own version string.
+// `java.runtime` without an argument is the default runtime, the one that a
+// `java` command on the default PATH resolves to (on Linux usually
+// /usr/bin/java through /etc/alternatives, on macOS the newest runtime in
+// /Library/Java/JavaVirtualMachines). When no `java` is on the default PATH,
+// /opt/java/openjdk, where the Eclipse Temurin images install the runtime
+// they put on the PATH, is the default. Select another runtime with
+// `java.runtime(home: "/usr/lib/jvm/java-17-openjdk-amd64")`. The default
+// is not determined on Windows.
+java.runtime @defaults("home version vendor") {
+  init(home? string)
+  // Home directory of the runtime
+  home string
+  // Whether this is the default runtime, the one `java` on the default PATH resolves to
+  isDefault bool
+  // Java version (JAVA_VERSION), such as 17.0.9 or 1.8.0_392
+  //
+  // Null when the runtime has no `release` file or the file does not set it.
+  version() string
+  // Full runtime version (JAVA_RUNTIME_VERSION), such as 17.0.9+9
+  //
+  // Null when the `release` file does not set it, as Java 8 runtimes do not.
+  runtimeVersion() string
+  // Vendor that built the runtime (IMPLEMENTOR), such as Eclipse Adoptium
+  //
+  // Null when the `release` file does not set it.
+  vendor() string
+  // Vendor's version string (IMPLEMENTOR_VERSION), such as Temurin-17.0.9+9
+  //
+  // Null when the `release` file does not set it.
+  vendorVersion() string
+  // Every value in the `release` file, by name
+  //
+  // Null when the runtime has no `release` file.
+  release() map[string]string
+  // The `release` file, for ownership and permission checks
+  file() file
+}
+
 // AIX init table
 //
 // The entries of /etc/inittab, which init runs at boot and keeps running:
@@ -33220,9 +34657,21 @@ aix.security.limit @defaults("name core fsize") {
 //
 // The password record of every user in /etc/security/passwd: how the
 // password is stored, when it last changed, and its flags. The hash itself
-// is never read into a field. Reading the file requires root. AIX only.
+// is never read into a field. `missing`, `orphaned` and `unshadowed` compare
+// the records with /etc/passwd the way `pwdck -n ALL` does, so
+// `aix.security.passwd { missing == empty orphaned == empty unshadowed == empty }`
+// asserts the two files agree. Reading the file requires root. AIX only.
 aix.security.passwd {
   []aix.security.passwd.entry
+  // Users whose /etc/passwd password field is `!` but who have no record in /etc/security/passwd
+  missing() []user
+  // Records in /etc/security/passwd for a name that /etc/passwd does not list
+  orphaned() []aix.security.passwd.entry
+  // Users whose /etc/passwd password field is not `!`
+  //
+  // The field is empty (no password is asked), `*`, or holds a password hash
+  // in /etc/passwd itself. pwdck expects `!` for every user.
+  unshadowed() []user
 }
 
 // AIX password record of one user
@@ -33246,6 +34695,13 @@ private aix.security.passwd.entry @defaults("name state hashAlgorithm") {
   lastUpdate time
   // Password flags, such as ADMCHG, ADMIN and NOCHECK (flags)
   flags []string
+  // Attributes of the record that pwdck rejects
+  //
+  // `lastupdate` when it is not a number of seconds or lies in the future,
+  // and `flags` when it holds a keyword other than ADMIN, ADMCHG and
+  // NOCHECK. Empty for a valid record. A record without a password is
+  // reported by `state`.
+  invalidAttributes []string
 }
 
 // AIX Trusted Execution

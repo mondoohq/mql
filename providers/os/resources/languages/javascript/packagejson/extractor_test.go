@@ -67,36 +67,6 @@ func TestPackageJsonExtractor(t *testing.T) {
 	}
 }
 
-func TestPinnedVersion(t *testing.T) {
-	cases := map[string]string{
-		"1.2.3":            "1.2.3",
-		"=1.2.3":           "1.2.3",
-		"v1.2.3":           "1.2.3",
-		" 1.2.3 ":          "1.2.3",
-		"1.2.3-beta.1":     "1.2.3-beta.1",
-		"1.2.3+build.5":    "1.2.3+build.5",
-		"^4.3.4":           "",
-		"~1.2.0":           "",
-		"4":                "",
-		"4.3":              "",
-		"4.x":              "",
-		"*":                "",
-		"":                 "",
-		"latest":           "",
-		">=1.0.0 <2.0.0":   "",
-		"1.0.0 - 2.0.0":    "",
-		"1.2.3 || 2.0.0":   "",
-		"file:../local":    "",
-		"git+https://x/y":  "",
-		"npm:other@1.2.3":  "",
-		"workspace:*":      "",
-		"github:user/repo": "",
-	}
-	for spec, want := range cases {
-		assert.Equal(t, want, pinnedVersion(spec), spec)
-	}
-}
-
 func TestPackageJsonDeclaredRangesAreNotPackages(t *testing.T) {
 	raw := `{"name":"web","version":"1.0.0","dependencies":{"debug":"4","ms":"^2.1.3","tslib":"2.8.1"}}`
 	info, err := (&Extractor{}).Parse(strings.NewReader(raw), "/srv/web/package.json")
@@ -432,4 +402,55 @@ func TestPackageJsonLicenseBounds(t *testing.T) {
 			assert.Equal(t, c.want, info.Root().License)
 		})
 	}
+}
+
+func TestPackageJsonWorkspacePatterns(t *testing.T) {
+	cases := map[string]struct {
+		manifest string
+		want     []string
+	}{
+		"array": {
+			manifest: `{"name": "root", "workspaces": ["packages/*", "apps/web"]}`,
+			want:     []string{"packages/*", "apps/web"},
+		},
+		"object with packages": {
+			manifest: `{"name": "root", "workspaces": {"packages": ["packages/*"], "nohoist": ["**/react"]}}`,
+			want:     []string{"packages/*"},
+		},
+		"absent": {
+			manifest: `{"name": "root"}`,
+		},
+		"null": {
+			manifest: `{"name": "root", "workspaces": null}`,
+		},
+		"empty array": {
+			manifest: `{"name": "root", "workspaces": []}`,
+		},
+		"object without packages": {
+			manifest: `{"name": "root", "workspaces": {"nohoist": ["**/react"]}}`,
+		},
+		"string": {
+			manifest: `{"name": "root", "workspaces": "packages/*"}`,
+		},
+		"number": {
+			manifest: `{"name": "root", "workspaces": 1}`,
+		},
+		"packages is not an array": {
+			manifest: `{"name": "root", "workspaces": {"packages": "packages/*"}}`,
+		},
+		"non-string and empty members are skipped": {
+			manifest: `{"name": "root", "workspaces": ["packages/*", 1, null, "", {"a": "b"}, "tools/*"]}`,
+			want:     []string{"packages/*", "tools/*"},
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			bom, err := (&Extractor{}).Parse(strings.NewReader(tc.manifest), "package.json")
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, WorkspacePatterns(bom))
+			assert.Equal(t, "root", bom.Root().Name, "a malformed workspaces field keeps the rest of the manifest")
+		})
+	}
+
+	assert.Nil(t, WorkspacePatterns(nil))
 }

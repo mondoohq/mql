@@ -92,3 +92,25 @@ func TestComponentOps(t *testing.T) {
 	assert.Nil(t, ops.healthCheckHTTPPath.Value)
 	assert.Equal(t, int64(10), ops.terminationGracePeriod.Value)
 }
+
+// Synthetic: Insights log collection in the shape of godo v1.260 component specs; no live app was checked.
+func TestComponentOps_InsightsLogsEnabled(t *testing.T) {
+	var svc godo.AppServiceSpec
+	require.NoError(t, json.Unmarshal([]byte(`{"name":"api","insights":{"logs":{"enabled":true}}}`), &svc))
+	assert.Equal(t, true, componentOps(&svc).insightsLogsEnabled.Value)
+
+	var w godo.AppWorkerSpec
+	require.NoError(t, json.Unmarshal([]byte(`{"name":"w","insights":{"logs":{"enabled":true}}}`), &w))
+	assert.Equal(t, true, componentOps(&w).insightsLogsEnabled.Value)
+
+	var j godo.AppJobSpec
+	require.NoError(t, json.Unmarshal([]byte(`{"name":"j"}`), &j))
+	assert.Equal(t, false, componentOps(&j).insightsLogsEnabled.Value, "an omitted insights block means logs are off")
+
+	require.NoError(t, json.Unmarshal([]byte(`{"name":"j","insights":{}}`), &j))
+	assert.Equal(t, false, componentOps(&j).insightsLogsEnabled.Value, "an insights block without logs means logs are off")
+
+	var site godo.AppStaticSiteSpec
+	require.NoError(t, json.Unmarshal([]byte(`{"name":"site"}`), &site))
+	assert.Nil(t, componentOps(&site).insightsLogsEnabled.Value, "a static site has no log collection setting")
+}

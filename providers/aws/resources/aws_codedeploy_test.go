@@ -132,3 +132,54 @@ func TestCodedeployProcessesToSuspend(t *testing.T) {
 	})
 	assert.Equal(t, []any{"Terminate", "AZRebalance"}, got)
 }
+
+// Synthetic: queue settings as BatchGetDeploymentGroups documents them.
+func TestCodedeployQueueEnabled(t *testing.T) {
+	assert.Nil(t, codedeployQueueEnabled(nil))
+	assert.Nil(t, codedeployQueueEnabled(&codedeploytypes.DeploymentQueue{}))
+	enabled := codedeployQueueEnabled(&codedeploytypes.DeploymentQueue{Status: codedeploytypes.DeploymentQueueStatusEnabled})
+	require.NotNil(t, enabled)
+	assert.True(t, *enabled)
+	disabled := codedeployQueueEnabled(&codedeploytypes.DeploymentQueue{Status: codedeploytypes.DeploymentQueueStatusDisabled})
+	require.NotNil(t, disabled)
+	assert.False(t, *disabled)
+}
+
+// Synthetic: deployment priority and wait state as BatchGetDeployments documents them.
+func TestCodedeployDeploymentPriorityAndWait(t *testing.T) {
+	d := &mqlAwsCodedeployDeployment{}
+	p, err := d.priority()
+	require.NoError(t, err)
+	assert.Empty(t, p)
+	assert.True(t, d.Priority.IsNull())
+	r, err := d.waitReason()
+	require.NoError(t, err)
+	assert.Empty(t, r)
+	assert.True(t, d.WaitReason.IsNull())
+	behind, err := d.waitingBehindDeployment()
+	require.NoError(t, err)
+	assert.Nil(t, behind)
+	assert.True(t, d.WaitingBehindDeployment.IsNull())
+
+	d = &mqlAwsCodedeployDeployment{}
+	d.sdkData = codedeploytypes.DeploymentInfo{
+		Priority: codedeploytypes.DeploymentPriorityExpedited,
+		WaitInfo: &codedeploytypes.DeploymentWaitInfo{Reason: codedeploytypes.DeploymentWaitReasonTargetBusy},
+	}
+	p, err = d.priority()
+	require.NoError(t, err)
+	assert.Equal(t, "EXPEDITED", p)
+	r, err = d.waitReason()
+	require.NoError(t, err)
+	assert.Equal(t, "TARGET_BUSY", r)
+	// Waiting with no deployment running in the group names no blocker.
+	behind, err = d.waitingBehindDeployment()
+	require.NoError(t, err)
+	assert.Nil(t, behind)
+	assert.True(t, d.WaitingBehindDeployment.IsNull())
+}
+
+func TestCodedeployDeploymentArn(t *testing.T) {
+	assert.Equal(t, "arn:aws:codedeploy:us-east-1:111111111111:deployment/app/group/d-ABC",
+		codedeployDeploymentArn("us-east-1", "111111111111", "app", "group", "d-ABC"))
+}

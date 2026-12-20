@@ -24,9 +24,10 @@ var Config = plugin.Provider{
 	Platforms:       connection.Platforms,
 	Connectors: []plugin.Connector{
 		{
-			Name:  "mysqldb",
-			Use:   "mysqldb [host]",
-			Short: "a MySQL or MariaDB server",
+			Name:    "mysqldb",
+			Use:     "mysqldb [host]",
+			Short:   "a MySQL or MariaDB server",
+			MaxArgs: 1,
 			Long: `Use the mysqldb provider to query a MySQL, MariaDB, or Percona server.
 
 The provider connects to the server and runs read-only queries against
@@ -40,6 +41,7 @@ or --discover databases to also return every schema as its own asset.
 Examples:
   cnspec shell mysqldb db.contoso.com --user root --ask-pass
   cnspec scan mysqldb db.contoso.com --tls-mode true --tls-ca ca.pem
+  cnspec scan mysqldb db.contoso.com --user audit --oidc-token <jwt> --tls-ca ca.pem
 `,
 			Discovery: []string{
 				connection.DiscoveryAuto,
@@ -88,6 +90,14 @@ Examples:
 					Type:        plugin.FlagType_Bool,
 					Default:     "false",
 					Desc:        "Prompt for the connection password",
+					ConfigEntry: "-",
+				},
+				{
+					Long:        "oidc-token",
+					Type:        plugin.FlagType_String,
+					Default:     "",
+					Desc:        "OpenID Connect token (JWT) to authenticate as an authentication_openid_connect user; requires verified TLS",
+					Option:      plugin.FlagOption_Password,
 					ConfigEntry: "-",
 				},
 				{

@@ -41,6 +41,9 @@ func containerSecurityContextArgs(sc *corev1.SecurityContext) map[string]*llx.Ra
 	procMount := ""
 	seLinuxType := ""
 	seLinuxLevel := ""
+	seccompOciReference := ""
+	seccompOciBaseType := ""
+	cgroupMountMode := ""
 
 	var (
 		privileged, allowPrivEsc, runAsNonRoot, readOnlyRoot *bool
@@ -64,6 +67,15 @@ func containerSecurityContextArgs(sc *corev1.SecurityContext) map[string]*llx.Ra
 		}
 		if sc.SeccompProfile != nil {
 			seccompType = string(sc.SeccompProfile.Type)
+			if oci := sc.SeccompProfile.OCI; oci != nil {
+				seccompOciReference = oci.Ref
+				if oci.BaseProfile != nil {
+					seccompOciBaseType = string(oci.BaseProfile.Type)
+				}
+			}
+		}
+		if sc.CgroupOptions != nil && sc.CgroupOptions.MountMode != nil {
+			cgroupMountMode = string(*sc.CgroupOptions.MountMode)
 		}
 		if sc.AppArmorProfile != nil {
 			appArmorType = string(sc.AppArmorProfile.Type)
@@ -78,19 +90,22 @@ func containerSecurityContextArgs(sc *corev1.SecurityContext) map[string]*llx.Ra
 	}
 
 	return map[string]*llx.RawData{
-		"privileged":               llx.BoolDataPtr(privileged),
-		"allowPrivilegeEscalation": llx.BoolDataPtr(allowPrivEsc),
-		"runAsNonRoot":             llx.BoolDataPtr(runAsNonRoot),
-		"runAsUser":                llx.IntDataPtr(runAsUser),
-		"runAsGroup":               llx.IntDataPtr(runAsGroup),
-		"readOnlyRootFilesystem":   llx.BoolDataPtr(readOnlyRoot),
-		"addedCapabilities":        llx.ArrayData(added, types.String),
-		"droppedCapabilities":      llx.ArrayData(dropped, types.String),
-		"seccompProfileType":       llx.StringData(seccompType),
-		"appArmorProfileType":      llx.StringData(appArmorType),
-		"procMount":                llx.StringData(procMount),
-		"seLinuxType":              llx.StringData(seLinuxType),
-		"seLinuxLevel":             llx.StringData(seLinuxLevel),
+		"privileged":                       llx.BoolDataPtr(privileged),
+		"allowPrivilegeEscalation":         llx.BoolDataPtr(allowPrivEsc),
+		"runAsNonRoot":                     llx.BoolDataPtr(runAsNonRoot),
+		"runAsUser":                        llx.IntDataPtr(runAsUser),
+		"runAsGroup":                       llx.IntDataPtr(runAsGroup),
+		"readOnlyRootFilesystem":           llx.BoolDataPtr(readOnlyRoot),
+		"addedCapabilities":                llx.ArrayData(added, types.String),
+		"droppedCapabilities":              llx.ArrayData(dropped, types.String),
+		"seccompProfileType":               llx.StringData(seccompType),
+		"seccompProfileOciReference":       llx.StringData(seccompOciReference),
+		"seccompProfileOciBaseProfileType": llx.StringData(seccompOciBaseType),
+		"cgroupMountMode":                  llx.StringData(cgroupMountMode),
+		"appArmorProfileType":              llx.StringData(appArmorType),
+		"procMount":                        llx.StringData(procMount),
+		"seLinuxType":                      llx.StringData(seLinuxType),
+		"seLinuxLevel":                     llx.StringData(seLinuxLevel),
 	}
 }
 
@@ -176,6 +191,7 @@ func getContainers(
 			"ports":                    llx.ArrayData(ports, types.Dict),
 			"terminationMessagePath":   llx.StringData(c.TerminationMessagePath),
 			"terminationMessagePolicy": llx.StringData(string(c.TerminationMessagePolicy)),
+			"hostCgroupNamespace":      llx.BoolDataPtr(c.HostCgroupNamespace),
 		}
 
 		// flatten the common security-context fields so policies can read them

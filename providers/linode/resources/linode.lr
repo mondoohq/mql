@@ -1,0 +1,703 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+import core
+
+option provider = "go.mondoo.com/mql/providers/linode"
+option go_package = "go.mondoo.com/mql/providers/linode/resources"
+option root = "linode"
+
+// Linode account
+//
+// Root of the Linode (Akamai Cloud Computing) provider, scoped to the account
+// that the personal access token belongs to. The account and its settings,
+// users with their 2FA state and grants, the personal access tokens of the
+// authenticated user, compute instances, Cloud Firewalls, LKE clusters,
+// NodeBalancers, Object Storage buckets and access keys, Block Storage
+// volumes, DNS domains, and a bounded window of recent account events are
+// queryable here.
+linode @root {
+  // Account the token belongs to, with its account-wide settings
+  account() linode.account
+  // Users of the account
+  users() []linode.user
+  // Personal access tokens of the authenticated user
+  tokens() []linode.token
+  // Compute instances (Linodes)
+  instances() []linode.instance
+  // Cloud Firewalls
+  firewalls() []linode.firewall
+  // Linode Kubernetes Engine (LKE) clusters
+  lkeClusters() []linode.lkeCluster
+  // NodeBalancers (managed load balancers)
+  nodeBalancers() []linode.nodeBalancer
+  // Object Storage buckets
+  objectStorageBuckets() []linode.objectStorageBucket
+  // Object Storage access keys (metadata only)
+  objectStorageKeys() []linode.objectStorageKey
+  // Block Storage volumes
+  volumes() []linode.volume
+  // DNS domains managed by the Linode DNS Manager
+  domains() []linode.domain
+  // Account events from the last 30 days
+  //
+  // Newest first, at most 500 events. The Linode API keeps events for 90
+  // days; the window is bounded so a busy account does not page through its
+  // whole history on every scan. When the window holds more than 500
+  // events, the oldest are left out and the scan logs a warning.
+  events() []linode.event
+}
+
+// Linode account and its account-wide settings
+//
+// Account identity (`euuid`), company, country, billing source, enabled
+// capabilities, and the account-wide defaults: whether backups are enabled
+// for new instances, Linode Managed, Network Helper, the Object Storage
+// subscription state, the interface type for new instances, and the
+// maintenance policy.
+linode.account @defaults("euuid company") {
+  // Unique identifier of the account
+  euuid string
+  // Company name on the account
+  company string
+  // Email address of the account contact
+  email string
+  // Country of the account address
+  country string
+  // When the account was activated
+  activatedAt time
+  // Billing source of the account
+  //
+  // `linode` for a direct account, `akamai` for an account billed through Akamai.
+  billingSource string
+  // Products and features enabled on the account
+  capabilities []string
+  // Whether new instances get the Backup service enabled automatically
+  backupsEnabled bool
+  // Whether the account is enrolled in Linode Managed
+  managedEnabled bool
+  // Whether Network Helper is enabled by default for new instances
+  networkHelperEnabled bool
+  // Longview Pro subscription tier, null when the account has none
+  longviewSubscription string
+  // Object Storage subscription state
+  //
+  // One of `active`, `disabled` or `suspended`.
+  objectStorageStatus string
+  // Interface type used for new instances
+  //
+  // For example `legacy_config_only`, `legacy_config_default_but_linode_allowed`,
+  // `linode_default_but_legacy_config_allowed` or `linode_only`.
+  interfacesForNewLinodes string
+  // Default host maintenance policy for new instances
+  maintenancePolicy string
+}
+
+// Linode account user
+//
+// A user of the account with its two-factor authentication state, whether
+// the user is restricted, the user type, SSH key labels, last login, and the
+// grants a restricted user holds: global grants and per-entity grants.
+// Unrestricted users have full access and no grants.
+private linode.user @defaults("username restricted twoFactorEnabled") {
+  // Username, unique across Linode
+  username string
+  // Email address of the user
+  email string
+  // Whether the user is restricted to the grants listed in grants and globalGrants
+  restricted bool
+  // Whether two-factor authentication (TFA) is enabled for the user
+  twoFactorEnabled bool
+  // User type
+  //
+  // One of `default`, `parent`, `child` or `proxy`.
+  userType string
+  // Labels of the SSH keys of the user
+  sshKeys []string
+  // Time of the last login attempt, null if the user never logged in
+  lastLoginAt time
+  // Result of the last login attempt
+  //
+  // `successful` or `failed`, null if the user never logged in.
+  lastLoginStatus string
+  // When the user last set a password, null if never
+  passwordCreatedAt time
+  // Whether the user has a verified phone number
+  hasVerifiedPhoneNumber bool
+  // Account-wide grants of a restricted user
+  //
+  // A dict of the `global` grants, for example `account_access`
+  // (`read_only`, `read_write` or null), `add_linodes`, `add_firewalls` and
+  // `cancel_account`. Null for an unrestricted user, who has every permission.
+  globalGrants() dict
+  // Per-entity grants of a restricted user
+  //
+  // Only grants that give access (`read_only` or `read_write`) are listed.
+  // Empty for an unrestricted user, who has every permission.
+  grants() []linode.user.grant
+}
+
+// Grant of a restricted user on a single entity
+private linode.user.grant @defaults("entityType entityId permissions") {
+  // Type of the entity
+  //
+  // For example `linode`, `firewall`, `domain`, `nodebalancer`, `volume`,
+  // `image`, `database`, `longview`, `stackscript`, `placement_group` or `vpc`.
+  entityType string
+  // ID of the entity
+  entityId int
+  // Label of the entity
+  label string
+  // Permission level on the entity
+  //
+  // `read_only` or `read_write`.
+  permissions string
+  // Instance the grant applies to, null for other entity types
+  instance() linode.instance
+  // Firewall the grant applies to, null for other entity types
+  firewall() linode.firewall
+  // NodeBalancer the grant applies to, null for other entity types
+  nodeBalancer() linode.nodeBalancer
+  // Volume the grant applies to, null for other entity types
+  volume() linode.volume
+  // Domain the grant applies to, null for other entity types
+  domain() linode.domain
+}
+
+// Personal access token of the authenticated user
+//
+// Label, scopes, creation date and expiry of a personal access token. The
+// token value is never read. A scope of `*` grants full read/write access to
+// every API area, and a null `expiresAt` means the token never expires. Linode
+// lists only the tokens of the user that owns the scanning token.
+private linode.token @defaults("label scopes expiresAt") {
+  // Unique ID of the token
+  id int
+  // Label of the token
+  label string
+  // OAuth scopes of the token
+  //
+  // For example `*` for full access, or `linodes:read_only` and
+  // `domains:read_write` for scoped access.
+  scopes []string
+  // When the token was created
+  createdAt time
+  // When the token expires, null if it never expires
+  expiresAt time
+  // Whether the token has full access to every API area (scope `*`)
+  hasFullAccess bool
+}
+
+// Linode compute instance
+//
+// A compute instance (Linode) with its region, image, plan type, status,
+// addresses, Backup service state and schedule, disk encryption, watchdog,
+// tags, and the Cloud Firewalls and Block Storage volumes attached to it.
+// Instances that are LKE nodes link to their cluster.
+private linode.instance @defaults("id label region status") {
+  // Unique ID of the instance
+  id int
+  // Label of the instance
+  label string
+  // Region the instance runs in, for example `us-east`
+  region string
+  // Image the instance was deployed from, for example `linode/ubuntu24.04`
+  image string
+  // Plan type of the instance, for example `g6-standard-2`
+  type string
+  // Status of the instance, for example `running` or `offline`
+  status string
+  // Hypervisor of the instance, for example `kvm`
+  hypervisor string
+  // Public and private IPv4 addresses of the instance
+  ipv4 []string
+  // SLAAC IPv6 address of the instance
+  ipv6 string
+  // Tags of the instance
+  tags []string
+  // When the instance was created
+  createdAt time
+  // When the instance was last updated
+  updatedAt time
+  // Whether the Backup service is enabled for the instance
+  backupsEnabled bool
+  // Whether a backup is available to restore
+  backupsAvailable bool
+  // When the last successful backup finished, null if none has
+  lastBackupAt time
+  // Day of the week of the weekly backup, for example `Sunday` or `Scheduling`
+  backupsScheduleDay string
+  // Two-hour window of the daily backup, for example `W10`
+  backupsScheduleWindow string
+  // Whether the Lassie shutdown watchdog is enabled
+  watchdogEnabled bool
+  // Whether the local disks of the instance are encrypted
+  diskEncrypted bool
+  // Whether the instance has user data set for cloud-init
+  hasUserData bool
+  // Host maintenance policy of the instance
+  maintenancePolicy string
+  // LKE cluster the instance is a node of, null when it is not an LKE node
+  lkeCluster() linode.lkeCluster
+  // Cloud Firewalls attached to the instance or to one of its interfaces
+  firewalls() []linode.firewall
+  // Block Storage volumes attached to the instance
+  volumes() []linode.volume
+}
+
+// Linode Cloud Firewall
+//
+// A Cloud Firewall with its status, the default inbound and outbound
+// policies, the inbound and outbound rules, and the instances and
+// NodeBalancers it is attached to. An inbound policy of `ACCEPT`, or an
+// accepting rule whose `openToAnyAddress` is true, admits traffic from the
+// whole internet.
+private linode.firewall @defaults("id label status inboundPolicy") {
+  // Unique ID of the firewall
+  id int
+  // Label of the firewall
+  label string
+  // Status of the firewall
+  //
+  // `enabled`, `disabled` or `deleted`.
+  status string
+  // Tags of the firewall
+  tags []string
+  // When the firewall was created
+  createdAt time
+  // When the firewall was last updated
+  updatedAt time
+  // Default action for inbound traffic that no rule matches
+  //
+  // `ACCEPT` or `DROP`.
+  inboundPolicy string
+  // Default action for outbound traffic that no rule matches
+  //
+  // `ACCEPT` or `DROP`.
+  outboundPolicy string
+  // Inbound rules, in evaluation order
+  inboundRules() []linode.firewall.rule
+  // Outbound rules, in evaluation order
+  outboundRules() []linode.firewall.rule
+  // Version of the rule set
+  rulesVersion int
+  // Instances (Linodes) the firewall is attached to, directly or through an interface
+  linodes() []linode.instance
+  // NodeBalancers the firewall is attached to
+  nodeBalancers() []linode.nodeBalancer
+}
+
+// Rule of a Linode Cloud Firewall
+private linode.firewall.rule @defaults("direction action protocol ports") {
+  // Direction of the rule
+  //
+  // `inbound` or `outbound`.
+  direction string
+  // Label of the rule
+  label string
+  // Description of the rule
+  description string
+  // Action of the rule
+  //
+  // `ACCEPT` or `DROP`.
+  action string
+  // Protocol of the rule
+  //
+  // `TCP`, `UDP`, `ICMP` or `IPENCAP`.
+  protocol string
+  // Ports the rule applies to, for example `22`, `80,443` or `1024-65535`
+  //
+  // Empty when the rule applies to every port.
+  ports string
+  // IPv4 addresses or networks the rule applies to
+  //
+  // Sources for an inbound rule, destinations for an outbound rule.
+  ipv4 []string
+  // IPv6 addresses or networks the rule applies to
+  //
+  // Sources for an inbound rule, destinations for an outbound rule.
+  ipv6 []string
+  // Whether the rule applies to every address, `0.0.0.0/0` or `::/0`
+  openToAnyAddress bool
+}
+
+// Linode Kubernetes Engine (LKE) cluster
+//
+// A managed Kubernetes cluster with its Kubernetes version, region, tier,
+// status, control plane settings (high availability, audit logs, and the
+// control plane access control list that limits which addresses reach the
+// API server), and its node pools.
+private linode.lkeCluster @defaults("id label k8sVersion region") {
+  // Unique ID of the cluster
+  id int
+  // Label of the cluster
+  label string
+  // Region of the cluster
+  region string
+  // Status of the cluster, for example `ready`
+  status string
+  // Kubernetes version of the cluster, for example `1.31`
+  k8sVersion string
+  // Tier of the cluster
+  //
+  // `standard` or `enterprise`.
+  tier string
+  // Tags of the cluster
+  tags []string
+  // When the cluster was created
+  createdAt time
+  // When the cluster was last updated
+  updatedAt time
+  // Whether the control plane runs in high-availability mode
+  highAvailability bool
+  // Whether control plane audit logs are enabled
+  auditLogsEnabled bool
+  // Whether the Akamai App Platform is enabled on the cluster
+  aplEnabled bool
+  // Whether the control plane access control list is enabled
+  //
+  // When false, the Kubernetes API server accepts connections from any address.
+  controlPlaneAclEnabled() bool
+  // IPv4 addresses and networks allowed to reach the control plane
+  controlPlaneAclIpv4() []string
+  // IPv6 addresses and networks allowed to reach the control plane
+  controlPlaneAclIpv6() []string
+  // Node pools of the cluster
+  nodePools() []linode.lkeCluster.nodePool
+}
+
+// Node pool of an LKE cluster
+//
+// A group of identically sized worker nodes with its plan type, node count,
+// autoscaler settings, Kubernetes labels and taints, disk encryption, the
+// Cloud Firewall that protects its nodes, and the instances that run them.
+private linode.lkeCluster.nodePool @defaults("id type count") {
+  // Unique ID of the node pool
+  id int
+  // Label of the node pool
+  label string
+  // Plan type of the nodes, for example `g6-standard-2`
+  type string
+  // Number of nodes in the pool
+  count int
+  // Tags of the node pool
+  tags []string
+  // Kubernetes labels applied to the nodes
+  labels map[string]string
+  // Kubernetes taints applied to the nodes
+  //
+  // Each entry has `key`, `value` and `effect`.
+  taints []dict
+  // Whether the cluster autoscaler manages the pool size
+  autoscalerEnabled bool
+  // Minimum pool size when the autoscaler is enabled
+  autoscalerMin int
+  // Maximum pool size when the autoscaler is enabled
+  autoscalerMax int
+  // Whether the local disks of the nodes are encrypted
+  diskEncrypted bool
+  // Kubernetes version of the pool (enterprise tier), null otherwise
+  k8sVersion string
+  // Update strategy of the pool (enterprise tier), null otherwise
+  //
+  // `rolling_update` or `on_recycle`.
+  updateStrategy string
+  // Cloud Firewall that protects the nodes, null when none is set on the pool
+  firewall() linode.firewall
+  // Instances that run the nodes of the pool
+  nodes() []linode.instance
+}
+
+// Linode NodeBalancer
+//
+// A managed load balancer with its region, hostname, public addresses,
+// connection throttle, plan type, tags, port configurations (protocol, TLS
+// certificate metadata, health checks), and the Cloud Firewalls attached to it.
+private linode.nodeBalancer @defaults("id label region") {
+  // Unique ID of the NodeBalancer
+  id int
+  // Label of the NodeBalancer
+  label string
+  // Region of the NodeBalancer
+  region string
+  // Hostname of the NodeBalancer
+  hostname string
+  // Public IPv4 address of the NodeBalancer
+  ipv4 string
+  // Public IPv6 address of the NodeBalancer
+  ipv6 string
+  // Maximum new TCP connections per second from a single client, 0 for no limit
+  clientConnThrottle int
+  // Plan type of the NodeBalancer
+  //
+  // For example `common`, `premium` or `premium_40gb`.
+  type string
+  // Tags of the NodeBalancer
+  tags []string
+  // When the NodeBalancer was created
+  createdAt time
+  // When the NodeBalancer was last updated
+  updatedAt time
+  // Port configurations of the NodeBalancer
+  configs() []linode.nodeBalancer.config
+  // Cloud Firewalls attached to the NodeBalancer
+  firewalls() []linode.firewall
+}
+
+// Port configuration of a Linode NodeBalancer
+//
+// The listening port with its protocol, balancing algorithm, session
+// stickiness, health check settings, TLS cipher suite and certificate
+// metadata (common name and fingerprint), and the number of healthy and
+// unhealthy back-end nodes. The certificate and private key are never read.
+private linode.nodeBalancer.config @defaults("port protocol") {
+  // Unique ID of the configuration
+  id int
+  // Port the NodeBalancer listens on
+  port int
+  // Protocol of the port
+  //
+  // `http`, `https`, `tcp` or `udp`. `https` terminates TLS on the NodeBalancer.
+  protocol string
+  // PROXY protocol version sent to the back ends
+  //
+  // `none`, `v1` or `v2`.
+  proxyProtocol string
+  // Balancing algorithm
+  //
+  // `roundrobin`, `leastconn`, `source` or `ring_hash`.
+  algorithm string
+  // Session stickiness
+  //
+  // `none`, `table`, `http_cookie`, `session` or `source_ip`.
+  stickiness string
+  // Health check type
+  //
+  // `none`, `connection`, `http` or `http_body`.
+  check string
+  // Seconds between health checks
+  checkIntervalSeconds int
+  // Seconds to wait for a health check response
+  checkTimeoutSeconds int
+  // Failed health checks before a back end is taken out of rotation
+  checkAttempts int
+  // HTTP path the health check requests
+  checkPath string
+  // Whether passive health checks are enabled
+  checkPassive bool
+  // TLS cipher suite for `https` ports
+  //
+  // `recommended` or `legacy`.
+  cipherSuite string
+  // Common name of the TLS certificate, empty when the port is not `https`
+  sslCommonName string
+  // Fingerprint of the TLS certificate, empty when the port is not `https`
+  sslFingerprint string
+  // Number of back-end nodes that pass the health check
+  nodesUp int
+  // Number of back-end nodes that fail the health check
+  nodesDown int
+}
+
+// Linode Object Storage bucket
+//
+// A bucket with its region, endpoint, size and object count, canned access
+// control list (ACL), whether CORS is enabled, and whether a custom TLS
+// certificate is installed. An ACL of `public-read` or `public-read-write`
+// makes the bucket readable by anyone.
+private linode.objectStorageBucket @defaults("label region") {
+  // Name of the bucket
+  label string
+  // Region of the bucket, for example `us-east`
+  region string
+  // Hostname of the bucket
+  hostname string
+  // S3 endpoint of the bucket
+  s3Endpoint string
+  // Endpoint type, for example `E0`, `E1`, `E2` or `E3`
+  endpointType string
+  // When the bucket was created
+  createdAt time
+  // Number of objects in the bucket
+  objectCount int
+  // Size of the bucket in bytes
+  sizeBytes int
+  // Canned access control list of the bucket
+  //
+  // `private`, `public-read`, `authenticated-read`, `public-read-write` or `custom`.
+  acl() string
+  // Whether cross-origin resource sharing (CORS) is enabled
+  corsEnabled() bool
+  // Whether a custom TLS certificate is installed on the bucket
+  customCertificate() bool
+}
+
+// Linode Object Storage access key (metadata only)
+//
+// Label, whether the key is limited to specific buckets, the bucket
+// permissions of a limited key, and the regions it is valid in. Neither the
+// access key nor the secret key is read.
+private linode.objectStorageKey @defaults("id label limited") {
+  // Unique ID of the key
+  id int
+  // Label of the key
+  label string
+  // Whether the key is limited to the buckets in bucketAccess
+  //
+  // An unlimited key has full access to every bucket of the account.
+  limited bool
+  // Bucket permissions of a limited key
+  //
+  // Each entry has `bucketName`, `region` and `permissions` (`read_only` or
+  // `read_write`). Empty for an unlimited key.
+  bucketAccess []dict
+  // Regions the key is valid in
+  regions []string
+  // Buckets a limited key has access to
+  buckets() []linode.objectStorageBucket
+}
+
+// Linode Block Storage volume
+//
+// A Block Storage volume with its region, size, status, encryption state,
+// hardware type, tags, and the instance it is attached to.
+private linode.volume @defaults("id label region encrypted") {
+  // Unique ID of the volume
+  id int
+  // Label of the volume
+  label string
+  // Status of the volume, for example `active`
+  status string
+  // Region of the volume
+  region string
+  // Size of the volume in GB
+  sizeGb int
+  // Device path of the volume on the attached instance
+  filesystemPath string
+  // Hardware type of the volume
+  //
+  // `hdd` or `nvme`.
+  hardwareType string
+  // Whether the volume is encrypted
+  encrypted bool
+  // Tags of the volume
+  tags []string
+  // When the volume was created
+  createdAt time
+  // When the volume was last updated
+  updatedAt time
+  // Instance the volume is attached to, null when it is detached
+  instance() linode.instance
+}
+
+// Linode DNS domain
+//
+// A domain zone in the Linode DNS Manager with its type (primary or
+// secondary), status, SOA email, zone transfer addresses, TTL and timing
+// values, tags, and its records.
+private linode.domain @defaults("domain type status") {
+  // Unique ID of the domain
+  id int
+  // Domain name, for example `example.org`
+  domain string
+  // Type of the zone
+  //
+  // `master` (primary, served by Linode) or `slave` (secondary).
+  type string
+  // Status of the domain
+  //
+  // `active`, `disabled`, `edit_mode` or `has_errors`.
+  status string
+  // Description of the domain
+  description string
+  // Start of Authority (SOA) email address
+  soaEmail string
+  // Primary name servers a secondary zone transfers from
+  masterIps []string
+  // Addresses allowed to perform zone transfers (AXFR) of the zone
+  axfrIps []string
+  // Default TTL of the zone in seconds, 0 for the Linode default
+  ttlSeconds int
+  // Retry interval in seconds, 0 for the Linode default
+  retrySeconds int
+  // Expiry in seconds, 0 for the Linode default
+  expireSeconds int
+  // Refresh interval in seconds, 0 for the Linode default
+  refreshSeconds int
+  // Tags of the domain
+  tags []string
+  // Records of the domain
+  records() []linode.domain.record
+}
+
+// Record of a Linode DNS domain
+private linode.domain.record @defaults("name type target") {
+  // Unique ID of the record
+  id int
+  // Name of the record, relative to the domain, empty for the apex
+  name string
+  // Type of the record, for example `A`, `AAAA`, `CNAME`, `MX`, `TXT` or `CAA`
+  type string
+  // Target of the record, such as an address, hostname or text value
+  target string
+  // Priority of an `MX` or `SRV` record
+  priority int
+  // Weight of an `SRV` record
+  weight int
+  // Port of an `SRV` record
+  port int
+  // Service of an `SRV` record, null for other types
+  service string
+  // Protocol of an `SRV` record, null for other types
+  protocol string
+  // Tag of a `CAA` record, for example `issue`, null for other types
+  tag string
+  // TTL of the record in seconds, 0 for the zone default
+  ttlSeconds int
+  // When the record was created
+  createdAt time
+  // When the record was last updated
+  updatedAt time
+}
+
+// Linode account event
+//
+// An action taken on the account, such as an instance boot, a firewall
+// update, a user login or a token creation, with who did it, when, its
+// status, and the entities it touched.
+private linode.event @defaults("action username createdAt") {
+  // Unique ID of the event
+  id int
+  // Action that caused the event, for example `linode_boot`, `firewall_update` or `token_create`
+  action string
+  // Status of the event
+  //
+  // For example `scheduled`, `started`, `finished`, `failed` or `notification`.
+  status string
+  // Username of the user who caused the event, null for system events
+  //
+  // Kept for users that were deleted since; `user` resolves a current user.
+  username string
+  // User who caused the event
+  //
+  // Null for system events and for users no longer on the account.
+  user() linode.user
+  // When the event was created
+  createdAt time
+  // Message of the event
+  message string
+  // Duration of the event in seconds
+  duration float
+  // Whether the event has been read
+  read bool
+  // Whether the event has been seen
+  seen bool
+  // Entity the event is about
+  //
+  // A dict with `id`, `label`, `type` and `url`, null when the event has no entity.
+  entity dict
+  // Secondary entity of the event
+  //
+  // A dict with `id`, `label`, `type` and `url`, null when there is none.
+  secondaryEntity dict
+}

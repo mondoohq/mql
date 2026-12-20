@@ -4,6 +4,7 @@
 package packages
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -17,6 +18,8 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/registry"
+	"go.mondoo.com/ranger-rpc/codes"
+	"go.mondoo.com/ranger-rpc/status"
 )
 
 // testdata/oracle/linux26ai and testdata/oracle/linux19c are hand-written. They
@@ -491,4 +494,29 @@ func TestOracle19cOneoffs(t *testing.T) {
 	require.Contains(t, string(data), bug)
 	require.NoError(t, afero.WriteFile(mem, ru, data, 0o644))
 	assert.Contains(t, linux19cHost(t, mem)[0].PUrl, "database-server@19.3.0?")
+}
+
+// Synthetic: an absent key is an answer, any other failure is not.
+func TestNativeSoftwareKeepsFailures(t *testing.T) {
+	t.Setenv("PKGTESTDIR", `D:\oracle`)
+	reader := &fakeRegistryReader{
+		children: map[string][]registry.RegistryKeyChild{`HKLM\SOFTWARE\ORACLE`: {{Name: "KEY_OraDB"}}},
+		childrenErr: map[string]error{
+			`HKLM\SOFTWARE\WOW6432Node\ORACLE`: status.Error(codes.NotFound, "registry key not found"),
+		},
+		items: map[string][]registry.RegistryKeyItem{
+			`HKLM\SOFTWARE\ORACLE`: {{Key: "inst_loc", Value: registry.RegistryKeyValue{Kind: registry.EXPAND_SZ, String: `%PKGTESTDIR%\Inventory`}}},
+			`HKLM\SOFTWARE\ORACLE\KEY_OraDB`: {
+				{Key: "ORACLE_HOME", Value: registry.RegistryKeyValue{Kind: registry.SZ, String: `D:\app\dbhome_1`}},
+			},
+		},
+	}
+	src := &nativeSoftware{reader: reader}
+	assert.Equal(t, oracleWinRegistry{InstLoc: `D:\oracle\Inventory`, Homes: []string{`D:\app\dbhome_1`}}, readOracleRegistry(src))
+	assert.NoError(t, src.err)
+
+	reader.childrenErr[`HKLM\SOFTWARE\ORACLE`] = errors.New("access denied")
+	src = &nativeSoftware{reader: reader}
+	readOracleRegistry(src)
+	assert.Error(t, src.err)
 }

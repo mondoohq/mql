@@ -6,9 +6,7 @@ package jira
 import (
 	"context"
 	"errors"
-	"net/url"
 	"os"
-	"strings"
 
 	v2 "github.com/ctreminiom/go-atlassian/v2/jira/v2"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -28,41 +26,13 @@ type JiraConnection struct {
 	name   string
 }
 
-// normalizeAndValidateHost normalizes the host to https:// format and validates it's a proper domain
-func normalizeAndValidateHost(val string) (string, error) {
-	if val == "" {
-		return "", errors.New("host cannot be empty")
-	}
-
-	// Add https:// scheme if not present
-	if !strings.HasPrefix(val, "http://") && !strings.HasPrefix(val, "https://") {
-		val = "https://" + val
-	}
-
-	// Parse the URL to validate it
-	u, err := url.Parse(val)
-	if err != nil {
-		return "", errors.New("invalid host format")
-	}
-
-	// Ensure we have a valid scheme and host
-	if u.Scheme == "" || u.Host == "" {
-		return "", errors.New("invalid host format")
-	}
-
-	// Force https scheme
-	u.Scheme = "https"
-
-	return u.String(), nil
-}
-
 func NewConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*JiraConnection, error) {
 	host := conf.Options["host"]
 	if host == "" {
 		host = os.Getenv("ATLASSIAN_HOST")
 	}
 
-	normalizedHost, err := normalizeAndValidateHost(host)
+	normalizedHost, err := shared.NormalizeHost(host)
 	if err != nil {
 		return nil, errors.New("you must provide a valid Atlassian host e.g. via ATLASSIAN_HOST env or via the --host flag (e.g., 'foo.atlassian.net' or 'https://foo.atlassian.net')")
 	}

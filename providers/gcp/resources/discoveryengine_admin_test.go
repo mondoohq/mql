@@ -161,6 +161,23 @@ func TestDiscoveryEngineConnectorParamsOf(t *testing.T) {
 		assert.NotContains(t, p.instanceUri, secret)
 	})
 
+	t.Run("live jira connector params", func(t *testing.T) {
+		// Measured: Discovery Engine v1 GetDataConnector, 2026-12-15, a jira
+		// connector (FEDERATED) created with client_id, client_secret and
+		// refresh_token, the last two as Secret Manager version names. The
+		// response carried only these two params.
+		params, err := structpb.NewStruct(map[string]any{
+			"instance_id":  "00000000-0000-0000-0000-000000000000",
+			"instance_uri": "https://mqlv-test.atlassian.net",
+		})
+		require.NoError(t, err)
+		p := discoveryEngineConnectorParamsOf(params, "")
+		assert.Equal(t, []string{"instance_id", "instance_uri"}, p.keys)
+		assert.Equal(t, "https://mqlv-test.atlassian.net", p.instanceUri)
+		assert.Empty(t, p.secretManagerKeys)
+		assert.Empty(t, p.authType)
+	})
+
 	t.Run("json params", func(t *testing.T) {
 		// Synthetic: the JSON form of the same parameters, with an auth type
 		// outside the documented set.

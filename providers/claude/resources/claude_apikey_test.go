@@ -5,6 +5,8 @@ package resources
 
 import (
 	"encoding/json"
+	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
@@ -102,4 +104,54 @@ func TestApiKeyArgsUnboundKeyReadsNullPrincipal(t *testing.T) {
 
 	args := apiKeyArgs(k)
 	assert.Nil(t, args["principalType"].Value)
+	// Synthetic: no key_type in the payload, as an API predating the field
+	// would send. Null, not an empty kind a policy cannot interpret.
+	assert.Nil(t, args["keyType"].Value)
+}
+
+// Synthetic: shaped after the v2.22.0 SDK's API key object; no target showed
+// this.
+func TestApiKeyArgsAdminKeyType(t *testing.T) {
+	k := decodeAPIKey(t, `{
+		"id": "apikey_0004", "type": "api_key", "name": "admin", "status": "active",
+		"key_type": "legacy_admin", "partial_key_hint": "sk-ant-admin01-...EEEE",
+		"created_at": "2026-03-01T10:00:00Z", "created_by": {"id": "user_0001", "type": "user"},
+		"principal": null, "scope": null
+	}`)
+
+	args := apiKeyArgs(k)
+	assert.Equal(t, "legacy_admin", args["keyType"].Value)
+	assert.Nil(t, args["scopeType"].Value)
+}
+
+// Synthetic: the list API leaves admin keys out unless key_types asks for
+// them, so apiKeys reads the default list and then the admin keys. A key both
+// answers carry is reported once.
+func TestListAPIKeysIncludesAdminKeys(t *testing.T) {
+	var queries []string
+	client := testAdminClient(t, func(w http.ResponseWriter, r *http.Request) {
+		queries = append(queries, r.URL.RawQuery)
+		w.Header().Set("Content-Type", "application/json")
+		if strings.Contains(r.URL.RawQuery, "legacy_admin") {
+			_, _ = w.Write([]byte(`{"data":[{"id":"apikey_admin","key_type":"legacy_admin"},{"id":"apikey_user","key_type":"user"}],"has_more":false}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"data":[{"id":"apikey_user","key_type":"user"},{"id":"apikey_sa","key_type":"service_account"}],"has_more":false}`))
+	})
+
+	keys, err := listAPIKeys(client, anthropic.BetaOrganizationAPIKeyListParams{})
+	require.NoError(t, err)
+	adminKeys, err := listAPIKeys(client, anthropic.BetaOrganizationAPIKeyListParams{
+		KeyTypes: []anthropic.BetaAPIKeyType{anthropic.BetaAPIKeyTypeLegacyAdmin},
+	})
+	require.NoError(t, err)
+
+	ids := []string{}
+	for _, k := range mergeAPIKeys(keys, adminKeys) {
+		ids = append(ids, k.ID)
+	}
+	assert.Equal(t, []string{"apikey_user", "apikey_sa", "apikey_admin"}, ids)
+	require.Len(t, queries, 2)
+	assert.NotContains(t, queries[0], "key_types")
+	assert.Contains(t, queries[1], "legacy_admin")
 }

@@ -16,41 +16,43 @@ import (
 
 // The MQL type names exposed as public consts for ease of reference.
 const (
-	ResourceSocket                    string = "socket"
-	ResourceHttp                      string = "http"
-	ResourceHttpGet                   string = "http.get"
-	ResourceHttpHeader                string = "http.header"
-	ResourceHttpHeaderSts             string = "http.header.sts"
-	ResourceHttpHeaderXssProtection   string = "http.header.xssProtection"
-	ResourceHttpHeaderContentType     string = "http.header.contentType"
-	ResourceHttpHeaderSetCookie       string = "http.header.setCookie"
-	ResourceUrl                       string = "url"
-	ResourceTls                       string = "tls"
-	ResourceTlsCipher                 string = "tls.cipher"
-	ResourceCertificates              string = "certificates"
-	ResourceCertificate               string = "certificate"
-	ResourcePkixName                  string = "pkix.name"
-	ResourcePkixExtension             string = "pkix.extension"
-	ResourcePkixSanExtension          string = "pkix.sanExtension"
-	ResourceOpenpgpEntities           string = "openpgp.entities"
-	ResourceOpenpgpEntity             string = "openpgp.entity"
-	ResourceOpenpgpPublicKey          string = "openpgp.publicKey"
-	ResourceOpenpgpIdentity           string = "openpgp.identity"
-	ResourceOpenpgpSignature          string = "openpgp.signature"
-	ResourceDomainName                string = "domainName"
-	ResourceDns                       string = "dns"
-	ResourceDnsRecord                 string = "dns.record"
-	ResourceDnsMxRecord               string = "dns.mxRecord"
-	ResourceDnsEchConfig              string = "dns.echConfig"
-	ResourceDnsDnssecConfig           string = "dns.dnssecConfig"
-	ResourceDnsDnssecKey              string = "dns.dnssecKey"
-	ResourceDnsDsRecord               string = "dns.dsRecord"
-	ResourceDnsRrsigRecord            string = "dns.rrsigRecord"
-	ResourceDnsDnssecValidationResult string = "dns.dnssecValidationResult"
-	ResourceDnsSpfRecord              string = "dns.spfRecord"
-	ResourceDnsDmarcRecord            string = "dns.dmarcRecord"
-	ResourceDnsDkimRecord             string = "dns.dkimRecord"
-	ResourceNetworkHost               string = "network.host"
+	ResourceSocket                       string = "socket"
+	ResourceHttp                         string = "http"
+	ResourceHttpGet                      string = "http.get"
+	ResourceHttpHeader                   string = "http.header"
+	ResourceHttpHeaderSts                string = "http.header.sts"
+	ResourceHttpHeaderXssProtection      string = "http.header.xssProtection"
+	ResourceHttpHeaderContentType        string = "http.header.contentType"
+	ResourceHttpHeaderSetCookie          string = "http.header.setCookie"
+	ResourceUrl                          string = "url"
+	ResourceTls                          string = "tls"
+	ResourceTlsCipher                    string = "tls.cipher"
+	ResourceSmtp                         string = "smtp"
+	ResourceCertificates                 string = "certificates"
+	ResourceCertificate                  string = "certificate"
+	ResourcePkixName                     string = "pkix.name"
+	ResourcePkixExtension                string = "pkix.extension"
+	ResourcePkixSanExtension             string = "pkix.sanExtension"
+	ResourceOpenpgpEntities              string = "openpgp.entities"
+	ResourceOpenpgpEntity                string = "openpgp.entity"
+	ResourceOpenpgpPublicKey             string = "openpgp.publicKey"
+	ResourceOpenpgpIdentity              string = "openpgp.identity"
+	ResourceOpenpgpSignature             string = "openpgp.signature"
+	ResourceDomainName                   string = "domainName"
+	ResourceDomainNameRegistrationRecord string = "domainName.registrationRecord"
+	ResourceDns                          string = "dns"
+	ResourceDnsRecord                    string = "dns.record"
+	ResourceDnsMxRecord                  string = "dns.mxRecord"
+	ResourceDnsEchConfig                 string = "dns.echConfig"
+	ResourceDnsDnssecConfig              string = "dns.dnssecConfig"
+	ResourceDnsDnssecKey                 string = "dns.dnssecKey"
+	ResourceDnsDsRecord                  string = "dns.dsRecord"
+	ResourceDnsRrsigRecord               string = "dns.rrsigRecord"
+	ResourceDnsDnssecValidationResult    string = "dns.dnssecValidationResult"
+	ResourceDnsSpfRecord                 string = "dns.spfRecord"
+	ResourceDnsDmarcRecord               string = "dns.dmarcRecord"
+	ResourceDnsDkimRecord                string = "dns.dkimRecord"
+	ResourceNetworkHost                  string = "network.host"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -101,6 +103,10 @@ func init() {
 			// to override args, implement: initTlsCipher(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createTlsCipher,
 		},
+		"smtp": {
+			Init:   initSmtp,
+			Create: createSmtp,
+		},
 		"certificates": {
 			// to override args, implement: initCertificates(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createCertificates,
@@ -144,6 +150,10 @@ func init() {
 		"domainName": {
 			Init:   initDomainName,
 			Create: createDomainName,
+		},
+		"domainName.registrationRecord": {
+			// to override args, implement: initDomainNameRegistrationRecord(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDomainNameRegistrationRecord,
 		},
 		"dns": {
 			Init:   initDns,
@@ -400,6 +410,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"tls.domainName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTls).GetDomainName()).ToDataRes(types.String)
 	},
+	"tls.startTls": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTls).GetStartTls()).ToDataRes(types.String)
+	},
 	"tls.params": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTls).GetParams()).ToDataRes(types.Dict)
 	},
@@ -480,6 +493,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"tls.cipher.cbc": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTlsCipher).GetCbc()).ToDataRes(types.Bool)
+	},
+	"smtp.socket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSmtp).GetSocket()).ToDataRes(types.Resource("socket"))
+	},
+	"smtp.banner": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSmtp).GetBanner()).ToDataRes(types.String)
+	},
+	"smtp.extensions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSmtp).GetExtensions()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"smtp.startTlsOffered": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSmtp).GetStartTlsOffered()).ToDataRes(types.Bool)
+	},
+	"smtp.plaintextAuthMechanisms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSmtp).GetPlaintextAuthMechanisms()).ToDataRes(types.Array(types.String))
+	},
+	"smtp.tls": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSmtp).GetTls()).ToDataRes(types.Resource("tls"))
 	},
 	"certificates.pem": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCertificates).GetPem()).ToDataRes(types.String)
@@ -748,6 +779,48 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"domainName.labels": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDomainName).GetLabels()).ToDataRes(types.Array(types.String))
 	},
+	"domainName.registration": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDomainName).GetRegistration()).ToDataRes(types.Resource("domainName.registrationRecord"))
+	},
+	"domainName.registrationRecord.ldhName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDomainNameRegistrationRecord).GetLdhName()).ToDataRes(types.String)
+	},
+	"domainName.registrationRecord.handle": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDomainNameRegistrationRecord).GetHandle()).ToDataRes(types.String)
+	},
+	"domainName.registrationRecord.registrarName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDomainNameRegistrationRecord).GetRegistrarName()).ToDataRes(types.String)
+	},
+	"domainName.registrationRecord.registrarIanaId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDomainNameRegistrationRecord).GetRegistrarIanaId()).ToDataRes(types.Int)
+	},
+	"domainName.registrationRecord.registeredAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDomainNameRegistrationRecord).GetRegisteredAt()).ToDataRes(types.Time)
+	},
+	"domainName.registrationRecord.expiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDomainNameRegistrationRecord).GetExpiresAt()).ToDataRes(types.Time)
+	},
+	"domainName.registrationRecord.lastChangedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDomainNameRegistrationRecord).GetLastChangedAt()).ToDataRes(types.Time)
+	},
+	"domainName.registrationRecord.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDomainNameRegistrationRecord).GetStatus()).ToDataRes(types.Array(types.String))
+	},
+	"domainName.registrationRecord.eppStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDomainNameRegistrationRecord).GetEppStatus()).ToDataRes(types.Array(types.String))
+	},
+	"domainName.registrationRecord.transferLocked": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDomainNameRegistrationRecord).GetTransferLocked()).ToDataRes(types.Bool)
+	},
+	"domainName.registrationRecord.nameservers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDomainNameRegistrationRecord).GetNameservers()).ToDataRes(types.Array(types.Resource("dns")))
+	},
+	"domainName.registrationRecord.delegationSigned": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDomainNameRegistrationRecord).GetDelegationSigned()).ToDataRes(types.Bool)
+	},
+	"domainName.registrationRecord.registrantOrganization": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDomainNameRegistrationRecord).GetRegistrantOrganization()).ToDataRes(types.String)
+	},
 	"dns.fqdn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDns).GetFqdn()).ToDataRes(types.String)
 	},
@@ -816,6 +889,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"dns.mxRecord.domainName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDnsMxRecord).GetDomainName()).ToDataRes(types.String)
+	},
+	"dns.mxRecord.smtp": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDnsMxRecord).GetSmtp()).ToDataRes(types.Resource("smtp"))
 	},
 	"dns.echConfig.version": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDnsEchConfig).GetVersion()).ToDataRes(types.Int)
@@ -1087,6 +1163,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"network.host.tls": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNetworkHost).GetTls()).ToDataRes(types.Resource("tls"))
 	},
+	"network.host.smtp": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetworkHost).GetSmtp()).ToDataRes(types.Resource("smtp"))
+	},
 }
 
 func GetData(resource plugin.Resource, field string, args map[string]*llx.RawData) *plugin.DataRes {
@@ -1315,6 +1394,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlTls).DomainName, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"tls.startTls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTls).StartTls, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"tls.params": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTls).Params, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
@@ -1425,6 +1508,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"tls.cipher.cbc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTlsCipher).Cbc, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"smtp.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSmtp).__id, ok = v.Value.(string)
+		return
+	},
+	"smtp.socket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSmtp).Socket, ok = plugin.RawToTValue[*mqlSocket](v.Value, v.Error)
+		return
+	},
+	"smtp.banner": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSmtp).Banner, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"smtp.extensions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSmtp).Extensions, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"smtp.startTlsOffered": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSmtp).StartTlsOffered, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"smtp.plaintextAuthMechanisms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSmtp).PlaintextAuthMechanisms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"smtp.tls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSmtp).Tls, ok = plugin.RawToTValue[*mqlTls](v.Value, v.Error)
 		return
 	},
 	"certificates.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1827,6 +1938,66 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDomainName).Labels, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"domainName.registration": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDomainName).Registration, ok = plugin.RawToTValue[*mqlDomainNameRegistrationRecord](v.Value, v.Error)
+		return
+	},
+	"domainName.registrationRecord.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDomainNameRegistrationRecord).__id, ok = v.Value.(string)
+		return
+	},
+	"domainName.registrationRecord.ldhName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDomainNameRegistrationRecord).LdhName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"domainName.registrationRecord.handle": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDomainNameRegistrationRecord).Handle, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"domainName.registrationRecord.registrarName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDomainNameRegistrationRecord).RegistrarName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"domainName.registrationRecord.registrarIanaId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDomainNameRegistrationRecord).RegistrarIanaId, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"domainName.registrationRecord.registeredAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDomainNameRegistrationRecord).RegisteredAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"domainName.registrationRecord.expiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDomainNameRegistrationRecord).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"domainName.registrationRecord.lastChangedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDomainNameRegistrationRecord).LastChangedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"domainName.registrationRecord.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDomainNameRegistrationRecord).Status, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"domainName.registrationRecord.eppStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDomainNameRegistrationRecord).EppStatus, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"domainName.registrationRecord.transferLocked": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDomainNameRegistrationRecord).TransferLocked, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"domainName.registrationRecord.nameservers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDomainNameRegistrationRecord).Nameservers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"domainName.registrationRecord.delegationSigned": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDomainNameRegistrationRecord).DelegationSigned, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"domainName.registrationRecord.registrantOrganization": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDomainNameRegistrationRecord).RegistrantOrganization, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"dns.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDns).__id, ok = v.Value.(string)
 		return
@@ -1929,6 +2100,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"dns.mxRecord.domainName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDnsMxRecord).DomainName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"dns.mxRecord.smtp": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDnsMxRecord).Smtp, ok = plugin.RawToTValue[*mqlSmtp](v.Value, v.Error)
 		return
 	},
 	"dns.echConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2329,6 +2504,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"network.host.tls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlNetworkHost).Tls, ok = plugin.RawToTValue[*mqlTls](v.Value, v.Error)
+		return
+	},
+	"network.host.smtp": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetworkHost).Smtp, ok = plugin.RawToTValue[*mqlSmtp](v.Value, v.Error)
 		return
 	},
 }
@@ -3053,6 +3232,7 @@ type mqlTls struct {
 	mqlTlsInternal
 	Socket                    plugin.TValue[*mqlSocket]
 	DomainName                plugin.TValue[string]
+	StartTls                  plugin.TValue[string]
 	Params                    plugin.TValue[any]
 	Versions                  plugin.TValue[[]any]
 	Ciphers                   plugin.TValue[[]any]
@@ -3114,6 +3294,10 @@ func (c *mqlTls) GetSocket() *plugin.TValue[*mqlSocket] {
 
 func (c *mqlTls) GetDomainName() *plugin.TValue[string] {
 	return &c.DomainName
+}
+
+func (c *mqlTls) GetStartTls() *plugin.TValue[string] {
+	return &c.StartTls
 }
 
 func (c *mqlTls) GetParams() *plugin.TValue[any] {
@@ -3439,6 +3623,100 @@ func (c *mqlTlsCipher) GetAnonymous() *plugin.TValue[bool] {
 
 func (c *mqlTlsCipher) GetCbc() *plugin.TValue[bool] {
 	return &c.Cbc
+}
+
+// mqlSmtp for the smtp resource
+type mqlSmtp struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlSmtpInternal
+	Socket                  plugin.TValue[*mqlSocket]
+	Banner                  plugin.TValue[string]
+	Extensions              plugin.TValue[map[string]any]
+	StartTlsOffered         plugin.TValue[bool]
+	PlaintextAuthMechanisms plugin.TValue[[]any]
+	Tls                     plugin.TValue[*mqlTls]
+}
+
+// createSmtp creates a new instance of this resource
+func createSmtp(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlSmtp{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("smtp", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlSmtp) MqlName() string {
+	return "smtp"
+}
+
+func (c *mqlSmtp) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlSmtp) GetSocket() *plugin.TValue[*mqlSocket] {
+	return &c.Socket
+}
+
+func (c *mqlSmtp) GetBanner() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Banner, func() (string, error) {
+		return c.banner()
+	})
+}
+
+func (c *mqlSmtp) GetExtensions() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Extensions, func() (map[string]any, error) {
+		return c.extensions()
+	})
+}
+
+func (c *mqlSmtp) GetStartTlsOffered() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.StartTlsOffered, func() (bool, error) {
+		return c.startTlsOffered()
+	})
+}
+
+func (c *mqlSmtp) GetPlaintextAuthMechanisms() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PlaintextAuthMechanisms, func() ([]any, error) {
+		return c.plaintextAuthMechanisms()
+	})
+}
+
+func (c *mqlSmtp) GetTls() *plugin.TValue[*mqlTls] {
+	return plugin.GetOrCompute[*mqlTls](&c.Tls, func() (*mqlTls, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("smtp", c.__id, "tls")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTls), nil
+			}
+		}
+
+		return c.tls()
+	})
 }
 
 // mqlCertificates for the certificates resource
@@ -4463,6 +4741,7 @@ type mqlDomainName struct {
 	Tld                 plugin.TValue[string]
 	TldIcannManaged     plugin.TValue[bool]
 	Labels              plugin.TValue[[]any]
+	Registration        plugin.TValue[*mqlDomainNameRegistrationRecord]
 }
 
 // createDomainName creates a new instance of this resource
@@ -4520,6 +4799,128 @@ func (c *mqlDomainName) GetTldIcannManaged() *plugin.TValue[bool] {
 
 func (c *mqlDomainName) GetLabels() *plugin.TValue[[]any] {
 	return &c.Labels
+}
+
+func (c *mqlDomainName) GetRegistration() *plugin.TValue[*mqlDomainNameRegistrationRecord] {
+	return plugin.GetOrCompute[*mqlDomainNameRegistrationRecord](&c.Registration, func() (*mqlDomainNameRegistrationRecord, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("domainName", c.__id, "registration")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDomainNameRegistrationRecord), nil
+			}
+		}
+
+		return c.registration()
+	})
+}
+
+// mqlDomainNameRegistrationRecord for the domainName.registrationRecord resource
+type mqlDomainNameRegistrationRecord struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlDomainNameRegistrationRecordInternal
+	LdhName                plugin.TValue[string]
+	Handle                 plugin.TValue[string]
+	RegistrarName          plugin.TValue[string]
+	RegistrarIanaId        plugin.TValue[int64]
+	RegisteredAt           plugin.TValue[*time.Time]
+	ExpiresAt              plugin.TValue[*time.Time]
+	LastChangedAt          plugin.TValue[*time.Time]
+	Status                 plugin.TValue[[]any]
+	EppStatus              plugin.TValue[[]any]
+	TransferLocked         plugin.TValue[bool]
+	Nameservers            plugin.TValue[[]any]
+	DelegationSigned       plugin.TValue[bool]
+	RegistrantOrganization plugin.TValue[string]
+}
+
+// createDomainNameRegistrationRecord creates a new instance of this resource
+func createDomainNameRegistrationRecord(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDomainNameRegistrationRecord{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("domainName.registrationRecord", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDomainNameRegistrationRecord) MqlName() string {
+	return "domainName.registrationRecord"
+}
+
+func (c *mqlDomainNameRegistrationRecord) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDomainNameRegistrationRecord) GetLdhName() *plugin.TValue[string] {
+	return &c.LdhName
+}
+
+func (c *mqlDomainNameRegistrationRecord) GetHandle() *plugin.TValue[string] {
+	return &c.Handle
+}
+
+func (c *mqlDomainNameRegistrationRecord) GetRegistrarName() *plugin.TValue[string] {
+	return &c.RegistrarName
+}
+
+func (c *mqlDomainNameRegistrationRecord) GetRegistrarIanaId() *plugin.TValue[int64] {
+	return &c.RegistrarIanaId
+}
+
+func (c *mqlDomainNameRegistrationRecord) GetRegisteredAt() *plugin.TValue[*time.Time] {
+	return &c.RegisteredAt
+}
+
+func (c *mqlDomainNameRegistrationRecord) GetExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.ExpiresAt
+}
+
+func (c *mqlDomainNameRegistrationRecord) GetLastChangedAt() *plugin.TValue[*time.Time] {
+	return &c.LastChangedAt
+}
+
+func (c *mqlDomainNameRegistrationRecord) GetStatus() *plugin.TValue[[]any] {
+	return &c.Status
+}
+
+func (c *mqlDomainNameRegistrationRecord) GetEppStatus() *plugin.TValue[[]any] {
+	return &c.EppStatus
+}
+
+func (c *mqlDomainNameRegistrationRecord) GetTransferLocked() *plugin.TValue[bool] {
+	return &c.TransferLocked
+}
+
+func (c *mqlDomainNameRegistrationRecord) GetNameservers() *plugin.TValue[[]any] {
+	return &c.Nameservers
+}
+
+func (c *mqlDomainNameRegistrationRecord) GetDelegationSigned() *plugin.TValue[bool] {
+	return &c.DelegationSigned
+}
+
+func (c *mqlDomainNameRegistrationRecord) GetRegistrantOrganization() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.RegistrantOrganization, func() (string, error) {
+		return c.registrantOrganization()
+	})
 }
 
 // mqlDns for the dns resource
@@ -4931,6 +5332,7 @@ type mqlDnsMxRecord struct {
 	Name       plugin.TValue[string]
 	Preference plugin.TValue[int64]
 	DomainName plugin.TValue[string]
+	Smtp       plugin.TValue[*mqlSmtp]
 }
 
 // createDnsMxRecord creates a new instance of this resource
@@ -4980,6 +5382,22 @@ func (c *mqlDnsMxRecord) GetPreference() *plugin.TValue[int64] {
 
 func (c *mqlDnsMxRecord) GetDomainName() *plugin.TValue[string] {
 	return &c.DomainName
+}
+
+func (c *mqlDnsMxRecord) GetSmtp() *plugin.TValue[*mqlSmtp] {
+	return plugin.GetOrCompute[*mqlSmtp](&c.Smtp, func() (*mqlSmtp, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("dns.mxRecord", c.__id, "smtp")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlSmtp), nil
+			}
+		}
+
+		return c.smtp()
+	})
 }
 
 // mqlDnsEchConfig for the dns.echConfig resource
@@ -5775,6 +6193,7 @@ type mqlNetworkHost struct {
 	DomainName plugin.TValue[*mqlDomainName]
 	Dns        plugin.TValue[*mqlDns]
 	Tls        plugin.TValue[*mqlTls]
+	Smtp       plugin.TValue[*mqlSmtp]
 }
 
 // createNetworkHost creates a new instance of this resource
@@ -5871,5 +6290,21 @@ func (c *mqlNetworkHost) GetTls() *plugin.TValue[*mqlTls] {
 		}
 
 		return c.tls()
+	})
+}
+
+func (c *mqlNetworkHost) GetSmtp() *plugin.TValue[*mqlSmtp] {
+	return plugin.GetOrCompute[*mqlSmtp](&c.Smtp, func() (*mqlSmtp, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("network.host", c.__id, "smtp")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlSmtp), nil
+			}
+		}
+
+		return c.smtp()
 	})
 }
