@@ -4,6 +4,10 @@
       "name": "linode",
       "flags": [
         {
+          "long": "as-user",
+          "type": "String"
+        },
+        {
           "long": "token",
           "type": "String"
         }
