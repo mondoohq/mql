@@ -4,11 +4,13 @@
 package connection
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -93,4 +95,53 @@ func TestRegions(t *testing.T) {
 	regions, err = filtered.Regions()
 	require.NoError(t, err)
 	assert.Equal(t, []string{"ap-singapore"}, regions, "a filtered region that is unavailable is not queried")
+}
+
+func TestCOSBucketClientsAreNotCached(t *testing.T) {
+	// Synthetic: a bucket client is built per call and never kept on the
+	// connection, so the client cache does not grow with the bucket count.
+	conn, _ := testConnection(t, map[string]string{}, "")
+	a, err := conn.COSBucket("logs-1250000000", "ap-guangzhou")
+	require.NoError(t, err)
+	b, err := conn.COSBucket("logs-1250000000", "ap-guangzhou")
+	require.NoError(t, err)
+	assert.NotSame(t, a, b)
+	assert.Empty(t, conn.clients)
+}
+
+func TestCOSRequestsRetryGatewayErrors(t *testing.T) {
+	// Synthetic: COS answers one 503, then the versioning document.
+	calls := 0
+	var auth []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		auth = append(auth, r.Header.Get("Authorization"))
+		if calls == 1 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		_, _ = io.WriteString(w, `<VersioningConfiguration><Status>Enabled</Status></VersioningConfiguration>`)
+	}))
+	t.Cleanup(srv.Close)
+	conn, err := NewTencentcloudConnection(1, &inventory.Asset{}, &inventory.Config{
+		Options: map[string]string{
+			OptionSecretID:     "AKIDexample",
+			optionEndpoint:     strings.TrimPrefix(srv.URL, "http://"),
+			optionInsecureHTTP: "true",
+		},
+		Credentials: []*vault.Credential{vault.NewPasswordCredential("", "key")},
+	})
+	require.NoError(t, err)
+	conn.transport = newRetryTransportWith(time.Millisecond, 10*time.Millisecond)
+	conn.cosHTTPClient = newCosHTTPClient(conn.cred, conn.transport)
+
+	client, err := conn.COSBucket("logs-1250000000", "ap-guangzhou")
+	require.NoError(t, err)
+	v, _, err := client.Bucket.GetVersioning(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, "Enabled", v.Status)
+	assert.Equal(t, 2, calls)
+	for _, a := range auth {
+		assert.Contains(t, a, "q-ak=AKIDexample", "every attempt is signed")
+	}
 }
