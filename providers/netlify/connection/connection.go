@@ -6,7 +6,6 @@ package connection
 import (
 	"errors"
 	"net/http"
-	"os"
 	"time"
 
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -37,10 +36,7 @@ func NewNetlifyConnection(id uint32, asset *inventory.Asset, conf *inventory.Con
 		client:     &http.Client{Timeout: 60 * time.Second},
 	}
 
-	token := os.Getenv("NETLIFY_AUTH_TOKEN")
-	if token == "" {
-		token = os.Getenv("NETLIFY_TOKEN")
-	}
+	token := TokenFromEnv()
 	for _, cred := range conf.Credentials {
 		if cred.Type == vault.CredentialType_password && len(cred.Secret) > 0 {
 			token = string(cred.Secret)
