@@ -4,11 +4,14 @@
 package connection
 
 import (
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"testing"
 
+	"github.com/jfjallid/go-smb/dcerpc"
+	"github.com/jfjallid/go-smb/dcerpc/msrrp"
 	gosmb "github.com/jfjallid/go-smb/smb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -144,6 +147,13 @@ func TestBuildSMB1NegotiateRequest(t *testing.T) {
 	assert.Equal(t, byte(0x72), pkt[4])
 	// Contains the dialect string.
 	assert.Contains(t, string(pkt), "NT LM 0.12")
+	// Synthetic, from MS-CIFS 2.2.3.1: Status is bytes 5-8 and must stay
+	// zero in a request; Flags is byte 9 and Flags2 bytes 10-11. The flags
+	// used to land in PIDHigh and SecurityFeatures.
+	assert.Equal(t, []byte{0, 0, 0, 0}, pkt[5:9], "Status")
+	assert.Equal(t, byte(0x08), pkt[9], "Flags")
+	assert.Equal(t, uint16(0xC001), binary.LittleEndian.Uint16(pkt[10:12]), "Flags2")
+	assert.Equal(t, make([]byte, 20), pkt[12:32], "PIDHigh through MID")
 }
 
 func TestResolveSMBInitiator(t *testing.T) {
@@ -206,12 +216,17 @@ func TestResolveSMBInitiator(t *testing.T) {
 	})
 }
 
-func TestErrRegistryValueNotFound(t *testing.T) {
-	// Verify the sentinel wraps correctly through fmt.Errorf %w.
-	wrapped := fmt.Errorf("reading registry value %q: %w", "TestValue", ErrRegistryValueNotFound)
-	assert.True(t, errors.Is(wrapped, ErrRegistryValueNotFound))
-	assert.Contains(t, wrapped.Error(), "TestValue")
-	assert.Contains(t, wrapped.Error(), "registry value not found")
+func TestIsRegistryFileNotFound(t *testing.T) {
+	// Measured: Samba 4.22.11 AD DC (cep test bed), 2026-12-20: opening
+	// SYSTEM\CurrentControlSet\Services\NTDS\Parameters answers
+	// "BaseRegOpenKey: ERROR_FILE_NOT_FOUND", a StatusError with code 2.
+	missing := &dcerpc.StatusError{Op: "BaseRegOpenKey", Code: msrrp.ErrorFileNotFound, Err: msrrp.ReturnCodeMap[msrrp.ErrorFileNotFound]}
+	assert.True(t, isRegistryFileNotFound(fmt.Errorf("opening subkey: %w", missing)))
+
+	// Synthetic: access denied and a transport error are not a missing key.
+	denied := &dcerpc.StatusError{Op: "BaseRegOpenKey", Code: msrrp.ErrorAccessDenied, Err: msrrp.ReturnCodeMap[msrrp.ErrorAccessDenied]}
+	assert.False(t, isRegistryFileNotFound(denied))
+	assert.False(t, isRegistryFileNotFound(errors.New("connection reset by peer")))
 }
 
 // ---------------------------------------------------------------------------

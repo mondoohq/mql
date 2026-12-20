@@ -32,6 +32,17 @@ const (
 // Callers use errors.Is to distinguish "not configured" from transport failures.
 var ErrRegistryValueNotFound = errors.New("registry value not found")
 
+// ErrRegistryKeyNotFound indicates the key that should hold the queried
+// value does not exist.
+var ErrRegistryKeyNotFound = errors.New("registry key not found")
+
+// isRegistryFileNotFound reports whether err is a winreg call answered with
+// ERROR_FILE_NOT_FOUND, which BaseRegOpenKey returns for a missing key.
+func isRegistryFileNotFound(err error) bool {
+	var statusErr *dcerpc.StatusError
+	return errors.As(err, &statusErr) && statusErr.Code == msrrp.ErrorFileNotFound
+}
+
 func init() {
 	// The upstream msrrp package logs expected missing-value errors before returning
 	// them. We rely on the returned error path instead of duplicate stderr noise.
@@ -292,10 +303,12 @@ func buildSMB1NegotiateRequest() []byte {
 	copy(pkt[0:4], []byte{0xFF, 'S', 'M', 'B'}) // ProtocolId
 	pkt[4] = 0x72                               // Command: SMB_COM_NEGOTIATE
 
+	// Status occupies bytes 5-8, so Flags is byte 9 and Flags2 bytes 10-11
+	// (MS-CIFS 2.2.3.1).
 	// Flags: case-insensitive pathnames.
-	pkt[13] = 0x08
-	// Flags2: knows long names, knows extended attributes.
-	binary.LittleEndian.PutUint16(pkt[14:16], 0xC001)
+	pkt[9] = 0x08
+	// Flags2: unicode, NT status codes, long names allowed.
+	binary.LittleEndian.PutUint16(pkt[10:12], 0xC001)
 
 	// WordCount = 0 (no parameter words for negotiate).
 	pkt[headerSize] = 0
@@ -634,6 +647,9 @@ func (c *ActiveDirectoryConnection) ProbeRegistryDWORD(hive byte, subkeyPath, va
 	// Open subkey path.
 	hSubKey, err := rpc.OpenSubKey(hKey, subkeyPath)
 	if err != nil {
+		if isRegistryFileNotFound(err) {
+			return 0, fmt.Errorf("opening subkey %q: %w", subkeyPath, ErrRegistryKeyNotFound)
+		}
 		return 0, fmt.Errorf("opening subkey %q: %w", subkeyPath, err)
 	}
 	defer func() { _ = rpc.CloseKeyHandle(hSubKey) }()

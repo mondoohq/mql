@@ -321,7 +321,7 @@ func checkESC4(sd parsedSD) bool {
 		if ace.aceType != 0x00 && ace.aceType != 0x05 {
 			continue
 		}
-		if !hasDangerousRights(ace.mask) {
+		if !hasDangerousACE(ace) {
 			continue
 		}
 		if isLowPrivSID(ace.sid) {

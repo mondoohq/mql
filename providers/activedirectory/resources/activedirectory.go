@@ -289,13 +289,31 @@ func (a *mqlActivedirectory) ldapChannelBindingRequired() (bool, error) {
 		`SYSTEM\CurrentControlSet\Services\NTDS\Parameters`,
 		"LdapEnforceChannelBinding",
 	)
+	required, known, err := channelBindingRequired(val, err)
 	if err != nil {
-		// The registry value may not exist if channel binding was never configured.
-		// Windows default is 0 (disabled), so absent value means not required.
-		if errors.Is(err, connection.ErrRegistryValueNotFound) {
-			return false, nil
-		}
 		return false, err
 	}
-	return val == 2, nil
+	if !known {
+		a.LdapChannelBindingRequired.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return required, nil
+}
+
+// channelBindingRequired interprets the result of reading
+// LdapEnforceChannelBinding. A missing value means the setting was never
+// configured, which Windows treats as not required. A missing
+// NTDS\Parameters key means the DC keeps no Windows DC registry, as on a
+// Samba AD DC, so the registry cannot answer: known is false.
+func channelBindingRequired(val uint32, readErr error) (required bool, known bool, err error) {
+	switch {
+	case readErr == nil:
+		return val == 2, true, nil
+	case errors.Is(readErr, connection.ErrRegistryValueNotFound):
+		return false, true, nil
+	case errors.Is(readErr, connection.ErrRegistryKeyNotFound):
+		return false, false, nil
+	default:
+		return false, false, readErr
+	}
 }
