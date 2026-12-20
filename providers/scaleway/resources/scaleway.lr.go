@@ -39,6 +39,8 @@ const (
 	ResourceScalewayVpcPublicGateway          string = "scaleway.vpc.publicGateway"
 	ResourceScalewayVpcGatewayNetwork         string = "scaleway.vpc.gatewayNetwork"
 	ResourceScalewayVpcPublicGatewayPatRule   string = "scaleway.vpc.publicGateway.patRule"
+	ResourceScalewayK8sCluster                string = "scaleway.k8s.cluster"
+	ResourceScalewayK8sPool                   string = "scaleway.k8s.pool"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -136,6 +138,14 @@ func init() {
 		"scaleway.vpc.publicGateway.patRule": {
 			// to override args, implement: initScalewayVpcPublicGatewayPatRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createScalewayVpcPublicGatewayPatRule,
+		},
+		"scaleway.k8s.cluster": {
+			// to override args, implement: initScalewayK8sCluster(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createScalewayK8sCluster,
+		},
+		"scaleway.k8s.pool": {
+			// to override args, implement: initScalewayK8sPool(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createScalewayK8sPool,
 		},
 	}
 }
@@ -261,6 +271,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"scaleway.publicGateways": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScaleway).GetPublicGateways()).ToDataRes(types.Array(types.Resource("scaleway.vpc.publicGateway")))
+	},
+	"scaleway.k8sClusters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScaleway).GetK8sClusters()).ToDataRes(types.Array(types.Resource("scaleway.k8s.cluster")))
 	},
 	"scaleway.organization.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayOrganization).GetId()).ToDataRes(types.String)
@@ -994,6 +1007,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"scaleway.vpc.privateNetwork.instanceServers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayVpcPrivateNetwork).GetInstanceServers()).ToDataRes(types.Array(types.Resource("scaleway.instance.server")))
 	},
+	"scaleway.vpc.privateNetwork.k8sClusters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPrivateNetwork).GetK8sClusters()).ToDataRes(types.Array(types.Resource("scaleway.k8s.cluster")))
+	},
 	"scaleway.vpc.privateNetwork.gatewayNetworks": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayVpcPrivateNetwork).GetGatewayNetworks()).ToDataRes(types.Array(types.Resource("scaleway.vpc.gatewayNetwork")))
 	},
@@ -1105,6 +1121,180 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"scaleway.vpc.publicGateway.patRule.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayVpcPublicGatewayPatRule).GetUpdatedAt()).ToDataRes(types.Time)
 	},
+	"scaleway.k8s.cluster.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sCluster).GetId()).ToDataRes(types.String)
+	},
+	"scaleway.k8s.cluster.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sCluster).GetName()).ToDataRes(types.String)
+	},
+	"scaleway.k8s.cluster.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sCluster).GetDescription()).ToDataRes(types.String)
+	},
+	"scaleway.k8s.cluster.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sCluster).GetType()).ToDataRes(types.String)
+	},
+	"scaleway.k8s.cluster.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sCluster).GetRegion()).ToDataRes(types.String)
+	},
+	"scaleway.k8s.cluster.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sCluster).GetVersion()).ToDataRes(types.String)
+	},
+	"scaleway.k8s.cluster.versionDeprecatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sCluster).GetVersionDeprecatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.k8s.cluster.versionEndOfLifeAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sCluster).GetVersionEndOfLifeAt()).ToDataRes(types.Time)
+	},
+	"scaleway.k8s.cluster.upgradeAvailable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sCluster).GetUpgradeAvailable()).ToDataRes(types.Bool)
+	},
+	"scaleway.k8s.cluster.autoUpgradeEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sCluster).GetAutoUpgradeEnabled()).ToDataRes(types.Bool)
+	},
+	"scaleway.k8s.cluster.autoUpgradeMaintenanceWindowStartHour": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sCluster).GetAutoUpgradeMaintenanceWindowStartHour()).ToDataRes(types.Int)
+	},
+	"scaleway.k8s.cluster.autoUpgradeMaintenanceWindowDay": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sCluster).GetAutoUpgradeMaintenanceWindowDay()).ToDataRes(types.String)
+	},
+	"scaleway.k8s.cluster.cni": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sCluster).GetCni()).ToDataRes(types.String)
+	},
+	"scaleway.k8s.cluster.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sCluster).GetStatus()).ToDataRes(types.String)
+	},
+	"scaleway.k8s.cluster.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sCluster).GetTags()).ToDataRes(types.Array(types.String))
+	},
+	"scaleway.k8s.cluster.apiserverUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sCluster).GetApiserverUrl()).ToDataRes(types.String)
+	},
+	"scaleway.k8s.cluster.wildcardDns": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sCluster).GetWildcardDns()).ToDataRes(types.String)
+	},
+	"scaleway.k8s.cluster.apiserverCertSans": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sCluster).GetApiserverCertSans()).ToDataRes(types.Array(types.String))
+	},
+	"scaleway.k8s.cluster.featureGates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sCluster).GetFeatureGates()).ToDataRes(types.Array(types.String))
+	},
+	"scaleway.k8s.cluster.admissionPlugins": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sCluster).GetAdmissionPlugins()).ToDataRes(types.Array(types.String))
+	},
+	"scaleway.k8s.cluster.openIdConnectConfig": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sCluster).GetOpenIdConnectConfig()).ToDataRes(types.Dict)
+	},
+	"scaleway.k8s.cluster.podCidr": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sCluster).GetPodCidr()).ToDataRes(types.String)
+	},
+	"scaleway.k8s.cluster.serviceCidr": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sCluster).GetServiceCidr()).ToDataRes(types.String)
+	},
+	"scaleway.k8s.cluster.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sCluster).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.k8s.cluster.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sCluster).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.k8s.cluster.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sCluster).GetProject()).ToDataRes(types.Resource("scaleway.project"))
+	},
+	"scaleway.k8s.cluster.privateNetwork": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sCluster).GetPrivateNetwork()).ToDataRes(types.Resource("scaleway.vpc.privateNetwork"))
+	},
+	"scaleway.k8s.cluster.iamNodesGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sCluster).GetIamNodesGroup()).ToDataRes(types.Resource("scaleway.iam.group"))
+	},
+	"scaleway.k8s.cluster.pools": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sCluster).GetPools()).ToDataRes(types.Array(types.Resource("scaleway.k8s.pool")))
+	},
+	"scaleway.k8s.cluster.aclRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sCluster).GetAclRules()).ToDataRes(types.Array(types.Dict))
+	},
+	"scaleway.k8s.cluster.apiServerOpenToInternet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sCluster).GetApiServerOpenToInternet()).ToDataRes(types.Bool)
+	},
+	"scaleway.k8s.pool.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sPool).GetId()).ToDataRes(types.String)
+	},
+	"scaleway.k8s.pool.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sPool).GetName()).ToDataRes(types.String)
+	},
+	"scaleway.k8s.pool.zone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sPool).GetZone()).ToDataRes(types.String)
+	},
+	"scaleway.k8s.pool.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sPool).GetRegion()).ToDataRes(types.String)
+	},
+	"scaleway.k8s.pool.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sPool).GetVersion()).ToDataRes(types.String)
+	},
+	"scaleway.k8s.pool.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sPool).GetStatus()).ToDataRes(types.String)
+	},
+	"scaleway.k8s.pool.nodeType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sPool).GetNodeType()).ToDataRes(types.String)
+	},
+	"scaleway.k8s.pool.size": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sPool).GetSize()).ToDataRes(types.Int)
+	},
+	"scaleway.k8s.pool.minSize": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sPool).GetMinSize()).ToDataRes(types.Int)
+	},
+	"scaleway.k8s.pool.maxSize": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sPool).GetMaxSize()).ToDataRes(types.Int)
+	},
+	"scaleway.k8s.pool.autoscaling": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sPool).GetAutoscaling()).ToDataRes(types.Bool)
+	},
+	"scaleway.k8s.pool.autohealing": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sPool).GetAutohealing()).ToDataRes(types.Bool)
+	},
+	"scaleway.k8s.pool.containerRuntime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sPool).GetContainerRuntime()).ToDataRes(types.String)
+	},
+	"scaleway.k8s.pool.publicIpDisabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sPool).GetPublicIpDisabled()).ToDataRes(types.Bool)
+	},
+	"scaleway.k8s.pool.rootVolumeType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sPool).GetRootVolumeType()).ToDataRes(types.String)
+	},
+	"scaleway.k8s.pool.rootVolumeSizeGb": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sPool).GetRootVolumeSizeGb()).ToDataRes(types.Int)
+	},
+	"scaleway.k8s.pool.upgradePolicyMaxUnavailable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sPool).GetUpgradePolicyMaxUnavailable()).ToDataRes(types.Int)
+	},
+	"scaleway.k8s.pool.upgradePolicyMaxSurge": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sPool).GetUpgradePolicyMaxSurge()).ToDataRes(types.Int)
+	},
+	"scaleway.k8s.pool.kubeletArgs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sPool).GetKubeletArgs()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"scaleway.k8s.pool.labels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sPool).GetLabels()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"scaleway.k8s.pool.taints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sPool).GetTaints()).ToDataRes(types.Array(types.Dict))
+	},
+	"scaleway.k8s.pool.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sPool).GetTags()).ToDataRes(types.Array(types.String))
+	},
+	"scaleway.k8s.pool.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sPool).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.k8s.pool.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sPool).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.k8s.pool.cluster": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sPool).GetCluster()).ToDataRes(types.Resource("scaleway.k8s.cluster"))
+	},
+	"scaleway.k8s.pool.securityGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sPool).GetSecurityGroup()).ToDataRes(types.Resource("scaleway.instance.securityGroup"))
+	},
+	"scaleway.k8s.pool.privateNetwork": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayK8sPool).GetPrivateNetwork()).ToDataRes(types.Resource("scaleway.vpc.privateNetwork"))
+	},
 }
 
 func GetData(resource plugin.Resource, field string, args map[string]*llx.RawData) *plugin.DataRes {
@@ -1191,6 +1381,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"scaleway.publicGateways": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlScaleway).PublicGateways, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8sClusters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScaleway).K8sClusters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"scaleway.organization.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2245,6 +2439,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlScalewayVpcPrivateNetwork).InstanceServers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"scaleway.vpc.privateNetwork.k8sClusters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPrivateNetwork).K8sClusters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"scaleway.vpc.privateNetwork.gatewayNetworks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlScalewayVpcPrivateNetwork).GatewayNetworks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -2405,6 +2603,246 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlScalewayVpcPublicGatewayPatRule).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"scaleway.k8s.cluster.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sCluster).__id, ok = v.Value.(string)
+		return
+	},
+	"scaleway.k8s.cluster.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sCluster).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.cluster.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sCluster).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.cluster.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sCluster).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.cluster.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sCluster).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.cluster.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sCluster).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.cluster.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sCluster).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.cluster.versionDeprecatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sCluster).VersionDeprecatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.cluster.versionEndOfLifeAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sCluster).VersionEndOfLifeAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.cluster.upgradeAvailable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sCluster).UpgradeAvailable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.cluster.autoUpgradeEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sCluster).AutoUpgradeEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.cluster.autoUpgradeMaintenanceWindowStartHour": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sCluster).AutoUpgradeMaintenanceWindowStartHour, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.cluster.autoUpgradeMaintenanceWindowDay": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sCluster).AutoUpgradeMaintenanceWindowDay, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.cluster.cni": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sCluster).Cni, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.cluster.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sCluster).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.cluster.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sCluster).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.cluster.apiserverUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sCluster).ApiserverUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.cluster.wildcardDns": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sCluster).WildcardDns, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.cluster.apiserverCertSans": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sCluster).ApiserverCertSans, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.cluster.featureGates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sCluster).FeatureGates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.cluster.admissionPlugins": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sCluster).AdmissionPlugins, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.cluster.openIdConnectConfig": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sCluster).OpenIdConnectConfig, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.cluster.podCidr": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sCluster).PodCidr, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.cluster.serviceCidr": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sCluster).ServiceCidr, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.cluster.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sCluster).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.cluster.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sCluster).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.cluster.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sCluster).Project, ok = plugin.RawToTValue[*mqlScalewayProject](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.cluster.privateNetwork": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sCluster).PrivateNetwork, ok = plugin.RawToTValue[*mqlScalewayVpcPrivateNetwork](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.cluster.iamNodesGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sCluster).IamNodesGroup, ok = plugin.RawToTValue[*mqlScalewayIamGroup](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.cluster.pools": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sCluster).Pools, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.cluster.aclRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sCluster).AclRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.cluster.apiServerOpenToInternet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sCluster).ApiServerOpenToInternet, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.pool.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sPool).__id, ok = v.Value.(string)
+		return
+	},
+	"scaleway.k8s.pool.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sPool).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.pool.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sPool).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.pool.zone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sPool).Zone, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.pool.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sPool).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.pool.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sPool).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.pool.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sPool).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.pool.nodeType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sPool).NodeType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.pool.size": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sPool).Size, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.pool.minSize": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sPool).MinSize, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.pool.maxSize": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sPool).MaxSize, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.pool.autoscaling": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sPool).Autoscaling, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.pool.autohealing": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sPool).Autohealing, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.pool.containerRuntime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sPool).ContainerRuntime, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.pool.publicIpDisabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sPool).PublicIpDisabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.pool.rootVolumeType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sPool).RootVolumeType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.pool.rootVolumeSizeGb": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sPool).RootVolumeSizeGb, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.pool.upgradePolicyMaxUnavailable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sPool).UpgradePolicyMaxUnavailable, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.pool.upgradePolicyMaxSurge": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sPool).UpgradePolicyMaxSurge, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.pool.kubeletArgs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sPool).KubeletArgs, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.pool.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sPool).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.pool.taints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sPool).Taints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.pool.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sPool).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.pool.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sPool).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.pool.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sPool).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.pool.cluster": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sPool).Cluster, ok = plugin.RawToTValue[*mqlScalewayK8sCluster](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.pool.securityGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sPool).SecurityGroup, ok = plugin.RawToTValue[*mqlScalewayInstanceSecurityGroup](v.Value, v.Error)
+		return
+	},
+	"scaleway.k8s.pool.privateNetwork": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayK8sPool).PrivateNetwork, ok = plugin.RawToTValue[*mqlScalewayVpcPrivateNetwork](v.Value, v.Error)
+		return
+	},
 }
 
 func SetData(resource plugin.Resource, field string, val *llx.RawData) error {
@@ -2452,6 +2890,7 @@ type mqlScaleway struct {
 	Vpcs                   plugin.TValue[[]any]
 	PrivateNetworks        plugin.TValue[[]any]
 	PublicGateways         plugin.TValue[[]any]
+	K8sClusters            plugin.TValue[[]any]
 }
 
 // createScaleway creates a new instance of this resource
@@ -2756,6 +3195,22 @@ func (c *mqlScaleway) GetPublicGateways() *plugin.TValue[[]any] {
 		}
 
 		return c.publicGateways()
+	})
+}
+
+func (c *mqlScaleway) GetK8sClusters() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.K8sClusters, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway", c.__id, "k8sClusters")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.k8sClusters()
 	})
 }
 
@@ -5204,6 +5659,7 @@ type mqlScalewayVpcPrivateNetwork struct {
 	Project                        plugin.TValue[*mqlScalewayProject]
 	Vpc                            plugin.TValue[*mqlScalewayVpc]
 	InstanceServers                plugin.TValue[[]any]
+	K8sClusters                    plugin.TValue[[]any]
 	GatewayNetworks                plugin.TValue[[]any]
 }
 
@@ -5324,6 +5780,22 @@ func (c *mqlScalewayVpcPrivateNetwork) GetInstanceServers() *plugin.TValue[[]any
 		}
 
 		return c.instanceServers()
+	})
+}
+
+func (c *mqlScalewayVpcPrivateNetwork) GetK8sClusters() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.K8sClusters, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.vpc.privateNetwork", c.__id, "k8sClusters")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.k8sClusters()
 	})
 }
 
@@ -5698,4 +6170,464 @@ func (c *mqlScalewayVpcPublicGatewayPatRule) GetCreatedAt() *plugin.TValue[*time
 
 func (c *mqlScalewayVpcPublicGatewayPatRule) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
+}
+
+// mqlScalewayK8sCluster for the scaleway.k8s.cluster resource
+type mqlScalewayK8sCluster struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlScalewayK8sClusterInternal
+	Id                                    plugin.TValue[string]
+	Name                                  plugin.TValue[string]
+	Description                           plugin.TValue[string]
+	Type                                  plugin.TValue[string]
+	Region                                plugin.TValue[string]
+	Version                               plugin.TValue[string]
+	VersionDeprecatedAt                   plugin.TValue[*time.Time]
+	VersionEndOfLifeAt                    plugin.TValue[*time.Time]
+	UpgradeAvailable                      plugin.TValue[bool]
+	AutoUpgradeEnabled                    plugin.TValue[bool]
+	AutoUpgradeMaintenanceWindowStartHour plugin.TValue[int64]
+	AutoUpgradeMaintenanceWindowDay       plugin.TValue[string]
+	Cni                                   plugin.TValue[string]
+	Status                                plugin.TValue[string]
+	Tags                                  plugin.TValue[[]any]
+	ApiserverUrl                          plugin.TValue[string]
+	WildcardDns                           plugin.TValue[string]
+	ApiserverCertSans                     plugin.TValue[[]any]
+	FeatureGates                          plugin.TValue[[]any]
+	AdmissionPlugins                      plugin.TValue[[]any]
+	OpenIdConnectConfig                   plugin.TValue[any]
+	PodCidr                               plugin.TValue[string]
+	ServiceCidr                           plugin.TValue[string]
+	CreatedAt                             plugin.TValue[*time.Time]
+	UpdatedAt                             plugin.TValue[*time.Time]
+	Project                               plugin.TValue[*mqlScalewayProject]
+	PrivateNetwork                        plugin.TValue[*mqlScalewayVpcPrivateNetwork]
+	IamNodesGroup                         plugin.TValue[*mqlScalewayIamGroup]
+	Pools                                 plugin.TValue[[]any]
+	AclRules                              plugin.TValue[[]any]
+	ApiServerOpenToInternet               plugin.TValue[bool]
+}
+
+// createScalewayK8sCluster creates a new instance of this resource
+func createScalewayK8sCluster(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlScalewayK8sCluster{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("scaleway.k8s.cluster", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlScalewayK8sCluster) MqlName() string {
+	return "scaleway.k8s.cluster"
+}
+
+func (c *mqlScalewayK8sCluster) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlScalewayK8sCluster) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlScalewayK8sCluster) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlScalewayK8sCluster) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlScalewayK8sCluster) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlScalewayK8sCluster) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlScalewayK8sCluster) GetVersion() *plugin.TValue[string] {
+	return &c.Version
+}
+
+func (c *mqlScalewayK8sCluster) GetVersionDeprecatedAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.VersionDeprecatedAt, func() (*time.Time, error) {
+		return c.versionDeprecatedAt()
+	})
+}
+
+func (c *mqlScalewayK8sCluster) GetVersionEndOfLifeAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.VersionEndOfLifeAt, func() (*time.Time, error) {
+		return c.versionEndOfLifeAt()
+	})
+}
+
+func (c *mqlScalewayK8sCluster) GetUpgradeAvailable() *plugin.TValue[bool] {
+	return &c.UpgradeAvailable
+}
+
+func (c *mqlScalewayK8sCluster) GetAutoUpgradeEnabled() *plugin.TValue[bool] {
+	return &c.AutoUpgradeEnabled
+}
+
+func (c *mqlScalewayK8sCluster) GetAutoUpgradeMaintenanceWindowStartHour() *plugin.TValue[int64] {
+	return &c.AutoUpgradeMaintenanceWindowStartHour
+}
+
+func (c *mqlScalewayK8sCluster) GetAutoUpgradeMaintenanceWindowDay() *plugin.TValue[string] {
+	return &c.AutoUpgradeMaintenanceWindowDay
+}
+
+func (c *mqlScalewayK8sCluster) GetCni() *plugin.TValue[string] {
+	return &c.Cni
+}
+
+func (c *mqlScalewayK8sCluster) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlScalewayK8sCluster) GetTags() *plugin.TValue[[]any] {
+	return &c.Tags
+}
+
+func (c *mqlScalewayK8sCluster) GetApiserverUrl() *plugin.TValue[string] {
+	return &c.ApiserverUrl
+}
+
+func (c *mqlScalewayK8sCluster) GetWildcardDns() *plugin.TValue[string] {
+	return &c.WildcardDns
+}
+
+func (c *mqlScalewayK8sCluster) GetApiserverCertSans() *plugin.TValue[[]any] {
+	return &c.ApiserverCertSans
+}
+
+func (c *mqlScalewayK8sCluster) GetFeatureGates() *plugin.TValue[[]any] {
+	return &c.FeatureGates
+}
+
+func (c *mqlScalewayK8sCluster) GetAdmissionPlugins() *plugin.TValue[[]any] {
+	return &c.AdmissionPlugins
+}
+
+func (c *mqlScalewayK8sCluster) GetOpenIdConnectConfig() *plugin.TValue[any] {
+	return &c.OpenIdConnectConfig
+}
+
+func (c *mqlScalewayK8sCluster) GetPodCidr() *plugin.TValue[string] {
+	return &c.PodCidr
+}
+
+func (c *mqlScalewayK8sCluster) GetServiceCidr() *plugin.TValue[string] {
+	return &c.ServiceCidr
+}
+
+func (c *mqlScalewayK8sCluster) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlScalewayK8sCluster) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlScalewayK8sCluster) GetProject() *plugin.TValue[*mqlScalewayProject] {
+	return plugin.GetOrCompute[*mqlScalewayProject](&c.Project, func() (*mqlScalewayProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.k8s.cluster", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
+func (c *mqlScalewayK8sCluster) GetPrivateNetwork() *plugin.TValue[*mqlScalewayVpcPrivateNetwork] {
+	return plugin.GetOrCompute[*mqlScalewayVpcPrivateNetwork](&c.PrivateNetwork, func() (*mqlScalewayVpcPrivateNetwork, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.k8s.cluster", c.__id, "privateNetwork")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayVpcPrivateNetwork), nil
+			}
+		}
+
+		return c.privateNetwork()
+	})
+}
+
+func (c *mqlScalewayK8sCluster) GetIamNodesGroup() *plugin.TValue[*mqlScalewayIamGroup] {
+	return plugin.GetOrCompute[*mqlScalewayIamGroup](&c.IamNodesGroup, func() (*mqlScalewayIamGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.k8s.cluster", c.__id, "iamNodesGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayIamGroup), nil
+			}
+		}
+
+		return c.iamNodesGroup()
+	})
+}
+
+func (c *mqlScalewayK8sCluster) GetPools() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Pools, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.k8s.cluster", c.__id, "pools")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.pools()
+	})
+}
+
+func (c *mqlScalewayK8sCluster) GetAclRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AclRules, func() ([]any, error) {
+		return c.aclRules()
+	})
+}
+
+func (c *mqlScalewayK8sCluster) GetApiServerOpenToInternet() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ApiServerOpenToInternet, func() (bool, error) {
+		return c.apiServerOpenToInternet()
+	})
+}
+
+// mqlScalewayK8sPool for the scaleway.k8s.pool resource
+type mqlScalewayK8sPool struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlScalewayK8sPoolInternal
+	Id                          plugin.TValue[string]
+	Name                        plugin.TValue[string]
+	Zone                        plugin.TValue[string]
+	Region                      plugin.TValue[string]
+	Version                     plugin.TValue[string]
+	Status                      plugin.TValue[string]
+	NodeType                    plugin.TValue[string]
+	Size                        plugin.TValue[int64]
+	MinSize                     plugin.TValue[int64]
+	MaxSize                     plugin.TValue[int64]
+	Autoscaling                 plugin.TValue[bool]
+	Autohealing                 plugin.TValue[bool]
+	ContainerRuntime            plugin.TValue[string]
+	PublicIpDisabled            plugin.TValue[bool]
+	RootVolumeType              plugin.TValue[string]
+	RootVolumeSizeGb            plugin.TValue[int64]
+	UpgradePolicyMaxUnavailable plugin.TValue[int64]
+	UpgradePolicyMaxSurge       plugin.TValue[int64]
+	KubeletArgs                 plugin.TValue[map[string]any]
+	Labels                      plugin.TValue[map[string]any]
+	Taints                      plugin.TValue[[]any]
+	Tags                        plugin.TValue[[]any]
+	CreatedAt                   plugin.TValue[*time.Time]
+	UpdatedAt                   plugin.TValue[*time.Time]
+	Cluster                     plugin.TValue[*mqlScalewayK8sCluster]
+	SecurityGroup               plugin.TValue[*mqlScalewayInstanceSecurityGroup]
+	PrivateNetwork              plugin.TValue[*mqlScalewayVpcPrivateNetwork]
+}
+
+// createScalewayK8sPool creates a new instance of this resource
+func createScalewayK8sPool(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlScalewayK8sPool{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("scaleway.k8s.pool", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlScalewayK8sPool) MqlName() string {
+	return "scaleway.k8s.pool"
+}
+
+func (c *mqlScalewayK8sPool) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlScalewayK8sPool) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlScalewayK8sPool) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlScalewayK8sPool) GetZone() *plugin.TValue[string] {
+	return &c.Zone
+}
+
+func (c *mqlScalewayK8sPool) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlScalewayK8sPool) GetVersion() *plugin.TValue[string] {
+	return &c.Version
+}
+
+func (c *mqlScalewayK8sPool) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlScalewayK8sPool) GetNodeType() *plugin.TValue[string] {
+	return &c.NodeType
+}
+
+func (c *mqlScalewayK8sPool) GetSize() *plugin.TValue[int64] {
+	return &c.Size
+}
+
+func (c *mqlScalewayK8sPool) GetMinSize() *plugin.TValue[int64] {
+	return &c.MinSize
+}
+
+func (c *mqlScalewayK8sPool) GetMaxSize() *plugin.TValue[int64] {
+	return &c.MaxSize
+}
+
+func (c *mqlScalewayK8sPool) GetAutoscaling() *plugin.TValue[bool] {
+	return &c.Autoscaling
+}
+
+func (c *mqlScalewayK8sPool) GetAutohealing() *plugin.TValue[bool] {
+	return &c.Autohealing
+}
+
+func (c *mqlScalewayK8sPool) GetContainerRuntime() *plugin.TValue[string] {
+	return &c.ContainerRuntime
+}
+
+func (c *mqlScalewayK8sPool) GetPublicIpDisabled() *plugin.TValue[bool] {
+	return &c.PublicIpDisabled
+}
+
+func (c *mqlScalewayK8sPool) GetRootVolumeType() *plugin.TValue[string] {
+	return &c.RootVolumeType
+}
+
+func (c *mqlScalewayK8sPool) GetRootVolumeSizeGb() *plugin.TValue[int64] {
+	return &c.RootVolumeSizeGb
+}
+
+func (c *mqlScalewayK8sPool) GetUpgradePolicyMaxUnavailable() *plugin.TValue[int64] {
+	return &c.UpgradePolicyMaxUnavailable
+}
+
+func (c *mqlScalewayK8sPool) GetUpgradePolicyMaxSurge() *plugin.TValue[int64] {
+	return &c.UpgradePolicyMaxSurge
+}
+
+func (c *mqlScalewayK8sPool) GetKubeletArgs() *plugin.TValue[map[string]any] {
+	return &c.KubeletArgs
+}
+
+func (c *mqlScalewayK8sPool) GetLabels() *plugin.TValue[map[string]any] {
+	return &c.Labels
+}
+
+func (c *mqlScalewayK8sPool) GetTaints() *plugin.TValue[[]any] {
+	return &c.Taints
+}
+
+func (c *mqlScalewayK8sPool) GetTags() *plugin.TValue[[]any] {
+	return &c.Tags
+}
+
+func (c *mqlScalewayK8sPool) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlScalewayK8sPool) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlScalewayK8sPool) GetCluster() *plugin.TValue[*mqlScalewayK8sCluster] {
+	return plugin.GetOrCompute[*mqlScalewayK8sCluster](&c.Cluster, func() (*mqlScalewayK8sCluster, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.k8s.pool", c.__id, "cluster")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayK8sCluster), nil
+			}
+		}
+
+		return c.cluster()
+	})
+}
+
+func (c *mqlScalewayK8sPool) GetSecurityGroup() *plugin.TValue[*mqlScalewayInstanceSecurityGroup] {
+	return plugin.GetOrCompute[*mqlScalewayInstanceSecurityGroup](&c.SecurityGroup, func() (*mqlScalewayInstanceSecurityGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.k8s.pool", c.__id, "securityGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayInstanceSecurityGroup), nil
+			}
+		}
+
+		return c.securityGroup()
+	})
+}
+
+func (c *mqlScalewayK8sPool) GetPrivateNetwork() *plugin.TValue[*mqlScalewayVpcPrivateNetwork] {
+	return plugin.GetOrCompute[*mqlScalewayVpcPrivateNetwork](&c.PrivateNetwork, func() (*mqlScalewayVpcPrivateNetwork, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.k8s.pool", c.__id, "privateNetwork")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayVpcPrivateNetwork), nil
+			}
+		}
+
+		return c.privateNetwork()
+	})
 }

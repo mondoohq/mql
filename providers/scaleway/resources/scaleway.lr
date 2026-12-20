@@ -15,9 +15,9 @@ option root = "scaleway"
 // resources (servers, security groups, flexible IPs, volumes, and snapshots)
 // are collected from every zone the connection is scoped to, and each carries
 // its `zone`, as are Public Gateways. Regional resources (Object Storage
-// buckets, Container Registry namespaces, VPCs, and Private Networks) are
-// collected from every region the connection is scoped to, and each carries
-// its `region`.
+// buckets, Container Registry namespaces, VPCs, Private Networks, and
+// Kubernetes Kapsule clusters) are collected from every region the connection
+// is scoped to, and each carries its `region`.
 scaleway @root {
   // Projects in the organization
   projects() []scaleway.project
@@ -55,6 +55,8 @@ scaleway @root {
   privateNetworks() []scaleway.vpc.privateNetwork
   // Public Gateways in all zones
   publicGateways() []scaleway.vpc.publicGateway
+  // Kubernetes Kapsule clusters in all regions
+  k8sClusters() []scaleway.k8s.cluster
 }
 
 // Scaleway organization account
@@ -712,6 +714,8 @@ private scaleway.vpc.privateNetwork @defaults("name region ipv4Subnet") {
   vpc() scaleway.vpc
   // Instance servers attached to the Private Network
   instanceServers() []scaleway.instance.server
+  // Kubernetes Kapsule clusters attached to the Private Network
+  k8sClusters() []scaleway.k8s.cluster
   // Public Gateway attachments of the Private Network
   gatewayNetworks() []scaleway.vpc.gatewayNetwork
 }
@@ -810,4 +814,148 @@ private scaleway.vpc.publicGateway.patRule @defaults("protocol publicPort privat
   createdAt time
   // When the rule was last updated
   updatedAt time
+}
+
+// Scaleway Kubernetes Kapsule cluster
+//
+// A managed Kubernetes cluster: version and its deprecation and end-of-life
+// dates, auto-upgrade and maintenance window, CNI, feature gates, admission
+// plugins, OpenID Connect settings, the API server ACL, Private Network, and
+// node pools.
+private scaleway.k8s.cluster @defaults("name region version status") {
+  // Cluster ID
+  id string
+  // Cluster name
+  name string
+  // Description
+  description string
+  // Cluster type, for example kapsule or multicloud
+  type string
+  // Region of the cluster, for example fr-par
+  region string
+  // Kubernetes version, for example 1.31.2
+  version string
+  // Date from which the cluster's Kubernetes version can no longer be used for new clusters; null if not announced
+  versionDeprecatedAt() time
+  // Date from which clusters on this version are force-upgraded to the next minor version; null if not announced
+  versionEndOfLifeAt() time
+  // Whether a newer Kubernetes version is available
+  upgradeAvailable bool
+  // Whether Kubernetes patch versions are upgraded automatically
+  autoUpgradeEnabled bool
+  // Start hour (0 to 23) of the auto-upgrade maintenance window
+  autoUpgradeMaintenanceWindowStartHour int
+  // Day of the auto-upgrade maintenance window, for example monday or any
+  autoUpgradeMaintenanceWindowDay string
+  // Container Network Interface: cilium, calico, kilo, cilium_native, or none
+  cni string
+  // Cluster status
+  //
+  // One of creating, ready, deleting, deleted, updating, locked, or pool_required.
+  status string
+  // Tags
+  tags []string
+  // URL of the Kubernetes API server
+  apiserverUrl string
+  // Wildcard DNS name of the cluster's nodes
+  wildcardDns string
+  // Additional subject alternative names of the API server certificate
+  apiserverCertSans []string
+  // Kubernetes feature gates enabled on the cluster
+  featureGates []string
+  // Kubernetes admission plugins enabled on the cluster
+  admissionPlugins []string
+  // OpenID Connect settings; null when OIDC is not configured
+  //
+  // Has issuerUrl, clientId, usernameClaim, usernamePrefix, groupsClaim, groupsPrefix, and requiredClaim.
+  openIdConnectConfig dict
+  // Pod network in CIDR notation
+  podCidr string
+  // Service network in CIDR notation
+  serviceCidr string
+  // When the cluster was created
+  createdAt time
+  // When the cluster was last updated
+  updatedAt time
+  // Project the cluster belongs to
+  project() scaleway.project
+  // Private Network the cluster's nodes are attached to; null for a cluster without one
+  privateNetwork() scaleway.vpc.privateNetwork
+  // IAM group that holds the cluster's nodes
+  iamNodesGroup() scaleway.iam.group
+  // Node pools
+  pools() []scaleway.k8s.pool
+  // API server ACL rules
+  //
+  // Each rule has `ip` (a CIDR range; empty for the Scaleway ranges rule), `scalewayRanges` (true when the rule
+  // admits Scaleway's own ranges), and `description`.
+  aclRules() []dict
+  // Whether the Kubernetes API server accepts connections from the whole internet
+  //
+  // True when an ACL rule's ip is 0.0.0.0/0 or ::/0.
+  apiServerOpenToInternet() bool
+}
+
+// Scaleway Kubernetes Kapsule node pool
+//
+// A group of nodes of one Instance type: size and autoscaling bounds,
+// autohealing, upgrade policy, container runtime, root volume, public IP,
+// labels and taints, and its security group and Private Network.
+private scaleway.k8s.pool @defaults("name nodeType size") {
+  // Pool ID
+  id string
+  // Pool name
+  name string
+  // Zone the pool's nodes run in, for example fr-par-1
+  zone string
+  // Region of the pool's cluster
+  region string
+  // Kubernetes version of the pool's nodes
+  version string
+  // Pool status
+  //
+  // One of ready, deleting, deleted, scaling, warning, locked, or upgrading.
+  status string
+  // Instance type of the nodes, for example PRO2-S
+  nodeType string
+  // Current number of nodes
+  size int
+  // Minimum number of nodes when autoscaling
+  minSize int
+  // Maximum number of nodes when autoscaling
+  maxSize int
+  // Whether the pool autoscales
+  autoscaling bool
+  // Whether unhealthy nodes are replaced automatically
+  autohealing bool
+  // Container runtime, for example containerd
+  containerRuntime string
+  // Whether the nodes have no public IP
+  publicIpDisabled bool
+  // Root volume type of the nodes, for example sbs_15k
+  rootVolumeType string
+  // Root volume size of the nodes in GB
+  rootVolumeSizeGb int
+  // Maximum number of nodes upgraded at once; null if the pool reports no upgrade policy
+  upgradePolicyMaxUnavailable int
+  // Maximum number of extra nodes created during an upgrade; null if the pool reports no upgrade policy
+  upgradePolicyMaxSurge int
+  // Kubelet arguments
+  kubeletArgs map[string]string
+  // Kubernetes labels applied to the nodes
+  labels map[string]string
+  // Kubernetes taints applied to the nodes, each with key, value, and effect
+  taints []dict
+  // Tags
+  tags []string
+  // When the pool was created
+  createdAt time
+  // When the pool was last updated
+  updatedAt time
+  // Cluster the pool belongs to
+  cluster() scaleway.k8s.cluster
+  // Instance security group of the pool's nodes
+  securityGroup() scaleway.instance.securityGroup
+  // Private Network of the pool's nodes; null when the pool uses the cluster's Private Network
+  privateNetwork() scaleway.vpc.privateNetwork
 }
