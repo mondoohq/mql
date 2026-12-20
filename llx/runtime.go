@@ -93,6 +93,18 @@ type AddDataReq struct {
 	Data *RawData
 	// the id of the resource as requested towards the connection
 	RequestResourceId string
+	// Create marks a request that created the resource from arguments (a
+	// query such as `file("/etc/hosts")` or `sshd.config`) rather than one
+	// that asked for it by id. The recording then keeps which resource these
+	// arguments produced, so a reader that holds only the recording can
+	// resolve the same call again.
+	Create bool
+	// CreateArgs are the arguments of a Create request. Nil or empty for a
+	// resource created without arguments.
+	CreateArgs map[string]*Primitive
+	// CreateOnly limits a Create request to noting what the arguments
+	// produced: the resource itself is recorded already.
+	CreateOnly bool
 }
 
 type Recording interface {
