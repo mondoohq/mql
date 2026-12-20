@@ -316,6 +316,7 @@ use (
    ./mql/providers/google-workspace
    ./mql/providers/grafana
    ./mql/providers/hcp
+   ./mql/providers/heroku
    ./mql/providers/hetzner
    ./mql/providers/huggingface
    ./mql/providers/ibm

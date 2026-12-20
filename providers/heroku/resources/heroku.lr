@@ -1,0 +1,611 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+import core
+
+option provider = "go.mondoo.com/mql/providers/heroku"
+option go_package = "go.mondoo.com/mql/providers/heroku/resources"
+option root = "heroku"
+
+// Heroku
+//
+// Heroku posture as seen by the API key: the `teams` and `enterpriseAccounts`
+// the account belongs to, every app it can reach in `apps`, Private Spaces in
+// `spaces`, deployment `pipelines`, the `stacks` the platform offers, and the
+// account's OAuth `oauthAuthorizations` and `oauthClients`. The account itself
+// is `heroku.account`.
+heroku @root {
+  // Teams the account is a member of
+  teams() []heroku.team
+  // Enterprise accounts the account is a member of
+  enterpriseAccounts() []heroku.enterpriseAccount
+  // Apps the account owns or collaborates on
+  apps() []heroku.app
+  // Private Spaces the account can access
+  spaces() []heroku.space
+  // Pipelines the account can access
+  pipelines() []heroku.pipeline
+  // Stacks offered by the platform
+  stacks() []heroku.stack
+  // OAuth authorizations granted by the account
+  oauthAuthorizations() []heroku.oauthAuthorization
+  // OAuth clients registered by the account
+  oauthClients() []heroku.oauthClient
+}
+
+// Heroku account
+//
+// The individual Heroku user that owns the API key, queried as
+// `heroku.account`: email, whether two-factor authentication is on in
+// `twoFactorEnabled`, whether sign-in is federated through an identity
+// provider (SSO), the last login, and account features in `features`.
+heroku.account @defaults("email twoFactorEnabled") {
+  // Unique identifier of the account
+  id string
+  // Email address of the account
+  email string
+  // Full name of the account owner
+  name string
+  // Whether two-factor authentication is enabled
+  twoFactorEnabled bool
+  // Whether sign-in is federated through an identity provider (SSO)
+  federated bool
+  // Identity provider the account is federated with
+  //
+  // Keys: `id`, `name`, `ownerId`, `ownerName`, `ownerType`. Null when the account is not federated.
+  identityProvider dict
+  // Whether the account has been verified with billing information
+  verified bool
+  // Whether the account may use beta features
+  betaEnabled bool
+  // Whether third-party web activity tracking is allowed
+  trackingAllowed bool
+  // When the account last authorized with Heroku
+  lastLoginAt time
+  // When the account was suspended
+  suspendedAt time
+  // When the account became delinquent
+  delinquentAt time
+  // When the account was created
+  createdAt time
+  // When the account was last updated
+  updatedAt time
+  // Team selected by default
+  defaultTeam() heroku.team
+  // Account features and whether each is enabled
+  features() []heroku.account.feature
+}
+
+// Heroku account feature
+private heroku.account.feature @defaults("name enabled") {
+  // Unique identifier of the feature
+  id string
+  // Unique name of the feature
+  name string
+  // User-readable feature name
+  displayName string
+  // Description of the feature
+  description string
+  // Whether the feature is enabled for the account
+  enabled bool
+  // State of the feature, such as `public`, `beta` or `alpha`
+  state string
+  // Documentation URL of the feature
+  docUrl string
+}
+
+// Heroku team
+//
+// A team that owns apps, spaces and pipelines. Includes its type, the
+// account's role in it, the identity provider used for SSO, its `members`
+// with their roles and two-factor status, and the `apps` and `spaces` it owns.
+// Selected by `id` or `name`, for example `heroku.team(name: "acme")`.
+heroku.team @defaults("name type") {
+  init(id? string, name? string)
+  // Unique identifier of the team
+  id string
+  // Unique name of the team
+  name string
+  // Type of team, such as `team` or `enterprise`
+  type string
+  // Role of the account in the team, such as `admin`, `member`, `viewer` or `collaborator`
+  role string
+  // Whether this is the account's default team
+  isDefault bool
+  // Upper limit of members allowed in the team
+  membershipLimit float
+  // Whether the team is provisioned licenses by Salesforce
+  provisionedLicenses bool
+  // Whether charges incurred by the team are paid by credit card
+  creditCardCollections bool
+  // Identity provider the team uses for SSO
+  //
+  // Keys: `id`, `name`, `ownerId`, `ownerName`, `ownerType`. Null when the team has no identity provider.
+  identityProvider dict
+  // Whether an identity provider is configured for SSO
+  ssoEnabled bool
+  // When the team was created
+  createdAt time
+  // When the team was last updated
+  updatedAt time
+  // Enterprise account the team belongs to
+  enterpriseAccount() heroku.enterpriseAccount
+  // Members of the team with their roles
+  members() []heroku.team.member
+  // Apps owned by the team
+  apps() []heroku.app
+  // Private Spaces owned by the team
+  spaces() []heroku.space
+}
+
+// Heroku team member
+private heroku.team.member @defaults("email role") {
+  // Unique identifier of the team member
+  id string
+  // Email address of the team member
+  email string
+  // Full name of the team member
+  name string
+  // Role in the team, such as `admin`, `member`, `viewer` or `collaborator`
+  role string
+  // Whether the member has two-factor authentication enabled
+  twoFactorEnabled bool
+  // Whether the member signs in through the team's identity provider
+  federated bool
+  // When the membership was created
+  createdAt time
+  // When the membership was last updated
+  updatedAt time
+}
+
+// Heroku enterprise account
+//
+// An enterprise account that groups teams under one identity provider and
+// billing relationship. Includes whether it is a trial, the account's own
+// permissions in it, its `members` with their permissions and two-factor
+// status, and its `teams`.
+heroku.enterpriseAccount @defaults("name") {
+  init(id? string, name? string)
+  // Unique identifier of the enterprise account
+  id string
+  // Unique name of the enterprise account
+  name string
+  // Whether the enterprise account is a trial
+  trial bool
+  // Whether the enterprise account is part of the Salesforce Partner Program
+  partnerBenefits bool
+  // Permissions of the authenticated account in the enterprise account
+  permissions []string
+  // Identity provider the enterprise account uses for SSO
+  //
+  // Keys: `id`, `name`, `ownerId`, `ownerName`, `ownerType`. Null when it has no identity provider.
+  identityProvider dict
+  // Whether an identity provider is configured for SSO
+  ssoEnabled bool
+  // When the enterprise account was created
+  createdAt time
+  // When the enterprise account was last updated
+  updatedAt time
+  // Members of the enterprise account
+  members() []heroku.enterpriseAccount.member
+  // Teams in the enterprise account
+  teams() []heroku.team
+}
+
+// Heroku enterprise account member
+private heroku.enterpriseAccount.member @defaults("email") {
+  // Unique identifier of the member
+  id string
+  // Email address of the member
+  email string
+  // Permissions of the member, such as `view`, `create`, `manage` or `billing`
+  permissions []string
+  // Whether the member has two-factor authentication enabled
+  twoFactorEnabled bool
+  // Whether the member signs in through an identity provider
+  federated bool
+}
+
+// Heroku app
+//
+// An app and its runtime configuration: region, stack and build stack,
+// Automated Certificate Management (`acmEnabled`), maintenance mode, internal
+// routing, the team and Private Space that own it, and the pipeline it is
+// coupled to. Sub-collections cover
+// `collaborators`, `domains`, `sniEndpoints`, `addons`, `formations`, `dynos`
+// and log `drains`. `configVarNames` lists config var names only, never their
+// values. Selected by `id` or `name`, for example `heroku.app(name: "my-app")`.
+heroku.app @defaults("name region") {
+  init(id? string, name? string)
+  // Unique identifier of the app
+  id string
+  // Unique name of the app
+  name string
+  // Region the app runs in, such as `us` or `eu`
+  region string
+  // Stack the app runs on
+  stack() heroku.stack
+  // Stack used for new builds
+  buildStack() heroku.stack
+  // Generation of the Heroku platform, such as `cedar` or `fir`
+  generation() string
+  // Whether Automated Certificate Management is enabled
+  acmEnabled() bool
+  // Whether the app is in maintenance mode
+  maintenanceEnabled bool
+  // Whether a Private Space app is routable only inside the space
+  //
+  // Null when the API does not report it, such as for apps outside a Private Space.
+  internalRouting bool
+  // Email address of the app owner
+  ownerEmail string
+  // Git repository URL of the app
+  gitUrl string
+  // Web URL of the app
+  webUrl string
+  // Description the buildpack provided for the app
+  buildpackProvidedDescription string
+  // When the app was created
+  createdAt time
+  // When the app was last updated
+  updatedAt time
+  // When the app was last released
+  releasedAt time
+  // When the app was archived
+  archivedAt time
+  // Team that owns the app
+  team() heroku.team
+  // Private Space the app runs in
+  space() heroku.space
+  // Coupling of the app to a pipeline, with its stage. Null when the app is in no pipeline.
+  pipelineCoupling() heroku.pipeline.coupling
+  // Pipeline the app is coupled to. Null when the app is in no pipeline.
+  pipeline() heroku.pipeline
+  // Names of the app's config vars
+  //
+  // Names only. Values are discarded while the API response is decoded and are never stored or returned.
+  configVarNames() []string
+  // Collaborators on the app with their roles and permissions
+  collaborators() []heroku.app.collaborator
+  // Custom domains of the app
+  domains() []heroku.domain
+  // SNI endpoints serving the app's certificates
+  sniEndpoints() []heroku.sniEndpoint
+  // Add-ons the app owns or has attached
+  addons() []heroku.addon
+  // Process types and their scale
+  formations() []heroku.formation
+  // Dynos currently running for the app
+  dynos() []heroku.dyno
+  // Log drains attached to the app
+  drains() []heroku.drain
+}
+
+// Heroku app collaborator
+private heroku.app.collaborator @defaults("email role") {
+  // Unique identifier of the collaborator
+  id string
+  // Email address of the collaborator
+  email string
+  // Whether the collaborator signs in through an identity provider
+  federated bool
+  // Role in the team, such as `admin`, `member`, `viewer` or `collaborator`. Null on personal apps.
+  role string
+  // App permissions of the collaborator on a team app: `view`, `deploy`, `operate` or `manage`
+  permissions []string
+  // When the collaborator was added
+  createdAt time
+  // When the collaborator was last updated
+  updatedAt time
+}
+
+// Heroku domain
+private heroku.domain @defaults("hostname status") {
+  // Unique identifier of the domain
+  id string
+  // Full hostname
+  hostname string
+  // Type of domain: `heroku` or `custom`
+  kind string
+  // DNS target the hostname should point at
+  cname string
+  // Status of the domain's DNS record
+  status string
+  // Status of the domain's Automated Certificate Management certificate
+  acmStatus string
+  // Reason for the ACM status
+  acmStatusReason string
+  // SNI endpoint serving the domain's certificate
+  sniEndpoint() heroku.sniEndpoint
+  // When the domain was created
+  createdAt time
+  // When the domain was last updated
+  updatedAt time
+}
+
+// Heroku SNI endpoint
+//
+// A TLS certificate uploaded to an app and served through SNI. Includes the
+// certificate's subject, issuer, validity window, whether it is self-signed or
+// CA-signed, and the `domains` it serves. The private key is never read.
+private heroku.sniEndpoint @defaults("name certificateExpiresAt") {
+  // Unique identifier of the SNI endpoint
+  id string
+  // Unique name of the SNI endpoint
+  name string
+  // Display name of the certificate
+  displayName string
+  // Subject of the certificate
+  certificateSubject string
+  // Issuer of the certificate
+  certificateIssuer string
+  // When the certificate becomes valid
+  certificateStartsAt time
+  // When the certificate expires
+  certificateExpiresAt time
+  // Whether the certificate is signed by a certificate authority
+  certificateCaSigned bool
+  // Whether the certificate is self-signed
+  certificateSelfSigned bool
+  // Hostnames listed in the certificate
+  certificateDomains []string
+  // Domains served by this endpoint
+  domains() []heroku.domain
+  // When the endpoint was created
+  createdAt time
+  // When the endpoint was last updated
+  updatedAt time
+}
+
+// Heroku add-on
+private heroku.addon @defaults("name plan") {
+  // Unique identifier of the add-on
+  id string
+  // Globally unique name of the add-on
+  name string
+  // Add-on service, such as `heroku-postgresql`
+  service string
+  // Plan in `service:plan` form, such as `heroku-postgresql:essential-0`
+  plan string
+  // Identifier of the add-on with its provider
+  externalId string
+  // State in the add-on's lifecycle: `provisioning`, `provisioned` or `deprovisioned`
+  state string
+  // Names of the config vars the add-on exposes to the app
+  configVarNames []string
+  // Type of the billing entity, such as `app` or `team`
+  billingEntityType string
+  // App that is billed for the add-on
+  app() heroku.app
+  // When the add-on was created
+  createdAt time
+  // When the add-on was last updated
+  updatedAt time
+}
+
+// Heroku formation
+private heroku.formation @defaults("type size quantity") {
+  // Unique identifier of the process type
+  id string
+  // Process type, such as `web` or `worker`
+  type string
+  // Number of dynos to maintain
+  quantity int
+  // Dyno size, such as `standard-1x` or `performance-l`
+  size string
+  // When the process type was created
+  createdAt time
+  // When the process type was last updated
+  updatedAt time
+}
+
+// Heroku dyno
+private heroku.dyno @defaults("name state") {
+  // Unique identifier of the dyno
+  id string
+  // Name of the process on the dyno, such as `web.1`
+  name string
+  // Process type
+  type string
+  // Dyno size
+  size string
+  // Current state: `crashed`, `down`, `idle`, `starting` or `up`
+  state string
+  // Release version the dyno runs
+  releaseVersion int
+  // When the dyno was created
+  createdAt time
+  // When the dyno last changed state
+  updatedAt time
+}
+
+// Heroku log drain
+//
+// A destination the app's logs are forwarded to. Only the scheme and host of
+// the drain URL are exposed, since the full URL may carry credentials. The
+// drain token is never read.
+private heroku.drain @defaults("urlScheme urlHost") {
+  // Unique identifier of the log drain
+  id string
+  // Scheme of the drain URL, such as `https`, `syslog+tls` or `syslog`
+  urlScheme string
+  // Host of the drain URL, without credentials, path or query
+  urlHost string
+  // Add-on that created the drain
+  addon() heroku.addon
+  // When the drain was created
+  createdAt time
+  // When the drain was last updated
+  updatedAt time
+}
+
+// Heroku Private Space
+//
+// An isolated network for apps. Includes its region, whether Shield (stricter
+// compliance controls) is on, CIDR ranges, the inbound ruleset in
+// `inboundRules` with the allowed sources summarized in `trustedIpRanges`, the
+// stable outbound IP addresses in `outboundIps`, and the `apps` it runs.
+// Selected by `id` or `name`, for example `heroku.space(name: "prod")`.
+heroku.space @defaults("name region shield") {
+  init(id? string, name? string)
+  // Unique identifier of the space
+  id string
+  // Unique name of the space
+  name string
+  // Region the space runs in
+  region string
+  // Whether Shield is enabled
+  shield bool
+  // Availability of the space: `allocating`, `allocated` or `deleting`
+  state string
+  // RFC 1918 CIDR used by the space
+  cidr string
+  // RFC 1918 CIDR used for the Heroku-managed data peering connection
+  dataCidr string
+  // Generation of the Heroku platform, such as `cedar` or `fir`
+  generation string
+  // When the space was created
+  createdAt time
+  // When the space was last updated
+  updatedAt time
+  // Team that owns the space
+  team() heroku.team
+  // Rules of the current inbound ruleset
+  //
+  // Each entry has `action` (`allow` or `deny`) and `source` (a CIDR block).
+  inboundRules() []dict
+  // CIDR blocks allowed to reach the space's apps
+  trustedIpRanges() []string
+  // IP addresses outbound traffic from the space originates from
+  outboundIps() []string
+  // Apps running in the space
+  apps() []heroku.app
+}
+
+// Heroku pipeline
+//
+// A group of apps promoted through stages. Includes its owner, the apps
+// coupled to each stage in `couplings`, and the review app settings in
+// `reviewAppConfig`.
+heroku.pipeline @defaults("name") {
+  init(id? string, name? string)
+  // Unique identifier of the pipeline
+  id string
+  // Name of the pipeline
+  name string
+  // Type of the pipeline owner: `team` or `user`
+  ownerType string
+  // Generation of the Heroku platform, such as `cedar` or `fir`
+  generation string
+  // When the pipeline was created
+  createdAt time
+  // When the pipeline was last updated
+  updatedAt time
+  // Team that owns the pipeline. Null when a user owns it.
+  team() heroku.team
+  // Apps coupled to the pipeline and their stages
+  couplings() []heroku.pipeline.coupling
+  // Review app settings of the pipeline. Null when review apps are not enabled.
+  reviewAppConfig() heroku.reviewAppConfig
+}
+
+// Heroku pipeline coupling
+private heroku.pipeline.coupling @defaults("stage") {
+  // Unique identifier of the coupling
+  id string
+  // Pipeline stage: `test`, `review`, `development`, `staging` or `production`
+  stage string
+  // App coupled to the pipeline
+  app() heroku.app
+  // Pipeline the app is coupled to
+  pipeline() heroku.pipeline
+  // When the coupling was created
+  createdAt time
+  // When the coupling was last updated
+  updatedAt time
+}
+
+// Heroku review app configuration
+private heroku.reviewAppConfig @defaults("automaticReviewApps") {
+  // Whether review apps are created automatically for pull requests
+  automaticReviewApps bool
+  // Prefix used for review app names
+  baseName string
+  // Whether review apps are created only when CI passes
+  waitForCi bool
+  // Whether review apps are destroyed after `staleDays` without a deployment
+  destroyStaleApps bool
+  // Days without a deployment after which a review app is stale
+  staleDays int
+  // Identifier of the connected GitHub repository
+  repositoryId int
+  // Type of deploy target: `space` or `region`
+  deployTargetType string
+  // Private Space review apps are deployed to. Null when the target is a region.
+  space() heroku.space
+}
+
+// Heroku stack
+//
+// A base image apps run on, such as `heroku-24`. The `state` field reports
+// whether the stack is `public`, `beta` or `deprecated`, which identifies apps
+// on unsupported stacks.
+heroku.stack @defaults("name state") {
+  init(id? string, name? string)
+  // Unique identifier of the stack
+  id string
+  // Unique name of the stack
+  name string
+  // Availability of the stack: `beta`, `deprecated` or `public`
+  state string
+  // Whether the stack is the default for new apps
+  isDefault bool
+  // When the stack was introduced
+  createdAt time
+  // When the stack was last updated
+  updatedAt time
+}
+
+// Heroku OAuth authorization
+//
+// An OAuth grant the account has given, with its scopes, the client it was
+// granted to, and when it was created. Token values are never read.
+private heroku.oauthAuthorization @defaults("description scopes") {
+  // Unique identifier of the authorization
+  id string
+  // Description of the authorization
+  description string
+  // Scopes the authorization grants, such as `global` or `read-protected`
+  scopes []string
+  // When the access token expires
+  //
+  // Computed from the seconds until expiry the API reports when the list is read. Null for a token with no expiry.
+  accessTokenExpiresAt time
+  // Client the authorization was granted to. Null for a direct authorization.
+  client() heroku.oauthClient
+  // When the authorization was created
+  createdAt time
+  // When the authorization was last updated
+  updatedAt time
+}
+
+// Heroku OAuth client
+//
+// An OAuth client the account registered, with the scheme and host of its
+// redirect URL. The full URL and the client secret are never stored.
+private heroku.oauthClient @defaults("name") {
+  // Unique identifier of the client
+  id string
+  // Name of the client
+  name string
+  // Scheme of the URL the user is redirected to after authorization, such as `https`
+  redirectUrlScheme string
+  // Host of the URL the user is redirected to after authorization, without credentials, path or query
+  redirectUrlHost string
+  // Whether the client keeps working while the account is delinquent
+  ignoresDelinquent bool
+  // When the client was created
+  createdAt time
+  // When the client was last updated
+  updatedAt time
+}

@@ -265,6 +265,7 @@ PROVIDERS := \
 	google-workspace \
 	hcp \
 	helm \
+	heroku \
 	hetzner \
 	huggingface \
 	ibm \
