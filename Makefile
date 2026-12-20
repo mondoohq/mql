@@ -309,6 +309,7 @@ PROVIDERS := \
 	os \
 	ovhcloud \
 	pagerduty \
+	planetscale \
 	portainer \
 	postgresdb \
 	proxmox \

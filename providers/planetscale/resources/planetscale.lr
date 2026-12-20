@@ -1,0 +1,587 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+import core
+
+option provider = "go.mondoo.com/mql/providers/planetscale"
+option go_package = "go.mondoo.com/mql/providers/planetscale/resources"
+option root = "planetscale.organization"
+
+// PlanetScale organization
+//
+// The scanned PlanetScale organization: its plan, single sign-on and tenancy
+// settings, the AI access settings, and the members, databases, service
+// tokens and recent audit log entries it holds. The organization is selected
+// with the `--organization` flag. For example,
+// `planetscale.organization.ssoEnabled` reports whether single sign-on is
+// enabled.
+planetscale.organization @defaults("name plan") @root {
+  // Organization ID
+  id string
+  // Organization name, unique in PlanetScale
+  name string
+  // Billing plan
+  plan string
+  // When the organization was created
+  createdAt time
+  // When the organization was last updated
+  updatedAt time
+  // Whether single sign-on is enabled
+  ssoEnabled bool
+  // Whether an SSO directory provisions users
+  ssoDirectoryEnabled bool
+  // Address of the organization's SSO portal
+  ssoPortalUrl string
+  // Whether the identity provider manages the roles of members
+  idpManagedRoles bool
+  // Whether the organization runs on single-tenant infrastructure
+  singleTenancy bool
+  // Whether the organization runs on managed-tenancy infrastructure
+  managedTenancy bool
+  // Number of databases
+  databaseCount int
+  // Whether features powered by large language models are enabled
+  //
+  // The organization's own setting. It has no effect while llmUsageBlocked
+  // is true.
+  allowLlmUsage bool
+  // Whether features powered by large language models are blocked
+  //
+  // When true, the features are off and cannot be turned on, whatever
+  // allowLlmUsage says.
+  llmUsageBlocked bool
+  // Query access level that MCP clients can be granted
+  //
+  // One of `none`, `read_only` or `read_write`.
+  mcpAccessLevel string
+  // Whether deleting any database needs approval from two administrators
+  multipleAdminsRequiredForDatabaseDeletion bool
+  // Features enabled on the organization
+  features dict
+  // Members of the organization
+  members() []planetscale.member
+  // Databases in the organization
+  databases() []planetscale.database
+  // Service tokens of the organization
+  serviceTokens() []planetscale.serviceToken
+  // Audit log entries of the last 7 days
+  //
+  // Newest first, at most 1000 entries. Needs the `read_audit_logs` access.
+  auditLog() []planetscale.auditLogEntry
+}
+
+// Member of a PlanetScale organization
+//
+// A user's membership in the organization, with the role it grants and the
+// user's sign-in posture: whether two-factor authentication is configured and
+// whether single sign-on or a directory manages the user. For example,
+// `planetscale.organization.members.where(role == "admin").all(twoFactorEnabled)`.
+private planetscale.member @defaults("email role") {
+  // Membership ID
+  id string
+  // Role in the organization
+  //
+  // A built-in role (`admin`, `member`, `analyst`) or the slug of a custom role.
+  role string
+  // When the membership was created
+  createdAt time
+  // When the membership was last updated
+  updatedAt time
+  // User ID
+  userId string
+  // User's name
+  name string
+  // User's email address
+  email string
+  // Whether the user has configured two-factor authentication
+  twoFactorEnabled bool
+  // Whether single sign-on manages the user
+  ssoManaged bool
+  // Whether an authentication provider manages the user
+  authProviderManaged bool
+  // Whether an SSO directory manages the user
+  directoryManaged bool
+  // Whether the user's email address is verified
+  emailVerified bool
+}
+
+// PlanetScale region
+//
+// A cloud region that hosts databases, branches and passwords, identified by
+// its `slug`, for example `us-east`.
+private planetscale.region @defaults("slug provider") {
+  // Region slug
+  slug string
+  // Display name
+  displayName string
+  // Cloud provider, for example `AWS`
+  provider string
+  // Location of the region
+  location string
+  // Whether the region is active
+  enabled bool
+  // Whether the region is shared or private to the organization
+  //
+  // One of `shared`, `single` or `managed`.
+  tenancy string
+}
+
+// PlanetScale database
+//
+// A database in the organization, on the MySQL (Vitess), PostgreSQL or Neki
+// engine. It carries the deploy, branching, Insights and deletion-protection
+// settings, and its branches, backup policies, IP restrictions and deploy
+// requests. For example,
+// `planetscale.organization.databases.all(requireApprovalForDeploy)`.
+private planetscale.database @defaults("name kind") {
+  // Database ID
+  id string
+  // Database name
+  name string
+  // Database engine
+  //
+  // One of `mysql` (Vitess), `postgresql` or `neki`.
+  kind string
+  // Database state, for example `ready` or `sleeping`
+  state string
+  // Database plan
+  plan string
+  // Whether the database is ready to be used
+  ready bool
+  // Whether the database is sharded
+  sharded bool
+  // Region of the default branch
+  region() planetscale.region
+  // Default branch
+  defaultBranch() planetscale.branch
+  // Whether deploying schema changes needs an approval
+  requireApprovalForDeploy bool
+  // Whether branches can be seeded with data
+  allowDataBranching bool
+  // Whether branch creation is restricted to the database's region
+  restrictBranchRegion bool
+  // Whether query Insights is enabled
+  insightsEnabled bool
+  // Whether Insights collects the raw text of queries
+  insightsRawQueries bool
+  // Whether the web console is enabled for production branches
+  productionBranchWebConsole bool
+  // Whether deleting the database needs approval from two administrators
+  multipleAdminsRequiredForDeletion bool
+  // Whether deletion protection is enabled
+  deletionProtected bool
+  // Whether foreign key constraints are enabled
+  foreignKeysEnabled bool
+  // Whether migrations are managed during deploy requests
+  automaticMigrations bool
+  // Framework that applies migrations
+  migrationFramework string
+  // Table that holds schema migration data
+  migrationTableName string
+  // ARN of the customer KMS key that encrypts backups and volumes
+  encryptionKeyId string
+  // Number of branches
+  branchCount int
+  // Number of production branches
+  productionBranchCount int
+  // Number of development branches
+  developmentBranchCount int
+  // Address of the database in the PlanetScale app
+  htmlUrl string
+  // When the database was created
+  createdAt time
+  // When the database was last updated
+  updatedAt time
+  // When the default branch's schema last changed
+  schemaLastUpdatedAt time
+  // Branches of the database
+  branches() []planetscale.branch
+  // Backup policies of the database
+  backupPolicies() []planetscale.backupPolicy
+  // IP allowlist rules of a PostgreSQL database
+  //
+  // Empty for a MySQL or Neki database. A MySQL database restricts addresses
+  // per password with `cidrs` instead.
+  ipRestrictions() []planetscale.ipRestriction
+  // Open deploy requests and those deployed in the last 90 days
+  //
+  // Older closed deploy requests are not read.
+  deployRequests() []planetscale.deployRequest
+}
+
+// PlanetScale database branch
+//
+// A branch of a database, with its production flag, safe migrations,
+// deletion protection, parent branch, region and cluster size, and the
+// credentials issued for it. For example,
+// `planetscale.organization.databases.all(branches.where(production).all(safeMigrations))`.
+private planetscale.branch @defaults("name production") {
+  // Branch ID
+  id string
+  // Branch name
+  name string
+  // Database engine of the branch
+  kind string
+  // Branch state, for example `ready` or `sleeping`
+  state string
+  // Whether the branch is ready to serve queries
+  ready bool
+  // Whether the branch is a production branch
+  production bool
+  // Whether safe migrations are enabled
+  safeMigrations bool
+  // Whether deletion protection is enabled
+  deletionProtected bool
+  // Branch this branch was created from
+  parentBranch() planetscale.branch
+  // Region the branch is deployed in
+  region() planetscale.region
+  // Cluster size SKU
+  clusterSize string
+  // Whether the branch is sharded
+  sharded bool
+  // Number of shards
+  shardCount int
+  // Whether the branch runs on Metal
+  metal bool
+  // Whether passwords may connect directly to a VTGate, bypassing load balancers
+  directVtgate bool
+  // Whether private connections are enabled
+  privateEdgeConnectivity bool
+  // Whether the branch has replica servers
+  hasReplicas bool
+  // Whether the branch has servers dedicated to read traffic
+  hasReadOnlyReplicas bool
+  // ARN of the customer KMS key that encrypts a PostgreSQL branch
+  encryptionKeyId string
+  // Address of the branch in the PlanetScale app
+  htmlUrl string
+  // When the branch was created
+  createdAt time
+  // When the branch was last updated
+  updatedAt time
+  // When the branch's schema last changed
+  schemaLastUpdatedAt time
+  // Database the branch belongs to
+  database() planetscale.database
+  // Passwords issued for a MySQL branch
+  //
+  // Metadata only, never the password. Empty on a PostgreSQL branch, which
+  // issues `roles` instead, and on a Neki branch.
+  passwords() []planetscale.branchPassword
+  // Roles issued for a PostgreSQL branch
+  //
+  // Metadata only, never the password. Empty on a MySQL branch, which issues
+  // `passwords` instead, and on a Neki branch.
+  roles() []planetscale.branchRole
+}
+
+// PlanetScale branch password
+//
+// Metadata of a password issued for a MySQL branch: its role, the addresses
+// allowed to use it, its expiry and when it was last used. The password value
+// is never read. For example,
+// `planetscale.organization.databases.all(branches.all(passwords.where(role == "admin").all(expiresAt != empty)))`.
+private planetscale.branchPassword @defaults("name role") {
+  // Password ID
+  id string
+  // Display name
+  name string
+  // Role the password grants
+  //
+  // One of `reader`, `writer`, `readwriter` or `admin`.
+  role string
+  // IP addresses or CIDR ranges allowed to use the password; empty allows all
+  cidrs []string
+  // Database username
+  username string
+  // Host the password connects to
+  accessHostUrl string
+  // Region the password's branch operates in
+  region() planetscale.region
+  // When the password was created
+  createdAt time
+  // When the password expires; null when it never expires
+  expiresAt time
+  // When the password last connected
+  lastUsedAt time
+  // Whether the password has expired
+  expired bool
+  // Time to live in seconds
+  ttlSeconds int
+  // Whether the password is for a read replica
+  replica bool
+  // Whether the password is scoped to a read-only region
+  readOnlyRegion bool
+  // Whether the password can be renewed
+  renewable bool
+  // Whether the password connects directly to a VTGate, bypassing load balancers
+  directVtgate bool
+  // Name of the user who created the password
+  //
+  // Kept when the creator is no longer a member and createdBy is null.
+  createdByName string
+  // Member who created the password
+  //
+  // Null when the creator is no longer a member of the organization.
+  createdBy() planetscale.member
+  // Branch the password was issued for
+  branch planetscale.branch
+}
+
+// PlanetScale branch role
+//
+// Metadata of a role issued for a PostgreSQL branch: the roles it
+// inherits, its expiry, and whether it has the REPLICATION attribute. The
+// password is never read.
+private planetscale.branchRole @defaults("name") {
+  // Role ID
+  id string
+  // Role name
+  name string
+  // Database username
+  username string
+  // Database the role connects to
+  databaseName string
+  // Host the role connects to
+  accessHostUrl string
+  // Whether the role is the default postgres user
+  isDefault bool
+  // Whether the role is ready to accept connections
+  ready bool
+  // Whether the role's credentials have expired
+  expired bool
+  // Seconds before the credentials expire
+  ttlSeconds int
+  // Database roles the credentials inherit
+  inheritedRoles []string
+  // Whether the role has the REPLICATION attribute
+  withReplication bool
+  // When the role was created
+  createdAt time
+  // When the role was last updated
+  updatedAt time
+  // When the role expires; null when it never expires
+  expiresAt time
+  // When the role was disabled
+  disabledAt time
+  // Name of the user who created the role
+  //
+  // Kept when the creator is no longer a member and createdBy is null.
+  createdByName string
+  // Member who created the role
+  //
+  // Null when the creator is no longer a member of the organization.
+  createdBy() planetscale.member
+  // Branch the role was issued for
+  branch planetscale.branch
+}
+
+// PlanetScale backup policy
+//
+// A scheduled backup of a database's production or development branches, with
+// its frequency, schedule and retention. Required policies are the automatic
+// backups PlanetScale runs. For example,
+// `planetscale.organization.databases.all(backupPolicies.any(target == "production"))`.
+private planetscale.backupPolicy @defaults("name target") {
+  // Backup policy ID
+  id string
+  // Policy name
+  name string
+  // Display name
+  displayName string
+  // Branches the policy backs up
+  //
+  // One of `production` or `development`.
+  target string
+  // Retention period, in retentionUnit
+  retentionValue int
+  // Unit of the retention period, for example `day`
+  retentionUnit string
+  // Interval between backups, in frequencyUnit
+  frequencyValue int
+  // Unit of the interval between backups, for example `hour`
+  frequencyUnit string
+  // Time of day the backup runs, in HH:MM format
+  scheduleTime string
+  // Day of the week the backup runs, 0 is Sunday
+  scheduleDay int
+  // Week of the month the backup runs, 0 is the first week
+  scheduleWeek int
+  // Whether the policy is a required system backup
+  required bool
+  // When the policy was created
+  createdAt time
+  // When the policy was last updated
+  updatedAt time
+  // When the backup last ran
+  lastRanAt time
+  // When the backup runs next
+  nextRunAt time
+  // Database the policy belongs to
+  database planetscale.database
+}
+
+// PlanetScale IP restriction
+//
+// An IP allowlist rule of a PostgreSQL database: the CIDR ranges that may
+// connect, for a database name and role, where empty matches all.
+private planetscale.ipRestriction @defaults("role cidrs") {
+  // Rule ID
+  id string
+  // PostgreSQL database name the rule matches; empty matches all
+  databaseName string
+  // PostgreSQL role the rule matches; empty matches all
+  role string
+  // IPv4 CIDR ranges the rule allows
+  cidrs []string
+  // Description of the rule
+  description string
+  // When the rule was created
+  createdAt time
+  // When the rule was last updated
+  updatedAt time
+}
+
+// PlanetScale deploy request
+//
+// A request to deploy a branch's schema changes into another branch, with its
+// state and whether it was approved. For example,
+// `planetscale.organization.databases.all(deployRequests.where(deployedAt != empty).all(approved))`.
+private planetscale.deployRequest @defaults("number state approved") {
+  // Deploy request ID
+  id string
+  // Deploy request number
+  number int
+  // Name of the branch the changes come from
+  //
+  // The name remains after the branch is deleted, when `branch` is null.
+  branchName string
+  // Branch the changes come from
+  branch() planetscale.branch
+  // Whether the branch the changes come from was deleted
+  branchDeleted bool
+  // Branch the changes are deployed into
+  intoBranch() planetscale.branch
+  // Whether the deploy request is approved
+  approved bool
+  // State of the deploy request, `open` or `closed`
+  state string
+  // Deployment state, for example `complete` or `pending`
+  deploymentState string
+  // Address of the deploy request in the PlanetScale app
+  htmlUrl string
+  // When the deploy request was created
+  createdAt time
+  // When the deploy request was last updated
+  updatedAt time
+  // When the deploy request was closed
+  closedAt time
+  // When the deploy request was deployed
+  deployedAt time
+}
+
+// PlanetScale service token
+//
+// Metadata of a service token: the addresses allowed to use it, its expiry,
+// its last use and the accesses granted to it. The token value is never read.
+// For example, `planetscale.organization.serviceTokens.all(expiresAt != empty)`.
+private planetscale.serviceToken @defaults("displayName") {
+  // Service token ID
+  id string
+  // Token name
+  name string
+  // Display name
+  displayName string
+  // IP addresses or CIDR ranges allowed to use the token; empty allows all
+  cidrs []string
+  // When the token was created
+  createdAt time
+  // When the token was last updated
+  updatedAt time
+  // When the token expires; null when it never expires
+  expiresAt time
+  // When the token was last used
+  lastUsedAt time
+  // IP address of the token's last use
+  lastUsedIp string
+  // Location of the token's last use
+  lastUsedLocation string
+  // Member on whose behalf the token was created
+  //
+  // Null when the token was created for an actor that is not a user, or for
+  // a user who is no longer a member of the organization.
+  createdBy() planetscale.member
+  // Name of the actor on whose behalf the token was created
+  createdByName string
+  // Type of the actor on whose behalf the token was created, for example `User`
+  createdByType string
+  // Accesses granted to the token
+  accesses() []planetscale.serviceTokenAccess
+}
+
+// PlanetScale service token access
+//
+// One permission granted to a service token, such as `read_branch`, and the
+// organization or database it applies to.
+private planetscale.serviceTokenAccess @defaults("permission resourceName") {
+  // Access ID
+  id string
+  // Permission granted, for example `read_branch` or `delete_database`
+  permission string
+  // Description of the access
+  description string
+  // Type of the resource the access applies to, for example `Database`
+  resourceType string
+  // ID of the resource the access applies to
+  resourceId string
+  // Name of the resource the access applies to
+  resourceName string
+  // Database the access applies to; null for an access on the organization
+  database() planetscale.database
+  // Service token the access is granted to
+  serviceToken planetscale.serviceToken
+}
+
+// PlanetScale audit log entry
+//
+// An action recorded in the organization's audit log: who took it, from
+// where, and on which object. For example,
+// `planetscale.organization.auditLog.where(actorType == "ServiceToken")`.
+private planetscale.auditLogEntry @defaults("action actorName createdAt") {
+  // Entry ID
+  id string
+  // Action taken, for example `branch.created`
+  action string
+  // Audit action, for example `created`
+  auditAction string
+  // Member who took the action
+  //
+  // Null when the actor is not a user, for example a service token, or is no
+  // longer a member of the organization.
+  actor() planetscale.member
+  // ID of the actor, a user or a service token
+  actorId string
+  // Type of the actor, for example `User` or `ServiceToken`
+  actorType string
+  // Name of the actor
+  actorName string
+  // ID of the audited object
+  auditableId string
+  // Type of the audited object, for example `Database`
+  auditableType string
+  // Name of the audited object
+  auditableDisplayName string
+  // ID of the target
+  targetId string
+  // Type of the target, for example `DatabaseBranchPassword`
+  targetType string
+  // Name of the target
+  targetDisplayName string
+  // IP address of the actor
+  remoteIp string
+  // Location of the actor, from the IP address
+  location string
+  // When the action was taken
+  createdAt time
+}

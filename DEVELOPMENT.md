@@ -355,6 +355,7 @@ use (
    ./mql/providers/openstack
    ./mql/providers/ovhcloud
    ./mql/providers/pagerduty
+   ./mql/providers/planetscale
    ./mql/providers/portainer
    ./mql/providers/postgresdb
    ./mql/providers/proxmox

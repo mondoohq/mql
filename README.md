@@ -208,6 +208,7 @@ To learn about Mondoo Platform, read the [Mondoo Platform docs](https://mondoo.c
 | Oracle Cloud Interface (OCI)  | `oci`                      | `mql shell oci`                                                                                                                                 |
 | Oracle Database               | `oracledb`                 | `mql shell oracledb db.contoso.com --service FREEPDB1 --user auditor --ask-pass`                                                                |
 | PagerDuty account             | `pagerduty`                | `mql shell pagerduty --token TOKEN` or<br></br>`mql shell pagerduty --token TOKEN --region eu`                                                     |
+| PlanetScale organization      | `planetscale`              | `mql shell planetscale --organization ORG --token-id TOKEN_ID --token TOKEN`                                                                    |
 | Portainer server              | `portainer`                | `mql shell portainer HOST --access-token TOKEN`                                                                                                 |
 | PostgreSQL server             | `postgresdb`               | `mql shell postgresdb --host db.contoso.com --user postgres --ask-pass`                                                                        |
 | Proxmox VE                    | `proxmox`                  | `mql shell proxmox --host HOST --token TOKEN`                                                                                                   |
