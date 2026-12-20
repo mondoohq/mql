@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"net/url"
-	"os"
 	"strconv"
 	"strings"
 
@@ -74,13 +73,29 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 	if x, ok := flags["token"]; ok && len(x.Value) != 0 {
 		token = string(x.Value)
 	}
-	if token == "" {
-		token = os.Getenv("GITLAB_TOKEN")
+	baseURL := ""
+	if x, ok := flags["url"]; ok {
+		baseURL = string(x.Value)
 	}
-	if token == "" {
-		return nil, errors.New("a valid GitLab token is required, pass --token '<yourtoken>' or set GITLAB_TOKEN environment variable")
+	baseURL = connection.ResolveURL(baseURL)
+	if baseURL != "" {
+		conf.Options["url"] = baseURL
 	}
-	conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential("", token))
+	// Resolve here, on the machine that runs the CLI and holds glab's
+	// config, so the token travels with the inventory. The connection reads
+	// only the env, for inventories that carry no credential.
+	resolved, err := connection.ResolveCLIToken(token, baseURL)
+	if err != nil {
+		return nil, err
+	}
+	if resolved.Value == "" {
+		return nil, errors.New(connection.MissingTokenError)
+	}
+	if resolved.OAuth {
+		conf.Credentials = append(conf.Credentials, &vault.Credential{Type: vault.CredentialType_bearer, Secret: []byte(resolved.Value)})
+	} else {
+		conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential("", resolved.Value))
+	}
 
 	if x, ok := flags["group"]; ok && len(x.Value) != 0 {
 		conf.Options["group"] = string(x.Value)
@@ -91,9 +106,6 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 	}
 	// it's ok if no group or project is defined.
 	// we will discover all the groups
-	if x, ok := flags["url"]; ok {
-		conf.Options["url"] = string(x.Value)
-	}
 
 	conf.Discover = parseDiscover(flags)
 	asset := inventory.Asset{

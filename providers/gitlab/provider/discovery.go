@@ -662,10 +662,15 @@ func cloudformationTemplatePaths(client *gitlab.Client, pid any) ([]string, erro
 
 // gitCredentials clones the parent GitLab connection credentials for use in a
 // git clone, defaulting the user to "oauth2" so the token works over HTTPS.
+// An OAuth token goes to git as the password of that user, like a personal
+// access token.
 func gitCredentials(in []*vault.Credential) []*vault.Credential {
 	creds := make([]*vault.Credential, len(in))
 	for i := range in {
 		cc := in[i].CloneVT()
+		if cc.Type == vault.CredentialType_bearer {
+			cc.Type = vault.CredentialType_password
+		}
 		if cc.User == "" {
 			cc.User = "oauth2"
 		}
