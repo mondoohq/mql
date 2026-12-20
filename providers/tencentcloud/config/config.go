@@ -27,9 +27,9 @@ var Config = plugin.Provider{
 			Use:     "tencentcloud",
 			Aliases: []string{"tencent"},
 			Short:   "a Tencent Cloud account",
-			Long: `Use the tencentcloud provider to query the configuration of a Tencent Cloud account, starting with Cloud Access Management (CAM) users, groups, roles, and policies.
+			Long: `Use the tencentcloud provider to query the configuration of a Tencent Cloud account, including Cloud Access Management (CAM) users, groups, roles, and policies, CVM instances and images, CBS disks, and VPC networks, security groups, network ACLs, elastic IPs, and flow logs.
 
-Credentials are read from the flags below, then from the TENCENTCLOUD_SECRET_ID, TENCENTCLOUD_SECRET_KEY, and TENCENTCLOUD_SECURITY_TOKEN environment variables, and finally from the shared credentials file (~/.tencentcloud/credentials). The credential needs read-only access, for example the QcloudCamReadOnlyAccess preset policy for CAM.
+Credentials are read from the flags below, then from the TENCENTCLOUD_SECRET_ID, TENCENTCLOUD_SECRET_KEY, and TENCENTCLOUD_SECURITY_TOKEN environment variables, and finally from the shared credentials file (~/.tencentcloud/credentials). The credential needs read-only access, for example the ReadOnlyAccess preset policy.
 
 Examples:
   mql shell tencentcloud --secret-id <id> --secret-key <key>

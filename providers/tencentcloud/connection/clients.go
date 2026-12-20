@@ -7,7 +7,9 @@ import (
 	"errors"
 
 	cam "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cam/v20190116"
+	cbs "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cbs/v20170312"
 	cvm "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cvm/v20170312"
+	vpc "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/vpc/v20170312"
 )
 
 // CAM returns the Cloud Access Management client. CAM is a global service, so
@@ -27,6 +29,30 @@ func (c *TencentcloudConnection) CAM() (*cam.Client, error) {
 func (c *TencentcloudConnection) CVM(region string) (*cvm.Client, error) {
 	return cachedClient(c, "cvm/"+region, func() (*cvm.Client, error) {
 		client, err := cvm.NewClient(c.cred, region, c.ClientProfile())
+		if err != nil {
+			return nil, err
+		}
+		client.WithHttpTransport(c.transport)
+		return client, nil
+	})
+}
+
+// VPC returns the Virtual Private Cloud client for a region.
+func (c *TencentcloudConnection) VPC(region string) (*vpc.Client, error) {
+	return cachedClient(c, "vpc/"+region, func() (*vpc.Client, error) {
+		client, err := vpc.NewClient(c.cred, region, c.ClientProfile())
+		if err != nil {
+			return nil, err
+		}
+		client.WithHttpTransport(c.transport)
+		return client, nil
+	})
+}
+
+// CBS returns the Cloud Block Storage client for a region.
+func (c *TencentcloudConnection) CBS(region string) (*cbs.Client, error) {
+	return cachedClient(c, "cbs/"+region, func() (*cbs.Client, error) {
+		client, err := cbs.NewClient(c.cred, region, c.ClientProfile())
 		if err != nil {
 			return nil, err
 		}
