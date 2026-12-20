@@ -65,8 +65,29 @@ var defaultTokenSources = tokenSources{
 // the explicit token (the --token flag), VERCEL_TOKEN, VERCEL_API_TOKEN, then
 // the login the Vercel CLI saved with `vercel login`. It returns "" with no
 // error when no source has a token.
+//
+// Only ParseCLI calls it: the Vercel CLI login belongs to the person running
+// the CLI on this machine, and the provider sends it only to apiBaseURL, the
+// Vercel API the CLI uses it for.
 func ResolveToken(token string) (string, error) {
 	return defaultTokenSources.resolve(token)
+}
+
+// EnvironmentToken returns the token of VERCEL_TOKEN, else VERCEL_API_TOKEN, else "".
+// It never reads the Vercel CLI login, so a connection built from an
+// inventory gets only the credentials the inventory or the environment holds.
+func EnvironmentToken() string {
+	return defaultTokenSources.envToken()
+}
+
+func (s tokenSources) envToken() string {
+	for _, env := range []string{EnvToken, EnvAPIToken} {
+		if t := strings.TrimSpace(s.getenv(env)); t != "" {
+			log.Debug().Str("env", env).Msg("vercel> using the token from the environment")
+			return t
+		}
+	}
+	return ""
 }
 
 func (s tokenSources) resolve(token string) (string, error) {
@@ -74,11 +95,8 @@ func (s tokenSources) resolve(token string) (string, error) {
 		log.Debug().Msg("vercel> using the token from --token")
 		return t, nil
 	}
-	for _, env := range []string{EnvToken, EnvAPIToken} {
-		if t := strings.TrimSpace(s.getenv(env)); t != "" {
-			log.Debug().Str("env", env).Msg("vercel> using the token from the environment")
-			return t, nil
-		}
+	if t := s.envToken(); t != "" {
+		return t, nil
 	}
 	return s.cliToken()
 }

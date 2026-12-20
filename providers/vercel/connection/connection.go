@@ -63,11 +63,7 @@ func NewVercelConnection(id uint32, asset *inventory.Asset, conf *inventory.Conf
 	} else if t := accessToken(conf); t != "" {
 		token = t
 	} else {
-		t, err := ResolveToken("")
-		if err != nil {
-			return nil, err
-		}
-		token = t
+		token = EnvironmentToken()
 	}
 	if token == "" {
 		return nil, errors.New("a valid Vercel token is required (use --token, set VERCEL_TOKEN, or log in with `vercel login`)")

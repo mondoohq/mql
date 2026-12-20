@@ -63,7 +63,8 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 	}
 	// Resolve here, on the machine that runs the CLI and holds the Vercel
 	// CLI login, so the token travels with the inventory. The connection
-	// resolves again only for inventories that carry no credential.
+	// never reads the CLI login: an inventory without a credential gets only
+	// the environment's token.
 	token, err := connection.ResolveToken(token)
 	if err != nil {
 		return nil, err
