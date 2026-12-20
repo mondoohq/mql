@@ -124,6 +124,9 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 			conn.Insecure = v
 		}
 	}
+	// A bool flag arrives as false whether it was left out or passed as
+	// --insecure=false, so VCD_ALLOW_UNVERIFIED_SSL=true enables insecure mode
+	// unless the flag is true. This is the one variable a flag cannot override.
 	if !conn.Insecure {
 		if v, err := strconv.ParseBool(os.Getenv(EnvAllowUnverifiedSSL)); err == nil {
 			conn.Insecure = v

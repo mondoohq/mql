@@ -83,7 +83,7 @@ func TestParseCLIEnv(t *testing.T) {
 		assert.Equal(t, "vcd.example.com", conf.Host)
 		assert.Equal(t, "envuser", conf.Options["user"])
 		assert.Equal(t, "tenant-env", conf.Options["organization"])
-		assert.True(t, conf.Insecure)
+		assert.True(t, conf.Insecure, "a false bool flag is indistinguishable from an unset one, so the env enables insecure")
 		require.Len(t, conf.Credentials, 1)
 		assert.Equal(t, "envuser", conf.Credentials[0].User)
 		assert.Equal(t, []byte("envsecret"), conf.Credentials[0].Secret)
@@ -111,6 +111,15 @@ func TestParseCLIEnv(t *testing.T) {
 		assert.Equal(t, "admin", conf.Options["user"])
 		assert.Equal(t, "tenant1", conf.Options["organization"])
 		assert.Equal(t, []byte("secret"), conf.Credentials[0].Secret)
+	})
+
+	t.Run("insecure flag wins over a false env", func(t *testing.T) {
+		setEnv(t, map[string]string{EnvURL: "vcd.example.com", EnvUser: "u", EnvAllowUnverifiedSSL: "false"})
+		res, err := srv.ParseCLI(&plugin.ParseCLIReq{Connector: "vcd", Flags: map[string]*llx.Primitive{
+			"insecure": llx.BoolPrimitive(true),
+		}})
+		require.NoError(t, err)
+		assert.True(t, res.Asset.Connections[0].Insecure, "--insecure wins over VCD_ALLOW_UNVERIFIED_SSL=false")
 	})
 
 	t.Run("missing user or host", func(t *testing.T) {
