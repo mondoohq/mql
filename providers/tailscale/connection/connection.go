@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 
@@ -37,7 +38,10 @@ const (
 	OPTION_BASE_URL      = "base-url"
 	OPTION_CLIENT_ID     = "client-id"
 	OPTION_CLIENT_SECRET = "client-secret"
-	OPTION_TAILNET       = "tailnet" // from argument in `ParseCLIReq`
+	// OPTION_IDENTITY_TOKEN_FILE is the path of an OIDC identity token that is
+	// exchanged for a short-lived API token (workload identity federation).
+	OPTION_IDENTITY_TOKEN_FILE = "identity-token-file"
+	OPTION_TAILNET             = "tailnet" // from argument in `ParseCLIReq`
 )
 
 // Tailscale environment variables
@@ -74,6 +78,14 @@ func NewTailscaleConnection(id uint32, asset *inventory.Asset, conf *inventory.C
 
 	// Detect authentication method
 	switch AuthenticationMethod(conf) {
+	case IdentityFederationMethod:
+		auth, err := newIdentityFederationAuth(conf)
+		if err != nil {
+			return nil, err
+		}
+		conn.client.Auth = auth
+		log.Info().Str("method", "identity federation").Msg("tailscale> authentication configured")
+
 	case OAuthMethod:
 		// OAuth client (id and secret)
 		clientID, set := GetClientID(conf)
@@ -122,7 +134,8 @@ func NewTailscaleConnection(id uint32, asset *inventory.Asset, conf *inventory.C
 		fallthrough
 	case NoAuthMethod:
 		return nil, fmt.Errorf("a valid authentication method is required. "+
-			"Use a Tailscale access token using the --token flag or an OAuth client passing --client-id and --client-secret. "+
+			"Use a Tailscale access token using the --token flag, an OAuth client passing --client-id and --client-secret, "+
+			"or workload identity federation passing --client-id and --identity-token-file. "+
 			"Optionally, pass these credentials via environment variables. (%s %s %s %s)",
 			TAILSCALE_OAUTH_CLIENT_ID_VAR,
 			TAILSCALE_OAUTH_CLIENT_SECRET_VAR,
@@ -158,6 +171,12 @@ func (t *TailscaleConnection) Verify() error {
 	_, err := t.client.Devices().Get(context.Background(), "m0nd00")
 	if err == nil {
 		return nil
+	}
+
+	// A refused workload identity federation exchange is already classified
+	// and carries Tailscale's message.
+	if llx.KindOf(err) != llx.ErrorKind_ERROR_KIND_UNSPECIFIED {
+		return err
 	}
 
 	switch APIStatusCode(err) {

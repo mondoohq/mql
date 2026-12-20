@@ -48,6 +48,9 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 	if v, ok := flags[connection.OPTION_CLIENT_SECRET]; ok && len(v.Value) != 0 {
 		conf.Options[connection.OPTION_CLIENT_SECRET] = string(v.Value)
 	}
+	if v, ok := flags[connection.OPTION_IDENTITY_TOKEN_FILE]; ok && len(v.Value) != 0 {
+		conf.Options[connection.OPTION_IDENTITY_TOKEN_FILE] = string(v.Value)
+	}
 	if v, ok := flags[connection.OPTION_TOKEN]; ok && len(v.Value) != 0 {
 		conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential("", string(v.Value)))
 	}
