@@ -7317,6 +7317,12 @@ private gcp.project.pubsubService.topic @defaults("name") {
   iamPolicy() []gcp.resourcemanager.binding
   // Whether the topic's IAM policy grants any role to allUsers or allAuthenticatedUsers
   public() bool
+  // Subscriptions attached to this topic
+  //
+  // Includes subscriptions in other projects that consume this topic. Each
+  // subscription's `projectId` is the project it lives in, which may differ
+  // from the topic's.
+  subscriptions() []gcp.project.pubsubService.subscription
 }
 
 // Google Cloud (GCP) Pub/Sub topic configuration

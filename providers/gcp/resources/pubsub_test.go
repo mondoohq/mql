@@ -158,3 +158,23 @@ func TestPubsubTopicRefPathParsing(t *testing.T) {
 	assert.Equal(t, "", parseProjectFromPath("my-topic"))
 	assert.Equal(t, "my-topic", parseResourceName("my-topic"))
 }
+
+func TestSubscriptionRef(t *testing.T) {
+	t.Run("same project", func(t *testing.T) {
+		p, n := subscriptionRef("projects/topic-project/subscriptions/orders", "topic-project")
+		assert.Equal(t, "topic-project", p)
+		assert.Equal(t, "orders", n)
+	})
+
+	t.Run("subscription in another project", func(t *testing.T) {
+		p, n := subscriptionRef("projects/consumer-project/subscriptions/orders-sink", "topic-project")
+		assert.Equal(t, "consumer-project", p)
+		assert.Equal(t, "orders-sink", n)
+	})
+
+	t.Run("short name falls back to the topic project", func(t *testing.T) {
+		p, n := subscriptionRef("orders", "topic-project")
+		assert.Equal(t, "topic-project", p)
+		assert.Equal(t, "orders", n)
+	})
+}
