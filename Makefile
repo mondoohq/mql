@@ -291,6 +291,7 @@ PROVIDERS := \
 	mssql \
 	mysqldb \
 	n8n \
+	namecheap \
 	neon \
 	netlify \
 	network \

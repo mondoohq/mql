@@ -339,6 +339,7 @@ use (
    ./mql/providers/mssql
    ./mql/providers/mysqldb
    ./mql/providers/n8n
+   ./mql/providers/namecheap
    ./mql/providers/neon
    ./mql/providers/netlify
    ./mql/providers/newrelic
