@@ -361,6 +361,27 @@ func (d *mqlDnsMxRecord) id() (string, error) {
 	return "dns.mx/" + d.Name.Data + "+" + d.DomainName.Data, nil
 }
 
+// mxHost is the host an MX record's exchange names, without the trailing dot of
+// the answer. It is empty for a null MX (RFC 7505), whose exchange is ".".
+func mxHost(exchange string) string {
+	return strings.TrimSuffix(strings.TrimSpace(exchange), ".")
+}
+
+func (d *mqlDnsMxRecord) smtp() (*mqlSmtp, error) {
+	host := mxHost(d.DomainName.Data)
+	if host == "" {
+		d.Smtp.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	o, err := NewResource(d.MqlRuntime, "smtp", map[string]*llx.RawData{
+		"target": llx.StringData(host),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return o.(*mqlSmtp), nil
+}
+
 func (d *mqlDns) dkim(params any) ([]any, error) {
 	paramsM, ok := params.(map[string]any)
 	if !ok {

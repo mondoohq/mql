@@ -884,6 +884,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"dns.mxRecord.domainName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDnsMxRecord).GetDomainName()).ToDataRes(types.String)
 	},
+	"dns.mxRecord.smtp": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDnsMxRecord).GetSmtp()).ToDataRes(types.Resource("smtp"))
+	},
 	"dns.echConfig.version": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDnsEchConfig).GetVersion()).ToDataRes(types.Int)
 	},
@@ -2083,6 +2086,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"dns.mxRecord.domainName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDnsMxRecord).DomainName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"dns.mxRecord.smtp": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDnsMxRecord).Smtp, ok = plugin.RawToTValue[*mqlSmtp](v.Value, v.Error)
 		return
 	},
 	"dns.echConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5289,6 +5296,7 @@ type mqlDnsMxRecord struct {
 	Name       plugin.TValue[string]
 	Preference plugin.TValue[int64]
 	DomainName plugin.TValue[string]
+	Smtp       plugin.TValue[*mqlSmtp]
 }
 
 // createDnsMxRecord creates a new instance of this resource
@@ -5338,6 +5346,22 @@ func (c *mqlDnsMxRecord) GetPreference() *plugin.TValue[int64] {
 
 func (c *mqlDnsMxRecord) GetDomainName() *plugin.TValue[string] {
 	return &c.DomainName
+}
+
+func (c *mqlDnsMxRecord) GetSmtp() *plugin.TValue[*mqlSmtp] {
+	return plugin.GetOrCompute[*mqlSmtp](&c.Smtp, func() (*mqlSmtp, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("dns.mxRecord", c.__id, "smtp")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlSmtp), nil
+			}
+		}
+
+		return c.smtp()
+	})
 }
 
 // mqlDnsEchConfig for the dns.echConfig resource

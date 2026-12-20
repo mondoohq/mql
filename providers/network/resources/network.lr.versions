@@ -128,6 +128,7 @@ dns.mxRecord 9.0.1
 dns.mxRecord.domainName 9.0.1
 dns.mxRecord.name 9.0.1
 dns.mxRecord.preference 9.0.1
+dns.mxRecord.smtp 14.5.1
 dns.params 9.0.1
 dns.record 9.0.1
 dns.record.class 9.0.1
