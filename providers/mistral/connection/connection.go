@@ -7,11 +7,21 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
+
+	"github.com/rs/zerolog/log"
 
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
 	"go.mondoo.com/mql/providers/mistral/internal/mistralai"
+)
+
+const (
+	// EnvAPIKey is the API key variable the Mistral SDKs read.
+	EnvAPIKey = "MISTRAL_API_KEY"
+	// EnvDeprecatedKey is a name only this provider reads. It is removed in Mondoo 16.
+	EnvDeprecatedKey = "MISTRAL_KEY"
 )
 
 const (
@@ -79,7 +89,7 @@ func (c *MistralConnection) Workspace() string {
 
 // tokenFromConfig resolves the API key in the same order as the openai and
 // claude providers: an explicit --token option, then an inventory password
-// credential, then the MISTRAL_API_KEY and MISTRAL_KEY environment variables.
+// credential, then the environment (see TokenFromEnv).
 func tokenFromConfig(conf *inventory.Config) string {
 	var option string
 	if conf.Options != nil {
@@ -88,9 +98,36 @@ func tokenFromConfig(conf *inventory.Config) string {
 	return firstNonEmpty(
 		option,
 		strings.TrimSpace(passwordSecret(conf)),
-		strings.TrimSpace(os.Getenv("MISTRAL_API_KEY")),
-		strings.TrimSpace(os.Getenv("MISTRAL_KEY")),
+		TokenFromEnv(),
 	)
+}
+
+var deprecatedKeyWarning sync.Once
+
+// TokenFromEnv returns the API key from MISTRAL_API_KEY, then from the
+// deprecated MISTRAL_KEY, or the empty string. It logs a deprecation warning
+// once per process when the key comes from MISTRAL_KEY.
+func TokenFromEnv() string {
+	token, name := tokenFromEnv(os.Getenv)
+	if name == EnvDeprecatedKey {
+		deprecatedKeyWarning.Do(func() {
+			log.Warn().Msgf("%s is deprecated and will be removed in Mondoo 16, use %s instead", EnvDeprecatedKey, EnvAPIKey)
+		})
+	}
+	if name != "" {
+		log.Debug().Str("source", name).Msg("mistral> using API key from environment")
+	}
+	return token
+}
+
+// tokenFromEnv returns the first non-empty API key variable and its name.
+func tokenFromEnv(getenv func(string) string) (string, string) {
+	for _, name := range []string{EnvAPIKey, EnvDeprecatedKey} {
+		if token := strings.TrimSpace(getenv(name)); token != "" {
+			return token, name
+		}
+	}
+	return "", ""
 }
 
 // passwordSecret returns the secret of the first password credential that
