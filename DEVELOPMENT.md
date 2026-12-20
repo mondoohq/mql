@@ -277,6 +277,7 @@ go 1.25
 use (
    ./mql
    ./mql/providers/activedirectory
+   ./mql/providers/aiven
    ./mql/providers/alicloud
    ./mql/providers/ansible
    ./mql/providers/arista

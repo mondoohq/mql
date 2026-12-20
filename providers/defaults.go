@@ -43,6 +43,22 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"aiven": {
+		Provider: &plugin.Provider{
+			Name:            "aiven",
+			ID:              "go.mondoo.com/mql/providers/aiven",
+			ConnectionTypes: []string{"aiven"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "aiven",
+					Use:   "aiven",
+					Short: "an Aiven account",
+				},
+			},
+		},
+	},
+
 	"alicloud": {
 		Provider: &plugin.Provider{
 			Name:            "alicloud",

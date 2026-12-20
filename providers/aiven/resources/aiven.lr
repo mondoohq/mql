@@ -1,0 +1,766 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+import core
+
+option provider = "go.mondoo.com/mql/providers/aiven"
+option go_package = "go.mondoo.com/mql/providers/aiven/resources"
+option root = "aiven"
+
+// Aiven account
+//
+// Everything the API token can read: the organizations it belongs to and the
+// projects it can see, with their services, networking, users and tokens.
+// `organizations` lists the organizations and their authentication policy,
+// `projects` lists every project across them.
+aiven @root {
+  // Organizations the token can access
+  organizations() []aiven.organization
+  // Projects the token can access, across all organizations
+  projects() []aiven.project
+}
+
+// Aiven organization
+//
+// An organization with its authentication policy (password, SAML, OAuth,
+// two-factor and personal-token rules), verified domains, authentication
+// methods, users, user groups, application users, organization-level
+// permissions and projects. An authentication policy field is null when the
+// policy does not set it. The `id` field is the selection key, for example
+// `aiven.organization(id: "org1a2b3c4d5e6")`; `name` also selects an
+// organization.
+aiven.organization @defaults("name tier") {
+  // Organization ID
+  id string
+  // Organization name
+  name string
+  // Organization tier
+  //
+  // For example `business` or `personal`.
+  tier string
+  // When the organization was created
+  createdAt time
+  // When the organization was last updated
+  updatedAt time
+  // Whether users can sign in with a password
+  passwordAuthEnabled() bool
+  // Whether users can sign in with SAML
+  samlEnabled() bool
+  // Whether users can sign in with SAML methods of other organizations
+  samlAllowExternal() bool
+  // Whether users can sign in with OAuth (Google, GitHub, Microsoft)
+  oauthEnabled() bool
+  // Whether two-factor authentication is required to access the organization
+  twoFactorRequired() bool
+  // Whether users can access the organization with personal tokens
+  personalTokensEnabled() bool
+  // Whether personal tokens must come from an allowed authentication method
+  personalTokensRequireAllowedAuthMethod() bool
+  // Whether users can connect MCP clients to the organization
+  mcpEnabled() bool
+  // Whether MCP connections are restricted to read-only operations
+  mcpReadOnly() bool
+  // Authentication methods (SAML, OIDC) configured for the organization
+  authenticationMethods() []aiven.organization.authenticationMethod
+  // Domains claimed by the organization
+  domains() []aiven.organization.domain
+  // Users who are members of the organization
+  users() []aiven.organization.user
+  // User groups of the organization
+  userGroups() []aiven.organization.userGroup
+  // Application users (service accounts) of the organization
+  applicationUsers() []aiven.organization.applicationUser
+  // Roles granted at the organization level
+  permissions() []aiven.organization.permission
+  // Projects that belong to the organization
+  projects() []aiven.project
+}
+
+// Aiven organization authentication method
+//
+// A SAML or OIDC sign-in method of an organization, with its state, SAML
+// signing settings, IdP-initiated login, SCIM provisioning and token lifetime.
+private aiven.organization.authenticationMethod @defaults("name type state") {
+  // Authentication method ID
+  id string
+  // Authentication method name
+  name string
+  // Authentication method type
+  //
+  // For example `saml` or `oidc`.
+  type string
+  // Authentication method state
+  //
+  // For example `active`, `pending_configuration` or `deleted`.
+  state string
+  // Whether the method grants access to the organization's resources
+  enabled bool
+  // When the method was created
+  createdAt time
+  // When the method was last updated
+  updatedAt time
+  // SAML identity provider sign-in URL
+  samlIdpUrl string
+  // SAML entity ID
+  samlEntityId string
+  // SAML variant
+  //
+  // For example `adfs`.
+  samlVariant string
+  // SAML digest algorithm
+  //
+  // For example `sha1` or `sha256`.
+  samlDigestAlgorithm string
+  // SAML signature algorithm
+  //
+  // For example `rsa-sha1` or `rsa-sha256`.
+  samlSignatureAlgorithm string
+  // Whether the identity provider must sign assertions
+  samlAssertionSignedEnabled bool
+  // Whether authentication requests are signed
+  samlAuthnRequestsSignedEnabled bool
+  // Whether IdP-initiated sign-in is allowed
+  samlIdpLoginAllowed bool
+  // Whether SAML group membership is synchronized to user groups
+  samlJoinGroups bool
+  // When the identity provider's signing certificate expires
+  samlCertificateNotAfter time
+  // Whether SCIM provisioning is enabled
+  scimEnabled bool
+  // Maximum lifetime of a sign-in token issued by this method, in seconds
+  authTokenMaxAgeSeconds int
+  // Whether the token lifetime is extended on use
+  authTokenExtendWhenUsed bool
+  // User group that new users of this method join automatically
+  autoJoinUserGroup() aiven.organization.userGroup
+}
+
+// Aiven organization domain
+//
+// A domain the organization claims, with its verification state and the
+// authentication methods linked to it.
+private aiven.organization.domain @defaults("name state") {
+  // Domain ID
+  id string
+  // Domain name
+  name string
+  // Verification state
+  //
+  // For example `verified` or `unverified`.
+  state string
+  // Verification type
+  //
+  // For example `dns` or `http`.
+  verificationType string
+  // When the domain was added
+  createdAt time
+  // Authentication methods linked to the domain
+  authenticationMethods() []aiven.organization.authenticationMethod
+}
+
+// Aiven organization user
+//
+// A member of an organization, with super-admin state, SCIM management,
+// activity timestamps, the personal tokens the user holds, the user groups the
+// user belongs to and the roles granted to the user directly.
+private aiven.organization.user @defaults("email state") {
+  // User ID
+  id string
+  // Email address
+  email string
+  // Real name
+  realName string
+  // Membership state
+  //
+  // For example `active` or `deactivated`.
+  state string
+  // Whether the user is a super admin of the organization
+  isSuperAdmin bool
+  // Whether the user is an application user
+  isApplicationUser bool
+  // Whether the user is managed by SCIM
+  managedByScim bool
+  // When the user joined the organization
+  joinedAt time
+  // When the user was last active
+  lastActivityAt time
+  // When the user account was created
+  createdAt time
+  // Personal tokens of the user
+  tokens() []aiven.organization.user.token
+  // User groups the user belongs to
+  groups() []aiven.organization.userGroup
+  // Grants naming the user directly
+  //
+  // Roles granted to the user on the organization and on its projects. Roles
+  // the user holds through a user group are not included; they are on the
+  // group's grants in the organization and project permissions. A project
+  // whose grants the token may not read is left out.
+  permissions() []aiven.organization.permission
+}
+
+// Personal token of an Aiven organization user
+private aiven.organization.user.token @defaults("description lastUsedAt") {
+  // Token description
+  description string
+  // IP ranges allowed to use the token
+  ipAllowlist []string
+  // IP address the token was last used from
+  lastIp string
+  // When the token was last used
+  lastUsedAt time
+  // User agent that last used the token
+  lastUserAgent string
+}
+
+// Aiven organization user group
+//
+// A user group of an organization, with its SCIM management state and
+// members.
+private aiven.organization.userGroup @defaults("name memberCount") {
+  // User group ID
+  id string
+  // User group name
+  name string
+  // Description
+  description string
+  // Whether the group is managed by SCIM
+  managedByScim bool
+  // Number of members
+  memberCount int
+  // When the group was created
+  createdAt time
+  // When the group was last updated
+  updatedAt time
+  // Members of the group
+  members() []aiven.organization.user
+}
+
+// Aiven organization application user
+//
+// A non-human user of an organization that authenticates with tokens, with
+// its super-admin state and tokens.
+private aiven.organization.applicationUser @defaults("name email") {
+  // User ID
+  id string
+  // Name
+  name string
+  // Email address assigned to the application user
+  email string
+  // Whether the application user is a super admin of the organization
+  isSuperAdmin bool
+  // When the application user was created
+  createdAt time
+  // Tokens of the application user
+  tokens() []aiven.organization.applicationUser.token
+}
+
+// Aiven application user token
+//
+// Metadata of a token held by an application user: creation, last use,
+// expiry, maximum age, IP allowlist and scopes. The token value is never
+// read.
+private aiven.organization.applicationUser.token @defaults("description expiresAt") {
+  // Token description
+  description string
+  // When the token was created
+  createdAt time
+  // Whether the token was created explicitly rather than by a sign-in
+  createdManually bool
+  // Whether the scan's own request used this token
+  currentlyActive bool
+  // When the token expires, if ever
+  expiresAt time
+  // Whether the expiry is extended each time the token is used
+  extendWhenUsed bool
+  // Maximum token age in seconds
+  maxAgeSeconds int
+  // IP ranges allowed to use the token
+  ipAllowlist []string
+  // Scopes the token is restricted to
+  //
+  // Empty means the token is not restricted.
+  scopes []string
+  // IP address the token was last used from
+  lastIp string
+  // When the token was last used
+  lastUsedAt time
+  // User agent that last used the token
+  lastUserAgent string
+}
+
+// Aiven permission grant
+//
+// Roles granted to a user or user group on an organization or project. The
+// principal is either a user or a user group; `user` or `userGroup` holds it.
+private aiven.organization.permission @defaults("principalType permissions") {
+  // Type of the resource the roles are granted on
+  //
+  // One of `organization`, `organization_unit` or `project`.
+  resourceType string
+  // ID of the resource the roles are granted on
+  //
+  // The organization ID, or the project name.
+  resourceId string
+  // Type of the principal
+  //
+  // One of `user` or `user_group`.
+  principalType string
+  // ID of the principal
+  principalId string
+  // Roles and permissions granted
+  //
+  // For example `admin`, `read_only` or `project:services:read`.
+  permissions []string
+  // When the grant was created
+  createdAt time
+  // When the grant was last updated
+  updatedAt time
+  // User the roles are granted to, when the principal is a user
+  user() aiven.organization.user
+  // User group the roles are granted to, when the principal is a user group
+  userGroup() aiven.organization.userGroup
+  // Project the roles are granted on
+  //
+  // Null unless resourceType is `project`.
+  project() aiven.project
+  // Organization or organization unit the roles are granted on
+  //
+  // Null unless resourceType is `organization` or `organization_unit`.
+  organization() aiven.organization
+}
+
+// Aiven billing group
+//
+// A billing group that projects are charged to, with its currency, payment
+// method and billing type.
+private aiven.billingGroup @defaults("name") {
+  // Billing group ID
+  id string
+  // Billing group name
+  name string
+  // Billing currency
+  //
+  // Null when the API reports no details for the billing group.
+  billingCurrency() string
+  // Payment method
+  //
+  // For example `card` or `no_payment_expected`. Null when the API reports
+  // no details for the billing group.
+  paymentMethod() string
+  // Billing type
+  //
+  // Null when the API reports no details for the billing group.
+  billingType() string
+  // When the billing group was created
+  createdAt() time
+}
+
+// Aiven project
+//
+// A project with its organization, billing group, default cloud, tags,
+// project-level permissions, VPCs, static IPs, services and recent events.
+// The `name` field is the selection key, for example
+// `aiven.project(name: "my-project")`.
+aiven.project @defaults("name defaultCloud") {
+  // Project name
+  name string
+  // Default cloud for new services
+  //
+  // For example `aws-eu-central-1`.
+  defaultCloud string
+  // Tags of the project
+  tags map[string]string
+  // Technical contact emails
+  technicalEmails []string
+  // Payment method
+  paymentMethod string
+  // Organization the project belongs to
+  organization() aiven.organization
+  // Billing group the project is charged to
+  billingGroup() aiven.billingGroup
+  // Roles granted on the project
+  permissions() []aiven.organization.permission
+  // VPCs of the project
+  vpcs() []aiven.project.vpc
+  // Static IP addresses of the project
+  staticIps() []aiven.project.staticIp
+  // Services of the project
+  services() []aiven.service
+  // Recent events of the project
+  //
+  // The most recent events the API returns for the project, not the full history.
+  events() []aiven.project.event
+}
+
+// Aiven project VPC
+//
+// A VPC of a project, with its cloud, network range, state and peering
+// connections.
+private aiven.project.vpc @defaults("cloudName networkCidr state") {
+  // Project VPC ID
+  id string
+  // Cloud the VPC runs in
+  cloudName string
+  // IPv4 network range in CIDR notation
+  networkCidr string
+  // VPC state
+  //
+  // One of `APPROVED`, `ACTIVE`, `DELETING` or `DELETED`.
+  state string
+  // When the VPC was created
+  createdAt time
+  // When the VPC was last updated
+  updatedAt time
+  // Peering connections of the VPC
+  peeringConnections() []aiven.project.vpc.peeringConnection
+}
+
+// Aiven VPC peering connection
+//
+// A peering connection from a project VPC to a VPC in a customer's cloud
+// account, with the peer account, network, region, routed ranges and state.
+private aiven.project.vpc.peeringConnection @defaults("peerCloudAccount peerVpc state") {
+  // Peering connection ID in the peer cloud
+  //
+  // Empty until the peer accepts the connection, since the peer cloud assigns
+  // the ID on acceptance.
+  id string
+  // Peer cloud account
+  //
+  // An AWS account ID, GCP project ID, Azure subscription ID, or `upcloud`.
+  peerCloudAccount string
+  // Peer VPC
+  //
+  // An AWS VPC ID, GCP VPC network name, Azure virtual network name or UpCloud VPC ID.
+  peerVpc string
+  // Peer region (AWS only)
+  peerRegion string
+  // Azure resource group of the peer network
+  peerResourceGroup string
+  // Azure tenant of the peer network
+  peerAzureTenantId string
+  // Azure app registration allowed to create the peering
+  peerAzureAppId string
+  // Private IPv4 ranges routed through the connection
+  userPeerNetworkCidrs []string
+  // Peering connection state
+  //
+  // For example `ACTIVE`, `PENDING_PEER` or `REJECTED_BY_PEER`.
+  state string
+  // State-specific help or error information
+  stateInfo dict
+  // Peering connection type
+  type string
+  // When the connection was created
+  createdAt time
+  // When the connection was last updated
+  updatedAt time
+}
+
+// Aiven static IP address
+//
+// A static IP address reserved in a project, with its cloud, state,
+// termination protection and the service it is assigned to.
+private aiven.project.staticIp @defaults("ipAddress state") {
+  // Static IP address ID
+  id string
+  // IPv4 address
+  ipAddress string
+  // Cloud the address is reserved in
+  cloudName string
+  // Address state
+  //
+  // For example `created`, `available` or `assigned`.
+  state string
+  // Whether the address is protected against deletion
+  terminationProtection bool
+  // Service the address is assigned to
+  service() aiven.service
+}
+
+// Event in an Aiven project's event log
+private aiven.project.event @defaults("type actor createdAt") {
+  // Event ID
+  id string
+  // Who initiated the event
+  actor string
+  // Event type
+  type string
+  // Event description
+  description string
+  // Name of the service the event concerns, if any
+  //
+  // Set even after the service is deleted.
+  serviceName string
+  // When the event happened
+  createdAt time
+  // Service the event concerns, when it still exists
+  service() aiven.service
+}
+
+// Aiven service
+//
+// A managed service (PostgreSQL, Kafka, MySQL, OpenSearch and others) with
+// its type, cloud, plan, state, version and version lifecycle, termination
+// protection, IP filters, public and private access, maintenance window,
+// backups, encryption key, users, integrations and, for Kafka, ACLs and
+// topics. The `name` field is the selection key, for example
+// `aiven.service(name: "pg-prod")`; the name must be unique across the
+// projects the token can read.
+aiven.service @defaults("name type plan state") {
+  // Service name
+  name string
+  // Service type
+  //
+  // For example `pg`, `kafka`, `mysql` or `opensearch`.
+  type string
+  // Cloud the service runs in
+  cloudName string
+  // Cloud provider and location
+  cloudDescription string
+  // Service plan
+  //
+  // For example `startup-4` or `business-8`.
+  plan string
+  // Service state
+  //
+  // One of `POWEROFF`, `REBALANCING`, `REBUILDING` or `RUNNING`.
+  state string
+  // Major version from the service configuration
+  //
+  // For example `16` for PostgreSQL. Empty for service types without a selectable version.
+  version string
+  // Lifecycle state of the service's major version
+  //
+  // For example `available`, `eol` or `unavailable`, as listed by Aiven for the service type and version.
+  versionState() string
+  // When Aiven ends support for the service's major version
+  versionEndOfLifeAt() time
+  // When the upstream project ends support for the service's major version
+  versionUpstreamEndOfLifeAt() time
+  // Whether the service is protected against termination and power-off
+  terminationProtection bool
+  // When the service was created
+  createdAt time
+  // When the service was last updated
+  updatedAt time
+  // Number of nodes
+  nodeCount int
+  // Disk space in megabytes
+  diskSpaceMb int
+  // Tags of the service
+  tags map[string]string
+  // IP ranges allowed to connect to the service
+  //
+  // From the `ip_filter` setting. `0.0.0.0/0` allows any address.
+  ipFilters []string
+  // Components reachable from the public internet
+  //
+  // From the `public_access` setting, keyed by component (for example `pg` or `prometheus`).
+  publicAccess map[string]bool
+  // Components reachable from private networks
+  //
+  // From the `private_access` setting, keyed by component.
+  privateAccess map[string]bool
+  // Whether the service uses static IP addresses
+  staticIpsEnabled bool
+  // Hour of day (UTC) the daily backup starts, when set
+  backupHour int
+  // Minute of the hour the daily backup starts, when set
+  backupMinute int
+  // Day of week for maintenance
+  //
+  // For example `sunday`, or `never`.
+  maintenanceWindowDow string
+  // Time of day (UTC) for maintenance
+  maintenanceWindowTime string
+  // Whether automatic maintenance is enabled
+  maintenanceWindowEnabled bool
+  // Number of maintenance updates waiting to be installed
+  //
+  // Null when the API reports no maintenance information for the service.
+  pendingMaintenanceUpdates int
+  // Backups of the service
+  //
+  // One entry per backup, with `backupTime`, `dataSize`, `storageLocation` and `incremental`.
+  backups []dict
+  // When the most recent backup was taken
+  lastBackupAt time
+  // Customer managed key that encrypts the service's data, if any
+  cmkId string
+  // Project the service belongs to
+  project() aiven.project
+  // Project VPC the service runs in, if any
+  projectVpc() aiven.project.vpc
+  // Static IP addresses assigned to the service
+  staticIps() []aiven.project.staticIp
+  // Users of the service
+  users() []aiven.service.user
+  // Integrations of the service
+  integrations() []aiven.service.integration
+  // Aiven ACL entries (Kafka)
+  kafkaAcls() []aiven.service.kafkaAcl
+  // Kafka-native ACL entries (Kafka)
+  kafkaNativeAcls() []aiven.service.kafkaNativeAcl
+  // Topics (Kafka)
+  kafkaTopics() []aiven.service.kafkaTopic
+}
+
+// Aiven service user
+//
+// A user of a service with its type and authentication mechanism, password
+// hashing and certificate expiry. Passwords, access keys and certificates are
+// never read.
+private aiven.service.user @defaults("username type") {
+  // Username
+  username string
+  // User type
+  //
+  // For example `primary` or `normal`.
+  type string
+  // Authentication mechanism (MySQL)
+  //
+  // For example `caching_sha2_password` or `mysql_native_password`.
+  authentication string
+  // Password hashing algorithm (PostgreSQL)
+  //
+  // For example `scram-sha-256`, `md5` or `unknown`.
+  passwordEncryptionType string
+  // When the password was last set
+  passwordUpdatedAt time
+  // When the user's access certificate expires (Kafka)
+  accessCertNotAfter time
+}
+
+// Aiven service integration
+//
+// An integration between two services or a service and an endpoint, with its
+// type and state.
+private aiven.service.integration @defaults("type sourceServiceName destinationServiceName") {
+  // Integration ID
+  id string
+  // Integration type
+  //
+  // For example `metrics`, `logs` or `read_replica`.
+  type string
+  // Description
+  description string
+  // Whether the integration is active
+  active bool
+  // Whether the integration is enabled
+  enabled bool
+  // Name of the source service's project
+  //
+  // Set even when the token cannot read that project.
+  sourceServiceProjectName string
+  // Source service name
+  sourceServiceName string
+  // Source service type
+  sourceServiceType string
+  // Source endpoint ID, for endpoint integrations
+  sourceEndpointId string
+  // Name of the destination service's project
+  //
+  // Set even when the token cannot read that project.
+  destinationServiceProjectName string
+  // Destination service name
+  destinationServiceName string
+  // Destination service type
+  destinationServiceType string
+  // Destination endpoint ID, for endpoint integrations
+  destinationEndpointId string
+  // Source service, when it is in a project the token can read
+  sourceService() aiven.service
+  // Destination service, when it is in a project the token can read
+  destinationService() aiven.service
+  // Project of the source service, when the token can read it
+  sourceServiceProject() aiven.project
+  // Project of the destination service, when the token can read it
+  destinationServiceProject() aiven.project
+}
+
+// Aiven ACL entry of a Kafka service
+//
+// A rule granting a username pattern a permission on a topic pattern.
+private aiven.service.kafkaAcl @defaults("username permission topic") {
+  // ACL entry ID
+  id string
+  // Username pattern
+  username string
+  // Topic name pattern
+  topic string
+  // Permission
+  //
+  // One of `admin`, `read`, `readwrite` or `write`.
+  permission string
+}
+
+// Kafka-native ACL entry of a Kafka service
+//
+// A Kafka ACL with principal, host, operation, resource and pattern type.
+private aiven.service.kafkaNativeAcl @defaults("principal operation resourceName permissionType") {
+  // ACL entry ID
+  id string
+  // Principal in `principalType:name` form
+  principal string
+  // Host or CIDR range, or `*` for all hosts
+  host string
+  // Operation
+  //
+  // For example `Read`, `Write` or `All`.
+  operation string
+  // Permission type
+  //
+  // One of `ALLOW` or `DENY`.
+  permissionType string
+  // Resource type
+  //
+  // For example `Topic`, `Group` or `Cluster`.
+  resourceType string
+  // Resource name or pattern
+  resourceName string
+  // Pattern type
+  //
+  // One of `LITERAL` or `PREFIXED`.
+  patternType string
+}
+
+// Aiven Kafka topic
+//
+// A topic with partitions, replication, minimum in-sync replicas, retention,
+// cleanup policy and owning user group.
+private aiven.service.kafkaTopic @defaults("name partitions replication") {
+  // Topic name
+  name string
+  // Description
+  description string
+  // Topic state
+  //
+  // One of `ACTIVE`, `CONFIGURING` or `DELETING`.
+  state string
+  // Number of partitions
+  partitions int
+  // Replication factor
+  replication int
+  // Minimum in-sync replicas
+  minInsyncReplicas int
+  // Retention in hours
+  //
+  // `-1` means unlimited.
+  retentionHours int
+  // Retention per partition in bytes
+  //
+  // `-1` means unlimited.
+  retentionBytes int
+  // Cleanup policy
+  //
+  // `delete`, `compact`, or both separated by a comma.
+  cleanupPolicy string
+  // Whether tiered storage is enabled
+  remoteStorageEnabled bool
+  // Tags of the topic
+  tags map[string]string
+  // User group that owns the topic
+  ownerUserGroup() aiven.organization.userGroup
+}
