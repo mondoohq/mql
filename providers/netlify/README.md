@@ -25,10 +25,14 @@ Arguments:
 # flag
 mql shell netlify --token TOKEN
 
-# environment variable (NETLIFY_AUTH_TOKEN or NETLIFY_TOKEN)
+# environment variable, as for the Netlify CLI
 export NETLIFY_AUTH_TOKEN=TOKEN
 mql shell netlify
 ```
+
+Without `--token`, the provider reads `NETLIFY_AUTH_TOKEN` (Netlify CLI), then
+`NETLIFY_API_TOKEN` (Netlify Terraform provider). `NETLIFY_TOKEN` still works
+but is deprecated and will be removed in Mondoo 16; using it logs a warning.
 
 ## Usage
 
@@ -295,7 +299,7 @@ administrative rights to read the roster.
 ## Troubleshooting
 
 **`a valid Netlify token is required`** - neither `--token` nor
-`NETLIFY_AUTH_TOKEN` / `NETLIFY_TOKEN` was set.
+`NETLIFY_AUTH_TOKEN` / `NETLIFY_API_TOKEN` was set.
 
 **`netlify API /accounts: 401`** - the token is expired or was revoked. Issue a
 new one under User settings > Applications.

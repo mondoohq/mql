@@ -6,7 +6,6 @@ package provider
 import (
 	"context"
 	"errors"
-	"os"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -63,10 +62,7 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 		token = string(x.Value)
 	}
 	if token == "" {
-		token = os.Getenv("NETLIFY_AUTH_TOKEN")
-	}
-	if token == "" {
-		token = os.Getenv("NETLIFY_TOKEN")
+		token = connection.TokenFromEnv()
 	}
 	if token != "" {
 		conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential("", token))
