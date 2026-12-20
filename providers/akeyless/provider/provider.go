@@ -57,6 +57,11 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 	if v, ok := flags[connection.OPTION_GATEWAY_URL]; ok && len(v.Value) != 0 {
 		conf.Options[connection.OPTION_GATEWAY_URL] = string(v.Value)
 	}
+	for _, opt := range []string{connection.OPTION_ACCESS_TYPE, connection.OPTION_IDENTITY_TOKEN_FILE, connection.OPTION_K8S_AUTH_CONFIG_NAME} {
+		if v, ok := flags[opt]; ok && len(v.Value) != 0 {
+			conf.Options[opt] = string(v.Value)
+		}
+	}
 	if v, ok := flags[connection.OPTION_ACCESS_KEY]; ok && len(v.Value) != 0 {
 		conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential("", string(v.Value)))
 	}

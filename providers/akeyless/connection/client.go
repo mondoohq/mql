@@ -6,13 +6,18 @@ package connection
 import (
 	"bytes"
 	"context"
+	"crypto/subtle"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"go.mondoo.com/mql/llx"
@@ -23,8 +28,18 @@ import (
 type Client struct {
 	baseURL  string
 	http     *http.Client
-	token    string
 	accessID string
+
+	// mu guards token and expiresAt, and serializes re-authentication.
+	mu    sync.Mutex
+	token string
+	// expiresAt is when the token expires, zero when unknown.
+	expiresAt time.Time
+	// login is how the client authenticated, nil for a token given as is.
+	// With it the client authenticates again when the token expires or is
+	// refused.
+	login *Login
+	now   func() time.Time
 
 	retry retryPolicy
 	// maxBody bounds the size of one answer.
@@ -47,6 +62,7 @@ func NewClient(baseURL string, httpClient *http.Client) *Client {
 		http:    httpClient,
 		retry:   defaultRetryPolicy(),
 		maxBody: maxResponseBytes,
+		now:     time.Now,
 	}
 }
 
@@ -176,15 +192,76 @@ func Classify(err error) error {
 	return err
 }
 
-// post sends one command and decodes the answer into out.
+// post sends one command with the client's token and decodes the answer
+// into out. A client that authenticated itself authenticates again shortly
+// before the token expires, and once when the token is refused (401).
 func (c *Client) post(ctx context.Context, command string, body map[string]any, out any) error {
-	if body == nil {
-		body = map[string]any{}
+	if err := c.refreshIfExpiring(ctx); err != nil {
+		return err
 	}
-	if c.token != "" {
-		body["token"] = c.token
+	token := c.currentToken()
+	err := c.postWithToken(ctx, command, body, token, out)
+	var apiErr *APIError
+	if err == nil || !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusUnauthorized || !c.canLogin() {
+		return err
 	}
-	payload, err := json.Marshal(body)
+	if rerr := c.reauthenticate(ctx, token); rerr != nil {
+		return rerr
+	}
+	return c.postWithToken(ctx, command, body, c.currentToken(), out)
+}
+
+func (c *Client) currentToken() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.token
+}
+
+func (c *Client) canLogin() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.login != nil
+}
+
+// refreshSkew is how long before the token expires the client
+// authenticates again, so that no request is sent with a token about to
+// expire.
+const refreshSkew = 2 * time.Minute
+
+// refreshIfExpiring authenticates again when the token expires within
+// refreshSkew. It does nothing when the expiry is unknown; a refused token
+// is then renewed on the 401.
+func (c *Client) refreshIfExpiring(ctx context.Context) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.login == nil || c.expiresAt.IsZero() || c.now().Add(refreshSkew).Before(c.expiresAt) {
+		return nil
+	}
+	return c.exchange(ctx)
+}
+
+// reauthenticate gets a new token after stale was refused. When another
+// request already replaced stale, that token is used instead.
+func (c *Client) reauthenticate(ctx context.Context, stale string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if subtle.ConstantTimeCompare([]byte(c.token), []byte(stale)) != 1 {
+		return nil
+	}
+	return c.exchange(ctx)
+}
+
+// postWithToken sends one command with the given token and decodes the
+// answer into out.
+func (c *Client) postWithToken(ctx context.Context, command string, body map[string]any, token string, out any) error {
+	req := maps.Clone(body)
+	if req == nil {
+		req = map[string]any{}
+	}
+	if token != "" {
+		req["token"] = token
+	}
+	payload, err := json.Marshal(req)
 	if err != nil {
 		return err
 	}
@@ -269,24 +346,147 @@ func errorMessage(data []byte) string {
 	return msg
 }
 
+// Access types the client can authenticate with.
+const (
+	AccessTypeAccessKey = "access_key"
+	AccessTypeJWT       = "jwt"
+	AccessTypeK8s       = "k8s"
+)
+
+// Login is what the client authenticates with: an API key (access_key), a
+// JWT from an OIDC issuer the auth method trusts (jwt), or a Kubernetes
+// service account token checked by a gateway (k8s).
+type Login struct {
+	AccessType string
+	AccessID   string
+	// AccessKey is the key of an access_key auth method.
+	AccessKey string
+	// IdentityTokenFile holds the JWT (jwt) or the service account token
+	// (k8s). It is read on every authentication, since CI runners and the
+	// kubelet replace it.
+	IdentityTokenFile string
+	// K8sAuthConfigName names the gateway's Kubernetes auth config (k8s).
+	K8sAuthConfigName string
+}
+
+// body builds the /auth request.
+func (l *Login) body() (map[string]any, error) {
+	body := map[string]any{
+		"access-type": l.AccessType,
+		"access-id":   l.AccessID,
+	}
+	switch l.AccessType {
+	case AccessTypeAccessKey:
+		body["access-key"] = l.AccessKey
+	case AccessTypeJWT:
+		jwt, err := readIdentityToken(l.IdentityTokenFile)
+		if err != nil {
+			return nil, err
+		}
+		body["jwt"] = jwt
+	case AccessTypeK8s:
+		jwt, err := readIdentityToken(l.IdentityTokenFile)
+		if err != nil {
+			return nil, err
+		}
+		// The gateway expects the service account token base64 encoded, as
+		// the Akeyless CSI provider sends it (akeyless-csi-provider
+		// internal/config/authentication.go, readK8SServiceAccountJWT).
+		body["k8s-service-account-token"] = base64.StdEncoding.EncodeToString([]byte(jwt))
+		body["k8s-auth-config-name"] = l.K8sAuthConfigName
+	default:
+		return nil, fmt.Errorf("unsupported Akeyless access type %q", l.AccessType)
+	}
+	return body, nil
+}
+
+// readIdentityToken reads a token file and trims the whitespace around the
+// token.
+func readIdentityToken(path string) (string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", fmt.Errorf("failed to read the identity token file: %w", err)
+	}
+	token := strings.TrimSpace(string(data))
+	if token == "" {
+		return "", fmt.Errorf("the identity token file %s is empty", path)
+	}
+	return token, nil
+}
+
 // Authenticate exchanges an access ID and access key for a token.
 func (c *Client) Authenticate(ctx context.Context, accessID, accessKey string) error {
-	var out struct {
-		Token string `json:"token"`
-	}
-	err := c.post(ctx, "auth", map[string]any{
-		"access-type": "access_key",
-		"access-id":   accessID,
-		"access-key":  accessKey,
-	}, &out)
+	return c.Login(ctx, Login{AccessType: AccessTypeAccessKey, AccessID: accessID, AccessKey: accessKey})
+}
+
+// Login exchanges the login for a token and keeps it, so the client can
+// authenticate again when the token expires or is refused.
+func (c *Client) Login(ctx context.Context, l Login) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.login = &l
+	return c.exchange(ctx)
+}
+
+// authAnswer is the part of the /auth answer the client reads
+// (akeyless-go AuthOutput).
+type authAnswer struct {
+	Token      string `json:"token"`
+	Expiration string `json:"expiration"`
+	Creds      *struct {
+		Expiry int64 `json:"expiry"`
+	} `json:"creds"`
+}
+
+// exchange authenticates with c.login and replaces the token. The caller
+// holds c.mu.
+func (c *Client) exchange(ctx context.Context) error {
+	body, err := c.login.body()
 	if err != nil {
+		return fmt.Errorf("failed to authenticate to Akeyless: %w", err)
+	}
+	var out authAnswer
+	if err := c.postWithToken(ctx, "auth", body, "", &out); err != nil {
 		return fmt.Errorf("failed to authenticate to Akeyless: %w", Classify(err))
 	}
 	if out.Token == "" {
 		return errors.New("failed to authenticate to Akeyless: the auth answer carries no token")
 	}
 	c.token = out.Token
+	c.expiresAt = out.expiresAt()
 	return nil
+}
+
+// expiresAt reads when the token expires. The API reference types
+// expiration as a string and creds.expiry as an integer without naming a
+// format, so the common ones are accepted; anything else is unknown, and the
+// token is then renewed when it is refused.
+func (a *authAnswer) expiresAt() time.Time {
+	if a.Creds != nil && a.Creds.Expiry > 0 {
+		return unixTime(a.Creds.Expiry)
+	}
+	v := strings.TrimSpace(a.Expiration)
+	if v == "" {
+		return time.Time{}
+	}
+	if n, err := strconv.ParseInt(v, 10, 64); err == nil && n > 0 {
+		return unixTime(n)
+	}
+	for _, layout := range []string{time.RFC3339Nano, "2006-01-02 15:04:05.999999999 -0700 MST", "2006-01-02 15:04:05 -0700 MST"} {
+		if t, err := time.Parse(layout, v); err == nil {
+			return t
+		}
+	}
+	return time.Time{}
+}
+
+// unixTime reads a Unix timestamp in seconds or, when it is too large for
+// seconds, in milliseconds.
+func unixTime(n int64) time.Time {
+	if n > 1e11 {
+		return time.UnixMilli(n)
+	}
+	return time.Unix(n, 0)
 }
 
 // maxPages guards against a server that never stops handing out new

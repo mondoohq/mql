@@ -12,7 +12,20 @@
           "type": "String"
         },
         {
+          "long": "access-type",
+          "type": "String",
+          "default": "access_key"
+        },
+        {
           "long": "gateway-url",
+          "type": "String"
+        },
+        {
+          "long": "identity-token-file",
+          "type": "String"
+        },
+        {
+          "long": "k8s-auth-config-name",
           "type": "String"
         },
         {
