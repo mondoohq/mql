@@ -217,6 +217,7 @@ network.host.dns 13.3.1
 network.host.domainName 13.3.1
 network.host.fqdn 13.3.1
 network.host.scheme 13.3.1
+network.host.smtp 14.5.1
 network.host.tls 13.3.1
 openpgp.entities 9.0.1
 openpgp.entities.content 9.0.1
@@ -275,6 +276,12 @@ pkix.sanExtension.emailAddresses 9.1.2
 pkix.sanExtension.extension 9.1.2
 pkix.sanExtension.ipAddresses 9.1.2
 pkix.sanExtension.uris 9.1.2
+smtp 14.5.1
+smtp.banner 14.5.1
+smtp.extensions 14.5.1
+smtp.plaintextAuthMechanisms 14.5.1
+smtp.socket 14.5.1
+smtp.startTlsOffered 14.5.1
 socket 9.0.0
 socket.address 9.0.0
 socket.port 9.0.0
