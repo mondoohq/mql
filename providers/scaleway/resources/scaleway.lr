@@ -14,9 +14,10 @@ option root = "scaleway"
 // keys, applications, groups, and policies) are listed once. Zonal Instance
 // resources (servers, security groups, flexible IPs, volumes, and snapshots)
 // are collected from every zone the connection is scoped to, and each carries
-// its `zone`. Regional resources (Object Storage buckets and Container
-// Registry namespaces) are collected from every region the connection is
-// scoped to, and each carries its `region`.
+// its `zone`, as are Public Gateways. Regional resources (Object Storage
+// buckets, Container Registry namespaces, VPCs, and Private Networks) are
+// collected from every region the connection is scoped to, and each carries
+// its `region`.
 scaleway @root {
   // Projects in the organization
   projects() []scaleway.project
@@ -48,6 +49,12 @@ scaleway @root {
   objectBuckets() []scaleway.object.bucket
   // Container Registry namespaces in all regions
   registryNamespaces() []scaleway.registry.namespace
+  // VPCs in all regions
+  vpcs() []scaleway.vpc
+  // Private Networks in all regions
+  privateNetworks() []scaleway.vpc.privateNetwork
+  // Public Gateways in all zones
+  publicGateways() []scaleway.vpc.publicGateway
 }
 
 // Scaleway organization account
@@ -362,6 +369,8 @@ private scaleway.instance.server @defaults("name zone state") {
   //
   // Local and legacy block volumes. Block Storage (SBS) volumes are not listed by the Instance API and are absent here.
   volumes() []scaleway.instance.volume
+  // Private Networks the server is attached to
+  privateNetworks() []scaleway.vpc.privateNetwork
 }
 
 // Scaleway Instance security group
@@ -639,4 +648,166 @@ private scaleway.registry.image @defaults("name isPublic") {
   updatedAt time
   // Namespace the image belongs to
   namespace() scaleway.registry.namespace
+}
+
+// Scaleway VPC
+//
+// A regional virtual private cloud that groups Private Networks, with its
+// routing settings. The `isDefault` field marks the project's default VPC.
+private scaleway.vpc @defaults("name region isDefault") {
+  // VPC ID
+  id string
+  // VPC name
+  name string
+  // Region of the VPC, for example fr-par
+  region string
+  // Tags
+  tags []string
+  // Whether the VPC is the project's default VPC
+  isDefault bool
+  // Whether routing between the VPC's Private Networks is enabled
+  routingEnabled bool
+  // Whether custom routes are propagated to the VPC's Private Networks
+  customRoutesPropagationEnabled bool
+  // Whether the VPC routes traffic between peered VPCs
+  transitivityEnabled bool
+  // When the VPC was created
+  createdAt time
+  // When the VPC was last updated
+  updatedAt time
+  // Project the VPC belongs to
+  project() scaleway.project
+  // Private Networks in the VPC
+  privateNetworks() []scaleway.vpc.privateNetwork
+}
+
+// Scaleway Private Network
+//
+// A regional layer 2 network inside a VPC: its IPv4 and IPv6 subnets, DHCP and
+// default route settings, and the servers and Public Gateways attached to it.
+private scaleway.vpc.privateNetwork @defaults("name region ipv4Subnet") {
+  // Private Network ID
+  id string
+  // Private Network name
+  name string
+  // Region of the Private Network, for example fr-par
+  region string
+  // Tags
+  tags []string
+  // IPv4 subnet in CIDR notation; empty if none
+  ipv4Subnet string
+  // IPv6 subnets in CIDR notation
+  ipv6Subnets []string
+  // Whether DHCP is enabled
+  dhcpEnabled bool
+  // Whether the default route is propagated to the Private Network
+  defaultRoutePropagationEnabled bool
+  // When the Private Network was created
+  createdAt time
+  // When the Private Network was last updated
+  updatedAt time
+  // Project the Private Network belongs to
+  project() scaleway.project
+  // VPC the Private Network belongs to
+  vpc() scaleway.vpc
+  // Instance servers attached to the Private Network
+  instanceServers() []scaleway.instance.server
+  // Public Gateway attachments of the Private Network
+  gatewayNetworks() []scaleway.vpc.gatewayNetwork
+}
+
+// Scaleway Public Gateway
+//
+// A zonal gateway that gives Private Networks outbound internet access: its
+// public IP, the SSH bastion and the IP ranges allowed to reach it, SMTP,
+// attached Private Networks, and port forwarding (PAT) rules that expose
+// private services on the public IP.
+private scaleway.vpc.publicGateway @defaults("name zone status ipAddress") {
+  // Public Gateway ID
+  id string
+  // Public Gateway name
+  name string
+  // Zone of the Public Gateway, for example fr-par-1
+  zone string
+  // Gateway type, for example VPC-GW-S
+  type string
+  // Gateway status
+  //
+  // One of stopped, allocating, configuring, running, stopping, failed, deleting, or locked.
+  status string
+  // Tags
+  tags []string
+  // Public IPv4 address; empty if none
+  ipAddress string
+  // Whether the SSH bastion is enabled
+  bastionEnabled bool
+  // Port of the SSH bastion
+  bastionPort int
+  // IP ranges in CIDR notation allowed to connect to the SSH bastion
+  allowedIpRanges []string
+  // Whether the SSH bastion is enabled and reachable from the whole internet
+  //
+  // True when bastionEnabled holds and allowedIpRanges contains 0.0.0.0/0 or ::/0.
+  bastionOpenToInternet bool
+  // Whether outbound SMTP traffic is allowed
+  smtpEnabled bool
+  // Gateway version; empty if unknown
+  version string
+  // Version the gateway can be upgraded to; empty if it is up to date
+  canUpgradeTo string
+  // When the Public Gateway was created
+  createdAt time
+  // When the Public Gateway was last updated
+  updatedAt time
+  // Project the Public Gateway belongs to
+  project() scaleway.project
+  // Private Network attachments of the gateway
+  gatewayNetworks() []scaleway.vpc.gatewayNetwork
+  // Port forwarding (PAT) rules that expose private services on the gateway's public IP
+  patRules() []scaleway.vpc.publicGateway.patRule
+}
+
+// Scaleway Public Gateway attachment to a Private Network
+//
+// Connects a Public Gateway to a Private Network, with masquerading (NAT)
+// and whether the gateway is pushed as the default route.
+private scaleway.vpc.gatewayNetwork @defaults("status masqueradeEnabled") {
+  // Gateway network ID
+  id string
+  // Zone of the attachment
+  zone string
+  // Attachment status: created, attaching, configuring, ready, or detaching
+  status string
+  // Whether masquerading (NAT) is enabled
+  masqueradeEnabled bool
+  // Whether the gateway is advertised as the Private Network's default route
+  pushDefaultRoute bool
+  // MAC address of the gateway on the Private Network; empty if not assigned
+  macAddress string
+  // When the attachment was created
+  createdAt time
+  // When the attachment was last updated
+  updatedAt time
+  // Public Gateway of the attachment
+  gateway() scaleway.vpc.publicGateway
+  // Private Network of the attachment
+  privateNetwork() scaleway.vpc.privateNetwork
+}
+
+// Scaleway Public Gateway port forwarding (PAT) rule
+private scaleway.vpc.publicGateway.patRule @defaults("protocol publicPort privateIp privatePort") {
+  // PAT rule ID
+  id string
+  // Protocol: tcp, udp, or both
+  protocol string
+  // Port on the gateway's public IP
+  publicPort int
+  // Private IP address traffic is forwarded to
+  privateIp string
+  // Port on the private IP traffic is forwarded to
+  privatePort int
+  // When the rule was created
+  createdAt time
+  // When the rule was last updated
+  updatedAt time
 }
