@@ -254,7 +254,8 @@ func newFixtureRuntime(t *testing.T, org string, asset *inventory.Asset, routes 
 // relationship ID was changed so that two documented samples link up, or a
 // value the excerpt did not show was filled in, the fixture test says so.
 var (
-	// Synthetic: from https://developer.hashicorp.com/terraform/cloud-docs/api-docs/organizations (Show an Organization)
+	// Synthetic: from https://developer.hashicorp.com/terraform/cloud-docs/api-docs/organizations (Show an Organization;
+	// default-agent-pool pointed at the agent pools sample instead of null)
 	routeOrganization = fixtureRoute{file: "organization.json"}
 	// Synthetic: from https://developer.hashicorp.com/terraform/cloud-docs/api-docs/organizations (List Organizations)
 	routeOrganizations = fixtureRoute{file: "organizations.json"}
@@ -279,7 +280,8 @@ var (
 	// Synthetic: from https://developer.hashicorp.com/terraform/cloud-docs/api-docs/workspaces (List workspaces;
 	// project and ssh-key IDs changed to the projects and SSH keys samples; the second, VCS-linked workspace
 	// and the included run, from https://developer.hashicorp.com/terraform/cloud-docs/api-docs/run, are added;
-	// auto-destroy attributes and two included effective tag bindings, one without a value, filled in)
+	// auto-destroy attributes and two included effective tag bindings, one without a value, filled in;
+	// the agent-pool relationship points at the agent pools sample)
 	routeWorkspaces = fixtureRoute{file: "workspaces.json"}
 	// Synthetic: from https://developer.hashicorp.com/terraform/cloud-docs/api-docs/workspace-variables
 	routeVariables = fixtureRoute{file: "variables.json"}
@@ -292,7 +294,8 @@ var (
 	// Synthetic: from https://developer.hashicorp.com/terraform/cloud-docs/api-docs/variable-sets (List Variables in a Variable Set;
 	// the documented hex key and value are replaced with a plain key and a placeholder value)
 	routeVarsetVars = fixtureRoute{file: "varset_vars.json"}
-	// Synthetic: from https://developer.hashicorp.com/terraform/cloud-docs/api-docs/policy-sets (List Policy Sets)
+	// Synthetic: from https://developer.hashicorp.com/terraform/cloud-docs/api-docs/policy-sets (List Policy Sets;
+	// the policies relationship is the one of the "individual policy relationships" sample)
 	routePolicySets = fixtureRoute{file: "policy_sets.json"}
 	// Synthetic: from https://developer.hashicorp.com/terraform/cloud-docs/api-docs/oauth-clients (List OAuth Clients;
 	// the documented empty oauth-tokens relationship carries the token of the VCS-linked workspace)
@@ -305,6 +308,12 @@ var (
 	// Synthetic: from https://developer.hashicorp.com/terraform/cloud-docs/api-docs/team-tokens (List team tokens;
 	// placeholder token value, timestamps the excerpt did not show filled in)
 	routeTeamTokens = fixtureRoute{file: "team_tokens.json"}
+	// Synthetic: from https://developer.hashicorp.com/terraform/cloud-docs/api-docs/agents (List Agent Pools;
+	// relationship IDs changed to the workspaces and projects samples; excluded-workspaces, absent from the
+	// List sample, is the one of the Show sample)
+	routeAgentPools = fixtureRoute{file: "agent_pools.json"}
+	// Synthetic: from https://developer.hashicorp.com/terraform/cloud-docs/api-docs/policies (List Policies)
+	routePolicies = fixtureRoute{file: "policies.json"}
 	// Synthetic: from https://developer.hashicorp.com/terraform/cloud-docs/api-docs/account (Get your account details)
 	routeAccount = fixtureRoute{file: "account.json"}
 	// Synthetic: from https://developer.hashicorp.com/terraform/cloud-docs/api-docs/user-tokens (List User Tokens;
@@ -326,6 +335,8 @@ func orgRoutes() map[string]fixtureRoute {
 		"organizations/hashicorp/ssh-keys":                 routeSSHKeys,
 		"organizations/hashicorp/team-tokens":              routeTeamTokens,
 		"organizations/hashicorp/authentication-token":     routeOrgToken,
+		"organizations/hashicorp/agent-pools":              routeAgentPools,
+		"organizations/hashicorp/policies":                 routePolicies,
 	}
 }
 

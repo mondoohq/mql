@@ -109,6 +109,12 @@ tfe.organization @defaults("name email") @root {
   token() tfe.organizationToken
   // Team API tokens of every team in the organization
   teamTokens() []tfe.teamToken
+  // Agent pools of the organization
+  agentPools() []tfe.agentPool
+  // Agent pool that new workspaces in agent execution mode use by default
+  defaultAgentPool() tfe.agentPool
+  // Sentinel and OPA policies of the organization
+  policies() []tfe.policy
 }
 
 // HCP Terraform organization membership
@@ -206,7 +212,7 @@ private tfe.team @defaults("name visibility memberCount") {
 // A team's access to one workspace. The `access` field holds the permission
 // level, and `permissions` holds the individual permissions that a `custom`
 // level sets.
-private tfe.teamAccess @defaults("access") {
+private tfe.teamAccess @defaults("access canApply") {
   // Team access ID, for example tws-19iugLwoNgtWZbKP
   id string
   // Access level
@@ -219,6 +225,11 @@ private tfe.teamAccess @defaults("access") {
   // stateVersions (none, read-outputs, read or write), sentinelMocks (none or
   // read), workspaceLocking, runTasks and policyOverrides (each a bool).
   permissions dict
+  // Whether the team may confirm and apply plans in the workspace
+  //
+  // True for the `write` and `admin` levels, and for a `custom` level whose
+  // runs permission is `apply`.
+  canApply bool
   // Team that holds the access
   team() tfe.team
   // Workspace the access applies to
@@ -230,7 +241,7 @@ private tfe.teamAccess @defaults("access") {
 // A team's access to one project and the workspaces in it. The `access` field
 // holds the permission level, and `projectAccess` and `workspaceAccess` hold
 // the individual permissions that a `custom` level sets.
-private tfe.teamProjectAccess @defaults("access") {
+private tfe.teamProjectAccess @defaults("access canApply") {
   // Team project access ID, for example tprj-pnhC8VtPAtiAa8RC
   id string
   // Access level
@@ -249,6 +260,11 @@ private tfe.teamProjectAccess @defaults("access") {
   // read), create, locking, move, delete, runTasks and policyOverrides (each a
   // bool).
   workspaceAccess dict
+  // Whether the team may confirm and apply plans in the project's workspaces
+  //
+  // True for the `write`, `maintain` and `admin` levels, and for a `custom`
+  // level whose workspace runs permission is `apply`.
+  canApply bool
   // Team that holds the access
   team() tfe.team
   // Project the access applies to
@@ -370,6 +386,10 @@ private tfe.workspace @defaults("name executionMode terraformVersion") {
   project() tfe.project
   // SSH key used to fetch private module sources
   sshKey() tfe.sshKey
+  // Agent pool the workspace runs on in agent execution mode
+  //
+  // Null when the workspace does not run on an agent pool.
+  agentPool() tfe.agentPool
   // Most recent run of the workspace
   currentRun() tfe.run
   // Workspace variables
@@ -501,6 +521,72 @@ private tfe.policySet @defaults("name kind global") {
   // Projects the set is attached to
   projects() []tfe.project
   // Workspaces excluded from the set
+  excludedWorkspaces() []tfe.workspace
+  // Individually managed policies in the set
+  //
+  // Empty for a set whose policies come from a VCS repository or an uploaded version.
+  policies() []tfe.policy
+}
+
+// HCP Terraform policy
+//
+// A Sentinel or OPA policy and its `enforcementLevel`. The `blocking` field
+// tells the levels that stop a run with no override (`hard-mandatory`,
+// `mandatory`) from those that do not (`advisory`, `soft-mandatory`), and
+// `policySets` lists the sets the policy belongs to.
+private tfe.policy @defaults("name kind enforcementLevel") {
+  // Policy ID, for example pol-u3S5p2Uwk21keu1s
+  id string
+  // Policy name
+  name string
+  // Policy description
+  description string
+  // Policy framework
+  //
+  // One of `sentinel` or `opa`.
+  kind string
+  // What a failed policy does to the run
+  //
+  // For Sentinel one of `advisory`, `soft-mandatory` or `hard-mandatory`; for
+  // OPA one of `advisory` or `mandatory`.
+  enforcementLevel string
+  // Whether a failed policy stops the run with no override
+  //
+  // True for `hard-mandatory` and `mandatory`, false for `advisory` and
+  // `soft-mandatory`. Null for a level the provider does not know.
+  blocking bool
+  // Number of policy sets the policy belongs to
+  policySetCount int
+  // When the policy was last updated
+  updatedAt time
+  // Policy sets the policy belongs to
+  policySets() []tfe.policySet
+}
+
+// HCP Terraform agent pool
+//
+// A pool of self-hosted agents that run Terraform for workspaces in agent
+// execution mode. The `organizationScoped` field tells a pool that every
+// workspace may use from one restricted to `allowedWorkspaces` and
+// `allowedProjects`.
+private tfe.agentPool @defaults("name agentCount organizationScoped") {
+  // Agent pool ID, for example apool-yoGUFz5zcRMMz53i
+  id string
+  // Agent pool name
+  name string
+  // Number of agents in the pool
+  agentCount int
+  // Whether every workspace in the organization may use the pool
+  organizationScoped bool
+  // When the agent pool was created
+  createdAt time
+  // Workspaces that run on the pool
+  workspaces() []tfe.workspace
+  // Workspaces allowed to use the pool when it is not organization-scoped
+  allowedWorkspaces() []tfe.workspace
+  // Projects whose workspaces may use the pool when it is not organization-scoped
+  allowedProjects() []tfe.project
+  // Workspaces excluded from using the pool
   excludedWorkspaces() []tfe.workspace
 }
 

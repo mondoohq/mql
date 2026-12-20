@@ -29,6 +29,8 @@ const (
 	ResourceTfeVariableSet            string = "tfe.variableSet"
 	ResourceTfeRun                    string = "tfe.run"
 	ResourceTfePolicySet              string = "tfe.policySet"
+	ResourceTfePolicy                 string = "tfe.policy"
+	ResourceTfeAgentPool              string = "tfe.agentPool"
 	ResourceTfeOauthClient            string = "tfe.oauthClient"
 	ResourceTfeSshKey                 string = "tfe.sshKey"
 	ResourceTfeOrganizationToken      string = "tfe.organizationToken"
@@ -91,6 +93,14 @@ func init() {
 		"tfe.policySet": {
 			// to override args, implement: initTfePolicySet(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createTfePolicySet,
+		},
+		"tfe.policy": {
+			// to override args, implement: initTfePolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTfePolicy,
+		},
+		"tfe.agentPool": {
+			// to override args, implement: initTfeAgentPool(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTfeAgentPool,
 		},
 		"tfe.oauthClient": {
 			// to override args, implement: initTfeOauthClient(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -282,6 +292,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"tfe.organization.teamTokens": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTfeOrganization).GetTeamTokens()).ToDataRes(types.Array(types.Resource("tfe.teamToken")))
 	},
+	"tfe.organization.agentPools": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTfeOrganization).GetAgentPools()).ToDataRes(types.Array(types.Resource("tfe.agentPool")))
+	},
+	"tfe.organization.defaultAgentPool": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTfeOrganization).GetDefaultAgentPool()).ToDataRes(types.Resource("tfe.agentPool"))
+	},
+	"tfe.organization.policies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTfeOrganization).GetPolicies()).ToDataRes(types.Array(types.Resource("tfe.policy")))
+	},
 	"tfe.organizationMembership.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTfeOrganizationMembership).GetId()).ToDataRes(types.String)
 	},
@@ -360,6 +379,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"tfe.teamAccess.permissions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTfeTeamAccess).GetPermissions()).ToDataRes(types.Dict)
 	},
+	"tfe.teamAccess.canApply": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTfeTeamAccess).GetCanApply()).ToDataRes(types.Bool)
+	},
 	"tfe.teamAccess.team": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTfeTeamAccess).GetTeam()).ToDataRes(types.Resource("tfe.team"))
 	},
@@ -377,6 +399,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"tfe.teamProjectAccess.workspaceAccess": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTfeTeamProjectAccess).GetWorkspaceAccess()).ToDataRes(types.Dict)
+	},
+	"tfe.teamProjectAccess.canApply": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTfeTeamProjectAccess).GetCanApply()).ToDataRes(types.Bool)
 	},
 	"tfe.teamProjectAccess.team": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTfeTeamProjectAccess).GetTeam()).ToDataRes(types.Resource("tfe.team"))
@@ -497,6 +522,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"tfe.workspace.sshKey": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTfeWorkspace).GetSshKey()).ToDataRes(types.Resource("tfe.sshKey"))
+	},
+	"tfe.workspace.agentPool": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTfeWorkspace).GetAgentPool()).ToDataRes(types.Resource("tfe.agentPool"))
 	},
 	"tfe.workspace.currentRun": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTfeWorkspace).GetCurrentRun()).ToDataRes(types.Resource("tfe.run"))
@@ -638,6 +666,63 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"tfe.policySet.excludedWorkspaces": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTfePolicySet).GetExcludedWorkspaces()).ToDataRes(types.Array(types.Resource("tfe.workspace")))
+	},
+	"tfe.policySet.policies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTfePolicySet).GetPolicies()).ToDataRes(types.Array(types.Resource("tfe.policy")))
+	},
+	"tfe.policy.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTfePolicy).GetId()).ToDataRes(types.String)
+	},
+	"tfe.policy.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTfePolicy).GetName()).ToDataRes(types.String)
+	},
+	"tfe.policy.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTfePolicy).GetDescription()).ToDataRes(types.String)
+	},
+	"tfe.policy.kind": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTfePolicy).GetKind()).ToDataRes(types.String)
+	},
+	"tfe.policy.enforcementLevel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTfePolicy).GetEnforcementLevel()).ToDataRes(types.String)
+	},
+	"tfe.policy.blocking": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTfePolicy).GetBlocking()).ToDataRes(types.Bool)
+	},
+	"tfe.policy.policySetCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTfePolicy).GetPolicySetCount()).ToDataRes(types.Int)
+	},
+	"tfe.policy.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTfePolicy).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"tfe.policy.policySets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTfePolicy).GetPolicySets()).ToDataRes(types.Array(types.Resource("tfe.policySet")))
+	},
+	"tfe.agentPool.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTfeAgentPool).GetId()).ToDataRes(types.String)
+	},
+	"tfe.agentPool.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTfeAgentPool).GetName()).ToDataRes(types.String)
+	},
+	"tfe.agentPool.agentCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTfeAgentPool).GetAgentCount()).ToDataRes(types.Int)
+	},
+	"tfe.agentPool.organizationScoped": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTfeAgentPool).GetOrganizationScoped()).ToDataRes(types.Bool)
+	},
+	"tfe.agentPool.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTfeAgentPool).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"tfe.agentPool.workspaces": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTfeAgentPool).GetWorkspaces()).ToDataRes(types.Array(types.Resource("tfe.workspace")))
+	},
+	"tfe.agentPool.allowedWorkspaces": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTfeAgentPool).GetAllowedWorkspaces()).ToDataRes(types.Array(types.Resource("tfe.workspace")))
+	},
+	"tfe.agentPool.allowedProjects": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTfeAgentPool).GetAllowedProjects()).ToDataRes(types.Array(types.Resource("tfe.project")))
+	},
+	"tfe.agentPool.excludedWorkspaces": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTfeAgentPool).GetExcludedWorkspaces()).ToDataRes(types.Array(types.Resource("tfe.workspace")))
 	},
 	"tfe.oauthClient.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTfeOauthClient).GetId()).ToDataRes(types.String)
@@ -869,6 +954,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlTfeOrganization).TeamTokens, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"tfe.organization.agentPools": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTfeOrganization).AgentPools, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tfe.organization.defaultAgentPool": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTfeOrganization).DefaultAgentPool, ok = plugin.RawToTValue[*mqlTfeAgentPool](v.Value, v.Error)
+		return
+	},
+	"tfe.organization.policies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTfeOrganization).Policies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"tfe.organizationMembership.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTfeOrganizationMembership).__id, ok = v.Value.(string)
 		return
@@ -989,6 +1086,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlTfeTeamAccess).Permissions, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
+	"tfe.teamAccess.canApply": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTfeTeamAccess).CanApply, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"tfe.teamAccess.team": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTfeTeamAccess).Team, ok = plugin.RawToTValue[*mqlTfeTeam](v.Value, v.Error)
 		return
@@ -1015,6 +1116,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"tfe.teamProjectAccess.workspaceAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTfeTeamProjectAccess).WorkspaceAccess, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"tfe.teamProjectAccess.canApply": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTfeTeamProjectAccess).CanApply, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"tfe.teamProjectAccess.team": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1183,6 +1288,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"tfe.workspace.sshKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTfeWorkspace).SshKey, ok = plugin.RawToTValue[*mqlTfeSshKey](v.Value, v.Error)
+		return
+	},
+	"tfe.workspace.agentPool": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTfeWorkspace).AgentPool, ok = plugin.RawToTValue[*mqlTfeAgentPool](v.Value, v.Error)
 		return
 	},
 	"tfe.workspace.currentRun": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1387,6 +1496,90 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"tfe.policySet.excludedWorkspaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTfePolicySet).ExcludedWorkspaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tfe.policySet.policies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTfePolicySet).Policies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tfe.policy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTfePolicy).__id, ok = v.Value.(string)
+		return
+	},
+	"tfe.policy.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTfePolicy).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tfe.policy.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTfePolicy).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tfe.policy.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTfePolicy).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tfe.policy.kind": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTfePolicy).Kind, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tfe.policy.enforcementLevel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTfePolicy).EnforcementLevel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tfe.policy.blocking": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTfePolicy).Blocking, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tfe.policy.policySetCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTfePolicy).PolicySetCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tfe.policy.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTfePolicy).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tfe.policy.policySets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTfePolicy).PolicySets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tfe.agentPool.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTfeAgentPool).__id, ok = v.Value.(string)
+		return
+	},
+	"tfe.agentPool.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTfeAgentPool).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tfe.agentPool.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTfeAgentPool).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tfe.agentPool.agentCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTfeAgentPool).AgentCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tfe.agentPool.organizationScoped": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTfeAgentPool).OrganizationScoped, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tfe.agentPool.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTfeAgentPool).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tfe.agentPool.workspaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTfeAgentPool).Workspaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tfe.agentPool.allowedWorkspaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTfeAgentPool).AllowedWorkspaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tfe.agentPool.allowedProjects": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTfeAgentPool).AllowedProjects, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tfe.agentPool.excludedWorkspaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTfeAgentPool).ExcludedWorkspaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"tfe.oauthClient.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1673,6 +1866,9 @@ type mqlTfeOrganization struct {
 	SshKeys                                           plugin.TValue[[]any]
 	Token                                             plugin.TValue[*mqlTfeOrganizationToken]
 	TeamTokens                                        plugin.TValue[[]any]
+	AgentPools                                        plugin.TValue[[]any]
+	DefaultAgentPool                                  plugin.TValue[*mqlTfeAgentPool]
+	Policies                                          plugin.TValue[[]any]
 }
 
 // createTfeOrganization creates a new instance of this resource
@@ -1952,6 +2148,54 @@ func (c *mqlTfeOrganization) GetTeamTokens() *plugin.TValue[[]any] {
 		}
 
 		return c.teamTokens()
+	})
+}
+
+func (c *mqlTfeOrganization) GetAgentPools() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AgentPools, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tfe.organization", c.__id, "agentPools")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.agentPools()
+	})
+}
+
+func (c *mqlTfeOrganization) GetDefaultAgentPool() *plugin.TValue[*mqlTfeAgentPool] {
+	return plugin.GetOrCompute[*mqlTfeAgentPool](&c.DefaultAgentPool, func() (*mqlTfeAgentPool, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tfe.organization", c.__id, "defaultAgentPool")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTfeAgentPool), nil
+			}
+		}
+
+		return c.defaultAgentPool()
+	})
+}
+
+func (c *mqlTfeOrganization) GetPolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Policies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tfe.organization", c.__id, "policies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.policies()
 	})
 }
 
@@ -2267,6 +2511,7 @@ type mqlTfeTeamAccess struct {
 	Id          plugin.TValue[string]
 	Access      plugin.TValue[string]
 	Permissions plugin.TValue[any]
+	CanApply    plugin.TValue[bool]
 	Team        plugin.TValue[*mqlTfeTeam]
 	Workspace   plugin.TValue[*mqlTfeWorkspace]
 }
@@ -2315,6 +2560,10 @@ func (c *mqlTfeTeamAccess) GetPermissions() *plugin.TValue[any] {
 	return &c.Permissions
 }
 
+func (c *mqlTfeTeamAccess) GetCanApply() *plugin.TValue[bool] {
+	return &c.CanApply
+}
+
 func (c *mqlTfeTeamAccess) GetTeam() *plugin.TValue[*mqlTfeTeam] {
 	return plugin.GetOrCompute[*mqlTfeTeam](&c.Team, func() (*mqlTfeTeam, error) {
 		if c.MqlRuntime.HasRecording {
@@ -2356,6 +2605,7 @@ type mqlTfeTeamProjectAccess struct {
 	Access          plugin.TValue[string]
 	ProjectAccess   plugin.TValue[any]
 	WorkspaceAccess plugin.TValue[any]
+	CanApply        plugin.TValue[bool]
 	Team            plugin.TValue[*mqlTfeTeam]
 	Project         plugin.TValue[*mqlTfeProject]
 }
@@ -2406,6 +2656,10 @@ func (c *mqlTfeTeamProjectAccess) GetProjectAccess() *plugin.TValue[any] {
 
 func (c *mqlTfeTeamProjectAccess) GetWorkspaceAccess() *plugin.TValue[any] {
 	return &c.WorkspaceAccess
+}
+
+func (c *mqlTfeTeamProjectAccess) GetCanApply() *plugin.TValue[bool] {
+	return &c.CanApply
 }
 
 func (c *mqlTfeTeamProjectAccess) GetTeam() *plugin.TValue[*mqlTfeTeam] {
@@ -2574,6 +2828,7 @@ type mqlTfeWorkspace struct {
 	VcsOauthClient              plugin.TValue[*mqlTfeOauthClient]
 	Project                     plugin.TValue[*mqlTfeProject]
 	SshKey                      plugin.TValue[*mqlTfeSshKey]
+	AgentPool                   plugin.TValue[*mqlTfeAgentPool]
 	CurrentRun                  plugin.TValue[*mqlTfeRun]
 	Variables                   plugin.TValue[[]any]
 	VariableSets                plugin.TValue[[]any]
@@ -2782,6 +3037,22 @@ func (c *mqlTfeWorkspace) GetSshKey() *plugin.TValue[*mqlTfeSshKey] {
 		}
 
 		return c.sshKey()
+	})
+}
+
+func (c *mqlTfeWorkspace) GetAgentPool() *plugin.TValue[*mqlTfeAgentPool] {
+	return plugin.GetOrCompute[*mqlTfeAgentPool](&c.AgentPool, func() (*mqlTfeAgentPool, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tfe.workspace", c.__id, "agentPool")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTfeAgentPool), nil
+			}
+		}
+
+		return c.agentPool()
 	})
 }
 
@@ -3161,6 +3432,7 @@ type mqlTfePolicySet struct {
 	Workspaces         plugin.TValue[[]any]
 	Projects           plugin.TValue[[]any]
 	ExcludedWorkspaces plugin.TValue[[]any]
+	Policies           plugin.TValue[[]any]
 }
 
 // createTfePolicySet creates a new instance of this resource
@@ -3291,6 +3563,250 @@ func (c *mqlTfePolicySet) GetExcludedWorkspaces() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.ExcludedWorkspaces, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
 			d, err := c.MqlRuntime.FieldResourceFromRecording("tfe.policySet", c.__id, "excludedWorkspaces")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.excludedWorkspaces()
+	})
+}
+
+func (c *mqlTfePolicySet) GetPolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Policies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tfe.policySet", c.__id, "policies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.policies()
+	})
+}
+
+// mqlTfePolicy for the tfe.policy resource
+type mqlTfePolicy struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTfePolicyInternal
+	Id               plugin.TValue[string]
+	Name             plugin.TValue[string]
+	Description      plugin.TValue[string]
+	Kind             plugin.TValue[string]
+	EnforcementLevel plugin.TValue[string]
+	Blocking         plugin.TValue[bool]
+	PolicySetCount   plugin.TValue[int64]
+	UpdatedAt        plugin.TValue[*time.Time]
+	PolicySets       plugin.TValue[[]any]
+}
+
+// createTfePolicy creates a new instance of this resource
+func createTfePolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTfePolicy{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tfe.policy", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTfePolicy) MqlName() string {
+	return "tfe.policy"
+}
+
+func (c *mqlTfePolicy) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTfePolicy) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlTfePolicy) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTfePolicy) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlTfePolicy) GetKind() *plugin.TValue[string] {
+	return &c.Kind
+}
+
+func (c *mqlTfePolicy) GetEnforcementLevel() *plugin.TValue[string] {
+	return &c.EnforcementLevel
+}
+
+func (c *mqlTfePolicy) GetBlocking() *plugin.TValue[bool] {
+	return &c.Blocking
+}
+
+func (c *mqlTfePolicy) GetPolicySetCount() *plugin.TValue[int64] {
+	return &c.PolicySetCount
+}
+
+func (c *mqlTfePolicy) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlTfePolicy) GetPolicySets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PolicySets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tfe.policy", c.__id, "policySets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.policySets()
+	})
+}
+
+// mqlTfeAgentPool for the tfe.agentPool resource
+type mqlTfeAgentPool struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTfeAgentPoolInternal
+	Id                 plugin.TValue[string]
+	Name               plugin.TValue[string]
+	AgentCount         plugin.TValue[int64]
+	OrganizationScoped plugin.TValue[bool]
+	CreatedAt          plugin.TValue[*time.Time]
+	Workspaces         plugin.TValue[[]any]
+	AllowedWorkspaces  plugin.TValue[[]any]
+	AllowedProjects    plugin.TValue[[]any]
+	ExcludedWorkspaces plugin.TValue[[]any]
+}
+
+// createTfeAgentPool creates a new instance of this resource
+func createTfeAgentPool(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTfeAgentPool{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tfe.agentPool", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTfeAgentPool) MqlName() string {
+	return "tfe.agentPool"
+}
+
+func (c *mqlTfeAgentPool) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTfeAgentPool) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlTfeAgentPool) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTfeAgentPool) GetAgentCount() *plugin.TValue[int64] {
+	return &c.AgentCount
+}
+
+func (c *mqlTfeAgentPool) GetOrganizationScoped() *plugin.TValue[bool] {
+	return &c.OrganizationScoped
+}
+
+func (c *mqlTfeAgentPool) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlTfeAgentPool) GetWorkspaces() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Workspaces, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tfe.agentPool", c.__id, "workspaces")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.workspaces()
+	})
+}
+
+func (c *mqlTfeAgentPool) GetAllowedWorkspaces() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AllowedWorkspaces, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tfe.agentPool", c.__id, "allowedWorkspaces")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.allowedWorkspaces()
+	})
+}
+
+func (c *mqlTfeAgentPool) GetAllowedProjects() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AllowedProjects, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tfe.agentPool", c.__id, "allowedProjects")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.allowedProjects()
+	})
+}
+
+func (c *mqlTfeAgentPool) GetExcludedWorkspaces() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ExcludedWorkspaces, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tfe.agentPool", c.__id, "excludedWorkspaces")
 			if err != nil {
 				return nil, err
 			}
