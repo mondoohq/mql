@@ -280,6 +280,7 @@ PROVIDERS := \
 	keycloak \
 	kustomize \
 	ldap \
+	launchdarkly \
 	linode \
 	mikrotik \
 	mistral \

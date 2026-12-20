@@ -1,0 +1,406 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+import core
+
+option provider = "go.mondoo.com/mql/providers/launchdarkly"
+option go_package = "go.mondoo.com/mql/providers/launchdarkly/resources"
+option root = "launchdarkly"
+
+// LaunchDarkly account
+//
+// The LaunchDarkly account that the configured access token belongs to.
+// Exposes the account's `members`, `teams`, `customRoles`, `accessTokens`,
+// `projects` with their environments and feature flags, `webhooks`,
+// `relayProxyConfigurations`, the `ipAllowlist` and a bounded window of the
+// `auditLog`. Secret values (access tokens, SDK keys, mobile keys, Relay Proxy
+// keys, webhook signing secrets) are never read into any field.
+launchdarkly @defaults("accountId") @maturity("experimental") @root {
+  // Account ID
+  accountId string
+  // How the scan authenticated, for example "token"
+  authKind string
+  // Kind of access token the scan authenticated with, for example "personal" or "service"
+  tokenKind string
+  // Account members
+  members() []launchdarkly.member
+  // Teams
+  teams() []launchdarkly.team
+  // Custom roles
+  customRoles() []launchdarkly.customRole
+  // API access tokens, metadata only
+  //
+  // Personal tokens of other members are listed only when the scanning token has the Admin role.
+  accessTokens() []launchdarkly.accessToken
+  // Projects
+  projects() []launchdarkly.project
+  // Webhooks
+  webhooks() []launchdarkly.webhook
+  // Relay Proxy configurations, metadata only
+  relayProxyConfigurations() []launchdarkly.relayProxyConfiguration
+  // IP allowlist settings of the account
+  ipAllowlist() launchdarkly.ipAllowlist
+  // Audit log entries of the last 7 days
+  //
+  // At most the 200 newest entries of the window are read.
+  auditLog() []launchdarkly.auditLogEntry
+}
+
+// LaunchDarkly account IP allowlist
+//
+// Whether the account restricts UI sessions and API token use to a list of
+// IP addresses, and the configured `entries`. The IP allowlist is a
+// LaunchDarkly beta API that is available only on some plans.
+private launchdarkly.ipAllowlist @defaults("sessionAllowlistEnabled apiTokenAllowlistEnabled") @maturity("experimental") {
+  // Whether UI sessions are restricted to the allowlisted addresses
+  sessionAllowlistEnabled bool
+  // Whether API access tokens are restricted to the allowlisted addresses
+  apiTokenAllowlistEnabled bool
+  // Allowlisted addresses
+  //
+  // Each entry has `id`, `ipAddress` (an address or CIDR range), `description`, `createdAt` and `updatedAt`.
+  entries []dict
+}
+
+// LaunchDarkly account member
+//
+// A member of the LaunchDarkly account, with the base `role`, the assigned
+// `customRoles`, the `teams` the member belongs to, multi-factor
+// authentication status (`mfa`, `mfaEnabled`, `mfaEnforced`) and `lastSeenAt`,
+// for audits such as members without MFA or inactive members with the
+// Admin role. The `id` or the `email` field selects a member, for example
+// `launchdarkly.member(email: "ada@example.com")`.
+launchdarkly.member @defaults("email role mfa") @maturity("experimental") {
+  init(id? string, email? string)
+  // Member ID
+  id string
+  // Email address
+  email string
+  // First name
+  firstName string
+  // Last name
+  lastName string
+  // Base role
+  //
+  // One of reader, writer, admin, owner or no_access. Members whose access comes only from custom roles have no_access.
+  role string
+  // Custom roles assigned to the member in addition to the base role
+  customRoles() []launchdarkly.customRole
+  // Role attributes that scope the member's roles, keyed by attribute name
+  roleAttributes map[string][]string
+  // Teams the member belongs to
+  teams() []launchdarkly.team
+  // Multi-factor authentication status, for example "enabled" or "disabled"
+  mfa string
+  // Whether multi-factor authentication is enabled for the member
+  mfaEnabled bool
+  // Whether the account enforces multi-factor authentication for the member
+  mfaEnforced bool
+  // Whether the member has not yet accepted the invitation
+  pendingInvite bool
+  // Whether the member has verified their email address
+  verified bool
+  // Whether the member has a password set, as opposed to signing in only through SSO or OAuth
+  hasPassword bool
+  // OAuth providers the member signs in with
+  oauthProviders []string
+  // Last time the member was active
+  lastSeenAt time
+  // Time the member was created
+  createdAt time
+}
+
+// LaunchDarkly team
+//
+// A team of account members. The team's `customRoles` apply to every member,
+// and `maintainers` can add and remove members. The `key` field selects the
+// team, for example `launchdarkly.team(key: "platform")`.
+launchdarkly.team @defaults("key name") @maturity("experimental") {
+  init(key string)
+  // Team key
+  key string
+  // Team name
+  name string
+  // Team description
+  description string
+  // Whether the team is synced from an identity provider through SCIM
+  idpSynced bool
+  // Role attributes that scope the team's roles, keyed by attribute name
+  roleAttributes map[string][]string
+  // Members of the team
+  members() []launchdarkly.member
+  // Members who can add and remove team members
+  maintainers() []launchdarkly.member
+  // Custom roles assigned to the team
+  customRoles() []launchdarkly.customRole
+  // Time the team was created
+  createdAt time
+  // Time the team was last modified
+  updatedAt time
+}
+
+// LaunchDarkly custom role
+//
+// A custom role, its `policyStatements`, and the `members`, `teams` and
+// `accessTokens` that act with it. Each policy statement has an `effect`
+// (allow or deny), `actions` or `notActions`, and `resources` or
+// `notResources` written as LaunchDarkly resource specifiers, for example
+// `proj/*:env/production:flag/*`. The `key` or the `id` field selects a role,
+// for example `launchdarkly.customRole(key: "release-managers")`.
+launchdarkly.customRole @defaults("key name") @maturity("experimental") {
+  init(id? string, key? string)
+  // Custom role ID
+  id string
+  // Custom role key
+  key string
+  // Custom role name
+  name string
+  // Custom role description
+  description string
+  // Base permissions of the role, for example "reader" or "no_access"
+  basePermissions string
+  // Resource category the role applies to, for example "flag" or "project"
+  resourceCategory string
+  // Policy statements
+  //
+  // Each statement has `effect`, `actions`, `notActions`, `resources` and `notResources`.
+  policyStatements []dict
+  // Account members the role is assigned to directly
+  members() []launchdarkly.member
+  // Teams the role is assigned to
+  teams() []launchdarkly.team
+  // Access tokens that act with the role
+  accessTokens() []launchdarkly.accessToken
+}
+
+// LaunchDarkly API access token
+//
+// Metadata of a personal or service API access token: its base `role`,
+// `customRoles` or `inlineRoles` policy, whether it is a `serviceToken`, the
+// `owner` member, and when it was last used. The token value is never
+// read. The `id` field selects a token, for example
+// `launchdarkly.accessToken(id: "61e5b0b7a1d4c2001a2b3c4d")`.
+launchdarkly.accessToken @defaults("name role serviceToken lastUsedAt") @maturity("experimental") {
+  init(id string)
+  // Access token ID
+  id string
+  // Token name
+  name string
+  // Token description
+  description string
+  // Base role of the token, for example "reader", "writer" or "admin"
+  role string
+  // Custom roles the token acts with
+  customRoles() []launchdarkly.customRole
+  // Inline policy statements the token acts with
+  //
+  // Each statement has `effect`, `actions`, `notActions`, `resources` and `notResources`.
+  inlineRoles []dict
+  // Whether the token is a service token, which is not tied to a member's permissions
+  serviceToken bool
+  // API version the token uses by default
+  defaultApiVersion int
+  // Member who owns the token
+  owner() launchdarkly.member
+  // Time the token was created
+  createdAt time
+  // Time the token was last modified
+  updatedAt time
+  // Last time the token was used, null if it has never been used
+  lastUsedAt time
+  // Time the token expires, null if it does not expire
+  expiresAt time
+}
+
+// LaunchDarkly project
+//
+// A project with its `environments` and `featureFlags`. The `key` field
+// selects the project, for example `launchdarkly.project(key: "default")`.
+launchdarkly.project @defaults("key name") @maturity("experimental") {
+  init(key string)
+  // Project ID
+  id string
+  // Project key
+  key string
+  // Project name
+  name string
+  // Tags
+  tags []string
+  // Whether new flags are available to client-side SDKs through the environment ID by default
+  defaultClientSideUsingEnvironmentId bool
+  // Whether new flags are available to mobile SDKs through the mobile key by default
+  defaultClientSideUsingMobileKey bool
+  // Environments of the project
+  environments() []launchdarkly.environment
+  // Feature flags of the project, including archived flags
+  featureFlags() []launchdarkly.featureFlag
+}
+
+// LaunchDarkly environment
+//
+// An environment of a project with its change-control settings: whether
+// changes need a comment (`requireComments`) or a confirmation
+// (`confirmChanges`), whether the environment is `critical`, and its approval
+// settings (`approvalRequired`, `approvalMinNumApprovals` and related fields).
+// SDK keys and mobile keys are never read.
+private launchdarkly.environment @defaults("key name critical approvalRequired") @maturity("experimental") {
+  // Environment ID
+  id string
+  // Environment key
+  key string
+  // Environment name
+  name string
+  // Project the environment belongs to
+  project() launchdarkly.project
+  // Color shown in the LaunchDarkly UI, as a hex code
+  color string
+  // Time in minutes that client-side SDKs cache flag values
+  defaultTtlMinutes int
+  // Whether secure mode is on, which makes client-side SDKs prove the context they evaluate for
+  secureMode bool
+  // Whether data export and experimentation events are sent for every flag by default
+  defaultTrackEvents bool
+  // Whether changes to flags and segments require a comment
+  requireComments bool
+  // Whether changes to flags and segments require confirmation
+  confirmChanges bool
+  // Whether the environment is marked critical
+  critical bool
+  // Tags
+  tags []string
+  // Whether flag changes require approval, null if approval settings are not configured
+  approvalRequired bool
+  // Minimum number of approvals a flag change needs
+  approvalMinNumApprovals int
+  // Whether a member can approve their own request
+  approvalCanReviewOwnRequest bool
+  // Whether a declined change can still be applied
+  approvalCanApplyDeclinedChanges bool
+  // Whether pending changes can bypass approvals
+  approvalBypassForPendingChanges bool
+  // Whether approved changes are applied automatically
+  approvalAutoApplyApprovedChanges bool
+  // Tags of flags whose changes require approval; when empty, changes to all flags do
+  approvalRequiredTags []string
+  // Approval service, for example "launchdarkly" or an external change management service
+  approvalServiceKind string
+  // Approval settings per resource kind other than flags, keyed by resource kind, for example "segment"
+  //
+  // Each value has `required`, `minNumApprovals`, `canReviewOwnRequest`, `canApplyDeclinedChanges`, `bypassForPendingChanges`, `autoApplyApprovedChanges`, `requiredTags` and `serviceKind`.
+  resourceApprovalSettings map[string]dict
+}
+
+// LaunchDarkly feature flag
+//
+// Summary of a feature flag: key, kind, whether it is `temporary`,
+// `archived` or `deprecated`, its tags and its `maintainer` or
+// `maintainerTeam`. Targeting rules are not read.
+private launchdarkly.featureFlag @defaults("key temporary archived") @maturity("experimental") {
+  // Flag key
+  key string
+  // Flag name
+  name string
+  // Flag description
+  description string
+  // Flag kind, either "boolean" or "multivariate"
+  kind string
+  // Project the flag belongs to
+  project() launchdarkly.project
+  // Whether the flag is temporary, as opposed to permanent
+  temporary bool
+  // Whether the flag is archived
+  archived bool
+  // Whether the flag is deprecated
+  deprecated bool
+  // Tags
+  tags []string
+  // Member who maintains the flag
+  maintainer() launchdarkly.member
+  // Team that maintains the flag
+  maintainerTeam() launchdarkly.team
+  // Time the flag was created
+  createdAt time
+  // Time the flag was archived, null if it is not archived
+  archivedAt time
+}
+
+// LaunchDarkly Relay Proxy configuration
+//
+// Metadata of a Relay Proxy automatic configuration: its `name`, the
+// `policy` that selects the environments it serves, and the member who
+// created it (`createdBy`). The configuration key is never read. The `id`
+// field selects a configuration, for example `launchdarkly.relayProxyConfiguration(id: "61e5b0b7a1d4c2001a2b3c4d")`.
+launchdarkly.relayProxyConfiguration @defaults("name") @maturity("experimental") {
+  init(id string)
+  // Configuration ID
+  id string
+  // Configuration name
+  name string
+  // Policy statements that select the environments the Relay Proxy serves
+  //
+  // Each statement has `effect`, `actions`, `notActions`, `resources` and `notResources`.
+  policy []dict
+  // Member who created the configuration
+  createdBy() launchdarkly.member
+  // Time the configuration was created
+  createdAt time
+  // Time the configuration was last modified
+  updatedAt time
+}
+
+// LaunchDarkly webhook
+//
+// A webhook that LaunchDarkly calls on account changes: whether it is `active`,
+// whether its payloads are `signed`, the `urlHost` it delivers to, and the
+// policy `statements` that select the changes it receives. Neither the
+// signing secret nor the full URL, which may carry credentials, is read. The
+// `id` field selects a webhook, for example
+// `launchdarkly.webhook(id: "61e5b0b7a1d4c2001a2b3c4d")`.
+launchdarkly.webhook @defaults("name urlHost active signed") @maturity("experimental") {
+  init(id string)
+  // Webhook ID
+  id string
+  // Webhook name
+  name string
+  // Host name the webhook delivers to
+  urlHost string
+  // URL scheme the webhook delivers with, for example "https"
+  urlScheme string
+  // Whether the webhook is enabled
+  active bool
+  // Whether the webhook has a signing secret, so receivers can verify its payloads
+  signed bool
+  // Tags
+  tags []string
+  // Policy statements that select the changes the webhook receives, empty if it receives every change
+  //
+  // Each statement has `effect`, `actions`, `notActions`, `resources` and `notResources`.
+  statements []dict
+}
+
+// LaunchDarkly audit log entry
+//
+// A change recorded in the account's audit log: when it happened, the kind
+// of resource that changed, a short description, the member who made it
+// (`actor`, with `actorEmail` for members no longer in the account) and the
+// `accessToken` it was made with.
+private launchdarkly.auditLogEntry @defaults("createdAt kind shortDescription") @maturity("experimental") {
+  // Audit log entry ID
+  id string
+  // Time of the change
+  createdAt time
+  // Kind of the changed resource, for example "flag", "member" or "token"
+  kind string
+  // Name of the changed resource
+  name string
+  // Short description of the change
+  shortDescription string
+  // Comment the member left with the change
+  comment string
+  // Member who made the change
+  actor() launchdarkly.member
+  // Email address of the member who made the change
+  actorEmail string
+  // Access token the change was made with
+  accessToken() launchdarkly.accessToken
+}

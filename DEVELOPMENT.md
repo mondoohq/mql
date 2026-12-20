@@ -329,6 +329,7 @@ use (
    ./mql/providers/k8s
    ./mql/providers/keycloak
    ./mql/providers/ldap
+   ./mql/providers/launchdarkly
    ./mql/providers/linode
    ./mql/providers/mikrotik
    ./mql/providers/mistral

@@ -120,6 +120,7 @@ PROVIDER_PREFIXES = {
     "databricks":     ("github.com/databricks/databricks-sdk-go",),
     "datadog":        ("github.com/DataDog/",),
     "cloudflare":     ("github.com/cloudflare/cloudflare-go",),
+    "launchdarkly":   ("github.com/launchdarkly/api-client-go",),
     "tailscale":      ("tailscale.com/",),
 
     # --- data platforms ---
