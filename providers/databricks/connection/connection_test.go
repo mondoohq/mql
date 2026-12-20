@@ -130,6 +130,7 @@ func TestResolvePlane(t *testing.T) {
 		{"nothing set", "", config.Config{}, PlaneWorkspace},
 		{"aws account host", "", config.Config{Host: "https://accounts.cloud.databricks.com"}, PlaneAccount},
 		{"azure account host without scheme", "", config.Config{Host: "accounts.azuredatabricks.net"}, PlaneAccount},
+		{"account host in upper case", "", config.Config{Host: "HTTPS://Accounts.cloud.databricks.com"}, PlaneAccount},
 		{"workspace host with account id", "", config.Config{Host: "https://adb-1.11.azuredatabricks.net", AccountID: "a"}, PlaneWorkspace},
 	}
 	for _, tc := range cases {

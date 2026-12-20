@@ -209,12 +209,9 @@ func resolvePlane(explicit string, cfg *config.Config) string {
 		}
 		return PlaneWorkspace
 	}
-	host := cfg.Host
-	if !strings.Contains(host, "://") {
-		host = "https://" + host
-	}
 	// Account console hosts, the same prefixes the SDK checks.
-	if strings.HasPrefix(host, "https://accounts.") || strings.HasPrefix(host, "https://accounts-dod.") {
+	h := hostname(cfg.Host)
+	if strings.HasPrefix(h, "accounts.") || strings.HasPrefix(h, "accounts-dod.") {
 		return PlaneAccount
 	}
 	return PlaneWorkspace
