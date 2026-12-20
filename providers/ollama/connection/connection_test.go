@@ -272,7 +272,8 @@ func TestNewOllamaConnectionTokenAllowed(t *testing.T) {
 // Synthetic: without a token there is nothing to leak, so a scheme-less remote
 // host is accepted as before.
 func TestNewOllamaConnectionNoTokenOverHTTP(t *testing.T) {
-	t.Setenv("OLLAMA_API_TOKEN", "")
+	t.Setenv(EnvAPIKey, "")
+	t.Setenv(EnvDeprecatedToken, "")
 	conn, err := NewOllamaConnection(1, &inventory.Asset{}, &inventory.Config{Options: map[string]string{HostOption: "10.0.0.5:11434"}})
 	require.NoError(t, err)
 	assert.Equal(t, "http://10.0.0.5:11434", conn.Host())
@@ -641,4 +642,26 @@ func TestForeignHostStatusUnreachableHost(t *testing.T) {
 
 	_, err := testConnection(t, url).ForeignHostStatus(t.Context())
 	assert.Error(t, err, "a transport failure must surface, never read as the host check being absent")
+}
+
+func TestTokenFromEnv(t *testing.T) {
+	// Synthetic: which variable supplies the key; OLLAMA_API_TOKEN is the one that warns.
+	tests := []struct {
+		name      string
+		env       map[string]string
+		wantToken string
+		wantName  string
+	}{
+		{"none set", map[string]string{}, "", ""},
+		{"vendor variable wins", map[string]string{EnvAPIKey: "new", EnvDeprecatedToken: "old"}, "new", EnvAPIKey},
+		{"deprecated variable", map[string]string{EnvDeprecatedToken: "old"}, "old", EnvDeprecatedToken},
+		{"blank vendor variable is unset", map[string]string{EnvAPIKey: " ", EnvDeprecatedToken: "old"}, "old", EnvDeprecatedToken},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			token, name := tokenFromEnv(func(k string) string { return tt.env[k] })
+			assert.Equal(t, tt.wantToken, token)
+			assert.Equal(t, tt.wantName, name)
+		})
+	}
 }

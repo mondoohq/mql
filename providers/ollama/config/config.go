@@ -38,7 +38,7 @@ Notes:
   Without the host flag, Ollama is queried at http://localhost:11434. You can also set
   the OLLAMA_HOST environment variable. Both accept the same forms Ollama does: a URL,
   a host, or host:port, with port 11434 when none is given. A bind address such as
-  0.0.0.0 is queried over loopback. Use the token flag, or OLLAMA_API_TOKEN, to
+  0.0.0.0 is queried over loopback. Use the token flag, or OLLAMA_API_KEY, to
   authenticate against a cloud-hosted Ollama instance.
 `,
 			Discovery: []string{},
@@ -51,7 +51,7 @@ Notes:
 				{
 					Long: "token",
 					Type: plugin.FlagType_String,
-					Desc: "Ollama API token for cloud authentication (or set OLLAMA_API_TOKEN env var)",
+					Desc: "Ollama API token for cloud authentication (or set OLLAMA_API_KEY env var)",
 				},
 				{
 					Long: "insecure",
