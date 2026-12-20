@@ -6,7 +6,6 @@ package provider
 import (
 	"context"
 	"errors"
-	"os"
 	"strings"
 
 	"go.mondoo.com/mql/llx"
@@ -41,81 +40,39 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 		Options: make(map[string]string),
 	}
 
-	// flag parsing
-	token := ""
-	if x, ok := flags["token"]; ok && len(x.Value) != 0 {
-		token = string(x.Value)
-	}
-	if token == "" {
-		// aligns the handling with https://github.com/okta/terraform-provider-okta/blob/03be7cc28de0a9259a48f424c9411cc1c2708c2e/website/docs/index.html.markdown?plain=1#L64-L68
-		token = os.Getenv("OKTA_API_TOKEN")
-	}
-	if token == "" {
-		token = os.Getenv("OKTA_TOKEN")
-	}
-
 	// Service app credentials are the alternative to an API token. An SSWS
 	// token carries the full privileges of the admin who minted it, so orgs
 	// that require least privilege authenticate a scoped service app with a
 	// private key JWT instead. The environment variable names match the ones
-	// the Okta Terraform provider reads, so an org that already configures one
-	// does not need a second set.
-	clientID := flagOrEnv(flags, "client-id", "OKTA_API_CLIENT_ID")
-	privateKeyID := flagOrEnv(flags, "private-key-id", "OKTA_API_PRIVATE_KEY_ID")
-	scopes := flagOrEnv(flags, "scopes", "OKTA_API_SCOPES")
-	privateKey := flagOrEnv(flags, "private-key", "OKTA_API_PRIVATE_KEY")
+	// the Okta Terraform provider and the Okta Go SDK read, so an org that
+	// already configures either does not need a second set.
+	settings, err := defaultSettingsSources.resolveSettings(flags)
+	if err != nil {
+		return nil, err
+	}
 
-	switch {
-	case privateKey != "":
+	switch settings.authorizationMode {
+	case authModePrivateKey:
 		// The value is either the PEM itself or a path to it, matching how the
 		// Okta Terraform provider accepts the same argument.
-		cred, err := privateKeyCredential(privateKey)
+		cred, err := privateKeyCredential(settings.privateKey)
 		if err != nil {
 			return nil, err
 		}
 		conf.Credentials = append(conf.Credentials, cred)
-		conf.Options["client-id"] = clientID
-		conf.Options["private-key-id"] = privateKeyID
-		conf.Options["scopes"] = scopes
-
-	case token != "":
-		conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential("", token))
-
+		conf.Options["client-id"] = settings.clientID
+		conf.Options["private-key-id"] = settings.privateKeyID
+		conf.Options["scopes"] = settings.scopes
 	default:
-		return nil, errors.New("no okta credentials provided, use --token (or OKTA_API_TOKEN) for an API token, or --client-id, --private-key, --private-key-id and --scopes (or OKTA_API_CLIENT_ID, OKTA_API_PRIVATE_KEY, OKTA_API_PRIVATE_KEY_ID and OKTA_API_SCOPES) for a service app")
+		conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential("", settings.token))
 	}
-
-	organization := ""
-	if x, ok := flags["organization"]; ok && len(x.Value) != 0 {
-		organization = string(x.Value)
-	}
-	if organization == "" {
-		// aligns the handling with https://github.com/okta/terraform-provider-okta/blob/03be7cc28de0a9259a48f424c9411cc1c2708c2e/website/docs/index.html.markdown?plain=1#L64-L68
-		orgName := os.Getenv("OKTA_ORG_NAME")
-		baseUrl := os.Getenv("OKTA_BASE_URL")
-		organization = strings.TrimSpace(orgName) + "." + strings.TrimSpace(baseUrl)
-	}
-	if organization == "" {
-		return nil, errors.New("okta provider requires an organization. please set option `organization` like `dev-123456.okta.com`")
-	}
-	if organization != "" {
-		conf.Options["organization"] = organization
-	}
+	conf.Options["organization"] = settings.organization
 
 	asset := inventory.Asset{
 		Connections: []*inventory.Config{conf},
 	}
 
 	return &plugin.ParseCLIRes{Asset: &asset}, nil
-}
-
-// flagOrEnv reads a CLI flag, falling back to an environment variable when the
-// flag was not given.
-func flagOrEnv(flags map[string]*llx.Primitive, flag, env string) string {
-	if x, ok := flags[flag]; ok && len(x.Value) != 0 {
-		return string(x.Value)
-	}
-	return os.Getenv(env)
 }
 
 // privateKeyCredential accepts the service app's key either as the PEM itself

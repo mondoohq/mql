@@ -34,6 +34,8 @@ To query an Okta organization, you need the organization's domain and credential
 
 There are two ways to authenticate. An API token is the simplest, but it inherits the privileges of the admin who created it. A service application authenticates with a private key JWT and holds only the scopes it was granted, so it can be limited to read-only access.
 
+Without flags, the provider reads the environment variables of the Okta Terraform provider (OKTA_ORG_NAME, OKTA_BASE_URL, OKTA_API_TOKEN, OKTA_API_CLIENT_ID, OKTA_API_PRIVATE_KEY, OKTA_API_PRIVATE_KEY_ID, OKTA_API_SCOPES), then those of the Okta SDKs (OKTA_CLIENT_ORGURL, OKTA_CLIENT_TOKEN, OKTA_CLIENT_AUTHORIZATIONMODE, OKTA_CLIENT_CLIENTID, OKTA_CLIENT_PRIVATEKEY, OKTA_CLIENT_PRIVATEKEYID, OKTA_CLIENT_SCOPES), then okta.client in ~/.okta/okta.yaml.
+
 Examples:
   cnspec shell okta -organization <okta-domain> -token <api-token>
 	cnspec scan okta -organization <okta-domain> -token <api-token>
@@ -45,37 +47,37 @@ Examples:
 					Long:    "organization",
 					Type:    plugin.FlagType_String,
 					Default: "",
-					Desc:    "The domain of the Okta organization to scan",
+					Desc:    "The domain of the Okta organization to scan, or set OKTA_ORG_NAME or OKTA_CLIENT_ORGURL",
 				},
 				{
 					Long:    "token",
 					Type:    plugin.FlagType_String,
 					Default: "",
-					Desc:    "Access token for the Okta organization",
+					Desc:    "API token for the Okta organization, or set OKTA_API_TOKEN or OKTA_CLIENT_TOKEN",
 				},
 				{
 					Long:    "client-id",
 					Type:    plugin.FlagType_String,
 					Default: "",
-					Desc:    "Client ID of the Okta service app to authenticate as",
+					Desc:    "Client ID of the Okta service app to authenticate as, or set OKTA_API_CLIENT_ID",
 				},
 				{
 					Long:    "private-key",
 					Type:    plugin.FlagType_String,
 					Default: "",
-					Desc:    "Private key of the Okta service app, either the PEM itself or a path to it",
+					Desc:    "Private key of the Okta service app, either the PEM itself or a path to it, or set OKTA_API_PRIVATE_KEY",
 				},
 				{
 					Long:    "private-key-id",
 					Type:    plugin.FlagType_String,
 					Default: "",
-					Desc:    "ID of the public key registered with the Okta service app",
+					Desc:    "ID of the public key registered with the Okta service app, or set OKTA_API_PRIVATE_KEY_ID",
 				},
 				{
 					Long:    "scopes",
 					Type:    plugin.FlagType_String,
 					Default: "",
-					Desc:    "Okta API scopes to request for the service app, separated by commas",
+					Desc:    "Okta API scopes to request for the service app, separated by commas, or set OKTA_API_SCOPES",
 				},
 			},
 		},
