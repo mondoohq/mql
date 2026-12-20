@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"maps"
-	"os"
 	"slices"
 
 	"go.mondoo.com/mql/llx"
@@ -75,8 +74,14 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 	if x, ok := flags["token"]; ok && len(x.Value) != 0 {
 		token = string(x.Value)
 	}
-	if token == "" {
-		token = os.Getenv("DIGITALOCEAN_TOKEN")
+	authContext := ""
+	if x, ok := flags["context"]; ok && len(x.Value) != 0 {
+		authContext = string(x.Value)
+		conf.Options[connection.OptionContext] = authContext
+	}
+	token, err := connection.ResolveToken(token, authContext)
+	if err != nil {
+		return nil, err
 	}
 	if token != "" {
 		conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential("", token))

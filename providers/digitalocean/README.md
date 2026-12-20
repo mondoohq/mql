@@ -38,6 +38,35 @@ If `DIGITALOCEAN_TOKEN` is set, you can omit the flag:
 cnspec shell digitalocean
 ```
 
+### doctl
+
+If you use the [doctl](https://docs.digitalocean.com/reference/doctl/) CLI, the provider reuses its login. Once `doctl auth init` has run, no token flag or variable is needed:
+
+```bash
+doctl auth init
+cnspec shell digitalocean
+```
+
+To use a doctl auth context other than the current one, pass `--context` or set `DIGITALOCEAN_CONTEXT`, as you would for doctl:
+
+```bash
+doctl auth init --context staging
+cnspec shell digitalocean --context staging
+```
+
+The provider reads doctl's `config.yaml` from the OS config directory (`~/Library/Application Support/doctl` on macOS, `$XDG_CONFIG_HOME/doctl` or `~/.config/doctl` on Linux, `%AppData%\doctl` on Windows), falling back to `~/.config/doctl`.
+
+### Token precedence
+
+The first source that has a token is used:
+
+1. `--token`
+2. `DIGITALOCEAN_TOKEN`
+3. `DIGITALOCEAN_ACCESS_TOKEN` (the variable doctl reads)
+4. The doctl auth context named by `--context`, else `DIGITALOCEAN_CONTEXT`, else doctl's current context
+
+A context named with `--context` or `DIGITALOCEAN_CONTEXT` that has no token in the doctl config is an error, so a scan never falls back to another account.
+
 ## Discovery
 
 The provider connects to the account as a single asset and can expand it into child assets. Pass discovery targets with `--discover`:
