@@ -374,6 +374,7 @@ use (
    ./mql/providers/weaviate
    ./cnspec
    ./mql/providers/yugabyte
+   ./mql/providers/zendesk
    ./mql/providers/zoom
 )
 ```

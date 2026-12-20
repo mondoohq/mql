@@ -328,6 +328,7 @@ PROVIDERS := \
 	vsphere \
 	weaviate \
 	yugabyte \
+	zendesk \
 	zoom
 
 .PHONY: providers/build

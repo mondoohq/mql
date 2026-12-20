@@ -2052,6 +2052,22 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"zendesk": {
+		Provider: &plugin.Provider{
+			Name:            "zendesk",
+			ID:              "go.mondoo.com/mql/providers/zendesk",
+			ConnectionTypes: []string{"zendesk"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "zendesk",
+					Use:   "zendesk",
+					Short: "a Zendesk account",
+				},
+			},
+		},
+	},
+
 	"zoom": {
 		Provider: &plugin.Provider{
 			Name:            "zoom",
