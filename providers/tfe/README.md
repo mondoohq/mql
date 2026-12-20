@@ -25,7 +25,11 @@ their value, and tokens, SSH keys and VCS connections expose only metadata.
 Arguments:
 
 - `--token` - an HCP Terraform or Terraform Enterprise API token (user, team
-  or organization token). Defaults to the `TFE_TOKEN` environment variable.
+  or organization token). Defaults to the `TFE_TOKEN` environment variable,
+  then to the Terraform CLI's `TF_TOKEN_<hostname>` variable for the instance
+  (`TF_TOKEN_app_terraform_io` for HCP Terraform). As in Terraform, dots in the
+  hostname are written `_` and hyphens `__`, so `tfe-1.example.com` is
+  `TF_TOKEN_tfe__1_example_com`.
 - `--hostname` - the instance hostname for Terraform Enterprise. Defaults to
   `TFE_HOSTNAME`, then `app.terraform.io`.
 - `--organization` - scope the connection to one organization. Defaults to

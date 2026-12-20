@@ -5,8 +5,10 @@ package connection
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -14,6 +16,8 @@ import (
 	"time"
 
 	"github.com/hashicorp/go-tfe"
+	svchost "github.com/hashicorp/terraform-svchost"
+	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
@@ -48,24 +52,40 @@ type memoEntry struct {
 	value any
 }
 
-func NewTfeConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*TfeConnection, error) {
-	token := apiToken(conf)
-	if token == "" {
-		token = os.Getenv("TFE_TOKEN")
-	}
-	if token == "" {
-		return nil, errors.New("an HCP Terraform API token is required (set TFE_TOKEN or use --token)")
-	}
+// Environment variables, named as the hashicorp/tfe Terraform provider names
+// them.
+const (
+	EnvToken        = "TFE_TOKEN"
+	EnvHostname     = "TFE_HOSTNAME"
+	EnvOrganization = "TFE_ORGANIZATION"
+)
 
+func NewTfeConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*TfeConnection, error) {
 	hostname := conf.Options[OptionHostname]
 	if hostname == "" {
-		hostname = os.Getenv("TFE_HOSTNAME")
+		hostname = os.Getenv(EnvHostname)
 	}
 	if hostname == "" {
 		hostname = DefaultHostname
 	}
 
-	client, err := NewClient(Address(hostname), token, nil)
+	address, err := url.Parse(Address(hostname))
+	if err != nil || address.Host == "" {
+		return nil, fmt.Errorf("invalid hostname %q", hostname)
+	}
+
+	token, source := resolveToken(apiToken(conf), address, os.Environ())
+	if token == "" {
+		return nil, errors.New("an HCP Terraform API token is required (use --token, or set TFE_TOKEN or the Terraform CLI's TF_TOKEN_<hostname>)")
+	}
+	log.Debug().Str("source", source).Msg("tfe> using API token")
+
+	organization := conf.Options[OptionOrganization]
+	if organization == "" {
+		organization = os.Getenv(EnvOrganization)
+	}
+
+	client, err := NewClient(address.String(), token, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -76,9 +96,64 @@ func NewTfeConnection(id uint32, asset *inventory.Asset, conf *inventory.Config)
 		asset:        asset,
 		client:       client,
 		hostname:     Hostname(hostname),
-		organization: conf.Options[OptionOrganization],
+		organization: organization,
 		memo:         map[string]*memoEntry{},
 	}, nil
+}
+
+// resolveToken picks the API token: the --token flag, then TFE_TOKEN, then the
+// Terraform CLI's TF_TOKEN_<hostname> variable for the instance. It returns
+// the token and the name of its source. Like the Terraform CLI, it uses a
+// TF_TOKEN_ variable only for an https address, so the token is never sent in
+// cleartext.
+func resolveToken(flagToken string, address *url.URL, environ []string) (string, string) {
+	if flagToken != "" {
+		return flagToken, "--token"
+	}
+	useCLIToken := address.Scheme == "https"
+	if !useCLIToken {
+		log.Debug().Str("scheme", address.Scheme).Msg("tfe> not using TF_TOKEN_ variables for a non-https address")
+	}
+	var cliName, cliToken string
+	for _, kv := range environ {
+		name, value, ok := strings.Cut(kv, "=")
+		if !ok {
+			continue
+		}
+		if name == EnvToken && value != "" {
+			return value, EnvToken
+		}
+		if useCLIToken && cliName == "" && value != "" && terraformTokenEnvMatches(name, address.Host) {
+			cliName, cliToken = name, value
+		}
+	}
+	return cliToken, cliName
+}
+
+const terraformTokenEnvPrefix = "TF_TOKEN_"
+
+// terraformTokenEnvMatches reports whether the environment variable name is a
+// Terraform CLI token variable for the hostname. It decodes the name the way
+// Terraform does (internal/command/cliconfig/credentials.go): a double
+// underscore is a hyphen, a single underscore is a dot, and the host may be
+// given as UTF-8 or as Punycode. Both sides are compared in Terraform's
+// normalized form, so app.terraform.io matches TF_TOKEN_app_terraform_io.
+func terraformTokenEnvMatches(name, host string) bool {
+	rawHost, ok := strings.CutPrefix(name, terraformTokenEnvPrefix)
+	if !ok || rawHost == "" {
+		return false
+	}
+	rawHost = strings.ReplaceAll(rawHost, "__", "-")
+	rawHost = strings.ReplaceAll(rawHost, "_", ".")
+	envHost, err := svchost.ForComparison(svchost.ForDisplay(rawHost))
+	if err != nil {
+		return false
+	}
+	wantHost, err := svchost.ForComparison(svchost.ForDisplay(host))
+	if err != nil {
+		return false
+	}
+	return envHost == wantHost
 }
 
 // NewClient builds a go-tfe client for the given API address. The client pings

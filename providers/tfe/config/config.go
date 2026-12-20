@@ -43,6 +43,8 @@ Examples:
 
 Notes:
   Set TFE_TOKEN, TFE_HOSTNAME or TFE_ORGANIZATION to omit the matching flags.
+  Without --token or TFE_TOKEN, the token comes from the Terraform CLI's
+  TF_TOKEN_<hostname> variable, for example TF_TOKEN_app_terraform_io.
   The hostname defaults to app.terraform.io (HCP Terraform).
 `,
 			Discovery: []string{
@@ -55,19 +57,19 @@ Notes:
 					Long:    "token",
 					Type:    plugin.FlagType_String,
 					Default: "",
-					Desc:    "HCP Terraform or Terraform Enterprise API token",
+					Desc:    "HCP Terraform or Terraform Enterprise API token (or set TFE_TOKEN or TF_TOKEN_<hostname>)",
 				},
 				{
 					Long:    "hostname",
 					Type:    plugin.FlagType_String,
 					Default: "",
-					Desc:    "Hostname of the instance (defaults to app.terraform.io)",
+					Desc:    "Hostname of the instance (or set TFE_HOSTNAME, defaults to app.terraform.io)",
 				},
 				{
 					Long:    "organization",
 					Type:    plugin.FlagType_String,
 					Default: "",
-					Desc:    "Scope the connection to a single organization",
+					Desc:    "Scope the connection to a single organization (or set TFE_ORGANIZATION)",
 				},
 			},
 		},
