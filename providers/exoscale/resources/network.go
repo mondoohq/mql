@@ -32,13 +32,12 @@ func (r *mqlExoscale) securityGroups() ([]any, error) {
 	if err != nil {
 		return nil, classifyError(err, "list-security-groups")
 	}
-	// Security groups carry no labels, so a label include filter drops them.
-	// A group referenced by an instance still resolves: the init fetches a
-	// group the list does not hold.
+	// A group referenced by an instance still resolves when the label filters
+	// drop it here: the init fetches a group the list does not hold.
 	filters := conn(r.MqlRuntime).Filters
 	out := make([]any, 0, len(res.SecurityGroups))
 	for _, sg := range res.SecurityGroups {
-		if filters.IsFilteredOut(nil) {
+		if filters.IsFilteredOut(sg.Labels) {
 			continue
 		}
 		m, err := newMqlExoscaleSecurityGroup(r.MqlRuntime, sg)
@@ -57,6 +56,7 @@ func newMqlExoscaleSecurityGroup(runtime *plugin.Runtime, sg v3.SecurityGroup) (
 		"name":            llx.StringData(sg.Name),
 		"description":     llx.StringData(sg.Description),
 		"externalSources": stringArrayData(sg.ExternalSources),
+		"labels":          labelData(sg.Labels),
 	})
 	if err != nil {
 		return nil, err

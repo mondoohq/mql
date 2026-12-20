@@ -199,6 +199,24 @@ digitalocean.account @defaults("email status") {
   teamName string
   // Whether the account is a trial account
   isTrial bool
+  // Resource limits that apply to the account, per product
+  //
+  // The full list of quotas the account is held to, beyond the four limits
+  // reported directly on the account, for example the number of
+  // Kubernetes clusters or databases it may create.
+  resourceLimits() []digitalocean.account.resourceLimit
+}
+
+// Resource limit of a DigitalOcean account
+private digitalocean.account.resourceLimit @defaults("product resource limit") {
+  // Product the limit applies to, for example droplets or kubernetes
+  product string
+  // Resource within the product the limit counts
+  resource string
+  // Maximum amount of the resource the account may provision
+  limit int
+  // Unit the limit is counted in
+  unit string
 }
 
 // DigitalOcean Droplet
@@ -422,6 +440,27 @@ digitalocean.microDroplet @defaults("id name region state networking") {
   // Metadata only: a token's value is returned once, when it is created,
   // and is never listed.
   accessTokens() []digitalocean.microDroplet.accessToken
+  // Whether the workload runs under the privileged profile
+  //
+  // The privileged profile is what an image that runs its own container
+  // engine, such as Docker, needs. A team with Docker workloads enabled
+  // creates instances privileged unless the create opts out. It is fixed
+  // when the instance is created.
+  privileged bool
+  // Read-only OCI images mounted into the workload; empty when the instance mounts none
+  imageMounts() []digitalocean.microDroplet.imageMount
+}
+
+// Image mounted into a MicroDroplet
+//
+// One read-only OCI image whose root filesystem is mounted into the
+// workload at `target`. The `image` reference shows which outside image
+// supplies code to the instance.
+private digitalocean.microDroplet.imageMount @defaults("image target") {
+  // OCI reference of the mounted image, in canonical form
+  image string
+  // Absolute path the image's root filesystem is mounted at
+  target string
 }
 
 // Egress rule of a MicroDroplet
@@ -497,6 +536,13 @@ private digitalocean.microDroplet.checkpoint @defaults("id name status microDrop
   diskGb int
   // Time the checkpoint was created
   createdAt time
+  // OCI image the checkpoint was prepared from
+  //
+  // Set on a checkpoint prepared directly from an image, which has no
+  // source MicroDroplet. Null for a checkpoint captured from an instance.
+  sourceImage string
+  // Reason the checkpoint failed; null unless the status is CHECKPOINT_FAILED
+  failureReason string
 }
 
 // Hosted agent config
@@ -2221,6 +2267,19 @@ private digitalocean.vpc.subnet @defaults("name ipRange region") {
   vpc() digitalocean.vpc
   // Routes in effect for the subnet, including routes the VPC applies to every subnet
   routes() []digitalocean.vpc.route
+  // Number of resources attached to the subnet
+  //
+  // Counts leave out resources the API token is not permitted to read.
+  // Null when the API reports no statistics for the subnet.
+  memberCount int
+  // Number of resources attached to the subnet, by resource type
+  //
+  // Keyed by resource type, for example droplet or load_balancer. Counts
+  // leave out resources the API token is not permitted to read. Null when
+  // the API reports no statistics for the subnet.
+  memberCountsByType map[string]int
+  // Resources attached to the subnet
+  members() []digitalocean.vpc.member
 }
 
 // Resource placed inside a DigitalOcean VPC
@@ -2563,6 +2622,8 @@ private digitalocean.kubernetes.nodePool @defaults("id name size") {
   nodeTaints []digitalocean.kubernetes.nodePool.taint
   // How the pool's GPUs are partitioned between workloads; null when the pool sets no partition mode
   gpuPartitionMode string
+  // Time spot capacity was last reclaimed from the pool; null when it never was
+  spotReclaimedAt time
   // Worker nodes currently in this pool
   nodes() []digitalocean.kubernetes.node
 }
@@ -3109,6 +3170,11 @@ private digitalocean.app.component @defaults("name type sourceType") {
   terminationGracePeriodSeconds int
   // Path of the Dockerfile the component builds from; null when it builds with buildpacks or from an image
   dockerfilePath string
+  // Whether the component's logs are collected by DigitalOcean Insights
+  //
+  // False when the spec does not turn log collection on. Null for static
+  // sites and functions, which have no such setting.
+  insightsLogsEnabled bool
 }
 
 // Environment variable of an App Platform application

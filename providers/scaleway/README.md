@@ -1,0 +1,108 @@
+# Scaleway Provider
+
+The `scaleway` provider connects to a Scaleway organization and inventories its
+identity and compute posture through read-only API calls: the organization's
+login and security settings, its projects, IAM users (with MFA status), API key
+metadata, applications, groups and policies, and the Instance servers, security
+groups, flexible IPs, volumes and snapshots of every zone.
+
+## Prerequisites
+
+An API key whose bearer (a user or an IAM application) has read access to what
+you want to query. The `IAMReadOnly`, `ProjectReadOnly` and `InstancesReadOnly`
+permission sets, scoped to the organization, cover everything the provider reads.
+
+## Authentication
+
+Arguments:
+
+- `--access-key` - the access key of the API key (env: `SCW_ACCESS_KEY`)
+- `--secret-key` - the secret key of the API key (env: `SCW_SECRET_KEY`)
+- `--organization-id` - the organization to query (env: `SCW_DEFAULT_ORGANIZATION_ID`).
+  When it is not set, the provider reads it from the user or application that
+  bears the API key, which needs `IAMReadOnly`.
+- `--project-id` - the default project of the API client (env: `SCW_DEFAULT_PROJECT_ID`)
+- `--zones` - restrict the zones queried for Instance resources, for example
+  `fr-par-1,nl-ams-1` (env: `SCW_ZONES`). By default every zone is queried.
+
+```shell
+mql shell scaleway --access-key SCWXXXXXXXXXXXXXXXXX --secret-key <secret> --organization-id <org-id>
+```
+
+With the same environment variables the Scaleway CLI and Terraform provider read:
+
+```shell
+export SCW_ACCESS_KEY=SCWXXXXXXXXXXXXXXXXX
+export SCW_SECRET_KEY=<secret>
+export SCW_DEFAULT_ORGANIZATION_ID=<org-id>
+mql shell scaleway
+```
+
+> Create an API key in the Scaleway console under **IAM > API keys**. The
+> provider never reads the secret key of any API key it lists; it reports only
+> their metadata.
+
+## Usage
+
+```shell
+mql shell scaleway
+```
+
+## Examples
+
+**IAM users without MFA**
+
+```shell
+mql> scaleway.iamUsers.where(mfaEnabled == false) { email type lastLoginAt }
+```
+
+**API keys that never expire**
+
+```shell
+mql> scaleway.iamApiKeys.where(expiresAt == null) { accessKey description user.email application.name }
+```
+
+**Policies that grant full access on the whole organization**
+
+```shell
+mql> scaleway.iamPolicies { name rules.where(permissionSetsScopeType == "organization" && permissionSetNames.contains("AllProductsFullAccess")) }
+```
+
+**Security groups open to the internet**
+
+```shell
+mql> scaleway.instanceSecurityGroups.where(openToInternet) { name zone inboundDefaultPolicy servers.length }
+```
+
+**Inbound rules admitting the internet on SSH**
+
+```shell
+mql> scaleway.instanceSecurityGroups { name rules.where(openToInternet && destPortFrom == 22) }
+```
+
+**Organization security settings**
+
+```shell
+mql> scaleway.organization { name loginPasswordEnabled loginSamlEnabled maxApiKeyExpirationSeconds loginAttemptsBeforeLocked }
+```
+
+## Resources
+
+The root `scaleway` resource lists everything else. Organization-wide resources
+(`projects`, `iamUsers`, `iamApiKeys`, `iamApplications`, `iamGroups`,
+`iamPolicies`) are read once; zonal Instance resources (`instanceServers`,
+`instanceSecurityGroups`, `instanceIps`, `instanceVolumes`, `instanceSnapshots`)
+are collected from every zone and carry their `zone`. References between them
+are typed: `server.securityGroup`, `server.publicIps`, `apiKey.user`,
+`policy.rules.projects` and so on.
+
+## Verification
+
+```shell
+mql run scaleway -c "scaleway.organization.id"
+mql run scaleway -c "scaleway.zones"
+```
+
+A list field that fails with a `forbidden` error names the permission set the
+API key is missing. A zone that refuses a call is skipped, so the other zones'
+results are still reported.

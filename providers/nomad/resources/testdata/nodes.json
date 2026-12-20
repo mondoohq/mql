@@ -1,0 +1,18 @@
+[
+  {"Address": "10.0.0.21", "ID": "f7476465-4d6e-c0de-26d0-e383c49be941", "Datacenter": "dc1", "Name": "client-1",
+   "NodeClass": "", "NodePool": "prod", "Version": "1.11.0", "Drain": false, "SchedulingEligibility": "eligible",
+   "Status": "ready", "StatusDescription": "",
+   "Drivers": {
+     "docker": {"Attributes": {"driver.docker.version": "27.3.1"}, "Detected": true, "Healthy": true, "HealthDescription": "Healthy", "UpdateTime": "2026-12-01T08:00:00Z"},
+     "exec": {"Attributes": {}, "Detected": true, "Healthy": true, "HealthDescription": "Healthy", "UpdateTime": "2026-12-01T08:00:00Z"},
+     "raw_exec": {"Attributes": null, "Detected": false, "Healthy": false, "HealthDescription": "disabled", "UpdateTime": "2026-12-01T08:00:00Z"}
+   },
+   "CreateIndex": 200, "ModifyIndex": 210},
+  {"Address": "10.0.0.22", "ID": "0e4a1c2b-1111-2222-3333-444455556666", "Datacenter": "dc1", "Name": "client-2",
+   "NodeClass": "batch", "NodePool": "default", "Version": "1.10.5", "Drain": true, "SchedulingEligibility": "ineligible",
+   "Status": "down", "StatusDescription": "node heartbeat missed",
+   "Drivers": {
+     "raw_exec": {"Attributes": {"driver.raw_exec": "1"}, "Detected": true, "Healthy": true, "HealthDescription": "Healthy", "UpdateTime": "2026-12-01T08:00:00Z"}
+   },
+   "CreateIndex": 220, "ModifyIndex": 230}
+]

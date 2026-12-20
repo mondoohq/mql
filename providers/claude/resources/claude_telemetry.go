@@ -24,8 +24,8 @@ func (r *mqlClaudeOrganization) telemetryDestinations() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	destinations, err := collectCursorPages(client.Beta.Organization.TelemetryDestinations.List(
-		context.Background(), anthropic.BetaOrganizationTelemetryDestinationListParams{Limit: anthropic.Int(100)}))
+	destinations, err := collectCursorPages(client.Organization.TelemetryDestinations.List(
+		context.Background(), anthropic.OrganizationTelemetryDestinationListParams{Limit: anthropic.Int(100)}))
 	if err != nil {
 		return nil, classifyAdminError(fmt.Errorf("listing telemetry destinations: %w", err), endpointUnavailable)
 	}
@@ -45,7 +45,7 @@ func (r *mqlClaudeOrganization) telemetryDestinations() ([]any, error) {
 // telemetryDestinationArgs maps a telemetry destination onto resource
 // arguments. Endpoint URLs lose their userinfo, query and fragment, which can
 // carry a credential; header values are never returned by the API.
-func telemetryDestinationArgs(d anthropic.BetaTelemetryDestination) map[string]*llx.RawData {
+func telemetryDestinationArgs(d anthropic.TelemetryDestination) map[string]*llx.RawData {
 	headerNames := make([]any, 0, len(d.HeaderNames))
 	for _, h := range d.HeaderNames {
 		headerNames = append(headerNames, h)
@@ -61,8 +61,8 @@ func telemetryDestinationArgs(d anthropic.BetaTelemetryDestination) map[string]*
 		maxContentBytes = llx.IntData(d.Traces.MaxContentBytes)
 	}
 
-	// The top-level delivery results are a deprecated copy of the traces
-	// results, so the deprecated fields read the traces results too.
+	// The API no longer sends top-level delivery results, so the deprecated
+	// fields read the traces results.
 	traces := d.DeliveryHealth.Traces
 
 	return map[string]*llx.RawData{
@@ -122,8 +122,8 @@ func (r *mqlClaudeOrganizationTelemetryDestination) workspaces() ([]any, error) 
 	if err != nil {
 		return nil, err
 	}
-	listed, err := collectCursorPages(client.Beta.Organization.TelemetryDestinations.Workspaces.List(
-		context.Background(), r.Id.Data, anthropic.BetaOrganizationTelemetryDestinationWorkspaceListParams{Limit: anthropic.Int(100)}))
+	listed, err := collectCursorPages(client.Organization.TelemetryDestinations.Workspaces.List(
+		context.Background(), r.Id.Data, anthropic.OrganizationTelemetryDestinationWorkspaceListParams{Limit: anthropic.Int(100)}))
 	if err != nil {
 		return nil, classifyAdminError(fmt.Errorf("listing workspaces of telemetry destination %s: %w", r.Id.Data, err), parentMissing)
 	}

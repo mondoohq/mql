@@ -156,34 +156,13 @@ type mqlExoscaleSksNodepoolInternal struct {
 	cacheSecurityGroupIDs     []string
 	cachePrivateNetworkIDs    []string
 	cacheAntiAffinityGroupIDs []string
+	cacheVpcSubnetIDs         []string
 }
 
 func (r *mqlExoscaleSksCluster) nodepools() ([]any, error) {
 	out := make([]any, 0, len(r.cacheNodepools))
 	for _, np := range r.cacheNodepools {
-		taints := make(map[string]any, len(np.Taints))
-		for k, t := range np.Taints {
-			taints[k] = t.Value + ":" + string(t.Effect)
-		}
-		args := map[string]*llx.RawData{
-			"__id":               llx.StringData("exoscale.sks.nodepool/" + string(np.ID)),
-			"id":                 llx.StringData(string(np.ID)),
-			"zone":               llx.StringData(r.Zone.Data),
-			"name":               llx.StringData(np.Name),
-			"description":        llx.StringData(np.Description),
-			"size":               llx.IntData(np.Size),
-			"state":              llx.StringData(string(np.State)),
-			"version":            llx.StringData(np.Version),
-			"created":            timeData(np.CreatedAT),
-			"labels":             labelData(np.Labels),
-			"taints":             llx.MapData(taints, types.String),
-			"diskSize":           llx.IntData(np.DiskSize),
-			"instancePrefix":     llx.StringData(np.InstancePrefix),
-			"publicIpAssignment": llx.StringData(string(np.PublicIPAssignment)),
-			"kubeletMaxPods":     llx.IntDataPtr(np.KubeletMaxPods),
-			"addons":             stringArrayData(np.Addons),
-		}
-		res, err := CreateResource(r.MqlRuntime, "exoscale.sks.nodepool", args)
+		res, err := CreateResource(r.MqlRuntime, "exoscale.sks.nodepool", nodepoolArgs(r.Zone.Data, np))
 		if err != nil {
 			return nil, err
 		}
@@ -199,9 +178,71 @@ func (r *mqlExoscaleSksCluster) nodepools() ([]any, error) {
 		m.cacheSecurityGroupIDs = uuidStrings(np.SecurityGroups, func(s v3.SecurityGroup) v3.UUID { return s.ID })
 		m.cachePrivateNetworkIDs = uuidStrings(np.PrivateNetworks, func(n v3.PrivateNetwork) v3.UUID { return n.ID })
 		m.cacheAntiAffinityGroupIDs = uuidStrings(np.AntiAffinityGroups, func(a v3.AntiAffinityGroup) v3.UUID { return a.ID })
+		if np.Vpc != nil {
+			m.cacheVpcSubnetIDs = uuidStrings(np.Vpc.Subnets, func(s v3.VpcSubnetRef) v3.UUID { return s.ID })
+		}
 		out = append(out, m)
 	}
 	return out, nil
+}
+
+func nodepoolArgs(zone string, np v3.SKSNodepool) map[string]*llx.RawData {
+	taints := make(map[string]any, len(np.Taints))
+	for k, t := range np.Taints {
+		taints[k] = t.Value + ":" + string(t.Effect)
+	}
+	args := map[string]*llx.RawData{
+		"__id":                      llx.StringData("exoscale.sks.nodepool/" + string(np.ID)),
+		"id":                        llx.StringData(string(np.ID)),
+		"zone":                      llx.StringData(zone),
+		"name":                      llx.StringData(np.Name),
+		"description":               llx.StringData(np.Description),
+		"size":                      llx.IntData(np.Size),
+		"state":                     llx.StringData(string(np.State)),
+		"version":                   llx.StringData(np.Version),
+		"created":                   timeData(np.CreatedAT),
+		"labels":                    labelData(np.Labels),
+		"taints":                    llx.MapData(taints, types.String),
+		"diskSize":                  llx.IntData(np.DiskSize),
+		"instancePrefix":            llx.StringData(np.InstancePrefix),
+		"publicIpAssignment":        llx.StringData(string(np.PublicIPAssignment)),
+		"kubeletMaxPods":            llx.IntDataPtr(np.KubeletMaxPods),
+		"addons":                    stringArrayData(np.Addons),
+		"ipForwarding":              boolData(np.IPForwarding),
+		"kubeReserved":              reservedResourcesData(np.KubeReserved),
+		"systemReserved":            reservedResourcesData(np.SystemReserved),
+		"cpuManagerPolicy":          llx.NilData,
+		"cpuManagerPolicyOptions":   llx.NilData,
+		"cpuManagerReconcilePeriod": llx.NilData,
+	}
+	if cm := np.CPUManager; cm != nil {
+		args["cpuManagerPolicy"] = llx.StringData(string(cm.Policy))
+		args["cpuManagerPolicyOptions"] = stringArrayData(cm.PolicyOptions)
+		args["cpuManagerReconcilePeriod"] = llx.StringData(cm.ReconcilePeriod)
+	}
+	return args
+}
+
+// reservedResourcesData renders a kubelet reservation as a map of the
+// resources it sets; an absent or empty reservation is null.
+func reservedResourcesData(r *v3.ReservedResources) *llx.RawData {
+	if r == nil {
+		return llx.NilData
+	}
+	out := map[string]any{}
+	if r.CPU != "" {
+		out["cpu"] = r.CPU
+	}
+	if r.Memory != "" {
+		out["memory"] = r.Memory
+	}
+	if r.EphemeralStorage != "" {
+		out["ephemeral-storage"] = r.EphemeralStorage
+	}
+	if len(out) == 0 {
+		return llx.NilData
+	}
+	return llx.MapData(out, types.String)
 }
 
 func (r *mqlExoscaleSksNodepool) cluster() (*mqlExoscaleSksCluster, error) {
@@ -234,4 +275,8 @@ func (r *mqlExoscaleSksNodepool) privateNetworks() ([]any, error) {
 
 func (r *mqlExoscaleSksNodepool) antiAffinityGroups() ([]any, error) {
 	return antiAffinityGroupsByID(r.MqlRuntime, r.cacheAntiAffinityGroupIDs)
+}
+
+func (r *mqlExoscaleSksNodepool) vpcSubnets() ([]any, error) {
+	return vpcSubnetsByID(r.MqlRuntime, r.cacheVpcSubnetIDs)
 }

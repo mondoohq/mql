@@ -205,6 +205,7 @@ type appComponentOps struct {
 	livenessHealthCheckHTTPPath *llx.RawData
 	terminationGracePeriod      *llx.RawData
 	dockerfilePath              *llx.RawData
+	insightsLogsEnabled         *llx.RawData
 }
 
 // componentOps reads the build, run, health check, and termination settings
@@ -217,6 +218,7 @@ func componentOps(c godo.AppComponentSpec) appComponentOps {
 		livenessHealthCheckHTTPPath: llx.NilData,
 		terminationGracePeriod:      llx.NilData,
 		dockerfilePath:              llx.NilData,
+		insightsLogsEnabled:         llx.NilData,
 	}
 	liveness := func(h *godo.HealthCheckSpec) {
 		if h != nil {
@@ -241,21 +243,30 @@ func componentOps(c godo.AppComponentSpec) appComponentOps {
 			ops.terminationGracePeriod = intOrNull(int64(t.Termination.GracePeriodSeconds))
 		}
 		ops.dockerfilePath = stringOrNull(t.DockerfilePath)
+		ops.insightsLogsEnabled = llx.BoolData(insightsLogsEnabled(t.Insights))
 	case *godo.AppWorkerSpec:
 		liveness(t.LivenessHealthCheck)
 		if t.Termination != nil {
 			ops.terminationGracePeriod = intOrNull(int64(t.Termination.GracePeriodSeconds))
 		}
 		ops.dockerfilePath = stringOrNull(t.DockerfilePath)
+		ops.insightsLogsEnabled = llx.BoolData(insightsLogsEnabled(t.Insights))
 	case *godo.AppJobSpec:
 		if t.Termination != nil {
 			ops.terminationGracePeriod = intOrNull(int64(t.Termination.GracePeriodSeconds))
 		}
 		ops.dockerfilePath = stringOrNull(t.DockerfilePath)
+		ops.insightsLogsEnabled = llx.BoolData(insightsLogsEnabled(t.Insights))
 	case *godo.AppStaticSiteSpec:
 		ops.dockerfilePath = stringOrNull(t.DockerfilePath)
 	}
 	return ops
+}
+
+// insightsLogsEnabled reports whether a component's spec turns on Insights
+// log collection. An omitted block means logs are off.
+func insightsLogsEnabled(s *godo.AppInsightsSpec) bool {
+	return s != nil && s.Logs != nil && s.Logs.Enabled
 }
 
 // appComponentSpecs returns the components of an app spec, leaving out
@@ -318,6 +329,7 @@ func (r *mqlDigitaloceanApp) components() ([]any, error) {
 			"livenessHealthCheckHttpPath":   ops.livenessHealthCheckHTTPPath,
 			"terminationGracePeriodSeconds": ops.terminationGracePeriod,
 			"dockerfilePath":                ops.dockerfilePath,
+			"insightsLogsEnabled":           ops.insightsLogsEnabled,
 		})
 		if err != nil {
 			return nil, err

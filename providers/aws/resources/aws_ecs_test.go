@@ -296,3 +296,25 @@ func TestFindEcsContainerInstanceSkipsFailingClusters(t *testing.T) {
 		require.ErrorIs(t, err, throttled)
 	})
 }
+
+// Synthetic: Managed Instances storage as DescribeCapacityProviders documents it.
+func TestEcsManagedInstancesStorage(t *testing.T) {
+	empty := ecsManagedInstancesStorage(nil)
+	assert.Nil(t, empty.VolumeType)
+	assert.Nil(t, empty.Iops)
+	assert.Nil(t, ecsManagedInstancesStorage(&ecstypes.ManagedInstancesProvider{}).StorageSizeGiB)
+	assert.Nil(t, ecsManagedInstancesStorage(&ecstypes.ManagedInstancesProvider{InstanceLaunchTemplate: &ecstypes.InstanceLaunchTemplate{}}).ThroughputMiBps)
+
+	got := ecsManagedInstancesStorage(&ecstypes.ManagedInstancesProvider{InstanceLaunchTemplate: &ecstypes.InstanceLaunchTemplate{
+		StorageConfiguration: &ecstypes.ManagedInstancesStorageConfiguration{
+			VolumeType:      aws.String("io2"),
+			StorageSizeGiB:  aws.Int32(120),
+			Iops:            aws.Int32(6000),
+			ThroughputMiBps: aws.Int32(500),
+		},
+	}})
+	assert.Equal(t, "io2", aws.ToString(got.VolumeType))
+	assert.Equal(t, int32(120), aws.ToInt32(got.StorageSizeGiB))
+	assert.Equal(t, int32(6000), aws.ToInt32(got.Iops))
+	assert.Equal(t, int32(500), aws.ToInt32(got.ThroughputMiBps))
+}

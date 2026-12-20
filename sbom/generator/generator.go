@@ -456,6 +456,9 @@ var binaryVersionEvidence = map[string]struct {
 	"bundleInfo": {"manifest-analysis", 0.9},
 	// a file shipped beside the binary, such as a JDK's release file
 	"installMetadata": {"manifest-analysis", 0.8},
+	// the address-loading instructions of the functions that hold the version
+	// of a mongod, found through its ELF symbol table
+	"symbolTable": {"binary-analysis", 0.8},
 	// a version string matched inside the binary
 	"versionString": {"binary-analysis", 0.7},
 }

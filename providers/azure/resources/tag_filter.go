@@ -218,6 +218,7 @@ var tagFilteredLists = map[string]func(plugin.Resource) *plugin.TValue[[]any]{
 	"azure.subscription.synapseService.workspaces":                           tagFilteredList((*mqlAzureSubscriptionSynapseService).GetWorkspaces),
 	"azure.subscription.videoIndexerService.accounts":                        tagFilteredList((*mqlAzureSubscriptionVideoIndexerService).GetAccounts),
 	"azure.subscription.webPubSubService.instances":                          tagFilteredList((*mqlAzureSubscriptionWebPubSubService).GetInstances),
+	"azure.subscription.webService.aiGateways":                               tagFilteredList((*mqlAzureSubscriptionWebService).GetAiGateways),
 	"azure.subscription.webService.apps":                                     tagFilteredList((*mqlAzureSubscriptionWebService).GetApps),
 	"azure.subscription.webService.appServicePlans":                          tagFilteredList((*mqlAzureSubscriptionWebService).GetAppServicePlans),
 	"azure.subscription.webService.certificates":                             tagFilteredList((*mqlAzureSubscriptionWebService).GetCertificates),

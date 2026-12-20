@@ -9,9 +9,11 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	cdn "github.com/stackitcloud/stackit-sdk-go/services/cdn/v1api"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // argsContain reports whether any mapped value, rendered as text, contains
@@ -174,5 +176,160 @@ func TestListAllCdnDistributionsPaginates(t *testing.T) {
 	boom := errors.New("boom")
 	if _, err := listAllCdnDistributions(func(string) (*cdn.ListDistributionsResponse, error) { return nil, boom }); !errors.Is(err, boom) {
 		t.Fatalf("error not propagated: %v", err)
+	}
+}
+
+// Synthetic: a PREMIUM firewall that sets every selector list; no live
+// distribution showed this.
+var cdnWafSelectorsDistribution = strings.Replace(cdnHTTPDistribution,
+	`"waf": {"mode": "LOG_ONLY", "type": "FREE", "enabledRuleIds": [], "disabledRuleIds": ["942100"]}`,
+	`"waf": {
+      "mode": "ENABLED", "type": "PREMIUM",
+      "enabledRuleIds": ["942100", "6f1c2a64-0000-4000-8000-000000000001"],
+      "enabledRuleGroupIds": ["REQUEST-942-APPLICATION-ATTACK-SQLI"],
+      "enabledRuleCollectionIds": ["@builtin/crs/request"],
+      "logOnlyRuleIds": ["6f1c2a64-0000-4000-8000-000000000002", "942100"],
+      "logOnlyRuleGroupIds": ["REQUEST-941-APPLICATION-ATTACK-XSS"],
+      "logOnlyRuleCollectionIds": ["@builtin/crs/response"],
+      "allowedHttpVersions": ["HTTP/1.1", "HTTP/2"],
+      "allowedRequestContentTypes": ["application/json"]
+    }`, 1)
+
+func TestCdnDistributionArgsWafSelectors(t *testing.T) {
+	if cdnWafSelectorsDistribution == cdnHTTPDistribution {
+		t.Fatal("fixture substitution did not apply")
+	}
+	var d cdn.Distribution
+	if err := json.Unmarshal([]byte(cdnWafSelectorsDistribution), &d); err != nil {
+		t.Fatalf("decoding distribution: %v", err)
+	}
+	args := cdnDistributionArgs(&d)
+	want := map[string][]any{
+		"wafEnabledRuleIds":             {"942100", "6f1c2a64-0000-4000-8000-000000000001"},
+		"wafEnabledRuleGroupIds":        {"REQUEST-942-APPLICATION-ATTACK-SQLI"},
+		"wafEnabledRuleCollectionIds":   {"@builtin/crs/request"},
+		"wafLogOnlyRuleIds":             {"6f1c2a64-0000-4000-8000-000000000002", "942100"},
+		"wafLogOnlyRuleGroupIds":        {"REQUEST-941-APPLICATION-ATTACK-XSS"},
+		"wafLogOnlyRuleCollectionIds":   {"@builtin/crs/response"},
+		"wafAllowedHttpVersions":        {"HTTP/1.1", "HTTP/2"},
+		"wafAllowedRequestContentTypes": {"application/json"},
+	}
+	for field, w := range want {
+		got, ok := args[field].Value.([]any)
+		if !ok || fmt.Sprint(got) != fmt.Sprint(w) {
+			t.Errorf("%s = %v, want %v", field, args[field].Value, w)
+		}
+	}
+
+	cfg := d.GetConfig()
+	waf := cfg.GetWaf()
+	ids := boundWafRuleIDs(&waf)
+	if fmt.Sprint(ids) != fmt.Sprint([]string{"942100", "6f1c2a64-0000-4000-8000-000000000001", "6f1c2a64-0000-4000-8000-000000000002"}) {
+		t.Errorf("boundWafRuleIDs = %v, want enabled then log-only, deduplicated", ids)
+	}
+}
+
+func TestCdnDistributionArgsWafSelectorsAbsent(t *testing.T) {
+	var d cdn.Distribution
+	if err := json.Unmarshal([]byte(cdnHTTPDistribution), &d); err != nil {
+		t.Fatalf("decoding distribution: %v", err)
+	}
+	args := cdnDistributionArgs(&d)
+	for _, field := range []string{"wafEnabledRuleGroupIds", "wafLogOnlyRuleCollectionIds", "wafAllowedHttpVersions", "wafAllowedRequestContentTypes"} {
+		if got, ok := args[field].Value.([]any); !ok || len(got) != 0 {
+			t.Errorf("%s = %v, want an empty list", field, args[field].Value)
+		}
+	}
+	if ids := boundWafRuleIDs(nil); ids != nil {
+		t.Errorf("boundWafRuleIDs(nil) = %v, want nil", ids)
+	}
+}
+
+// Synthetic: one rule per variable shape (simple, predefined header, custom
+// header), built from the cdn v1api model; no live project showed this.
+const cdnWafCustomRules = `{"customRules": [{
+  "id": "6f1c2a64-0000-4000-8000-000000000001", "name": "block-curl", "projectId": "p-1",
+  "createdAt": "2026-10-01T10:00:00Z", "updatedAt": "2026-10-02T10:00:00Z",
+  "transformations": ["LOWERCASE", "URL_DECODE"],
+  "conditions": [
+    {"operator": "CONTAINS", "value": "curl", "variable": {"requestHeader": {"predefined": "USER_AGENT"}}},
+    {"operator": "EQUALS", "value": "1", "variable": {"requestHeader": {"custom": "X-Debug"}}},
+    {"operator": "MATCH_IP", "value": "203.0.113.7", "variable": {"simple": "REMOTE_ADDR"}}
+  ]
+}]}`
+
+func TestWafCustomRuleDecode(t *testing.T) {
+	var resp cdn.ListWafCustomRulesResponse
+	if err := json.Unmarshal([]byte(cdnWafCustomRules), &resp); err != nil {
+		t.Fatalf("decoding rules: %v", err)
+	}
+	rules := resp.GetCustomRules()
+	if len(rules) != 1 {
+		t.Fatalf("rules = %d, want 1", len(rules))
+	}
+	args := wafCustomRuleArgs(&rules[0])
+	if args["id"].Value != "6f1c2a64-0000-4000-8000-000000000001" || args["name"].Value != "block-curl" {
+		t.Fatalf("id/name = %v %v", args["id"].Value, args["name"].Value)
+	}
+	if args["description"].Value != "" {
+		t.Errorf("absent description = %v, want empty", args["description"].Value)
+	}
+	if got := fmt.Sprint(args["transformations"].Value); got != "[LOWERCASE URL_DECODE]" {
+		t.Errorf("transformations = %s", got)
+	}
+	if ts, ok := args["updatedAt"].Value.(*time.Time); !ok || ts.Format(time.RFC3339) != "2026-10-02T10:00:00Z" {
+		t.Errorf("updatedAt = %v", args["updatedAt"].Value)
+	}
+
+	want := [][4]string{
+		{"REQUEST_HEADER", "USER_AGENT", "CONTAINS", "curl"},
+		{"REQUEST_HEADER", "X-Debug", "EQUALS", "1"},
+		{"REMOTE_ADDR", "", "MATCH_IP", "203.0.113.7"},
+	}
+	conds := rules[0].GetConditions()
+	if len(conds) != len(want) {
+		t.Fatalf("conditions = %d, want %d", len(conds), len(want))
+	}
+	for i := range conds {
+		c := wafCustomRuleConditionArgs(&conds[i])
+		got := [4]string{c["variableType"].Value.(string), c["variableValue"].Value.(string), c["operatorType"].Value.(string), c["operatorValue"].Value.(string)}
+		if got != want[i] {
+			t.Errorf("condition %d = %v, want %v", i, got, want[i])
+		}
+	}
+}
+
+func wafRule(id string) *mqlStackitCdnWafCustomRule {
+	return &mqlStackitCdnWafCustomRule{Id: plugin.TValue[string]{Data: id, State: plugin.StateIsSet}}
+}
+
+func TestSelectWafCustomRules(t *testing.T) {
+	a, b := wafRule("rule-a"), wafRule("rule-b")
+	rules := []any{a, b, wafRule(""), "not a resource", nil}
+
+	got := selectWafCustomRules(rules, []string{"942100", "rule-b", "rule-a", "deleted"})
+	if len(got) != 2 || got[0] != b || got[1] != a {
+		t.Fatalf("selected = %v, want rule-b then rule-a", got)
+	}
+	if got := selectWafCustomRules(rules, nil); len(got) != 0 {
+		t.Fatalf("no ids selected %v", got)
+	}
+}
+
+func TestDistributionsBindingWafRule(t *testing.T) {
+	d1 := &mqlStackitCdnDistribution{}
+	d1.cacheWafCustomRuleIDs = []string{"942100", "rule-a"}
+	d2 := &mqlStackitCdnDistribution{}
+	d2.cacheWafCustomRuleIDs = []string{"rule-b"}
+	dists := []any{d1, d2, "not a resource"}
+
+	if got := distributionsBindingWafRule(dists, "rule-a"); len(got) != 1 || got[0] != d1 {
+		t.Fatalf("rule-a bound by %v, want d1 only", got)
+	}
+	if got := distributionsBindingWafRule(dists, "rule-c"); len(got) != 0 {
+		t.Fatalf("unbound rule bound by %v", got)
+	}
+	if got := distributionsBindingWafRule(dists, ""); len(got) != 0 {
+		t.Fatalf("empty id bound by %v", got)
 	}
 }

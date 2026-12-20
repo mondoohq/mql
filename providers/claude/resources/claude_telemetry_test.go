@@ -24,7 +24,7 @@ func TestEndpointWithoutCredentials(t *testing.T) {
 func TestTelemetryDestinationArgsDisabled(t *testing.T) {
 	// Synthetic: shaped like the telemetry destination object in the
 	// Telemetry Destinations API reference.
-	d := decodeAPI[anthropic.BetaTelemetryDestination](t, `{
+	d := decodeAPI[anthropic.TelemetryDestination](t, `{
 		"id": "tdst_01",
 		"type": "telemetry_destination",
 		"display_name": "Honeycomb",
@@ -57,7 +57,7 @@ func TestTelemetryDestinationArgsDisabled(t *testing.T) {
 func TestTelemetryDestinationArgsEnabledDefaults(t *testing.T) {
 	// Synthetic: an enabled destination with no traces URL, no content cap,
 	// no name and no delivery yet.
-	d := decodeAPI[anthropic.BetaTelemetryDestination](t, `{
+	d := decodeAPI[anthropic.TelemetryDestination](t, `{
 		"id": "tdst_02",
 		"display_name": null,
 		"endpoint_url": "https://otel.example.com",
@@ -85,7 +85,7 @@ func TestTelemetryDestinationArgsTracesDeliveryHealth(t *testing.T) {
 	// Synthetic: delivery results under delivery_health.traces, without the
 	// deprecated top-level copy, as the v2.21.0 SDK describes them; no target
 	// showed this.
-	d := decodeAPI[anthropic.BetaTelemetryDestination](t, `{
+	d := decodeAPI[anthropic.TelemetryDestination](t, `{
 		"id": "tdst_03",
 		"state": {"type": "enabled"},
 		"traces": {"enabled": true, "content_mode": "metadata_only"},

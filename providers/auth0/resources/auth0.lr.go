@@ -468,6 +468,48 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"auth0.connection.otpPhoneExpiry": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAuth0Connection).GetOtpPhoneExpiry()).ToDataRes(types.Int)
 	},
+	"auth0.connection.tokenEndpointAuthMethod": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Connection).GetTokenEndpointAuthMethod()).ToDataRes(types.String)
+	},
+	"auth0.connection.tokenEndpointAuthSigningAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Connection).GetTokenEndpointAuthSigningAlgorithm()).ToDataRes(types.String)
+	},
+	"auth0.connection.idTokenSigningAlgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Connection).GetIdTokenSigningAlgorithms()).ToDataRes(types.Array(types.String))
+	},
+	"auth0.connection.dpopSigningAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Connection).GetDpopSigningAlgorithm()).ToDataRes(types.String)
+	},
+	"auth0.connection.pushedAuthorizationRequestsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Connection).GetPushedAuthorizationRequestsEnabled()).ToDataRes(types.Bool)
+	},
+	"auth0.connection.backChannelNonceEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Connection).GetBackChannelNonceEnabled()).ToDataRes(types.Bool)
+	},
+	"auth0.connection.idTokenEncryptionRequired": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Connection).GetIdTokenEncryptionRequired()).ToDataRes(types.Bool)
+	},
+	"auth0.connection.idTokenEncryptionAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Connection).GetIdTokenEncryptionAlgorithm()).ToDataRes(types.String)
+	},
+	"auth0.connection.idTokenContentEncryptionAlgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Connection).GetIdTokenContentEncryptionAlgorithms()).ToDataRes(types.Array(types.String))
+	},
+	"auth0.connection.userinfoEncryptionRequired": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Connection).GetUserinfoEncryptionRequired()).ToDataRes(types.Bool)
+	},
+	"auth0.connection.userinfoEncryptionAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Connection).GetUserinfoEncryptionAlgorithm()).ToDataRes(types.String)
+	},
+	"auth0.connection.userinfoContentEncryptionAlgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Connection).GetUserinfoContentEncryptionAlgorithms()).ToDataRes(types.Array(types.String))
+	},
+	"auth0.connection.userinfoSigningRequired": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Connection).GetUserinfoSigningRequired()).ToDataRes(types.Bool)
+	},
+	"auth0.connection.userinfoSigningAlgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0Connection).GetUserinfoSigningAlgorithms()).ToDataRes(types.Array(types.String))
+	},
 	"auth0.user.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAuth0User).GetId()).ToDataRes(types.String)
 	},
@@ -1362,6 +1404,62 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"auth0.connection.otpPhoneExpiry": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAuth0Connection).OtpPhoneExpiry, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"auth0.connection.tokenEndpointAuthMethod": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Connection).TokenEndpointAuthMethod, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.connection.tokenEndpointAuthSigningAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Connection).TokenEndpointAuthSigningAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.connection.idTokenSigningAlgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Connection).IdTokenSigningAlgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"auth0.connection.dpopSigningAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Connection).DpopSigningAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.connection.pushedAuthorizationRequestsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Connection).PushedAuthorizationRequestsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"auth0.connection.backChannelNonceEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Connection).BackChannelNonceEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"auth0.connection.idTokenEncryptionRequired": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Connection).IdTokenEncryptionRequired, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"auth0.connection.idTokenEncryptionAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Connection).IdTokenEncryptionAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.connection.idTokenContentEncryptionAlgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Connection).IdTokenContentEncryptionAlgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"auth0.connection.userinfoEncryptionRequired": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Connection).UserinfoEncryptionRequired, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"auth0.connection.userinfoEncryptionAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Connection).UserinfoEncryptionAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.connection.userinfoContentEncryptionAlgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Connection).UserinfoContentEncryptionAlgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"auth0.connection.userinfoSigningRequired": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Connection).UserinfoSigningRequired, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"auth0.connection.userinfoSigningAlgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0Connection).UserinfoSigningAlgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"auth0.user.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2873,26 +2971,40 @@ type mqlAuth0Connection struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlAuth0ConnectionInternal it will be used here
-	Id                        plugin.TValue[string]
-	Name                      plugin.TValue[string]
-	Strategy                  plugin.TValue[string]
-	IsDomainConnection        plugin.TValue[bool]
-	DisableSignup             plugin.TValue[bool]
-	RequiresUsername          plugin.TValue[bool]
-	PasswordPolicy            plugin.TValue[string]
-	PasswordDictionaryEnabled plugin.TValue[bool]
-	PasswordHistoryEnabled    plugin.TValue[bool]
-	PasswordHistorySize       plugin.TValue[int64]
-	PasswordNoPersonalInfo    plugin.TValue[bool]
-	MfaActive                 plugin.TValue[bool]
-	MfaReturnEnrollSettings   plugin.TValue[bool]
-	BruteForceProtection      plugin.TValue[bool]
-	Options                   plugin.TValue[any]
-	EnabledClients            plugin.TValue[[]any]
-	OtpEmailLength            plugin.TValue[int64]
-	OtpEmailExpiry            plugin.TValue[int64]
-	OtpPhoneLength            plugin.TValue[int64]
-	OtpPhoneExpiry            plugin.TValue[int64]
+	Id                                  plugin.TValue[string]
+	Name                                plugin.TValue[string]
+	Strategy                            plugin.TValue[string]
+	IsDomainConnection                  plugin.TValue[bool]
+	DisableSignup                       plugin.TValue[bool]
+	RequiresUsername                    plugin.TValue[bool]
+	PasswordPolicy                      plugin.TValue[string]
+	PasswordDictionaryEnabled           plugin.TValue[bool]
+	PasswordHistoryEnabled              plugin.TValue[bool]
+	PasswordHistorySize                 plugin.TValue[int64]
+	PasswordNoPersonalInfo              plugin.TValue[bool]
+	MfaActive                           plugin.TValue[bool]
+	MfaReturnEnrollSettings             plugin.TValue[bool]
+	BruteForceProtection                plugin.TValue[bool]
+	Options                             plugin.TValue[any]
+	EnabledClients                      plugin.TValue[[]any]
+	OtpEmailLength                      plugin.TValue[int64]
+	OtpEmailExpiry                      plugin.TValue[int64]
+	OtpPhoneLength                      plugin.TValue[int64]
+	OtpPhoneExpiry                      plugin.TValue[int64]
+	TokenEndpointAuthMethod             plugin.TValue[string]
+	TokenEndpointAuthSigningAlgorithm   plugin.TValue[string]
+	IdTokenSigningAlgorithms            plugin.TValue[[]any]
+	DpopSigningAlgorithm                plugin.TValue[string]
+	PushedAuthorizationRequestsEnabled  plugin.TValue[bool]
+	BackChannelNonceEnabled             plugin.TValue[bool]
+	IdTokenEncryptionRequired           plugin.TValue[bool]
+	IdTokenEncryptionAlgorithm          plugin.TValue[string]
+	IdTokenContentEncryptionAlgorithms  plugin.TValue[[]any]
+	UserinfoEncryptionRequired          plugin.TValue[bool]
+	UserinfoEncryptionAlgorithm         plugin.TValue[string]
+	UserinfoContentEncryptionAlgorithms plugin.TValue[[]any]
+	UserinfoSigningRequired             plugin.TValue[bool]
+	UserinfoSigningAlgorithms           plugin.TValue[[]any]
 }
 
 // createAuth0Connection creates a new instance of this resource
@@ -3022,6 +3134,62 @@ func (c *mqlAuth0Connection) GetOtpPhoneLength() *plugin.TValue[int64] {
 
 func (c *mqlAuth0Connection) GetOtpPhoneExpiry() *plugin.TValue[int64] {
 	return &c.OtpPhoneExpiry
+}
+
+func (c *mqlAuth0Connection) GetTokenEndpointAuthMethod() *plugin.TValue[string] {
+	return &c.TokenEndpointAuthMethod
+}
+
+func (c *mqlAuth0Connection) GetTokenEndpointAuthSigningAlgorithm() *plugin.TValue[string] {
+	return &c.TokenEndpointAuthSigningAlgorithm
+}
+
+func (c *mqlAuth0Connection) GetIdTokenSigningAlgorithms() *plugin.TValue[[]any] {
+	return &c.IdTokenSigningAlgorithms
+}
+
+func (c *mqlAuth0Connection) GetDpopSigningAlgorithm() *plugin.TValue[string] {
+	return &c.DpopSigningAlgorithm
+}
+
+func (c *mqlAuth0Connection) GetPushedAuthorizationRequestsEnabled() *plugin.TValue[bool] {
+	return &c.PushedAuthorizationRequestsEnabled
+}
+
+func (c *mqlAuth0Connection) GetBackChannelNonceEnabled() *plugin.TValue[bool] {
+	return &c.BackChannelNonceEnabled
+}
+
+func (c *mqlAuth0Connection) GetIdTokenEncryptionRequired() *plugin.TValue[bool] {
+	return &c.IdTokenEncryptionRequired
+}
+
+func (c *mqlAuth0Connection) GetIdTokenEncryptionAlgorithm() *plugin.TValue[string] {
+	return &c.IdTokenEncryptionAlgorithm
+}
+
+func (c *mqlAuth0Connection) GetIdTokenContentEncryptionAlgorithms() *plugin.TValue[[]any] {
+	return &c.IdTokenContentEncryptionAlgorithms
+}
+
+func (c *mqlAuth0Connection) GetUserinfoEncryptionRequired() *plugin.TValue[bool] {
+	return &c.UserinfoEncryptionRequired
+}
+
+func (c *mqlAuth0Connection) GetUserinfoEncryptionAlgorithm() *plugin.TValue[string] {
+	return &c.UserinfoEncryptionAlgorithm
+}
+
+func (c *mqlAuth0Connection) GetUserinfoContentEncryptionAlgorithms() *plugin.TValue[[]any] {
+	return &c.UserinfoContentEncryptionAlgorithms
+}
+
+func (c *mqlAuth0Connection) GetUserinfoSigningRequired() *plugin.TValue[bool] {
+	return &c.UserinfoSigningRequired
+}
+
+func (c *mqlAuth0Connection) GetUserinfoSigningAlgorithms() *plugin.TValue[[]any] {
+	return &c.UserinfoSigningAlgorithms
 }
 
 // mqlAuth0User for the auth0.user resource

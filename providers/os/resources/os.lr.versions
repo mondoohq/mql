@@ -2076,8 +2076,10 @@ faillock.settings.rootUnlockTime 14.61.5
 faillock.settings.silent 14.61.5
 faillock.settings.unlockTime 14.61.5
 file 9.0.0
+file.accessed 14.73.2
 file.acl 13.40.10
 file.basename 9.0.0
+file.changed 14.73.2
 file.content 9.0.0
 file.context 11.3.26
 file.context.content 11.3.26
@@ -2087,6 +2089,9 @@ file.dirname 9.0.0
 file.empty 9.0.0
 file.exists 9.0.0
 file.group 9.0.0
+file.inode 14.73.2
+file.md5 14.73.2
+file.modified 14.73.2
 file.path 9.0.0
 file.permissions 9.0.0
 file.permissions.group_executable 9.0.0
@@ -2110,6 +2115,8 @@ file.permissions.user_writeable 9.0.0
 file.readableBy 14.69.1
 file.readableByGroups 14.69.1
 file.readableByOthers 14.69.1
+file.sha1 14.73.2
+file.sha256 14.73.2
 file.size 9.0.0
 file.user 9.0.0
 file.writableBy 14.69.1

@@ -5,6 +5,7 @@ package resources
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -14,8 +15,10 @@ import (
 
 	"github.com/DataDog/datadog-api-client-go/v2/api/datadogV1"
 	"github.com/DataDog/datadog-api-client-go/v2/api/datadogV2"
+	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/datadog/connection"
 	"go.mondoo.com/mql/types"
 )
@@ -320,6 +323,87 @@ func (r *mqlDatadog) rumApplications() ([]any, error) {
 
 type mqlDatadogRumApplicationInternal struct {
 	cacheDisabledByHandle string
+
+	geoIPFetched atomic.Bool
+	geoIPLock    sync.Mutex
+	geoIP        *datadogV2.RUMGeoIPProcessingAttributes
+}
+
+// rumGeoIPProcessingFetcher is the part of RUMApi the GeoIP lookup needs.
+type rumGeoIPProcessingFetcher interface {
+	GetRUMGeoIPProcessing(ctx context.Context, appId uuid.UUID) (datadogV2.RUMGeoIPProcessingResponse, *http.Response, error)
+}
+
+// fetchRUMGeoIPProcessing reads the GeoIP processing settings of one
+// application. An application with no settings reads nil, which leaves both
+// fields null.
+func fetchRUMGeoIPProcessing(ctx context.Context, api rumGeoIPProcessingFetcher, appId string) (*datadogV2.RUMGeoIPProcessingAttributes, error) {
+	id, err := uuid.Parse(appId)
+	if err != nil {
+		return nil, fmt.Errorf("datadog> RUM application id %q is not a UUID: %w", appId, err)
+	}
+	resp, httpResp, err := api.GetRUMGeoIPProcessing(ctx, id)
+	if err != nil {
+		switch {
+		case isForbidden(httpResp):
+			return nil, llx.Forbidden(err)
+		case isNotFound(httpResp):
+			return nil, nil
+		}
+		return nil, err
+	}
+	data, ok := resp.GetDataOk()
+	if !ok || data == nil {
+		return nil, nil
+	}
+	attrs, ok := data.GetAttributesOk()
+	if !ok || attrs == nil {
+		return nil, nil
+	}
+	return attrs, nil
+}
+
+func (r *mqlDatadogRumApplication) fetchGeoIP() (*datadogV2.RUMGeoIPProcessingAttributes, error) {
+	if r.geoIPFetched.Load() {
+		return r.geoIP, nil
+	}
+	r.geoIPLock.Lock()
+	defer r.geoIPLock.Unlock()
+	if r.geoIPFetched.Load() {
+		return r.geoIP, nil
+	}
+	conn := r.MqlRuntime.Connection.(*connection.DatadogConnection)
+	attrs, err := fetchRUMGeoIPProcessing(conn.AuthCtx(), datadogV2.NewRUMApi(conn.ApiClient()), r.Id.Data)
+	if err != nil {
+		return nil, err
+	}
+	r.geoIP = attrs
+	r.geoIPFetched.Store(true)
+	return attrs, nil
+}
+
+func (r *mqlDatadogRumApplication) ipRemovalEnabled() (bool, error) {
+	attrs, err := r.fetchGeoIP()
+	if err != nil {
+		return false, err
+	}
+	if attrs == nil {
+		r.IpRemovalEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return attrs.RemoveIp, nil
+}
+
+func (r *mqlDatadogRumApplication) geoRemovalEnabled() (bool, error) {
+	attrs, err := r.fetchGeoIP()
+	if err != nil {
+		return false, err
+	}
+	if attrs == nil {
+		r.GeoRemovalEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return attrs.RemoveGeo, nil
 }
 
 func rumApplicationArgs(app datadogV2.RUMApplicationList) map[string]*llx.RawData {
@@ -329,7 +413,7 @@ func rumApplicationArgs(app datadogV2.RUMApplicationList) map[string]*llx.RawDat
 		disabledAt = epochMillisToTimePtr(*attrs.DisabledAt)
 	}
 	return map[string]*llx.RawData{
-		"id":   llx.StringData(app.GetId()),
+		"id":   llx.StringData(app.GetId().String()),
 		"name": llx.StringData(attrs.GetName()),
 		"type": llx.StringData(attrs.GetType()),
 		// clientToken is not available on the list API response (only the create response)
@@ -366,13 +450,13 @@ const rumArchiveConfigPageSize = int64(100)
 
 // rumArchiveConfigLister is the part of RUMManagedArchivesApi the walk needs.
 type rumArchiveConfigLister interface {
-	ListRUMArchiveConfigs(ctx context.Context, o ...datadogV2.ListRUMArchiveConfigsOptionalParameters) (datadogV2.RumArchiveConfigListResponse, *http.Response, error)
+	ListRUMArchiveConfigs(ctx context.Context, o ...datadogV2.ListRUMArchiveConfigsOptionalParameters) (datadogV2.RUMArchiveConfigListResponse, *http.Response, error)
 }
 
-func listRUMArchiveConfigs(ctx context.Context, api rumArchiveConfigLister) ([]datadogV2.RumArchiveConfig, *http.Response, error) {
+func listRUMArchiveConfigs(ctx context.Context, api rumArchiveConfigLister) ([]datadogV2.RUMArchiveConfig, *http.Response, error) {
 	return walkPagedList("RUM archive configs", rumArchiveConfigPageSize,
-		func(c datadogV2.RumArchiveConfig) string { return c.Id },
-		func(page int64) ([]datadogV2.RumArchiveConfig, int64, *http.Response, error) {
+		func(c datadogV2.RUMArchiveConfig) string { return c.Id.String() },
+		func(page int64) ([]datadogV2.RUMArchiveConfig, int64, *http.Response, error) {
 			resp, httpResp, err := api.ListRUMArchiveConfigs(ctx,
 				*datadogV2.NewListRUMArchiveConfigsOptionalParameters().
 					WithPageNumber(int32(page)).
@@ -384,9 +468,9 @@ func listRUMArchiveConfigs(ctx context.Context, api rumArchiveConfigLister) ([]d
 		})
 }
 
-func rumArchiveConfigArgs(c datadogV2.RumArchiveConfig) map[string]*llx.RawData {
+func rumArchiveConfigArgs(c datadogV2.RUMArchiveConfig) map[string]*llx.RawData {
 	return map[string]*llx.RawData{
-		"id":            llx.StringData(c.Id),
+		"id":            llx.StringData(c.Id.String()),
 		"enabled":       llx.BoolData(c.Attributes.Enabled),
 		"retentionDays": llx.IntDataPtr(c.Attributes.RetentionDays),
 		"updatedAt":     llx.TimeDataPtr(c.Attributes.UpdatedAt),

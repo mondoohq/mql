@@ -29,6 +29,9 @@ const (
 	ResourceExoscaleAntiAffinityGroup    string = "exoscale.antiAffinityGroup"
 	ResourceExoscaleSshKey               string = "exoscale.sshKey"
 	ResourceExoscalePrivateNetwork       string = "exoscale.privateNetwork"
+	ResourceExoscaleVpc                  string = "exoscale.vpc"
+	ResourceExoscaleVpcSubnet            string = "exoscale.vpc.subnet"
+	ResourceExoscaleVpcRoute             string = "exoscale.vpc.route"
 	ResourceExoscaleElasticIp            string = "exoscale.elasticIp"
 	ResourceExoscaleNlb                  string = "exoscale.nlb"
 	ResourceExoscaleNlbService           string = "exoscale.nlb.service"
@@ -103,6 +106,18 @@ func init() {
 		"exoscale.privateNetwork": {
 			// to override args, implement: initExoscalePrivateNetwork(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createExoscalePrivateNetwork,
+		},
+		"exoscale.vpc": {
+			// to override args, implement: initExoscaleVpc(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createExoscaleVpc,
+		},
+		"exoscale.vpc.subnet": {
+			// to override args, implement: initExoscaleVpcSubnet(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createExoscaleVpcSubnet,
+		},
+		"exoscale.vpc.route": {
+			// to override args, implement: initExoscaleVpcRoute(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createExoscaleVpcRoute,
 		},
 		"exoscale.elasticIp": {
 			// to override args, implement: initExoscaleElasticIp(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -273,6 +288,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"exoscale.privateNetworks": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscale).GetPrivateNetworks()).ToDataRes(types.Array(types.Resource("exoscale.privateNetwork")))
 	},
+	"exoscale.vpcs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscale).GetVpcs()).ToDataRes(types.Array(types.Resource("exoscale.vpc")))
+	},
 	"exoscale.elasticIps": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscale).GetElasticIps()).ToDataRes(types.Array(types.Resource("exoscale.elasticIp")))
 	},
@@ -398,6 +416,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"exoscale.compute.instance.applicationConsistentSnapshotEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleComputeInstance).GetApplicationConsistentSnapshotEnabled()).ToDataRes(types.Bool)
+	},
+	"exoscale.compute.instance.vpcSubnets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleComputeInstance).GetVpcSubnets()).ToDataRes(types.Array(types.Resource("exoscale.vpc.subnet")))
+	},
+	"exoscale.compute.instance.vpcRoutes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleComputeInstance).GetVpcRoutes()).ToDataRes(types.Array(types.Resource("exoscale.vpc.route")))
 	},
 	"exoscale.compute.instance.elasticIps": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleComputeInstance).GetElasticIps()).ToDataRes(types.Array(types.Resource("exoscale.elasticIp")))
@@ -552,6 +576,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"exoscale.compute.instancePool.ipv6Enabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleComputeInstancePool).GetIpv6Enabled()).ToDataRes(types.Bool)
 	},
+	"exoscale.compute.instancePool.ipForwarding": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleComputeInstancePool).GetIpForwarding()).ToDataRes(types.Bool)
+	},
 	"exoscale.compute.instancePool.instances": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleComputeInstancePool).GetInstances()).ToDataRes(types.Array(types.Resource("exoscale.compute.instance")))
 	},
@@ -569,6 +596,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"exoscale.compute.instancePool.sshKeys": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleComputeInstancePool).GetSshKeys()).ToDataRes(types.Array(types.Resource("exoscale.sshKey")))
+	},
+	"exoscale.compute.instancePool.vpcSubnets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleComputeInstancePool).GetVpcSubnets()).ToDataRes(types.Array(types.Resource("exoscale.vpc.subnet")))
 	},
 	"exoscale.compute.snapshot.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleComputeSnapshot).GetId()).ToDataRes(types.String)
@@ -605,6 +635,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"exoscale.securityGroup.externalSources": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleSecurityGroup).GetExternalSources()).ToDataRes(types.Array(types.String))
+	},
+	"exoscale.securityGroup.labels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleSecurityGroup).GetLabels()).ToDataRes(types.Map(types.String, types.String))
 	},
 	"exoscale.securityGroup.rules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleSecurityGroup).GetRules()).ToDataRes(types.Array(types.Resource("exoscale.securityGroup.rule")))
@@ -710,6 +743,102 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"exoscale.privateNetwork.instances": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscalePrivateNetwork).GetInstances()).ToDataRes(types.Array(types.Resource("exoscale.compute.instance")))
+	},
+	"exoscale.vpc.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleVpc).GetId()).ToDataRes(types.String)
+	},
+	"exoscale.vpc.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleVpc).GetName()).ToDataRes(types.String)
+	},
+	"exoscale.vpc.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleVpc).GetDescription()).ToDataRes(types.String)
+	},
+	"exoscale.vpc.isDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleVpc).GetIsDefault()).ToDataRes(types.Bool)
+	},
+	"exoscale.vpc.labels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleVpc).GetLabels()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"exoscale.vpc.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleVpc).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"exoscale.vpc.dnsServers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleVpc).GetDnsServers()).ToDataRes(types.Array(types.String))
+	},
+	"exoscale.vpc.ntpServers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleVpc).GetNtpServers()).ToDataRes(types.Array(types.String))
+	},
+	"exoscale.vpc.domainSearch": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleVpc).GetDomainSearch()).ToDataRes(types.Array(types.String))
+	},
+	"exoscale.vpc.subnets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleVpc).GetSubnets()).ToDataRes(types.Array(types.Resource("exoscale.vpc.subnet")))
+	},
+	"exoscale.vpc.routes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleVpc).GetRoutes()).ToDataRes(types.Array(types.Resource("exoscale.vpc.route")))
+	},
+	"exoscale.vpc.subnet.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleVpcSubnet).GetId()).ToDataRes(types.String)
+	},
+	"exoscale.vpc.subnet.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleVpcSubnet).GetName()).ToDataRes(types.String)
+	},
+	"exoscale.vpc.subnet.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleVpcSubnet).GetDescription()).ToDataRes(types.String)
+	},
+	"exoscale.vpc.subnet.addressSpace": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleVpcSubnet).GetAddressSpace()).ToDataRes(types.String)
+	},
+	"exoscale.vpc.subnet.ipv4Block": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleVpcSubnet).GetIpv4Block()).ToDataRes(types.String)
+	},
+	"exoscale.vpc.subnet.labels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleVpcSubnet).GetLabels()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"exoscale.vpc.subnet.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleVpcSubnet).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"exoscale.vpc.subnet.vpc": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleVpcSubnet).GetVpc()).ToDataRes(types.Resource("exoscale.vpc"))
+	},
+	"exoscale.vpc.subnet.instances": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleVpcSubnet).GetInstances()).ToDataRes(types.Array(types.Resource("exoscale.compute.instance")))
+	},
+	"exoscale.vpc.subnet.routes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleVpcSubnet).GetRoutes()).ToDataRes(types.Array(types.Resource("exoscale.vpc.route")))
+	},
+	"exoscale.vpc.route.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleVpcRoute).GetId()).ToDataRes(types.String)
+	},
+	"exoscale.vpc.route.kind": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleVpcRoute).GetKind()).ToDataRes(types.String)
+	},
+	"exoscale.vpc.route.destination": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleVpcRoute).GetDestination()).ToDataRes(types.String)
+	},
+	"exoscale.vpc.route.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleVpcRoute).GetDescription()).ToDataRes(types.String)
+	},
+	"exoscale.vpc.route.target": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleVpcRoute).GetTarget()).ToDataRes(types.String)
+	},
+	"exoscale.vpc.route.targetType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleVpcRoute).GetTargetType()).ToDataRes(types.String)
+	},
+	"exoscale.vpc.route.isDefaultRoute": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleVpcRoute).GetIsDefaultRoute()).ToDataRes(types.Bool)
+	},
+	"exoscale.vpc.route.vpc": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleVpcRoute).GetVpc()).ToDataRes(types.Resource("exoscale.vpc"))
+	},
+	"exoscale.vpc.route.subnet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleVpcRoute).GetSubnet()).ToDataRes(types.Resource("exoscale.vpc.subnet"))
+	},
+	"exoscale.vpc.route.targetInstance": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleVpcRoute).GetTargetInstance()).ToDataRes(types.Resource("exoscale.compute.instance"))
+	},
+	"exoscale.vpc.route.targetSubnet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleVpcRoute).GetTargetSubnet()).ToDataRes(types.Resource("exoscale.vpc.subnet"))
 	},
 	"exoscale.elasticIp.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleElasticIp).GetId()).ToDataRes(types.String)
@@ -996,6 +1125,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"exoscale.sks.nodepool.addons": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleSksNodepool).GetAddons()).ToDataRes(types.Array(types.String))
 	},
+	"exoscale.sks.nodepool.ipForwarding": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleSksNodepool).GetIpForwarding()).ToDataRes(types.Bool)
+	},
+	"exoscale.sks.nodepool.kubeReserved": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleSksNodepool).GetKubeReserved()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"exoscale.sks.nodepool.systemReserved": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleSksNodepool).GetSystemReserved()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"exoscale.sks.nodepool.cpuManagerPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleSksNodepool).GetCpuManagerPolicy()).ToDataRes(types.String)
+	},
+	"exoscale.sks.nodepool.cpuManagerPolicyOptions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleSksNodepool).GetCpuManagerPolicyOptions()).ToDataRes(types.Array(types.String))
+	},
+	"exoscale.sks.nodepool.cpuManagerReconcilePeriod": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleSksNodepool).GetCpuManagerReconcilePeriod()).ToDataRes(types.String)
+	},
 	"exoscale.sks.nodepool.cluster": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleSksNodepool).GetCluster()).ToDataRes(types.Resource("exoscale.sks.cluster"))
 	},
@@ -1010,6 +1157,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"exoscale.sks.nodepool.antiAffinityGroups": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleSksNodepool).GetAntiAffinityGroups()).ToDataRes(types.Array(types.Resource("exoscale.antiAffinityGroup")))
+	},
+	"exoscale.sks.nodepool.vpcSubnets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleSksNodepool).GetVpcSubnets()).ToDataRes(types.Array(types.Resource("exoscale.vpc.subnet")))
 	},
 	"exoscale.blockStorage.volume.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleBlockStorageVolume).GetId()).ToDataRes(types.String)
@@ -1133,6 +1283,36 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"exoscale.dbaas.service.internetReachable": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleDbaasService).GetInternetReachable()).ToDataRes(types.Bool)
+	},
+	"exoscale.dbaas.service.kafkaOauthbearerAllowUnverifiedAudience": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasService).GetKafkaOauthbearerAllowUnverifiedAudience()).ToDataRes(types.Bool)
+	},
+	"exoscale.dbaas.service.kafkaOauthbearerAllowUnverifiedIssuer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasService).GetKafkaOauthbearerAllowUnverifiedIssuer()).ToDataRes(types.Bool)
+	},
+	"exoscale.dbaas.service.kafkaAuditLog": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasService).GetKafkaAuditLog()).ToDataRes(types.Dict)
+	},
+	"exoscale.dbaas.service.kafkaSettings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasService).GetKafkaSettings()).ToDataRes(types.Dict)
+	},
+	"exoscale.dbaas.service.schemaRegistryOauthbearerAuthenticationEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasService).GetSchemaRegistryOauthbearerAuthenticationEnabled()).ToDataRes(types.Bool)
+	},
+	"exoscale.dbaas.service.schemaRegistryOauthbearerAuthorizationEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasService).GetSchemaRegistryOauthbearerAuthorizationEnabled()).ToDataRes(types.Bool)
+	},
+	"exoscale.dbaas.service.mysqlAutomaticSpPrivileges": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasService).GetMysqlAutomaticSpPrivileges()).ToDataRes(types.Bool)
+	},
+	"exoscale.dbaas.service.mysqlMaxConnections": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasService).GetMysqlMaxConnections()).ToDataRes(types.Int)
+	},
+	"exoscale.dbaas.service.mysqlMaxUserConnections": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasService).GetMysqlMaxUserConnections()).ToDataRes(types.Int)
+	},
+	"exoscale.dbaas.service.mysqlEventSchedulerEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasService).GetMysqlEventSchedulerEnabled()).ToDataRes(types.Bool)
 	},
 	"exoscale.kms.key.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleKmsKey).GetId()).ToDataRes(types.String)
@@ -1355,6 +1535,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlExoscale).PrivateNetworks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"exoscale.vpcs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscale).Vpcs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"exoscale.elasticIps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlExoscale).ElasticIps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -1533,6 +1717,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"exoscale.compute.instance.applicationConsistentSnapshotEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlExoscaleComputeInstance).ApplicationConsistentSnapshotEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"exoscale.compute.instance.vpcSubnets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleComputeInstance).VpcSubnets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"exoscale.compute.instance.vpcRoutes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleComputeInstance).VpcRoutes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"exoscale.compute.instance.elasticIps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1751,6 +1943,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlExoscaleComputeInstancePool).Ipv6Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"exoscale.compute.instancePool.ipForwarding": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleComputeInstancePool).IpForwarding, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"exoscale.compute.instancePool.instances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlExoscaleComputeInstancePool).Instances, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -1773,6 +1969,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"exoscale.compute.instancePool.sshKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlExoscaleComputeInstancePool).SshKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"exoscale.compute.instancePool.vpcSubnets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleComputeInstancePool).VpcSubnets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"exoscale.compute.snapshot.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1829,6 +2029,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"exoscale.securityGroup.externalSources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlExoscaleSecurityGroup).ExternalSources, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"exoscale.securityGroup.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleSecurityGroup).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 	"exoscale.securityGroup.rules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1985,6 +2189,146 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"exoscale.privateNetwork.instances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlExoscalePrivateNetwork).Instances, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"exoscale.vpc.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleVpc).__id, ok = v.Value.(string)
+		return
+	},
+	"exoscale.vpc.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleVpc).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"exoscale.vpc.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleVpc).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"exoscale.vpc.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleVpc).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"exoscale.vpc.isDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleVpc).IsDefault, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"exoscale.vpc.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleVpc).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"exoscale.vpc.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleVpc).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"exoscale.vpc.dnsServers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleVpc).DnsServers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"exoscale.vpc.ntpServers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleVpc).NtpServers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"exoscale.vpc.domainSearch": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleVpc).DomainSearch, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"exoscale.vpc.subnets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleVpc).Subnets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"exoscale.vpc.routes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleVpc).Routes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"exoscale.vpc.subnet.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleVpcSubnet).__id, ok = v.Value.(string)
+		return
+	},
+	"exoscale.vpc.subnet.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleVpcSubnet).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"exoscale.vpc.subnet.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleVpcSubnet).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"exoscale.vpc.subnet.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleVpcSubnet).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"exoscale.vpc.subnet.addressSpace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleVpcSubnet).AddressSpace, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"exoscale.vpc.subnet.ipv4Block": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleVpcSubnet).Ipv4Block, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"exoscale.vpc.subnet.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleVpcSubnet).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"exoscale.vpc.subnet.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleVpcSubnet).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"exoscale.vpc.subnet.vpc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleVpcSubnet).Vpc, ok = plugin.RawToTValue[*mqlExoscaleVpc](v.Value, v.Error)
+		return
+	},
+	"exoscale.vpc.subnet.instances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleVpcSubnet).Instances, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"exoscale.vpc.subnet.routes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleVpcSubnet).Routes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"exoscale.vpc.route.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleVpcRoute).__id, ok = v.Value.(string)
+		return
+	},
+	"exoscale.vpc.route.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleVpcRoute).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"exoscale.vpc.route.kind": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleVpcRoute).Kind, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"exoscale.vpc.route.destination": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleVpcRoute).Destination, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"exoscale.vpc.route.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleVpcRoute).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"exoscale.vpc.route.target": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleVpcRoute).Target, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"exoscale.vpc.route.targetType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleVpcRoute).TargetType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"exoscale.vpc.route.isDefaultRoute": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleVpcRoute).IsDefaultRoute, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"exoscale.vpc.route.vpc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleVpcRoute).Vpc, ok = plugin.RawToTValue[*mqlExoscaleVpc](v.Value, v.Error)
+		return
+	},
+	"exoscale.vpc.route.subnet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleVpcRoute).Subnet, ok = plugin.RawToTValue[*mqlExoscaleVpcSubnet](v.Value, v.Error)
+		return
+	},
+	"exoscale.vpc.route.targetInstance": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleVpcRoute).TargetInstance, ok = plugin.RawToTValue[*mqlExoscaleComputeInstance](v.Value, v.Error)
+		return
+	},
+	"exoscale.vpc.route.targetSubnet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleVpcRoute).TargetSubnet, ok = plugin.RawToTValue[*mqlExoscaleVpcSubnet](v.Value, v.Error)
 		return
 	},
 	"exoscale.elasticIp.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2387,6 +2731,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlExoscaleSksNodepool).Addons, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"exoscale.sks.nodepool.ipForwarding": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleSksNodepool).IpForwarding, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"exoscale.sks.nodepool.kubeReserved": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleSksNodepool).KubeReserved, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"exoscale.sks.nodepool.systemReserved": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleSksNodepool).SystemReserved, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"exoscale.sks.nodepool.cpuManagerPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleSksNodepool).CpuManagerPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"exoscale.sks.nodepool.cpuManagerPolicyOptions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleSksNodepool).CpuManagerPolicyOptions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"exoscale.sks.nodepool.cpuManagerReconcilePeriod": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleSksNodepool).CpuManagerReconcilePeriod, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"exoscale.sks.nodepool.cluster": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlExoscaleSksNodepool).Cluster, ok = plugin.RawToTValue[*mqlExoscaleSksCluster](v.Value, v.Error)
 		return
@@ -2405,6 +2773,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"exoscale.sks.nodepool.antiAffinityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlExoscaleSksNodepool).AntiAffinityGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"exoscale.sks.nodepool.vpcSubnets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleSksNodepool).VpcSubnets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"exoscale.blockStorage.volume.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2581,6 +2953,46 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"exoscale.dbaas.service.internetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlExoscaleDbaasService).InternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.kafkaOauthbearerAllowUnverifiedAudience": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasService).KafkaOauthbearerAllowUnverifiedAudience, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.kafkaOauthbearerAllowUnverifiedIssuer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasService).KafkaOauthbearerAllowUnverifiedIssuer, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.kafkaAuditLog": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasService).KafkaAuditLog, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.kafkaSettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasService).KafkaSettings, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.schemaRegistryOauthbearerAuthenticationEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasService).SchemaRegistryOauthbearerAuthenticationEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.schemaRegistryOauthbearerAuthorizationEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasService).SchemaRegistryOauthbearerAuthorizationEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.mysqlAutomaticSpPrivileges": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasService).MysqlAutomaticSpPrivileges, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.mysqlMaxConnections": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasService).MysqlMaxConnections, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.mysqlMaxUserConnections": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasService).MysqlMaxUserConnections, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.mysqlEventSchedulerEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasService).MysqlEventSchedulerEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"exoscale.kms.key.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2878,6 +3290,7 @@ type mqlExoscale struct {
 	AntiAffinityGroups    plugin.TValue[[]any]
 	SshKeys               plugin.TValue[[]any]
 	PrivateNetworks       plugin.TValue[[]any]
+	Vpcs                  plugin.TValue[[]any]
 	ElasticIps            plugin.TValue[[]any]
 	Nlbs                  plugin.TValue[[]any]
 	SksClusters           plugin.TValue[[]any]
@@ -3087,6 +3500,22 @@ func (c *mqlExoscale) GetPrivateNetworks() *plugin.TValue[[]any] {
 		}
 
 		return c.privateNetworks()
+	})
+}
+
+func (c *mqlExoscale) GetVpcs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Vpcs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("exoscale", c.__id, "vpcs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.vpcs()
 	})
 }
 
@@ -3443,6 +3872,8 @@ type mqlExoscaleComputeInstance struct {
 	TpmEnabled                           plugin.TValue[bool]
 	IpForwarding                         plugin.TValue[bool]
 	ApplicationConsistentSnapshotEnabled plugin.TValue[bool]
+	VpcSubnets                           plugin.TValue[[]any]
+	VpcRoutes                            plugin.TValue[[]any]
 	ElasticIps                           plugin.TValue[[]any]
 	AntiAffinityGroups                   plugin.TValue[[]any]
 	Snapshots                            plugin.TValue[[]any]
@@ -3663,6 +4094,38 @@ func (c *mqlExoscaleComputeInstance) GetIpForwarding() *plugin.TValue[bool] {
 func (c *mqlExoscaleComputeInstance) GetApplicationConsistentSnapshotEnabled() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.ApplicationConsistentSnapshotEnabled, func() (bool, error) {
 		return c.applicationConsistentSnapshotEnabled()
+	})
+}
+
+func (c *mqlExoscaleComputeInstance) GetVpcSubnets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.VpcSubnets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("exoscale.compute.instance", c.__id, "vpcSubnets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.vpcSubnets()
+	})
+}
+
+func (c *mqlExoscaleComputeInstance) GetVpcRoutes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.VpcRoutes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("exoscale.compute.instance", c.__id, "vpcRoutes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.vpcRoutes()
 	})
 }
 
@@ -4033,12 +4496,14 @@ type mqlExoscaleComputeInstancePool struct {
 	InstancePrefix     plugin.TValue[string]
 	PublicIpAssignment plugin.TValue[string]
 	Ipv6Enabled        plugin.TValue[bool]
+	IpForwarding       plugin.TValue[bool]
 	Instances          plugin.TValue[[]any]
 	SecurityGroups     plugin.TValue[[]any]
 	PrivateNetworks    plugin.TValue[[]any]
 	AntiAffinityGroups plugin.TValue[[]any]
 	ElasticIps         plugin.TValue[[]any]
 	SshKeys            plugin.TValue[[]any]
+	VpcSubnets         plugin.TValue[[]any]
 }
 
 // createExoscaleComputeInstancePool creates a new instance of this resource
@@ -4153,6 +4618,10 @@ func (c *mqlExoscaleComputeInstancePool) GetIpv6Enabled() *plugin.TValue[bool] {
 	return &c.Ipv6Enabled
 }
 
+func (c *mqlExoscaleComputeInstancePool) GetIpForwarding() *plugin.TValue[bool] {
+	return &c.IpForwarding
+}
+
 func (c *mqlExoscaleComputeInstancePool) GetInstances() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Instances, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -4246,6 +4715,22 @@ func (c *mqlExoscaleComputeInstancePool) GetSshKeys() *plugin.TValue[[]any] {
 		}
 
 		return c.sshKeys()
+	})
+}
+
+func (c *mqlExoscaleComputeInstancePool) GetVpcSubnets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.VpcSubnets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("exoscale.compute.instancePool", c.__id, "vpcSubnets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.vpcSubnets()
 	})
 }
 
@@ -4349,6 +4834,7 @@ type mqlExoscaleSecurityGroup struct {
 	Name            plugin.TValue[string]
 	Description     plugin.TValue[string]
 	ExternalSources plugin.TValue[[]any]
+	Labels          plugin.TValue[map[string]any]
 	Rules           plugin.TValue[[]any]
 	Organization    plugin.TValue[*mqlExoscaleOrganization]
 	Instances       plugin.TValue[[]any]
@@ -4406,6 +4892,10 @@ func (c *mqlExoscaleSecurityGroup) GetDescription() *plugin.TValue[string] {
 
 func (c *mqlExoscaleSecurityGroup) GetExternalSources() *plugin.TValue[[]any] {
 	return &c.ExternalSources
+}
+
+func (c *mqlExoscaleSecurityGroup) GetLabels() *plugin.TValue[map[string]any] {
+	return &c.Labels
 }
 
 func (c *mqlExoscaleSecurityGroup) GetRules() *plugin.TValue[[]any] {
@@ -4808,6 +5298,391 @@ func (c *mqlExoscalePrivateNetwork) GetInstances() *plugin.TValue[[]any] {
 		}
 
 		return c.instances()
+	})
+}
+
+// mqlExoscaleVpc for the exoscale.vpc resource
+type mqlExoscaleVpc struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlExoscaleVpcInternal
+	Id           plugin.TValue[string]
+	Name         plugin.TValue[string]
+	Description  plugin.TValue[string]
+	IsDefault    plugin.TValue[bool]
+	Labels       plugin.TValue[map[string]any]
+	CreatedAt    plugin.TValue[*time.Time]
+	DnsServers   plugin.TValue[[]any]
+	NtpServers   plugin.TValue[[]any]
+	DomainSearch plugin.TValue[[]any]
+	Subnets      plugin.TValue[[]any]
+	Routes       plugin.TValue[[]any]
+}
+
+// createExoscaleVpc creates a new instance of this resource
+func createExoscaleVpc(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlExoscaleVpc{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("exoscale.vpc", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlExoscaleVpc) MqlName() string {
+	return "exoscale.vpc"
+}
+
+func (c *mqlExoscaleVpc) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlExoscaleVpc) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlExoscaleVpc) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlExoscaleVpc) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlExoscaleVpc) GetIsDefault() *plugin.TValue[bool] {
+	return &c.IsDefault
+}
+
+func (c *mqlExoscaleVpc) GetLabels() *plugin.TValue[map[string]any] {
+	return &c.Labels
+}
+
+func (c *mqlExoscaleVpc) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlExoscaleVpc) GetDnsServers() *plugin.TValue[[]any] {
+	return &c.DnsServers
+}
+
+func (c *mqlExoscaleVpc) GetNtpServers() *plugin.TValue[[]any] {
+	return &c.NtpServers
+}
+
+func (c *mqlExoscaleVpc) GetDomainSearch() *plugin.TValue[[]any] {
+	return &c.DomainSearch
+}
+
+func (c *mqlExoscaleVpc) GetSubnets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Subnets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("exoscale.vpc", c.__id, "subnets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.subnets()
+	})
+}
+
+func (c *mqlExoscaleVpc) GetRoutes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Routes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("exoscale.vpc", c.__id, "routes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.routes()
+	})
+}
+
+// mqlExoscaleVpcSubnet for the exoscale.vpc.subnet resource
+type mqlExoscaleVpcSubnet struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlExoscaleVpcSubnetInternal
+	Id           plugin.TValue[string]
+	Name         plugin.TValue[string]
+	Description  plugin.TValue[string]
+	AddressSpace plugin.TValue[string]
+	Ipv4Block    plugin.TValue[string]
+	Labels       plugin.TValue[map[string]any]
+	CreatedAt    plugin.TValue[*time.Time]
+	Vpc          plugin.TValue[*mqlExoscaleVpc]
+	Instances    plugin.TValue[[]any]
+	Routes       plugin.TValue[[]any]
+}
+
+// createExoscaleVpcSubnet creates a new instance of this resource
+func createExoscaleVpcSubnet(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlExoscaleVpcSubnet{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("exoscale.vpc.subnet", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlExoscaleVpcSubnet) MqlName() string {
+	return "exoscale.vpc.subnet"
+}
+
+func (c *mqlExoscaleVpcSubnet) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlExoscaleVpcSubnet) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlExoscaleVpcSubnet) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlExoscaleVpcSubnet) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlExoscaleVpcSubnet) GetAddressSpace() *plugin.TValue[string] {
+	return &c.AddressSpace
+}
+
+func (c *mqlExoscaleVpcSubnet) GetIpv4Block() *plugin.TValue[string] {
+	return &c.Ipv4Block
+}
+
+func (c *mqlExoscaleVpcSubnet) GetLabels() *plugin.TValue[map[string]any] {
+	return &c.Labels
+}
+
+func (c *mqlExoscaleVpcSubnet) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlExoscaleVpcSubnet) GetVpc() *plugin.TValue[*mqlExoscaleVpc] {
+	return plugin.GetOrCompute[*mqlExoscaleVpc](&c.Vpc, func() (*mqlExoscaleVpc, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("exoscale.vpc.subnet", c.__id, "vpc")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlExoscaleVpc), nil
+			}
+		}
+
+		return c.vpc()
+	})
+}
+
+func (c *mqlExoscaleVpcSubnet) GetInstances() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Instances, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("exoscale.vpc.subnet", c.__id, "instances")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.instances()
+	})
+}
+
+func (c *mqlExoscaleVpcSubnet) GetRoutes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Routes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("exoscale.vpc.subnet", c.__id, "routes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.routes()
+	})
+}
+
+// mqlExoscaleVpcRoute for the exoscale.vpc.route resource
+type mqlExoscaleVpcRoute struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlExoscaleVpcRouteInternal
+	Id             plugin.TValue[string]
+	Kind           plugin.TValue[string]
+	Destination    plugin.TValue[string]
+	Description    plugin.TValue[string]
+	Target         plugin.TValue[string]
+	TargetType     plugin.TValue[string]
+	IsDefaultRoute plugin.TValue[bool]
+	Vpc            plugin.TValue[*mqlExoscaleVpc]
+	Subnet         plugin.TValue[*mqlExoscaleVpcSubnet]
+	TargetInstance plugin.TValue[*mqlExoscaleComputeInstance]
+	TargetSubnet   plugin.TValue[*mqlExoscaleVpcSubnet]
+}
+
+// createExoscaleVpcRoute creates a new instance of this resource
+func createExoscaleVpcRoute(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlExoscaleVpcRoute{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("exoscale.vpc.route", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlExoscaleVpcRoute) MqlName() string {
+	return "exoscale.vpc.route"
+}
+
+func (c *mqlExoscaleVpcRoute) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlExoscaleVpcRoute) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlExoscaleVpcRoute) GetKind() *plugin.TValue[string] {
+	return &c.Kind
+}
+
+func (c *mqlExoscaleVpcRoute) GetDestination() *plugin.TValue[string] {
+	return &c.Destination
+}
+
+func (c *mqlExoscaleVpcRoute) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlExoscaleVpcRoute) GetTarget() *plugin.TValue[string] {
+	return &c.Target
+}
+
+func (c *mqlExoscaleVpcRoute) GetTargetType() *plugin.TValue[string] {
+	return &c.TargetType
+}
+
+func (c *mqlExoscaleVpcRoute) GetIsDefaultRoute() *plugin.TValue[bool] {
+	return &c.IsDefaultRoute
+}
+
+func (c *mqlExoscaleVpcRoute) GetVpc() *plugin.TValue[*mqlExoscaleVpc] {
+	return plugin.GetOrCompute[*mqlExoscaleVpc](&c.Vpc, func() (*mqlExoscaleVpc, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("exoscale.vpc.route", c.__id, "vpc")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlExoscaleVpc), nil
+			}
+		}
+
+		return c.vpc()
+	})
+}
+
+func (c *mqlExoscaleVpcRoute) GetSubnet() *plugin.TValue[*mqlExoscaleVpcSubnet] {
+	return plugin.GetOrCompute[*mqlExoscaleVpcSubnet](&c.Subnet, func() (*mqlExoscaleVpcSubnet, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("exoscale.vpc.route", c.__id, "subnet")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlExoscaleVpcSubnet), nil
+			}
+		}
+
+		return c.subnet()
+	})
+}
+
+func (c *mqlExoscaleVpcRoute) GetTargetInstance() *plugin.TValue[*mqlExoscaleComputeInstance] {
+	return plugin.GetOrCompute[*mqlExoscaleComputeInstance](&c.TargetInstance, func() (*mqlExoscaleComputeInstance, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("exoscale.vpc.route", c.__id, "targetInstance")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlExoscaleComputeInstance), nil
+			}
+		}
+
+		return c.targetInstance()
+	})
+}
+
+func (c *mqlExoscaleVpcRoute) GetTargetSubnet() *plugin.TValue[*mqlExoscaleVpcSubnet] {
+	return plugin.GetOrCompute[*mqlExoscaleVpcSubnet](&c.TargetSubnet, func() (*mqlExoscaleVpcSubnet, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("exoscale.vpc.route", c.__id, "targetSubnet")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlExoscaleVpcSubnet), nil
+			}
+		}
+
+		return c.targetSubnet()
 	})
 }
 
@@ -5464,28 +6339,35 @@ type mqlExoscaleSksNodepool struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlExoscaleSksNodepoolInternal
-	Id                 plugin.TValue[string]
-	Zone               plugin.TValue[string]
-	Name               plugin.TValue[string]
-	Description        plugin.TValue[string]
-	Size               plugin.TValue[int64]
-	State              plugin.TValue[string]
-	Version            plugin.TValue[string]
-	Created            plugin.TValue[*time.Time]
-	Labels             plugin.TValue[map[string]any]
-	Taints             plugin.TValue[map[string]any]
-	InstanceType       plugin.TValue[*mqlExoscaleComputeInstanceType]
-	Template           plugin.TValue[*mqlExoscaleComputeTemplate]
-	DiskSize           plugin.TValue[int64]
-	InstancePrefix     plugin.TValue[string]
-	PublicIpAssignment plugin.TValue[string]
-	KubeletMaxPods     plugin.TValue[int64]
-	Addons             plugin.TValue[[]any]
-	Cluster            plugin.TValue[*mqlExoscaleSksCluster]
-	InstancePool       plugin.TValue[*mqlExoscaleComputeInstancePool]
-	SecurityGroups     plugin.TValue[[]any]
-	PrivateNetworks    plugin.TValue[[]any]
-	AntiAffinityGroups plugin.TValue[[]any]
+	Id                        plugin.TValue[string]
+	Zone                      plugin.TValue[string]
+	Name                      plugin.TValue[string]
+	Description               plugin.TValue[string]
+	Size                      plugin.TValue[int64]
+	State                     plugin.TValue[string]
+	Version                   plugin.TValue[string]
+	Created                   plugin.TValue[*time.Time]
+	Labels                    plugin.TValue[map[string]any]
+	Taints                    plugin.TValue[map[string]any]
+	InstanceType              plugin.TValue[*mqlExoscaleComputeInstanceType]
+	Template                  plugin.TValue[*mqlExoscaleComputeTemplate]
+	DiskSize                  plugin.TValue[int64]
+	InstancePrefix            plugin.TValue[string]
+	PublicIpAssignment        plugin.TValue[string]
+	KubeletMaxPods            plugin.TValue[int64]
+	Addons                    plugin.TValue[[]any]
+	IpForwarding              plugin.TValue[bool]
+	KubeReserved              plugin.TValue[map[string]any]
+	SystemReserved            plugin.TValue[map[string]any]
+	CpuManagerPolicy          plugin.TValue[string]
+	CpuManagerPolicyOptions   plugin.TValue[[]any]
+	CpuManagerReconcilePeriod plugin.TValue[string]
+	Cluster                   plugin.TValue[*mqlExoscaleSksCluster]
+	InstancePool              plugin.TValue[*mqlExoscaleComputeInstancePool]
+	SecurityGroups            plugin.TValue[[]any]
+	PrivateNetworks           plugin.TValue[[]any]
+	AntiAffinityGroups        plugin.TValue[[]any]
+	VpcSubnets                plugin.TValue[[]any]
 }
 
 // createExoscaleSksNodepool creates a new instance of this resource
@@ -5612,6 +6494,30 @@ func (c *mqlExoscaleSksNodepool) GetAddons() *plugin.TValue[[]any] {
 	return &c.Addons
 }
 
+func (c *mqlExoscaleSksNodepool) GetIpForwarding() *plugin.TValue[bool] {
+	return &c.IpForwarding
+}
+
+func (c *mqlExoscaleSksNodepool) GetKubeReserved() *plugin.TValue[map[string]any] {
+	return &c.KubeReserved
+}
+
+func (c *mqlExoscaleSksNodepool) GetSystemReserved() *plugin.TValue[map[string]any] {
+	return &c.SystemReserved
+}
+
+func (c *mqlExoscaleSksNodepool) GetCpuManagerPolicy() *plugin.TValue[string] {
+	return &c.CpuManagerPolicy
+}
+
+func (c *mqlExoscaleSksNodepool) GetCpuManagerPolicyOptions() *plugin.TValue[[]any] {
+	return &c.CpuManagerPolicyOptions
+}
+
+func (c *mqlExoscaleSksNodepool) GetCpuManagerReconcilePeriod() *plugin.TValue[string] {
+	return &c.CpuManagerReconcilePeriod
+}
+
 func (c *mqlExoscaleSksNodepool) GetCluster() *plugin.TValue[*mqlExoscaleSksCluster] {
 	return plugin.GetOrCompute[*mqlExoscaleSksCluster](&c.Cluster, func() (*mqlExoscaleSksCluster, error) {
 		if c.MqlRuntime.HasRecording {
@@ -5689,6 +6595,22 @@ func (c *mqlExoscaleSksNodepool) GetAntiAffinityGroups() *plugin.TValue[[]any] {
 		}
 
 		return c.antiAffinityGroups()
+	})
+}
+
+func (c *mqlExoscaleSksNodepool) GetVpcSubnets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.VpcSubnets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("exoscale.sks.nodepool", c.__id, "vpcSubnets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.vpcSubnets()
 	})
 }
 
@@ -5911,27 +6833,37 @@ type mqlExoscaleDbaasService struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlExoscaleDbaasServiceInternal
-	Name                  plugin.TValue[string]
-	Zone                  plugin.TValue[string]
-	Type                  plugin.TValue[string]
-	Plan                  plugin.TValue[string]
-	State                 plugin.TValue[string]
-	NodeCount             plugin.TValue[int64]
-	NodeCpuCount          plugin.TValue[int64]
-	NodeMemory            plugin.TValue[int64]
-	DiskSize              plugin.TValue[int64]
-	TerminationProtection plugin.TValue[bool]
-	Created               plugin.TValue[*time.Time]
-	Updated               plugin.TValue[*time.Time]
-	Version               plugin.TValue[string]
-	IpFilter              plugin.TValue[[]any]
-	Endpoints             plugin.TValue[[]any]
-	Organization          plugin.TValue[*mqlExoscaleOrganization]
-	MaintenanceDow        plugin.TValue[string]
-	MaintenanceTime       plugin.TValue[string]
-	CaCertificate         plugin.TValue[plugin.Resource]
-	PublicNetworkAccess   plugin.TValue[bool]
-	InternetReachable     plugin.TValue[bool]
+	Name                                           plugin.TValue[string]
+	Zone                                           plugin.TValue[string]
+	Type                                           plugin.TValue[string]
+	Plan                                           plugin.TValue[string]
+	State                                          plugin.TValue[string]
+	NodeCount                                      plugin.TValue[int64]
+	NodeCpuCount                                   plugin.TValue[int64]
+	NodeMemory                                     plugin.TValue[int64]
+	DiskSize                                       plugin.TValue[int64]
+	TerminationProtection                          plugin.TValue[bool]
+	Created                                        plugin.TValue[*time.Time]
+	Updated                                        plugin.TValue[*time.Time]
+	Version                                        plugin.TValue[string]
+	IpFilter                                       plugin.TValue[[]any]
+	Endpoints                                      plugin.TValue[[]any]
+	Organization                                   plugin.TValue[*mqlExoscaleOrganization]
+	MaintenanceDow                                 plugin.TValue[string]
+	MaintenanceTime                                plugin.TValue[string]
+	CaCertificate                                  plugin.TValue[plugin.Resource]
+	PublicNetworkAccess                            plugin.TValue[bool]
+	InternetReachable                              plugin.TValue[bool]
+	KafkaOauthbearerAllowUnverifiedAudience        plugin.TValue[bool]
+	KafkaOauthbearerAllowUnverifiedIssuer          plugin.TValue[bool]
+	KafkaAuditLog                                  plugin.TValue[any]
+	KafkaSettings                                  plugin.TValue[any]
+	SchemaRegistryOauthbearerAuthenticationEnabled plugin.TValue[bool]
+	SchemaRegistryOauthbearerAuthorizationEnabled  plugin.TValue[bool]
+	MysqlAutomaticSpPrivileges                     plugin.TValue[bool]
+	MysqlMaxConnections                            plugin.TValue[int64]
+	MysqlMaxUserConnections                        plugin.TValue[int64]
+	MysqlEventSchedulerEnabled                     plugin.TValue[bool]
 }
 
 // createExoscaleDbaasService creates a new instance of this resource
@@ -6090,6 +7022,66 @@ func (c *mqlExoscaleDbaasService) GetPublicNetworkAccess() *plugin.TValue[bool] 
 func (c *mqlExoscaleDbaasService) GetInternetReachable() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.InternetReachable, func() (bool, error) {
 		return c.internetReachable()
+	})
+}
+
+func (c *mqlExoscaleDbaasService) GetKafkaOauthbearerAllowUnverifiedAudience() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.KafkaOauthbearerAllowUnverifiedAudience, func() (bool, error) {
+		return c.kafkaOauthbearerAllowUnverifiedAudience()
+	})
+}
+
+func (c *mqlExoscaleDbaasService) GetKafkaOauthbearerAllowUnverifiedIssuer() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.KafkaOauthbearerAllowUnverifiedIssuer, func() (bool, error) {
+		return c.kafkaOauthbearerAllowUnverifiedIssuer()
+	})
+}
+
+func (c *mqlExoscaleDbaasService) GetKafkaAuditLog() *plugin.TValue[any] {
+	return plugin.GetOrCompute[any](&c.KafkaAuditLog, func() (any, error) {
+		return c.kafkaAuditLog()
+	})
+}
+
+func (c *mqlExoscaleDbaasService) GetKafkaSettings() *plugin.TValue[any] {
+	return plugin.GetOrCompute[any](&c.KafkaSettings, func() (any, error) {
+		return c.kafkaSettings()
+	})
+}
+
+func (c *mqlExoscaleDbaasService) GetSchemaRegistryOauthbearerAuthenticationEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.SchemaRegistryOauthbearerAuthenticationEnabled, func() (bool, error) {
+		return c.schemaRegistryOauthbearerAuthenticationEnabled()
+	})
+}
+
+func (c *mqlExoscaleDbaasService) GetSchemaRegistryOauthbearerAuthorizationEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.SchemaRegistryOauthbearerAuthorizationEnabled, func() (bool, error) {
+		return c.schemaRegistryOauthbearerAuthorizationEnabled()
+	})
+}
+
+func (c *mqlExoscaleDbaasService) GetMysqlAutomaticSpPrivileges() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.MysqlAutomaticSpPrivileges, func() (bool, error) {
+		return c.mysqlAutomaticSpPrivileges()
+	})
+}
+
+func (c *mqlExoscaleDbaasService) GetMysqlMaxConnections() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.MysqlMaxConnections, func() (int64, error) {
+		return c.mysqlMaxConnections()
+	})
+}
+
+func (c *mqlExoscaleDbaasService) GetMysqlMaxUserConnections() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.MysqlMaxUserConnections, func() (int64, error) {
+		return c.mysqlMaxUserConnections()
+	})
+}
+
+func (c *mqlExoscaleDbaasService) GetMysqlEventSchedulerEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.MysqlEventSchedulerEnabled, func() (bool, error) {
+		return c.mysqlEventSchedulerEnabled()
 	})
 }
 

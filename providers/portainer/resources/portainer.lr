@@ -73,30 +73,70 @@ portainer.settings @defaults("authenticationMethod requiredPasswordLength") {
   // Idle user session timeout, for example "8h"
   userSessionTimeout string
   // Whether anonymous usage telemetry is enabled
+  //
+  // Null when the Portainer version does not report this setting.
   enableTelemetry bool
   // Whether new Edge environments are trusted automatically on first connect
+  //
+  // Null when the Portainer version does not report this setting.
   trustOnFirstConnect bool
   // Whether Edge Compute features are enabled
+  //
+  // Null when the Portainer version does not report this setting.
   enableEdgeComputeFeatures bool
   // Whether regular users may run privileged containers
+  //
+  // Null when the Portainer version does not report this setting. Newer
+  // versions set it per environment instead, in the `securitySettings` of
+  // `portainer.environment`.
   allowPrivilegedModeForRegularUsers bool
   // Whether regular users may bind-mount host paths
+  //
+  // Null when the Portainer version does not report this setting. Newer
+  // versions set it per environment instead, in the `securitySettings` of
+  // `portainer.environment`.
   allowBindMountsForRegularUsers bool
   // Whether regular users may map host devices into containers
+  //
+  // Null when the Portainer version does not report this setting. Newer
+  // versions set it per environment instead, in the `securitySettings` of
+  // `portainer.environment`.
   allowDeviceMappingForRegularUsers bool
   // Whether regular users may share host namespaces
+  //
+  // Null when the Portainer version does not report this setting. Newer
+  // versions set it per environment instead, in the `securitySettings` of
+  // `portainer.environment`.
   allowHostNamespaceForRegularUsers bool
   // Whether regular users may add container capabilities
+  //
+  // Null when the Portainer version does not report this setting. Newer
+  // versions set it per environment instead, in the `securitySettings` of
+  // `portainer.environment`.
   allowContainerCapabilitiesForRegularUsers bool
   // Whether regular users may manage stacks
+  //
+  // Null when the Portainer version does not report this setting. Newer
+  // versions set it per environment instead, in the `securitySettings` of
+  // `portainer.environment`.
   allowStackManagementForRegularUsers bool
   // Whether regular users may browse volume contents
+  //
+  // Null when the Portainer version does not report this setting. Newer
+  // versions set it per environment instead, in the `securitySettings` of
+  // `portainer.environment`.
   allowVolumeBrowserForRegularUsers bool
   // Whether the Kubernetes web shell is disabled
+  //
+  // Null when the Portainer version does not report this setting.
   disableKubeShell bool
   // Whether kubeconfig download is disabled
+  //
+  // Null when the Portainer version does not report this setting.
   disableKubeconfigDownload bool
   // Whether syncing of built-in Kubernetes roles is disabled
+  //
+  // Null when the Portainer version does not report this setting.
   disableKubeRolesSync bool
   // Custom kubectl shell image used for the Kubernetes web console
   kubectlShellImage string
@@ -111,14 +151,20 @@ portainer.settings @defaults("authenticationMethod requiredPasswordLength") {
   // Default Edge agent check-in interval, in seconds
   edgeAgentCheckinInterval int
   // Whether Edge agents must present a matching Edge ID
+  //
+  // Null when the Portainer version does not report this setting.
   enforceEdgeId bool
   // Custom login banner shown on the sign-in page
   customLoginBanner string
   // Custom logo URL shown in the UI
   logoUrl string
   // Whether community contributor attribution is displayed in the UI
+  //
+  // Null when the Portainer version does not report this setting.
   displayExternalContributors bool
   // Whether this instance runs as the Docker Desktop extension
+  //
+  // Null when the Portainer version does not report this setting.
   isDockerDesktopExtension bool
 }
 

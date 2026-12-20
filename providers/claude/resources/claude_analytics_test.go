@@ -232,3 +232,209 @@ func TestCollectReportPagesRejectsRepeatedCursor(t *testing.T) {
 		anthropic.BetaOrganizationAnalyticsUsageListParams{StartingAt: time.Now()}))
 	assert.True(t, errors.Is(err, llx.ErrMalformedData))
 }
+
+func TestAnalyticsDayWindow(t *testing.T) {
+	// Synthetic: 30 whole UTC days ending at midnight UTC today, whatever
+	// the time zone; the per-user report needs 31 days or fewer.
+	start, end := analyticsDayWindow(time.Date(2026, 12, 18, 2, 0, 0, 0, time.FixedZone("x", 5*3600)), analyticsUserWindowDays)
+	assert.Equal(t, time.Date(2026, 11, 17, 0, 0, 0, 0, time.UTC), start)
+	assert.Equal(t, time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC), end)
+	assert.LessOrEqual(t, end.Sub(start), 31*24*time.Hour)
+}
+
+func TestAnalyticsUserArgs(t *testing.T) {
+	start := time.Date(2026, 11, 18, 0, 0, 0, 0, time.UTC)
+	end := time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC)
+
+	// Synthetic: shaped after the SDK's per-user activity type.
+	item := decodeAPI[anthropic.AnalyticsUserActivity](t, `{
+		"user": {"id": "user_01", "email_address": "a@example.com", "type": "user"},
+		"last_activity_date": "2026-12-16",
+		"web_search_count": 12,
+		"claude_apps_tagged_request_count": 4,
+		"connector_file_upload_count": 3,
+		"connector_file_download_count": 9,
+		"distinct_user_count": null,
+		"chat_metrics": {}, "claude_code_metrics": {}, "cowork_metrics": {},
+		"design_metrics": {}, "office_metrics": {}, "science_metrics": {}
+	}`)
+	args := analyticsUserArgs(start, end, item)
+	assert.Equal(t, "a@example.com", args["emailAddress"].Value)
+	assert.Equal(t, time.Date(2026, 12, 16, 0, 0, 0, 0, time.UTC), *args["lastActivityAt"].Value.(*time.Time))
+	assert.Equal(t, int64(12), args["webSearchCount"].Value)
+	assert.Equal(t, int64(4), args["taggedRequestCount"].Value)
+	assert.Equal(t, int64(3), args["connectorFileUploadCount"].Value)
+	assert.Equal(t, int64(9), args["connectorFileDownloadCount"].Value)
+
+	// Synthetic: no activity in the window, a customer-managed key (connector
+	// counts null) and no tags. Nulls must not read as zero.
+	bare := decodeAPI[anthropic.AnalyticsUserActivity](t, `{
+		"user": {"id": "user_02", "email_address": "b@example.com", "type": "user"},
+		"last_activity_date": null,
+		"web_search_count": 0,
+		"claude_apps_tagged_request_count": null,
+		"connector_file_upload_count": null,
+		"connector_file_download_count": null
+	}`)
+	args = analyticsUserArgs(start, end, bare)
+	assert.Nil(t, args["lastActivityAt"].Value)
+	assert.Equal(t, int64(0), args["webSearchCount"].Value)
+	assert.Nil(t, args["taggedRequestCount"].Value)
+	assert.Nil(t, args["connectorFileUploadCount"].Value)
+	assert.Nil(t, args["connectorFileDownloadCount"].Value)
+
+	assert.NotEqual(t, analyticsUserArgs(start, end, item)["__id"].Value, args["__id"].Value)
+}
+
+func TestAnalyticsPluginArgs(t *testing.T) {
+	start := time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC)
+	end := time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC)
+
+	// Synthetic: a marketplace plugin the organization does not own.
+	item := decodeAPI[anthropic.AnalyticsPluginActivity](t, `{
+		"plugin_name": "serena",
+		"plugin_id": "serena@claude-plugins-official",
+		"qualified_plugin_name": "serena@claude-plugins-official",
+		"organization_plugin_id": null,
+		"product": "claude_code",
+		"install_count": 2,
+		"invocation_count": 40,
+		"distinct_user_count": 5,
+		"claude_code_metrics": {}, "cowork_metrics": {}
+	}`)
+	assert.Empty(t, item.OrganizationPluginID)
+	args := analyticsPluginArgs(start, end, item)
+	assert.Equal(t, "serena", args["name"].Value)
+	assert.Equal(t, "serena@claude-plugins-official", args["qualifiedName"].Value)
+	assert.Equal(t, "claude_code", args["product"].Value)
+	assert.Equal(t, int64(2), args["installCount"].Value)
+	assert.Equal(t, int64(40), args["invocationCount"].Value)
+	assert.Equal(t, int64(5), args["userCount"].Value)
+
+	// Synthetic: the same plugin in another product, and an organization
+	// plugin with no qualified name, must each get their own row.
+	cowork := item
+	cowork.Product = "cowork"
+	assert.NotEqual(t, args["__id"].Value, analyticsPluginArgs(start, end, cowork)["__id"].Value)
+
+	own := decodeAPI[anthropic.AnalyticsPluginActivity](t, `{
+		"plugin_name": "serena",
+		"plugin_id": null,
+		"qualified_plugin_name": null,
+		"organization_plugin_id": "plugin_01",
+		"product": "claude_code",
+		"install_count": 1,
+		"invocation_count": 1,
+		"distinct_user_count": 1
+	}`)
+	assert.Equal(t, "plugin_01", own.OrganizationPluginID)
+	ownArgs := analyticsPluginArgs(start, end, own)
+	assert.Nil(t, ownArgs["qualifiedName"].Value)
+	assert.NotEqual(t, args["__id"].Value, ownArgs["__id"].Value)
+}
+
+func TestAnalyticsConnectorArgs(t *testing.T) {
+	start := time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC)
+	end := time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC)
+
+	// Synthetic: shaped after the SDK's per-connector activity type.
+	item := decodeAPI[anthropic.AnalyticsConnectorActivity](t, `{
+		"connector_name": "mcpsrv_01",
+		"connector_display_name": "Linear",
+		"product": "cowork",
+		"read_call_count": 30,
+		"write_call_count": 7,
+		"unclassified_call_count": 2,
+		"distinct_user_count": 6,
+		"individual_auth_distinct_user_count": 4,
+		"managed_auth_distinct_user_count": 2,
+		"chat_metrics": {}, "claude_code_metrics": {}, "cowork_metrics": {}, "office_metrics": {}
+	}`)
+	args := analyticsConnectorArgs(start, end, item)
+	assert.Equal(t, "mcpsrv_01", args["name"].Value)
+	assert.Equal(t, "Linear", args["displayName"].Value)
+	assert.Equal(t, "cowork", args["product"].Value)
+	assert.Equal(t, int64(30), args["readCallCount"].Value)
+	assert.Equal(t, int64(7), args["writeCallCount"].Value)
+	assert.Equal(t, int64(2), args["unclassifiedCallCount"].Value)
+	assert.Equal(t, int64(6), args["userCount"].Value)
+	assert.Equal(t, int64(4), args["individualAuthUserCount"].Value)
+	assert.Equal(t, int64(2), args["managedAuthUserCount"].Value)
+
+	// Synthetic: read/write split and managed-auth reporting not enabled.
+	bare := decodeAPI[anthropic.AnalyticsConnectorActivity](t, `{
+		"connector_name": "github",
+		"connector_display_name": null,
+		"product": "chat",
+		"read_call_count": null,
+		"write_call_count": null,
+		"unclassified_call_count": null,
+		"distinct_user_count": 1,
+		"individual_auth_distinct_user_count": 0,
+		"managed_auth_distinct_user_count": null
+	}`)
+	args = analyticsConnectorArgs(start, end, bare)
+	assert.Nil(t, args["displayName"].Value)
+	assert.Nil(t, args["readCallCount"].Value)
+	assert.Nil(t, args["writeCallCount"].Value)
+	assert.Nil(t, args["unclassifiedCallCount"].Value)
+	assert.Nil(t, args["managedAuthUserCount"].Value)
+	assert.Equal(t, int64(0), args["individualAuthUserCount"].Value)
+
+	other := item
+	other.Product = "chat"
+	assert.NotEqual(t, analyticsConnectorArgs(start, end, item)["__id"].Value, analyticsConnectorArgs(start, end, other)["__id"].Value)
+}
+
+func TestAnalyticsSkillArgs(t *testing.T) {
+	start := time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC)
+	end := time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC)
+
+	// Synthetic: shaped after the SDK's per-skill activity type.
+	item := decodeAPI[anthropic.AnalyticsSkillActivity](t, `{
+		"skill_name": "skill_01",
+		"skill_display_name": "Release notes",
+		"share_status": "public",
+		"plugin_id": "plugin_01",
+		"invocation_count": 15,
+		"distinct_user_count": 4,
+		"enable_count": null,
+		"estimated_overage_spend": "250",
+		"attributed_list_price": "900",
+		"currency": "USD",
+		"chat_metrics": {}, "claude_code_metrics": {}, "cowork_metrics": {}, "office_metrics": {}
+	}`)
+	assert.Equal(t, "plugin_01", item.PluginID)
+	args := analyticsSkillArgs(start, end, item)
+	assert.Equal(t, "skill_01", args["name"].Value)
+	assert.Equal(t, "Release notes", args["displayName"].Value)
+	assert.Equal(t, "public", args["shareStatus"].Value)
+	assert.Equal(t, int64(15), args["invocationCount"].Value)
+	assert.Equal(t, int64(4), args["userCount"].Value)
+	assert.Equal(t, "250", args["estimatedOverageSpend"].Value)
+	assert.Equal(t, "900", args["listAmount"].Value)
+	assert.Equal(t, "USD", args["currency"].Value)
+
+	// Synthetic: a Claude Code-only skill (no share status), invocation and
+	// spend reporting off.
+	bare := decodeAPI[anthropic.AnalyticsSkillActivity](t, `{
+		"skill_name": "skill_01",
+		"skill_display_name": null,
+		"share_status": null,
+		"plugin_id": null,
+		"invocation_count": null,
+		"distinct_user_count": 1,
+		"estimated_overage_spend": null,
+		"attributed_list_price": null,
+		"currency": null
+	}`)
+	bareArgs := analyticsSkillArgs(start, end, bare)
+	assert.Nil(t, bareArgs["displayName"].Value)
+	assert.Nil(t, bareArgs["shareStatus"].Value)
+	assert.Nil(t, bareArgs["invocationCount"].Value)
+	assert.Nil(t, bareArgs["estimatedOverageSpend"].Value)
+	assert.Nil(t, bareArgs["currency"].Value)
+
+	// Synthetic: the same skill name from two plugins gets two rows.
+	assert.NotEqual(t, args["__id"].Value, bareArgs["__id"].Value)
+}

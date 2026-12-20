@@ -4,10 +4,12 @@
 package resources
 
 import (
+	"encoding/json"
 	"testing"
 
 	v3 "github.com/exoscale/egoscale/v3"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestSksClusterArgsUnrestrictedAPIServerIsNull(t *testing.T) {
@@ -46,4 +48,36 @@ func TestSksClusterArgsReadsSecuritySettings(t *testing.T) {
 func TestSksClusterArgsAuditBlockWithoutFlagIsDisabled(t *testing.T) {
 	args := sksClusterArgs("ch-gva-2", v3.SKSCluster{ID: "c1", Audit: &v3.SKSAudit{}})
 	assert.Equal(t, false, args["auditEnabled"].Value)
+}
+
+// Synthetic: a node pool record as ListSKSClusters encodes it; no live
+// cluster was read.
+func TestNodepoolArgsKubeletSettings(t *testing.T) {
+	var np v3.SKSNodepool
+	require.NoError(t, json.Unmarshal([]byte(`{
+		"id": "np1",
+		"ip-forwarding": true,
+		"kube-reserved": {"cpu": "200m", "memory": "512Mi"},
+		"system-reserved": {"ephemeral-storage": "1Gi"},
+		"cpu-manager": {"policy": "static", "policy-options": ["full-pcpus-only"], "reconcile-period": "10s"}
+	}`), &np))
+	args := nodepoolArgs("ch-gva-2", np)
+	assert.Equal(t, true, args["ipForwarding"].Value)
+	assert.Equal(t, map[string]any{"cpu": "200m", "memory": "512Mi"}, args["kubeReserved"].Value)
+	assert.Equal(t, map[string]any{"ephemeral-storage": "1Gi"}, args["systemReserved"].Value)
+	assert.Equal(t, "static", args["cpuManagerPolicy"].Value)
+	assert.Equal(t, []any{"full-pcpus-only"}, args["cpuManagerPolicyOptions"].Value)
+	assert.Equal(t, "10s", args["cpuManagerReconcilePeriod"].Value)
+}
+
+// Synthetic: a node pool without the optional kubelet settings.
+func TestNodepoolArgsAbsentKubeletSettingsAreNull(t *testing.T) {
+	args := nodepoolArgs("ch-gva-2", v3.SKSNodepool{ID: "np1", KubeReserved: &v3.ReservedResources{}})
+	assert.Nil(t, args["ipForwarding"].Value)
+	// An empty reservation block reserves nothing, the same as none.
+	assert.Nil(t, args["kubeReserved"].Value)
+	assert.Nil(t, args["systemReserved"].Value)
+	assert.Nil(t, args["cpuManagerPolicy"].Value)
+	assert.Nil(t, args["cpuManagerPolicyOptions"].Value)
+	assert.Nil(t, args["cpuManagerReconcilePeriod"].Value)
 }

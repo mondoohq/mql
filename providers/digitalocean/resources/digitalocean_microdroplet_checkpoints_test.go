@@ -116,3 +116,20 @@ func TestFindMicroDroplet(t *testing.T) {
 	// A checkpoint whose instance was deleted finds nothing.
 	assert.Nil(t, findMicroDroplet(instances, "md-gone"))
 }
+
+// Synthetic: a checkpoint prepared from an image, and a failed one, in the shape of godo v1.260 JSON; no live account was checked.
+func TestMicroDropletCheckpointArgs_SourceImageAndFailure(t *testing.T) {
+	var fromImage godo.MicroVMCheckpoint
+	require.NoError(t, json.Unmarshal([]byte(`{"id":"cp-img","name":"warm","oci_ref":"docker.io/library/python:3.14","status":"CHECKPOINT_AVAILABLE"}`), &fromImage))
+	args, err := microDropletCheckpointArgs(&fromImage)
+	require.NoError(t, err)
+	assert.Equal(t, "docker.io/library/python:3.14", args["sourceImage"].Value)
+	assert.Nil(t, args["failureReason"].Value, "only a failed checkpoint has a failure reason")
+
+	var failed godo.MicroVMCheckpoint
+	require.NoError(t, json.Unmarshal([]byte(`{"id":"cp-bad","microvm_id":"md-1","status":"CHECKPOINT_FAILED","failure_reason":"disk snapshot timed out"}`), &failed))
+	args, err = microDropletCheckpointArgs(&failed)
+	require.NoError(t, err)
+	assert.Equal(t, "disk snapshot timed out", args["failureReason"].Value)
+	assert.Nil(t, args["sourceImage"].Value, "a checkpoint captured from an instance has no source image")
+}

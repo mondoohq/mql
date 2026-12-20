@@ -39,16 +39,19 @@ func newMqlPortainerWebhook(runtime *plugin.Runtime, w *models.PortainerWebhook)
 func (r *mqlPortainer) webhooks() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.PortainerConnection)
 
+	// Portainer CE 2.45.6 answers a standard user's token with 200 and only the
+	// webhooks on environments that user may reach, so a non-administrator
+	// token can see fewer webhooks than the instance has, without an error.
 	hooks, err := conn.Webhooks()
-	if connection.IsForbidden(err) {
-		// Listing webhooks is administrator-only; a refusal is not evidence
-		// that the instance has none.
-		log.Debug().Msg("not permitted to list Portainer webhooks")
-		r.Webhooks.State = plugin.StateIsNull | plugin.StateIsSet
-		return nil, nil
-	}
 	if err != nil {
-		return nil, err
+		// A refusal is not evidence that the instance has no webhooks.
+		if !plugin.StructuredErrors() && connection.IsForbidden(err) {
+			// v13 behavior: the refusal is reported as null.
+			log.Debug().Msg("not permitted to list Portainer webhooks")
+			r.Webhooks.State = plugin.StateIsNull | plugin.StateIsSet
+			return nil, nil
+		}
+		return nil, refusalError(err)
 	}
 
 	res := make([]any, 0, len(hooks))

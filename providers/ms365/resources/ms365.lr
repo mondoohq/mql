@@ -3665,6 +3665,29 @@ microsoft.application @defaults("id name hasExpiredCredentials") {
   // is `Scope` for a delegated permission or `Role` for an application
   // permission.
   requiredResourceAccess []dict
+  // Whether the application's extended access to Azure AD Graph is blocked
+  //
+  // Null when the application leaves this token issuance behavior unset, so
+  // the service default applies.
+  azureAdGraphAccessBlocked() bool
+  // Whether the email claim is removed from tokens when its domain is unverified
+  //
+  // Null when the application leaves this token issuance behavior unset, so
+  // the service default applies.
+  unverifiedEmailClaimRemoved() bool
+  // Whether client applications need a service principal in the resource tenant
+  //
+  // When true, a multitenant resource application issues access tokens only
+  // to clients that have a service principal in its tenant. Null when the
+  // application leaves this token issuance behavior unset, so the service
+  // default applies.
+  clientServicePrincipalRequired() bool
+  // Whether Cross-Origin-Opener-Policy headers are enforced on sign-in responses
+  //
+  // Applies to browser-based authentication responses for the application.
+  // Null when the application leaves this behavior unset, so the service
+  // default applies.
+  crossOriginOpenerPolicyEnforced() bool
 }
 
 // Microsoft Entra ID app roles are custom roles to assign permissions to users or apps
@@ -5347,8 +5370,8 @@ private microsoft.graph.accessReviewReviewerScope @defaults("query queryType") {
 // users may register and use for sign-in and self-service password reset.
 // The `authenticationMethodConfigurations` list holds the raw per-method
 // configurations, while `fido2`, `microsoftAuthenticator`,
-// `temporaryAccessPass`, `email`, and `voice` expose the individual method
-// policies with their settings and user targeting.
+// `temporaryAccessPass`, `email`, `voice`, and `password` expose the
+// individual method policies with their settings and user targeting.
 private microsoft.authenticationMethodsPolicy @defaults("displayName") {
   // Policy ID
   id string
@@ -5374,6 +5397,8 @@ private microsoft.authenticationMethodsPolicy @defaults("displayName") {
   email() microsoft.authenticationMethodsPolicy.email
   // Voice call authentication method configuration
   voice() microsoft.authenticationMethodsPolicy.voice
+  // Password authentication method configuration
+  password() microsoft.authenticationMethodsPolicy.password
   // Registration campaign that nudges users to set up a stronger method
   registrationCampaign() microsoft.authenticationMethodsPolicy.registrationCampaign
 }
@@ -5573,6 +5598,29 @@ private microsoft.authenticationMethodsPolicy.voice @defaults("state") {
   excludeTargets []dict
   // Whether office phones may be used for voice call authentication
   isOfficePhoneAllowed bool
+}
+
+// Password authentication method configuration
+//
+// Tenant policy for password authentication. Reports whether the method is
+// `state` enabled and whether users registered only for passwordless methods
+// can still change their password in My Sign-ins
+// (`allowPasswordChangeAfterSecureSignIn`). The `excludeTargets` field shows
+// which users the method does not apply to. Null when the tenant's policy has
+// no password configuration.
+private microsoft.authenticationMethodsPolicy.password @defaults("state allowPasswordChangeAfterSecureSignIn") {
+  // Whether password authentication is enabled (enabled, disabled)
+  state string
+  // Users and groups excluded from the method
+  //
+  // Each entry has an `id` (the user or group object ID) and a `targetType`
+  // of `user` or `group`.
+  excludeTargets []dict
+  // Whether passwordless-only users may change their password in My Sign-ins
+  //
+  // Applies to the whole tenant; `excludeTargets` does not scope it. Supported
+  // in workforce tenants only.
+  allowPasswordChangeAfterSecureSignIn bool
 }
 
 // Authentication methods registration campaign
@@ -8148,7 +8196,7 @@ private ms365.teams.channel @defaults("displayName membershipType") {
   displayName string
   // Channel description
   description string
-  // Channel membership type (standard, private, shared, unknownFutureValue)
+  // Channel membership type (standard, private, shared, unTyped, unknownFutureValue)
   membershipType string
   // Email address for sending messages to the channel
   email string

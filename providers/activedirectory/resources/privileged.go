@@ -22,12 +22,18 @@ type privilegedGroupDef struct {
 	Label string // human-readable name, e.g. "Domain Admins"
 }
 
-// privilegedGroups enumerates the nine well-known privileged groups that
-// security assessments universally flag.
+// ridProtectedUsers is the RID of Protected Users. The group is resolved
+// with the privileged groups so protectedUser can be answered, but it grants
+// no privilege: it restricts its members.
+const ridProtectedUsers = "525"
+
+// privilegedGroups enumerates the eight well-known privileged groups that
+// security assessments universally flag, plus Protected Users (see
+// grantsPrivilege).
 var privilegedGroups = []privilegedGroupDef{
 	// Current-domain groups — SID prefix is the domain SID.
 	{RID: "512", Base: "domain", Label: "Domain Admins"},
-	{RID: "525", Base: "domain", Label: "Protected Users"},
+	{RID: ridProtectedUsers, Base: "domain", Label: "Protected Users"},
 
 	// Forest-root groups — SID prefix is the root domain SID.
 	{RID: "518", Base: "forest", Label: "Schema Admins"},
@@ -39,6 +45,13 @@ var privilegedGroups = []privilegedGroupDef{
 	{RID: "549", Base: "builtin", Label: "Server Operators"},
 	{RID: "550", Base: "builtin", Label: "Print Operators"},
 	{RID: "551", Base: "builtin", Label: "Backup Operators"},
+}
+
+// grantsPrivilege reports whether membership in the group makes an account
+// privileged. Protected Users is the one group in privilegedGroups that
+// does not.
+func (pg privilegedGroupDef) grantsPrivilege() bool {
+	return pg.RID != ridProtectedUsers
 }
 
 func privilegedGroupSID(conn *connection.ActiveDirectoryConnection, pg privilegedGroupDef) (string, error) {
@@ -62,6 +75,10 @@ type privilegedMemberships struct {
 	SchemaAdmins     map[string]bool
 	ProtectedUsers   map[string]bool
 	AllPrivileged    map[string]bool // union of all privileged group members
+	// PrivilegedGroups holds the privileged groups and the groups nested in
+	// them, by lower-case DN. Protected Users is not one of them: it grants
+	// no privilege.
+	PrivilegedGroups map[string]bool
 }
 
 // ---------------------------------------------------------------------------
@@ -214,10 +231,13 @@ var ridToField = map[string]string{
 	"525": "ProtectedUsers",
 }
 
-// markPrivileged records a distinguished name in the union set and, when the
-// group has a dedicated set, in that set as well.
+// markPrivileged records a distinguished name in the group's dedicated set,
+// when it has one, and in the union set unless the group is Protected Users,
+// which grants no privilege.
 func markPrivileged(pm *privilegedMemberships, field, dn string) {
-	pm.AllPrivileged[dn] = true
+	if field != "ProtectedUsers" {
+		pm.AllPrivileged[dn] = true
+	}
 
 	switch field {
 	case "DomainAdmins":
@@ -228,6 +248,36 @@ func markPrivileged(pm *privilegedMemberships, field, dn string) {
 		pm.SchemaAdmins[dn] = true
 	case "ProtectedUsers":
 		pm.ProtectedUsers[dn] = true
+	}
+}
+
+// markPrivilegedGroups records a privileged group and every group nested in
+// it (LDAP_MATCHING_RULE_IN_CHAIN), by lower-case DN. A failed search is
+// logged: the group itself is still recorded.
+func markPrivilegedGroups(conn *connection.ActiveDirectoryConnection, pm *privilegedMemberships, pg privilegedGroupDef, groupDN string) {
+	pm.PrivilegedGroups[strings.ToLower(groupDN)] = true
+
+	filter := fmt.Sprintf("(&(objectClass=group)(memberOf:1.2.840.113556.1.4.1941:=%s))", ldap.EscapeFilter(groupDN))
+	searchBases := []string{conn.BaseDN()}
+	if pg.Base == "forest" {
+		searchBases = conn.DomainNamingContexts()
+	}
+	for _, searchBase := range searchBases {
+		entries, err := connection.PagedSearch(conn.LDAPConn(), ldap.NewSearchRequest(
+			searchBase,
+			ldap.ScopeWholeSubtree,
+			ldap.NeverDerefAliases, 0, 0, false,
+			filter,
+			[]string{"distinguishedName"},
+			nil,
+		))
+		if err != nil {
+			log.Debug().Err(err).Str("group", groupDN).Msg("failed to resolve groups nested in a privileged group")
+			continue
+		}
+		for _, entry := range entries {
+			pm.PrivilegedGroups[strings.ToLower(entry.DN)] = true
+		}
 	}
 }
 
@@ -450,6 +500,7 @@ func buildPrivilegedMembershipSets(conn *connection.ActiveDirectoryConnection) (
 			SchemaAdmins:     make(map[string]bool),
 			ProtectedUsers:   make(map[string]bool),
 			AllPrivileged:    make(map[string]bool),
+			PrivilegedGroups: make(map[string]bool),
 		}
 
 		for _, pg := range privilegedGroups {
@@ -461,6 +512,9 @@ func buildPrivilegedMembershipSets(conn *connection.ActiveDirectoryConnection) (
 			groupDN, ok := groupDNs[sidStr]
 			if !ok {
 				continue
+			}
+			if pg.grantsPrivilege() {
+				markPrivilegedGroups(conn, pm, pg, groupDN)
 			}
 
 			// Recursive membership via LDAP_MATCHING_RULE_IN_CHAIN.

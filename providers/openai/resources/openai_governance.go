@@ -54,6 +54,37 @@ type mqlOpenaiInternal struct {
 	textWatermarking fetchOnce[openai.OrganizationTextWatermarking]
 }
 
+// orgAPIKeyMaxExpiry reads the organization's API key lifetime limit. The API
+// sends null when the organization does not require keys to expire, which
+// decodes to 0, so the limit is read only when the field carries a value: a
+// 0 there would claim keys must expire immediately.
+func orgAPIKeyMaxExpiry(p *openai.OrganizationAPIKeyExpiryPolicy) *int64 {
+	if p == nil {
+		return nil
+	}
+	return nullableInt(p.MaxExpirySeconds, p.JSON.MaxExpirySeconds.Valid())
+}
+
+func (r *mqlOpenai) apiKeyMaxExpirySeconds() (int64, error) {
+	client, err := adminPlaneClient(openaiConn(r.MqlRuntime), "openai.apiKeyMaxExpirySeconds")
+	if err != nil {
+		return 0, err
+	}
+	var limit *int64
+	if client != nil {
+		policy, err := client.Admin.Organization.APIKeyExpiryPolicy.Get(context.Background())
+		if err != nil {
+			return 0, classifyReportError(err, "organization API key expiry policy")
+		}
+		limit = orgAPIKeyMaxExpiry(policy)
+	}
+	if limit == nil {
+		r.ApiKeyMaxExpirySeconds.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return *limit, nil
+}
+
 // fetchOnce runs a single read of an object that several fields derive from
 // and hands every caller the same answer. A failed read is not remembered, so
 // the next field asking tries again.
@@ -480,6 +511,93 @@ type mqlOpenaiProjectInternal struct {
 	serviceTiers        *openai.ProjectServiceTierSettings
 
 	textWatermarking fetchOnce[openai.ProjectTextWatermarking]
+
+	apiKeyExpiryPolicy fetchOnce[openai.ProjectAPIKeyExpiryPolicy]
+}
+
+// projectAPIKeyExpiry is the project's API key lifetime policy with every
+// null the API sends kept as nil: the project's saved limit is null when it
+// sets none, and the effective limit is null when keys in the project need
+// not expire.
+type projectAPIKeyExpiry struct {
+	maxSeconds       *int64
+	effectiveSeconds *int64
+	effectiveSource  *string
+}
+
+func readProjectAPIKeyExpiry(p *openai.ProjectAPIKeyExpiryPolicy) projectAPIKeyExpiry {
+	var res projectAPIKeyExpiry
+	if p == nil {
+		return res
+	}
+	res.maxSeconds = nullableInt(p.MaxExpirySeconds, p.JSON.MaxExpirySeconds.Valid())
+	if p.JSON.EffectiveMaxExpirySeconds.Valid() {
+		eff := p.EffectiveMaxExpirySeconds
+		res.effectiveSeconds = nullableInt(eff.Value, eff.JSON.Value.Valid())
+		res.effectiveSource = emptyToNil(eff.Source)
+	}
+	return res
+}
+
+// fetchAPIKeyExpiryPolicy reads the project API key expiry policy once and
+// shares it across the three expiry fields. A nil result with a nil error
+// means no admin key is configured.
+func (r *mqlOpenaiProject) fetchAPIKeyExpiryPolicy() (*openai.ProjectAPIKeyExpiryPolicy, error) {
+	return r.apiKeyExpiryPolicy.get(func() (*openai.ProjectAPIKeyExpiryPolicy, error) {
+		client, err := adminPlaneClient(openaiConn(r.MqlRuntime), "openai.project.apiKeyExpiryPolicy")
+		if err != nil || client == nil {
+			return nil, err
+		}
+		policy, err := client.Admin.Organization.Projects.APIKeyExpiryPolicy.Get(context.Background(), r.Id.Data)
+		if err != nil {
+			return nil, classifyReportError(err, "API key expiry policy of project "+r.Id.Data)
+		}
+		return policy, nil
+	})
+}
+
+func (r *mqlOpenaiProject) apiKeyExpiry() (projectAPIKeyExpiry, error) {
+	policy, err := r.fetchAPIKeyExpiryPolicy()
+	if err != nil {
+		return projectAPIKeyExpiry{}, err
+	}
+	return readProjectAPIKeyExpiry(policy), nil
+}
+
+func (r *mqlOpenaiProject) apiKeyMaxExpirySeconds() (int64, error) {
+	e, err := r.apiKeyExpiry()
+	if err != nil {
+		return 0, err
+	}
+	if e.maxSeconds == nil {
+		r.ApiKeyMaxExpirySeconds.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return *e.maxSeconds, nil
+}
+
+func (r *mqlOpenaiProject) apiKeyEffectiveMaxExpirySeconds() (int64, error) {
+	e, err := r.apiKeyExpiry()
+	if err != nil {
+		return 0, err
+	}
+	if e.effectiveSeconds == nil {
+		r.ApiKeyEffectiveMaxExpirySeconds.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return *e.effectiveSeconds, nil
+}
+
+func (r *mqlOpenaiProject) apiKeyEffectiveMaxExpirySource() (string, error) {
+	e, err := r.apiKeyExpiry()
+	if err != nil {
+		return "", err
+	}
+	if e.effectiveSource == nil {
+		r.ApiKeyEffectiveMaxExpirySource.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *e.effectiveSource, nil
 }
 
 // fetchTextWatermarking reads the project text watermarking selection once

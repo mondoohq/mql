@@ -114,10 +114,15 @@ type gatewayTargetCredentials struct {
 	oauthArns  []string
 	scopes     []string
 	apiKeyArns []string
+	// oauth reports whether any configuration uses an OAuth credential
+	// provider; scopeDiscovery whether any of those enables scope discovery.
+	oauth          bool
+	scopeDiscovery bool
+	grantTypes     []string
 }
 
 func gatewayTargetCredentialsOf(configs []bacctypes.CredentialProviderConfiguration) gatewayTargetCredentials {
-	res := gatewayTargetCredentials{types: []string{}, oauthArns: []string{}, scopes: []string{}, apiKeyArns: []string{}}
+	res := gatewayTargetCredentials{types: []string{}, oauthArns: []string{}, scopes: []string{}, apiKeyArns: []string{}, grantTypes: []string{}}
 	for _, c := range configs {
 		if c.CredentialProviderType != "" {
 			res.types = append(res.types, string(c.CredentialProviderType))
@@ -128,6 +133,13 @@ func gatewayTargetCredentialsOf(configs []bacctypes.CredentialProviderConfigurat
 				res.oauthArns = append(res.oauthArns, p)
 			}
 			res.scopes = append(res.scopes, v.Value.Scopes...)
+			res.oauth = true
+			if convert.ToValue(v.Value.EnableScopeDiscovery) {
+				res.scopeDiscovery = true
+			}
+			if v.Value.GrantType != "" {
+				res.grantTypes = append(res.grantTypes, string(v.Value.GrantType))
+			}
 		case *bacctypes.CredentialProviderMemberApiKeyCredentialProvider:
 			if p := convert.ToValue(v.Value.ProviderArn); p != "" {
 				res.apiKeyArns = append(res.apiKeyArns, p)
@@ -383,6 +395,30 @@ func (a *mqlAwsBedrockAgentCoreGatewayTarget) oauthScopes() ([]any, error) {
 		return nil, nil
 	}
 	return stringsToArrayData(c.scopes), nil
+}
+
+func (a *mqlAwsBedrockAgentCoreGatewayTarget) oauthScopeDiscoveryEnabled() (bool, error) {
+	c, err := a.credentials()
+	if err != nil {
+		return false, err
+	}
+	if c == nil || !c.oauth {
+		a.OauthScopeDiscoveryEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return c.scopeDiscovery, nil
+}
+
+func (a *mqlAwsBedrockAgentCoreGatewayTarget) oauthGrantTypes() ([]any, error) {
+	c, err := a.credentials()
+	if err != nil {
+		return nil, err
+	}
+	if c == nil {
+		a.OauthGrantTypes.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return stringsToArrayData(c.grantTypes), nil
 }
 
 func (a *mqlAwsBedrockAgentCoreGatewayTarget) oauth2CredentialProviders() ([]any, error) {

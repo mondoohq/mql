@@ -1197,6 +1197,52 @@ file @defaults("path size permissions.string") {
   permissions(path) file.permissions
   // Size of this file on disk in bytes
   size(path) int
+  // Time this file's content was last modified
+  //
+  // Follows symbolic links. Null for a path that does not exist, and where the
+  // asset records no modification time, such as container image layers built
+  // with every timestamp set to zero.
+  modified(path) time
+  // Time this file was last read
+  //
+  // Follows symbolic links. As the filesystem records it, which depends on its
+  // mount options: with `noatime` it never moves, and with `relatime` (the Linux
+  // default) it moves at most once a day unless the file changed. Reading the
+  // file, as `content` and the hashes do, can move it too. Null for a path that
+  // does not exist, and where the asset does not report it, as on container
+  // images, which store no access times.
+  accessed(path) time
+  // Time this file's content or metadata last changed
+  //
+  // The inode change time: the last change to the content, permissions,
+  // ownership or link count. It is not the creation time, and it cannot be set
+  // back the way `modified` can, so a `changed` later than `modified` shows
+  // metadata changed after the last write. Follows symbolic links. Null for a
+  // path that does not exist, on Windows, and where the asset does not report
+  // it, such as assets reached over SSH.
+  changed(path) time
+  // Inode number of this file
+  //
+  // Identifies the file within its filesystem: two paths with the same inode on
+  // one filesystem are hard links to the same file. Follows symbolic links. Null
+  // for a path that does not exist, on Windows, and where the asset does not
+  // report it, such as assets reached over SSH and container images.
+  inode(path) int
+  // SHA-256 hash of this file's content
+  //
+  // Lower-case hex digest of a regular file, following symbolic links, up to
+  // 1 GiB. Null for a path that does not exist. Directories, FIFOs, devices,
+  // sockets and larger files return an error. One read computes `sha256`, `sha1`
+  // and `md5` together.
+  sha256(path, exists) string
+  // SHA-1 hash of this file's content
+  //
+  // Lower-case hex digest, computed like `sha256`.
+  sha1(path, exists) string
+  // MD5 hash of this file's content
+  //
+  // Lower-case hex digest, computed like `sha256`.
+  md5(path, exists) string
   // Ownership information about the user
   user() user
   // Ownership information about the group
@@ -9593,6 +9639,8 @@ systemd.units {
 // `active` is null. Useful for asserting that DNSSEC or DNS-over-TLS is enforced.
 systemd.resolved @defaults("active dns") {
   // Whether the systemd-resolved daemon is currently active
+  //
+  // Null on a mounted disk, where no command can run.
   active() bool
   // Effective DNS server addresses for the Global scope
   dns() []string
@@ -9638,6 +9686,8 @@ systemd.resolved @defaults("active dns") {
 // synchronized to an approved source.
 systemd.timesyncd @defaults("active synchronized serverName") {
   // Whether the systemd-timesyncd daemon is currently active
+  //
+  // Null on a mounted disk, where no command can run.
   active() bool
   // Whether the system clock is synchronized to a time source
   synchronized() bool
@@ -14650,9 +14700,10 @@ private binary @defaults("path name version") {
   // One of `goBuildInfo` (the build information the Go toolchain embeds),
   // `peVersionInfo` (the Windows version resource), `bundleInfo` (the
   // `Info.plist` of the macOS application bundle), `versionString` (a
-  // version string inside the binary), `installMetadata` (a file shipped
-  // beside the binary, such as a JDK's `release` file), or empty when no
-  // version was found.
+  // version string inside the binary), `symbolTable` (the ELF symbol table,
+  // which leads to the version string of a MongoDB server),
+  // `installMetadata` (a file shipped beside the binary, such as a JDK's
+  // `release` file), or empty when no version was found.
   versionSource() string
   // Vendor of the software, empty when unknown
   vendor() string

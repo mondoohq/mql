@@ -233,17 +233,8 @@ func (a *mqlActivedirectory) certificateTemplates() ([]any, error) {
 
 		// Issuance policy OIDs for ESC13 analysis.
 		certPolicies := connection.GetStringSliceAttr(entry, "msPKI-Certificate-Policy")
-		isESC13 := false
-		if isPublished && lowPrivEnroll {
-			for _, policyOID := range certPolicies {
-				if groupDN, ok := oidLinks[policyOID]; ok {
-					if privSets.AllPrivileged[groupDN] {
-						isESC13 = true
-						break
-					}
-				}
-			}
-		}
+		isESC13 := isPublished && lowPrivEnroll &&
+			linksToPrivilegedGroup(certPolicies, oidLinks, privSets.PrivilegedGroups)
 		certPoliciesRaw := make([]any, len(certPolicies))
 		for i, v := range certPolicies {
 			certPoliciesRaw[i] = v
@@ -330,7 +321,7 @@ func checkESC4(sd parsedSD) bool {
 		if ace.aceType != 0x00 && ace.aceType != 0x05 {
 			continue
 		}
-		if !hasDangerousRights(ace.mask) {
+		if !hasDangerousACE(ace) {
 			continue
 		}
 		if isLowPrivSID(ace.sid) {
@@ -393,4 +384,17 @@ func pluralize(n int, unit string) string {
 		return fmt.Sprintf("1 %s", unit)
 	}
 	return fmt.Sprintf("%d %ss", n, unit)
+}
+
+// linksToPrivilegedGroup reports whether one of a template's issuance
+// policies is linked (msDS-OIDToGroupLink) to a privileged group or a group
+// nested in one, so that a certificate issued from the template carries that
+// group's membership (ESC13). privilegedGroups is keyed by lower-case DN.
+func linksToPrivilegedGroup(policies []string, oidLinks map[string]string, privilegedGroups map[string]bool) bool {
+	for _, policyOID := range policies {
+		if groupDN, ok := oidLinks[policyOID]; ok && privilegedGroups[strings.ToLower(groupDN)] {
+			return true
+		}
+	}
+	return false
 }

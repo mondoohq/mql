@@ -97,8 +97,10 @@ To learn about Mondoo Platform, read the [Mondoo Platform docs](https://mondoo.c
 
 | Target                        | Provider                   | Example                                                                                                                                         |
 | ----------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1Password account             | `onepassword`              | `mql shell onepassword --client-id ID --client-secret SECRET --account ACCOUNT_ID`                                                              |
 | Active Directory              | `activedirectory`          | `mql shell activedirectory --dc DC_HOST --user admin@corp.local --password PASSWORD`                                                            |
 | AI/MCP servers                | `mcp`                      | `mql shell mcp http http://localhost:8080/mcp`                                                                                                  |
+| Aiven organizations           | `aiven`                    | `mql shell aiven --token TOKEN`                                                                                                                 |
 | Alibaba Cloud accounts        | `alicloud`                 | `mql shell alicloud --access-key-id ID --access-key-secret SECRET`                                                                              |
 | Claude AI platform            | `claude`                   | `mql shell claude --token YOUR_API_KEY`                                                                                                         |
 | Ansible playbooks             | `ansible`                  | `mql shell ansible YOUR_PLAYBOOK.yml`                                                                                                           |
@@ -116,6 +118,7 @@ To learn about Mondoo Platform, read the [Mondoo Platform docs](https://mondoo.c
 | Azure DevOps organizations    | `azuredevops org`          | `mql shell azuredevops org ORG_NAME --token PAT`                                                                                                |
 | Azure DevOps repositories     | `azuredevops repo`         | `mql shell azuredevops repo ORG_NAME/PROJECT/REPO --token PAT`                                                                                  |
 | Bitwarden organizations       | `bitwarden`                | `mql shell bitwarden --client-id CLIENT_ID --client-secret CLIENT_SECRET`                                                                       |
+| Buildkite organizations       | `buildkite`                | `mql shell buildkite --organization ORG_SLUG --token TOKEN`                                                                                     |
 | CircleCI organizations        | `circleci`                 | `mql shell circleci --token TOKEN`                                                                                                              |
 | Cisco IOS XE, IOS XR, NX-OS   | `cisco`                    | `mql shell cisco admin@DEVICE_IP --ask-pass`                                                                                                    |
 | Cisco ACI fabrics (APIC)      | `apic`                     | `mql shell apic --hostname APIC_HOST --username admin --ask-pass`                                                                               |
@@ -135,19 +138,24 @@ To learn about Mondoo Platform, read the [Mondoo Platform docs](https://mondoo.c
 | DNS records                   | `host`                     | `mql shell host mondoo.com`                                                                                                                     |
 | Dropbox Business teams        | `dropbox`                  | `mql shell dropbox --token TEAM_TOKEN`                                                                                                          |
 | Elasticsearch cluster         | `elasticsearch`            | `mql shell elasticsearch localhost --user elastic --ask-pass`                                                                                   |
+| env0 organizations            | `env0`                     | `mql shell env0 --api-key ENV0_API_KEY --api-secret ENV0_API_SECRET`                                                                            |
 | Exoscale organizations        | `exoscale`                 | `mql shell exoscale --api-key EXOSCALE_KEY --api-secret EXOSCALE_SECRET`                                                                        |
 | F5 BIG-IP load balancers      | `bigip`                    | `mql shell bigip --hostname HOST --user USER --password PASSWORD`                                                                               |
 | Fastly accounts               | `fastly`                   | `mql shell fastly --api-token API_TOKEN`                                                                                                        |
+| Fly.io organizations          | `flyio`                    | `mql shell flyio --token TOKEN --org ORG_SLUG`                                                                                                  |
 | Fortinet FortiOS devices      | `fortios`                  | `mql shell fortios --hostname HOSTNAME --token TOKEN`                                                                                           |
 | GitHub organizations          | `github org`               | `mql shell github org mondoohq`                                                                                                                 |
 | GitHub repositories           | `github repo`              | `mql shell github repo mondoohq/mql`                                                                                                            |
 | GitLab groups                 | `gitlab`                   | `mql shell gitlab --group mondoohq`                                                                                                             |
+| GoDaddy accounts              | `godaddy`                  | `mql shell godaddy --api-key API_KEY --api-secret API_SECRET --shopper-id SHOPPER_ID`                                                           |
 | Google Cloud projects         | `gcp`                      | `mql shell gcp`                                                                                                                                 |
 | Google Workspace              | `google-workspace`         | `mql shell google-workspace --customer-id CUSTOMER_ID --impersonated-user-email EMAIL --credentials-path JSON_FILE`                             |
 | Grafana organizations         | `grafana`                  | `mql shell grafana --url https://myorg.grafana.net --token TOKEN`                                                                               |
 | HPE Aruba Networking AOS-CX   | `aoscx`                    | `mql shell aoscx --hostname HOST --username USER --ask-pass`                                                                                    |
 | HashiCorp Cloud Platform      | `hcp`                      | `mql shell hcp --client-id CLIENT_ID --client-secret CLIENT_SECRET`                                                                             |
+| HashiCorp Nomad cluster       | `nomad`                    | `mql shell nomad https://nomad.example.com:4646 --token TOKEN`                                                                                  |
 | HashiCorp Vault cluster       | `vault`                    | `mql shell vault https://vault.example.com:8200 --token TOKEN`                                                                                  |
+| HashiCorp Consul agents       | `consul`                   | `mql shell consul --address https://consul.example.com:8501 --token ACL_TOKEN`                                                                   |
 | Hetzner Cloud projects        | `hetzner`                  | `mql shell hetzner --token API_TOKEN`                                                                                                           |
 | Hugging Face                  | `huggingface`              | `mql shell huggingface --token HF_TOKEN`                                                                                                        |
 | IBM Cloud accounts            | `ibm`                      | `mql shell ibm --api-key IBM_CLOUD_API_KEY`                                                                                                     |
@@ -167,6 +175,8 @@ To learn about Mondoo Platform, read the [Mondoo Platform docs](https://mondoo.c
 | Kubernetes clusters           | `k8s`                      | `mql shell k8s`                                                                                                                                 |
 | Kubernetes manifests          | `k8s`                      | `mql shell k8s manifest.yaml`                                                                                                                   |
 | Kubernetes workloads          | `k8s`                      | `mql shell k8s --discover pods,deployments`                                                                                                     |
+| LDAP directories              | `ldap`                     | `mql shell ldap --host ldap.example.com --starttls --bind-dn DN --password PASSWORD`                                                            |
+| Linode accounts               | `linode`                   | `mql shell linode --token LINODE_TOKEN`                                                                                                         |
 | Linux hosts                   | `local`, `ssh`             | `mql shell local` or<br></br>`mql shell ssh user@host`                                                                                          |
 | macOS hosts                   | `local`, `ssh`             | `mql shell local` or<br></br>`mql shell ssh user@IP_ADDRESS`                                                                                    |
 | MikroTik RouterOS devices     | `mikrotik`                 | `mql shell mikrotik admin@192.168.88.1 --password SECRET`                                                                                       |
@@ -183,6 +193,7 @@ To learn about Mondoo Platform, read the [Mondoo Platform docs](https://mondoo.c
 | Netlify account               | `netlify`                  | `mql shell netlify --token TOKEN`                                                                                                               |
 | NetScaler ADC and Gateway     | `netscaler`                | `mql shell netscaler --hostname HOST --username USER --ask-pass`                                                                                |
 | Network scanning              | `nmap`                     | `mql shell nmap --networks 192.168.1.0/24`                                                                                                      |
+| New Relic account             | `newrelic`                 | `mql shell newrelic --api-key API_KEY --account-id ACCOUNT_ID`                                                                                  |
 | NextDNS accounts              | `nextdns`                  | `mql shell nextdns --api-key API_KEY`                                                                                                           |
 | Notion workspaces             | `notion`                   | `mql shell notion --token INTEGRATION_TOKEN`                                                                                                    |
 | Nutanix cluster               | `nutanix`                  | `mql shell nutanix --endpoint ENDPOINT --user USER --password PASSWORD`                                                                         |
@@ -193,6 +204,7 @@ To learn about Mondoo Platform, read the [Mondoo Platform docs](https://mondoo.c
 | OpenStack project             | `openstack`                | `mql shell openstack --cloud CLOUD_NAME` or<br></br>`mql shell openstack --auth-url AUTH_URL --username USER --password PASSWORD --project-name PROJECT` |
 | Oracle Cloud Interface (OCI)  | `oci`                      | `mql shell oci`                                                                                                                                 |
 | Oracle Database               | `oracledb`                 | `mql shell oracledb db.contoso.com --service FREEPDB1 --user auditor --ask-pass`                                                                |
+| PagerDuty account             | `pagerduty`                | `mql shell pagerduty --token TOKEN` or<br></br>`mql shell pagerduty --token TOKEN --region eu`                                                     |
 | Portainer server              | `portainer`                | `mql shell portainer HOST --access-token TOKEN`                                                                                                 |
 | PostgreSQL server             | `postgresdb`               | `mql shell postgresdb --host db.contoso.com --user postgres --ask-pass`                                                                        |
 | Proxmox VE                    | `proxmox`                  | `mql shell proxmox --host HOST --token TOKEN`                                                                                                   |
@@ -200,6 +212,7 @@ To learn about Mondoo Platform, read the [Mondoo Platform docs](https://mondoo.c
 | Running containers            | `docker`                   | `mql shell docker CONTAINER_ID`                                                                                                                 |
 | Redfish controller (BMC)      | `redfish`                  | `mql shell redfish USER@HOST --ask-pass --insecure`                                                                                            |
 | Redis or Valkey server        | `redisdb`                  | `mql shell redisdb localhost --ask-pass`                                                                                                        |
+| Scaleway organizations        | `scaleway`                 | `mql shell scaleway --access-key SCW_ACCESS_KEY --secret-key SCW_SECRET_KEY`                                                                    |
 | Shodan organization           | `shodan`                   | `mql shell shodan`                                                                                                                              |
 | Slack team                    | `slack`                    | `mql shell slack --token TOKEN`                                                                                                                 |
 | Snowflake account             | `snowflake`                | `mql shell snowflake --account ACCOUNT_ID --region REGION --user USER --role ROLE --ask-pass`                                                   |
@@ -208,6 +221,7 @@ To learn about Mondoo Platform, read the [Mondoo Platform docs](https://mondoo.c
 | Supabase organization         | `supabase`                 | `mql shell supabase --token TOKEN`                                                                                                              |
 | Tailscale organization        | `tailscale`                | `mql shell tailscale --token ACCESS_TOKEN`                                                                                                      |
 | Talos Linux node              | `talos`                    | `mql shell talos 10.5.0.2 --talosconfig talosconfig`                                                                                            |
+| Tencent Cloud accounts        | `tencentcloud`             | `mql shell tencentcloud --secret-id SECRET_ID --secret-key SECRET_KEY`                                                                          |
 | Terraform HCL                 | `terraform`                | `mql shell terraform HCL_FILE_OR_PATH`                                                                                                          |
 | Terraform plan                | `terraform plan`           | `mql shell terraform plan plan.json`                                                                                                            |
 | Terraform state               | `terraform state`          | `mql shell terraform state state.json`                                                                                                          |
@@ -221,6 +235,7 @@ To learn about Mondoo Platform, read the [Mondoo Platform docs](https://mondoo.c
 | Weaviate vector database      | `weaviate`                 | `mql shell weaviate localhost --api-key API_KEY`                                                                                                |
 | Windows hosts                 | `local`, `ssh`, `winrm`    | `mql shell local`,<br></br>`mql shell ssh Administrator@IP_ADDRESS --ask-pass` or<br></br>`mql shell winrm Administrator@IP_ADDRESS --ask-pass` |
 | YugabyteDB cluster            | `yugabyte`                 | `mql shell yugabyte localhost`                                                                                                                  |
+| Zendesk accounts              | `zendesk`                  | `mql shell zendesk --subdomain SUBDOMAIN --email EMAIL --token API_TOKEN`                                                                       |
 | Zoom accounts                 | `zoom`                     | `mql shell zoom --account-id ACCOUNT_ID --client-id CLIENT_ID --client-secret CLIENT_SECRET`                                                    |
 | YARA rule scanning            | `yara`                     | `mql run local -c "yara.scan('/path/to/rules.yar').result"`                                                                                     |
 

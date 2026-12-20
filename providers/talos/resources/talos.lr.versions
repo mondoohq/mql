@@ -2,6 +2,10 @@
 # SPDX-License-Identifier: BUSL-1.1
 
 talos 14.0.0
+talos.apiService 14.1.3
+talos.apiService.listenAddress 14.1.3
+talos.apiService.readonlyRoleModeEnabled 14.1.3
+talos.apiService.sideroLinkInterface 14.1.3
 talos.kernelParameter 14.0.0
 talos.kernelParameter.current 14.0.0
 talos.kernelParameter.default 14.0.0
@@ -21,6 +25,12 @@ talos.resources.list 14.0.0
 talos.resources.namespace 14.0.0
 talos.resources.resolvedType 14.0.0
 talos.resources.type 14.0.0
+talos.sideroLink 14.1.3
+talos.sideroLink.connected 14.1.3
+talos.sideroLink.grpcTunnelEnabled 14.1.3
+talos.sideroLink.host 14.1.3
+talos.sideroLink.linkName 14.1.3
+talos.sideroLink.nodeAddress 14.1.3
 talos.version 14.0.0
 talos.version.arch 14.0.0
 talos.version.goVersion 14.0.0

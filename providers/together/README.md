@@ -6,7 +6,7 @@ Query and assess your Together AI account, including models, fine-tuning jobs, d
 
 You need a Together AI **API key**:
 
-1. Go to [Together AI Settings > API Keys](https://api.together.ai/settings/api-keys)
+1. Go to [Together AI Settings > API Keys](https://api.together.ai/settings/projects/~current/api-keys)
 2. Create or copy an API key
 
 ## Authentication

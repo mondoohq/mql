@@ -1,0 +1,8 @@
+{
+  "ID": "backup", "Name": "backup", "Namespace": "default", "Type": "batch", "Version": 0, "NodePool": "default",
+  "TaskGroups": [
+    {"Name": "dump", "Count": 1,
+     "Tasks": [{"Name": "pg_dump", "Driver": "raw_exec", "User": "postgres",
+                "Config": {"command": "/usr/local/bin/backup.sh"}}]}
+  ]
+}

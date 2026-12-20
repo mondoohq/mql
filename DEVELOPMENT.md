@@ -277,6 +277,7 @@ go 1.25
 use (
    ./mql
    ./mql/providers/activedirectory
+   ./mql/providers/aiven
    ./mql/providers/alicloud
    ./mql/providers/ansible
    ./mql/providers/arista
@@ -287,6 +288,7 @@ use (
    ./mql/providers/azure
    ./mql/providers/azuredevops
    ./mql/providers/bitwarden
+   ./mql/providers/buildkite
    ./mql/providers/cassandra
    ./mql/providers/circleci
    ./mql/providers/claude
@@ -296,17 +298,21 @@ use (
    ./mql/providers/cloudformation
    ./mql/providers/cockroachdb
    ./mql/providers/codesphere
+   ./mql/providers/consul
    ./mql/providers/databricks
    ./mql/providers/datadog
    ./mql/providers/depsdev
    ./mql/providers/digitalocean
    ./mql/providers/dropbox
    ./mql/providers/elasticsearch
+   ./mql/providers/env0
    ./mql/providers/exoscale
    ./mql/providers/fastly
+   ./mql/providers/flyio
    ./mql/providers/gcp
    ./mql/providers/github
    ./mql/providers/gitlab
+   ./mql/providers/godaddy
    ./mql/providers/google-workspace
    ./mql/providers/grafana
    ./mql/providers/hcp
@@ -320,6 +326,8 @@ use (
    ./mql/providers/jumpcloud
    ./mql/providers/k8s
    ./mql/providers/keycloak
+   ./mql/providers/ldap
+   ./mql/providers/linode
    ./mql/providers/mikrotik
    ./mql/providers/mistral
    ./mql/providers/mondoo
@@ -330,22 +338,27 @@ use (
    ./mql/providers/n8n
    ./mql/providers/neon
    ./mql/providers/netlify
+   ./mql/providers/newrelic
    ./mql/providers/nextdns
    ./mql/providers/nmap
+   ./mql/providers/nomad
    ./mql/providers/notion
    ./mql/providers/nutanix
    ./mql/providers/oci
    ./mql/providers/okta
    ./mql/providers/ollama
+   ./mql/providers/onepassword
    ./mql/providers/opcua
    ./mql/providers/openai
    ./mql/providers/opensearch
    ./mql/providers/openstack
+   ./mql/providers/pagerduty
    ./mql/providers/portainer
    ./mql/providers/postgresdb
    ./mql/providers/proxmox
    ./mql/providers/redfish
    ./mql/providers/redisdb
+   ./mql/providers/scaleway
    ./mql/providers/shodan
    ./mql/providers/slack
    ./mql/providers/snowflake
@@ -353,6 +366,7 @@ use (
    ./mql/providers/supabase
    ./mql/providers/tailscale
    ./mql/providers/talos
+   ./mql/providers/tencentcloud
    ./mql/providers/terraform
    ./mql/providers/vault
    ./mql/providers/vcd
@@ -362,6 +376,7 @@ use (
    ./mql/providers/weaviate
    ./cnspec
    ./mql/providers/yugabyte
+   ./mql/providers/zendesk
    ./mql/providers/zoom
 )
 ```

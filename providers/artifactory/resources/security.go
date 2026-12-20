@@ -8,6 +8,7 @@ import (
 	"errors"
 
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers/artifactory/connection"
 )
 
 // securityConfig is the part of the instance configuration descriptor this
@@ -156,18 +157,75 @@ type expirationPolicyRecord struct {
 	MaxAgeDays *int64 `xml:"passwordMaxAge"`
 }
 
+// securityConfigRecord is the security configuration as the instance applies
+// it, from /api/securityconfig. Every flag is a pointer so that a setting the
+// response leaves out keeps the descriptor's value instead of reading as off.
+type securityConfigRecord struct {
+	AnonAccessEnabled                *bool `json:"anonAccessEnabled"`
+	HideUnauthorizedResources        *bool `json:"hideUnauthorizedResources"`
+	BuildGlobalBasicReadAllowed      *bool `json:"buildGlobalBasicReadAllowed"`
+	BuildGlobalBasicReadForAnonymous *bool `json:"buildGlobalBasicReadForAnonymous"`
+	PasswordSettings                 *struct {
+		EncryptionPolicy string `json:"encryptionPolicy"`
+		ExpirationPolicy *struct {
+			Enabled        *bool  `json:"enabled"`
+			PasswordMaxAge *int64 `json:"passwordMaxAge"`
+		} `json:"expirationPolicy"`
+	} `json:"passwordSettings"`
+	UserLockPolicy *struct {
+		Enabled       *bool  `json:"enabled"`
+		LoginAttempts *int64 `json:"loginAttempts"`
+	} `json:"userLockPolicy"`
+}
+
+// applyTo overwrites the descriptor's security settings with every setting
+// the security configuration reports.
+func (r *securityConfigRecord) applyTo(s *securitySection) {
+	if r.AnonAccessEnabled != nil {
+		s.AnonAccessEnabled = r.AnonAccessEnabled
+	}
+	if r.HideUnauthorizedResources != nil {
+		s.HideUnauthorizedResources = r.HideUnauthorizedResources
+	}
+	if r.BuildGlobalBasicReadAllowed != nil {
+		s.BuildGlobalBasicReadAllowed = r.BuildGlobalBasicReadAllowed
+	}
+	if r.BuildGlobalBasicReadForAnonymous != nil {
+		s.BuildGlobalBasicReadForAnonymous = r.BuildGlobalBasicReadForAnonymous
+	}
+	if p := r.PasswordSettings; p != nil {
+		if p.EncryptionPolicy != "" {
+			s.PasswordSettings.EncryptionPolicy = p.EncryptionPolicy
+		}
+		if e := p.ExpirationPolicy; e != nil {
+			if e.Enabled != nil {
+				s.PasswordSettings.ExpirationPolicy.Enabled = e.Enabled
+			}
+			if e.PasswordMaxAge != nil {
+				s.PasswordSettings.ExpirationPolicy.MaxAgeDays = e.PasswordMaxAge
+			}
+		}
+	}
+	if l := r.UserLockPolicy; l != nil {
+		if l.Enabled != nil {
+			s.UserLockPolicy.Enabled = l.Enabled
+		}
+		if l.LoginAttempts != nil {
+			s.UserLockPolicy.LoginAttempts = l.LoginAttempts
+		}
+	}
+}
+
 // security reads the instance configuration descriptor. It is an
 // administrator-only endpoint, so a token without those rights fails the field
 // rather than reporting an instance that permits nothing.
 func (a *mqlArtifactory) security() (*mqlArtifactorySecuritySettings, error) {
-	conn := artifactoryConn(a.MqlRuntime)
-
-	var config securityConfig
-	if err := conn.GetXML(context.Background(), conn.ArtifactoryURL("/api/system/configuration"), &config); err != nil {
+	config, err := fetchSecurityConfig(context.Background(), artifactoryConn(a.MqlRuntime))
+	if err != nil {
 		return nil, err
 	}
 
-	res, err := CreateResource(a.MqlRuntime, "artifactory.securitySettings", securityArgs(&config))
+	res, err := CreateResource(a.MqlRuntime, "artifactory.securitySettings", securityArgs(config))
 	if err != nil {
 		return nil, err
 	}
@@ -175,8 +233,33 @@ func (a *mqlArtifactory) security() (*mqlArtifactorySecuritySettings, error) {
 	// The identity integrations and the backups come from the same descriptor,
 	// so it is kept rather than fetched again for each of them.
 	settings := res.(*mqlArtifactorySecuritySettings)
-	settings.config = &config
+	settings.config = config
 	return settings, nil
+}
+
+// fetchSecurityConfig reads the instance configuration descriptor and
+// overlays the security settings the instance applies.
+//
+// Newer instances keep anonymous access, the lock policy and the password
+// encryption policy in the Access service and leave them out of the
+// descriptor, where their absence would read as anonymous access off. The
+// security configuration endpoint reports what the instance applies. An
+// instance that predates it answers 404 and keeps the descriptor's values.
+func fetchSecurityConfig(ctx context.Context, conn *connection.ArtifactoryConnection) (*securityConfig, error) {
+	var config securityConfig
+	if err := conn.GetXML(ctx, conn.ArtifactoryURL("/api/system/configuration"), &config); err != nil {
+		return nil, err
+	}
+
+	var applied securityConfigRecord
+	if err := conn.GetJSON(ctx, conn.ArtifactoryURL("/api/securityconfig"), &applied); err != nil {
+		if connection.IsNotFound(err) {
+			return &config, nil
+		}
+		return nil, err
+	}
+	applied.applyTo(&config.Security)
+	return &config, nil
 }
 
 // errSecurityUnavailable reports that the instance descriptor could not be

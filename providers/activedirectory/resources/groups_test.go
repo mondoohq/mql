@@ -150,3 +150,24 @@ func TestMemberLookupBatches(t *testing.T) {
 		t.Fatalf("memberLookupBatches() = %#v, want %#v", got, want)
 	}
 }
+
+func TestPrivilegedGroupSIDs(t *testing.T) {
+	// Measured: Samba 4.22.11 AD DC (cep test bed, pass state), 2026-12-20:
+	// Protected Users (RID 525) read isPrivileged true before the fix.
+	sids := privilegedGroupSIDs(testDomainSID, testRootDomainSID)
+	if sids[testDomainSID+"-525"] {
+		t.Errorf("Protected Users must not be a privileged group")
+	}
+	// Synthetic: the well-known privileged groups stay in the set.
+	for _, sid := range []string{
+		testDomainSID + "-512",
+		testRootDomainSID + "-518",
+		testRootDomainSID + "-519",
+		"S-1-5-32-544",
+		"S-1-5-32-551",
+	} {
+		if !sids[sid] {
+			t.Errorf("%s is missing from the privileged group SIDs", sid)
+		}
+	}
+}

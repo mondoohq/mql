@@ -224,6 +224,7 @@ providers/mqlr/install: providers/mqlr
 # core is excluded: it has no install target and is always built as a dependency of providers/build.
 PROVIDERS := \
 	activedirectory \
+	aiven \
 	alicloud \
 	ansible \
 	arista \
@@ -235,6 +236,7 @@ PROVIDERS := \
 	azuredevops \
 	bicep \
 	bitwarden \
+	buildkite \
 	cassandra \
 	circleci \
 	claude \
@@ -244,17 +246,21 @@ PROVIDERS := \
 	cloudformation \
 	cockroachdb \
 	codesphere \
+	consul \
 	databricks \
 	datadog \
 	depsdev \
 	digitalocean \
 	dropbox \
 	elasticsearch \
+	env0 \
 	exoscale \
 	fastly \
+	flyio \
 	gcp \
 	github \
 	gitlab \
+	godaddy \
 	grafana \
 	google-workspace \
 	hcp \
@@ -271,6 +277,8 @@ PROVIDERS := \
 	k8s \
 	keycloak \
 	kustomize \
+	ldap \
+	linode \
 	mikrotik \
 	mistral \
 	mondoo \
@@ -283,23 +291,28 @@ PROVIDERS := \
 	neon \
 	netlify \
 	network \
+	newrelic \
 	nextdns \
 	nmap \
+	nomad \
 	notion \
 	nutanix \
 	oci \
 	okta \
 	ollama \
+	onepassword \
 	opcua \
 	openai \
 	opensearch \
 	openstack \
 	os \
+	pagerduty \
 	portainer \
 	postgresdb \
 	proxmox \
 	redfish \
 	redisdb \
+	scaleway \
 	shodan \
 	slack \
 	snowflake \
@@ -307,6 +320,7 @@ PROVIDERS := \
 	supabase \
 	tailscale \
 	talos \
+	tencentcloud \
 	terraform \
 	together \
 	vault \
@@ -316,6 +330,7 @@ PROVIDERS := \
 	vsphere \
 	weaviate \
 	yugabyte \
+	zendesk \
 	zoom
 
 .PHONY: providers/build

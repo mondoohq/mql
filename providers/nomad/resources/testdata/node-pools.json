@@ -1,0 +1,7 @@
+[
+  {"Name": "all", "Description": "Node pool with all nodes in the cluster.", "Meta": null, "SchedulerConfiguration": null, "CreateIndex": 1, "ModifyIndex": 1},
+  {"Name": "default", "Description": "Default node pool.", "Meta": null, "SchedulerConfiguration": null, "CreateIndex": 1, "ModifyIndex": 1},
+  {"Name": "prod", "Description": "Production nodes", "Meta": {"team": "platform"},
+   "SchedulerConfiguration": {"SchedulerAlgorithm": "spread", "MemoryOversubscriptionEnabled": false},
+   "CreateIndex": 90, "ModifyIndex": 90}
+]

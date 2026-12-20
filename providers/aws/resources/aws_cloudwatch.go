@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -1108,8 +1109,12 @@ func (a *mqlAwsCloudwatchLoggroup) subscriptionFilters() ([]any, error) {
 			return nil, errors.Wrap(err, "could not gather subscription filters")
 		}
 		for _, sf := range page.SubscriptionFilters {
+			otlp := subscriptionFilterOtlpOf(sf.OtlpDestination)
 			mqlSF, err := CreateResource(a.MqlRuntime, "aws.cloudwatch.loggroup.subscriptionfilter",
 				map[string]*llx.RawData{
+					"otlpEndpointHost":       llx.StringDataPtr(otlp.host),
+					"otlpEndpointScheme":     llx.StringDataPtr(otlp.scheme),
+					"otlpAuthenticationType": llx.StringDataPtr(otlp.authType),
 					"id":                     llx.StringData(groupName + "/" + region + "/" + convert.ToValue(sf.FilterName)),
 					"filterName":             llx.StringDataPtr(sf.FilterName),
 					"filterPattern":          llx.StringDataPtr(sf.FilterPattern),
@@ -1123,6 +1128,7 @@ func (a *mqlAwsCloudwatchLoggroup) subscriptionFilters() ([]any, error) {
 				return nil, err
 			}
 			mqlSF.(*mqlAwsCloudwatchLoggroupSubscriptionfilter).cacheRoleArn = convert.ToValue(sf.RoleArn)
+			mqlSF.(*mqlAwsCloudwatchLoggroupSubscriptionfilter).cacheOtlpSecretArn = otlp.secretArn
 			res = append(res, mqlSF)
 		}
 	}
@@ -1131,6 +1137,75 @@ func (a *mqlAwsCloudwatchLoggroup) subscriptionFilters() ([]any, error) {
 
 func (a *mqlAwsCloudwatchLoggroupSubscriptionfilter) id() (string, error) {
 	return a.Id.Data, nil
+}
+
+// subscriptionFilterOtlp is what a subscription filter's OTLP destination
+// exposes: the endpoint's host and scheme (never the full URL, which can carry
+// credentials), the authentication type, and the ARN of the secret holding
+// the credential. Every field is nil when the filter has no OTLP destination.
+type subscriptionFilterOtlp struct {
+	host      *string
+	scheme    *string
+	authType  *string
+	secretArn string
+}
+
+func subscriptionFilterOtlpOf(dest *cloudwatchlogstypes.OtlpDestinationConfiguration) subscriptionFilterOtlp {
+	res := subscriptionFilterOtlp{}
+	if dest == nil {
+		return res
+	}
+	endpoint := convert.ToValue(dest.Endpoint)
+	if endpoint == "" {
+		endpoint = convert.ToValue(dest.LogsEndpoint)
+	}
+	res.host, res.scheme = urlHostScheme(endpoint)
+	switch v := dest.Authentication.(type) {
+	case *cloudwatchlogstypes.HttpAuthenticationMemberApiKey:
+		res.authType = convert.ToPtr("API_KEY")
+		res.secretArn = convert.ToValue(v.Value.SecretArn)
+	case *cloudwatchlogstypes.HttpAuthenticationMemberBearerToken:
+		res.authType = convert.ToPtr("BEARER_TOKEN")
+		res.secretArn = convert.ToValue(v.Value.SecretArn)
+	case *cloudwatchlogstypes.HttpAuthenticationMemberHttpBasic:
+		res.authType = convert.ToPtr("HTTP_BASIC")
+		res.secretArn = convert.ToValue(v.Value.SecretArn)
+	}
+	return res
+}
+
+// urlHostScheme splits a URL into its lower-cased host name and scheme. The
+// rest of the URL (user info, port, path, query) is dropped, because an
+// outbound URL is where users embed credentials. Both are nil when the URL is
+// empty, does not parse, or has no host.
+func urlHostScheme(raw string) (host, scheme *string) {
+	if raw == "" {
+		return nil, nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" {
+		return nil, nil
+	}
+	h := strings.ToLower(u.Hostname())
+	host = &h
+	if u.Scheme != "" {
+		sc := strings.ToLower(u.Scheme)
+		scheme = &sc
+	}
+	return host, scheme
+}
+
+func (a *mqlAwsCloudwatchLoggroupSubscriptionfilter) otlpSecret() (*mqlAwsSecretsmanagerSecret, error) {
+	if a.cacheOtlpSecretArn == "" {
+		a.OtlpSecret.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	res, err := NewResource(a.MqlRuntime, ResourceAwsSecretsmanagerSecret,
+		map[string]*llx.RawData{"arn": llx.StringData(a.cacheOtlpSecretArn)})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsSecretsmanagerSecret), nil
 }
 
 func (a *mqlAwsCloudwatchLoggroupSubscriptionfilter) iamRole() (*mqlAwsIamRole, error) {
@@ -1358,7 +1433,8 @@ func initAwsCloudwatchMetricsalarm(runtime *plugin.Runtime, args map[string]*llx
 }
 
 type mqlAwsCloudwatchLoggroupSubscriptionfilterInternal struct {
-	cacheRoleArn string
+	cacheRoleArn       string
+	cacheOtlpSecretArn string
 }
 
 // otelEnrichments returns the CloudWatch OpenTelemetry enrichment setting of

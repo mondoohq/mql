@@ -41,6 +41,7 @@ func (r *mqlDatadog) integrationGcpAccounts() ([]any, error) {
 	for _, acc := range resp.GetData() {
 		attrs := acc.GetAttributes()
 		meta := acc.GetMeta()
+		projectIdFilters, projectLabelFilters := gcpProjectFilters(attrs.ProjectFilterConfigs)
 
 		res, err := CreateResource(r.MqlRuntime, "datadog.integration.gcp", map[string]*llx.RawData{
 			"id":                                   llx.StringData(acc.GetId()),
@@ -58,6 +59,8 @@ func (r *mqlDatadog) integrationGcpAccounts() ([]any, error) {
 			"cloudRunRevisionFilters":              llx.ArrayData(toAnyStrings(attrs.GetCloudRunRevisionFilters()), types.String),
 			"regionFilterConfigs":                  llx.ArrayData(toAnyStrings(attrs.GetRegionFilterConfigs()), types.String),
 			"accountTags":                          llx.ArrayData(toAnyStrings(attrs.GetAccountTags()), types.String),
+			"projectIdFilters":                     llx.ArrayData(toAnyStrings(projectIdFilters), types.String),
+			"projectLabelFilters":                  llx.ArrayData(toAnyStrings(projectLabelFilters), types.String),
 		})
 		if err != nil {
 			return nil, err
@@ -66,6 +69,26 @@ func (r *mqlDatadog) integrationGcpAccounts() ([]any, error) {
 	}
 
 	return all, nil
+}
+
+// gcpProjectFilters splits the project filter configurations by the project
+// field they match. Datadog allows one configuration per type; should a
+// response carry two, their filters are combined. A type Datadog adds later is
+// not read.
+func gcpProjectFilters(configs []datadogV2.GCPProjectFilterConfig) (idFilters, labelFilters []string) {
+	idFilters, labelFilters = []string{}, []string{}
+	for _, c := range configs {
+		if c.Type == nil {
+			continue
+		}
+		switch *c.Type {
+		case datadogV2.GCPPROJECTFILTERCONFIGTYPE_PROJECT_ID:
+			idFilters = append(idFilters, c.Filters...)
+		case datadogV2.GCPPROJECTFILTERCONFIGTYPE_PROJECT_LABEL:
+			labelFilters = append(labelFilters, c.Filters...)
+		}
+	}
+	return idFilters, labelFilters
 }
 
 func (r *mqlDatadogIntegrationGcp) id() (string, error) {

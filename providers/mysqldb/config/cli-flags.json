@@ -17,6 +17,13 @@
           "type": "String"
         },
         {
+          "long": "oidc-token",
+          "type": "String",
+          "options": [
+            "Password"
+          ]
+        },
+        {
           "long": "password",
           "short": "p",
           "type": "String",

@@ -94,7 +94,7 @@ func (a *mqlActivedirectory) certificateAuthorities() ([]any, error) {
 					continue
 				}
 				hasCARight := ace.mask&rightManageCA != 0 || ace.mask&rightManageCertificates != 0
-				if hasCARight || hasDangerousRights(ace.mask) {
+				if hasCARight || hasDangerousACE(ace) {
 					if !seen[ace.sid] {
 						dangerousCAPerms = append(dangerousCAPerms, ace.sid)
 						seen[ace.sid] = true
@@ -135,11 +135,8 @@ func (a *mqlActivedirectory) certificateAuthorities() ([]any, error) {
 			httpEndpointsRaw[i] = v
 		}
 
-		// Enrollment agent restrictions: msPKI-RA-Policies is set on the CA when
-		// an admin configures restrictions on which enrollment agents can enroll
-		// on behalf of which users for which templates.
-		raPolicies := connection.GetStringSliceAttr(entry, "msPKI-RA-Policies")
-		enrollmentAgentRestrictions := len(raPolicies) > 0
+		enrollmentAgentRestrictions := enrollmentAgentRestrictionsData(
+			connection.GetStringSliceAttr(entry, "msPKI-RA-Policies"))
 
 		resource, err := CreateResource(a.MqlRuntime, "activedirectory.certificateAuthority",
 			map[string]*llx.RawData{
@@ -153,7 +150,7 @@ func (a *mqlActivedirectory) certificateAuthorities() ([]any, error) {
 				"dangerousCAPermissions":                llx.ArrayData(dangerousCAPermsRaw, types.String),
 				"httpEnrollmentEndpoints":               llx.ArrayData(httpEndpointsRaw, types.String),
 				"hasHttpEnrollment":                     llx.BoolData(hasHTTPEnrollment),
-				"enrollmentAgentRestrictionsConfigured": llx.BoolData(enrollmentAgentRestrictions),
+				"enrollmentAgentRestrictionsConfigured": enrollmentAgentRestrictions,
 			})
 		if err != nil {
 			return nil, err
@@ -164,6 +161,19 @@ func (a *mqlActivedirectory) certificateAuthorities() ([]any, error) {
 	}
 
 	return res, nil
+}
+
+// enrollmentAgentRestrictionsData reports whether enrollment agent
+// restrictions are configured on a CA. A CA keeps them in its registry
+// (EnrollmentAgentRights under CertSvc\Configuration\<CA name>), not in the
+// directory: the schema does not allow msPKI-RA-Policies on a
+// pKIEnrollmentService object, so its absence says nothing and the answer
+// is null. A value there, should a directory hold one, still counts.
+func enrollmentAgentRestrictionsData(raPolicies []string) *llx.RawData {
+	if len(raPolicies) == 0 {
+		return llx.NilData
+	}
+	return llx.BoolTrue
 }
 
 type mqlActivedirectoryCertificateAuthorityInternal struct {

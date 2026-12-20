@@ -39,6 +39,7 @@ func (r *mqlDigitalocean) microDroplets() ([]any, error) {
 type mqlDigitaloceanMicroDropletInternal struct {
 	cacheForkedFrom   string
 	cacheEgressPolicy *godo.MicroVMEgressPolicy
+	cacheImageMounts  []godo.MicroVMImageMount
 }
 
 // newMicroDroplet creates the resource and keeps the id of the instance it
@@ -55,6 +56,7 @@ func newMicroDroplet(runtime *plugin.Runtime, md *godo.MicroVM) (*mqlDigitalocea
 	mqlMd := res.(*mqlDigitaloceanMicroDroplet)
 	mqlMd.cacheForkedFrom = md.ForkedFrom
 	mqlMd.cacheEgressPolicy = md.EgressPolicy
+	mqlMd.cacheImageMounts = md.ImageMounts
 	return mqlMd, nil
 }
 
@@ -130,6 +132,7 @@ func microDropletArgs(md *godo.MicroVM) (map[string]*llx.RawData, error) {
 		"egressRules":          llx.ArrayData(microVMEgressRules(md.EgressPolicy), types.Dict),
 		"createdAt":            llx.TimeDataPtr(parseDoTime(md.Created)),
 		"forkId":               microVMForkID(md.ForkID),
+		"privileged":           llx.BoolData(md.Privileged),
 	}, nil
 }
 
@@ -334,4 +337,38 @@ func (r *mqlDigitaloceanMicroDroplet) egressAllowRules() ([]any, error) {
 		out = append(out, res)
 	}
 	return out, nil
+}
+
+func (r *mqlDigitaloceanMicroDroplet) imageMounts() ([]any, error) {
+	out := []any{}
+	for _, m := range r.cacheImageMounts {
+		if m.OCIRef == "" && m.Target == "" {
+			continue
+		}
+		args, err := microVMImageMountArgs(r.Id.Data, m)
+		if err != nil {
+			return nil, err
+		}
+		res, err := CreateResource(r.MqlRuntime, "digitalocean.microDroplet.imageMount", args)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
+}
+
+// microVMImageMountArgs maps one read-only image mount. Two mounts cannot
+// share a target path, but the image is part of the key as well so a
+// malformed answer could not alias two mounts.
+func microVMImageMountArgs(instanceID string, m godo.MicroVMImageMount) (map[string]*llx.RawData, error) {
+	id, err := resourceID("digitalocean.microDroplet.imageMount", instanceID, "target="+m.Target, "image="+m.OCIRef)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]*llx.RawData{
+		"__id":   llx.StringData(id),
+		"image":  stringOrNull(m.OCIRef),
+		"target": stringOrNull(m.Target),
+	}, nil
 }

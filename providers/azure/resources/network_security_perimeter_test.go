@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/to"
+	web "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/appservice/armappservice/v6"
 	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/cognitiveservices/armcognitiveservices/v4"
 	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/search/armsearch/v2"
 	"github.com/stretchr/testify/assert"
@@ -193,4 +194,31 @@ func TestNspConfigurationsFailure(t *testing.T) {
 		_, err := nspConfigurationsFailure(forbidden(), "account", perm)
 		assert.True(t, errors.Is(err, llx.ErrForbidden))
 	})
+}
+
+func TestNspConfigurationArgsFromAppService(t *testing.T) {
+	// Synthetic: App Service names the association "resourceAssociations" and
+	// sends the profile versions as strings; no target showed this.
+	const id = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Web/sites/app/networkSecurityPerimeterConfigurations/perimeter1.assoc1"
+	rec, err := decodeNspConfiguration(&web.NetworkSecurityPerimeterConfiguration{
+		ID:   to.Ptr(id),
+		Name: to.Ptr("perimeter1.assoc1"),
+		Properties: &web.NetworkSecurityPerimeterConfigurationProperties{
+			Profile: &web.NspProfile{
+				Name:                      to.Ptr("defaultProfile"),
+				AccessRulesVersion:        to.Ptr("4"),
+				DiagnosticSettingsVersion: to.Ptr("not-a-number"),
+			},
+			ResourceAssociations: &web.NspResourceAssociation{
+				Name:       to.Ptr("assoc1"),
+				AccessMode: to.Ptr("Learning"),
+			},
+		},
+	})
+	require.NoError(t, err)
+	args := nspConfigurationArgs(rec)
+	assert.Equal(t, int64(4), args["accessRulesVersion"].Value)
+	assert.Nil(t, args["diagnosticSettingsVersion"].Value)
+	assert.Equal(t, "assoc1", args["associationName"].Value)
+	assert.Equal(t, "Learning", args["associationAccessMode"].Value)
 }

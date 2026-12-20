@@ -42,10 +42,14 @@ func parseGroupType(raw int64) (string, int64) {
 }
 
 // privilegedGroupSIDs builds the set of well-known privileged group SIDs
-// from the shared privilegedGroups definitions in privileged.go.
+// from the shared privilegedGroups definitions in privileged.go. Protected
+// Users is left out: it grants no privilege.
 func privilegedGroupSIDs(domainSID, rootDomainSID string) map[string]bool {
 	sids := make(map[string]bool, len(privilegedGroups))
 	for _, pg := range privilegedGroups {
+		if !pg.grantsPrivilege() {
+			continue
+		}
 		var sid string
 		switch pg.Base {
 		case "domain":

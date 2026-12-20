@@ -178,3 +178,12 @@ func TestParseCACertificate(t *testing.T) {
 		assert.Nil(t, exp)
 	})
 }
+
+func TestEnrollmentAgentRestrictionsData(t *testing.T) {
+	// Measured: Samba 4.22.11 AD DC (cep test bed), 2026-12-20: the CA's
+	// enrollment service object has no msPKI-RA-Policies (the schema does not
+	// allow it there), which read as false before the fix.
+	assert.Nil(t, enrollmentAgentRestrictionsData(nil).Value)
+	// Synthetic: a value, should a directory hold one; no target showed this.
+	assert.Equal(t, true, enrollmentAgentRestrictionsData([]string{"1.3.6.1.4.1.311.20.2.1"}).Value)
+}

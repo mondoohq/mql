@@ -81,6 +81,9 @@ func (p *packageLock) Direct() languages.Packages {
 			continue
 		}
 
+		// An alias installs another package under this name; report the
+		// package installed.
+		name = packageLockEntryName(path, pkg)
 		filteredList = append(filteredList, &languages.Package{
 			Name:    name,
 			Version: pkg.Version,
@@ -107,10 +110,7 @@ func (p *packageLock) Transitive() languages.Packages {
 		for k, v := range p.Packages {
 			// Keys are install paths; the package name is the last node_modules
 			// segment. The root package has key "" and carries its name in v.Name.
-			name := packageLockPackageName(k)
-			if k == "" {
-				name = v.Name
-			}
+			name := packageLockEntryName(k, v)
 
 			transitive = append(transitive, &languages.Package{
 				Name:    name,
@@ -129,11 +129,15 @@ func (p *packageLock) Transitive() languages.Packages {
 		}
 	} else if p.Dependencies != nil {
 		for k, v := range p.Dependencies {
+			name, version := k, v.Version
+			if n, ver, ok := packageLockAlias(v.Version); ok {
+				name, version = n, ver
+			}
 			transitive = append(transitive, &languages.Package{
-				Name:         k,
-				Version:      v.Version,
-				Purl:         javascript.NewPackageUrl(k, v.Version),
-				Cpes:         javascript.NewCpes(k, v.Version),
+				Name:         name,
+				Version:      version,
+				Purl:         javascript.NewPackageUrl(name, version),
+				Cpes:         javascript.NewCpes(name, version),
 				EvidenceList: javascript.NewEvidenceList(p.evidence),
 				Hashes:       javascript.NewHashes(v.Integrity),
 			})

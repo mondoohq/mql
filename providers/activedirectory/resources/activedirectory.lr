@@ -239,7 +239,8 @@ activedirectory.fineGrainedPasswordPolicy @defaults("name precedence minPassword
 // Enterprise Admins / Schema Admins / generic privileged-group
 // membership and stale-account state. This is the surface auditors use
 // for privilege reviews, Kerberos-attack-path analysis, and
-// dormant-account hygiene.
+// dormant-account hygiene. The fields derived from userAccountControl are
+// null when the scan account cannot read it.
 activedirectory.user @defaults("sAMAccountName displayName enabled") {
   // sAMAccountName (pre-Windows 2000 logon name)
   sAMAccountName string
@@ -252,6 +253,9 @@ activedirectory.user @defaults("sAMAccountName displayName enabled") {
   // Object SID
   sid string
   // Whether the account is enabled
+  //
+  // Null when the scan account cannot read userAccountControl, as a plain
+  // domain user cannot once Pre-Windows 2000 Compatible Access is restricted.
   enabled bool
   // Whether password never expires
   passwordNeverExpires bool
@@ -268,6 +272,9 @@ activedirectory.user @defaults("sAMAccountName displayName enabled") {
   // Whether reversible password encryption is allowed for the account
   reversibleEncryption bool
   // Raw userAccountControl bitmask combining account-status flags (disabled, locked, password-not-required, etc.)
+  //
+  // Null when the scan account cannot read this attribute, as a plain
+  // domain user cannot once Pre-Windows 2000 Compatible Access is restricted.
   userAccountControl int
   // Admin count flag (indicates adminSDHolder protection)
   adminCount bool
@@ -305,6 +312,10 @@ activedirectory.user @defaults("sAMAccountName displayName enabled") {
   // Whether user is member of Schema Admins
   isSchemaAdmin() bool
   // Whether user is member of any privileged group
+  //
+  // Domain Admins, Enterprise Admins, Schema Admins, Administrators, and the
+  // Account, Server, Print, and Backup Operators, directly, nested, or as the
+  // primary group. Protected Users restricts its members and does not count.
   isPrivileged() bool
   // Description (may contain credentials in misconfigured environments)
   description string
@@ -352,6 +363,9 @@ activedirectory.group @defaults("sAMAccountName groupType") {
   // Member count
   memberCount() int
   // Whether this is a built-in privileged group
+  //
+  // Domain Admins, Enterprise Admins, Schema Admins, Administrators, and the
+  // Account, Server, Print, and Backup Operators. Protected Users is not one.
   isPrivileged bool
   // Creation timestamp
   whenCreated time
@@ -403,6 +417,8 @@ activedirectory.computer @defaults("name operatingSystem enabled") {
   // Object SID
   sid string
   // Whether the account is enabled
+  //
+  // Null when the scan account cannot read userAccountControl.
   enabled bool
   // Operating system name
   operatingSystem string
@@ -423,6 +439,8 @@ activedirectory.computer @defaults("name operatingSystem enabled") {
   // Whether the account is stale (>90 days)
   isStale bool
   // Raw userAccountControl bitmask combining account-status, delegation, and encryption flags
+  //
+  // Null when the scan account cannot read this attribute.
   userAccountControl int
   // Whether unconstrained delegation is enabled
   unconstrainedDelegation bool
@@ -744,6 +762,10 @@ activedirectory.certificateAuthority @defaults("name") {
   // Whether the CA has HTTP (non-TLS) enrollment endpoints (ESC8)
   hasHttpEnrollment bool
   // Whether enrollment agent restrictions are configured on this CA
+  //
+  // A CA keeps its enrollment agent restrictions in its own registry, which
+  // the directory does not expose, so this is null unless the enrollment
+  // service object carries msPKI-RA-Policies.
   enrollmentAgentRestrictionsConfigured bool
 }
 

@@ -1462,6 +1462,29 @@ func (a *mqlAwsConnectTrafficDistributionGroup) telephonyDistribution() (map[str
 	return connectTelephonyDistribution(out.TelephonyConfig), nil
 }
 
+// connectChannelsDistribution maps each region to whether it takes
+// non-voice contact channels.
+func connectChannelsDistribution(cfg *cntypes.ChannelsConfig) map[string]any {
+	res := map[string]any{}
+	if cfg == nil {
+		return res
+	}
+	for _, d := range cfg.Distributions {
+		if r := convert.ToValue(d.Region); r != "" {
+			res[r] = d.Enabled
+		}
+	}
+	return res
+}
+
+func (a *mqlAwsConnectTrafficDistributionGroup) channelsDistribution() (map[string]any, error) {
+	out, err := a.getDistribution()
+	if err != nil {
+		return nil, err
+	}
+	return connectChannelsDistribution(out.ChannelsConfig), nil
+}
+
 func (a *mqlAwsConnectTrafficDistributionGroup) signInDistribution() (map[string]any, error) {
 	out, err := a.getDistribution()
 	if err != nil {

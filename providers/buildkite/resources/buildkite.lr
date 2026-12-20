@@ -1,0 +1,618 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+import core
+
+option provider = "go.mondoo.com/mql/providers/buildkite"
+option go_package = "go.mondoo.com/mql/providers/buildkite/resources"
+option root = "buildkite"
+
+// Buildkite
+//
+// Buildkite posture for one organization. Query `buildkite.organization` for the
+// organization's security settings and every resource it owns: members, teams,
+// pipelines, clusters, agents, agent tokens, API access tokens, test suites, and
+// rules. Query `currentToken` for the API access token the scan authenticates
+// with, including its scopes, expiry, and owner.
+buildkite @root {
+  // Organization this scan is scoped to
+  organization() buildkite.organization
+  // API access token the scan authenticates with
+  currentToken() buildkite.accessToken
+}
+
+// Buildkite organization
+//
+// Security settings of a Buildkite organization and the resources it owns.
+// Query `twoFactorRequired` for the two-factor requirement, `ssoEnabled` and
+// `ssoProviders` for single sign-on, `allowedApiIpAddresses` for the API IP
+// allowlist, and `revokeInactiveTokensAfter` for automatic revocation of idle
+// API tokens. The list fields enumerate the organization's members, teams,
+// pipelines, clusters, agents, unclustered agent tokens, API access tokens,
+// test suites, and rules.
+buildkite.organization @defaults("slug name twoFactorRequired ssoEnabled") {
+  // Unique organization identifier (UUID)
+  id string
+  // GraphQL node ID
+  graphqlId string
+  // URL slug of the organization
+  slug string
+  // Display name
+  name string
+  // Web URL of the organization
+  url string
+  // Time the organization was created
+  createdAt time
+  // Whether the organization is visible to everyone, including people outside it
+  public() bool
+  // Whether members must enable two-factor authentication to access the organization
+  //
+  // Null when the API does not report the setting.
+  twoFactorRequired() bool
+  // Whether single sign-on is configured and enabled for the organization
+  //
+  // Null when the API does not report the setting.
+  ssoEnabled() bool
+  // IP addresses or CIDR ranges allowed to call the REST and GraphQL APIs
+  //
+  // Null when the API reports no allowlist.
+  allowedApiIpAddresses() []string
+  // Period of inactivity after which API tokens lose access to the organization
+  //
+  // One of DAYS_30, DAYS_60, DAYS_90, DAYS_180, DAYS_365, or NEVER, where
+  // NEVER means inactive tokens keep their access. Null when the API does not
+  // report the setting.
+  revokeInactiveTokensAfter() string
+  // Single sign-on providers configured for the organization
+  ssoProviders() []buildkite.ssoProvider
+  // Users who are members of the organization
+  members() []buildkite.organization.member
+  // Teams in the organization that the token can see
+  teams() []buildkite.team
+  // Pipelines in the organization
+  pipelines() []buildkite.pipeline
+  // Clusters in the organization
+  clusters() []buildkite.cluster
+  // Connected agents in the organization
+  agents() []buildkite.agent
+  // Unclustered agent tokens, including revoked ones
+  //
+  // The first 500 tokens at most.
+  agentTokens() []buildkite.agentToken
+  // User API access tokens that can access the organization
+  apiAccessTokens() []buildkite.apiAccessToken
+  // Test Engine suites in the organization
+  testSuites() []buildkite.testSuite
+  // Rules that grant cross-pipeline permissions
+  rules() []buildkite.organizationRule
+}
+
+// Buildkite single sign-on provider
+//
+// A single sign-on provider of the organization: its type (SAML, GOOGLE_GSUITE,
+// or GITHUB_APP), its state (CREATED, ENABLED, or DISABLED), the email domain it
+// covers, and session controls such as `sessionDurationHours` and
+// `pinSessionToIpAddress`.
+private buildkite.ssoProvider @defaults("type state emailDomain") {
+  // Unique provider identifier (UUID)
+  id string
+  // Provider type, one of SAML, GOOGLE_GSUITE, or GITHUB_APP
+  type string
+  // Provider state, one of CREATED, ENABLED, or DISABLED
+  state string
+  // Email domain the provider covers
+  emailDomain string
+  // Time the email domain was verified, or null when it is not verified
+  emailDomainVerifiedAt time
+  // Hours a session lasts before the user must sign in again
+  sessionDurationHours int
+  // Whether a session is bound to the IP address it started from
+  pinSessionToIpAddress bool
+  // Time the provider was created
+  createdAt time
+  // Time the provider was enabled
+  enabledAt time
+  // Time the provider was disabled
+  disabledAt time
+}
+
+// Buildkite organization member
+//
+// A user's membership in the organization: their role (ADMIN or MEMBER), whether
+// single sign-on is required for them (`ssoMode`), whether they have two-factor
+// authentication enabled, when they were last active, their teams, and the API
+// access tokens they own. Select a member with
+// `buildkite.organization.members.where(email == "jane@example.com")`.
+private buildkite.organization.member @defaults("email role") {
+  // Unique membership identifier (UUID)
+  id string
+  // UUID of the user
+  userId string
+  // Name of the user
+  name string
+  // Primary email address of the user
+  email string
+  // Role in the organization, ADMIN or MEMBER
+  role string
+  // Single sign-on mode of the member, REQUIRED or OPTIONAL
+  ssoMode string
+  // Whether the user has enabled two-factor authentication
+  twoFactorEnabled bool
+  // Whether the user account is secured with a password
+  passwordProtected bool
+  // Time the user was added to the organization
+  createdAt time
+  // Time the member was last active in the organization
+  lastSeenAt time
+  // Teams the member belongs to
+  teams() []buildkite.team
+  // API access tokens the member owns that can access the organization
+  apiAccessTokens() []buildkite.apiAccessToken
+}
+
+// Buildkite team
+//
+// A team in the organization: its privacy (VISIBLE or SECRET), whether new
+// members join it by default, the role new team members get, and what its
+// members may create or destroy. The `members` field lists team memberships with
+// their roles, and `pipelines` lists the pipelines the team can access with
+// their access levels.
+private buildkite.team @defaults("slug privacy") {
+  // Unique team identifier (UUID)
+  id string
+  // GraphQL node ID
+  graphqlId string
+  // Team name
+  name string
+  // URL slug of the team
+  slug string
+  // Team description
+  description string
+  // Team privacy, VISIBLE or SECRET
+  privacy string
+  // Whether new organization members are added to this team automatically
+  isDefault bool
+  // Role given to users added to the team, MEMBER or MAINTAINER
+  defaultMemberRole string
+  // Whether team members can create pipelines
+  membersCanCreatePipelines bool
+  // Whether team members can create Test Engine suites
+  membersCanCreateSuites bool
+  // Whether team members can create package registries
+  membersCanCreateRegistries bool
+  // Whether team members can delete package registries
+  membersCanDestroyRegistries bool
+  // Whether team members can delete packages
+  membersCanDestroyPackages bool
+  // Time the team was created
+  createdAt time
+  // Members of the team and their roles
+  members() []buildkite.team.member
+  // Pipelines the team can access and its access level on each
+  pipelines() []buildkite.pipelineTeam
+}
+
+// Buildkite team member
+//
+// A user's membership of a team, with their role on the team (MEMBER or
+// MAINTAINER).
+private buildkite.team.member @defaults("role") {
+  // Team the membership belongs to
+  team() buildkite.team
+  // Organization member who belongs to the team
+  member() buildkite.organization.member
+  // Name of the user
+  userName string
+  // Role on the team, MEMBER or MAINTAINER
+  role string
+  // Time the user joined the team
+  createdAt time
+}
+
+// Buildkite pipeline team access
+//
+// A team's access to a pipeline, with its access level (READ_ONLY,
+// BUILD_AND_READ, or MANAGE_BUILD_AND_READ).
+private buildkite.pipelineTeam @defaults("accessLevel") {
+  // Team that has access
+  team() buildkite.team
+  // Pipeline the team can access
+  pipeline() buildkite.pipeline
+  // Access level, one of READ_ONLY, BUILD_AND_READ, or MANAGE_BUILD_AND_READ
+  accessLevel string
+  // Time the access was granted
+  createdAt time
+}
+
+// Buildkite pipeline
+//
+// A pipeline's source, build triggers, and guardrails: the repository and
+// source provider (`repositoryProvider`), which events trigger builds
+// (`buildPullRequests`, `buildPullRequestForks`, `buildBranches`, `buildTags`),
+// branch filtering, queued and running build handling, visibility (public or
+// private), the cluster it runs on, and a summary of its steps. Environment
+// variables and the webhook URL are never read. Select a pipeline with
+// `buildkite.organization.pipelines.where(slug == "deploy")`.
+private buildkite.pipeline @defaults("slug visibility repository") {
+  // Unique pipeline identifier (UUID)
+  id string
+  // GraphQL node ID
+  graphqlId string
+  // Pipeline name
+  name string
+  // URL slug of the pipeline
+  slug string
+  // Pipeline description
+  description string
+  // Web URL of the pipeline
+  url string
+  // Repository the pipeline builds
+  repository string
+  // Default branch of the repository
+  defaultBranch string
+  // Branch filter pattern limiting which branches build
+  //
+  // Empty when every branch builds.
+  branchConfiguration string
+  // Pipeline visibility, public or private
+  visibility string
+  // Tags on the pipeline
+  tags []string
+  // Whether intermediate queued builds are skipped when a newer build is created for the same branch
+  skipIntermediateBuilds bool
+  // Branch filter limiting which branches skip intermediate builds
+  skipIntermediateBuildsBranchFilter string
+  // Whether running builds are canceled when a newer build is created for the same branch
+  cancelIntermediateBuilds bool
+  // Branch filter limiting which branches cancel running builds
+  cancelIntermediateBuildsBranchFilter string
+  // Default timeout for command steps, in minutes
+  defaultTimeoutMinutes int
+  // Maximum timeout for command steps, in minutes
+  maximumTimeoutMinutes int
+  // Cluster the pipeline runs on, or null when it is unclustered
+  cluster() buildkite.cluster
+  // Source code provider, for example github, github_enterprise, gitlab, bitbucket, or git
+  repositoryProvider string
+  // Source code provider settings
+  //
+  // The settings Buildkite returns for the provider, keyed by their API names
+  // (`build_pull_requests`, `build_pull_request_forks`, `trigger_mode`, and so
+  // on). The set of keys depends on the provider.
+  providerSettings dict
+  // What triggers builds from repository events, for example code, deployment, fork, or none
+  triggerMode string
+  // Whether pull requests build
+  buildPullRequests bool
+  // Whether pull requests from forks of the repository build
+  //
+  // Null when the source provider has no such setting.
+  buildPullRequestForks bool
+  // Whether fork branch names are prefixed with the fork owner's name
+  prefixPullRequestForkBranchNames bool
+  // Whether branch pushes build
+  buildBranches bool
+  // Whether tag pushes build
+  buildTags bool
+  // Whether a branch filter limits which pull requests build
+  pullRequestBranchFilterEnabled bool
+  // Branch filter limiting which pull requests build
+  pullRequestBranchFilterConfiguration string
+  // Whether pull requests skip building commits that already built on a branch
+  skipPullRequestBuildsForExistingCommits bool
+  // Whether a conditional filter limits which events build
+  filterEnabled bool
+  // Conditional filter limiting which events build
+  filterCondition string
+  // Whether build status is published to the source provider as a commit status
+  publishCommitStatus bool
+  // Number of steps in the pipeline's saved step list
+  stepCount int
+  // Distinct step types in the pipeline's saved step list, for example script, waiter, manual, or trigger
+  stepTypes []string
+  // Time the pipeline was created
+  createdAt time
+  // Time the pipeline was archived, or null when it is active
+  archivedAt time
+  // Whether the pipeline is archived
+  archived bool
+  // Build schedules of the pipeline
+  schedules() []buildkite.pipelineSchedule
+  // Teams that can access the pipeline and their access levels
+  teams() []buildkite.pipelineTeam
+}
+
+// Buildkite pipeline schedule
+//
+// A cron schedule that creates builds of a pipeline: its cron line, branch,
+// commit, whether it is enabled, and when it next runs or last failed. Only the
+// names of its environment variables are read, never their values.
+private buildkite.pipelineSchedule @defaults("label cronline enabled") {
+  // Unique schedule identifier (UUID)
+  id string
+  // Schedule label
+  label string
+  // Cron expression of the schedule
+  cronline string
+  // Branch the scheduled builds run on
+  branch string
+  // Commit the scheduled builds run on
+  commit string
+  // Message of the scheduled builds
+  message string
+  // Names of the environment variables set on scheduled builds
+  envNames []string
+  // Whether the schedule is enabled
+  enabled bool
+  // Time of the next scheduled build
+  nextBuildAt time
+  // Time the schedule last failed to create a build
+  failedAt time
+  // Reason the schedule last failed to create a build
+  failedMessage string
+  // Time the schedule was created
+  createdAt time
+  // Pipeline the schedule builds
+  pipeline() buildkite.pipeline
+}
+
+// Buildkite cluster
+//
+// A cluster isolating agents, queues, and pipelines: its queues, default queue,
+// agent tokens, the members and teams that maintain it, and the pipelines that
+// run on it.
+private buildkite.cluster @defaults("name") {
+  // Unique cluster identifier (UUID)
+  id string
+  // GraphQL node ID
+  graphqlId string
+  // Cluster name
+  name string
+  // Cluster description
+  description string
+  // Emoji of the cluster
+  emoji string
+  // Color of the cluster
+  color string
+  // Web URL of the cluster
+  url string
+  // Time the cluster was created
+  createdAt time
+  // Organization members who maintain the cluster
+  maintainerUsers() []buildkite.organization.member
+  // Teams that maintain the cluster
+  maintainerTeams() []buildkite.team
+  // Default queue for agents that connect without naming a queue
+  defaultQueue() buildkite.clusterQueue
+  // Queues in the cluster
+  queues() []buildkite.clusterQueue
+  // Agent tokens that register agents to the cluster
+  agentTokens() []buildkite.clusterAgentToken
+  // Pipelines that run on the cluster
+  pipelines() []buildkite.pipeline
+}
+
+// Buildkite cluster queue
+//
+// A queue in a cluster: its key, whether job dispatch is paused, and how retried
+// jobs pick an agent.
+private buildkite.clusterQueue @defaults("key dispatchPaused") {
+  // Unique queue identifier (UUID)
+  id string
+  // GraphQL node ID
+  graphqlId string
+  // Queue key that agents and steps target
+  key string
+  // Queue description
+  description string
+  // Web URL of the queue
+  url string
+  // How retried jobs pick an agent, prefer-warmest or prefer-different
+  retryAgentAffinity string
+  // Whether dispatching jobs to agents on the queue is paused
+  dispatchPaused bool
+  // Time dispatch was paused
+  dispatchPausedAt time
+  // Note given when dispatch was paused
+  dispatchPausedNote string
+  // Time the queue was created
+  createdAt time
+  // Cluster the queue belongs to
+  cluster() buildkite.cluster
+}
+
+// Buildkite cluster agent token
+//
+// A token that registers agents to a cluster: its description, the IP ranges it
+// may be used from, which queues its agents may join, and its expiry. The token
+// value is never read.
+private buildkite.clusterAgentToken @defaults("description expiresAt") {
+  // Unique token identifier (UUID)
+  id string
+  // GraphQL node ID
+  graphqlId string
+  // Token description
+  description string
+  // CIDR ranges agents may use the token from
+  //
+  // Empty when the token can be used from any address.
+  allowedIpAddresses []string
+  // Whether agents registered with the token may join every queue in the cluster
+  allowAllQueues bool
+  // Queues agents registered with the token may join
+  allowedQueues() []buildkite.clusterQueue
+  // Time the token expires, or null when it never expires
+  expiresAt time
+  // Time the token was created
+  createdAt time
+  // Cluster the token registers agents to
+  cluster() buildkite.cluster
+}
+
+// Buildkite agent token
+//
+// An unclustered agent registration token of the organization: its description,
+// whether its agents are public, and when and why it was revoked. The token
+// value is never read.
+private buildkite.agentToken @defaults("description revoked") {
+  // Unique token identifier (UUID)
+  id string
+  // Token description
+  description string
+  // Whether agents registered with the token are visible to everyone, including people outside the organization
+  public bool
+  // Whether the token is revoked
+  revoked bool
+  // Time the token was revoked
+  revokedAt time
+  // Reason given when the token was revoked
+  revokedReason string
+  // Time the token was created
+  createdAt time
+}
+
+// Buildkite agent
+//
+// A connected agent: its version, hostname, connection state, operating system,
+// tags, and the cluster and queue it takes jobs from. Compare `version` against
+// the latest agent release to find outdated agents.
+private buildkite.agent @defaults("name version connectionState") {
+  // Unique agent identifier (UUID)
+  id string
+  // Agent name
+  name string
+  // Agent version
+  version string
+  // Host the agent runs on
+  hostname string
+  // IP address the agent connected from
+  ipAddress string
+  // User agent string the agent reported
+  userAgent string
+  // Connection state, for example connected, disconnected, stopping, or lost
+  connectionState string
+  // Operating system of the host, for example linux, darwin, or windows
+  os string
+  // CPU architecture of the host
+  arch string
+  // Tags of the agent, as key=value strings
+  //
+  // An unclustered agent names its queue here, for example `queue=default`.
+  tags []string
+  // Cluster the agent belongs to, or null when it is unclustered
+  cluster() buildkite.cluster
+  // Cluster queue the agent takes jobs from, or null when it is unclustered
+  clusterQueue() buildkite.clusterQueue
+  // Priority of the agent when jobs are assigned
+  priority int
+  // Whether the agent is paused
+  paused bool
+  // Whether the agent is running a job
+  busy bool
+  // Time the agent registered
+  createdAt time
+  // Time the agent connected
+  connectedAt time
+  // Time the agent last finished a job
+  lastJobFinishedAt time
+}
+
+// Buildkite API access token
+//
+// A user's API access token that can reach the organization: its scopes, expiry,
+// when and from which IP address it was last used, and its owner. The token
+// value is never read.
+private buildkite.apiAccessToken @defaults("description scopes expiresAt") {
+  // Unique token identifier (UUID)
+  id string
+  // Token description
+  description string
+  // Scopes granted to the token, for example read_pipelines or write_builds
+  scopes []string
+  // Time the token expires, or null when it never expires
+  expiresAt time
+  // Time the token was created
+  createdAt time
+  // Time the token was last used
+  lastUsedAt time
+  // IP address of the token's last API request
+  lastIpAddress string
+  // Organization member who owns the token
+  owner() buildkite.organization.member
+}
+
+// Buildkite access token
+//
+// The API access token the scan authenticates with: its scopes, expiry, and the
+// organization member who owns it. The token value is never read.
+buildkite.accessToken @defaults("description scopes") {
+  // Unique token identifier (UUID)
+  id string
+  // Token description
+  description string
+  // Scopes granted to the token, for example read_pipelines or read_agents
+  scopes []string
+  // Time the token was created
+  createdAt time
+  // Time the token expires, or null when it never expires
+  expiresAt time
+  // Organization member who owns the token
+  owner() buildkite.organization.member
+}
+
+// Buildkite test suite
+//
+// A Test Engine suite: its slug, default branch, and the OIDC policy that
+// controls which tokens may upload results to it.
+private buildkite.testSuite @defaults("slug") {
+  // Unique suite identifier (UUID)
+  id string
+  // GraphQL node ID
+  graphqlId string
+  // URL slug of the suite
+  slug string
+  // Suite name
+  name string
+  // Web URL of the suite
+  url string
+  // Default branch of the suite
+  defaultBranch string
+  // Application name of the suite
+  applicationName string
+  // OIDC policy for uploading test results
+  //
+  // The policy statements Buildkite returns, or null when no policy is set.
+  oidcPolicy dict
+}
+
+// Buildkite organization rule
+//
+// A rule granting one pipeline a permission on another, such as triggering its
+// builds or reading its artifacts. The `type` field names the rule, for example
+// `pipeline.trigger_build.pipeline`, and `value` holds the source, target, and
+// any conditions it sets.
+private buildkite.organizationRule @defaults("type effect") {
+  // Unique rule identifier (UUID)
+  id string
+  // Rule type, for example pipeline.trigger_build.pipeline
+  type string
+  // Rule description
+  description string
+  // Effect of the rule, for example ALLOW
+  effect string
+  // Action the rule permits, for example TRIGGER_BUILD or ARTIFACTS_READ
+  action string
+  // Kind of the rule's source, for example PIPELINE
+  sourceType string
+  // Kind of the rule's target, for example PIPELINE
+  targetType string
+  // Rule value
+  //
+  // The rule's source and target, such as `source_pipeline` and
+  // `target_pipeline`, and any conditions it sets.
+  value dict
+  // Pipeline the rule grants the permission to
+  sourcePipeline() buildkite.pipeline
+  // Pipeline the permission applies to
+  targetPipeline() buildkite.pipeline
+}

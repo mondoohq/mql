@@ -84,23 +84,15 @@ func (a *mqlActivedirectory) users() ([]any, error) {
 			sid = ""
 		}
 
-		// UAC flags
-		uac := parseInt64Attr(entry.GetAttributeValue("userAccountControl"))
-		enabled := !uacHasFlag(uac, UACAccountDisable)
-		passwordNeverExpires := uacHasFlag(uac, UACDontExpirePassword)
-		passwordNotRequired := uacHasFlag(uac, UACPasswordNotRequired)
-		kerberosPreAuthNotRequired := uacHasFlag(uac, UACDontRequirePreauth)
-		sensitiveAndCannotBeDelegated := uacHasFlag(uac, UACNotDelegated)
-		useDesKeyOnly := uacHasFlag(uac, UACUseDesKeyOnly)
-		reversibleEncryption := uacHasFlag(uac, UACEncryptedTextPwdAllowed)
+		// UAC flags. A scan account that may not read userAccountControl gets
+		// no value; the flags are then null, not "enabled with no flags".
+		uac := parseUAC(entry.GetAttributeValue("userAccountControl"))
 
 		adminCount := entry.GetAttributeValue("adminCount") == "1"
 
 		// SPNs and kerberoastable check
 		spns := connection.GetStringSliceAttr(entry, "servicePrincipalName")
-		kerberoastable := enabled && len(spns) > 0 &&
-			samAccountName != "krbtgt" &&
-			!strings.HasSuffix(samAccountName, "$")
+		kerberoastable := kerberoastableData(uac, spns, samAccountName)
 
 		// Timestamps
 		pwdLastSet := connection.FileTimeToTime(parseInt64Attr(entry.GetAttributeValue("pwdLastSet")))
@@ -172,17 +164,17 @@ func (a *mqlActivedirectory) users() ([]any, error) {
 				"displayName":                   llx.StringData(displayName),
 				"distinguishedName":             llx.StringData(dn),
 				"sid":                           llx.StringData(sid),
-				"enabled":                       llx.BoolData(enabled),
-				"passwordNeverExpires":          llx.BoolData(passwordNeverExpires),
-				"passwordNotRequired":           llx.BoolData(passwordNotRequired),
-				"kerberosPreAuthNotRequired":    llx.BoolData(kerberosPreAuthNotRequired),
-				"sensitiveAndCannotBeDelegated": llx.BoolData(sensitiveAndCannotBeDelegated),
-				"useDesKeyOnly":                 llx.BoolData(useDesKeyOnly),
-				"reversibleEncryption":          llx.BoolData(reversibleEncryption),
-				"userAccountControl":            llx.IntData(uac),
+				"enabled":                       uacEnabledData(uac),
+				"passwordNeverExpires":          uacFlagData(uac, UACDontExpirePassword),
+				"passwordNotRequired":           uacFlagData(uac, UACPasswordNotRequired),
+				"kerberosPreAuthNotRequired":    uacFlagData(uac, UACDontRequirePreauth),
+				"sensitiveAndCannotBeDelegated": uacFlagData(uac, UACNotDelegated),
+				"useDesKeyOnly":                 uacFlagData(uac, UACUseDesKeyOnly),
+				"reversibleEncryption":          uacFlagData(uac, UACEncryptedTextPwdAllowed),
+				"userAccountControl":            llx.IntDataPtr(uac),
 				"adminCount":                    llx.BoolData(adminCount),
 				"servicePrincipalNames":         llx.ArrayData(spnIface, types.String),
-				"kerberoastable":                llx.BoolData(kerberoastable),
+				"kerberoastable":                kerberoastable,
 				"pwdLastSet":                    llx.TimeData(pwdLastSet),
 				"lastLogonTimestamp":            llx.TimeData(lastLogon),
 				"whenCreated":                   llx.TimeData(whenCreated),
@@ -292,4 +284,15 @@ func decodeSIDHistory(entry *ldap.Entry) []string {
 		return sids
 	}
 	return nil
+}
+
+// kerberoastableData reports whether a user account can be Kerberoasted: it
+// is enabled and has an SPN, and it is neither krbtgt nor a computer
+// account. An account without an SPN never is; with an SPN and an unknown
+// userAccountControl the answer is null.
+func kerberoastableData(uac *int64, spns []string, samAccountName string) *llx.RawData {
+	if len(spns) == 0 || samAccountName == "krbtgt" || strings.HasSuffix(samAccountName, "$") {
+		return llx.BoolFalse
+	}
+	return uacEnabledData(uac)
 }

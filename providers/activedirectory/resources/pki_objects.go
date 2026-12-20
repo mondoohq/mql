@@ -97,7 +97,7 @@ func (a *mqlActivedirectory) pkiObjects() ([]any, error) {
 				if ace.aceType != 0 { // only ACCESS_ALLOWED
 					continue
 				}
-				if !hasDangerousRights(ace.mask) {
+				if !hasDangerousACE(ace) {
 					continue
 				}
 				if isLowPrivSID(ace.sid) {

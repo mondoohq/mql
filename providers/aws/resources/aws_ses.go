@@ -14,6 +14,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers-sdk/v1/util/jobpool"
 	"go.mondoo.com/mql/providers/aws/connection"
 )
@@ -69,6 +70,28 @@ func (a *mqlAwsSes) nextPricingPlan() (string, error) {
 		return "", nil
 	}
 	return string(acct.PricingAttributes.NextPlan), nil
+}
+
+func (a *mqlAwsSes) vdmRecommendationActionMode() (string, error) {
+	acct, err := a.getAccount()
+	if err != nil {
+		return "", err
+	}
+	mode := sesVdmRecommendationActionMode(acct)
+	if mode == "" {
+		a.VdmRecommendationActionMode.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return mode, nil
+}
+
+// sesVdmRecommendationActionMode reads the Virtual Deliverability Manager
+// recommendation action mode, "" when the account reports none.
+func sesVdmRecommendationActionMode(acct *sesv2.GetAccountOutput) string {
+	if acct == nil || acct.VdmAttributes == nil || acct.VdmAttributes.GuardianAttributes == nil {
+		return ""
+	}
+	return string(acct.VdmAttributes.GuardianAttributes.ActionMode)
 }
 
 func sesTagsToMap(tags []sesv2_types.Tag) map[string]any {
@@ -498,6 +521,9 @@ type mqlAwsSesConfigurationSetInternal struct {
 	cacheName string
 	fetched   bool
 	lock      sync.Mutex
+	// contact list and topic names the configuration set applies, "" when none
+	cacheContactListName      string
+	cacheContactListTopicName string
 }
 
 // markConfigurationSetDetailsNull marks every lazily fetched field as
@@ -514,6 +540,24 @@ func (a *mqlAwsSesConfigurationSet) markConfigurationSetDetailsNull() {
 	a.TrackingRedirectDomain = plugin.TValue[string]{State: null}
 	a.TrackingHttpsPolicy = plugin.TValue[string]{State: null}
 	a.Tags = plugin.TValue[map[string]any]{State: null}
+	a.cacheContactListName = ""
+	a.cacheContactListTopicName = ""
+}
+
+// sesContactListOptions returns the contact list and topic a configuration
+// set applies, nil for each one that is not set.
+func sesContactListOptions(opts sesv2_types.ContactListOptions) (listName, topicName *string) {
+	v, ok := opts.(*sesv2_types.ContactListOptionsMemberListManagementOptions)
+	if !ok {
+		return nil, nil
+	}
+	if convert.ToValue(v.Value.ContactListName) != "" {
+		listName = v.Value.ContactListName
+	}
+	if convert.ToValue(v.Value.TopicName) != "" {
+		topicName = v.Value.TopicName
+	}
+	return listName, topicName
 }
 
 func (a *mqlAwsSesConfigurationSet) fetchDetails() error {
@@ -587,6 +631,10 @@ func (a *mqlAwsSesConfigurationSet) fetchDetails() error {
 
 	a.Tags = plugin.TValue[map[string]any]{Data: sesTagsToMap(resp.Tags), State: plugin.StateIsSet}
 
+	listName, topicName := sesContactListOptions(resp.ContactListOptions)
+	a.cacheContactListName = convert.ToValue(listName)
+	a.cacheContactListTopicName = convert.ToValue(topicName)
+
 	a.fetched = true
 	return nil
 }
@@ -638,6 +686,61 @@ func (a *mqlAwsSesConfigurationSet) trackingHttpsPolicy() (string, error) {
 		return "", err
 	}
 	return a.TrackingHttpsPolicy.Data, nil
+}
+
+// findContactList returns the contact list the configuration set applies,
+// nil when it applies none or the list is not in the region's lists.
+func (a *mqlAwsSesConfigurationSet) findContactList() (*mqlAwsSesContactList, error) {
+	if err := a.fetchDetails(); err != nil {
+		return nil, err
+	}
+	if a.cacheContactListName == "" {
+		return nil, nil
+	}
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	wantArn := sesContactListArn(a.region, conn.AccountId(), a.cacheContactListName)
+	obj, err := CreateResource(a.MqlRuntime, "aws.ses", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	lists := obj.(*mqlAwsSes).GetContactLists()
+	if lists.Error != nil {
+		return nil, lists.Error
+	}
+	for _, raw := range lists.Data {
+		if cl, ok := raw.(*mqlAwsSesContactList); ok && cl.Arn.Data == wantArn {
+			return cl, nil
+		}
+	}
+	return nil, nil
+}
+
+func (a *mqlAwsSesConfigurationSet) contactList() (*mqlAwsSesContactList, error) {
+	cl, err := a.findContactList()
+	if err != nil {
+		return nil, err
+	}
+	if cl == nil {
+		a.ContactList.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return cl, nil
+}
+
+func (a *mqlAwsSesConfigurationSet) contactListTopic() (*mqlAwsSesContactListTopic, error) {
+	cl, err := a.findContactList()
+	if err != nil {
+		return nil, err
+	}
+	if cl != nil && a.cacheContactListTopicName != "" {
+		for _, raw := range cl.Topics.Data {
+			if t, ok := raw.(*mqlAwsSesContactListTopic); ok && t.Name.Data == a.cacheContactListTopicName {
+				return t, nil
+			}
+		}
+	}
+	a.ContactListTopic.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
 }
 
 func (a *mqlAwsSesConfigurationSet) tags() (map[string]any, error) {

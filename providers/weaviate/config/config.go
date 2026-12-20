@@ -23,9 +23,10 @@ var Config = plugin.Provider{
 	Platforms:       connection.Platforms,
 	Connectors: []plugin.Connector{
 		{
-			Name:  "weaviate",
-			Use:   "weaviate [host]",
-			Short: "a Weaviate vector database",
+			Name:    "weaviate",
+			Use:     "weaviate [host]",
+			Short:   "a Weaviate vector database",
+			MaxArgs: 1,
 			Long: `Use the weaviate provider to query a Weaviate vector database server.
 
 The provider connects to the server's REST API and runs read-only requests to

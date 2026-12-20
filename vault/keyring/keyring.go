@@ -6,6 +6,7 @@ package keyring
 import (
 	"context"
 	"errors"
+	"io/fs"
 
 	"github.com/99designs/keyring"
 	"github.com/rs/zerolog/log"
@@ -127,5 +128,15 @@ func (v *Vault) Get(ctx context.Context, id *vault.SecretID) (*vault.Secret, err
 }
 
 func (v *Vault) Delete(ctx context.Context, id *vault.SecretID) (*vault.Empty, error) {
-	return nil, vault.NotImplementedError
+	ring, err := v.open()
+	if err != nil {
+		return nil, err
+	}
+	if err := ring.Remove(id.Key); err != nil {
+		if errors.Is(err, keyring.ErrKeyNotFound) || errors.Is(err, fs.ErrNotExist) {
+			return nil, vault.NotFoundError
+		}
+		return nil, err
+	}
+	return &vault.Empty{}, nil
 }

@@ -107,3 +107,41 @@ func TestListMonitorNotificationRulesPaginates(t *testing.T) {
 		t.Fatalf("expected %d rules, got %d", total, len(rules))
 	}
 }
+
+func TestMonitorNotificationRuleArgsDynamicRecipients(t *testing.T) {
+	// Synthetic: a rule routing to the owning team, field names from the
+	// SDK's MonitorNotificationRuleResponseAttributes; no target showed this.
+	d := decodeAs[datadogV2.MonitorNotificationRuleData](t, `{
+		"id": "rule-3", "type": "monitor-notification-rule",
+		"attributes": {
+			"name": "team routing",
+			"filter": {"tags": ["env:prod"]},
+			"dynamic_recipients": {"type": "team", "channel_types": ["slack", "pagerduty"], "fallback_recipients": ["oncall@example.com"]},
+			"bundle_config": {"enabled": false}
+		}
+	}`)
+	args, _ := monitorNotificationRuleArgs(d)
+	if got := args["dynamicRecipientsType"].Value; got != "team" {
+		t.Fatalf("unexpected dynamicRecipientsType %v", got)
+	}
+	if got := args["dynamicRecipientsChannelTypes"].Value.([]any); len(got) != 2 || got[0] != "slack" || got[1] != "pagerduty" {
+		t.Fatalf("unexpected dynamicRecipientsChannelTypes %v", got)
+	}
+	if got := args["fallbackRecipients"].Value.([]any); len(got) != 1 || got[0] != "oncall@example.com" {
+		t.Fatalf("expected the dynamic fallback recipients, got %v", got)
+	}
+	if got := args["bundleEnabled"].Value; got != false {
+		t.Fatalf("expected bundleEnabled false, got %v", got)
+	}
+	if v := args["bundleDuration"].Value; v != nil {
+		t.Fatalf("expected null bundleDuration, got %v", v)
+	}
+
+	// Synthetic: a rule with fixed recipients has no dynamic routing.
+	fixed, _ := monitorNotificationRuleArgs(decodeAs[datadogV2.MonitorNotificationRuleData](t, `{"id":"rule-4","type":"monitor-notification-rule","attributes":{"name":"fixed","recipients":["slack-ops"]}}`))
+	for _, field := range []string{"dynamicRecipientsType", "dynamicRecipientsChannelTypes", "bundleEnabled"} {
+		if v := fixed[field].Value; v != nil {
+			t.Errorf("expected %s to be null, got %v", field, v)
+		}
+	}
+}

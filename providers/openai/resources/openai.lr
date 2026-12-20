@@ -128,6 +128,17 @@ openai @defaults("organization") @maturity("preview") @root {
   //
   // Null when the organization has no API key governance available.
   apiKeyCreationServiceAccountKeysAllowed() bool
+  // Longest lifetime in seconds a new or updated API key may have (requires admin API key)
+  //
+  // Null when the organization does not require API keys to expire. Projects
+  // can set a stricter limit, reported as apiKeyEffectiveMaxExpirySeconds on
+  // each project. Changing the limit leaves the expiration of existing keys
+  // unchanged.
+  apiKeyMaxExpirySeconds() int
+  // Webhook endpoints that receive event deliveries from the organization (requires admin API key)
+  webhookEndpoints() []openai.webhookEndpoint
+  // Event types a webhook endpoint in the organization may subscribe to (requires admin API key)
+  webhookEventTypes() []string
   // Service tiers requests in the organization may use in addition to standard (requires admin API key)
   //
   // For example flex, fast, or ultrafast. The single value all admits every
@@ -805,8 +816,9 @@ openai.project @defaults("id name status") @maturity("preview") {
   // Geography the project's data is stored and processed in
   //
   // One of GLOBAL, US_STORAGE_PROCESSING, EU_STORAGE_PROCESSING,
-  // JP_STORAGE, KR_STORAGE, CA_STORAGE, SG_STORAGE, IN_STORAGE,
-  // AU_STORAGE, GB_STORAGE, AE_STORAGE, or AE_STORAGE_PROCESSING. A
+  // JP_STORAGE, JP_STORAGE_PROCESSING, KR_STORAGE, CA_STORAGE, SG_STORAGE,
+  // IN_STORAGE, IN_STORAGE_PROCESSING, AU_STORAGE, AU_STORAGE_PROCESSING,
+  // GB_STORAGE, AE_STORAGE, or AE_STORAGE_PROCESSING. A
   // value ending in STORAGE_PROCESSING pins both storage and inference
   // to the region, where a plain STORAGE value pins storage only and
   // lets inference run elsewhere. Null when the organization has no
@@ -914,6 +926,22 @@ openai.project @defaults("id name status") @maturity("preview") {
   textWatermarkingSource() string
   // Health alert rules owned by this project (requires admin API key)
   healthAlertRules() []openai.healthAlertRule
+  // Longest lifetime in seconds the project allows a new or updated API key (requires admin API key)
+  //
+  // The project's own saved limit, reported even when the organization sets a
+  // shorter one. Null when the project sets no limit or expiry policies are
+  // turned off.
+  apiKeyMaxExpirySeconds() int
+  // Longest lifetime in seconds a new or updated API key in the project may have (requires admin API key)
+  //
+  // The shorter of the organization and project limits. Null when API keys in
+  // the project need not expire.
+  apiKeyEffectiveMaxExpirySeconds() int
+  // Scope that sets apiKeyEffectiveMaxExpirySeconds (requires admin API key)
+  //
+  // One of organization or project. When both limits are equal the source is
+  // project. Null when API keys in the project need not expire.
+  apiKeyEffectiveMaxExpirySource() string
 }
 
 // OpenAI project rate limit
@@ -1639,6 +1667,52 @@ openai.agent @defaults("id name model") @maturity("preview") {
   textVerbosity string
   // Tools available to the agent
   tools []openai.agent.tool
+  // Environment type sessions of the agent start in by default
+  //
+  // One of none or openai_hosted. Null when the agent saves no default
+  // environment.
+  defaultEnvironmentType() string
+  // Outbound network policy mode of the default environment
+  //
+  // One of enabled, where the sandbox reaches any destination, disabled, where
+  // it has no outbound access, or restricted, where only the listed domains
+  // are reachable. Null when the agent leaves network access to the session.
+  defaultEnvironmentNetworkPolicyType() string
+  // Domains a restricted default environment may reach
+  //
+  // Null when the agent leaves network access to the session.
+  defaultEnvironmentNetworkPolicyAllowedDomains() []string
+  // npm packages installed globally in the default environment
+  //
+  // Null when the default environment is not openai_hosted.
+  defaultEnvironmentNpmPackages() []string
+  // Python packages installed in the default environment
+  //
+  // Null when the default environment is not openai_hosted.
+  defaultEnvironmentPythonPackages() []string
+  // System packages installed in the default environment
+  //
+  // Null when the default environment is not openai_hosted.
+  defaultEnvironmentSystemPackages() []string
+  // Commands run in the default environment before the agent starts
+  //
+  // Each entry carries the `command` and the `cwd` it runs in. Reported for
+  // agents published by OpenAI; null for a project agent.
+  defaultEnvironmentSetupCommands() []dict
+  // Whether the default environment has a desktop the agent can operate
+  //
+  // Null when no desktop is configured.
+  defaultEnvironmentDesktopEnabled() bool
+  // Container size of the default environment
+  //
+  // One of small, medium, or large. Null when the agent uses the project
+  // default.
+  defaultEnvironmentContainerSize() string
+  // Skills placed in the default environment
+  //
+  // Null when any skill of the environment is a private inline archive, and
+  // when the default environment is not openai_hosted.
+  defaultEnvironmentSkills() []openai.environmentTemplate.skill
   // Creation timestamp
   createdAt time
   // Last update timestamp
@@ -1727,8 +1801,66 @@ openai.agent.session @defaults("id status") @maturity("preview") {
   createdAt time
   // Last activity timestamp
   lastActiveAt time
+  // Minutes of inactivity after lastActiveAt before the session expires
+  //
+  // Null when the session never expires, which keeps its vaults and
+  // environment attached indefinitely.
+  expiresAfterMinutes int
+  // Model that evaluates the session's outcome
+  //
+  // Null when no outcome is configured for the session.
+  outcomeModel string
+  // Maximum number of evaluation iterations for the session's outcome
+  //
+  // Null when no outcome is configured for the session.
+  outcomeMaxIterations int
+  // Evaluation iterations the session's outcome has left
+  //
+  // Null when no outcome is configured for the session.
+  outcomeRemainingIterations int
+  // Evaluations of the session's current outcome
+  //
+  // Null when no outcome is configured for the session.
+  outcomeEvaluations() []openai.agent.session.outcomeEvaluation
   // Subagents spawned in the session
   subagents() []openai.agent.session.subagent
+}
+
+// Evaluation of an OpenAI agent session outcome
+//
+// One iteration in which the outcome model judged the session's work against
+// the outcome criteria, reported without the feedback text it wrote. The
+// `verdict` field reports whether the work passed or needs revision, and
+// `status` whether the evaluation finished.
+openai.agent.session.outcomeEvaluation @defaults("iteration status verdict") @maturity("preview") {
+  // Evaluation identifier
+  id string
+  // Iteration number of the evaluation
+  iteration int
+  // Evaluation status
+  //
+  // One of queued, in_progress, completed, interrupted, or failed.
+  status string
+  // Verdict of the evaluation
+  //
+  // One of pass or needs_revision. Null until the evaluation completes.
+  verdict string
+  // Error code of a failed evaluation, null when the evaluation has no error
+  errorCode string
+  // Error message of a failed evaluation, null when the evaluation has no error
+  errorMessage string
+  // Input tokens used by the evaluation
+  //
+  // Null when the API has no usage figure for the evaluation.
+  inputTokens int
+  // Input tokens served from the prompt cache
+  cachedInputTokens int
+  // Output tokens generated by the evaluation
+  outputTokens int
+  // Output tokens spent on reasoning
+  reasoningOutputTokens int
+  // Total input and output tokens
+  totalTokens int
 }
 
 // Subagent of an OpenAI agent session
@@ -2534,4 +2666,35 @@ openai.historyStore @defaults("id name") @maturity("preview") {
   createdAt time
   // Agent sessions indexed in the store
   sessions() []openai.agent.session
+}
+
+// OpenAI organization webhook endpoint
+//
+// Destination the organization sends event deliveries to, and the event types
+// that trigger them. The `urlHost` and `urlScheme` fields name where deliveries
+// go without reporting the full URL, and `eventTypes` which events leave the
+// organization. The signing secret is never reported; `signingSecretHint` is
+// its masked hint and `updatedAt` the time of the last configuration or secret
+// change.
+openai.webhookEndpoint @defaults("name urlHost") @maturity("preview") {
+  // Webhook endpoint identifier
+  id string
+  // Endpoint name
+  name string
+  // Event types that trigger deliveries to the endpoint
+  eventTypes []string
+  // Host name deliveries are sent to
+  urlHost string
+  // Scheme of the delivery URL
+  //
+  // Always https for an endpoint the API accepts.
+  urlScheme string
+  // Masked hint of the endpoint's signing secret
+  signingSecretHint string
+  // Creation timestamp
+  createdAt time
+  // Timestamp of the last configuration or signing secret change
+  //
+  // Null for endpoints created before the API recorded it.
+  updatedAt time
 }

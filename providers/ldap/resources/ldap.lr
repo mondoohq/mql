@@ -1,0 +1,499 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+import core
+import network
+
+option provider = "go.mondoo.com/mql/providers/ldap"
+option go_package = "go.mondoo.com/mql/providers/ldap/resources"
+option root = "ldap"
+
+// LDAP directory
+//
+// Posture of an LDAP directory server such as OpenLDAP, 389 Directory Server
+// or Active Directory, read over the LDAP protocol. `ldap.server` describes
+// the root DSE, the transport and whether anonymous or unauthenticated binds
+// are accepted. `users`, `groups`, `organizationalUnits`
+// and `passwordPolicies` list the typed entries under the base DN, and
+// `ldap.entries` runs any search, for example
+// `ldap.entries(filter: "(objectClass=inetOrgPerson)")`.
+ldap @root {
+  // Base DN searches start from
+  //
+  // The --base-dn flag, otherwise the server's default naming context, otherwise
+  // its first naming context.
+  baseDn() string
+  // Authorization identity of the connection
+  //
+  // What the server reports for the bound identity through the Who am I?
+  // extended operation, for example `dn:cn=admin,dc=example,dc=org`. Empty for
+  // an anonymous bind; null when the server does not support the operation.
+  authzId() string
+  // User entries under the base DN
+  //
+  // Active Directory user objects whose object category is person, and on
+  // other servers every entry of object class person or posixAccount.
+  users() []ldap.user
+  // Group entries under the base DN
+  //
+  // Entries of object class groupOfNames, groupOfUniqueNames, groupOfMembers,
+  // posixGroup or group.
+  groups() []ldap.group
+  // Organizational units under the base DN
+  organizationalUnits() []ldap.organizationalUnit
+  // Password policies the credentials can read
+  //
+  // ppolicy entries (object class pwdPolicy), 389 Directory Server global and
+  // local policies, the Active Directory domain policy and fine-grained
+  // password settings objects, searched across every naming context.
+  passwordPolicies() []ldap.passwordPolicy
+}
+
+// LDAP directory server
+//
+// The server behind the connection, read from its root DSE: `vendorName`,
+// `vendorVersion` and the derived `product`, the supported LDAP versions,
+// controls, extensions, features and SASL mechanisms, and the naming contexts.
+// `transport`, `tlsVersion`, `cipherSuite` and `certificates` describe the
+// connection itself. `anonymousBindAllowed`, `anonymousReadAllowed` and
+// `unauthenticatedBindAllowed` come from separate probe connections that send
+// no credentials.
+ldap.server @defaults("host port product vendorVersion transport") {
+  // Host name or address the provider connected to
+  host string
+  // TCP port the provider connected to
+  port int
+  // Transport of the connection
+  //
+  // One of `ldaps` (TLS from the first byte), `starttls` (plain LDAP upgraded
+  // with the StartTLS extended operation) or `ldap` (no encryption).
+  transport string
+  // TLS protocol version of the connection
+  //
+  // For example `TLS 1.3`. Empty when the transport is `ldap`.
+  tlsVersion string
+  // TLS cipher suite of the connection
+  //
+  // The IANA name, for example `TLS_AES_128_GCM_SHA256`. Empty when the
+  // transport is `ldap`.
+  cipherSuite string
+  // Certificate chain the server presented during the TLS handshake
+  certificates() []network.certificate
+  // Vendor name from the root DSE
+  //
+  // For example `389 Project` or `Samba Team (https://www.samba.org)`. OpenLDAP
+  // and Active Directory do not publish one.
+  vendorName string
+  // Vendor version from the root DSE
+  //
+  // For example `389-Directory/2.4.6 B2024.212.0000`. For OpenLDAP the version
+  // is read from the monitor backend (`monitoredInfo`) when it is enabled and
+  // readable.
+  vendorVersion string
+  // Directory product
+  //
+  // `OpenLDAP`, `389 Directory Server`, `Active Directory`, `Samba Active
+  // Directory`, or the vendor name for other servers. Derived from the root DSE
+  // object classes, capabilities and vendor name.
+  product string
+  // LDAP protocol versions the server supports
+  supportedLdapVersions []int
+  // Object identifiers of the controls the server supports
+  supportedControls []string
+  // Object identifiers of the extended operations the server supports
+  supportedExtensions []string
+  // Object identifiers of the features the server supports
+  supportedFeatures []string
+  // SASL mechanisms the server offers
+  supportedSaslMechanisms []string
+  // Object identifiers of the Active Directory capabilities the server reports
+  supportedCapabilities []string
+  // Naming contexts (suffixes) the server holds
+  namingContexts []string
+  // Default naming context
+  //
+  // Active Directory reports the domain's DN here. Empty on servers that do not
+  // publish one.
+  defaultNamingContext string
+  // DN of the subschema entry
+  subschemaSubentry string
+  // Whether the server advertises the StartTLS extended operation
+  //
+  // True when `supportedExtensions` contains 1.3.6.1.4.1.1466.20037.
+  startTlsSupported bool
+  // Whether the server accepts an anonymous simple bind
+  //
+  // A bind with an empty name and an empty password, sent on a separate
+  // connection over the same transport.
+  anonymousBindAllowed() bool
+  // Whether an anonymous client can read entries below the base DN
+  //
+  // True when a subtree search of the base DN on an anonymous connection
+  // returns at least one entry. The root DSE, which every server publishes, does
+  // not count.
+  anonymousReadAllowed() bool
+  // Whether the server accepts an unauthenticated simple bind
+  //
+  // A bind with a name and an empty password (RFC 4513 section 5.1.2), which a
+  // server should refuse. An application that checks a password with a bind and
+  // passes an empty one through logs the user in when this is true.
+  unauthenticatedBindAllowed() bool
+  // DNS host name of the domain controller
+  //
+  // Active Directory only.
+  dnsHostName string
+  // Domain functional level
+  //
+  // Active Directory only. 7 is Windows Server 2016, 10 is Windows Server 2025.
+  domainFunctionality int
+  // Forest functional level
+  //
+  // Active Directory only.
+  forestFunctionality int
+  // Functional level of the domain controller
+  //
+  // Active Directory only.
+  domainControllerFunctionality int
+}
+
+// LDAP search
+//
+// Entries that a search returns. `baseDn` defaults to the directory's base
+// DN, `filter` to `(objectClass=*)`, `scope` to `sub` and `sizeLimit` to
+// 10000, for example
+// `ldap.entries(baseDn: "ou=people,dc=example,dc=org", filter: "(uid=alice)")`.
+// A search that matches more entries than `sizeLimit` fails instead of
+// returning a partial list.
+ldap.entries {
+  []ldap.entry
+  init(baseDn? string, filter? string, scope? string, sizeLimit? int)
+  // DN the search starts from
+  baseDn string
+  // LDAP search filter (RFC 4515)
+  filter string
+  // Search scope
+  //
+  // One of `base`, `one` or `sub`.
+  scope string
+  // Most entries the search may return
+  //
+  // 10000 unless set. A search that matches more fails with an error that
+  // says so. 0 means no limit.
+  sizeLimit int
+}
+
+// LDAP entry
+//
+// A single directory entry with its DN, object classes and attributes. Select
+// an entry by its `dn`, for example
+// `ldap.entry(dn: "uid=alice,ou=people,dc=example,dc=org")`. Attributes that
+// carry password material, such as userPassword, unicodePwd or the LAPS
+// password attributes, are never read into `attributes`.
+ldap.entry @defaults("dn") {
+  init(dn string)
+  // Distinguished name
+  dn string
+  // Object classes of the entry
+  objectClasses []string
+  // Attributes of the entry
+  //
+  // A map of attribute name to its list of values. The user attributes are
+  // read together with the operational attributes the server returns for `+`.
+  // Values that are not valid UTF-8, such as objectSid or jpegPhoto, are
+  // base64-encoded. Password material is left out.
+  attributes() dict
+  // Time the entry was created
+  //
+  // From createTimestamp, or whenCreated on Active Directory.
+  createdAt time
+  // Time the entry was last modified
+  //
+  // From modifyTimestamp, or whenChanged on Active Directory.
+  modifiedAt time
+}
+
+// LDAP user
+//
+// A user entry with its identity, account state and password state, read from
+// the attributes each directory keeps: userAccountControl, pwdLastSet,
+// accountExpires and lockoutTime on Active Directory; pwdChangedTime,
+// pwdAccountLockedTime, pwdReset and pwdPolicySubentry from the ppolicy overlay
+// on OpenLDAP; nsAccountLock, accountUnlockTime and passwordExpirationTime on
+// 389 Directory Server. `groups` lists direct group memberships,
+// `primaryGroup` the POSIX or Active Directory primary group and
+// `passwordPolicy` the policy in effect. `allGroups` adds the groups reached
+// through nested groups. Select a user under the base DN by
+// its `dn`, for example `ldap.user(dn: "uid=alice,ou=people,dc=example,dc=org")`.
+ldap.user @defaults("uid name disabled") {
+  init(dn string)
+  // Distinguished name
+  dn string
+  // Login name
+  //
+  // The uid attribute, or sAMAccountName on Active Directory.
+  uid string
+  // Common name (cn)
+  name string
+  // Display name (displayName)
+  displayName string
+  // Email address (mail)
+  email string
+  // User principal name (userPrincipalName)
+  //
+  // Active Directory only.
+  userPrincipalName string
+  // Object classes of the entry
+  objectClasses []string
+  // POSIX user ID (uidNumber)
+  uidNumber int
+  // POSIX primary group ID (gidNumber)
+  gidNumber int
+  // Primary group
+  //
+  // The group under the base DN whose gidNumber equals the user's gidNumber,
+  // or on Active Directory the group whose objectSid is the user's domain SID
+  // followed by primaryGroupID, such as Domain Users. Null when no group
+  // under the base DN matches.
+  primaryGroup() ldap.group
+  // POSIX home directory (homeDirectory)
+  homeDirectory string
+  // POSIX login shell (loginShell)
+  loginShell string
+  // Whether an administrator disabled the account
+  //
+  // The ACCOUNTDISABLE flag of userAccountControl on Active Directory,
+  // nsAccountLock on 389 Directory Server, and a pwdAccountLockedTime of
+  // 000001010000Z (locked until an administrator unlocks it) on OpenLDAP.
+  disabled bool
+  // Whether the account is locked out
+  //
+  // The lockout flag of msDS-User-Account-Control-Computed (or a non-zero
+  // lockoutTime) on Active Directory, and an accountUnlockTime in the future on
+  // 389 Directory Server. On OpenLDAP, a pwdAccountLockedTime whose lockout
+  // duration (pwdLockoutDuration of the user's password policy) has not yet
+  // passed, or that has no duration. When that policy cannot be read, any
+  // pwdAccountLockedTime counts as locked.
+  locked() bool
+  // Time the account was locked out
+  //
+  // From pwdAccountLockedTime or lockoutTime. Null when the server records no
+  // lockout time. OpenLDAP keeps pwdAccountLockedTime until the next bind, so
+  // the time can remain after the lockout duration has passed.
+  lockedAt time
+  // Time the password was last changed
+  //
+  // From pwdChangedTime, pwdUpdateTime, or pwdLastSet on Active Directory.
+  passwordChangedAt time
+  // Time the password expires
+  //
+  // From msDS-UserPasswordExpiryTimeComputed on Active Directory or
+  // passwordExpirationTime on 389 Directory Server. Null when it never expires
+  // or the server does not compute it.
+  passwordExpiresAt time
+  // Whether the user must change the password at the next login
+  //
+  // pwdReset on OpenLDAP, a pwdLastSet of 0 on Active Directory, and a
+  // passwordExpirationTime of 19700101000000Z on 389 Directory Server.
+  mustChangePassword bool
+  // Whether the password never expires
+  //
+  // The DONT_EXPIRE_PASSWORD flag of userAccountControl. Active Directory only.
+  passwordNeverExpires bool
+  // Whether the account may have an empty password
+  //
+  // The PASSWD_NOTREQD flag of userAccountControl. Active Directory only.
+  passwordNotRequired bool
+  // Time the account expires
+  //
+  // From accountExpires on Active Directory, or pwdEndTime or shadowExpire.
+  // Null when the account does not expire.
+  accountExpiresAt time
+  // Time of the last successful login
+  //
+  // From lastLogonTimestamp on Active Directory (replicated with a lag of up to
+  // 14 days), pwdLastSuccess or authTimestamp on OpenLDAP, or lastLoginTime on
+  // 389 Directory Server. Null when the server does not record it.
+  lastLoginAt time
+  // Time the entry was created
+  createdAt time
+  // Time the entry was last modified
+  modifiedAt time
+  // Groups the user is a direct member of
+  //
+  // Groups under the base DN whose member, uniqueMember or memberUid values
+  // name the user. The Active Directory primary group (primaryGroupID) is not a
+  // member value and is not listed.
+  groups() []ldap.group
+  // Groups the user is a member of, directly or through nested groups
+  //
+  // The direct groups and every group that lists one of them as a member,
+  // transitively. The Active Directory primary group is not listed.
+  allGroups() []ldap.group
+  // Password policy in effect for the user
+  //
+  // The policy named by pwdPolicySubentry, or msDS-ResultantPSO on Active
+  // Directory, otherwise the server's default policy when it is readable.
+  passwordPolicy() ldap.passwordPolicy
+}
+
+// LDAP group
+//
+// A group entry and its members. `members` and `memberGroups` resolve the
+// member, uniqueMember and memberUid values to the users and groups under the
+// base DN; `unresolvedMembers` keeps the values that name neither, such as a
+// member DN whose entry was deleted. `allMembers` adds the users of nested
+// groups. Select a group under the base DN by its
+// `dn`, for example `ldap.group(dn: "cn=admins,ou=groups,dc=example,dc=org")`.
+ldap.group @defaults("name") {
+  init(dn string)
+  // Distinguished name
+  dn string
+  // Common name (cn)
+  name string
+  // Description
+  description string
+  // Object classes of the entry
+  objectClasses []string
+  // POSIX group ID (gidNumber)
+  gidNumber int
+  // Time the entry was created
+  createdAt time
+  // Users that are direct members
+  members() []ldap.user
+  // Users that are members directly or through nested groups
+  //
+  // The direct members and the members of every group in `memberGroups`,
+  // transitively.
+  allMembers() []ldap.user
+  // Groups that are direct members
+  memberGroups() []ldap.group
+  // Member values that name no user or group under the base DN
+  unresolvedMembers() []string
+}
+
+// LDAP organizational unit
+//
+// An organizationalUnit entry, with the users and groups anywhere below it.
+// Select one under the base DN by its `dn`, for example
+// `ldap.organizationalUnit(dn: "ou=people,dc=example,dc=org")`.
+ldap.organizationalUnit @defaults("dn") {
+  init(dn string)
+  // Distinguished name
+  dn string
+  // Name (ou)
+  name string
+  // Description
+  description string
+  // Time the entry was created
+  createdAt time
+  // Nearest organizational unit above this one
+  //
+  // Null for a top-level organizational unit.
+  parent() ldap.organizationalUnit
+  // Users anywhere below the organizational unit
+  users() []ldap.user
+  // Groups anywhere below the organizational unit
+  groups() []ldap.group
+}
+
+// LDAP password policy
+//
+// A password policy with its length, age, history and lockout rules, in the
+// terms of the ppolicy schema (pwdMinLength, pwdMaxAge, pwdLockout and so on).
+// `kind` says where it came from: `ppolicy` for an entry of object class
+// pwdPolicy, `389ds` for a 389 Directory Server global (cn=config) or local
+// policy, `activeDirectoryDomain` for the domain head's policy and
+// `activeDirectoryPso` for a fine-grained password settings object. Durations
+// are in seconds, and 0 means no limit. A 389 Directory Server local policy
+// reports only what its own entry sets. Select a policy by its `dn`, for
+// example `ldap.passwordPolicy(dn: "cn=default,ou=policies,dc=example,dc=org")`.
+ldap.passwordPolicy @defaults("name kind minLength maxAgeSeconds lockoutEnabled") {
+  init(dn string)
+  // Distinguished name
+  dn string
+  // Name (cn), or the domain for an Active Directory domain policy
+  name string
+  // Source of the policy
+  //
+  // One of `ppolicy`, `389ds`, `activeDirectoryDomain` or `activeDirectoryPso`.
+  kind string
+  // Whether this is the server's default policy
+  //
+  // The ppolicy default (olcPPolicyDefault), the 389 Directory Server global
+  // policy, or the Active Directory domain policy. It applies to every user
+  // without a more specific policy.
+  isDefault bool
+  // Minimum password length
+  //
+  // 0 for a 389 Directory Server policy with passwordCheckSyntax off, which
+  // does not enforce passwordMinLength.
+  minLength int
+  // Maximum password age in seconds
+  //
+  // 0 when passwords do not expire, including a 389 Directory Server policy
+  // with passwordExp off.
+  maxAgeSeconds int
+  // Minimum password age in seconds
+  minAgeSeconds int
+  // Number of previous passwords that cannot be reused
+  //
+  // 0 when history is not kept, including a 389 Directory Server policy with
+  // passwordHistory off.
+  historyLength int
+  // Password quality checking
+  //
+  // pwdCheckQuality for ppolicy: 0 off, 1 check when possible, 2 always check
+  // and reject when not possible. Null for other kinds.
+  checkQuality int
+  // Whether passwords must meet complexity rules
+  //
+  // The password complexity flag of pwdProperties on Active Directory,
+  // msDS-PasswordComplexityEnabled on a password settings object, and
+  // passwordCheckSyntax on 389 Directory Server.
+  complexityEnabled bool
+  // Whether accounts lock after failed logins
+  lockoutEnabled bool
+  // Failed logins before an account locks
+  maxFailedAttempts int
+  // Lockout duration in seconds
+  //
+  // 0 when a locked account stays locked until an administrator unlocks it.
+  lockoutDurationSeconds int
+  // Seconds after which the failed login count resets
+  failureCountIntervalSeconds int
+  // Whether users must change a password an administrator set
+  mustChangeAfterReset bool
+  // Whether users may change their own password
+  allowUserChange bool
+  // Whether a password change must include the current password
+  requireCurrentPasswordOnChange bool
+  // Seconds before expiry that users are warned
+  expireWarningSeconds int
+  // Logins allowed with an expired password
+  graceAuthNLimit int
+  // Seconds of inactivity after which an account locks
+  //
+  // pwdMaxIdle, from the ppolicy draft 10 schema.
+  maxIdleSeconds int
+  // Whether passwords can be stored in a recoverable form
+  //
+  // The reversible encryption setting on Active Directory. On OpenLDAP, true
+  // unless the ppolicy overlay of the policy's database hashes passwords that
+  // clients write in clear text (olcPPolicyHashCleartext), since slapd
+  // otherwise stores such a password as written. Needs read access to
+  // cn=config on OpenLDAP. Null for other kinds.
+  reversibleEncryptionEnabled bool
+  // Password storage scheme for new passwords
+  //
+  // passwordStorageScheme on 389 Directory Server, for example `PBKDF2-SHA512`.
+  // On OpenLDAP the server-wide olcPasswordHash without braces, for example
+  // `ARGON2`, and `SSHA` when it is not set. Needs read access to cn=config on
+  // OpenLDAP.
+  storageScheme string
+  // Precedence of a fine-grained password settings object
+  //
+  // msDS-PasswordSettingsPrecedence; the lowest value wins.
+  precedence int
+  // Users this policy is in effect for
+  users() []ldap.user
+}

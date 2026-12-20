@@ -433,6 +433,10 @@ private gcp.organization.firewallEndpoint @defaults("name state") {
   // time out produce no submission log). Null when the endpoint carries no
   // inline cloud analysis settings.
   wildfireInlineCloudAnalysis dict
+  // Customer-managed Cloud KMS key that encrypts the endpoint
+  //
+  // Null when the endpoint uses a Google-managed key.
+  kmsKey() gcp.project.kmsService.keyring.cryptokey
   // User-defined key/value labels for organizing the resource
   labels map[string]string
   // Time the firewall endpoint was created
@@ -5406,6 +5410,8 @@ private gcp.project.bigqueryService.connection @defaults("name friendlyName type
   // User-provided description
   description string
   // Underlying connection type (CLOUD_SQL, AWS, AZURE, CLOUD_SPANNER, CLOUD_RESOURCE, SPARK, SALESFORCE_DATA_CLOUD, or UNKNOWN)
+  //
+  // Connections to MCP servers report UNKNOWN; the `mcp*` fields describe them.
   type string
   // Type-specific properties (e.g., for CLOUD_SQL, AWS, AZURE connections)
   properties dict
@@ -5480,6 +5486,42 @@ private gcp.project.bigqueryService.connection @defaults("name friendlyName type
   salesforceTenantId string
   // Google identity Salesforce Data Cloud trusts for a SALESFORCE_DATA_CLOUD connection
   salesforceIdentity string
+  // Host of the remote MCP server an MCP connection calls
+  //
+  // For example `example.googleapis.com`. Empty unless the connection is a
+  // connection to a Model Context Protocol server.
+  mcpServerUrlHost() string
+  // URL scheme of the remote MCP server an MCP connection calls
+  //
+  // Normally `https`. Empty unless the connection is an MCP connection.
+  mcpServerUrlScheme() string
+  // Tools on the remote MCP server the connection may call
+  //
+  // One of READ_ONLY_TOOLS or ALL_TOOLS, which also allows tools that write.
+  // Empty when not set, which means READ_ONLY_TOOLS, or when the connection
+  // is not an MCP connection.
+  mcpAllowedTools() string
+  // OAuth 2.0 grant type an MCP connection authenticates with
+  //
+  // One of AUTHORIZATION_CODE, where each user signs in with their own
+  // account, or CLIENT_CREDENTIALS, where every user of the connection shares
+  // the identity of the OAuth client. Empty when not set, which means
+  // AUTHORIZATION_CODE.
+  mcpOauthGrantType() string
+  // OAuth 2.0 scopes an MCP connection requests
+  mcpOauthScopes() []string
+  // OAuth 2.0 client ID an MCP connection authenticates as
+  mcpOauthClientId() string
+  // Whether an OAuth client secret is stored on the MCP connection
+  //
+  // The secret itself is never returned by the API. False when the client
+  // secret is read from Secret Manager instead, see mcpOauthClientSecret.
+  mcpOauthClientSecretSet() bool
+  // Secret Manager secret that holds the OAuth client secret of an MCP connection
+  //
+  // Null when the connection stores no secret in Secret Manager, or the
+  // secret is in another project.
+  mcpOauthClientSecret() gcp.project.secretmanagerService.secret
   // Remote models that call through this connection
   models() []gcp.project.bigqueryService.model
   // Remote functions and Spark procedures that run through this connection
@@ -6711,6 +6753,11 @@ private gcp.project.gkeService.cluster.addonsConfig @defaults("httpLoadBalancing
   // The addon that fails a stateful workload over to another node when the
   // node it runs on becomes unavailable.
   statefulHaAddon gcp.project.gkeService.cluster.addonsConfig.statefulHaAddon
+  // GKE Wiz Sensor addon
+  //
+  // The managed runtime security sensor GKE deploys as a DaemonSet. Null when
+  // the cluster is not returned by the GKE REST API.
+  wizSensorAddon() gcp.project.gkeService.cluster.addonsConfig.wizSensorAddon
 }
 
 // GKE HTTP load balancing addon
@@ -6835,6 +6882,33 @@ private gcp.project.gkeService.cluster.addonsConfig.statefulHaAddon @defaults("e
   enabled bool
 }
 
+// GKE Wiz Sensor addon
+//
+// The Wiz runtime security sensor that GKE runs on every node. `enabled`
+// reports whether it is deployed, `imageTag` the tag the cluster asks for
+// (a version pins the sensor, `v1` follows Wiz's updates), and
+// `effectiveImageTag` the tag GKE actually runs.
+private gcp.project.gkeService.cluster.addonsConfig.wizSensorAddon @defaults("enabled effectiveImageTag") {
+  // Whether the addon is turned on
+  enabled bool
+  // Sensor image tag the cluster requests
+  //
+  // `v1` or `v1-prev` follow Wiz's automatic updates, a version such as
+  // `1.0.12603` pins the sensor to that release. Empty when not set, in which
+  // case the sensor runs the `v1` tag.
+  imageTag string
+  // Sensor image tag GKE runs
+  //
+  // `v1` when imageTag is not set, otherwise imageTag, unless a pinned version
+  // is below the minimum GKE supports, in which case it is that minimum.
+  effectiveImageTag string
+  // Whether the sensor DaemonSet runs with the system-node-critical priority class
+  //
+  // When true the sensor can preempt lower-priority pods to get scheduled and
+  // is among the last pods evicted under node pressure.
+  systemCriticalPriorityEnabled bool
+}
+
 // Google Kubernetes Engine (GKE) cluster IP allocation policy
 private gcp.project.gkeService.cluster.ipAllocationPolicy @defaults("stackType clusterIpv4CidrBlock servicesIpv4CidrBlock") {
   // Internal ID for this resource
@@ -6902,6 +6976,17 @@ private gcp.project.gkeService.cluster.networkConfig @defaults("networkPath") {
   enableFqdnNetworkPolicy bool
   // Whether CiliumClusterwideNetworkPolicy is enabled on this cluster.
   enableCiliumClusterwideNetworkPolicy bool
+  // Network suite tier of the cluster
+  //
+  // One of NETWORK_SUITE_UNSPECIFIED, NETWORK_SUITE_ESSENTIALS,
+  // NETWORK_SUITE_STANDARD, or NETWORK_SUITE_ENTERPRISE. Empty when the
+  // cluster does not set one. Null when the cluster is not returned by the
+  // GKE REST API or reports no network configuration.
+  networkSuite() string
+  // Whether granular Cloud NAT is enabled for the cluster
+  //
+  // Null when the cluster is not returned by the GKE REST API.
+  granularNatEnabled() bool
 }
 
 // Google Kubernetes Engine (GKE) cluster node pool
@@ -7317,6 +7402,12 @@ private gcp.project.pubsubService.topic @defaults("name") {
   iamPolicy() []gcp.resourcemanager.binding
   // Whether the topic's IAM policy grants any role to allUsers or allAuthenticatedUsers
   public() bool
+  // Subscriptions attached to this topic
+  //
+  // Includes subscriptions in other projects that consume this topic. Each
+  // subscription's `projectId` is the project it lives in, which may differ
+  // from the topic's.
+  subscriptions() []gcp.project.pubsubService.subscription
 }
 
 // Google Cloud (GCP) Pub/Sub topic configuration
@@ -17780,8 +17871,38 @@ private gcp.project.vertexaiService.reasoningEngine @defaults("displayName agent
   // `projects/my-project/locations/us-central1/connections/github/gitRepositoryLinks/agent`.
   // Empty unless the agent is deployed from Developer Connect.
   sourceRepository string
-  // Git revision deployed from sourceRepository (commit SHA, branch or tag)
+  // Git revision deployed from sourceRepository or the public Git repository (commit SHA, branch or tag)
   revision string
+  // Whether revision is a full commit SHA
+  //
+  // False for a branch, a tag or any other ref, which can point at different
+  // code on the next build. Null when the agent is not deployed from a Git
+  // repository.
+  revisionPinned bool
+  // Host of the public Git repository the agent source is cloned from
+  //
+  // For example `github.com`. Empty unless the agent is deployed from a
+  // public Git repository.
+  gitSourceUrlHost string
+  // URL scheme of the public Git repository the agent source is cloned from
+  //
+  // Normally `https`. Empty unless the agent is deployed from a public Git
+  // repository.
+  gitSourceUrlScheme string
+  // Directory of the public Git repository the build runs in, relative to the repository root
+  gitSourceDirectory string
+  // Service account Cloud Build runs the agent's image build as
+  //
+  // Applies only to builds on a private worker pool. Null when no build
+  // service account is set, in which case the build runs as the
+  // Google-managed service agent, or when the account is not in the scanned
+  // project.
+  buildServiceAccount() gcp.project.iamService.serviceAccount
+  // Cloud Build private worker pool that builds the agent's image
+  //
+  // Null when the build runs on the default pool, or the worker pool cannot
+  // be listed.
+  buildWorkerPool() gcp.project.cloudBuildService.workerPool
   // Container image URI the agent is deployed from, when deployed as a container
   containerImage string
   // Python version of the agent runtime, for example `3.12`
@@ -19980,7 +20101,7 @@ private gcp.project.identityPlatformService.config @defaults("mfaState improvedE
   passwordPolicyConstraints dict
   // reCAPTCHA enforcement state for email/password flows, one of OFF, AUDIT, or ENFORCE
   recaptchaEmailPasswordEnforcementState string
-  // reCAPTCHA enforcement state for phone flows, one of OFF, AUDIT, or ENFORCE
+  // reCAPTCHA enforcement state for phone flows, one of OFF or ENFORCE
   recaptchaPhoneEnforcementState string
   // Whether the reCAPTCHA account defender is used
   recaptchaUseAccountDefender bool
@@ -20045,7 +20166,7 @@ private gcp.project.identityPlatformService.tenant @defaults("displayName tenant
   passwordPolicyEnforcementState string
   // reCAPTCHA enforcement state for email/password flows, one of OFF, AUDIT, or ENFORCE
   recaptchaEmailPasswordEnforcementState string
-  // reCAPTCHA enforcement state for phone flows, one of OFF, AUDIT, or ENFORCE
+  // reCAPTCHA enforcement state for phone flows, one of OFF or ENFORCE
   recaptchaPhoneEnforcementState string
   // Test phone numbers and codes usable for multi-factor authentication
   testPhoneNumbers map[string]string
@@ -21984,6 +22105,25 @@ private gcp.project.dlpService.tableDataProfile @defaults("tableId datasetId sen
   created time
   // BigQuery table this profile describes
   bigqueryTable() gcp.project.bigqueryService.table
+  // Name of the database that holds the profiled table
+  //
+  // Set for tables in a database, such as an AlloyDB table. Empty for
+  // BigQuery tables. Null when the DLP REST API does not return the profile.
+  databaseId() string
+  // Name of the schema that holds the profiled table
+  //
+  // Empty when the table is not in a schema. Null when the DLP REST API does
+  // not return the profile.
+  schemaId() string
+  // Regions the profiled data is stored in
+  //
+  // Always includes the processing location for resources that report it.
+  // Null when the DLP REST API does not return the profile.
+  dataStorageLocations() []string
+  // AlloyDB cluster that holds the profiled table
+  //
+  // Null unless the table is in an AlloyDB cluster of the scanned project.
+  alloydbCluster() gcp.project.alloydbService.cluster
 }
 
 // Google Cloud (GCP) Cloud DLP column data profile

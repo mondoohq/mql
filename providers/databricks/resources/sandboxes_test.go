@@ -92,7 +92,7 @@ func TestSandboxFields(t *testing.T) {
 		assert.Equal(t, 2.5, got["cpu"])
 		assert.Equal(t, int64(8192), got["memoryMib"])
 		assert.Equal(t, true, got["persistenceEnabled"])
-		assert.Equal(t, false, got["internetAccess"], "an explicit false must not read as null")
+		assert.Nil(t, got["internetAccess"], "the sandbox API no longer reports internet access")
 	})
 
 	// Synthetic: blocks present without the key, and blocks absent; no sandbox
@@ -107,11 +107,9 @@ func TestSandboxFields(t *testing.T) {
 		assert.Nil(t, got["cpu"])
 		assert.Nil(t, got["memoryMib"])
 		assert.Nil(t, got["persistenceEnabled"])
-		assert.Nil(t, got["internetAccess"])
 
 		bare := plainValues(sandboxFields(sandbox.Sandbox{Name: "sandboxes/f"}))
 		assert.Nil(t, bare["persistenceEnabled"])
-		assert.Nil(t, bare["internetAccess"])
 		assert.Nil(t, bare["cpu"])
 	})
 }

@@ -6,6 +6,7 @@ package provider
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -16,6 +17,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/k8s/connection/manifest"
 	"go.mondoo.com/mql/providers/k8s/connection/shared"
+	"go.mondoo.com/mql/types"
 	"k8s.io/apimachinery/pkg/api/meta"
 	k8sRuntime "k8s.io/apimachinery/pkg/runtime"
 )
@@ -206,9 +208,11 @@ func TestIngress(t *testing.T) {
 	}
 
 	t.Run("with-tls", func(t *testing.T) {
-		e := tlsEntry(t, string(dataResp.Data.Array[1].Value), "secretName", "hosts")
+		e := tlsEntry(t, string(dataResp.Data.Array[1].Value), "secretName", "hosts", "certificates")
 		assert.Equal(t, "my-certificates", e["secretName"])
 		assert.Equal(t, []any{"api.example.com", "altapi.example.com"}, e["hosts"])
+		// Synthetic: the fixture's tls.crt holds one certificate.
+		assert.Len(t, e["certificates"], 1, "the Secret's certificate is listed")
 	})
 
 	t.Run("missing-tls-secret", func(t *testing.T) {
@@ -313,6 +317,8 @@ spec:
 
 type providerCallbacks struct {
 	runtime *plugin.Runtime
+	// pems holds the PEM bundle of each certificates resource created, by id.
+	pems []string
 }
 
 func (p *providerCallbacks) GetRecording(req *plugin.DataReq) (*plugin.ResourceData, error) {
@@ -320,8 +326,27 @@ func (p *providerCallbacks) GetRecording(req *plugin.DataReq) (*plugin.ResourceD
 	return &res, nil
 }
 
+// GetData answers the shared certificates resource the way the network
+// provider does, with one network.certificate per CERTIFICATE block of the
+// PEM bundle, so certificate fields resolve in these tests.
 func (p *providerCallbacks) GetData(req *plugin.DataReq) (*plugin.DataRes, error) {
-	return &plugin.DataRes{}, nil
+	if req.Resource != "certificates" {
+		return &plugin.DataRes{}, nil
+	}
+	if req.Field == "" {
+		p.pems = append(p.pems, string(req.Args["pem"].Value))
+		id := strconv.Itoa(len(p.pems) - 1)
+		return &plugin.DataRes{Data: llx.ResourceData(&llx.MockResource{Name: "certificates", ID: id}, "certificates").Result().Data}, nil
+	}
+	i, err := strconv.Atoi(req.ResourceId)
+	if err != nil || i >= len(p.pems) {
+		return &plugin.DataRes{Error: "unknown certificates resource " + req.ResourceId}, nil
+	}
+	certs := []any{}
+	for n := range strings.Count(p.pems[i], "-----BEGIN CERTIFICATE-----") {
+		certs = append(certs, &llx.MockResource{Name: "network.certificate", ID: req.ResourceId + "/" + strconv.Itoa(n)})
+	}
+	return &plugin.DataRes{Data: llx.ArrayData(certs, types.Resource("network.certificate")).Result().Data}, nil
 }
 
 func (p *providerCallbacks) Collect(req *plugin.DataRes) error {

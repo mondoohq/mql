@@ -104,3 +104,17 @@ func TestSasPagesDone(t *testing.T) {
 	// a total that overstates what exists still ends on a short page
 	assert.True(t, sasPagesDone(70, 20, 50, &total))
 }
+
+func TestSasInheritsManagementPolicy(t *testing.T) {
+	// Synthetic: AccountMode values from the DescribeMonitorAccountInfo reference.
+	s := func(v string) *string { return &v }
+	assert.Equal(t, new(true), sasInheritsManagementPolicy(s("1")))
+	assert.Equal(t, new(false), sasInheritsManagementPolicy(s("0")))
+	assert.Nil(t, sasInheritsManagementPolicy(s("")))
+	assert.Nil(t, sasInheritsManagementPolicy(s("2")))
+	assert.Nil(t, sasInheritsManagementPolicy(nil))
+
+	var resp sasclient.DescribeMonitorAccountInfoResponseBody
+	require.NoError(t, json.Unmarshal([]byte(`{"AccountMode":"1","RequestId":"x"}`), &resp))
+	assert.Equal(t, new(true), sasInheritsManagementPolicy(resp.AccountMode))
+}

@@ -38,9 +38,12 @@ microsoft.application.appId 9.0.0
 microsoft.application.appManagementPolicies 14.0.2
 microsoft.application.appRoles 9.0.0
 microsoft.application.applicationTemplateId 9.0.0
+microsoft.application.azureAdGraphAccessBlocked 14.9.1
 microsoft.application.certificates 9.0.0
 microsoft.application.certification 9.0.0
+microsoft.application.clientServicePrincipalRequired 14.9.1
 microsoft.application.createdAt 9.0.0
+microsoft.application.crossOriginOpenerPolicyEnforced 14.9.1
 microsoft.application.defaultRedirectUri 9.0.0
 microsoft.application.description 9.0.0
 microsoft.application.disabledByMicrosoftStatus 9.0.0
@@ -98,6 +101,7 @@ microsoft.application.spa 9.0.0
 microsoft.application.tags 9.0.0
 microsoft.application.tokenEncryptionKey 14.6.1
 microsoft.application.tokenEncryptionKeyId 9.0.0
+microsoft.application.unverifiedEmailClaimRemoved 14.9.1
 microsoft.application.web 9.0.0
 microsoft.applications 11.1.19
 microsoft.applications.count 13.5.1
@@ -186,6 +190,10 @@ microsoft.authenticationMethodsPolicy.microsoftAuthenticator.featureSettings 13.
 microsoft.authenticationMethodsPolicy.microsoftAuthenticator.includeTargets 13.3.1
 microsoft.authenticationMethodsPolicy.microsoftAuthenticator.isSoftwareOathEnabled 13.3.1
 microsoft.authenticationMethodsPolicy.microsoftAuthenticator.state 13.3.1
+microsoft.authenticationMethodsPolicy.password 14.9.1
+microsoft.authenticationMethodsPolicy.password.allowPasswordChangeAfterSecureSignIn 14.9.1
+microsoft.authenticationMethodsPolicy.password.excludeTargets 14.9.1
+microsoft.authenticationMethodsPolicy.password.state 14.9.1
 microsoft.authenticationMethodsPolicy.policyVersion 11.1.99
 microsoft.authenticationMethodsPolicy.registrationCampaign 13.3.1
 microsoft.authenticationMethodsPolicy.registrationCampaign.excludeTargets 13.3.1

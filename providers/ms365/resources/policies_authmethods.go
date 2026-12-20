@@ -17,6 +17,13 @@ import (
 
 type mqlMicrosoftAuthenticationMethodsPolicyInternal struct {
 	cachePolicy models.AuthenticationMethodsPolicyable
+
+	// the beta policy carries method settings that v1.0 does not have. It is
+	// read on first use, once for every field that needs it.
+	betaLock    sync.Mutex
+	betaFetched bool
+	betaPolicy  betamodels.AuthenticationMethodsPolicyable
+	betaErr     error
 }
 
 // initMicrosoftAuthenticationMethodsPolicy populates the policy when it is
@@ -141,7 +148,9 @@ func (a *mqlMicrosoftAuthenticationMethodsPolicy) microsoftAuthenticator() (*mql
 	if err != nil {
 		return nil, err
 	}
-	return res.(*mqlMicrosoftAuthenticationMethodsPolicyMicrosoftAuthenticator), nil
+	mql := res.(*mqlMicrosoftAuthenticationMethodsPolicyMicrosoftAuthenticator)
+	mql.policy = a
+	return mql, nil
 }
 
 func (a *mqlMicrosoftAuthenticationMethodsPolicy) temporaryAccessPass() (*mqlMicrosoftAuthenticationMethodsPolicyTemporaryAccessPass, error) {
@@ -246,47 +255,115 @@ func (a *mqlMicrosoftAuthenticationMethodsPolicy) registrationCampaign() (*mqlMi
 // companionAppAllowedState and numberMatchingRequiredState exist only on the
 // beta authenticationMethodsPolicy; the v1.0 featureSettings object carries
 // just the two display-state fields the parent resource already reports. The
-// beta policy is therefore fetched on demand, and only once per resource,
-// rather than making every scan pay for a second policy read.
+// beta policy is therefore fetched on demand, once per policy resource and
+// shared with password, rather than making every scan pay for a second
+// policy read.
 
 type mqlMicrosoftAuthenticationMethodsPolicyMicrosoftAuthenticatorInternal struct {
-	betaLock sync.Mutex
-	fetched  bool
-	betaCfg  betamodels.MicrosoftAuthenticatorAuthenticationMethodConfigurationable
-	fetchErr error
+	policy *mqlMicrosoftAuthenticationMethodsPolicy
 }
 
-func (a *mqlMicrosoftAuthenticationMethodsPolicyMicrosoftAuthenticator) betaConfig() (betamodels.MicrosoftAuthenticatorAuthenticationMethodConfigurationable, error) {
+// betaAuthenticationMethodsPolicy returns the beta authentication methods
+// policy, read once per resource.
+func (a *mqlMicrosoftAuthenticationMethodsPolicy) betaAuthenticationMethodsPolicy() (betamodels.AuthenticationMethodsPolicyable, error) {
 	a.betaLock.Lock()
 	defer a.betaLock.Unlock()
-	if a.fetched {
-		return a.betaCfg, a.fetchErr
+	if a.betaFetched {
+		return a.betaPolicy, a.betaErr
 	}
-	a.fetched = true
+	a.betaFetched = true
 
 	conn := a.MqlRuntime.Connection.(*connection.Ms365Connection)
 	betaClient, err := conn.BetaGraphClient()
 	if err != nil {
-		a.fetchErr = err
+		a.betaErr = err
 		return nil, err
 	}
 
 	policy, err := betaClient.Policies().AuthenticationMethodsPolicy().Get(context.Background(), nil)
 	if err != nil {
-		a.fetchErr = transformError(err)
-		return nil, a.fetchErr
+		a.betaErr = transformError(err)
+		return nil, a.betaErr
 	}
+	a.betaPolicy = policy
+	return policy, nil
+}
+
+// findBetaAuthMethodConfig returns the first method configuration of type C
+// in a beta policy, or false if the policy does not include it.
+func findBetaAuthMethodConfig[C betamodels.AuthenticationMethodConfigurationable](policy betamodels.AuthenticationMethodsPolicyable) (C, bool) {
+	var zero C
 	if policy == nil {
+		return zero, false
+	}
+	for _, cfg := range policy.GetAuthenticationMethodConfigurations() {
+		if c, ok := cfg.(C); ok {
+			return c, true
+		}
+	}
+	return zero, false
+}
+
+// betaAuthMethodExcludeTargets renders the exclude targets of a beta method
+// configuration in the same shape as authMethodTargets.
+func betaAuthMethodExcludeTargets(targets []betamodels.ExcludeTargetable) []any {
+	res := []any{}
+	for _, t := range targets {
+		if t == nil {
+			continue
+		}
+		d := map[string]any{}
+		if t.GetId() != nil {
+			d["id"] = *t.GetId()
+		}
+		if tt := t.GetTargetType(); tt != nil {
+			d["targetType"] = tt.String()
+		}
+		res = append(res, d)
+	}
+	return res
+}
+
+func (a *mqlMicrosoftAuthenticationMethodsPolicyMicrosoftAuthenticator) betaConfig() (betamodels.MicrosoftAuthenticatorAuthenticationMethodConfigurationable, error) {
+	if a.policy == nil {
+		return nil, nil
+	}
+	policy, err := a.policy.betaAuthenticationMethodsPolicy()
+	if err != nil {
+		return nil, err
+	}
+	cfg, _ := findBetaAuthMethodConfig[betamodels.MicrosoftAuthenticatorAuthenticationMethodConfigurationable](policy)
+	return cfg, nil
+}
+
+// password reports the password method configuration, which only the beta
+// policy carries.
+func (a *mqlMicrosoftAuthenticationMethodsPolicy) password() (*mqlMicrosoftAuthenticationMethodsPolicyPassword, error) {
+	policy, err := a.betaAuthenticationMethodsPolicy()
+	if err != nil {
+		return nil, err
+	}
+	cfg, ok := findBetaAuthMethodConfig[betamodels.PasswordAuthenticationMethodConfigurationable](policy)
+	if !ok {
+		a.Password.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
 
-	for _, cfg := range policy.GetAuthenticationMethodConfigurations() {
-		if c, ok := cfg.(betamodels.MicrosoftAuthenticatorAuthenticationMethodConfigurationable); ok {
-			a.betaCfg = c
-			break
-		}
+	res, err := CreateResource(a.MqlRuntime, ResourceMicrosoftAuthenticationMethodsPolicyPassword,
+		newAuthMethodPasswordArgs(a.Id.Data, cfg))
+	if err != nil {
+		return nil, err
 	}
-	return a.betaCfg, nil
+	return res.(*mqlMicrosoftAuthenticationMethodsPolicyPassword), nil
+}
+
+func newAuthMethodPasswordArgs(policyId string, cfg betamodels.PasswordAuthenticationMethodConfigurationable) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":                                 llx.StringData(policyId + "/password"),
+		"state":                                llx.StringDataPtr(enumPtrString(cfg.GetState())),
+		"excludeTargets":                       llx.ArrayData(betaAuthMethodExcludeTargets(cfg.GetExcludeTargets()), types.Dict),
+		"allowPasswordChangeAfterSecureSignIn": llx.BoolDataPtr(cfg.GetAllowPasswordChangeAfterSecureSignIn()),
+	}
 }
 
 // authMethodFeatureConfiguration renders one feature toggle of an

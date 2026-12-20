@@ -54,6 +54,8 @@ func microDropletCheckpointArgs(cp *godo.MicroVMCheckpoint) (map[string]*llx.Raw
 		"memoryMib":        memoryMib,
 		"diskGb":           diskGb,
 		"createdAt":        llx.TimeDataPtr(parseDoTime(cp.Created)),
+		"sourceImage":      stringOrNull(cp.OCIRef),
+		"failureReason":    stringOrNull(cp.FailureReason),
 	}, nil
 }
 

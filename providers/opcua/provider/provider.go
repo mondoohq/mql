@@ -55,6 +55,10 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 		}
 	}
 
+	if x, ok := flags["force-nonce"]; ok && x.RawData().Value == true {
+		conf.Options[connection.OptionForceNonce] = "true"
+	}
+
 	username := ""
 	if x, ok := flags["username"]; ok && len(x.Value) != 0 {
 		username = string(x.Value)

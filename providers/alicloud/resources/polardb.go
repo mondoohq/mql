@@ -22,6 +22,7 @@ import (
 // and vSwitch references.
 type mqlAlicloudPolardbClusterInternal struct {
 	polardbAuditState
+	polardbBranchState
 	region         string
 	dbClusterId    string
 	cacheVpcID     string

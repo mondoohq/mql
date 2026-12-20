@@ -7206,6 +7206,13 @@ private oci.opensearch.cluster @defaults("name softwareVersion securityMode stat
   // Null when the cluster reports no backup policy, which is a different fact
   // from a policy that turns backups off.
   backups() oci.opensearch.backupPolicy
+  // Whether the cluster ships its service logs to a sink OpenSearch cluster
+  serviceLoggingEnabled bool
+  // Days the cluster's service logs are kept before the ISM policy deletes them
+  //
+  // The shortest retention across the configured log sinks. Null when service
+  // logging is not configured.
+  serviceLogRetentionDays int
   // Total storage allocated to the cluster, in GB
   totalStorageGB int
   // Availability domains the cluster is distributed across
@@ -8136,7 +8143,30 @@ private oci.oke.cluster @defaults("name") {
   // pod traffic is tunnelled and invisible to VCN rules.
   podNetworkTypes []string
   // Subnets the cluster provisions service load balancers into
+  //
+  // Reads the cluster's service load balancer subnet list. A cluster set up
+  // with separate public and private subnet sets has no such list, and then
+  // this field reports the union of serviceLbPublicSubnets and
+  // serviceLbPrivateSubnets.
   serviceLbSubnets() []oci.network.subnet
+  // Default subnets for internet-facing service load balancers
+  //
+  // The subnet set with PUBLIC visibility: one regional subnet, or an ordered
+  // pair of AD-local subnets whose first entry hosts network load balancers.
+  // Empty when the cluster defines no public subnet set.
+  serviceLbPublicSubnets() []oci.network.subnet
+  // Default subnets for internal service load balancers
+  //
+  // The subnet set with PRIVATE visibility: one regional subnet, or an ordered
+  // pair of AD-local subnets whose first entry hosts network load balancers.
+  // Empty when the cluster defines no private subnet set.
+  serviceLbPrivateSubnets() []oci.network.subnet
+  // Network security groups attached to the backends of service load balancers
+  //
+  // The pods, nodes and virtual pods behind each service load balancer. OKE
+  // adds the load balancer to backend rules to these groups when a service
+  // selects NSG rule management.
+  serviceLbBackendNetworkSecurityGroups() []oci.network.networkSecurityGroup
   // Subnet hosting the Kubernetes API endpoint
   //
   // Null on a cluster that predates native VCN endpoint configuration.
@@ -10334,6 +10364,18 @@ private oci.redis.cluster @defaults("name softwareVersion state") {
   discoveryFqdn string
   // Private IP of the sharded cluster discovery endpoint
   discoveryEndpointIpAddress string
+  // IPv6 address of the primary node API endpoint
+  //
+  // Null when the cluster has no IPv6 endpoint.
+  primaryEndpointIpv6Address string
+  // IPv6 address of the replica nodes API endpoint
+  //
+  // Null when the cluster has no IPv6 endpoint.
+  replicasEndpointIpv6Address string
+  // IPv6 address of the sharded cluster discovery endpoint
+  //
+  // Null when the cluster has no IPv6 endpoint.
+  discoveryEndpointIpv6Address string
   // Nodes of the cluster
   //
   // Each entry: {name, privateEndpointFqdn, privateEndpointIpAddress}. Every

@@ -599,64 +599,18 @@ func (r *mqlDatadog) securityRules() ([]any, error) {
 				continue
 			}
 
-			tags := toAnyStrings(rule.GetTags())
-
-			cases := make([]any, len(rule.GetCases()))
-			for i, c := range rule.GetCases() {
-				cases[i] = map[string]any{
-					"name":      c.GetName(),
-					"status":    string(c.GetStatus()),
-					"condition": c.GetCondition(),
-				}
-			}
-
-			filters := make([]any, len(rule.GetFilters()))
-			for i, f := range rule.GetFilters() {
-				filters[i] = map[string]any{
-					"query":  f.GetQuery(),
-					"action": string(f.GetAction()),
-				}
-			}
-
-			options := map[string]any{}
-			if opts, ok := rule.GetOptionsOk(); ok && opts != nil {
-				options["detectionMethod"] = string(opts.GetDetectionMethod())
-				if v, ok := opts.GetEvaluationWindowOk(); ok {
-					options["evaluationWindow"] = float64(*v)
-				}
-				if v, ok := opts.GetKeepAliveOk(); ok {
-					options["keepAlive"] = float64(*v)
-				}
-				if v, ok := opts.GetMaxSignalDurationOk(); ok {
-					options["maxSignalDuration"] = float64(*v)
-				}
-			}
-
 			queries, err := createSecurityRuleQueries(r.MqlRuntime, rule.GetId(), rule.GetQueries())
 			if err != nil {
 				return nil, err
 			}
 
-			res, err := CreateResource(r.MqlRuntime, "datadog.securityRule", map[string]*llx.RawData{
-				"queries":          llx.ArrayData(queries, types.Resource("datadog.securityRule.query")),
-				"id":               llx.StringData(rule.GetId()),
-				"name":             llx.StringData(rule.GetName()),
-				"type":             llx.StringData(string(rule.GetType())),
-				"message":          llx.StringData(rule.GetMessage()),
-				"isEnabled":        llx.BoolData(rule.GetIsEnabled()),
-				"hasExtendedTitle": llx.BoolData(rule.GetHasExtendedTitle()),
-				"tags":             llx.ArrayData(tags, types.String),
-				"isDefault":        llx.BoolData(rule.GetIsDefault()),
-				"isDeleted":        llx.BoolData(rule.GetIsDeleted()),
-				"createdAt":        llx.TimeDataPtr(timePtr(time.UnixMilli(rule.GetCreatedAt()))),
-				"updatedAt":        llx.TimeDataPtr(timePtr(time.UnixMilli(rule.GetUpdatedAt()))),
-				"cases":            llx.ArrayData(cases, types.Dict),
-				"filters":          llx.ArrayData(filters, types.Dict),
-				"options":          llx.DictData(options),
-			})
+			args := securityRuleArgs(*rule)
+			args["queries"] = llx.ArrayData(queries, types.Resource("datadog.securityRule.query"))
+			res, err := CreateResource(r.MqlRuntime, "datadog.securityRule", args)
 			if err != nil {
 				return nil, err
 			}
+			res.(*mqlDatadogSecurityRule).cacheDefaultRuleId = rule.GetDefaultRuleId()
 			all = append(all, res)
 		}
 
@@ -670,6 +624,89 @@ func (r *mqlDatadog) securityRules() ([]any, error) {
 
 func (r *mqlDatadogSecurityRule) id() (string, error) {
 	return "datadog.securityRule/" + r.Id.Data, nil
+}
+
+type mqlDatadogSecurityRuleInternal struct {
+	cacheDefaultRuleId string
+}
+
+// securityRuleArgs maps a standard detection rule, except for its queries.
+func securityRuleArgs(rule datadogV2.SecurityMonitoringStandardRuleResponse) map[string]*llx.RawData {
+	cases := make([]any, len(rule.GetCases()))
+	for i, c := range rule.GetCases() {
+		cases[i] = map[string]any{
+			"name":      c.GetName(),
+			"status":    string(c.GetStatus()),
+			"condition": c.GetCondition(),
+		}
+	}
+
+	filters := make([]any, len(rule.GetFilters()))
+	for i, f := range rule.GetFilters() {
+		filters[i] = map[string]any{
+			"query":  f.GetQuery(),
+			"action": string(f.GetAction()),
+		}
+	}
+
+	options := map[string]any{}
+	if opts, ok := rule.GetOptionsOk(); ok && opts != nil {
+		options["detectionMethod"] = string(opts.GetDetectionMethod())
+		if v, ok := opts.GetEvaluationWindowOk(); ok {
+			options["evaluationWindow"] = float64(*v)
+		}
+		if v, ok := opts.GetKeepAliveOk(); ok {
+			options["keepAlive"] = float64(*v)
+		}
+		if v, ok := opts.GetMaxSignalDurationOk(); ok {
+			options["maxSignalDuration"] = float64(*v)
+		}
+	}
+
+	return map[string]*llx.RawData{
+		"id":                         llx.StringData(rule.GetId()),
+		"name":                       llx.StringData(rule.GetName()),
+		"type":                       llx.StringData(string(rule.GetType())),
+		"message":                    llx.StringData(rule.GetMessage()),
+		"isEnabled":                  llx.BoolData(rule.GetIsEnabled()),
+		"hasExtendedTitle":           llx.BoolData(rule.GetHasExtendedTitle()),
+		"tags":                       llx.ArrayData(toAnyStrings(rule.GetTags()), types.String),
+		"isDefault":                  llx.BoolData(rule.GetIsDefault()),
+		"isDeleted":                  llx.BoolData(rule.GetIsDeleted()),
+		"createdAt":                  llx.TimeDataPtr(timePtr(time.UnixMilli(rule.GetCreatedAt()))),
+		"updatedAt":                  llx.TimeDataPtr(timePtr(time.UnixMilli(rule.GetUpdatedAt()))),
+		"cases":                      llx.ArrayData(cases, types.Dict),
+		"filters":                    llx.ArrayData(filters, types.Dict),
+		"options":                    llx.DictData(options),
+		"defaultTags":                llx.ArrayData(toAnyStrings(rule.DefaultTags), types.String),
+		"dependencies":               llx.ArrayData(toAnyStrings(rule.Dependencies), types.String),
+		"findingType":                llx.StringDataPtr(rule.FindingType),
+		"bitsSecurityAnalystEnabled": llx.BoolDataPtr(rule.IsBitsSecurityAnalystEnabled),
+	}
+}
+
+// defaultRule resolves the rule's default rule against the already-listed
+// rules rather than fetching it.
+func (r *mqlDatadogSecurityRule) defaultRule() (*mqlDatadogSecurityRule, error) {
+	if r.cacheDefaultRuleId == "" || r.cacheDefaultRuleId == r.Id.Data {
+		r.DefaultRule.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	root, err := datadogRoot(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	rules := root.GetSecurityRules()
+	if rules.Error != nil {
+		return nil, rules.Error
+	}
+	for _, item := range rules.Data {
+		if rule, ok := item.(*mqlDatadogSecurityRule); ok && rule.Id.Data == r.cacheDefaultRuleId {
+			return rule, nil
+		}
+	}
+	r.DefaultRule.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
 }
 
 // securityRuleQueryArgs maps one query of a detection rule. Queries are named

@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -180,4 +181,94 @@ func TestFetchDbaasCaPem(t *testing.T) {
 		require.Error(t, err)
 		assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(err))
 	})
+}
+
+// Synthetic: a Kafka service record as the API encodes it; no live service
+// was read.
+func TestEngineSettingFieldsKafka(t *testing.T) {
+	var s v3.DBAASServiceKafka
+	require.NoError(t, json.Unmarshal([]byte(`{
+		"kafka-settings": {
+			"sasl_oauthbearer_allow_unverified_audience": true,
+			"sasl_oauthbearer_jwks_endpoint_url": "https://user:secret@idp.example.com/jwks",
+			"min_insync_replicas": 2,
+			"log-cleanup-and-compaction": {"log_cleaner_min_cleanable_ratio": 0.5},
+			"audit_log": {"record_type": "user_operations", "group_by": "user_and_ip", "include_denials": true, "aggregation_period_sec": 60}
+		},
+		"schema-registry-settings": {"sasl_oauthbearer_authorization_enabled": true}
+	}`), &s))
+	f := engineSettingFields(&dbaasDetail{kafka: &kafkaEngineSettings{broker: s.KafkaSettings, schemaRegistry: s.SchemaRegistrySettings}})
+
+	assert.Equal(t, true, f["kafkaOauthbearerAllowUnverifiedAudience"].Value)
+	// Unset flags report their documented default.
+	assert.Equal(t, false, f["kafkaOauthbearerAllowUnverifiedIssuer"].Value)
+	assert.Equal(t, false, f["schemaRegistryOauthbearerAuthenticationEnabled"].Value)
+	assert.Equal(t, true, f["schemaRegistryOauthbearerAuthorizationEnabled"].Value)
+	assert.Equal(t, map[string]any{
+		"recordType":               "user_operations",
+		"groupBy":                  "user_and_ip",
+		"includeDenials":           true,
+		"aggregationPeriodSeconds": int64(60),
+	}, f["kafkaAuditLog"].Value)
+
+	settings := f["kafkaSettings"].Value.(map[string]any)
+	assert.Equal(t, int64(2), settings["min_insync_replicas"])
+	// Fractions stay floats, nested objects included.
+	assert.Equal(t, 0.5, settings["log-cleanup-and-compaction"].(map[string]any)["log_cleaner_min_cleanable_ratio"])
+	assert.Equal(t, true, settings["sasl_oauthbearer_allow_unverified_audience"])
+	assert.NotContains(t, settings, "sasl_oauthbearer_jwks_endpoint_url")
+	// Settings left at their default are absent, not zero.
+	assert.NotContains(t, settings, "num_partitions")
+
+	// MySQL fields are absent for Kafka, which reads as null.
+	assert.Nil(t, f["mysqlMaxUserConnections"])
+}
+
+// Synthetic: a Kafka service with no settings block at all.
+func TestEngineSettingFieldsKafkaUnset(t *testing.T) {
+	f := engineSettingFields(&dbaasDetail{kafka: &kafkaEngineSettings{}})
+	assert.Equal(t, false, f["kafkaOauthbearerAllowUnverifiedAudience"].Value)
+	assert.Nil(t, f["kafkaAuditLog"].Value)
+	assert.Equal(t, map[string]any{}, f["kafkaSettings"].Value)
+}
+
+// Synthetic: MySQL settings as the API encodes them.
+func TestEngineSettingFieldsMysql(t *testing.T) {
+	var s v3.DBAASServiceMysql
+	require.NoError(t, json.Unmarshal([]byte(`{"mysql-settings": {
+		"automatic_sp_privileges": false, "max_connections": 200, "max_user_connections": 50, "event_scheduler": "OFF"
+	}}`), &s))
+	f := engineSettingFields(&dbaasDetail{mysql: &mysqlEngineSettings{settings: s.MysqlSettings}})
+	assert.Equal(t, false, f["mysqlAutomaticSpPrivileges"].Value)
+	assert.Equal(t, int64(200), f["mysqlMaxConnections"].Value)
+	assert.Equal(t, int64(50), f["mysqlMaxUserConnections"].Value)
+	assert.Equal(t, false, f["mysqlEventSchedulerEnabled"].Value)
+	assert.Nil(t, f["kafkaSettings"])
+
+	f = engineSettingFields(&dbaasDetail{mysql: &mysqlEngineSettings{settings: &v3.JSONSchemaMysql{EventScheduler: "ON"}}})
+	assert.Equal(t, true, f["mysqlEventSchedulerEnabled"].Value)
+}
+
+// Synthetic: a MySQL service with no settings block.
+func TestEngineSettingFieldsMysqlUnset(t *testing.T) {
+	f := engineSettingFields(&dbaasDetail{mysql: &mysqlEngineSettings{}})
+	assert.Nil(t, f["mysqlAutomaticSpPrivileges"].Value)
+	assert.Nil(t, f["mysqlMaxConnections"])
+	assert.Nil(t, f["mysqlEventSchedulerEnabled"])
+	// The documented default: no per-account limit.
+	assert.Equal(t, int64(0), f["mysqlMaxUserConnections"].Value)
+}
+
+func TestDbaasApplyDetailEngineFieldsNullForOtherEngines(t *testing.T) {
+	r := &mqlExoscaleDbaasService{}
+	r.applyDetail(&dbaasDetail{ipFilter: []string{}})
+	assert.True(t, r.KafkaOauthbearerAllowUnverifiedAudience.IsNull())
+	assert.True(t, r.KafkaSettings.IsNull())
+	assert.True(t, r.MysqlMaxUserConnections.IsNull())
+
+	r = &mqlExoscaleDbaasService{}
+	r.applyDetail(&dbaasDetail{ipFilter: []string{}, kafka: &kafkaEngineSettings{}})
+	assert.False(t, r.KafkaOauthbearerAllowUnverifiedAudience.IsNull())
+	assert.False(t, r.KafkaOauthbearerAllowUnverifiedAudience.Data)
+	assert.True(t, r.KafkaAuditLog.IsNull())
 }

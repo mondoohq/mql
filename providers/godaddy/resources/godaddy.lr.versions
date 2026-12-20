@@ -1,0 +1,46 @@
+# Copyright Mondoo, Inc. 2024, 2026
+# SPDX-License-Identifier: BUSL-1.1
+
+godaddy 14.0.0
+godaddy.domain 14.0.0
+godaddy.domain.autoRenewEnabled 14.0.0
+godaddy.domain.createdAt 14.0.0
+godaddy.domain.dnssecEnabled 14.0.0
+godaddy.domain.dnssecRecords 14.0.0
+godaddy.domain.expirationProtected 14.0.0
+godaddy.domain.expiresAt 14.0.0
+godaddy.domain.forward 14.0.0
+godaddy.domain.forward.fqdn 14.0.0
+godaddy.domain.forward.type 14.0.0
+godaddy.domain.forward.url 14.0.0
+godaddy.domain.forwards 14.0.0
+godaddy.domain.id 14.0.0
+godaddy.domain.locked 14.0.0
+godaddy.domain.name 14.0.0
+godaddy.domain.nameServers 14.0.0
+godaddy.domain.onRegistrarHold 14.0.0
+godaddy.domain.privacyEnabled 14.0.0
+godaddy.domain.record 14.0.0
+godaddy.domain.record.data 14.0.0
+godaddy.domain.record.name 14.0.0
+godaddy.domain.record.port 14.0.0
+godaddy.domain.record.priority 14.0.0
+godaddy.domain.record.protocol 14.0.0
+godaddy.domain.record.service 14.0.0
+godaddy.domain.record.ttl 14.0.0
+godaddy.domain.record.type 14.0.0
+godaddy.domain.record.weight 14.0.0
+godaddy.domain.records 14.0.0
+godaddy.domain.registryStatusCodes 14.0.0
+godaddy.domain.renewDeadlineAt 14.0.0
+godaddy.domain.renewable 14.0.0
+godaddy.domain.status 14.0.0
+godaddy.domain.transferAwayEligibleAt 14.0.0
+godaddy.domain.transferProtected 14.0.0
+godaddy.domain.usesGodaddyDns 14.0.0
+godaddy.domain.whoisEmailExposed 14.0.0
+godaddy.domains 14.0.0
+godaddy.shopper 14.0.0
+godaddy.shopper.customerId 14.0.0
+godaddy.shopper.id 14.0.0
+godaddy.shopper.marketId 14.0.0

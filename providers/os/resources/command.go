@@ -14,6 +14,17 @@ import (
 type mqlCommandInternal struct {
 	lock             sync.Mutex
 	commandIsRunning bool
+	// exitLock is held by waitExitcode
+	exitLock sync.Mutex
+}
+
+// waitExitcode returns the exit code, waiting for a caller that is already
+// running the command through waitExitcode. Fields are computed concurrently,
+// and a plain GetExitcode answers the second caller with plugin.NotReady.
+func (c *mqlCommand) waitExitcode() *plugin.TValue[int64] {
+	c.exitLock.Lock()
+	defer c.exitLock.Unlock()
+	return c.GetExitcode()
 }
 
 func (c *mqlCommand) id() (string, error) {

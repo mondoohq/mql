@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/rs/zerolog/log"
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
@@ -105,6 +106,41 @@ type instanceSettingsPolicy struct {
 	RawBlobRequestLimitUnauthenticated              *int64 `json:"raw_blob_request_limit_unauthenticated"`
 	AuditEventsAPILimit                             *int64 `json:"audit_events_api_limit"`
 
+	// per-endpoint application rate limits
+	SystemHooksCreateLimit                       *int64  `json:"system_hooks_create_limit"`
+	GroupHooksCreateLimit                        *int64  `json:"group_hooks_create_limit"`
+	ProjectHooksCreateLimit                      *int64  `json:"project_hooks_create_limit"`
+	MembersDeleteLimit                           *int64  `json:"members_delete_limit"`
+	RunnerManagerCreationLimit                   *int64  `json:"runner_manager_creation_limit"`
+	ProjectRelationsExportLimit                  *int64  `json:"project_relations_export_limit"`
+	ProjectRelationsExportDownloadLimit          *int64  `json:"project_relations_export_download_limit"`
+	GroupRelationsExportLimit                    *int64  `json:"group_relations_export_limit"`
+	GroupRelationsExportDownloadLimit            *int64  `json:"group_relations_export_download_limit"`
+	ProjectRepositoriesBlameLimit                *int64  `json:"project_repositories_blame_limit"`
+	ProjectRepositoriesBlameUnauthenticatedLimit *int64  `json:"project_repositories_blame_unauthenticated_limit"`
+	GitHubGistsImportLimit                       *int64  `json:"github_gists_import_limit"`
+	GroupsAPILimit                               *int64  `json:"groups_api_limit"`
+	GroupAPILimit                                *int64  `json:"group_api_limit"`
+	GroupProjectsAPILimit                        *int64  `json:"group_projects_api_limit"`
+	GroupInvitedGroupsAPILimit                   *int64  `json:"group_invited_groups_api_limit"`
+	GroupSharedGroupsAPILimit                    *int64  `json:"group_shared_groups_api_limit"`
+	GroupArchiveUnarchiveAPILimit                *int64  `json:"group_archive_unarchive_api_limit"`
+	ProjectsAPILimit                             *int64  `json:"projects_api_limit"`
+	ProjectAPILimit                              *int64  `json:"project_api_limit"`
+	ProjectMembersAPILimit                       *int64  `json:"project_members_api_limit"`
+	ProjectInvitedGroupsAPILimit                 *int64  `json:"project_invited_groups_api_limit"`
+	UserProjectsAPILimit                         *int64  `json:"user_projects_api_limit"`
+	UserContributedProjectsAPILimit              *int64  `json:"user_contributed_projects_api_limit"`
+	UserStarredProjectsAPILimit                  *int64  `json:"user_starred_projects_api_limit"`
+	CreateOrganizationAPILimit                   *int64  `json:"create_organization_api_limit"`
+	NotesCreateLimit                             *int64  `json:"notes_create_limit"`
+	NotesUpdateLimit                             *int64  `json:"notes_update_limit"`
+	DiscussionsResolveLimit                      *int64  `json:"discussions_resolve_limit"`
+	DraftNotesCreateLimit                        *int64  `json:"draft_notes_create_limit"`
+	MergeRequestsCreateLimit                     *int64  `json:"merge_requests_create_limit"`
+	JobCancelLimitPerUserProject                 *int64  `json:"job_cancel_limit_per_user_project"`
+	NotesCreateLimitAllowlistRaw                 *string `json:"notes_create_limit_allowlist_raw"`
+
 	// visibility, sign-up, and account lifecycle
 	RestrictedVisibilityLevels      []string `json:"restricted_visibility_levels"`
 	DisablePersonalAccessTokens     *bool    `json:"disable_personal_access_tokens"`
@@ -121,9 +157,10 @@ type instanceSettingsPolicy struct {
 	PreventMergeRequestsCommittersApproval *bool `json:"prevent_merge_requests_committers_approval"`
 
 	// directory-driven membership
-	LockMembershipsToLDAP        *bool `json:"lock_memberships_to_ldap"`
-	LockMembershipsToSAML        *bool `json:"lock_memberships_to_saml"`
-	AllowGroupOwnersToManageLDAP *bool `json:"allow_group_owners_to_manage_ldap"`
+	LockMembershipsToLDAP            *bool `json:"lock_memberships_to_ldap"`
+	LockMembershipsToSAML            *bool `json:"lock_memberships_to_saml"`
+	AllowGroupOwnersToManageLDAP     *bool `json:"allow_group_owners_to_manage_ldap"`
+	MemberPromotionManagementEnabled *bool `json:"enable_member_promotion_management"`
 
 	// runners, outbound requests, and integrations
 	ValidRunnerRegistrars          []string `json:"valid_runner_registrars"`
@@ -234,6 +271,44 @@ func setInstanceSettingsPolicyArgs(args map[string]*llx.RawData, p *instanceSett
 	args["rawBlobRequestLimitUnauthenticated"] = llx.IntDataPtr(p.RawBlobRequestLimitUnauthenticated)
 	args["auditEventsApiLimit"] = llx.IntDataPtr(p.AuditEventsAPILimit)
 
+	args["systemHooksCreateLimit"] = llx.IntDataPtr(p.SystemHooksCreateLimit)
+	args["groupHooksCreateLimit"] = llx.IntDataPtr(p.GroupHooksCreateLimit)
+	args["projectHooksCreateLimit"] = llx.IntDataPtr(p.ProjectHooksCreateLimit)
+	args["membersDeleteLimit"] = llx.IntDataPtr(p.MembersDeleteLimit)
+	args["runnerManagerCreationLimit"] = llx.IntDataPtr(p.RunnerManagerCreationLimit)
+	args["projectRelationsExportLimit"] = llx.IntDataPtr(p.ProjectRelationsExportLimit)
+	args["projectRelationsExportDownloadLimit"] = llx.IntDataPtr(p.ProjectRelationsExportDownloadLimit)
+	args["groupRelationsExportLimit"] = llx.IntDataPtr(p.GroupRelationsExportLimit)
+	args["groupRelationsExportDownloadLimit"] = llx.IntDataPtr(p.GroupRelationsExportDownloadLimit)
+	args["projectRepositoriesBlameLimit"] = llx.IntDataPtr(p.ProjectRepositoriesBlameLimit)
+	args["projectRepositoriesBlameUnauthenticatedLimit"] = llx.IntDataPtr(p.ProjectRepositoriesBlameUnauthenticatedLimit)
+	args["githubGistsImportLimit"] = llx.IntDataPtr(p.GitHubGistsImportLimit)
+	args["groupsApiLimit"] = llx.IntDataPtr(p.GroupsAPILimit)
+	args["groupApiLimit"] = llx.IntDataPtr(p.GroupAPILimit)
+	args["groupProjectsApiLimit"] = llx.IntDataPtr(p.GroupProjectsAPILimit)
+	args["groupInvitedGroupsApiLimit"] = llx.IntDataPtr(p.GroupInvitedGroupsAPILimit)
+	args["groupSharedGroupsApiLimit"] = llx.IntDataPtr(p.GroupSharedGroupsAPILimit)
+	args["groupArchiveUnarchiveApiLimit"] = llx.IntDataPtr(p.GroupArchiveUnarchiveAPILimit)
+	args["projectsApiLimit"] = llx.IntDataPtr(p.ProjectsAPILimit)
+	args["projectApiLimit"] = llx.IntDataPtr(p.ProjectAPILimit)
+	args["projectMembersApiLimit"] = llx.IntDataPtr(p.ProjectMembersAPILimit)
+	args["projectInvitedGroupsApiLimit"] = llx.IntDataPtr(p.ProjectInvitedGroupsAPILimit)
+	args["userProjectsApiLimit"] = llx.IntDataPtr(p.UserProjectsAPILimit)
+	args["userContributedProjectsApiLimit"] = llx.IntDataPtr(p.UserContributedProjectsAPILimit)
+	args["userStarredProjectsApiLimit"] = llx.IntDataPtr(p.UserStarredProjectsAPILimit)
+	args["createOrganizationApiLimit"] = llx.IntDataPtr(p.CreateOrganizationAPILimit)
+	args["notesCreateLimit"] = llx.IntDataPtr(p.NotesCreateLimit)
+	args["notesUpdateLimit"] = llx.IntDataPtr(p.NotesUpdateLimit)
+	args["discussionsResolveLimit"] = llx.IntDataPtr(p.DiscussionsResolveLimit)
+	args["draftNotesCreateLimit"] = llx.IntDataPtr(p.DraftNotesCreateLimit)
+	args["mergeRequestsCreateLimit"] = llx.IntDataPtr(p.MergeRequestsCreateLimit)
+	args["jobCancelLimitPerUserProject"] = llx.IntDataPtr(p.JobCancelLimitPerUserProject)
+	if p.NotesCreateLimitAllowlistRaw == nil {
+		args["notesCreateLimitAllowlist"] = llx.NilData
+	} else {
+		args["notesCreateLimitAllowlist"] = stringsOrNull(splitUsernameList(*p.NotesCreateLimitAllowlistRaw))
+	}
+
 	args["restrictedVisibilityLevels"] = stringsOrNull(p.RestrictedVisibilityLevels)
 	args["disablePersonalAccessTokens"] = llx.BoolDataPtr(p.DisablePersonalAccessTokens)
 	args["maxSshKeyLifetime"] = llx.IntDataPtr(p.MaxSSHKeyLifetime)
@@ -250,6 +325,7 @@ func setInstanceSettingsPolicyArgs(args map[string]*llx.RawData, p *instanceSett
 	args["lockMembershipsToLdap"] = llx.BoolDataPtr(p.LockMembershipsToLDAP)
 	args["lockMembershipsToSaml"] = llx.BoolDataPtr(p.LockMembershipsToSAML)
 	args["allowGroupOwnersToManageLdap"] = llx.BoolDataPtr(p.AllowGroupOwnersToManageLDAP)
+	args["memberPromotionManagementEnabled"] = llx.BoolDataPtr(p.MemberPromotionManagementEnabled)
 
 	args["validRunnerRegistrars"] = stringsOrNull(p.ValidRunnerRegistrars)
 	args["dnsRebindingProtectionEnabled"] = llx.BoolDataPtr(p.DNSRebindingProtectionEnabled)
@@ -277,6 +353,14 @@ func setInstanceSettingsPolicyArgs(args map[string]*llx.RawData, p *instanceSett
 	} else {
 		args["defaultBranchProtection"] = llx.DictData(branchProtectionDefaultsToDict(p.DefaultBranchProtectionDefaults))
 	}
+}
+
+// splitUsernameList splits a username list that GitLab stores as one string,
+// with entries separated by commas, newlines, or other whitespace.
+func splitUsernameList(value string) []string {
+	return strings.FieldsFunc(value, func(r rune) bool {
+		return r == ',' || unicode.IsSpace(r)
+	})
 }
 
 //

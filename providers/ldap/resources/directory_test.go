@@ -1,0 +1,225 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+package resources
+
+import (
+	"errors"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+)
+
+func testUser(dn, uid, policyDN string) *mqlLdapUser {
+	u := &mqlLdapUser{}
+	u.Dn = plugin.TValue[string]{Data: dn, State: plugin.StateIsSet}
+	u.Uid = plugin.TValue[string]{Data: uid, State: plugin.StateIsSet}
+	u.normDN = normalizeDN(dn)
+	u.policyDN = normalizeDN(policyDN)
+	return u
+}
+
+func testGroup(dn string, memberDNs, memberUIDs []string) *mqlLdapGroup {
+	g := &mqlLdapGroup{}
+	g.GidNumber = plugin.TValue[int64]{State: plugin.StateIsSet | plugin.StateIsNull}
+	g.Dn = plugin.TValue[string]{Data: dn, State: plugin.StateIsSet}
+	g.normDN = normalizeDN(dn)
+	g.memberDNs = memberDNs
+	g.memberUIDs = memberUIDs
+	return g
+}
+
+func testPolicy(dn string, isDefault bool) *mqlLdapPasswordPolicy {
+	p := &mqlLdapPasswordPolicy{}
+	p.Dn = plugin.TValue[string]{Data: dn, State: plugin.StateIsSet}
+	p.IsDefault = plugin.TValue[bool]{Data: isDefault, State: plugin.StateIsSet}
+	p.normDN = normalizeDN(dn)
+	return p
+}
+
+// Measured: the OpenLDAP slapd 2.6.10 test directory, 2026-12-18: admins
+// names alice and a deleted entry, staff nests admins with uniqueMember, and
+// the posixGroup unix lists uids.
+func TestBuildIndex(t *testing.T) {
+	alice := testUser("uid=alice,ou=people,dc=example,dc=org", "alice", "")
+	bob := testUser("uid=bob,ou=people,dc=example,dc=org", "bob", "")
+	svc := testUser("uid=svc-backup,ou=people,dc=example,dc=org", "svc-backup", "cn=service-accounts,ou=policies,dc=example,dc=org")
+
+	admins := testGroup("cn=admins,ou=groups,dc=example,dc=org",
+		[]string{"uid=alice,ou=people,dc=example,dc=org", "uid=deleted,ou=people,dc=example,dc=org"}, nil)
+	staff := testGroup("cn=staff,ou=groups,dc=example,dc=org",
+		[]string{"UID=bob,OU=people,DC=example,DC=org", "cn=admins,ou=groups,dc=example,dc=org"}, nil)
+	unix := testGroup("cn=unix,ou=groups,dc=example,dc=org", nil, []string{"alice", "svc-backup", "ghost"})
+
+	idx := buildIndex([]*mqlLdapUser{alice, bob, svc}, []*mqlLdapGroup{admins, staff, unix})
+
+	assert.Equal(t, []*mqlLdapUser{alice}, idx.members[admins.normDN].users)
+	assert.Equal(t, []string{"uid=deleted,ou=people,dc=example,dc=org"}, idx.members[admins.normDN].unresolved)
+
+	assert.Equal(t, []*mqlLdapUser{bob}, idx.members[staff.normDN].users, "DNs match regardless of case")
+	assert.Equal(t, []*mqlLdapGroup{admins}, idx.members[staff.normDN].groups)
+	assert.Empty(t, idx.members[staff.normDN].unresolved)
+
+	assert.Equal(t, []*mqlLdapUser{alice, svc}, idx.members[unix.normDN].users)
+	assert.Equal(t, []string{"ghost"}, idx.members[unix.normDN].unresolved)
+
+	assert.Equal(t, []*mqlLdapGroup{admins, unix}, idx.groupsOfUser[alice.normDN])
+	assert.Equal(t, []*mqlLdapGroup{staff}, idx.groupsOfUser[bob.normDN])
+}
+
+// Synthetic: a user listed both by DN and by memberUid in one group counts
+// once; no target showed this.
+func TestBuildIndexEdgeCases(t *testing.T) {
+	alice := testUser("uid=alice,dc=x", "alice", "")
+	both := testGroup("cn=both,dc=x", []string{"uid=alice,dc=x"}, []string{"alice"})
+
+	idx := buildIndex([]*mqlLdapUser{alice}, []*mqlLdapGroup{both})
+	require.Len(t, idx.members[both.normDN].users, 1)
+	assert.Len(t, idx.groupsOfUser[alice.normDN], 1)
+}
+
+// Synthetic: POSIX groups matched by gidNumber and Active Directory groups by
+// SID, in another letter case than the user's; no target showed these.
+func TestPrimaryGroup(t *testing.T) {
+	setGID := func(g *mqlLdapGroup, gid int64) *mqlLdapGroup {
+		g.GidNumber = plugin.TValue[int64]{Data: gid, State: plugin.StateIsSet}
+		return g
+	}
+	staff := setGID(testGroup("cn=staff,dc=x", nil, nil), 100)
+	other := setGID(testGroup("cn=other-staff,dc=x", nil, nil), 100)
+	noGID := testGroup("cn=nogid,dc=x", nil, nil)
+	domainUsers := testGroup("CN=Domain Users,CN=Users,DC=x", nil, nil)
+	domainUsers.sid = "S-1-5-21-1-2-3-513"
+
+	idx := buildIndex(nil, []*mqlLdapGroup{noGID, staff, other, domainUsers})
+
+	posix := testUser("uid=alice,dc=x", "alice", "")
+	posix.GidNumber = plugin.TValue[int64]{Data: 100, State: plugin.StateIsSet}
+	assert.Same(t, staff, idx.primaryGroup(posix), "the first group with the gidNumber wins")
+
+	posix.GidNumber = plugin.TValue[int64]{Data: 0, State: plugin.StateIsSet}
+	assert.Nil(t, idx.primaryGroup(posix), "gidNumber 0 names no group here")
+
+	posix.GidNumber = plugin.TValue[int64]{State: plugin.StateIsSet | plugin.StateIsNull}
+	assert.Nil(t, idx.primaryGroup(posix), "no gidNumber")
+
+	ad := testUser("CN=carol,DC=x", "carol", "")
+	ad.primaryGroupSID = "s-1-5-21-1-2-3-513"
+	assert.Same(t, domainUsers, idx.primaryGroup(ad))
+	ad.primaryGroupSID = "S-1-5-21-1-2-3-512"
+	assert.Nil(t, idx.primaryGroup(ad), "Domain Admins is not under the base DN")
+}
+
+// Synthetic: policy resolution for a named policy, the default, an unreadable
+// named policy and an unreadable default; no target showed the refusals.
+func TestPolicyIndex(t *testing.T) {
+	def := testPolicy("cn=default,ou=policies,dc=example,dc=org", true)
+	service := testPolicy("cn=service-accounts,ou=policies,dc=example,dc=org", false)
+	pi := newPolicyIndex([]*mqlLdapPasswordPolicy{def, service}, nil)
+
+	p, err := pi.effective("")
+	require.NoError(t, err)
+	assert.Same(t, def, p)
+	p, err = pi.effective(normalizeDN("CN=service-accounts,OU=policies,DC=example,DC=org"))
+	require.NoError(t, err)
+	assert.Same(t, service, p)
+
+	_, err = pi.effective(normalizeDN("cn=unreadable,dc=x"))
+	assert.ErrorIs(t, err, llx.ErrNotFound, "a named policy the credentials cannot read is an error, not null")
+
+	// No default policy exists: null.
+	p, err = newPolicyIndex([]*mqlLdapPasswordPolicy{service}, nil).effective("")
+	require.NoError(t, err)
+	assert.Nil(t, p)
+
+	// The configuration backend refused: the reason, not null.
+	refused := llx.Forbidden(errors.New("insufficient access"))
+	_, err = newPolicyIndex([]*mqlLdapPasswordPolicy{service}, refused).effective("")
+	assert.ErrorIs(t, err, llx.ErrForbidden)
+
+	// A default found elsewhere wins over a refused configuration backend.
+	p, err = newPolicyIndex([]*mqlLdapPasswordPolicy{def}, refused).effective("")
+	require.NoError(t, err)
+	assert.Same(t, def, p)
+}
+
+// Synthetic: ppolicy lockout durations from
+// https://datatracker.ietf.org/doc/html/draft-behera-ldap-password-policy-11#section-5.2.10;
+// no target showed an elapsed lock.
+func TestPPolicyLockActive(t *testing.T) {
+	lockedAt := mustTime(t, "2026-12-18T10:00:00Z")
+	dur := func(n int64) plugin.TValue[int64] {
+		return plugin.TValue[int64]{Data: n, State: plugin.StateIsSet}
+	}
+	assert.True(t, ppolicyLockActive(lockedAt, dur(1800), lockedAt.Add(10*time.Minute)))
+	assert.False(t, ppolicyLockActive(lockedAt, dur(1800), lockedAt.Add(31*time.Minute)), "the lockout duration has passed")
+	assert.True(t, ppolicyLockActive(lockedAt, dur(0), lockedAt.Add(24*time.Hour)), "0 locks until an administrator unlocks")
+	assert.True(t, ppolicyLockActive(lockedAt, plugin.TValue[int64]{State: plugin.StateIsSet | plugin.StateIsNull}, lockedAt.Add(24*time.Hour)),
+		"a policy without pwdLockoutDuration locks until an administrator unlocks")
+}
+
+// Synthetic: DN lookups in a cached list, in another letter case and for a
+// DN the list does not have.
+func TestLookupDN(t *testing.T) {
+	alice := testUser("uid=alice,ou=people,dc=example,dc=org", "alice", "")
+	bob := testUser("uid=bob,ou=people,dc=example,dc=org", "bob", "")
+	norm := func(u *mqlLdapUser) string { return u.normDN }
+	var lock sync.Mutex
+	var cache map[string]*mqlLdapUser
+
+	got, err := lookupDN(&lock, &cache, "ldap.user", []any{alice, bob}, "UID=Bob, OU=People, DC=example, DC=org", norm)
+	require.NoError(t, err)
+	assert.Same(t, bob, got)
+
+	_, err = lookupDN(&lock, &cache, "ldap.user", []any{alice, bob}, "uid=carol,ou=people,dc=example,dc=org", norm)
+	assert.ErrorContains(t, err, "not found")
+
+	// The map is built once: a later call reads it, not the list.
+	got, err = lookupDN(&lock, &cache, "ldap.user", nil, "uid=alice,ou=people,dc=example,dc=org", norm)
+	require.NoError(t, err)
+	assert.Same(t, alice, got)
+}
+
+// Synthetic: users filed under every DN above them, including a DN with an
+// escaped comma; no target showed this.
+func TestBucketByAncestor(t *testing.T) {
+	alice := testUser("uid=alice,ou=people,dc=example,dc=org", "alice", "")
+	bob := testUser("uid=bob,ou=admins,ou=people,dc=example,dc=org", "bob", "")
+	doe := testUser(`cn=Doe\, John,ou=Sales\, EMEA,dc=example,dc=org`, "doe", "")
+	b := bucketByAncestor([]any{alice, bob, doe}, func(u *mqlLdapUser) string { return u.Dn.Data })
+
+	assert.Equal(t, []*mqlLdapUser{alice, bob}, b["ou=people,dc=example,dc=org"])
+	assert.Equal(t, []*mqlLdapUser{bob}, b["ou=admins,ou=people,dc=example,dc=org"])
+	assert.Equal(t, []*mqlLdapUser{alice, bob, doe}, b["dc=example,dc=org"])
+	assert.Equal(t, []*mqlLdapUser{doe}, b[normalizeDN(`ou=Sales\, EMEA,dc=example,dc=org`)])
+	assert.Empty(t, b[alice.normDN], "an entry is not below itself")
+}
+
+// Synthetic: nested groups with a cycle (admins in staff, staff in admins)
+// and a second path to the same group; no target showed the cycle.
+func TestTransitiveMembership(t *testing.T) {
+	alice := testUser("uid=alice,dc=x", "alice", "")
+	bob := testUser("uid=bob,dc=x", "bob", "")
+	carol := testUser("uid=carol,dc=x", "carol", "")
+
+	admins := testGroup("cn=admins,dc=x", []string{"uid=alice,dc=x", "cn=staff,dc=x"}, nil)
+	staff := testGroup("cn=staff,dc=x", []string{"uid=bob,dc=x", "cn=admins,dc=x"}, nil)
+	everyone := testGroup("cn=everyone,dc=x", []string{"cn=staff,dc=x", "cn=admins,dc=x", "uid=carol,dc=x"}, nil)
+	lonely := testGroup("cn=lonely,dc=x", nil, nil)
+
+	idx := buildIndex([]*mqlLdapUser{alice, bob, carol}, []*mqlLdapGroup{admins, staff, everyone, lonely})
+
+	assert.Equal(t, []*mqlLdapUser{alice, bob}, idx.allMembersOfGroup(admins.normDN))
+	assert.Equal(t, []*mqlLdapUser{bob, alice}, idx.allMembersOfGroup(staff.normDN))
+	assert.Equal(t, []*mqlLdapUser{carol, bob, alice}, idx.allMembersOfGroup(everyone.normDN))
+	assert.Empty(t, idx.allMembersOfGroup(lonely.normDN))
+
+	assert.Equal(t, []*mqlLdapGroup{admins, staff, everyone}, idx.allGroupsOfUser(alice.normDN))
+	assert.Equal(t, []*mqlLdapGroup{everyone}, idx.allGroupsOfUser(carol.normDN))
+	assert.Empty(t, idx.allGroupsOfUser(normalizeDN("uid=nobody,dc=x")))
+}

@@ -1,0 +1,626 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+import core
+
+option provider = "go.mondoo.com/mql/providers/nomad"
+option go_package = "go.mondoo.com/mql/providers/nomad/resources"
+option root = "nomad"
+
+// HashiCorp Nomad cluster
+//
+// A Nomad cluster, read through the HTTP API of one agent with an ACL token.
+// `nomad.agent` gives the security configuration of that agent (ACLs, TLS,
+// gossip encryption), `servers` and `regions` the members of the cluster, and the ACL
+// lists (`aclPolicies`, `aclRoles`, `aclTokens`, `aclAuthMethods`,
+// `aclBindingRules`) who may do what. `namespaces`, `nodePools`, `jobs` and
+// `nodes` describe the workloads and the client nodes that run them, and
+// `sentinelPolicies` the Sentinel policies of a Nomad Enterprise cluster. No
+// field returns a secret value.
+nomad @root {
+  // Address of the agent the connection was made to
+  address() string
+  // Region the connection queries
+  //
+  // The region given with --region or NOMAD_REGION, else the region of the
+  // agent the connection was made to.
+  region() string
+  // Names of the regions of the cluster
+  regions() []string
+  // Server members of the cluster, in all regions
+  servers() []nomad.server
+  // ACL policies
+  aclPolicies() []nomad.aclPolicy
+  // ACL roles
+  aclRoles() []nomad.aclRole
+  // ACL tokens
+  //
+  // The list carries the accessor ID, type, policies and expiry of each token,
+  // never its secret ID.
+  aclTokens() []nomad.aclToken
+  // ACL auth methods, for SSO login with OIDC or JWT
+  aclAuthMethods() []nomad.aclAuthMethod
+  // ACL binding rules, which map the claims of an SSO login to roles and policies
+  aclBindingRules() []nomad.aclBindingRule
+  // Namespaces
+  namespaces() []nomad.namespace
+  // Node pools
+  nodePools() []nomad.nodePool
+  // Jobs in all namespaces the token can read
+  //
+  // Limited to one namespace when the connection was made with --namespace.
+  jobs() []nomad.job
+  // Client nodes
+  nodes() []nomad.node
+  // Sentinel policies
+  //
+  // Sentinel is a Nomad Enterprise feature. On Nomad Community Edition the
+  // field returns a not-applicable error.
+  sentinelPolicies() []nomad.sentinelPolicy
+}
+
+// Nomad agent
+//
+// The agent the connection was made to, as it describes itself on
+// /v1/agent/self: its name, region, datacenter and version, whether it runs as
+// server or client, and its security configuration. `aclEnabled`,
+// `tlsHttpEnabled`, `tlsRpcEnabled`, `tlsVerifyServerHostname` and
+// `gossipEncryptionEnabled` are the usual hardening checks. Reading it needs
+// the agent:read ACL capability.
+nomad.agent @defaults("name region version") {
+  // Name of the agent
+  name string
+  // Region of the agent
+  region string
+  // Datacenter of the agent
+  datacenter string
+  // Version of Nomad the agent runs
+  version string
+  // Whether the agent runs as server
+  serverEnabled bool
+  // Whether the agent runs as client
+  clientEnabled bool
+  // Whether the agent runs in development mode
+  //
+  // A dev agent keeps its state in memory and should never serve a real
+  // cluster.
+  devMode bool
+  // Whether the debug endpoints are enabled
+  //
+  // The debug endpoints expose profiling data over HTTP.
+  debugEnabled bool
+  // Whether ACLs are enforced
+  aclEnabled bool
+  // Default time to live of the ACL tokens, in seconds
+  aclTokenTtlSeconds int
+  // Minimum expiration time to live of the ACL tokens, in seconds
+  aclTokenMinExpirationTtlSeconds int
+  // Maximum expiration time to live of the ACL tokens, in seconds
+  aclTokenMaxExpirationTtlSeconds int
+  // Whether the HTTP API is served over TLS
+  tlsHttpEnabled bool
+  // Whether RPC between agents uses TLS
+  tlsRpcEnabled bool
+  // Whether agents verify the hostname of the server certificate
+  //
+  // Without it any certificate signed by the CA can act as a server, so a
+  // compromised client can join as one.
+  tlsVerifyServerHostname bool
+  // Whether the HTTP API requires a client certificate
+  tlsVerifyHttpsClient bool
+  // Minimum TLS version, for example tls12
+  //
+  // Empty when the agent uses the default.
+  tlsMinVersion string
+  // Whether the agent serves RPC to agents that do not use TLS yet
+  //
+  // Meant for the move to TLS only; it leaves RPC open without TLS.
+  tlsRpcUpgradeMode bool
+  // Whether gossip between servers is encrypted
+  //
+  // Read from the serf state the server reports. Null on an agent that runs
+  // as client only, since clients do not gossip.
+  gossipEncryptionEnabled() bool
+  // Whether audit logging is enabled
+  //
+  // Audit logging is a Nomad Enterprise feature.
+  auditEnabled bool
+  // Number of servers the agent waits for before it bootstraps the cluster
+  bootstrapExpect int
+  // Region whose ACL policies, roles and global tokens all regions replicate
+  authoritativeRegion string
+  // Server member the agent runs as
+  //
+  // Null when the agent runs as client only.
+  server() nomad.server
+}
+
+// Nomad server
+//
+// A server member of the cluster, from /v1/agent/members: its name, address,
+// region, datacenter, gossip status and the Nomad version it runs. The `name`
+// carries the region, for example `server-1.global`.
+private nomad.server @defaults("name region status version") {
+  // Name of the server
+  name string
+  // Address the server gossips on
+  address string
+  // Gossip port
+  port int
+  // Gossip status, one of alive, leaving, left or failed
+  status string
+  // Region of the server
+  region string
+  // Datacenter of the server
+  datacenter string
+  // Version of Nomad the server runs
+  version string
+  // Raft protocol version of the server
+  raftVersion string
+  // Whether the server was started in bootstrap mode
+  bootstrap bool
+  // Number of servers the server waits for before it bootstraps the cluster
+  bootstrapExpect int
+  // Tags the server gossips
+  tags map[string]string
+}
+
+// Nomad ACL policy
+//
+// A named set of rules that grants capabilities on namespaces, node pools,
+// host volumes, variables and the agent, node, operator, quota and plugin
+// APIs. `rules` is the HCL source, `writeScopes` lists the scopes where the
+// policy grants more than read, so `nomad.aclPolicies.where(name ==
+// "anonymous").all(writeScopes.length == 0)` checks the policy of
+// unauthenticated requests. A policy tied to a job, through `job`, is a
+// workload identity policy. `tokens` and `roles` list who links to the policy,
+// so `nomad.aclPolicies.where(tokens.length == 0 && roles.length == 0)` finds
+// policies nothing uses.
+nomad.aclPolicy @defaults("name") {
+  init(name string)
+  // Name of the policy
+  name string
+  // Description of the policy
+  description string
+  // Rules of the policy, as HCL
+  rules() string
+  // Scopes where the policy grants more than read access
+  //
+  // Each entry names a scope of the rules: `namespace:<name>`,
+  // `namespace:<name>/variables:<path>`, `node_pool:<name>`,
+  // `host_volume:<name>`, `agent`, `node`, `operator`, `quota` or `plugin`. A
+  // scope counts as write when its policy is write or scale, or when it lists a
+  // capability that changes state (submit-job, alloc-exec, alloc-node-exec,
+  // dispatch-job, a variables write or destroy, and the like). An empty list
+  // means a read-only policy.
+  writeScopes() []string
+  // Job whose workload identity the policy applies to
+  //
+  // Null when the policy is not tied to a job.
+  job() nomad.job
+  // Task group of the job the policy applies to
+  //
+  // Empty when the policy applies to the whole job.
+  jobGroup string
+  // Task of the job the policy applies to
+  //
+  // Empty when the policy applies to the whole task group or job.
+  jobTask string
+  // ACL tokens that link to the policy directly
+  tokens() []nomad.aclToken
+  // ACL roles that include the policy
+  roles() []nomad.aclRole
+  // Raft index at which the policy was created
+  createIndex int
+  // Raft index at which the policy was last changed
+  modifyIndex int
+}
+
+// Nomad ACL role
+//
+// A named group of ACL policies that tokens and binding rules can link to,
+// instead of naming each policy. The `id` or `name` field selects a role, for
+// example `nomad.aclRole(name: "ops")`.
+nomad.aclRole @defaults("name") {
+  init(id? string, name? string)
+  // ID of the role
+  id string
+  // Name of the role
+  name string
+  // Description of the role
+  description string
+  // Policies of the role
+  policies() []nomad.aclPolicy
+  // ACL tokens that link to the role
+  tokens() []nomad.aclToken
+  // Raft index at which the role was created
+  createIndex int
+  // Raft index at which the role was last changed
+  modifyIndex int
+}
+
+// Nomad ACL token
+//
+// An ACL token, identified by its accessor ID. `type` is client or management;
+// a management token bypasses every policy. `policies` and `roles` give the
+// grants of a client token, `global` whether it is replicated to all regions,
+// and `expiresAt` when it expires, null for a token that never does. The
+// secret ID is never read. The `accessorId` field selects a token, for example
+// `nomad.aclToken(accessorId: "8176afd3-772d-0b71-8f85-7fa5d903e9d4")`.
+nomad.aclToken @defaults("name type") {
+  init(accessorId string)
+  // Accessor ID of the token, its public identifier
+  accessorId string
+  // Name of the token
+  name string
+  // Type of the token, client or management
+  type string
+  // Whether the token is replicated to all regions
+  global bool
+  // Policies the token links to directly
+  policies() []nomad.aclPolicy
+  // Roles the token links to
+  roles() []nomad.aclRole
+  // Time the token was created
+  createdAt time
+  // Time the token expires
+  //
+  // Null when the token never expires.
+  expiresAt time
+  // Raft index at which the token was created
+  createIndex int
+  // Raft index at which the token was last changed
+  modifyIndex int
+}
+
+// Nomad ACL auth method
+//
+// An SSO auth method that exchanges an OIDC or JWT login for a Nomad token.
+// `type` is OIDC or JWT, `isDefault` marks the method the CLI and UI use when
+// none is named, and `maxTokenTtlSeconds` caps the life of the tokens it issues. The
+// OIDC client secret is never returned; `oidcClientSecretSet` says whether one
+// is configured.
+private nomad.aclAuthMethod @defaults("name type") {
+  // Name of the auth method
+  name string
+  // Type of the auth method, OIDC or JWT
+  type string
+  // Whether the auth method is the default
+  isDefault bool
+  // Where the tokens of the auth method are valid, local or global
+  tokenLocality() string
+  // Format of the names of the tokens the auth method issues
+  tokenNameFormat() string
+  // Maximum time to live of the tokens the auth method issues, in seconds
+  maxTokenTtlSeconds() int
+  // OIDC discovery URL
+  oidcDiscoveryUrl() string
+  // OIDC client ID
+  oidcClientId() string
+  // Whether an OIDC client secret is configured
+  oidcClientSecretSet() bool
+  // Whether the OIDC login uses PKCE
+  oidcPkceEnabled() bool
+  // OIDC scopes requested at login
+  oidcScopes() []string
+  // URL of the JSON Web Key Set that validates JWTs
+  jwksUrl() string
+  // Audiences a token must carry
+  boundAudiences() []string
+  // Issuers a token must come from
+  boundIssuers() []string
+  // Redirect URIs allowed at the end of an OIDC login
+  allowedRedirectUris() []string
+  // Algorithms allowed to sign a token
+  signingAlgs() []string
+  // Mapping of token claims to the attributes binding rules select on
+  claimMappings() map[string]string
+  // Mapping of list claims to the attributes binding rules select on
+  listClaimMappings() map[string]string
+  // Binding rules of the auth method
+  bindingRules() []nomad.aclBindingRule
+  // Time the auth method was created
+  createdAt() time
+  // Time the auth method was last changed
+  updatedAt() time
+}
+
+// Nomad ACL binding rule
+//
+// A rule that maps a login through an auth method to a role, a policy or a
+// management token. `selector` picks the logins it applies to, `bindType` is
+// role, policy or management, and `bindName` names the role or policy, and may
+// carry claim templates such as `${value.team}`.
+private nomad.aclBindingRule @defaults("id authMethod.name") {
+  // ID of the binding rule
+  id string
+  // Description of the binding rule
+  description string
+  // Auth method the binding rule applies to
+  authMethod() nomad.aclAuthMethod
+  // Expression that selects the logins the rule applies to
+  //
+  // Empty when the rule applies to every login.
+  selector() string
+  // What the rule binds to, one of role, policy or management
+  bindType() string
+  // Name of the role or policy to bind, may carry claim templates
+  bindName() string
+  // Time the binding rule was created
+  createdAt() time
+  // Time the binding rule was last changed
+  updatedAt() time
+}
+
+// Nomad namespace
+//
+// A namespace that isolates jobs, variables and volumes. `enabledTaskDrivers`
+// and `disabledTaskDrivers` restrict the drivers its jobs may use (for example
+// to keep raw_exec out), the network mode lists restrict its networking, and
+// the node pool settings restrict where its jobs run. The `name` field selects
+// a namespace, for example `nomad.namespace(name: "default")`.
+nomad.namespace @defaults("name") {
+  init(name string)
+  // Name of the namespace
+  name string
+  // Description of the namespace
+  description string
+  // Name of the resource quota of the namespace
+  //
+  // Quotas are a Nomad Enterprise feature. Empty when none is attached.
+  quota string
+  // Metadata of the namespace
+  meta map[string]string
+  // Task drivers jobs in the namespace may use
+  //
+  // Empty when every driver is allowed.
+  enabledTaskDrivers []string
+  // Task drivers jobs in the namespace may not use
+  disabledTaskDrivers []string
+  // Network modes jobs in the namespace may use
+  //
+  // Empty when every mode is allowed.
+  enabledNetworkModes []string
+  // Network modes jobs in the namespace may not use
+  disabledNetworkModes []string
+  // Node pool jobs in the namespace use when they name none
+  defaultNodePool() nomad.nodePool
+  // Node pools jobs in the namespace may use, as glob patterns
+  allowedNodePools []string
+  // Node pools jobs in the namespace may not use, as glob patterns
+  deniedNodePools []string
+  // Jobs in the namespace
+  jobs() []nomad.job
+  // Raft index at which the namespace was created
+  createIndex int
+  // Raft index at which the namespace was last changed
+  modifyIndex int
+}
+
+// Nomad node pool
+//
+// A group of client nodes jobs can be placed on, with its own scheduler
+// settings. The built-in pools are `default` and `all`. The `name` field
+// selects a pool, for example `nomad.nodePool(name: "default")`.
+nomad.nodePool @defaults("name") {
+  init(name string)
+  // Name of the node pool
+  name string
+  // Description of the node pool
+  description string
+  // Metadata of the node pool
+  meta map[string]string
+  // Scheduler algorithm of the node pool, binpack or spread
+  //
+  // Empty when the node pool uses the cluster default.
+  schedulerAlgorithm string
+  // Whether jobs in the node pool may use more memory than they reserve
+  //
+  // Null when the node pool uses the cluster default.
+  memoryOversubscriptionEnabled bool
+  // Client nodes in the node pool
+  nodes() []nomad.node
+  // Jobs that run in the node pool
+  jobs() []nomad.job
+  // Raft index at which the node pool was created
+  createIndex int
+  // Raft index at which the node pool was last changed
+  modifyIndex int
+}
+
+// Nomad job
+//
+// A job, identified by its namespace and ID. `type` is service, batch, system
+// or sysbatch. `taskGroups` gives the groups and tasks the job runs, with the
+// driver, network mode and volumes of each, and `usesRawExec` and
+// `hasPrivilegedTask` summarize the riskiest settings across them. The `id`
+// field selects a job, for example `nomad.job(id: "web")`; when the same ID is
+// used in several namespaces, add the namespace, for example
+// `nomad.job(id: "web", namespaceName: "prod")`.
+nomad.job @defaults("namespace.name id type status") {
+  init(id string, namespaceName? string)
+  // ID of the job, unique within its namespace
+  id string
+  // Name of the job
+  name string
+  // Namespace of the job
+  namespace() nomad.namespace
+  // Type of the job: service, batch, system or sysbatch
+  type string
+  // Status of the job: pending, running or dead
+  status string
+  // Whether the job is marked to stop
+  stop bool
+  // Priority of the job, from 1 to 100
+  priority int
+  // Datacenters the job may run in
+  datacenters []string
+  // Node pool the job runs in
+  nodePool() nomad.nodePool
+  // Whether the job is periodic
+  periodic bool
+  // Whether the job is parameterized and runs when dispatched
+  parameterized bool
+  // Parent job of a dispatched or periodic child job
+  //
+  // Null for a job that has no parent.
+  parent() nomad.job
+  // Metadata of the job
+  meta map[string]string
+  // Time the current version of the job was submitted
+  submittedAt time
+  // Version of the job
+  //
+  // Null when the job reports none.
+  version() int
+  // Task groups of the job
+  taskGroups() []nomad.job.taskGroup
+  // Whether a task of the job uses the raw_exec driver
+  //
+  // raw_exec runs a task without isolation, as the user of the Nomad client.
+  usesRawExec() bool
+  // Whether a task of the job runs a privileged container
+  hasPrivilegedTask() bool
+  // ACL policies tied to the workload identity of the job
+  aclPolicies() []nomad.aclPolicy
+}
+
+// Nomad task group
+//
+// A group of tasks of a job that is placed on one node together. It carries
+// the network mode the group runs in and the volumes the group claims, among
+// them host volumes, which mount a directory of the client node.
+private nomad.job.taskGroup @defaults("name count") {
+  // Name of the task group
+  name string
+  // Number of instances of the group to run
+  count int
+  // Network mode of the group: host, bridge, none or cni/<name>
+  //
+  // Empty when the group has no network block.
+  networkMode string
+  // Metadata of the task group
+  meta map[string]string
+  // Volumes the group claims
+  //
+  // Each entry has the keys name, type (host or csi), source, readOnly,
+  // accessMode, attachmentMode and perAlloc.
+  volumes []dict
+  // Names of the host volumes the group claims
+  hostVolumes []string
+  // Tasks of the group
+  tasks []nomad.job.task
+}
+
+// Nomad task
+//
+// A task of a task group: the driver that runs it (docker, exec, raw_exec,
+// java, podman, ...), the user it runs as, and the security relevant settings
+// of its driver configuration, such as `privileged` and `networkMode` for a
+// container. The rest of the driver configuration and the environment are not
+// returned, since they may carry credentials.
+private nomad.job.task @defaults("name driver") {
+  // Name of the task
+  name string
+  // Driver that runs the task
+  driver string
+  // User the task runs as
+  //
+  // Empty when the driver default is used.
+  user string
+  // Image the task runs, for container drivers
+  image string
+  // Whether the container runs privileged
+  //
+  // Read from the privileged setting of the driver configuration, used by the
+  // docker and podman drivers.
+  privileged bool
+  // Network mode of the container, for example host
+  //
+  // Read from the network_mode setting of the driver configuration. Empty when
+  // the task uses the mode of its group.
+  networkMode string
+  // Linux capabilities added to the container
+  capAdd []string
+  // Host paths the driver mounts into the container
+  //
+  // Read from the volumes setting of the driver configuration, as
+  // `host_path:container_path` entries.
+  driverVolumes []string
+  // Volume mounts of the task
+  //
+  // Each entry has the keys volume, destination, readOnly and propagationMode.
+  volumeMounts []dict
+  // Metadata of the task
+  meta map[string]string
+}
+
+// Nomad client node
+//
+// A client node that runs allocations: its status, scheduling eligibility,
+// datacenter, node pool and Nomad version, and the task drivers it detected.
+// A driver that is disabled in the client configuration is not detected, so
+// `nomad.nodes.none(detectedDrivers.contains("raw_exec"))` checks that no node
+// can run raw_exec.
+private nomad.node @defaults("name status version") {
+  // ID of the node
+  id string
+  // Name of the node
+  name string
+  // Address of the HTTP API of the node
+  address string
+  // Datacenter of the node
+  datacenter string
+  // Class of the node
+  nodeClass string
+  // Node pool of the node
+  nodePool() nomad.nodePool
+  // Version of Nomad the node runs
+  version string
+  // Status of the node: initializing, ready or down
+  status string
+  // Description of the status
+  statusDescription string
+  // Scheduling eligibility: eligible or ineligible
+  schedulingEligibility string
+  // Whether the node is being drained
+  drain bool
+  // Task drivers of the node
+  //
+  // Each entry has the keys name, detected, healthy and healthDescription.
+  drivers []dict
+  // Names of the task drivers the node detected
+  detectedDrivers []string
+  // Whether the HTTP API of the node uses TLS
+  tlsEnabled() bool
+  // Host volumes the node offers
+  //
+  // Each entry has the keys name, path and readOnly.
+  hostVolumes() []dict
+  // Attributes the node fingerprinted, such as the kernel and CPU
+  attributes() map[string]string
+  // Metadata of the node
+  meta() map[string]string
+}
+
+// Nomad Sentinel policy
+//
+// A Sentinel policy of a Nomad Enterprise cluster, checked when a job or
+// volume is submitted. `scope` is the submission it checks, `enforcementLevel`
+// is advisory, soft-mandatory or hard-mandatory, and `policy` its source.
+private nomad.sentinelPolicy @defaults("name enforcementLevel") {
+  // Name of the policy
+  name string
+  // Description of the policy
+  description string
+  // Submission the policy checks: submit-job, submit-host-volume or submit-csi-volume
+  scope string
+  // Enforcement level: advisory, soft-mandatory or hard-mandatory
+  enforcementLevel string
+  // Source of the policy
+  policy() string
+  // Raft index at which the policy was created
+  createIndex int
+  // Raft index at which the policy was last changed
+  modifyIndex int
+}
