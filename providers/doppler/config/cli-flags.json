@@ -4,6 +4,14 @@
       "name": "doppler",
       "flags": [
         {
+          "long": "identity",
+          "type": "String"
+        },
+        {
+          "long": "identity-token-file",
+          "type": "String"
+        },
+        {
           "long": "token",
           "type": "String"
         }

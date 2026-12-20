@@ -46,7 +46,26 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 	if x, ok := flags["token"]; ok && len(x.Value) != 0 {
 		token = string(x.Value)
 	}
-	if token == "" {
+	identity, tokenFile := "", ""
+	if x, ok := flags[connection.OptionIdentity]; ok && len(x.Value) != 0 {
+		identity = string(x.Value)
+	}
+	if x, ok := flags[connection.OptionIdentityTokenFile]; ok && len(x.Value) != 0 {
+		tokenFile = string(x.Value)
+	}
+	if identity != "" || tokenFile != "" {
+		// Workload identity federation: the token comes from the exchange.
+		// DOPPLER_TOKEN in the environment is ignored, a --token flag is an
+		// error.
+		if token != "" {
+			return nil, errors.New("doppler: use either --token or --identity with --identity-token-file, not both")
+		}
+		if identity == "" || tokenFile == "" {
+			return nil, errors.New("doppler: --identity and --identity-token-file must be given together")
+		}
+		conf.Options[connection.OptionIdentity] = identity
+		conf.Options[connection.OptionIdentityTokenFile] = tokenFile
+	} else if token == "" {
 		token = os.Getenv(connection.TokenEnvVar)
 	}
 	if token != "" {

@@ -33,6 +33,7 @@ never read; secrets are listed by name only.
 Examples:
   cnspec shell doppler --token <api_token>
   cnspec scan doppler --token <api_token>
+  cnspec scan doppler --identity <identity_id> --identity-token-file <path>
 
 Notes:
   If you set the ` + connection.TokenEnvVar + ` environment variable, you can omit the token flag.
@@ -46,6 +47,18 @@ Notes:
 					Type:    plugin.FlagType_String,
 					Default: "",
 					Desc:    "Doppler API token (personal or service account token)",
+				},
+				{
+					Long:    "identity",
+					Type:    plugin.FlagType_String,
+					Default: "",
+					Desc:    "Doppler service account identity ID for OIDC authentication (use with --identity-token-file)",
+				},
+				{
+					Long:    "identity-token-file",
+					Type:    plugin.FlagType_String,
+					Default: "",
+					Desc:    "Path to the OIDC identity token file exchanged for a short-lived service account token (use with --identity)",
 				},
 			},
 		},

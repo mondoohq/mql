@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -41,10 +40,15 @@ func IsNotFound(err error) bool {
 }
 
 // Classify wraps an API error in the matching error kind (ADR 046) and returns
-// any other error unchanged.
+// any other error unchanged. An error that already has a kind, or that the
+// token exchange left unclassified on purpose, is returned as is.
 func Classify(err error) error {
 	var apiErr *APIError
-	if !errors.As(err, &apiErr) {
+	if !errors.As(err, &apiErr) || llx.KindOf(err) != llx.ErrorKind_ERROR_KIND_UNSPECIFIED {
+		return err
+	}
+	var exchErr *exchangeError
+	if errors.As(err, &exchErr) {
 		return err
 	}
 	switch {
@@ -99,10 +103,36 @@ func (c *DopplerConnection) Get(ctx context.Context, path string, query url.Valu
 }
 
 func (c *DopplerConnection) do(ctx context.Context, path string, query url.Values) ([]byte, error) {
+	reauthenticated := false
+	for {
+		used, err := c.accessToken(ctx)
+		if err != nil {
+			return nil, err
+		}
+		body, err := c.withRetry(ctx, func() ([]byte, error) {
+			return c.doOnce(ctx, path, query, used)
+		})
+		// A token exchanged through a service account identity can be revoked
+		// or expire early. Exchange once more and repeat the request once.
+		var apiErr *APIError
+		if c.wif != nil && !reauthenticated && errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusUnauthorized {
+			reauthenticated = true
+			if _, err := c.wif.get(ctx, c, used); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		return body, err
+	}
+}
+
+// withRetry runs attempt and repeats it after a rate limit or gateway error
+// (see retryDelay).
+func (c *DopplerConnection) withRetry(ctx context.Context, attempt func() ([]byte, error)) ([]byte, error) {
 	var waited time.Duration
-	for attempt := 0; ; attempt++ {
-		body, err := c.doOnce(ctx, path, query)
-		wait, retry := c.retryDelay(err, attempt)
+	for n := 0; ; n++ {
+		body, err := attempt()
+		wait, retry := c.retryDelay(err, n)
 		if !retry || waited+wait > maxRetryWait {
 			return body, err
 		}
@@ -156,43 +186,12 @@ func (c *DopplerConnection) sleep(ctx context.Context, d time.Duration) error {
 	}
 }
 
-func (c *DopplerConnection) doOnce(ctx context.Context, path string, query url.Values) ([]byte, error) {
+func (c *DopplerConnection) doOnce(ctx context.Context, path string, query url.Values, token string) ([]byte, error) {
 	u := c.baseURL + path
 	if len(query) > 0 {
 		u += "?" + query.Encode()
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Authorization", "Bearer "+c.token)
-	req.Header.Set("Accept", "application/json")
-
-	resp, err := c.client.Do(req)
-	if err != nil {
-		return nil, llx.Unavailable(fmt.Errorf("doppler API %s: %w", path, err))
-	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
-	if err != nil {
-		return nil, fmt.Errorf("doppler API %s: read response: %w", path, err)
-	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		apiErr := &APIError{
-			StatusCode: resp.StatusCode,
-			Path:       path,
-			RetryAfter: parseRetryAfter(resp.Header.Get("Retry-After")),
-		}
-		var envelope struct {
-			Messages []string `json:"messages"`
-		}
-		if json.Unmarshal(body, &envelope) == nil {
-			apiErr.Messages = envelope.Messages
-		}
-		return nil, apiErr
-	}
-	return body, nil
+	return c.send(ctx, http.MethodGet, path, u, token, nil)
 }
 
 // parseRetryAfter reads a Retry-After header given in seconds.

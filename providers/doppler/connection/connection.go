@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -24,6 +25,15 @@ const TokenEnvVar = "DOPPLER_TOKEN"
 // OptionAPIURL overrides the Doppler API base URL (tests and proxies).
 const OptionAPIURL = "api-url"
 
+// OptionIdentity is the id of a Doppler service account identity. With
+// OptionIdentityTokenFile the provider exchanges the workload's OIDC token
+// for a short-lived service account token instead of using a static token.
+const OptionIdentity = "identity"
+
+// OptionIdentityTokenFile is the path of the file that holds the workload's
+// OIDC token. It is read on every exchange.
+const OptionIdentityTokenFile = "identity-token-file"
+
 // DefaultAPIURL is the root of the Doppler REST API.
 const DefaultAPIURL = "https://api.doppler.com"
 
@@ -33,6 +43,7 @@ type DopplerConnection struct {
 	asset *inventory.Asset
 
 	token   string
+	wif     *identityExchange
 	baseURL string
 	client  *http.Client
 
@@ -58,6 +69,19 @@ func NewDopplerConnection(id uint32, asset *inventory.Asset, conf *inventory.Con
 	}
 
 	token := tokenFromConfig(conf)
+	identity, tokenFile := identityFromConfig(conf)
+	if identity != "" || tokenFile != "" {
+		switch {
+		case token != "":
+			return nil, errors.New("doppler: use either a token or --identity with --identity-token-file, not both")
+		case identity == "":
+			return nil, errors.New("doppler: --identity-token-file requires --identity (the service account identity id)")
+		case tokenFile == "":
+			return nil, errors.New("doppler: --identity requires --identity-token-file (the file with the OIDC token)")
+		}
+		conn.wif = newIdentityExchange(identity, tokenFile)
+		return conn, nil
+	}
 	if token == "" {
 		token = os.Getenv(TokenEnvVar)
 	}
@@ -77,6 +101,15 @@ func tokenFromConfig(conf *inventory.Config) string {
 		}
 	}
 	return token
+}
+
+// identityFromConfig returns the service account identity id and the OIDC
+// token file from the connection options.
+func identityFromConfig(conf *inventory.Config) (identity, tokenFile string) {
+	if conf == nil || conf.Options == nil {
+		return "", ""
+	}
+	return strings.TrimSpace(conf.Options[OptionIdentity]), strings.TrimSpace(conf.Options[OptionIdentityTokenFile])
 }
 
 func (c *DopplerConnection) Name() string {
