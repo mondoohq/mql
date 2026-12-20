@@ -73,7 +73,9 @@ func (a *mqlActivedirectory) computers() ([]any, error) {
 	for _, entry := range result {
 		samAccountName := connection.GetStringAttr(entry, "sAMAccountName")
 		dn := connection.GetStringAttr(entry, "distinguishedName")
-		uac := parseInt64Attr(connection.GetStringAttr(entry, "userAccountControl"))
+		// A scan account that may not read userAccountControl gets no value;
+		// the flags are then null, not "enabled with no flags".
+		uac := parseUAC(connection.GetStringAttr(entry, "userAccountControl"))
 
 		// Use dNSHostName as the display name, falling back to sAMAccountName.
 		name := connection.GetStringAttr(entry, "dNSHostName")
@@ -114,11 +116,6 @@ func (a *mqlActivedirectory) computers() ([]any, error) {
 		}
 
 		isStale := daysSinceLastLogon >= 0 && daysSinceLastLogon > 90
-
-		enabled := !uacHasFlag(uac, UACAccountDisable)
-		unconstrainedDelegation := uacHasFlag(uac, UACTrustedForDelegation)
-		isDomainController := uacHasFlag(uac, UACServerTrustAccount)
-		protocolTransition := uacHasFlag(uac, UACTrustedToAuthForDelegation)
 
 		// Constrained delegation
 		delegateTargets := connection.GetStringSliceAttr(entry, "msDS-AllowedToDelegateTo")
@@ -167,7 +164,7 @@ func (a *mqlActivedirectory) computers() ([]any, error) {
 				"name":                         llx.StringData(name),
 				"distinguishedName":            llx.StringData(dn),
 				"sid":                          llx.StringData(sid),
-				"enabled":                      llx.BoolData(enabled),
+				"enabled":                      uacEnabledData(uac),
 				"operatingSystem":              llx.StringData(osName),
 				"operatingSystemVersion":       llx.StringData(osVersion),
 				"operatingSystemServicePack":   llx.StringData(osSP),
@@ -177,8 +174,8 @@ func (a *mqlActivedirectory) computers() ([]any, error) {
 				"passwordAgeDays":              llx.IntData(passwordAgeDays),
 				"daysSinceLastLogon":           llx.IntData(daysSinceLastLogon),
 				"isStale":                      llx.BoolData(isStale),
-				"userAccountControl":           llx.IntData(uac),
-				"unconstrainedDelegation":      llx.BoolData(unconstrainedDelegation),
+				"userAccountControl":           llx.IntDataPtr(uac),
+				"unconstrainedDelegation":      uacFlagData(uac, UACTrustedForDelegation),
 				"constrainedDelegation":        llx.BoolData(constrainedDelegation),
 				"constrainedDelegationTargets": llx.ArrayData(delegateTargetsRaw, types.String),
 				"rbcd":                         llx.BoolData(rbcd),
@@ -188,8 +185,8 @@ func (a *mqlActivedirectory) computers() ([]any, error) {
 				"lapsExpirationTime":           llx.TimeData(lapsExpirationTime),
 				"description":                  llx.StringData(desc),
 				"ouPath":                       llx.StringData(ouPath),
-				"isDomainController":           llx.BoolData(isDomainController),
-				"protocolTransition":           llx.BoolData(protocolTransition),
+				"isDomainController":           uacFlagData(uac, UACServerTrustAccount),
+				"protocolTransition":           uacFlagData(uac, UACTrustedToAuthForDelegation),
 			})
 		if err != nil {
 			return nil, err

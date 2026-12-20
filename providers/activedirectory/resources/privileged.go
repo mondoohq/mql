@@ -22,12 +22,18 @@ type privilegedGroupDef struct {
 	Label string // human-readable name, e.g. "Domain Admins"
 }
 
-// privilegedGroups enumerates the nine well-known privileged groups that
-// security assessments universally flag.
+// ridProtectedUsers is the RID of Protected Users. The group is resolved
+// with the privileged groups so protectedUser can be answered, but it grants
+// no privilege: it restricts its members.
+const ridProtectedUsers = "525"
+
+// privilegedGroups enumerates the eight well-known privileged groups that
+// security assessments universally flag, plus Protected Users (see
+// grantsPrivilege).
 var privilegedGroups = []privilegedGroupDef{
 	// Current-domain groups — SID prefix is the domain SID.
 	{RID: "512", Base: "domain", Label: "Domain Admins"},
-	{RID: "525", Base: "domain", Label: "Protected Users"},
+	{RID: ridProtectedUsers, Base: "domain", Label: "Protected Users"},
 
 	// Forest-root groups — SID prefix is the root domain SID.
 	{RID: "518", Base: "forest", Label: "Schema Admins"},
@@ -39,6 +45,13 @@ var privilegedGroups = []privilegedGroupDef{
 	{RID: "549", Base: "builtin", Label: "Server Operators"},
 	{RID: "550", Base: "builtin", Label: "Print Operators"},
 	{RID: "551", Base: "builtin", Label: "Backup Operators"},
+}
+
+// grantsPrivilege reports whether membership in the group makes an account
+// privileged. Protected Users is the one group in privilegedGroups that
+// does not.
+func (pg privilegedGroupDef) grantsPrivilege() bool {
+	return pg.RID != ridProtectedUsers
 }
 
 func privilegedGroupSID(conn *connection.ActiveDirectoryConnection, pg privilegedGroupDef) (string, error) {
@@ -218,10 +231,13 @@ var ridToField = map[string]string{
 	"525": "ProtectedUsers",
 }
 
-// markPrivileged records a distinguished name in the union set and, when the
-// group has a dedicated set, in that set as well.
+// markPrivileged records a distinguished name in the group's dedicated set,
+// when it has one, and in the union set unless the group is Protected Users,
+// which grants no privilege.
 func markPrivileged(pm *privilegedMemberships, field, dn string) {
-	pm.AllPrivileged[dn] = true
+	if field != "ProtectedUsers" {
+		pm.AllPrivileged[dn] = true
+	}
 
 	switch field {
 	case "DomainAdmins":
@@ -497,7 +513,7 @@ func buildPrivilegedMembershipSets(conn *connection.ActiveDirectoryConnection) (
 			if !ok {
 				continue
 			}
-			if pg.RID != "525" { // Protected Users grants no privilege
+			if pg.grantsPrivilege() {
 				markPrivilegedGroups(conn, pm, pg, groupDN)
 			}
 

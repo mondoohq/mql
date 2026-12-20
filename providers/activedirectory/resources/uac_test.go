@@ -62,3 +62,63 @@ func TestUacHasFlag(t *testing.T) {
 		})
 	}
 }
+
+func TestParseUAC(t *testing.T) {
+	// Measured: Samba 4.22.11 AD DC (cep test bed, pass state), 2026-12-20.
+	// cep-scan (Read all properties) reads Guest as 66082; a plain domain
+	// user, once Pre-Windows 2000 Compatible Access is restricted, gets no
+	// userAccountControl at all.
+	if got := parseUAC("66082"); got == nil || *got != 66082 {
+		t.Errorf("parseUAC(\"66082\") = %v, want 66082", got)
+	}
+	if got := parseUAC(""); got != nil {
+		t.Errorf("parseUAC(\"\") = %d, want nil (attribute not readable)", *got)
+	}
+
+	// Synthetic: trailing NUL, a non-number and an explicit 0; no target
+	// showed these.
+	if got := parseUAC("514\x00"); got == nil || *got != 514 {
+		t.Errorf("parseUAC(\"514\\x00\") = %v, want 514", got)
+	}
+	if got := parseUAC("abc"); got != nil {
+		t.Errorf("parseUAC(\"abc\") = %d, want nil", *got)
+	}
+	if got := parseUAC("0"); got == nil || *got != 0 {
+		t.Errorf("parseUAC(\"0\") = %v, want 0, not nil", got)
+	}
+}
+
+func TestUACFlagData(t *testing.T) {
+	// Measured: Samba 4.22.11 AD DC (cep test bed, pass state), 2026-12-20:
+	// Guest 66082 (ACCOUNTDISABLE | PASSWD_NOTREQD | NORMAL_ACCOUNT |
+	// DONT_EXPIRE_PASSWORD), Administrator 1049088 (NORMAL_ACCOUNT |
+	// NOT_DELEGATED).
+	guest := int64(66082)
+	admin := int64(1049088)
+
+	if v := uacEnabledData(&guest).Value; v != false {
+		t.Errorf("Guest enabled = %v, want false", v)
+	}
+	if v := uacFlagData(&guest, UACDontExpirePassword).Value; v != true {
+		t.Errorf("Guest passwordNeverExpires = %v, want true", v)
+	}
+	if v := uacEnabledData(&admin).Value; v != true {
+		t.Errorf("Administrator enabled = %v, want true", v)
+	}
+	if v := uacFlagData(&admin, UACNotDelegated).Value; v != true {
+		t.Errorf("Administrator sensitiveAndCannotBeDelegated = %v, want true", v)
+	}
+	if v := uacFlagData(&admin, UACDontExpirePassword).Value; v != false {
+		t.Errorf("Administrator passwordNeverExpires = %v, want false", v)
+	}
+
+	// Measured, same target: read by a plain domain user, every account's
+	// userAccountControl is absent. Before the fix the account read as
+	// enabled with no flags; it must be null.
+	if v := uacEnabledData(nil).Value; v != nil {
+		t.Errorf("enabled with unknown UAC = %v, want nil", v)
+	}
+	if v := uacFlagData(nil, UACDontExpirePassword).Value; v != nil {
+		t.Errorf("flag with unknown UAC = %v, want nil", v)
+	}
+}
