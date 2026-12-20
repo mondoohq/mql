@@ -164,7 +164,13 @@ func NewOktaConnection(id uint32, asset *inventory.Asset, conf *inventory.Config
 		)
 
 	case token != "":
-		options = append(options, okta.WithToken(token))
+		// The SDK also reads OKTA_CLIENT_* and ~/.okta/okta.yaml on its own, so
+		// the mode is set explicitly to keep a PrivateKey or Bearer mode from
+		// there from being applied to this token.
+		options = append(options,
+			okta.WithAuthorizationMode("SSWS"),
+			okta.WithToken(token),
+		)
 
 	default:
 		return nil, errors.New("okta requires either an API token (--token or OKTA_API_TOKEN) or service app credentials (--client-id, --private-key, --private-key-id and --scopes)")
