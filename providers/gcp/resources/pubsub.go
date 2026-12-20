@@ -507,10 +507,83 @@ func (g *mqlGcpProjectPubsubService) subscriptions() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		mqlSub, err := CreateResource(g.MqlRuntime, "gcp.project.pubsubService.subscription", map[string]*llx.RawData{
-			"projectId": llx.StringData(projectId),
-			"name":      llx.StringData(lastPathSegment(s.Name)),
-		})
+		mqlSub, err := newPubsubSubscription(g.MqlRuntime, projectId, lastPathSegment(s.Name))
+		if err != nil {
+			return nil, err
+		}
+		subs = append(subs, mqlSub)
+	}
+
+	return subs, nil
+}
+
+// newPubsubSubscription builds the subscription resource the project's
+// subscription list creates, so both paths share one cached resource per id.
+func newPubsubSubscription(runtime *plugin.Runtime, projectId, name string) (plugin.Resource, error) {
+	return CreateResource(runtime, "gcp.project.pubsubService.subscription", map[string]*llx.RawData{
+		"projectId": llx.StringData(projectId),
+		"name":      llx.StringData(name),
+	})
+}
+
+// subscriptionRef splits a "projects/{project}/subscriptions/{name}" path into
+// its project and short name. fallbackProjectId is used when the path has no
+// project segment.
+func subscriptionRef(fullName, fallbackProjectId string) (string, string) {
+	projectId := parseProjectFromPath(fullName)
+	if projectId == "" {
+		projectId = fallbackProjectId
+	}
+	return projectId, lastPathSegment(fullName)
+}
+
+func (g *mqlGcpProjectPubsubServiceTopic) subscriptions() ([]any, error) {
+	if g.Name.Error != nil {
+		return nil, g.Name.Error
+	}
+	name := g.Name.Data
+
+	if g.ProjectId.Error != nil {
+		return nil, g.ProjectId.Error
+	}
+	projectId := g.ProjectId.Data
+
+	conn := g.MqlRuntime.Connection.(*connection.GcpConnection)
+
+	creds, err := conn.Credentials(pubsub.ScopePubSub)
+	if err != nil {
+		return nil, err
+	}
+
+	ctx := context.Background()
+
+	pubsubSvc, err := pubsub.NewClient(ctx, projectId, option.WithCredentials(creds), connection.GRPCClientTraceOption())
+	if err != nil {
+		return nil, err
+	}
+	defer pubsubSvc.Close()
+
+	// The API returns full names, and a subscription can live in a different
+	// project from its topic. The subscription's own project is used for its id
+	// and its config and IAM lookups.
+	subs := []any{}
+	it := pubsubSvc.TopicAdminClient.ListTopicSubscriptions(ctx, &pubsubpb.ListTopicSubscriptionsRequest{
+		Topic: topicPath(projectId, name),
+	})
+	for {
+		fullName, err := it.Next()
+		if err == iterator.Done {
+			break
+		}
+		if err != nil {
+			if s, ok := status.FromError(err); ok && s.Code() == codes.PermissionDenied {
+				log.Warn().Str("project", projectId).Str("topic", name).Err(err).Msg("could not list topic subscriptions")
+				return nil, nil
+			}
+			return nil, err
+		}
+		subProjectId, subName := subscriptionRef(fullName, projectId)
+		mqlSub, err := newPubsubSubscription(g.MqlRuntime, subProjectId, subName)
 		if err != nil {
 			return nil, err
 		}

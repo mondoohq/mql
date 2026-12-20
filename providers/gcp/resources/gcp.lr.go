@@ -9630,6 +9630,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.pubsubService.topic.public": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectPubsubServiceTopic).GetPublic()).ToDataRes(types.Bool)
 	},
+	"gcp.project.pubsubService.topic.subscriptions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectPubsubServiceTopic).GetSubscriptions()).ToDataRes(types.Array(types.Resource("gcp.project.pubsubService.subscription")))
+	},
 	"gcp.project.pubsubService.topic.config.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectPubsubServiceTopicConfig).GetProjectId()).ToDataRes(types.String)
 	},
@@ -34430,6 +34433,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.pubsubService.topic.public": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectPubsubServiceTopic).Public, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.pubsubService.topic.subscriptions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectPubsubServiceTopic).Subscriptions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"gcp.project.pubsubService.topic.config.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -79564,12 +79571,13 @@ type mqlGcpProjectPubsubServiceTopic struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlGcpProjectPubsubServiceTopicInternal it will be used here
-	ProjectId plugin.TValue[string]
-	Project   plugin.TValue[*mqlGcpProject]
-	Name      plugin.TValue[string]
-	Config    plugin.TValue[*mqlGcpProjectPubsubServiceTopicConfig]
-	IamPolicy plugin.TValue[[]any]
-	Public    plugin.TValue[bool]
+	ProjectId     plugin.TValue[string]
+	Project       plugin.TValue[*mqlGcpProject]
+	Name          plugin.TValue[string]
+	Config        plugin.TValue[*mqlGcpProjectPubsubServiceTopicConfig]
+	IamPolicy     plugin.TValue[[]any]
+	Public        plugin.TValue[bool]
+	Subscriptions plugin.TValue[[]any]
 }
 
 // createGcpProjectPubsubServiceTopic creates a new instance of this resource
@@ -79668,6 +79676,22 @@ func (c *mqlGcpProjectPubsubServiceTopic) GetIamPolicy() *plugin.TValue[[]any] {
 func (c *mqlGcpProjectPubsubServiceTopic) GetPublic() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.Public, func() (bool, error) {
 		return c.public()
+	})
+}
+
+func (c *mqlGcpProjectPubsubServiceTopic) GetSubscriptions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Subscriptions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.pubsubService.topic", c.__id, "subscriptions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.subscriptions()
 	})
 }
 

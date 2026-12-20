@@ -6191,6 +6191,7 @@ gcp.project.pubsubService.topic.name 9.0.0
 gcp.project.pubsubService.topic.project 14.19.4
 gcp.project.pubsubService.topic.projectId 9.0.0
 gcp.project.pubsubService.topic.public 13.12.2
+gcp.project.pubsubService.topic.subscriptions 14.20.3
 gcp.project.pubsubService.topics 9.0.0
 gcp.project.recommendations 9.0.0
 gcp.project.redis 11.0.79
