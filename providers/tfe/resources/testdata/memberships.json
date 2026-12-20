@@ -1,0 +1,51 @@
+{
+  "data": [
+    {
+      "id": "ou-tTJph1AQVK5ZmdND",
+      "type": "organization-memberships",
+      "attributes": { "status": "active", "email": "admin@example.com" },
+      "relationships": {
+        "teams": { "data": [ { "id": "team-6p5jTwJQXwqZBncC", "type": "teams" }, { "id": "team-HidDenSecretTeam", "type": "teams" } ] },
+        "user": { "data": { "id": "user-J8oxGmRk5eC2WLfX", "type": "users" } },
+        "organization": { "data": { "id": "hashicorp", "type": "organizations" } }
+      }
+    },
+    {
+      "id": "ou-D6HPYFt4GzeBt3gB",
+      "type": "organization-memberships",
+      "attributes": { "status": "active", "email": "member@example.com" },
+      "relationships": {
+        "teams": { "data": [] },
+        "user": { "data": { "id": "user-GxrePWre1Ezug7aM", "type": "users" } },
+        "organization": { "data": { "id": "hashicorp", "type": "organizations" } }
+      }
+    },
+    {
+      "id": "ou-x1E2eBwYwusLDC7h",
+      "type": "organization-memberships",
+      "attributes": { "status": "invited", "email": "invited@example.com" },
+      "relationships": {
+        "teams": { "data": [] },
+        "user": { "data": null },
+        "organization": { "data": { "id": "hashicorp", "type": "organizations" } }
+      }
+    }
+  ],
+  "included": [
+    {
+      "id": "user-J8oxGmRk5eC2WLfX",
+      "type": "users",
+      "attributes": {
+        "username": "admin",
+        "email": "admin@example.com",
+        "is-service-account": false,
+        "auth-method": "hcp_sso",
+        "two-factor": { "enabled": false, "verified": false }
+      }
+    }
+  ],
+  "meta": {
+    "status-counts": { "total": 3, "active": 2, "invited": 1 },
+    "pagination": { "current-page": 1, "prev-page": null, "next-page": null, "total-pages": 1, "total-count": 3 }
+  }
+}

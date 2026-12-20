@@ -303,6 +303,7 @@ use (
    ./mql/providers/depsdev
    ./mql/providers/digitalocean
    ./mql/providers/dropbox
+   ./mql/providers/duo
    ./mql/providers/elasticsearch
    ./mql/providers/env0
    ./mql/providers/exoscale
@@ -367,6 +368,7 @@ use (
    ./mql/providers/talos
    ./mql/providers/tencentcloud
    ./mql/providers/terraform
+   ./mql/providers/tfe
    ./mql/providers/vault
    ./mql/providers/vcd
    ./mql/providers/vercel

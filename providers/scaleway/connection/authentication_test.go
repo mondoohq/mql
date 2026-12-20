@@ -57,3 +57,11 @@ func TestGetZones(t *testing.T) {
 	t.Setenv(SCW_ZONES_VAR, "")
 	assert.Nil(t, GetZones(&inventory.Config{}))
 }
+
+func TestGetRegions(t *testing.T) {
+	// Synthetic: region option parsing; no target showed this.
+	t.Setenv(SCW_REGIONS_VAR, "fr-par")
+	assert.Equal(t, []string{"fr-par"}, GetRegions(&inventory.Config{}))
+	assert.Equal(t, []string{"nl-ams", "pl-waw"},
+		GetRegions(&inventory.Config{Options: map[string]string{OPTION_REGIONS: "nl-ams,pl-waw"}}))
+}

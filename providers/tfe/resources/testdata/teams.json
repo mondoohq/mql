@@ -1,0 +1,31 @@
+{
+  "data": [
+    {
+      "id": "team-6p5jTwJQXwqZBncC",
+      "type": "teams",
+      "attributes": {
+        "name": "team-creation-test",
+        "sso-team-id": "cb265c8e41bddf3f9926b2cf3d190f0e1627daa4",
+        "users-count": 0,
+        "visibility": "organization",
+        "allow-member-token-management": true,
+        "permissions": { "can-update-membership": true, "can-destroy": true },
+        "organization-access": {
+          "manage-policies": true,
+          "manage-policy-overrides": false,
+          "manage-run-tasks": true,
+          "manage-workspaces": false,
+          "manage-vcs-settings": false,
+          "manage-agent-pools": false,
+          "manage-projects": false,
+          "read-projects": false,
+          "read-workspaces": false
+        }
+      },
+      "relationships": {
+        "users": { "data": [] },
+        "authentication-token": { "meta": {} }
+      }
+    }
+  ]
+}

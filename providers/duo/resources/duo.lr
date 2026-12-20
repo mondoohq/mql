@@ -1,0 +1,525 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+import core
+
+option provider = "go.mondoo.com/mql/providers/duo"
+option go_package = "go.mondoo.com/mql/providers/duo/resources"
+option root = "duo"
+
+// Cisco Duo account
+//
+// The Duo account behind the configured Admin API hostname. Exposes the
+// account `settings`, the global and custom `policies`, `admins` and
+// `administrativeUnits`, end `users` with their `groups`, `phones`,
+// `hardwareTokens` and `webauthnCredentials`, the protected `integrations`,
+// and a bounded window of `authenticationLogs` and `administratorLogs`.
+duo @maturity("experimental") @root {
+  // Admin API hostname the connection targets, for example "api-xxxxxxxx.duosecurity.com"
+  apiHostname string
+  // Account-wide settings
+  settings() duo.accountSettings
+  // Authentication methods administrators may use to log in to the Admin Panel
+  adminAllowedAuthMethods() duo.adminAuthMethods
+  // Global policy, which applies wherever no custom policy overrides it
+  globalPolicy() duo.policy
+  // Global and custom policies
+  policies() []duo.policy
+  // Administrators of the account
+  admins() []duo.admin
+  // Administrative units that restrict which users, groups and integrations an administrator manages
+  administrativeUnits() []duo.administrativeUnit
+  // End users
+  users() []duo.user
+  // User groups
+  groups() []duo.group
+  // Phones and tablets enrolled as authentication devices
+  phones() []duo.phone
+  // Hardware OTP tokens
+  hardwareTokens() []duo.hardwareToken
+  // WebAuthn credentials (security keys and platform authenticators) of users and administrators
+  webauthnCredentials() []duo.webauthnCredential
+  // Integrations (applications) protected by Duo
+  integrations() []duo.integration
+  // Authentication events of the last 7 days, the 1000 most recent at most
+  authenticationLogs() []duo.authenticationLog
+  // Administrator actions of the last 7 days, the oldest 10000 at most
+  administratorLogs() []duo.administratorLog
+}
+
+// Duo account settings
+//
+// Account-wide lockout, user expiration, telephony, enrollment and help desk
+// settings. Fields keep the Admin API setting names. A field the account
+// does not report is null.
+private duo.accountSettings @defaults("lockoutThreshold inactiveUserExpirationDays helpdeskBypass") @maturity("experimental") {
+  // Failed authentication attempts before a user is locked out
+  lockoutThreshold int
+  // Minutes until a locked-out user is unlocked automatically, null or 0 when an administrator must unlock them
+  lockoutExpireMinutes int
+  // Failed enrollment attempts before an unenrolled user is locked out
+  unenrolledUserLockoutThreshold int
+  // Days of inactivity after which a user is deleted, null when inactive users are kept
+  inactiveUserExpirationDays int
+  // Days a user stays in pending deletion before removal
+  pendingDeletionDays int
+  // Days authentication, administrator and telephony logs are kept, null or 0 for no limit
+  logRetentionDays int
+  // Number of SMS passcodes sent at once
+  smsBatch int
+  // Minutes until an SMS passcode expires, null or 0 when they do not expire
+  smsExpirationMinutes int
+  // Whether a new batch of SMS passcodes is sent when a user uses the last one
+  smsRefresh bool
+  // Text that precedes the SMS passcodes
+  smsMessage string
+  // Telephony credit balance below which administrators are warned
+  telephonyWarningMinimum int
+  // Maximum telephony credits one user may spend on one authentication
+  userTelephonyCostMax float
+  // Caller ID shown for phone call authentication
+  callerId string
+  // Key a user presses to approve a phone call authentication
+  keypressConfirm string
+  // Key a user presses to report a phone call authentication as fraud
+  keypressFraud string
+  // Whether administrators are emailed when a user reports fraud
+  fraudEmailEnabled bool
+  // Address that fraud reports are emailed to
+  fraudEmail string
+  // IANA time zone of the Admin Panel
+  timezone string
+  // Minimum length of an administrator password
+  minimumPasswordLength int
+  // Whether administrator passwords need an uppercase letter
+  passwordRequiresUpperAlpha bool
+  // Whether administrator passwords need a lowercase letter
+  passwordRequiresLowerAlpha bool
+  // Whether administrator passwords need a digit
+  passwordRequiresNumeric bool
+  // Whether administrator passwords need a special character
+  passwordRequiresSpecial bool
+  // Whether Help Desk administrators may put users in bypass
+  //
+  // One of allow, limit (bypass expires after helpdeskBypassExpirationMinutes) or deny.
+  helpdeskBypass string
+  // Minutes a bypass set by a Help Desk administrator lasts when helpdeskBypass is limit
+  helpdeskBypassExpirationMinutes int
+  // Message shown to Help Desk administrators
+  helpdeskMessage string
+  // Whether Help Desk administrators may send enrollment emails
+  helpdeskCanSendEnrollEmail bool
+  // Whether User Manager administrators may put users in bypass
+  userManagersCanPutUsersInBypass bool
+  // Whether the Duo security checkup is enabled
+  securityCheckupEnabled bool
+  // Whether users are emailed about changes to their authentication devices
+  emailActivityNotificationEnabled bool
+  // Whether users get Duo Push notifications about changes to their authentication devices
+  pushActivityNotificationEnabled bool
+  // Whether enrollment uses the Universal Prompt
+  enrollmentUniversalPromptEnabled bool
+}
+
+// Administrator login methods
+//
+// The authentication methods that administrators may use to log in to the
+// Duo Admin Panel. Restricting them to webauthnEnabled and
+// hardwareTokenEnabled leaves only phishing-resistant or hardware factors.
+private duo.adminAuthMethods @defaults("webauthnEnabled pushEnabled smsEnabled") @maturity("experimental") {
+  // Whether Duo Push is allowed
+  pushEnabled bool
+  // Whether Verified Duo Push is allowed
+  verifiedPushEnabled bool
+  // Number of digits of a Verified Duo Push code, null when Verified Duo Push is off
+  verifiedPushLength int
+  // Whether SMS passcodes are allowed
+  smsEnabled bool
+  // Whether phone call authentication is allowed
+  voiceEnabled bool
+  // Whether Duo Mobile passcodes are allowed
+  mobileOtpEnabled bool
+  // Whether hardware token passcodes are allowed
+  hardwareTokenEnabled bool
+  // Whether YubiKey OTP passcodes are allowed
+  yubikeyEnabled bool
+  // Whether WebAuthn security keys and platform authenticators are allowed
+  webauthnEnabled bool
+}
+
+// Duo policy
+//
+// A global or custom policy. `sections` holds every policy section that the
+// policy sets, keyed by section name (for example `new_user`,
+// `authentication_policy`, `authentication_methods`, `user_location`). A
+// custom policy inherits each section it does not set from the global
+// policy, so the typed fields read null for those. Select a policy with
+// `duo.policies.where(name == "Contractors")`.
+private duo.policy @defaults("name isGlobalPolicy") @maturity("experimental") {
+  // Policy key, for example "POxxxxxxxxxxxxxxxxxx"
+  key string
+  // Policy name
+  name string
+  // Whether this is the global policy
+  isGlobalPolicy bool
+  // Time the policy was created, null for policies created before November 2023
+  createdAt time
+  // Time the policy was last updated, null for policies updated before November 2023
+  updatedAt time
+  // Policy sections the policy sets, keyed by section name
+  sections dict
+  // What happens to users who are not enrolled yet
+  //
+  // One of enroll (users must enroll), no-mfa (users skip two-factor authentication) or deny. From the new_user section.
+  newUserBehavior string
+  // Whether users must authenticate with two factors
+  //
+  // One of enforce (two-factor authentication is required), bypass (users skip two-factor authentication) or deny (access is denied). From the authentication_policy section.
+  userAuthBehavior string
+  // Authentication methods the policy allows, for example duo-push or webauthn-roaming
+  allowedAuthMethods []string
+  // Authentication methods the policy blocks
+  blockedAuthMethods []string
+  // Integrations the policy applies to
+  //
+  // For a custom policy, the integrations that apply it as their application
+  // policy. For the global policy, the integrations with no custom
+  // application policy.
+  integrations() []duo.integration
+}
+
+// Duo administrator
+//
+// An administrator of the Duo Admin Panel, with their role, status, last
+// login, administrative unit restriction and the hardware token and WebAuthn
+// credentials they can log in with.
+private duo.admin @defaults("name email role status") @maturity("experimental") {
+  // Administrator ID
+  id string
+  // Name
+  name string
+  // Email address
+  email string
+  // Phone number in E.164 format
+  phone string
+  // Administrator role, for example Owner, Administrator, Help Desk or Read-only
+  role string
+  // Role ID, for example owner, help_desk, or the ID of a custom role
+  roleId string
+  // Status
+  //
+  // One of Active, Disabled, Expired (blocked after a period of inactivity) or Pending Activation.
+  status string
+  // Time the administrator was created, null for administrators created before October 2021
+  createdAt time
+  // Time of the last Admin Panel login, null when the administrator never logged in
+  lastLoginAt time
+  // Time of the last directory sync, null for administrators not synced from a directory
+  lastDirectorySyncAt time
+  // Whether the administrator must change their password at the next login
+  passwordChangeRequired bool
+  // Whether the administrator manages only the users, groups and integrations of their administrative units
+  restrictedByAdminUnits bool
+  // Administrative units the administrator is assigned to
+  administrativeUnits() []duo.administrativeUnit
+  // Hardware token the administrator logs in with
+  hardwareToken() duo.hardwareToken
+  // WebAuthn credentials the administrator logs in with
+  webauthnCredentials() []duo.webauthnCredential
+}
+
+// Duo administrative unit
+//
+// A set of users, groups and integrations that its administrators manage.
+// `restrictByGroups` and `restrictByIntegrations` say which of the two
+// restrictions apply.
+private duo.administrativeUnit @defaults("name") @maturity("experimental") {
+  // Administrative unit ID
+  id string
+  // Name
+  name string
+  // Description
+  description string
+  // Whether the unit's administrators manage only the unit's groups
+  restrictByGroups bool
+  // Whether the unit's administrators manage only the unit's integrations
+  restrictByIntegrations bool
+  // Administrators assigned to the unit
+  admins() []duo.admin
+  // Groups assigned to the unit
+  groups() []duo.group
+  // Integrations assigned to the unit
+  integrations() []duo.integration
+}
+
+// Duo user
+//
+// An end user, with their status, enrollment, last login, and the groups,
+// phones, hardware tokens and WebAuthn credentials assigned to them.
+// `status` bypass means the user skips two-factor authentication. Select a
+// user with `duo.users.where(username == "jdoe")`.
+private duo.user @defaults("username status isEnrolled") @maturity("experimental") {
+  // User ID
+  id string
+  // Username
+  username string
+  // Username aliases
+  aliases []string
+  // Full name
+  realName string
+  // First name
+  firstName string
+  // Last name
+  lastName string
+  // Email address
+  email string
+  // Status
+  //
+  // One of active (two-factor authentication is required), bypass (two-factor authentication is skipped), disabled, locked out or pending deletion. A group's status can override it.
+  status string
+  // Whether the user has enrolled at least one authentication device
+  isEnrolled bool
+  // Why the user is locked out, for example Failed Attempts or Not enrolled, null when the user is not locked out
+  lockoutReason string
+  // Time the user was created
+  createdAt time
+  // Time of the last authentication, null when the user never authenticated
+  lastLoginAt time
+  // Time of the last directory sync, null for users not synced from a directory
+  lastDirectorySyncAt time
+  // ID of the directory sync the user comes from, empty for users not synced from a directory
+  directoryKey string
+  // Notes
+  notes string
+  // Groups the user belongs to
+  groups() []duo.group
+  // Phones assigned to the user
+  phones() []duo.phone
+  // Hardware tokens assigned to the user
+  hardwareTokens() []duo.hardwareToken
+  // WebAuthn credentials registered by the user
+  webauthnCredentials() []duo.webauthnCredential
+}
+
+// Duo group
+//
+// A user group. `status` bypass puts every member in bypass, and it
+// overrides the members' own status.
+private duo.group @defaults("name status") @maturity("experimental") {
+  // Group ID
+  id string
+  // Name, which names the source directory for synced groups
+  name string
+  // Description
+  description string
+  // Status, one of Active, Bypass or Disabled
+  status string
+  // Users who are members of the group
+  members() []duo.user
+}
+
+// Duo phone
+//
+// A phone or tablet used to authenticate, with its platform, operating
+// system and the Duo Mobile app's device health fields. `encrypted`,
+// `screenLockEnabled`, `biometricUnlockEnabled` and `tampered` are reported
+// only for activated Duo Mobile devices on Premier and Advantage editions and
+// are null otherwise, or when Duo reports them as Unknown.
+private duo.phone @defaults("name platform activated") @maturity("experimental") {
+  // Phone ID
+  id string
+  // Phone number in E.164 format
+  number string
+  // Extension
+  extension string
+  // Name
+  name string
+  // Type, one of mobile, landline or unknown
+  type string
+  // Platform, for example Apple iOS, Google Android or Unknown
+  platform string
+  // Device model
+  model string
+  // Operating system version
+  osVersion string
+  // Duo Mobile version
+  appVersion string
+  // Whether Duo Mobile is activated on the device
+  activated bool
+  // Authentication capabilities, among auto, push, phone, sms and mobile_otp
+  capabilities []string
+  // Whether the device's storage is encrypted, null when Duo does not know
+  encrypted bool
+  // Whether biometric unlock (fingerprint or face) is configured, null when Duo does not know
+  biometricUnlockEnabled bool
+  // Whether a screen lock is set, null when Duo does not know
+  screenLockEnabled bool
+  // Whether the device is jailbroken or rooted, null when Duo does not know
+  tampered bool
+  // Whether the device is quarantined
+  quarantined bool
+  // Whether SMS passcodes have been sent to the phone
+  smsPasscodesSent bool
+  // Time Duo Mobile last connected to Duo
+  lastSeenAt time
+  // Users the phone is assigned to
+  users() []duo.user
+}
+
+// Duo hardware token
+//
+// A hardware OTP token, with its type and serial number and the users and
+// administrators it is assigned to.
+private duo.hardwareToken @defaults("type serial") @maturity("experimental") {
+  // Token ID
+  id string
+  // Type, one of h6 (HOTP-6), h8 (HOTP-8), yk (YubiKey AES) or d1 (Duo-D100)
+  type string
+  // Serial number
+  serial string
+  // TOTP time step in seconds, null for HOTP tokens
+  totpStep int
+  // Users the token is assigned to
+  users() []duo.user
+  // Administrators the token is assigned to
+  admins() []duo.admin
+}
+
+// Duo WebAuthn credential
+//
+// A security key or platform authenticator registered by a user or an
+// administrator. WebAuthn credentials are phishing-resistant.
+private duo.webauthnCredential @defaults("credentialName label") @maturity("experimental") {
+  // WebAuthn key, the credential's ID in Duo
+  key string
+  // Name the credential was registered with
+  credentialName string
+  // Label, for example Security Key, Windows Hello or iCloud Keychain
+  label string
+  // Authenticator attestation GUID, which names the authenticator model
+  aaguid string
+  // How the credential is registered, one of platform, cross-platform or unknown
+  registeredAs string
+  // Transports, for example usb, nfc, hybrid or internal
+  transports []string
+  // Whether the authenticator can verify the user (PIN or biometrics)
+  uvCapable bool
+  // Whether the credential may be backed up or synced (a passkey)
+  backupEligible bool
+  // Whether the credential is backed up or synced
+  backupStatus bool
+  // Time the credential was registered
+  createdAt time
+  // Time the credential was last used, null when it was never used
+  lastUsedAt time
+  // User the credential belongs to, null for an administrator's credential
+  user() duo.user
+  // Administrator the credential belongs to, null for a user's credential
+  admin() duo.admin
+}
+
+// Duo integration
+//
+// An application protected by Duo (an integration in the Admin API), with
+// its type, the users it admits, its application policy and, for Admin API
+// integrations, the permissions it grants. The secret key is never read.
+private duo.integration @defaults("name type") @maturity("experimental") {
+  // Integration key, the integration's public identifier
+  integrationKey string
+  // Name
+  name string
+  // Type, for example adminapi, websdk, sso-generic or rdp
+  type string
+  // Notes
+  notes string
+  // Greeting shown in the Duo Prompt
+  greeting string
+  // Legacy enrollment policy, which no longer has an effect and is usually empty
+  enrollPolicy string
+  // Who may authenticate, one of ALL_USERS, NO_USERS or PERMITTED_GROUPS
+  userAccess string
+  // Groups whose members may authenticate when userAccess is PERMITTED_GROUPS
+  groupsAllowed() []duo.group
+  // Custom policy applied to the integration, null when only the global policy applies
+  policy() duo.policy
+  // Whether users may manage their devices from the Duo Prompt
+  selfServiceAllowed bool
+  // How usernames are normalized, None or Simple
+  usernameNormalizationPolicy string
+  // IP addresses and ranges allowed to call an Admin API integration, empty when any address may
+  networksForApiAccess []string
+  // Whether the integration uses the frameless Universal Prompt
+  framelessAuthPromptEnabled bool
+  // Whether the integration shows the Universal Prompt
+  universalPromptEnabled bool
+  // Whether web referers are checked
+  webReferersEnabled bool
+  // Sensitivity level, one of Critical, High, Medium, Low or null
+  sensitivityLevel string
+  // Compliance requirements, for example SOX, HIPAA, PCI-DSS, GDPR or FedRAMP
+  complianceRequirements []string
+  // Users recorded as business owners of the integration
+  businessOwners() []duo.user
+  // Users recorded as technical owners of the integration
+  technicalOwners() []duo.user
+  // Permissions an Admin API integration grants, null for other integration types
+  //
+  // Among admins (read and write administrators), admins_read, allow_to_set_permissions,
+  // info (read account information), integrations, read_log, read_resource (users,
+  // groups, devices and policies), settings and write_resource.
+  adminApiPermissions []string
+}
+
+// Duo authentication log entry
+//
+// One authentication or enrollment event, with its result, reason, factor,
+// user, integration and the access and authentication devices. Select
+// failures with `duo.authenticationLogs.where(result != "success")`.
+private duo.authenticationLog @defaults("createdAt result factor") @maturity("experimental") {
+  // Transaction ID
+  txid string
+  // Time of the event
+  createdAt time
+  // Event type, authentication or enrollment
+  eventType string
+  // Result, one of success, denied, failure, error or fraud
+  result string
+  // Reason for the result, for example user_approved, deny_unenrolled_user or bypass_user
+  reason string
+  // Authentication factor, for example duo_push, sms_passcode, bypass_code or WebAuthn Security Key
+  factor string
+  // Username alias used to log in
+  alias string
+  // Email address of the user
+  email string
+  // Trusted endpoint status of the access device
+  trustedEndpointStatus string
+  // User who authenticated, null when the user is unknown to Duo
+  user() duo.user
+  // Integration the user authenticated to
+  integration() duo.integration
+  // Device the user accessed the integration from: browser, operating system, IP address and location
+  accessDevice dict
+  // Device the user approved the authentication with: name, IP address and location
+  authDevice dict
+}
+
+// Duo administrator log entry
+//
+// One administrator action, such as an Admin Panel login or a change to a
+// user, group, phone, integration or administrator, and the administrator
+// who performed it.
+private duo.administratorLog @defaults("createdAt adminName action") @maturity("experimental") {
+  // Time of the action
+  createdAt time
+  // Name of the administrator who acted, as the log records it
+  adminName string
+  // Administrator who acted, null when no single administrator of the account has that name
+  admin() duo.admin
+  // Action, for example admin_login, user_update or integration_create
+  action string
+  // Name of the object acted on
+  object string
+  // Details of the action as reported by Duo, usually JSON-encoded
+  description string
+}

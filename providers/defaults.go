@@ -562,6 +562,21 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"duo": {
+		Provider: &plugin.Provider{
+			Name:            "duo",
+			ID:              "go.mondoo.com/mql/providers/duo",
+			ConnectionTypes: []string{"duo"},
+			Connectors: []plugin.Connector{
+				{
+					Name:  "duo",
+					Use:   "duo",
+					Short: "a Cisco Duo account",
+				},
+			},
+		},
+	},
+
 	"elasticsearch": {
 		Provider: &plugin.Provider{
 			Name:            "elasticsearch",
@@ -1911,6 +1926,22 @@ var DefaultProviders Providers = map[string]*Provider{
 					Use:     "opentofu PATH",
 					Short:   "OpenTofu HCL configurations, plan files, and state files",
 					Aliases: []string{"tofu"},
+				},
+			},
+		},
+	},
+
+	"tfe": {
+		Provider: &plugin.Provider{
+			Name:            "tfe",
+			ID:              "go.mondoo.com/mql/providers/tfe",
+			ConnectionTypes: []string{"tfe"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "tfe",
+					Use:   "tfe",
+					Short: "an HCP Terraform or Terraform Enterprise instance",
 				},
 			},
 		},

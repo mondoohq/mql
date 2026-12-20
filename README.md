@@ -122,6 +122,7 @@ To learn about Mondoo Platform, read the [Mondoo Platform docs](https://mondoo.c
 | Cisco IOS XE, IOS XR, NX-OS   | `cisco`                    | `mql shell cisco admin@DEVICE_IP --ask-pass`                                                                                                    |
 | Cisco ACI fabrics (APIC)      | `apic`                     | `mql shell apic --hostname APIC_HOST --username admin --ask-pass`                                                                               |
 | Cisco Catalyst Center         | `ciscocatalyst`            | `mql shell ciscocatalyst --host HOST --user USER --password PASSWORD`                                                                           |
+| Cisco Duo accounts            | `duo`                      | `mql shell duo --api-hostname API_HOSTNAME --integration-key IKEY --secret-key SKEY`                                                            |
 | Cisco Meraki organizations    | `meraki`                   | `mql shell meraki --api-key YOUR_API_KEY`                                                                                                       |
 | ClickHouse Cloud organization | `clickhousecloud`          | `mql shell clickhousecloud --organization-id ORG_ID --api-key KEY_ID --ask-secret`                                                              |
 | ClickHouse server             | `clickhousedb`             | `mql shell clickhousedb db.contoso.com --user default --ask-pass`                                                                               |
@@ -153,6 +154,7 @@ To learn about Mondoo Platform, read the [Mondoo Platform docs](https://mondoo.c
 | HPE Aruba Networking AOS-CX   | `aoscx`                    | `mql shell aoscx --hostname HOST --username USER --ask-pass`                                                                                    |
 | HashiCorp Cloud Platform      | `hcp`                      | `mql shell hcp --client-id CLIENT_ID --client-secret CLIENT_SECRET`                                                                             |
 | HashiCorp Nomad cluster       | `nomad`                    | `mql shell nomad https://nomad.example.com:4646 --token TOKEN`                                                                                  |
+| HCP Terraform organizations   | `tfe`                      | `mql shell tfe --token TOKEN`                                                                                                                   |
 | HashiCorp Vault cluster       | `vault`                    | `mql shell vault https://vault.example.com:8200 --token TOKEN`                                                                                  |
 | HashiCorp Consul agents       | `consul`                   | `mql shell consul --address https://consul.example.com:8501 --token ACL_TOKEN`                                                                   |
 | Hetzner Cloud projects        | `hetzner`                  | `mql shell hetzner --token API_TOKEN`                                                                                                           |

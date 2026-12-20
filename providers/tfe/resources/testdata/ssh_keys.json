@@ -1,0 +1,10 @@
+{
+  "data": [
+    {
+      "attributes": { "name": "SSH Key" },
+      "id": "sshkey-GxrePWre1Ezug7aM",
+      "links": { "self": "/api/v2/ssh-keys/sshkey-GxrePWre1Ezug7aM" },
+      "type": "ssh-keys"
+    }
+  ]
+}
