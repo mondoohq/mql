@@ -66,7 +66,10 @@ mql shell linode --as-user staging
 The provider reads linode-cli's config file from the same place linode-cli
 does: `LINODE_CLI_CONFIG` when set, else `~/.linode-cli` when it exists, else
 `$XDG_CONFIG_HOME/linode-cli` or `~/.config/linode-cli`. It never writes to
-the file.
+the file. The token goes only to the API that linode-cli uses it with (the
+user's `api_host` and `api_scheme`, default `https://api.linode.com`). The
+config is read only when you run the CLI; a scan from an inventory file uses
+the token in the inventory or the environment.
 
 ### Token precedence
 

@@ -72,10 +72,12 @@ type LinodeConnection struct {
 }
 
 // GetToken returns the personal access token: the connection credentials,
-// then the token option, then the sources ResolveToken reads (LINODE_TOKEN,
-// LINODE_CLI_TOKEN and the linode-cli login).
-func GetToken(conf *inventory.Config) (string, error) {
-	token, asUser := "", ""
+// then the token option, then LINODE_TOKEN and LINODE_CLI_TOKEN. It never
+// reads the linode-cli login of the host: the CLI resolves that in ParseCLI
+// and puts it in the credentials, so an inventory from elsewhere cannot send
+// this host's linode-cli token to an API URL of its choosing.
+func GetToken(conf *inventory.Config) string {
+	token := ""
 	if conf != nil {
 		for _, cred := range conf.Credentials {
 			if cred.Type == vault.CredentialType_password && len(cred.Secret) > 0 {
@@ -86,16 +88,12 @@ func GetToken(conf *inventory.Config) (string, error) {
 		if token == "" {
 			token = conf.Options[OPTION_TOKEN]
 		}
-		asUser = conf.Options[OPTION_AS_USER]
 	}
-	return ResolveToken(token, asUser)
+	return ResolveEnvToken(token)
 }
 
 func NewLinodeConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*LinodeConnection, error) {
-	token, err := GetToken(conf)
-	if err != nil {
-		return nil, err
-	}
+	token := GetToken(conf)
 	if token == "" {
 		return nil, fmt.Errorf("a Linode personal access token is required. Use the --%s flag, set the %s or %s environment variable, or log in with `linode-cli configure`", OPTION_TOKEN, LINODE_TOKEN_VAR, LINODE_CLI_TOKEN_VAR)
 	}

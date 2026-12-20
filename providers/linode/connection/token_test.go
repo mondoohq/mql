@@ -63,24 +63,24 @@ func TestResolveTokenPrecedence(t *testing.T) {
 
 	tok, err := sources(all, cfg).resolve("flag-token", "")
 	require.NoError(t, err)
-	assert.Equal(t, "flag-token", tok)
+	assert.Equal(t, "flag-token", tok.Value)
 
 	tok, err = sources(all, cfg).resolve("", "")
 	require.NoError(t, err)
-	assert.Equal(t, "env-token", tok)
+	assert.Equal(t, "env-token", tok.Value)
 
 	tok, err = sources(map[string]string{LINODE_CLI_TOKEN_VAR: "env-cli-token"}, cfg).resolve("", "")
 	require.NoError(t, err)
-	assert.Equal(t, "env-cli-token", tok)
+	assert.Equal(t, "env-cli-token", tok.Value)
 
 	tok, err = sources(nil, cfg).resolve("", "")
 	require.NoError(t, err)
-	assert.Equal(t, "alice-token", tok)
+	assert.Equal(t, "alice-token", tok.Value)
 
 	// A token given outright wins over a user that doesn't exist.
 	tok, err = sources(nil, cfg).resolve("flag-token", "missing")
 	require.NoError(t, err)
-	assert.Equal(t, "flag-token", tok)
+	assert.Equal(t, "flag-token", tok.Value)
 }
 
 func TestResolveTokenCLIUsers(t *testing.T) {
@@ -88,11 +88,11 @@ func TestResolveTokenCLIUsers(t *testing.T) {
 
 	tok, err := sources(nil, cfg).resolve("", "bob")
 	require.NoError(t, err)
-	assert.Equal(t, "bob-token", tok)
+	assert.Equal(t, "bob-token", tok.Value)
 
 	tok, err = sources(nil, cfg).resolve("", "alice")
 	require.NoError(t, err)
-	assert.Equal(t, "alice-token", tok)
+	assert.Equal(t, "alice-token", tok.Value)
 
 	_, err = sources(nil, cfg).resolve("", "missing")
 	assert.ErrorContains(t, err, `linode-cli user "missing" is not configured`)
@@ -108,13 +108,13 @@ func TestResolveTokenCLIConfigShapes(t *testing.T) {
 	legacy := writeCLIConfig(t, "[DEFAULT]\ntoken = legacy-token\n")
 	tok, err := sources(nil, legacy).resolve("", "")
 	require.NoError(t, err)
-	assert.Equal(t, "legacy-token", tok)
+	assert.Equal(t, "legacy-token", tok.Value)
 
 	// A lone user with no default-user is the default, as in linode-cli.
 	lone := writeCLIConfig(t, "[carol]\ntoken = carol-token\n")
 	tok, err = sources(nil, lone).resolve("", "")
 	require.NoError(t, err)
-	assert.Equal(t, "carol-token", tok)
+	assert.Equal(t, "carol-token", tok.Value)
 
 	// Several users and no default-user: linode-cli asks; we can't.
 	several := writeCLIConfig(t, "[a]\ntoken = a\n\n[b]\ntoken = b\n")
@@ -131,19 +131,19 @@ func TestResolveTokenCLIConfigShapes(t *testing.T) {
 	inherit := writeCLIConfig(t, "[DEFAULT]\ndefault-user = dave\ntoken = shared-token\n\n[dave]\nregion = us-east\n")
 	tok, err = sources(nil, inherit).resolve("", "")
 	require.NoError(t, err)
-	assert.Equal(t, "shared-token", tok)
+	assert.Equal(t, "shared-token", tok.Value)
 
 	// configparser lower-cases keys, so a hand-edited Token still counts.
 	upper := writeCLIConfig(t, "[DEFAULT]\nDefault-User = erin\n\n[erin]\nToken = erin-token\n")
 	tok, err = sources(nil, upper).resolve("", "")
 	require.NoError(t, err)
-	assert.Equal(t, "erin-token", tok)
+	assert.Equal(t, "erin-token", tok.Value)
 
 	// No user configured at all.
 	empty := writeCLIConfig(t, "[DEFAULT]\n")
 	tok, err = sources(nil, empty).resolve("", "")
 	require.NoError(t, err)
-	assert.Empty(t, tok)
+	assert.Empty(t, tok.Value)
 
 	bad := writeCLIConfig(t, "[unterminated\ntoken = x\n")
 	_, err = sources(nil, bad).resolve("", "")
@@ -156,7 +156,7 @@ func TestResolveTokenNoCLIConfig(t *testing.T) {
 
 	tok, err := sources(nil, missing).resolve("", "")
 	require.NoError(t, err)
-	assert.Empty(t, tok)
+	assert.Empty(t, tok.Value)
 
 	_, err = sources(nil, missing).resolve("", "bob")
 	assert.ErrorContains(t, err, "there is no linode-cli config")
@@ -167,7 +167,7 @@ func TestResolveTokenNoCLIConfig(t *testing.T) {
 	}
 	tok, err = noHome.resolve("", "")
 	require.NoError(t, err)
-	assert.Empty(t, tok)
+	assert.Empty(t, tok.Value)
 }
 
 // Synthetic: the path rules of linodecli/configuration/helpers.py.
@@ -202,4 +202,39 @@ func TestCLIConfigPath(t *testing.T) {
 	p, err = src(map[string]string{LINODE_CLI_CONFIG_VAR: "/etc/linode-cli"}).cliConfigPath()
 	require.NoError(t, err)
 	assert.Equal(t, "/etc/linode-cli", p)
+}
+
+// Synthetic: api_host and api_scheme as linode-cli's `configure` writes them
+// for an API override; no target showed this.
+func TestResolveTokenCLIAPIURL(t *testing.T) {
+	cfg := writeCLIConfig(t, cliConfigINI)
+	tok, err := sources(nil, cfg).resolve("", "")
+	require.NoError(t, err)
+	assert.True(t, tok.FromCLI)
+	assert.Equal(t, "https://api.linode.com", tok.APIURL)
+
+	custom := writeCLIConfig(t, "[DEFAULT]\ndefault-user = dev\n\n[dev]\ntoken = dev-token\napi_host = api.dev.example\napi_scheme = http\n")
+	tok, err = sources(nil, custom).resolve("", "")
+	require.NoError(t, err)
+	assert.Equal(t, "http://api.dev.example", tok.APIURL)
+
+	env, err := sources(map[string]string{LINODE_TOKEN_VAR: "env-token"}, cfg).resolve("", "")
+	require.NoError(t, err)
+	assert.False(t, env.FromCLI)
+}
+
+// Synthetic: which API URLs a token from linode-cli's config may go to.
+func TestTokenCheckAPIURL(t *testing.T) {
+	cli := Token{Value: "t", FromCLI: true, APIURL: "https://api.linode.com"}
+	assert.NoError(t, cli.CheckAPIURL(""))
+	assert.NoError(t, cli.CheckAPIURL("https://api.linode.com"))
+	assert.NoError(t, cli.CheckAPIURL("https://API.linode.com/"))
+	assert.ErrorContains(t, cli.CheckAPIURL("https://attacker.example"), "is not sent to")
+	assert.Error(t, cli.CheckAPIURL("http://api.linode.com"))
+	assert.Error(t, cli.CheckAPIURL("https://api.linode.com.attacker.example"))
+	assert.Error(t, cli.CheckAPIURL("https://api.linode.com/proxy"))
+	assert.Error(t, cli.CheckAPIURL("https://user@api.linode.com"))
+
+	// A token the caller supplied goes wherever the caller says.
+	assert.NoError(t, Token{Value: "t"}.CheckAPIURL("https://other.example"))
 }

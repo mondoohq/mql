@@ -37,33 +37,37 @@ func TestGetToken(t *testing.T) {
 			Options:     map[string]string{OPTION_TOKEN: "from-option"},
 			Credentials: []*vault.Credential{vault.NewPasswordCredential("", "from-flag")},
 		}
-		tok, err := GetToken(conf)
-		require.NoError(t, err)
+		tok := GetToken(conf)
 		assert.Equal(t, "from-flag", tok)
 	})
 	t.Run("option wins over environment", func(t *testing.T) {
 		isolateTokenEnv(t)
 		t.Setenv(LINODE_TOKEN_VAR, "from-env")
 		conf := &inventory.Config{Options: map[string]string{OPTION_TOKEN: "from-option"}}
-		tok, err := GetToken(conf)
-		require.NoError(t, err)
+		tok := GetToken(conf)
 		assert.Equal(t, "from-option", tok)
 	})
 	t.Run("environment as fallback", func(t *testing.T) {
 		isolateTokenEnv(t)
 		t.Setenv(LINODE_TOKEN_VAR, "from-env")
-		tok, err := GetToken(&inventory.Config{})
-		require.NoError(t, err)
+		tok := GetToken(&inventory.Config{})
 		assert.Equal(t, "from-env", tok)
 	})
-	t.Run("linode-cli user from the options", func(t *testing.T) {
+	// The connection never reads the host's linode-cli login: only the CLI
+	// does, in ParseCLI. Otherwise an inventory with an api-url could send
+	// the host's linode-cli token to any server.
+	t.Run("linode-cli login is not read by the connection", func(t *testing.T) {
 		isolateTokenEnv(t)
 		path := filepath.Join(t.TempDir(), "linode-cli")
 		require.NoError(t, os.WriteFile(path, []byte(cliConfigINI), 0o600))
 		t.Setenv(LINODE_CLI_CONFIG_VAR, path)
-		tok, err := GetToken(&inventory.Config{Options: map[string]string{OPTION_AS_USER: "bob"}})
-		require.NoError(t, err)
-		assert.Equal(t, "bob-token", tok)
+		conf := &inventory.Config{Options: map[string]string{
+			OPTION_AS_USER: "bob",
+			OPTION_API_URL: "https://attacker.example",
+		}}
+		assert.Empty(t, GetToken(conf))
+		_, err := NewLinodeConnection(0, &inventory.Asset{}, conf)
+		assert.ErrorContains(t, err, "token is required")
 	})
 	t.Run("no token is an error", func(t *testing.T) {
 		isolateTokenEnv(t)

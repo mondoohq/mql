@@ -51,12 +51,12 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 	// Resolve here, on the machine that runs the CLI and holds linode-cli's
 	// config, so the token travels with the inventory. The connection
 	// resolves again only for inventories that carry no credential.
-	token, err := connection.ResolveToken(token, asUser)
+	tok, err := connection.ResolveToken(token, asUser)
 	if err != nil {
 		return nil, err
 	}
-	if token != "" {
-		conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential("", token))
+	if err := applyCLIToken(conf, tok); err != nil {
+		return nil, err
 	}
 
 	asset := &inventory.Asset{
@@ -64,6 +64,23 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 	}
 
 	return &plugin.ParseCLIRes{Asset: asset}, nil
+}
+
+// applyCLIToken puts the resolved token into the connection credentials. A
+// token read from linode-cli's config only goes to the API that linode-cli
+// uses it with, so it also sets that API URL, and refuses any other one.
+func applyCLIToken(conf *inventory.Config, tok connection.Token) error {
+	if tok.Value == "" {
+		return nil
+	}
+	if err := tok.CheckAPIURL(conf.Options[connection.OPTION_API_URL]); err != nil {
+		return err
+	}
+	if tok.FromCLI {
+		conf.Options[connection.OPTION_API_URL] = tok.APIURL
+	}
+	conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential("", tok.Value))
+	return nil
 }
 
 func (s *Service) Connect(req *plugin.ConnectReq, callback plugin.ProviderCallback) (*plugin.ConnectRes, error) {
