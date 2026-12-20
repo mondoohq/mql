@@ -334,6 +334,7 @@ PROVIDERS := \
 	terraform \
 	tfe \
 	together \
+	twilio \
 	vault \
 	vcd \
 	vercel \

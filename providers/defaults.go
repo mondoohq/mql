@@ -2119,6 +2119,22 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"twilio": {
+		Provider: &plugin.Provider{
+			Name:            "twilio",
+			ID:              "go.mondoo.com/mql/providers/twilio",
+			ConnectionTypes: []string{"twilio"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "twilio",
+					Use:   "twilio",
+					Short: "a Twilio account",
+				},
+			},
+		},
+	},
+
 	"unifi": {
 		Provider: &plugin.Provider{
 			Name:            "unifi",

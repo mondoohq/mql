@@ -379,6 +379,7 @@ use (
    ./mql/providers/tencentcloud
    ./mql/providers/terraform
    ./mql/providers/tfe
+   ./mql/providers/twilio
    ./mql/providers/vault
    ./mql/providers/vcd
    ./mql/providers/vercel
