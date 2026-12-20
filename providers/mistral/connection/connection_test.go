@@ -109,3 +109,24 @@ func TestTokenFromConfig(t *testing.T) {
 		})
 	}
 }
+
+func TestTokenFromEnvSource(t *testing.T) {
+	// Synthetic: which variable supplies the key; MISTRAL_KEY is the one that warns.
+	tests := []struct {
+		name      string
+		env       map[string]string
+		wantToken string
+		wantName  string
+	}{
+		{"none set", map[string]string{}, "", ""},
+		{"vendor variable wins", map[string]string{EnvAPIKey: "new", EnvDeprecatedKey: "old"}, "new", EnvAPIKey},
+		{"deprecated variable", map[string]string{EnvDeprecatedKey: "old"}, "old", EnvDeprecatedKey},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			token, name := tokenFromEnv(func(k string) string { return tt.env[k] })
+			assert.Equal(t, tt.wantToken, token)
+			assert.Equal(t, tt.wantName, name)
+		})
+	}
+}

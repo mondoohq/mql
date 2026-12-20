@@ -6,7 +6,6 @@ package provider
 import (
 	"context"
 	"errors"
-	"os"
 	"strings"
 
 	"go.mondoo.com/mql/llx"
@@ -45,7 +44,7 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 
 	if token := stringFlag(flags, connection.OptionToken); token != "" {
 		conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential("", token))
-	} else if token := envToken(); token != "" {
+	} else if token := connection.TokenFromEnv(); token != "" {
 		conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential("", token))
 	}
 
@@ -161,11 +160,4 @@ func stringFlag(flags map[string]*llx.Primitive, name string) string {
 		return strings.TrimSpace(string(found.Value))
 	}
 	return ""
-}
-
-func envToken() string {
-	if t := strings.TrimSpace(os.Getenv("MISTRAL_API_KEY")); t != "" {
-		return t
-	}
-	return strings.TrimSpace(os.Getenv("MISTRAL_KEY"))
 }
