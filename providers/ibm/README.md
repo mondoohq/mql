@@ -10,7 +10,7 @@ edge, and Power Virtual Server workloads.
 
 ## Prerequisites
 
-An IBM Cloud API key. A key whose identity has the Viewer role on IAM Identity, IAM Access Groups,
+An IBM Cloud API key, or an IBM Cloud CLI session from `ibmcloud login`. A key whose identity has the Viewer role on IAM Identity, IAM Access Groups,
 and the services you query, plus Reader on VPC Infrastructure, Power Virtual Server, Key Protect,
 Activity Tracker Event Routing, IBM Cloud Databases, and Internet Services, and Viewer on
 Kubernetes Service, is enough. Reading Secrets Manager secrets and its Event Notifications
@@ -39,6 +39,33 @@ The provider also reads the `IBMCLOUD_API_KEY` environment variable (and the Ter
 `IC_API_KEY`), and `IBMCLOUD_REGIONS` for the region filter.
 
 > Create an API key in the IBM Cloud console under **Manage**, **Access (IAM)**, **API keys**.
+
+### IBM Cloud CLI
+
+If you use the [IBM Cloud CLI](https://cloud.ibm.com/docs/cli), the provider reuses its login.
+With no API key set, it reads the IAM access token of the current `ibmcloud login` session and
+scans the account that session targets:
+
+```shell
+ibmcloud login --sso
+mql shell ibm
+```
+
+The provider reads the CLI's `config.json` where the CLI keeps it: `$IBMCLOUD_CONFIG_HOME`, else
+`~/.ibmcloud` if it exists, else `~/.bluemix`, with `$IBMCLOUD_HOME` in place of the home
+directory when it is set. It never changes that file. IAM access tokens are valid for about an
+hour; when the session's token has expired, the provider stops with an error, and `ibmcloud login`
+signs in again. For long or unattended scans, use an API key.
+
+### Credential precedence
+
+The first source that has a credential is used:
+
+1. `--api-key`
+2. `--api-key-file`
+3. `IBMCLOUD_API_KEY`
+4. `IC_API_KEY` (the variable the IBM Cloud Terraform provider reads)
+5. The `ibmcloud login` session
 
 ## Usage
 

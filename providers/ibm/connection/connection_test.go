@@ -9,12 +9,15 @@ import (
 	"github.com/IBM/ibm-cos-sdk-go/aws/awserr"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/IBM-Cloud/power-go-client/power/client/p_cloud_p_vm_instances"
+	"github.com/IBM/go-sdk-core/v5/core"
 	"github.com/IBM/vpc-go-sdk/vpcv1"
 	"github.com/go-openapi/runtime"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 )
 
 func TestFilterRegions(t *testing.T) {
@@ -61,4 +64,40 @@ func TestDatabasesEndpoint(t *testing.T) {
 func TestCosEndpoint(t *testing.T) {
 	assert.Equal(t, "https://s3.us-south.cloud-object-storage.appdomain.cloud", CosEndpoint("us-south"))
 	assert.Equal(t, "https://s3.ams03.cloud-object-storage.appdomain.cloud", CosEndpoint("ams03"))
+}
+
+func TestNewIbmConnectionCredentialSource(t *testing.T) {
+	cliDir := t.TempDir()
+	t.Setenv(EnvCLIConfigHome, cliDir)
+	t.Setenv(APIKeyEnvVar, "")
+	t.Setenv(LegacyAPIKeyEnvVar, "")
+
+	// Synthetic: no API key and no CLI login.
+	_, err := NewIbmConnection(1, &inventory.Asset{}, &inventory.Config{})
+	assert.ErrorContains(t, err, "run `ibmcloud login`")
+
+	// Synthetic: a valid CLI login gives a bearer token and the token's account.
+	tok := testJWT(t, map[string]any{
+		"exp":     time.Now().Add(time.Hour).Unix(),
+		"account": map[string]any{"bss": "acct-cli"},
+	})
+	writeCLIConfig(t, cliDir, map[string]any{"IAMToken": "Bearer " + tok})
+	conn, err := NewIbmConnection(1, &inventory.Asset{}, &inventory.Config{})
+	require.NoError(t, err)
+	bearer, ok := conn.auth.(*core.BearerTokenAuthenticator)
+	require.True(t, ok, "auth is %T", conn.auth)
+	assert.Equal(t, tok, bearer.BearerToken)
+	assert.Equal(t, "acct-cli", conn.AccountID())
+	require.NoError(t, conn.Verify())
+	got, err := conn.accessToken()
+	require.NoError(t, err)
+	assert.Equal(t, tok, got)
+
+	// Synthetic: an API key wins over the CLI login.
+	t.Setenv(APIKeyEnvVar, "key")
+	conn, err = NewIbmConnection(1, &inventory.Asset{}, &inventory.Config{})
+	require.NoError(t, err)
+	_, ok = conn.auth.(*core.IamAuthenticator)
+	assert.True(t, ok, "auth is %T", conn.auth)
+	assert.Empty(t, conn.AccountID())
 }

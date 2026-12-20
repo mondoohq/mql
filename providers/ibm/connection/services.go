@@ -4,13 +4,15 @@
 package connection
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/IBM/cloud-databases-go-sdk/clouddatabasesv5"
 	"github.com/IBM/go-sdk-core/v5/core"
 	"github.com/IBM/ibm-cos-sdk-go-config/v2/resourceconfigurationv1"
 	"github.com/IBM/ibm-cos-sdk-go/aws"
-	"github.com/IBM/ibm-cos-sdk-go/aws/credentials/ibmiam"
+	"github.com/IBM/ibm-cos-sdk-go/aws/credentials"
+	"github.com/IBM/ibm-cos-sdk-go/aws/credentials/ibmiam/token"
 	"github.com/IBM/ibm-cos-sdk-go/aws/session"
 	"github.com/IBM/ibm-cos-sdk-go/service/s3"
 	"github.com/IBM/keyprotect-go-client/ibmkeyprotectapiv2"
@@ -20,11 +22,6 @@ import (
 	"github.com/IBM/platform-services-go-sdk/usermanagementv1"
 	"github.com/IBM/secrets-manager-go-sdk/v2/secretsmanagerv2"
 )
-
-// iamTokenURL is where the Cloud Object Storage S3 client exchanges the API
-// key for a token; it keeps its own token rather than sharing the
-// authenticator's.
-const iamTokenURL = "https://iam.cloud.ibm.com/identity/token"
 
 // CosListEndpoint answers bucket listings for every location of an instance.
 const CosListEndpoint = "https://s3.us.cloud-object-storage.appdomain.cloud"
@@ -36,12 +33,50 @@ func CosEndpoint(location string) string {
 	return fmt.Sprintf("https://s3.%s.cloud-object-storage.appdomain.cloud", location)
 }
 
+// accessToken is the IAM access token of the connection's authenticator. The
+// IAM authenticator caches it and refreshes it before it expires.
+func (c *IbmConnection) accessToken() (string, error) {
+	switch a := c.auth.(type) {
+	case *core.IamAuthenticator:
+		return a.GetToken()
+	case *core.BearerTokenAuthenticator:
+		return a.BearerToken, nil
+	default:
+		return "", fmt.Errorf("unsupported IBM Cloud authenticator %T", c.auth)
+	}
+}
+
+// cosTokenProvider hands the Cloud Object Storage S3 client the token of the
+// connection's authenticator, so COS works with an API key and with a CLI
+// login alike. It reports itself expired so that every request asks again,
+// and the authenticator decides when a new token is due.
+type cosTokenProvider struct {
+	token func() (string, error)
+}
+
+func (p cosTokenProvider) Retrieve() (credentials.Value, error) {
+	t, err := p.token()
+	if err != nil {
+		return credentials.Value{}, err
+	}
+	if t == "" {
+		return credentials.Value{}, errors.New("no IBM Cloud IAM access token")
+	}
+	return credentials.Value{
+		Token:        token.Token{AccessToken: t, TokenType: "Bearer"},
+		ProviderName: "mql",
+		ProviderType: "oauth",
+	}, nil
+}
+
+func (p cosTokenProvider) IsExpired() bool { return true }
+
 // CosClient returns the S3 client for an endpoint, created once.
 func (c *IbmConnection) CosClient(endpoint string) (*s3.S3, error) {
 	v, err := c.Memo("cos/"+endpoint, func() (any, error) {
 		conf := aws.NewConfig().
 			WithEndpoint(endpoint).
-			WithCredentials(ibmiam.NewStaticCredentials(aws.NewConfig(), iamTokenURL, c.auth.ApiKey, "")).
+			WithCredentials(credentials.NewCredentials(cosTokenProvider{token: c.accessToken})).
 			WithS3ForcePathStyle(true).
 			WithHTTPClient(newHTTPClient()).
 			WithMaxRetries(maxRetries)
