@@ -66,3 +66,40 @@ func TestHealthChecksDedupPerVersion(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, int64(2), atomic.LoadInt64(&calls))
 }
+
+func TestTokenFromEnv(t *testing.T) {
+	// Synthetic: precedence between the go-fastly/Terraform and Fastly CLI names.
+	tests := []struct {
+		name string
+		env  map[string]string
+		want string
+	}{
+		{"none set", map[string]string{}, ""},
+		{"api key wins", map[string]string{EnvAPIKeyVar: "key", EnvAPITokenVar: "cli"}, "key"},
+		{"cli token", map[string]string{EnvAPITokenVar: "cli"}, "cli"},
+		{"blank skipped", map[string]string{EnvAPIKeyVar: " ", EnvAPITokenVar: "cli"}, "cli"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			require.Equal(t, tt.want, tokenFromEnv(func(k string) string { return tt.env[k] }))
+		})
+	}
+}
+
+func TestBaseURLFromEnv(t *testing.T) {
+	// Synthetic: precedence between the go-fastly/Terraform and Fastly CLI names.
+	tests := []struct {
+		name string
+		env  map[string]string
+		want string
+	}{
+		{"none set", map[string]string{}, ""},
+		{"api url wins", map[string]string{EnvAPIURLVar: "https://a.example.com", EnvAPIEndpointVar: "https://b.example.com"}, "https://a.example.com"},
+		{"cli endpoint", map[string]string{EnvAPIEndpointVar: "https://b.example.com"}, "https://b.example.com"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			require.Equal(t, tt.want, baseURLFromEnv(func(k string) string { return tt.env[k] }))
+		})
+	}
+}
