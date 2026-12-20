@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -76,6 +77,8 @@ var defaultTokenSources = tokenSources{
 // ($XDG_CONFIG_HOME, else ~/Library/Application Support on macOS,
 // %LOCALAPPDATA% on Windows, ~/.config elsewhere), then the OS config
 // directory, which differs from the XDG one only on Windows (%AppData%).
+// Every path is listed; the reader skips the ones that do not exist, so the
+// first existing file wins, as in glab.
 func glabConfigPathsFrom(getenv func(string) string) []string {
 	if dir := getenv(envGlabConfigDir); dir != "" {
 		return []string{filepath.Join(dir, "config.yml")}
@@ -265,18 +268,31 @@ func glabEndpoint(key string, entry map[string]any) apiTarget {
 }
 
 func (s tokenSources) hostToken(hosts map[string]map[string]any, target apiTarget, path string) (Token, error) {
-	// The entry for target's host, matched on its name or on the API host
-	// glab sends its token to.
+	// The entry named after target's host wins. Otherwise the one entry
+	// whose API host it is; two such entries are ambiguous.
 	var entry map[string]any
 	var key string
+	var apiMatches []string
 	for k, e := range hosts {
-		if normalizeHost(k, target.scheme) == target.host || glabEndpoint(k, e).host == target.host {
+		if normalizeHost(k, target.scheme) == target.host {
 			entry, key = e, k
 			break
 		}
+		if glabEndpoint(k, e).host == target.host {
+			apiMatches = append(apiMatches, k)
+		}
 	}
 	if entry == nil {
-		return Token{}, nil
+		switch len(apiMatches) {
+		case 0:
+			return Token{}, nil
+		case 1:
+			key = apiMatches[0]
+			entry = hosts[key]
+		default:
+			slices.Sort(apiMatches)
+			return Token{}, fmt.Errorf("glab config %s has several hosts with the API host %s (%s); pass --token or set GITLAB_TOKEN", path, target.host, strings.Join(apiMatches, ", "))
+		}
 	}
 	host := normalizeHost(key, target.scheme)
 

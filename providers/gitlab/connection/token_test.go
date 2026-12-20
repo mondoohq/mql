@@ -134,6 +134,14 @@ func TestResolveTokenPrecedence(t *testing.T) {
 		assert.Equal(t, "glpat-corp", tok.Value)
 	})
 
+	t.Run("two hosts with the same API host are ambiguous", func(t *testing.T) {
+		// Synthetic: two host names in front of one API host.
+		s := testSources(t, nil, "hosts:\n  a.example:\n    token: t1\n    api_host: api.example\n  b.example:\n    token: t2\n    api_host: api.example\n")
+		_, err := s.resolve("", "https://api.example")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "a.example, b.example")
+	})
+
 	t.Run("no glab config", func(t *testing.T) {
 		s := testSources(t, nil, "")
 		tok, err := s.resolve("", "")
