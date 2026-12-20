@@ -6,7 +6,6 @@ package connection
 import (
 	"errors"
 	"net/http"
-	"os"
 	"time"
 
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -37,17 +36,18 @@ func NewNeonConnection(id uint32, asset *inventory.Asset, conf *inventory.Config
 		client:     &http.Client{Timeout: 60 * time.Second},
 	}
 
-	token := os.Getenv("NEON_API_KEY")
-	if token == "" {
-		token = os.Getenv("NEON_TOKEN")
-	}
+	token := ""
 	for _, cred := range conf.Credentials {
 		if cred.Type == vault.CredentialType_password && len(cred.Secret) > 0 {
 			token = string(cred.Secret)
 		}
 	}
+	token, err := ResolveToken(token)
+	if err != nil {
+		return nil, err
+	}
 	if token == "" {
-		return nil, errors.New("a valid Neon API key is required (set NEON_API_KEY or use --token)")
+		return nil, errors.New("a valid Neon API key is required (use --token, set NEON_API_KEY, or log in with `neon auth`)")
 	}
 	conn.token = token
 

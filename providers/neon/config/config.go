@@ -34,11 +34,13 @@ reaches that organization's projects and its member roster.
 
 Examples:
   cnspec shell neon --token <api_key>
+  cnspec shell neon
   cnspec scan neon --token <api_key>
   cnspec scan neon --token <api_key> --organization <org_id>
 
 Notes:
-  If you set the NEON_API_KEY environment variable, you can omit the token flag.
+  Without the token flag, the provider reads NEON_API_KEY, then the login that
+  the Neon CLI saved with 'neon auth'.
 `,
 			Discovery: []string{
 				connection.DiscoveryAll,
@@ -51,7 +53,7 @@ Notes:
 					Long:    "token",
 					Type:    plugin.FlagType_String,
 					Default: "",
-					Desc:    "Neon API key for authentication",
+					Desc:    "Neon API key for authentication (env: NEON_API_KEY)",
 				},
 				{
 					Long:    "organization",
