@@ -49,8 +49,24 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 		return os.Getenv(env)
 	}
 
+	flagValue := func(name string) string { return flagOrEnv(name, "") }
+
 	clientID := flagOrEnv("client-id", "HCP_CLIENT_ID")
-	clientSecret := flagOrEnv("client-secret", "HCP_CLIENT_SECRET")
+	credentialFile := flagValue(connection.OptionCredentialFile)
+	providerName := flagValue(connection.OptionWorkloadIdentityProvider)
+	tokenFile := flagValue(connection.OptionIdentityTokenFile)
+	federated := credentialFile != "" || providerName != "" || tokenFile != ""
+
+	// Environment variables only fill in what the flags leave open: an
+	// HCP_CLIENT_SECRET in the environment must not collide with federation
+	// flags, and HCP_CRED_FILE must not collide with --client-secret.
+	clientSecret := flagValue("client-secret")
+	if clientSecret == "" && !federated {
+		clientSecret = os.Getenv("HCP_CLIENT_SECRET")
+	}
+	if !federated && clientSecret == "" {
+		credentialFile = os.Getenv(connection.EnvCredentialFile)
+	}
 	orgID := flagOrEnv("org-id", "HCP_ORGANIZATION_ID")
 	projectID := flagOrEnv("project-id", "HCP_PROJECT_ID")
 
@@ -67,6 +83,15 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 	}
 	if clientID != "" {
 		conf.Options[connection.OptionClientID] = clientID
+	}
+	if credentialFile != "" {
+		conf.Options[connection.OptionCredentialFile] = credentialFile
+	}
+	if providerName != "" {
+		conf.Options[connection.OptionWorkloadIdentityProvider] = providerName
+	}
+	if tokenFile != "" {
+		conf.Options[connection.OptionIdentityTokenFile] = tokenFile
 	}
 	if clientSecret != "" {
 		conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential(connection.CredentialClientSecret, clientSecret))

@@ -37,16 +37,21 @@ project, the Vault, Consul, and Boundary clusters, the Packer registry, and
 the Waypoint applications as child assets. Scope the connection to a single
 project with --project-id.
 
-Authenticate with an HCP service principal (client id and client secret).
+Authenticate with an HCP service principal (client id and client secret),
+an HCP credential file, or workload identity federation: an OIDC token the
+workload already holds (GitHub Actions, GitLab CI, a Kubernetes service
+account) exchanged with an HCP workload identity provider.
 
 Examples:
   cnspec shell hcp --client-id <id> --client-secret <secret>
+  cnspec shell hcp --credential-file ./cred_file.json
+  cnspec shell hcp --workload-identity-provider iam/project/<project-id>/service-principal/<name>/workload-identity-provider/<name> --identity-token-file /path/to/token
   cnspec shell hcp --org-id <org-id> --client-id <id> --client-secret <secret>
   cnspec shell hcp --project-id <project-id> --client-id <id> --client-secret <secret>
 
 Notes:
-  Set HCP_CLIENT_ID, HCP_CLIENT_SECRET, HCP_ORGANIZATION_ID, or
-  HCP_PROJECT_ID to omit the matching flags.
+  Set HCP_CLIENT_ID, HCP_CLIENT_SECRET, HCP_CRED_FILE, HCP_ORGANIZATION_ID,
+  or HCP_PROJECT_ID to omit the matching flags.
 `,
 			Discovery: []string{
 				connection.DiscoveryAuto,
@@ -70,6 +75,24 @@ Notes:
 					Type:    plugin.FlagType_String,
 					Default: "",
 					Desc:    "HCP service principal client secret",
+				},
+				{
+					Long:    "credential-file",
+					Type:    plugin.FlagType_String,
+					Default: "",
+					Desc:    "Path to an HCP credential file (workload identity or service principal key); defaults to HCP_CRED_FILE",
+				},
+				{
+					Long:    "workload-identity-provider",
+					Type:    plugin.FlagType_String,
+					Default: "",
+					Desc:    "HCP workload identity provider resource name (iam/project/.../workload-identity-provider/...) for workload identity federation",
+				},
+				{
+					Long:    "identity-token-file",
+					Type:    plugin.FlagType_String,
+					Default: "",
+					Desc:    "Path to OIDC identity token file for Workload Identity Federation",
 				},
 				{
 					Long:    "org-id",

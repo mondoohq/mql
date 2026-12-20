@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/go-openapi/runtime"
+	httptransport "github.com/go-openapi/runtime/client"
 	hcpconf "github.com/hashicorp/hcp-sdk-go/config"
 	"github.com/hashicorp/hcp-sdk-go/httpclient"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -78,16 +79,24 @@ func NewHcpConnection(id uint32, asset *inventory.Asset, conf *inventory.Config)
 		}
 	}
 
-	clientID := conf.Options[OptionClientID]
-	clientSecret := clientSecretFromConf(conf)
-	if clientID == "" || clientSecret == "" {
-		return nil, errors.New("HCP credentials required: set --client-id and --client-secret (service principal)")
+	settings, err := authFromConf(conf.Options, clientSecretFromConf(conf))
+	if err != nil {
+		return nil, err
 	}
 
-	hcpConfig, err := hcpconf.NewHCPConfig(
-		hcpconf.WithClientCredentials(clientID, clientSecret),
-		hcpconf.WithoutBrowserLogin(),
-	)
+	transport, err := newTransport(settings)
+	if err != nil {
+		return nil, err
+	}
+	conn.transport = transport
+
+	return conn, nil
+}
+
+// newTransport builds the authenticated transport for the settings. Extra SDK
+// options are for tests, which point the API address at a local server.
+func newTransport(settings authSettings, extra ...hcpconf.HCPConfigOption) (*httptransport.Runtime, error) {
+	hcpConfig, src, err := hcpConfigFor(settings, extra...)
 	if err != nil {
 		return nil, errors.Join(errors.New("failed to configure HCP client"), err)
 	}
@@ -98,9 +107,10 @@ func NewHcpConnection(id uint32, asset *inventory.Asset, conf *inventory.Config)
 	if err != nil {
 		return nil, errors.Join(errors.New("failed to create HCP client"), err)
 	}
-	conn.transport = transport
-
-	return conn, nil
+	if src != nil {
+		transport.Transport = &reauthTransport{base: transport.Transport, src: src}
+	}
+	return transport, nil
 }
 
 // clientSecretFromConf extracts the service principal client secret from the
