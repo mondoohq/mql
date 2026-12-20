@@ -34,10 +34,26 @@ Arguments:
 # flag
 mql shell neon --token API_KEY
 
-# environment variable (NEON_API_KEY or NEON_TOKEN)
+# environment variable
 export NEON_API_KEY=API_KEY
 mql shell neon
+
+# Neon CLI login
+neon auth
+mql shell neon
 ```
+
+Without `--token`, the provider uses the first of these that is set:
+
+1. `NEON_API_KEY`, the variable the Neon CLI and Terraform provider read.
+2. `NEON_TOKEN`. It is deprecated, logs a warning, and is removed in Mondoo 16.
+3. The login the Neon CLI (`neon`, formerly `neonctl`) saved with `neon auth`,
+   read from `$XDG_CONFIG_HOME/neonctl/credentials.json`, or
+   `~/.config/neonctl/credentials.json` when `XDG_CONFIG_HOME` is unset. The
+   provider only reads this file. Its OAuth token is short-lived and acts as
+   your user, like a personal key; once it has expired, run `neon auth` (or any
+   `neon` command, which refreshes it) before scanning. A login saved with
+   `neon --config-dir` is not found; pass `--token` or set `NEON_API_KEY`.
 
 ## Usage
 
@@ -183,8 +199,11 @@ belongs to one, the project list is empty too.
 
 ## Troubleshooting
 
-**`a valid Neon API key is required`** - neither `--token` nor `NEON_API_KEY` /
-`NEON_TOKEN` was set.
+**`a valid Neon API key is required`** - neither `--token` nor `NEON_API_KEY`
+was set, and there is no Neon CLI login.
+
+**`the Neon CLI login in ... has expired`** - the saved OAuth token is past its
+expiry. Run `neon auth`, or pass `--token`.
 
 **`neon API /projects: 401 UNAUTHORIZED`** - the key was revoked or mistyped.
 
