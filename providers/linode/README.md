@@ -32,7 +32,9 @@ missing scope. User grants are only readable by an unrestricted user.
 Arguments:
 
 - `--token` - the personal access token. Without it, the provider reads the
-  `LINODE_TOKEN` environment variable.
+  `LINODE_TOKEN` environment variable (the name linodego and the Terraform
+  provider use), then `LINODE_CLI_TOKEN` (the name linode-cli uses).
+- `--as-user` - the linode-cli user whose stored token to use (see below).
 
 ```shell
 mql shell linode --token LINODE_TOKEN
@@ -42,6 +44,41 @@ mql shell linode --token LINODE_TOKEN
 export LINODE_TOKEN=...
 mql shell linode
 ```
+
+### linode-cli
+
+If you use [linode-cli](https://github.com/linode/linode-cli), the provider
+reuses its login. Once `linode-cli configure` has run, no token flag or
+variable is needed:
+
+```shell
+linode-cli configure
+mql shell linode
+```
+
+To use a linode-cli user other than the default one, pass `--as-user`, as you
+would for linode-cli:
+
+```shell
+mql shell linode --as-user staging
+```
+
+The provider reads linode-cli's config file from the same place linode-cli
+does: `LINODE_CLI_CONFIG` when set, else `~/.linode-cli` when it exists, else
+`$XDG_CONFIG_HOME/linode-cli` or `~/.config/linode-cli`. It never writes to
+the file.
+
+### Token precedence
+
+The first source that has a token is used:
+
+1. `--token`
+2. `LINODE_TOKEN`
+3. `LINODE_CLI_TOKEN`
+4. The linode-cli user named by `--as-user`, else linode-cli's default user
+
+A user named with `--as-user` that has no token in the linode-cli config is
+an error, so a scan never falls back to another account.
 
 > Create a token in Cloud Manager on the API Tokens page of your profile.
 

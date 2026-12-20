@@ -4,6 +4,8 @@
 package provider
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -31,9 +33,38 @@ func TestParseCLITokenBecomesCredential(t *testing.T) {
 	assert.NotContains(t, conf.Options, connection.OPTION_TOKEN)
 }
 
-// Synthetic: no --token flag.
+// Synthetic: no --token flag, no token variable and no linode-cli login.
 func TestParseCLIWithoutToken(t *testing.T) {
+	t.Setenv(connection.LINODE_TOKEN_VAR, "")
+	t.Setenv(connection.LINODE_CLI_TOKEN_VAR, "")
+	t.Setenv(connection.LINODE_CLI_CONFIG_VAR, filepath.Join(t.TempDir(), "linode-cli"))
 	res, err := Init().ParseCLI(&plugin.ParseCLIReq{Connector: "linode"})
 	require.NoError(t, err)
 	assert.Empty(t, res.Asset.Connections[0].Credentials)
+}
+
+// Synthetic: --as-user picks a linode-cli user; the token becomes the
+// credential and the user stays in the options.
+func TestParseCLIAsUser(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "linode-cli")
+	require.NoError(t, os.WriteFile(path, []byte("[DEFAULT]\ndefault-user = alice\n\n[alice]\ntoken = alice-token\n\n[bob]\ntoken = bob-token\n"), 0o600))
+	t.Setenv(connection.LINODE_TOKEN_VAR, "")
+	t.Setenv(connection.LINODE_CLI_TOKEN_VAR, "")
+	t.Setenv(connection.LINODE_CLI_CONFIG_VAR, path)
+
+	res, err := Init().ParseCLI(&plugin.ParseCLIReq{
+		Connector: "linode",
+		Flags:     map[string]*llx.Primitive{connection.OPTION_AS_USER: llx.StringPrimitive("bob")},
+	})
+	require.NoError(t, err)
+	conf := res.Asset.Connections[0]
+	require.Len(t, conf.Credentials, 1)
+	assert.Equal(t, "bob-token", string(conf.Credentials[0].Secret))
+	assert.Equal(t, "bob", conf.Options[connection.OPTION_AS_USER])
+
+	_, err = Init().ParseCLI(&plugin.ParseCLIReq{
+		Connector: "linode",
+		Flags:     map[string]*llx.Primitive{connection.OPTION_AS_USER: llx.StringPrimitive("nobody")},
+	})
+	assert.ErrorContains(t, err, `"nobody" is not configured`)
 }

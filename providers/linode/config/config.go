@@ -37,8 +37,12 @@ Authenticate with a personal access token. Read-only scopes are enough:
 
   cnspec shell linode --token <personal-access-token>
 
-You can also pass the token via the %s environment variable.
-`, connection.LINODE_TOKEN_VAR),
+Without the token flag, the provider reads %s, then %s, then the token
+that linode-cli stored with 'linode-cli configure'. To use a linode-cli user
+other than the default one, pass --%s:
+
+  cnspec shell linode --%s <user>
+`, connection.LINODE_TOKEN_VAR, connection.LINODE_CLI_TOKEN_VAR, connection.OPTION_AS_USER, connection.OPTION_AS_USER),
 			MinArgs:   0,
 			MaxArgs:   0,
 			Discovery: []string{},
@@ -47,7 +51,13 @@ You can also pass the token via the %s environment variable.
 					Long:    connection.OPTION_TOKEN,
 					Type:    plugin.FlagType_String,
 					Default: "",
-					Desc:    "Linode personal access token (env: LINODE_TOKEN)",
+					Desc:    "Linode personal access token (env: LINODE_TOKEN or LINODE_CLI_TOKEN)",
+				},
+				{
+					Long:    connection.OPTION_AS_USER,
+					Type:    plugin.FlagType_String,
+					Default: "",
+					Desc:    "linode-cli user whose stored token to use when no token is given",
 				},
 			},
 		},

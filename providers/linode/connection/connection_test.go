@@ -7,6 +7,8 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -17,34 +19,63 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
 )
 
+// isolateTokenEnv clears the token variables and points LINODE_CLI_CONFIG at
+// a file that doesn't exist, so a linode-cli login on the test host is not read.
+func isolateTokenEnv(t *testing.T) {
+	t.Helper()
+	t.Setenv(LINODE_TOKEN_VAR, "")
+	t.Setenv(LINODE_CLI_TOKEN_VAR, "")
+	t.Setenv(LINODE_CLI_CONFIG_VAR, filepath.Join(t.TempDir(), "linode-cli"))
+}
+
 // Synthetic: token sources in precedence order; no target needed.
 func TestGetToken(t *testing.T) {
 	t.Run("credential wins over option and environment", func(t *testing.T) {
+		isolateTokenEnv(t)
 		t.Setenv(LINODE_TOKEN_VAR, "from-env")
 		conf := &inventory.Config{
 			Options:     map[string]string{OPTION_TOKEN: "from-option"},
 			Credentials: []*vault.Credential{vault.NewPasswordCredential("", "from-flag")},
 		}
-		assert.Equal(t, "from-flag", GetToken(conf))
+		tok, err := GetToken(conf)
+		require.NoError(t, err)
+		assert.Equal(t, "from-flag", tok)
 	})
 	t.Run("option wins over environment", func(t *testing.T) {
+		isolateTokenEnv(t)
 		t.Setenv(LINODE_TOKEN_VAR, "from-env")
 		conf := &inventory.Config{Options: map[string]string{OPTION_TOKEN: "from-option"}}
-		assert.Equal(t, "from-option", GetToken(conf))
+		tok, err := GetToken(conf)
+		require.NoError(t, err)
+		assert.Equal(t, "from-option", tok)
 	})
 	t.Run("environment as fallback", func(t *testing.T) {
+		isolateTokenEnv(t)
 		t.Setenv(LINODE_TOKEN_VAR, "from-env")
-		assert.Equal(t, "from-env", GetToken(&inventory.Config{}))
+		tok, err := GetToken(&inventory.Config{})
+		require.NoError(t, err)
+		assert.Equal(t, "from-env", tok)
+	})
+	t.Run("linode-cli user from the options", func(t *testing.T) {
+		isolateTokenEnv(t)
+		path := filepath.Join(t.TempDir(), "linode-cli")
+		require.NoError(t, os.WriteFile(path, []byte(cliConfigINI), 0o600))
+		t.Setenv(LINODE_CLI_CONFIG_VAR, path)
+		tok, err := GetToken(&inventory.Config{Options: map[string]string{OPTION_AS_USER: "bob"}})
+		require.NoError(t, err)
+		assert.Equal(t, "bob-token", tok)
 	})
 	t.Run("no token is an error", func(t *testing.T) {
-		t.Setenv(LINODE_TOKEN_VAR, "")
+		isolateTokenEnv(t)
 		_, err := NewLinodeConnection(0, &inventory.Asset{}, &inventory.Config{Options: map[string]string{}})
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), LINODE_TOKEN_VAR)
+		assert.Contains(t, err.Error(), "linode-cli configure")
 	})
 	// Synthetic: no configuration at all, with the token from the environment;
 	// no target showed this.
 	t.Run("nil config with an environment token", func(t *testing.T) {
+		isolateTokenEnv(t)
 		t.Setenv(LINODE_TOKEN_VAR, "from-env")
 		c, err := NewLinodeConnection(0, &inventory.Asset{}, nil)
 		require.NoError(t, err)

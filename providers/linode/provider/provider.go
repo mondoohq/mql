@@ -39,8 +39,24 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 		Options: map[string]string{},
 	}
 
+	token := ""
 	if v, ok := flags[connection.OPTION_TOKEN]; ok && len(v.Value) != 0 {
-		conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential("", string(v.Value)))
+		token = string(v.Value)
+	}
+	asUser := ""
+	if v, ok := flags[connection.OPTION_AS_USER]; ok && len(v.Value) != 0 {
+		asUser = string(v.Value)
+		conf.Options[connection.OPTION_AS_USER] = asUser
+	}
+	// Resolve here, on the machine that runs the CLI and holds linode-cli's
+	// config, so the token travels with the inventory. The connection
+	// resolves again only for inventories that carry no credential.
+	token, err := connection.ResolveToken(token, asUser)
+	if err != nil {
+		return nil, err
+	}
+	if token != "" {
+		conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential("", token))
 	}
 
 	asset := &inventory.Asset{

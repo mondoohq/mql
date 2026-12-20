@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
 	"time"
 
 	"github.com/go-resty/resty/v2"
@@ -26,10 +25,6 @@ const (
 	// OPTION_API_URL overrides the Linode API base URL. It has no CLI flag;
 	// tests and API-compatible endpoints set it on the connection options.
 	OPTION_API_URL = "api-url"
-
-	// LINODE_TOKEN_VAR is the environment variable the Linode CLI and
-	// Terraform provider read the personal access token from.
-	LINODE_TOKEN_VAR = "LINODE_TOKEN"
 )
 
 // requestTimeout bounds a single Linode API request. The plugin runtime hands
@@ -76,26 +71,33 @@ type LinodeConnection struct {
 	account *linodego.Account
 }
 
-// GetToken returns the personal access token from the connection
-// credentials, falling back to the LINODE_TOKEN environment variable.
-func GetToken(conf *inventory.Config) string {
+// GetToken returns the personal access token: the connection credentials,
+// then the token option, then the sources ResolveToken reads (LINODE_TOKEN,
+// LINODE_CLI_TOKEN and the linode-cli login).
+func GetToken(conf *inventory.Config) (string, error) {
+	token, asUser := "", ""
 	if conf != nil {
 		for _, cred := range conf.Credentials {
 			if cred.Type == vault.CredentialType_password && len(cred.Secret) > 0 {
-				return string(cred.Secret)
+				token = string(cred.Secret)
+				break
 			}
 		}
-		if t := conf.Options[OPTION_TOKEN]; t != "" {
-			return t
+		if token == "" {
+			token = conf.Options[OPTION_TOKEN]
 		}
+		asUser = conf.Options[OPTION_AS_USER]
 	}
-	return os.Getenv(LINODE_TOKEN_VAR)
+	return ResolveToken(token, asUser)
 }
 
 func NewLinodeConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*LinodeConnection, error) {
-	token := GetToken(conf)
+	token, err := GetToken(conf)
+	if err != nil {
+		return nil, err
+	}
 	if token == "" {
-		return nil, fmt.Errorf("a Linode personal access token is required. Use the --%s flag or set the %s environment variable", OPTION_TOKEN, LINODE_TOKEN_VAR)
+		return nil, fmt.Errorf("a Linode personal access token is required. Use the --%s flag, set the %s or %s environment variable, or log in with `linode-cli configure`", OPTION_TOKEN, LINODE_TOKEN_VAR, LINODE_CLI_TOKEN_VAR)
 	}
 
 	client := linodego.NewClient(&http.Client{Timeout: requestTimeout})
