@@ -1540,6 +1540,22 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"pagerduty": {
+		Provider: &plugin.Provider{
+			Name:            "pagerduty",
+			ID:              "go.mondoo.com/mql/providers/pagerduty",
+			ConnectionTypes: []string{"pagerduty"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "pagerduty",
+					Use:   "pagerduty",
+					Short: "a PagerDuty account",
+				},
+			},
+		},
+	},
+
 	"panos": {
 		Provider: &plugin.Provider{
 			Name:            "panos",
