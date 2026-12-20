@@ -1,0 +1,151 @@
+# OVHcloud Provider
+
+The `ovhcloud` provider queries the configuration and security posture of an
+OVHcloud account through the OVHcloud API: account security settings (two-factor
+methods, IP restrictions, sub-users, API credentials), IAM policies, Public Cloud
+projects (instances, security groups, users, object storage, managed Kubernetes,
+private networks, managed databases), domains, DNS zones and dedicated servers.
+
+It only reads (HTTP GET) and never reads secret values: API application keys,
+consumer keys, OAuth2 client secrets, S3 credentials, rescue passwords and
+database connection URIs are left out.
+
+## Prerequisites
+
+Network access to the API endpoint of the account's region:
+
+| `--endpoint` | API                                  |
+|--------------|--------------------------------------|
+| `ovh-eu`     | `https://api.eu.ovhcloud.com/1.0`    |
+| `ovh-ca`     | `https://api.ca.ovhcloud.com/1.0`    |
+| `ovh-us`     | `https://api.us.ovhcloud.com/1.0`    |
+
+## Authentication
+
+Two methods are supported. Both accept the same `OVH_*` environment variables
+as the OVHcloud SDKs and CLI, and without flags or variables the provider reads
+`~/.ovh.conf`.
+
+**Application key, application secret and consumer key**
+
+```shell
+mql shell ovhcloud --endpoint ovh-eu \
+  --application-key APP_KEY --application-secret APP_SECRET --consumer-key CONSUMER_KEY
+```
+
+Environment variables: `OVH_ENDPOINT`, `OVH_APPLICATION_KEY`,
+`OVH_APPLICATION_SECRET`, `OVH_CONSUMER_KEY`.
+
+> Create the application at `https://eu.api.ovh.com/createApp/` (use the `ca`
+> or `us` host for those regions), then request a consumer key limited to
+> `GET` on the routes the provider reads, for example `GET /*`.
+
+**OAuth2 service account (client credentials)**
+
+```shell
+mql shell ovhcloud --endpoint ovh-eu --client-id CLIENT_ID --client-secret CLIENT_SECRET
+```
+
+Environment variables: `OVH_ENDPOINT`, `OVH_CLIENT_ID`, `OVH_CLIENT_SECRET`.
+
+> Create the service account with `POST /me/api/oauth2/client` (flow
+> `CLIENT_CREDENTIALS`) and grant its identity read actions with an IAM policy,
+> for example the `*:apiovh:get` actions on the account's resources.
+
+`ovh` is accepted as an alias of `ovhcloud`.
+
+## Usage
+
+```shell
+mql shell ovhcloud
+cnspec scan ovhcloud
+```
+
+The provider emits one asset per account, with platform `ovhcloud-account` and
+the asset URL `technology=saas/provider=ovhcloud/account=<nichandle>`.
+
+## Examples
+
+**Account two-factor and login restrictions**
+
+```shell
+mql> ovhcloud.me { nichandle twoFactorEnabled ipRestrictionDefaultRule ipRestrictions { ip rule } }
+```
+
+**API credentials that grant the whole API and never expire**
+
+```shell
+mql> ovhcloud.me.apiCredentials.where(hasWildcardRule && expiresAt == null) { id application.name lastUsedAt }
+```
+
+**API applications without any credential, and admin group members**
+
+```shell
+mql> ovhcloud.me.apiApplications.where(credentials.length == 0) { name status }
+mql> ovhcloud.me.identityGroups.where(role == "ADMIN") { name members { login status } }
+```
+
+**IAM policies that allow every action**
+
+```shell
+mql> ovhcloud.iam.policies.where(allowsAllActions) { name identities resources }
+```
+
+**Security group rules open to the internet**
+
+```shell
+mql> ovhcloud.cloudProjects { securityGroups { name rules.where(isOpenToInternet) { protocol portRangeMin portRangeMax } } }
+```
+
+**Kubernetes clusters with a public API server or an outdated control plane**
+
+```shell
+mql> ovhcloud.cloudProjects { kubeClusters { name version isApiServerPublic controlPlaneIsUpToDate updatePolicy } }
+```
+
+**Object storage without encryption or versioning, and public Swift containers**
+
+```shell
+mql> ovhcloud.cloudProjects { buckets { name region encryption versioning } swiftContainers.where(isPublic) { name } }
+```
+
+**Managed databases reachable from any address**
+
+```shell
+mql> ovhcloud.cloudProjects { databases.where(allowsAnyIp) { engine description networkType } }
+```
+
+**Domains without a transfer lock or DNSSEC**
+
+```shell
+mql> ovhcloud.domains { name isTransferLocked dnssecState dnsZone.dnssecStatus }
+```
+
+**Dedicated servers in rescue mode or without monitoring**
+
+```shell
+mql> ovhcloud.dedicatedServers { name os monitoringEnabled isInRescueMode reverse }
+```
+
+## Resources
+
+The resource reference is generated from `resources/ovhcloud.lr`. The entry
+points are `ovhcloud` (projects, domains, zones, dedicated servers),
+`ovhcloud.me` (account security) and `ovhcloud.iam` (IAM policies and groups).
+
+## Verification
+
+`mql run ovhcloud -c "ovhcloud.me.nichandle"` confirms the credentials. A field
+the credentials cannot read fails with a `Forbidden` error naming the missing
+IAM action, rather than returning an empty list.
+
+## Troubleshooting
+
+- `This call has not been granted`: the consumer key's access rules or the IAM
+  policy of the service account do not cover the route. Add `GET` on it.
+- `use either an application key ... or an OAuth2 client id and client secret, not both`
+  (or the SDK's `can't use multiple authentication methods`): OAuth2 flags are
+  set while `OVH_APPLICATION_KEY` (or the reverse) is present in the environment
+  or in `~/.ovh.conf`. Unset the other method.
+- Object storage regions that do not offer S3 are skipped; run with `--log-level debug`
+  to see which regions were skipped and why.

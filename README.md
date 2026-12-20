@@ -204,6 +204,7 @@ To learn about Mondoo Platform, read the [Mondoo Platform docs](https://mondoo.c
 | OpenAI account                | `openai`                   | `mql shell openai --token TOKEN`                                                                                                                |
 | OpenSearch cluster            | `opensearch`               | `mql shell opensearch localhost --user admin --ask-pass --tls-insecure`                                                                        |
 | OpenStack project             | `openstack`                | `mql shell openstack --cloud CLOUD_NAME` or<br></br>`mql shell openstack --auth-url AUTH_URL --username USER --password PASSWORD --project-name PROJECT` |
+| OVHcloud accounts             | `ovhcloud`                 | `mql shell ovhcloud --application-key KEY --application-secret SECRET --consumer-key CONSUMER_KEY`                                              |
 | Oracle Cloud Interface (OCI)  | `oci`                      | `mql shell oci`                                                                                                                                 |
 | Oracle Database               | `oracledb`                 | `mql shell oracledb db.contoso.com --service FREEPDB1 --user auditor --ask-pass`                                                                |
 | PagerDuty account             | `pagerduty`                | `mql shell pagerduty --token TOKEN` or<br></br>`mql shell pagerduty --token TOKEN --region eu`                                                     |

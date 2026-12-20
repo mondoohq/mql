@@ -353,6 +353,7 @@ use (
    ./mql/providers/openai
    ./mql/providers/opensearch
    ./mql/providers/openstack
+   ./mql/providers/ovhcloud
    ./mql/providers/pagerduty
    ./mql/providers/portainer
    ./mql/providers/postgresdb
