@@ -38,7 +38,8 @@ Authenticate with an IBM Cloud API key:
   cnspec shell ibm --api-key <key>
   cnspec shell ibm --api-key-file apikey.json
 
-You can also set the %s environment variable.
+You can also set the %s environment variable. Without an API key, the
+provider uses the session of the IBM Cloud CLI (ibmcloud login).
 Restrict the VPC regions queried with --regions us-south,eu-de, and narrow
 discovered resources by tag with --filters tags=env:prod.
 `, connection.APIKeyEnvVar),
