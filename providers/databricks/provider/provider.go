@@ -56,13 +56,20 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 	token := flagOrEnv("token", "DATABRICKS_TOKEN")
 	warehouseID := flagOrEnv("warehouse-id", "DATABRICKS_WAREHOUSE_ID")
 
-	// An account id routes to the account console (which discovers workspaces);
-	// otherwise we connect a single workspace directly.
+	// An account id routes to the account console (which discovers workspaces).
+	// Without one the connection decides the plane once the SDK has loaded the
+	// Databricks config file, since a profile can carry the account id or an
+	// account console host.
 	if accountID != "" {
 		conf.Options[connection.OptionPlane] = connection.PlaneAccount
 		conf.Options[connection.OptionAccountID] = accountID
-	} else {
-		conf.Options[connection.OptionPlane] = connection.PlaneWorkspace
+	}
+	// DATABRICKS_CONFIG_PROFILE, DATABRICKS_AUTH_TYPE and DATABRICKS_CONFIG_FILE
+	// are read by the SDK itself, so only the flags are recorded here.
+	for _, opt := range []string{connection.OptionProfile, connection.OptionAuthType, connection.OptionConfigFile} {
+		if x, ok := flags[opt]; ok && len(x.Value) != 0 {
+			conf.Options[opt] = string(x.Value)
+		}
 	}
 	if host != "" {
 		conf.Options[connection.OptionHost] = host

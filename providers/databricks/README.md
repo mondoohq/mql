@@ -39,11 +39,38 @@ mql shell databricks \
 mql shell databricks --host <workspace-url> --token <pat>
 ```
 
+### Databricks CLI profiles
+
+Profiles in `~/.databrickscfg` work the same way they do for the Databricks CLI,
+including OAuth user logins from `databricks auth login`:
+
+```shell
+databricks auth login --host https://accounts.cloud.databricks.com --account-id <account-id> --profile acct
+mql shell databricks --profile acct
+```
+
+A profile can supply `host` and `account_id`, so `--host` and `--account-id` are
+optional when it does. A profile with an account console host connects to the
+account and discovers its workspaces; a profile with a workspace host connects
+that workspace. Without `--profile`, flags, or `DATABRICKS_*` variables, the
+provider uses the CLI's default profile (`databricks auth switch`) or `DEFAULT`.
+A profile that is named but missing from the file is an error.
+
+- `--profile` selects the profile (`DATABRICKS_CONFIG_PROFILE`).
+- `--auth-type` forces one auth method, such as `pat`, `oauth-m2m`, or
+  `databricks-cli` (`DATABRICKS_AUTH_TYPE`).
+- `--config-file` reads another config file (`DATABRICKS_CONFIG_FILE`).
+
+Flags take precedence over `DATABRICKS_*` variables, which take precedence over
+the profile. Expired OAuth user logins are refreshed through the Databricks CLI;
+when the refresh token has expired too, run `databricks auth login` again.
+
 ### Environment variables
 
 Any flag can be supplied through its environment variable instead:
 `DATABRICKS_ACCOUNT_ID`, `DATABRICKS_HOST`, `DATABRICKS_CLIENT_ID`,
-`DATABRICKS_CLIENT_SECRET`, `DATABRICKS_TOKEN`.
+`DATABRICKS_CLIENT_SECRET`, `DATABRICKS_TOKEN`, `DATABRICKS_CONFIG_PROFILE`,
+`DATABRICKS_AUTH_TYPE`, `DATABRICKS_CONFIG_FILE`.
 
 ### Azure and GCP
 
