@@ -35,7 +35,9 @@ Examples:
   cnspec scan cloudflare --token <access_token>
 
 Notes:
-  If you set the CLOUDFLARE_TOKEN environment variable, you can omit the token flag.
+  If you set the CLOUDFLARE_API_TOKEN environment variable, you can omit the token flag.
+  Without either, the provider uses the login of the wrangler CLI (wrangler login).
+  CLOUDFLARE_TOKEN is deprecated and will be removed in Mondoo 16.
 `,
 			Discovery: []string{
 				connection.DiscoveryAll,
@@ -48,7 +50,7 @@ Notes:
 					Long:    "token",
 					Type:    plugin.FlagType_String,
 					Default: "",
-					Desc:    "Cloudflare API token for authentication",
+					Desc:    "Cloudflare API token for authentication (defaults to CLOUDFLARE_API_TOKEN, then the wrangler login)",
 				},
 			},
 		},

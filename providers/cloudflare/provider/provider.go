@@ -5,7 +5,6 @@ package provider
 import (
 	"context"
 	"errors"
-	"os"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -58,8 +57,15 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 	if x, ok := flags["token"]; ok && len(x.Value) != 0 {
 		token = string(x.Value)
 	}
-	if token == "" {
-		token = os.Getenv("CLOUDFLARE_TOKEN")
+	// Resolve here, on the machine that runs the CLI and holds wrangler's
+	// config, so the token travels with the inventory. The connection
+	// resolves again only for inventories that carry no credential.
+	token, source, err := connection.ResolveToken(token)
+	if err != nil {
+		return nil, err
+	}
+	if source.FromWrangler() {
+		conf.Options[connection.OptionAuthSource] = string(source)
 	}
 	if token != "" {
 		conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential("", token))
