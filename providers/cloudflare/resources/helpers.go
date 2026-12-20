@@ -344,7 +344,15 @@ func logDegraded(apiErr *cloudflare.Error) {
 
 // isCredentialScope reports whether the API blamed the caller's credentials, as
 // opposed to the resource being absent or not enabled.
+//
+// Every 401 or 403 on a wrangler OAuth token counts: its scopes are fixed by
+// wrangler, so a refusal there means the login lacks the scope, and reading it
+// as "not enabled" would report data that was never read.
 func isCredentialScope(apiErr *cloudflare.Error) bool {
+	if (apiErr.StatusCode == http.StatusUnauthorized || apiErr.StatusCode == http.StatusForbidden) &&
+		connection.IsOAuthResponse(apiErr.Response) {
+		return true
+	}
 	for _, e := range apiErr.Errors {
 		if _, ok := credentialScopeCodes[e.Code]; ok {
 			return true

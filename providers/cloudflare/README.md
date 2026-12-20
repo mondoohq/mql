@@ -21,18 +21,21 @@ list.
 
 ## Authentication
 
-Authentication uses a Cloudflare API token, sent as a bearer token.
+Authentication uses a Cloudflare API token, sent as a bearer token. The
+provider takes the first token it finds, in this order:
 
-Arguments:
-
-- `--token` - the Cloudflare API token.
+1. `--token` - the Cloudflare API token.
+2. `CLOUDFLARE_API_TOKEN`, the variable wrangler, the Cloudflare Terraform
+   provider and cloudflare-go read, then wrangler's older `CF_API_TOKEN`.
+3. `CLOUDFLARE_TOKEN`. This name is deprecated and will be removed in
+   Mondoo 16; the provider logs a warning when it is used. Use
+   `CLOUDFLARE_API_TOKEN` instead.
+4. The login of the wrangler CLI (`wrangler login`).
 
 ```shell
 mql shell cloudflare --token <token>
+CLOUDFLARE_API_TOKEN=<token> mql shell cloudflare
 ```
-
-> You can also set `CLOUDFLARE_TOKEN` as an environment variable instead of
-> passing `--token`, which keeps the credential out of your shell history.
 
 > Create a token under **My Profile > API Tokens > Create Token** in the
 > Cloudflare dashboard. Read-only scopes are sufficient. Which scopes you
@@ -41,6 +44,32 @@ mql shell cloudflare --token <token>
 > Cloudflare One > Read* for Zero Trust and Gateway, *Account > Workers
 > Routes > Read* for Workers, *Account > R2 > Read* for R2 buckets, and
 > *Account > Logs > Read* for Log Explorer datasets.
+
+### wrangler login
+
+Without a token, the provider reads the OAuth token that `wrangler login`
+saved in wrangler's config directory: `~/.wrangler` when it exists, otherwise
+`.wrangler` under `$XDG_CONFIG_HOME`, `~/Library/Preferences` (macOS),
+`%APPDATA%\xdg.config` (Windows) or `~/.config` (Linux). The profile is
+`CLOUDFLARE_AUTH_PROFILE`, else the profile bound to the working directory
+with `wrangler auth activate`, else `default`. A profile chosen this way that
+has no login is an error, not a fallback to the default account.
+
+- The OAuth token expires after about an hour, and the provider never
+  refreshes it. When it has expired, run `wrangler whoami` (which refreshes
+  it) or `wrangler login`. A scan that runs past the expiry fails from then
+  on, so use an API token for long scans.
+- A token from wrangler's config is only sent to `api.cloudflare.com`;
+  `CLOUDFLARE_BASE_URL` does not apply to it. The file is read only when the
+  provider runs from the CLI, not for connections loaded from an inventory.
+- A login stored in the OS keyring (`wrangler login --use-keyring`) is not
+  read. Set `CLOUDFLARE_API_TOKEN` or pass `--token` instead.
+- The scopes of a wrangler login are fixed by wrangler and cover Workers,
+  Pages, D1, zones and account details, not WAF, Zero Trust, logs and much
+  else the provider queries. With this token every 401 or 403 is reported as
+  an error, so a check over a resource the login cannot read errors instead
+  of passing on empty data. With an API token, a 403 for a product the
+  account has not enabled still reads as empty.
 
 ## Usage
 

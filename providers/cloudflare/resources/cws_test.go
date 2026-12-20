@@ -9,11 +9,14 @@ import (
 	"net/http"
 	"testing"
 
+	cloudflare "github.com/cloudflare/cloudflare-go/v7"
+	"github.com/cloudflare/cloudflare-go/v7/option"
 	"github.com/cloudflare/cloudflare-go/v7/packages/pagination"
 	"github.com/cloudflare/cloudflare-go/v7/zero_trust"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/cloudflare/connection"
 )
 
 // All CWS fixtures are synthetic: no account with Cloud Web Security was
@@ -279,6 +282,26 @@ func TestCwsCredentialScopeFailureSurfaces(t *testing.T) {
 
 	_, err = cws.deployments()
 	assert.Error(t, err, "a credential failure must not read as an account without deployments")
+}
+
+func TestCwsOAuthRefusalSurfaces(t *testing.T) {
+	// Synthetic: the generic 403 that TestCwsUnavailableDegradesToEmpty reads
+	// as "not entitled" must surface when the token is a wrangler OAuth
+	// login, whose fixed scopes make it a refusal of the credential.
+	env := setupTestEnv(t)
+	env.Conn.Cf = cloudflare.NewClient(append(
+		connection.ClientOptions("oauth-token", connection.SourceWranglerOAuth),
+		option.WithBaseURL(env.Server.URL+"/"))...)
+	one := createTestOne(t, env)
+	env.Mux.HandleFunc(fmt.Sprintf("/accounts/%s/cws/policies", testAccountID), func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		jsonResponse(w, `{"success":false,"errors":[{"code":10000,"message":"not entitled"}]}`)
+	})
+	cws, err := one.cws()
+	require.NoError(t, err)
+
+	_, err = cws.policies()
+	assert.Error(t, err, "a refusal of the OAuth login must not read as an account without policies")
 }
 
 func TestCwsListAllFollowsCursorOverHTTP(t *testing.T) {
