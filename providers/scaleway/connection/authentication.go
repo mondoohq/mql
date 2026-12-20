@@ -18,6 +18,7 @@ const (
 	OPTION_ORGANIZATION_ID = "organization-id"
 	OPTION_PROJECT_ID      = "project-id"
 	OPTION_ZONES           = "zones"
+	OPTION_REGIONS         = "regions"
 
 	// The environment variables the Scaleway CLI, SDKs, and Terraform
 	// provider read.
@@ -26,8 +27,11 @@ const (
 	SCW_ORGANIZATION_ID_VAR = "SCW_DEFAULT_ORGANIZATION_ID"
 	SCW_PROJECT_ID_VAR      = "SCW_DEFAULT_PROJECT_ID"
 	SCW_API_URL_VAR         = "SCW_API_URL"
-	// SCW_ZONES restricts the zones queried. It is specific to this provider.
-	SCW_ZONES_VAR = "SCW_ZONES"
+	SCW_S3_ENDPOINT_VAR     = "SCW_S3_ENDPOINT"
+	// SCW_ZONES and SCW_REGIONS restrict the zones and regions queried. They
+	// are specific to this provider.
+	SCW_ZONES_VAR   = "SCW_ZONES"
+	SCW_REGIONS_VAR = "SCW_REGIONS"
 )
 
 // Credentials holds what the connection authenticates with.
@@ -75,6 +79,16 @@ func GetCredentials(conf *inventory.Config) Credentials {
 func GetZones(conf *inventory.Config) []string {
 	raw := os.Getenv(SCW_ZONES_VAR)
 	if v := AssetOption(conf, OPTION_ZONES); v != "" {
+		raw = v
+	}
+	return splitList(raw)
+}
+
+// GetRegions returns the regions the connection is restricted to, or nil for
+// every region.
+func GetRegions(conf *inventory.Config) []string {
+	raw := os.Getenv(SCW_REGIONS_VAR)
+	if v := AssetOption(conf, OPTION_REGIONS); v != "" {
 		raw = v
 	}
 	return splitList(raw)

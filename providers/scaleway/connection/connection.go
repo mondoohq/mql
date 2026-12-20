@@ -11,8 +11,12 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"sync"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/credentials"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/hashicorp/go-retryablehttp"
 	account "github.com/scaleway/scaleway-sdk-go/api/account/v3"
 	iam "github.com/scaleway/scaleway-sdk-go/api/iam/v1alpha1"
@@ -37,8 +41,16 @@ type ScalewayConnection struct {
 
 	client *scw.Client
 	creds  Credentials
-	// zoneFilter restricts the zones queried; empty means every zone.
-	zoneFilter []string
+	// zoneFilter and regionFilter restrict the zones and regions queried;
+	// empty means every one.
+	zoneFilter   []string
+	regionFilter []string
+
+	httpClient *http.Client
+	// s3Endpoint overrides the Object Storage endpoint (SCW_S3_ENDPOINT).
+	s3Endpoint string
+	s3Mu       sync.Mutex
+	s3Clients  map[string]*s3.Client
 }
 
 func NewScalewayConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*ScalewayConnection, error) {
@@ -49,18 +61,22 @@ func NewScalewayConnection(id uint32, asset *inventory.Asset, conf *inventory.Co
 			OPTION_ACCESS_KEY, OPTION_SECRET_KEY, SCW_ACCESS_KEY_VAR, SCW_SECRET_KEY_VAR)
 	}
 
-	client, err := newClient(creds, os.Getenv(SCW_API_URL_VAR), newHTTPClient())
+	httpClient := newHTTPClient()
+	client, err := newClient(creds, os.Getenv(SCW_API_URL_VAR), httpClient)
 	if err != nil {
 		return nil, err
 	}
 
 	return &ScalewayConnection{
-		Connection: plugin.NewConnection(id, asset),
-		Conf:       conf,
-		asset:      asset,
-		client:     client,
-		creds:      creds,
-		zoneFilter: GetZones(conf),
+		Connection:   plugin.NewConnection(id, asset),
+		Conf:         conf,
+		asset:        asset,
+		client:       client,
+		creds:        creds,
+		zoneFilter:   GetZones(conf),
+		regionFilter: GetRegions(conf),
+		httpClient:   httpClient,
+		s3Endpoint:   os.Getenv(SCW_S3_ENDPOINT_VAR),
 	}, nil
 }
 
@@ -180,17 +196,72 @@ func (c *ScalewayConnection) Zones(available []scw.Zone) ([]scw.Zone, error) {
 }
 
 func filterZones(all []scw.Zone, filter []string) ([]scw.Zone, error) {
+	return filterLocalities(all, filter, "zone")
+}
+
+// Regions narrows the regions a product is offered in to the --regions
+// filter, the same way Zones does for zones.
+func (c *ScalewayConnection) Regions(available []scw.Region) ([]scw.Region, error) {
+	return filterLocalities(available, c.regionFilter, "region")
+}
+
+func filterLocalities[L ~string](all []L, filter []string, kind string) ([]L, error) {
 	if len(filter) == 0 {
 		return all, nil
 	}
-	out := make([]scw.Zone, 0, len(filter))
+	out := make([]L, 0, len(filter))
 	for _, name := range filter {
-		if !slices.Contains(all, scw.Zone(name)) {
-			return nil, fmt.Errorf("unknown Scaleway zone %q (available: %v)", name, all)
+		if !slices.Contains(all, L(name)) {
+			return nil, fmt.Errorf("unknown Scaleway %s %q (available: %v)", kind, name, all)
 		}
-		out = append(out, scw.Zone(name))
+		out = append(out, L(name))
 	}
 	return out, nil
+}
+
+// S3Client returns an Object Storage client for the region, scoped to the
+// project. Object Storage is S3-compatible; a project is selected by
+// appending "@<project id>" to the access key, as the Scaleway CLI and
+// Terraform provider do. Clients are cached per region and project.
+func (c *ScalewayConnection) S3Client(region, projectID string) *s3.Client {
+	key := region + "/" + projectID
+	c.s3Mu.Lock()
+	defer c.s3Mu.Unlock()
+	if cl, ok := c.s3Clients[key]; ok {
+		return cl
+	}
+	if c.s3Clients == nil {
+		c.s3Clients = map[string]*s3.Client{}
+	}
+	cl := newS3Client(c.creds, region, projectID, c.s3Endpoint, c.httpClient)
+	c.s3Clients[key] = cl
+	return cl
+}
+
+// S3Endpoint is the Object Storage API endpoint of a region.
+func S3Endpoint(region string) string {
+	return "https://s3." + region + ".scw.cloud"
+}
+
+func newS3Client(creds Credentials, region, projectID, endpoint string, httpClient *http.Client) *s3.Client {
+	accessKey := creds.AccessKey
+	if projectID != "" {
+		accessKey += "@" + projectID
+	}
+	pathStyle := endpoint != ""
+	if endpoint == "" {
+		endpoint = S3Endpoint(region)
+	}
+	return s3.New(s3.Options{
+		Region:       region,
+		BaseEndpoint: aws.String(endpoint),
+		UsePathStyle: pathStyle,
+		Credentials:  credentials.NewStaticCredentialsProvider(accessKey, creds.SecretKey, ""),
+		HTTPClient:   httpClient,
+		// httpClient already retries 429 and 5xx answers; a second retry
+		// layer would multiply the attempts of a failing request.
+		Retryer: aws.NopRetryer{},
+	})
 }
 
 func (c *ScalewayConnection) PlatformInfo() *inventory.Platform {
