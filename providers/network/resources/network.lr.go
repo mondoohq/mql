@@ -27,6 +27,7 @@ const (
 	ResourceUrl                          string = "url"
 	ResourceTls                          string = "tls"
 	ResourceTlsCipher                    string = "tls.cipher"
+	ResourceSmtp                         string = "smtp"
 	ResourceCertificates                 string = "certificates"
 	ResourceCertificate                  string = "certificate"
 	ResourcePkixName                     string = "pkix.name"
@@ -101,6 +102,10 @@ func init() {
 		"tls.cipher": {
 			// to override args, implement: initTlsCipher(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createTlsCipher,
+		},
+		"smtp": {
+			Init:   initSmtp,
+			Create: createSmtp,
 		},
 		"certificates": {
 			// to override args, implement: initCertificates(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -485,6 +490,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"tls.cipher.cbc": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTlsCipher).GetCbc()).ToDataRes(types.Bool)
+	},
+	"smtp.socket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSmtp).GetSocket()).ToDataRes(types.Resource("socket"))
+	},
+	"smtp.banner": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSmtp).GetBanner()).ToDataRes(types.String)
+	},
+	"smtp.extensions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSmtp).GetExtensions()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"smtp.startTlsOffered": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSmtp).GetStartTlsOffered()).ToDataRes(types.Bool)
+	},
+	"smtp.plaintextAuthMechanisms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSmtp).GetPlaintextAuthMechanisms()).ToDataRes(types.Array(types.String))
 	},
 	"certificates.pem": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCertificates).GetPem()).ToDataRes(types.String)
@@ -1134,6 +1154,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"network.host.tls": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNetworkHost).GetTls()).ToDataRes(types.Resource("tls"))
 	},
+	"network.host.smtp": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetworkHost).GetSmtp()).ToDataRes(types.Resource("smtp"))
+	},
 }
 
 func GetData(resource plugin.Resource, field string, args map[string]*llx.RawData) *plugin.DataRes {
@@ -1472,6 +1495,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"tls.cipher.cbc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTlsCipher).Cbc, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"smtp.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSmtp).__id, ok = v.Value.(string)
+		return
+	},
+	"smtp.socket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSmtp).Socket, ok = plugin.RawToTValue[*mqlSocket](v.Value, v.Error)
+		return
+	},
+	"smtp.banner": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSmtp).Banner, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"smtp.extensions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSmtp).Extensions, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"smtp.startTlsOffered": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSmtp).StartTlsOffered, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"smtp.plaintextAuthMechanisms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSmtp).PlaintextAuthMechanisms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"certificates.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2436,6 +2483,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"network.host.tls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlNetworkHost).Tls, ok = plugin.RawToTValue[*mqlTls](v.Value, v.Error)
+		return
+	},
+	"network.host.smtp": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetworkHost).Smtp, ok = plugin.RawToTValue[*mqlSmtp](v.Value, v.Error)
 		return
 	},
 }
@@ -3546,6 +3597,83 @@ func (c *mqlTlsCipher) GetAnonymous() *plugin.TValue[bool] {
 
 func (c *mqlTlsCipher) GetCbc() *plugin.TValue[bool] {
 	return &c.Cbc
+}
+
+// mqlSmtp for the smtp resource
+type mqlSmtp struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlSmtpInternal
+	Socket                  plugin.TValue[*mqlSocket]
+	Banner                  plugin.TValue[string]
+	Extensions              plugin.TValue[map[string]any]
+	StartTlsOffered         plugin.TValue[bool]
+	PlaintextAuthMechanisms plugin.TValue[[]any]
+}
+
+// createSmtp creates a new instance of this resource
+func createSmtp(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlSmtp{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("smtp", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlSmtp) MqlName() string {
+	return "smtp"
+}
+
+func (c *mqlSmtp) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlSmtp) GetSocket() *plugin.TValue[*mqlSocket] {
+	return &c.Socket
+}
+
+func (c *mqlSmtp) GetBanner() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Banner, func() (string, error) {
+		return c.banner()
+	})
+}
+
+func (c *mqlSmtp) GetExtensions() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Extensions, func() (map[string]any, error) {
+		return c.extensions()
+	})
+}
+
+func (c *mqlSmtp) GetStartTlsOffered() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.StartTlsOffered, func() (bool, error) {
+		return c.startTlsOffered()
+	})
+}
+
+func (c *mqlSmtp) GetPlaintextAuthMechanisms() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PlaintextAuthMechanisms, func() ([]any, error) {
+		return c.plaintextAuthMechanisms()
+	})
 }
 
 // mqlCertificates for the certificates resource
@@ -6005,6 +6133,7 @@ type mqlNetworkHost struct {
 	DomainName plugin.TValue[*mqlDomainName]
 	Dns        plugin.TValue[*mqlDns]
 	Tls        plugin.TValue[*mqlTls]
+	Smtp       plugin.TValue[*mqlSmtp]
 }
 
 // createNetworkHost creates a new instance of this resource
@@ -6101,5 +6230,21 @@ func (c *mqlNetworkHost) GetTls() *plugin.TValue[*mqlTls] {
 		}
 
 		return c.tls()
+	})
+}
+
+func (c *mqlNetworkHost) GetSmtp() *plugin.TValue[*mqlSmtp] {
+	return plugin.GetOrCompute[*mqlSmtp](&c.Smtp, func() (*mqlSmtp, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("network.host", c.__id, "smtp")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlSmtp), nil
+			}
+		}
+
+		return c.smtp()
 	})
 }

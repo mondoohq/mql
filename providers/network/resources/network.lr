@@ -353,6 +353,44 @@ private tls.cipher @defaults("name") {
   cbc bool
 }
 
+// SMTP server
+//
+// Mail server endpoint as a client sees it on the unencrypted connection,
+// before any STARTTLS. Initialize with `smtp("mx.example.com:25")`; the port
+// defaults to 25, and 587 (submission) works the same way. The greeting, the
+// extensions the EHLO reply advertises, whether STARTTLS is offered, and the
+// AUTH mechanisms offered before TLS are queryable, for audits such as
+// `smtp("mx.example.com").startTlsOffered` and
+// `smtp("mx.example.com:587").plaintextAuthMechanisms.length == 0`. A
+// server on port 465 (submissions) speaks TLS from the first byte; inspect it
+// with `tls("mx.example.com:465")` instead.
+smtp @defaults("socket banner") @global {
+  init(target string)
+  // Socket of this connection
+  socket socket
+  // Greeting the server sends when the connection opens
+  //
+  // Text of the 220 reply, with the lines of a multi-line greeting joined by
+  // newlines. It usually names the host and often the server software and
+  // version.
+  banner() string
+  // Extensions the server advertises in its EHLO reply
+  //
+  // Keyed by extension keyword uppercased (for example `STARTTLS`, `SIZE`,
+  // `PIPELINING`, `8BITMIME`, or `AUTH`) with the parameters that follow the
+  // keyword, for example `52428800` for `SIZE` or `PLAIN LOGIN` for `AUTH`.
+  // Empty when the server rejects EHLO.
+  extensions() map[string]string
+  // Whether the server offers STARTTLS on this connection
+  startTlsOffered() bool
+  // AUTH mechanisms the server offers before the connection is encrypted
+  //
+  // Mechanism names uppercased, for example `PLAIN` and `LOGIN`. A mechanism
+  // offered here can carry the password in clear text. Empty when the server
+  // offers AUTH only after STARTTLS, or not at all.
+  plaintextAuthMechanisms() []string
+}
+
 // X.509 certificate bundle
 //
 // Certificates parsed from PEM content, typically a full chain of a
@@ -1359,4 +1397,6 @@ network.host @defaults("fqdn") @root {
   dns() dns
   // TLS endpoint of this host
   tls() tls
+  // SMTP endpoint of this host, on port 25
+  smtp() smtp
 }
