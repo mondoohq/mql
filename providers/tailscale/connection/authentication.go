@@ -11,21 +11,27 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
 )
 
-// There are two authentication methods
+// There are three authentication methods
 //
 // 1. API access token
 // 2. OAuth client (id and secret)
+// 3. Workload identity federation (OAuth client id and an OIDC identity token file)
 //
-// We give precedence to OAuth client auth method
+// Workload identity federation wins when an identity token file is given, then
+// the OAuth client, then the API access token.
 type AuthMethod int
 
 const (
 	NoAuthMethod AuthMethod = iota
 	TokenAuthMethod
 	OAuthMethod
+	IdentityFederationMethod
 )
 
 func AuthenticationMethod(conf *inventory.Config) AuthMethod {
+	if _, ok := GetIdentityTokenFile(conf); ok {
+		return IdentityFederationMethod
+	}
 	if _, ok := GetClientID(conf); ok {
 		return OAuthMethod
 	}
@@ -94,6 +100,15 @@ func firstPasswordCredential(conf *inventory.Config) ([]byte, bool) {
 	}
 	return nil, false
 }
+
+// GetIdentityTokenFile returns the path of the OIDC identity token file used for
+// workload identity federation. There is no environment variable: the Tailscale
+// Go client does not define one.
+func GetIdentityTokenFile(conf *inventory.Config) (string, bool) {
+	v := conf.Options[OPTION_IDENTITY_TOKEN_FILE]
+	return v, v != ""
+}
+
 func GetBaseURL(conf *inventory.Config) (string, bool) {
 	return getOptionValueFrom(conf.Options, TAILSCALE_BASE_URL_VAR, OPTION_BASE_URL)
 }
