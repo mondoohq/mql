@@ -159,6 +159,69 @@ func smtpExchange(tp *textproto.Conn, ehlo string) (*smtpSession, error) {
 	return res, nil
 }
 
+// errNoStartTLS is returned when a server's EHLO reply does not offer STARTTLS.
+var errNoStartTLS = errors.New("the SMTP server does not offer STARTTLS")
+
+// smtpStartTLS upgrades conn to TLS the way a mail client does: it reads the
+// greeting, sends EHLO, and sends STARTTLS. On success the server waits for
+// the ClientHello. The server sends nothing between its 220 reply to STARTTLS
+// and the handshake, so no TLS byte is left in the reader this drops.
+func smtpStartTLS(conn net.Conn) error {
+	tp := textproto.NewConn(conn)
+	if _, _, err := tp.ReadResponse(220); err != nil {
+		return errors.Wrap(err, "no SMTP greeting")
+	}
+	id, err := tp.Cmd("EHLO %s", ehloName(conn.LocalAddr()))
+	if err != nil {
+		return err
+	}
+	tp.StartResponse(id)
+	_, reply, err := tp.ReadResponse(250)
+	tp.EndResponse(id)
+	if err != nil {
+		return errors.Wrap(err, "EHLO rejected")
+	}
+	if _, ok := parseEhloExtensions(reply)["STARTTLS"]; !ok {
+		return errNoStartTLS
+	}
+	id, err = tp.Cmd("STARTTLS")
+	if err != nil {
+		return err
+	}
+	tp.StartResponse(id)
+	_, _, err = tp.ReadResponse(220)
+	tp.EndResponse(id)
+	if err != nil {
+		return errors.Wrap(err, "STARTTLS refused")
+	}
+	return nil
+}
+
+func (s *mqlSmtp) tls() (*mqlTls, error) {
+	session, err := s.probe()
+	if err != nil {
+		return nil, err
+	}
+	if _, ok := session.extensions["STARTTLS"]; !ok {
+		s.Tls.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	socket := s.Socket.Data
+	domainName := ""
+	if rexUrlDomain.MatchString(socket.Address.Data) {
+		domainName = socket.Address.Data
+	}
+	o, err := CreateResource(s.MqlRuntime, "tls", map[string]*llx.RawData{
+		"socket":     llx.ResourceData(socket, "socket"),
+		"domainName": llx.StringData(domainName),
+		"startTls":   llx.StringData("smtp"),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return o.(*mqlTls), nil
+}
+
 // ehloName is the address literal of the local end of the connection, which
 // RFC 5321 4.1.4 allows a client without a resolvable name to send.
 func ehloName(local net.Addr) string {

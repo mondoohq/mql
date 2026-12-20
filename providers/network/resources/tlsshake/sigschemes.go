@@ -16,10 +16,8 @@ import (
 	"errors"
 	"hash"
 	"io"
-	"net"
 	"strings"
 	"sync"
-	"time"
 
 	"go.mondoo.com/mql/utils/multierr"
 	"golang.org/x/crypto/chacha20poly1305"
@@ -77,14 +75,11 @@ var errHelloRetry = errors.New("the server asked for another key share")
 // and returns the scheme of the server's CertificateVerify, or "" when the
 // server refused with an alert or closed the connection.
 func (s *Tester) certificateVerifyScheme(scheme string) (string, error) {
-	conn, err := net.DialTimeout(s.proto, s.target, probeDialTimeout)
+	conn, err := s.dialProbe()
 	if err != nil {
-		return "", multierr.Wrap(err, "failed to connect to target")
-	}
-	defer conn.Close()
-	if err := conn.SetDeadline(time.Now().Add(probeResponseTimeout)); err != nil {
 		return "", err
 	}
+	defer conn.Close()
 
 	hello, keys, err := s.signatureHello(scheme)
 	if err != nil {

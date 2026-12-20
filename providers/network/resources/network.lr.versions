@@ -283,6 +283,7 @@ smtp.extensions 14.5.1
 smtp.plaintextAuthMechanisms 14.5.1
 smtp.socket 14.5.1
 smtp.startTlsOffered 14.5.1
+smtp.tls 14.5.1
 socket 9.0.0
 socket.address 9.0.0
 socket.port 9.0.0
@@ -313,6 +314,7 @@ tls.negotiatedVersion 13.0.1
 tls.nonSniCertificates 9.0.0
 tls.params 9.0.0
 tls.socket 9.0.0
+tls.startTls 14.5.1
 tls.supportedGroups 14.0.12
 tls.supportedSignatureSchemes 14.4.1
 tls.tls12SignatureScheme 14.4.1
