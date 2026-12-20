@@ -5,8 +5,10 @@ package connection
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -67,7 +69,12 @@ func NewTfeConnection(id uint32, asset *inventory.Asset, conf *inventory.Config)
 		hostname = DefaultHostname
 	}
 
-	token, source := resolveToken(apiToken(conf), hostname, os.Environ())
+	address, err := url.Parse(Address(hostname))
+	if err != nil || address.Host == "" {
+		return nil, fmt.Errorf("invalid hostname %q", hostname)
+	}
+
+	token, source := resolveToken(apiToken(conf), address, os.Environ())
 	if token == "" {
 		return nil, errors.New("an HCP Terraform API token is required (use --token, or set TFE_TOKEN or the Terraform CLI's TF_TOKEN_<hostname>)")
 	}
@@ -78,7 +85,7 @@ func NewTfeConnection(id uint32, asset *inventory.Asset, conf *inventory.Config)
 		organization = os.Getenv(EnvOrganization)
 	}
 
-	client, err := NewClient(Address(hostname), token, nil)
+	client, err := NewClient(address.String(), token, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -96,10 +103,16 @@ func NewTfeConnection(id uint32, asset *inventory.Asset, conf *inventory.Config)
 
 // resolveToken picks the API token: the --token flag, then TFE_TOKEN, then the
 // Terraform CLI's TF_TOKEN_<hostname> variable for the instance. It returns
-// the token and the name of its source.
-func resolveToken(flagToken, hostname string, environ []string) (string, string) {
+// the token and the name of its source. Like the Terraform CLI, it uses a
+// TF_TOKEN_ variable only for an https address, so the token is never sent in
+// cleartext.
+func resolveToken(flagToken string, address *url.URL, environ []string) (string, string) {
 	if flagToken != "" {
 		return flagToken, "--token"
+	}
+	useCLIToken := address.Scheme == "https"
+	if !useCLIToken {
+		log.Debug().Str("scheme", address.Scheme).Msg("tfe> not using TF_TOKEN_ variables for a non-https address")
 	}
 	var cliName, cliToken string
 	for _, kv := range environ {
@@ -110,7 +123,7 @@ func resolveToken(flagToken, hostname string, environ []string) (string, string)
 		if name == EnvToken && value != "" {
 			return value, EnvToken
 		}
-		if cliName == "" && value != "" && terraformTokenEnvMatches(name, hostname) {
+		if useCLIToken && cliName == "" && value != "" && terraformTokenEnvMatches(name, address.Host) {
 			cliName, cliToken = name, value
 		}
 	}
@@ -125,7 +138,7 @@ const terraformTokenEnvPrefix = "TF_TOKEN_"
 // underscore is a hyphen, a single underscore is a dot, and the host may be
 // given as UTF-8 or as Punycode. Both sides are compared in Terraform's
 // normalized form, so app.terraform.io matches TF_TOKEN_app_terraform_io.
-func terraformTokenEnvMatches(name, hostname string) bool {
+func terraformTokenEnvMatches(name, host string) bool {
 	rawHost, ok := strings.CutPrefix(name, terraformTokenEnvPrefix)
 	if !ok || rawHost == "" {
 		return false
@@ -136,7 +149,7 @@ func terraformTokenEnvMatches(name, hostname string) bool {
 	if err != nil {
 		return false
 	}
-	wantHost, err := svchost.ForComparison(svchost.ForDisplay(Hostname(hostname)))
+	wantHost, err := svchost.ForComparison(svchost.ForDisplay(host))
 	if err != nil {
 		return false
 	}

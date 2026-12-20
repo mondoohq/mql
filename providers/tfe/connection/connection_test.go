@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"sync"
 	"testing"
 	"time"
@@ -194,7 +195,6 @@ func TestTerraformTokenEnvMatches(t *testing.T) {
 		// Synthetic: the encodings the Terraform CLI docs and its
 		// credentials.go accept; no live host showed these.
 		{"default host", "TF_TOKEN_app_terraform_io", "app.terraform.io", true},
-		{"scheme and slash on the flag", "TF_TOKEN_app_terraform_io", "https://app.terraform.io/", true},
 		{"hyphen as double underscore", "TF_TOKEN_my__tfe_example_com", "my-tfe.example.com", true},
 		{"literal dots and hyphens", "TF_TOKEN_my-tfe.example.com", "my-tfe.example.com", true},
 		{"case is ignored", "TF_TOKEN_APP_TERRAFORM_IO", "app.terraform.io", true},
@@ -222,25 +222,39 @@ func TestResolveToken(t *testing.T) {
 		"TF_TOKEN_app_terraform_io=cli",
 		"TFE_TOKEN=tfe",
 	}
+	addr := func(hostname string) *url.URL {
+		u, err := url.Parse(Address(hostname))
+		require.NoError(t, err)
+		return u
+	}
 
-	token, source := resolveToken("flag", "app.terraform.io", env)
+	token, source := resolveToken("flag", addr("app.terraform.io"), env)
 	assert.Equal(t, "flag", token)
 	assert.Equal(t, "--token", source)
 
-	token, source = resolveToken("", "app.terraform.io", env)
+	token, source = resolveToken("", addr("app.terraform.io"), env)
 	assert.Equal(t, "tfe", token, "TFE_TOKEN wins over TF_TOKEN_<host>, as in the Terraform provider")
 	assert.Equal(t, "TFE_TOKEN", source)
 
-	token, source = resolveToken("", "app.terraform.io", env[:2])
+	token, source = resolveToken("", addr("app.terraform.io"), env[:2])
 	assert.Equal(t, "cli", token)
 	assert.Equal(t, "TF_TOKEN_app_terraform_io", source)
 
-	token, _ = resolveToken("", "tfe.example.com", env[:2])
+	token, _ = resolveToken("", addr("https://app.terraform.io/"), env[:2])
+	assert.Equal(t, "cli", token, "scheme and trailing slash on the flag")
+
+	token, _ = resolveToken("", addr("tfe.example.com"), env[:2])
 	assert.Equal(t, "other-host", token)
 
-	token, _ = resolveToken("", "app.terraform.io", []string{"TFE_TOKEN=", "TF_TOKEN_app_terraform_io="})
+	token, _ = resolveToken("", addr("http://tfe.example.com"), env[:2])
+	assert.Equal(t, "", token, "a TF_TOKEN_ variable is never sent over http")
+
+	token, _ = resolveToken("", addr("http://tfe.example.com"), env)
+	assert.Equal(t, "tfe", token, "TFE_TOKEN is still used over http, as given")
+
+	token, _ = resolveToken("", addr("app.terraform.io"), []string{"TFE_TOKEN=", "TF_TOKEN_app_terraform_io="})
 	assert.Equal(t, "", token, "empty values are not tokens")
 
-	token, _ = resolveToken("", "unknown.example.com", env[:2])
+	token, _ = resolveToken("", addr("unknown.example.com"), env[:2])
 	assert.Equal(t, "", token)
 }
