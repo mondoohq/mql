@@ -14,10 +14,11 @@ option root = "scaleway"
 // keys, applications, groups, and policies) are listed once. Zonal Instance
 // resources (servers, security groups, flexible IPs, volumes, and snapshots)
 // are collected from every zone the connection is scoped to, and each carries
-// its `zone`, as are Public Gateways and load balancers. Regional resources (Object Storage
+// its `zone`, as are Public Gateways, load balancers, and Redis clusters. Regional resources (Object Storage
 // buckets, Container Registry namespaces, VPCs, Private Networks, and
-// Kubernetes Kapsule clusters) are collected from every region the connection
-// is scoped to, and each carries its `region`.
+// Kubernetes Kapsule clusters, and managed database instances) are collected
+// from every region the connection is scoped to, and each carries its
+// `region`.
 scaleway @root {
   // Projects in the organization
   projects() []scaleway.project
@@ -59,6 +60,10 @@ scaleway @root {
   k8sClusters() []scaleway.k8s.cluster
   // Load balancers in all zones
   loadBalancers() []scaleway.lb
+  // Managed Database for PostgreSQL and MySQL instances in all regions
+  rdbInstances() []scaleway.rdb.instance
+  // Managed Database for Redis clusters in all zones
+  redisClusters() []scaleway.redis.cluster
 }
 
 // Scaleway organization account
@@ -720,6 +725,10 @@ private scaleway.vpc.privateNetwork @defaults("name region ipv4Subnet") {
   k8sClusters() []scaleway.k8s.cluster
   // Load balancers attached to the Private Network
   loadBalancers() []scaleway.lb
+  // Managed Database for PostgreSQL and MySQL instances with an endpoint on the Private Network
+  rdbInstances() []scaleway.rdb.instance
+  // Managed Database for Redis clusters with an endpoint on the Private Network
+  redisClusters() []scaleway.redis.cluster
   // Public Gateway attachments of the Private Network
   gatewayNetworks() []scaleway.vpc.gatewayNetwork
 }
@@ -1106,4 +1115,121 @@ private scaleway.lb.certificate @defaults("name commonName notAfter") {
   createdAt time
   // When the certificate was last updated
   updatedAt time
+}
+
+// Scaleway Managed Database instance (PostgreSQL or MySQL)
+//
+// A managed database instance: engine and version, high availability, backup
+// schedule, encryption at rest, the endpoints of the instance and its read
+// replicas (load balancer and direct access endpoints are public), ACL rules,
+// engine settings, and the expiry of its TLS certificate.
+private scaleway.rdb.instance @defaults("name engine region status") {
+  // Instance ID
+  id string
+  // Instance name
+  name string
+  // Database engine and version, for example PostgreSQL-16 or MySQL-8
+  engine string
+  // Instance status
+  //
+  // One of ready, provisioning, configuring, deleting, error, autohealing, locked, initializing, disk_full,
+  // backuping, snapshotting, or restarting.
+  status string
+  // Node type, for example DB-DEV-S
+  nodeType string
+  // Region of the instance, for example fr-par
+  region string
+  // Whether the instance runs as a high-availability cluster
+  isHaCluster bool
+  // Whether automated backups are disabled
+  backupDisabled bool
+  // Hours between two automated backups
+  backupFrequencyHours int
+  // Days automated backups are kept
+  backupRetentionDays int
+  // Whether backups are stored in the instance's own region
+  backupSameRegion bool
+  // Whether the data volume is encrypted at rest
+  encryptionAtRest bool
+  // Volume type, for example sbs_5k or lssd
+  volumeType string
+  // Volume size in GB
+  volumeSizeGb int
+  // Engine settings, for example max_connections
+  settings map[string]string
+  // Engine settings applied when the instance was created
+  initSettings map[string]string
+  // Whether the instance has a public endpoint
+  //
+  // True when the instance has a load balancer endpoint or one of its read replicas has a direct access
+  // endpoint, both reachable from the internet.
+  hasPublicEndpoint bool
+  // Endpoints of the instance and its read replicas
+  //
+  // Each has id, readReplicaId (empty for the instance's own endpoints), type (loadBalancer, privateNetwork,
+  // or directAccess), ip, port, hostname, and privateNetworkId.
+  endpoints []dict
+  // Tags
+  tags []string
+  // When the instance was created
+  createdAt time
+  // Project the instance belongs to
+  project() scaleway.project
+  // Private Networks the instance or one of its read replicas has an endpoint on
+  privateNetworks() []scaleway.vpc.privateNetwork
+  // ACL rules that restrict which IP ranges reach the public endpoint
+  //
+  // Each rule has ip, port, protocol, direction, action, and description.
+  aclRules() []dict
+  // Whether an ACL rule allows the whole internet (0.0.0.0/0 or ::/0)
+  aclOpenToInternet() bool
+  // Expiry of the TLS certificate the instance serves; null if it cannot be read
+  certificateExpiresAt() time
+}
+
+// Scaleway Managed Database for Redis cluster
+//
+// A managed Redis cluster: version, node type, size, whether TLS is enabled,
+// public and private endpoints, ACL rules, and settings.
+private scaleway.redis.cluster @defaults("name zone version tlsEnabled") {
+  // Cluster ID
+  id string
+  // Cluster name
+  name string
+  // Redis version, for example 7.2.5
+  version string
+  // Cluster status
+  //
+  // One of ready, provisioning, configuring, deleting, error, autohealing, locked, suspended, or initializing.
+  status string
+  // Node type, for example RED1-MICRO
+  nodeType string
+  // Number of nodes
+  clusterSize int
+  // Zone of the cluster, for example fr-par-1
+  zone string
+  // Whether TLS is enabled
+  tlsEnabled bool
+  // Whether the cluster has a public endpoint
+  hasPublicNetwork bool
+  // Endpoints, each with id, type (publicNetwork or privateNetwork), port, ips, and privateNetworkId
+  endpoints []dict
+  // ACL rules that restrict which IP ranges reach the public endpoint, each with ip and description
+  aclRules []dict
+  // Whether an ACL rule allows the whole internet (0.0.0.0/0 or ::/0)
+  aclOpenToInternet bool
+  // Redis settings, for example maxclients
+  settings map[string]string
+  // Versions the cluster can be upgraded to
+  upgradableVersions []string
+  // Tags
+  tags []string
+  // When the cluster was created
+  createdAt time
+  // When the cluster was last updated
+  updatedAt time
+  // Project the cluster belongs to
+  project() scaleway.project
+  // Private Networks the cluster has an endpoint on
+  privateNetworks() []scaleway.vpc.privateNetwork
 }

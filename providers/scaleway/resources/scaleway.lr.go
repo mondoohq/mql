@@ -45,6 +45,8 @@ const (
 	ResourceScalewayLbFrontend                string = "scaleway.lb.frontend"
 	ResourceScalewayLbBackend                 string = "scaleway.lb.backend"
 	ResourceScalewayLbCertificate             string = "scaleway.lb.certificate"
+	ResourceScalewayRdbInstance               string = "scaleway.rdb.instance"
+	ResourceScalewayRedisCluster              string = "scaleway.redis.cluster"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -166,6 +168,14 @@ func init() {
 		"scaleway.lb.certificate": {
 			// to override args, implement: initScalewayLbCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createScalewayLbCertificate,
+		},
+		"scaleway.rdb.instance": {
+			// to override args, implement: initScalewayRdbInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createScalewayRdbInstance,
+		},
+		"scaleway.redis.cluster": {
+			// to override args, implement: initScalewayRedisCluster(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createScalewayRedisCluster,
 		},
 	}
 }
@@ -297,6 +307,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"scaleway.loadBalancers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScaleway).GetLoadBalancers()).ToDataRes(types.Array(types.Resource("scaleway.lb")))
+	},
+	"scaleway.rdbInstances": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScaleway).GetRdbInstances()).ToDataRes(types.Array(types.Resource("scaleway.rdb.instance")))
+	},
+	"scaleway.redisClusters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScaleway).GetRedisClusters()).ToDataRes(types.Array(types.Resource("scaleway.redis.cluster")))
 	},
 	"scaleway.organization.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayOrganization).GetId()).ToDataRes(types.String)
@@ -1036,6 +1052,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"scaleway.vpc.privateNetwork.loadBalancers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayVpcPrivateNetwork).GetLoadBalancers()).ToDataRes(types.Array(types.Resource("scaleway.lb")))
 	},
+	"scaleway.vpc.privateNetwork.rdbInstances": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPrivateNetwork).GetRdbInstances()).ToDataRes(types.Array(types.Resource("scaleway.rdb.instance")))
+	},
+	"scaleway.vpc.privateNetwork.redisClusters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpcPrivateNetwork).GetRedisClusters()).ToDataRes(types.Array(types.Resource("scaleway.redis.cluster")))
+	},
 	"scaleway.vpc.privateNetwork.gatewayNetworks": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayVpcPrivateNetwork).GetGatewayNetworks()).ToDataRes(types.Array(types.Resource("scaleway.vpc.gatewayNetwork")))
 	},
@@ -1480,6 +1502,138 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"scaleway.lb.certificate.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayLbCertificate).GetUpdatedAt()).ToDataRes(types.Time)
 	},
+	"scaleway.rdb.instance.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbInstance).GetId()).ToDataRes(types.String)
+	},
+	"scaleway.rdb.instance.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbInstance).GetName()).ToDataRes(types.String)
+	},
+	"scaleway.rdb.instance.engine": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbInstance).GetEngine()).ToDataRes(types.String)
+	},
+	"scaleway.rdb.instance.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbInstance).GetStatus()).ToDataRes(types.String)
+	},
+	"scaleway.rdb.instance.nodeType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbInstance).GetNodeType()).ToDataRes(types.String)
+	},
+	"scaleway.rdb.instance.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbInstance).GetRegion()).ToDataRes(types.String)
+	},
+	"scaleway.rdb.instance.isHaCluster": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbInstance).GetIsHaCluster()).ToDataRes(types.Bool)
+	},
+	"scaleway.rdb.instance.backupDisabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbInstance).GetBackupDisabled()).ToDataRes(types.Bool)
+	},
+	"scaleway.rdb.instance.backupFrequencyHours": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbInstance).GetBackupFrequencyHours()).ToDataRes(types.Int)
+	},
+	"scaleway.rdb.instance.backupRetentionDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbInstance).GetBackupRetentionDays()).ToDataRes(types.Int)
+	},
+	"scaleway.rdb.instance.backupSameRegion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbInstance).GetBackupSameRegion()).ToDataRes(types.Bool)
+	},
+	"scaleway.rdb.instance.encryptionAtRest": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbInstance).GetEncryptionAtRest()).ToDataRes(types.Bool)
+	},
+	"scaleway.rdb.instance.volumeType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbInstance).GetVolumeType()).ToDataRes(types.String)
+	},
+	"scaleway.rdb.instance.volumeSizeGb": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbInstance).GetVolumeSizeGb()).ToDataRes(types.Int)
+	},
+	"scaleway.rdb.instance.settings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbInstance).GetSettings()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"scaleway.rdb.instance.initSettings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbInstance).GetInitSettings()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"scaleway.rdb.instance.hasPublicEndpoint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbInstance).GetHasPublicEndpoint()).ToDataRes(types.Bool)
+	},
+	"scaleway.rdb.instance.endpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbInstance).GetEndpoints()).ToDataRes(types.Array(types.Dict))
+	},
+	"scaleway.rdb.instance.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbInstance).GetTags()).ToDataRes(types.Array(types.String))
+	},
+	"scaleway.rdb.instance.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbInstance).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.rdb.instance.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbInstance).GetProject()).ToDataRes(types.Resource("scaleway.project"))
+	},
+	"scaleway.rdb.instance.privateNetworks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbInstance).GetPrivateNetworks()).ToDataRes(types.Array(types.Resource("scaleway.vpc.privateNetwork")))
+	},
+	"scaleway.rdb.instance.aclRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbInstance).GetAclRules()).ToDataRes(types.Array(types.Dict))
+	},
+	"scaleway.rdb.instance.aclOpenToInternet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbInstance).GetAclOpenToInternet()).ToDataRes(types.Bool)
+	},
+	"scaleway.rdb.instance.certificateExpiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbInstance).GetCertificateExpiresAt()).ToDataRes(types.Time)
+	},
+	"scaleway.redis.cluster.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRedisCluster).GetId()).ToDataRes(types.String)
+	},
+	"scaleway.redis.cluster.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRedisCluster).GetName()).ToDataRes(types.String)
+	},
+	"scaleway.redis.cluster.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRedisCluster).GetVersion()).ToDataRes(types.String)
+	},
+	"scaleway.redis.cluster.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRedisCluster).GetStatus()).ToDataRes(types.String)
+	},
+	"scaleway.redis.cluster.nodeType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRedisCluster).GetNodeType()).ToDataRes(types.String)
+	},
+	"scaleway.redis.cluster.clusterSize": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRedisCluster).GetClusterSize()).ToDataRes(types.Int)
+	},
+	"scaleway.redis.cluster.zone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRedisCluster).GetZone()).ToDataRes(types.String)
+	},
+	"scaleway.redis.cluster.tlsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRedisCluster).GetTlsEnabled()).ToDataRes(types.Bool)
+	},
+	"scaleway.redis.cluster.hasPublicNetwork": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRedisCluster).GetHasPublicNetwork()).ToDataRes(types.Bool)
+	},
+	"scaleway.redis.cluster.endpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRedisCluster).GetEndpoints()).ToDataRes(types.Array(types.Dict))
+	},
+	"scaleway.redis.cluster.aclRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRedisCluster).GetAclRules()).ToDataRes(types.Array(types.Dict))
+	},
+	"scaleway.redis.cluster.aclOpenToInternet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRedisCluster).GetAclOpenToInternet()).ToDataRes(types.Bool)
+	},
+	"scaleway.redis.cluster.settings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRedisCluster).GetSettings()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"scaleway.redis.cluster.upgradableVersions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRedisCluster).GetUpgradableVersions()).ToDataRes(types.Array(types.String))
+	},
+	"scaleway.redis.cluster.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRedisCluster).GetTags()).ToDataRes(types.Array(types.String))
+	},
+	"scaleway.redis.cluster.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRedisCluster).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.redis.cluster.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRedisCluster).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.redis.cluster.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRedisCluster).GetProject()).ToDataRes(types.Resource("scaleway.project"))
+	},
+	"scaleway.redis.cluster.privateNetworks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRedisCluster).GetPrivateNetworks()).ToDataRes(types.Array(types.Resource("scaleway.vpc.privateNetwork")))
+	},
 }
 
 func GetData(resource plugin.Resource, field string, args map[string]*llx.RawData) *plugin.DataRes {
@@ -1574,6 +1728,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"scaleway.loadBalancers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlScaleway).LoadBalancers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdbInstances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScaleway).RdbInstances, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.redisClusters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScaleway).RedisClusters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"scaleway.organization.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2636,6 +2798,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlScalewayVpcPrivateNetwork).LoadBalancers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"scaleway.vpc.privateNetwork.rdbInstances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPrivateNetwork).RdbInstances, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.privateNetwork.redisClusters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpcPrivateNetwork).RedisClusters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"scaleway.vpc.privateNetwork.gatewayNetworks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlScalewayVpcPrivateNetwork).GatewayNetworks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -3264,6 +3434,190 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlScalewayLbCertificate).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"scaleway.rdb.instance.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbInstance).__id, ok = v.Value.(string)
+		return
+	},
+	"scaleway.rdb.instance.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbInstance).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.instance.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbInstance).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.instance.engine": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbInstance).Engine, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.instance.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbInstance).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.instance.nodeType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbInstance).NodeType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.instance.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbInstance).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.instance.isHaCluster": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbInstance).IsHaCluster, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.instance.backupDisabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbInstance).BackupDisabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.instance.backupFrequencyHours": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbInstance).BackupFrequencyHours, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.instance.backupRetentionDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbInstance).BackupRetentionDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.instance.backupSameRegion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbInstance).BackupSameRegion, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.instance.encryptionAtRest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbInstance).EncryptionAtRest, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.instance.volumeType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbInstance).VolumeType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.instance.volumeSizeGb": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbInstance).VolumeSizeGb, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.instance.settings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbInstance).Settings, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.instance.initSettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbInstance).InitSettings, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.instance.hasPublicEndpoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbInstance).HasPublicEndpoint, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.instance.endpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbInstance).Endpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.instance.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbInstance).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.instance.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbInstance).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.instance.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbInstance).Project, ok = plugin.RawToTValue[*mqlScalewayProject](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.instance.privateNetworks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbInstance).PrivateNetworks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.instance.aclRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbInstance).AclRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.instance.aclOpenToInternet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbInstance).AclOpenToInternet, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.instance.certificateExpiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbInstance).CertificateExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.redis.cluster.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRedisCluster).__id, ok = v.Value.(string)
+		return
+	},
+	"scaleway.redis.cluster.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRedisCluster).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.redis.cluster.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRedisCluster).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.redis.cluster.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRedisCluster).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.redis.cluster.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRedisCluster).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.redis.cluster.nodeType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRedisCluster).NodeType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.redis.cluster.clusterSize": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRedisCluster).ClusterSize, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.redis.cluster.zone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRedisCluster).Zone, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.redis.cluster.tlsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRedisCluster).TlsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.redis.cluster.hasPublicNetwork": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRedisCluster).HasPublicNetwork, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.redis.cluster.endpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRedisCluster).Endpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.redis.cluster.aclRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRedisCluster).AclRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.redis.cluster.aclOpenToInternet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRedisCluster).AclOpenToInternet, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.redis.cluster.settings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRedisCluster).Settings, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.redis.cluster.upgradableVersions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRedisCluster).UpgradableVersions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.redis.cluster.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRedisCluster).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.redis.cluster.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRedisCluster).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.redis.cluster.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRedisCluster).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.redis.cluster.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRedisCluster).Project, ok = plugin.RawToTValue[*mqlScalewayProject](v.Value, v.Error)
+		return
+	},
+	"scaleway.redis.cluster.privateNetworks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRedisCluster).PrivateNetworks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 }
 
 func SetData(resource plugin.Resource, field string, val *llx.RawData) error {
@@ -3313,6 +3667,8 @@ type mqlScaleway struct {
 	PublicGateways         plugin.TValue[[]any]
 	K8sClusters            plugin.TValue[[]any]
 	LoadBalancers          plugin.TValue[[]any]
+	RdbInstances           plugin.TValue[[]any]
+	RedisClusters          plugin.TValue[[]any]
 }
 
 // createScaleway creates a new instance of this resource
@@ -3649,6 +4005,38 @@ func (c *mqlScaleway) GetLoadBalancers() *plugin.TValue[[]any] {
 		}
 
 		return c.loadBalancers()
+	})
+}
+
+func (c *mqlScaleway) GetRdbInstances() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RdbInstances, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway", c.__id, "rdbInstances")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.rdbInstances()
+	})
+}
+
+func (c *mqlScaleway) GetRedisClusters() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RedisClusters, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway", c.__id, "redisClusters")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.redisClusters()
 	})
 }
 
@@ -6099,6 +6487,8 @@ type mqlScalewayVpcPrivateNetwork struct {
 	InstanceServers                plugin.TValue[[]any]
 	K8sClusters                    plugin.TValue[[]any]
 	LoadBalancers                  plugin.TValue[[]any]
+	RdbInstances                   plugin.TValue[[]any]
+	RedisClusters                  plugin.TValue[[]any]
 	GatewayNetworks                plugin.TValue[[]any]
 }
 
@@ -6251,6 +6641,38 @@ func (c *mqlScalewayVpcPrivateNetwork) GetLoadBalancers() *plugin.TValue[[]any] 
 		}
 
 		return c.loadBalancers()
+	})
+}
+
+func (c *mqlScalewayVpcPrivateNetwork) GetRdbInstances() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RdbInstances, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.vpc.privateNetwork", c.__id, "rdbInstances")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.rdbInstances()
+	})
+}
+
+func (c *mqlScalewayVpcPrivateNetwork) GetRedisClusters() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RedisClusters, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.vpc.privateNetwork", c.__id, "redisClusters")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.redisClusters()
 	})
 }
 
@@ -7616,4 +8038,356 @@ func (c *mqlScalewayLbCertificate) GetCreatedAt() *plugin.TValue[*time.Time] {
 
 func (c *mqlScalewayLbCertificate) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
+}
+
+// mqlScalewayRdbInstance for the scaleway.rdb.instance resource
+type mqlScalewayRdbInstance struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlScalewayRdbInstanceInternal
+	Id                   plugin.TValue[string]
+	Name                 plugin.TValue[string]
+	Engine               plugin.TValue[string]
+	Status               plugin.TValue[string]
+	NodeType             plugin.TValue[string]
+	Region               plugin.TValue[string]
+	IsHaCluster          plugin.TValue[bool]
+	BackupDisabled       plugin.TValue[bool]
+	BackupFrequencyHours plugin.TValue[int64]
+	BackupRetentionDays  plugin.TValue[int64]
+	BackupSameRegion     plugin.TValue[bool]
+	EncryptionAtRest     plugin.TValue[bool]
+	VolumeType           plugin.TValue[string]
+	VolumeSizeGb         plugin.TValue[int64]
+	Settings             plugin.TValue[map[string]any]
+	InitSettings         plugin.TValue[map[string]any]
+	HasPublicEndpoint    plugin.TValue[bool]
+	Endpoints            plugin.TValue[[]any]
+	Tags                 plugin.TValue[[]any]
+	CreatedAt            plugin.TValue[*time.Time]
+	Project              plugin.TValue[*mqlScalewayProject]
+	PrivateNetworks      plugin.TValue[[]any]
+	AclRules             plugin.TValue[[]any]
+	AclOpenToInternet    plugin.TValue[bool]
+	CertificateExpiresAt plugin.TValue[*time.Time]
+}
+
+// createScalewayRdbInstance creates a new instance of this resource
+func createScalewayRdbInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlScalewayRdbInstance{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("scaleway.rdb.instance", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlScalewayRdbInstance) MqlName() string {
+	return "scaleway.rdb.instance"
+}
+
+func (c *mqlScalewayRdbInstance) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlScalewayRdbInstance) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlScalewayRdbInstance) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlScalewayRdbInstance) GetEngine() *plugin.TValue[string] {
+	return &c.Engine
+}
+
+func (c *mqlScalewayRdbInstance) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlScalewayRdbInstance) GetNodeType() *plugin.TValue[string] {
+	return &c.NodeType
+}
+
+func (c *mqlScalewayRdbInstance) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlScalewayRdbInstance) GetIsHaCluster() *plugin.TValue[bool] {
+	return &c.IsHaCluster
+}
+
+func (c *mqlScalewayRdbInstance) GetBackupDisabled() *plugin.TValue[bool] {
+	return &c.BackupDisabled
+}
+
+func (c *mqlScalewayRdbInstance) GetBackupFrequencyHours() *plugin.TValue[int64] {
+	return &c.BackupFrequencyHours
+}
+
+func (c *mqlScalewayRdbInstance) GetBackupRetentionDays() *plugin.TValue[int64] {
+	return &c.BackupRetentionDays
+}
+
+func (c *mqlScalewayRdbInstance) GetBackupSameRegion() *plugin.TValue[bool] {
+	return &c.BackupSameRegion
+}
+
+func (c *mqlScalewayRdbInstance) GetEncryptionAtRest() *plugin.TValue[bool] {
+	return &c.EncryptionAtRest
+}
+
+func (c *mqlScalewayRdbInstance) GetVolumeType() *plugin.TValue[string] {
+	return &c.VolumeType
+}
+
+func (c *mqlScalewayRdbInstance) GetVolumeSizeGb() *plugin.TValue[int64] {
+	return &c.VolumeSizeGb
+}
+
+func (c *mqlScalewayRdbInstance) GetSettings() *plugin.TValue[map[string]any] {
+	return &c.Settings
+}
+
+func (c *mqlScalewayRdbInstance) GetInitSettings() *plugin.TValue[map[string]any] {
+	return &c.InitSettings
+}
+
+func (c *mqlScalewayRdbInstance) GetHasPublicEndpoint() *plugin.TValue[bool] {
+	return &c.HasPublicEndpoint
+}
+
+func (c *mqlScalewayRdbInstance) GetEndpoints() *plugin.TValue[[]any] {
+	return &c.Endpoints
+}
+
+func (c *mqlScalewayRdbInstance) GetTags() *plugin.TValue[[]any] {
+	return &c.Tags
+}
+
+func (c *mqlScalewayRdbInstance) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlScalewayRdbInstance) GetProject() *plugin.TValue[*mqlScalewayProject] {
+	return plugin.GetOrCompute[*mqlScalewayProject](&c.Project, func() (*mqlScalewayProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.rdb.instance", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
+func (c *mqlScalewayRdbInstance) GetPrivateNetworks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PrivateNetworks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.rdb.instance", c.__id, "privateNetworks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.privateNetworks()
+	})
+}
+
+func (c *mqlScalewayRdbInstance) GetAclRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AclRules, func() ([]any, error) {
+		return c.aclRules()
+	})
+}
+
+func (c *mqlScalewayRdbInstance) GetAclOpenToInternet() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AclOpenToInternet, func() (bool, error) {
+		return c.aclOpenToInternet()
+	})
+}
+
+func (c *mqlScalewayRdbInstance) GetCertificateExpiresAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.CertificateExpiresAt, func() (*time.Time, error) {
+		return c.certificateExpiresAt()
+	})
+}
+
+// mqlScalewayRedisCluster for the scaleway.redis.cluster resource
+type mqlScalewayRedisCluster struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlScalewayRedisClusterInternal
+	Id                 plugin.TValue[string]
+	Name               plugin.TValue[string]
+	Version            plugin.TValue[string]
+	Status             plugin.TValue[string]
+	NodeType           plugin.TValue[string]
+	ClusterSize        plugin.TValue[int64]
+	Zone               plugin.TValue[string]
+	TlsEnabled         plugin.TValue[bool]
+	HasPublicNetwork   plugin.TValue[bool]
+	Endpoints          plugin.TValue[[]any]
+	AclRules           plugin.TValue[[]any]
+	AclOpenToInternet  plugin.TValue[bool]
+	Settings           plugin.TValue[map[string]any]
+	UpgradableVersions plugin.TValue[[]any]
+	Tags               plugin.TValue[[]any]
+	CreatedAt          plugin.TValue[*time.Time]
+	UpdatedAt          plugin.TValue[*time.Time]
+	Project            plugin.TValue[*mqlScalewayProject]
+	PrivateNetworks    plugin.TValue[[]any]
+}
+
+// createScalewayRedisCluster creates a new instance of this resource
+func createScalewayRedisCluster(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlScalewayRedisCluster{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("scaleway.redis.cluster", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlScalewayRedisCluster) MqlName() string {
+	return "scaleway.redis.cluster"
+}
+
+func (c *mqlScalewayRedisCluster) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlScalewayRedisCluster) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlScalewayRedisCluster) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlScalewayRedisCluster) GetVersion() *plugin.TValue[string] {
+	return &c.Version
+}
+
+func (c *mqlScalewayRedisCluster) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlScalewayRedisCluster) GetNodeType() *plugin.TValue[string] {
+	return &c.NodeType
+}
+
+func (c *mqlScalewayRedisCluster) GetClusterSize() *plugin.TValue[int64] {
+	return &c.ClusterSize
+}
+
+func (c *mqlScalewayRedisCluster) GetZone() *plugin.TValue[string] {
+	return &c.Zone
+}
+
+func (c *mqlScalewayRedisCluster) GetTlsEnabled() *plugin.TValue[bool] {
+	return &c.TlsEnabled
+}
+
+func (c *mqlScalewayRedisCluster) GetHasPublicNetwork() *plugin.TValue[bool] {
+	return &c.HasPublicNetwork
+}
+
+func (c *mqlScalewayRedisCluster) GetEndpoints() *plugin.TValue[[]any] {
+	return &c.Endpoints
+}
+
+func (c *mqlScalewayRedisCluster) GetAclRules() *plugin.TValue[[]any] {
+	return &c.AclRules
+}
+
+func (c *mqlScalewayRedisCluster) GetAclOpenToInternet() *plugin.TValue[bool] {
+	return &c.AclOpenToInternet
+}
+
+func (c *mqlScalewayRedisCluster) GetSettings() *plugin.TValue[map[string]any] {
+	return &c.Settings
+}
+
+func (c *mqlScalewayRedisCluster) GetUpgradableVersions() *plugin.TValue[[]any] {
+	return &c.UpgradableVersions
+}
+
+func (c *mqlScalewayRedisCluster) GetTags() *plugin.TValue[[]any] {
+	return &c.Tags
+}
+
+func (c *mqlScalewayRedisCluster) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlScalewayRedisCluster) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlScalewayRedisCluster) GetProject() *plugin.TValue[*mqlScalewayProject] {
+	return plugin.GetOrCompute[*mqlScalewayProject](&c.Project, func() (*mqlScalewayProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.redis.cluster", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
+func (c *mqlScalewayRedisCluster) GetPrivateNetworks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PrivateNetworks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.redis.cluster", c.__id, "privateNetworks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.privateNetworks()
+	})
 }
