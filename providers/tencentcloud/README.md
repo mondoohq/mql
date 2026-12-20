@@ -34,6 +34,46 @@ cnspec scan tencentcloud --regions ap-guangzhou,ap-singapore
 
 > Create an API key for a dedicated read-only CAM user in the console under **Cloud Access Management > Users > API Keys**.
 
+### Workload identity federation
+
+Instead of an API key, the provider can exchange an OIDC token that the workload already holds (GitHub Actions, GitLab CI, a Kubernetes service account) for a temporary credential of a CAM role. It calls the STS `AssumeRoleWithWebIdentity` API ([reference](https://www.tencentcloud.com/document/api/1150/49454)).
+
+Arguments:
+
+- `--oidc-provider-id` - the name of the CAM OIDC identity provider.
+- `--role-arn` - the CAM role to assume, for example `qcs::cam::uin/100000000001:roleName/mql-readonly`.
+- `--identity-token-file` - the file that holds the OIDC token.
+
+These flags cannot be combined with `--secret-id`, `--secret-key`, or `--security-token`, and with them the `TENCENTCLOUD_SECRET_*` variables are not read. Each flag falls back to the variable that TKE sets in pods with workload identity: `TKE_PROVIDER_ID`, `TKE_ROLE_ARN`, and `TKE_WEB_IDENTITY_TOKEN_FILE`. When no key, no credentials file, and no flag is set, these variables alone are enough.
+
+The credential lasts two hours. The provider renews it five minutes before it expires and reads the token file again each time, so a token that CI or Kubernetes rotates is picked up.
+
+Setup in Tencent Cloud ([Implementing OIDC-Based Role-Based SSO](https://www.tencentcloud.com/document/product/598/47191)):
+
+1. In the CAM console, open **Identity Providers > Role-Based SSO**, create an OIDC identity provider, and enter the issuer URL (for GitHub Actions, `https://token.actions.githubusercontent.com`), the client ID that the token carries as its audience, and the issuer's signing public key from its `jwks_uri`. CAM stores this key, so update the identity provider when the issuer rotates its keys.
+2. Create a role with **IdPs** as the role entity, select the OIDC identity provider, and set the conditions `oidc:iss` and `oidc:aud`. Restrict `oidc:sub` to the workload, for example `repo:my-org/my-repo:ref:refs/heads/main`.
+3. Attach a read-only policy to the role, for example `ReadOnlyAccess`.
+
+GitHub Actions:
+
+```yaml
+permissions:
+  id-token: write
+steps:
+  - name: Get an OIDC token
+    run: |
+      curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+        "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=mql-tencentcloud" | jq -r .value > "$RUNNER_TEMP/oidc-token"
+  - name: Scan
+    run: |
+      cnspec scan tencentcloud \
+        --oidc-provider-id github \
+        --role-arn qcs::cam::uin/100000000001:roleName/mql-readonly \
+        --identity-token-file "$RUNNER_TEMP/oidc-token"
+```
+
+The audience (`mql-tencentcloud` here) must be the client ID of the identity provider. A GitHub token expires after a few minutes, so a scan longer than two hours needs a fresh token in the file before the credential is renewed.
+
 ## Usage
 
 Open an interactive shell:

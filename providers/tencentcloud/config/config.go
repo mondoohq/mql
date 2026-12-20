@@ -29,11 +29,14 @@ var Config = plugin.Provider{
 			Short:   "a Tencent Cloud account",
 			Long: `Use the tencentcloud provider to query the configuration of a Tencent Cloud account, including Cloud Access Management (CAM) users, groups, roles, and policies, CVM instances and images, CBS disks, VPC networks and security groups, COS buckets, CLB load balancers, TKE clusters, TencentDB for MySQL and PostgreSQL, KMS keys, CloudAudit, and SSL certificates.
 
-Credentials are read from the flags below, then from the TENCENTCLOUD_SECRET_ID, TENCENTCLOUD_SECRET_KEY, and TENCENTCLOUD_SECURITY_TOKEN environment variables, and finally from the shared credentials file (~/.tencentcloud/credentials). The credential needs read-only access, for example the ReadOnlyAccess preset policy.
+Credentials are read from the flags below, then from the TENCENTCLOUD_SECRET_ID, TENCENTCLOUD_SECRET_KEY, and TENCENTCLOUD_SECURITY_TOKEN environment variables, then from the shared credentials file (~/.tencentcloud/credentials), and finally from the TKE workload identity variables (TKE_PROVIDER_ID, TKE_ROLE_ARN, TKE_WEB_IDENTITY_TOKEN_FILE). The credential needs read-only access, for example the ReadOnlyAccess preset policy.
+
+With --oidc-provider-id, --role-arn, and --identity-token-file, the provider exchanges an OIDC token (from GitHub Actions, GitLab CI, or a Kubernetes service account) for a temporary credential of the CAM role, and renews it before it expires. These flags cannot be combined with a SecretId or SecretKey.
 
 Examples:
   mql shell tencentcloud --secret-id <id> --secret-key <key>
   mql shell tencent
+  mql shell tencentcloud --oidc-provider-id <idp-name> --role-arn <role-arn> --identity-token-file <path>
   cnspec scan tencentcloud --region ap-singapore
   cnspec scan tencentcloud --regions ap-guangzhou,ap-singapore
 `,
@@ -58,6 +61,24 @@ Examples:
 					Type:    plugin.FlagType_String,
 					Default: "",
 					Desc:    "Security token, for temporary credentials",
+				},
+				{
+					Long:    "oidc-provider-id",
+					Type:    plugin.FlagType_String,
+					Default: "",
+					Desc:    "Name of the CAM OIDC identity provider, for workload identity federation (or set TKE_PROVIDER_ID)",
+				},
+				{
+					Long:    "role-arn",
+					Type:    plugin.FlagType_String,
+					Default: "",
+					Desc:    "CAM role to assume with the identity token, for workload identity federation (or set TKE_ROLE_ARN)",
+				},
+				{
+					Long:    "identity-token-file",
+					Type:    plugin.FlagType_String,
+					Default: "",
+					Desc:    "Path to the OIDC identity token file, for workload identity federation (or set TKE_WEB_IDENTITY_TOKEN_FILE)",
 				},
 				{
 					Long:    "region",
