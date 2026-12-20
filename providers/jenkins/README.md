@@ -41,8 +41,10 @@ mql shell jenkins --url https://jenkins.example.com --user USER --token TOKEN
 > password; Jenkins rejects passwords for API requests when security
 > realms such as SSO are in use.
 
-You can also use the environment variables `JENKINS_URL`, `JENKINS_USER`,
-and `JENKINS_TOKEN` to provide your connection details.
+You can also use the jenkins-cli environment variables `JENKINS_URL`,
+`JENKINS_USER_ID` and `JENKINS_API_TOKEN` to provide your connection details.
+`JENKINS_USER` and `JENKINS_TOKEN` are still read when the jenkins-cli names
+are unset, but they are deprecated and will be removed in Mondoo 16.
 
 Requests go through the proxy that the environment (`HTTPS_PROXY`,
 `HTTP_PROXY`, `NO_PROXY`) or the operating system configures, and each one
@@ -145,7 +147,7 @@ with a request of its own.
 - **"a Jenkins base URL is required"** - pass `--url` or set
   `JENKINS_URL`.
 - **"a Jenkins username and API token are required"** - pass
-  `--user`/`--token` or set `JENKINS_USER`/`JENKINS_TOKEN`.
+  `--user`/`--token` or set `JENKINS_USER_ID`/`JENKINS_API_TOKEN`.
 - **401 or 403 from every query** - the token was rejected, or the account
   lacks **Overall/Read**. Regenerate the token from the user's configure
   page and confirm the account can load the Jenkins dashboard.

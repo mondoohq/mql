@@ -26,12 +26,40 @@ const (
 	OPTION_INSECURE = "insecure"
 )
 
-// Jenkins environment variables
+// Jenkins environment variables, named as jenkins-cli names them.
 const (
-	JENKINS_URL_VAR   = "JENKINS_URL"
+	JENKINS_URL_VAR       = "JENKINS_URL"
+	JENKINS_USER_ID_VAR   = "JENKINS_USER_ID"
+	JENKINS_API_TOKEN_VAR = "JENKINS_API_TOKEN"
+)
+
+// Deprecated environment variables, read after the jenkins-cli names until
+// Mondoo 16.
+const (
 	JENKINS_USER_VAR  = "JENKINS_USER"
 	JENKINS_TOKEN_VAR = "JENKINS_TOKEN"
 )
+
+var deprecatedEnvWarnings = map[string]*sync.Once{
+	JENKINS_USER_VAR:  {},
+	JENKINS_TOKEN_VAR: {},
+}
+
+// envValue returns the value of the variable named current, or else the
+// value of the deprecated variable, with a warning logged once per process
+// when the deprecated one is what supplies it.
+func envValue(getenv func(string) string, current, deprecated string) string {
+	if v := getenv(current); v != "" {
+		return v
+	}
+	v := getenv(deprecated)
+	if v != "" {
+		deprecatedEnvWarnings[deprecated].Do(func() {
+			log.Warn().Msgf("%s is deprecated and will be removed in Mondoo 16, use %s instead", deprecated, current)
+		})
+	}
+	return v
+}
 
 type JenkinsConnection struct {
 	plugin.Connection
@@ -76,8 +104,7 @@ func NewJenkinsConnection(id uint32, asset *inventory.Asset, conf *inventory.Con
 		return nil, err
 	}
 
-	user := os.Getenv(JENKINS_USER_VAR)
-	token := os.Getenv(JENKINS_TOKEN_VAR)
+	var user, token string
 	if conf.Options != nil && conf.Options[OPTION_USER] != "" {
 		user = conf.Options[OPTION_USER]
 	}
@@ -93,6 +120,12 @@ func NewJenkinsConnection(id uint32, asset *inventory.Asset, conf *inventory.Con
 			log.Warn().Str("credential-type", cred.Type.String()).Msg("unsupported credential type for Jenkins provider")
 		}
 	}
+	if user == "" {
+		user = envValue(os.Getenv, JENKINS_USER_ID_VAR, JENKINS_USER_VAR)
+	}
+	if token == "" {
+		token = envValue(os.Getenv, JENKINS_API_TOKEN_VAR, JENKINS_TOKEN_VAR)
+	}
 	// Credentials written into the URL (https://user:token@host) are used only
 	// when nothing else sets them, and never kept in the URL.
 	if user == "" {
@@ -102,7 +135,7 @@ func NewJenkinsConnection(id uint32, asset *inventory.Asset, conf *inventory.Con
 		token = urlToken
 	}
 	if user == "" || token == "" {
-		return nil, errors.New("a Jenkins username and API token are required, pass --user/--token or set JENKINS_USER/JENKINS_TOKEN")
+		return nil, errors.New("a Jenkins username and API token are required, pass --user/--token or set JENKINS_USER_ID/JENKINS_API_TOKEN")
 	}
 
 	conn.baseUrl = baseUrl

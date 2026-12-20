@@ -4,11 +4,16 @@
 package connection
 
 import (
+	"bytes"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync"
 	"testing"
 
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
@@ -128,4 +133,71 @@ func TestSplitBaseURL(t *testing.T) {
 		require.Error(t, err, bad)
 		assert.NotContains(t, err.Error(), "s3cret", "the error must not quote the URL")
 	}
+}
+
+func TestEnvValue(t *testing.T) {
+	var buf bytes.Buffer
+	orig := log.Logger
+	log.Logger = zerolog.New(&buf)
+	t.Cleanup(func() { log.Logger = orig })
+	reset := func() {
+		buf.Reset()
+		deprecatedEnvWarnings[JENKINS_TOKEN_VAR] = &sync.Once{}
+	}
+	env := func(vars map[string]string) func(string) string {
+		return func(name string) string { return vars[name] }
+	}
+
+	// Synthetic: environment combinations.
+	reset()
+	assert.Equal(t, "new", envValue(env(map[string]string{JENKINS_API_TOKEN_VAR: "new", JENKINS_TOKEN_VAR: "old"}), JENKINS_API_TOKEN_VAR, JENKINS_TOKEN_VAR))
+	assert.Empty(t, buf.String(), "no warning when the jenkins-cli name supplies the value")
+
+	reset()
+	assert.Equal(t, "", envValue(env(nil), JENKINS_API_TOKEN_VAR, JENKINS_TOKEN_VAR))
+	assert.Empty(t, buf.String())
+
+	reset()
+	old := env(map[string]string{JENKINS_TOKEN_VAR: "old"})
+	assert.Equal(t, "old", envValue(old, JENKINS_API_TOKEN_VAR, JENKINS_TOKEN_VAR))
+	assert.Equal(t, "old", envValue(old, JENKINS_API_TOKEN_VAR, JENKINS_TOKEN_VAR))
+	assert.Equal(t, 1, strings.Count(buf.String(), "JENKINS_TOKEN is deprecated and will be removed in Mondoo 16, use JENKINS_API_TOKEN instead"), buf.String())
+}
+
+func TestNewJenkinsConnectionEnv(t *testing.T) {
+	var gotUser, gotToken string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotUser, gotToken, _ = r.BasicAuth()
+		w.Header().Set("X-Jenkins", "2.500")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"mode":"NORMAL","quietingDown":false}`))
+	}))
+	defer srv.Close()
+
+	// Synthetic: jenkins-cli names win over the deprecated ones, the flag
+	// wins over both.
+	t.Setenv(JENKINS_URL_VAR, srv.URL)
+	t.Setenv(JENKINS_USER_ID_VAR, "cli-user")
+	t.Setenv(JENKINS_USER_VAR, "old-user")
+	t.Setenv(JENKINS_API_TOKEN_VAR, "cli-token")
+	t.Setenv(JENKINS_TOKEN_VAR, "old-token")
+	_, err := NewJenkinsConnection(1, &inventory.Asset{}, &inventory.Config{Options: map[string]string{}})
+	require.NoError(t, err)
+	assert.Equal(t, "cli-user", gotUser)
+	assert.Equal(t, "cli-token", gotToken)
+
+	t.Setenv(JENKINS_USER_ID_VAR, "")
+	t.Setenv(JENKINS_API_TOKEN_VAR, "")
+	_, err = NewJenkinsConnection(1, &inventory.Asset{}, &inventory.Config{Options: map[string]string{}})
+	require.NoError(t, err)
+	assert.Equal(t, "old-user", gotUser)
+	assert.Equal(t, "old-token", gotToken)
+
+	_, err = NewJenkinsConnection(1, &inventory.Asset{}, &inventory.Config{
+		Options:     map[string]string{OPTION_USER: "flag-user"},
+		Credentials: []*vault.Credential{vault.NewPasswordCredential("flag-user", "flag-token")},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "flag-user", gotUser)
+	assert.Equal(t, "flag-token", gotToken)
 }
