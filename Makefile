@@ -251,6 +251,7 @@ PROVIDERS := \
 	depsdev \
 	digitalocean \
 	dropbox \
+	duo \
 	elasticsearch \
 	env0 \
 	exoscale \

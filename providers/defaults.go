@@ -562,6 +562,21 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"duo": {
+		Provider: &plugin.Provider{
+			Name:            "duo",
+			ID:              "go.mondoo.com/mql/providers/duo",
+			ConnectionTypes: []string{"duo"},
+			Connectors: []plugin.Connector{
+				{
+					Name:  "duo",
+					Use:   "duo",
+					Short: "a Cisco Duo account",
+				},
+			},
+		},
+	},
+
 	"elasticsearch": {
 		Provider: &plugin.Provider{
 			Name:            "elasticsearch",

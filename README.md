@@ -122,6 +122,7 @@ To learn about Mondoo Platform, read the [Mondoo Platform docs](https://mondoo.c
 | Cisco IOS XE, IOS XR, NX-OS   | `cisco`                    | `mql shell cisco admin@DEVICE_IP --ask-pass`                                                                                                    |
 | Cisco ACI fabrics (APIC)      | `apic`                     | `mql shell apic --hostname APIC_HOST --username admin --ask-pass`                                                                               |
 | Cisco Catalyst Center         | `ciscocatalyst`            | `mql shell ciscocatalyst --host HOST --user USER --password PASSWORD`                                                                           |
+| Cisco Duo accounts            | `duo`                      | `mql shell duo --api-hostname API_HOSTNAME --integration-key IKEY --secret-key SKEY`                                                            |
 | Cisco Meraki organizations    | `meraki`                   | `mql shell meraki --api-key YOUR_API_KEY`                                                                                                       |
 | ClickHouse Cloud organization | `clickhousecloud`          | `mql shell clickhousecloud --organization-id ORG_ID --api-key KEY_ID --ask-secret`                                                              |
 | ClickHouse server             | `clickhousedb`             | `mql shell clickhousedb db.contoso.com --user default --ask-pass`                                                                               |
