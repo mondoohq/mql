@@ -7,7 +7,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
+	"os"
 	"strconv"
+	"strings"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -19,6 +22,34 @@ import (
 )
 
 const ConnectionType = "vcd"
+
+// Environment variables, named as terraform-provider-vcd names them.
+const (
+	EnvURL                = "VCD_URL"
+	EnvUser               = "VCD_USER"
+	EnvPassword           = "VCD_PASSWORD"
+	EnvSysOrg             = "VCD_SYS_ORG"
+	EnvOrg                = "VCD_ORG"
+	EnvAllowUnverifiedSSL = "VCD_ALLOW_UNVERIFIED_SSL"
+)
+
+// hostFromURL returns the host of a VCD_URL value. The Terraform provider
+// takes the API URL (https://vcd.example.com/api); the --host flag takes only
+// the host, and the connection always talks HTTPS to its /api path.
+func hostFromURL(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	if !strings.Contains(raw, "://") {
+		raw = "https://" + raw
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	return u.Host
+}
 
 type Service struct {
 	*plugin.Service
@@ -41,26 +72,48 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 		Options: make(map[string]string),
 	}
 
-	// custom flag parsing
-	user := ""
-	if x, ok := flags["user"]; ok && len(x.Value) != 0 {
-		user = string(x.Value)
-	}
-	if user != "" {
-		conn.Options["user"] = user
+	flag := func(name string) string {
+		if x, ok := flags[name]; ok && len(x.Value) != 0 {
+			return string(x.Value)
+		}
+		return ""
 	}
 
-	if x, ok := flags["password"]; ok && len(x.Value) != 0 {
-		conn.Credentials = append(conn.Credentials, vault.NewPasswordCredential(user, string(x.Value)))
+	// The environment variables are the ones VMware's Terraform provider
+	// (terraform-provider-vcd) reads. A flag always wins over them.
+	user := flag("user")
+	if user == "" {
+		user = os.Getenv(EnvUser)
+	}
+	if user == "" {
+		return nil, errors.New("a VMware Cloud Director user is required, pass --user or set " + EnvUser)
+	}
+	conn.Options["user"] = user
+
+	password := flag("password")
+	if password == "" {
+		password = os.Getenv(EnvPassword)
+	}
+	if password != "" {
+		conn.Credentials = append(conn.Credentials, vault.NewPasswordCredential(user, password))
 	}
 
-	if x, ok := flags["host"]; ok && len(x.Value) != 0 {
-		conn.Host = string(x.Value)
+	conn.Host = flag("host")
+	if conn.Host == "" {
+		conn.Host = hostFromURL(os.Getenv(EnvURL))
+	}
+	if conn.Host == "" {
+		return nil, errors.New("a VMware Cloud Director host is required, pass --host or set " + EnvURL)
 	}
 
-	organization := ""
-	if x, ok := flags["organization"]; ok && len(x.Value) != 0 {
-		organization = string(x.Value)
+	// The organization is the one the user signs in to, which the Terraform
+	// provider calls sysorg and falls back to org for.
+	organization := flag("organization")
+	if organization == "" {
+		organization = os.Getenv(EnvSysOrg)
+	}
+	if organization == "" {
+		organization = os.Getenv(EnvOrg)
 	}
 	if organization != "" {
 		conn.Options["organization"] = organization
@@ -68,6 +121,11 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 
 	if x, ok := flags["insecure"]; ok {
 		if v, ok := x.RawData().Value.(bool); ok {
+			conn.Insecure = v
+		}
+	}
+	if !conn.Insecure {
+		if v, err := strconv.ParseBool(os.Getenv(EnvAllowUnverifiedSSL)); err == nil {
 			conn.Insecure = v
 		}
 	}

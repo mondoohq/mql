@@ -34,6 +34,12 @@ Examples:
 Use --insecure (-k) to skip TLS verification for instances with self-signed
 certificates:
   cnspec scan vcd --user <USER-NAME> --host <HOST-NAME> --ask-pass --insecure
+
+Notes:
+  The environment variables of VMware's Terraform provider stand in for
+  missing flags: VCD_URL (--host), VCD_USER (--user), VCD_PASSWORD
+  (--password), VCD_SYS_ORG or VCD_ORG (--organization) and
+  VCD_ALLOW_UNVERIFIED_SSL (--insecure).
 `,
 			Discovery: []string{},
 			Flags: []plugin.Flag{
@@ -41,21 +47,19 @@ certificates:
 					Long:    "user",
 					Type:    plugin.FlagType_String,
 					Default: "",
-					Desc:    "VMware Cloud Director username for authentication",
-					Option:  plugin.FlagOption_Required,
+					Desc:    "VMware Cloud Director username for authentication (or set VCD_USER)",
 				},
 				{
 					Long:    "host",
 					Type:    plugin.FlagType_String,
 					Default: "",
-					Desc:    "VMware Cloud Director hostname (e.g., vcd.example.com)",
-					Option:  plugin.FlagOption_Required,
+					Desc:    "VMware Cloud Director hostname (e.g., vcd.example.com, or set VCD_URL)",
 				},
 				{
 					Long:    "organization",
 					Type:    plugin.FlagType_String,
 					Default: "",
-					Desc:    "VMware Cloud Director organization name to connect to",
+					Desc:    "VMware Cloud Director organization name to connect to (or set VCD_SYS_ORG or VCD_ORG)",
 				},
 				{
 					Long:        "ask-pass",
@@ -69,7 +73,7 @@ certificates:
 					Short:       "p",
 					Type:        plugin.FlagType_String,
 					Default:     "",
-					Desc:        "Set the connection password",
+					Desc:        "Set the connection password (or set VCD_PASSWORD)",
 					Option:      plugin.FlagOption_Password,
 					ConfigEntry: "-",
 				},
@@ -78,7 +82,7 @@ certificates:
 					Short:       "k",
 					Type:        plugin.FlagType_Bool,
 					Default:     "false",
-					Desc:        "Skip TLS certificate verification",
+					Desc:        "Skip TLS certificate verification (or set VCD_ALLOW_UNVERIFIED_SSL)",
 					ConfigEntry: "-",
 				},
 			},
