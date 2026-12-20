@@ -5,11 +5,18 @@ package connection
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -300,4 +307,253 @@ func TestErrorMessage(t *testing.T) {
 		long[i] = 'x'
 	}
 	assert.Len(t, errorMessage(long), 200)
+}
+
+// randomToken returns a fresh random token, so no token-shaped literal sits
+// in the test source.
+func randomToken(t *testing.T) string {
+	t.Helper()
+	b := make([]byte, 24)
+	_, err := rand.Read(b)
+	require.NoError(t, err)
+	return hex.EncodeToString(b)
+}
+
+// writeTokenFile writes token, padded with whitespace as CI runners and the
+// kubelet may write it, to a new file and returns its path.
+func writeTokenFile(t *testing.T, path, token string) string {
+	t.Helper()
+	if path == "" {
+		path = filepath.Join(t.TempDir(), "token")
+	}
+	require.NoError(t, os.WriteFile(path, []byte(token+"\n"), 0o600))
+	return path
+}
+
+type scriptedAnswer struct {
+	status int
+	body   string
+}
+
+// scriptedServer answers each command with the next answer of its script
+// (the last one repeats) and records every request body.
+type scriptedServer struct {
+	mu       sync.Mutex
+	script   map[string][]scriptedAnswer
+	requests map[string][]map[string]any
+}
+
+func (s *scriptedServer) bodies(cmd string) []map[string]any {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.requests[cmd]
+}
+
+func newScriptedServer(t *testing.T, script map[string][]scriptedAnswer) (*scriptedServer, *Client) {
+	t.Helper()
+	ss := &scriptedServer{script: script, requests: map[string][]map[string]any{}}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ss.mu.Lock()
+		defer ss.mu.Unlock()
+		cmd := r.URL.Path[1:]
+		body, _ := io.ReadAll(r.Body)
+		var req map[string]any
+		_ = json.Unmarshal(body, &req)
+		ss.requests[cmd] = append(ss.requests[cmd], req)
+		list := ss.script[cmd]
+		if len(list) == 0 {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		a := list[0]
+		if len(list) > 1 {
+			ss.script[cmd] = list[1:]
+		}
+		w.WriteHeader(a.status)
+		_, _ = w.Write([]byte(a.body))
+	}))
+	t.Cleanup(srv.Close)
+	return ss, NewClient(srv.URL, srv.Client())
+}
+
+func authOK(token string) scriptedAnswer {
+	return scriptedAnswer{http.StatusOK, `{"token":"` + token + `"}`}
+}
+
+func TestLoginJWT(t *testing.T) {
+	// Synthetic: request shape from the /auth API reference
+	// (https://docs.akeyless.io/reference/auth): access-type jwt, the
+	// auth method's access-id and the token in jwt.
+	jwt := randomToken(t)
+	session := randomToken(t)
+	ss, c := newScriptedServer(t, map[string][]scriptedAnswer{
+		"auth":       {authOK(session)},
+		"list-roles": {{http.StatusOK, `{"roles":[]}`}},
+	})
+	file := writeTokenFile(t, "", jwt)
+	require.NoError(t, c.Login(context.Background(), Login{AccessType: AccessTypeJWT, AccessID: "p-1", IdentityTokenFile: file}))
+	require.Len(t, ss.bodies("auth"), 1)
+	assert.Equal(t, map[string]any{"access-type": "jwt", "access-id": "p-1", "jwt": jwt}, ss.bodies("auth")[0])
+
+	_, err := c.ListRoles(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, session, ss.bodies("list-roles")[0]["token"])
+}
+
+func TestLoginK8s(t *testing.T) {
+	// Synthetic: the service account token is sent base64 encoded with the
+	// gateway's auth config name, as akeyless-csi-provider does
+	// (internal/config/authentication.go, authWithK8S).
+	sa := randomToken(t)
+	ss, c := newScriptedServer(t, map[string][]scriptedAnswer{"auth": {authOK(randomToken(t))}})
+	file := writeTokenFile(t, "", sa)
+	require.NoError(t, c.Login(context.Background(), Login{
+		AccessType: AccessTypeK8s, AccessID: "p-1", IdentityTokenFile: file, K8sAuthConfigName: "k8s-conf",
+	}))
+	assert.Equal(t, map[string]any{
+		"access-type":               "k8s",
+		"access-id":                 "p-1",
+		"k8s-auth-config-name":      "k8s-conf",
+		"k8s-service-account-token": base64.StdEncoding.EncodeToString([]byte(sa)),
+	}, ss.bodies("auth")[0])
+}
+
+func TestLoginEmptyTokenFile(t *testing.T) {
+	// Synthetic: an empty file is an error before anything is sent.
+	ss, c := newScriptedServer(t, map[string][]scriptedAnswer{"auth": {authOK(randomToken(t))}})
+	file := writeTokenFile(t, "", "  ")
+	err := c.Login(context.Background(), Login{AccessType: AccessTypeJWT, AccessID: "p-1", IdentityTokenFile: file})
+	require.ErrorContains(t, err, "empty")
+	assert.Empty(t, ss.bodies("auth"))
+}
+
+func TestReauthenticateOn401RereadsTokenFile(t *testing.T) {
+	// Synthetic: the session token is refused once; the client reads the
+	// rotated identity token, authenticates again and repeats the call.
+	first, second := randomToken(t), randomToken(t)
+	s1, s2 := randomToken(t), randomToken(t)
+	ss, c := newScriptedServer(t, map[string][]scriptedAnswer{
+		"auth":       {authOK(s1), authOK(s2)},
+		"list-roles": {{http.StatusUnauthorized, `{"error":"token expired"}`}, {http.StatusOK, `{"roles":[{"role_name":"r"}]}`}},
+	})
+	file := writeTokenFile(t, "", first)
+	require.NoError(t, c.Login(context.Background(), Login{AccessType: AccessTypeJWT, AccessID: "p-1", IdentityTokenFile: file}))
+	writeTokenFile(t, file, second)
+
+	roles, err := c.ListRoles(context.Background())
+	require.NoError(t, err)
+	assert.Len(t, roles, 1)
+	auths := ss.bodies("auth")
+	require.Len(t, auths, 2)
+	assert.Equal(t, first, auths[0]["jwt"])
+	assert.Equal(t, second, auths[1]["jwt"], "the token file is read again")
+	calls := ss.bodies("list-roles")
+	require.Len(t, calls, 2)
+	assert.Equal(t, s1, calls[0]["token"])
+	assert.Equal(t, s2, calls[1]["token"])
+}
+
+func TestReauthenticateOn401OnlyOnce(t *testing.T) {
+	// Synthetic: a token refused again after authenticating anew is
+	// returned, not retried in a loop.
+	ss, c := newScriptedServer(t, map[string][]scriptedAnswer{
+		"auth":       {authOK(randomToken(t))},
+		"list-roles": {{http.StatusUnauthorized, `{"error":"unauthorized"}`}},
+	})
+	require.NoError(t, c.Authenticate(context.Background(), "p-1", randomToken(t)))
+	_, err := c.ListRoles(context.Background())
+	var apiErr *APIError
+	require.ErrorAs(t, err, &apiErr)
+	assert.Equal(t, http.StatusUnauthorized, apiErr.StatusCode)
+	assert.Len(t, ss.bodies("auth"), 2)
+	assert.Len(t, ss.bodies("list-roles"), 2)
+}
+
+func TestGivenTokenIsNotRenewed(t *testing.T) {
+	// Synthetic: a token given with --token has no login to renew it.
+	ss, c := newScriptedServer(t, map[string][]scriptedAnswer{
+		"auth":       {authOK(randomToken(t))},
+		"list-roles": {{http.StatusUnauthorized, `{"error":"unauthorized"}`}},
+	})
+	c.token = randomToken(t)
+	_, err := c.ListRoles(context.Background())
+	require.Error(t, err)
+	assert.Empty(t, ss.bodies("auth"))
+	assert.Len(t, ss.bodies("list-roles"), 1)
+}
+
+func TestRefreshBeforeExpiry(t *testing.T) {
+	// Synthetic: the auth answer names an expiry; a call made within
+	// refreshSkew of it authenticates first.
+	now := time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
+	s1, s2 := randomToken(t), randomToken(t)
+	ss, c := newScriptedServer(t, map[string][]scriptedAnswer{
+		"auth": {
+			{http.StatusOK, `{"token":"` + s1 + `","expiration":"` + now.Add(time.Hour).Format(time.RFC3339) + `"}`},
+			authOK(s2),
+		},
+		"list-roles": {{http.StatusOK, `{"roles":[]}`}},
+	})
+	c.now = func() time.Time { return now }
+	file := writeTokenFile(t, "", randomToken(t))
+	require.NoError(t, c.Login(context.Background(), Login{AccessType: AccessTypeJWT, AccessID: "p-1", IdentityTokenFile: file}))
+
+	_, err := c.ListRoles(context.Background())
+	require.NoError(t, err)
+	assert.Len(t, ss.bodies("auth"), 1, "an hour left: no refresh")
+
+	now = now.Add(59 * time.Minute)
+	_, err = c.ListRoles(context.Background())
+	require.NoError(t, err)
+	assert.Len(t, ss.bodies("auth"), 2, "a minute left: refreshed")
+	assert.Equal(t, s2, ss.bodies("list-roles")[1]["token"])
+}
+
+func TestLoginErrorKinds(t *testing.T) {
+	file := writeTokenFile(t, "", randomToken(t))
+	login := Login{AccessType: AccessTypeJWT, AccessID: "p-1", IdentityTokenFile: file}
+
+	// Synthetic: a rejected identity token (401) is Unauthenticated and a
+	// policy refusal (403) Forbidden; the vendor's message is kept.
+	for status, kind := range map[int]error{
+		http.StatusUnauthorized: llx.ErrUnauthenticated,
+		http.StatusForbidden:    llx.ErrForbidden,
+	} {
+		_, c := newScriptedServer(t, map[string][]scriptedAnswer{"auth": {{status, `{"error":"jwt rejected by auth method"}`}}})
+		err := c.Login(context.Background(), login)
+		require.ErrorIs(t, err, kind, "status %d", status)
+		assert.Contains(t, err.Error(), "jwt rejected by auth method")
+	}
+
+	// Synthetic: a transport error is not classified.
+	_, c := newScriptedServer(t, nil)
+	c.baseURL = "http://127.0.0.1:1"
+	err := c.Login(context.Background(), login)
+	require.Error(t, err)
+	assert.False(t, errors.Is(err, llx.ErrUnauthenticated) || errors.Is(err, llx.ErrForbidden))
+}
+
+func TestAuthAnswerExpiresAt(t *testing.T) {
+	at := time.Date(2026, 12, 20, 11, 0, 0, 0, time.UTC)
+	// Synthetic: the API reference names no format, so each accepted one
+	// is covered.
+	cases := map[string]struct {
+		answer authAnswer
+		want   time.Time
+	}{
+		"none":           {authAnswer{}, time.Time{}},
+		"rfc3339":        {authAnswer{Expiration: at.Format(time.RFC3339)}, at},
+		"go time string": {authAnswer{Expiration: at.String()}, at},
+		"unix seconds":   {authAnswer{Expiration: strconv.FormatInt(at.Unix(), 10)}, at},
+		"unparseable":    {authAnswer{Expiration: "soon"}, time.Time{}},
+		"creds.expiry s": {authAnswer{Creds: &struct {
+			Expiry int64 `json:"expiry"`
+		}{at.Unix()}}, at},
+		"creds.expiry ms": {authAnswer{Creds: &struct {
+			Expiry int64 `json:"expiry"`
+		}{at.UnixMilli()}}, at},
+	}
+	for name, tc := range cases {
+		assert.True(t, tc.want.Equal(tc.answer.expiresAt()), "%s: got %v", name, tc.answer.expiresAt())
+	}
 }

@@ -25,7 +25,21 @@ const (
 	OPTION_ACCESS_KEY  = "access-key"
 	OPTION_TOKEN       = "token"
 	OPTION_GATEWAY_URL = "gateway-url"
+	// OPTION_ACCESS_TYPE selects how the provider authenticates:
+	// access_key (the default), jwt or k8s.
+	OPTION_ACCESS_TYPE = "access-type"
+	// OPTION_IDENTITY_TOKEN_FILE is the file holding the JWT (jwt) or the
+	// Kubernetes service account token (k8s).
+	OPTION_IDENTITY_TOKEN_FILE = "identity-token-file"
+	// OPTION_K8S_AUTH_CONFIG_NAME names the gateway's Kubernetes auth
+	// config (k8s).
+	OPTION_K8S_AUTH_CONFIG_NAME = "k8s-auth-config-name"
 )
+
+// DefaultK8sServiceAccountTokenFile is where a pod's service account token
+// is mounted. The k8s access type reads it unless --identity-token-file
+// names another file.
+const DefaultK8sServiceAccountTokenFile = "/var/run/secrets/kubernetes.io/serviceaccount/token"
 
 // Environment variables used when the matching flag is not set.
 const (
@@ -114,44 +128,105 @@ func isTransient(err error) bool {
 	return !errors.Is(err, llx.ErrMalformedData) && !errors.Is(err, ErrResponseTooLarge)
 }
 
-// credentials holds what the connection authenticates with. Either token is
-// set, or accessID and accessKey are.
+// credentials holds what the connection authenticates with: a token used
+// as is, or a login the client exchanges for a token (an access ID with an
+// access key, a JWT or a Kubernetes service account token).
 type credentials struct {
-	accessID  string
-	accessKey string
-	token     string
+	token string
+	login Login
 }
 
 func resolveCredentials(conf *inventory.Config) (credentials, error) {
-	c := credentials{
-		accessID:  os.Getenv(AKEYLESS_ACCESS_ID_VAR),
-		accessKey: os.Getenv(AKEYLESS_ACCESS_KEY_VAR),
-		token:     os.Getenv(AKEYLESS_TOKEN_VAR),
+	accessType := strings.ToLower(strings.TrimSpace(conf.Options[OPTION_ACCESS_TYPE]))
+	if accessType == "" {
+		accessType = AccessTypeAccessKey
 	}
+	accessID := os.Getenv(AKEYLESS_ACCESS_ID_VAR)
 	if v := conf.Options[OPTION_ACCESS_ID]; v != "" {
-		c.accessID = v
+		accessID = v
 	}
+	var flagKey, flagToken string
 	for _, cred := range conf.Credentials {
 		switch cred.Type {
 		case vault.CredentialType_password:
 			if len(cred.Secret) > 0 {
-				c.accessKey = string(cred.Secret)
+				flagKey = string(cred.Secret)
 			}
 		case vault.CredentialType_bearer:
 			if len(cred.Secret) > 0 {
-				c.token = string(cred.Secret)
+				flagToken = string(cred.Secret)
 			}
 		}
 	}
-	if c.token != "" {
-		return c, nil
+	tokenFile := strings.TrimSpace(conf.Options[OPTION_IDENTITY_TOKEN_FILE])
+	k8sConfig := strings.TrimSpace(conf.Options[OPTION_K8S_AUTH_CONFIG_NAME])
+
+	switch accessType {
+	case AccessTypeAccessKey:
+		if tokenFile != "" || k8sConfig != "" {
+			return credentials{}, errors.New("--" + OPTION_IDENTITY_TOKEN_FILE + " and --" + OPTION_K8S_AUTH_CONFIG_NAME +
+				" need --" + OPTION_ACCESS_TYPE + " " + AccessTypeJWT + " or " + AccessTypeK8s)
+		}
+		return resolveStaticCredentials(accessID, flagKey, flagToken)
+
+	case AccessTypeJWT, AccessTypeK8s:
+		// Only flags conflict: an AKEYLESS_ACCESS_KEY or AKEYLESS_TOKEN left
+		// in the environment is ignored once an identity token is asked for.
+		if flagKey != "" || flagToken != "" {
+			return credentials{}, errors.New("--" + OPTION_ACCESS_KEY + " and --" + OPTION_TOKEN +
+				" cannot be combined with --" + OPTION_ACCESS_TYPE + " " + accessType)
+		}
+		if accessID == "" {
+			return credentials{}, errors.New("--" + OPTION_ACCESS_TYPE + " " + accessType + " needs the access ID of the auth method " +
+				"(use --" + OPTION_ACCESS_ID + " or set " + AKEYLESS_ACCESS_ID_VAR + ")")
+		}
+		login := Login{AccessType: accessType, AccessID: accessID, IdentityTokenFile: tokenFile}
+		if accessType == AccessTypeJWT {
+			if tokenFile == "" {
+				return credentials{}, errors.New("--" + OPTION_ACCESS_TYPE + " " + AccessTypeJWT + " needs --" + OPTION_IDENTITY_TOKEN_FILE)
+			}
+			if k8sConfig != "" {
+				return credentials{}, errors.New("--" + OPTION_K8S_AUTH_CONFIG_NAME + " needs --" + OPTION_ACCESS_TYPE + " " + AccessTypeK8s)
+			}
+			return credentials{login: login}, nil
+		}
+		if k8sConfig == "" {
+			return credentials{}, errors.New("--" + OPTION_ACCESS_TYPE + " " + AccessTypeK8s + " needs --" + OPTION_K8S_AUTH_CONFIG_NAME)
+		}
+		if login.IdentityTokenFile == "" {
+			login.IdentityTokenFile = DefaultK8sServiceAccountTokenFile
+		}
+		login.K8sAuthConfigName = k8sConfig
+		return credentials{login: login}, nil
+
+	default:
+		return credentials{}, errors.New("unsupported Akeyless access type " + accessType + ": use " +
+			AccessTypeAccessKey + ", " + AccessTypeJWT + " or " + AccessTypeK8s)
 	}
-	if c.accessID == "" || c.accessKey == "" {
-		return c, errors.New("an Akeyless token, or an access ID and access key, is required " +
+}
+
+// resolveStaticCredentials resolves a token, or an access ID and access
+// key, from the flags and then the environment.
+func resolveStaticCredentials(accessID, flagKey, flagToken string) (credentials, error) {
+	accessKey := os.Getenv(AKEYLESS_ACCESS_KEY_VAR)
+	if flagKey != "" {
+		accessKey = flagKey
+	}
+	token := os.Getenv(AKEYLESS_TOKEN_VAR)
+	if flagToken != "" {
+		token = flagToken
+	}
+	login := Login{AccessType: AccessTypeAccessKey, AccessID: accessID, AccessKey: accessKey}
+	if token != "" {
+		return credentials{token: token, login: login}, nil
+	}
+	if accessID == "" || accessKey == "" {
+		return credentials{}, errors.New("an Akeyless token, or an access ID and access key, is required " +
 			"(use --token, or --access-id and --access-key, or set " + AKEYLESS_TOKEN_VAR +
-			", or " + AKEYLESS_ACCESS_ID_VAR + " and " + AKEYLESS_ACCESS_KEY_VAR + ")")
+			", or " + AKEYLESS_ACCESS_ID_VAR + " and " + AKEYLESS_ACCESS_KEY_VAR +
+			"; or use --" + OPTION_ACCESS_TYPE + " " + AccessTypeJWT + " with --" + OPTION_IDENTITY_TOKEN_FILE + ")")
 	}
-	return c, nil
+	return credentials{login: login}, nil
 }
 
 func resolveGatewayURL(conf *inventory.Config) (string, error) {
@@ -179,13 +254,20 @@ func NewAkeylessConnection(id uint32, asset *inventory.Asset, conf *inventory.Co
 		return nil, err
 	}
 
+	// The Kubernetes auth method is checked by a gateway: the service
+	// account token is sent only to it, never to the SaaS API.
+	if creds.login.AccessType == AccessTypeK8s && baseURL == DefaultGatewayURL {
+		return nil, errors.New("--" + OPTION_ACCESS_TYPE + " " + AccessTypeK8s + " authenticates through a gateway: set --" +
+			OPTION_GATEWAY_URL + " to the gateway's API address")
+	}
+
 	client := NewClient(baseURL, &http.Client{Timeout: 60 * time.Second})
 	if creds.token != "" {
 		client.token = creds.token
-	} else if err := client.Authenticate(context.Background(), creds.accessID, creds.accessKey); err != nil {
+	} else if err := client.Login(context.Background(), creds.login); err != nil {
 		return nil, err
 	}
-	client.accessID = creds.accessID
+	client.accessID = creds.login.AccessID
 
 	return &AkeylessConnection{
 		Connection: plugin.NewConnection(id, asset),
