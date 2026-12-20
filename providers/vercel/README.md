@@ -14,10 +14,32 @@ Provide the token in one of two ways:
 # flag
 mql shell vercel --token <access_token>
 
-# environment variable (VERCEL_TOKEN or VERCEL_API_TOKEN)
+# environment variable (VERCEL_TOKEN, read by the Vercel CLI, or VERCEL_API_TOKEN, read by the Terraform provider)
 export VERCEL_TOKEN=<access_token>
 mql shell vercel
 ```
+
+### Vercel CLI
+
+If you use the [Vercel CLI](https://vercel.com/docs/cli), the provider reuses its login. Once `vercel login` has run, no token flag or variable is needed:
+
+```bash
+vercel login
+mql shell vercel
+```
+
+The provider reads `auth.json` from the Vercel CLI's global config directory, the first of these that exists: `$XDG_DATA_HOME/com.vercel.cli` when `XDG_DATA_HOME` is set, else `~/Library/Application Support/com.vercel.cli` on macOS, `~/.local/share/com.vercel.cli` on Linux, `%AppData%\com.vercel.cli\Data` on Windows; then the legacy `~/.now`. It never writes to it.
+
+A login from `vercel login` expires after a while, and the Vercel CLI renews it on its next command. When the saved login has expired, the provider stops with an error: run `vercel whoami` to renew it. A login the Vercel CLI keeps in the OS keyring (`credStorage` set to `keyring` or `auto`) cannot be read; pass `--token` or set `VERCEL_TOKEN` instead.
+
+### Token precedence
+
+The first source that has a token is used:
+
+1. `--token`
+2. `VERCEL_TOKEN`
+3. `VERCEL_API_TOKEN`
+4. The Vercel CLI login
 
 ## Discovery
 

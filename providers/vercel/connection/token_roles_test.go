@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -100,6 +101,12 @@ func TestTokenRoles(t *testing.T) {
 	}
 
 	t.Run("an elevated token alone is not enough", func(t *testing.T) {
+		// Keep the developer's own Vercel CLI login out of the fallback.
+		home := t.TempDir()
+		t.Setenv("HOME", home)
+		t.Setenv("USERPROFILE", home)
+		t.Setenv("XDG_DATA_HOME", filepath.Join(home, "data"))
+		t.Setenv("XDG_DATA_DIRS", "")
 		_, err := NewVercelConnection(1, &inventory.Asset{}, &inventory.Config{Credentials: []*vault.Credential{
 			vault.NewPasswordCredential(ElevatedTokenUser, "elevated"),
 		}})

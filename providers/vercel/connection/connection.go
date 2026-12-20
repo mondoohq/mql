@@ -6,7 +6,6 @@ package connection
 import (
 	"errors"
 	"net/http"
-	"os"
 	"time"
 
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -56,19 +55,22 @@ func NewVercelConnection(id uint32, asset *inventory.Asset, conf *inventory.Conf
 		client:     &http.Client{Timeout: 60 * time.Second},
 	}
 
-	token := os.Getenv("VERCEL_TOKEN")
-	if token == "" {
-		token = os.Getenv("VERCEL_API_TOKEN")
-	}
 	conn.elevatedToken = conf.PasswordSecret(ElevatedTokenUser)
+	token := ""
 	if t := conf.PasswordSecret(IntegrationTokenUser); t != "" {
 		token = t
 		conn.integration = true
 	} else if t := accessToken(conf); t != "" {
 		token = t
+	} else {
+		t, err := ResolveToken("")
+		if err != nil {
+			return nil, err
+		}
+		token = t
 	}
 	if token == "" {
-		return nil, errors.New("a valid Vercel token is required (set VERCEL_TOKEN or use --token)")
+		return nil, errors.New("a valid Vercel token is required (use --token, set VERCEL_TOKEN, or log in with `vercel login`)")
 	}
 	conn.token = token
 
