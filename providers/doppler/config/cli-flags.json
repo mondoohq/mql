@@ -1,0 +1,13 @@
+{
+  "connectors": [
+    {
+      "name": "doppler",
+      "flags": [
+        {
+          "long": "token",
+          "type": "String"
+        }
+      ]
+    }
+  ]
+}

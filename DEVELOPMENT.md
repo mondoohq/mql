@@ -304,6 +304,7 @@ use (
    ./mql/providers/depsdev
    ./mql/providers/digitalocean
    ./mql/providers/dockercloud
+   ./mql/providers/doppler
    ./mql/providers/dropbox
    ./mql/providers/duo
    ./mql/providers/elasticsearch
