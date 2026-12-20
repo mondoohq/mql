@@ -1,0 +1,128 @@
+# Linode Provider
+
+The `linode` provider connects to a Linode (Akamai Cloud Computing) account
+and inventories its security posture and configuration through read-only API
+calls: account settings, users and their two-factor authentication, personal
+access tokens, compute instances, Cloud Firewalls, LKE clusters,
+NodeBalancers, Object Storage, Block Storage volumes, DNS domains, and recent
+account events.
+
+## Prerequisites
+
+A Linode personal access token. Read-only scopes are enough. Grant
+`read_only` on each area you want to scan:
+
+| Scope                     | Resources                                                     |
+| ------------------------- | ------------------------------------------------------------- |
+| `account:read_only`       | `linode.account`, `linode.users`, `linode.tokens`              |
+| `linodes:read_only`       | `linode.instances`                                            |
+| `firewall:read_only`      | `linode.firewalls`                                            |
+| `lke:read_only`           | `linode.lkeClusters`                                          |
+| `nodebalancers:read_only` | `linode.nodeBalancers`                                        |
+| `object_storage:read_only`| `linode.objectStorageBuckets`, `linode.objectStorageKeys`     |
+| `volumes:read_only`       | `linode.volumes`                                              |
+| `domains:read_only`       | `linode.domains`                                              |
+| `events:read_only`        | `linode.events`                                               |
+
+A field whose scope the token lacks reports a forbidden error that names the
+missing scope. User grants are only readable by an unrestricted user.
+
+## Authentication
+
+Arguments:
+
+- `--token` - the personal access token. Without it, the provider reads the
+  `LINODE_TOKEN` environment variable.
+
+```shell
+mql shell linode --token LINODE_TOKEN
+```
+
+```shell
+export LINODE_TOKEN=...
+mql shell linode
+```
+
+> Create a token in Cloud Manager on the API Tokens page of your profile.
+
+## Usage
+
+```shell
+mql shell linode
+cnspec scan linode
+```
+
+The provider never reads secret values: no token values, Object Storage
+access or secret keys, NodeBalancer TLS private keys, or LKE kubeconfigs.
+
+## Examples
+
+**Instances without a Cloud Firewall**
+
+```shell
+mql> linode.instances.where(firewalls.length == 0) { id label region }
+```
+
+**Firewalls that accept inbound traffic by default or from any address**
+
+```shell
+mql> linode.firewalls.where(inboundPolicy == "ACCEPT" || inboundRules.any(action == "ACCEPT" && openToAnyAddress)) { label inboundPolicy }
+```
+
+**Users without two-factor authentication**
+
+```shell
+mql> linode.users.where(twoFactorEnabled == false) { username restricted }
+```
+
+**Tokens with full access or without an expiry**
+
+```shell
+mql> linode.tokens.where(hasFullAccess || expiresAt == null) { label scopes expiresAt }
+```
+
+**Instances with backups disabled**
+
+```shell
+mql> linode.instances.where(backupsEnabled == false) { label region }
+```
+
+**LKE clusters whose control plane accepts any address**
+
+```shell
+mql> linode.lkeClusters.where(controlPlaneAclEnabled == false) { label k8sVersion highAvailability }
+```
+
+**LKE node pools without a Cloud Firewall**
+
+```shell
+mql> linode.lkeClusters { label nodePools.where(firewall == null) { id type count } }
+```
+
+**Instances a firewall protects**
+
+```shell
+mql> linode.firewalls { label linodes { label region } }
+```
+
+**Account events with the user who caused them**
+
+```shell
+mql> linode.events { action createdAt username user.twoFactorEnabled }
+```
+
+**Public Object Storage buckets**
+
+```shell
+mql> linode.objectStorageBuckets.where(acl == /public/) { label region acl }
+```
+
+## Resources
+
+The root `linode` resource lists everything in the account; `linode.account`
+(also reachable as the root's `account` field) holds the account and its
+settings. The field reference is generated from the
+`.lr` schema.
+
+`linode.events` reads the events of the last 30 days, newest first, and at
+most 500 of them.

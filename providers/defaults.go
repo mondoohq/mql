@@ -979,6 +979,22 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"linode": {
+		Provider: &plugin.Provider{
+			Name:            "linode",
+			ID:              "go.mondoo.com/mql/providers/linode",
+			ConnectionTypes: []string{"linode"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "linode",
+					Use:   "linode",
+					Short: "a Linode (Akamai Cloud Computing) account",
+				},
+			},
+		},
+	},
+
 	"meraki": {
 		Provider: &plugin.Provider{
 			Name:            "meraki",
