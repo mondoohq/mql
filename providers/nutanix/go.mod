@@ -32,7 +32,7 @@ require (
 	// pin v4.0.1
 	github.com/nutanix/ntnx-api-golang-clients/volumes-go-client/v4 v4.0.1
 	github.com/stretchr/testify v1.12.1
-	go.mondoo.com/mql v0.0.0-20261218184632-04e4897b3500
+	go.mondoo.com/mql v0.0.0-20261220173118-d9a5541c0599
 )
 
 require (
@@ -107,7 +107,7 @@ require (
 	github.com/spf13/afero v1.16.1 // indirect
 	github.com/spf13/pflag v1.1.0 // indirect
 	github.com/xanzy/ssh-agent v0.3.3 // indirect
-	go.mondoo.com/ranger-rpc v0.8.3 // indirect
+	go.mondoo.com/ranger-rpc v0.8.4 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.2 // indirect
 	go.opentelemetry.io/otel v1.48.0 // indirect
 	go.opentelemetry.io/otel/log v1.48.0 // indirect
