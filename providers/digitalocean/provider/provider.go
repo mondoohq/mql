@@ -79,6 +79,9 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 		authContext = string(x.Value)
 		conf.Options[connection.OptionContext] = authContext
 	}
+	// Resolve here, on the machine that runs the CLI and holds doctl's
+	// config, so the token travels with the inventory. The connection
+	// resolves again only for inventories that carry no credential.
 	token, err := connection.ResolveToken(token, authContext)
 	if err != nil {
 		return nil, err
