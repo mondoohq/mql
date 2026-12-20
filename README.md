@@ -164,6 +164,7 @@ To learn about Mondoo Platform, read the [Mondoo Platform docs](https://mondoo.c
 | IBM i systems                 | `ibmi`                     | `mql shell ibmi pwr.example.com --username auditor --ask-pass`                                                                                  |
 | IBM Z (z/OS) systems          | `ibmz`                     | `mql shell ibmz zos.example.com --username auditor --ask-pass`                                                                                  |
 | OPC UA IoT devices            | `opcua`                    | `mql shell opcua`                                                                                                                               |
+| INWX accounts                 | `inwx`                     | `mql shell inwx --user USERNAME --password PASSWORD --shared-secret SHARED_SECRET`                                                              |
 | IP address information        | `ipinfo`                   | `mql shell ipinfo`                                                                                                                              |
 | IPMI-enabled devices          | `ipmi`                     | `mql shell ipmi user@HOST`                                                                                                                      |
 | Iru (formerly Kandji) tenants | `iru`                      | `mql shell iru --subdomain SUBDOMAIN --token API_TOKEN`                                                                                         |

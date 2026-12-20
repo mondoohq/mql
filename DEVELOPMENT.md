@@ -319,6 +319,7 @@ use (
    ./mql/providers/hetzner
    ./mql/providers/huggingface
    ./mql/providers/ibm
+   ./mql/providers/inwx
    ./mql/providers/ipinfo
    ./mql/providers/ipmi
    ./mql/providers/iru

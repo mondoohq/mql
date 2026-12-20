@@ -897,6 +897,22 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"inwx": {
+		Provider: &plugin.Provider{
+			Name:            "inwx",
+			ID:              "go.mondoo.com/mql/providers/inwx",
+			ConnectionTypes: []string{"inwx"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "inwx",
+					Use:   "inwx",
+					Short: "an INWX account",
+				},
+			},
+		},
+	},
+
 	"ipinfo": {
 		Provider: &plugin.Provider{
 			Name:            "ipinfo",

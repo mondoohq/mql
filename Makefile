@@ -268,6 +268,7 @@ PROVIDERS := \
 	hetzner \
 	huggingface \
 	ibm \
+	inwx \
 	ipinfo \
 	ipmi \
 	iru \

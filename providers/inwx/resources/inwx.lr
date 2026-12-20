@@ -1,0 +1,278 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+import core
+
+option provider = "go.mondoo.com/mql/providers/inwx"
+option go_package = "go.mondoo.com/mql/providers/inwx/resources"
+option root = "inwx"
+
+// INWX
+//
+// INWX account behind the configured username. Query `account` for the
+// account settings and its two-factor authentication, `subaccounts` for the
+// sub-accounts of a main account, `domains` for every domain with its
+// expiration, renewal mode, transfer lock, WHOIS protection, name servers,
+// DNSSEC, and contacts, `dnsZones` for the zones hosted on INWX name servers
+// and their records, and `contacts` for the contact handles.
+inwx @root {
+  // Account the provider is logged in as
+  account() inwx.customerAccount
+  // Sub-accounts of the main account
+  //
+  // Empty when the account has no sub-accounts. Only a main account can list
+  // sub-accounts; for a sub-account the field returns the error INWX answers
+  // with.
+  subaccounts() []inwx.subaccount
+  // Domains in the account
+  domains() []inwx.domain
+  // DNS zones hosted on INWX name servers
+  //
+  // Includes zones of domains registered elsewhere that use INWX name
+  // servers.
+  dnsZones() []inwx.dnsZone
+  // Contact handles of the account
+  contacts() []inwx.contact
+}
+
+// INWX account
+//
+// Account the provider is logged in as, with its two-factor authentication,
+// secure mode, last login, notification settings, the default renewal mode
+// for new domains, and the default contact handles. Names, addresses, phone
+// numbers, email addresses, and bank details are not read.
+private inwx.customerAccount @defaults("username twoFactorEnabled") {
+  // Account id
+  id int
+  // Customer id
+  customerId int
+  // Customer number shown in the INWX account
+  customerNumber int
+  // Username used to log in
+  username string
+  // When the customer account was created
+  createdAt time
+  // Two-factor authentication method
+  //
+  // GOOGLE-AUTH for an authenticator app (TOTP), empty when the account does
+  // not use two-factor authentication. The set is not closed.
+  twoFactorMethod string
+  // Whether the account logs in with two-factor authentication
+  twoFactorEnabled bool
+  // Whether the customer requires two-factor authentication
+  twoFactorRequired bool
+  // Whether the account's secure mode is enabled
+  secureMode bool
+  // When the account last logged in
+  lastLoginAt time
+  // Number of logins
+  loginCount int
+  // IP address of the last access
+  lastLoginIp string
+  // Whether the customer receives notification emails
+  notificationEmailEnabled bool
+  // Whether the customer receives renewal reports
+  renewalReportEnabled bool
+  // Renewal mode new domains get: AUTORENEW, AUTODELETE, or AUTOEXPIRE
+  defaultRenewalMode string
+  // Whether a verification of the customer data is pending
+  verificationPending bool
+  // Default registrant contact handle for new domains
+  defaultRegistrant() inwx.contact
+  // Default administrative contact handle for new domains
+  defaultAdmin() inwx.contact
+  // Default technical contact handle for new domains
+  defaultTech() inwx.contact
+  // Default billing contact handle for new domains
+  defaultBilling() inwx.contact
+}
+
+// INWX sub-account
+//
+// Sub-account of the main INWX account, with its two-factor authentication
+// status. Names, addresses, and email addresses are not read.
+private inwx.subaccount @defaults("username twoFactorEnabled") {
+  // Account id
+  id int
+  // Username used to log in
+  username string
+  // Whether the sub-account uses two-factor authentication
+  twoFactorEnabled bool
+}
+
+// INWX domain
+//
+// Domain registered in the INWX account, covering its status, expiration,
+// renewal mode, transfer lock and transfer mode, WHOIS protection, name
+// servers, delegation, contact verification, DNSSEC status and keys, and the
+// contact handles. The `name` field selects the domain, for example
+// `inwx.domain(name: "example.com")`. The transfer authorization code is
+// never read.
+inwx.domain @defaults("name status expiresAt") {
+  // Domain name, for example "example.com"
+  name string
+  // Domain name in ASCII-compatible encoding, for example "xn--mller-kva.de"
+  aceName string
+  // Domain id (repository object identifier)
+  id int
+  // Status of the domain, as INWX reports it
+  status string
+  // Registration and renewal period, for example 1Y
+  period string
+  // When the domain was created
+  createdAt time
+  // When the domain expires
+  expiresAt time
+  // When the domain was last updated
+  updatedAt time
+  // When the domain is renewed
+  renewalAt time
+  // What happens when the domain expires: AUTORENEW, AUTODELETE, or AUTOEXPIRE
+  renewalMode string
+  // Whether the domain renews automatically (renewal mode AUTORENEW)
+  autoRenewEnabled bool
+  // Whether the domain is locked against transfer to another registrar
+  transferLocked bool
+  // How a transfer request for the domain is answered: DEFAULT, AUTOAPPROVE, or AUTODENY
+  transferMode string
+  // Name servers the domain delegates to
+  nameServers []string
+  // Whether the domain is delegated to its name servers
+  //
+  // False when delegation is switched off, so the domain does not resolve.
+  delegated bool
+  // Whether the INWX WHOIS protection service hides the contact data
+  //
+  // Null when the domain does not report the WHOIS-PROTECTION setting.
+  whoisProtection bool
+  // Verification status of the domain contacts, as INWX reports it
+  verificationStatus string
+  // Whether the domain uses INWX name servers
+  //
+  // True when every name server is an INWX DNS host (ns.inwx.de,
+  // ns2.inwx.de, ns3.inwx.eu, and the other inwx name-server hosts), so the
+  // records in `zone` are the records the domain serves.
+  usesInwxDns() bool
+  // Registrant (owner) contact handle
+  registrant() inwx.contact
+  // Administrative contact handle
+  admin() inwx.contact
+  // Technical contact handle
+  tech() inwx.contact
+  // Billing contact handle
+  billing() inwx.contact
+  // DNSSEC status of the domain
+  //
+  // For example MANUAL for keys managed by hand, UPDATE while a manual update
+  // is pending, or DELETE_ALL while all keys are being deleted. Null when INWX
+  // reports no DNSSEC for the domain. The set is not closed.
+  dnssecStatus() string
+  // Number of DNSSEC keys INWX holds for the domain
+  dnssecKeyCount() int
+  // Whether DNSSEC is configured (at least one DNSSEC key)
+  dnssecEnabled() bool
+  // Manually managed DNSSEC keys of the domain
+  dnssecKeys() []inwx.dnssecKey
+  // DNS zone of the domain on INWX name servers
+  //
+  // Null when INWX hosts no zone for the domain.
+  zone() inwx.dnsZone
+}
+
+// INWX DNSSEC key
+//
+// Manually managed DNSSEC key (DNSKEY and DS) of a domain, with its key tag,
+// flags, algorithm, digest, and status.
+private inwx.dnssecKey @defaults("keyTag algorithm flags status") {
+  // Key id
+  id int
+  // Key tag
+  keyTag int
+  // DNSKEY flags: 256 for a zone-signing key, 257 for a key-signing key (ZONE+SEP)
+  flags int
+  // DNSSEC algorithm number
+  //
+  // For example 8 (RSA/SHA-256), 13 (ECDSA P-256 with SHA-256), or 15
+  // (Ed25519).
+  algorithm int
+  // DS digest type: 2 for SHA-256, 4 for SHA-384
+  digestType int
+  // DS digest
+  digest string
+  // DNSKEY public key
+  publicKey string
+  // Key status: CREATE, DELAYED, OK, DELETED, or IGNORE
+  status string
+  // Whether the key is active
+  active bool
+  // When the key was created
+  createdAt time
+}
+
+// INWX DNS zone
+//
+// DNS zone hosted on INWX name servers, as a primary (MASTER) zone or as a
+// secondary (SLAVE) zone of another server, with its records.
+private inwx.dnsZone @defaults("domain type") {
+  // Zone id (repository object identifier)
+  id int
+  // Domain name of the zone
+  domain string
+  // Zone type: MASTER or SLAVE
+  type string
+  // Address of the primary server a SLAVE zone transfers from
+  masterIp string
+  // DNS records of the zone
+  records() []inwx.dnsZone.record
+}
+
+// INWX DNS record
+//
+// DNS record in a zone on INWX name servers. `name` is the fully qualified
+// record name, and `content` holds the record value, for example an IP
+// address for an A record.
+private inwx.dnsZone.record @defaults("type name content") {
+  // Record id
+  id string
+  // Fully qualified record name
+  name string
+  // Record type, for example A, AAAA, CNAME, MX, TXT, CAA, or URL
+  type string
+  // Record value
+  content string
+  // Time to live in seconds
+  ttl int
+  // Priority (MX and SRV records)
+  priority int
+  // Redirect type of a URL record: HEADER301, HEADER302, or FRAME
+  //
+  // Null for other record types.
+  urlRedirectType string
+  // Whether a URL record appends the request path to the redirect target
+  //
+  // Null for other record types.
+  urlAppend bool
+}
+
+// INWX contact handle
+//
+// Contact handle in the INWX account, as used for domain registrant,
+// administrative, technical, and billing contacts, with its type, country,
+// organization, and verification status. Names, addresses, phone numbers,
+// and email addresses are not read.
+private inwx.contact @defaults("id type countryCode") {
+  // Contact handle id
+  id int
+  // Contact type: PERSON, ORG, or ROLE
+  type string
+  // Organization or company
+  organization string
+  // Country code, for example "DE"
+  countryCode string
+  // Whether the contact handle is read-only
+  readOnly bool
+  // Number of uses of the contact handle
+  usedCount int
+  // Verification status of the contact, as INWX reports it
+  verificationStatus string
+}
