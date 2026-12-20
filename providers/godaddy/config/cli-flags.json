@@ -1,0 +1,36 @@
+{
+  "connectors": [
+    {
+      "name": "godaddy",
+      "flags": [
+        {
+          "long": "api-key",
+          "type": "String"
+        },
+        {
+          "long": "api-secret",
+          "type": "String",
+          "options": [
+            "Password"
+          ]
+        },
+        {
+          "long": "ote",
+          "type": "Bool",
+          "default": "false"
+        },
+        {
+          "long": "shopper-id",
+          "type": "String"
+        },
+        {
+          "long": "token",
+          "type": "String",
+          "options": [
+            "Password"
+          ]
+        }
+      ]
+    }
+  ]
+}

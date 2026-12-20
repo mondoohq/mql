@@ -311,6 +311,7 @@ use (
    ./mql/providers/gcp
    ./mql/providers/github
    ./mql/providers/gitlab
+   ./mql/providers/godaddy
    ./mql/providers/google-workspace
    ./mql/providers/grafana
    ./mql/providers/hcp
