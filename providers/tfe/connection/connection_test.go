@@ -183,3 +183,64 @@ func TestSanitizeRateLimitReset(t *testing.T) {
 		assert.Equal(t, want, h.Get(headerRateLimitReset), "reset %q", in)
 	}
 }
+
+func TestTerraformTokenEnvMatches(t *testing.T) {
+	cases := []struct {
+		name     string
+		envName  string
+		hostname string
+		want     bool
+	}{
+		// Synthetic: the encodings the Terraform CLI docs and its
+		// credentials.go accept; no live host showed these.
+		{"default host", "TF_TOKEN_app_terraform_io", "app.terraform.io", true},
+		{"scheme and slash on the flag", "TF_TOKEN_app_terraform_io", "https://app.terraform.io/", true},
+		{"hyphen as double underscore", "TF_TOKEN_my__tfe_example_com", "my-tfe.example.com", true},
+		{"literal dots and hyphens", "TF_TOKEN_my-tfe.example.com", "my-tfe.example.com", true},
+		{"case is ignored", "TF_TOKEN_APP_TERRAFORM_IO", "app.terraform.io", true},
+		{"punycode, encoded", "TF_TOKEN_xn____caf__dma_fr", "café.fr", true},
+		{"punycode, literal", "TF_TOKEN_xn--caf-dma_fr", "café.fr", true},
+		{"utf-8 name", "TF_TOKEN_café_fr", "xn--caf-dma.fr", true},
+		{"other host", "TF_TOKEN_tfe_example_com", "app.terraform.io", false},
+		{"underscore is not a hyphen", "TF_TOKEN_my_tfe_example_com", "my-tfe.example.com", false},
+		{"subdomain of the host", "TF_TOKEN_x_app_terraform_io", "app.terraform.io", false},
+		{"no host", "TF_TOKEN_", "app.terraform.io", false},
+		{"other prefix", "TFE_TOKEN", "app.terraform.io", false},
+		{"invalid host", "TF_TOKEN_a__", "app.terraform.io", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, terraformTokenEnvMatches(tc.envName, tc.hostname))
+		})
+	}
+}
+
+func TestResolveToken(t *testing.T) {
+	// Synthetic: environment combinations.
+	env := []string{
+		"TF_TOKEN_tfe_example_com=other-host",
+		"TF_TOKEN_app_terraform_io=cli",
+		"TFE_TOKEN=tfe",
+	}
+
+	token, source := resolveToken("flag", "app.terraform.io", env)
+	assert.Equal(t, "flag", token)
+	assert.Equal(t, "--token", source)
+
+	token, source = resolveToken("", "app.terraform.io", env)
+	assert.Equal(t, "tfe", token, "TFE_TOKEN wins over TF_TOKEN_<host>, as in the Terraform provider")
+	assert.Equal(t, "TFE_TOKEN", source)
+
+	token, source = resolveToken("", "app.terraform.io", env[:2])
+	assert.Equal(t, "cli", token)
+	assert.Equal(t, "TF_TOKEN_app_terraform_io", source)
+
+	token, _ = resolveToken("", "tfe.example.com", env[:2])
+	assert.Equal(t, "other-host", token)
+
+	token, _ = resolveToken("", "app.terraform.io", []string{"TFE_TOKEN=", "TF_TOKEN_app_terraform_io="})
+	assert.Equal(t, "", token, "empty values are not tokens")
+
+	token, _ = resolveToken("", "unknown.example.com", env[:2])
+	assert.Equal(t, "", token)
+}
