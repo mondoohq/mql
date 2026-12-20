@@ -12,11 +12,23 @@
           "type": "String"
         },
         {
+          "long": "credential-file",
+          "type": "String"
+        },
+        {
+          "long": "identity-token-file",
+          "type": "String"
+        },
+        {
           "long": "org-id",
           "type": "String"
         },
         {
           "long": "project-id",
+          "type": "String"
+        },
+        {
+          "long": "workload-identity-provider",
           "type": "String"
         }
       ]
