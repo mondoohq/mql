@@ -278,6 +278,7 @@ use (
    ./mql
    ./mql/providers/activedirectory
    ./mql/providers/aiven
+   ./mql/providers/akeyless
    ./mql/providers/alicloud
    ./mql/providers/ansible
    ./mql/providers/arista

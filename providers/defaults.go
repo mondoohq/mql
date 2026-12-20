@@ -59,6 +59,21 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"akeyless": {
+		Provider: &plugin.Provider{
+			Name:            "akeyless",
+			ID:              "go.mondoo.com/mql/providers/akeyless",
+			ConnectionTypes: []string{"akeyless"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "akeyless",
+					Use:   "akeyless",
+					Short: "an Akeyless account",
+				},
+			},
+		},
+	},
 	"alicloud": {
 		Provider: &plugin.Provider{
 			Name:            "alicloud",
