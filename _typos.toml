@@ -66,6 +66,8 @@ atual = "atual"
 fle = "fle"
 # German label in a localized w32tm test fixture.
 referenz = "referenz"
+# Namecheap domains.getInfo reports an unallotted WhoisGuard as Enabled="NotAlloted".
+Alloted = "Alloted"
 # MikroTik RouterOS (and the go-routeros SDK package name).
 routeros = "routeros"
 aks = "aks"

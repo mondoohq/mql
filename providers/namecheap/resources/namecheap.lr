@@ -1,0 +1,173 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+import core
+
+option provider = "go.mondoo.com/mql/providers/namecheap"
+option go_package = "go.mondoo.com/mql/providers/namecheap/resources"
+option root = "namecheap"
+
+// Namecheap
+//
+// Namecheap account behind the configured API user. Query `domains` for every
+// domain the account holds, with its expiration, auto-renewal, registrar lock,
+// domain privacy, name-server, DNS host record, and email forwarding settings,
+// `sslCertificates` for the certificates bought through the account, or
+// `transfers` for domains transferred into the account.
+namecheap @root {
+  // Account the API commands run on
+  username() string
+  // Domains in the account
+  domains() []namecheap.domain
+  // SSL certificates in the account
+  sslCertificates() []namecheap.sslCertificate
+  // Domain transfers into the account
+  transfers() []namecheap.transfer
+}
+
+// Namecheap domain
+//
+// Domain registered in the Namecheap account, covering its expiration and
+// auto-renewal, domain and registrar locks, domain privacy, name servers, DNS
+// provider, DNS host records, and email forwarding. The `name` field selects
+// the domain, for example `namecheap.domain(name: "example.com")`. Contacts
+// are never read.
+namecheap.domain @defaults("name expiresAt autoRenewEnabled") {
+  // Fully qualified domain name, for example "example.com"
+  name string
+  // Unique identifier of the domain at Namecheap
+  id int
+  // Account the domain is registered under
+  owner string
+  // When the domain was created
+  createdAt time
+  // When the domain expires
+  expiresAt time
+  // Whether the domain has expired
+  expired bool
+  // Whether the domain is locked
+  //
+  // The lock state the domain list reports. `registrarLockEnabled` reads the
+  // registrar (transfer) lock directly.
+  locked bool
+  // Whether the domain renews automatically before it expires
+  autoRenewEnabled bool
+  // Domain privacy (WhoisGuard) status
+  //
+  // For example ENABLED, DISABLED, or NOTPRESENT. The set is not closed.
+  privacyStatus string
+  // Whether domain privacy (WhoisGuard) hides the registrant contact
+  privacyEnabled bool
+  // Whether the domain is a premium domain name
+  premium bool
+  // Whether the domain uses Namecheap BasicDNS or PremiumDNS
+  usesNamecheapDns bool
+  // Whether the registrar lock blocks transfers to another registrar
+  registrarLockEnabled() bool
+  // Name servers the domain delegates to
+  nameServers() []string
+  // Domain status
+  //
+  // For example Ok, Locked, or Expired. Null when the API does not report
+  // one.
+  status() string
+  // DNS provider of the domain
+  //
+  // For example FreeDNS, BasicDNS, PremiumDNS, or CUSTOM. The set is not
+  // closed.
+  dnsProviderType() string
+  // Whether a PremiumDNS subscription is active for the domain
+  premiumDnsEnabled() bool
+  // When the domain privacy (WhoisGuard) subscription expires
+  privacyExpiresAt() time
+  // Mail setting of the domain
+  //
+  // For example NONE, FWD (Namecheap email forwarding), MX (custom MX
+  // records), MXE, OX (Namecheap Private Email), or GMAIL. The set is not
+  // closed. Email forwarding rules apply only when this is FWD.
+  emailType() string
+  // DNS host records in the Namecheap DNS zone
+  records() []namecheap.domain.record
+  // Email forwarding rules of the domain
+  emailForwards() []namecheap.domain.emailForward
+}
+
+// Namecheap DNS host record
+//
+// Host record in a Namecheap DNS zone. `name` is relative to the domain ("@"
+// for the apex), and `address` holds the record value, for example an IP
+// address for an A record.
+private namecheap.domain.record @defaults("type name address") {
+  // Unique identifier of the host record at Namecheap
+  id int
+  // Record name relative to the domain ("@" for the apex)
+  name string
+  // Record type
+  //
+  // For example A, AAAA, ALIAS, CAA, CNAME, MX, MXE, NS, TXT, URL, URL301, or
+  // FRAME. The set is not closed.
+  type string
+  // Record value, for example an IP address, a host name, or a URL
+  address string
+  // Time to live in seconds
+  ttl int
+  // MX preference (MX records), null for other record types
+  mxPref int
+  // Whether the record is active
+  active bool
+}
+
+// Namecheap email forwarding rule
+//
+// Forwarding of a mailbox (`mailbox`, the part before the @) of the domain to
+// another email address.
+private namecheap.domain.emailForward @defaults("mailbox forwardTo") {
+  // Mailbox name, for example "info"
+  mailbox string
+  // Address the mail is forwarded to
+  forwardTo string
+}
+
+// Namecheap SSL certificate
+//
+// SSL certificate bought through the Namecheap account, with its type,
+// status, and purchase and expiration dates.
+private namecheap.sslCertificate @defaults("hostName type status expiresAt") {
+  // Unique identifier of the certificate at Namecheap
+  id int
+  // Common name the certificate is issued for
+  hostName string
+  // Certificate product, for example "PositiveSSL"
+  type string
+  // Certificate status
+  //
+  // For example Active, NewPurchase, NewRenewal, Processing, Cancelled, or
+  // Deactivated. The set is not closed.
+  status string
+  // When the certificate was purchased
+  purchasedAt time
+  // When the certificate expires, null when it was never issued
+  expiresAt time
+  // Last date the certificate can be activated, null when it does not apply
+  activationExpiresAt time
+}
+
+// Namecheap domain transfer
+//
+// Transfer of a domain into the Namecheap account, with its status.
+private namecheap.transfer @defaults("domainName status") {
+  // Unique identifier of the transfer at Namecheap
+  id int
+  // Domain being transferred, for example "example.com"
+  domainName string
+  // Domain in the account, null while the transfer has not completed
+  domain() namecheap.domain
+  // When the transfer was started
+  createdAt time
+  // Order the transfer belongs to
+  orderId int
+  // Numeric transfer status
+  statusId int
+  // Transfer status, for example "Transfer in progress"
+  status string
+}

@@ -1250,6 +1250,22 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"namecheap": {
+		Provider: &plugin.Provider{
+			Name:            "namecheap",
+			ID:              "go.mondoo.com/mql/providers/namecheap",
+			ConnectionTypes: []string{"namecheap"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "namecheap",
+					Use:   "namecheap",
+					Short: "a Namecheap account",
+				},
+			},
+		},
+	},
+
 	"neon": {
 		Provider: &plugin.Provider{
 			Name:            "neon",
