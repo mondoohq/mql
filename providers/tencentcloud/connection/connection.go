@@ -69,6 +69,8 @@ type TencentcloudConnection struct {
 
 	// transport retries transient failures for every API client.
 	transport http.RoundTripper
+	// cosHTTPClient is shared by every COS client.
+	cosHTTPClient *http.Client
 }
 
 // NewTencentcloudConnection resolves credentials from the connection options
@@ -100,6 +102,7 @@ func NewTencentcloudConnection(id uint32, asset *inventory.Asset, conf *inventor
 		return nil, err
 	}
 	conn.cred = cred
+	conn.cosHTTPClient = newCosHTTPClient(cred, conn.transport)
 	return conn, nil
 }
 

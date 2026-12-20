@@ -39,6 +39,24 @@ const (
 	ResourceTencentcloudVpcNetworkAclEntry       string = "tencentcloud.vpc.networkAcl.entry"
 	ResourceTencentcloudVpcEip                   string = "tencentcloud.vpc.eip"
 	ResourceTencentcloudVpcFlowLog               string = "tencentcloud.vpc.flowLog"
+	ResourceTencentcloudCos                      string = "tencentcloud.cos"
+	ResourceTencentcloudCosBucket                string = "tencentcloud.cos.bucket"
+	ResourceTencentcloudClb                      string = "tencentcloud.clb"
+	ResourceTencentcloudClbLoadBalancer          string = "tencentcloud.clb.loadBalancer"
+	ResourceTencentcloudClbListener              string = "tencentcloud.clb.listener"
+	ResourceTencentcloudTke                      string = "tencentcloud.tke"
+	ResourceTencentcloudTkeCluster               string = "tencentcloud.tke.cluster"
+	ResourceTencentcloudMysql                    string = "tencentcloud.mysql"
+	ResourceTencentcloudMysqlInstance            string = "tencentcloud.mysql.instance"
+	ResourceTencentcloudPostgresql               string = "tencentcloud.postgresql"
+	ResourceTencentcloudPostgresqlInstance       string = "tencentcloud.postgresql.instance"
+	ResourceTencentcloudKms                      string = "tencentcloud.kms"
+	ResourceTencentcloudKmsKey                   string = "tencentcloud.kms.key"
+	ResourceTencentcloudCloudaudit               string = "tencentcloud.cloudaudit"
+	ResourceTencentcloudCloudauditTrack          string = "tencentcloud.cloudaudit.track"
+	ResourceTencentcloudCloudauditAudit          string = "tencentcloud.cloudaudit.audit"
+	ResourceTencentcloudSsl                      string = "tencentcloud.ssl"
+	ResourceTencentcloudSslCertificate           string = "tencentcloud.ssl.certificate"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -136,6 +154,78 @@ func init() {
 		"tencentcloud.vpc.flowLog": {
 			Init:   initTencentcloudVpcFlowLog,
 			Create: createTencentcloudVpcFlowLog,
+		},
+		"tencentcloud.cos": {
+			// to override args, implement: initTencentcloudCos(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTencentcloudCos,
+		},
+		"tencentcloud.cos.bucket": {
+			Init:   initTencentcloudCosBucket,
+			Create: createTencentcloudCosBucket,
+		},
+		"tencentcloud.clb": {
+			// to override args, implement: initTencentcloudClb(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTencentcloudClb,
+		},
+		"tencentcloud.clb.loadBalancer": {
+			Init:   initTencentcloudClbLoadBalancer,
+			Create: createTencentcloudClbLoadBalancer,
+		},
+		"tencentcloud.clb.listener": {
+			// to override args, implement: initTencentcloudClbListener(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTencentcloudClbListener,
+		},
+		"tencentcloud.tke": {
+			// to override args, implement: initTencentcloudTke(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTencentcloudTke,
+		},
+		"tencentcloud.tke.cluster": {
+			Init:   initTencentcloudTkeCluster,
+			Create: createTencentcloudTkeCluster,
+		},
+		"tencentcloud.mysql": {
+			// to override args, implement: initTencentcloudMysql(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTencentcloudMysql,
+		},
+		"tencentcloud.mysql.instance": {
+			Init:   initTencentcloudMysqlInstance,
+			Create: createTencentcloudMysqlInstance,
+		},
+		"tencentcloud.postgresql": {
+			// to override args, implement: initTencentcloudPostgresql(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTencentcloudPostgresql,
+		},
+		"tencentcloud.postgresql.instance": {
+			Init:   initTencentcloudPostgresqlInstance,
+			Create: createTencentcloudPostgresqlInstance,
+		},
+		"tencentcloud.kms": {
+			// to override args, implement: initTencentcloudKms(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTencentcloudKms,
+		},
+		"tencentcloud.kms.key": {
+			Init:   initTencentcloudKmsKey,
+			Create: createTencentcloudKmsKey,
+		},
+		"tencentcloud.cloudaudit": {
+			// to override args, implement: initTencentcloudCloudaudit(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTencentcloudCloudaudit,
+		},
+		"tencentcloud.cloudaudit.track": {
+			Init:   initTencentcloudCloudauditTrack,
+			Create: createTencentcloudCloudauditTrack,
+		},
+		"tencentcloud.cloudaudit.audit": {
+			Init:   initTencentcloudCloudauditAudit,
+			Create: createTencentcloudCloudauditAudit,
+		},
+		"tencentcloud.ssl": {
+			// to override args, implement: initTencentcloudSsl(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTencentcloudSsl,
+		},
+		"tencentcloud.ssl.certificate": {
+			Init:   initTencentcloudSslCertificate,
+			Create: createTencentcloudSslCertificate,
 		},
 	}
 }
@@ -652,6 +742,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"tencentcloud.cbs.disk.instance": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudCbsDisk).GetInstance()).ToDataRes(types.Resource("tencentcloud.cvm.instance"))
 	},
+	"tencentcloud.cbs.disk.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsDisk).GetKmsKey()).ToDataRes(types.Resource("tencentcloud.kms.key"))
+	},
 	"tencentcloud.vpc.vpcs": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudVpc).GetVpcs()).ToDataRes(types.Array(types.Resource("tencentcloud.vpc.vpc")))
 	},
@@ -987,6 +1080,600 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"tencentcloud.vpc.flowLog.subnet": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudVpcFlowLog).GetSubnet()).ToDataRes(types.Resource("tencentcloud.vpc.subnet"))
+	},
+	"tencentcloud.cos.buckets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCos).GetBuckets()).ToDataRes(types.Array(types.Resource("tencentcloud.cos.bucket")))
+	},
+	"tencentcloud.cos.bucket.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCosBucket).GetName()).ToDataRes(types.String)
+	},
+	"tencentcloud.cos.bucket.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCosBucket).GetRegion()).ToDataRes(types.String)
+	},
+	"tencentcloud.cos.bucket.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCosBucket).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.cos.bucket.aclGrants": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCosBucket).GetAclGrants()).ToDataRes(types.Array(types.Dict))
+	},
+	"tencentcloud.cos.bucket.acl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCosBucket).GetAcl()).ToDataRes(types.String)
+	},
+	"tencentcloud.cos.bucket.policy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCosBucket).GetPolicy()).ToDataRes(types.Dict)
+	},
+	"tencentcloud.cos.bucket.policyAllowsPublicAccess": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCosBucket).GetPolicyAllowsPublicAccess()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.cos.bucket.versioningStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCosBucket).GetVersioningStatus()).ToDataRes(types.String)
+	},
+	"tencentcloud.cos.bucket.versioningEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCosBucket).GetVersioningEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.cos.bucket.encryptionAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCosBucket).GetEncryptionAlgorithm()).ToDataRes(types.String)
+	},
+	"tencentcloud.cos.bucket.encrypted": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCosBucket).GetEncrypted()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.cos.bucket.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCosBucket).GetKmsKey()).ToDataRes(types.Resource("tencentcloud.kms.key"))
+	},
+	"tencentcloud.cos.bucket.loggingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCosBucket).GetLoggingEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.cos.bucket.logTargetBucketName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCosBucket).GetLogTargetBucketName()).ToDataRes(types.String)
+	},
+	"tencentcloud.cos.bucket.logTargetBucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCosBucket).GetLogTargetBucket()).ToDataRes(types.Resource("tencentcloud.cos.bucket"))
+	},
+	"tencentcloud.cos.bucket.logPrefix": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCosBucket).GetLogPrefix()).ToDataRes(types.String)
+	},
+	"tencentcloud.clb.loadBalancers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClb).GetLoadBalancers()).ToDataRes(types.Array(types.Resource("tencentcloud.clb.loadBalancer")))
+	},
+	"tencentcloud.clb.loadBalancer.loadBalancerId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbLoadBalancer).GetLoadBalancerId()).ToDataRes(types.String)
+	},
+	"tencentcloud.clb.loadBalancer.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbLoadBalancer).GetName()).ToDataRes(types.String)
+	},
+	"tencentcloud.clb.loadBalancer.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbLoadBalancer).GetRegion()).ToDataRes(types.String)
+	},
+	"tencentcloud.clb.loadBalancer.networkType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbLoadBalancer).GetNetworkType()).ToDataRes(types.String)
+	},
+	"tencentcloud.clb.loadBalancer.public": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbLoadBalancer).GetPublic()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.clb.loadBalancer.vips": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbLoadBalancer).GetVips()).ToDataRes(types.Array(types.String))
+	},
+	"tencentcloud.clb.loadBalancer.ipv6Address": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbLoadBalancer).GetIpv6Address()).ToDataRes(types.String)
+	},
+	"tencentcloud.clb.loadBalancer.domain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbLoadBalancer).GetDomain()).ToDataRes(types.String)
+	},
+	"tencentcloud.clb.loadBalancer.addressIpVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbLoadBalancer).GetAddressIpVersion()).ToDataRes(types.String)
+	},
+	"tencentcloud.clb.loadBalancer.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbLoadBalancer).GetStatus()).ToDataRes(types.String)
+	},
+	"tencentcloud.clb.loadBalancer.passToTarget": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbLoadBalancer).GetPassToTarget()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.clb.loadBalancer.loggingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbLoadBalancer).GetLoggingEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.clb.loadBalancer.blocked": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbLoadBalancer).GetBlocked()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.clb.loadBalancer.projectId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbLoadBalancer).GetProjectId()).ToDataRes(types.Int)
+	},
+	"tencentcloud.clb.loadBalancer.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbLoadBalancer).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.clb.loadBalancer.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbLoadBalancer).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"tencentcloud.clb.loadBalancer.vpc": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbLoadBalancer).GetVpc()).ToDataRes(types.Resource("tencentcloud.vpc.vpc"))
+	},
+	"tencentcloud.clb.loadBalancer.subnet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbLoadBalancer).GetSubnet()).ToDataRes(types.Resource("tencentcloud.vpc.subnet"))
+	},
+	"tencentcloud.clb.loadBalancer.securityGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbLoadBalancer).GetSecurityGroups()).ToDataRes(types.Array(types.Resource("tencentcloud.vpc.securityGroup")))
+	},
+	"tencentcloud.clb.loadBalancer.listeners": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbLoadBalancer).GetListeners()).ToDataRes(types.Array(types.Resource("tencentcloud.clb.listener")))
+	},
+	"tencentcloud.clb.listener.listenerId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListener).GetListenerId()).ToDataRes(types.String)
+	},
+	"tencentcloud.clb.listener.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListener).GetName()).ToDataRes(types.String)
+	},
+	"tencentcloud.clb.listener.protocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListener).GetProtocol()).ToDataRes(types.String)
+	},
+	"tencentcloud.clb.listener.port": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListener).GetPort()).ToDataRes(types.Int)
+	},
+	"tencentcloud.clb.listener.endPort": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListener).GetEndPort()).ToDataRes(types.Int)
+	},
+	"tencentcloud.clb.listener.sslMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListener).GetSslMode()).ToDataRes(types.String)
+	},
+	"tencentcloud.clb.listener.sniEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListener).GetSniEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.clb.listener.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListener).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.clb.listener.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListener).GetCertificate()).ToDataRes(types.Resource("tencentcloud.ssl.certificate"))
+	},
+	"tencentcloud.tke.clusters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTke).GetClusters()).ToDataRes(types.Array(types.Resource("tencentcloud.tke.cluster")))
+	},
+	"tencentcloud.tke.cluster.clusterId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeCluster).GetClusterId()).ToDataRes(types.String)
+	},
+	"tencentcloud.tke.cluster.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeCluster).GetName()).ToDataRes(types.String)
+	},
+	"tencentcloud.tke.cluster.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeCluster).GetDescription()).ToDataRes(types.String)
+	},
+	"tencentcloud.tke.cluster.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeCluster).GetRegion()).ToDataRes(types.String)
+	},
+	"tencentcloud.tke.cluster.clusterVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeCluster).GetClusterVersion()).ToDataRes(types.String)
+	},
+	"tencentcloud.tke.cluster.clusterOs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeCluster).GetClusterOs()).ToDataRes(types.String)
+	},
+	"tencentcloud.tke.cluster.deployType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeCluster).GetDeployType()).ToDataRes(types.String)
+	},
+	"tencentcloud.tke.cluster.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeCluster).GetStatus()).ToDataRes(types.String)
+	},
+	"tencentcloud.tke.cluster.nodeCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeCluster).GetNodeCount()).ToDataRes(types.Int)
+	},
+	"tencentcloud.tke.cluster.clusterLevel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeCluster).GetClusterLevel()).ToDataRes(types.String)
+	},
+	"tencentcloud.tke.cluster.autoUpgradeClusterLevelEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeCluster).GetAutoUpgradeClusterLevelEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.tke.cluster.deletionProtectionEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeCluster).GetDeletionProtectionEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.tke.cluster.containerRuntime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeCluster).GetContainerRuntime()).ToDataRes(types.String)
+	},
+	"tencentcloud.tke.cluster.runtimeVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeCluster).GetRuntimeVersion()).ToDataRes(types.String)
+	},
+	"tencentcloud.tke.cluster.clusterCidr": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeCluster).GetClusterCidr()).ToDataRes(types.String)
+	},
+	"tencentcloud.tke.cluster.serviceCidr": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeCluster).GetServiceCidr()).ToDataRes(types.String)
+	},
+	"tencentcloud.tke.cluster.kubeProxyMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeCluster).GetKubeProxyMode()).ToDataRes(types.String)
+	},
+	"tencentcloud.tke.cluster.projectId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeCluster).GetProjectId()).ToDataRes(types.Int)
+	},
+	"tencentcloud.tke.cluster.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeCluster).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.tke.cluster.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeCluster).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"tencentcloud.tke.cluster.vpc": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeCluster).GetVpc()).ToDataRes(types.Resource("tencentcloud.vpc.vpc"))
+	},
+	"tencentcloud.tke.cluster.clusterInternetEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeCluster).GetClusterInternetEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.tke.cluster.publicEndpoint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeCluster).GetPublicEndpoint()).ToDataRes(types.String)
+	},
+	"tencentcloud.tke.cluster.publicEndpointAllowedCidrs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeCluster).GetPublicEndpointAllowedCidrs()).ToDataRes(types.Array(types.String))
+	},
+	"tencentcloud.tke.cluster.clusterInternetSecurityGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeCluster).GetClusterInternetSecurityGroup()).ToDataRes(types.Resource("tencentcloud.vpc.securityGroup"))
+	},
+	"tencentcloud.tke.cluster.clusterIntranetEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeCluster).GetClusterIntranetEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.mysql.instances": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudMysql).GetInstances()).ToDataRes(types.Array(types.Resource("tencentcloud.mysql.instance")))
+	},
+	"tencentcloud.mysql.instance.instanceId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudMysqlInstance).GetInstanceId()).ToDataRes(types.String)
+	},
+	"tencentcloud.mysql.instance.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudMysqlInstance).GetName()).ToDataRes(types.String)
+	},
+	"tencentcloud.mysql.instance.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudMysqlInstance).GetRegion()).ToDataRes(types.String)
+	},
+	"tencentcloud.mysql.instance.zone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudMysqlInstance).GetZone()).ToDataRes(types.String)
+	},
+	"tencentcloud.mysql.instance.engineVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudMysqlInstance).GetEngineVersion()).ToDataRes(types.String)
+	},
+	"tencentcloud.mysql.instance.instanceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudMysqlInstance).GetInstanceType()).ToDataRes(types.String)
+	},
+	"tencentcloud.mysql.instance.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudMysqlInstance).GetStatus()).ToDataRes(types.String)
+	},
+	"tencentcloud.mysql.instance.cpu": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudMysqlInstance).GetCpu()).ToDataRes(types.Int)
+	},
+	"tencentcloud.mysql.instance.memoryMb": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudMysqlInstance).GetMemoryMb()).ToDataRes(types.Int)
+	},
+	"tencentcloud.mysql.instance.volumeSizeGb": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudMysqlInstance).GetVolumeSizeGb()).ToDataRes(types.Int)
+	},
+	"tencentcloud.mysql.instance.projectId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudMysqlInstance).GetProjectId()).ToDataRes(types.Int)
+	},
+	"tencentcloud.mysql.instance.internetServiceEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudMysqlInstance).GetInternetServiceEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.mysql.instance.internetHost": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudMysqlInstance).GetInternetHost()).ToDataRes(types.String)
+	},
+	"tencentcloud.mysql.instance.internetPort": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudMysqlInstance).GetInternetPort()).ToDataRes(types.Int)
+	},
+	"tencentcloud.mysql.instance.intranetIp": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudMysqlInstance).GetIntranetIp()).ToDataRes(types.String)
+	},
+	"tencentcloud.mysql.instance.intranetPort": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudMysqlInstance).GetIntranetPort()).ToDataRes(types.Int)
+	},
+	"tencentcloud.mysql.instance.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudMysqlInstance).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.mysql.instance.expiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudMysqlInstance).GetExpiresAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.mysql.instance.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudMysqlInstance).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"tencentcloud.mysql.instance.vpc": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudMysqlInstance).GetVpc()).ToDataRes(types.Resource("tencentcloud.vpc.vpc"))
+	},
+	"tencentcloud.mysql.instance.subnet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudMysqlInstance).GetSubnet()).ToDataRes(types.Resource("tencentcloud.vpc.subnet"))
+	},
+	"tencentcloud.mysql.instance.securityGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudMysqlInstance).GetSecurityGroups()).ToDataRes(types.Array(types.Resource("tencentcloud.vpc.securityGroup")))
+	},
+	"tencentcloud.mysql.instance.backupRetentionDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudMysqlInstance).GetBackupRetentionDays()).ToDataRes(types.Int)
+	},
+	"tencentcloud.mysql.instance.binlogRetentionDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudMysqlInstance).GetBinlogRetentionDays()).ToDataRes(types.Int)
+	},
+	"tencentcloud.mysql.instance.backupMethod": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudMysqlInstance).GetBackupMethod()).ToDataRes(types.String)
+	},
+	"tencentcloud.mysql.instance.sslEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudMysqlInstance).GetSslEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.mysql.instance.encrypted": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudMysqlInstance).GetEncrypted()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.mysql.instance.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudMysqlInstance).GetKmsKey()).ToDataRes(types.Resource("tencentcloud.kms.key"))
+	},
+	"tencentcloud.postgresql.instances": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresql).GetInstances()).ToDataRes(types.Array(types.Resource("tencentcloud.postgresql.instance")))
+	},
+	"tencentcloud.postgresql.instance.instanceId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresqlInstance).GetInstanceId()).ToDataRes(types.String)
+	},
+	"tencentcloud.postgresql.instance.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresqlInstance).GetName()).ToDataRes(types.String)
+	},
+	"tencentcloud.postgresql.instance.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresqlInstance).GetRegion()).ToDataRes(types.String)
+	},
+	"tencentcloud.postgresql.instance.zone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresqlInstance).GetZone()).ToDataRes(types.String)
+	},
+	"tencentcloud.postgresql.instance.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresqlInstance).GetStatus()).ToDataRes(types.String)
+	},
+	"tencentcloud.postgresql.instance.dbEngine": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresqlInstance).GetDbEngine()).ToDataRes(types.String)
+	},
+	"tencentcloud.postgresql.instance.dbMajorVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresqlInstance).GetDbMajorVersion()).ToDataRes(types.String)
+	},
+	"tencentcloud.postgresql.instance.dbVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresqlInstance).GetDbVersion()).ToDataRes(types.String)
+	},
+	"tencentcloud.postgresql.instance.dbKernelVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresqlInstance).GetDbKernelVersion()).ToDataRes(types.String)
+	},
+	"tencentcloud.postgresql.instance.charset": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresqlInstance).GetCharset()).ToDataRes(types.String)
+	},
+	"tencentcloud.postgresql.instance.instanceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresqlInstance).GetInstanceType()).ToDataRes(types.String)
+	},
+	"tencentcloud.postgresql.instance.cpu": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresqlInstance).GetCpu()).ToDataRes(types.Int)
+	},
+	"tencentcloud.postgresql.instance.memoryGb": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresqlInstance).GetMemoryGb()).ToDataRes(types.Int)
+	},
+	"tencentcloud.postgresql.instance.storageGb": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresqlInstance).GetStorageGb()).ToDataRes(types.Int)
+	},
+	"tencentcloud.postgresql.instance.projectId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresqlInstance).GetProjectId()).ToDataRes(types.Int)
+	},
+	"tencentcloud.postgresql.instance.deletionProtectionEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresqlInstance).GetDeletionProtectionEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.postgresql.instance.encrypted": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresqlInstance).GetEncrypted()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.postgresql.instance.publicAccessEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresqlInstance).GetPublicAccessEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.postgresql.instance.publicAccessHost": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresqlInstance).GetPublicAccessHost()).ToDataRes(types.String)
+	},
+	"tencentcloud.postgresql.instance.publicAccessPort": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresqlInstance).GetPublicAccessPort()).ToDataRes(types.Int)
+	},
+	"tencentcloud.postgresql.instance.privateAccessIp": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresqlInstance).GetPrivateAccessIp()).ToDataRes(types.String)
+	},
+	"tencentcloud.postgresql.instance.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresqlInstance).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.postgresql.instance.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresqlInstance).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.postgresql.instance.expiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresqlInstance).GetExpiresAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.postgresql.instance.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresqlInstance).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"tencentcloud.postgresql.instance.vpc": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresqlInstance).GetVpc()).ToDataRes(types.Resource("tencentcloud.vpc.vpc"))
+	},
+	"tencentcloud.postgresql.instance.subnet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresqlInstance).GetSubnet()).ToDataRes(types.Resource("tencentcloud.vpc.subnet"))
+	},
+	"tencentcloud.postgresql.instance.securityGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresqlInstance).GetSecurityGroups()).ToDataRes(types.Array(types.Resource("tencentcloud.vpc.securityGroup")))
+	},
+	"tencentcloud.postgresql.instance.backupRetentionDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresqlInstance).GetBackupRetentionDays()).ToDataRes(types.Int)
+	},
+	"tencentcloud.postgresql.instance.logBackupRetentionDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresqlInstance).GetLogBackupRetentionDays()).ToDataRes(types.Int)
+	},
+	"tencentcloud.postgresql.instance.sslEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresqlInstance).GetSslEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.postgresql.instance.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresqlInstance).GetKmsKey()).ToDataRes(types.Resource("tencentcloud.kms.key"))
+	},
+	"tencentcloud.kms.keys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudKms).GetKeys()).ToDataRes(types.Array(types.Resource("tencentcloud.kms.key")))
+	},
+	"tencentcloud.kms.key.keyId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudKmsKey).GetKeyId()).ToDataRes(types.String)
+	},
+	"tencentcloud.kms.key.alias": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudKmsKey).GetAlias()).ToDataRes(types.String)
+	},
+	"tencentcloud.kms.key.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudKmsKey).GetDescription()).ToDataRes(types.String)
+	},
+	"tencentcloud.kms.key.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudKmsKey).GetRegion()).ToDataRes(types.String)
+	},
+	"tencentcloud.kms.key.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudKmsKey).GetState()).ToDataRes(types.String)
+	},
+	"tencentcloud.kms.key.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudKmsKey).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.kms.key.usage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudKmsKey).GetUsage()).ToDataRes(types.String)
+	},
+	"tencentcloud.kms.key.origin": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudKmsKey).GetOrigin()).ToDataRes(types.String)
+	},
+	"tencentcloud.kms.key.owner": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudKmsKey).GetOwner()).ToDataRes(types.String)
+	},
+	"tencentcloud.kms.key.keyRotationEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudKmsKey).GetKeyRotationEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.kms.key.rotateDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudKmsKey).GetRotateDays()).ToDataRes(types.Int)
+	},
+	"tencentcloud.kms.key.lastRotatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudKmsKey).GetLastRotatedAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.kms.key.nextRotationAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudKmsKey).GetNextRotationAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.kms.key.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudKmsKey).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.kms.key.deletionScheduledAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudKmsKey).GetDeletionScheduledAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.kms.key.keyMaterialExpiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudKmsKey).GetKeyMaterialExpiresAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.kms.key.disks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudKmsKey).GetDisks()).ToDataRes(types.Array(types.Resource("tencentcloud.cbs.disk")))
+	},
+	"tencentcloud.kms.key.buckets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudKmsKey).GetBuckets()).ToDataRes(types.Array(types.Resource("tencentcloud.cos.bucket")))
+	},
+	"tencentcloud.cloudaudit.tracks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCloudaudit).GetTracks()).ToDataRes(types.Array(types.Resource("tencentcloud.cloudaudit.track")))
+	},
+	"tencentcloud.cloudaudit.audits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCloudaudit).GetAudits()).ToDataRes(types.Array(types.Resource("tencentcloud.cloudaudit.audit")))
+	},
+	"tencentcloud.cloudaudit.track.trackId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCloudauditTrack).GetTrackId()).ToDataRes(types.Int)
+	},
+	"tencentcloud.cloudaudit.track.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCloudauditTrack).GetName()).ToDataRes(types.String)
+	},
+	"tencentcloud.cloudaudit.track.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCloudauditTrack).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.cloudaudit.track.actionType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCloudauditTrack).GetActionType()).ToDataRes(types.String)
+	},
+	"tencentcloud.cloudaudit.track.resourceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCloudauditTrack).GetResourceType()).ToDataRes(types.String)
+	},
+	"tencentcloud.cloudaudit.track.eventNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCloudauditTrack).GetEventNames()).ToDataRes(types.Array(types.String))
+	},
+	"tencentcloud.cloudaudit.track.logsAllEvents": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCloudauditTrack).GetLogsAllEvents()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.cloudaudit.track.storageType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCloudauditTrack).GetStorageType()).ToDataRes(types.String)
+	},
+	"tencentcloud.cloudaudit.track.storageRegion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCloudauditTrack).GetStorageRegion()).ToDataRes(types.String)
+	},
+	"tencentcloud.cloudaudit.track.storageName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCloudauditTrack).GetStorageName()).ToDataRes(types.String)
+	},
+	"tencentcloud.cloudaudit.track.storagePrefix": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCloudauditTrack).GetStoragePrefix()).ToDataRes(types.String)
+	},
+	"tencentcloud.cloudaudit.track.storageAccountId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCloudauditTrack).GetStorageAccountId()).ToDataRes(types.String)
+	},
+	"tencentcloud.cloudaudit.track.cosBucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCloudauditTrack).GetCosBucket()).ToDataRes(types.Resource("tencentcloud.cos.bucket"))
+	},
+	"tencentcloud.cloudaudit.track.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCloudauditTrack).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.cloudaudit.audit.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCloudauditAudit).GetName()).ToDataRes(types.String)
+	},
+	"tencentcloud.cloudaudit.audit.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCloudauditAudit).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.cloudaudit.audit.readWriteAttribute": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCloudauditAudit).GetReadWriteAttribute()).ToDataRes(types.String)
+	},
+	"tencentcloud.cloudaudit.audit.cosRegion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCloudauditAudit).GetCosRegion()).ToDataRes(types.String)
+	},
+	"tencentcloud.cloudaudit.audit.logFilePrefix": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCloudauditAudit).GetLogFilePrefix()).ToDataRes(types.String)
+	},
+	"tencentcloud.cloudaudit.audit.kmsEncryptionEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCloudauditAudit).GetKmsEncryptionEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.cloudaudit.audit.kmsRegion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCloudauditAudit).GetKmsRegion()).ToDataRes(types.String)
+	},
+	"tencentcloud.cloudaudit.audit.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCloudauditAudit).GetKmsKey()).ToDataRes(types.Resource("tencentcloud.kms.key"))
+	},
+	"tencentcloud.cloudaudit.audit.cosBucketName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCloudauditAudit).GetCosBucketName()).ToDataRes(types.String)
+	},
+	"tencentcloud.cloudaudit.audit.cosBucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCloudauditAudit).GetCosBucket()).ToDataRes(types.Resource("tencentcloud.cos.bucket"))
+	},
+	"tencentcloud.ssl.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudSsl).GetCertificates()).ToDataRes(types.Array(types.Resource("tencentcloud.ssl.certificate")))
+	},
+	"tencentcloud.ssl.certificate.certificateId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudSslCertificate).GetCertificateId()).ToDataRes(types.String)
+	},
+	"tencentcloud.ssl.certificate.alias": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudSslCertificate).GetAlias()).ToDataRes(types.String)
+	},
+	"tencentcloud.ssl.certificate.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudSslCertificate).GetType()).ToDataRes(types.String)
+	},
+	"tencentcloud.ssl.certificate.domain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudSslCertificate).GetDomain()).ToDataRes(types.String)
+	},
+	"tencentcloud.ssl.certificate.subjectAltNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudSslCertificate).GetSubjectAltNames()).ToDataRes(types.Array(types.String))
+	},
+	"tencentcloud.ssl.certificate.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudSslCertificate).GetStatus()).ToDataRes(types.String)
+	},
+	"tencentcloud.ssl.certificate.source": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudSslCertificate).GetSource()).ToDataRes(types.String)
+	},
+	"tencentcloud.ssl.certificate.notBefore": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudSslCertificate).GetNotBefore()).ToDataRes(types.Time)
+	},
+	"tencentcloud.ssl.certificate.notAfter": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudSslCertificate).GetNotAfter()).ToDataRes(types.Time)
+	},
+	"tencentcloud.ssl.certificate.expiring": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudSslCertificate).GetExpiring()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.ssl.certificate.wildcard": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudSslCertificate).GetWildcard()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.ssl.certificate.encryptAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudSslCertificate).GetEncryptAlgorithm()).ToDataRes(types.String)
+	},
+	"tencentcloud.ssl.certificate.autoRenewEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudSslCertificate).GetAutoRenewEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.ssl.certificate.projectId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudSslCertificate).GetProjectId()).ToDataRes(types.Int)
+	},
+	"tencentcloud.ssl.certificate.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudSslCertificate).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.ssl.certificate.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudSslCertificate).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
 }
 
@@ -1648,6 +2335,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlTencentcloudCbsDisk).Instance, ok = plugin.RawToTValue[*mqlTencentcloudCvmInstance](v.Value, v.Error)
 		return
 	},
+	"tencentcloud.cbs.disk.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsDisk).KmsKey, ok = plugin.RawToTValue[*mqlTencentcloudKmsKey](v.Value, v.Error)
+		return
+	},
 	"tencentcloud.vpc.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTencentcloudVpc).__id, ok = v.Value.(string)
 		return
@@ -2130,6 +2821,870 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"tencentcloud.vpc.flowLog.subnet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTencentcloudVpcFlowLog).Subnet, ok = plugin.RawToTValue[*mqlTencentcloudVpcSubnet](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cos.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCos).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.cos.buckets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCos).Buckets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cos.bucket.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCosBucket).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.cos.bucket.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCosBucket).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cos.bucket.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCosBucket).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cos.bucket.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCosBucket).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cos.bucket.aclGrants": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCosBucket).AclGrants, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cos.bucket.acl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCosBucket).Acl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cos.bucket.policy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCosBucket).Policy, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cos.bucket.policyAllowsPublicAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCosBucket).PolicyAllowsPublicAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cos.bucket.versioningStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCosBucket).VersioningStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cos.bucket.versioningEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCosBucket).VersioningEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cos.bucket.encryptionAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCosBucket).EncryptionAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cos.bucket.encrypted": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCosBucket).Encrypted, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cos.bucket.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCosBucket).KmsKey, ok = plugin.RawToTValue[*mqlTencentcloudKmsKey](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cos.bucket.loggingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCosBucket).LoggingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cos.bucket.logTargetBucketName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCosBucket).LogTargetBucketName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cos.bucket.logTargetBucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCosBucket).LogTargetBucket, ok = plugin.RawToTValue[*mqlTencentcloudCosBucket](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cos.bucket.logPrefix": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCosBucket).LogPrefix, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClb).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.clb.loadBalancers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClb).LoadBalancers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.loadBalancer.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbLoadBalancer).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.clb.loadBalancer.loadBalancerId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbLoadBalancer).LoadBalancerId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.loadBalancer.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbLoadBalancer).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.loadBalancer.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbLoadBalancer).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.loadBalancer.networkType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbLoadBalancer).NetworkType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.loadBalancer.public": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbLoadBalancer).Public, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.loadBalancer.vips": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbLoadBalancer).Vips, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.loadBalancer.ipv6Address": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbLoadBalancer).Ipv6Address, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.loadBalancer.domain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbLoadBalancer).Domain, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.loadBalancer.addressIpVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbLoadBalancer).AddressIpVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.loadBalancer.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbLoadBalancer).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.loadBalancer.passToTarget": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbLoadBalancer).PassToTarget, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.loadBalancer.loggingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbLoadBalancer).LoggingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.loadBalancer.blocked": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbLoadBalancer).Blocked, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.loadBalancer.projectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbLoadBalancer).ProjectId, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.loadBalancer.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbLoadBalancer).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.loadBalancer.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbLoadBalancer).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.loadBalancer.vpc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbLoadBalancer).Vpc, ok = plugin.RawToTValue[*mqlTencentcloudVpcVpc](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.loadBalancer.subnet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbLoadBalancer).Subnet, ok = plugin.RawToTValue[*mqlTencentcloudVpcSubnet](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.loadBalancer.securityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbLoadBalancer).SecurityGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.loadBalancer.listeners": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbLoadBalancer).Listeners, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListener).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.clb.listener.listenerId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListener).ListenerId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListener).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.protocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListener).Protocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.port": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListener).Port, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.endPort": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListener).EndPort, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.sslMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListener).SslMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.sniEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListener).SniEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListener).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListener).Certificate, ok = plugin.RawToTValue[*mqlTencentcloudSslCertificate](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTke).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.tke.clusters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTke).Clusters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.cluster.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeCluster).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.tke.cluster.clusterId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeCluster).ClusterId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.cluster.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeCluster).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.cluster.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeCluster).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.cluster.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeCluster).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.cluster.clusterVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeCluster).ClusterVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.cluster.clusterOs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeCluster).ClusterOs, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.cluster.deployType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeCluster).DeployType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.cluster.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeCluster).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.cluster.nodeCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeCluster).NodeCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.cluster.clusterLevel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeCluster).ClusterLevel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.cluster.autoUpgradeClusterLevelEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeCluster).AutoUpgradeClusterLevelEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.cluster.deletionProtectionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeCluster).DeletionProtectionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.cluster.containerRuntime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeCluster).ContainerRuntime, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.cluster.runtimeVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeCluster).RuntimeVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.cluster.clusterCidr": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeCluster).ClusterCidr, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.cluster.serviceCidr": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeCluster).ServiceCidr, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.cluster.kubeProxyMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeCluster).KubeProxyMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.cluster.projectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeCluster).ProjectId, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.cluster.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeCluster).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.cluster.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeCluster).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.cluster.vpc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeCluster).Vpc, ok = plugin.RawToTValue[*mqlTencentcloudVpcVpc](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.cluster.clusterInternetEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeCluster).ClusterInternetEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.cluster.publicEndpoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeCluster).PublicEndpoint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.cluster.publicEndpointAllowedCidrs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeCluster).PublicEndpointAllowedCidrs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.cluster.clusterInternetSecurityGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeCluster).ClusterInternetSecurityGroup, ok = plugin.RawToTValue[*mqlTencentcloudVpcSecurityGroup](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.cluster.clusterIntranetEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeCluster).ClusterIntranetEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.mysql.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysql).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.mysql.instances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysql).Instances, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.mysql.instance.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysqlInstance).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.mysql.instance.instanceId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysqlInstance).InstanceId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.mysql.instance.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysqlInstance).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.mysql.instance.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysqlInstance).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.mysql.instance.zone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysqlInstance).Zone, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.mysql.instance.engineVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysqlInstance).EngineVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.mysql.instance.instanceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysqlInstance).InstanceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.mysql.instance.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysqlInstance).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.mysql.instance.cpu": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysqlInstance).Cpu, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.mysql.instance.memoryMb": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysqlInstance).MemoryMb, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.mysql.instance.volumeSizeGb": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysqlInstance).VolumeSizeGb, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.mysql.instance.projectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysqlInstance).ProjectId, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.mysql.instance.internetServiceEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysqlInstance).InternetServiceEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.mysql.instance.internetHost": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysqlInstance).InternetHost, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.mysql.instance.internetPort": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysqlInstance).InternetPort, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.mysql.instance.intranetIp": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysqlInstance).IntranetIp, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.mysql.instance.intranetPort": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysqlInstance).IntranetPort, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.mysql.instance.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysqlInstance).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.mysql.instance.expiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysqlInstance).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.mysql.instance.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysqlInstance).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.mysql.instance.vpc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysqlInstance).Vpc, ok = plugin.RawToTValue[*mqlTencentcloudVpcVpc](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.mysql.instance.subnet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysqlInstance).Subnet, ok = plugin.RawToTValue[*mqlTencentcloudVpcSubnet](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.mysql.instance.securityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysqlInstance).SecurityGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.mysql.instance.backupRetentionDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysqlInstance).BackupRetentionDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.mysql.instance.binlogRetentionDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysqlInstance).BinlogRetentionDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.mysql.instance.backupMethod": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysqlInstance).BackupMethod, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.mysql.instance.sslEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysqlInstance).SslEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.mysql.instance.encrypted": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysqlInstance).Encrypted, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.mysql.instance.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysqlInstance).KmsKey, ok = plugin.RawToTValue[*mqlTencentcloudKmsKey](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresql).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.postgresql.instances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresql).Instances, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.instance.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstance).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.postgresql.instance.instanceId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstance).InstanceId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.instance.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstance).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.instance.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstance).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.instance.zone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstance).Zone, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.instance.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstance).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.instance.dbEngine": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstance).DbEngine, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.instance.dbMajorVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstance).DbMajorVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.instance.dbVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstance).DbVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.instance.dbKernelVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstance).DbKernelVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.instance.charset": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstance).Charset, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.instance.instanceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstance).InstanceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.instance.cpu": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstance).Cpu, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.instance.memoryGb": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstance).MemoryGb, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.instance.storageGb": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstance).StorageGb, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.instance.projectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstance).ProjectId, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.instance.deletionProtectionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstance).DeletionProtectionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.instance.encrypted": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstance).Encrypted, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.instance.publicAccessEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstance).PublicAccessEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.instance.publicAccessHost": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstance).PublicAccessHost, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.instance.publicAccessPort": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstance).PublicAccessPort, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.instance.privateAccessIp": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstance).PrivateAccessIp, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.instance.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstance).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.instance.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstance).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.instance.expiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstance).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.instance.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstance).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.instance.vpc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstance).Vpc, ok = plugin.RawToTValue[*mqlTencentcloudVpcVpc](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.instance.subnet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstance).Subnet, ok = plugin.RawToTValue[*mqlTencentcloudVpcSubnet](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.instance.securityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstance).SecurityGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.instance.backupRetentionDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstance).BackupRetentionDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.instance.logBackupRetentionDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstance).LogBackupRetentionDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.instance.sslEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstance).SslEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.instance.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstance).KmsKey, ok = plugin.RawToTValue[*mqlTencentcloudKmsKey](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.kms.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudKms).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.kms.keys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudKms).Keys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.kms.key.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudKmsKey).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.kms.key.keyId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudKmsKey).KeyId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.kms.key.alias": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudKmsKey).Alias, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.kms.key.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudKmsKey).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.kms.key.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudKmsKey).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.kms.key.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudKmsKey).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.kms.key.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudKmsKey).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.kms.key.usage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudKmsKey).Usage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.kms.key.origin": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudKmsKey).Origin, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.kms.key.owner": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudKmsKey).Owner, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.kms.key.keyRotationEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudKmsKey).KeyRotationEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.kms.key.rotateDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudKmsKey).RotateDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.kms.key.lastRotatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudKmsKey).LastRotatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.kms.key.nextRotationAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudKmsKey).NextRotationAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.kms.key.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudKmsKey).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.kms.key.deletionScheduledAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudKmsKey).DeletionScheduledAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.kms.key.keyMaterialExpiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudKmsKey).KeyMaterialExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.kms.key.disks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudKmsKey).Disks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.kms.key.buckets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudKmsKey).Buckets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cloudaudit.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCloudaudit).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.cloudaudit.tracks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCloudaudit).Tracks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cloudaudit.audits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCloudaudit).Audits, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cloudaudit.track.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCloudauditTrack).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.cloudaudit.track.trackId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCloudauditTrack).TrackId, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cloudaudit.track.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCloudauditTrack).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cloudaudit.track.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCloudauditTrack).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cloudaudit.track.actionType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCloudauditTrack).ActionType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cloudaudit.track.resourceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCloudauditTrack).ResourceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cloudaudit.track.eventNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCloudauditTrack).EventNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cloudaudit.track.logsAllEvents": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCloudauditTrack).LogsAllEvents, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cloudaudit.track.storageType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCloudauditTrack).StorageType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cloudaudit.track.storageRegion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCloudauditTrack).StorageRegion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cloudaudit.track.storageName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCloudauditTrack).StorageName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cloudaudit.track.storagePrefix": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCloudauditTrack).StoragePrefix, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cloudaudit.track.storageAccountId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCloudauditTrack).StorageAccountId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cloudaudit.track.cosBucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCloudauditTrack).CosBucket, ok = plugin.RawToTValue[*mqlTencentcloudCosBucket](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cloudaudit.track.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCloudauditTrack).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cloudaudit.audit.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCloudauditAudit).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.cloudaudit.audit.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCloudauditAudit).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cloudaudit.audit.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCloudauditAudit).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cloudaudit.audit.readWriteAttribute": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCloudauditAudit).ReadWriteAttribute, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cloudaudit.audit.cosRegion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCloudauditAudit).CosRegion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cloudaudit.audit.logFilePrefix": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCloudauditAudit).LogFilePrefix, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cloudaudit.audit.kmsEncryptionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCloudauditAudit).KmsEncryptionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cloudaudit.audit.kmsRegion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCloudauditAudit).KmsRegion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cloudaudit.audit.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCloudauditAudit).KmsKey, ok = plugin.RawToTValue[*mqlTencentcloudKmsKey](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cloudaudit.audit.cosBucketName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCloudauditAudit).CosBucketName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cloudaudit.audit.cosBucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCloudauditAudit).CosBucket, ok = plugin.RawToTValue[*mqlTencentcloudCosBucket](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.ssl.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudSsl).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.ssl.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudSsl).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.ssl.certificate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudSslCertificate).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.ssl.certificate.certificateId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudSslCertificate).CertificateId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.ssl.certificate.alias": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudSslCertificate).Alias, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.ssl.certificate.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudSslCertificate).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.ssl.certificate.domain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudSslCertificate).Domain, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.ssl.certificate.subjectAltNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudSslCertificate).SubjectAltNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.ssl.certificate.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudSslCertificate).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.ssl.certificate.source": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudSslCertificate).Source, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.ssl.certificate.notBefore": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudSslCertificate).NotBefore, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.ssl.certificate.notAfter": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudSslCertificate).NotAfter, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.ssl.certificate.expiring": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudSslCertificate).Expiring, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.ssl.certificate.wildcard": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudSslCertificate).Wildcard, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.ssl.certificate.encryptAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudSslCertificate).EncryptAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.ssl.certificate.autoRenewEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudSslCertificate).AutoRenewEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.ssl.certificate.projectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudSslCertificate).ProjectId, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.ssl.certificate.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudSslCertificate).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.ssl.certificate.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudSslCertificate).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 }
@@ -3702,6 +5257,7 @@ type mqlTencentcloudCbsDisk struct {
 	CreatedAt           plugin.TValue[*time.Time]
 	Tags                plugin.TValue[map[string]any]
 	Instance            plugin.TValue[*mqlTencentcloudCvmInstance]
+	KmsKey              plugin.TValue[*mqlTencentcloudKmsKey]
 }
 
 // createTencentcloudCbsDisk creates a new instance of this resource
@@ -3821,6 +5377,22 @@ func (c *mqlTencentcloudCbsDisk) GetInstance() *plugin.TValue[*mqlTencentcloudCv
 		}
 
 		return c.instance()
+	})
+}
+
+func (c *mqlTencentcloudCbsDisk) GetKmsKey() *plugin.TValue[*mqlTencentcloudKmsKey] {
+	return plugin.GetOrCompute[*mqlTencentcloudKmsKey](&c.KmsKey, func() (*mqlTencentcloudKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.cbs.disk", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
 	})
 }
 
@@ -4966,4 +6538,2154 @@ func (c *mqlTencentcloudVpcFlowLog) GetSubnet() *plugin.TValue[*mqlTencentcloudV
 
 		return c.subnet()
 	})
+}
+
+// mqlTencentcloudCos for the tencentcloud.cos resource
+type mqlTencentcloudCos struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTencentcloudCosInternal
+	Buckets plugin.TValue[[]any]
+}
+
+// createTencentcloudCos creates a new instance of this resource
+func createTencentcloudCos(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudCos{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.cos", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudCos) MqlName() string {
+	return "tencentcloud.cos"
+}
+
+func (c *mqlTencentcloudCos) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudCos) GetBuckets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Buckets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.cos", c.__id, "buckets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.buckets()
+	})
+}
+
+// mqlTencentcloudCosBucket for the tencentcloud.cos.bucket resource
+type mqlTencentcloudCosBucket struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTencentcloudCosBucketInternal
+	Name                     plugin.TValue[string]
+	Region                   plugin.TValue[string]
+	CreatedAt                plugin.TValue[*time.Time]
+	AclGrants                plugin.TValue[[]any]
+	Acl                      plugin.TValue[string]
+	Policy                   plugin.TValue[any]
+	PolicyAllowsPublicAccess plugin.TValue[bool]
+	VersioningStatus         plugin.TValue[string]
+	VersioningEnabled        plugin.TValue[bool]
+	EncryptionAlgorithm      plugin.TValue[string]
+	Encrypted                plugin.TValue[bool]
+	KmsKey                   plugin.TValue[*mqlTencentcloudKmsKey]
+	LoggingEnabled           plugin.TValue[bool]
+	LogTargetBucketName      plugin.TValue[string]
+	LogTargetBucket          plugin.TValue[*mqlTencentcloudCosBucket]
+	LogPrefix                plugin.TValue[string]
+}
+
+// createTencentcloudCosBucket creates a new instance of this resource
+func createTencentcloudCosBucket(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudCosBucket{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.cos.bucket", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudCosBucket) MqlName() string {
+	return "tencentcloud.cos.bucket"
+}
+
+func (c *mqlTencentcloudCosBucket) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudCosBucket) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTencentcloudCosBucket) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlTencentcloudCosBucket) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlTencentcloudCosBucket) GetAclGrants() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AclGrants, func() ([]any, error) {
+		return c.aclGrants()
+	})
+}
+
+func (c *mqlTencentcloudCosBucket) GetAcl() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Acl, func() (string, error) {
+		return c.acl()
+	})
+}
+
+func (c *mqlTencentcloudCosBucket) GetPolicy() *plugin.TValue[any] {
+	return plugin.GetOrCompute[any](&c.Policy, func() (any, error) {
+		return c.policy()
+	})
+}
+
+func (c *mqlTencentcloudCosBucket) GetPolicyAllowsPublicAccess() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.PolicyAllowsPublicAccess, func() (bool, error) {
+		return c.policyAllowsPublicAccess()
+	})
+}
+
+func (c *mqlTencentcloudCosBucket) GetVersioningStatus() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.VersioningStatus, func() (string, error) {
+		return c.versioningStatus()
+	})
+}
+
+func (c *mqlTencentcloudCosBucket) GetVersioningEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.VersioningEnabled, func() (bool, error) {
+		return c.versioningEnabled()
+	})
+}
+
+func (c *mqlTencentcloudCosBucket) GetEncryptionAlgorithm() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.EncryptionAlgorithm, func() (string, error) {
+		return c.encryptionAlgorithm()
+	})
+}
+
+func (c *mqlTencentcloudCosBucket) GetEncrypted() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Encrypted, func() (bool, error) {
+		return c.encrypted()
+	})
+}
+
+func (c *mqlTencentcloudCosBucket) GetKmsKey() *plugin.TValue[*mqlTencentcloudKmsKey] {
+	return plugin.GetOrCompute[*mqlTencentcloudKmsKey](&c.KmsKey, func() (*mqlTencentcloudKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.cos.bucket", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlTencentcloudCosBucket) GetLoggingEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.LoggingEnabled, func() (bool, error) {
+		return c.loggingEnabled()
+	})
+}
+
+func (c *mqlTencentcloudCosBucket) GetLogTargetBucketName() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.LogTargetBucketName, func() (string, error) {
+		return c.logTargetBucketName()
+	})
+}
+
+func (c *mqlTencentcloudCosBucket) GetLogTargetBucket() *plugin.TValue[*mqlTencentcloudCosBucket] {
+	return plugin.GetOrCompute[*mqlTencentcloudCosBucket](&c.LogTargetBucket, func() (*mqlTencentcloudCosBucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.cos.bucket", c.__id, "logTargetBucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudCosBucket), nil
+			}
+		}
+
+		return c.logTargetBucket()
+	})
+}
+
+func (c *mqlTencentcloudCosBucket) GetLogPrefix() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.LogPrefix, func() (string, error) {
+		return c.logPrefix()
+	})
+}
+
+// mqlTencentcloudClb for the tencentcloud.clb resource
+type mqlTencentcloudClb struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlTencentcloudClbInternal it will be used here
+	LoadBalancers plugin.TValue[[]any]
+}
+
+// createTencentcloudClb creates a new instance of this resource
+func createTencentcloudClb(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudClb{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.clb", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudClb) MqlName() string {
+	return "tencentcloud.clb"
+}
+
+func (c *mqlTencentcloudClb) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudClb) GetLoadBalancers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.LoadBalancers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.clb", c.__id, "loadBalancers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.loadBalancers()
+	})
+}
+
+// mqlTencentcloudClbLoadBalancer for the tencentcloud.clb.loadBalancer resource
+type mqlTencentcloudClbLoadBalancer struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTencentcloudClbLoadBalancerInternal
+	LoadBalancerId   plugin.TValue[string]
+	Name             plugin.TValue[string]
+	Region           plugin.TValue[string]
+	NetworkType      plugin.TValue[string]
+	Public           plugin.TValue[bool]
+	Vips             plugin.TValue[[]any]
+	Ipv6Address      plugin.TValue[string]
+	Domain           plugin.TValue[string]
+	AddressIpVersion plugin.TValue[string]
+	Status           plugin.TValue[string]
+	PassToTarget     plugin.TValue[bool]
+	LoggingEnabled   plugin.TValue[bool]
+	Blocked          plugin.TValue[bool]
+	ProjectId        plugin.TValue[int64]
+	CreatedAt        plugin.TValue[*time.Time]
+	Tags             plugin.TValue[map[string]any]
+	Vpc              plugin.TValue[*mqlTencentcloudVpcVpc]
+	Subnet           plugin.TValue[*mqlTencentcloudVpcSubnet]
+	SecurityGroups   plugin.TValue[[]any]
+	Listeners        plugin.TValue[[]any]
+}
+
+// createTencentcloudClbLoadBalancer creates a new instance of this resource
+func createTencentcloudClbLoadBalancer(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudClbLoadBalancer{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.clb.loadBalancer", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudClbLoadBalancer) MqlName() string {
+	return "tencentcloud.clb.loadBalancer"
+}
+
+func (c *mqlTencentcloudClbLoadBalancer) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudClbLoadBalancer) GetLoadBalancerId() *plugin.TValue[string] {
+	return &c.LoadBalancerId
+}
+
+func (c *mqlTencentcloudClbLoadBalancer) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTencentcloudClbLoadBalancer) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlTencentcloudClbLoadBalancer) GetNetworkType() *plugin.TValue[string] {
+	return &c.NetworkType
+}
+
+func (c *mqlTencentcloudClbLoadBalancer) GetPublic() *plugin.TValue[bool] {
+	return &c.Public
+}
+
+func (c *mqlTencentcloudClbLoadBalancer) GetVips() *plugin.TValue[[]any] {
+	return &c.Vips
+}
+
+func (c *mqlTencentcloudClbLoadBalancer) GetIpv6Address() *plugin.TValue[string] {
+	return &c.Ipv6Address
+}
+
+func (c *mqlTencentcloudClbLoadBalancer) GetDomain() *plugin.TValue[string] {
+	return &c.Domain
+}
+
+func (c *mqlTencentcloudClbLoadBalancer) GetAddressIpVersion() *plugin.TValue[string] {
+	return &c.AddressIpVersion
+}
+
+func (c *mqlTencentcloudClbLoadBalancer) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlTencentcloudClbLoadBalancer) GetPassToTarget() *plugin.TValue[bool] {
+	return &c.PassToTarget
+}
+
+func (c *mqlTencentcloudClbLoadBalancer) GetLoggingEnabled() *plugin.TValue[bool] {
+	return &c.LoggingEnabled
+}
+
+func (c *mqlTencentcloudClbLoadBalancer) GetBlocked() *plugin.TValue[bool] {
+	return &c.Blocked
+}
+
+func (c *mqlTencentcloudClbLoadBalancer) GetProjectId() *plugin.TValue[int64] {
+	return &c.ProjectId
+}
+
+func (c *mqlTencentcloudClbLoadBalancer) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlTencentcloudClbLoadBalancer) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlTencentcloudClbLoadBalancer) GetVpc() *plugin.TValue[*mqlTencentcloudVpcVpc] {
+	return plugin.GetOrCompute[*mqlTencentcloudVpcVpc](&c.Vpc, func() (*mqlTencentcloudVpcVpc, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.clb.loadBalancer", c.__id, "vpc")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudVpcVpc), nil
+			}
+		}
+
+		return c.vpc()
+	})
+}
+
+func (c *mqlTencentcloudClbLoadBalancer) GetSubnet() *plugin.TValue[*mqlTencentcloudVpcSubnet] {
+	return plugin.GetOrCompute[*mqlTencentcloudVpcSubnet](&c.Subnet, func() (*mqlTencentcloudVpcSubnet, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.clb.loadBalancer", c.__id, "subnet")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudVpcSubnet), nil
+			}
+		}
+
+		return c.subnet()
+	})
+}
+
+func (c *mqlTencentcloudClbLoadBalancer) GetSecurityGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SecurityGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.clb.loadBalancer", c.__id, "securityGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.securityGroups()
+	})
+}
+
+func (c *mqlTencentcloudClbLoadBalancer) GetListeners() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Listeners, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.clb.loadBalancer", c.__id, "listeners")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.listeners()
+	})
+}
+
+// mqlTencentcloudClbListener for the tencentcloud.clb.listener resource
+type mqlTencentcloudClbListener struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTencentcloudClbListenerInternal
+	ListenerId  plugin.TValue[string]
+	Name        plugin.TValue[string]
+	Protocol    plugin.TValue[string]
+	Port        plugin.TValue[int64]
+	EndPort     plugin.TValue[int64]
+	SslMode     plugin.TValue[string]
+	SniEnabled  plugin.TValue[bool]
+	CreatedAt   plugin.TValue[*time.Time]
+	Certificate plugin.TValue[*mqlTencentcloudSslCertificate]
+}
+
+// createTencentcloudClbListener creates a new instance of this resource
+func createTencentcloudClbListener(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudClbListener{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.clb.listener", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudClbListener) MqlName() string {
+	return "tencentcloud.clb.listener"
+}
+
+func (c *mqlTencentcloudClbListener) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudClbListener) GetListenerId() *plugin.TValue[string] {
+	return &c.ListenerId
+}
+
+func (c *mqlTencentcloudClbListener) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTencentcloudClbListener) GetProtocol() *plugin.TValue[string] {
+	return &c.Protocol
+}
+
+func (c *mqlTencentcloudClbListener) GetPort() *plugin.TValue[int64] {
+	return &c.Port
+}
+
+func (c *mqlTencentcloudClbListener) GetEndPort() *plugin.TValue[int64] {
+	return &c.EndPort
+}
+
+func (c *mqlTencentcloudClbListener) GetSslMode() *plugin.TValue[string] {
+	return &c.SslMode
+}
+
+func (c *mqlTencentcloudClbListener) GetSniEnabled() *plugin.TValue[bool] {
+	return &c.SniEnabled
+}
+
+func (c *mqlTencentcloudClbListener) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlTencentcloudClbListener) GetCertificate() *plugin.TValue[*mqlTencentcloudSslCertificate] {
+	return plugin.GetOrCompute[*mqlTencentcloudSslCertificate](&c.Certificate, func() (*mqlTencentcloudSslCertificate, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.clb.listener", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudSslCertificate), nil
+			}
+		}
+
+		return c.certificate()
+	})
+}
+
+// mqlTencentcloudTke for the tencentcloud.tke resource
+type mqlTencentcloudTke struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlTencentcloudTkeInternal it will be used here
+	Clusters plugin.TValue[[]any]
+}
+
+// createTencentcloudTke creates a new instance of this resource
+func createTencentcloudTke(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudTke{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.tke", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudTke) MqlName() string {
+	return "tencentcloud.tke"
+}
+
+func (c *mqlTencentcloudTke) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudTke) GetClusters() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Clusters, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.tke", c.__id, "clusters")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.clusters()
+	})
+}
+
+// mqlTencentcloudTkeCluster for the tencentcloud.tke.cluster resource
+type mqlTencentcloudTkeCluster struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTencentcloudTkeClusterInternal
+	ClusterId                      plugin.TValue[string]
+	Name                           plugin.TValue[string]
+	Description                    plugin.TValue[string]
+	Region                         plugin.TValue[string]
+	ClusterVersion                 plugin.TValue[string]
+	ClusterOs                      plugin.TValue[string]
+	DeployType                     plugin.TValue[string]
+	Status                         plugin.TValue[string]
+	NodeCount                      plugin.TValue[int64]
+	ClusterLevel                   plugin.TValue[string]
+	AutoUpgradeClusterLevelEnabled plugin.TValue[bool]
+	DeletionProtectionEnabled      plugin.TValue[bool]
+	ContainerRuntime               plugin.TValue[string]
+	RuntimeVersion                 plugin.TValue[string]
+	ClusterCidr                    plugin.TValue[string]
+	ServiceCidr                    plugin.TValue[string]
+	KubeProxyMode                  plugin.TValue[string]
+	ProjectId                      plugin.TValue[int64]
+	CreatedAt                      plugin.TValue[*time.Time]
+	Tags                           plugin.TValue[map[string]any]
+	Vpc                            plugin.TValue[*mqlTencentcloudVpcVpc]
+	ClusterInternetEnabled         plugin.TValue[bool]
+	PublicEndpoint                 plugin.TValue[string]
+	PublicEndpointAllowedCidrs     plugin.TValue[[]any]
+	ClusterInternetSecurityGroup   plugin.TValue[*mqlTencentcloudVpcSecurityGroup]
+	ClusterIntranetEnabled         plugin.TValue[bool]
+}
+
+// createTencentcloudTkeCluster creates a new instance of this resource
+func createTencentcloudTkeCluster(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudTkeCluster{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.tke.cluster", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudTkeCluster) MqlName() string {
+	return "tencentcloud.tke.cluster"
+}
+
+func (c *mqlTencentcloudTkeCluster) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudTkeCluster) GetClusterId() *plugin.TValue[string] {
+	return &c.ClusterId
+}
+
+func (c *mqlTencentcloudTkeCluster) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTencentcloudTkeCluster) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlTencentcloudTkeCluster) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlTencentcloudTkeCluster) GetClusterVersion() *plugin.TValue[string] {
+	return &c.ClusterVersion
+}
+
+func (c *mqlTencentcloudTkeCluster) GetClusterOs() *plugin.TValue[string] {
+	return &c.ClusterOs
+}
+
+func (c *mqlTencentcloudTkeCluster) GetDeployType() *plugin.TValue[string] {
+	return &c.DeployType
+}
+
+func (c *mqlTencentcloudTkeCluster) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlTencentcloudTkeCluster) GetNodeCount() *plugin.TValue[int64] {
+	return &c.NodeCount
+}
+
+func (c *mqlTencentcloudTkeCluster) GetClusterLevel() *plugin.TValue[string] {
+	return &c.ClusterLevel
+}
+
+func (c *mqlTencentcloudTkeCluster) GetAutoUpgradeClusterLevelEnabled() *plugin.TValue[bool] {
+	return &c.AutoUpgradeClusterLevelEnabled
+}
+
+func (c *mqlTencentcloudTkeCluster) GetDeletionProtectionEnabled() *plugin.TValue[bool] {
+	return &c.DeletionProtectionEnabled
+}
+
+func (c *mqlTencentcloudTkeCluster) GetContainerRuntime() *plugin.TValue[string] {
+	return &c.ContainerRuntime
+}
+
+func (c *mqlTencentcloudTkeCluster) GetRuntimeVersion() *plugin.TValue[string] {
+	return &c.RuntimeVersion
+}
+
+func (c *mqlTencentcloudTkeCluster) GetClusterCidr() *plugin.TValue[string] {
+	return &c.ClusterCidr
+}
+
+func (c *mqlTencentcloudTkeCluster) GetServiceCidr() *plugin.TValue[string] {
+	return &c.ServiceCidr
+}
+
+func (c *mqlTencentcloudTkeCluster) GetKubeProxyMode() *plugin.TValue[string] {
+	return &c.KubeProxyMode
+}
+
+func (c *mqlTencentcloudTkeCluster) GetProjectId() *plugin.TValue[int64] {
+	return &c.ProjectId
+}
+
+func (c *mqlTencentcloudTkeCluster) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlTencentcloudTkeCluster) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlTencentcloudTkeCluster) GetVpc() *plugin.TValue[*mqlTencentcloudVpcVpc] {
+	return plugin.GetOrCompute[*mqlTencentcloudVpcVpc](&c.Vpc, func() (*mqlTencentcloudVpcVpc, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.tke.cluster", c.__id, "vpc")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudVpcVpc), nil
+			}
+		}
+
+		return c.vpc()
+	})
+}
+
+func (c *mqlTencentcloudTkeCluster) GetClusterInternetEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ClusterInternetEnabled, func() (bool, error) {
+		return c.clusterInternetEnabled()
+	})
+}
+
+func (c *mqlTencentcloudTkeCluster) GetPublicEndpoint() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.PublicEndpoint, func() (string, error) {
+		return c.publicEndpoint()
+	})
+}
+
+func (c *mqlTencentcloudTkeCluster) GetPublicEndpointAllowedCidrs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PublicEndpointAllowedCidrs, func() ([]any, error) {
+		return c.publicEndpointAllowedCidrs()
+	})
+}
+
+func (c *mqlTencentcloudTkeCluster) GetClusterInternetSecurityGroup() *plugin.TValue[*mqlTencentcloudVpcSecurityGroup] {
+	return plugin.GetOrCompute[*mqlTencentcloudVpcSecurityGroup](&c.ClusterInternetSecurityGroup, func() (*mqlTencentcloudVpcSecurityGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.tke.cluster", c.__id, "clusterInternetSecurityGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudVpcSecurityGroup), nil
+			}
+		}
+
+		return c.clusterInternetSecurityGroup()
+	})
+}
+
+func (c *mqlTencentcloudTkeCluster) GetClusterIntranetEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ClusterIntranetEnabled, func() (bool, error) {
+		return c.clusterIntranetEnabled()
+	})
+}
+
+// mqlTencentcloudMysql for the tencentcloud.mysql resource
+type mqlTencentcloudMysql struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlTencentcloudMysqlInternal it will be used here
+	Instances plugin.TValue[[]any]
+}
+
+// createTencentcloudMysql creates a new instance of this resource
+func createTencentcloudMysql(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudMysql{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.mysql", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudMysql) MqlName() string {
+	return "tencentcloud.mysql"
+}
+
+func (c *mqlTencentcloudMysql) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudMysql) GetInstances() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Instances, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.mysql", c.__id, "instances")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.instances()
+	})
+}
+
+// mqlTencentcloudMysqlInstance for the tencentcloud.mysql.instance resource
+type mqlTencentcloudMysqlInstance struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTencentcloudMysqlInstanceInternal
+	InstanceId             plugin.TValue[string]
+	Name                   plugin.TValue[string]
+	Region                 plugin.TValue[string]
+	Zone                   plugin.TValue[string]
+	EngineVersion          plugin.TValue[string]
+	InstanceType           plugin.TValue[string]
+	Status                 plugin.TValue[string]
+	Cpu                    plugin.TValue[int64]
+	MemoryMb               plugin.TValue[int64]
+	VolumeSizeGb           plugin.TValue[int64]
+	ProjectId              plugin.TValue[int64]
+	InternetServiceEnabled plugin.TValue[bool]
+	InternetHost           plugin.TValue[string]
+	InternetPort           plugin.TValue[int64]
+	IntranetIp             plugin.TValue[string]
+	IntranetPort           plugin.TValue[int64]
+	CreatedAt              plugin.TValue[*time.Time]
+	ExpiresAt              plugin.TValue[*time.Time]
+	Tags                   plugin.TValue[map[string]any]
+	Vpc                    plugin.TValue[*mqlTencentcloudVpcVpc]
+	Subnet                 plugin.TValue[*mqlTencentcloudVpcSubnet]
+	SecurityGroups         plugin.TValue[[]any]
+	BackupRetentionDays    plugin.TValue[int64]
+	BinlogRetentionDays    plugin.TValue[int64]
+	BackupMethod           plugin.TValue[string]
+	SslEnabled             plugin.TValue[bool]
+	Encrypted              plugin.TValue[bool]
+	KmsKey                 plugin.TValue[*mqlTencentcloudKmsKey]
+}
+
+// createTencentcloudMysqlInstance creates a new instance of this resource
+func createTencentcloudMysqlInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudMysqlInstance{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.mysql.instance", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudMysqlInstance) MqlName() string {
+	return "tencentcloud.mysql.instance"
+}
+
+func (c *mqlTencentcloudMysqlInstance) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudMysqlInstance) GetInstanceId() *plugin.TValue[string] {
+	return &c.InstanceId
+}
+
+func (c *mqlTencentcloudMysqlInstance) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTencentcloudMysqlInstance) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlTencentcloudMysqlInstance) GetZone() *plugin.TValue[string] {
+	return &c.Zone
+}
+
+func (c *mqlTencentcloudMysqlInstance) GetEngineVersion() *plugin.TValue[string] {
+	return &c.EngineVersion
+}
+
+func (c *mqlTencentcloudMysqlInstance) GetInstanceType() *plugin.TValue[string] {
+	return &c.InstanceType
+}
+
+func (c *mqlTencentcloudMysqlInstance) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlTencentcloudMysqlInstance) GetCpu() *plugin.TValue[int64] {
+	return &c.Cpu
+}
+
+func (c *mqlTencentcloudMysqlInstance) GetMemoryMb() *plugin.TValue[int64] {
+	return &c.MemoryMb
+}
+
+func (c *mqlTencentcloudMysqlInstance) GetVolumeSizeGb() *plugin.TValue[int64] {
+	return &c.VolumeSizeGb
+}
+
+func (c *mqlTencentcloudMysqlInstance) GetProjectId() *plugin.TValue[int64] {
+	return &c.ProjectId
+}
+
+func (c *mqlTencentcloudMysqlInstance) GetInternetServiceEnabled() *plugin.TValue[bool] {
+	return &c.InternetServiceEnabled
+}
+
+func (c *mqlTencentcloudMysqlInstance) GetInternetHost() *plugin.TValue[string] {
+	return &c.InternetHost
+}
+
+func (c *mqlTencentcloudMysqlInstance) GetInternetPort() *plugin.TValue[int64] {
+	return &c.InternetPort
+}
+
+func (c *mqlTencentcloudMysqlInstance) GetIntranetIp() *plugin.TValue[string] {
+	return &c.IntranetIp
+}
+
+func (c *mqlTencentcloudMysqlInstance) GetIntranetPort() *plugin.TValue[int64] {
+	return &c.IntranetPort
+}
+
+func (c *mqlTencentcloudMysqlInstance) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlTencentcloudMysqlInstance) GetExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.ExpiresAt
+}
+
+func (c *mqlTencentcloudMysqlInstance) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlTencentcloudMysqlInstance) GetVpc() *plugin.TValue[*mqlTencentcloudVpcVpc] {
+	return plugin.GetOrCompute[*mqlTencentcloudVpcVpc](&c.Vpc, func() (*mqlTencentcloudVpcVpc, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.mysql.instance", c.__id, "vpc")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudVpcVpc), nil
+			}
+		}
+
+		return c.vpc()
+	})
+}
+
+func (c *mqlTencentcloudMysqlInstance) GetSubnet() *plugin.TValue[*mqlTencentcloudVpcSubnet] {
+	return plugin.GetOrCompute[*mqlTencentcloudVpcSubnet](&c.Subnet, func() (*mqlTencentcloudVpcSubnet, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.mysql.instance", c.__id, "subnet")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudVpcSubnet), nil
+			}
+		}
+
+		return c.subnet()
+	})
+}
+
+func (c *mqlTencentcloudMysqlInstance) GetSecurityGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SecurityGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.mysql.instance", c.__id, "securityGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.securityGroups()
+	})
+}
+
+func (c *mqlTencentcloudMysqlInstance) GetBackupRetentionDays() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.BackupRetentionDays, func() (int64, error) {
+		return c.backupRetentionDays()
+	})
+}
+
+func (c *mqlTencentcloudMysqlInstance) GetBinlogRetentionDays() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.BinlogRetentionDays, func() (int64, error) {
+		return c.binlogRetentionDays()
+	})
+}
+
+func (c *mqlTencentcloudMysqlInstance) GetBackupMethod() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.BackupMethod, func() (string, error) {
+		return c.backupMethod()
+	})
+}
+
+func (c *mqlTencentcloudMysqlInstance) GetSslEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.SslEnabled, func() (bool, error) {
+		return c.sslEnabled()
+	})
+}
+
+func (c *mqlTencentcloudMysqlInstance) GetEncrypted() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Encrypted, func() (bool, error) {
+		return c.encrypted()
+	})
+}
+
+func (c *mqlTencentcloudMysqlInstance) GetKmsKey() *plugin.TValue[*mqlTencentcloudKmsKey] {
+	return plugin.GetOrCompute[*mqlTencentcloudKmsKey](&c.KmsKey, func() (*mqlTencentcloudKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.mysql.instance", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+// mqlTencentcloudPostgresql for the tencentcloud.postgresql resource
+type mqlTencentcloudPostgresql struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlTencentcloudPostgresqlInternal it will be used here
+	Instances plugin.TValue[[]any]
+}
+
+// createTencentcloudPostgresql creates a new instance of this resource
+func createTencentcloudPostgresql(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudPostgresql{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.postgresql", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudPostgresql) MqlName() string {
+	return "tencentcloud.postgresql"
+}
+
+func (c *mqlTencentcloudPostgresql) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudPostgresql) GetInstances() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Instances, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.postgresql", c.__id, "instances")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.instances()
+	})
+}
+
+// mqlTencentcloudPostgresqlInstance for the tencentcloud.postgresql.instance resource
+type mqlTencentcloudPostgresqlInstance struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTencentcloudPostgresqlInstanceInternal
+	InstanceId                plugin.TValue[string]
+	Name                      plugin.TValue[string]
+	Region                    plugin.TValue[string]
+	Zone                      plugin.TValue[string]
+	Status                    plugin.TValue[string]
+	DbEngine                  plugin.TValue[string]
+	DbMajorVersion            plugin.TValue[string]
+	DbVersion                 plugin.TValue[string]
+	DbKernelVersion           plugin.TValue[string]
+	Charset                   plugin.TValue[string]
+	InstanceType              plugin.TValue[string]
+	Cpu                       plugin.TValue[int64]
+	MemoryGb                  plugin.TValue[int64]
+	StorageGb                 plugin.TValue[int64]
+	ProjectId                 plugin.TValue[int64]
+	DeletionProtectionEnabled plugin.TValue[bool]
+	Encrypted                 plugin.TValue[bool]
+	PublicAccessEnabled       plugin.TValue[bool]
+	PublicAccessHost          plugin.TValue[string]
+	PublicAccessPort          plugin.TValue[int64]
+	PrivateAccessIp           plugin.TValue[string]
+	CreatedAt                 plugin.TValue[*time.Time]
+	UpdatedAt                 plugin.TValue[*time.Time]
+	ExpiresAt                 plugin.TValue[*time.Time]
+	Tags                      plugin.TValue[map[string]any]
+	Vpc                       plugin.TValue[*mqlTencentcloudVpcVpc]
+	Subnet                    plugin.TValue[*mqlTencentcloudVpcSubnet]
+	SecurityGroups            plugin.TValue[[]any]
+	BackupRetentionDays       plugin.TValue[int64]
+	LogBackupRetentionDays    plugin.TValue[int64]
+	SslEnabled                plugin.TValue[bool]
+	KmsKey                    plugin.TValue[*mqlTencentcloudKmsKey]
+}
+
+// createTencentcloudPostgresqlInstance creates a new instance of this resource
+func createTencentcloudPostgresqlInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudPostgresqlInstance{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.postgresql.instance", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudPostgresqlInstance) MqlName() string {
+	return "tencentcloud.postgresql.instance"
+}
+
+func (c *mqlTencentcloudPostgresqlInstance) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudPostgresqlInstance) GetInstanceId() *plugin.TValue[string] {
+	return &c.InstanceId
+}
+
+func (c *mqlTencentcloudPostgresqlInstance) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTencentcloudPostgresqlInstance) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlTencentcloudPostgresqlInstance) GetZone() *plugin.TValue[string] {
+	return &c.Zone
+}
+
+func (c *mqlTencentcloudPostgresqlInstance) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlTencentcloudPostgresqlInstance) GetDbEngine() *plugin.TValue[string] {
+	return &c.DbEngine
+}
+
+func (c *mqlTencentcloudPostgresqlInstance) GetDbMajorVersion() *plugin.TValue[string] {
+	return &c.DbMajorVersion
+}
+
+func (c *mqlTencentcloudPostgresqlInstance) GetDbVersion() *plugin.TValue[string] {
+	return &c.DbVersion
+}
+
+func (c *mqlTencentcloudPostgresqlInstance) GetDbKernelVersion() *plugin.TValue[string] {
+	return &c.DbKernelVersion
+}
+
+func (c *mqlTencentcloudPostgresqlInstance) GetCharset() *plugin.TValue[string] {
+	return &c.Charset
+}
+
+func (c *mqlTencentcloudPostgresqlInstance) GetInstanceType() *plugin.TValue[string] {
+	return &c.InstanceType
+}
+
+func (c *mqlTencentcloudPostgresqlInstance) GetCpu() *plugin.TValue[int64] {
+	return &c.Cpu
+}
+
+func (c *mqlTencentcloudPostgresqlInstance) GetMemoryGb() *plugin.TValue[int64] {
+	return &c.MemoryGb
+}
+
+func (c *mqlTencentcloudPostgresqlInstance) GetStorageGb() *plugin.TValue[int64] {
+	return &c.StorageGb
+}
+
+func (c *mqlTencentcloudPostgresqlInstance) GetProjectId() *plugin.TValue[int64] {
+	return &c.ProjectId
+}
+
+func (c *mqlTencentcloudPostgresqlInstance) GetDeletionProtectionEnabled() *plugin.TValue[bool] {
+	return &c.DeletionProtectionEnabled
+}
+
+func (c *mqlTencentcloudPostgresqlInstance) GetEncrypted() *plugin.TValue[bool] {
+	return &c.Encrypted
+}
+
+func (c *mqlTencentcloudPostgresqlInstance) GetPublicAccessEnabled() *plugin.TValue[bool] {
+	return &c.PublicAccessEnabled
+}
+
+func (c *mqlTencentcloudPostgresqlInstance) GetPublicAccessHost() *plugin.TValue[string] {
+	return &c.PublicAccessHost
+}
+
+func (c *mqlTencentcloudPostgresqlInstance) GetPublicAccessPort() *plugin.TValue[int64] {
+	return &c.PublicAccessPort
+}
+
+func (c *mqlTencentcloudPostgresqlInstance) GetPrivateAccessIp() *plugin.TValue[string] {
+	return &c.PrivateAccessIp
+}
+
+func (c *mqlTencentcloudPostgresqlInstance) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlTencentcloudPostgresqlInstance) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlTencentcloudPostgresqlInstance) GetExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.ExpiresAt
+}
+
+func (c *mqlTencentcloudPostgresqlInstance) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlTencentcloudPostgresqlInstance) GetVpc() *plugin.TValue[*mqlTencentcloudVpcVpc] {
+	return plugin.GetOrCompute[*mqlTencentcloudVpcVpc](&c.Vpc, func() (*mqlTencentcloudVpcVpc, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.postgresql.instance", c.__id, "vpc")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudVpcVpc), nil
+			}
+		}
+
+		return c.vpc()
+	})
+}
+
+func (c *mqlTencentcloudPostgresqlInstance) GetSubnet() *plugin.TValue[*mqlTencentcloudVpcSubnet] {
+	return plugin.GetOrCompute[*mqlTencentcloudVpcSubnet](&c.Subnet, func() (*mqlTencentcloudVpcSubnet, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.postgresql.instance", c.__id, "subnet")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudVpcSubnet), nil
+			}
+		}
+
+		return c.subnet()
+	})
+}
+
+func (c *mqlTencentcloudPostgresqlInstance) GetSecurityGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SecurityGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.postgresql.instance", c.__id, "securityGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.securityGroups()
+	})
+}
+
+func (c *mqlTencentcloudPostgresqlInstance) GetBackupRetentionDays() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.BackupRetentionDays, func() (int64, error) {
+		return c.backupRetentionDays()
+	})
+}
+
+func (c *mqlTencentcloudPostgresqlInstance) GetLogBackupRetentionDays() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.LogBackupRetentionDays, func() (int64, error) {
+		return c.logBackupRetentionDays()
+	})
+}
+
+func (c *mqlTencentcloudPostgresqlInstance) GetSslEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.SslEnabled, func() (bool, error) {
+		return c.sslEnabled()
+	})
+}
+
+func (c *mqlTencentcloudPostgresqlInstance) GetKmsKey() *plugin.TValue[*mqlTencentcloudKmsKey] {
+	return plugin.GetOrCompute[*mqlTencentcloudKmsKey](&c.KmsKey, func() (*mqlTencentcloudKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.postgresql.instance", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+// mqlTencentcloudKms for the tencentcloud.kms resource
+type mqlTencentcloudKms struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTencentcloudKmsInternal
+	Keys plugin.TValue[[]any]
+}
+
+// createTencentcloudKms creates a new instance of this resource
+func createTencentcloudKms(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudKms{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.kms", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudKms) MqlName() string {
+	return "tencentcloud.kms"
+}
+
+func (c *mqlTencentcloudKms) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudKms) GetKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Keys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.kms", c.__id, "keys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.keys()
+	})
+}
+
+// mqlTencentcloudKmsKey for the tencentcloud.kms.key resource
+type mqlTencentcloudKmsKey struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlTencentcloudKmsKeyInternal it will be used here
+	KeyId                plugin.TValue[string]
+	Alias                plugin.TValue[string]
+	Description          plugin.TValue[string]
+	Region               plugin.TValue[string]
+	State                plugin.TValue[string]
+	Enabled              plugin.TValue[bool]
+	Usage                plugin.TValue[string]
+	Origin               plugin.TValue[string]
+	Owner                plugin.TValue[string]
+	KeyRotationEnabled   plugin.TValue[bool]
+	RotateDays           plugin.TValue[int64]
+	LastRotatedAt        plugin.TValue[*time.Time]
+	NextRotationAt       plugin.TValue[*time.Time]
+	CreatedAt            plugin.TValue[*time.Time]
+	DeletionScheduledAt  plugin.TValue[*time.Time]
+	KeyMaterialExpiresAt plugin.TValue[*time.Time]
+	Disks                plugin.TValue[[]any]
+	Buckets              plugin.TValue[[]any]
+}
+
+// createTencentcloudKmsKey creates a new instance of this resource
+func createTencentcloudKmsKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudKmsKey{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.kms.key", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudKmsKey) MqlName() string {
+	return "tencentcloud.kms.key"
+}
+
+func (c *mqlTencentcloudKmsKey) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudKmsKey) GetKeyId() *plugin.TValue[string] {
+	return &c.KeyId
+}
+
+func (c *mqlTencentcloudKmsKey) GetAlias() *plugin.TValue[string] {
+	return &c.Alias
+}
+
+func (c *mqlTencentcloudKmsKey) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlTencentcloudKmsKey) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlTencentcloudKmsKey) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlTencentcloudKmsKey) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlTencentcloudKmsKey) GetUsage() *plugin.TValue[string] {
+	return &c.Usage
+}
+
+func (c *mqlTencentcloudKmsKey) GetOrigin() *plugin.TValue[string] {
+	return &c.Origin
+}
+
+func (c *mqlTencentcloudKmsKey) GetOwner() *plugin.TValue[string] {
+	return &c.Owner
+}
+
+func (c *mqlTencentcloudKmsKey) GetKeyRotationEnabled() *plugin.TValue[bool] {
+	return &c.KeyRotationEnabled
+}
+
+func (c *mqlTencentcloudKmsKey) GetRotateDays() *plugin.TValue[int64] {
+	return &c.RotateDays
+}
+
+func (c *mqlTencentcloudKmsKey) GetLastRotatedAt() *plugin.TValue[*time.Time] {
+	return &c.LastRotatedAt
+}
+
+func (c *mqlTencentcloudKmsKey) GetNextRotationAt() *plugin.TValue[*time.Time] {
+	return &c.NextRotationAt
+}
+
+func (c *mqlTencentcloudKmsKey) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlTencentcloudKmsKey) GetDeletionScheduledAt() *plugin.TValue[*time.Time] {
+	return &c.DeletionScheduledAt
+}
+
+func (c *mqlTencentcloudKmsKey) GetKeyMaterialExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.KeyMaterialExpiresAt
+}
+
+func (c *mqlTencentcloudKmsKey) GetDisks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Disks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.kms.key", c.__id, "disks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.disks()
+	})
+}
+
+func (c *mqlTencentcloudKmsKey) GetBuckets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Buckets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.kms.key", c.__id, "buckets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.buckets()
+	})
+}
+
+// mqlTencentcloudCloudaudit for the tencentcloud.cloudaudit resource
+type mqlTencentcloudCloudaudit struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlTencentcloudCloudauditInternal it will be used here
+	Tracks plugin.TValue[[]any]
+	Audits plugin.TValue[[]any]
+}
+
+// createTencentcloudCloudaudit creates a new instance of this resource
+func createTencentcloudCloudaudit(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudCloudaudit{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.cloudaudit", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudCloudaudit) MqlName() string {
+	return "tencentcloud.cloudaudit"
+}
+
+func (c *mqlTencentcloudCloudaudit) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudCloudaudit) GetTracks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Tracks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.cloudaudit", c.__id, "tracks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.tracks()
+	})
+}
+
+func (c *mqlTencentcloudCloudaudit) GetAudits() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Audits, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.cloudaudit", c.__id, "audits")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.audits()
+	})
+}
+
+// mqlTencentcloudCloudauditTrack for the tencentcloud.cloudaudit.track resource
+type mqlTencentcloudCloudauditTrack struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlTencentcloudCloudauditTrackInternal it will be used here
+	TrackId          plugin.TValue[int64]
+	Name             plugin.TValue[string]
+	Enabled          plugin.TValue[bool]
+	ActionType       plugin.TValue[string]
+	ResourceType     plugin.TValue[string]
+	EventNames       plugin.TValue[[]any]
+	LogsAllEvents    plugin.TValue[bool]
+	StorageType      plugin.TValue[string]
+	StorageRegion    plugin.TValue[string]
+	StorageName      plugin.TValue[string]
+	StoragePrefix    plugin.TValue[string]
+	StorageAccountId plugin.TValue[string]
+	CosBucket        plugin.TValue[*mqlTencentcloudCosBucket]
+	CreatedAt        plugin.TValue[*time.Time]
+}
+
+// createTencentcloudCloudauditTrack creates a new instance of this resource
+func createTencentcloudCloudauditTrack(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudCloudauditTrack{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.cloudaudit.track", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudCloudauditTrack) MqlName() string {
+	return "tencentcloud.cloudaudit.track"
+}
+
+func (c *mqlTencentcloudCloudauditTrack) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudCloudauditTrack) GetTrackId() *plugin.TValue[int64] {
+	return &c.TrackId
+}
+
+func (c *mqlTencentcloudCloudauditTrack) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTencentcloudCloudauditTrack) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlTencentcloudCloudauditTrack) GetActionType() *plugin.TValue[string] {
+	return &c.ActionType
+}
+
+func (c *mqlTencentcloudCloudauditTrack) GetResourceType() *plugin.TValue[string] {
+	return &c.ResourceType
+}
+
+func (c *mqlTencentcloudCloudauditTrack) GetEventNames() *plugin.TValue[[]any] {
+	return &c.EventNames
+}
+
+func (c *mqlTencentcloudCloudauditTrack) GetLogsAllEvents() *plugin.TValue[bool] {
+	return &c.LogsAllEvents
+}
+
+func (c *mqlTencentcloudCloudauditTrack) GetStorageType() *plugin.TValue[string] {
+	return &c.StorageType
+}
+
+func (c *mqlTencentcloudCloudauditTrack) GetStorageRegion() *plugin.TValue[string] {
+	return &c.StorageRegion
+}
+
+func (c *mqlTencentcloudCloudauditTrack) GetStorageName() *plugin.TValue[string] {
+	return &c.StorageName
+}
+
+func (c *mqlTencentcloudCloudauditTrack) GetStoragePrefix() *plugin.TValue[string] {
+	return &c.StoragePrefix
+}
+
+func (c *mqlTencentcloudCloudauditTrack) GetStorageAccountId() *plugin.TValue[string] {
+	return &c.StorageAccountId
+}
+
+func (c *mqlTencentcloudCloudauditTrack) GetCosBucket() *plugin.TValue[*mqlTencentcloudCosBucket] {
+	return plugin.GetOrCompute[*mqlTencentcloudCosBucket](&c.CosBucket, func() (*mqlTencentcloudCosBucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.cloudaudit.track", c.__id, "cosBucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudCosBucket), nil
+			}
+		}
+
+		return c.cosBucket()
+	})
+}
+
+func (c *mqlTencentcloudCloudauditTrack) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+// mqlTencentcloudCloudauditAudit for the tencentcloud.cloudaudit.audit resource
+type mqlTencentcloudCloudauditAudit struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTencentcloudCloudauditAuditInternal
+	Name                 plugin.TValue[string]
+	Enabled              plugin.TValue[bool]
+	ReadWriteAttribute   plugin.TValue[string]
+	CosRegion            plugin.TValue[string]
+	LogFilePrefix        plugin.TValue[string]
+	KmsEncryptionEnabled plugin.TValue[bool]
+	KmsRegion            plugin.TValue[string]
+	KmsKey               plugin.TValue[*mqlTencentcloudKmsKey]
+	CosBucketName        plugin.TValue[string]
+	CosBucket            plugin.TValue[*mqlTencentcloudCosBucket]
+}
+
+// createTencentcloudCloudauditAudit creates a new instance of this resource
+func createTencentcloudCloudauditAudit(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudCloudauditAudit{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.cloudaudit.audit", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudCloudauditAudit) MqlName() string {
+	return "tencentcloud.cloudaudit.audit"
+}
+
+func (c *mqlTencentcloudCloudauditAudit) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudCloudauditAudit) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTencentcloudCloudauditAudit) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlTencentcloudCloudauditAudit) GetReadWriteAttribute() *plugin.TValue[string] {
+	return &c.ReadWriteAttribute
+}
+
+func (c *mqlTencentcloudCloudauditAudit) GetCosRegion() *plugin.TValue[string] {
+	return &c.CosRegion
+}
+
+func (c *mqlTencentcloudCloudauditAudit) GetLogFilePrefix() *plugin.TValue[string] {
+	return &c.LogFilePrefix
+}
+
+func (c *mqlTencentcloudCloudauditAudit) GetKmsEncryptionEnabled() *plugin.TValue[bool] {
+	return &c.KmsEncryptionEnabled
+}
+
+func (c *mqlTencentcloudCloudauditAudit) GetKmsRegion() *plugin.TValue[string] {
+	return &c.KmsRegion
+}
+
+func (c *mqlTencentcloudCloudauditAudit) GetKmsKey() *plugin.TValue[*mqlTencentcloudKmsKey] {
+	return plugin.GetOrCompute[*mqlTencentcloudKmsKey](&c.KmsKey, func() (*mqlTencentcloudKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.cloudaudit.audit", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlTencentcloudCloudauditAudit) GetCosBucketName() *plugin.TValue[string] {
+	return &c.CosBucketName
+}
+
+func (c *mqlTencentcloudCloudauditAudit) GetCosBucket() *plugin.TValue[*mqlTencentcloudCosBucket] {
+	return plugin.GetOrCompute[*mqlTencentcloudCosBucket](&c.CosBucket, func() (*mqlTencentcloudCosBucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.cloudaudit.audit", c.__id, "cosBucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudCosBucket), nil
+			}
+		}
+
+		return c.cosBucket()
+	})
+}
+
+// mqlTencentcloudSsl for the tencentcloud.ssl resource
+type mqlTencentcloudSsl struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTencentcloudSslInternal
+	Certificates plugin.TValue[[]any]
+}
+
+// createTencentcloudSsl creates a new instance of this resource
+func createTencentcloudSsl(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudSsl{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.ssl", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudSsl) MqlName() string {
+	return "tencentcloud.ssl"
+}
+
+func (c *mqlTencentcloudSsl) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudSsl) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.ssl", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
+}
+
+// mqlTencentcloudSslCertificate for the tencentcloud.ssl.certificate resource
+type mqlTencentcloudSslCertificate struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlTencentcloudSslCertificateInternal it will be used here
+	CertificateId    plugin.TValue[string]
+	Alias            plugin.TValue[string]
+	Type             plugin.TValue[string]
+	Domain           plugin.TValue[string]
+	SubjectAltNames  plugin.TValue[[]any]
+	Status           plugin.TValue[string]
+	Source           plugin.TValue[string]
+	NotBefore        plugin.TValue[*time.Time]
+	NotAfter         plugin.TValue[*time.Time]
+	Expiring         plugin.TValue[bool]
+	Wildcard         plugin.TValue[bool]
+	EncryptAlgorithm plugin.TValue[string]
+	AutoRenewEnabled plugin.TValue[bool]
+	ProjectId        plugin.TValue[int64]
+	CreatedAt        plugin.TValue[*time.Time]
+	Tags             plugin.TValue[map[string]any]
+}
+
+// createTencentcloudSslCertificate creates a new instance of this resource
+func createTencentcloudSslCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudSslCertificate{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.ssl.certificate", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudSslCertificate) MqlName() string {
+	return "tencentcloud.ssl.certificate"
+}
+
+func (c *mqlTencentcloudSslCertificate) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudSslCertificate) GetCertificateId() *plugin.TValue[string] {
+	return &c.CertificateId
+}
+
+func (c *mqlTencentcloudSslCertificate) GetAlias() *plugin.TValue[string] {
+	return &c.Alias
+}
+
+func (c *mqlTencentcloudSslCertificate) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlTencentcloudSslCertificate) GetDomain() *plugin.TValue[string] {
+	return &c.Domain
+}
+
+func (c *mqlTencentcloudSslCertificate) GetSubjectAltNames() *plugin.TValue[[]any] {
+	return &c.SubjectAltNames
+}
+
+func (c *mqlTencentcloudSslCertificate) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlTencentcloudSslCertificate) GetSource() *plugin.TValue[string] {
+	return &c.Source
+}
+
+func (c *mqlTencentcloudSslCertificate) GetNotBefore() *plugin.TValue[*time.Time] {
+	return &c.NotBefore
+}
+
+func (c *mqlTencentcloudSslCertificate) GetNotAfter() *plugin.TValue[*time.Time] {
+	return &c.NotAfter
+}
+
+func (c *mqlTencentcloudSslCertificate) GetExpiring() *plugin.TValue[bool] {
+	return &c.Expiring
+}
+
+func (c *mqlTencentcloudSslCertificate) GetWildcard() *plugin.TValue[bool] {
+	return &c.Wildcard
+}
+
+func (c *mqlTencentcloudSslCertificate) GetEncryptAlgorithm() *plugin.TValue[string] {
+	return &c.EncryptAlgorithm
+}
+
+func (c *mqlTencentcloudSslCertificate) GetAutoRenewEnabled() *plugin.TValue[bool] {
+	return &c.AutoRenewEnabled
+}
+
+func (c *mqlTencentcloudSslCertificate) GetProjectId() *plugin.TValue[int64] {
+	return &c.ProjectId
+}
+
+func (c *mqlTencentcloudSslCertificate) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlTencentcloudSslCertificate) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
 }

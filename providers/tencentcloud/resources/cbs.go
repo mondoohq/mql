@@ -49,6 +49,9 @@ func (r *mqlTencentcloudCbs) disks() ([]any, error) {
 			}
 			disk := res2.(*mqlTencentcloudCbsDisk)
 			disk.cacheInstanceID = strVal(d.InstanceId)
+			if d.Encrypt != nil && *d.Encrypt {
+				disk.cacheKmsKeyID = strVal(d.KmsKeyId)
+			}
 			res = append(res, disk)
 		}
 		return res, nil
@@ -57,6 +60,7 @@ func (r *mqlTencentcloudCbs) disks() ([]any, error) {
 
 type mqlTencentcloudCbsDiskInternal struct {
 	cacheInstanceID string
+	cacheKmsKeyID   string
 }
 
 func cbsDiskArgs(region string, d *cbs.Disk) map[string]*llx.RawData {
@@ -117,4 +121,8 @@ func initTencentcloudCbsDisk(runtime *plugin.Runtime, args map[string]*llx.RawDa
 		},
 		selector[*mqlTencentcloudCbsDisk]{"diskId", func(d *mqlTencentcloudCbsDisk) any { return d.DiskId.Data }},
 	)
+}
+
+func (r *mqlTencentcloudCbsDisk) kmsKey() (*mqlTencentcloudKmsKey, error) {
+	return kmsKeyField(r.MqlRuntime, r.cacheKmsKeyID, &r.KmsKey)
 }

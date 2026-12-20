@@ -10,9 +10,17 @@ require (
 	github.com/stretchr/testify v1.12.1
 	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cam v1.3.234
 	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cbs v1.3.179
+	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cdb v1.3.234
+	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/clb v1.3.234
+	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cloudaudit v1.3.225
 	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common v1.3.235
 	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cvm v1.3.230
+	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/kms v1.3.231
+	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/postgres v1.3.235
+	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/ssl v1.3.206
+	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/tke v1.3.234
 	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/vpc v1.3.235
+	github.com/tencentyun/cos-go-sdk-v5 v0.7.77
 	go.mondoo.com/mql v0.0.0-00010101000000-000000000000
 )
 
@@ -37,6 +45,7 @@ require (
 	github.com/aws/smithy-go v1.31.2 // indirect
 	github.com/aymanbagabas/go-osc52/v2 v2.0.1 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
+	github.com/clbanning/mxj v1.8.4 // indirect
 	github.com/cloudflare/circl v1.6.5 // indirect
 	github.com/cockroachdb/errors v1.14.0 // indirect
 	github.com/cockroachdb/logtags v0.0.0-20241215232642-bb51bb14a506 // indirect
@@ -55,6 +64,7 @@ require (
 	github.com/gogo/protobuf v1.3.2 // indirect
 	github.com/golang-jwt/jwt/v5 v5.4.0 // indirect
 	github.com/golang/groupcache v0.0.0-20241129210726-2c02b8208cf8 // indirect
+	github.com/google/go-querystring v1.0.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/hashicorp/go-cleanhttp v0.5.2 // indirect
 	github.com/hashicorp/go-hclog v1.6.3 // indirect
@@ -69,6 +79,8 @@ require (
 	github.com/mattn/go-colorable v0.1.16 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/mitchellh/hashstructure/v2 v2.0.2 // indirect
+	github.com/mitchellh/mapstructure v1.5.0 // indirect
+	github.com/mozillazg/go-httpheader v0.2.1 // indirect
 	github.com/muesli/termenv v0.16.0 // indirect
 	github.com/oklog/run v1.2.0 // indirect
 	github.com/patrickmn/go-cache v2.1.0+incompatible // indirect
