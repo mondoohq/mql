@@ -293,6 +293,7 @@ PROVIDERS := \
 	oci \
 	okta \
 	ollama \
+	onepassword \
 	opcua \
 	openai \
 	opensearch \

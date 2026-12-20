@@ -1386,6 +1386,21 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"onepassword": {
+		Provider: &plugin.Provider{
+			Name:            "onepassword",
+			ID:              "go.mondoo.com/mql/providers/onepassword",
+			ConnectionTypes: []string{"onepassword"},
+			Connectors: []plugin.Connector{
+				{
+					Name:  "onepassword",
+					Use:   "onepassword",
+					Short: "a 1Password Business account",
+				},
+			},
+		},
+	},
+
 	"opcua": {
 		Provider: &plugin.Provider{
 			Name:            "opcua",

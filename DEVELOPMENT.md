@@ -340,6 +340,7 @@ use (
    ./mql/providers/oci
    ./mql/providers/okta
    ./mql/providers/ollama
+   ./mql/providers/onepassword
    ./mql/providers/opcua
    ./mql/providers/openai
    ./mql/providers/opensearch
