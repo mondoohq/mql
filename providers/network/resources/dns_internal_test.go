@@ -10,7 +10,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/network/connection"
 	"go.mondoo.com/mql/utils/syncx"
 )
 
@@ -295,6 +297,36 @@ func TestMxReportsAFailedLookup(t *testing.T) {
 	entries, err := d.mx(map[string]any{"MX": map[string]any{"type": "MX", "rCode": "NXDOMAIN"}})
 	require.NoError(t, err)
 	assert.Empty(t, entries)
+}
+
+func TestMxRecordSmtp(t *testing.T) {
+	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
+	runtime.Connection = connection.NewHostConnection(1, &inventory.Asset{}, &inventory.Config{Host: "example.com"})
+
+	mx := func(exchange string) *mqlDnsMxRecord {
+		return &mqlDnsMxRecord{
+			MqlRuntime: runtime,
+			Name:       plugin.TValue[string]{Data: "example.com", State: plugin.StateIsSet},
+			DomainName: plugin.TValue[string]{Data: exchange, State: plugin.StateIsSet},
+		}
+	}
+
+	// Measured: the MX exchange of gmail.com as the resolver returns it, with
+	// the trailing dot, 2026-12-20.
+	s, err := mx("gmail-smtp-in.l.google.com.").smtp()
+	require.NoError(t, err)
+	require.NotNil(t, s)
+	sock := s.Socket.Data
+	assert.Equal(t, "gmail-smtp-in.l.google.com", sock.Address.Data)
+	assert.Equal(t, int64(25), sock.Port.Data)
+	assert.Equal(t, "tcp", sock.Protocol.Data)
+
+	// Synthetic: a null MX (RFC 7505) names no server.
+	rec := mx(".")
+	s, err = rec.smtp()
+	require.NoError(t, err)
+	assert.Nil(t, s)
+	assert.True(t, rec.Smtp.IsNull())
 }
 
 func withStructuredErrors(t *testing.T, on bool) {

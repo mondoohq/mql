@@ -940,6 +940,11 @@ dns.mxRecord @defaults("domainName") {
   preference int
   // Domain name
   domainName string
+  // SMTP server this record names, on port 25
+  //
+  // Null for a null MX (RFC 7505, a domainName of "."), which says the
+  // domain accepts no mail.
+  smtp() smtp
 }
 
 // Encrypted Client Hello (ECH) configuration
