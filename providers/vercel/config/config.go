@@ -35,7 +35,8 @@ Examples:
   cnspec scan vercel --token <access_token> --team <team_slug_or_id>
 
 Notes:
-  If you set the VERCEL_TOKEN environment variable, you can omit the token flag.
+  If you set the VERCEL_TOKEN (or VERCEL_API_TOKEN) environment variable, or have
+  logged in with "vercel login", you can omit the token flag.
 `,
 			Discovery: []string{
 				connection.DiscoveryAll,
@@ -48,7 +49,7 @@ Notes:
 					Long:    "token",
 					Type:    plugin.FlagType_String,
 					Default: "",
-					Desc:    "Vercel API token for authentication",
+					Desc:    "Vercel API token for authentication (defaults to VERCEL_TOKEN, VERCEL_API_TOKEN, then the vercel login)",
 				},
 				{
 					Long:    "elevated-token",
