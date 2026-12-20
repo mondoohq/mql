@@ -218,6 +218,7 @@ To learn about Mondoo Platform, read the [Mondoo Platform docs](https://mondoo.c
 | Supabase organization         | `supabase`                 | `mql shell supabase --token TOKEN`                                                                                                              |
 | Tailscale organization        | `tailscale`                | `mql shell tailscale --token ACCESS_TOKEN`                                                                                                      |
 | Talos Linux node              | `talos`                    | `mql shell talos 10.5.0.2 --talosconfig talosconfig`                                                                                            |
+| Tencent Cloud accounts        | `tencentcloud`             | `mql shell tencentcloud --secret-id SECRET_ID --secret-key SECRET_KEY`                                                                          |
 | Terraform HCL                 | `terraform`                | `mql shell terraform HCL_FILE_OR_PATH`                                                                                                          |
 | Terraform plan                | `terraform plan`           | `mql shell terraform plan plan.json`                                                                                                            |
 | Terraform state               | `terraform state`          | `mql shell terraform state state.json`                                                                                                          |

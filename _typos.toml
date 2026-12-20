@@ -156,6 +156,10 @@ deactive = "deactive"
 # Documenting the operator set any other way would not match what a rule
 # actually compares on.
 nin = "nin"
+# Tencent Cloud CAM API and Go SDK field Deactived (StrategyInfo,
+# AttachPolicyInfo): the API's own spelling of "deactivated", so reads of it
+# and fixtures built from its documented responses cannot be renamed.
+deactived = "deactived"
 # Databricks Go SDK type name GetPrivateAccesRequest (missing the second "s").
 # The SDK's own spelling, so references to it cannot be renamed.
 acces = "acces"
