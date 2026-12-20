@@ -10,15 +10,11 @@ import (
 	"errors"
 	"io"
 	"math/big"
-	"net"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
-	"time"
-
-	"go.mondoo.com/mql/utils/multierr"
 )
 
 // tls12Curves are the elliptic curves a TLS 1.2 key exchange probe offers one
@@ -236,14 +232,11 @@ func (s *Tester) probeCurve12(curve string, hasRSA bool) *serverKeyExchange {
 // the groups in supported_groups (nil offers the default list), and reads the
 // server's answer up to ServerHelloDone.
 func (s *Tester) probeServerKeyExchange(suites []string, groups []string) (*serverKeyExchange, error) {
-	conn, err := net.DialTimeout(s.proto, s.target, probeDialTimeout)
+	conn, err := s.dialProbe()
 	if err != nil {
-		return nil, multierr.Wrap(err, "failed to connect to target")
-	}
-	defer conn.Close()
-	if err := conn.SetDeadline(time.Now().Add(probeResponseTimeout)); err != nil {
 		return nil, err
 	}
+	defer conn.Close()
 
 	hello, err := s.keyExchange12Hello(suites, groups)
 	if err != nil {

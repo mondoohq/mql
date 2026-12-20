@@ -221,6 +221,13 @@ tls @defaults("socket domainName") @global {
   socket socket
   // An optional domain name to test
   domainName string
+  // Application protocol that upgrades the connection to TLS, e.g. smtp
+  //
+  // Every handshake on the connection is preceded by that protocol's
+  // exchange, such as SMTP's EHLO and STARTTLS. Empty for an endpoint that
+  // speaks TLS from the first byte. Set when this connection is reached
+  // through `smtp.tls`.
+  startTls string
   // Raw TLS/SSL handshake findings for this connection
   //
   // Dict with the keys `versions`, `ciphers`, `extensions`, `groups`,
@@ -389,6 +396,13 @@ smtp @defaults("socket banner") @global {
   // offered here can carry the password in clear text. Empty when the server
   // offers AUTH only after STARTTLS, or not at all.
   plaintextAuthMechanisms() []string
+  // TLS connection the server negotiates after STARTTLS
+  //
+  // The versions, cipher suites, key exchange groups, and certificates the
+  // server offers once a client has sent EHLO and STARTTLS, for audits such
+  // as `smtp("mx.example.com").tls.versions.none(_ == "tls1.0")`.
+  // Null when the server does not offer STARTTLS.
+  tls() tls
 }
 
 // X.509 certificate bundle

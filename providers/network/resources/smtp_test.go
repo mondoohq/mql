@@ -5,15 +5,21 @@ package resources
 
 import (
 	"bufio"
+	"crypto/tls"
 	"errors"
 	"net"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/network/connection"
+	"go.mondoo.com/mql/utils/syncx"
 )
 
 // fakeSmtpServer accepts one connection, writes greeting, and answers each
@@ -186,4 +192,125 @@ func TestEhloName(t *testing.T) {
 	assert.Equal(t, "[192.0.2.10]", ehloName(&net.TCPAddr{IP: net.ParseIP("192.0.2.10")}))
 	assert.Equal(t, "[IPv6:2001:db8::1]", ehloName(&net.TCPAddr{IP: net.ParseIP("2001:db8::1")}))
 	assert.Equal(t, "[127.0.0.1]", ehloName(&net.UnixAddr{Name: "/tmp/x", Net: "unix"}))
+}
+
+// bufferedConn hands the TLS server any bytes the line reader already took.
+type bufferedConn struct {
+	net.Conn
+	r *bufio.Reader
+}
+
+func (c bufferedConn) Read(p []byte) (int, error) { return c.r.Read(p) }
+
+// startTLSServer accepts any number of connections and speaks SMTP up to
+// STARTTLS, then completes a TLS handshake with cert. offerStartTLS false
+// leaves STARTTLS out of the EHLO reply. It counts STARTTLS commands.
+func startTLSServer(t *testing.T, cert tls.Certificate, offerStartTLS bool) (string, *atomic.Int64) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { ln.Close() })
+	conf := &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
+
+	var startTLS atomic.Int64
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer conn.Close()
+				_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
+				if _, err := conn.Write([]byte("220 mx.test ESMTP\r\n")); err != nil {
+					return
+				}
+				r := bufio.NewReader(conn)
+				for {
+					line, err := r.ReadString('\n')
+					if err != nil {
+						return
+					}
+					verb, _, _ := strings.Cut(strings.TrimSpace(line), " ")
+					switch strings.ToUpper(verb) {
+					case "EHLO":
+						reply := "250-mx.test\r\n250 PIPELINING\r\n"
+						if offerStartTLS {
+							reply = "250-mx.test\r\n250-PIPELINING\r\n250 STARTTLS\r\n"
+						}
+						_, _ = conn.Write([]byte(reply))
+					case "STARTTLS":
+						startTLS.Add(1)
+						_, _ = conn.Write([]byte("220 2.0.0 ready to start TLS\r\n"))
+						_ = tls.Server(bufferedConn{conn, r}, conf).Handshake()
+						return
+					case "QUIT":
+						_, _ = conn.Write([]byte("221 bye\r\n"))
+						return
+					default:
+						_, _ = conn.Write([]byte("502 unknown\r\n"))
+					}
+				}
+			}()
+		}
+	}()
+	return ln.Addr().String(), &startTLS
+}
+
+func TestSmtpStartTLS(t *testing.T) {
+	// Synthetic: a server offering STARTTLS; Go's TLS client completes the
+	// handshake on the upgraded connection and receives the certificate.
+	addr, _ := startTLSServer(t, tlsCert(t, "mx.test", 7), true)
+	conn, err := dialTLSClient("tcp", addr, &tls.Config{InsecureSkipVerify: true}, smtpStartTLS)
+	require.NoError(t, err)
+	defer conn.Close()
+	certs := conn.ConnectionState().PeerCertificates
+	require.Len(t, certs, 1)
+	assert.Equal(t, "mx.test", certs[0].Subject.CommonName)
+
+	// Synthetic: a server that does not offer STARTTLS is not asked for it.
+	addr, starts := startTLSServer(t, tlsCert(t, "mx.test", 8), false)
+	_, err = dialTLSClient("tcp", addr, &tls.Config{InsecureSkipVerify: true}, smtpStartTLS)
+	require.ErrorIs(t, err, errNoStartTLS)
+	assert.Zero(t, starts.Load())
+}
+
+func TestSmtpTls(t *testing.T) {
+	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
+	runtime.Connection = connection.NewHostConnection(1, &inventory.Asset{}, &inventory.Config{Host: "127.0.0.1"})
+	smtpAt := func(addr string) *mqlSmtp {
+		r, err := NewResource(runtime, "smtp", map[string]*llx.RawData{"target": llx.StringData(addr)})
+		require.NoError(t, err)
+		return r.(*mqlSmtp)
+	}
+
+	// Synthetic: a TLS 1.2 and 1.3 server behind STARTTLS. Every probe of the
+	// handshake tester goes through STARTTLS, so it finds the versions; without
+	// the upgrade it would find none.
+	addr, starts := startTLSServer(t, tlsCert(t, "mx.test", 9), true)
+	s := smtpAt(addr)
+	conn, err := s.tls()
+	require.NoError(t, err)
+	require.NotNil(t, conn)
+	assert.Equal(t, "smtp", conn.StartTls.Data)
+	assert.Contains(t, conn.__id, "+starttls=smtp")
+
+	params, err := conn.params(conn.Socket.Data, conn.DomainName.Data)
+	require.NoError(t, err)
+	versions, err := conn.versions(params)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []any{"tls1.2", "tls1.3"}, versions)
+
+	_, err = conn.certificates(conn.Socket.Data, conn.DomainName.Data)
+	require.NoError(t, err)
+	require.Len(t, conn.Certificates.Data, 1)
+	assert.Greater(t, starts.Load(), int64(5))
+
+	// Synthetic: no STARTTLS offered, so there is no TLS connection to inspect.
+	addr, _ = startTLSServer(t, tlsCert(t, "mx.test", 10), false)
+	s = smtpAt(addr)
+	conn, err = s.tls()
+	require.NoError(t, err)
+	assert.Nil(t, conn)
+	assert.True(t, s.Tls.IsNull())
 }
