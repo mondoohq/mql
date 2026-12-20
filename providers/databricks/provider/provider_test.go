@@ -75,8 +75,9 @@ func TestParseCLI_WorkspacePlane(t *testing.T) {
 	require.NoError(t, err)
 	conf := res.Asset.Connections[0]
 
-	// No account id means a direct single-workspace connect.
-	assert.Equal(t, connection.PlaneWorkspace, conf.Options[connection.OptionPlane])
+	// Without an account id the connection decides the plane after loading
+	// the Databricks config file.
+	assert.Empty(t, conf.Options[connection.OptionPlane])
 	assert.Equal(t, "https://myworkspace.cloud.databricks.com", conf.Options[connection.OptionHost])
 	assert.Empty(t, conf.Options[connection.OptionAccountID])
 
@@ -123,4 +124,26 @@ func TestParseCLIWarehouseID(t *testing.T) {
 	require.NoError(t, err)
 	_, ok := res.Asset.Connections[0].Options[connection.OptionWarehouseID]
 	assert.False(t, ok, "no option without the flag or the variable")
+}
+
+func TestParseCLIProfileFlags(t *testing.T) {
+	// Synthetic: the profile, auth-type and config-file flags reach the options.
+	clearEnv(t)
+	s := &Service{Service: plugin.NewService()}
+
+	res, err := s.ParseCLI(&plugin.ParseCLIReq{
+		Connector: "databricks",
+		Flags: map[string]*llx.Primitive{
+			"profile":     llx.StringPrimitive("prod"),
+			"auth-type":   llx.StringPrimitive("databricks-cli"),
+			"config-file": llx.StringPrimitive("/etc/databrickscfg"),
+		},
+	})
+	require.NoError(t, err)
+	conf := res.Asset.Connections[0]
+	assert.Equal(t, "prod", conf.Options[connection.OptionProfile])
+	assert.Equal(t, "databricks-cli", conf.Options[connection.OptionAuthType])
+	assert.Equal(t, "/etc/databrickscfg", conf.Options[connection.OptionConfigFile])
+	assert.Empty(t, conf.Options[connection.OptionPlane])
+	assert.Empty(t, conf.Credentials)
 }

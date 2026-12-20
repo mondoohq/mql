@@ -8,6 +8,10 @@
           "type": "String"
         },
         {
+          "long": "auth-type",
+          "type": "String"
+        },
+        {
           "long": "client-id",
           "type": "String"
         },
@@ -16,7 +20,15 @@
           "type": "String"
         },
         {
+          "long": "config-file",
+          "type": "String"
+        },
+        {
           "long": "host",
+          "type": "String"
+        },
+        {
+          "long": "profile",
           "type": "String"
         },
         {
