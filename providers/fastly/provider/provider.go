@@ -6,7 +6,6 @@ package provider
 import (
 	"context"
 	"errors"
-	"os"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -55,7 +54,7 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 
 	token := flagString("api-token")
 	if token == "" {
-		token = os.Getenv(connection.EnvAPIKeyVar)
+		token = connection.TokenFromEnv()
 	}
 	if token != "" {
 		conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential("", token))

@@ -40,8 +40,9 @@ Examples:
   cnspec scan fastly --api-token <token>
 
 Notes:
-  If you set the FASTLY_API_KEY environment variable, you can omit the
-  --api-token flag. Set FASTLY_API_URL to reach a private API instance.
+  If you set the FASTLY_API_KEY or FASTLY_API_TOKEN (Fastly CLI) environment
+  variable, you can omit the --api-token flag. Set FASTLY_API_URL or
+  FASTLY_API_ENDPOINT (Fastly CLI) to reach a private API instance.
 `,
 			Discovery: []string{},
 			Flags: []plugin.Flag{
