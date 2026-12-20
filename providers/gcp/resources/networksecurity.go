@@ -219,7 +219,10 @@ func (g *mqlGcpProjectNetworkSecurityService) authorizationPolicies() ([]any, er
 	}
 
 	res := []any{}
-	err = nsSvc.Projects.Locations.AuthorizationPolicies.List(parent).Pages(ctx, func(page *networksecurity.ListAuthorizationPoliciesResponse) error {
+	err = nsSvc.Projects.Locations.AuthorizationPolicies.List(parent).ReturnPartialSuccess(true).Pages(ctx, func(page *networksecurity.ListAuthorizationPoliciesResponse) error {
+		for _, u := range page.Unreachable {
+			log.Warn().Str("location", u).Msg("could not list authorization policies in an unreachable location")
+		}
 		for _, p := range page.AuthorizationPolicies {
 			rules, err := convert.JsonToDictSlice(p.Rules)
 			if err != nil {

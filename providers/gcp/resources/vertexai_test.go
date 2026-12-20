@@ -210,11 +210,11 @@ func TestReasoningEngineDeploymentOf(t *testing.T) {
 	})
 }
 
-func TestReasoningEngineIdentityOf(t *testing.T) {
+func TestReasoningEngineEffectiveIdentityOf(t *testing.T) {
 	cases := []struct {
 		name string
 		body string
-		want reasoningEngineIdentity
+		want string
 	}{
 		// Synthetic: field names and values from the ReasoningEngineSpec of
 		// the Vertex AI v1 REST discovery document (revision 20261114); no
@@ -222,23 +222,14 @@ func TestReasoningEngineIdentityOf(t *testing.T) {
 		{
 			name: "agent identity",
 			body: `{"name":"projects/p/locations/us-central1/reasoningEngines/456","spec":{"identityType":"AGENT_IDENTITY","effectiveIdentity":"agents.global.org-1.system.id.goog/resources/aiplatform/projects/123/locations/us-central1/reasoningEngines/456"}}`,
-			want: reasoningEngineIdentity{
-				identityType:      "AGENT_IDENTITY",
-				effectiveIdentity: "agents.global.org-1.system.id.goog/resources/aiplatform/projects/123/locations/us-central1/reasoningEngines/456",
-			},
+			want: "agents.global.org-1.system.id.goog/resources/aiplatform/projects/123/locations/us-central1/reasoningEngines/456",
 		},
 		// Synthetic: a dedicated service account; effectiveIdentity is that
 		// account, not serviceAccount read back.
 		{
 			name: "service account",
-			body: `{"spec":{"identityType":"SERVICE_ACCOUNT","serviceAccount":"agent@p.iam.gserviceaccount.com","effectiveIdentity":"agent@p.iam.gserviceaccount.com"}}`,
-			want: reasoningEngineIdentity{identityType: "SERVICE_ACCOUNT", effectiveIdentity: "agent@p.iam.gserviceaccount.com"},
-		},
-		// Synthetic: no identity type set, running as the service agent.
-		{
-			name: "service agent default",
-			body: `{"spec":{"effectiveIdentity":"service-123@gcp-sa-aiplatform-re.googleapis.com"}}`,
-			want: reasoningEngineIdentity{effectiveIdentity: "service-123@gcp-sa-aiplatform-re.googleapis.com"},
+			body: `{"spec":{"identityType":"SERVICE_ACCOUNT","serviceAccount":"other@p.iam.gserviceaccount.com","effectiveIdentity":"agent@p.iam.gserviceaccount.com"}}`,
+			want: "agent@p.iam.gserviceaccount.com",
 		},
 		// Synthetic: an engine without a spec.
 		{name: "no spec", body: `{"name":"projects/p/locations/us-central1/reasoningEngines/1"}`},
@@ -247,10 +238,98 @@ func TestReasoningEngineIdentityOf(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var engine aiplatformrest.GoogleCloudAiplatformV1ReasoningEngine
 			require.NoError(t, json.Unmarshal([]byte(tc.body), &engine))
-			assert.Equal(t, tc.want, reasoningEngineIdentityOf(&engine))
+			assert.Equal(t, tc.want, reasoningEngineEffectiveIdentityOf(&engine))
 		})
 	}
-	assert.Equal(t, reasoningEngineIdentity{}, reasoningEngineIdentityOf(nil))
+	assert.Equal(t, "", reasoningEngineEffectiveIdentityOf(nil))
+}
+
+func TestReasoningEngineIdentityTypeOf(t *testing.T) {
+	// Synthetic: enum values from aiplatformpb v1.128.0.
+	assert.Equal(t, "AGENT_IDENTITY", reasoningEngineIdentityTypeOf(&aiplatformpb.ReasoningEngineSpec{
+		IdentityType: aiplatformpb.ReasoningEngineSpec_AGENT_IDENTITY,
+	}))
+	assert.Equal(t, "SERVICE_ACCOUNT", reasoningEngineIdentityTypeOf(&aiplatformpb.ReasoningEngineSpec{
+		IdentityType: aiplatformpb.ReasoningEngineSpec_SERVICE_ACCOUNT,
+	}))
+	// Synthetic: unspecified reads as empty, as the REST API reported it.
+	assert.Equal(t, "", reasoningEngineIdentityTypeOf(&aiplatformpb.ReasoningEngineSpec{}))
+	assert.Equal(t, "", reasoningEngineIdentityTypeOf(nil))
+}
+
+func TestReasoningEngineGitSource(t *testing.T) {
+	gitSpec := func(url, dir, rev string) *aiplatformpb.ReasoningEngineSpec {
+		return &aiplatformpb.ReasoningEngineSpec{
+			DeploymentSource: &aiplatformpb.ReasoningEngineSpec_SourceCodeSpec_{SourceCodeSpec: &aiplatformpb.ReasoningEngineSpec_SourceCodeSpec{
+				Source: &aiplatformpb.ReasoningEngineSpec_SourceCodeSpec_GitSource_{
+					GitSource: &aiplatformpb.ReasoningEngineSpec_SourceCodeSpec_GitSource{Url: url, Dir: dir, Revision: rev},
+				},
+			}},
+		}
+	}
+
+	t.Run("public repository on a branch", func(t *testing.T) {
+		// Synthetic: a public GitHub repository built from main.
+		d := reasoningEngineDeploymentOf(gitSpec("https://GitHub.com/example/agent.git", "agents/support", "main"), "p1")
+		assert.Equal(t, "github.com", d.gitSourceUrlHost)
+		assert.Equal(t, "https", d.gitSourceUrlScheme)
+		assert.Equal(t, "agents/support", d.gitSourceDirectory)
+		assert.Equal(t, "main", d.revision)
+		require.NotNil(t, d.revisionPinned)
+		assert.False(t, *d.revisionPinned)
+		assert.Empty(t, d.sourceRepository)
+	})
+
+	t.Run("public repository pinned to a commit", func(t *testing.T) {
+		// Synthetic: a full 40-digit commit SHA.
+		d := reasoningEngineDeploymentOf(gitSpec("https://github.com/example/agent", "", "9fceb02d0ae598e95dc970b74767f19372d61af8"), "p1")
+		require.NotNil(t, d.revisionPinned)
+		assert.True(t, *d.revisionPinned)
+	})
+
+	t.Run("developer connect on a tag", func(t *testing.T) {
+		// Synthetic: Developer Connect source at a tag, which can move.
+		spec := &aiplatformpb.ReasoningEngineSpec{
+			DeploymentSource: &aiplatformpb.ReasoningEngineSpec_SourceCodeSpec_{SourceCodeSpec: &aiplatformpb.ReasoningEngineSpec_SourceCodeSpec{
+				Source: &aiplatformpb.ReasoningEngineSpec_SourceCodeSpec_DeveloperConnectSource_{
+					DeveloperConnectSource: &aiplatformpb.ReasoningEngineSpec_SourceCodeSpec_DeveloperConnectSource{
+						Config: &aiplatformpb.ReasoningEngineSpec_SourceCodeSpec_DeveloperConnectConfig{Revision: "v1.2.0"},
+					},
+				},
+			}},
+		}
+		d := reasoningEngineDeploymentOf(spec, "p1")
+		require.NotNil(t, d.revisionPinned)
+		assert.False(t, *d.revisionPinned)
+		assert.Empty(t, d.gitSourceUrlHost)
+	})
+
+	t.Run("not from git", func(t *testing.T) {
+		// Synthetic: a container deployment has no revision to pin.
+		spec := &aiplatformpb.ReasoningEngineSpec{
+			DeploymentSource: &aiplatformpb.ReasoningEngineSpec_ContainerSpec_{ContainerSpec: &aiplatformpb.ReasoningEngineSpec_ContainerSpec{ImageUri: "x"}},
+		}
+		assert.Nil(t, reasoningEngineDeploymentOf(spec, "p1").revisionPinned)
+	})
+}
+
+func TestIsFullCommitSha(t *testing.T) {
+	// Synthetic: SHA-1 and SHA-256 commit ids, and refs that are not pins.
+	assert.True(t, isFullCommitSha("9fceb02d0ae598e95dc970b74767f19372d61af8"))
+	assert.True(t, isFullCommitSha("9FCEB02D0AE598E95DC970B74767F19372D61AF8"))
+	assert.True(t, isFullCommitSha("5e1c309dae7f45e0f39b1bf3ac3cd9db12e7d689a7ce4e0fbc7f1c3ddc8f5a1e"))
+	assert.False(t, isFullCommitSha("9fceb02"))
+	assert.False(t, isFullCommitSha("main"))
+	assert.False(t, isFullCommitSha("refs/heads/9fceb02d0ae598e95dc970b74767f19372d61a"))
+	assert.False(t, isFullCommitSha("9fceb02d0ae598e95dc970b74767f19372d61afg"))
+	assert.False(t, isFullCommitSha(""))
+}
+
+func TestServiceAccountEmailOf(t *testing.T) {
+	// Synthetic: both formats the BuildSpec.service_account comment allows.
+	assert.Equal(t, "build@p1.iam.gserviceaccount.com", serviceAccountEmailOf("projects/p1/serviceAccounts/build@p1.iam.gserviceaccount.com"))
+	assert.Equal(t, "build@p1.iam.gserviceaccount.com", serviceAccountEmailOf("build@p1.iam.gserviceaccount.com"))
+	assert.Equal(t, "", serviceAccountEmailOf(""))
 }
 
 func TestVertexaiRESTEndpoint(t *testing.T) {

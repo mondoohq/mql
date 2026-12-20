@@ -118,6 +118,7 @@ var validatedGCPPermissions = []string{
 	"batch.jobs.list",
 	"bigquery.bireservations.get",
 	"bigquery.capacityCommitments.list",
+	"bigquery.connections.get",
 	"bigquery.connections.getIamPolicy",
 	"bigquery.connections.list",
 	"bigquery.reservationAssignments.list",
