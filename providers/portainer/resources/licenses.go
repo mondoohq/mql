@@ -32,12 +32,13 @@ func (r *mqlPortainer) licenses() ([]any, error) {
 
 	licenses, err := conn.Client().ListLicenses()
 	if err != nil {
-		// Licensing is a Portainer Business/Enterprise feature; on Community
-		// Edition the endpoint is absent and returns an error. Degrade to an
-		// empty list rather than failing the whole scan, but log it so a real
-		// failure (auth, network) is still visible.
-		log.Warn().Err(err).Msg("could not list Portainer licenses; treating as none (expected on Community Edition)")
-		return []any{}, nil
+		if !plugin.StructuredErrors() {
+			// v13 behavior: any failure, the absent endpoint on Community
+			// Edition included, is reported as an empty list.
+			log.Warn().Err(err).Msg("could not list Portainer licenses; treating as none (expected on Community Edition)")
+			return []any{}, nil
+		}
+		return nil, licensesError(err)
 	}
 
 	res := make([]any, 0, len(licenses))

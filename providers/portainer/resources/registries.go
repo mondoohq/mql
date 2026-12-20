@@ -47,16 +47,17 @@ func (r *mqlPortainer) registries() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.PortainerConnection)
 
 	registries, err := conn.Registries()
-	if connection.IsForbidden(err) {
-		// Listing registries is administrator-only. A refusal is not evidence
-		// that the instance has none, so the field is null rather than an empty
-		// list an audit would read as a pass.
-		log.Debug().Msg("not permitted to list Portainer registries")
-		r.Registries.State = plugin.StateIsNull | plugin.StateIsSet
-		return nil, nil
-	}
 	if err != nil {
-		return nil, err
+		// Listing registries is administrator-only. A refusal is not evidence
+		// that the instance has none, so it is an error rather than an empty
+		// list an audit would read as a pass.
+		if !plugin.StructuredErrors() && connection.IsForbidden(err) {
+			// v13 behavior: the refusal is reported as null.
+			log.Debug().Msg("not permitted to list Portainer registries")
+			r.Registries.State = plugin.StateIsNull | plugin.StateIsSet
+			return nil, nil
+		}
+		return nil, refusalError(err)
 	}
 
 	res := make([]any, 0, len(registries))

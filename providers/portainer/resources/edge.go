@@ -70,11 +70,13 @@ func (r *mqlPortainer) edgeGroups() ([]any, error) {
 
 	groups, err := conn.EdgeGroups()
 	if err != nil {
-		// Edge Compute can be disabled on the instance, in which case the
-		// endpoint errors. Degrade to an empty list rather than failing the
-		// whole scan, while still logging genuine failures.
-		log.Warn().Err(err).Msg("could not list Portainer edge groups; treating as none (Edge Compute may be disabled)")
-		return []any{}, nil
+		if !plugin.StructuredErrors() {
+			// v13 behavior: any failure, a refusal or Edge Compute switched
+			// off included, is reported as an empty list.
+			log.Warn().Err(err).Msg("could not list Portainer edge groups; treating as none (Edge Compute may be disabled)")
+			return []any{}, nil
+		}
+		return nil, edgeError(err)
 	}
 
 	res := make([]any, 0, len(groups))
@@ -139,10 +141,13 @@ func (r *mqlPortainer) edgeStacks() ([]any, error) {
 
 	stacks, err := conn.Client().ListEdgeStacks()
 	if err != nil {
-		// As with edge groups, the endpoint errors when Edge Compute is
-		// disabled; degrade to an empty list instead of failing the scan.
-		log.Warn().Err(err).Msg("could not list Portainer edge stacks; treating as none (Edge Compute may be disabled)")
-		return []any{}, nil
+		if !plugin.StructuredErrors() {
+			// v13 behavior: any failure, a refusal or Edge Compute switched
+			// off included, is reported as an empty list.
+			log.Warn().Err(err).Msg("could not list Portainer edge stacks; treating as none (Edge Compute may be disabled)")
+			return []any{}, nil
+		}
+		return nil, edgeError(err)
 	}
 
 	res := make([]any, 0, len(stacks))
