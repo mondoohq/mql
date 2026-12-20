@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -104,13 +105,17 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 		token = string(x.Value)
 		log.Debug().Msg("loaded token from flag")
 	}
-	if token == "" && len(os.Getenv("GITHUB_TOKEN")) != 0 {
-		token = os.Getenv("GITHUB_TOKEN")
-		log.Debug().Msg("loaded token from GITHUB_TOKEN env variable")
+	if token == "" {
+		var name string
+		token, name = tokenFromEnv(os.Getenv, conf.Options[connection.OPTION_ENTERPRISE_URL])
+		if name != "" {
+			log.Debug().Str("source", name).Msg("loaded token from environment")
+		}
 	}
 	if token == "" && !isAppAuth {
 		return nil, errors.New("a valid GitHub authentication is required, pass --token '<yourtoken>', " +
-			"set GITHUB_TOKEN environment variable or provide GitHub App credentials")
+			"set the GH_TOKEN or GITHUB_TOKEN environment variable (GH_ENTERPRISE_TOKEN or " +
+			"GITHUB_ENTERPRISE_TOKEN for GitHub Enterprise Server) or provide GitHub App credentials")
 	}
 	if token != "" {
 		if isAppAuth {
@@ -288,4 +293,52 @@ func (s *Service) discover(conn *connection.GithubConnection) (*inventory.Invent
 	}
 
 	return resources.Discover(runtime, conf.Options)
+}
+
+// tokenFromEnv returns the token from the environment and the variable it came
+// from, in the order the GitHub CLI uses (go-gh pkg/auth): GH_TOKEN, then
+// GITHUB_TOKEN for github.com, a GHE.com tenancy or github.localhost;
+// GH_ENTERPRISE_TOKEN, then GITHUB_ENTERPRISE_TOKEN for a GitHub Enterprise
+// Server host. For a GitHub Enterprise Server host it then falls back to
+// GITHUB_TOKEN, which this provider has always read for every host.
+func tokenFromEnv(getenv func(string) string, enterpriseURL string) (string, string) {
+	names := []string{"GH_TOKEN", "GITHUB_TOKEN"}
+	if isEnterpriseServer(enterpriseURL) {
+		names = []string{"GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GITHUB_TOKEN"}
+	}
+	for _, name := range names {
+		if token := strings.TrimSpace(getenv(name)); token != "" {
+			return token, name
+		}
+	}
+	return "", ""
+}
+
+// isEnterpriseServer reports whether enterpriseURL points to a GitHub
+// Enterprise Server host rather than github.com, a GHE.com tenancy or
+// github.localhost, matching the GitHub CLI's IsEnterprise.
+func isEnterpriseServer(enterpriseURL string) bool {
+	enterpriseURL = strings.TrimSpace(enterpriseURL)
+	if enterpriseURL == "" {
+		return false
+	}
+	if !strings.Contains(enterpriseURL, "://") {
+		enterpriseURL = "https://" + enterpriseURL
+	}
+	u, err := url.Parse(enterpriseURL)
+	if err != nil {
+		return true
+	}
+	host := strings.ToLower(u.Hostname())
+	switch {
+	case host == "":
+		return false
+	case host == "github.com" || strings.HasSuffix(host, ".github.com"):
+		return false
+	case host == "github.localhost" || strings.HasSuffix(host, ".github.localhost"):
+		return false
+	case strings.HasSuffix(host, ".ghe.com"):
+		return false
+	}
+	return true
 }

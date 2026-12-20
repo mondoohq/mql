@@ -98,3 +98,37 @@ func TestParseCLI_AppPrivateKeyPathStillWorks(t *testing.T) {
 	assert.Equal(t, "/path/to/key.pem", conf.Options[connection.OPTION_APP_PRIVATE_KEY])
 	assert.Empty(t, conf.Credentials)
 }
+
+func TestTokenFromEnv(t *testing.T) {
+	// Synthetic: the GitHub CLI's variable order per host kind (go-gh pkg/auth).
+	all := map[string]string{
+		"GH_TOKEN":                "gh",
+		"GITHUB_TOKEN":            "github",
+		"GH_ENTERPRISE_TOKEN":     "gh-enterprise",
+		"GITHUB_ENTERPRISE_TOKEN": "github-enterprise",
+	}
+	tests := []struct {
+		name          string
+		env           map[string]string
+		enterpriseURL string
+		wantToken     string
+		wantName      string
+	}{
+		{"github.com, none set", map[string]string{}, "", "", ""},
+		{"github.com, GH_TOKEN first", all, "", "gh", "GH_TOKEN"},
+		{"github.com, GITHUB_TOKEN", map[string]string{"GITHUB_TOKEN": "github", "GH_ENTERPRISE_TOKEN": "x"}, "", "github", "GITHUB_TOKEN"},
+		{"github.com ignores enterprise tokens", map[string]string{"GH_ENTERPRISE_TOKEN": "x"}, "https://github.com", "", ""},
+		{"tenancy uses GH_TOKEN", all, "https://api.acme.ghe.com", "gh", "GH_TOKEN"},
+		{"enterprise server, GH_ENTERPRISE_TOKEN first", all, "https://github.example.com", "gh-enterprise", "GH_ENTERPRISE_TOKEN"},
+		{"enterprise server, GITHUB_ENTERPRISE_TOKEN", map[string]string{"GITHUB_ENTERPRISE_TOKEN": "github-enterprise", "GITHUB_TOKEN": "github"}, "github.example.com", "github-enterprise", "GITHUB_ENTERPRISE_TOKEN"},
+		{"enterprise server falls back to GITHUB_TOKEN", map[string]string{"GITHUB_TOKEN": "github", "GH_TOKEN": "gh"}, "https://github.example.com/api/v3", "github", "GITHUB_TOKEN"},
+		{"enterprise server ignores GH_TOKEN", map[string]string{"GH_TOKEN": "gh"}, "https://github.example.com", "", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			token, name := tokenFromEnv(func(k string) string { return tt.env[k] }, tt.enterpriseURL)
+			assert.Equal(t, tt.wantToken, token)
+			assert.Equal(t, tt.wantName, name)
+		})
+	}
+}

@@ -87,7 +87,7 @@ type githubConnectionOptions struct {
 	// Maps to OPTION_APP_PRIVATE_KEY
 	AppPrivateKeyFile string
 	AppPrivateKey     []byte
-	// Maps to OPTION_TOKEN or the environment variable GITHUB_TOKEN
+	// Maps to OPTION_TOKEN or the token environment variables (GH_TOKEN, GITHUB_TOKEN, ...)
 	Token string
 }
 
@@ -259,7 +259,7 @@ func (c *GithubConnection) Verify() error {
 	if err != nil {
 		if resp != nil && resp.StatusCode == 401 {
 			return errors.New(
-				"invalid GitHub token provided. check the value passed with the --token flag or the GITHUB_TOKEN environment variable",
+				"invalid GitHub token provided. check the value passed with the --token flag or the GH_TOKEN / GITHUB_TOKEN environment variable (GH_ENTERPRISE_TOKEN / GITHUB_ENTERPRISE_TOKEN for GitHub Enterprise Server)",
 			)
 		}
 		return err
@@ -311,7 +311,8 @@ func newGithubAppClient(opts githubConnectionOptions, clientOpts ...github.Clien
 func newGithubTokenClient(opts githubConnectionOptions, clientOpts ...github.ClientOptionsFunc) (*github.Client, error) {
 	// if we still have no token, error out
 	if opts.Token == "" {
-		return nil, errors.New("a valid GitHub token is required, pass --token '<yourtoken>' or set GITHUB_TOKEN environment variable")
+		return nil, errors.New("a valid GitHub token is required, pass --token '<yourtoken>' or set the GH_TOKEN or GITHUB_TOKEN environment variable " +
+			"(GH_ENTERPRISE_TOKEN or GITHUB_ENTERPRISE_TOKEN for GitHub Enterprise Server)")
 	}
 
 	ctx := context.Background()
