@@ -31,6 +31,75 @@ DOPPLER_TOKEN=TOKEN mql shell doppler
 > **Service Accounts**, give it a read-only workplace role (for example
 > Viewer), and generate an API token for it.
 
+## Workload identity federation
+
+On the Team and Enterprise plans, a service account can sign in with an OIDC
+token that the workload already holds (GitHub Actions, GitLab CI, CircleCI, a
+Kubernetes service account token) instead of a static API token. The provider
+sends the OIDC token and the identity ID to `POST /v3/auth/oidc` and uses the
+short-lived service account token it gets back.
+
+Arguments:
+
+- `--identity` - the ID of the service account identity.
+- `--identity-token-file` - path to a file with the OIDC token. The file is read
+  again for every exchange, so a CI system or Kubernetes can rotate it.
+
+`--token` cannot be combined with these flags. `DOPPLER_TOKEN` in the
+environment is ignored when they are set.
+
+The provider exchanges the OIDC token again a minute before the service account
+token's `expires_at`, or once after the API rejects it with a 401.
+
+### Set up the identity in Doppler
+
+1. Open the service account in the Doppler dashboard (**Team** > **Service
+   Accounts**) and give it a read-only workplace role, for example Viewer.
+2. Under **Service Account Identities**, choose **New Identity** and select
+   the OIDC provider, or enter its discovery URL.
+3. Set the audience and subject claims that Doppler checks. Both are
+   required. For GitHub Actions the subject looks like
+   `repo:<owner>/<repo>:ref:refs/heads/main`.
+4. Copy the identity ID that Doppler shows. It is not a secret.
+
+See [Service Account Identities](https://docs.doppler.com/docs/service-account-identities)
+and the [OIDC auth endpoint](https://docs.doppler.com/reference/auth-oidc).
+
+### GitHub Actions
+
+The job requests an OIDC token for the audience configured on the identity and
+writes it to a file:
+
+```yaml
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Get OIDC token
+        run: |
+          curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://github.com/my-org" \
+            | jq -r .value > "$RUNNER_TEMP/doppler-oidc-token"
+      - name: Scan Doppler
+        run: |
+          cnspec scan doppler \
+            --identity 00000000-0000-0000-0000-000000000000 \
+            --identity-token-file "$RUNNER_TEMP/doppler-oidc-token"
+```
+
+A GitHub OIDC token is valid for a few minutes. A scan that runs longer than
+the service account token needs a fresh OIDC token in the file when the
+provider exchanges again.
+
+### Command line
+
+```shell
+mql shell doppler --identity IDENTITY_ID --identity-token-file /path/to/oidc-token
+```
+
 ## Usage
 
 Open an interactive shell:
