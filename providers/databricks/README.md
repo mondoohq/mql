@@ -54,7 +54,9 @@ optional when it does. A profile with an account console host connects to the
 account and discovers its workspaces; a profile with a workspace host connects
 that workspace. Without `--profile`, flags, or `DATABRICKS_*` variables, the
 provider uses the CLI's default profile (`databricks auth switch`) or `DEFAULT`.
-A profile that is named but missing from the file is an error.
+A profile that is named but missing from the file is an error, and so is a
+`--host` (or `DATABRICKS_HOST`) that differs from the named profile's host: the
+profile's credentials are only sent to the host they were created for.
 
 - `--profile` selects the profile (`DATABRICKS_CONFIG_PROFILE`).
 - `--auth-type` forces one auth method, such as `pat`, `oauth-m2m`, or

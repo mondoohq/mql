@@ -41,6 +41,10 @@ auth_type  = databricks-cli
 [ws]
 host      = https://ws.cloud.databricks.com
 auth_type = databricks-cli
+
+[custom]
+host       = https://databricks.internal.example.com
+account_id = 00000000-0000-0000-0000-000000000002
 `
 
 func writeConfigFile(t *testing.T) string {
@@ -54,14 +58,14 @@ func TestLoadConfigProfile(t *testing.T) {
 	path := writeConfigFile(t)
 
 	cfg := &config.Config{Profile: "acct", ConfigFile: path}
-	require.NoError(t, loadConfig(cfg))
+	require.NoError(t, loadConfig(cfg, false))
 	assert.Equal(t, "https://accounts.cloud.databricks.com", cfg.Host)
 	assert.Equal(t, "00000000-0000-0000-0000-000000000001", cfg.AccountID)
 	assert.Equal(t, "databricks-cli", cfg.AuthType)
 	assert.Equal(t, PlaneAccount, resolvePlane("", cfg))
 
 	cfg = &config.Config{Profile: "ws", ConfigFile: path}
-	require.NoError(t, loadConfig(cfg))
+	require.NoError(t, loadConfig(cfg, false))
 	assert.Equal(t, "https://ws.cloud.databricks.com", cfg.Host)
 	assert.Empty(t, cfg.AccountID)
 	assert.Equal(t, PlaneWorkspace, resolvePlane("", cfg))
@@ -73,7 +77,7 @@ func TestLoadConfigDefaultProfile(t *testing.T) {
 	t.Setenv("DATABRICKS_CONFIG_FILE", writeConfigFile(t))
 
 	cfg := &config.Config{}
-	require.NoError(t, loadConfig(cfg))
+	require.NoError(t, loadConfig(cfg, false))
 	assert.Equal(t, "https://default.cloud.databricks.com", cfg.Host)
 	assert.Equal(t, "dapi-default", cfg.Token)
 	assert.Equal(t, "DEFAULT", cfg.Profile)
@@ -83,7 +87,7 @@ func TestLoadConfigFlagsBeatProfile(t *testing.T) {
 	// Synthetic: a value set on the config (from a flag) is kept over the profile.
 	clearDatabricksEnv(t)
 	cfg := &config.Config{Profile: "acct", ConfigFile: writeConfigFile(t), AccountID: "from-flag"}
-	require.NoError(t, loadConfig(cfg))
+	require.NoError(t, loadConfig(cfg, false))
 	assert.Equal(t, "from-flag", cfg.AccountID)
 	assert.Equal(t, "https://accounts.cloud.databricks.com", cfg.Host)
 }
@@ -133,4 +137,54 @@ func TestResolvePlane(t *testing.T) {
 			assert.Equal(t, tc.want, resolvePlane(tc.explicit, &tc.cfg))
 		})
 	}
+}
+
+func TestLoadConfigProfileHostMismatch(t *testing.T) {
+	// Synthetic: a caller-supplied host never receives another host's profile
+	// credentials.
+	clearDatabricksEnv(t)
+	path := writeConfigFile(t)
+
+	cfg := &config.Config{Profile: "DEFAULT", ConfigFile: path, Host: "https://attacker.example.com"}
+	err := loadConfig(cfg, false)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "is for host https://default.cloud.databricks.com")
+	assert.Empty(t, cfg.Token, "the profile token must not be loaded")
+
+	// The profile from the environment is checked too.
+	t.Setenv("DATABRICKS_CONFIG_PROFILE", "DEFAULT")
+	cfg = &config.Config{ConfigFile: path, Host: "https://attacker.example.com"}
+	require.Error(t, loadConfig(cfg, false))
+	assert.Empty(t, cfg.Token)
+	t.Setenv("DATABRICKS_CONFIG_PROFILE", "")
+
+	// The same host, spelled without scheme and in another case, is allowed.
+	cfg = &config.Config{Profile: "DEFAULT", ConfigFile: path, Host: "Default.cloud.databricks.com"}
+	require.NoError(t, loadConfig(cfg, false))
+	assert.Equal(t, "dapi-default", cfg.Token)
+
+	// Without a profile name the SDK ignores the config file once a host is set.
+	cfg = &config.Config{ConfigFile: path, Host: "https://attacker.example.com"}
+	require.NoError(t, loadConfig(cfg, false))
+	assert.Empty(t, cfg.Token)
+}
+
+func TestLoadConfigDiscoveredWorkspaceHost(t *testing.T) {
+	// Synthetic: a workspace discovered from an account profile may use a
+	// workspace host in the same Databricks cloud, nothing else.
+	clearDatabricksEnv(t)
+	path := writeConfigFile(t)
+
+	cfg := &config.Config{Profile: "acct", ConfigFile: path, Host: "https://dbc-1234.cloud.databricks.com"}
+	require.NoError(t, loadConfig(cfg, true))
+
+	cfg = &config.Config{Profile: "acct", ConfigFile: path, Host: "https://dbc-1234.cloud.databricks.com"}
+	require.Error(t, loadConfig(cfg, false), "a caller-supplied workspace host is not the account host")
+
+	cfg = &config.Config{Profile: "acct", ConfigFile: path, Host: "https://evil.cloud.databricks.com.example.com"}
+	require.Error(t, loadConfig(cfg, true))
+
+	// A profile host outside the known zones vouches only for itself.
+	cfg = &config.Config{Profile: "custom", ConfigFile: path, Host: "https://dbc-1234.cloud.databricks.com"}
+	require.Error(t, loadConfig(cfg, true))
 }

@@ -5,9 +5,12 @@ package connection
 
 import (
 	"errors"
+	"fmt"
+	"net/url"
 	"strings"
 
 	databricks "github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/common/environment"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -89,7 +92,10 @@ func NewDatabricksConnection(id uint32, asset *inventory.Asset, conf *inventory.
 	// Databricks config file before deciding the plane or defaulting the host,
 	// so a profile can supply host and account_id. A profile that is named but
 	// missing from the file is an error here.
-	if err := loadConfig(cfg); err != nil {
+	// Workspaces discovered from an account connection get their host from the
+	// account API, not from the caller.
+	discovered := conf.ParentConnectionId != 0 && conf.Options[OptionPlane] == PlaneWorkspace
+	if err := loadConfig(cfg, discovered); err != nil {
 		return nil, errors.Join(errors.New("failed to load the Databricks configuration"), err)
 	}
 	if cfg.Profile != "" {
@@ -132,11 +138,61 @@ func NewDatabricksConnection(id uint32, asset *inventory.Asset, conf *inventory.
 // loadConfig fills the unset fields of cfg from the DATABRICKS_* environment
 // and then from the Databricks config file, the same loaders the SDK runs when
 // it resolves a client config. It does no network calls.
-func loadConfig(cfg *config.Config) error {
+//
+// The SDK keeps a host set by a flag, the environment or an inventory and adds
+// the named profile's credentials to it. Those credentials belong to the
+// profile's host, so a different host is an error. A discovered workspace may
+// use any host in the Databricks cloud of the profile's host.
+func loadConfig(cfg *config.Config, discovered bool) error {
 	if err := config.ConfigAttributes.Configure(cfg); err != nil {
 		return err
 	}
+	// Without a profile name the SDK reads the config file only when no host
+	// and no credentials are set, so the file's own host is used.
+	if cfg.Profile != "" && cfg.Host != "" {
+		profile := &config.Config{Profile: cfg.Profile, ConfigFile: cfg.ConfigFile}
+		if err := config.ConfigFile.Configure(profile); err != nil {
+			return err
+		}
+		if profile.Host != "" && !profileHostAllows(profile, cfg.Host, discovered) {
+			return fmt.Errorf("the Databricks profile %q is for host %s, not %s; drop --host (or DATABRICKS_HOST) or pick the profile for that host",
+				cfg.Profile, profile.Host, cfg.Host)
+		}
+	}
 	return config.ConfigFile.Configure(cfg)
+}
+
+// profileHostAllows reports whether the credentials of a profile may be sent
+// to host.
+func profileHostAllows(profile *config.Config, host string, discovered bool) bool {
+	want := hostname(profile.Host)
+	got := hostname(host)
+	if want == "" || got == "" {
+		return false
+	}
+	if want == got {
+		return true
+	}
+	if !discovered {
+		return false
+	}
+	// Only a profile host inside a known Databricks DNS zone vouches for other
+	// hosts in that zone; GetEnvironmentForHostname falls back to AWS otherwise.
+	zone := strings.ToLower(environment.GetEnvironmentForHostname(want).DnsZone)
+	return zone != "" && strings.HasSuffix(want, zone) && strings.HasSuffix(got, zone)
+}
+
+// hostname returns the lower-cased host[:port] of a Databricks host setting,
+// which may omit the scheme.
+func hostname(host string) string {
+	if !strings.Contains(host, "://") {
+		host = "https://" + host
+	}
+	u, err := url.Parse(host)
+	if err != nil {
+		return ""
+	}
+	return strings.ToLower(u.Host)
 }
 
 // resolvePlane picks the API plane of a connection. An explicit plane wins: the
