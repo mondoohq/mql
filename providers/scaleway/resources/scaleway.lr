@@ -14,7 +14,7 @@ option root = "scaleway"
 // keys, applications, groups, and policies) are listed once. Zonal Instance
 // resources (servers, security groups, flexible IPs, volumes, and snapshots)
 // are collected from every zone the connection is scoped to, and each carries
-// its `zone`, as are Public Gateways. Regional resources (Object Storage
+// its `zone`, as are Public Gateways and load balancers. Regional resources (Object Storage
 // buckets, Container Registry namespaces, VPCs, Private Networks, and
 // Kubernetes Kapsule clusters) are collected from every region the connection
 // is scoped to, and each carries its `region`.
@@ -57,6 +57,8 @@ scaleway @root {
   publicGateways() []scaleway.vpc.publicGateway
   // Kubernetes Kapsule clusters in all regions
   k8sClusters() []scaleway.k8s.cluster
+  // Load balancers in all zones
+  loadBalancers() []scaleway.lb
 }
 
 // Scaleway organization account
@@ -716,6 +718,8 @@ private scaleway.vpc.privateNetwork @defaults("name region ipv4Subnet") {
   instanceServers() []scaleway.instance.server
   // Kubernetes Kapsule clusters attached to the Private Network
   k8sClusters() []scaleway.k8s.cluster
+  // Load balancers attached to the Private Network
+  loadBalancers() []scaleway.lb
   // Public Gateway attachments of the Private Network
   gatewayNetworks() []scaleway.vpc.gatewayNetwork
 }
@@ -958,4 +962,148 @@ private scaleway.k8s.pool @defaults("name nodeType size") {
   securityGroup() scaleway.instance.securityGroup
   // Private Network of the pool's nodes; null when the pool uses the cluster's Private Network
   privateNetwork() scaleway.vpc.privateNetwork
+}
+
+// Scaleway load balancer
+//
+// A zonal load balancer: its public IP addresses, type, status, the TLS
+// cipher suite compatibility level of its frontends, and its frontends,
+// backends, and certificates.
+private scaleway.lb @defaults("name zone ipAddresses") {
+  // Load balancer ID
+  id string
+  // Load balancer name
+  name string
+  // Description
+  description string
+  // Zone of the load balancer, for example fr-par-1
+  zone string
+  // Offer type, for example LB-S
+  type string
+  // Status
+  //
+  // One of ready, pending, stopped, error, locked, migrating, to_create, creating, to_delete, or deleting.
+  status string
+  // Tags
+  tags []string
+  // Public IP addresses of the load balancer
+  ipAddresses []string
+  // TLS cipher suite compatibility level of the frontends
+  //
+  // One of ssl_compatibility_level_modern (TLS 1.3 only), ssl_compatibility_level_intermediate, or
+  // ssl_compatibility_level_old (allows TLS 1.0 and 1.1).
+  sslCompatibilityLevel string
+  // When the load balancer was created
+  createdAt time
+  // When the load balancer was last updated
+  updatedAt time
+  // Project the load balancer belongs to
+  project() scaleway.project
+  // Frontends (listeners)
+  frontends() []scaleway.lb.frontend
+  // Backends (server pools)
+  backends() []scaleway.lb.backend
+  // TLS certificates
+  certificates() []scaleway.lb.certificate
+  // Private Networks the load balancer is attached to
+  privateNetworks() []scaleway.vpc.privateNetwork
+}
+
+// Scaleway load balancer frontend
+//
+// A listener on an inbound port: its TLS certificates, HTTP/3, access logs,
+// connection rate limit, ACLs, and the backend it forwards to.
+private scaleway.lb.frontend @defaults("name inboundPort tlsEnabled") {
+  // Frontend ID
+  id string
+  // Frontend name
+  name string
+  // Port the frontend listens on
+  inboundPort int
+  // Maximum client inactivity, in seconds; null if unset
+  clientTimeoutSeconds int
+  // Whether the frontend terminates TLS (it has at least one certificate)
+  tlsEnabled bool
+  // Whether HTTP/3 is enabled
+  http3Enabled bool
+  // Whether access logs are enabled
+  accessLogsEnabled bool
+  // Maximum new connections per second per client IP; null when not limited
+  connectionRateLimit int
+  // When the frontend was created
+  createdAt time
+  // When the frontend was last updated
+  updatedAt time
+  // Load balancer of the frontend
+  lb() scaleway.lb
+  // Backend the frontend forwards to
+  backend() scaleway.lb.backend
+  // TLS certificates served by the frontend
+  certificates() []scaleway.lb.certificate
+  // ACL rules, in evaluation order
+  //
+  // Each rule has name, index, and action (allow, deny, or redirect). A rule with a match condition also has
+  // ipSubnets, httpFilter, httpFilterValues, and invert; a rule without one applies to all traffic.
+  aclRules() []dict
+}
+
+// Scaleway load balancer backend
+//
+// A pool of servers traffic is forwarded to: protocol and port, proxy
+// protocol, whether the connection to the servers uses TLS and whether their
+// certificates are verified, and the server addresses.
+private scaleway.lb.backend @defaults("name forwardProtocol forwardPort") {
+  // Backend ID
+  id string
+  // Backend name
+  name string
+  // Protocol forwarded to the servers: tcp or http
+  forwardProtocol string
+  // Port forwarded to on the servers
+  forwardPort int
+  // Proxy protocol sent to the servers, for example proxy_protocol_none or proxy_protocol_v2
+  proxyProtocol string
+  // Whether the connection to the servers uses TLS
+  sslBridging bool
+  // Whether the servers' TLS certificates are not verified
+  ignoreSslServerVerify bool
+  // Server IP addresses
+  serverIps []string
+  // When the backend was created
+  createdAt time
+  // When the backend was last updated
+  updatedAt time
+  // Load balancer of the backend
+  lb() scaleway.lb
+}
+
+// Scaleway load balancer certificate
+//
+// A TLS certificate served by load balancer frontends: Let's Encrypt or
+// custom, common name and alternative names, validity, and status.
+private scaleway.lb.certificate @defaults("name commonName notAfter") {
+  // Certificate ID
+  id string
+  // Certificate name
+  name string
+  // Certificate type: letsencrypt or letsencryt (both spell Let's Encrypt; the API has sent each), or custom
+  type string
+  // Certificate status: pending, ready, or error
+  status string
+  // Status details; empty unless the status is error
+  statusDetails string
+  // Common name
+  commonName string
+  // Subject alternative names
+  subjectAlternativeNames []string
+  // Fingerprint
+  fingerprint string
+  // Start of the validity period
+  notBefore time
+  // End of the validity period
+  notAfter time
+  // When the certificate was created
+  createdAt time
+  // When the certificate was last updated
+  updatedAt time
 }
