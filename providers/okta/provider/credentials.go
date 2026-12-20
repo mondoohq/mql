@@ -148,20 +148,16 @@ func (s settingsSources) resolveSettings(flags map[string]*llx.Primitive) (*okta
 			return nil, err
 		}
 		if file != nil {
+			fileOrg, err := organizationFromURL(file.OrgURL)
+			if err != nil {
+				return nil, fmt.Errorf("invalid okta.client.orgUrl in %s: %w", path, err)
+			}
 			if res.organization == "" {
-				org, err := organizationFromURL(file.OrgURL)
-				if err != nil {
-					return nil, fmt.Errorf("invalid okta.client.orgUrl in %s: %w", path, err)
-				}
-				res.organization = org
+				res.organization = fileOrg
 			}
 			if res.token == "" && res.privateKey == "" && (file.Token != "" || file.PrivateKey != "") {
 				// A credential from this file may only go to the org the file
 				// names, never to an org passed as a flag or variable.
-				fileOrg, err := organizationFromURL(file.OrgURL)
-				if err != nil {
-					return nil, fmt.Errorf("invalid okta.client.orgUrl in %s: %w", path, err)
-				}
 				if fileOrg == "" {
 					return nil, fmt.Errorf("%s has credentials but no okta.client.orgUrl", path)
 				}
