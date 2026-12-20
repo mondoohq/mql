@@ -2151,6 +2151,22 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"workos": {
+		Provider: &plugin.Provider{
+			Name:            "workos",
+			ID:              "go.mondoo.com/mql/providers/workos",
+			ConnectionTypes: []string{"workos"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "workos",
+					Use:   "workos",
+					Short: "a WorkOS environment",
+				},
+			},
+		},
+	},
+
 	"yara": {
 		Provider: &plugin.Provider{
 			Name:            "yara",

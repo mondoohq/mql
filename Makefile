@@ -335,6 +335,7 @@ PROVIDERS := \
 	vllm \
 	vsphere \
 	weaviate \
+	workos \
 	yugabyte \
 	zendesk \
 	zoom
