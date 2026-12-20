@@ -1916,6 +1916,22 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"tfe": {
+		Provider: &plugin.Provider{
+			Name:            "tfe",
+			ID:              "go.mondoo.com/mql/providers/tfe",
+			ConnectionTypes: []string{"tfe"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "tfe",
+					Use:   "tfe",
+					Short: "an HCP Terraform or Terraform Enterprise instance",
+				},
+			},
+		},
+	},
+
 	"together": {
 		Provider: &plugin.Provider{
 			Name:            "together",

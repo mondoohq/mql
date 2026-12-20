@@ -1,0 +1,34 @@
+{
+  "data": [
+    {
+      "id": "polset-3yVQZvHzf5j3WRJ1",
+      "type": "policy-sets",
+      "attributes": {
+        "name": "production",
+        "description": "This set contains policies that should be checked on all production infrastructure workspaces.",
+        "kind": "sentinel",
+        "global": false,
+        "agent-enabled": true,
+        "policy-tool-version": "0.23.0",
+        "overridable": true,
+        "workspace-count": 1,
+        "policies-path": "/policy-sets/foo",
+        "versioned": true,
+        "vcs-repo": {
+          "branch": "main",
+          "identifier": "hashicorp/my-policy-sets",
+          "ingress-submodules": false,
+          "oauth-token-id": "ot-7Fr9d83jWsi8u23A"
+        },
+        "created-at": "2018-09-11T18:21:21.784Z",
+        "updated-at": "2018-09-11T18:21:21.784Z"
+      },
+      "relationships": {
+        "organization": { "data": { "id": "hashicorp", "type": "organizations" } },
+        "projects": { "data": [ { "id": "prj-AwfuCJTkdai4xj9w", "type": "projects" } ] },
+        "workspaces": { "data": [ { "id": "ws-2HRvNs49EWPjDqT1", "type": "workspaces" } ] },
+        "workspace-exclusions": { "data": [ { "id": "ws-FVVvzCDaykN1oHiw", "type": "workspaces" } ] }
+      }
+    }
+  ]
+}

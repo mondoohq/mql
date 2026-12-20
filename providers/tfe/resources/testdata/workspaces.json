@@ -1,0 +1,88 @@
+{
+  "data": [
+    {
+      "id": "ws-6jrRyVDv1J8zQMB5",
+      "type": "workspaces",
+      "attributes": {
+        "name": "workspace-1",
+        "auto-apply": false,
+        "auto-apply-run-trigger": false,
+        "execution-mode": "agent",
+        "terraform-version": "1.9.4",
+        "vcs-repo": null,
+        "tag-names": [],
+        "locked": true,
+        "resource-count": 10,
+        "speculative-enabled": true,
+        "working-directory": null,
+        "trigger-prefixes": [],
+        "queue-all-runs": false,
+        "description": null,
+        "created-at": "2024-09-04T18:28:34.483Z",
+        "updated-at": "2024-09-04T18:28:34.483Z",
+        "source-name": "terraform",
+        "auto-destroy-at": "2025-01-01T00:00:00.000Z",
+        "auto-destroy-activity-duration": "14d",
+        "inherits-project-auto-destroy": false
+      },
+      "relationships": {
+        "project": { "data": { "id": "prj-W6k9K23oSXRHGpj3", "type": "projects" } },
+        "current-run": { "data": { "id": "run-hjy7ndEkmCtn31ps", "type": "runs" } },
+        "ssh-key": { "data": { "id": "sshkey-GxrePWre1Ezug7aM", "type": "ssh-keys" } },
+        "organization": { "data": { "id": "hashicorp", "type": "organizations" } },
+        "effective-tag-bindings": { "data": [ { "id": "etb-env", "type": "effective-tag-bindings" }, { "id": "etb-team", "type": "effective-tag-bindings" } ] }
+      }
+    },
+    {
+      "id": "ws-2HRvNs49EWPjDqT1",
+      "type": "workspaces",
+      "attributes": {
+        "name": "production",
+        "auto-apply": true,
+        "execution-mode": "remote",
+        "terraform-version": "1.9.5",
+        "vcs-repo": {
+          "branch": "main",
+          "identifier": "hashicorp/infra",
+          "display-identifier": "hashicorp/infra",
+          "ingress-submodules": false,
+          "oauth-token-id": "ot-hmAyP66qk2AMVdbJ",
+          "repository-http-url": "https://github.com/hashicorp/infra",
+          "service-provider": "github"
+        },
+        "tag-names": ["prod"],
+        "locked": false,
+        "resource-count": 0,
+        "auto-destroy-at": null,
+        "inherits-project-auto-destroy": true
+      },
+      "relationships": {
+        "project": { "data": { "id": "prj-AwfuCJTkdai4xj9w", "type": "projects" } },
+        "current-run": { "data": null },
+        "ssh-key": { "data": null },
+        "organization": { "data": { "id": "hashicorp", "type": "organizations" } }
+      }
+    }
+  ],
+  "included": [
+    {
+      "id": "run-hjy7ndEkmCtn31ps",
+      "type": "runs",
+      "attributes": {
+        "status": "pending",
+        "source": "tfe-api",
+        "is-destroy": false,
+        "plan-only": false,
+        "has-changes": false,
+        "auto-apply": false,
+        "created-at": "2021-05-24T07:38:04.171Z",
+        "message": "Custom message"
+      }
+    },
+    { "id": "etb-env", "type": "effective-tag-bindings", "attributes": { "key": "env", "value": "dev" } },
+    { "id": "etb-team", "type": "effective-tag-bindings", "attributes": { "key": "owner" } }
+  ],
+  "meta": {
+    "pagination": { "current-page": 1, "next-page": null, "page-size": 20, "prev-page": null, "total-count": 2, "total-pages": 1 }
+  }
+}

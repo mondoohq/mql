@@ -321,6 +321,7 @@ PROVIDERS := \
 	talos \
 	tencentcloud \
 	terraform \
+	tfe \
 	together \
 	vault \
 	vcd \
