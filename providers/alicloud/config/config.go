@@ -30,13 +30,14 @@ var Config = plugin.Provider{
 			Short: "an Alibaba Cloud account",
 			Long: `Use the alicloud provider to query resources in an Alibaba Cloud account, including ECS instances, VPC networks, OSS buckets, RAM identities, and managed databases.
 
-Credentials are read from the flags below, then from the standard Alibaba Cloud environment variables (ALIBABA_CLOUD_ACCESS_KEY_ID, ALIBABA_CLOUD_ACCESS_KEY_SECRET, ALIBABA_CLOUD_SECURITY_TOKEN), then from the shared credentials file (~/.alibabacloud/credentials), and finally from an ECS instance RAM role when running inside Alibaba Cloud.
+Credentials are read from the flags below, then from the standard Alibaba Cloud environment variables (ALIBABA_CLOUD_ACCESS_KEY_ID, ALIBABA_CLOUD_ACCESS_KEY_SECRET, ALIBABA_CLOUD_SECURITY_TOKEN), then from workload identity federation (ALIBABA_CLOUD_OIDC_PROVIDER_ARN, ALIBABA_CLOUD_ROLE_ARN, ALIBABA_CLOUD_OIDC_TOKEN_FILE), then from the shared credentials file (~/.alibabacloud/credentials), and finally from an ECS instance RAM role when running inside Alibaba Cloud.
 
 Examples:
   cnspec shell alicloud --access-key-id <id> --access-key-secret <secret>
   cnspec scan alicloud --region cn-hangzhou
   cnspec scan alicloud --regions cn-hangzhou,ap-southeast-1
   cnspec scan alicloud --role-arn acs:ram::<uid>:role/<role-name> --access-key-id <id> --access-key-secret <secret>
+  cnspec scan alicloud --oidc-provider-arn acs:ram::<uid>:oidc-provider/<name> --role-arn acs:ram::<uid>:role/<role-name> --identity-token-file /path/to/token
 `,
 			MinArgs: 0,
 			MaxArgs: 0,
@@ -90,6 +91,18 @@ Examples:
 					Type:    plugin.FlagType_String,
 					Default: "",
 					Desc:    "Session name to use when assuming a RAM role",
+				},
+				{
+					Long:    "oidc-provider-arn",
+					Type:    plugin.FlagType_String,
+					Default: "",
+					Desc:    "RAM OIDC identity provider ARN for workload identity federation (acs:ram::<uid>:oidc-provider/<name>), used with --role-arn and --identity-token-file",
+				},
+				{
+					Long:    "identity-token-file",
+					Type:    plugin.FlagType_String,
+					Default: "",
+					Desc:    "File holding an OIDC identity token to exchange for STS credentials of --role-arn (read again on every exchange)",
 				},
 				{
 					Long:    "region",

@@ -103,6 +103,12 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 	if v := stringFlag(flags, "role-session-name"); v != "" {
 		conf.Options[connection.OptionRoleSessionName] = v
 	}
+	if v := stringFlag(flags, "oidc-provider-arn"); v != "" {
+		conf.Options[connection.OptionOIDCProviderArn] = v
+	}
+	if v := stringFlag(flags, "identity-token-file"); v != "" {
+		conf.Options[connection.OptionIdentityTokenFile] = v
+	}
 
 	// The access-key secret and STS token are secrets: carry them through the
 	// credential vault rather than the plaintext options map. Without the

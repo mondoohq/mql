@@ -13,8 +13,9 @@ Credentials are resolved in this order, stopping at the first that works:
 
 1. **CLI flags** — `--access-key-id`, `--access-key-secret`, `--sts-token`
 2. **Environment variables** — `ALIBABA_CLOUD_ACCESS_KEY_ID`, `ALIBABA_CLOUD_ACCESS_KEY_SECRET`, `ALIBABA_CLOUD_SECURITY_TOKEN` (the legacy `ALICLOUD_ACCESS_KEY` / `ALICLOUD_SECRET_KEY` names are also accepted)
-3. **Shared credentials file** — `~/.alibabacloud/credentials`
-4. **ECS instance RAM role** — when running on an ECS instance with a role attached
+3. **Workload identity federation** — `--oidc-provider-arn`, `--role-arn`, `--identity-token-file`, or `ALIBABA_CLOUD_OIDC_PROVIDER_ARN`, `ALIBABA_CLOUD_ROLE_ARN`, `ALIBABA_CLOUD_OIDC_TOKEN_FILE` (see below)
+4. **Shared credentials file** — `~/.alibabacloud/credentials`
+5. **ECS instance RAM role** — when running on an ECS instance with a role attached
 
 ### Access key
 
@@ -46,6 +47,72 @@ cnspec scan alicloud \
 export ALIBABA_CLOUD_SECURITY_TOKEN=<token>
 cnspec shell alicloud --access-key-id <id> --access-key-secret <secret>
 ```
+
+### Workload identity federation
+
+A workload that already holds an OIDC identity token (GitHub Actions, GitLab CI, a Kubernetes service account) can scan without a long-lived access key. The provider sends the token to STS [AssumeRoleWithOIDC](https://www.alibabacloud.com/help/en/ram/api-assumerolewithoidc) and gets temporary credentials for a RAM role. It reads the token file again before every exchange, so a runner or kubelet that rotates the file just works, and it exchanges again shortly before the STS credentials expire (one hour by default).
+
+Set up Alibaba Cloud once ([OIDC-based SSO overview](https://www.alibabacloud.com/help/en/ram/user-guide/overview-of-oidc-based-sso)):
+
+1. In RAM, [create an OIDC identity provider](https://www.alibabacloud.com/help/en/ram/manage-an-oidc-idp). For GitHub Actions the issuer URL is `https://token.actions.githubusercontent.com`; add the issuer's certificate thumbprint and a client ID, for example `mondoo`. The client ID must match the `aud` claim of the token.
+2. [Create a RAM role for the identity provider](https://www.alibabacloud.com/help/en/ram/user-guide/create-a-ram-role-for-a-trusted-idp) and grant it the read permissions listed under [Permissions](#permissions). Limit who can assume it with `oidc:sub` in the trust policy:
+
+```json
+{
+  "Version": "1",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Principal": { "Federated": "acs:ram::<uid>:oidc-provider/github" },
+      "Action": "sts:AssumeRole",
+      "Condition": {
+        "StringEquals": {
+          "oidc:iss": ["https://token.actions.githubusercontent.com"],
+          "oidc:aud": ["mondoo"],
+          "oidc:sub": ["repo:<org>/<repo>:ref:refs/heads/main"]
+        }
+      }
+    }
+  ]
+}
+```
+
+Then point the provider at the identity provider, the role, and the token file:
+
+```bash
+cnspec scan alicloud \
+  --oidc-provider-arn acs:ram::<uid>:oidc-provider/github \
+  --role-arn acs:ram::<uid>:role/<role-name> \
+  --identity-token-file /path/to/token
+```
+
+`--role-session-name` sets the session name (default `mondoo`). An access key next to `--oidc-provider-arn` or `--identity-token-file` is an error, so it is always clear which identity scanned.
+
+A GitHub Actions job requests a token with the client ID as audience and writes it to a file:
+
+```yaml
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Get an OIDC token for Alibaba Cloud
+        run: |
+          curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=mondoo" | jq -r .value > "$RUNNER_TEMP/alicloud-token"
+      - name: Scan
+        run: |
+          cnspec scan alicloud \
+            --oidc-provider-arn acs:ram::<uid>:oidc-provider/github \
+            --role-arn acs:ram::<uid>:role/<role-name> \
+            --identity-token-file "$RUNNER_TEMP/alicloud-token"
+```
+
+Without the flags the provider reads the same environment variables as the Alibaba Cloud SDKs: `ALIBABA_CLOUD_OIDC_PROVIDER_ARN`, `ALIBABA_CLOUD_ROLE_ARN`, `ALIBABA_CLOUD_OIDC_TOKEN_FILE` and, optionally, `ALIBABA_CLOUD_ROLE_SESSION_NAME`. On ACK with [RRSA](https://www.alibabacloud.com/help/en/ack/ack-managed-and-ack-dedicated/user-guide/use-rrsa-to-authorize-pods-to-access-different-cloud-services) enabled, the webhook injects these variables into the pod (the token audience, and so the client ID, is `sts.aliyuncs.com`), so `cnspec scan alicloud` needs no flags there. When an access key is also set in the environment, the access key wins, as before. `ALIBABA_CLOUD_STS_ENDPOINT` sets the STS endpoint, and `ALIBABA_CLOUD_STS_REGION` selects a regional one.
+
+A token that STS rejects (expired, wrong issuer or audience, unknown identity provider) is reported as unauthenticated; a role whose trust policy does not allow the token is reported as forbidden.
 
 ## Permissions
 
