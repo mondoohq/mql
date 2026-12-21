@@ -48,6 +48,17 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 	if v, ok := flags[connection.OPTION_API_SECRET]; ok && len(v.Value) != 0 {
 		secret = string(v.Value)
 	}
+	account := ""
+	if v, ok := flags[connection.OPTION_ACCOUNT]; ok && len(v.Value) != 0 {
+		account = string(v.Value)
+	}
+	// Resolve here, on the machine that runs the CLI and holds the exo CLI
+	// config, so the credentials travel with the inventory. The connection
+	// reads only the environment, never the exo CLI config.
+	key, secret, err := connection.ResolveCredentials(key, secret, account)
+	if err != nil {
+		return nil, err
+	}
 	if key != "" || secret != "" {
 		conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential(key, secret))
 	}
