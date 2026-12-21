@@ -58,6 +58,13 @@ digitalocean @root {
   //
   // Header values and credentials are never exposed.
   insightsLogExportDestinations() []digitalocean.insights.logExportDestination
+  // Resources with recorded Insights telemetry enablement (metrics, logs, and traces)
+  //
+  // Lists only resources for which an enablement was ever recorded. A
+  // resource absent from the list has never had a signal turned on or off.
+  insightsResources() []digitalocean.insights.resource
+  // Insights alert instances (firings of alert rules against resources), newest first
+  insightsAlertInstances() []digitalocean.insights.alertInstance
   // Agent Data Services workspaces in every region the service is offered in
   agentDataWorkspaces() []digitalocean.agentData.workspace
   // Agent Data Services access tokens in every region the service is offered in
@@ -70,6 +77,12 @@ digitalocean @root {
   // Team-wide consent for serverless inference. Null when the team has no
   // inference consent record.
   inferenceSignalsConsentEnabled() bool
+  // Signals export jobs (downloadable archives of agent conversation signals) created by the team
+  //
+  // Metadata only: download links are never read.
+  signalsExports() []digitalocean.signals.export
+  // Signals data deletion jobs requested by the team, newest first
+  signalsDeletions() []digitalocean.signals.deletion
   // Firewalls
   firewalls() []digitalocean.firewall
   // Managed databases
@@ -1031,6 +1044,152 @@ private digitalocean.insights.notificationChannel @defaults("name type ruleCount
   createdAt time
   // Time the channel was last updated
   updatedAt time
+}
+
+// Telemetry enablement of one resource in Insights
+//
+// Records whether metrics, logs, and traces are collected for the resource
+// named by `resourceUrn`, for example do:droplet:12345. `metricsEnabled`,
+// `logsEnabled`, and `tracesEnabled` are each null when no enablement was ever recorded for that signal, so a
+// droplet whose logs were explicitly turned off is
+// `digitalocean.insightsResources.where(productType == "droplet" && logsEnabled == false)`.
+// `droplet`, `database`, and `kubernetesCluster` resolve the URN.
+private digitalocean.insights.resource @defaults("resourceUrn metricsEnabled logsEnabled tracesEnabled") {
+  // URN of the resource, for example do:droplet:12345
+  resourceUrn string
+  // Product type of the resource, for example droplet or kubernetes
+  productType string
+  // Region slug of the resource; empty when the resource has no region
+  region string
+  // Whether metrics are collected; null when no metrics enablement was recorded
+  metricsEnabled bool
+  // Time the metrics enablement last changed; null when none was recorded
+  metricsChangedAt time
+  // Whether logs are collected; null when no logs enablement was recorded
+  logsEnabled bool
+  // Time the logs enablement last changed; null when none was recorded
+  logsChangedAt time
+  // Whether traces are collected; null when no traces enablement was recorded
+  tracesEnabled bool
+  // Time the traces enablement last changed; null when none was recorded
+  tracesChangedAt time
+  // Droplet the enablement applies to; null for other product types or a droplet no longer listed
+  droplet() digitalocean.droplet
+  // Managed database the enablement applies to; null for other product types or a cluster no longer listed
+  database() digitalocean.database
+  // Kubernetes cluster the enablement applies to; null for other product types or a cluster no longer listed
+  kubernetesCluster() digitalocean.kubernetes.cluster
+}
+
+// Insights alert instance
+//
+// Read-only record of an alert rule firing against a resource. `status`
+// is active while the threshold stays breached and resolved afterwards,
+// `severity` names the breached threshold, and `value` the observed metric
+// value. `rule` resolves the alert rule that fired, and `droplet`,
+// `database`, and `kubernetesCluster` the resource named by `resourceUrn`.
+// Critical alerts still firing are
+// `digitalocean.insightsAlertInstances.where(status == "active" && severity == "critical")`.
+private digitalocean.insights.alertInstance @defaults("id severity status resourceUrn triggeredAt") {
+  // Alert instance ID
+  id string
+  // Severity of the breached threshold, warning or critical
+  severity string
+  // Alert instance status, active or resolved
+  status string
+  // URN of the resource the alert fired for, for example do:droplet:12345
+  //
+  // Empty for alerts fired on signals not bound to a resource, such as
+  // Kubernetes pod or namespace alerts.
+  resourceUrn string
+  // Observed metric value that breached the threshold
+  value float
+  // Time the alert instance first fired
+  triggeredAt time
+  // Time the alert instance most recently fired
+  lastTriggeredAt time
+  // Time the alert instance resolved; null while it is active
+  resolvedAt time
+  // Time a notification for the alert instance was last sent; null when none was sent
+  lastNotifiedAt time
+  // Alert rule that fired; null when the rule is no longer listed
+  rule() digitalocean.insights.alertRule
+  // Droplet the alert fired for; null for other resources or a droplet no longer listed
+  droplet() digitalocean.droplet
+  // Managed database the alert fired for; null for other resources or a cluster no longer listed
+  database() digitalocean.database
+  // Kubernetes cluster the alert fired for; null for other resources or a cluster no longer listed
+  kubernetesCluster() digitalocean.kubernetes.cluster
+}
+
+// Signals export job
+//
+// Job that packages the Signals data of one hosted agent environment, or
+// of the team's serverless inference traffic, into a downloadable archive.
+// `status` is one of pending, processing, complete, or failed, `expiresAt`
+// reports when the download link stops working, and the filter fields
+// record which signals and sessions the export selected. `hostedAgentConfig`
+// resolves the environment that was exported. Download links are never
+// read.
+private digitalocean.signals.export @defaults("id status createdAt expiresAt") {
+  // Export job ID
+  id string
+  // Export job status, one of pending, processing, complete, or failed
+  status string
+  // ID of the hosted agent config (environment) whose data was exported; empty for inference exports
+  //
+  // Kept after the config itself is deleted, when hostedAgentConfig reads null.
+  environmentId string
+  // Hosted agent config whose data was exported; null for inference exports or a config no longer listed
+  hostedAgentConfig() digitalocean.hostedAgentConfig
+  // Signals session IDs the export is narrowed to; empty when it covers every session
+  filterSessionIds []string
+  // Signal types the export is narrowed to; empty when it covers every type
+  filterSignalTypes []string
+  // Signal category the export is narrowed to; empty when it covers every category
+  filterSignalCategory string
+  // Signal layer the export is narrowed to; empty when it covers every layer
+  filterSignalLayer string
+  // Whether the export is narrowed to concerning (true) or unconcerning (false) signals; null when it covers both
+  filterConcerning bool
+  // Start of the time window the export covers; null when the window is open
+  filterStartAt time
+  // End of the time window the export covers; null when the window is open
+  filterEndAt time
+  // Time the export job was created
+  createdAt time
+  // Time the export job completed; null while it is in progress
+  completedAt time
+  // Time the download link expires; null when none was issued
+  expiresAt time
+}
+
+// Signals data deletion job
+//
+// On-demand job that deletes Signals conversations, either of one hosted
+// agent environment (`type` agent) or of the team's serverless inference
+// traffic (`type` inference). `status` is one of queued, running, complete,
+// or failed. `hostedAgentConfig` resolves the environment whose data was
+// deleted, which may no longer be listed.
+private digitalocean.signals.deletion @defaults("id type status completedAt") {
+  // Deletion job ID
+  id string
+  // Scope of the deletion, agent or inference
+  type string
+  // Deletion job status, one of queued, running, complete, or failed
+  status string
+  // ID of the hosted agent config (environment) whose data was deleted; empty for inference deletions
+  //
+  // Kept after the config itself is deleted, when hostedAgentConfig reads null.
+  environmentId string
+  // Hosted agent config whose data was deleted; null for inference deletions or a config no longer listed
+  hostedAgentConfig() digitalocean.hostedAgentConfig
+  // Time the deletion job was created
+  createdAt time
+  // Time the deletion job started; null while it is queued
+  startedAt time
+  // Time the deletion job completed; null while it is queued or running
+  completedAt time
 }
 
 // Agent Data Services workspace

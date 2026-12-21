@@ -467,3 +467,47 @@ func (r *mqlDigitalocean) hostedAgentConnections() ([]any, error) {
 func (r *mqlDigitaloceanHostedAgentConnection) id() (string, error) {
 	return resourceID("digitalocean.hostedAgentConnection", r.Provider.Data, r.Id.Data)
 }
+
+// hostedAgentConfigByID resolves a hosted agent config from the team's
+// config listing, read once per scan.
+func (r *mqlDigitalocean) hostedAgentConfigByID(id string) (*mqlDigitaloceanHostedAgentConfig, error) {
+	r.hostedAgentConfigIndexOnce.Do(func() {
+		configs := r.GetHostedAgentConfigs()
+		if configs.Error != nil {
+			r.hostedAgentConfigIndexErr = configs.Error
+			return
+		}
+		idx := make(map[string]*mqlDigitaloceanHostedAgentConfig, len(configs.Data))
+		for _, c := range configs.Data {
+			mc := c.(*mqlDigitaloceanHostedAgentConfig)
+			idx[mc.Id.Data] = mc
+		}
+		r.hostedAgentConfigIndex = idx
+	})
+	if r.hostedAgentConfigIndexErr != nil {
+		return nil, r.hostedAgentConfigIndexErr
+	}
+	return r.hostedAgentConfigIndex[id], nil
+}
+
+// hostedAgentConfigRef resolves the config an id names, or null when the id
+// is empty or the listing no longer holds the config.
+func hostedAgentConfigRef(runtime *plugin.Runtime, id string, target *plugin.TValue[*mqlDigitaloceanHostedAgentConfig]) (*mqlDigitaloceanHostedAgentConfig, error) {
+	if id == "" {
+		target.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	parent, err := parentDigitalocean(runtime)
+	if err != nil {
+		return nil, err
+	}
+	c, err := parent.hostedAgentConfigByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if c == nil {
+		target.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return c, nil
+}

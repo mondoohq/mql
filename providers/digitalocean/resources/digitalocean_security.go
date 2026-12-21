@@ -142,6 +142,18 @@ type mqlDigitaloceanInternal struct {
 	logExportDestinationIndex     map[string]*mqlDigitaloceanInsightsLogExportDestination
 	logExportDestinationIndexErr  error
 
+	// insightsAlertRuleIndex maps alert rule id to rule, so an alert instance
+	// resolves the rule that fired from the listing.
+	insightsAlertRuleIndexOnce sync.Once
+	insightsAlertRuleIndex     map[string]*mqlDigitaloceanInsightsAlertRule
+	insightsAlertRuleIndexErr  error
+
+	// hostedAgentConfigIndex maps hosted agent config id to config, so a
+	// resource naming a config resolves it from the listing.
+	hostedAgentConfigIndexOnce sync.Once
+	hostedAgentConfigIndex     map[string]*mqlDigitaloceanHostedAgentConfig
+	hostedAgentConfigIndexErr  error
+
 	// agentDataRegions is the set of regions Agent Data Services is offered
 	// in, read once and shared by the workspace and token listings.
 	agentDataRegionsOnce sync.Once
