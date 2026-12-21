@@ -3462,6 +3462,9 @@ gcp.project.computeService.subnetwork @defaults("name") {
   // Purpose of the resource
   purpose string
   // GCP compute region this resource belongs to
+  //
+  // Only `name` is set when the project's region list does not include the
+  // region, which happens for some regions of an auto-mode network.
   region() gcp.project.computeService.region
   // Role of subnetwork
   role string
