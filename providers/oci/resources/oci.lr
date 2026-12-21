@@ -2441,8 +2441,9 @@ private oci.network.securityList @defaults("name") {
   // The rules covering a port whose source CIDR blocks, taken together, admit
   // the internet (`0.0.0.0/0`, `::/0`, or ranges as wide). ICMP rules do not
   // count, and neither does a rule whose source is only private address space
-  // (such as `10.0.0.0/8`). The list is judged on its own: a subnet that uses several security
-  // lists can open a port between them, which the subnet's exposure reports.
+  // (such as `10.0.0.0/8`). The list is judged on its own: a subnet that uses
+  // several security lists can open a port between them, which the subnet's
+  // exposure reports.
   internetIngressRules() []oci.network.securityRule
   // Whether this security list admits inbound traffic from the internet
   //
