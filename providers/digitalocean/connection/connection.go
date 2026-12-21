@@ -21,6 +21,10 @@ import (
 	"golang.org/x/oauth2"
 )
 
+// FunctionsAccessKeysEnv holds the Functions namespace access keys, as
+// <key-id>:<secret>, comma-separated.
+const FunctionsAccessKeysEnv = "DIGITALOCEAN_FUNCTIONS_ACCESS_KEYS"
+
 type DigitaloceanConnection struct {
 	plugin.Connection
 	Conf  *inventory.Config
@@ -130,7 +134,7 @@ func NewDigitaloceanConnection(id uint32, asset *inventory.Asset, conf *inventor
 	conn.spacesSecret = os.Getenv("DIGITALOCEAN_SPACES_SECRET")
 	conn.spacesRegion = os.Getenv("DIGITALOCEAN_SPACES_REGION")
 	conn.spacesClients = map[string]*s3.Client{}
-	conn.functionsAccessKeys = ParseFunctionsAccessKeys(os.Getenv("DIGITALOCEAN_FUNCTIONS_ACCESS_KEYS"))
+	conn.functionsAccessKeys = ParseFunctionsAccessKeys(os.Getenv(FunctionsAccessKeysEnv))
 
 	return conn, nil
 }

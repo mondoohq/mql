@@ -26,8 +26,6 @@ import (
 // an access key's secret is shown only when the key is created, so the
 // keys come from DIGITALOCEAN_FUNCTIONS_ACCESS_KEYS.
 
-const functionsAccessKeysEnv = "DIGITALOCEAN_FUNCTIONS_ACCESS_KEYS"
-
 // owAction is the summary an OpenWhisk `list actions` call returns. The
 // list omits the full exec block, so the runtime kind and web-export
 // posture come from annotations rather than dedicated fields.
@@ -89,7 +87,7 @@ func openWhiskWebUrl(apiHost, namespace, pkg, action string, webExported bool) s
 	if pkg == "" {
 		pkg = "default"
 	}
-	return strings.TrimRight(apiHost, "/") + "/api/v1/web/" + namespace + "/" + pkg + "/" + action
+	return strings.TrimRight(apiHost, "/") + "/api/v1/web/" + url.PathEscape(namespace) + "/" + url.PathEscape(pkg) + "/" + url.PathEscape(action)
 }
 
 func owString(v any) string {
@@ -156,7 +154,7 @@ func selectFunctionsAccessKey(namespace string, configured map[string]string, ns
 	if len(configured) == 0 {
 		return "", "", fmt.Errorf("listing functions in namespace %s needs a namespace access key: "+
 			"DigitalOcean retired the shared namespace credentials, and an access key's secret is only shown when the key is created. "+
-			"Set %s to <key-id>:<secret> (comma-separate keys for several namespaces)", namespace, functionsAccessKeysEnv)
+			"Set %s to <key-id>:<secret> (comma-separate keys for several namespaces)", namespace, connection.FunctionsAccessKeysEnv)
 	}
 	if nsKeyIDs == nil {
 		if len(configured) == 1 {
@@ -171,7 +169,7 @@ func selectFunctionsAccessKey(namespace string, configured map[string]string, ns
 			return id, secret, nil
 		}
 	}
-	return "", "", fmt.Errorf("listing functions in namespace %s needs a namespace access key: none of the keys in %s belongs to this namespace", namespace, functionsAccessKeysEnv)
+	return "", "", fmt.Errorf("listing functions in namespace %s needs a namespace access key: none of the keys in %s belongs to this namespace", namespace, connection.FunctionsAccessKeysEnv)
 }
 
 func (r *mqlDigitaloceanFunctionNamespace) accessKeys() ([]any, error) {

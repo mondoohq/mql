@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers/digitalocean/connection"
 )
 
 func TestOwTruthy(t *testing.T) {
@@ -71,7 +72,7 @@ func TestSelectFunctionsAccessKey(t *testing.T) {
 		_, _, err := selectFunctionsAccessKey("fn-1", nil, []string{"dof_v1_a"})
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "fn-1")
-		assert.Contains(t, err.Error(), functionsAccessKeysEnv)
+		assert.Contains(t, err.Error(), connection.FunctionsAccessKeysEnv)
 	})
 
 	t.Run("picks the key that belongs to the namespace", func(t *testing.T) {
