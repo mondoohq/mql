@@ -556,40 +556,6 @@ func (r *mqlDigitaloceanDatabaseTopic) cleanupPolicy() (string, error) {
 	return cfg.CleanupPolicy, nil
 }
 
-// databaseEngineHasLogicalDatabases reports whether a cluster of the engine
-// holds logical databases. The API documents that Caching (Redis) and Valkey
-// clusters have no database management; Kafka holds topics and OpenSearch
-// indexes, which are listed separately.
-func databaseEngineHasLogicalDatabases(engine string) bool {
-	switch engine {
-	case "redis", "valkey", "kafka", "opensearch":
-		return false
-	}
-	return true
-}
-
-func (r *mqlDigitaloceanDatabase) databaseNames() ([]any, error) {
-	if !databaseEngineHasLogicalDatabases(r.Engine.Data) {
-		return []any{}, nil
-	}
-	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
-	client := conn.Client()
-	dbID := r.Id.Data
-	dbs, err := paginate(context.Background(), func(ctx context.Context, opt *godo.ListOptions) ([]godo.DatabaseDB, *godo.Response, error) {
-		return client.Databases.ListDBs(ctx, dbID, opt)
-	})
-	if err != nil {
-		return nil, classifyDoError(err)
-	}
-	out := make([]any, 0, len(dbs))
-	for _, d := range dbs {
-		if d.Name != "" {
-			out = append(out, d.Name)
-		}
-	}
-	return out, nil
-}
-
 // databaseIndexArgs maps an OpenSearch index to its MQL fields. The
 // cross-cluster replication leader and the creation time are left out: the
 // API documents the creation time under a key the SDK does not decode.

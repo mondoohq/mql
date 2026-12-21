@@ -2249,9 +2249,6 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"digitalocean.database.topics": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanDatabase).GetTopics()).ToDataRes(types.Array(types.Resource("digitalocean.database.topic")))
 	},
-	"digitalocean.database.databaseNames": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlDigitaloceanDatabase).GetDatabaseNames()).ToDataRes(types.Array(types.String))
-	},
 	"digitalocean.database.indexes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanDatabase).GetIndexes()).ToDataRes(types.Array(types.Resource("digitalocean.database.index")))
 	},
@@ -7847,10 +7844,6 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"digitalocean.database.topics": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitaloceanDatabase).Topics, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
-		return
-	},
-	"digitalocean.database.databaseNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlDigitaloceanDatabase).DatabaseNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"digitalocean.database.indexes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -17906,7 +17899,6 @@ type mqlDigitaloceanDatabase struct {
 	SlowQueryLogEnabled              plugin.TValue[bool]
 	RequirePrimaryKey                plugin.TValue[bool]
 	Topics                           plugin.TValue[[]any]
-	DatabaseNames                    plugin.TValue[[]any]
 	Indexes                          plugin.TValue[[]any]
 }
 
@@ -18376,12 +18368,6 @@ func (c *mqlDigitaloceanDatabase) GetTopics() *plugin.TValue[[]any] {
 		}
 
 		return c.topics()
-	})
-}
-
-func (c *mqlDigitaloceanDatabase) GetDatabaseNames() *plugin.TValue[[]any] {
-	return plugin.GetOrCompute[[]any](&c.DatabaseNames, func() ([]any, error) {
-		return c.databaseNames()
 	})
 }
 

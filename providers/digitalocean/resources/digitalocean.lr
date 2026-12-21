@@ -1652,11 +1652,6 @@ digitalocean.database @defaults("id name engine") {
   //
   // Empty for other engines.
   topics() []digitalocean.database.topic
-  // Names of the logical databases on the cluster
-  //
-  // Empty for Caching (Redis), Valkey, Kafka, and OpenSearch clusters, which
-  // hold no logical databases.
-  databaseNames() []string
   // Indexes on the cluster (OpenSearch only)
   //
   // Empty for other engines.

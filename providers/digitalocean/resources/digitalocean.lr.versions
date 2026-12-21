@@ -391,7 +391,6 @@ digitalocean.database.createdAt 13.0.1
 digitalocean.database.dashboardConnectionHost 14.0.3
 digitalocean.database.dashboardConnectionPort 14.0.3
 digitalocean.database.dashboardConnectionSslEnabled 14.0.3
-digitalocean.database.databaseNames 14.15.2
 digitalocean.database.dbNames 13.1.7
 digitalocean.database.destructiveActionsRequireName 14.0.3
 digitalocean.database.engine 13.0.1

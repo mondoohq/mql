@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/digitalocean/godo"
+	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/digitalocean/connection"
@@ -102,6 +103,7 @@ func (r *mqlDigitaloceanNfs) kubernetesCluster() (*mqlDigitaloceanKubernetesClus
 		return nil, err
 	}
 	if c == nil {
+		log.Debug().Str("nfs", r.Id.Data).Str("cluster", id).Msg("digitalocean> NFS share names a managing Kubernetes cluster that no longer exists")
 		r.KubernetesCluster.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}

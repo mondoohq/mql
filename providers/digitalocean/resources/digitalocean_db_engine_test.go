@@ -105,28 +105,6 @@ func TestAdvancedParamBool(t *testing.T) {
 	}
 }
 
-// Synthetic: logical database names in the shape of the OpenAPI spec's databases response; no live account was checked.
-func TestDatabaseNames(t *testing.T) {
-	rt := statusRuntime(t, map[string]route{
-		"/v2/databases/db1/dbs": {200, `{"dbs":[{"name":"defaultdb"},{"name":"app"},{"name":""}]}`},
-	})
-	got, err := dbWithEngine(rt, "pg").databaseNames()
-	require.NoError(t, err)
-	assert.Equal(t, []any{"defaultdb", "app"}, got)
-}
-
-// Synthetic: the spec documents no database management for Caching and Valkey; those engines and Kafka and OpenSearch read empty without a call (the runtime answers 404 to any request).
-func TestDatabaseNamesGatedByEngine(t *testing.T) {
-	rt := statusRuntime(t, map[string]route{})
-	for _, engine := range []string{"redis", "valkey", "kafka", "opensearch"} {
-		got, err := dbWithEngine(rt, engine).databaseNames()
-		require.NoError(t, err, engine)
-		assert.Equal(t, []any{}, got, engine)
-	}
-	_, err := dbWithEngine(rt, "mysql").databaseNames()
-	assert.Error(t, err, "an engine with databases still asks the API")
-}
-
 // Synthetic: indexes in the shape of the OpenAPI spec's opensearch_indexes example; no live account was checked.
 func TestDatabaseIndexes(t *testing.T) {
 	rt := statusRuntime(t, map[string]route{
