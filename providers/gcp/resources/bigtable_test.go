@@ -8,9 +8,22 @@ import (
 	"time"
 
 	"cloud.google.com/go/bigtable"
+	"cloud.google.com/go/bigtable/admin/apiv2/adminpb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
+
+func TestBigtableCreateTimesFromInstances(t *testing.T) {
+	created := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	got := bigtableCreateTimesFromInstances([]*adminpb.Instance{
+		{Name: "projects/my-project/instances/new", CreateTime: timestamppb.New(created)},
+		// Instances created before August 2021 report {seconds: 0, nanos: 1}.
+		{Name: "projects/my-project/instances/old", CreateTime: &timestamppb.Timestamp{Seconds: 0, Nanos: 1}},
+		{Name: "projects/my-project/instances/unset"},
+	})
+	assert.Equal(t, map[string]time.Time{"new": created}, got)
+}
 
 func TestBigtableAutomatedBackupPolicyDict(t *testing.T) {
 	t.Run("no policy", func(t *testing.T) {
