@@ -106,6 +106,14 @@ func (r *mqlDatabricksApp) servicePrincipal() (*mqlDatabricksServicePrincipal, e
 	return sp, nil
 }
 
+func (r *mqlDatabricksApp) createdByUser() (*mqlDatabricksUser, error) {
+	return userField(r.MqlRuntime, r.Creator.Data, &r.CreatedByUser)
+}
+
+func (r *mqlDatabricksApp) createdByServicePrincipal() (*mqlDatabricksServicePrincipal, error) {
+	return servicePrincipalField(r.MqlRuntime, r.Creator.Data, &r.CreatedByServicePrincipal)
+}
+
 // workspaceServicePrincipal reads a service principal by SCIM id through the
 // workspace SCIM API. nil, nil means no id, or no principal with that id.
 func workspaceServicePrincipal(runtime *plugin.Runtime, id int64) (*mqlDatabricksServicePrincipal, error) {
@@ -131,22 +139,7 @@ func workspaceServicePrincipal(runtime *plugin.Runtime, id int64) (*mqlDatabrick
 	if sp == nil {
 		return nil, nil
 	}
-	res, err := CreateResource(runtime, "databricks.servicePrincipal", map[string]*llx.RawData{
-		"__id":          llx.StringData("databricks.servicePrincipal/" + sp.Id),
-		"id":            llx.StringData(sp.Id),
-		"applicationId": llx.StringData(sp.ApplicationId),
-		"displayName":   llx.StringData(sp.DisplayName),
-		"active":        llx.BoolData(sp.Active),
-		"externalId":    llx.StringData(sp.ExternalId),
-		"entitlements":  llx.ArrayData(complexValues(sp.Entitlements), types.String),
-		"roles":         llx.ArrayData(complexValues(sp.Roles), types.String),
-	})
-	if err != nil {
-		return nil, err
-	}
-	mqlSp := res.(*mqlDatabricksServicePrincipal)
-	mqlSp.cacheGroupIds = complexValueIds(sp.Groups)
-	return mqlSp, nil
+	return newMqlDatabricksServicePrincipal(runtime, *sp)
 }
 
 // appBindings returns the resources an app is bound to. For an app in a space

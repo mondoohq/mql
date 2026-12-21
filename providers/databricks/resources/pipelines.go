@@ -299,3 +299,19 @@ func (r *mqlDatabricksPipeline) clusters() ([]any, error) {
 	}
 	return out, nil
 }
+
+func (r *mqlDatabricksPipeline) createdByUser() (*mqlDatabricksUser, error) {
+	return userField(r.MqlRuntime, r.CreatorUserName.Data, &r.CreatedByUser)
+}
+
+func (r *mqlDatabricksPipeline) createdByServicePrincipal() (*mqlDatabricksServicePrincipal, error) {
+	return servicePrincipalField(r.MqlRuntime, r.CreatorUserName.Data, &r.CreatedByServicePrincipal)
+}
+
+func (r *mqlDatabricksPipeline) runAsUser() (*mqlDatabricksUser, error) {
+	return userField(r.MqlRuntime, r.RunAs.Data, &r.RunAsUser)
+}
+
+func (r *mqlDatabricksPipeline) runAsServicePrincipal() (*mqlDatabricksServicePrincipal, error) {
+	return servicePrincipalField(r.MqlRuntime, r.RunAs.Data, &r.RunAsServicePrincipal)
+}
