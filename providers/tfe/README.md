@@ -61,7 +61,7 @@ cnspec scan tfe --token TOKEN
 Organizations that do not require two-factor authentication:
 
 ```shell
-mql> tfe.organizations.where(collaboratorAuthPolicy != "two_factor_mandatory") { name twoFactorConformant }
+mql> tfe.organizations.where(twoFactorRequired != true) { name collaboratorAuthPolicy twoFactorConformant }
 ```
 
 Members of the owners team and their two-factor state:

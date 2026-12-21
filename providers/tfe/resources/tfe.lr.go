@@ -223,6 +223,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"tfe.organization.twoFactorConformant": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTfeOrganization).GetTwoFactorConformant()).ToDataRes(types.Bool)
 	},
+	"tfe.organization.twoFactorRequired": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTfeOrganization).GetTwoFactorRequired()).ToDataRes(types.Bool)
+	},
 	"tfe.organization.sessionTimeoutMinutes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTfeOrganization).GetSessionTimeoutMinutes()).ToDataRes(types.Int)
 	},
@@ -860,6 +863,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"tfe.organization.twoFactorConformant": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTfeOrganization).TwoFactorConformant, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tfe.organization.twoFactorRequired": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTfeOrganization).TwoFactorRequired, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"tfe.organization.sessionTimeoutMinutes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1843,6 +1850,7 @@ type mqlTfeOrganization struct {
 	CreatedAt                                         plugin.TValue[*time.Time]
 	CollaboratorAuthPolicy                            plugin.TValue[string]
 	TwoFactorConformant                               plugin.TValue[bool]
+	TwoFactorRequired                                 plugin.TValue[bool]
 	SessionTimeoutMinutes                             plugin.TValue[int64]
 	SessionRememberMinutes                            plugin.TValue[int64]
 	CostEstimationEnabled                             plugin.TValue[bool]
@@ -1925,6 +1933,10 @@ func (c *mqlTfeOrganization) GetCollaboratorAuthPolicy() *plugin.TValue[string] 
 
 func (c *mqlTfeOrganization) GetTwoFactorConformant() *plugin.TValue[bool] {
 	return &c.TwoFactorConformant
+}
+
+func (c *mqlTfeOrganization) GetTwoFactorRequired() *plugin.TValue[bool] {
+	return &c.TwoFactorRequired
 }
 
 func (c *mqlTfeOrganization) GetSessionTimeoutMinutes() *plugin.TValue[int64] {

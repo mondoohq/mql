@@ -167,6 +167,30 @@ func TestVcsRepoDict(t *testing.T) {
 	assert.NotContains(t, got, "oauthTokenId", "the token id is reachable as vcsOauthClient")
 }
 
+func TestURLWithoutUserinfo(t *testing.T) {
+	// Synthetic: VCS addresses with and without credentials written into them.
+	for in, want := range map[string]string{
+		"":                                    "",
+		"https://github.com":                  "https://github.com",
+		"https://api.github.com":              "https://api.github.com",
+		"https://gitlab.example.com:8443/api": "https://gitlab.example.com:8443/api",
+		"https://github.com/acme/infra":       "https://github.com/acme/infra",
+		"https://user:s3cret@git.example.com/acme/infra": "https://git.example.com/acme/infra",
+		"https://token@git.example.com":                  "https://git.example.com",
+		// An invalid port makes url.Parse fail; the fallback still drops the credential.
+		"https://user:s3cret@git.example.com:bad/acme": "https://git.example.com:bad/acme",
+		"user:s3cret@git.example.com":                  "git.example.com",
+		"mailto:ops@example.com":                       "example.com",
+		"git.example.com":                              "git.example.com",
+	} {
+		got := urlWithoutUserinfo(in)
+		assert.Equal(t, want, got, in)
+		if strings.Contains(in, "s3cret@") {
+			assert.NotContains(t, got, "s3cret", in)
+		}
+	}
+}
+
 func TestOrganizationAccessDict(t *testing.T) {
 	// Synthetic.
 	assert.Nil(t, organizationAccessDict(nil))
