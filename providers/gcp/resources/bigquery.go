@@ -833,6 +833,13 @@ func newMqlBigqueryTable(runtime *plugin.Runtime, table *bigquery.Table, metadat
 		}
 	}
 
+	// A table without an expiration has a zero ExpirationTime. Leave it null
+	// rather than rendering the zero time.
+	var expirationTime *time.Time
+	if !metadata.ExpirationTime.IsZero() {
+		expirationTime = &metadata.ExpirationTime
+	}
+
 	primaryKeyColumns := []any{}
 	foreignKeys := []any{}
 	if tc := metadata.TableConstraints; tc != nil {
@@ -889,7 +896,7 @@ func newMqlBigqueryTable(runtime *plugin.Runtime, table *bigquery.Table, metadat
 		"numLongTermBytes":               llx.IntData(metadata.NumLongTermBytes),
 		"numRows":                        llx.IntData(int64(metadata.NumRows)),
 		"type":                           llx.StringData(string(metadata.Type)),
-		"expirationTime":                 llx.TimeData(metadata.ExpirationTime),
+		"expirationTime":                 llx.TimeDataPtr(expirationTime),
 		"snapshotTime":                   llx.TimeDataPtr(snapshotTime),
 		"cloneTime":                      llx.TimeDataPtr(cloneTime),
 		"viewQuery":                      llx.StringData(metadata.ViewQuery),
