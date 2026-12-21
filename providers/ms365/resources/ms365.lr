@@ -2306,6 +2306,10 @@ private microsoft.conditionalAccess.policy.conditions @defaults("id applications
   userRiskLevels []string
   // Users, groups, and roles included in and excluded from the policy. Either users or clientApplications is required.
   users microsoft.conditionalAccess.policy.conditions.users
+  // Device filter the policy applies to or excludes
+  //
+  // Null when the policy sets no device filter.
+  devices microsoft.conditionalAccess.policy.conditions.devices
   // Insider risk levels included in the policy. The possible values are: minor, moderate, elevated, unknownFutureValue.
   insiderRiskLevels string
 }
@@ -2428,6 +2432,49 @@ private microsoft.conditionalAccess.policy.conditions.users @defaults("includeUs
   includeRolesRefs() []microsoft.rolemanagement.roledefinition
   // Roles excluded from scope of policy
   excludeRolesRefs() []microsoft.rolemanagement.roledefinition
+  // Guest and external users in scope of policy
+  //
+  // Null when the policy includes no guest or external user types.
+  includeGuestsOrExternalUsers microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers
+  // Guest and external users excluded from scope of policy
+  //
+  // Null when the policy excludes no guest or external user types.
+  excludeGuestsOrExternalUsers microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers
+}
+
+// Guest and external user types included in or excluded from a Conditional Access policy
+//
+// The guestOrExternalUserTypes list holds the user types in scope, for example
+// internalGuest, b2bCollaborationGuest, b2bCollaborationMember, b2bDirectConnectUser,
+// otherExternalUser, or serviceProvider. externalTenantsMembershipKind says whether
+// the condition covers all external tenants or only the ones in externalTenantIds.
+private microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers @defaults("guestOrExternalUserTypes externalTenantsMembershipKind") {
+  // Guest or external user types in scope
+  //
+  // Possible values are: none, internalGuest, b2bCollaborationGuest, b2bCollaborationMember, b2bDirectConnectUser, otherExternalUser, serviceProvider, unknownFutureValue.
+  guestOrExternalUserTypes []string
+  // Which external tenants the condition covers
+  //
+  // Possible values are: all, enumerated, unknownFutureValue. Null when the policy names no external tenants.
+  externalTenantsMembershipKind string
+  // IDs of the external tenants the condition covers
+  //
+  // Set when externalTenantsMembershipKind is enumerated, empty otherwise.
+  externalTenantIds []string
+}
+
+// Device filter of a Conditional Access policy
+//
+// The deviceFilterRule is a rule expression over device properties, for example
+// `device.trustType -eq "ServerAD"`. deviceFilterMode says whether devices matching
+// the rule are included in or excluded from the policy.
+private microsoft.conditionalAccess.policy.conditions.devices @defaults("deviceFilterMode deviceFilterRule") {
+  // Whether matching devices are included in or excluded from the policy
+  //
+  // Possible values are: include, exclude.
+  deviceFilterMode string
+  // Rule expression that selects the devices
+  deviceFilterRule string
 }
 
 // Locations included in and excluded from a Conditional Access policy

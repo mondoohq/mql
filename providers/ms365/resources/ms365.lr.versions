@@ -261,6 +261,13 @@ microsoft.conditionalAccess.policy.conditions.clientApplications.excludeServiceP
 microsoft.conditionalAccess.policy.conditions.clientApplications.excludeServicePrincipalsRefs 13.3.1
 microsoft.conditionalAccess.policy.conditions.clientApplications.includeServicePrincipals 11.1.38
 microsoft.conditionalAccess.policy.conditions.clientApplications.includeServicePrincipalsRefs 13.3.1
+microsoft.conditionalAccess.policy.conditions.devices 14.9.3
+microsoft.conditionalAccess.policy.conditions.devices.deviceFilterMode 14.9.3
+microsoft.conditionalAccess.policy.conditions.devices.deviceFilterRule 14.9.3
+microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers 14.9.3
+microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers.externalTenantIds 14.9.3
+microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers.externalTenantsMembershipKind 14.9.3
+microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers.guestOrExternalUserTypes 14.9.3
 microsoft.conditionalAccess.policy.conditions.id 11.1.38
 microsoft.conditionalAccess.policy.conditions.insiderRiskLevels 11.1.38
 microsoft.conditionalAccess.policy.conditions.locations 11.1.38
@@ -274,10 +281,12 @@ microsoft.conditionalAccess.policy.conditions.signInRiskLevels 11.1.38
 microsoft.conditionalAccess.policy.conditions.userRiskLevels 11.1.38
 microsoft.conditionalAccess.policy.conditions.users 11.1.38
 microsoft.conditionalAccess.policy.conditions.users.excludeGroupsRefs 13.3.1
+microsoft.conditionalAccess.policy.conditions.users.excludeGuestsOrExternalUsers 14.9.3
 microsoft.conditionalAccess.policy.conditions.users.excludeRolesRefs 13.3.1
 microsoft.conditionalAccess.policy.conditions.users.excludeUsers 11.1.38
 microsoft.conditionalAccess.policy.conditions.users.excludeUsersRefs 13.3.1
 microsoft.conditionalAccess.policy.conditions.users.includeGroupsRefs 13.3.1
+microsoft.conditionalAccess.policy.conditions.users.includeGuestsOrExternalUsers 14.9.3
 microsoft.conditionalAccess.policy.conditions.users.includeRolesRefs 13.3.1
 microsoft.conditionalAccess.policy.conditions.users.includeUsers 11.1.38
 microsoft.conditionalAccess.policy.conditions.users.includeUsersRefs 13.3.1
