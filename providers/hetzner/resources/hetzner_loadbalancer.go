@@ -27,7 +27,7 @@ func (r *mqlHetznerLoadBalancer) id() (string, error) {
 }
 
 func (h *mqlHetzner) loadBalancers() ([]any, error) {
-	items, err := h.allLoadBalancers()
+	items, err := h.selectedLoadBalancers()
 	if err != nil {
 		return nil, err
 	}

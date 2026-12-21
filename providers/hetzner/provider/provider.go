@@ -6,6 +6,7 @@ package provider
 import (
 	"context"
 	"errors"
+	"maps"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -17,6 +18,24 @@ import (
 )
 
 const DefaultConnectionType = "hetzner"
+
+// parseFlagsToFiltersOpts flattens the --filters key-value flag into the
+// connection options DiscoveryFiltersFromOpts reads back. Keys the provider
+// does not understand are dropped rather than stored, so a typo reads as a
+// filter that did nothing instead of one that looks accepted.
+func parseFlagsToFiltersOpts(flags map[string]*llx.Primitive) map[string]string {
+	opts := map[string]string{}
+	x, ok := flags["filters"]
+	if !ok || len(x.Map) == 0 {
+		return opts
+	}
+	for k, v := range x.Map {
+		if connection.IsFilterOpt(k) {
+			opts[k] = string(v.Value)
+		}
+	}
+	return opts
+}
 
 type Service struct {
 	*plugin.Service
@@ -49,8 +68,10 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 		conf.Options[connection.OPTION_CONTEXT] = string(v.Value)
 	}
 
+	maps.Copy(conf.Options, parseFlagsToFiltersOpts(flags))
+
 	// Discovery expands the project into specific child assets (firewalls,
-	// load balancers and Storage Boxes). Default to "auto" so a plain `hetzner` scan
+	// load balancers and Storage Boxes; servers only with "all" or "servers"). Default to "auto" so a plain `hetzner` scan
 	// surfaces per-resource assets alongside the project.
 	discoverTargets := []string{connection.DiscoveryAuto}
 	if v, ok := flags["discover"]; ok && len(v.Array) != 0 {

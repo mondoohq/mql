@@ -127,8 +127,17 @@ func missingIDErr(resource string) error {
 func paginate[T any](
 	list func(opts hcloud.ListOpts) ([]T, *hcloud.Response, error),
 ) ([]T, error) {
+	return paginateSelected("", list)
+}
+
+// paginateSelected is paginate with a label selector sent on every page, so the
+// API returns only the resources it matches.
+func paginateSelected[T any](
+	labelSelector string,
+	list func(opts hcloud.ListOpts) ([]T, *hcloud.Response, error),
+) ([]T, error) {
 	var out []T
-	opts := hcloud.ListOpts{Page: 1, PerPage: 50}
+	opts := hcloud.ListOpts{Page: 1, PerPage: 50, LabelSelector: labelSelector}
 	read := false
 	for {
 		page, resp, err := list(opts)

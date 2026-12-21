@@ -6,7 +6,6 @@ package resources
 import (
 	"strconv"
 
-	"github.com/hetznercloud/hcloud-go/v2/hcloud"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/hetzner/connection"
@@ -36,10 +35,31 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 		}
 	}
 
+	// The listers apply --filters, so discovery returns the same resources
+	// as the matching MQL lists.
+	h, err := hetznerNamespace(runtime)
+	if err != nil {
+		return nil, err
+	}
+
+	if stringx.Contains(targets, connection.DiscoveryServers) {
+		items, err := h.selectedServers()
+		if err != nil {
+			return nil, err
+		}
+		for _, s := range items {
+			idStr := strconv.FormatInt(s.ID, 10)
+			assets = append(assets, childAsset(
+				connection.ServerPlatform(),
+				c.NewServerIdentifier(idStr),
+				s.Name,
+				connection.OptionServer, idStr,
+			))
+		}
+	}
+
 	if stringx.Contains(targets, connection.DiscoveryFirewalls) {
-		items, err := paginate(func(opts hcloud.ListOpts) ([]*hcloud.Firewall, *hcloud.Response, error) {
-			return c.Client().Firewall.List(ctx(), hcloud.FirewallListOpts{ListOpts: opts})
-		})
+		items, err := h.selectedFirewalls()
 		if err != nil {
 			return nil, err
 		}
@@ -55,9 +75,7 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 	}
 
 	if stringx.Contains(targets, connection.DiscoveryLoadBalancers) {
-		items, err := paginate(func(opts hcloud.ListOpts) ([]*hcloud.LoadBalancer, *hcloud.Response, error) {
-			return c.Client().LoadBalancer.List(ctx(), hcloud.LoadBalancerListOpts{ListOpts: opts})
-		})
+		items, err := h.selectedLoadBalancers()
 		if err != nil {
 			return nil, err
 		}
@@ -73,9 +91,7 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 	}
 
 	if stringx.Contains(targets, connection.DiscoveryStorageBoxes) {
-		items, err := paginate(func(opts hcloud.ListOpts) ([]*hcloud.StorageBox, *hcloud.Response, error) {
-			return c.Client().StorageBox.List(ctx(), hcloud.StorageBoxListOpts{ListOpts: opts})
-		})
+		items, err := h.selectedStorageBoxes()
 		if err != nil {
 			return nil, err
 		}
@@ -106,15 +122,22 @@ func childConfig(conf *inventory.Config, parentID uint32, optKey, optVal string)
 	return cfg
 }
 
-// resolveDiscoveryTargets expands the "auto"/"all" aliases into the full
-// set of child-asset types the provider can split a project into.
+// resolveDiscoveryTargets expands the "auto" and "all" aliases.
+//
+// "auto" is what a plain scan discovers: firewalls, load balancers and
+// Storage Boxes. Servers are left out of it and come only with "all" or an
+// explicit "servers" target. "all" is every target.
 func resolveDiscoveryTargets(targets []string) []string {
-	if stringx.Contains(targets, connection.DiscoveryAll) || stringx.Contains(targets, connection.DiscoveryAuto) {
-		return []string{
-			connection.DiscoveryFirewalls,
-			connection.DiscoveryLoadBalancers,
-			connection.DiscoveryStorageBoxes,
-		}
+	if stringx.Contains(targets, connection.DiscoveryAll) {
+		return connection.DiscoveryAllTargets()
 	}
-	return targets
+	res := []string{}
+	for _, t := range targets {
+		if t == connection.DiscoveryAuto {
+			res = append(res, connection.DiscoveryAutoTargets()...)
+			continue
+		}
+		res = append(res, t)
+	}
+	return stringx.DedupStringArray(res)
 }

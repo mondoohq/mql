@@ -91,7 +91,7 @@ func TestInitsWithoutAnIDFail(t *testing.T) {
 	}
 }
 
-// The firewall, load balancer and Storage Box inits have a second source for
+// The server, firewall, load balancer and Storage Box inits have a second source for
 // the id: the discovered child asset the scan is connected to. The missing-id
 // error must only fire once that has been tried too. The Storage Box case is in
 // TestAssetIDArg, since its API is not served from the test endpoint.
@@ -109,6 +109,13 @@ func TestInitsFallBackToTheConnectedAsset(t *testing.T) {
 			option: connection.OptionFirewall,
 			path:   "/firewalls/7",
 			body:   `{"firewall":{"id":7,"name":"edge","rules":[],"applied_to":[],"labels":{}}}`,
+		},
+		{
+			name:   "server",
+			init:   initHetznerServer,
+			option: connection.OptionServer,
+			path:   "/servers/7",
+			body:   `{"server":{"id":7,"name":"web","status":"running","public_net":{},"private_net":[],"labels":{}}}`,
 		},
 		{
 			name:   "loadBalancer",

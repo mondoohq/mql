@@ -9,15 +9,31 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 )
 
-// Discovery targets. "auto" and "all" both expand to every specific
-// child-asset type the provider can split a project into.
+// Discovery targets. "all" expands to every specific child-asset type the
+// provider can split a project into; "auto", the default, to all of them but
+// servers.
 const (
 	DiscoveryAuto          = "auto"
 	DiscoveryAll           = "all"
 	DiscoveryFirewalls     = "firewalls"
 	DiscoveryLoadBalancers = "loadbalancers"
 	DiscoveryStorageBoxes  = "storageboxes"
+	DiscoveryServers       = "servers"
 )
+
+// DiscoveryAutoTargets returns the targets "auto" expands to.
+func DiscoveryAutoTargets() []string {
+	return []string{
+		DiscoveryFirewalls,
+		DiscoveryLoadBalancers,
+		DiscoveryStorageBoxes,
+	}
+}
+
+// DiscoveryAllTargets returns the targets "all" expands to.
+func DiscoveryAllTargets() []string {
+	return append([]string{DiscoveryServers}, DiscoveryAutoTargets()...)
+}
 
 // Connection options that scope a connection to a single discovered
 // sub-asset. When set, the connection represents that specific resource
@@ -28,6 +44,7 @@ const (
 	OptionFirewall     = "firewall"
 	OptionLoadBalancer = "loadbalancer"
 	OptionStorageBox   = "storagebox"
+	OptionServer       = "server"
 )
 
 func childPlatform(name, segment string) *inventory.Platform {
@@ -53,6 +70,11 @@ func StorageBoxPlatform() *inventory.Platform {
 	return childPlatform("hetzner-storagebox", "storagebox")
 }
 
+// ServerPlatform is a single Hetzner Cloud server.
+func ServerPlatform() *inventory.Platform {
+	return childPlatform("hetzner-server", "server")
+}
+
 // NewFirewallIdentifier builds the platform id for a firewall, anchored
 // on the project identifier so it stays stable and unique per project.
 func (c *HetznerConnection) NewFirewallIdentifier(id string) string {
@@ -71,6 +93,12 @@ func (c *HetznerConnection) NewStorageBoxIdentifier(id string) string {
 	return c.Identifier() + "/storagebox/" + id
 }
 
+// NewServerIdentifier builds the platform id for a server, anchored on the
+// project identifier.
+func (c *HetznerConnection) NewServerIdentifier(id string) string {
+	return c.Identifier() + "/server/" + id
+}
+
 // SubAssetPlatform reports the specific platform, platform id, and asset
 // name when this connection is scoped to a single discovered sub-asset.
 // Discovery names the asset after the resource; here only the id is known,
@@ -86,6 +114,9 @@ func (c *HetznerConnection) SubAssetPlatform() (*inventory.Platform, string, str
 	}
 	if id := opts[OptionStorageBox]; id != "" {
 		return StorageBoxPlatform(), c.NewStorageBoxIdentifier(id), id
+	}
+	if id := opts[OptionServer]; id != "" {
+		return ServerPlatform(), c.NewServerIdentifier(id), id
 	}
 	return nil, "", ""
 }

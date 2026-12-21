@@ -47,6 +47,10 @@ type HetznerConnection struct {
 
 	client *hcloud.Client
 	token  string
+
+	// Filters narrows the project lists that discovery and the top-level MQL
+	// lists return; see DiscoveryFilters.
+	Filters DiscoveryFilters
 }
 
 func NewHetznerConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*HetznerConnection, error) {
@@ -54,6 +58,7 @@ func NewHetznerConnection(id uint32, asset *inventory.Asset, conf *inventory.Con
 		Connection: plugin.NewConnection(id, asset),
 		Conf:       conf,
 		asset:      asset,
+		Filters:    DiscoveryFiltersFromOpts(conf.Options),
 	}
 
 	token, set, err := GetToken(conf)
