@@ -6,6 +6,7 @@ package resources
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 )
 
 // TestListOpenWhiskActions_Paginates verifies the hand-rolled OpenWhisk
@@ -95,6 +97,7 @@ func TestListOpenWhiskActions_ErrorStatus(t *testing.T) {
 	_, err := listOpenWhiskActions(context.Background(), srv.URL, "fn-1", "u", "k")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "403")
+	assert.True(t, errors.Is(err, llx.ErrForbidden))
 }
 
 // TestListOpenWhiskActions_RejectedKey confirms a 401 from the API host names
@@ -110,4 +113,5 @@ func TestListOpenWhiskActions_RejectedKey(t *testing.T) {
 	assert.Contains(t, err.Error(), "401")
 	assert.Contains(t, err.Error(), "fn-1")
 	assert.Contains(t, err.Error(), "dof_v1_key")
+	assert.True(t, errors.Is(err, llx.ErrUnauthenticated))
 }

@@ -153,7 +153,8 @@ func (c *DigitaloceanConnection) SpacesCredentials() (key, secret string, ok boo
 // ParseFunctionsAccessKeys reads a comma-separated list of Functions
 // namespace access keys, each written as `<key-id>:<secret>` the way
 // `doctl serverless connect --access-key` takes them. The secret is split
-// off at the first colon. Malformed entries are skipped.
+// off at the first colon. Malformed entries are skipped. With no usable
+// entry it returns nil: no keys are configured.
 func ParseFunctionsAccessKeys(v string) map[string]string {
 	keys := map[string]string{}
 	for _, entry := range strings.Split(v, ",") {
@@ -163,6 +164,9 @@ func ParseFunctionsAccessKeys(v string) map[string]string {
 			continue
 		}
 		keys[id] = secret
+	}
+	if len(keys) == 0 {
+		return nil
 	}
 	return keys
 }

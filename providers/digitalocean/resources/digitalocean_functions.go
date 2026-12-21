@@ -125,8 +125,12 @@ func listOpenWhiskActions(ctx context.Context, apiHost, namespace, keyID, secret
 			return nil, err
 		}
 		if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
-			return nil, fmt.Errorf("listing functions in namespace %s failed (%d): access key %s was rejected; check that it has not expired or been deleted: %s",
+			err := fmt.Errorf("listing functions in namespace %s failed (%d): access key %s was rejected; check that it has not expired or been deleted: %s",
 				namespace, resp.StatusCode, keyID, strings.TrimSpace(string(body)))
+			if resp.StatusCode == http.StatusUnauthorized {
+				return nil, llx.Unauthenticated(err)
+			}
+			return nil, llx.Forbidden(err)
 		}
 		if resp.StatusCode != http.StatusOK {
 			return nil, fmt.Errorf("listing functions in namespace %s failed (%d): %s", namespace, resp.StatusCode, strings.TrimSpace(string(body)))
@@ -152,9 +156,9 @@ func listOpenWhiskActions(ctx context.Context, apiHost, namespace, keyID, secret
 // configured key is used as is.
 func selectFunctionsAccessKey(namespace string, configured map[string]string, nsKeyIDs []string) (string, string, error) {
 	if len(configured) == 0 {
-		return "", "", fmt.Errorf("listing functions in namespace %s needs a namespace access key: "+
+		return "", "", llx.Unauthenticated(fmt.Errorf("listing functions in namespace %s needs a namespace access key: "+
 			"DigitalOcean retired the shared namespace credentials, and an access key's secret is only shown when the key is created. "+
-			"Set %s to <key-id>:<secret> (comma-separate keys for several namespaces)", namespace, connection.FunctionsAccessKeysEnv)
+			"Set %s to <key-id>:<secret> (comma-separate keys for several namespaces)", namespace, connection.FunctionsAccessKeysEnv))
 	}
 	if nsKeyIDs == nil {
 		if len(configured) == 1 {
@@ -169,7 +173,7 @@ func selectFunctionsAccessKey(namespace string, configured map[string]string, ns
 			return id, secret, nil
 		}
 	}
-	return "", "", fmt.Errorf("listing functions in namespace %s needs a namespace access key: none of the keys in %s belongs to this namespace", namespace, connection.FunctionsAccessKeysEnv)
+	return "", "", llx.Unauthenticated(fmt.Errorf("listing functions in namespace %s needs a namespace access key: none of the keys in %s belongs to this namespace", namespace, connection.FunctionsAccessKeysEnv))
 }
 
 func (r *mqlDigitaloceanFunctionNamespace) accessKeys() ([]any, error) {

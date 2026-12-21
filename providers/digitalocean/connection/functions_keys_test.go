@@ -9,8 +9,10 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+// Synthetic: malformed and edge-case entries; no target showed these.
 func TestParseFunctionsAccessKeys(t *testing.T) {
-	assert.Empty(t, ParseFunctionsAccessKeys(""))
+	assert.Nil(t, ParseFunctionsAccessKeys(""))
+	assert.Nil(t, ParseFunctionsAccessKeys("missing-secret,:no-id"), "no usable entry is no keys")
 
 	// The secret is split off at the first colon and may contain slashes.
 	got := ParseFunctionsAccessKeys(" dof_v1_a:/1x2y/3z , dof_v1_b:s:with:colons,missing-secret,:no-id,dof_v1_c: ")
