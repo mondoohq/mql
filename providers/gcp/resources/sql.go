@@ -463,7 +463,7 @@ func (g *mqlGcpProjectSqlService) instances() ([]any, error) {
 					"binaryLogEnabled":             llx.BoolData(s.BackupConfiguration.BinaryLogEnabled),
 					"enabled":                      llx.BoolData(s.BackupConfiguration.Enabled),
 					"location":                     llx.StringData(s.BackupConfiguration.Location),
-					"pointInTimeRecoveryEnabled":   llx.BoolData(s.BackupConfiguration.PointInTimeRecoveryEnabled),
+					"pointInTimeRecoveryEnabled":   llx.BoolData(sqlPointInTimeRecoveryEnabled(instance.DatabaseVersion, s.BackupConfiguration)),
 					"startTime":                    llx.StringData(s.BackupConfiguration.StartTime),
 					"transactionLogRetentionDays":  llx.IntData(s.BackupConfiguration.TransactionLogRetentionDays),
 					"transactionalLogStorageState": llx.StringData(s.BackupConfiguration.TransactionalLogStorageState),
@@ -1615,6 +1615,20 @@ func sqlFlagOn(flags map[string]any, name string) bool {
 		}
 	}
 	return false
+}
+
+// sqlPointInTimeRecoveryEnabled reports whether point-in-time recovery is on.
+// The API's pointInTimeRecoveryEnabled field applies to PostgreSQL and SQL
+// Server only. MySQL turns point-in-time recovery on through binary logging,
+// which requires automated backups.
+func sqlPointInTimeRecoveryEnabled(databaseVersion string, bc *sqladmin.BackupConfiguration) bool {
+	if bc == nil {
+		return false
+	}
+	if bc.PointInTimeRecoveryEnabled {
+		return true
+	}
+	return strings.HasPrefix(databaseVersion, "MYSQL") && bc.Enabled && bc.BinaryLogEnabled
 }
 
 func (g *mqlGcpProjectSqlServiceInstance) backupConfigurationEnabled() (bool, error) {
