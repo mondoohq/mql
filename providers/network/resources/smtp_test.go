@@ -19,6 +19,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/network/connection"
+	"go.mondoo.com/mql/providers/network/resources/tlsshake/starttls"
 	"go.mondoo.com/mql/utils/syncx"
 )
 
@@ -188,12 +189,6 @@ func TestAuthMechanisms(t *testing.T) {
 	assert.Nil(t, authMechanisms(map[string]string{"STARTTLS": ""}))
 }
 
-func TestEhloName(t *testing.T) {
-	assert.Equal(t, "[192.0.2.10]", ehloName(&net.TCPAddr{IP: net.ParseIP("192.0.2.10")}))
-	assert.Equal(t, "[IPv6:2001:db8::1]", ehloName(&net.TCPAddr{IP: net.ParseIP("2001:db8::1")}))
-	assert.Equal(t, "[127.0.0.1]", ehloName(&net.UnixAddr{Name: "/tmp/x", Net: "unix"}))
-}
-
 // bufferedConn hands the TLS server any bytes the line reader already took.
 type bufferedConn struct {
 	net.Conn
@@ -257,11 +252,19 @@ func startTLSServer(t *testing.T, cert tls.Certificate, offerStartTLS bool) (str
 	return ln.Addr().String(), &startTLS
 }
 
+// smtpUpgrade is the SMTP exchange the tls resource runs before a handshake.
+func smtpUpgrade(t *testing.T) func(net.Conn) error {
+	t.Helper()
+	fn, err := starttls.Upgrade(starttls.SMTP)
+	require.NoError(t, err)
+	return fn
+}
+
 func TestSmtpStartTLS(t *testing.T) {
 	// Synthetic: a server offering STARTTLS; Go's TLS client completes the
 	// handshake on the upgraded connection and receives the certificate.
 	addr, _ := startTLSServer(t, tlsCert(t, "mx.test", 7), true)
-	conn, err := dialTLSClient("tcp", addr, &tls.Config{InsecureSkipVerify: true}, smtpStartTLS)
+	conn, err := dialTLSClient("tcp", addr, &tls.Config{InsecureSkipVerify: true}, smtpUpgrade(t))
 	require.NoError(t, err)
 	defer conn.Close()
 	certs := conn.ConnectionState().PeerCertificates
@@ -270,8 +273,8 @@ func TestSmtpStartTLS(t *testing.T) {
 
 	// Synthetic: a server that does not offer STARTTLS is not asked for it.
 	addr, starts := startTLSServer(t, tlsCert(t, "mx.test", 8), false)
-	_, err = dialTLSClient("tcp", addr, &tls.Config{InsecureSkipVerify: true}, smtpStartTLS)
-	require.ErrorIs(t, err, errNoStartTLS)
+	_, err = dialTLSClient("tcp", addr, &tls.Config{InsecureSkipVerify: true}, smtpUpgrade(t))
+	require.ErrorIs(t, err, starttls.ErrNotOffered)
 	assert.Zero(t, starts.Load())
 }
 
