@@ -203,14 +203,14 @@ func (g *mqlGcpProjectBigtableService) instances() ([]any, error) {
 func bigtableInstanceCreateTimes(ctx context.Context, projectId string, creds *googleoauth.Credentials) map[string]time.Time {
 	client, err := btadmin.NewBigtableInstanceAdminClient(ctx, option.WithCredentials(creds), connection.GRPCClientTraceOption())
 	if err != nil {
-		log.Debug().Err(err).Msg("could not create Bigtable instance admin client")
+		log.Warn().Err(err).Msg("could not create Bigtable instance admin client; reporting createdAt as null")
 		return nil
 	}
 	defer client.Close()
 
 	resp, err := client.ListInstances(ctx, &adminpb.ListInstancesRequest{Parent: "projects/" + projectId})
 	if err != nil {
-		log.Debug().Err(err).Msg("could not read Bigtable instance creation times")
+		log.Warn().Err(err).Msg("could not read Bigtable instance creation times; reporting createdAt as null")
 		return nil
 	}
 	return bigtableCreateTimesFromInstances(resp.GetInstances())

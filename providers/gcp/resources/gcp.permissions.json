@@ -1,7 +1,7 @@
 {
   "provider": "gcp",
   "version": "14.21.1",
-  "generated_at": "2026-12-21T16:26:34+01:00",
+  "generated_at": "2026-12-21T07:49:33-08:00",
   "permissions": [
     "accessapproval.settings.get",
     "agentidentity.authProviders.getIamPolicy",
@@ -87,6 +87,7 @@
     "bigquery.reservationAssignments.list",
     "bigquery.reservations.list",
     "bigtable.appProfiles.list",
+    "bigtable.instances.list",
     "binaryauthorization.attestors.list",
     "binaryauthorization.policy.get",
     "certificatemanager.certissuanceconfigs.get",
@@ -958,6 +959,12 @@
       "permission": "bigtable.appProfiles.list",
       "service": "bigtable",
       "action": "ListAppProfiles",
+      "source_file": "bigtable.go"
+    },
+    {
+      "permission": "bigtable.instances.list",
+      "service": "bigtable",
+      "action": "ListInstances",
       "source_file": "bigtable.go"
     },
     {
