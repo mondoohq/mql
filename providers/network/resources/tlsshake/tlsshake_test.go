@@ -5,6 +5,7 @@ package tlsshake
 
 import (
 	"bytes"
+	"crypto/tls"
 	"io"
 	"net"
 	"slices"
@@ -13,7 +14,43 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers/network/resources/tlsshake/starttls"
+	"go.mondoo.com/mql/providers/network/resources/tlsshake/starttls/starttlstest"
 )
+
+// The scanner's own probes reach TLS behind an IMAP upgrade: versions and the
+// certificate come from the TLS server that follows the measured Dovecot
+// exchange. Without the upgrade the same server shows no TLS, which is what a
+// scan of port 143 reported before.
+func TestTester_StartTLS_ProbesBehindTheUpgrade(t *testing.T) {
+	conf := &tls.Config{Certificates: []tls.Certificate{starttlstest.Certificate(t, "mail.lab.test")}}
+
+	srv := starttlstest.New(t, starttlstest.DovecotIMAP, conf)
+	tester := New("tcp", "mail.lab.test", "127.0.0.1", srv.Port())
+	upgrade, err := starttls.Upgrade(starttls.IMAP)
+	require.NoError(t, err)
+	tester.StartTLS = upgrade
+	require.NoError(t, tester.Test(DefaultScanConfig()))
+	assert.True(t, tester.Findings.Versions["tls1.2"])
+	assert.True(t, tester.Findings.Versions["tls1.3"])
+	assert.False(t, tester.Findings.Versions["tls1.0"])
+	require.NotEmpty(t, tester.Findings.Certificates)
+	assert.Equal(t, "mail.lab.test", tester.Findings.Certificates[0].Subject.CommonName)
+	// Every probe is a connection of its own and each one ran the exchange.
+	// The bound makes a change that multiplies the connections to a mail
+	// server visible.
+	assert.Positive(t, srv.Upgrades.Load())
+	assert.Less(t, srv.Upgrades.Load(), int64(80))
+
+	plain := starttlstest.New(t, starttlstest.DovecotIMAP, conf)
+	direct := New("tcp", "mail.lab.test", "127.0.0.1", plain.Port())
+	// The greeting is not a TLS record, so the probes fail.
+	assert.Error(t, direct.Test(DefaultScanConfig()))
+	for version, accepted := range direct.Findings.Versions {
+		assert.False(t, accepted, version)
+	}
+	assert.Zero(t, plain.Upgrades.Load())
+}
 
 func TestTlsshake_Tls12_MultipleHandshakes(t *testing.T) {
 	// This is a packet captured with wireshark that contains tls1.2 server response with multiple handshakes

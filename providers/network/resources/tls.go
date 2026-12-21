@@ -22,6 +22,7 @@ import (
 	"go.mondoo.com/mql/providers/network/connection"
 	"go.mondoo.com/mql/providers/network/resources/certificates"
 	"go.mondoo.com/mql/providers/network/resources/tlsshake"
+	"go.mondoo.com/mql/providers/network/resources/tlsshake/starttls"
 	"go.mondoo.com/mql/types"
 )
 
@@ -52,9 +53,11 @@ func connTlsPort(conn *connection.HostConnection) int64 {
 
 func initTls(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	// a connection is implicit TLS unless its creator names the protocol that
-	// upgrades it (smtp.tls does)
-	if _, ok := args["startTls"]; !ok {
+	// upgrades it (smtp.tls does, and so can a query: tls("host:143", startTls: "imap"))
+	if v, ok := args["startTls"]; !ok {
 		args["startTls"] = llx.StringData("")
+	} else if protocol, _ := v.Value.(string); !starttls.Valid(protocol) {
+		return nil, nil, errors.New("startTls must be one of: smtp, imap, pop3, ldap")
 	}
 
 	// if the socket is set already, we have nothing else to do
@@ -543,14 +546,7 @@ func dialTLSClient(proto, addr string, conf *tls.Config, upgrade func(net.Conn) 
 // upgrade is the exchange that precedes every handshake on this connection,
 // nil when the endpoint speaks TLS from the first byte.
 func (s *mqlTls) upgrade() (func(net.Conn) error, error) {
-	switch s.StartTls.Data {
-	case "":
-		return nil, nil
-	case "smtp":
-		return smtpStartTLS, nil
-	default:
-		return nil, errors.New("unsupported startTls protocol: " + s.StartTls.Data)
-	}
+	return starttls.Upgrade(s.StartTls.Data)
 }
 
 // explainRefusedHandshake adds the likely cause to a handshake_failure alert
