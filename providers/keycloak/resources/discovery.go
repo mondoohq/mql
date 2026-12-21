@@ -75,7 +75,9 @@ func scopedConfig(conn *connection.KeycloakConnection, conf *inventory.Config, r
 		"realmName":  realm,
 		"auth-realm": conn.AuthRealm(),
 	}
-	for _, key := range []string{"url", "client-id", "username"} {
+	// The certificate authority is carried too: a realm asset of a server
+	// published under a private authority cannot connect without it.
+	for _, key := range []string{"url", "client-id", "username", connection.OptionCACert} {
 		if value := conf.Options[key]; value != "" {
 			options[key] = value
 		}

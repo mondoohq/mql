@@ -25,6 +25,15 @@ keycloak @root {
   clientScopes() []keycloak.clientScope
   // Base URL of the Keycloak server
   serverUrl() string
+  // Scheme of the base URL the provider connected to
+  //
+  // Either https or http. A server reached over http sends admin credentials
+  // and tokens in clear text.
+  serverUrlScheme() string
+  // Certificate chain the server presented on the connection
+  //
+  // Leaf certificate first. Empty when the server is reached over http.
+  serverCertificates() []network.certificate
 }
 
 // Keycloak Realm
@@ -646,6 +655,16 @@ private keycloak.role @defaults("name clientRole composite") {
   client() keycloak.client
   // Realm the role belongs to
   realm() keycloak.realm
+  // Users the role is mapped to directly
+  //
+  // Lists the accounts that hold the role through their own role mappings.
+  // Accounts that hold it through a group or through a composite role are
+  // not listed; query groups for the former.
+  users() []keycloak.user
+  // Groups the role is mapped to directly
+  //
+  // Every member of a listed group holds the role.
+  groups() []keycloak.group
 }
 
 // Keycloak Group
@@ -766,6 +785,31 @@ private keycloak.user @defaults("username enabled emailVerified") {
   serviceAccountClient() keycloak.client
   // Realm the account belongs to
   realm() keycloak.realm
+  // Credentials stored for the account
+  //
+  // One entry per password, OTP device, passkey or other credential Keycloak
+  // stores for the account. An account with no otp or webauthn entry has no
+  // second factor configured. Credentials held by a user federation provider
+  // are not listed.
+  credentials() []keycloak.user.credential
+}
+
+// Credential stored for a Keycloak user
+//
+// The type, label and creation time of one credential. Secret data is never
+// read.
+private keycloak.user.credential @defaults("type userLabel createdAt") {
+  // Internal credential identifier
+  id string
+  // Credential type
+  //
+  // Common values are password, otp, webauthn and webauthn-passwordless.
+  // Custom authenticators can add other types.
+  type string
+  // Label the user or an administrator gave the credential
+  userLabel string
+  // Time the credential was created
+  createdAt time
 }
 
 // Keycloak Identity Provider
