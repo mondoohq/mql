@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -146,6 +147,50 @@ func fanOut[T any](keys []string, limit int, fn func(key string) (T, error)) ([]
 		}
 	}
 	return out, nil
+}
+
+// urlWithoutUserinfo drops a `user:password@` part from a URL, so a credential
+// someone wrote into a VCS address never reaches a field. Everything else
+// (scheme, host, port, path) is kept. A `user:password@host` without a scheme
+// keeps only what follows the `@`. A value that does not parse as a URL but
+// still carries an `@` in its authority loses everything up to that `@`.
+func urlWithoutUserinfo(raw string) string {
+	if raw == "" {
+		return raw
+	}
+	u, err := url.Parse(raw)
+	if err == nil {
+		// Without "//" url.Parse reads `user:password@host` as scheme `user`
+		// and an opaque rest, so the credential sits in Opaque.
+		if u.Opaque != "" {
+			if at := strings.LastIndex(u.Opaque, "@"); at >= 0 {
+				return u.Opaque[at+1:]
+			}
+			return raw
+		}
+		if u.User == nil {
+			return raw
+		}
+		u.User = nil
+		return u.String()
+	}
+	scheme, rest, found := strings.Cut(raw, "://")
+	if !found {
+		scheme, rest = "", raw
+	}
+	authority, path, _ := strings.Cut(rest, "/")
+	at := strings.LastIndex(authority, "@")
+	if at < 0 {
+		return raw
+	}
+	out := authority[at+1:]
+	if path != "" || strings.Contains(rest, "/") {
+		out += "/" + path
+	}
+	if scheme != "" {
+		out = scheme + "://" + out
+	}
+	return out
 }
 
 // timePtr maps the zero time, which go-tfe leaves for an absent timestamp, to

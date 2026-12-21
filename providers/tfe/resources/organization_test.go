@@ -22,6 +22,8 @@ func TestOrganizationFromFixture(t *testing.T) {
 	assert.Equal(t, "org-Bzyc2JuegvVLAibn", org.ExternalId.Data)
 	assert.Equal(t, "hashicorp@example.com", org.Email.Data)
 	assert.Equal(t, "password", org.CollaboratorAuthPolicy.Data)
+	assert.False(t, org.TwoFactorRequired.IsNull(), "a reported password policy is false, not null")
+	assert.False(t, org.TwoFactorRequired.Data)
 	assert.False(t, org.TwoFactorConformant.Data)
 	assert.Equal(t, int64(0), org.SessionTimeoutMinutes.Data, "a null session-timeout means the instance default")
 	assert.False(t, org.CostEstimationEnabled.Data)
@@ -38,6 +40,20 @@ func TestOrganizationFromFixture(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, p)
 	assert.True(t, org.DefaultProject.IsNull())
+}
+
+func TestTwoFactorRequired(t *testing.T) {
+	// Synthetic: the collaborator-auth-policy values of the organizations documentation.
+	required := twoFactorRequired(tfe.AuthPolicyTwoFactor)
+	require.NotNil(t, required)
+	assert.True(t, *required)
+
+	password := twoFactorRequired(tfe.AuthPolicyPassword)
+	require.NotNil(t, password)
+	assert.False(t, *password)
+
+	assert.Nil(t, twoFactorRequired(""), "an unreported policy is null, not false")
+	assert.Nil(t, twoFactorRequired("sso_mandatory"), "an unknown policy is null, not false")
 }
 
 func TestOrganizationInitByName(t *testing.T) {

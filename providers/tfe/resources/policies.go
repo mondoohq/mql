@@ -339,8 +339,8 @@ func newMqlTfeOauthClient(runtime *plugin.Runtime, c *tfe.OAuthClient) (*mqlTfeO
 		"name":                       llx.StringDataPtr(c.Name),
 		"serviceProvider":            llx.StringData(string(c.ServiceProvider)),
 		"serviceProviderDisplayName": llx.StringData(c.ServiceProviderName),
-		"httpUrl":                    llx.StringData(c.HTTPURL),
-		"apiUrl":                     llx.StringData(c.APIURL),
+		"httpUrl":                    llx.StringData(urlWithoutUserinfo(c.HTTPURL)),
+		"apiUrl":                     llx.StringData(urlWithoutUserinfo(c.APIURL)),
 		"organizationScoped":         llx.BoolDataPtr(c.OrganizationScoped),
 		"createdAt":                  llx.TimeDataPtr(timePtr(c.CreatedAt)),
 	})
