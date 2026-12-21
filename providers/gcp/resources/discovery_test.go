@@ -330,3 +330,8 @@ func TestPropagateProjectLabelsToAssets(t *testing.T) {
 		require.Equal(t, map[string]string{"env": "prod"}, assets[0].Labels)
 	})
 }
+
+func TestRegionalAssetName(t *testing.T) {
+	require.Equal(t, "us-central1/my-endpoint", regionalAssetName("us-central1", "my-endpoint", "1234567890"))
+	require.Equal(t, "us-central1/1234567890", regionalAssetName("us-central1", "", "1234567890"))
+}
