@@ -13,6 +13,8 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+
+	"go.mondoo.com/mql/llx"
 )
 
 // APIError captures a non-2xx response from the Netlify API.
@@ -46,6 +48,25 @@ func IsNotFound(err error) bool {
 		return apiErr.StatusCode == http.StatusNotFound
 	}
 	return false
+}
+
+// Classify wraps a refused API call in the matching error kind and returns any
+// other error unchanged: 401 is Unauthenticated, 403 Forbidden and 429
+// TooManyRequests.
+func Classify(err error) error {
+	apiErr, ok := errors.AsType[*APIError](err)
+	if !ok {
+		return err
+	}
+	switch apiErr.StatusCode {
+	case http.StatusUnauthorized:
+		return llx.Unauthenticated(err)
+	case http.StatusForbidden:
+		return llx.Forbidden(err)
+	case http.StatusTooManyRequests:
+		return llx.TooManyRequests(err)
+	}
+	return err
 }
 
 // Get performs a GET against the Netlify API and decodes the JSON body into out.

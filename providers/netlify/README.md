@@ -262,6 +262,12 @@ add-on's own credentials and are never read.
 mql> netlify.sites { name agentRunners { title state prUrl prState resultBranch } }
 ```
 
+**Who started each agent run, and which agent and model did the work**
+
+```shell
+mql> netlify.sites { name agentRunners { title createdByEmail createdBy { role mfaEnabled } sessions { agent model creditsUsed } } }
+```
+
 **Who changed the account, and when**
 
 ```shell

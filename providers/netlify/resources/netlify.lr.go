@@ -16,27 +16,28 @@ import (
 
 // The MQL type names exposed as public consts for ease of reference.
 const (
-	ResourceNetlify                     string = "netlify"
-	ResourceNetlifyUser                 string = "netlify.user"
-	ResourceNetlifyAccount              string = "netlify.account"
-	ResourceNetlifyAccountMember        string = "netlify.account.member"
-	ResourceNetlifyAccountAuditEvent    string = "netlify.account.auditEvent"
-	ResourceNetlifyEnvVar               string = "netlify.envVar"
-	ResourceNetlifySite                 string = "netlify.site"
-	ResourceNetlifySiteBuildHook        string = "netlify.site.buildHook"
-	ResourceNetlifySiteNotificationHook string = "netlify.site.notificationHook"
-	ResourceNetlifySiteSnippet          string = "netlify.site.snippet"
-	ResourceNetlifySiteDeploy           string = "netlify.site.deploy"
-	ResourceNetlifySiteDeployedBranch   string = "netlify.site.deployedBranch"
-	ResourceNetlifySiteForm             string = "netlify.site.form"
-	ResourceNetlifySiteAsset            string = "netlify.site.asset"
-	ResourceNetlifySiteSplitTest        string = "netlify.site.splitTest"
-	ResourceNetlifySiteServiceInstance  string = "netlify.site.serviceInstance"
-	ResourceNetlifySiteDevServer        string = "netlify.site.devServer"
-	ResourceNetlifySiteAgentRunner      string = "netlify.site.agentRunner"
-	ResourceNetlifyDnsZone              string = "netlify.dnsZone"
-	ResourceNetlifyDnsZoneRecord        string = "netlify.dnsZone.record"
-	ResourceNetlifyDeployKey            string = "netlify.deployKey"
+	ResourceNetlify                       string = "netlify"
+	ResourceNetlifyUser                   string = "netlify.user"
+	ResourceNetlifyAccount                string = "netlify.account"
+	ResourceNetlifyAccountMember          string = "netlify.account.member"
+	ResourceNetlifyAccountAuditEvent      string = "netlify.account.auditEvent"
+	ResourceNetlifyEnvVar                 string = "netlify.envVar"
+	ResourceNetlifySite                   string = "netlify.site"
+	ResourceNetlifySiteBuildHook          string = "netlify.site.buildHook"
+	ResourceNetlifySiteNotificationHook   string = "netlify.site.notificationHook"
+	ResourceNetlifySiteSnippet            string = "netlify.site.snippet"
+	ResourceNetlifySiteDeploy             string = "netlify.site.deploy"
+	ResourceNetlifySiteDeployedBranch     string = "netlify.site.deployedBranch"
+	ResourceNetlifySiteForm               string = "netlify.site.form"
+	ResourceNetlifySiteAsset              string = "netlify.site.asset"
+	ResourceNetlifySiteSplitTest          string = "netlify.site.splitTest"
+	ResourceNetlifySiteServiceInstance    string = "netlify.site.serviceInstance"
+	ResourceNetlifySiteDevServer          string = "netlify.site.devServer"
+	ResourceNetlifySiteAgentRunner        string = "netlify.site.agentRunner"
+	ResourceNetlifySiteAgentRunnerSession string = "netlify.site.agentRunner.session"
+	ResourceNetlifyDnsZone                string = "netlify.dnsZone"
+	ResourceNetlifyDnsZoneRecord          string = "netlify.dnsZone.record"
+	ResourceNetlifyDeployKey              string = "netlify.deployKey"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -114,6 +115,10 @@ func init() {
 		"netlify.site.agentRunner": {
 			// to override args, implement: initNetlifySiteAgentRunner(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createNetlifySiteAgentRunner,
+		},
+		"netlify.site.agentRunner.session": {
+			// to override args, implement: initNetlifySiteAgentRunnerSession(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createNetlifySiteAgentRunnerSession,
 		},
 		"netlify.dnsZone": {
 			Init:   initNetlifyDnsZone,
@@ -866,6 +871,51 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"netlify.site.agentRunner.site": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNetlifySiteAgentRunner).GetSite()).ToDataRes(types.Resource("netlify.site"))
+	},
+	"netlify.site.agentRunner.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetlifySiteAgentRunner).GetCreatedBy()).ToDataRes(types.Resource("netlify.account.member"))
+	},
+	"netlify.site.agentRunner.createdByName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetlifySiteAgentRunner).GetCreatedByName()).ToDataRes(types.String)
+	},
+	"netlify.site.agentRunner.createdByEmail": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetlifySiteAgentRunner).GetCreatedByEmail()).ToDataRes(types.String)
+	},
+	"netlify.site.agentRunner.sessions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetlifySiteAgentRunner).GetSessions()).ToDataRes(types.Array(types.Resource("netlify.site.agentRunner.session")))
+	},
+	"netlify.site.agentRunner.session.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetlifySiteAgentRunnerSession).GetId()).ToDataRes(types.String)
+	},
+	"netlify.site.agentRunner.session.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetlifySiteAgentRunnerSession).GetState()).ToDataRes(types.String)
+	},
+	"netlify.site.agentRunner.session.agent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetlifySiteAgentRunnerSession).GetAgent()).ToDataRes(types.String)
+	},
+	"netlify.site.agentRunner.session.model": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetlifySiteAgentRunnerSession).GetModel()).ToDataRes(types.String)
+	},
+	"netlify.site.agentRunner.session.creditsUsed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetlifySiteAgentRunnerSession).GetCreditsUsed()).ToDataRes(types.Float)
+	},
+	"netlify.site.agentRunner.session.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetlifySiteAgentRunnerSession).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"netlify.site.agentRunner.session.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetlifySiteAgentRunnerSession).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"netlify.site.agentRunner.session.doneAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetlifySiteAgentRunnerSession).GetDoneAt()).ToDataRes(types.Time)
+	},
+	"netlify.site.agentRunner.session.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetlifySiteAgentRunnerSession).GetCreatedBy()).ToDataRes(types.Resource("netlify.account.member"))
+	},
+	"netlify.site.agentRunner.session.createdByName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetlifySiteAgentRunnerSession).GetCreatedByName()).ToDataRes(types.String)
+	},
+	"netlify.site.agentRunner.session.createdByEmail": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetlifySiteAgentRunnerSession).GetCreatedByEmail()).ToDataRes(types.String)
 	},
 	"netlify.dnsZone.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNetlifyDnsZone).GetId()).ToDataRes(types.String)
@@ -1907,6 +1957,70 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"netlify.site.agentRunner.site": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlNetlifySiteAgentRunner).Site, ok = plugin.RawToTValue[*mqlNetlifySite](v.Value, v.Error)
+		return
+	},
+	"netlify.site.agentRunner.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetlifySiteAgentRunner).CreatedBy, ok = plugin.RawToTValue[*mqlNetlifyAccountMember](v.Value, v.Error)
+		return
+	},
+	"netlify.site.agentRunner.createdByName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetlifySiteAgentRunner).CreatedByName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"netlify.site.agentRunner.createdByEmail": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetlifySiteAgentRunner).CreatedByEmail, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"netlify.site.agentRunner.sessions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetlifySiteAgentRunner).Sessions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"netlify.site.agentRunner.session.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetlifySiteAgentRunnerSession).__id, ok = v.Value.(string)
+		return
+	},
+	"netlify.site.agentRunner.session.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetlifySiteAgentRunnerSession).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"netlify.site.agentRunner.session.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetlifySiteAgentRunnerSession).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"netlify.site.agentRunner.session.agent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetlifySiteAgentRunnerSession).Agent, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"netlify.site.agentRunner.session.model": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetlifySiteAgentRunnerSession).Model, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"netlify.site.agentRunner.session.creditsUsed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetlifySiteAgentRunnerSession).CreditsUsed, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"netlify.site.agentRunner.session.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetlifySiteAgentRunnerSession).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"netlify.site.agentRunner.session.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetlifySiteAgentRunnerSession).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"netlify.site.agentRunner.session.doneAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetlifySiteAgentRunnerSession).DoneAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"netlify.site.agentRunner.session.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetlifySiteAgentRunnerSession).CreatedBy, ok = plugin.RawToTValue[*mqlNetlifyAccountMember](v.Value, v.Error)
+		return
+	},
+	"netlify.site.agentRunner.session.createdByName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetlifySiteAgentRunnerSession).CreatedByName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"netlify.site.agentRunner.session.createdByEmail": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetlifySiteAgentRunnerSession).CreatedByEmail, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"netlify.dnsZone.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -4180,20 +4294,24 @@ type mqlNetlifySiteAgentRunner struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlNetlifySiteAgentRunnerInternal
-	Id           plugin.TValue[string]
-	State        plugin.TValue[string]
-	Title        plugin.TValue[string]
-	Branch       plugin.TValue[string]
-	ResultBranch plugin.TValue[string]
-	PrUrl        plugin.TValue[string]
-	PrBranch     plugin.TValue[string]
-	PrState      plugin.TValue[string]
-	PrNumber     plugin.TValue[int64]
-	CurrentTask  plugin.TValue[string]
-	CreatedAt    plugin.TValue[*time.Time]
-	UpdatedAt    plugin.TValue[*time.Time]
-	DoneAt       plugin.TValue[*time.Time]
-	Site         plugin.TValue[*mqlNetlifySite]
+	Id             plugin.TValue[string]
+	State          plugin.TValue[string]
+	Title          plugin.TValue[string]
+	Branch         plugin.TValue[string]
+	ResultBranch   plugin.TValue[string]
+	PrUrl          plugin.TValue[string]
+	PrBranch       plugin.TValue[string]
+	PrState        plugin.TValue[string]
+	PrNumber       plugin.TValue[int64]
+	CurrentTask    plugin.TValue[string]
+	CreatedAt      plugin.TValue[*time.Time]
+	UpdatedAt      plugin.TValue[*time.Time]
+	DoneAt         plugin.TValue[*time.Time]
+	Site           plugin.TValue[*mqlNetlifySite]
+	CreatedBy      plugin.TValue[*mqlNetlifyAccountMember]
+	CreatedByName  plugin.TValue[string]
+	CreatedByEmail plugin.TValue[string]
+	Sessions       plugin.TValue[[]any]
 }
 
 // createNetlifySiteAgentRunner creates a new instance of this resource
@@ -4299,6 +4417,152 @@ func (c *mqlNetlifySiteAgentRunner) GetSite() *plugin.TValue[*mqlNetlifySite] {
 
 		return c.site()
 	})
+}
+
+func (c *mqlNetlifySiteAgentRunner) GetCreatedBy() *plugin.TValue[*mqlNetlifyAccountMember] {
+	return plugin.GetOrCompute[*mqlNetlifyAccountMember](&c.CreatedBy, func() (*mqlNetlifyAccountMember, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("netlify.site.agentRunner", c.__id, "createdBy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlNetlifyAccountMember), nil
+			}
+		}
+
+		return c.createdBy()
+	})
+}
+
+func (c *mqlNetlifySiteAgentRunner) GetCreatedByName() *plugin.TValue[string] {
+	return &c.CreatedByName
+}
+
+func (c *mqlNetlifySiteAgentRunner) GetCreatedByEmail() *plugin.TValue[string] {
+	return &c.CreatedByEmail
+}
+
+func (c *mqlNetlifySiteAgentRunner) GetSessions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Sessions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("netlify.site.agentRunner", c.__id, "sessions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.sessions()
+	})
+}
+
+// mqlNetlifySiteAgentRunnerSession for the netlify.site.agentRunner.session resource
+type mqlNetlifySiteAgentRunnerSession struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlNetlifySiteAgentRunnerSessionInternal
+	Id             plugin.TValue[string]
+	State          plugin.TValue[string]
+	Agent          plugin.TValue[string]
+	Model          plugin.TValue[string]
+	CreditsUsed    plugin.TValue[float64]
+	CreatedAt      plugin.TValue[*time.Time]
+	UpdatedAt      plugin.TValue[*time.Time]
+	DoneAt         plugin.TValue[*time.Time]
+	CreatedBy      plugin.TValue[*mqlNetlifyAccountMember]
+	CreatedByName  plugin.TValue[string]
+	CreatedByEmail plugin.TValue[string]
+}
+
+// createNetlifySiteAgentRunnerSession creates a new instance of this resource
+func createNetlifySiteAgentRunnerSession(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlNetlifySiteAgentRunnerSession{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("netlify.site.agentRunner.session", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlNetlifySiteAgentRunnerSession) MqlName() string {
+	return "netlify.site.agentRunner.session"
+}
+
+func (c *mqlNetlifySiteAgentRunnerSession) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlNetlifySiteAgentRunnerSession) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlNetlifySiteAgentRunnerSession) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlNetlifySiteAgentRunnerSession) GetAgent() *plugin.TValue[string] {
+	return &c.Agent
+}
+
+func (c *mqlNetlifySiteAgentRunnerSession) GetModel() *plugin.TValue[string] {
+	return &c.Model
+}
+
+func (c *mqlNetlifySiteAgentRunnerSession) GetCreditsUsed() *plugin.TValue[float64] {
+	return &c.CreditsUsed
+}
+
+func (c *mqlNetlifySiteAgentRunnerSession) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlNetlifySiteAgentRunnerSession) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlNetlifySiteAgentRunnerSession) GetDoneAt() *plugin.TValue[*time.Time] {
+	return &c.DoneAt
+}
+
+func (c *mqlNetlifySiteAgentRunnerSession) GetCreatedBy() *plugin.TValue[*mqlNetlifyAccountMember] {
+	return plugin.GetOrCompute[*mqlNetlifyAccountMember](&c.CreatedBy, func() (*mqlNetlifyAccountMember, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("netlify.site.agentRunner.session", c.__id, "createdBy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlNetlifyAccountMember), nil
+			}
+		}
+
+		return c.createdBy()
+	})
+}
+
+func (c *mqlNetlifySiteAgentRunnerSession) GetCreatedByName() *plugin.TValue[string] {
+	return &c.CreatedByName
+}
+
+func (c *mqlNetlifySiteAgentRunnerSession) GetCreatedByEmail() *plugin.TValue[string] {
+	return &c.CreatedByEmail
 }
 
 // mqlNetlifyDnsZone for the netlify.dnsZone resource
