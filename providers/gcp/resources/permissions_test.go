@@ -334,6 +334,7 @@ var validatedGCPPermissions = []string{
 	"dlp.storedInfoTypes.list",
 	"dlp.tableDataProfiles.list",
 	"dns.dnsKeys.list",
+	"dns.managedZones.get",
 	"dns.managedZones.getIamPolicy",
 	"dns.managedZones.list",
 	"dns.policies.list",

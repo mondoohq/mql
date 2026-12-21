@@ -656,7 +656,8 @@ func (g *mqlGcpProjectDnsServiceRecordset) id() (string, error) {
 // ManagedZones.List returns cloudLoggingConfig without enableLogging, so a
 // zone listed without logging on is read again with ManagedZones.Get, which
 // returns it. Zones the list returned no config for (private zones, where
-// logging is set by a DNS server policy instead) need no extra call.
+// logging is set by a DNS server policy instead) need no extra call. A refused
+// get is null without structured errors and a classified error with them.
 func (g *mqlGcpProjectDnsServiceManagedzone) cloudLoggingEnabled() (bool, error) {
 	listed := g.cacheCloudLoggingConfig
 	if listed == nil {
@@ -692,13 +693,17 @@ func (g *mqlGcpProjectDnsServiceManagedzone) cloudLoggingEnabled() (bool, error)
 
 	zone, err := dnsSvc.ManagedZones.Get(projectId, zoneName).Fields("cloudLoggingConfig").Context(ctx).Do()
 	if err != nil {
-		if isSkippable(err) {
+		rerr := classifyRefusal(err, "dns.managedZones.get")
+		if rerr == nil {
+			return false, err
+		}
+		if !plugin.StructuredErrors() {
 			log.Warn().Err(err).Str("project", projectId).Str("zone", zoneName).
 				Msg("cannot read Cloud Logging config for managed zone; reporting it as null")
 			g.CloudLoggingEnabled.State = plugin.StateIsSet | plugin.StateIsNull
 			return false, nil
 		}
-		return false, err
+		return false, rerr
 	}
 	return zone.CloudLoggingConfig != nil && zone.CloudLoggingConfig.EnableLogging, nil
 }
