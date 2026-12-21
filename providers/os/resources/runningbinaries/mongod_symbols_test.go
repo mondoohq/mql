@@ -398,3 +398,36 @@ func TestMongodSymbolsRejectsRelocatableType(t *testing.T) {
 	_, ok := mongodSymbolVersion(bytes.NewReader(data))
 	assert.False(t, ok)
 }
+
+func TestPerconaMongodSymbols(t *testing.T) {
+	// 8.0.40-17 of Percona's tarball: the initializer loads the release
+	// string, version() only reads a field
+	versionBody := mustHex("488b4708488b5710c3")
+	rodata := []byte("tcmalloc\x00" + "8.0.40-17\x00" + "7.81.0\x00")
+	off := func(s string) uint64 { return uint64(bytes.Index(rodata, []byte(s))) }
+	run := func(offsets ...uint64) Identity {
+		init := initBodyX86(offsets...)
+		return identifySyn(t, synELF{
+			machine: elf.EM_X86_64,
+			text:    append(append(bytes.Clone(versionBody), make([]byte, 0x100-len(versionBody))...), init...),
+			rodata:  rodata,
+			symbols: []synSymbol{
+				{mongodVersionFunc, synVersionFn, uint64(len(versionBody)), elf.STT_FUNC},
+				{mongodVersionInit, synInitFn, uint64(len(init)), elf.STT_FUNC},
+			},
+		})
+	}
+	assert.Equal(t, Identity{Name: "percona-server-mongodb", Version: "8.0.40-17", VersionSource: SourceSymbolTable},
+		run(off("tcmalloc"), off("8.0.40-17")))
+	// still exactly one distinct accepted string
+	assert.Equal(t, Identity{Name: "mongodb"}, run(off("8.0.40-17"), off("7.81.0")))
+}
+
+func TestSymbolVersionShape(t *testing.T) {
+	for v, want := range map[string]bool{
+		"8.0.40": true, "8.0.0-rc3": true, "8.0.40-17": true,
+		"8.0.40-": false, "8.0.40-17-1": false, "8.0.40-rc": false, "8.0": false, "8.5.0-rc1x": false,
+	} {
+		assert.Equal(t, want, symbolVersionShape.MatchString(v), v)
+	}
+}

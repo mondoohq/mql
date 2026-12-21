@@ -78,7 +78,9 @@ type knownRuntime struct {
 // version of MongoDB 4.4.29, 5.0.30, 6.0.5, 6.0.19, 7.0.14 (two distro
 // builds), 7.0.21, 8.0.4 and 8.0.13 (tarballs, x86_64), 7.0.2 and 8.0.4
 // (tarballs, aarch64) and 5.0.33, 6.0.28, 7.0.50 and 8.0.40 (images,
-// aarch64). MongoDB 4.2.25 has neither symbol.
+// aarch64), and Percona Server for MongoDB 8.0.40-17 (tarball, x86_64).
+// MongoDB 4.2.25 has neither symbol. Redis 8.10.5 built from source with gcc
+// 14 (x86_64 and aarch64) is checked as well.
 var knownRuntimes = []knownRuntime{
 	{
 		name:     "node",
@@ -195,7 +197,13 @@ var knownRuntimes = []knownRuntime{
 			// redis logs at startup. The raw build id carries the version
 			// too, but runs it into the build host's name, which may start
 			// with a digit.
-			`\x00(\d+\.\d+\.\d+)\x00+(?:# Server\r\nredis_version:| +_\._ )`),
+			//
+			// Built from source with gcc 14 on x86_64, the linker merges the
+			// strings and the version is followed by neither. It sits
+			// between the git sha1 ("00000000" for a tarball build) and the
+			// bits ("64"), the three string arguments of the logo's log line.
+			`\x00(\d+\.\d+\.\d+)\x00+(?:# Server\r\nredis_version:| +_\._ )` +
+				`|\x00[0-9a-f]{8}\x00(\d+\.\d+\.\d+)\x00(?:64|32)\x00`),
 	},
 	{
 		name:     "haproxy",
@@ -304,6 +312,12 @@ func Identify(fs afero.Fs, b Binary) Identity {
 	// when its compilation comment says Percona Server.
 	if runtime != nil && runtime.name == "mysql" && id.VersionSource == SourceInstallMetadata && perconaVersion.MatchString(id.Version) {
 		id.Name = "percona-server"
+	}
+
+	// Percona Server for MongoDB is mongod with Percona's release number
+	// after the version. Upstream MongoDB has no bare -N suffix.
+	if runtime != nil && runtime.name == "mongodb" && id.VersionSource == SourceSymbolTable && perconaVersion.MatchString(id.Version) {
+		id.Name = "percona-server-mongodb"
 	}
 
 	// MariaDB 10.0 and later and XAMPP's MariaDB 10.1 still run as mysqld.

@@ -28,8 +28,9 @@ const (
 	maxVersionStringLen = 32
 )
 
-// symbolVersionShape is what a released mongod's version looks like.
-var symbolVersionShape = regexp.MustCompile(`^\d+\.\d+\.\d+(-rc\d+)?$`)
+// symbolVersionShape is what a released mongod's version looks like: a
+// release, a release candidate, or Percona's release number, "8.0.40-17".
+var symbolVersionShape = regexp.MustCompile(`^\d+\.\d+\.\d+(-rc\d+|-\d+)?$`)
 
 // mongodSymbolVersion reads the version of a mongod from its ELF symbol
 // table, which works for 4.4 to 8.0 where the byte pattern only finds 4.2 to
