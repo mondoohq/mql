@@ -5,7 +5,9 @@ package connection
 
 import (
 	"crypto/tls"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -20,6 +22,7 @@ import (
 	"github.com/portainer/client-api-go/v2/client"
 	apiclient "github.com/portainer/client-api-go/v2/pkg/client"
 	"github.com/portainer/client-api-go/v2/pkg/client/edge_jobs"
+	"github.com/portainer/client-api-go/v2/pkg/client/endpoints"
 	"github.com/portainer/client-api-go/v2/pkg/client/registries"
 	"github.com/portainer/client-api-go/v2/pkg/client/roles"
 	"github.com/portainer/client-api-go/v2/pkg/client/settings"
@@ -67,6 +70,11 @@ type PortainerConnection struct {
 	webhooks       cachedList[*models.PortainerWebhook]
 	edgeJobs       cachedList[*models.PortainerEdgeJob]
 	roles          cachedList[*models.PortainereeRole]
+
+	// endpointSecurityOpt holds, per environment id, the
+	// allowSecurityOptForRegularUsers override that the generated endpoint
+	// model does not carry. Written by the endpoints fetch, under its lock.
+	endpointSecurityOpt map[int64]*bool
 }
 
 // cachedList memoizes a single API list call (including its error) so callers
@@ -249,8 +257,62 @@ func (c *PortainerConnection) Tags() ([]*models.PortainerTag, error) {
 
 // Endpoints returns all Portainer environments (endpoints), fetched once and
 // cached on the connection.
+//
+// The list is read from the raw response body, so the security overrides the
+// generated model does not know about survive (see EndpointAllowsSecurityOpt).
 func (c *PortainerConnection) Endpoints() ([]*models.PortainereeEndpoint, error) {
-	return c.endpoints.get(c.client.ListEndpoints)
+	return c.endpoints.get(func() ([]*models.PortainereeEndpoint, error) {
+		body, err := c.getJSON("EndpointList", "/endpoints", endpoints.NewEndpointListParams())
+		if err != nil {
+			return nil, fmt.Errorf("failed to list endpoints: %w", err)
+		}
+		list, securityOpt, err := decodeEndpoints(body)
+		if err != nil {
+			return nil, err
+		}
+		c.endpointSecurityOpt = securityOpt
+		return list, nil
+	})
+}
+
+// EndpointAllowsSecurityOpt reports whether regular users may set security
+// options (seccomp, AppArmor, no-new-privileges) on containers in the given
+// environment. Nil when the server did not report the override.
+func (c *PortainerConnection) EndpointAllowsSecurityOpt(id int64) *bool {
+	if _, err := c.Endpoints(); err != nil {
+		return nil
+	}
+	return c.endpointSecurityOpt[id]
+}
+
+// endpointSecurityOverrides is the part of one GET /endpoints entry that the
+// generated model drops.
+type endpointSecurityOverrides struct {
+	ID               int64 `json:"Id"`
+	SecuritySettings *struct {
+		AllowSecurityOptForRegularUsers *bool `json:"allowSecurityOptForRegularUsers"`
+	} `json:"SecuritySettings"`
+}
+
+// decodeEndpoints reads a GET /endpoints body into the generated models and,
+// keyed by environment id, the allowSecurityOptForRegularUsers override the
+// models lack. An environment whose body leaves the override out has no entry.
+func decodeEndpoints(body []byte) ([]*models.PortainereeEndpoint, map[int64]*bool, error) {
+	var list []*models.PortainereeEndpoint
+	if err := json.Unmarshal(body, &list); err != nil {
+		return nil, nil, fmt.Errorf("failed to decode Portainer endpoints: %w", err)
+	}
+	var overrides []endpointSecurityOverrides
+	if err := json.Unmarshal(body, &overrides); err != nil {
+		return nil, nil, fmt.Errorf("failed to decode Portainer endpoints: %w", err)
+	}
+	securityOpt := make(map[int64]*bool, len(overrides))
+	for _, o := range overrides {
+		if o.SecuritySettings != nil && o.SecuritySettings.AllowSecurityOptForRegularUsers != nil {
+			securityOpt[o.ID] = o.SecuritySettings.AllowSecurityOptForRegularUsers
+		}
+	}
+	return list, securityOpt, nil
 }
 
 // EndpointGroups returns all Portainer environment groups (endpoint groups),
@@ -441,17 +503,24 @@ func (c *PortainerConnection) Roles() ([]*models.PortainereeRole, error) {
 // apart from "not reported". The request reuses the generated operation's
 // parameters, so it carries the same path, timeout, token and TLS rules.
 func (c *PortainerConnection) SettingsJSON() ([]byte, error) {
+	return c.getJSON("SettingsInspect", "/settings", settings.NewSettingsInspectParams())
+}
+
+// getJSON runs one GET operation of the API and returns the response body as
+// sent. It reuses the generated operation's parameters, so the request carries
+// the same path, timeout, token and TLS rules as the generated client.
+func (c *PortainerConnection) getJSON(id, path string, params runtime.ClientRequestWriter) ([]byte, error) {
 	res, err := c.apiRuntime.Submit(&runtime.ClientOperation{
-		ID:                 "SettingsInspect",
+		ID:                 id,
 		Method:             http.MethodGet,
-		PathPattern:        "/settings",
+		PathPattern:        path,
 		ProducesMediaTypes: []string{"application/json"},
 		ConsumesMediaTypes: []string{"application/json"},
 		Schemes:            []string{"http", "https"},
-		Params:             settings.NewSettingsInspectParams(),
+		Params:             params,
 		Reader: runtime.ClientResponseReaderFunc(func(resp runtime.ClientResponse, _ runtime.Consumer) (any, error) {
 			if resp.Code() != http.StatusOK {
-				return nil, runtime.NewAPIError("[GET /settings] SettingsInspect", resp, resp.Code())
+				return nil, runtime.NewAPIError("[GET "+path+"] "+id, resp, resp.Code())
 			}
 			return io.ReadAll(resp.Body())
 		}),
@@ -461,7 +530,7 @@ func (c *PortainerConnection) SettingsJSON() ([]byte, error) {
 	}
 	body, ok := res.([]byte)
 	if !ok {
-		return nil, errors.New("unexpected settings response type")
+		return nil, errors.New("unexpected " + id + " response type")
 	}
 	return body, nil
 }

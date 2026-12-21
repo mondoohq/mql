@@ -24,18 +24,24 @@ func TestUnixTimePtr(t *testing.T) {
 
 func TestSecuritySettingsToDict(t *testing.T) {
 	// nil overrides -> nil dict (field resolves to an empty dict).
-	assert.Nil(t, securitySettingsToDict(nil))
+	assert.Nil(t, securitySettingsToDict(nil, nil))
 
-	got := securitySettingsToDict(&models.PortainerEndpointSecuritySettings{
+	settings := &models.PortainerEndpointSecuritySettings{
 		AllowPrivilegedModeForRegularUsers: true,
 		AllowSysctlSettingForRegularUsers:  true,
-	})
+	}
+	got := securitySettingsToDict(settings, nil)
 	require.NotNil(t, got)
 	assert.Equal(t, true, got["allowPrivilegedModeForRegularUsers"])
 	assert.Equal(t, true, got["allowSysctlSettingForRegularUsers"])
 	assert.Equal(t, false, got["allowBindMountsForRegularUsers"])
-	// every documented override should be present
+	// an unreported security-opt override is left out, not reported as false
+	assert.NotContains(t, got, "allowSecurityOptForRegularUsers")
 	assert.Len(t, got, 9)
+
+	allowed, denied := true, false
+	assert.Equal(t, true, securitySettingsToDict(settings, &allowed)["allowSecurityOptForRegularUsers"])
+	assert.Equal(t, false, securitySettingsToDict(settings, &denied)["allowSecurityOptForRegularUsers"])
 }
 
 func TestAccessPoliciesToDict(t *testing.T) {

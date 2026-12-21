@@ -320,6 +320,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"portainer.settings.isDockerDesktopExtension": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPortainerSettings).GetIsDockerDesktopExtension()).ToDataRes(types.Bool)
 	},
+	"portainer.settings.forceSecureCookies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPortainerSettings).GetForceSecureCookies()).ToDataRes(types.Bool)
+	},
+	"portainer.settings.agentSecretSet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPortainerSettings).GetAgentSecretSet()).ToDataRes(types.Bool)
+	},
+	"portainer.settings.ldapServer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPortainerSettings).GetLdapServer()).ToDataRes(types.String)
+	},
+	"portainer.settings.ldapStartTlsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPortainerSettings).GetLdapStartTlsEnabled()).ToDataRes(types.Bool)
+	},
+	"portainer.settings.ldapTlsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPortainerSettings).GetLdapTlsEnabled()).ToDataRes(types.Bool)
+	},
+	"portainer.settings.ldapTlsSkipVerify": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPortainerSettings).GetLdapTlsSkipVerify()).ToDataRes(types.Bool)
+	},
+	"portainer.settings.ldapAnonymousBindEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPortainerSettings).GetLdapAnonymousBindEnabled()).ToDataRes(types.Bool)
+	},
 	"portainer.user.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPortainerUser).GetId()).ToDataRes(types.Int)
 	},
@@ -922,6 +943,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"portainer.settings.isDockerDesktopExtension": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlPortainerSettings).IsDockerDesktopExtension, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"portainer.settings.forceSecureCookies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPortainerSettings).ForceSecureCookies, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"portainer.settings.agentSecretSet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPortainerSettings).AgentSecretSet, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"portainer.settings.ldapServer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPortainerSettings).LdapServer, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"portainer.settings.ldapStartTlsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPortainerSettings).LdapStartTlsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"portainer.settings.ldapTlsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPortainerSettings).LdapTlsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"portainer.settings.ldapTlsSkipVerify": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPortainerSettings).LdapTlsSkipVerify, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"portainer.settings.ldapAnonymousBindEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPortainerSettings).LdapAnonymousBindEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"portainer.user.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1905,6 +1954,13 @@ type mqlPortainerSettings struct {
 	LogoUrl                                   plugin.TValue[string]
 	DisplayExternalContributors               plugin.TValue[bool]
 	IsDockerDesktopExtension                  plugin.TValue[bool]
+	ForceSecureCookies                        plugin.TValue[bool]
+	AgentSecretSet                            plugin.TValue[bool]
+	LdapServer                                plugin.TValue[string]
+	LdapStartTlsEnabled                       plugin.TValue[bool]
+	LdapTlsEnabled                            plugin.TValue[bool]
+	LdapTlsSkipVerify                         plugin.TValue[bool]
+	LdapAnonymousBindEnabled                  plugin.TValue[bool]
 }
 
 // createPortainerSettings creates a new instance of this resource
@@ -2045,6 +2101,34 @@ func (c *mqlPortainerSettings) GetDisplayExternalContributors() *plugin.TValue[b
 
 func (c *mqlPortainerSettings) GetIsDockerDesktopExtension() *plugin.TValue[bool] {
 	return &c.IsDockerDesktopExtension
+}
+
+func (c *mqlPortainerSettings) GetForceSecureCookies() *plugin.TValue[bool] {
+	return &c.ForceSecureCookies
+}
+
+func (c *mqlPortainerSettings) GetAgentSecretSet() *plugin.TValue[bool] {
+	return &c.AgentSecretSet
+}
+
+func (c *mqlPortainerSettings) GetLdapServer() *plugin.TValue[string] {
+	return &c.LdapServer
+}
+
+func (c *mqlPortainerSettings) GetLdapStartTlsEnabled() *plugin.TValue[bool] {
+	return &c.LdapStartTlsEnabled
+}
+
+func (c *mqlPortainerSettings) GetLdapTlsEnabled() *plugin.TValue[bool] {
+	return &c.LdapTlsEnabled
+}
+
+func (c *mqlPortainerSettings) GetLdapTlsSkipVerify() *plugin.TValue[bool] {
+	return &c.LdapTlsSkipVerify
+}
+
+func (c *mqlPortainerSettings) GetLdapAnonymousBindEnabled() *plugin.TValue[bool] {
+	return &c.LdapAnonymousBindEnabled
 }
 
 // mqlPortainerUser for the portainer.user resource
