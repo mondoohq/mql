@@ -397,6 +397,8 @@ const (
 	ResourceJails                                          string = "jails"
 	ResourceJail                                           string = "jail"
 	ResourceProcess                                        string = "process"
+	ResourceProcessOpenFile                                string = "process.openFile"
+	ResourceProcessMemoryRegion                            string = "process.memoryRegion"
 	ResourceProcesses                                      string = "processes"
 	ResourceRunningBinaries                                string = "runningBinaries"
 	ResourceBinary                                         string = "binary"
@@ -2479,6 +2481,14 @@ func init() {
 		"process": {
 			Init:   initProcess,
 			Create: createProcess,
+		},
+		"process.openFile": {
+			// to override args, implement: initProcessOpenFile(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createProcessOpenFile,
+		},
+		"process.memoryRegion": {
+			// to override args, implement: initProcessMemoryRegion(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createProcessMemoryRegion,
 		},
 		"processes": {
 			// to override args, implement: initProcesses(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -15169,6 +15179,54 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"process.selinuxContext": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlProcess).GetSelinuxContext()).ToDataRes(types.Resource("selinux.context"))
+	},
+	"process.openFiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProcess).GetOpenFiles()).ToDataRes(types.Array(types.Resource("process.openFile")))
+	},
+	"process.memoryRegions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProcess).GetMemoryRegions()).ToDataRes(types.Array(types.Resource("process.memoryRegion")))
+	},
+	"process.openFile.fd": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProcessOpenFile).GetFd()).ToDataRes(types.Int)
+	},
+	"process.openFile.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProcessOpenFile).GetType()).ToDataRes(types.String)
+	},
+	"process.openFile.path": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProcessOpenFile).GetPath()).ToDataRes(types.String)
+	},
+	"process.openFile.deleted": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProcessOpenFile).GetDeleted()).ToDataRes(types.Bool)
+	},
+	"process.openFile.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProcessOpenFile).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"process.memoryRegion.address": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProcessMemoryRegion).GetAddress()).ToDataRes(types.String)
+	},
+	"process.memoryRegion.sizeBytes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProcessMemoryRegion).GetSizeBytes()).ToDataRes(types.Int)
+	},
+	"process.memoryRegion.permissions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProcessMemoryRegion).GetPermissions()).ToDataRes(types.String)
+	},
+	"process.memoryRegion.offset": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProcessMemoryRegion).GetOffset()).ToDataRes(types.Int)
+	},
+	"process.memoryRegion.device": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProcessMemoryRegion).GetDevice()).ToDataRes(types.String)
+	},
+	"process.memoryRegion.inode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProcessMemoryRegion).GetInode()).ToDataRes(types.Int)
+	},
+	"process.memoryRegion.path": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProcessMemoryRegion).GetPath()).ToDataRes(types.String)
+	},
+	"process.memoryRegion.deleted": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProcessMemoryRegion).GetDeleted()).ToDataRes(types.Bool)
+	},
+	"process.memoryRegion.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProcessMemoryRegion).GetFile()).ToDataRes(types.Resource("file"))
 	},
 	"processes.list": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlProcesses).GetList()).ToDataRes(types.Array(types.Resource("process")))
@@ -43531,6 +43589,78 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"process.selinuxContext": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlProcess).SelinuxContext, ok = plugin.RawToTValue[*mqlSelinuxContext](v.Value, v.Error)
+		return
+	},
+	"process.openFiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProcess).OpenFiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"process.memoryRegions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProcess).MemoryRegions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"process.openFile.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProcessOpenFile).__id, ok = v.Value.(string)
+		return
+	},
+	"process.openFile.fd": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProcessOpenFile).Fd, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"process.openFile.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProcessOpenFile).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"process.openFile.path": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProcessOpenFile).Path, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"process.openFile.deleted": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProcessOpenFile).Deleted, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"process.openFile.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProcessOpenFile).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"process.memoryRegion.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProcessMemoryRegion).__id, ok = v.Value.(string)
+		return
+	},
+	"process.memoryRegion.address": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProcessMemoryRegion).Address, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"process.memoryRegion.sizeBytes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProcessMemoryRegion).SizeBytes, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"process.memoryRegion.permissions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProcessMemoryRegion).Permissions, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"process.memoryRegion.offset": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProcessMemoryRegion).Offset, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"process.memoryRegion.device": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProcessMemoryRegion).Device, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"process.memoryRegion.inode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProcessMemoryRegion).Inode, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"process.memoryRegion.path": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProcessMemoryRegion).Path, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"process.memoryRegion.deleted": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProcessMemoryRegion).Deleted, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"process.memoryRegion.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProcessMemoryRegion).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
 		return
 	},
 	"processes.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -105808,6 +105938,8 @@ type mqlProcess struct {
 	Command        plugin.TValue[string]
 	Flags          plugin.TValue[map[string]any]
 	SelinuxContext plugin.TValue[*mqlSelinuxContext]
+	OpenFiles      plugin.TValue[[]any]
+	MemoryRegions  plugin.TValue[[]any]
 }
 
 // createProcess creates a new instance of this resource
@@ -105888,6 +106020,210 @@ func (c *mqlProcess) GetSelinuxContext() *plugin.TValue[*mqlSelinuxContext] {
 		}
 
 		return c.selinuxContext()
+	})
+}
+
+func (c *mqlProcess) GetOpenFiles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.OpenFiles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("process", c.__id, "openFiles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.openFiles()
+	})
+}
+
+func (c *mqlProcess) GetMemoryRegions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.MemoryRegions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("process", c.__id, "memoryRegions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.memoryRegions()
+	})
+}
+
+// mqlProcessOpenFile for the process.openFile resource
+type mqlProcessOpenFile struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlProcessOpenFileInternal
+	Fd      plugin.TValue[int64]
+	Type    plugin.TValue[string]
+	Path    plugin.TValue[string]
+	Deleted plugin.TValue[bool]
+	File    plugin.TValue[*mqlFile]
+}
+
+// createProcessOpenFile creates a new instance of this resource
+func createProcessOpenFile(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlProcessOpenFile{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("process.openFile", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlProcessOpenFile) MqlName() string {
+	return "process.openFile"
+}
+
+func (c *mqlProcessOpenFile) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlProcessOpenFile) GetFd() *plugin.TValue[int64] {
+	return &c.Fd
+}
+
+func (c *mqlProcessOpenFile) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlProcessOpenFile) GetPath() *plugin.TValue[string] {
+	return &c.Path
+}
+
+func (c *mqlProcessOpenFile) GetDeleted() *plugin.TValue[bool] {
+	return &c.Deleted
+}
+
+func (c *mqlProcessOpenFile) GetFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.File, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("process.openFile", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.file()
+	})
+}
+
+// mqlProcessMemoryRegion for the process.memoryRegion resource
+type mqlProcessMemoryRegion struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlProcessMemoryRegionInternal
+	Address     plugin.TValue[string]
+	SizeBytes   plugin.TValue[int64]
+	Permissions plugin.TValue[string]
+	Offset      plugin.TValue[int64]
+	Device      plugin.TValue[string]
+	Inode       plugin.TValue[int64]
+	Path        plugin.TValue[string]
+	Deleted     plugin.TValue[bool]
+	File        plugin.TValue[*mqlFile]
+}
+
+// createProcessMemoryRegion creates a new instance of this resource
+func createProcessMemoryRegion(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlProcessMemoryRegion{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("process.memoryRegion", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlProcessMemoryRegion) MqlName() string {
+	return "process.memoryRegion"
+}
+
+func (c *mqlProcessMemoryRegion) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlProcessMemoryRegion) GetAddress() *plugin.TValue[string] {
+	return &c.Address
+}
+
+func (c *mqlProcessMemoryRegion) GetSizeBytes() *plugin.TValue[int64] {
+	return &c.SizeBytes
+}
+
+func (c *mqlProcessMemoryRegion) GetPermissions() *plugin.TValue[string] {
+	return &c.Permissions
+}
+
+func (c *mqlProcessMemoryRegion) GetOffset() *plugin.TValue[int64] {
+	return &c.Offset
+}
+
+func (c *mqlProcessMemoryRegion) GetDevice() *plugin.TValue[string] {
+	return &c.Device
+}
+
+func (c *mqlProcessMemoryRegion) GetInode() *plugin.TValue[int64] {
+	return &c.Inode
+}
+
+func (c *mqlProcessMemoryRegion) GetPath() *plugin.TValue[string] {
+	return &c.Path
+}
+
+func (c *mqlProcessMemoryRegion) GetDeleted() *plugin.TValue[bool] {
+	return &c.Deleted
+}
+
+func (c *mqlProcessMemoryRegion) GetFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.File, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("process.memoryRegion", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.file()
 	})
 }
 
