@@ -288,6 +288,10 @@ func (r *mqlDigitaloceanDatabase) fetchBackups() ([]godo.DatabaseBackup, error) 
 	if r.backupsDone {
 		return r.cachedBackups, r.backupsErr
 	}
+	if !databaseEngineHasBackups(r.Engine.Data) {
+		r.backupsDone = true
+		return nil, nil
+	}
 
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
@@ -297,6 +301,7 @@ func (r *mqlDigitaloceanDatabase) fetchBackups() ([]godo.DatabaseBackup, error) 
 	for {
 		backups, resp, err := client.Databases.ListBackups(context.Background(), r.Id.Data, opt)
 		if err != nil {
+			err = classifyDoError(err)
 			r.backupsErr = err
 			r.backupsDone = true
 			return nil, err

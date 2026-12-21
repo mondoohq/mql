@@ -1374,12 +1374,18 @@ digitalocean.database @defaults("id name engine") {
   // Events recorded for the cluster, such as maintenance runs, resizes, and configuration changes
   events() []digitalocean.database.event
   // Database users
+  //
+  // Empty for Caching (Redis) clusters, which have no user management.
   users() []digitalocean.database.user
   // Database replicas
+  //
+  // Empty for Caching (Redis) and Valkey clusters, which have no read-only replicas.
   replicas() []digitalocean.database.replica
   // Connection pools (PostgreSQL and PostgreSQL Advanced Edition only; empty for other engines)
   pools() []digitalocean.database.pool
   // Automated backups currently retained for the cluster
+  //
+  // Empty for Caching (Redis), Valkey, and Kafka clusters, which keep no backups.
   backups() []digitalocean.database.backup
   // Timestamp of the most recent automated backup; zero when no backups are retained
   latestBackupAt() time
