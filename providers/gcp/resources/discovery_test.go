@@ -330,3 +330,11 @@ func TestPropagateProjectLabelsToAssets(t *testing.T) {
 		require.Equal(t, map[string]string{"env": "prod"}, assets[0].Labels)
 	})
 }
+
+func TestRegionalAssetName(t *testing.T) {
+	// Measured: shape of a Vertex AI endpoint created with a display name,
+	// 2026-12-21 (id replaced).
+	require.Equal(t, "us-central1/my-endpoint", regionalAssetName("us-central1", "my-endpoint", "1234567890"))
+	// Synthetic: empty displayName falls back to the id; no target showed this.
+	require.Equal(t, "us-central1/1234567890", regionalAssetName("us-central1", "", "1234567890"))
+}

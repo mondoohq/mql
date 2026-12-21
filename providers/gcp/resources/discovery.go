@@ -940,7 +940,7 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					},
 					// Custom job names are scoped per-region, so disambiguate the
 					// asset display name with the region.
-					Name: fmt.Sprintf("%s/%s", location, jobName),
+					Name: regionalAssetName(location, job.DisplayName.Data, jobName),
 					Platform: &inventory.Platform{
 						Name:                  "gcp-vertexai-job",
 						Title:                 connection.GetTitleForPlatformName("gcp-vertexai-job"),
@@ -979,7 +979,7 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 					PlatformIds: []string{
 						connection.NewResourcePlatformID("vertexai", gcpProject.Id.Data, location, "endpoint", endpointName),
 					},
-					Name: fmt.Sprintf("%s/%s", location, endpointName),
+					Name: regionalAssetName(location, endpoint.DisplayName.Data, endpointName),
 					Platform: &inventory.Platform{
 						Name:                  "gcp-vertexai-endpoint",
 						Title:                 connection.GetTitleForPlatformName("gcp-vertexai-endpoint"),
@@ -1112,7 +1112,7 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 				id := parseResourceName(engine.Name.Data)
 				location := parseLocationFromPath(engine.Name.Data)
 				assetList = append(assetList, newGcpObjectAsset(conn, gcpProject.Id.Data, "vertexai", location, "reasoningengine", id,
-					fmt.Sprintf("%s/%s", location, id), "gcp-vertexai-reasoningengine", mapStrInterfaceToMapStrStr(engine.GetLabels().Data)))
+					regionalAssetName(location, engine.DisplayName.Data, id), "gcp-vertexai-reasoningengine", mapStrInterfaceToMapStrStr(engine.GetLabels().Data)))
 			}
 			return nil
 		}); err != nil {
@@ -1134,7 +1134,7 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 				id := parseResourceName(ep.Name.Data)
 				location := parseLocationFromPath(ep.Name.Data)
 				assetList = append(assetList, newGcpObjectAsset(conn, gcpProject.Id.Data, "vertexai", location, "indexendpoint", id,
-					fmt.Sprintf("%s/%s", location, id), "gcp-vertexai-indexendpoint", mapStrInterfaceToMapStrStr(ep.GetLabels().Data)))
+					regionalAssetName(location, ep.DisplayName.Data, id), "gcp-vertexai-indexendpoint", mapStrInterfaceToMapStrStr(ep.GetLabels().Data)))
 			}
 			return nil
 		}); err != nil {
@@ -2086,6 +2086,17 @@ func newGcpObjectAsset(conn *connection.GcpConnection, projectId, service, locat
 		Labels:      labels,
 		Connections: []*inventory.Config{conn.Conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.Conf.Id))},
 	}
+}
+
+// regionalAssetName names an asset "{location}/{displayName}". Resources whose
+// id is a server-assigned number (Vertex AI endpoints, jobs, Agent Engines)
+// carry the name the user gave them in displayName; the id is the fallback
+// when that is empty.
+func regionalAssetName(location, displayName, id string) string {
+	if displayName == "" {
+		displayName = id
+	}
+	return fmt.Sprintf("%s/%s", location, displayName)
 }
 
 // newDiscoveryEngineAsset builds the asset for a discovered Discovery Engine
