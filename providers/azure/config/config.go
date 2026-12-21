@@ -57,6 +57,7 @@ Examples run in the Azure CLI:
 				resources.DiscoveryAksClusters,
 				resources.DiscoveryAppServiceApps,
 				resources.DiscoveryCacheRedis,
+				resources.DiscoveryRedisEnterprise,
 				resources.DiscoveryBatchAccounts,
 				resources.DiscoveryStorageAccounts,
 				resources.DiscoveryStorageContainers,
