@@ -211,6 +211,9 @@ func (g *mqlGcpProjectDataprocService) clusters() ([]any, error) {
 					// clusters.get returns them.
 					if dataprocClusterMissingInstanceNames(c) {
 						full, getErr := dataprocSvc.Projects.Regions.Clusters.Get(projectId, regionName, c.ClusterName).Context(ctx).Do()
+						// A failed get degrades to the listed cluster, which is
+						// complete except for the names, rather than failing
+						// every cluster in the region.
 						if getErr != nil {
 							log.Warn().Err(getErr).Str("cluster", c.ClusterName).Msg("gcp> could not get dataproc cluster, worker instance names are missing")
 						} else if full != nil && full.Config != nil {
