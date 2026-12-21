@@ -8,7 +8,6 @@ import (
 	"fmt"
 	nethttp "net/http"
 	"net/url"
-	"os"
 	"path"
 	"strconv"
 	"sync"
@@ -63,38 +62,37 @@ func (c *GitLabConnection) MemberRoles(key string, fetch func() ([]*gitlab.Membe
 }
 
 func NewGitLabConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*GitLabConnection, error) {
-	// check if the token was provided by the option. This way is deprecated since it does not pass the token as secret
-	token := conf.Options["token"]
+	url := conf.Options["url"]
 
-	// if no token was provided, lets read the env variable
-	if token == "" {
-		token = os.Getenv("GITLAB_TOKEN")
-	}
-
+	var token Token
 	// If credentials were supplied they are authoritative — falling back to the
 	// option/env token when the only credential is one we can't use would
 	// silently scan as a different account than the inventory asked for.
 	if len(conf.Credentials) > 0 {
-		token = ""
 		for i := range conf.Credentials {
 			cred := conf.Credentials[i]
-			if cred.Type == vault.CredentialType_password {
-				token = string(cred.Secret)
+			if cred.Type == vault.CredentialType_password || cred.Type == vault.CredentialType_bearer {
+				token = Token{Value: string(cred.Secret), OAuth: cred.Type == vault.CredentialType_bearer}
 				break
 			}
 			log.Warn().Str("credential-type", cred.Type.String()).Msg("unsupported credential type for GitLab provider")
 		}
-		if token == "" {
+		if token.Value == "" {
 			return nil, errors.New("gitlab provider requires a password/token credential, but none of the supplied credentials are usable")
 		}
+	} else {
+		// The token option is deprecated since it does not pass the token as
+		// a secret. Without it, the env is the source. glab's login is read
+		// only in ParseCLI: an inventory names its own URL, and glab's token
+		// must not travel to a host the inventory chose.
+		token = ResolveToken(conf.Options["token"])
 	}
 
-	if token == "" {
+	if token.Value == "" {
 		return nil, errors.New("you must provide GitLab token e.g. via GITLAB_TOKEN env")
 	}
 
 	var opts gitlab.ClientOptionFunc
-	url := conf.Options["url"]
 	if url != "" {
 		opts = gitlab.WithBaseURL(url)
 	}
@@ -109,7 +107,11 @@ func NewGitLabConnection(id uint32, asset *inventory.Asset, conf *inventory.Conf
 		clientOpts = append(clientOpts, opts)
 	}
 
-	client, err := gitlab.NewClient(token, clientOpts...)
+	newClient := gitlab.NewClient
+	if token.OAuth {
+		newClient = gitlab.NewOAuthClient
+	}
+	client, err := newClient(token.Value, clientOpts...)
 	if err != nil {
 		return nil, err
 	}

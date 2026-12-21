@@ -5,6 +5,10 @@ package connection
 
 import (
 	"errors"
+	nethttp "net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -23,6 +27,10 @@ func testConfig(options map[string]string, creds ...*vault.Credential) *inventor
 
 func TestNewGitLabConnectionCredentials(t *testing.T) {
 	t.Setenv("GITLAB_TOKEN", "")
+	t.Setenv("GITLAB_ACCESS_TOKEN", "")
+	t.Setenv("GLAB_IS_OAUTH2", "")
+	// An empty glab config dir, so a glab login on the test machine is not read.
+	t.Setenv("GLAB_CONFIG_DIR", t.TempDir())
 
 	t.Run("token option is accepted", func(t *testing.T) {
 		conn, err := NewGitLabConnection(1, &inventory.Asset{},
@@ -38,6 +46,16 @@ func TestNewGitLabConnectionCredentials(t *testing.T) {
 		require.NoError(t, err)
 	})
 
+	t.Run("an inventory without a credential does not use the glab login", func(t *testing.T) {
+		// Synthetic: glab has a token for the host the inventory names.
+		dir := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "config.yml"),
+			[]byte("hosts:\n  gitlab.example.com:\n    token: glpat-file\n"), 0o600))
+		t.Setenv("GLAB_CONFIG_DIR", dir)
+		_, err := NewGitLabConnection(1, &inventory.Asset{}, testConfig(map[string]string{"url": "https://gitlab.example.com"}))
+		require.Error(t, err)
+	})
+
 	t.Run("missing token is an error", func(t *testing.T) {
 		_, err := NewGitLabConnection(1, &inventory.Asset{}, testConfig(nil))
 		require.Error(t, err)
@@ -49,6 +67,25 @@ func TestNewGitLabConnectionCredentials(t *testing.T) {
 			&vault.Credential{Type: vault.CredentialType_password, Secret: []byte("cred-token")},
 		))
 		require.NoError(t, err)
+	})
+
+	t.Run("bearer credential is sent as an OAuth token", func(t *testing.T) {
+		var gotAuth, gotPrivate string
+		srv := httptest.NewServer(nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
+			gotAuth = r.Header.Get("Authorization")
+			gotPrivate = r.Header.Get("PRIVATE-TOKEN")
+			_, _ = w.Write([]byte(`{"id":1}`))
+		}))
+		defer srv.Close()
+		conn, err := NewGitLabConnection(1, &inventory.Asset{}, testConfig(
+			map[string]string{"url": srv.URL},
+			&vault.Credential{Type: vault.CredentialType_bearer, Secret: []byte("oauth-token")},
+		))
+		require.NoError(t, err)
+		_, _, err = conn.Client().Users.CurrentUser()
+		require.NoError(t, err)
+		assert.Equal(t, "Bearer oauth-token", gotAuth)
+		assert.Empty(t, gotPrivate)
 	})
 
 	t.Run("an unusable credential does not silently fall back to the env token", func(t *testing.T) {

@@ -260,3 +260,22 @@ func TestDiscoverTargetsInstance(t *testing.T) {
 		assert.Zero(t, calls["/api/v4/user"])
 	})
 }
+
+func TestGitCredentials(t *testing.T) {
+	// Synthetic: the two credentials ParseCLI builds, a personal access token
+	// and a glab OAuth token.
+	in := []*vault.Credential{
+		vault.NewPasswordCredential("", "glpat"),
+		{Type: vault.CredentialType_bearer, Secret: []byte("oauth")},
+	}
+	out := gitCredentials(in)
+	require.Len(t, out, 2)
+	for i, want := range []string{"glpat", "oauth"} {
+		assert.Equal(t, vault.CredentialType_password, out[i].Type)
+		assert.Equal(t, "oauth2", out[i].User)
+		assert.Equal(t, want, string(out[i].Secret))
+	}
+	// The parent connection keeps its own credential types.
+	assert.Equal(t, vault.CredentialType_bearer, in[1].Type)
+	assert.Empty(t, in[0].User)
+}
