@@ -147,6 +147,20 @@ func (g *mqlGcpProjectDataprocService) regions() ([]any, error) {
 	return regionNames, nil
 }
 
+// dataprocClusterMissingInstanceNames reports whether a cluster from
+// clusters.list has worker groups with instances but no instance names.
+func dataprocClusterMissingInstanceNames(c *dataproc.Cluster) bool {
+	if c == nil || c.Config == nil {
+		return false
+	}
+	for _, igc := range []*dataproc.InstanceGroupConfig{c.Config.WorkerConfig, c.Config.SecondaryWorkerConfig} {
+		if igc != nil && igc.NumInstances > 0 && len(igc.InstanceNames) == 0 {
+			return true
+		}
+	}
+	return false
+}
+
 func (g *mqlGcpProjectDataprocService) clusters() ([]any, error) {
 	if g.Enabled.Error != nil {
 		return nil, g.Enabled.Error
@@ -193,6 +207,16 @@ func (g *mqlGcpProjectDataprocService) clusters() ([]any, error) {
 				// share -- a data race, and misattributed error logs.
 				var err error
 				for _, c := range clusters.Clusters {
+					// clusters.list leaves out the worker instance names;
+					// clusters.get returns them.
+					if dataprocClusterMissingInstanceNames(c) {
+						full, getErr := dataprocSvc.Projects.Regions.Clusters.Get(projectId, regionName, c.ClusterName).Context(ctx).Do()
+						if getErr != nil {
+							log.Warn().Err(getErr).Str("cluster", c.ClusterName).Msg("gcp> could not get dataproc cluster, worker instance names are missing")
+						} else if full != nil && full.Config != nil {
+							c = full
+						}
+					}
 					var mqlConfig plugin.Resource
 					if c.Config != nil {
 						var mqlAutoscalingCfg map[string]any
