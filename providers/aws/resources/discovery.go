@@ -687,6 +687,12 @@ func discover(runtime *plugin.Runtime, awsAccount *mqlAwsAccount, target string,
 
 		for i := range groups.Data {
 			group := groups.Data[i].(*mqlAwsIamGroup)
+			// IAM groups cannot be tagged, so an include tag filter excludes
+			// every group. The filter is applied here and not in aws.iam.groups,
+			// which the account asset's IAM checks read in full.
+			if filters.General.IsFilteredOutByTags(nil) {
+				continue
+			}
 			labels := map[string]string{}
 
 			m := mqlObject{
@@ -819,6 +825,16 @@ func discover(runtime *plugin.Runtime, awsAccount *mqlAwsAccount, target string,
 
 		for i := range users.Data {
 			user := users.Data[i].(*mqlAwsIamUser)
+			// Applied here and not in aws.iam.users, which the account asset's
+			// IAM checks read in full.
+			if filters.General.HasTags() {
+				// Unreadable tags cannot prove a match: the user is dropped by
+				// an include filter and kept by an exclude-only filter.
+				tags := user.GetTags()
+				if filters.General.IsFilteredOutByTags(mapStringInterfaceToStringString(tags.Data)) {
+					continue
+				}
+			}
 			labels := map[string]string{}
 
 			m := mqlObject{

@@ -78,6 +78,10 @@ func (a *mqlAwsAthena) getWorkgroups(conn *connection.AwsConnection) []*jobpool.
 					res = append(res, mqlWg)
 				}
 			}
+			res = filterByTags(ctx, conn.Filters.General, res, func(item any) (map[string]any, error) {
+				tags := item.(*mqlAwsAthenaWorkgroup).GetTags()
+				return tags.Data, tags.Error
+			})
 			return jobpool.JobResult(res), nil
 		}
 		tasks = append(tasks, jobpool.NewJob(f))
