@@ -96,11 +96,14 @@ func newMqlInstanceTemplate(runtime *plugin.Runtime, tmpl *compute.InstanceTempl
 }
 
 // parseRegionalInstanceTemplateURL extracts the project, region and name from
-// a regional instance template URL. ok is false for global templates.
+// a regional instance template URL, whatever its host and API version. ok is
+// false for global templates.
 func parseRegionalInstanceTemplateURL(url string) (project, region, name string, ok bool) {
-	params := strings.TrimPrefix(url, "https://www.googleapis.com/compute/v1/")
-	params = strings.TrimPrefix(params, "https://compute.googleapis.com/compute/v1/")
-	parts := strings.Split(params, "/")
+	i := strings.Index(url, "projects/")
+	if i < 0 {
+		return "", "", "", false
+	}
+	parts := strings.Split(url[i:], "/")
 	if len(parts) != 6 || parts[0] != "projects" || parts[2] != "regions" || parts[4] != "instanceTemplates" {
 		return "", "", "", false
 	}
@@ -109,7 +112,9 @@ func parseRegionalInstanceTemplateURL(url string) (project, region, name string,
 
 // getRegionalInstanceTemplate reads a regional instance template, which
 // computeService.instanceTemplates (global templates only) does not list.
-// It returns nil when the template cannot be read.
+// A refused read is nil without structured errors and a classified error
+// with them. Any other error, including a 404 for a template that no longer
+// exists, is returned as is.
 func getRegionalInstanceTemplate(runtime *plugin.Runtime, project, region, name string) (*mqlGcpProjectComputeServiceInstanceTemplate, error) {
 	conn := runtime.Connection.(*connection.GcpConnection)
 	client, err := conn.Client(cloudresourcemanager.CloudPlatformReadOnlyScope, iam.CloudPlatformScope, compute.CloudPlatformScope)
@@ -125,12 +130,16 @@ func getRegionalInstanceTemplate(runtime *plugin.Runtime, project, region, name 
 
 	tmpl, err := computeSvc.RegionInstanceTemplates.Get(project, region, name).Context(ctx).Do()
 	if err != nil {
-		if isSkippable(err) {
+		rerr := classifyRefusal(err, "compute.instanceTemplates.get")
+		if rerr == nil {
+			return nil, err
+		}
+		if !plugin.StructuredErrors() {
 			log.Warn().Err(err).Str("project", project).Str("region", region).Str("template", name).
 				Msg("cannot read regional instance template; reporting it as null")
 			return nil, nil
 		}
-		return nil, err
+		return nil, rerr
 	}
 	return newMqlInstanceTemplate(runtime, tmpl)
 }

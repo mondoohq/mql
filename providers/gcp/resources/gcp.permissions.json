@@ -1,7 +1,7 @@
 {
   "provider": "gcp",
-  "version": "14.20.1",
-  "generated_at": "2026-12-15T17:47:53-08:00",
+  "version": "14.21.1",
+  "generated_at": "2026-12-21T07:49:35-08:00",
   "permissions": [
     "accessapproval.settings.get",
     "agentidentity.authProviders.getIamPolicy",
@@ -158,6 +158,7 @@
     "compute.images.list",
     "compute.instanceGroupManagers.list",
     "compute.instanceGroups.list",
+    "compute.instanceTemplates.get",
     "compute.instanceTemplates.list",
     "compute.instances.getEffectiveFirewalls",
     "compute.instances.getIamPolicy",
@@ -1403,6 +1404,12 @@
       "service": "compute",
       "action": "InstanceGroups.ListInstances",
       "source_file": "compute_network_edges.go"
+    },
+    {
+      "permission": "compute.instanceTemplates.get",
+      "service": "compute",
+      "action": "RegionInstanceTemplates.Get",
+      "source_file": "compute_instance_templates.go"
     },
     {
       "permission": "compute.instanceTemplates.list",

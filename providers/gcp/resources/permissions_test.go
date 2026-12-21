@@ -200,6 +200,7 @@ var validatedGCPPermissions = []string{
 	"compute.images.list",
 	"compute.instanceGroupManagers.list",
 	"compute.instanceGroups.list",
+	"compute.instanceTemplates.get",
 	"compute.instanceTemplates.list",
 	"compute.instances.getEffectiveFirewalls",
 	"compute.instances.getIamPolicy",
