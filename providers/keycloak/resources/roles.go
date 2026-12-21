@@ -125,3 +125,97 @@ func fetchRoleComposites(runtime *plugin.Runtime, realm *mqlKeycloakRealm, roleI
 	}
 	return records, nil
 }
+
+// rolePath addresses a role by name, which is how the role members endpoints
+// take it. A client role is addressed under the client that defines it, whose
+// internal identifier is the role's container.
+func rolePath(realmName string, clientRole bool, containerID, roleName string, segments ...string) string {
+	if clientRole {
+		return connection.AdminPath(realmName, append([]string{"clients", containerID, "roles", roleName}, segments...)...)
+	}
+	return connection.AdminPath(realmName, append([]string{"roles", roleName}, segments...)...)
+}
+
+func (r *mqlKeycloakRole) membersPath(segment string) (string, bool) {
+	if r.parentRealm == nil || r.Name.Data == "" || (r.ClientRole.Data && r.ContainerId.Data == "") {
+		return "", false
+	}
+	return rolePath(r.parentRealm.realmName(), r.ClientRole.Data, r.ContainerId.Data, r.Name.Data, segment), true
+}
+
+// users lists the accounts the role is mapped to directly. The full
+// representation is requested, since a brief user record would enter the
+// resource cache with its attributes missing.
+func (r *mqlKeycloakRole) users() ([]any, error) {
+	path, ok := r.membersPath("users")
+	if !ok {
+		return nil, nil
+	}
+
+	conn := keycloakConn(r.MqlRuntime)
+	records, err := connection.GetPaged[userRecord](context.Background(), conn, path, connection.FullRepresentation())
+	if err != nil {
+		return nil, err
+	}
+
+	res := make([]any, 0, len(records))
+	for i := range records {
+		user, err := newKeycloakUser(r.MqlRuntime, r.parentRealm, &records[i])
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, user)
+	}
+	return res, nil
+}
+
+// groups lists the groups the role is mapped to directly. The role members
+// endpoint omits a group's subgroup count, so each group is resolved through
+// the realm's cached group list, and a nested group, which that list does not
+// hold, through its own endpoint.
+func (r *mqlKeycloakRole) groups() ([]any, error) {
+	path, ok := r.membersPath("groups")
+	if !ok {
+		return nil, nil
+	}
+
+	ctx := context.Background()
+	conn := keycloakConn(r.MqlRuntime)
+	records, err := connection.GetPaged[groupRecord](ctx, conn, path, connection.FullRepresentation())
+	if err != nil {
+		return nil, err
+	}
+	if len(records) == 0 {
+		return []any{}, nil
+	}
+
+	topLevel := map[string]*mqlKeycloakGroup{}
+	groups := r.parentRealm.GetGroups()
+	if groups.Error != nil {
+		return nil, groups.Error
+	}
+	for _, it := range groups.Data {
+		if group, ok := it.(*mqlKeycloakGroup); ok {
+			topLevel[group.Id.Data] = group
+		}
+	}
+
+	res := make([]any, 0, len(records))
+	for i := range records {
+		if group, ok := topLevel[records[i].ID]; ok {
+			res = append(res, group)
+			continue
+		}
+
+		var rec groupRecord
+		if err := conn.Get(ctx, connection.AdminPath(r.parentRealm.realmName(), "groups", records[i].ID), nil, &rec); err != nil {
+			return nil, err
+		}
+		group, err := newKeycloakGroup(r.MqlRuntime, r.parentRealm, &rec)
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, group)
+	}
+	return res, nil
+}

@@ -250,6 +250,7 @@ var adminClientRoles = map[string]struct{}{
 	"manage-identity-providers": {},
 	"create-client":             {},
 	"impersonation":             {},
+	"manage-organizations":      {},
 }
 
 // HoldsAdminRole reports whether any of the roles administers a realm. A realm
@@ -434,6 +435,45 @@ func (u *mqlKeycloakUser) mappedRoles(pick func(*roleMappingsRecord) []roleRecor
 			return nil, err
 		}
 		res = append(res, role)
+	}
+	return res, nil
+}
+
+type credentialRecord struct {
+	ID          string `json:"id"`
+	Type        string `json:"type"`
+	UserLabel   string `json:"userLabel"`
+	CreatedDate int64  `json:"createdDate"`
+}
+
+// credentials lists the credentials stored for the account. Only the metadata
+// is decoded; the response's credentialData is left unread.
+func (u *mqlKeycloakUser) credentials() ([]any, error) {
+	if u.parentRealm == nil || u.Id.Data == "" {
+		return nil, nil
+	}
+
+	conn := keycloakConn(u.MqlRuntime)
+	path := connection.AdminPath(u.parentRealm.realmName(), "users", u.Id.Data, "credentials")
+
+	var records []credentialRecord
+	if err := conn.Get(context.Background(), path, nil, &records); err != nil {
+		return nil, err
+	}
+
+	res := make([]any, 0, len(records))
+	for _, rec := range records {
+		cred, err := CreateResource(u.MqlRuntime, "keycloak.user.credential", map[string]*llx.RawData{
+			"__id":      llx.StringData(u.__id + "/credential/" + rec.ID),
+			"id":        llx.StringData(rec.ID),
+			"type":      llx.StringData(rec.Type),
+			"userLabel": llx.StringData(rec.UserLabel),
+			"createdAt": llx.TimeDataPtr(epochMillisToTime(rec.CreatedDate)),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, cred)
 	}
 	return res, nil
 }

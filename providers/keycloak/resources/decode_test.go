@@ -463,6 +463,13 @@ func TestHoldsAdminRole(t *testing.T) {
 			want:  true,
 		},
 		{
+			// Measured: Keycloak 26.8.3 lists manage-organizations among the
+			// realm-management roles.
+			name:  "manage-organizations on realm-management",
+			roles: []RoleRef{{Name: "manage-organizations", ClientRole: true, ClientID: "realm-management"}},
+			want:  true,
+		},
+		{
 			name:  "view-users is not administration",
 			roles: []RoleRef{{Name: "view-users", ClientRole: true, ClientID: "realm-management"}},
 		},
@@ -941,4 +948,27 @@ func TestClientRoleMappingsCollectEveryClient(t *testing.T) {
 
 	// allRoles is the union, so it carries the realm role as well.
 	assert.Len(t, collectMappedRoles(mappings), 3)
+}
+
+func TestCredentialRecordDecode(t *testing.T) {
+	// Measured: Keycloak 26.8.3, GET /admin/realms/{realm}/users/{id}/credentials
+	// for a user with a password and a TOTP device.
+	const payload = `[
+  {"id":"1ef95399-cfe2-40f2-b955-38591435e48d","type":"password","createdDate":1797880317824,"credentialData":"{\"hashIterations\":5,\"algorithm\":\"argon2\"}"},
+  {"id":"e09954bd-84e2-4439-b71d-2710d33342b9","type":"otp","userLabel":"phone","createdDate":1797880317828,"credentialData":"{\"subType\":\"totp\",\"digits\":6,\"counter\":0,\"period\":30,\"algorithm\":\"HmacSHA1\"}"}
+]`
+	var recs []credentialRecord
+	require.NoError(t, json.Unmarshal([]byte(payload), &recs))
+	require.Len(t, recs, 2)
+
+	assert.Equal(t, "1ef95399-cfe2-40f2-b955-38591435e48d", recs[0].ID)
+	assert.Equal(t, "password", recs[0].Type)
+	assert.Empty(t, recs[0].UserLabel)
+	assert.Equal(t, int64(1797880317824), recs[0].CreatedDate)
+
+	assert.Equal(t, "otp", recs[1].Type)
+	assert.Equal(t, "phone", recs[1].UserLabel)
+	created := epochMillisToTime(recs[1].CreatedDate)
+	require.NotNil(t, created)
+	assert.Equal(t, time.UnixMilli(1797880317828).UTC(), *created)
 }

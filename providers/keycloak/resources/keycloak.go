@@ -5,6 +5,8 @@ package resources
 
 import (
 	"context"
+	"crypto/x509"
+	"encoding/pem"
 	"sort"
 	"strings"
 	"time"
@@ -46,6 +48,35 @@ func getKeycloak(runtime *plugin.Runtime) (*mqlKeycloak, error) {
 
 func (k *mqlKeycloak) serverUrl() (string, error) {
 	return keycloakConn(k.MqlRuntime).BaseURL(), nil
+}
+
+func (k *mqlKeycloak) serverUrlScheme() (string, error) {
+	if keycloakConn(k.MqlRuntime).IsHTTPS() {
+		return "https", nil
+	}
+	return "http", nil
+}
+
+// serverCertificates reports the chain the server presented on the
+// connection's TLS handshake.
+func (k *mqlKeycloak) serverCertificates() ([]any, error) {
+	chain, err := keycloakConn(k.MqlRuntime).PeerCertificates(context.Background())
+	if err != nil {
+		return nil, err
+	}
+	return certificateResources(k.MqlRuntime, chainPEM(chain))
+}
+
+// chainPEM encodes a certificate chain as one PEM bundle, in the order given.
+func chainPEM(chain []*x509.Certificate) string {
+	var b strings.Builder
+	for _, cert := range chain {
+		if cert == nil {
+			continue
+		}
+		b.Write(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw}))
+	}
+	return b.String()
 }
 
 // realmBrief is the shape of an entry in the realm list. The list endpoint

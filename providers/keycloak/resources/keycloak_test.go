@@ -4,6 +4,8 @@
 package resources
 
 import (
+	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -91,4 +93,23 @@ func TestDiscoveredRealmAssetSeesOnlyItsRealm(t *testing.T) {
 
 	// The unscoped root stays as it was for the connection that discovered.
 	assert.Equal(t, []string{"master", "production"}, realmNamesOf(t, parent))
+}
+
+func TestChainPEMKeepsTheOrderAndSkipsNil(t *testing.T) {
+	// Synthetic: a leaf from a test TLS server, then the measured realm key
+	// certificate standing in for an issuer.
+	srv := httptest.NewTLSServer(http.NotFoundHandler())
+	t.Cleanup(srv.Close)
+
+	der, err := base64.StdEncoding.DecodeString(measuredRealmKeyCertificate)
+	require.NoError(t, err)
+	issuer, err := x509.ParseCertificate(der)
+	require.NoError(t, err)
+
+	certs := decodeBundle(t, chainPEM([]*x509.Certificate{srv.Certificate(), nil, issuer}))
+	require.Len(t, certs, 2)
+	assert.Equal(t, srv.Certificate().Raw, certs[0].Raw)
+	assert.Equal(t, "certs", certs[1].Subject.CommonName)
+
+	assert.Empty(t, chainPEM(nil))
 }
