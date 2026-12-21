@@ -69,3 +69,31 @@ func TestIotHubCertificateArgs(t *testing.T) {
 		}
 	})
 }
+
+// Azure omits these properties from a hub created with default networking.
+func TestIotHubNetworkDefaults(t *testing.T) {
+	t.Run("omitted properties read as the documented defaults", func(t *testing.T) {
+		pna, deviceSAS, moduleSAS, restrict := iotHubNetworkDefaults(&armiothub.Properties{})
+		require.NotNil(t, pna)
+		assert.Equal(t, "Enabled", *pna)
+		for _, b := range []*bool{deviceSAS, moduleSAS, restrict} {
+			require.NotNil(t, b)
+			assert.False(t, *b)
+		}
+	})
+
+	t.Run("returned properties are kept", func(t *testing.T) {
+		disabled := armiothub.PublicNetworkAccessDisabled
+		on := true
+		pna, deviceSAS, moduleSAS, restrict := iotHubNetworkDefaults(&armiothub.Properties{
+			PublicNetworkAccess:           &disabled,
+			DisableDeviceSAS:              &on,
+			DisableModuleSAS:              &on,
+			RestrictOutboundNetworkAccess: &on,
+		})
+		assert.Equal(t, "Disabled", *pna)
+		assert.True(t, *deviceSAS)
+		assert.True(t, *moduleSAS)
+		assert.True(t, *restrict)
+	})
+}
