@@ -523,6 +523,7 @@ func (a *mqlAwsDynamodbTable) backups() ([]any, error) {
 }
 
 type mqlAwsDynamodbTableInternal struct {
+	cacheDescription    *ddtypes.TableDescription
 	cacheSseKmsKeyArn   *string
 	cacheSourceTableArn *string
 	fetched             bool
@@ -830,6 +831,8 @@ func (a *mqlAwsDynamodbTable) fetchDetail() error {
 		return a.fetchErr
 	}
 
+	a.cacheDescription = table.Table
+
 	sseDict, err := convert.JsonToDict(table.Table.SSEDescription)
 	if err != nil {
 		a.fetchErr = err
@@ -1097,7 +1100,11 @@ type mqlAwsDynamodbGlobaltableInternal struct {
 
 // replicaRegions returns the regions of a current-version global table: the
 // anchor replica's region and the regions DescribeTable lists as replicas.
+// It returns nil for a legacy global table, which has no anchor replica.
 func (a *mqlAwsDynamodbGlobaltable) replicaRegions() []string {
+	if a.replica == nil {
+		return nil
+	}
 	regions := []string{a.replica.Region.Data}
 	for _, r := range a.replica.ReplicaRegions.Data {
 		if region, ok := r.(string); ok && region != "" && !slices.Contains(regions, region) {
@@ -1359,18 +1366,30 @@ func (a *mqlAwsDynamodbLimit) id() (string, error) {
 // global table, which DescribeGlobalTableSettings does not know, from each
 // replica's own DescribeTable. The entries use the legacy keys.
 func (a *mqlAwsDynamodbGlobaltable) currentVersionReplicaSettings(conn *connection.AwsConnection) ([]any, error) {
-	ctx := context.Background()
-	res := []any{}
-	for _, region := range a.replicaRegions() {
-		resp, err := conn.Dynamodb(region).DescribeTable(ctx, &dynamodb.DescribeTableInput{TableName: &a.Name.Data})
-		if err != nil {
-			return nil, errors.Wrap(err, "could not describe aws dynamodb replica table")
-		}
-		settings, err := currentVersionReplicaSetting(region, resp.Table)
-		if err != nil {
-			return nil, err
-		}
-		res = append(res, settings)
+	regions := a.replicaRegions()
+	res := make([]any, len(regions))
+	g, ctx := errgroup.WithContext(context.Background())
+	for i, region := range regions {
+		g.Go(func() error {
+			// the anchor replica was already described when it was listed
+			table := a.replica.cacheDescription
+			if region != a.replica.Region.Data || table == nil {
+				resp, err := conn.Dynamodb(region).DescribeTable(ctx, &dynamodb.DescribeTableInput{TableName: &a.Name.Data})
+				if err != nil {
+					return errors.Wrap(err, "could not describe aws dynamodb replica table")
+				}
+				table = resp.Table
+			}
+			settings, err := currentVersionReplicaSetting(region, table)
+			if err != nil {
+				return err
+			}
+			res[i] = settings
+			return nil
+		})
+	}
+	if err := g.Wait(); err != nil {
+		return nil, err
 	}
 	return res, nil
 }
