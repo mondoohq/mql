@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	"github.com/rs/zerolog/log"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
@@ -80,6 +81,10 @@ type JenkinsConnection struct {
 	jobTreeOnce sync.Once
 	jobTree     any
 	jobTreeErr  error
+
+	configOnce sync.Once
+	config     []byte
+	configErr  error
 }
 
 func NewJenkinsConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*JenkinsConnection, error) {
@@ -265,4 +270,25 @@ func (c *JenkinsConnection) CachedJobTree(fetch func() (any, error)) (any, error
 func (c *JenkinsConnection) GetJSON(ctx context.Context, endpoint string, out any, query map[string]string) error {
 	_, err := c.client.GetJSON(ctx, endpoint, out, query)
 	return err
+}
+
+// ExportedConfiguration returns the YAML export of the Configuration as Code
+// plugin, read at most once per connection (including an error). A 404 means
+// the plugin is not installed.
+func (c *JenkinsConnection) ExportedConfiguration(ctx context.Context) ([]byte, error) {
+	c.configOnce.Do(func() {
+		c.config, c.configErr = c.client.ExportConfiguration(ctx)
+		if IsNotFound(c.configErr) {
+			c.configErr = llx.NotApplicable(errors.New("the controller has no configuration export: the Configuration as Code plugin is not installed"))
+		} else if c.configErr != nil {
+			c.configErr = WithPermissions(c.configErr, "Overall/SystemRead")
+		}
+	})
+	return c.config, c.configErr
+}
+
+// AnonymousReadAllowed reports whether a request without credentials can read
+// the controller (see Client.AnonymousReadAllowed).
+func (c *JenkinsConnection) AnonymousReadAllowed(ctx context.Context) (bool, error) {
+	return c.client.AnonymousReadAllowed(ctx)
 }

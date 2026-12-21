@@ -12,6 +12,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/cookiejar"
 	"net/url"
 	"strconv"
 	"strings"
@@ -26,7 +27,9 @@ import (
 const maxResponseBytes = 64 << 20
 
 // Client reads the Jenkins remote access API (the /api/json endpoints) with
-// GET requests and HTTP Basic auth. It never writes to the controller.
+// GET requests and HTTP Basic auth, plus the configuration export of the
+// Configuration as Code plugin, which Jenkins serves only to a POST that
+// changes nothing. It never writes to the controller.
 type Client struct {
 	base  string // base URL without a trailing slash and without credentials
 	user  string
@@ -111,15 +114,64 @@ func (c *Client) get(ctx context.Context, endpoint string, query map[string]stri
 		}
 		target += "?" + values.Encode()
 	}
+	return c.do(ctx, c.http, http.MethodGet, target, endpoint, "application/json", nil)
+}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+// casExportEndpoint is the configuration export of the Configuration as Code
+// plugin. Measured on 2.580.3 with plugin 2146: it answers a POST only (a GET
+// is 405) and needs Overall/Administer or Overall/SystemRead.
+const casExportEndpoint = "/manage/configuration-as-code/export"
+
+// ExportConfiguration returns the controller's configuration as the YAML the
+// Configuration as Code plugin exports. The export only reads: it is a POST
+// because Jenkins serves it as a download.
+//
+// A POST needs a CSRF crumb unless it authenticates with an API token.
+// Measured on 2.580.3: a controller with security disabled refuses the POST
+// with 403 "No valid crumb", whatever credentials it carries. So the crumb
+// is fetched first, in the same cookie session the POST then uses, since
+// Jenkins binds a crumb to the session it was issued in.
+func (c *Client) ExportConfiguration(ctx context.Context) ([]byte, error) {
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		return nil, err
+	}
+	session := *c.http
+	session.Jar = jar
+
+	var crumb struct {
+		Crumb             string `json:"crumb"`
+		CrumbRequestField string `json:"crumbRequestField"`
+	}
+	headers := map[string]string{}
+	_, body, err := c.do(ctx, &session, http.MethodGet, c.base+"/crumbIssuer/api/json", "/crumbIssuer", "application/json", nil)
+	switch {
+	case err == nil:
+		if json.Unmarshal(body, &crumb) == nil && crumb.Crumb != "" && crumb.CrumbRequestField != "" {
+			headers[crumb.CrumbRequestField] = crumb.Crumb
+		}
+	case IsNotFound(err):
+		// CSRF protection is disabled, the POST needs no crumb.
+	default:
+		return nil, err
+	}
+
+	_, body, err = c.do(ctx, &session, http.MethodPost, c.base+casExportEndpoint, casExportEndpoint, "application/x-yaml", headers)
+	return body, err
+}
+
+func (c *Client) do(ctx context.Context, httpClient *http.Client, method string, target string, endpoint string, accept string, headers map[string]string) (http.Header, []byte, error) {
+	req, err := http.NewRequestWithContext(ctx, method, target, nil)
 	if err != nil {
 		return nil, nil, err
 	}
 	req.SetBasicAuth(c.user, c.token)
-	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Accept", accept)
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
 
-	resp, err := c.http.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return nil, nil, transportError(err)
 	}
@@ -138,6 +190,46 @@ func (c *Client) get(ctx context.Context, endpoint string, query map[string]stri
 		return resp.Header, nil, llx.MalformedData(fmt.Errorf("the answer of Jenkins for %s is larger than %d bytes", endpoint, maxResponseBytes))
 	}
 	return resp.Header, body, nil
+}
+
+// AnonymousReadAllowed reports whether a request without credentials can read
+// the controller's root API. Redirects are not followed: a controller that
+// sends anonymous users to a login page (a SAML or OpenID Connect realm)
+// refuses them, and following the redirect would end at the identity
+// provider's login form.
+func (c *Client) AnonymousReadAllowed(ctx context.Context) (bool, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+"/api/json?tree=useSecurity", nil)
+	if err != nil {
+		return false, err
+	}
+	req.Header.Set("Accept", "application/json")
+
+	noRedirect := *c.http
+	noRedirect.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+	resp, err := noRedirect.Do(req)
+	if err != nil {
+		return false, transportError(err)
+	}
+	defer resp.Body.Close()
+
+	switch status := resp.StatusCode; {
+	case status == http.StatusOK:
+		// Only the controller's own answer counts. A proxy in front of it
+		// may answer 200 with a login page of its own.
+		var root map[string]any
+		body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		if err != nil {
+			return false, transportError(err)
+		}
+		return json.Unmarshal(body, &root) == nil && root["_class"] != nil, nil
+	case status == http.StatusUnauthorized, status == http.StatusForbidden,
+		status >= 300 && status < 400:
+		return false, nil
+	default:
+		return false, responseError(resp, "/ (without credentials)")
+	}
 }
 
 // responseError classifies an answer that is not a success by what Jenkins

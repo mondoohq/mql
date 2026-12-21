@@ -36,8 +36,14 @@ jenkins @maturity("experimental") @root {
 // Jenkins instance security configuration
 //
 // The controller-wide security posture: whether access control is enabled,
-// whether CSRF protection (the crumb issuer) is enabled, and which TCP port
-// accepts inbound agent connections.
+// whether CSRF protection (the crumb issuer) is enabled, which TCP port
+// accepts inbound agent connections, whether anonymous users can read the
+// controller, the security realm and authorization strategy with the
+// `permissionGrants` they make, the markup formatter, and the API token
+// settings. The realm, strategy, grants, formatter and token settings come
+// from the configuration export of the Configuration as Code plugin, so
+// they need that plugin and a user with Overall/Administer or
+// Overall/SystemRead.
 jenkins.security @defaults("securityEnabled csrfProtectionEnabled") @maturity("experimental") {
   // Whether access control (authentication and authorization) is enabled at all
   securityEnabled bool
@@ -45,6 +51,71 @@ jenkins.security @defaults("securityEnabled csrfProtectionEnabled") @maturity("e
   csrfProtectionEnabled bool
   // TCP port accepting inbound agent connections, -1 when disabled and 0 when a random port is used
   agentPort int
+  // Whether an unauthenticated request can read the controller
+  //
+  // True when a request without credentials to the controller's remote API
+  // is answered with its data, which happens when anonymous users hold
+  // Overall/Read under any authorization strategy, or when security is
+  // disabled. A redirect to a login page counts as refused.
+  anonymousReadAllowed() bool
+  // Security realm that authenticates users
+  //
+  // The realm's Configuration as Code name, for example "local" (the
+  // controller's own user database), "ldap", "activeDirectory", "saml",
+  // "oic" (OpenID Connect) or "github". "none" when no realm is configured.
+  securityRealm() string
+  // Whether visitors can create their own accounts
+  //
+  // Set only for the controller's own user database (securityRealm
+  // "local"), null for every other realm.
+  signupEnabled() bool
+  // Authorization strategy that decides what each user may do
+  //
+  // The strategy's Configuration as Code name: "unsecured" (anyone can do
+  // anything), "legacy", "loggedInUsersCanDoAnything", "globalMatrix",
+  // "projectMatrix" or "roleBased", or the name another plugin gives its
+  // strategy.
+  authorizationStrategy() string
+  // Controller-wide permissions granted to users and groups
+  //
+  // One entry per user or group that the authorization strategy grants a
+  // permission across the whole controller. For "globalMatrix" and
+  // "projectMatrix" these are the matrix's global entries; for "roleBased"
+  // the union of every global role assigned to the principal (item and
+  // agent roles are left out). "unsecured" grants Overall/Administer to
+  // the anonymous user, and "loggedInUsersCanDoAnything" grants it to the
+  // authenticated group plus Overall/Read to the anonymous user when
+  // anonymous read access is allowed. Null for "legacy" and for strategies
+  // whose grants cannot be read from the configuration.
+  permissionGrants() []jenkins.security.permissionGrant
+  // Markup formatter that renders user-written descriptions
+  //
+  // The formatter's Configuration as Code name, for example "plainText"
+  // (escapes all HTML), "rawHtml" (the OWASP Markup Formatter's sanitized
+  // "Safe HTML") or "unsafe" (the Anything Goes Formatter, which renders
+  // HTML and JavaScript unchanged).
+  markupFormatter() string
+  // Whether the markup formatter renders HTML without sanitizing it
+  //
+  // True for "unsafe", false for "plainText" and "rawHtml", and null for a
+  // formatter whose behavior is not known.
+  unsafeHtmlAllowed() bool
+  // Whether users can still create legacy API tokens
+  legacyApiTokenCreationEnabled() bool
+  // Whether every new user gets a legacy API token generated on creation
+  legacyApiTokenOnUserCreationEnabled() bool
+  // Whether the controller records when and how often each API token is used
+  apiTokenUsageStatisticsEnabled() bool
+}
+
+// Controller-wide permissions of one user or group
+jenkins.security.permissionGrant @defaults("principal permissions") @maturity("experimental") {
+  // User or group name, for example "admin", "anonymous" or "authenticated"
+  principal string
+  // Kind of principal: "user", "group", or "userOrGroup" when the configuration does not say which
+  principalType string
+  // Permissions granted, for example "Overall/Administer" or "Job/Read"
+  permissions []string
 }
 
 // Plugin installed on the Jenkins controller
