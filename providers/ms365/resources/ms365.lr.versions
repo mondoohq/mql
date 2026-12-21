@@ -2379,6 +2379,7 @@ ms365.exchangeonline.reportSubmissionPolicy.notificationSenderAddresses 11.0.10
 ms365.exchangeonline.reportSubmissionPolicy.phishingReviewResultMessage 11.0.10
 ms365.exchangeonline.reportSubmissionPolicy.postSubmitMessageEnabled 11.0.10
 ms365.exchangeonline.reportSubmissionPolicy.preSubmitMessageEnabled 11.0.10
+ms365.exchangeonline.reportSubmissionPolicy.reportChatMessageAddresses 14.9.3
 ms365.exchangeonline.reportSubmissionPolicy.reportChatMessageEnabled 11.0.10
 ms365.exchangeonline.reportSubmissionPolicy.reportChatMessageToCustomizedAddressEnabled 11.0.10
 ms365.exchangeonline.reportSubmissionPolicy.reportJunkAddresses 11.0.10

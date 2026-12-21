@@ -288,6 +288,7 @@ type ReportSubmissionPolicy struct {
 	ReportJunkAddresses                         []string `json:"ReportJunkAddresses"`
 	ReportNotJunkAddresses                      []string `json:"ReportNotJunkAddresses"`
 	ReportPhishAddresses                        []string `json:"ReportPhishAddresses"`
+	ReportChatMessageAddresses                  []string `json:"ReportChatMessageAddresses"`
 	ReportChatMessageEnabled                    bool     `json:"ReportChatMessageEnabled"`
 	ReportChatMessageToCustomizedAddressEnabled bool     `json:"ReportChatMessageToCustomizedAddressEnabled"`
 	EnableReportToMicrosoft                     bool     `json:"EnableReportToMicrosoft"`
@@ -410,6 +411,7 @@ func convertReportSubmissionPolicy(r *mqlMs365Exchangeonline, data []*ReportSubm
 				"reportJunkAddresses":                         llx.ArrayData(llx.TArr2Raw(t.ReportJunkAddresses), types.Any),
 				"reportNotJunkAddresses":                      llx.ArrayData(llx.TArr2Raw(t.ReportNotJunkAddresses), types.Any),
 				"reportPhishAddresses":                        llx.ArrayData(llx.TArr2Raw(t.ReportPhishAddresses), types.Any),
+				"reportChatMessageAddresses":                  llx.ArrayData(llx.TArr2Raw(t.ReportChatMessageAddresses), types.String),
 				"reportChatMessageEnabled":                    llx.BoolData(t.ReportChatMessageEnabled),
 				"reportChatMessageToCustomizedAddressEnabled": llx.BoolData(t.ReportChatMessageToCustomizedAddressEnabled),
 				"enableReportToMicrosoft":                     llx.BoolData(t.EnableReportToMicrosoft),
