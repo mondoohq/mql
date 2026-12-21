@@ -51,10 +51,6 @@ func (o *mqlOciIntegration) instances() ([]any, error) {
 			for i := range items {
 				inst := items[i]
 
-				if conn.Filters.IsFilteredOutByTags(inst.FreeformTags, inst.DefinedTags) {
-					continue
-				}
-
 				access, err := integrationNetworkAccessOf(inst.NetworkEndpointDetails)
 				if err != nil {
 					return nil, err

@@ -92,10 +92,6 @@ func (o *mqlOciObjectStorage) buckets() ([]any, error) {
 			for i := range buckets {
 				bucket := buckets[i]
 
-				if conn.Filters.IsFilteredOutByTags(bucket.FreeformTags, bucket.DefinedTags) {
-					continue
-				}
-
 				var created *time.Time
 				if bucket.TimeCreated != nil {
 					created = &bucket.TimeCreated.Time
