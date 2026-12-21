@@ -49,6 +49,23 @@ export BUILDKITE_ORGANIZATION_SLUG=acme
 mql shell buildkite
 ```
 
+The provider reads the variables that the
+[bk CLI](https://github.com/buildkite/cli) and the Buildkite Terraform provider
+read. Each value comes from the first source that has it:
+
+| Value        | Sources, in order                                                                                    |
+| ------------ | ---------------------------------------------------------------------------------------------------- |
+| organization | `--organization`, `BUILDKITE_ORGANIZATION_SLUG`, `BUILDKITE_ORGANIZATION`, the bk CLI's selected organization (`bk use`) |
+| token        | `--token`, `BUILDKITE_API_TOKEN`, the token the bk CLI saved for that organization in `bk.yaml`       |
+
+The bk CLI's config is `$XDG_CONFIG_HOME/bk.yaml`, `%AppData%\Buildkite CLI\bk.yaml`
+on Windows, or `~/.config/bk.yaml`. Only older bk releases saved tokens there;
+current releases keep them in the OS credential store, which the provider does
+not read, so set `BUILDKITE_API_TOKEN` or pass `--token` with them. The
+provider uses the token saved for the organization it scans, never the token
+of another organization, and sends it only to `api.buildkite.com` and
+`graphql.buildkite.com`.
+
 ## Examples
 
 ```coffee
