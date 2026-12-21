@@ -87,7 +87,7 @@ func TestIsDefaultComputeServiceAccount(t *testing.T) {
 // Measured: the Redis service agent form, from a Memorystore instance's
 // persistenceIamIdentity, 2026-12-20 (number replaced). The other service
 // agent forms follow Google's documented patterns; the false cases are
-// synthetic look-alikes and ordinary accounts.
+// synthetic: ordinary accounts and emails shaped like a service agent.
 func TestIsGoogleServiceAgent(t *testing.T) {
 	for email, want := range map[string]bool{
 		"service-123456789012@cloud-redis.iam.gserviceaccount.com":            true,
