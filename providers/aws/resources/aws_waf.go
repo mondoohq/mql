@@ -1538,9 +1538,9 @@ func (a *mqlAwsWafAcl) associatedResources() ([]any, error) {
 	arnVal := a.Arn.Data
 
 	// ListResourcesForWebACL without a ResourceType only returns ALBs for regional ACLs.
-	// Iterate over all resource types to get the full set of associated resources.
+	// Iterate over all regional resource types to get the full set of associated resources.
 	var allArns []any
-	for _, rt := range waftypes.ResourceType("").Values() {
+	for _, rt := range wafRegionalResourceTypes {
 		resp, err := svc.ListResourcesForWebACL(ctx, &wafv2.ListResourcesForWebACLInput{
 			WebACLArn:    &arnVal,
 			ResourceType: rt,
@@ -1554,6 +1554,25 @@ func (a *mqlAwsWafAcl) associatedResources() ([]any, error) {
 
 	return allArns, nil
 }
+
+// wafCloudfrontOnlyResourceTypes can only be associated with CLOUDFRONT-scope
+// web ACLs. ListResourcesForWebACL rejects them for a REGIONAL ACL with
+// WAFInvalidParameterException.
+var wafCloudfrontOnlyResourceTypes = map[waftypes.ResourceType]bool{
+	waftypes.ResourceTypeAmplifyGen3: true,
+}
+
+// wafRegionalResourceTypes are the resource types a REGIONAL web ACL can be
+// associated with.
+var wafRegionalResourceTypes = func() []waftypes.ResourceType {
+	res := []waftypes.ResourceType{}
+	for _, rt := range waftypes.ResourceType("").Values() {
+		if !wafCloudfrontOnlyResourceTypes[rt] {
+			res = append(res, rt)
+		}
+	}
+	return res
+}()
 
 // associatedLoadBalancers resolves the Application Load Balancers this regional
 // web ACL protects to typed resources. CloudFront-scoped ACLs attach through
