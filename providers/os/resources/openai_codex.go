@@ -74,6 +74,12 @@ func (r *mqlOpenaiCodex) lastRefresh() (string, error) {
 type codexConfig struct {
 	Model         string `toml:"model"`
 	ModelProvider string `toml:"model_provider"`
+	// Profile names the `[profiles.<name>]` table that applies by default.
+	Profile  string                  `toml:"profile"`
+	Profiles map[string]codexProfile `toml:"profiles"`
+	// ModelProviders are the `[model_providers.<id>]` tables that define
+	// providers beyond the built-in ones.
+	ModelProviders map[string]codexModelProvider `toml:"model_providers"`
 	// McpServers are the `[mcp_servers.<name>]` tables. A stdio server sets
 	// command/args/env; a streamable HTTP server sets url.
 	McpServers map[string]codexTomlMcpServer `toml:"mcp_servers"`
