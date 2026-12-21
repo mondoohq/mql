@@ -1623,6 +1623,11 @@ func (a *mqlAwsRdsDbcluster) dbClusterParameterGroup() (*mqlAwsRdsClusterParamet
 	})
 	if err != nil {
 		if Is400AccessDeniedError(err) {
+			if !plugin.StructuredErrors() {
+				log.Warn().Str("cluster", a.Arn.Data).Msg("no permission for rds:DescribeDBClusterParameterGroups; cannot read the cluster parameter group")
+				a.DbClusterParameterGroup.State = plugin.StateIsSet | plugin.StateIsNull
+				return nil, nil
+			}
 			return nil, llx.Forbidden(err, llx.WithPermissions("rds:DescribeDBClusterParameterGroups"))
 		}
 		return nil, err
