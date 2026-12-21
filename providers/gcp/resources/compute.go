@@ -2326,7 +2326,7 @@ func (g *mqlGcpProjectComputeServiceNetworkPeering) network() (*mqlGcpProjectCom
 	if err != nil {
 		// A peer can be a network the scanning identity cannot read, such as
 		// a Google-managed producer network in a tenant project.
-		rerr := classifyRefusal(err)
+		rerr := classifyRefusal(err, "resourcemanager.projects.get")
 		if rerr == nil {
 			return nil, err
 		}
