@@ -99962,11 +99962,15 @@ func (c *mqlAzureSubscriptionMySqlServiceFlexibleServer) GetUserAssignedIdentiti
 }
 
 func (c *mqlAzureSubscriptionMySqlServiceFlexibleServer) GetFullVersion() *plugin.TValue[string] {
-	return &c.FullVersion
+	return plugin.GetOrCompute[string](&c.FullVersion, func() (string, error) {
+		return c.fullVersion()
+	})
 }
 
 func (c *mqlAzureSubscriptionMySqlServiceFlexibleServer) GetDatabasePort() *plugin.TValue[int64] {
-	return &c.DatabasePort
+	return plugin.GetOrCompute[int64](&c.DatabasePort, func() (int64, error) {
+		return c.databasePort()
+	})
 }
 
 func (c *mqlAzureSubscriptionMySqlServiceFlexibleServer) GetStorageAutoIoScaling() *plugin.TValue[bool] {
@@ -99978,7 +99982,9 @@ func (c *mqlAzureSubscriptionMySqlServiceFlexibleServer) GetStorageLogOnDisk() *
 }
 
 func (c *mqlAzureSubscriptionMySqlServiceFlexibleServer) GetStorageRedundancy() *plugin.TValue[string] {
-	return &c.StorageRedundancy
+	return plugin.GetOrCompute[string](&c.StorageRedundancy, func() (string, error) {
+		return c.storageRedundancy()
+	})
 }
 
 func (c *mqlAzureSubscriptionMySqlServiceFlexibleServer) GetStorageSizeGB() *plugin.TValue[int64] {
@@ -99998,11 +100004,15 @@ func (c *mqlAzureSubscriptionMySqlServiceFlexibleServer) GetSkuTier() *plugin.TV
 }
 
 func (c *mqlAzureSubscriptionMySqlServiceFlexibleServer) GetBackupIntervalHours() *plugin.TValue[int64] {
-	return &c.BackupIntervalHours
+	return plugin.GetOrCompute[int64](&c.BackupIntervalHours, func() (int64, error) {
+		return c.backupIntervalHours()
+	})
 }
 
 func (c *mqlAzureSubscriptionMySqlServiceFlexibleServer) GetMaintenancePatchStrategy() *plugin.TValue[string] {
-	return &c.MaintenancePatchStrategy
+	return plugin.GetOrCompute[string](&c.MaintenancePatchStrategy, func() (string, error) {
+		return c.maintenancePatchStrategy()
+	})
 }
 
 func (c *mqlAzureSubscriptionMySqlServiceFlexibleServer) GetPrivateEndpointConnections() *plugin.TValue[[]any] {
