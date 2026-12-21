@@ -308,6 +308,7 @@ func vmToMql(runtime *plugin.Runtime, vm compute.VirtualMachine) (*mqlAzureSubsc
 		"bootDiagnosticsEnabled":        llx.BoolData(bootDiagnosticsEnabled),
 		"bootDiagnosticsStorageUri":     llx.StringData(bootDiagnosticsStorageUri),
 		"identity":                      llx.DictData(identityDict),
+		"principalId":                   llx.StringDataPtr(vmIdentity.PrincipalID),
 		"allowExtensionOperations":      llx.BoolDataPtr(guestAccess.allowExtensionOperations),
 		"requireGuestProvisionSignal":   llx.BoolDataPtr(guestAccess.requireGuestProvisionSignal),
 		"winRmHttpListenerEnabled":      llx.BoolDataPtr(guestAccess.winRmHTTPListenerEnabled),
