@@ -28,6 +28,11 @@ type Binary struct {
 	// than with an installed package (Windows: under %SystemRoot%; macOS: on
 	// the system volume or under System Integrity Protection).
 	System bool
+	// Hosted is set for a Java application server that a JVM runs, whose Path
+	// is the server's launcher archive. It is what the server identifies as,
+	// read from its installation when the command lines were read, instead of
+	// from the file at Path.
+	Hosted *Identity
 	// VersionInfo is the Windows version resource of the file. Nil on Linux.
 	VersionInfo *PEVersionInfo
 }

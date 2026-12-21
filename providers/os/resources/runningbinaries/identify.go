@@ -253,6 +253,9 @@ func fixedPattern(expr string) func(string) *regexp.Regexp {
 // may be nil when the connection cannot read files; then only what the
 // process listing carried is used.
 func Identify(fs afero.Fs, b Binary) Identity {
+	if b.Hosted != nil {
+		return *b.Hosted
+	}
 	fileName := executableName(b.Path)
 
 	if fs != nil {
