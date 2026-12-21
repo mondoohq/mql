@@ -75,7 +75,8 @@ nextdns.profile @defaults("id name") {
   //
   // Breakdowns of the profile's DNS queries over the last 30 days: by
   // resolution status, encryption, DNS transport, DNSSEC validation, IP
-  // version, device, and blocking rule. Analytics come from query logs, so
+  // version, device, blocking rule, domain, client IP, destination, and
+  // query type. Analytics come from query logs, so
   // they are empty when logging is disabled on the profile.
   analytics() nextdns.profileAnalytics
 }
@@ -375,6 +376,31 @@ private nextdns.profileAnalytics @defaults("encryptedQueries unencryptedQueries"
   // A query can match several rules, so the counts can add up to more than
   // the blocked total in queriesByStatus.
   blockReasons() []nextdns.profileBlockReason
+  // Most queried domains, up to 1000, with their query counts
+  //
+  // Queries of every resolution status count. Logs that drop domains leave
+  // those queries out.
+  topDomains() []nextdns.profileDomain
+  // Most blocked domains, up to 1000, with the number of queries blocked
+  topBlockedDomains() []nextdns.profileDomain
+  // Client IP addresses that sent the most queries, up to 1000
+  //
+  // Each address carries the network and country NextDNS resolved for it. Logs
+  // that drop client IPs leave those queries out.
+  clientIps() []nextdns.profileClientIp
+  // Countries of the addresses that answered queries resolved to
+  //
+  // Only queries resolved normally (status default) count, located by the
+  // first IP address of the answer.
+  destinationCountries() []nextdns.profileDestinationCountry
+  // Queries resolved to the networks of large technology companies, by company
+  //
+  // Keys are google, amazon, facebook, apple, microsoft, and others.
+  queriesByDestinationCompany() map[string]int
+  // Queries by DNS record type (for example "A", "AAAA", or "HTTPS")
+  //
+  // A record type NextDNS does not name is keyed by its number.
+  queriesByQueryType() map[string]int
 }
 
 // Device that sent queries to a NextDNS profile
@@ -402,5 +428,53 @@ private nextdns.profileBlockReason @defaults("name queries") {
   // Human-readable name of the rule or list
   name string
   // Queries it blocked in the last 30 days
+  queries int
+}
+
+// Domain queried through a NextDNS profile
+private nextdns.profileDomain @defaults("name queries") {
+  // Queried domain (for example "ads.example.com")
+  name string
+  // Registrable domain the name belongs to (for example "example.com"); empty when not reported
+  rootDomain string
+  // Tracker NextDNS recognizes the domain as; empty when it recognizes none
+  tracker string
+  // Queries for the domain in the last 30 days
+  queries int
+}
+
+// Client IP address that sent queries to a NextDNS profile
+//
+// The network fields (`cellular`, `vpn`, `isp`, `asn`) are null when NextDNS
+// could not identify the network, and the location fields are empty when it
+// could not locate the address.
+private nextdns.profileClientIp @defaults("ip queries isp") {
+  // Client IP address (for example "192.0.2.4")
+  ip string
+  // Queries the address sent in the last 30 days
+  queries int
+  // Whether the address belongs to a cellular network
+  cellular bool
+  // Whether the address belongs to a VPN provider
+  vpn bool
+  // Internet service provider of the address
+  isp string
+  // Autonomous system number of the address
+  asn int
+  // Country the address is located in (for example "United States")
+  country string
+  // ISO country code of the address (for example "US")
+  countryCode string
+}
+
+// Destination country of queries resolved through a NextDNS profile
+private nextdns.profileDestinationCountry @defaults("code queries") {
+  // ISO country code (for example "US")
+  code string
+  // Country name (for example "United States")
+  name string
+  // Up to five of the domains most often resolved to the country
+  domains []string
+  // Queries resolved to the country in the last 30 days
   queries int
 }
