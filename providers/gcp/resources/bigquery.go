@@ -794,10 +794,7 @@ func newMqlBigqueryTable(runtime *plugin.Runtime, table *bigquery.Table, metadat
 		return nil, err
 	}
 
-	schema, err := convert.JsonToDictSlice(metadata.Schema)
-	if err != nil {
-		return nil, err
-	}
+	schema := bigquerySchemaToDicts(metadata.Schema)
 
 	timePartitioning, err := convert.JsonToDict(metadata.TimePartitioning)
 	if err != nil {
@@ -1073,4 +1070,64 @@ func resolveBigqueryDataset(runtime *plugin.Runtime, projectID, datasetID string
 	}
 
 	return nil, nil
+}
+
+// bigquerySchemaToDicts renders a table schema with the field names of the
+// BigQuery API's TableFieldSchema (name, type, mode, fields, ...), as `bq show`
+// prints it, and its sizes as integers. Converting the client library's
+// FieldSchema through JSON would expose its Go field names and turn every
+// integer into a float.
+func bigquerySchemaToDicts(schema bigquery.Schema) []any {
+	res := make([]any, 0, len(schema))
+	for _, f := range schema {
+		if f == nil {
+			continue
+		}
+		mode := "NULLABLE"
+		if f.Repeated {
+			mode = "REPEATED"
+		} else if f.Required {
+			mode = "REQUIRED"
+		}
+		field := map[string]any{
+			"name": f.Name,
+			"type": string(f.Type),
+			"mode": mode,
+		}
+		if f.Description != "" {
+			field["description"] = f.Description
+		}
+		if len(f.Schema) > 0 {
+			field["fields"] = bigquerySchemaToDicts(f.Schema)
+		}
+		if f.MaxLength != 0 {
+			field["maxLength"] = f.MaxLength
+		}
+		if f.Precision != 0 {
+			field["precision"] = f.Precision
+		}
+		if f.Scale != 0 {
+			field["scale"] = f.Scale
+		}
+		if f.TimestampPrecision != 0 {
+			field["timestampPrecision"] = f.TimestampPrecision
+		}
+		if f.PolicyTags != nil && len(f.PolicyTags.Names) > 0 {
+			field["policyTags"] = map[string]any{"names": convert.SliceAnyToInterface(f.PolicyTags.Names)}
+		}
+		if f.DefaultValueExpression != "" {
+			field["defaultValueExpression"] = f.DefaultValueExpression
+		}
+		if f.Collation != "" {
+			field["collation"] = f.Collation
+		}
+		if f.RoundingMode != "" {
+			field["roundingMode"] = string(f.RoundingMode)
+		}
+		if f.RangeElementType != nil && f.RangeElementType.Type != "" {
+			field["rangeElementType"] = map[string]any{"type": string(f.RangeElementType.Type)}
+		}
+		res = append(res, field)
+	}
+	return res
 }

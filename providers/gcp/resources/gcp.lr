@@ -5137,9 +5137,12 @@ private gcp.project.bigqueryService.table @defaults("id") {
   timePartitioning dict
   // Table schema
   //
-  // One dict per column, each with `Name`, `Type` (STRING, INTEGER, RECORD,
-  // and other BigQuery types), `Description`, `Required`, `Repeated`, and a
-  // nested `Schema` list for RECORD fields.
+  // One dict per column, with the BigQuery API's field names: `name`, `type`
+  // (STRING, INTEGER, RECORD, and other BigQuery types), `mode` (NULLABLE,
+  // REQUIRED, or REPEATED), and, when set, `description`, a nested `fields`
+  // list for RECORD columns, `maxLength`, `precision`, `scale`, `policyTags`
+  // (with `names`), `defaultValueExpression`, `collation`, `roundingMode`,
+  // and `rangeElementType`.
   schema []dict
   // Cloud DLP table data profile for this table: sensitivity score, risk level, and predicted infoTypes. Null when discovery has not profiled this table
   dlpDataProfile() gcp.project.dlpService.tableDataProfile
