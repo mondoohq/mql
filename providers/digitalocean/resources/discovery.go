@@ -324,7 +324,7 @@ var allDiscoveryTargets = append(append([]string{}, autoDiscoveryTargets...),
 // default set.
 func resolveDiscoveryTargets(targets []string) []string {
 	if stringx.Contains(targets, connection.DiscoveryAll) {
-		return allDiscoveryTargets
+		return append([]string{}, allDiscoveryTargets...)
 	}
 	if !stringx.Contains(targets, connection.DiscoveryAuto) {
 		return targets
