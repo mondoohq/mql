@@ -45,6 +45,7 @@ client Go 1.27 `crypto/tls` with its default configuration:
 | Postfix with `smtpd_tls_security_level = none` | `EHLO` reply has no `STARTTLS` line; `STARTTLS` answered with `502 5.5.1 Error: command not implemented` | none |
 | Dovecot IMAP, 143 | `* OK [CAPABILITY IMAP4rev1 ... STARTTLS LOGINDISABLED] Dovecot ready.`; `a2 STARTTLS` answered with `a2 OK Begin TLS negotiation now.` | TLS 1.3, `X25519MLKEM768` |
 | Dovecot POP3, 110 | `+OK Dovecot ready.`; `CAPA` lists `STLS`; `STLS` answered with `+OK Begin TLS negotiation now.` | TLS 1.3, `X25519MLKEM768` |
+| Dovecot 2.4.1 with `ssl = no` (Debian trixie, measured 2026-12-21), 143 and 110 | the IMAP greeting and the POP3 `CAPA` list are the ones above without `STARTTLS` and `STLS`; asked anyway, `a2 STARTTLS` is answered with `a2 BAD TLS support isn't enabled.` and `STLS` with `-ERR TLS support isn't enabled.` | none |
 | OpenLDAP, 389 | extended request `1.3.6.1.4.1.1466.20037` (31 bytes) answered with an extended response of 14 bytes, `resultCode` 0 | TLS 1.3, `X25519MLKEM768` |
 | OpenLDAP without a certificate | the same request answered with `resultCode` 2, `unsupported extended operation` | none |
 | Samba 4.22.11 Active Directory domain controller (Debian trixie, measured 2026-12-21), 389 | the same request answered with an extended response of 38 bytes: `resultCode` 0 followed by the `responseName` `1.3.6.1.4.1.1466.20037` | TLS 1.3, `secp384r1` |
@@ -99,6 +100,16 @@ Three facts from this measurement shape the decision:
    servers offer `STARTTLS` to a client they accept, so reporting them as
    "does not offer the upgrade" would be wrong. A refused `STARTTLS` command
    stays `ErrNotOffered`, with the reply in the message.
+   IMAP and POP3 have the same case. Measured on Dovecot 2.4.1 (2026-12-21)
+   with `process_limit = 2` and `client_limit = 1` on its login services:
+   every client is greeted, and when a new connection finds the limit
+   reached, Dovecot ends the oldest session that has not logged in with
+   `* BYE Connection queue full` or `-ERR Connection queue full` and closes
+   it. An IMAP `BYE`, a POP3 `-ERR` greeting, and a POP3 `-ERR` after which
+   the server closes the connection are `ErrRefused` with that line. A full
+   scan of that Dovecot through `tls` completed with the same result as
+   against an unlimited one, so the lines were read with a plain socket that
+   opened five connections; no scan ran into them.
 7. **The exchange sends nothing that identifies the scanned organization and
    never authenticates.** SMTP sends `EHLO` with the address literal of the
    local end (RFC 5321 4.1.4, as `smtp` on `main` does) and `STARTTLS`, IMAP

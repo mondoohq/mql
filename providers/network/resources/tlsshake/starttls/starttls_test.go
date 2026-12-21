@@ -90,10 +90,8 @@ func TestNegotiate_ServerDoesNotOfferTheUpgrade(t *testing.T) {
 			{"EHLO [127.0.0.1]\r\n", "250-mail\r\n250 STARTTLS\r\n"},
 			{"STARTTLS\r\n", "454 4.7.0 TLS not available due to temporary reason\r\n"},
 		}, ""},
-		// Synthetic: IMAP without STARTTLS in its capabilities; no target showed this.
-		{"imap without the capability", starttls.IMAP, starttlstest.Script{
-			{"", "* OK [CAPABILITY IMAP4rev1 LOGINDISABLED] ready\r\n"},
-		}, "STARTTLS"},
+		// Measured: Dovecot 2.4.1 with ssl = no, its greeting without STARTTLS.
+		{"dovecot imap without tls", starttls.IMAP, starttlstest.DovecotIMAPWithoutTLS, "STARTTLS"},
 		// Synthetic: IMAP that refuses the command; no target showed this.
 		{"imap BAD", starttls.IMAP, starttlstest.Script{
 			{"", "* OK [CAPABILITY IMAP4rev1 STARTTLS] ready\r\n"},
@@ -101,11 +99,8 @@ func TestNegotiate_ServerDoesNotOfferTheUpgrade(t *testing.T) {
 		}, ""},
 		// Synthetic: IMAP session that is already authenticated; no target showed this.
 		{"imap PREAUTH", starttls.IMAP, starttlstest.Script{{"", "* PREAUTH ready\r\n"}}, "STARTTLS"},
-		// Synthetic: POP3 capability list without STLS; no target showed this.
-		{"pop3 without the capability", starttls.POP3, starttlstest.Script{
-			{"", "+OK ready\r\n"},
-			{"CAPA\r\n", "+OK\r\nTOP\r\nUIDL\r\n.\r\n"},
-		}, "STLS"},
+		// Measured: Dovecot 2.4.1 with ssl = no, its capability list without STLS.
+		{"dovecot pop3 without tls", starttls.POP3, starttlstest.DovecotPOP3WithoutTLS, "STLS"},
 		// Synthetic: POP3 that refuses the command; no target showed this.
 		{"pop3 -ERR", starttls.POP3, starttlstest.Script{
 			{"", "+OK ready\r\n"},
@@ -163,6 +158,49 @@ func TestNegotiate_ServerRefusesTheSession(t *testing.T) {
 			assert.NotContains(t, srv.Received(), tc.notSent)
 		})
 	}
+}
+
+// Dovecot ends a session that waits for its login when a new connection finds
+// the login processes full. The error is the refusal with Dovecot's line, not
+// "does not offer the upgrade": the same server lists STARTTLS and STLS.
+func TestNegotiate_ServerEndsTheSession(t *testing.T) {
+	cases := []struct {
+		name     string
+		protocol string
+		script   starttlstest.Script
+		reply    string
+	}{
+		// Measured: Dovecot 2.4.1 with its login services at their limit.
+		{"dovecot imap queue full", starttls.IMAP, starttlstest.DovecotIMAPQueueFull, "* BYE Connection queue full"},
+		{"dovecot pop3 queue full", starttls.POP3, starttlstest.DovecotPOP3QueueFull, "-ERR Connection queue full"},
+		// Synthetic: a server that refuses the client in its greeting; no target showed this.
+		{"imap BYE greeting", starttls.IMAP, starttlstest.Script{{"", "* BYE too many connections\r\n"}}, "* BYE too many connections"},
+		{"pop3 -ERR greeting", starttls.POP3, starttlstest.Script{{"", "-ERR too many connections\r\n"}}, "-ERR too many connections"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := starttlstest.NewClosing(t, tc.script)
+			err := starttls.Negotiate(dial(t, srv), tc.protocol)
+			require.ErrorIs(t, err, starttls.ErrRefused)
+			assert.NotErrorIs(t, err, starttls.ErrNotOffered)
+			assert.ErrorContains(t, err, tc.reply)
+		})
+	}
+}
+
+// Synthetic: a POP3 server without CAPA that then stays silent is a timeout,
+// not a refusal; no target showed this.
+func TestNegotiate_POP3WithoutCAPAThatStaysSilent(t *testing.T) {
+	srv := starttlstest.New(t, starttlstest.Script{
+		{"", "+OK ready\r\n"},
+		{"CAPA\r\n", "-ERR unknown command\r\n"},
+	}, nil)
+	conn := dial(t, srv)
+	require.NoError(t, conn.SetDeadline(time.Now().Add(200*time.Millisecond)))
+	err := starttls.Negotiate(conn, starttls.POP3)
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, starttls.ErrRefused)
+	assert.NotErrorIs(t, err, starttls.ErrNotOffered)
 }
 
 // Synthetic: a refused STARTTLS command keeps the server's reason; no target

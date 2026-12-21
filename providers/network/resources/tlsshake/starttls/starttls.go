@@ -38,9 +38,10 @@ var ErrNotOffered = errors.New("the server does not offer a TLS upgrade")
 // ErrRefused reports that the server turned the session away before the
 // upgrade was a question: an SMTP greeting or EHLO reply that is not a
 // success, such as 421 from a server that limits connections per client or
-// 554 from one that rejects the client. It says nothing about whether the
-// server offers TLS, so it is never ErrNotOffered. The error carries the
-// server's reply.
+// 554 from one that rejects the client, an IMAP BYE, or a POP3 -ERR in the
+// greeting or before the server closes the connection. It says nothing about
+// whether the server offers TLS, so it is never ErrNotOffered. The error
+// carries the server's reply.
 var ErrRefused = errors.New("the server refused the session")
 
 // ErrMalformed reports a reply that is not valid for the protocol, or one
@@ -186,17 +187,19 @@ func EHLOName(local net.Addr) string {
 // maxReplyText bounds the server text an error carries.
 const maxReplyText = 200
 
-// smtpReplyText is a reply as one line for an error message: the code and the
-// text of its lines.
-func smtpReplyText(code string, lines []string) string {
-	text := strings.TrimSpace(strings.Join(lines, " "))
+// replyText bounds a server line for an error message.
+func replyText(text string) string {
+	text = strings.TrimSpace(text)
 	if len(text) > maxReplyText {
 		text = text[:maxReplyText] + "..."
 	}
-	if text == "" {
-		return code
-	}
-	return code + " " + text
+	return text
+}
+
+// smtpReplyText is a reply as one line for an error message: the code and the
+// text of its lines.
+func smtpReplyText(code string, lines []string) string {
+	return replyText(code + " " + strings.Join(lines, " "))
 }
 
 func isDigits(s string) bool {
@@ -290,12 +293,21 @@ func imapTagged(r *lineReader, tag string) (status string, untagged []string, er
 			status, _, _ = strings.Cut(rest, " ")
 			return strings.ToUpper(status), untagged, nil
 		}
+		// BYE ends the session whatever command is open (RFC 9051 7.1.5).
+		if isIMAPBye(l) {
+			return "", nil, fmt.Errorf("%w: %s", ErrRefused, replyText(l))
+		}
 		if !strings.HasPrefix(l, "* ") && !strings.HasPrefix(l, "+ ") {
 			return "", nil, fmt.Errorf("%w: not an IMAP response line", ErrMalformed)
 		}
 		untagged = append(untagged, l)
 	}
 	return "", nil, fmt.Errorf("%w: IMAP reply longer than %d lines", ErrMalformed, maxLines)
+}
+
+func isIMAPBye(line string) bool {
+	upper := strings.ToUpper(line)
+	return upper == "* BYE" || strings.HasPrefix(upper, "* BYE ")
 }
 
 func negotiateIMAP(conn net.Conn, r *lineReader) error {
@@ -306,8 +318,11 @@ func negotiateIMAP(conn net.Conn, r *lineReader) error {
 	if !strings.HasPrefix(greeting, "* ") {
 		return fmt.Errorf("%w: not an IMAP greeting", ErrMalformed)
 	}
+	if isIMAPBye(greeting) {
+		return fmt.Errorf("%w: %s", ErrRefused, replyText(greeting))
+	}
 	if !strings.HasPrefix(strings.ToUpper(greeting), "* OK") {
-		// PREAUTH and BYE: no upgrade is possible on this connection.
+		// PREAUTH: no upgrade is possible on this connection.
 		return ErrNotOffered
 	}
 
@@ -339,39 +354,41 @@ func negotiateIMAP(conn net.Conn, r *lineReader) error {
 		return err
 	}
 	if status != "OK" {
-		return ErrNotOffered
+		// The server listed STARTTLS and then refused the command.
+		return fmt.Errorf("%w: a2 %s", ErrNotOffered, status)
 	}
 	return nil
 }
 
-// pop3Status reads a status line and reports whether it is +OK.
-func pop3Status(r *lineReader) (bool, error) {
+// pop3Status reads a status line, reports whether it is +OK, and returns the
+// line.
+func pop3Status(r *lineReader) (bool, string, error) {
 	l, err := r.line()
 	if err != nil {
-		return false, err
+		return false, "", err
 	}
 	switch {
 	case strings.HasPrefix(l, "+OK"):
-		return true, nil
+		return true, l, nil
 	case strings.HasPrefix(l, "-ERR"):
-		return false, nil
+		return false, l, nil
 	}
-	return false, fmt.Errorf("%w: not a POP3 status line", ErrMalformed)
+	return false, "", fmt.Errorf("%w: not a POP3 status line", ErrMalformed)
 }
 
 func negotiatePOP3(conn net.Conn, r *lineReader) error {
-	ok, err := pop3Status(r)
+	ok, line, err := pop3Status(r)
 	if err != nil {
 		return err
 	}
 	if !ok {
-		return ErrNotOffered
+		return fmt.Errorf("%w: %s", ErrRefused, replyText(line))
 	}
 
 	if err := send(conn, "CAPA"); err != nil {
 		return err
 	}
-	ok, err = pop3Status(r)
+	ok, capaErr, err := pop3Status(r)
 	if err != nil {
 		return err
 	}
@@ -400,15 +417,29 @@ func negotiatePOP3(conn net.Conn, r *lineReader) error {
 		}
 	}
 
+	// A server that answered CAPA with -ERR and then closed the connection did
+	// not reject the command, it ended the session: Dovecot sends
+	// "-ERR Connection queue full" that way. The -ERR is then the reason.
+	closed := func(err error) error {
+		var timeout net.Error
+		if ok || (errors.As(err, &timeout) && timeout.Timeout()) {
+			return err
+		}
+		return fmt.Errorf("%w: %s", ErrRefused, replyText(capaErr))
+	}
 	if err := send(conn, "STLS"); err != nil {
-		return err
+		return closed(err)
 	}
-	ok, err = pop3Status(r)
+	stls, line, err := pop3Status(r)
 	if err != nil {
-		return err
+		if errors.Is(err, ErrMalformed) {
+			return err
+		}
+		return closed(err)
 	}
-	if !ok {
-		return ErrNotOffered
+	if !stls {
+		// The server refused the command, whether or not it listed STLS.
+		return fmt.Errorf("%w: %s", ErrNotOffered, replyText(line))
 	}
 	return nil
 }

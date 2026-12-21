@@ -83,6 +83,38 @@ var (
 		{"STLS\r\n", "+OK Begin TLS negotiation now.\r\n"},
 	}
 
+	// Measured: Dovecot 2.4.1 from Debian trixie packages with ssl = no,
+	// 2026-12-21, read with a plain socket. The greeting is the one above
+	// without STARTTLS. Asked anyway, the server answers
+	// "a2 BAD TLS support isn't enabled."
+	DovecotIMAPWithoutTLS = Script{
+		{"", "* OK [CAPABILITY IMAP4rev1 LOGIN-REFERRALS ID ENABLE IDLE SASL-IR LITERAL+ LOGINDISABLED] Dovecot ready.\r\n"},
+	}
+
+	// Measured: Dovecot 2.4.1 with ssl = no. The capability list is the one
+	// above without STLS. Asked anyway, the server answers
+	// "-ERR TLS support isn't enabled."
+	DovecotPOP3WithoutTLS = Script{
+		{"", "+OK Dovecot ready.\r\n"},
+		{"CAPA\r\n", "+OK\r\nCAPA\r\nTOP\r\nUIDL\r\nRESP-CODES\r\nPIPELINING\r\nAUTH-RESP-CODE\r\nSASL\r\n.\r\n"},
+	}
+
+	// Measured: Dovecot 2.4.1 with process_limit = 2 and client_limit = 1 on
+	// its login services. Every client is greeted; when a new connection
+	// finds the limit reached, Dovecot ends the oldest session that has not
+	// logged in with this line and closes it ("Connection queue full" in its
+	// log). The line is unsolicited, so where it lands in the exchange
+	// depends on timing; here it answers the first command. Serve these with
+	// NewClosing.
+	DovecotIMAPQueueFull = Script{
+		{"", "* OK [CAPABILITY IMAP4rev1 LOGIN-REFERRALS ID ENABLE IDLE SASL-IR LITERAL+ STARTTLS LOGINDISABLED] Dovecot ready.\r\n"},
+		{"a2 STARTTLS\r\n", "* BYE Connection queue full\r\n"},
+	}
+	DovecotPOP3QueueFull = Script{
+		{"", "+OK Dovecot ready.\r\n"},
+		{"CAPA\r\n", "-ERR Connection queue full\r\n"},
+	}
+
 	// Measured: OpenLDAP 2.6.10 with a certificate, port 389. The response
 	// is an ExtendedResponse with resultCode 0 (14 bytes).
 	OpenLDAP = Script{
@@ -113,6 +145,8 @@ type Server struct {
 	ln     net.Listener
 	script Script
 	conf   *tls.Config
+	// hangup closes the connection when the script ends.
+	hangup bool
 
 	// Upgrades counts the connections that completed the whole script.
 	Upgrades atomic.Int64
@@ -132,6 +166,20 @@ func New(t testing.TB, script Script, conf *tls.Config) *Server {
 		t.Fatal(err)
 	}
 	s := &Server{ln: ln, script: script, conf: conf}
+	t.Cleanup(func() { _ = ln.Close() })
+	go s.serve()
+	return s
+}
+
+// NewClosing starts a server that runs script on every connection and then
+// closes it, as a server does that ended the session with its last line.
+func NewClosing(t testing.TB, script Script) *Server {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &Server{ln: ln, script: script, hangup: true}
 	t.Cleanup(func() { _ = ln.Close() })
 	go s.serve()
 	return s
@@ -178,6 +226,9 @@ func (s *Server) handle(conn net.Conn) {
 		if _, err := io.WriteString(conn, step.Reply); err != nil {
 			return
 		}
+	}
+	if s.hangup {
+		return
 	}
 	s.Upgrades.Add(1)
 
