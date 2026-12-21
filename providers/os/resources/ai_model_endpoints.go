@@ -192,7 +192,7 @@ var (
 	bedrockProfilePattern = regexp.MustCompile(`^(us-gov|us|eu|apac|jp|au|ca|global)\.[a-z0-9-]+\.`)
 	// bedrockModelPattern matches a Bedrock foundation model id, such as
 	// anthropic.claude-3-5-sonnet-20240620-v1:0, or a Bedrock ARN.
-	bedrockModelPattern = regexp.MustCompile(`^(?:arn:aws[a-z-]*:bedrock:([a-z0-9-]+):|(?:anthropic|amazon|meta|mistral|cohere|ai21|deepseek|qwen|openai|writer)\.[a-z0-9-]+.*-v\d+(?::\d+)?$)`)
+	bedrockModelPattern = regexp.MustCompile(`^(?:arn:aws[a-z-]*:bedrock:([a-z0-9-]+):.*|(?:anthropic|amazon|meta|mistral|cohere|ai21|deepseek|qwen|openai|writer)\.[a-z0-9-]+.*-v\d+(?::\d+)?)$`)
 	// vertexModelPattern matches a Vertex AI model id with a version suffix,
 	// such as claude-sonnet-4-5@20250929.
 	vertexModelPattern = regexp.MustCompile(`^[a-z0-9.-]+@(?:\d{8}|default|latest)$`)

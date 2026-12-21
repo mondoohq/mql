@@ -176,8 +176,7 @@ func claudeCodeEndpointFor(set *modelEndpointSet, env layeredEnv, in claudeEndpo
 				fe.Models = []string{fm}
 				models = removeString(models, fm)
 			}
-			fast := fe
-			extra = &fast
+			extra = &fe
 		}
 	} else if on, src := env.truthy("CLAUDE_CODE_USE_VERTEX"); on {
 		region, _ := env.get("CLOUD_ML_REGION")
@@ -248,7 +247,7 @@ func hasEnvName(env layeredEnv, name string) bool {
 }
 
 func removeString(list []string, s string) []string {
-	out := list[:0]
+	out := make([]string, 0, len(list))
 	for _, v := range list {
 		if v != s {
 			out = append(out, v)
