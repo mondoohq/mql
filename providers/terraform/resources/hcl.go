@@ -1297,6 +1297,11 @@ func getCtyValue(expr hcl.Expression, ctx *hcl.EvalContext) any {
 		// no static value to surface.
 		return nil
 	case *hclsyntax.LiteralValueExpr:
+		// The `null` keyword parses as a null literal of cty.DynamicPseudoType.
+		// Like every other null value it reads as nil, without a warning.
+		if t.Val.IsNull() {
+			return nil
+		}
 		switch t.Val.Type() {
 		case cty.String:
 			return t.Val.AsString()

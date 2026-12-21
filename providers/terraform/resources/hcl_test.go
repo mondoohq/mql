@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"testing"
@@ -12,6 +13,8 @@ import (
 	"github.com/hashicorp/hcl/v2/hclparse"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
 	hcljson "github.com/hashicorp/hcl/v2/json"
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/zclconf/go-cty/cty"
@@ -889,6 +892,56 @@ func TestGetCtyValue_UnknownTemplateDoesNotPanic(t *testing.T) {
 		require.NoError(t, err)
 		assert.NotNil(t, got["name"], "an unknown interpolation must still surface something")
 	})
+}
+
+// captureLog sends the global logger to a buffer until the test ends.
+func captureLog(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	previous, previousLevel := log.Logger, zerolog.GlobalLevel()
+	log.Logger = zerolog.New(&buf)
+	zerolog.SetGlobalLevel(zerolog.DebugLevel)
+	t.Cleanup(func() {
+		log.Logger = previous
+		zerolog.SetGlobalLevel(previousLevel)
+	})
+	return &buf
+}
+
+// TestGetCtyValue_NullLiteral covers the `null` keyword, which HCL parses as a
+// literal of type cty.DynamicPseudoType. It reads as nil, like every other null
+// value, and logs nothing: a warning here is printed once per `null` in the
+// scanned code, which in a repository of modules runs to hundreds of lines.
+func TestGetCtyValue_NullLiteral(t *testing.T) {
+	cases := []struct {
+		name string
+		src  string
+		want any
+	}{
+		// Measured: cnspec 14.23.0 with terraform provider 14.1.2, 2026-12-21.
+		// Scanning a module whose only null is a variable's `default = null`
+		// logged one `unknown literal type cty.DynamicPseudoType` warning.
+		{"argument", `default = null`, nil},
+		// Synthetic: a null branch of a conditional over unresolved references,
+		// which is read branch by branch; no target showed this.
+		{"conditional branch", `kms_key_id = var.encrypt ? var.key : null`, []any{"var.encrypt", "var.key"}},
+		// Synthetic: a null list element; no target showed this.
+		{"tuple element", `subnets = [null, "subnet-1"]`, []any{nil, "subnet-1"}},
+		// Synthetic: a null object value; no target showed this.
+		{"object value", `tags = { owner = null }`, map[string]any{"owner": nil}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			logged := captureLog(t)
+			attrs := parseAttrs(t, tc.src)
+			got, err := hclResolvedAttributesToDict(attrs, nil)
+			require.NoError(t, err)
+			for _, v := range got {
+				assert.Equal(t, tc.want, v)
+			}
+			assert.Empty(t, logged.String())
+		})
+	}
 }
 
 // TestTerraformResources_SelectorArgsAreKeyQualified is a regression test for
