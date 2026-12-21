@@ -125,6 +125,7 @@ var validatedGCPPermissions = []string{
 	"bigquery.reservationAssignments.list",
 	"bigquery.reservations.list",
 	"bigtable.appProfiles.list",
+	"bigtable.instances.list",
 	"binaryauthorization.attestors.list",
 	"binaryauthorization.policy.get",
 	"certificatemanager.certissuanceconfigs.get",

@@ -11,12 +11,15 @@ import (
 	"time"
 
 	"cloud.google.com/go/bigtable"
+	btadmin "cloud.google.com/go/bigtable/admin/apiv2"
+	"cloud.google.com/go/bigtable/admin/apiv2/adminpb"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers/gcp/connection"
 	"go.mondoo.com/mql/types"
+	googleoauth "golang.org/x/oauth2/google"
 	"google.golang.org/api/iterator"
 	"google.golang.org/api/option"
 )
@@ -167,8 +170,14 @@ func (g *mqlGcpProjectBigtableService) instances() ([]any, error) {
 		// fall through: instances holds the reachable locations' results
 	}
 
+	createTimes := bigtableInstanceCreateTimes(ctx, projectId, creds)
+
 	res := make([]any, 0, len(instances))
 	for _, inst := range instances {
+		createdAt := llx.NilData
+		if t, ok := createTimes[inst.Name]; ok {
+			createdAt = llx.TimeData(t)
+		}
 		mqlInst, err := CreateResource(g.MqlRuntime, "gcp.project.bigtableService.instance", map[string]*llx.RawData{
 			"projectId":    llx.StringData(projectId),
 			"name":         llx.StringData(inst.Name),
@@ -177,7 +186,7 @@ func (g *mqlGcpProjectBigtableService) instances() ([]any, error) {
 			"instanceType": llx.StringData(bigtableInstanceTypeToString(inst.InstanceType)),
 			"edition":      llx.StringData(bigtableEditionToString(inst.Edition)),
 			"labels":       llx.MapData(convert.MapToInterfaceMap(inst.Labels), types.String),
-			"createdAt":    llx.NilData, // Bigtable SDK doesn't expose creation time in InstanceInfo
+			"createdAt":    createdAt,
 		})
 		if err != nil {
 			return nil, err
@@ -186,6 +195,39 @@ func (g *mqlGcpProjectBigtableService) instances() ([]any, error) {
 	}
 
 	return res, nil
+}
+
+// bigtableInstanceCreateTimes returns each instance's creation time, keyed by
+// instance ID. bigtable.InstanceInfo has no creation time, so this reads it
+// from the Admin API directly. On error it returns nil and createdAt stays null.
+func bigtableInstanceCreateTimes(ctx context.Context, projectId string, creds *googleoauth.Credentials) map[string]time.Time {
+	client, err := btadmin.NewBigtableInstanceAdminClient(ctx, option.WithCredentials(creds), connection.GRPCClientTraceOption())
+	if err != nil {
+		log.Warn().Err(err).Msg("could not create Bigtable instance admin client; reporting createdAt as null")
+		return nil
+	}
+	defer client.Close()
+
+	resp, err := client.ListInstances(ctx, &adminpb.ListInstancesRequest{Parent: "projects/" + projectId})
+	if err != nil {
+		log.Warn().Err(err).Msg("could not read Bigtable instance creation times; reporting createdAt as null")
+		return nil
+	}
+	return bigtableCreateTimesFromInstances(resp.GetInstances())
+}
+
+func bigtableCreateTimesFromInstances(instances []*adminpb.Instance) map[string]time.Time {
+	res := make(map[string]time.Time, len(instances))
+	for _, inst := range instances {
+		ct := inst.GetCreateTime()
+		// Instances created before August 2021 report {seconds: 0, nanos: 1}.
+		if ct == nil || ct.GetSeconds() == 0 {
+			continue
+		}
+		nameParts := strings.Split(inst.GetName(), "/")
+		res[nameParts[len(nameParts)-1]] = ct.AsTime()
+	}
+	return res
 }
 
 func bigtableInstanceStateToString(s bigtable.InstanceState) string {
