@@ -12,6 +12,7 @@ nextdns.profile.analytics 14.0.16
 nextdns.profile.denylist 13.0.0
 nextdns.profile.fingerprint 13.0.0
 nextdns.profile.id 13.0.0
+nextdns.profile.members 14.1.2
 nextdns.profile.name 13.0.0
 nextdns.profile.parentalControl 13.0.0
 nextdns.profile.privacy 13.0.0
@@ -77,6 +78,10 @@ nextdns.profileDomain.name 14.1.2
 nextdns.profileDomain.queries 14.1.2
 nextdns.profileDomain.rootDomain 14.1.2
 nextdns.profileDomain.tracker 14.1.2
+nextdns.profileMember 14.1.2
+nextdns.profileMember.email 14.1.2
+nextdns.profileMember.pending 14.1.2
+nextdns.profileMember.role 14.1.2
 nextdns.profileParentalControl 13.0.2
 nextdns.profileParentalControl.blockBypass 13.0.2
 nextdns.profileParentalControl.categories 13.0.2
@@ -114,9 +119,11 @@ nextdns.profileSecurity.aiThreatDetection 13.0.2
 nextdns.profileSecurity.algorithmicallyGeneratedDomains 14.0.16
 nextdns.profileSecurity.cryptojacking 13.0.2
 nextdns.profileSecurity.csam 13.0.2
+nextdns.profileSecurity.dataDropServices 14.1.2
 nextdns.profileSecurity.ddns 13.0.2
 nextdns.profileSecurity.decentralizedWebGateways 14.0.16
 nextdns.profileSecurity.dga 13.0.2
+nextdns.profileSecurity.dnsPayloadDelivery 14.1.2
 nextdns.profileSecurity.dnsRebinding 13.0.2
 nextdns.profileSecurity.freeHostingDomains 14.0.16
 nextdns.profileSecurity.googleSafeBrowsing 13.0.2
@@ -125,6 +132,7 @@ nextdns.profileSecurity.idnHomographs 13.0.2
 nextdns.profileSecurity.newlyActiveDomains 14.0.16
 nextdns.profileSecurity.nrd 13.0.2
 nextdns.profileSecurity.parking 13.0.2
+nextdns.profileSecurity.residentialHosting 14.1.2
 nextdns.profileSecurity.threatIntelligenceFeeds 13.0.2
 nextdns.profileSecurity.tlds 13.0.2
 nextdns.profileSecurity.tunnelingEndpoints 14.0.16

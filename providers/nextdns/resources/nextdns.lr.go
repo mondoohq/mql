@@ -30,6 +30,7 @@ const (
 	ResourceNextdnsProfileSetup                   string = "nextdns.profileSetup"
 	ResourceNextdnsProfileDenylistEntry           string = "nextdns.profileDenylistEntry"
 	ResourceNextdnsProfileAllowlistEntry          string = "nextdns.profileAllowlistEntry"
+	ResourceNextdnsProfileMember                  string = "nextdns.profileMember"
 	ResourceNextdnsProfileRewrite                 string = "nextdns.profileRewrite"
 	ResourceNextdnsProfileAnalytics               string = "nextdns.profileAnalytics"
 	ResourceNextdnsProfileDevice                  string = "nextdns.profileDevice"
@@ -98,6 +99,10 @@ func init() {
 		"nextdns.profileAllowlistEntry": {
 			// to override args, implement: initNextdnsProfileAllowlistEntry(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createNextdnsProfileAllowlistEntry,
+		},
+		"nextdns.profileMember": {
+			// to override args, implement: initNextdnsProfileMember(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createNextdnsProfileMember,
 		},
 		"nextdns.profileRewrite": {
 			// to override args, implement: initNextdnsProfileRewrite(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -249,6 +254,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"nextdns.profile.rewrites": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNextdnsProfile).GetRewrites()).ToDataRes(types.Array(types.Resource("nextdns.profileRewrite")))
 	},
+	"nextdns.profile.members": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfile).GetMembers()).ToDataRes(types.Array(types.Resource("nextdns.profileMember")))
+	},
 	"nextdns.profile.analytics": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNextdnsProfile).GetAnalytics()).ToDataRes(types.Resource("nextdns.profileAnalytics"))
 	},
@@ -305,6 +313,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"nextdns.profileSecurity.highRiskTlds": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNextdnsProfileSecurity).GetHighRiskTlds()).ToDataRes(types.Bool)
+	},
+	"nextdns.profileSecurity.dataDropServices": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileSecurity).GetDataDropServices()).ToDataRes(types.Bool)
+	},
+	"nextdns.profileSecurity.residentialHosting": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileSecurity).GetResidentialHosting()).ToDataRes(types.Bool)
+	},
+	"nextdns.profileSecurity.dnsPayloadDelivery": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileSecurity).GetDnsPayloadDelivery()).ToDataRes(types.Bool)
 	},
 	"nextdns.profileSecurity.csam": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNextdnsProfileSecurity).GetCsam()).ToDataRes(types.Bool)
@@ -458,6 +475,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"nextdns.profileAllowlistEntry.active": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNextdnsProfileAllowlistEntry).GetActive()).ToDataRes(types.Bool)
+	},
+	"nextdns.profileMember.email": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileMember).GetEmail()).ToDataRes(types.String)
+	},
+	"nextdns.profileMember.role": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileMember).GetRole()).ToDataRes(types.String)
+	},
+	"nextdns.profileMember.pending": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileMember).GetPending()).ToDataRes(types.Bool)
 	},
 	"nextdns.profileRewrite.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNextdnsProfileRewrite).GetId()).ToDataRes(types.String)
@@ -680,6 +706,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlNextdnsProfile).Rewrites, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"nextdns.profile.members": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfile).Members, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"nextdns.profile.analytics": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlNextdnsProfile).Analytics, ok = plugin.RawToTValue[*mqlNextdnsProfileAnalytics](v.Value, v.Error)
 		return
@@ -758,6 +788,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"nextdns.profileSecurity.highRiskTlds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlNextdnsProfileSecurity).HighRiskTlds, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileSecurity.dataDropServices": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileSecurity).DataDropServices, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileSecurity.residentialHosting": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileSecurity).ResidentialHosting, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileSecurity.dnsPayloadDelivery": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileSecurity).DnsPayloadDelivery, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"nextdns.profileSecurity.csam": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1002,6 +1044,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"nextdns.profileAllowlistEntry.active": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlNextdnsProfileAllowlistEntry).Active, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileMember.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileMember).__id, ok = v.Value.(string)
+		return
+	},
+	"nextdns.profileMember.email": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileMember).Email, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileMember.role": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileMember).Role, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileMember.pending": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileMember).Pending, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"nextdns.profileRewrite.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1390,6 +1448,7 @@ type mqlNextdnsProfile struct {
 	Denylist        plugin.TValue[[]any]
 	Allowlist       plugin.TValue[[]any]
 	Rewrites        plugin.TValue[[]any]
+	Members         plugin.TValue[[]any]
 	Analytics       plugin.TValue[*mqlNextdnsProfileAnalytics]
 }
 
@@ -1592,6 +1651,22 @@ func (c *mqlNextdnsProfile) GetRewrites() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlNextdnsProfile) GetMembers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Members, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("nextdns.profile", c.__id, "members")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.members()
+	})
+}
+
 func (c *mqlNextdnsProfile) GetAnalytics() *plugin.TValue[*mqlNextdnsProfileAnalytics] {
 	return plugin.GetOrCompute[*mqlNextdnsProfileAnalytics](&c.Analytics, func() (*mqlNextdnsProfileAnalytics, error) {
 		if c.MqlRuntime.HasRecording {
@@ -1631,6 +1706,9 @@ type mqlNextdnsProfileSecurity struct {
 	UntrustedCertificates           plugin.TValue[bool]
 	DecentralizedWebGateways        plugin.TValue[bool]
 	HighRiskTlds                    plugin.TValue[bool]
+	DataDropServices                plugin.TValue[bool]
+	ResidentialHosting              plugin.TValue[bool]
+	DnsPayloadDelivery              plugin.TValue[bool]
 	Csam                            plugin.TValue[bool]
 	Tlds                            plugin.TValue[[]any]
 }
@@ -1737,6 +1815,18 @@ func (c *mqlNextdnsProfileSecurity) GetDecentralizedWebGateways() *plugin.TValue
 
 func (c *mqlNextdnsProfileSecurity) GetHighRiskTlds() *plugin.TValue[bool] {
 	return &c.HighRiskTlds
+}
+
+func (c *mqlNextdnsProfileSecurity) GetDataDropServices() *plugin.TValue[bool] {
+	return &c.DataDropServices
+}
+
+func (c *mqlNextdnsProfileSecurity) GetResidentialHosting() *plugin.TValue[bool] {
+	return &c.ResidentialHosting
+}
+
+func (c *mqlNextdnsProfileSecurity) GetDnsPayloadDelivery() *plugin.TValue[bool] {
+	return &c.DnsPayloadDelivery
 }
 
 func (c *mqlNextdnsProfileSecurity) GetCsam() *plugin.TValue[bool] {
@@ -2392,6 +2482,60 @@ func (c *mqlNextdnsProfileAllowlistEntry) GetId() *plugin.TValue[string] {
 
 func (c *mqlNextdnsProfileAllowlistEntry) GetActive() *plugin.TValue[bool] {
 	return &c.Active
+}
+
+// mqlNextdnsProfileMember for the nextdns.profileMember resource
+type mqlNextdnsProfileMember struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlNextdnsProfileMemberInternal it will be used here
+	Email   plugin.TValue[string]
+	Role    plugin.TValue[string]
+	Pending plugin.TValue[bool]
+}
+
+// createNextdnsProfileMember creates a new instance of this resource
+func createNextdnsProfileMember(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlNextdnsProfileMember{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("nextdns.profileMember", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlNextdnsProfileMember) MqlName() string {
+	return "nextdns.profileMember"
+}
+
+func (c *mqlNextdnsProfileMember) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlNextdnsProfileMember) GetEmail() *plugin.TValue[string] {
+	return &c.Email
+}
+
+func (c *mqlNextdnsProfileMember) GetRole() *plugin.TValue[string] {
+	return &c.Role
+}
+
+func (c *mqlNextdnsProfileMember) GetPending() *plugin.TValue[bool] {
+	return &c.Pending
 }
 
 // mqlNextdnsProfileRewrite for the nextdns.profileRewrite resource
