@@ -121,7 +121,7 @@ func TestParseWafv2WebAclArn(t *testing.T) {
 // AMPLIFY_GEN_3 can only be associated with CLOUDFRONT-scope ACLs; asking for
 // it on a REGIONAL ACL fails with WAFInvalidParameterException.
 func TestWafRegionalResourceTypes(t *testing.T) {
-	types := wafRegionalResourceTypes()
+	types := wafRegionalResourceTypes
 	assert.NotContains(t, types, waftypes.ResourceTypeAmplifyGen3)
 	assert.Contains(t, types, waftypes.ResourceTypeApplicationLoadBalancer)
 	assert.Contains(t, types, waftypes.ResourceTypeAmplify)
