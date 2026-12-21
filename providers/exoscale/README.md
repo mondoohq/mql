@@ -28,6 +28,31 @@ The provider also reads the `EXOSCALE_API_KEY` and `EXOSCALE_API_SECRET` environ
 (the names the Exoscale CLI and Terraform provider use), and the legacy `EXOSCALE_KEY` and
 `EXOSCALE_SECRET`. `EXOSCALE_ZONES` sets the zone filter.
 
+### exo CLI accounts
+
+Without a key and secret from the flags or the environment, the provider reads the account that
+the [exo CLI](https://github.com/exoscale/cli) stored with `exo config`:
+
+- `--account` - the exo CLI account to use. Defaults to `EXOSCALE_ACCOUNT`, then to the
+  config's `defaultAccount`.
+
+```shell
+mql shell exoscale
+mql shell exoscale --account staging
+```
+
+The provider looks for `exoscale.toml` where the exo CLI does: the OS config directory
+(`~/Library/Application Support/exoscale` on macOS, `$XDG_CONFIG_HOME/exoscale` or
+`~/.config/exoscale` on Linux, `%AppData%\exoscale` on Windows), then `~/.exoscale` and the home
+directory. `EXOSCALE_CONFIG` points it at another file. The precedence is: flags, then
+`EXOSCALE_API_KEY` / `EXOSCALE_API_SECRET`, then `EXOSCALE_KEY` / `EXOSCALE_SECRET`, then the exo
+CLI account.
+
+The provider only reads the file. An account that is named but missing is an error, as is an
+account whose secret comes from `secretCommand` (the provider does not run it) or one configured
+for an endpoint or environment other than the Exoscale production API, so its key is never sent to
+another host.
+
 > Create an API key in the Exoscale portal under **IAM > API Keys**, or with
 > `exo iam api-key create <name> <role>`.
 

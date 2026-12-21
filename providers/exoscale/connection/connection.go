@@ -62,7 +62,7 @@ func NewExoscaleConnection(id uint32, asset *inventory.Asset, conf *inventory.Co
 	key, secret := GetCredentials(conf)
 	if key == "" || secret == "" {
 		return nil, fmt.Errorf("an Exoscale API key and secret are required. "+
-			"Use the --%s and --%s flags or set the %s and %s environment variables",
+			"Use the --%s and --%s flags, set the %s and %s environment variables, or configure the exo CLI with `exo config`",
 			OPTION_API_KEY, OPTION_API_SECRET, EXOSCALE_API_KEY_VAR, EXOSCALE_API_SECRET_VAR)
 	}
 

@@ -39,6 +39,12 @@ Authenticate with an Exoscale API key and secret:
   cnspec shell exoscale --api-key EXO... --api-secret <secret>
 
 You can also set the %s and %s environment variables.
+Without either, the provider uses the default account of the exo CLI config
+(exoscale.toml, written by 'exo config'). Select another account with
+--account or EXOSCALE_ACCOUNT, and another config file with EXOSCALE_CONFIG.
+
+  cnspec shell exoscale --account staging
+
 Restrict the zones queried with --zones ch-gva-2,de-fra-1, and the
 discovered resources by label with --filters labels=env=prod.
 `, connection.EXOSCALE_API_KEY_VAR, connection.EXOSCALE_API_SECRET_VAR),
@@ -65,6 +71,12 @@ discovered resources by label with --filters labels=env=prod.
 					Type:    plugin.FlagType_String,
 					Default: "",
 					Desc:    "Exoscale API secret (env: EXOSCALE_API_SECRET)",
+				},
+				{
+					Long:    connection.OPTION_ACCOUNT,
+					Type:    plugin.FlagType_String,
+					Default: "",
+					Desc:    "exo CLI account whose API key and secret to use when none is given (env: EXOSCALE_ACCOUNT)",
 				},
 				{
 					Long: connection.OPTION_ZONES,
