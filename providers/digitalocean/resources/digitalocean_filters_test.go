@@ -42,6 +42,17 @@ func TestSkipFunctionNamespace(t *testing.T) {
 	assert.True(t, skipFunctionNamespace(connection.GeneralDiscoveryFilters{Tags: []string{"production"}}, ns))
 }
 
+// Synthetic: MicroDroplets report a datacenter slug as their region and carry
+// tags, as in the DigitalOcean API reference; no live account was available.
+func TestSkipMicroDroplet(t *testing.T) {
+	md := &godo.MicroVM{Region: "nyc1", Tags: []string{"web"}}
+	assert.False(t, skipMicroDroplet(connection.GeneralDiscoveryFilters{Regions: []string{"nyc1"}}, md))
+	assert.True(t, skipMicroDroplet(connection.GeneralDiscoveryFilters{Regions: []string{"sfo3"}}, md))
+	assert.False(t, skipMicroDroplet(connection.GeneralDiscoveryFilters{Tags: []string{"web"}}, md))
+	assert.True(t, skipMicroDroplet(connection.GeneralDiscoveryFilters{Tags: []string{"production"}}, md))
+	assert.True(t, skipMicroDroplet(connection.GeneralDiscoveryFilters{ExcludeTags: []string{"web"}}, md))
+}
+
 // Synthetic account with two projects; URNs follow the DigitalOcean API
 // reference for project resources ("do:kubernetes:<uuid>", "do:space:<name>").
 func projectFilter(t *testing.T, f connection.GeneralDiscoveryFilters) objectFilter {
@@ -82,12 +93,14 @@ func TestObjectFilterProjects(t *testing.T) {
 	t.Run("objects that cannot belong to a project", func(t *testing.T) {
 		assert.True(t, web.skipFirewall(&godo.Firewall{}))
 		assert.True(t, web.skipFunctionNamespace(&godo.FunctionsNamespace{}))
+		assert.True(t, web.skipMicroDroplet(&godo.MicroVM{}))
 	})
 
 	t.Run("exclude leaves project-less objects and other projects alone", func(t *testing.T) {
 		notData := projectFilter(t, connection.GeneralDiscoveryFilters{ExcludeProjects: []string{"data"}})
 		assert.False(t, notData.skipFirewall(&godo.Firewall{}))
 		assert.False(t, notData.skipFunctionNamespace(&godo.FunctionsNamespace{}))
+		assert.False(t, notData.skipMicroDroplet(&godo.MicroVM{}))
 		assert.False(t, notData.skipKubernetesCluster(&godo.KubernetesCluster{ID: "k8s-web"}))
 		assert.True(t, notData.skipKubernetesCluster(&godo.KubernetesCluster{ID: "k8s-data"}))
 		assert.False(t, notData.skipSpacesBucket("web-assets"))

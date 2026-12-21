@@ -54,6 +54,7 @@ Notes:
 				connection.DiscoveryGradientaiAgents,
 				connection.DiscoveryApps,
 				connection.DiscoveryFunctions,
+				connection.DiscoveryMicroDroplets,
 			},
 			Flags: []plugin.Flag{
 				{

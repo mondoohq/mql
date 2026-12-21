@@ -10,7 +10,31 @@ import (
 	"github.com/digitalocean/godo"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers/digitalocean/connection"
 )
+
+// Synthetic: a discovered MicroDroplet asset carries its id in the
+// micro-droplet connection option, which init reads when no id is given.
+func TestInitMicroDropletFromConnectionOption(t *testing.T) {
+	rt := statusRuntime(t, map[string]route{
+		"/v2/microvms/md-1": {200, `{"microvm":{"id":"md-1","name":"web","region":"nyc1","networking":"vpc"}}`},
+	})
+	conn := rt.Connection.(*connection.DigitaloceanConnection)
+
+	_, _, err := initDigitaloceanMicroDroplet(rt, map[string]*llx.RawData{})
+	require.Error(t, err, "no id and no connected asset")
+
+	conn.Conf.Options[connection.OptionMicroDroplet] = "md-1"
+	_, res, err := initDigitaloceanMicroDroplet(rt, map[string]*llx.RawData{})
+	require.NoError(t, err)
+	md := res.(*mqlDigitaloceanMicroDroplet)
+	assert.Equal(t, "md-1", md.Id.Data)
+	assert.Equal(t, "web", md.Name.Data)
+
+	_, _, err = initDigitaloceanMicroDroplet(rt, map[string]*llx.RawData{"id": llx.StringData("md-2")})
+	assert.Error(t, err, "an explicit id wins over the connection option")
+}
 
 func TestMicroDropletIsPublic(t *testing.T) {
 	cases := []struct {

@@ -77,7 +77,7 @@ The provider connects to the account as a single asset and can expand it into ch
 
 | Target | Expands into |
 |---|---|
-| `auto` (default) | The account asset and everything below |
+| `auto` (default) | The account asset and everything below except MicroDroplets |
 | `all` | The account asset and everything below |
 | `databases` | Managed database clusters |
 | `kubernetes` | DOKS clusters |
@@ -87,6 +87,7 @@ The provider connects to the account as a single asset and can expand it into ch
 | `gradientai-agents` | GradientAI agents |
 | `apps` | App Platform apps |
 | `functions` | Functions namespaces |
+| `micro-droplets` | MicroDroplets (not included in `auto`) |
 
 ```bash
 cnspec shell digitalocean --discover all
@@ -122,7 +123,7 @@ take a list of tag names. Two consequences are worth knowing:
 Project filters match a project's name or ID, ignoring case. An exclusion beats
 an inclusion, as it does for regions and tags. Two things are worth knowing:
 
-- **Cloud firewalls and functions namespaces cannot be assigned to a project**,
+- **Cloud firewalls, functions namespaces, and MicroDroplets cannot be assigned to a project**,
   so an include-project filter (`projects=...`) excludes them. An exclude filter
   leaves them alone.
 - **A project filter costs a few API calls**: one listing of the account's
