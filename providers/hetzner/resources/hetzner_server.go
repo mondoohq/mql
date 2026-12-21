@@ -10,6 +10,7 @@ import (
 	"github.com/hetznercloud/hcloud-go/v2/hcloud"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/hetzner/connection"
 	"go.mondoo.com/mql/types"
 )
 
@@ -100,7 +101,7 @@ func (h *mqlHetzner) allServers() ([]*hcloud.Server, error) {
 }
 
 func (h *mqlHetzner) servers() ([]any, error) {
-	items, err := h.allServers()
+	items, err := h.selectedServers()
 	if err != nil {
 		return nil, err
 	}
@@ -203,7 +204,7 @@ func newMqlHetznerServer(runtime *plugin.Runtime, s *hcloud.Server) (*mqlHetzner
 }
 
 func initHetznerServer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
-	id, err := requireIDArg(args, "server")
+	id, err := assetIDArg(runtime, args, connection.OptionServer, "server")
 	if err != nil {
 		return nil, nil, err
 	}

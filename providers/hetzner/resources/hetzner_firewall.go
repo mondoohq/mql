@@ -29,10 +29,7 @@ func (r *mqlHetznerFirewall) id() (string, error) {
 }
 
 func (h *mqlHetzner) firewalls() ([]any, error) {
-	c := conn(h.MqlRuntime)
-	items, err := paginate(func(opts hcloud.ListOpts) ([]*hcloud.Firewall, *hcloud.Response, error) {
-		return c.Client().Firewall.List(ctx(), hcloud.FirewallListOpts{ListOpts: opts})
-	})
+	items, err := h.selectedFirewalls()
 	if err != nil {
 		return nil, err
 	}

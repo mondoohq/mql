@@ -112,6 +112,20 @@ func TestPaginate(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, 1, seen.Page)
 		assert.Equal(t, 50, seen.PerPage)
+		assert.Empty(t, seen.LabelSelector)
+	})
+
+	t.Run("paginateSelected sends the selector on every page", func(t *testing.T) {
+		var selectors []string
+		next := 2
+		_, err := paginateSelected("env==prod", func(opts hcloud.ListOpts) ([]int, *hcloud.Response, error) {
+			selectors = append(selectors, opts.LabelSelector)
+			resp := &hcloud.Response{Meta: hcloud.Meta{Pagination: &hcloud.Pagination{NextPage: next}}}
+			next = 0
+			return []int{1}, resp, nil
+		})
+		require.NoError(t, err)
+		assert.Equal(t, []string{"env==prod", "env==prod"}, selectors)
 	})
 
 	t.Run("propagates non-permission errors", func(t *testing.T) {

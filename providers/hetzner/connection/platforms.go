@@ -35,6 +35,13 @@ var Platforms = []*plugin.PlatformInfo{
 		Kind:    []string{"api"},
 		Runtime: []string{"hetzner"},
 	},
+	{
+		Name:    "hetzner-server",
+		Title:   "Hetzner Cloud Server",
+		Family:  []string{"hetzner"},
+		Kind:    []string{"api"},
+		Runtime: []string{"hetzner"},
+	},
 }
 
 var platformsByName = plugin.PlatformsByName(Platforms)

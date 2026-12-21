@@ -22,6 +22,7 @@ func TestSubAssetPlatform(t *testing.T) {
 		{OptionFirewall, "hetzner-firewall", "/firewall/7", "7"},
 		{OptionLoadBalancer, "hetzner-loadbalancer", "/loadbalancer/7", "7"},
 		{OptionStorageBox, "hetzner-storagebox", "/storagebox/7", "7"},
+		{OptionServer, "hetzner-server", "/server/7", "7"},
 	}
 
 	for _, tc := range cases {

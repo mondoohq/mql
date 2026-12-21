@@ -36,7 +36,7 @@ func (h *mqlHetzner) allStorageBoxes() ([]*hcloud.StorageBox, error) {
 }
 
 func (h *mqlHetzner) storageBoxes() ([]any, error) {
-	items, err := h.allStorageBoxes()
+	items, err := h.selectedStorageBoxes()
 	if err != nil {
 		return nil, err
 	}
