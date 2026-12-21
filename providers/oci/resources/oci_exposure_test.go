@@ -386,6 +386,21 @@ func TestOciOpenRulesByPort(t *testing.T) {
 		},
 		{"different protocols do not combine", []ociPortRule{tcp(22, 22, "2.0.0.0/8"), {protocol: "17", from: 22, to: 22, source: "3.0.0.0/8"}}, []int{}},
 		{"lone public /8", []ociPortRule{tcp(22, 22, "13.0.0.0/8")}, []int{}},
+		{
+			"private all-protocols rules beside a rule open to the internet",
+			[]ociPortRule{
+				{anyProtocol: true, allPorts: true, source: "10.220.0.0/16"},
+				{anyProtocol: true, allPorts: true, source: "10.244.0.0/16"},
+				tcp(6443, 6443, "0.0.0.0/0"),
+			},
+			[]int{2},
+		},
+		{
+			"private IPv6 rule beside ::/0 on the same port",
+			[]ociPortRule{tcp(22, 22, "fd00::/8"), tcp(22, 22, "::/0")},
+			[]int{1},
+		},
+		{"a source mixing private and public space is reported", []ociPortRule{tcp(22, 22, "10.0.0.0/7"), tcp(22, 22, "0.0.0.0/0")}, []int{0, 1}},
 		{"empty", nil, []int{}},
 	}
 	for _, tt := range tests {

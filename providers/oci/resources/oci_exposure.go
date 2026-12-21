@@ -210,7 +210,8 @@ type ociPortRule struct {
 // every rule's range; the rules covering any port are the same as or a subset
 // of those covering the nearest candidate at or below it. A port is open when
 // the sources of every rule covering it, taken together, admit the internet as
-// netx judges them, and each of those rules is reported.
+// netx judges them, and each of those rules is reported unless its own source
+// is only private address space (ociSourceHasPublicAddresses).
 func ociOpenRulesByPort(rules []ociPortRule) []int {
 	protocols := []string{""}
 	for _, r := range rules {
@@ -247,7 +248,9 @@ func ociOpenRulesByPort(rules []ociPortRule) []int {
 				continue
 			}
 			for _, i := range members {
-				open[i] = true
+				if ociSourceHasPublicAddresses(rules[i].source) {
+					open[i] = true
+				}
 			}
 		}
 	}
@@ -257,6 +260,28 @@ func ociOpenRulesByPort(rules []ociPortRule) []int {
 	}
 	slices.Sort(res)
 	return res
+}
+
+// ociNonPublicSources is address space no internet host sends from: the
+// RFC 1918 private ranges, shared address space (RFC 6598), loopback and
+// link-local, in both families.
+var ociNonPublicSources, _ = netx.ParseAddressSet([]string{
+	"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10",
+	"127.0.0.0/8", "169.254.0.0/16",
+	"fc00::/7", "fe80::/10", "::1/128",
+}, netx.ParseOptions{})
+
+// ociSourceHasPublicAddresses reports whether a rule's source holds any
+// address outside ociNonPublicSources. A rule whose source is only private
+// space admits no internet traffic, even when another rule opens the same port
+// to the internet. A source that cannot be read counts as public, so an
+// unknown fails toward reachable.
+func ociSourceHasPublicAddresses(source string) bool {
+	set, unparsed := netx.ParseAddressSet([]string{source}, netx.ParseOptions{})
+	if len(unparsed) > 0 {
+		return true
+	}
+	return !set.Subtract(ociNonPublicSources).IsEmpty()
 }
 
 // ociCollectOpenNsgRules inspects the INGRESS rules of the given network
