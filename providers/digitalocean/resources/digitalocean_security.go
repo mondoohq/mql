@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/digitalocean/godo"
 	"go.mondoo.com/mql/llx"
@@ -153,6 +154,13 @@ type mqlDigitaloceanInternal struct {
 	hostedAgentConfigIndexOnce sync.Once
 	hostedAgentConfigIndex     map[string]*mqlDigitaloceanHostedAgentConfig
 	hostedAgentConfigIndexErr  error
+
+	// pendingReclaimIndex maps droplet id to the time a scheduled spot
+	// reclaim is estimated to happen. Droplets with nothing scheduled are
+	// absent from the map.
+	pendingReclaimIndexOnce sync.Once
+	pendingReclaimIndex     map[int64]time.Time
+	pendingReclaimIndexErr  error
 
 	// agentDataRegions is the set of regions Agent Data Services is offered
 	// in, read once and shared by the workspace and token listings.

@@ -104,3 +104,28 @@ func TestAdvancedParamBool(t *testing.T) {
 		assert.Nil(t, advancedParamBool(params, name), name)
 	}
 }
+
+// Synthetic: indexes in the shape of the OpenAPI spec's opensearch_indexes example; no live account was checked.
+func TestDatabaseIndexes(t *testing.T) {
+	rt := statusRuntime(t, map[string]route{
+		"/v2/databases/db1/indexes": {200, `{"indexes":[
+			{"index_name":"sample-data","number_of_shards":2,"number_of_replicas":0,"size":208,"created_time":"2021-01-01T00:00:00Z","status":"open","health":"yellow"},
+			{"index_name":"logs-1","number_of_shards":1,"number_of_replicas":1,"size":4096,"status":"open","health":"green"}
+		]}`},
+	})
+	got, err := dbWithEngine(rt, "opensearch").indexes()
+	require.NoError(t, err)
+	require.Len(t, got, 2)
+	ix := got[0].(*mqlDigitaloceanDatabaseIndex)
+	assert.Equal(t, "sample-data", ix.Name.Data)
+	assert.Equal(t, "yellow", ix.Health.Data)
+	assert.Equal(t, "open", ix.Status.Data)
+	assert.Equal(t, int64(2), ix.ShardCount.Data)
+	assert.Equal(t, int64(0), ix.ReplicaCount.Data)
+	assert.Equal(t, int64(208), ix.SizeBytes.Data)
+	assert.NotEqual(t, got[0].(*mqlDigitaloceanDatabaseIndex).MqlID(), got[1].(*mqlDigitaloceanDatabaseIndex).MqlID())
+
+	other, err := dbWithEngine(statusRuntime(t, map[string]route{}), "pg").indexes()
+	require.NoError(t, err)
+	assert.Equal(t, []any{}, other, "indexes are OpenSearch only")
+}
