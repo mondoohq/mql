@@ -2202,7 +2202,10 @@ func newMqlComputeImage(runtime *plugin.Runtime, projectId string, image *comput
 	return mqlI, nil
 }
 
-// getComputeImageByUrl resolves an image self-link with images.get.
+// getComputeImageByUrl resolves an image self-link with images.get, or an
+// image family URL (.../global/images/family/{family}) with
+// images.getFromFamily, which returns the family's latest image that is not
+// deprecated.
 //
 // Disks and images usually point at a public image project such as
 // debian-cloud. Its images are readable by anyone, but the project is not the
@@ -2212,8 +2215,12 @@ func newMqlComputeImage(runtime *plugin.Runtime, projectId string, image *comput
 // image URL or the image cannot be read (deleted, or in a private project).
 func getComputeImageByUrl(runtime *plugin.Runtime, url string) (*mqlGcpProjectComputeServiceImage, error) {
 	project, name := globalComputeResourceRef(url, "images")
+	family := ""
 	if project == "" {
-		return nil, nil
+		project, family = computeImageFamilyRef(url)
+		if project == "" {
+			return nil, nil
+		}
 	}
 
 	conn := runtime.Connection.(*connection.GcpConnection)
@@ -2227,7 +2234,12 @@ func getComputeImageByUrl(runtime *plugin.Runtime, url string) (*mqlGcpProjectCo
 		return nil, err
 	}
 
-	image, err := computeSvc.Images.Get(project, name).Context(ctx).Do()
+	var image *compute.Image
+	if family != "" {
+		image, err = computeSvc.Images.GetFromFamily(project, family).Context(ctx).Do()
+	} else {
+		image, err = computeSvc.Images.Get(project, name).Context(ctx).Do()
+	}
 	if err != nil {
 		if isSkippable(err) {
 			log.Debug().Err(err).Str("image", url).Msg("gcp> cannot read image")
@@ -2236,6 +2248,21 @@ func getComputeImageByUrl(runtime *plugin.Runtime, url string) (*mqlGcpProjectCo
 		return nil, err
 	}
 	return newMqlComputeImage(runtime, project, image)
+}
+
+// computeImageFamilyRef parses an image family URL,
+// https://www.googleapis.com/compute/v1/projects/{project}/global/images/family/{family}.
+func computeImageFamilyRef(ref string) (project, family string) {
+	ref = strings.TrimPrefix(ref, "https://www.googleapis.com/compute/v1/")
+	ref = strings.TrimPrefix(ref, "https://compute.googleapis.com/compute/v1/")
+	parts := strings.Split(ref, "/")
+	if len(parts) != 6 || parts[0] != "projects" || parts[2] != "global" || parts[3] != "images" || parts[4] != "family" {
+		return "", ""
+	}
+	if parts[1] == "" || parts[5] == "" {
+		return "", ""
+	}
+	return parts[1], parts[5]
 }
 
 type mqlGcpProjectComputeServiceNetworkInternal struct {
