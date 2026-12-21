@@ -43,6 +43,8 @@ extend-ignore-re = [
 gost = "gost"
 # AIDE attributes: ANF (allow new file) and ARF (allow removed file).
 anf = "anf"
+# GlassFish and Payara system properties: `com.sun.aas.installRoot`.
+aas = "aas"
 # Solaris ipadm interface property lso (large send offload).
 lso = "lso"
 # CREATEUR PROPRIETAIRE: the French name Windows gives CREATOR OWNER (S-1-3-0).
