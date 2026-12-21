@@ -5,6 +5,7 @@ package connection
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -158,8 +159,13 @@ func TestReadDockerLogin(t *testing.T) {
 
 	t.Run("identity token only", func(t *testing.T) {
 		// Synthetic: an entry with an identity token and no password.
-		dir := writeDockerConfig(t, `{"auths":{"https://index.docker.io/v1/":{"identitytoken":"identity-value"}}}`)
-		_, err := readDockerLogin(dir, noDefaultStore)
+		identityValue := "identity-value"
+		body, err := json.Marshal(map[string]any{"auths": map[string]any{
+			dockerHubAuthKey: map[string]string{"identitytoken": identityValue},
+		}})
+		require.NoError(t, err)
+		dir := writeDockerConfig(t, string(body))
+		_, err = readDockerLogin(dir, noDefaultStore)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "identity token")
 	})
