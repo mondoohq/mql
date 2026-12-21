@@ -11218,15 +11218,15 @@ private azure.subscription.mySqlService.flexibleServer @defaults("name location 
   // User-assigned managed identities attached to the server
   userAssignedIdentities() []azure.subscription.managedIdentity
   // Exact MySQL engine version, including the patch level (for example "8.0.37")
-  fullVersion string
+  fullVersion() string
   // Custom database port the server listens on
-  databasePort int
+  databasePort() int
   // Whether storage IOPS auto-scaling is enabled
   storageAutoIoScaling bool
   // Whether the server keeps its logs on the data disk
   storageLogOnDisk bool
   // Storage redundancy type ("LocalRedundancy" or "ZoneRedundancy")
-  storageRedundancy string
+  storageRedundancy() string
   // Provisioned storage size in GiB
   storageSizeGB int
   // Provisioned storage IOPS
@@ -11236,9 +11236,9 @@ private azure.subscription.mySqlService.flexibleServer @defaults("name location 
   // Compute tier ("Burstable", "GeneralPurpose", or "MemoryOptimized")
   skuTier string
   // Interval between automatic backups, in hours
-  backupIntervalHours int
+  backupIntervalHours() int
   // Maintenance patch strategy ("Regular" or "VirtualCanary")
-  maintenancePatchStrategy string
+  maintenancePatchStrategy() string
   // Private endpoint connections that attach the server to private networks
   privateEndpointConnections() []azure.subscription.privateEndpointConnection
   // Microsoft Defender for Cloud advanced threat protection state ("Enabled", "Disabled", or "" when never configured)

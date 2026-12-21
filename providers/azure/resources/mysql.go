@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/arm"
@@ -212,8 +213,7 @@ func (a *mqlAzureSubscriptionMySqlService) flexibleServers() ([]any, error) {
 				userAssignedIdentityIds = sortedUserAssignedIdentityKeys(dbServer.Identity.UserAssignedIdentities)
 			}
 
-			var fullVersion, storageRedundancy, maintenancePatchStrategy *string
-			var databasePort, backupIntervalHours, storageSizeGB, storageIops *int32
+			var storageSizeGB, storageIops *int32
 			var skuName, skuTier *string
 			if dbServer.SKU != nil {
 				skuName = dbServer.SKU.Name
@@ -221,13 +221,7 @@ func (a *mqlAzureSubscriptionMySqlService) flexibleServers() ([]any, error) {
 			}
 			var storageAutoIoScaling, storageLogOnDisk *bool
 			if dbServer.Properties != nil {
-				fullVersion = dbServer.Properties.FullVersion
-				databasePort = dbServer.Properties.DatabasePort
-				if dbServer.Properties.Backup != nil {
-					backupIntervalHours = dbServer.Properties.Backup.BackupIntervalHours
-				}
 				if dbServer.Properties.Storage != nil {
-					storageRedundancy = (*string)(dbServer.Properties.Storage.StorageRedundancy)
 					storageSizeGB = dbServer.Properties.Storage.StorageSizeGB
 					storageIops = dbServer.Properties.Storage.Iops
 					if dbServer.Properties.Storage.AutoIoScaling != nil {
@@ -238,9 +232,6 @@ func (a *mqlAzureSubscriptionMySqlService) flexibleServers() ([]any, error) {
 						v := *dbServer.Properties.Storage.LogOnDisk == flexible.EnableStatusEnumEnabled
 						storageLogOnDisk = &v
 					}
-				}
-				if dbServer.Properties.MaintenancePolicy != nil {
-					maintenancePatchStrategy = (*string)(dbServer.Properties.MaintenancePolicy.PatchStrategy)
 				}
 			}
 
@@ -282,33 +273,28 @@ func (a *mqlAzureSubscriptionMySqlService) flexibleServers() ([]any, error) {
 
 			mqlAzureDbServer, err := CreateResource(a.MqlRuntime, "azure.subscription.mySqlService.flexibleServer",
 				map[string]*llx.RawData{
-					"id":                       llx.StringDataPtr(dbServer.ID),
-					"name":                     llx.StringDataPtr(dbServer.Name),
-					"location":                 llx.StringDataPtr(dbServer.Location),
-					"tags":                     llx.MapData(convert.PtrMapStrToInterface(dbServer.Tags), types.String),
-					"type":                     llx.StringDataPtr(dbServer.Type),
-					"properties":               llx.DictData(properties),
-					"version":                  llx.StringData(version),
-					"publicNetworkAccess":      llx.StringDataPtr(publicNetworkAccess),
-					"dataEncryptionType":       llx.StringData(dataEncryptionType),
-					"backupRetentionDays":      llx.IntData(backupRetentionDays),
-					"geoRedundantBackup":       llx.StringData(geoRedundantBackup),
-					"highAvailabilityMode":     llx.StringData(haMode),
-					"highAvailabilityState":    llx.StringData(haState),
-					"identityType":             llx.StringDataPtr(identityType),
-					"principalId":              llx.StringDataPtr(identityPrincipalId),
-					"tenantId":                 llx.StringDataPtr(identityTenantId),
-					"fullVersion":              llx.StringDataPtr(fullVersion),
-					"databasePort":             llx.IntDataPtr(databasePort),
-					"storageAutoIoScaling":     llx.BoolDataPtr(storageAutoIoScaling),
-					"storageLogOnDisk":         llx.BoolDataPtr(storageLogOnDisk),
-					"storageRedundancy":        llx.StringDataPtr(storageRedundancy),
-					"storageSizeGB":            llx.IntDataPtr(storageSizeGB),
-					"storageIops":              llx.IntDataPtr(storageIops),
-					"skuName":                  llx.StringDataPtr(skuName),
-					"skuTier":                  llx.StringDataPtr(skuTier),
-					"backupIntervalHours":      llx.IntDataPtr(backupIntervalHours),
-					"maintenancePatchStrategy": llx.StringDataPtr(maintenancePatchStrategy),
+					"id":                    llx.StringDataPtr(dbServer.ID),
+					"name":                  llx.StringDataPtr(dbServer.Name),
+					"location":              llx.StringDataPtr(dbServer.Location),
+					"tags":                  llx.MapData(convert.PtrMapStrToInterface(dbServer.Tags), types.String),
+					"type":                  llx.StringDataPtr(dbServer.Type),
+					"properties":            llx.DictData(properties),
+					"version":               llx.StringData(version),
+					"publicNetworkAccess":   llx.StringDataPtr(publicNetworkAccess),
+					"dataEncryptionType":    llx.StringData(dataEncryptionType),
+					"backupRetentionDays":   llx.IntData(backupRetentionDays),
+					"geoRedundantBackup":    llx.StringData(geoRedundantBackup),
+					"highAvailabilityMode":  llx.StringData(haMode),
+					"highAvailabilityState": llx.StringData(haState),
+					"identityType":          llx.StringDataPtr(identityType),
+					"principalId":           llx.StringDataPtr(identityPrincipalId),
+					"tenantId":              llx.StringDataPtr(identityTenantId),
+					"storageAutoIoScaling":  llx.BoolDataPtr(storageAutoIoScaling),
+					"storageLogOnDisk":      llx.BoolDataPtr(storageLogOnDisk),
+					"storageSizeGB":         llx.IntDataPtr(storageSizeGB),
+					"storageIops":           llx.IntDataPtr(storageIops),
+					"skuName":               llx.StringDataPtr(skuName),
+					"skuTier":               llx.StringDataPtr(skuTier),
 
 					"administratorLogin":      llx.StringDataPtr(administratorLogin),
 					"state":                   llx.StringDataPtr(state),
@@ -702,6 +688,112 @@ type mqlAzureSubscriptionMySqlServiceFlexibleServerInternal struct {
 	cacheDelegatedSubnetId       *string
 	cachePrivateDnsZoneId        *string
 	cacheSourceServerId          *string
+
+	getOnce sync.Once
+	getResp *flexible.Server
+	getErr  error
+}
+
+// getServer reads the server with a GET, once. The subscription-wide list
+// response omits fullVersion, databasePort, storage.storageRedundancy,
+// backup.backupIntervalHours and maintenancePolicy.patchStrategy; only the
+// single-server GET returns them.
+func (a *mqlAzureSubscriptionMySqlServiceFlexibleServer) getServer() (*flexible.Server, error) {
+	a.getOnce.Do(func() {
+		conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
+		resourceID, err := ParseResourceID(a.Id.Data)
+		if err != nil {
+			a.getErr = err
+			return
+		}
+		name, err := resourceID.Component("flexibleServers")
+		if err != nil {
+			a.getErr = err
+			return
+		}
+		client, err := flexible.NewServersClient(resourceID.SubscriptionID, conn.Token(), &arm.ClientOptions{
+			ClientOptions: conn.ClientOptions(),
+		})
+		if err != nil {
+			a.getErr = err
+			return
+		}
+		resp, err := client.Get(context.Background(), resourceID.ResourceGroup, name, nil)
+		if err != nil {
+			a.getErr = classifyAzureRefusal(err, "Microsoft.DBforMySQL/flexibleServers/read")
+			return
+		}
+		a.getResp = &resp.Server
+	})
+	return a.getResp, a.getErr
+}
+
+func (a *mqlAzureSubscriptionMySqlServiceFlexibleServer) serverProperties() (*flexible.ServerProperties, error) {
+	server, err := a.getServer()
+	if err != nil || server == nil {
+		return nil, err
+	}
+	return server.Properties, nil
+}
+
+func (a *mqlAzureSubscriptionMySqlServiceFlexibleServer) fullVersion() (string, error) {
+	p, err := a.serverProperties()
+	if err != nil {
+		return "", err
+	}
+	if p == nil || p.FullVersion == nil {
+		a.FullVersion.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *p.FullVersion, nil
+}
+
+func (a *mqlAzureSubscriptionMySqlServiceFlexibleServer) databasePort() (int64, error) {
+	p, err := a.serverProperties()
+	if err != nil {
+		return 0, err
+	}
+	if p == nil || p.DatabasePort == nil {
+		a.DatabasePort.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return int64(*p.DatabasePort), nil
+}
+
+func (a *mqlAzureSubscriptionMySqlServiceFlexibleServer) storageRedundancy() (string, error) {
+	p, err := a.serverProperties()
+	if err != nil {
+		return "", err
+	}
+	if p == nil || p.Storage == nil || p.Storage.StorageRedundancy == nil {
+		a.StorageRedundancy.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return string(*p.Storage.StorageRedundancy), nil
+}
+
+func (a *mqlAzureSubscriptionMySqlServiceFlexibleServer) backupIntervalHours() (int64, error) {
+	p, err := a.serverProperties()
+	if err != nil {
+		return 0, err
+	}
+	if p == nil || p.Backup == nil || p.Backup.BackupIntervalHours == nil {
+		a.BackupIntervalHours.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return int64(*p.Backup.BackupIntervalHours), nil
+}
+
+func (a *mqlAzureSubscriptionMySqlServiceFlexibleServer) maintenancePatchStrategy() (string, error) {
+	p, err := a.serverProperties()
+	if err != nil {
+		return "", err
+	}
+	if p == nil || p.MaintenancePolicy == nil || p.MaintenancePolicy.PatchStrategy == nil {
+		a.MaintenancePatchStrategy.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return string(*p.MaintenancePolicy.PatchStrategy), nil
 }
 
 // delegatedSubnet resolves the subnet a privately-accessible server is injected

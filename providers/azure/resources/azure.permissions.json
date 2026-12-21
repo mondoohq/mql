@@ -1050,7 +1050,7 @@
     {
       "permission": "Microsoft.DBforMySQL/flexibleServers/read",
       "service": "Microsoft.DBforMySQL",
-      "action": "NewListPager",
+      "action": "Get",
       "source_file": "mysql.go"
     },
     {
