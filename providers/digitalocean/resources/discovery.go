@@ -300,21 +300,40 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 	return &inventory.Inventory{Spec: &inventory.InventorySpec{Assets: assets}}, nil
 }
 
-// resolveDiscoveryTargets expands the "auto"/"all" aliases into the full
-// set of child-asset types the provider can split an account into.
+// autoDiscoveryTargets are the child-asset types "auto" expands into.
+var autoDiscoveryTargets = []string{
+	connection.DiscoveryDatabases,
+	connection.DiscoveryKubernetes,
+	connection.DiscoveryLoadBalancers,
+	connection.DiscoveryFirewalls,
+	connection.DiscoverySpacesBuckets,
+	connection.DiscoveryGradientaiAgents,
+	connection.DiscoveryApps,
+	connection.DiscoveryFunctions,
+}
+
+// allDiscoveryTargets adds the types that are only discovered when asked for
+// by name or through "all". MicroDroplets are short-lived and can number in
+// the thousands, so a default scan leaves them on the account asset.
+var allDiscoveryTargets = append(append([]string{}, autoDiscoveryTargets...),
+	connection.DiscoveryMicroDroplets,
+)
+
+// resolveDiscoveryTargets expands the "auto" and "all" aliases. Targets named
+// next to "auto" are kept, so `auto,micro-droplets` adds MicroDroplets to the
+// default set.
 func resolveDiscoveryTargets(targets []string) []string {
-	if stringx.Contains(targets, connection.DiscoveryAll) || stringx.Contains(targets, connection.DiscoveryAuto) {
-		return []string{
-			connection.DiscoveryDatabases,
-			connection.DiscoveryKubernetes,
-			connection.DiscoveryLoadBalancers,
-			connection.DiscoveryFirewalls,
-			connection.DiscoverySpacesBuckets,
-			connection.DiscoveryGradientaiAgents,
-			connection.DiscoveryApps,
-			connection.DiscoveryFunctions,
-			connection.DiscoveryMicroDroplets,
+	if stringx.Contains(targets, connection.DiscoveryAll) {
+		return allDiscoveryTargets
+	}
+	if !stringx.Contains(targets, connection.DiscoveryAuto) {
+		return targets
+	}
+	resolved := append([]string{}, autoDiscoveryTargets...)
+	for _, t := range targets {
+		if t != connection.DiscoveryAuto && !stringx.Contains(resolved, t) {
+			resolved = append(resolved, t)
 		}
 	}
-	return targets
+	return resolved
 }

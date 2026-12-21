@@ -77,7 +77,7 @@ The provider connects to the account as a single asset and can expand it into ch
 
 | Target | Expands into |
 |---|---|
-| `auto` (default) | The account asset and everything below |
+| `auto` (default) | The account asset and everything below except MicroDroplets |
 | `all` | The account asset and everything below |
 | `databases` | Managed database clusters |
 | `kubernetes` | DOKS clusters |
@@ -87,7 +87,7 @@ The provider connects to the account as a single asset and can expand it into ch
 | `gradientai-agents` | GradientAI agents |
 | `apps` | App Platform apps |
 | `functions` | Functions namespaces |
-| `micro-droplets` | MicroDroplets |
+| `micro-droplets` | MicroDroplets (not included in `auto`) |
 
 ```bash
 cnspec shell digitalocean --discover all
