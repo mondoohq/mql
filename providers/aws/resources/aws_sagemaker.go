@@ -408,17 +408,7 @@ type mqlAwsSagemakerNotebookinstancedetailsInternal struct {
 }
 
 func (a *mqlAwsSagemakerNotebookinstancedetails) kmsKey() (*mqlAwsKmsKey, error) {
-	if a.cacheKmsKey != nil && *a.cacheKmsKey != "" {
-		mqlKeyResource, err := NewResource(a.MqlRuntime, "aws.kms.key",
-			map[string]*llx.RawData{"arn": llx.StringData(convert.ToValue(a.cacheKmsKey))},
-		)
-		if err != nil {
-			return nil, err
-		}
-		return mqlKeyResource.(*mqlAwsKmsKey), nil
-	}
-	a.KmsKey.State = plugin.StateIsNull | plugin.StateIsSet
-	return nil, nil
+	return sagemakerKmsKey(a.MqlRuntime, &a.KmsKey, a.cacheKmsKey)
 }
 
 func (a *mqlAwsSagemakerNotebookinstancedetails) subnet() (*mqlAwsVpcSubnet, error) {
@@ -452,16 +442,7 @@ func (a *mqlAwsSagemakerNotebookinstancedetails) failureReason() (string, error)
 }
 
 func (a *mqlAwsSagemakerNotebookinstancedetails) iamRole() (*mqlAwsIamRole, error) {
-	if a.cacheRoleArn == nil || *a.cacheRoleArn == "" {
-		a.IamRole.State = plugin.StateIsNull | plugin.StateIsSet
-		return nil, nil
-	}
-	res, err := NewResource(a.MqlRuntime, "aws.iam.role",
-		map[string]*llx.RawData{"arn": llx.StringDataPtr(a.cacheRoleArn)})
-	if err != nil {
-		return nil, err
-	}
-	return res.(*mqlAwsIamRole), nil
+	return sagemakerIamRole(a.MqlRuntime, &a.IamRole, a.cacheRoleArn)
 }
 
 func (a *mqlAwsSagemakerNotebookinstancedetails) securityGroups() ([]any, error) {
@@ -627,16 +608,7 @@ func (a *mqlAwsSagemakerEndpointDataCaptureConfig) id() (string, error) {
 }
 
 func (a *mqlAwsSagemakerEndpointDataCaptureConfig) kmsKey() (*mqlAwsKmsKey, error) {
-	if a.cacheKmsKeyId == nil || *a.cacheKmsKeyId == "" {
-		a.KmsKey.State = plugin.StateIsNull | plugin.StateIsSet
-		return nil, nil
-	}
-	mqlKey, err := NewResource(a.MqlRuntime, "aws.kms.key",
-		map[string]*llx.RawData{"arn": llx.StringDataPtr(a.cacheKmsKeyId)})
-	if err != nil {
-		return nil, err
-	}
-	return mqlKey.(*mqlAwsKmsKey), nil
+	return sagemakerKmsKey(a.MqlRuntime, &a.KmsKey, a.cacheKmsKeyId)
 }
 
 type mqlAwsSagemakerEndpointProductionVariantInternal struct {
@@ -1136,16 +1108,7 @@ func (a *mqlAwsSagemakerModel) iamRole() (*mqlAwsIamRole, error) {
 	if err := a.fetchDetails(); err != nil {
 		return nil, err
 	}
-	if a.cacheRoleArn == nil || *a.cacheRoleArn == "" {
-		a.IamRole.State = plugin.StateIsNull | plugin.StateIsSet
-		return nil, nil
-	}
-	res, err := NewResource(a.MqlRuntime, "aws.iam.role",
-		map[string]*llx.RawData{"arn": llx.StringDataPtr(a.cacheRoleArn)})
-	if err != nil {
-		return nil, err
-	}
-	return res.(*mqlAwsIamRole), nil
+	return sagemakerIamRole(a.MqlRuntime, &a.IamRole, a.cacheRoleArn)
 }
 
 func (a *mqlAwsSagemakerModel) vpc() (*mqlAwsVpc, error) {
@@ -1584,16 +1547,7 @@ func (a *mqlAwsSagemakerTrainingjob) iamRole() (*mqlAwsIamRole, error) {
 	if err := a.fetchDetails(); err != nil {
 		return nil, err
 	}
-	if a.cacheRoleArn == nil || *a.cacheRoleArn == "" {
-		a.IamRole.State = plugin.StateIsNull | plugin.StateIsSet
-		return nil, nil
-	}
-	res, err := NewResource(a.MqlRuntime, "aws.iam.role",
-		map[string]*llx.RawData{"arn": llx.StringDataPtr(a.cacheRoleArn)})
-	if err != nil {
-		return nil, err
-	}
-	return res.(*mqlAwsIamRole), nil
+	return sagemakerIamRole(a.MqlRuntime, &a.IamRole, a.cacheRoleArn)
 }
 
 func (a *mqlAwsSagemakerTrainingjob) algorithmSpecification() (map[string]any, error) {
@@ -1945,16 +1899,7 @@ func (a *mqlAwsSagemakerProcessingjob) iamRole() (*mqlAwsIamRole, error) {
 	if err := a.fetchDetails(); err != nil {
 		return nil, err
 	}
-	if a.cacheRoleArn == nil || *a.cacheRoleArn == "" {
-		a.IamRole.State = plugin.StateIsNull | plugin.StateIsSet
-		return nil, nil
-	}
-	res, err := NewResource(a.MqlRuntime, "aws.iam.role",
-		map[string]*llx.RawData{"arn": llx.StringDataPtr(a.cacheRoleArn)})
-	if err != nil {
-		return nil, err
-	}
-	return res.(*mqlAwsIamRole), nil
+	return sagemakerIamRole(a.MqlRuntime, &a.IamRole, a.cacheRoleArn)
 }
 
 func (a *mqlAwsSagemakerProcessingjob) enableNetworkIsolation() (bool, error) {
@@ -2157,16 +2102,7 @@ func (a *mqlAwsSagemakerPipeline) iamRole() (*mqlAwsIamRole, error) {
 			return nil, err
 		}
 	}
-	if a.cacheRoleArn == nil || *a.cacheRoleArn == "" {
-		a.IamRole.State = plugin.StateIsNull | plugin.StateIsSet
-		return nil, nil
-	}
-	res, err := NewResource(a.MqlRuntime, "aws.iam.role",
-		map[string]*llx.RawData{"arn": llx.StringDataPtr(a.cacheRoleArn)})
-	if err != nil {
-		return nil, err
-	}
-	return res.(*mqlAwsIamRole), nil
+	return sagemakerIamRole(a.MqlRuntime, &a.IamRole, a.cacheRoleArn)
 }
 
 func (a *mqlAwsSagemakerPipeline) pipelineStatus() (string, error) {
@@ -2466,16 +2402,7 @@ func (a *mqlAwsSagemakerDomain) kmsKey() (*mqlAwsKmsKey, error) {
 	if err := a.fetchDetails(); err != nil {
 		return nil, err
 	}
-	if a.cacheKmsKeyId == nil || *a.cacheKmsKeyId == "" {
-		a.KmsKey.State = plugin.StateIsNull | plugin.StateIsSet
-		return nil, nil
-	}
-	res, err := NewResource(a.MqlRuntime, "aws.kms.key",
-		map[string]*llx.RawData{"arn": llx.StringDataPtr(a.cacheKmsKeyId)})
-	if err != nil {
-		return nil, err
-	}
-	return res.(*mqlAwsKmsKey), nil
+	return sagemakerKmsKey(a.MqlRuntime, &a.KmsKey, a.cacheKmsKeyId)
 }
 
 func (a *mqlAwsSagemakerDomain) homeEfsFileSystemId() (string, error) {
@@ -2573,16 +2500,7 @@ func (a *mqlAwsSagemakerDomain) defaultExecutionRole() (*mqlAwsIamRole, error) {
 	if err := a.fetchDetails(); err != nil {
 		return nil, err
 	}
-	if a.cacheDefaultExecutionRole == nil || *a.cacheDefaultExecutionRole == "" {
-		a.DefaultExecutionRole.State = plugin.StateIsNull | plugin.StateIsSet
-		return nil, nil
-	}
-	res, err := NewResource(a.MqlRuntime, "aws.iam.role",
-		map[string]*llx.RawData{"arn": llx.StringDataPtr(a.cacheDefaultExecutionRole)})
-	if err != nil {
-		return nil, err
-	}
-	return res.(*mqlAwsIamRole), nil
+	return sagemakerIamRole(a.MqlRuntime, &a.DefaultExecutionRole, a.cacheDefaultExecutionRole)
 }
 
 func (a *mqlAwsSagemakerDomain) dockerAccessEnabled() (bool, error) {
@@ -2973,16 +2891,7 @@ func (a *mqlAwsSagemakerCluster) iamRole() (*mqlAwsIamRole, error) {
 	if err != nil {
 		return nil, err
 	}
-	if resp.ClusterRole == nil || *resp.ClusterRole == "" {
-		a.IamRole.State = plugin.StateIsNull | plugin.StateIsSet
-		return nil, nil
-	}
-	res, err := NewResource(a.MqlRuntime, "aws.iam.role",
-		map[string]*llx.RawData{"arn": llx.StringDataPtr(resp.ClusterRole)})
-	if err != nil {
-		return nil, err
-	}
-	return res.(*mqlAwsIamRole), nil
+	return sagemakerIamRole(a.MqlRuntime, &a.IamRole, resp.ClusterRole)
 }
 
 func (a *mqlAwsSagemakerCluster) instanceGroups() ([]any, error) {
@@ -3261,16 +3170,7 @@ func (a *mqlAwsSagemakerClusterRestrictedInstanceGroup) id() (string, error) {
 }
 
 func (a *mqlAwsSagemakerClusterRestrictedInstanceGroup) iamRole() (*mqlAwsIamRole, error) {
-	if a.cacheExecutionRole == nil || *a.cacheExecutionRole == "" {
-		a.IamRole.State = plugin.StateIsNull | plugin.StateIsSet
-		return nil, nil
-	}
-	res, err := NewResource(a.MqlRuntime, "aws.iam.role",
-		map[string]*llx.RawData{"arn": llx.StringDataPtr(a.cacheExecutionRole)})
-	if err != nil {
-		return nil, err
-	}
-	return res.(*mqlAwsIamRole), nil
+	return sagemakerIamRole(a.MqlRuntime, &a.IamRole, a.cacheExecutionRole)
 }
 
 func (a *mqlAwsSagemakerClusterRestrictedInstanceGroup) vpc() (*mqlAwsVpc, error) {
@@ -3288,16 +3188,7 @@ func (a *mqlAwsSagemakerClusterInstanceGroup) id() (string, error) {
 }
 
 func (a *mqlAwsSagemakerClusterInstanceGroup) iamRole() (*mqlAwsIamRole, error) {
-	if a.cacheExecutionRole == nil || *a.cacheExecutionRole == "" {
-		a.IamRole.State = plugin.StateIsNull | plugin.StateIsSet
-		return nil, nil
-	}
-	res, err := NewResource(a.MqlRuntime, "aws.iam.role",
-		map[string]*llx.RawData{"arn": llx.StringDataPtr(a.cacheExecutionRole)})
-	if err != nil {
-		return nil, err
-	}
-	return res.(*mqlAwsIamRole), nil
+	return sagemakerIamRole(a.MqlRuntime, &a.IamRole, a.cacheExecutionRole)
 }
 
 func (a *mqlAwsSagemakerClusterInstanceGroup) lifecycleConfig() (map[string]any, error) {
@@ -3499,16 +3390,7 @@ func (a *mqlAwsSagemakerFeatureGroup) iamRole() (*mqlAwsIamRole, error) {
 	if err != nil {
 		return nil, err
 	}
-	if resp.RoleArn == nil || *resp.RoleArn == "" {
-		a.IamRole.State = plugin.StateIsNull | plugin.StateIsSet
-		return nil, nil
-	}
-	res, err := NewResource(a.MqlRuntime, "aws.iam.role",
-		map[string]*llx.RawData{"arn": llx.StringDataPtr(resp.RoleArn)})
-	if err != nil {
-		return nil, err
-	}
-	return res.(*mqlAwsIamRole), nil
+	return sagemakerIamRole(a.MqlRuntime, &a.IamRole, resp.RoleArn)
 }
 
 func (a *mqlAwsSagemakerFeatureGroup) description() (string, error) {
@@ -3787,16 +3669,11 @@ func (a *mqlAwsSagemakerModelPackage) kmsKey() (*mqlAwsKmsKey, error) {
 	if err != nil {
 		return nil, err
 	}
-	if resp.SecurityConfig == nil || resp.SecurityConfig.KmsKeyId == nil || *resp.SecurityConfig.KmsKeyId == "" {
+	if resp.SecurityConfig == nil {
 		a.KmsKey.State = plugin.StateIsNull | plugin.StateIsSet
 		return nil, nil
 	}
-	res, err := NewResource(a.MqlRuntime, "aws.kms.key",
-		map[string]*llx.RawData{"arn": llx.StringDataPtr(resp.SecurityConfig.KmsKeyId)})
-	if err != nil {
-		return nil, err
-	}
-	return res.(*mqlAwsKmsKey), nil
+	return sagemakerKmsKey(a.MqlRuntime, &a.KmsKey, resp.SecurityConfig.KmsKeyId)
 }
 
 func (a *mqlAwsSagemakerModelPackage) inferenceSpecification() (map[string]any, error) {
@@ -4212,16 +4089,11 @@ func (a *mqlAwsSagemakerModelCard) kmsKey() (*mqlAwsKmsKey, error) {
 	if err != nil {
 		return nil, err
 	}
-	if resp.SecurityConfig == nil || resp.SecurityConfig.KmsKeyId == nil || *resp.SecurityConfig.KmsKeyId == "" {
+	if resp.SecurityConfig == nil {
 		a.KmsKey.State = plugin.StateIsNull | plugin.StateIsSet
 		return nil, nil
 	}
-	res, err := NewResource(a.MqlRuntime, "aws.kms.key",
-		map[string]*llx.RawData{"arn": llx.StringDataPtr(resp.SecurityConfig.KmsKeyId)})
-	if err != nil {
-		return nil, err
-	}
-	return res.(*mqlAwsKmsKey), nil
+	return sagemakerKmsKey(a.MqlRuntime, &a.KmsKey, resp.SecurityConfig.KmsKeyId)
 }
 
 func (a *mqlAwsSagemakerModelCard) content() (string, error) {
@@ -4645,7 +4517,9 @@ func sagemakerSubnets(runtime *plugin.Runtime, region string, subnetIds []string
 }
 
 // sagemakerIamRole resolves a role ARN to a typed aws.iam.role, marking the
-// field null when the ARN is empty. field is the resource's role TValue so the
+// field null when the ARN is empty, or when the role is deleted or this scan
+// may not read it: a job outlives the role it ran as, and failing the field
+// fails every query that reads the job. field is the resource's role TValue so the
 // runtime learns the field is set even when null.
 func sagemakerIamRole(runtime *plugin.Runtime, field *plugin.TValue[*mqlAwsIamRole], roleArn *string) (*mqlAwsIamRole, error) {
 	if roleArn == nil || *roleArn == "" {
@@ -4655,13 +4529,18 @@ func sagemakerIamRole(runtime *plugin.Runtime, field *plugin.TValue[*mqlAwsIamRo
 	res, err := NewResource(runtime, "aws.iam.role",
 		map[string]*llx.RawData{"arn": llx.StringDataPtr(roleArn)})
 	if err != nil {
-		return nil, err
+		if !referencedResourceUnavailable(err) {
+			return nil, err
+		}
+		log.Warn().Err(err).Str("role", *roleArn).Msg("cannot resolve the sagemaker resource's iam role")
+		field.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
 	}
 	return res.(*mqlAwsIamRole), nil
 }
 
 // sagemakerKmsKey resolves a KMS key ID/ARN to a typed aws.kms.key, marking the
-// field null when the key is empty.
+// field null when the key is empty, deleted or not readable by this scan.
 func sagemakerKmsKey(runtime *plugin.Runtime, field *plugin.TValue[*mqlAwsKmsKey], keyId *string) (*mqlAwsKmsKey, error) {
 	if keyId == nil || *keyId == "" {
 		field.State = plugin.StateIsNull | plugin.StateIsSet
@@ -4670,7 +4549,12 @@ func sagemakerKmsKey(runtime *plugin.Runtime, field *plugin.TValue[*mqlAwsKmsKey
 	res, err := NewResource(runtime, "aws.kms.key",
 		map[string]*llx.RawData{"arn": llx.StringDataPtr(keyId)})
 	if err != nil {
-		return nil, err
+		if !referencedResourceUnavailable(err) {
+			return nil, err
+		}
+		log.Warn().Err(err).Str("key", *keyId).Msg("cannot resolve the sagemaker resource's kms key")
+		field.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
 	}
 	return res.(*mqlAwsKmsKey), nil
 }
