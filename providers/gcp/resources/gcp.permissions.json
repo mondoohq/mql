@@ -155,6 +155,7 @@
     "compute.firewalls.list",
     "compute.healthChecks.list",
     "compute.images.get",
+    "compute.images.getFromFamily",
     "compute.images.getIamPolicy",
     "compute.images.list",
     "compute.instanceGroupManagers.list",
@@ -1379,6 +1380,12 @@
       "permission": "compute.images.get",
       "service": "compute",
       "action": "Images.Get",
+      "source_file": "compute.go"
+    },
+    {
+      "permission": "compute.images.getFromFamily",
+      "service": "compute",
+      "action": "Images.GetFromFamily",
       "source_file": "compute.go"
     },
     {

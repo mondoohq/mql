@@ -165,27 +165,13 @@ func int64sToInterface(in []int64) []any {
 }
 
 func (g *mqlGcpProjectComputeServiceImage) replacement() (*mqlGcpProjectComputeServiceImage, error) {
-	project, name := globalComputeResourceRef(g.cacheReplacementUrl, "images")
-	if project == "" {
-		g.Replacement.State = plugin.StateIsSet | plugin.StateIsNull
-		return nil, nil
-	}
-	obj, err := CreateResource(g.MqlRuntime, "gcp.project.computeService", map[string]*llx.RawData{
-		"projectId": llx.StringData(project),
-	})
+	img, err := getComputeImageByUrl(g.MqlRuntime, g.cacheReplacementUrl)
 	if err != nil {
 		return nil, err
 	}
-	images := obj.(*mqlGcpProjectComputeService).GetImages()
-	if images.Error != nil {
-		return nil, images.Error
+	if img == nil {
+		g.Replacement.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
 	}
-	for _, i := range images.Data {
-		img := i.(*mqlGcpProjectComputeServiceImage)
-		if img.Name.Data == name {
-			return img, nil
-		}
-	}
-	g.Replacement.State = plugin.StateIsSet | plugin.StateIsNull
-	return nil, nil
+	return img, nil
 }
