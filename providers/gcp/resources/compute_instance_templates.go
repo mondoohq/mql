@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
@@ -52,27 +53,7 @@ func (g *mqlGcpProjectComputeService) instanceTemplates() ([]any, error) {
 	req := computeSvc.InstanceTemplates.List(projectId)
 	if err := req.Pages(ctx, func(page *compute.InstanceTemplateList) error {
 		for _, tmpl := range page.Items {
-			properties, err := convert.JsonToDict(tmpl.Properties)
-			if err != nil {
-				return err
-			}
-
-			templateID := "gcp.project.computeService.instanceTemplate/" + strconv.FormatUint(tmpl.Id, 10)
-			vmProperties, err := newMqlInstanceTemplateProperties(g.MqlRuntime, templateID, tmpl.Properties)
-			if err != nil {
-				return err
-			}
-
-			mqlTmpl, err := CreateResource(g.MqlRuntime, "gcp.project.computeService.instanceTemplate", map[string]*llx.RawData{
-				"id":                llx.StringData(strconv.FormatUint(tmpl.Id, 10)),
-				"name":              llx.StringData(tmpl.Name),
-				"description":       llx.StringData(tmpl.Description),
-				"selfLink":          llx.StringData(tmpl.SelfLink),
-				"sourceInstance":    llx.StringData(tmpl.SourceInstance),
-				"properties":        llx.DictData(properties),
-				"vmProperties":      vmProperties,
-				"creationTimestamp": llx.TimeDataPtr(parseTime(tmpl.CreationTimestamp)),
-			})
+			mqlTmpl, err := newMqlInstanceTemplate(g.MqlRuntime, tmpl)
 			if err != nil {
 				return err
 			}
@@ -84,6 +65,74 @@ func (g *mqlGcpProjectComputeService) instanceTemplates() ([]any, error) {
 	}
 
 	return res, nil
+}
+
+func newMqlInstanceTemplate(runtime *plugin.Runtime, tmpl *compute.InstanceTemplate) (*mqlGcpProjectComputeServiceInstanceTemplate, error) {
+	properties, err := convert.JsonToDict(tmpl.Properties)
+	if err != nil {
+		return nil, err
+	}
+
+	templateID := "gcp.project.computeService.instanceTemplate/" + strconv.FormatUint(tmpl.Id, 10)
+	vmProperties, err := newMqlInstanceTemplateProperties(runtime, templateID, tmpl.Properties)
+	if err != nil {
+		return nil, err
+	}
+
+	mqlTmpl, err := CreateResource(runtime, "gcp.project.computeService.instanceTemplate", map[string]*llx.RawData{
+		"id":                llx.StringData(strconv.FormatUint(tmpl.Id, 10)),
+		"name":              llx.StringData(tmpl.Name),
+		"description":       llx.StringData(tmpl.Description),
+		"selfLink":          llx.StringData(tmpl.SelfLink),
+		"sourceInstance":    llx.StringData(tmpl.SourceInstance),
+		"properties":        llx.DictData(properties),
+		"vmProperties":      vmProperties,
+		"creationTimestamp": llx.TimeDataPtr(parseTime(tmpl.CreationTimestamp)),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return mqlTmpl.(*mqlGcpProjectComputeServiceInstanceTemplate), nil
+}
+
+// parseRegionalInstanceTemplateURL extracts the project, region and name from
+// a regional instance template URL. ok is false for global templates.
+func parseRegionalInstanceTemplateURL(url string) (project, region, name string, ok bool) {
+	params := strings.TrimPrefix(url, "https://www.googleapis.com/compute/v1/")
+	params = strings.TrimPrefix(params, "https://compute.googleapis.com/compute/v1/")
+	parts := strings.Split(params, "/")
+	if len(parts) != 6 || parts[0] != "projects" || parts[2] != "regions" || parts[4] != "instanceTemplates" {
+		return "", "", "", false
+	}
+	return parts[1], parts[3], parts[5], true
+}
+
+// getRegionalInstanceTemplate reads a regional instance template, which
+// computeService.instanceTemplates (global templates only) does not list.
+// It returns nil when the template cannot be read.
+func getRegionalInstanceTemplate(runtime *plugin.Runtime, project, region, name string) (*mqlGcpProjectComputeServiceInstanceTemplate, error) {
+	conn := runtime.Connection.(*connection.GcpConnection)
+	client, err := conn.Client(cloudresourcemanager.CloudPlatformReadOnlyScope, iam.CloudPlatformScope, compute.CloudPlatformScope)
+	if err != nil {
+		return nil, err
+	}
+
+	ctx := context.Background()
+	computeSvc, err := compute.NewService(ctx, option.WithHTTPClient(client))
+	if err != nil {
+		return nil, err
+	}
+
+	tmpl, err := computeSvc.RegionInstanceTemplates.Get(project, region, name).Context(ctx).Do()
+	if err != nil {
+		if isSkippable(err) {
+			log.Warn().Err(err).Str("project", project).Str("region", region).Str("template", name).
+				Msg("cannot read regional instance template; reporting it as null")
+			return nil, nil
+		}
+		return nil, err
+	}
+	return newMqlInstanceTemplate(runtime, tmpl)
 }
 
 func (g *mqlGcpProjectComputeServiceInstanceTemplate) id() (string, error) {

@@ -219,6 +219,20 @@ func (g *mqlGcpProjectComputeServiceInstanceGroupManager) instanceTemplate() (*m
 	if g.ProjectId.Error != nil {
 		return nil, g.ProjectId.Error
 	}
+
+	// Regional templates (GKE node pools use them) are not in the project's
+	// instanceTemplates list, which holds global templates only.
+	if project, region, name, ok := parseRegionalInstanceTemplateURL(url); ok {
+		tmpl, err := getRegionalInstanceTemplate(g.MqlRuntime, project, region, name)
+		if err != nil {
+			return nil, err
+		}
+		if tmpl == nil {
+			g.InstanceTemplate.State = plugin.StateIsSet | plugin.StateIsNull
+		}
+		return tmpl, nil
+	}
+
 	name := url[strings.LastIndex(url, "/")+1:]
 
 	obj, err := CreateResource(g.MqlRuntime, "gcp.project.computeService", map[string]*llx.RawData{
