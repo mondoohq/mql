@@ -26,6 +26,11 @@ const (
 	OptionOrganization = "organization"
 )
 
+var (
+	ErrTokenRequired        = errors.New("a Buildkite API access token is required (set BUILDKITE_API_TOKEN or use --token)")
+	ErrOrganizationRequired = errors.New("a Buildkite organization slug is required (set BUILDKITE_ORGANIZATION_SLUG, use --organization, or select one with `bk use`)")
+)
+
 type BuildkiteConnection struct {
 	plugin.Connection
 	Conf  *inventory.Config
@@ -46,10 +51,10 @@ func NewBuildkiteConnection(id uint32, asset *inventory.Asset, conf *inventory.C
 		}
 	}
 	if token == "" {
-		token = os.Getenv("BUILDKITE_API_TOKEN")
+		token = strings.TrimSpace(os.Getenv(EnvAPIToken))
 	}
 	if token == "" {
-		return nil, errors.New("a Buildkite API access token is required (set BUILDKITE_API_TOKEN or use --token)")
+		return nil, ErrTokenRequired
 	}
 
 	org := ""
@@ -57,10 +62,10 @@ func NewBuildkiteConnection(id uint32, asset *inventory.Asset, conf *inventory.C
 		org = strings.TrimSpace(conf.Options[OptionOrganization])
 	}
 	if org == "" {
-		org = strings.TrimSpace(os.Getenv("BUILDKITE_ORGANIZATION_SLUG"))
+		org = envOrganization(os.Getenv)
 	}
 	if org == "" {
-		return nil, errors.New("a Buildkite organization slug is required (set BUILDKITE_ORGANIZATION_SLUG or use --organization)")
+		return nil, ErrOrganizationRequired
 	}
 
 	return newConnection(id, asset, conf, org, token, DefaultRESTURL, DefaultGraphQLURL, newHTTPClient())

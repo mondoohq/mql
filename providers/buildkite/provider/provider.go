@@ -6,7 +6,6 @@ package provider
 import (
 	"context"
 	"errors"
-	"os"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -46,21 +45,21 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 	if x, ok := flags["organization"]; ok && len(x.Value) != 0 {
 		org = string(x.Value)
 	}
-	if org == "" {
-		org = os.Getenv("BUILDKITE_ORGANIZATION_SLUG")
-	}
-	if org == "" {
-		return nil, errors.New("a Buildkite organization slug is required (set BUILDKITE_ORGANIZATION_SLUG or use --organization)")
-	}
-	conf.Options[connection.OptionOrganization] = org
-
 	token := ""
 	if x, ok := flags["token"]; ok && len(x.Value) != 0 {
 		token = string(x.Value)
 	}
-	if token == "" {
-		token = os.Getenv("BUILDKITE_API_TOKEN")
+	// Resolve here, on the machine that runs the CLI and holds the bk CLI's
+	// config, so the credentials travel with the inventory. The connection
+	// reads only the environment, for inventories that carry no credential.
+	org, token, err := connection.ResolveCLICredentials(org, token)
+	if err != nil {
+		return nil, err
 	}
+	if org == "" {
+		return nil, connection.ErrOrganizationRequired
+	}
+	conf.Options[connection.OptionOrganization] = org
 	if token != "" {
 		conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential("", token))
 	}

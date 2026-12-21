@@ -39,8 +39,11 @@ Examples:
   cnspec scan buildkite --organization <org_slug>
 
 Notes:
-  If you set the BUILDKITE_API_TOKEN and BUILDKITE_ORGANIZATION_SLUG environment
-  variables, you can omit the token and organization flags.
+  Without --organization, the provider reads BUILDKITE_ORGANIZATION_SLUG, then
+  BUILDKITE_ORGANIZATION, then the organization selected in the bk CLI
+  (bk use). Without --token, it reads BUILDKITE_API_TOKEN, then the token that
+  older bk CLI releases saved in bk.yaml for that organization. Tokens that
+  the bk CLI keeps in the OS credential store are not read.
 `,
 			Discovery: []string{},
 			Flags: []plugin.Flag{
@@ -48,13 +51,13 @@ Notes:
 					Long:    "token",
 					Type:    plugin.FlagType_String,
 					Default: "",
-					Desc:    "Buildkite API access token",
+					Desc:    "Buildkite API access token (default: BUILDKITE_API_TOKEN, then the bk CLI login)",
 				},
 				{
 					Long:    "organization",
 					Type:    plugin.FlagType_String,
 					Default: "",
-					Desc:    "Slug of the Buildkite organization to scan",
+					Desc:    "Slug of the Buildkite organization to scan (default: BUILDKITE_ORGANIZATION_SLUG, then the bk CLI's selected organization)",
 				},
 			},
 		},
