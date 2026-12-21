@@ -4,7 +4,9 @@
 package resources
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 
 	"github.com/hetznercloud/hcloud-go/v2/hcloud"
 	"go.mondoo.com/mql/llx"
@@ -167,4 +169,84 @@ func (m *mqlHetznerStorageBox) actions() ([]any, error) {
 	return actionsFrom(m.MqlRuntime, func() ([]*hcloud.Action, error) {
 		return c.Client().StorageBox.Action.AllFor(ctx(), &hcloud.StorageBox{ID: m.Id.Data}, actionListOpts())
 	})
+}
+
+// actionSource lists the project-wide action history of one resource type,
+// through that type's /<resource>/actions endpoint.
+type actionSource struct {
+	resourceType string
+	all          func(opts hcloud.ActionListOpts) ([]*hcloud.Action, error)
+}
+
+// projectActionSources covers every resource type whose client carries an
+// action client. The global ActionClient is not used: /actions answers only
+// for an explicit list of action ids since 2025-01-30. The per-type endpoints
+// also return actions on resources that have since been deleted, which the
+// per-resource actions() lists cannot reach.
+func projectActionSources(c *hcloud.Client) []actionSource {
+	return []actionSource{
+		{"server", func(o hcloud.ActionListOpts) ([]*hcloud.Action, error) { return c.Server.Action.All(ctx(), o) }},
+		{"firewall", func(o hcloud.ActionListOpts) ([]*hcloud.Action, error) { return c.Firewall.Action.All(ctx(), o) }},
+		{"load_balancer", func(o hcloud.ActionListOpts) ([]*hcloud.Action, error) { return c.LoadBalancer.Action.All(ctx(), o) }},
+		{"volume", func(o hcloud.ActionListOpts) ([]*hcloud.Action, error) { return c.Volume.Action.All(ctx(), o) }},
+		{"certificate", func(o hcloud.ActionListOpts) ([]*hcloud.Action, error) { return c.Certificate.Action.All(ctx(), o) }},
+		{"network", func(o hcloud.ActionListOpts) ([]*hcloud.Action, error) { return c.Network.Action.All(ctx(), o) }},
+		{"primary_ip", func(o hcloud.ActionListOpts) ([]*hcloud.Action, error) { return c.PrimaryIP.Action.All(ctx(), o) }},
+		{"floating_ip", func(o hcloud.ActionListOpts) ([]*hcloud.Action, error) { return c.FloatingIP.Action.All(ctx(), o) }},
+		{"image", func(o hcloud.ActionListOpts) ([]*hcloud.Action, error) { return c.Image.Action.All(ctx(), o) }},
+		{"zone", func(o hcloud.ActionListOpts) ([]*hcloud.Action, error) { return c.Zone.Action.All(ctx(), o) }},
+		{"storage_box", func(o hcloud.ActionListOpts) ([]*hcloud.Action, error) { return c.StorageBox.Action.All(ctx(), o) }},
+	}
+}
+
+// collectProjectActions walks every source and merges the histories.
+//
+// An action that touched resources of two types (attach_volume runs against a
+// server and a volume) is listed by both endpoints, so actions are kept once
+// per id. The result is sorted by id, which is the order Hetzner created
+// them in.
+//
+// A 404 means the product is not provisioned for the project, as with
+// paginate, and contributes nothing. Any other failure fails the whole list:
+// a partial history would read as the complete record of what was done.
+func collectProjectActions(sources []actionSource) ([]*hcloud.Action, error) {
+	seen := map[int64]struct{}{}
+	out := []*hcloud.Action{}
+	for _, src := range sources {
+		items, err := src.all(actionListOpts())
+		if err != nil {
+			if translateHcloudError(err) == nil {
+				continue
+			}
+			return nil, classifyHcloudError(fmt.Errorf("listing %s actions: %w", src.resourceType, err))
+		}
+		for _, a := range items {
+			if a == nil {
+				continue
+			}
+			if _, ok := seen[a.ID]; ok {
+				continue
+			}
+			seen[a.ID] = struct{}{}
+			out = append(out, a)
+		}
+	}
+	slices.SortFunc(out, func(a, b *hcloud.Action) int { return cmp.Compare(a.ID, b.ID) })
+	return out, nil
+}
+
+func (h *mqlHetzner) actions() ([]any, error) {
+	items, err := collectProjectActions(projectActionSources(conn(h.MqlRuntime).Client()))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]any, 0, len(items))
+	for _, a := range items {
+		res, err := newMqlHetznerAction(h.MqlRuntime, a)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
 }

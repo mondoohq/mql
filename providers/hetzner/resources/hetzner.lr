@@ -64,6 +64,15 @@ hetzner @root {
   storageBoxTypes() []hetzner.storageBoxType
   // Managed DNS zones
   zones() []hetzner.zone
+  // Actions recorded across the project
+  //
+  // Every operation Hetzner recorded against the project's servers,
+  // firewalls, load balancers, volumes, certificates, networks, primary and
+  // floating IPs, images, DNS zones, and Storage Boxes, including actions on
+  // resources that have since been deleted. An action that touched two
+  // resources, such as attaching a volume to a server, is listed once.
+  // Ordered by action id, oldest first.
+  actions() []hetzner.action
 }
 
 // Hetzner Cloud server (virtual machine)

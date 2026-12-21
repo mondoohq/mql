@@ -5,6 +5,7 @@ package resources
 
 import (
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"testing"
@@ -332,4 +333,24 @@ func TestAssetIDArg(t *testing.T) {
 		_, err := assetIDArg(runtime, map[string]*llx.RawData{}, connection.OptionStorageBox, "storageBox")
 		require.Error(t, err)
 	})
+}
+
+func TestClassifyHcloudError(t *testing.T) {
+	cases := []struct {
+		err  error
+		want llx.ErrorKind
+	}{
+		{hcloud.Error{Code: hcloud.ErrorCodeUnauthorized}, llx.ErrorKind_ERROR_KIND_UNAUTHENTICATED},
+		{hcloud.Error{Code: hcloud.ErrorCodeForbidden}, llx.ErrorKind_ERROR_KIND_FORBIDDEN},
+		{hcloud.Error{Code: hcloud.ErrorCodeRateLimitExceeded}, llx.ErrorKind_ERROR_KIND_TOO_MANY_REQUESTS},
+		{fmt.Errorf("listing: %w", hcloud.Error{Code: hcloud.ErrorCodeForbidden}), llx.ErrorKind_ERROR_KIND_FORBIDDEN},
+		{hcloud.Error{Code: hcloud.ErrorCodeNotFound}, llx.ErrorKind_ERROR_KIND_UNSPECIFIED},
+		{hcloud.Error{Code: hcloud.ErrorCodeServiceError}, llx.ErrorKind_ERROR_KIND_UNSPECIFIED},
+		{errors.New("connection refused"), llx.ErrorKind_ERROR_KIND_UNSPECIFIED},
+	}
+	for _, tc := range cases {
+		got := classifyHcloudError(tc.err)
+		assert.Equal(t, tc.want, llx.KindOf(got), tc.err.Error())
+		assert.ErrorIs(t, got, tc.err, "the SDK error stays reachable")
+	}
 }

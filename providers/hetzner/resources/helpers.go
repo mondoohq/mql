@@ -42,6 +42,25 @@ func translateHcloudError(err error) error {
 	return err
 }
 
+// classifyHcloudError gives a refused call its error kind, so a caller can
+// tell a denial from a failure without reading the message. Anything else is
+// returned as is.
+func classifyHcloudError(err error) error {
+	hErr, ok := errors.AsType[hcloud.Error](err)
+	if !ok {
+		return err
+	}
+	switch hErr.Code {
+	case hcloud.ErrorCodeUnauthorized:
+		return llx.Unauthenticated(err)
+	case hcloud.ErrorCodeForbidden:
+		return llx.Forbidden(err)
+	case hcloud.ErrorCodeRateLimitExceeded:
+		return llx.TooManyRequests(err)
+	}
+	return err
+}
+
 // isRemovedAPIEndpoint reports the answer Hetzner gives once an endpoint has
 // been withdrawn: HTTP 410 with the deprecated_api_endpoint code.
 //
