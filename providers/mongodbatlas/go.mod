@@ -9,7 +9,7 @@ require (
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/rs/zerolog v1.35.1
 	github.com/stretchr/testify v1.12.1
-	go.mondoo.com/mql v0.0.0-20261220173118-d9a5541c0599
+	go.mondoo.com/mql v0.0.0-20261221065723-e23b97b9f5cf
 	go.mongodb.org/atlas-sdk/v20250312029 v20250312029.0.0
 )
 

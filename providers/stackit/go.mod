@@ -44,7 +44,7 @@ require (
 	github.com/stackitcloud/stackit-sdk-go/services/valkey v0.4.3
 	github.com/stackitcloud/stackit-sdk-go/services/vpn v0.16.4
 	github.com/stretchr/testify v1.12.1
-	go.mondoo.com/mql v0.0.0-20261220173118-d9a5541c0599
+	go.mondoo.com/mql v0.0.0-20261221065723-e23b97b9f5cf
 )
 
 require (
