@@ -7749,6 +7749,11 @@ private ms365.exchangeonline.reportSubmissionPolicy {
   reportChatMessageEnabled bool
   // Whether to report chat messages to a customized address
   reportChatMessageToCustomizedAddressEnabled bool
+  // Addresses to report Teams chat messages
+  //
+  // The reporting mailboxes that receive Teams messages users report, used
+  // when reportChatMessageToCustomizedAddressEnabled is true.
+  reportChatMessageAddresses []string
   // Whether to send reports to Microsoft
   enableReportToMicrosoft bool
   // Whether to show a message before submission

@@ -7456,6 +7456,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ms365.exchangeonline.reportSubmissionPolicy.reportChatMessageToCustomizedAddressEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMs365ExchangeonlineReportSubmissionPolicy).GetReportChatMessageToCustomizedAddressEnabled()).ToDataRes(types.Bool)
 	},
+	"ms365.exchangeonline.reportSubmissionPolicy.reportChatMessageAddresses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineReportSubmissionPolicy).GetReportChatMessageAddresses()).ToDataRes(types.Array(types.String))
+	},
 	"ms365.exchangeonline.reportSubmissionPolicy.enableReportToMicrosoft": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMs365ExchangeonlineReportSubmissionPolicy).GetEnableReportToMicrosoft()).ToDataRes(types.Bool)
 	},
@@ -17634,6 +17637,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ms365.exchangeonline.reportSubmissionPolicy.reportChatMessageToCustomizedAddressEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMs365ExchangeonlineReportSubmissionPolicy).ReportChatMessageToCustomizedAddressEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.reportSubmissionPolicy.reportChatMessageAddresses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineReportSubmissionPolicy).ReportChatMessageAddresses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"ms365.exchangeonline.reportSubmissionPolicy.enableReportToMicrosoft": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -42952,6 +42959,7 @@ type mqlMs365ExchangeonlineReportSubmissionPolicy struct {
 	ReportPhishAddresses                        plugin.TValue[[]any]
 	ReportChatMessageEnabled                    plugin.TValue[bool]
 	ReportChatMessageToCustomizedAddressEnabled plugin.TValue[bool]
+	ReportChatMessageAddresses                  plugin.TValue[[]any]
 	EnableReportToMicrosoft                     plugin.TValue[bool]
 	PreSubmitMessageEnabled                     plugin.TValue[bool]
 	PostSubmitMessageEnabled                    plugin.TValue[bool]
@@ -43028,6 +43036,10 @@ func (c *mqlMs365ExchangeonlineReportSubmissionPolicy) GetReportChatMessageEnabl
 
 func (c *mqlMs365ExchangeonlineReportSubmissionPolicy) GetReportChatMessageToCustomizedAddressEnabled() *plugin.TValue[bool] {
 	return &c.ReportChatMessageToCustomizedAddressEnabled
+}
+
+func (c *mqlMs365ExchangeonlineReportSubmissionPolicy) GetReportChatMessageAddresses() *plugin.TValue[[]any] {
+	return &c.ReportChatMessageAddresses
 }
 
 func (c *mqlMs365ExchangeonlineReportSubmissionPolicy) GetEnableReportToMicrosoft() *plugin.TValue[bool] {

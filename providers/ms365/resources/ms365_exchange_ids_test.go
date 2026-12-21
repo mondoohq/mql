@@ -94,6 +94,12 @@ func TestExchangePolicyIdentityDecodes(t *testing.T) {
 		require.NoError(t, json.Unmarshal([]byte(`{"Identity":"DefaultReportSubmissionPolicy","EnableReportToMicrosoft":true}`), &p))
 		assert.Equal(t, "DefaultReportSubmissionPolicy", p.Identity)
 		assert.True(t, p.EnableReportToMicrosoft)
+
+		// Synthetic: a policy with a custom reporting mailbox for Teams messages.
+		var withChat ReportSubmissionPolicy
+		require.NoError(t, json.Unmarshal([]byte(`{"Identity":"DefaultReportSubmissionPolicy","ReportChatMessageToCustomizedAddressEnabled":true,"ReportChatMessageAddresses":["secops@contoso.com"]}`), &withChat))
+		assert.True(t, withChat.ReportChatMessageToCustomizedAddressEnabled)
+		assert.Equal(t, []string{"secops@contoso.com"}, withChat.ReportChatMessageAddresses)
 	})
 
 	t.Run("absent identity leaves the fallback to take over", func(t *testing.T) {
