@@ -286,7 +286,7 @@ func mqlMemcacheInstanceFromProto(runtime *plugin.Runtime, projectId string, ins
 		"nodeCount":           llx.IntData(int64(inst.NodeCount)),
 		"nodeCpuCount":        llx.IntData(nodeCpu),
 		"nodeMemorySizeMb":    llx.IntData(nodeMem),
-		"memcacheVersion":     llx.StringData(inst.MemcacheVersion.String()),
+		"memcacheVersion":     llx.StringData(memcacheVersionName(inst.MemcacheVersion)),
 		"memcacheFullVersion": llx.StringData(inst.MemcacheFullVersion),
 		"parameters":          llx.ResourceData(params, "gcp.project.memcacheService.instance.parameters"),
 		"state":               llx.StringData(inst.State.String()),
@@ -304,6 +304,22 @@ func mqlMemcacheInstanceFromProto(runtime *plugin.Runtime, projectId string, ins
 	mqlInstance := res.(*mqlGcpProjectMemcacheServiceInstance)
 	mqlInstance.cacheAuthorizedNetwork = inst.AuthorizedNetwork
 	return mqlInstance, nil
+}
+
+// memcacheVersionNames covers MemcacheVersion values the API returns but the
+// Go SDK enum does not define yet; String() renders those as their number.
+var memcacheVersionNames = map[int32]string{
+	2: "MEMCACHE_1_6_15",
+}
+
+func memcacheVersionName(v memcachepb.MemcacheVersion) string {
+	if _, ok := memcachepb.MemcacheVersion_name[int32(v)]; ok {
+		return v.String()
+	}
+	if name, ok := memcacheVersionNames[int32(v)]; ok {
+		return name
+	}
+	return v.String()
 }
 
 func newMqlMemcacheParameters(runtime *plugin.Runtime, projectId, instanceName string, p *memcachepb.MemcacheParameters) (*mqlGcpProjectMemcacheServiceInstanceParameters, error) {
