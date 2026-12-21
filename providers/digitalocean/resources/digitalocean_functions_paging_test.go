@@ -27,12 +27,12 @@ func TestListOpenWhiskActions_Paginates(t *testing.T) {
 
 	var seenSkips []int
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, "/api/v1/namespaces/_/actions", r.URL.Path)
-		// basic auth must be forwarded
+		assert.Equal(t, "/api/v1/namespaces/fn-1/actions", r.URL.Path)
+		// the access key must be forwarded as basic auth
 		u, p, ok := r.BasicAuth()
 		require.True(t, ok)
-		assert.Equal(t, "uuid-1", u)
-		assert.Equal(t, "key-1", p)
+		assert.Equal(t, "dof_v1_key", u)
+		assert.Equal(t, "secret-1", p)
 
 		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 		assert.Equal(t, fullPage, limit)
@@ -58,7 +58,7 @@ func TestListOpenWhiskActions_Paginates(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	actions, err := listOpenWhiskActions(context.Background(), srv.URL, "uuid-1", "key-1")
+	actions, err := listOpenWhiskActions(context.Background(), srv.URL, "fn-1", "dof_v1_key", "secret-1")
 	require.NoError(t, err)
 	assert.Len(t, actions, fullPage+tail, "all pages should be aggregated")
 	assert.Equal(t, []int{0, fullPage}, seenSkips, "skip should advance by the page size")
@@ -78,7 +78,7 @@ func TestListOpenWhiskActions_SinglePage(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	actions, err := listOpenWhiskActions(context.Background(), srv.URL, "u", "k")
+	actions, err := listOpenWhiskActions(context.Background(), srv.URL, "fn-1", "u", "k")
 	require.NoError(t, err)
 	assert.Len(t, actions, 1)
 	assert.Equal(t, 1, calls, "a short first page must not trigger a second request")
@@ -92,7 +92,22 @@ func TestListOpenWhiskActions_ErrorStatus(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	_, err := listOpenWhiskActions(context.Background(), srv.URL, "u", "k")
+	_, err := listOpenWhiskActions(context.Background(), srv.URL, "fn-1", "u", "k")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "403")
+}
+
+// TestListOpenWhiskActions_RejectedKey confirms a 401 from the API host names
+// the namespace and the access key, so a stale key is easy to spot.
+func TestListOpenWhiskActions_RejectedKey(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, `{"error":"The supplied authentication is invalid"}`, http.StatusUnauthorized)
+	}))
+	defer srv.Close()
+
+	_, err := listOpenWhiskActions(context.Background(), srv.URL, "fn-1", "dof_v1_key", "s")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "401")
+	assert.Contains(t, err.Error(), "fn-1")
+	assert.Contains(t, err.Error(), "dof_v1_key")
 }

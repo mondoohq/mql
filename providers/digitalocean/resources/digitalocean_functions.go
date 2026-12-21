@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -16,11 +17,16 @@ import (
 	"go.mondoo.com/mql/providers/digitalocean/connection"
 )
 
-// DigitalOcean Functions are backed by Apache OpenWhisk. godo lists
-// namespaces and triggers but has no endpoint for the deployed functions
-// (actions) themselves — those live behind each namespace's OpenWhisk
-// API host. We reach them with the namespace's UUID/Key as HTTP Basic
-// credentials, the same way `doctl serverless` does.
+// DigitalOcean Functions are backed by Apache OpenWhisk. The DigitalOcean
+// API lists namespaces, triggers and access keys but has no endpoint for
+// the deployed functions (actions) themselves: those live behind each
+// namespace's API host, which accepts only a namespace access key
+// (key ID and secret as HTTP Basic credentials). The shared namespace
+// credentials the namespace API used to return no longer authenticate, and
+// an access key's secret is shown only when the key is created, so the
+// keys come from DIGITALOCEAN_FUNCTIONS_ACCESS_KEYS.
+
+const functionsAccessKeysEnv = "DIGITALOCEAN_FUNCTIONS_ACCESS_KEYS"
 
 // owAction is the summary an OpenWhisk `list actions` call returns. The
 // list omits the full exec block, so the runtime kind and web-export
@@ -93,21 +99,22 @@ func owString(v any) string {
 	return ""
 }
 
-// listOpenWhiskActions pages through a namespace's OpenWhisk actions.
-func listOpenWhiskActions(ctx context.Context, apiHost, uuid, key string) ([]owAction, error) {
-	base := strings.TrimRight(apiHost, "/") + "/api/v1/namespaces/_/actions"
+// listOpenWhiskActions pages through a namespace's OpenWhisk actions,
+// authenticating with a namespace access key.
+func listOpenWhiskActions(ctx context.Context, apiHost, namespace, keyID, secret string) ([]owAction, error) {
+	base := strings.TrimRight(apiHost, "/") + "/api/v1/namespaces/" + url.PathEscape(namespace) + "/actions"
 	httpClient := &http.Client{Timeout: 30 * time.Second}
 
 	const perPage = 200
 	var all []owAction
 	skip := 0
 	for {
-		url := fmt.Sprintf("%s?limit=%d&skip=%d", base, perPage, skip)
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+		reqURL := fmt.Sprintf("%s?limit=%d&skip=%d", base, perPage, skip)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
 		if err != nil {
 			return nil, err
 		}
-		req.SetBasicAuth(uuid, key)
+		req.SetBasicAuth(keyID, secret)
 		req.Header.Set("Accept", "application/json")
 
 		resp, err := httpClient.Do(req)
@@ -119,8 +126,12 @@ func listOpenWhiskActions(ctx context.Context, apiHost, uuid, key string) ([]owA
 		if err != nil {
 			return nil, err
 		}
+		if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+			return nil, fmt.Errorf("listing functions in namespace %s failed (%d): access key %s was rejected; check that it has not expired or been deleted: %s",
+				namespace, resp.StatusCode, keyID, strings.TrimSpace(string(body)))
+		}
 		if resp.StatusCode != http.StatusOK {
-			return nil, fmt.Errorf("openwhisk list actions failed (%d): %s", resp.StatusCode, strings.TrimSpace(string(body)))
+			return nil, fmt.Errorf("listing functions in namespace %s failed (%d): %s", namespace, resp.StatusCode, strings.TrimSpace(string(body)))
 		}
 
 		var page []owAction
@@ -134,6 +145,33 @@ func listOpenWhiskActions(ctx context.Context, apiHost, uuid, key string) ([]owA
 		skip += perPage
 	}
 	return all, nil
+}
+
+// selectFunctionsAccessKey picks the configured access key that belongs to
+// a namespace. Access keys are scoped to one namespace, and the namespace's
+// key IDs come from the DigitalOcean API, so a key is matched by its ID.
+// When the namespace's keys could not be listed (nsKeyIDs is nil), a single
+// configured key is used as is.
+func selectFunctionsAccessKey(namespace string, configured map[string]string, nsKeyIDs []string) (string, string, error) {
+	if len(configured) == 0 {
+		return "", "", fmt.Errorf("listing functions in namespace %s needs a namespace access key: "+
+			"DigitalOcean retired the shared namespace credentials, and an access key's secret is only shown when the key is created. "+
+			"Set %s to <key-id>:<secret> (comma-separate keys for several namespaces)", namespace, functionsAccessKeysEnv)
+	}
+	if nsKeyIDs == nil {
+		if len(configured) == 1 {
+			for id, secret := range configured {
+				return id, secret, nil
+			}
+		}
+		return "", "", fmt.Errorf("listing functions in namespace %s: cannot tell which configured access key belongs to it because the namespace's access keys could not be listed", namespace)
+	}
+	for _, id := range nsKeyIDs {
+		if secret, ok := configured[id]; ok {
+			return id, secret, nil
+		}
+	}
+	return "", "", fmt.Errorf("listing functions in namespace %s needs a namespace access key: none of the keys in %s belongs to this namespace", namespace, functionsAccessKeysEnv)
 }
 
 func (r *mqlDigitaloceanFunctionNamespace) accessKeys() ([]any, error) {
@@ -178,10 +216,9 @@ func (r *mqlDigitaloceanFunctionNamespace) functions() ([]any, error) {
 
 	ctx := context.Background()
 
-	// The namespace list does not include the API key needed to call the
-	// OpenWhisk host, so fetch the namespace directly to obtain it. The
-	// namespace name is the identifier here: the list endpoint returns an
-	// empty uuid, and requesting an empty id resolves to the collection
+	// The namespace list returns an empty uuid, so fetch the namespace
+	// directly for it and the API host. The namespace name is the
+	// identifier here: requesting an empty id resolves to the collection
 	// endpoint, which decodes to no namespace at all.
 	ns, _, err := client.Functions.GetNamespace(ctx, r.Namespace.Data)
 	if err != nil {
@@ -193,12 +230,29 @@ func (r *mqlDigitaloceanFunctionNamespace) functions() ([]any, error) {
 	if ns == nil {
 		return []any{}, nil
 	}
-	if ns.ApiHost == "" || ns.Key == "" {
-		// Without an API host and key we can't reach the OpenWhisk host.
+	if ns.ApiHost == "" {
+		// Without an API host there is nothing to list functions from.
 		return []any{}, nil
 	}
 
-	actions, err := listOpenWhiskActions(ctx, ns.ApiHost, ns.UUID, ns.Key)
+	// A token that cannot list the namespace's access keys leaves nsKeyIDs
+	// nil, and the key choice falls back to a single configured key.
+	var nsKeyIDs []string
+	configured := conn.FunctionsAccessKeys()
+	if len(configured) > 0 {
+		if keys, _, err := client.Functions.ListAccessKeys(ctx, r.Namespace.Data); err == nil {
+			nsKeyIDs = make([]string, 0, len(keys))
+			for _, k := range keys {
+				nsKeyIDs = append(nsKeyIDs, k.ID)
+			}
+		}
+	}
+	keyID, secret, err := selectFunctionsAccessKey(r.Namespace.Data, configured, nsKeyIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	actions, err := listOpenWhiskActions(ctx, ns.ApiHost, r.Namespace.Data, keyID, secret)
 	if err != nil {
 		return nil, err
 	}
