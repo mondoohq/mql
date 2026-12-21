@@ -6,6 +6,7 @@ package connection
 import (
 	"context"
 	"errors"
+	"net/http"
 	"sync"
 
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -25,11 +26,15 @@ const (
 	OptionProjectID = "project-id"
 	OptionPublicKey = "public-key"
 	OptionClientID  = "client-id"
+	// OptionBaseURL is the Atlas Admin API host. Empty means cloud.mongodb.com.
+	OptionBaseURL = "base-url"
 
 	// CredentialPrivateKey tags the programmatic API key's private key.
 	CredentialPrivateKey = "private-key"
 	// CredentialClientSecret tags a service account OAuth client secret.
 	CredentialClientSecret = "client-secret"
+	// CredentialAccessToken tags an OAuth access token from `atlas auth login`.
+	CredentialAccessToken = "access-token"
 )
 
 type MongoDBAtlasConnection struct {
@@ -69,19 +74,24 @@ func NewMongoDBAtlasConnection(id uint32, asset *inventory.Asset, conf *inventor
 
 	publicKey := conf.Options[OptionPublicKey]
 	clientID := conf.Options[OptionClientID]
-	privateKey, clientSecret := credentials(conf)
+	privateKey, clientSecret, accessToken := credentials(conf)
 
-	var modifier admin.ClientModifier
+	// The base URL goes first: UseOAuthAuth derives its token URL from it.
+	modifiers := []admin.ClientModifier{admin.UseBaseURL(conf.Options[OptionBaseURL])}
 	switch {
 	case publicKey != "" && privateKey != "":
-		modifier = admin.UseDigestAuth(publicKey, privateKey)
+		modifiers = append(modifiers, admin.UseDigestAuth(publicKey, privateKey))
 	case clientID != "" && clientSecret != "":
-		modifier = admin.UseOAuthAuth(context.Background(), clientID, clientSecret)
+		modifiers = append(modifiers, admin.UseOAuthAuth(context.Background(), clientID, clientSecret))
+	case accessToken != "":
+		modifiers = append(modifiers, admin.UseHTTPClient(&http.Client{
+			Transport: &bearerTransport{token: accessToken, base: http.DefaultTransport},
+		}))
 	default:
-		return nil, errors.New("MongoDB Atlas credentials required: set --public-key/--private-key (programmatic API key) or --client-id/--client-secret (service account)")
+		return nil, errors.New("MongoDB Atlas credentials required: set --public-key/--private-key (programmatic API key) or --client-id/--client-secret (service account), or log in with `atlas auth login`")
 	}
 
-	client, err := admin.NewClient(modifier)
+	client, err := admin.NewClient(modifiers...)
 	if err != nil {
 		return nil, errors.Join(errors.New("failed to create MongoDB Atlas client"), err)
 	}
@@ -90,9 +100,10 @@ func NewMongoDBAtlasConnection(id uint32, asset *inventory.Asset, conf *inventor
 	return conn, nil
 }
 
-// credentials extracts the API key private key and the service account client
-// secret from the connection config, distinguished by the credential user tag.
-func credentials(conf *inventory.Config) (privateKey string, clientSecret string) {
+// credentials extracts the API key private key, the service account client
+// secret and the OAuth access token from the connection config, distinguished
+// by the credential user tag.
+func credentials(conf *inventory.Config) (privateKey string, clientSecret string, accessToken string) {
 	for _, cred := range conf.Credentials {
 		if cred.Type != vault.CredentialType_password {
 			continue
@@ -102,9 +113,23 @@ func credentials(conf *inventory.Config) (privateKey string, clientSecret string
 			privateKey = string(cred.Secret)
 		case CredentialClientSecret:
 			clientSecret = string(cred.Secret)
+		case CredentialAccessToken:
+			accessToken = string(cred.Secret)
 		}
 	}
 	return
+}
+
+// bearerTransport sends an OAuth access token with every request.
+type bearerTransport struct {
+	token string
+	base  http.RoundTripper
+}
+
+func (t *bearerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	r := req.Clone(req.Context())
+	r.Header.Set("Authorization", "Bearer "+t.token)
+	return t.base.RoundTrip(r)
 }
 
 func (c *MongoDBAtlasConnection) Name() string {

@@ -43,10 +43,53 @@ mql shell mongodbatlas \
 
 ### Environment variables
 
-Any flag can be supplied through its environment variable instead:
-`MONGODB_ATLAS_ORG_ID`, `MONGODB_ATLAS_PROJECT_ID`, `MONGODB_ATLAS_PUBLIC_KEY`,
-`MONGODB_ATLAS_PRIVATE_KEY`, `MONGODB_ATLAS_CLIENT_ID`,
-`MONGODB_ATLAS_CLIENT_SECRET`.
+Any flag can be supplied through its environment variable instead. These are
+the names the MongoDB Atlas Terraform provider and the atlas CLI read:
+
+| Flag | Environment variables |
+|---|---|
+| `--org-id` | `MONGODB_ATLAS_ORG_ID`, `MCLI_ORG_ID` |
+| `--project-id` | `MONGODB_ATLAS_PROJECT_ID`, `MCLI_PROJECT_ID` |
+| `--public-key` | `MONGODB_ATLAS_PUBLIC_KEY`, `MONGODB_ATLAS_PUBLIC_API_KEY`, `MCLI_PUBLIC_API_KEY` |
+| `--private-key` | `MONGODB_ATLAS_PRIVATE_KEY`, `MONGODB_ATLAS_PRIVATE_API_KEY`, `MCLI_PRIVATE_API_KEY` |
+| `--client-id` | `MONGODB_ATLAS_CLIENT_ID`, `MCLI_CLIENT_ID` |
+| `--client-secret` | `MONGODB_ATLAS_CLIENT_SECRET`, `MCLI_CLIENT_SECRET` |
+| `--profile` | `MONGODB_ATLAS_PROFILE`, `MCLI_PROFILE` |
+
+### atlas CLI profiles
+
+Without an API key or service account from flags or the environment, the
+provider reads the profile that the [atlas CLI](https://www.mongodb.com/docs/atlas/cli/)
+saved in its `config.toml`:
+
+- macOS: `~/Library/Application Support/atlascli/config.toml`
+- Linux: `$XDG_CONFIG_HOME/atlascli/config.toml` (default `~/.config/atlascli/config.toml`)
+- Windows: `%AppData%\atlascli\config.toml`
+
+The profile is `--profile`, else `MONGODB_ATLAS_PROFILE` (or `MCLI_PROFILE`),
+else the only profile in the file, else `default`. A profile you name that does
+not exist or has no credentials is an error.
+
+A profile can hold a service account, an API key, or the login of
+`atlas auth login`. The access token of a login is used while it is valid; once
+it expires, run any atlas command (such as `atlas projects list`) to refresh
+it, or `atlas auth login` again. The profile's `org_id` is used when `--org-id`
+is not set.
+
+The credentials of a profile are only sent to the API host of that profile:
+its `ops_manager_url`, `https://cloud.mongodbgov.com` for the `cloudgov`
+service, otherwise `https://cloud.mongodb.com`.
+
+When the operating system has a keyring, the atlas CLI stores the secrets
+there instead of in `config.toml`. The provider does not read the keyring;
+pass the credentials with flags or environment variables in that case.
+
+```shell
+atlas auth login --profile work
+mql shell mongodbatlas --profile work
+```
+
+Precedence: flags, then environment variables, then the atlas CLI profile.
 
 The organization id is derived automatically from the accessible organizations
 when `--org-id` is omitted.
