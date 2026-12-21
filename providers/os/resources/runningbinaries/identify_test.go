@@ -246,6 +246,14 @@ func TestIdentifyServerVersionStrings(t *testing.T) {
 		name:    "redis",
 		version: "8.10.2",
 	}, {
+		// built from source with gcc 14 on x86_64: the version sits between
+		// the git sha1 and the bits of the logo's log line, bytes of the
+		// real redis-server
+		path:    "/usr/local/bin/redis-server",
+		content: "\x00standalone\x00Running mode=%s, port=%d.\x0000000000\x008.10.5\x0064\x00You insist... exiting now.\x00aof\n",
+		name:    "redis",
+		version: "8.10.5",
+	}, {
 		// Debian's reproducible build, which records no build host
 		path:    "/usr/bin/redis-check-rdb",
 		content: "\x00NORMAL\x00\x003.2.0\x00\x00server\x00\x008.0.2\x00\x00\x00# Server\r\nredis_version:%s\r\nredis_git_sha1",
