@@ -4,7 +4,6 @@
 package resources
 
 import (
-	"slices"
 	"strconv"
 
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -130,12 +129,12 @@ func childConfig(conf *inventory.Config, parentID uint32, optKey, optVal string)
 // explicit "servers" target. "all" is every target.
 func resolveDiscoveryTargets(targets []string) []string {
 	if stringx.Contains(targets, connection.DiscoveryAll) {
-		return slices.Clone(connection.DiscoveryAllTargets)
+		return connection.DiscoveryAllTargets()
 	}
 	res := []string{}
 	for _, t := range targets {
 		if t == connection.DiscoveryAuto {
-			res = append(res, connection.DiscoveryAutoTargets...)
+			res = append(res, connection.DiscoveryAutoTargets()...)
 			continue
 		}
 		res = append(res, t)

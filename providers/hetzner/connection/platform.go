@@ -21,19 +21,18 @@ const (
 	DiscoveryServers       = "servers"
 )
 
-// DiscoveryAutoTargets are the targets "auto" expands to.
-var DiscoveryAutoTargets = []string{
-	DiscoveryFirewalls,
-	DiscoveryLoadBalancers,
-	DiscoveryStorageBoxes,
+// DiscoveryAutoTargets returns the targets "auto" expands to.
+func DiscoveryAutoTargets() []string {
+	return []string{
+		DiscoveryFirewalls,
+		DiscoveryLoadBalancers,
+		DiscoveryStorageBoxes,
+	}
 }
 
-// DiscoveryAllTargets are the targets "all" expands to.
-var DiscoveryAllTargets = []string{
-	DiscoveryServers,
-	DiscoveryFirewalls,
-	DiscoveryLoadBalancers,
-	DiscoveryStorageBoxes,
+// DiscoveryAllTargets returns the targets "all" expands to.
+func DiscoveryAllTargets() []string {
+	return append([]string{DiscoveryServers}, DiscoveryAutoTargets()...)
 }
 
 // Connection options that scope a connection to a single discovered
