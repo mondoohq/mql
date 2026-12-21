@@ -7499,6 +7499,16 @@ ms365.exchangeonline {
   // The rules that turn the Standard and Strict preset security policies on
   // and decide who they cover.
   protectionPolicyRules() []ms365.exchangeonline.protectionPolicyRule
+  // Safe Links rules
+  //
+  // The rules that turn custom Safe Links policies on and decide who they
+  // cover. A custom policy without an enabled rule protects no one.
+  safeLinksRules() []ms365.exchangeonline.safeLinksRule
+  // Safe Attachments rules
+  //
+  // The rules that turn custom Safe Attachments policies on and decide who
+  // they cover. A custom policy without an enabled rule protects no one.
+  safeAttachmentRules() []ms365.exchangeonline.safeAttachmentRule
 }
 
 // Exchange Online preset security policy rule
@@ -8350,6 +8360,49 @@ private ms365.exchangeonline.safeLinksPolicyEntry @defaults("name enableSafeLink
   deliverMessageAfterScan bool
   // Whether URL rewriting is disabled
   disableUrlRewrite bool
+  // Rule that turns the policy on and decides who it covers
+  //
+  // Null when no Safe Links rule applies the policy, which is the case for
+  // the built-in and preset policies (see protectionPolicyRules) and for a
+  // custom policy that protects no one.
+  rule() ms365.exchangeonline.safeLinksRule
+}
+
+// Exchange Online Safe Links rule
+//
+// Rule returned by Get-SafeLinksRule, selected by `name`, that turns on one custom
+// Safe Links policy and decides who it covers. `safeLinksPolicy` is the policy the
+// rule applies, `state` reports whether the rule is enabled, `priority`
+// orders the rules, and the recipient conditions (`sentTo`, `sentToMemberOf`,
+// `recipientDomainIs`) and exceptions (`exceptIfSentTo`,
+// `exceptIfSentToMemberOf`, `exceptIfRecipientDomainIs`) report its scope.
+private ms365.exchangeonline.safeLinksRule @defaults("name state priority") {
+  // Rule identity
+  identity string
+  // Rule name
+  name string
+  // Whether the rule is enabled (Enabled, Disabled)
+  state string
+  // Rule priority, where a lower number is evaluated first
+  priority int
+  // Safe Links policy the rule applies
+  safeLinksPolicy() ms365.exchangeonline.safeLinksPolicyEntry
+  // Recipients the rule applies to
+  sentTo []string
+  // Groups whose members the rule applies to
+  sentToMemberOf []string
+  // Recipient domains the rule applies to
+  recipientDomainIs []string
+  // Recipients excluded from the rule
+  exceptIfSentTo []string
+  // Groups whose members are excluded from the rule
+  exceptIfSentToMemberOf []string
+  // Recipient domains excluded from the rule
+  exceptIfRecipientDomainIs []string
+  // Free-form administrator comment on the rule
+  comment string
+  // When the rule was last changed
+  whenChanged time
 }
 
 // Exchange Online Safe Attachments policy
@@ -8374,6 +8427,49 @@ private ms365.exchangeonline.safeAttachmentPolicyEntry @defaults("name enable ac
   redirectAddress string
   // Quarantine policy applied to detected attachments
   quarantineTag string
+  // Rule that turns the policy on and decides who it covers
+  //
+  // Null when no Safe Attachments rule applies the policy, which is the case
+  // for the built-in and preset policies (see protectionPolicyRules) and for
+  // a custom policy that protects no one.
+  rule() ms365.exchangeonline.safeAttachmentRule
+}
+
+// Exchange Online Safe Attachments rule
+//
+// Rule returned by Get-SafeAttachmentRule, selected by `name`, that turns on one custom
+// Safe Attachments policy and decides who it covers. `safeAttachmentPolicy` is the policy the
+// rule applies, `state` reports whether the rule is enabled, `priority`
+// orders the rules, and the recipient conditions (`sentTo`, `sentToMemberOf`,
+// `recipientDomainIs`) and exceptions (`exceptIfSentTo`,
+// `exceptIfSentToMemberOf`, `exceptIfRecipientDomainIs`) report its scope.
+private ms365.exchangeonline.safeAttachmentRule @defaults("name state priority") {
+  // Rule identity
+  identity string
+  // Rule name
+  name string
+  // Whether the rule is enabled (Enabled, Disabled)
+  state string
+  // Rule priority, where a lower number is evaluated first
+  priority int
+  // Safe Attachments policy the rule applies
+  safeAttachmentPolicy() ms365.exchangeonline.safeAttachmentPolicyEntry
+  // Recipients the rule applies to
+  sentTo []string
+  // Groups whose members the rule applies to
+  sentToMemberOf []string
+  // Recipient domains the rule applies to
+  recipientDomainIs []string
+  // Recipients excluded from the rule
+  exceptIfSentTo []string
+  // Groups whose members are excluded from the rule
+  exceptIfSentToMemberOf []string
+  // Recipient domains excluded from the rule
+  exceptIfRecipientDomainIs []string
+  // Free-form administrator comment on the rule
+  comment string
+  // When the rule was last changed
+  whenChanged time
 }
 
 // Exchange Online malware filter policy

@@ -299,7 +299,7 @@ func TestExchangeReportSectionsSpec(t *testing.T) {
 			"JournalRule", "MailboxPlan", "RetentionPolicy", "Mailbox", "AtpPolicyForO365",
 			"SharingPolicy", "RoleAssignmentPolicy", "ExternalInOutlook", "ExoMailbox",
 			"TeamsProtectionPolicy", "ReportSubmissionPolicy", "TransportConfig",
-			"MailboxAuditBypassAssociation",
+			"MailboxAuditBypassAssociation", "SafeLinksRule", "SafeAttachmentRule",
 		} {
 			assert.Contains(t, sections, name)
 		}
