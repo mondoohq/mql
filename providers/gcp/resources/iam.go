@@ -256,12 +256,42 @@ func initGcpProjectIamServiceServiceAccount(runtime *plugin.Runtime, args map[st
 	if args["disabled"] == nil {
 		args["disabled"] = llx.NilData
 	}
-	log.Error().
+	// Google-managed service agents live in Google's projects, not the
+	// customer's, so they are never in this list. Not finding one is expected.
+	logEvent := log.Error()
+	if email, ok := lookupEmail.(string); ok && isGoogleServiceAgent(email) {
+		logEvent = log.Debug()
+	}
+	logEvent.
 		Interface("email", lookupEmail).
 		Interface("uniqueId", lookupUniqueId).
 		Err(errors.New("service account not found")).
 		Send()
 	return args, nil, nil
+}
+
+// isGoogleServiceAgent reports whether email is a Google-managed service
+// agent, such as service-<number>@cloud-redis.iam.gserviceaccount.com,
+// service-<number>@gcp-sa-<service>.iam.gserviceaccount.com or
+// <number>@cloudservices.gserviceaccount.com.
+func isGoogleServiceAgent(email string) bool {
+	local, domain, ok := strings.Cut(email, "@")
+	if !ok || !strings.HasSuffix(domain, ".gserviceaccount.com") {
+		return false
+	}
+	if domain == "cloudservices.gserviceaccount.com" {
+		return isDigits(local)
+	}
+	num, ok := strings.CutPrefix(local, "service-")
+	if !ok {
+		return false
+	}
+	num = strings.TrimPrefix(strings.TrimPrefix(num, "org-"), "folder-")
+	return isDigits(num)
+}
+
+func isDigits(s string) bool {
+	return s != "" && strings.Trim(s, "0123456789") == ""
 }
 
 func (g *mqlGcpProjectIamService) serviceAccounts() ([]any, error) {
