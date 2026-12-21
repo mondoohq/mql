@@ -13,7 +13,7 @@ require (
 	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cdb v1.3.234
 	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/clb v1.3.234
 	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cloudaudit v1.3.225
-	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common v1.3.235
+	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common v1.3.236
 	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cvm v1.3.230
 	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/kms v1.3.231
 	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/postgres v1.3.235
@@ -21,7 +21,7 @@ require (
 	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/tke v1.3.234
 	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/vpc v1.3.235
 	github.com/tencentyun/cos-go-sdk-v5 v0.7.77
-	go.mondoo.com/mql v0.0.0-20261220173118-d9a5541c0599
+	go.mondoo.com/mql v0.0.0-20261221065723-e23b97b9f5cf
 )
 
 require (
