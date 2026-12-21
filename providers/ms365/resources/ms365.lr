@@ -8055,6 +8055,12 @@ private ms365.teams.clientConfig {
   allowResourceAccountSendMessage bool
   // Whether scoped people search and access is allowed
   allowScopedPeopleSearchandAccess bool
+  // Domains allowed to send email into channels
+  //
+  // The domains from the RestrictedSenderList setting ("Accept channel email
+  // from these SMTP domains" in the Teams admin center). An empty list means
+  // email from any domain is accepted when allowEmailIntoChannel is true.
+  allowedChannelEmailSenderDomains []string
 }
 
 // Microsoft 365 Teams tenant federation configuration
