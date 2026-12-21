@@ -29,6 +29,8 @@ Arguments:
   When it is not set, the provider reads it from the user or application that
   bears the API key, which needs `IAMReadOnly`.
 - `--project-id` - the default project of the API client (env: `SCW_DEFAULT_PROJECT_ID`)
+- `--profile` - the Scaleway CLI profile to read the API key and defaults from
+  (env: `SCW_PROFILE`), see below
 - `--zones` - restrict the zones queried for Instance resources, for example
   `fr-par-1,nl-ams-1` (env: `SCW_ZONES`). By default every zone is queried.
 - `--regions` - restrict the regions queried for regional resources (Object
@@ -47,6 +49,31 @@ export SCW_SECRET_KEY=<secret>
 export SCW_DEFAULT_ORGANIZATION_ID=<org-id>
 mql shell scaleway
 ```
+
+### Scaleway CLI profiles
+
+Without `--access-key` and `--secret-key` and without `SCW_ACCESS_KEY` and
+`SCW_SECRET_KEY`, the provider reads the API key the Scaleway CLI saved with
+`scw init`, from `~/.config/scw/config.yaml` (`$XDG_CONFIG_HOME/scw/config.yaml`
+when set, or the file `SCW_CONFIG_PATH` names). It uses the profile named by
+`--profile`, else `SCW_PROFILE`, else the file's `active_profile`, else the
+default profile:
+
+```shell
+scw init
+mql shell scaleway
+mql shell scaleway --profile staging
+```
+
+The key is taken from the first of: the flags, the `SCW_*` environment
+variables, the CLI profile. The profile's `default_organization_id`,
+`default_project_id`, `default_region` and `default_zone` fill only what the
+flags and environment variables leave unset. A profile named with `--profile`
+or `SCW_PROFILE` that does not exist or has no API key is an error.
+
+The API key of a profile is sent only to the profile's `api_url` (by default
+`https://api.scaleway.com`) and `s3_endpoint`. When `SCW_API_URL` or
+`SCW_S3_ENDPOINT` names a different endpoint, the provider stops with an error.
 
 > Create an API key in the Scaleway console under **IAM > API keys**. The
 > provider never reads the secret key of any API key it lists; it reports only

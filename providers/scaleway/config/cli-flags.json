@@ -12,6 +12,10 @@
           "type": "String"
         },
         {
+          "long": "profile",
+          "type": "String"
+        },
+        {
           "long": "project-id",
           "type": "String"
         },

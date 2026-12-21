@@ -15,6 +15,7 @@ import (
 	"github.com/scaleway/scaleway-sdk-go/scw"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 )
 
 func TestFilterZones(t *testing.T) {
@@ -59,7 +60,7 @@ func jsonAnswer(status int, body string) func(w http.ResponseWriter) {
 
 func testClient(t *testing.T, srv *httptest.Server, creds Credentials) *scw.Client {
 	t.Helper()
-	c, err := newClient(creds, srv.URL, srv.Client())
+	c, err := newClient(creds, srv.URL, srv.Client(), "", "")
 	require.NoError(t, err)
 	return c
 }
@@ -241,4 +242,13 @@ func TestS3ClientDoesNotRetryTwice(t *testing.T) {
 	// own retries on top.
 	c := &ScalewayConnection{creds: Credentials{AccessKey: testAccessKey, SecretKey: "11111111-1111-1111-1111-111111111111"}}
 	assert.IsType(t, aws.NopRetryer{}, c.S3Client("fr-par", "proj-1").Options().Retryer)
+}
+
+func TestOptionOrEnv(t *testing.T) {
+	// Synthetic: an endpoint pinned from a CLI profile beats the environment,
+	// so a profile's API key is not sent to a host set later; no target showed this.
+	t.Setenv(SCW_API_URL_VAR, "https://other.example.test")
+	pinned := &inventory.Config{Options: map[string]string{OPTION_API_URL: DefaultAPIURL}}
+	assert.Equal(t, DefaultAPIURL, optionOrEnv(pinned, OPTION_API_URL, SCW_API_URL_VAR))
+	assert.Equal(t, "https://other.example.test", optionOrEnv(&inventory.Config{}, OPTION_API_URL, SCW_API_URL_VAR))
 }

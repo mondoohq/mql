@@ -4,6 +4,7 @@
 package provider
 
 import (
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -17,6 +18,10 @@ import (
 
 func TestParseCLI(t *testing.T) {
 	// Synthetic: flag mapping; no target showed this.
+	for _, env := range []string{connection.SCW_ACCESS_KEY_VAR, connection.SCW_SECRET_KEY_VAR, connection.SCW_PROFILE_VAR} {
+		t.Setenv(env, "")
+	}
+	t.Setenv("SCW_CONFIG_PATH", filepath.Join(t.TempDir(), "missing.yaml"))
 	res, err := Init().ParseCLI(&plugin.ParseCLIReq{
 		Connector: "scaleway",
 		Flags: map[string]*llx.Primitive{
@@ -42,4 +47,11 @@ func TestParseCLI(t *testing.T) {
 	res, err = Init().ParseCLI(&plugin.ParseCLIReq{Connector: "scaleway"})
 	require.NoError(t, err)
 	assert.Empty(t, res.Asset.Connections[0].Credentials)
+
+	// A named profile that cannot be read stops the scan.
+	_, err = Init().ParseCLI(&plugin.ParseCLIReq{
+		Connector: "scaleway",
+		Flags:     map[string]*llx.Primitive{connection.OPTION_PROFILE: llx.StringPrimitive("staging")},
+	})
+	require.ErrorContains(t, err, `"staging"`)
 }

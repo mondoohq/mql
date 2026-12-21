@@ -62,7 +62,9 @@ func NewScalewayConnection(id uint32, asset *inventory.Asset, conf *inventory.Co
 	}
 
 	httpClient := newHTTPClient()
-	client, err := newClient(creds, os.Getenv(SCW_API_URL_VAR), httpClient)
+	client, err := newClient(creds, optionOrEnv(conf, OPTION_API_URL, SCW_API_URL_VAR), httpClient,
+		optionOrEnv(conf, OPTION_DEFAULT_REGION, SCW_DEFAULT_REGION_VAR),
+		optionOrEnv(conf, OPTION_DEFAULT_ZONE, SCW_DEFAULT_ZONE_VAR))
 	if err != nil {
 		return nil, err
 	}
@@ -76,11 +78,20 @@ func NewScalewayConnection(id uint32, asset *inventory.Asset, conf *inventory.Co
 		zoneFilter:   GetZones(conf),
 		regionFilter: GetRegions(conf),
 		httpClient:   httpClient,
-		s3Endpoint:   os.Getenv(SCW_S3_ENDPOINT_VAR),
+		s3Endpoint:   optionOrEnv(conf, OPTION_S3_ENDPOINT, SCW_S3_ENDPOINT_VAR),
 	}, nil
 }
 
-func newClient(creds Credentials, apiURL string, httpClient *http.Client) (*scw.Client, error) {
+// optionOrEnv returns the connection option, else the environment variable.
+// An option set from a Scaleway CLI profile pins the profile's own endpoint.
+func optionOrEnv(conf *inventory.Config, option, env string) string {
+	if v := AssetOption(conf, option); v != "" {
+		return v
+	}
+	return os.Getenv(env)
+}
+
+func newClient(creds Credentials, apiURL string, httpClient *http.Client, region, zone string) (*scw.Client, error) {
 	opts := []scw.ClientOption{
 		scw.WithAuth(creds.AccessKey, creds.SecretKey),
 		scw.WithHTTPClient(httpClient),
@@ -96,6 +107,12 @@ func newClient(creds Credentials, apiURL string, httpClient *http.Client) (*scw.
 	}
 	if apiURL != "" {
 		opts = append(opts, scw.WithAPIURL(apiURL))
+	}
+	if region != "" {
+		opts = append(opts, scw.WithDefaultRegion(scw.Region(region)))
+	}
+	if zone != "" {
+		opts = append(opts, scw.WithDefaultZone(scw.Zone(zone)))
 	}
 	client, err := scw.NewClient(opts...)
 	if err != nil {
