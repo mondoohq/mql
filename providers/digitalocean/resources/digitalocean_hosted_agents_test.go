@@ -213,6 +213,8 @@ func TestHostedAgentTriggerArgs_CronWithoutOutput(t *testing.T) {
 		"kind": "cron",
 		"status": "paused",
 		"session_mode": "reuse",
+		"bound_session_id": "s-1",
+		"keep_session_awake": true,
 		"cron": {"cron_expr": "0 3 * * *", "timezone": "UTC", "next_run_at": "2026-05-03T03:00:00Z"}
 	}`
 	var tr godo.HostedAgentTrigger
@@ -231,6 +233,9 @@ func TestHostedAgentTriggerArgs_CronWithoutOutput(t *testing.T) {
 	assert.Equal(t, "none", args["outputMode"].Value)
 	assert.Equal(t, false, args["outputEmailConfigured"].Value)
 	assert.Equal(t, false, args["outputSlackConfigured"].Value)
+	assert.Equal(t, true, args["keepSessionAwake"].Value)
+	_, ok := args["boundSessionId"]
+	assert.False(t, ok, "the bound session is a typed accessor, not a raw id")
 }
 
 func TestHostedAgentTriggerArgs_EmptyIDRejected(t *testing.T) {

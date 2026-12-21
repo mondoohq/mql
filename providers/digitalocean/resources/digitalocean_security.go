@@ -162,6 +162,19 @@ type mqlDigitaloceanInternal struct {
 	pendingReclaimIndex     map[int64]time.Time
 	pendingReclaimIndexErr  error
 
+	// hostedAgentSessionIndex maps hosted agent session id to session, so a
+	// config, trigger, workspace, or forked session resolves the sessions it
+	// names from the listing.
+	hostedAgentSessionIndexOnce sync.Once
+	hostedAgentSessionIndex     map[string]*mqlDigitaloceanHostedAgentSession
+	hostedAgentSessionIndexErr  error
+
+	// hostedAgentWorkspaceIndex maps persistent workspace id to workspace, so
+	// a session resolves the workspace it attaches from the listing.
+	hostedAgentWorkspaceIndexOnce sync.Once
+	hostedAgentWorkspaceIndex     map[string]*mqlDigitaloceanHostedAgentWorkspace
+	hostedAgentWorkspaceIndexErr  error
+
 	// agentDataRegions is the set of regions Agent Data Services is offered
 	// in, read once and shared by the workspace and token listings.
 	agentDataRegionsOnce sync.Once
