@@ -90,8 +90,6 @@ func TestNegotiate_ServerDoesNotOfferTheUpgrade(t *testing.T) {
 			{"EHLO [127.0.0.1]\r\n", "250-mail\r\n250 STARTTLS\r\n"},
 			{"STARTTLS\r\n", "454 4.7.0 TLS not available due to temporary reason\r\n"},
 		}, ""},
-		// Synthetic: a server that refuses clients in its greeting; no target showed this.
-		{"smtp 554 greeting", starttls.SMTP, starttlstest.Script{{"", "554 5.7.1 no service\r\n"}}, "EHLO"},
 		// Synthetic: IMAP without STARTTLS in its capabilities; no target showed this.
 		{"imap without the capability", starttls.IMAP, starttlstest.Script{
 			{"", "* OK [CAPABILITY IMAP4rev1 LOGINDISABLED] ready\r\n"},
@@ -125,6 +123,59 @@ func TestNegotiate_ServerDoesNotOfferTheUpgrade(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A server that turns the session away says nothing about TLS. The error
+// carries its reply and is not ErrNotOffered: a mail server that limits
+// connections answers some probes of a scan with 421 while it offers STARTTLS
+// to the others.
+func TestNegotiate_ServerRefusesTheSession(t *testing.T) {
+	cases := []struct {
+		name   string
+		script starttlstest.Script
+		reply  string
+		// notSent must not appear in what the client sent
+		notSent string
+	}{
+		// Measured: Postfix 3.10.13 over its connection count or rate limit.
+		{
+			"postfix over its connection limit", starttlstest.PostfixSMTPTooManyConnections,
+			"421 4.7.0 mx.lab.test Error: too many connections from 172.20.0.1", "EHLO",
+		},
+		// Measured: Postfix 3.10.13 that rejects the client in its greeting.
+		{
+			"postfix rejects the client", starttlstest.PostfixSMTPClientRejected,
+			"554 5.7.1 <unknown[172.20.0.1]>: Client host rejected: Access denied", "EHLO",
+		},
+		// Synthetic: a server that greets and then refuses EHLO; no target showed this.
+		{"ehlo refused", starttlstest.Script{
+			{"", "220 mail ESMTP\r\n"},
+			{"EHLO [127.0.0.1]\r\n", "550 5.7.1 access denied\r\n"},
+		}, "550 5.7.1 access denied", "STARTTLS"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := starttlstest.New(t, tc.script, nil)
+			err := starttls.Negotiate(dial(t, srv), starttls.SMTP)
+			require.ErrorIs(t, err, starttls.ErrRefused)
+			assert.NotErrorIs(t, err, starttls.ErrNotOffered)
+			assert.ErrorContains(t, err, tc.reply)
+			assert.NotContains(t, srv.Received(), tc.notSent)
+		})
+	}
+}
+
+// Synthetic: a refused STARTTLS command keeps the server's reason; no target
+// showed this.
+func TestNegotiate_RefusedCommandKeepsTheReply(t *testing.T) {
+	srv := starttlstest.New(t, starttlstest.Script{
+		{"", "220 mail ESMTP\r\n"},
+		{"EHLO [127.0.0.1]\r\n", "250-mail\r\n250 STARTTLS\r\n"},
+		{"STARTTLS\r\n", "454 4.7.0 TLS not available due to temporary reason\r\n"},
+	}, nil)
+	err := starttls.Negotiate(dial(t, srv), starttls.SMTP)
+	require.ErrorIs(t, err, starttls.ErrNotOffered)
+	assert.ErrorContains(t, err, "454 4.7.0 TLS not available due to temporary reason")
 }
 
 // Synthetic: shapes the protocols allow that the measured servers did not use.

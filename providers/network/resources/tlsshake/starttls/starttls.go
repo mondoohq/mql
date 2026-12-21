@@ -35,6 +35,14 @@ const (
 // not a failed scan.
 var ErrNotOffered = errors.New("the server does not offer a TLS upgrade")
 
+// ErrRefused reports that the server turned the session away before the
+// upgrade was a question: an SMTP greeting or EHLO reply that is not a
+// success, such as 421 from a server that limits connections per client or
+// 554 from one that rejects the client. It says nothing about whether the
+// server offers TLS, so it is never ErrNotOffered. The error carries the
+// server's reply.
+var ErrRefused = errors.New("the server refused the session")
+
 // ErrMalformed reports a reply that is not valid for the protocol, or one
 // that exceeds the bounds of this reader.
 var ErrMalformed = errors.New("malformed reply to the TLS upgrade")
@@ -175,6 +183,22 @@ func EHLOName(local net.Addr) string {
 	return "[IPv6:" + tcp.IP.String() + "]"
 }
 
+// maxReplyText bounds the server text an error carries.
+const maxReplyText = 200
+
+// smtpReplyText is a reply as one line for an error message: the code and the
+// text of its lines.
+func smtpReplyText(code string, lines []string) string {
+	text := strings.TrimSpace(strings.Join(lines, " "))
+	if len(text) > maxReplyText {
+		text = text[:maxReplyText] + "..."
+	}
+	if text == "" {
+		return code
+	}
+	return code + " " + text
+}
+
 func isDigits(s string) bool {
 	for i := 0; i < len(s); i++ {
 		if s[i] < '0' || s[i] > '9' {
@@ -185,23 +209,23 @@ func isDigits(s string) bool {
 }
 
 func negotiateSMTP(conn net.Conn, r *lineReader) error {
-	code, _, err := smtpReply(r)
+	code, lines, err := smtpReply(r)
 	if err != nil {
 		return err
 	}
 	if code != "220" {
-		return ErrNotOffered
+		return fmt.Errorf("%w: %s", ErrRefused, smtpReplyText(code, lines))
 	}
 
 	if err := send(conn, "EHLO "+EHLOName(conn.LocalAddr())); err != nil {
 		return err
 	}
-	code, lines, err := smtpReply(r)
+	code, lines, err = smtpReply(r)
 	if err != nil {
 		return err
 	}
 	if code != "250" {
-		return ErrNotOffered
+		return fmt.Errorf("%w: %s", ErrRefused, smtpReplyText(code, lines))
 	}
 	offered := false
 	// The first line is the server's name, the rest are keywords.
@@ -218,12 +242,13 @@ func negotiateSMTP(conn net.Conn, r *lineReader) error {
 	if err := send(conn, "STARTTLS"); err != nil {
 		return err
 	}
-	code, _, err = smtpReply(r)
+	code, lines, err = smtpReply(r)
 	if err != nil {
 		return err
 	}
 	if code != "220" {
-		return ErrNotOffered
+		// The server listed STARTTLS and then refused the command.
+		return fmt.Errorf("%w: %s", ErrNotOffered, smtpReplyText(code, lines))
 	}
 	return nil
 }

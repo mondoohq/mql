@@ -90,6 +90,15 @@ Three facts from this measurement shape the decision:
    not offer or refuses the upgrade, and `ErrMalformed` for a reply that is not
    valid for the protocol or exceeds the reader's bounds. Callers that report
    "no TLS on this endpoint" use the first; everything else is an error.
+   An SMTP server that turns the session away before the upgrade is a
+   question (a greeting or `EHLO` reply that is not a success) is a third
+   case, `ErrRefused`, and its error carries the server's reply. Measured on
+   Postfix 3.10.13 (2026-12-21): a server over its connection count or rate
+   limit greets with `421 4.7.0 ... too many connections`, and one that
+   rejects the client greets with `554 5.7.1 ... Client host rejected`. Both
+   servers offer `STARTTLS` to a client they accept, so reporting them as
+   "does not offer the upgrade" would be wrong. A refused `STARTTLS` command
+   stays `ErrNotOffered`, with the reply in the message.
 7. **The exchange sends nothing that identifies the scanned organization and
    never authenticates.** SMTP sends `EHLO` with the address literal of the
    local end (RFC 5321 4.1.4, as `smtp` on `main` does) and `STARTTLS`, IMAP
@@ -113,8 +122,8 @@ Out of scope, each with its own decision later:
 
 - `providers/network/resources/tlsshake/starttls/starttls.go`: `Negotiate`,
   `Upgrade`, `Valid`, `ForPort`, `EHLOName`, one function per protocol, a line
-  reader bounded to 4096 bytes per line and 64 lines per reply, `ErrNotOffered`
-  and `ErrMalformed`.
+  reader bounded to 4096 bytes per line and 64 lines per reply, `ErrNotOffered`,
+  `ErrRefused` and `ErrMalformed`.
 - `tls.go`: `initTls` validates `startTls`; `upgrade()` returns
   `starttls.Upgrade(startTls)`. The dial helpers and the `Tester.StartTLS` hook
   of `main` are unchanged.
@@ -233,10 +242,13 @@ that:
   also accepts older versions and more suites needs more; that was not counted.
 - Mail servers limit connections per client. Postfix defaults allow 50
   concurrent connections per client and apply no rate limit unless configured;
-  a site with a rate limit can refuse probes midway, which shows as missing
-  versions or ciphers. This is read from the Postfix documentation, not
-  measured. If verification shows refused probes, the probes for a `starttls`
-  target run sequentially.
+  a site with a lower limit refuses probes midway. Measured on Postfix 3.10.13
+  with `smtpd_client_connection_count_limit = 2` and with
+  `smtpd_client_connection_rate_limit = 10`: the refused probes fail the scan,
+  so every `tls` field reports the error with the server's `421` reply; no
+  field reports a reduced set of versions or ciphers. Running the probes of a
+  `starttls` target sequentially would stay under a concurrency limit but not
+  under a rate limit; that is not part of this change.
 - A `startTls` that names a protocol the port does not speak is slow when the
   server stays silent: each probe waits for a reply until `StartTLSTimeout`
   (30 seconds) and the fields are then null. Measured: `startTls: "imap"`

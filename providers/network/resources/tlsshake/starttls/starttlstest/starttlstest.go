@@ -55,6 +55,20 @@ var (
 			"250-ENHANCEDSTATUSCODES\r\n250-8BITMIME\r\n250-DSN\r\n250-SMTPUTF8\r\n250 CHUNKING\r\n"},
 	}
 
+	// Measured: Postfix 3.10.13 from Debian trixie packages, 2026-12-21, read
+	// with a plain socket. With smtpd_client_connection_count_limit or
+	// smtpd_client_connection_rate_limit exceeded, the greeting of each
+	// connection over the limit is this 421. 172.20.0.1 is the client.
+	PostfixSMTPTooManyConnections = Script{
+		{"", "421 4.7.0 mx.lab.test Error: too many connections from 172.20.0.1\r\n"},
+	}
+
+	// Measured: Postfix 3.10.13, smtpd_delay_reject = no and
+	// smtpd_client_restrictions = reject. The greeting is the rejection.
+	PostfixSMTPClientRejected = Script{
+		{"", "554 5.7.1 <unknown[172.20.0.1]>: Client host rejected: Access denied\r\n"},
+	}
+
 	// Measured: Dovecot 2.4.2, port 143. The greeting carries the
 	// capabilities, so no CAPABILITY command is needed.
 	DovecotIMAP = Script{
