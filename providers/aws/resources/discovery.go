@@ -685,14 +685,15 @@ func discover(runtime *plugin.Runtime, awsAccount *mqlAwsAccount, target string,
 			return assetList, nil
 		}
 
+		// IAM groups cannot be tagged, so an include tag filter excludes every
+		// group. The filter is applied here and not in aws.iam.groups, which
+		// the account asset's IAM checks read in full.
+		if filters.General.IsFilteredOutByTags(nil) {
+			return assetList, nil
+		}
+
 		for i := range groups.Data {
 			group := groups.Data[i].(*mqlAwsIamGroup)
-			// IAM groups cannot be tagged, so an include tag filter excludes
-			// every group. The filter is applied here and not in aws.iam.groups,
-			// which the account asset's IAM checks read in full.
-			if filters.General.IsFilteredOutByTags(nil) {
-				continue
-			}
 			labels := map[string]string{}
 
 			m := mqlObject{
