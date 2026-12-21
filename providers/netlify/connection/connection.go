@@ -43,7 +43,7 @@ func NewNetlifyConnection(id uint32, asset *inventory.Asset, conf *inventory.Con
 		}
 	}
 	if token == "" {
-		return nil, errors.New("a valid Netlify token is required (set NETLIFY_AUTH_TOKEN or use --token)")
+		return nil, errors.New("a valid Netlify token is required (set NETLIFY_AUTH_TOKEN, use --token, or run `netlify login`)")
 	}
 	conn.token = token
 

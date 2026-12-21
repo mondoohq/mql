@@ -34,6 +34,22 @@ Without `--token`, the provider reads `NETLIFY_AUTH_TOKEN` (Netlify CLI), then
 `NETLIFY_API_TOKEN` (Netlify Terraform provider). `NETLIFY_TOKEN` still works
 but is deprecated and will be removed in Mondoo 16; using it logs a warning.
 
+Without any of these, the provider uses the token that `netlify login` saved for
+the Netlify CLI's current user (`userId`) in the CLI's global `config.json`:
+
+- macOS: `~/Library/Preferences/netlify/config.json`
+- Linux: `$XDG_CONFIG_HOME/netlify/config.json` (default `~/.config/netlify/config.json`)
+- Windows: `%APPDATA%\netlify\Config\config.json`
+
+The legacy `~/.netlify/config.json` is read too, with the newer file taking
+precedence. The file is only read, never written. Newer Netlify CLI releases
+keep the token in the OS keychain instead of the file; that token is not read.
+Set `NETLIFY_AUTH_TOKEN`, or run `NETLIFY_USE_LEGACY_AUTH_STORAGE=1 netlify login --new`
+to store it in the file.
+
+Precedence: `--token`, `NETLIFY_AUTH_TOKEN`, `NETLIFY_API_TOKEN`, `NETLIFY_TOKEN`,
+then the Netlify CLI login.
+
 ## Usage
 
 Open an interactive shell:
@@ -299,7 +315,8 @@ administrative rights to read the roster.
 ## Troubleshooting
 
 **`a valid Netlify token is required`** - neither `--token` nor
-`NETLIFY_AUTH_TOKEN` / `NETLIFY_API_TOKEN` was set.
+`NETLIFY_AUTH_TOKEN` / `NETLIFY_API_TOKEN` was set, and the Netlify CLI is not
+logged in or keeps its token in the OS keychain.
 
 **`netlify API /accounts: 401`** - the token is expired or was revoked. Issue a
 new one under User settings > Applications.

@@ -41,6 +41,8 @@ Examples:
 Notes:
   If you set the NETLIFY_AUTH_TOKEN environment variable (read by the Netlify CLI) or
   NETLIFY_API_TOKEN (read by the Netlify Terraform provider), you can omit the token flag.
+  Without either, the token that "netlify login" saved for the current Netlify CLI
+  user is used.
 `,
 			Discovery: []string{
 				connection.DiscoveryAll,
