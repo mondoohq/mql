@@ -15953,15 +15953,18 @@ private azure.subscription.iotService.iotHub @defaults("id name location") {
   hostName string
   // Whether SAS-based local authentication is disabled (Hub-scoped SAS keys cannot authenticate)
   disableLocalAuth bool
-  // Whether device-scoped SAS keys are disabled
+  // Whether device-scoped SAS keys are disabled; false when Azure omits the property
   disableDeviceSAS bool
-  // Whether module-scoped SAS keys are disabled
+  // Whether module-scoped SAS keys are disabled; false when Azure omits the property
   disableModuleSAS bool
   // Minimum TLS version (e.g. "1.2")
   minTlsVersion string
   // Public network access ("Enabled" or "Disabled")
+  //
+  // Azure omits the property from a hub created with default networking; it
+  // is reported as the default, "Enabled".
   publicNetworkAccess string
-  // Whether egress is restricted to AllowedFqdnList
+  // Whether egress is restricted to AllowedFqdnList; false when Azure omits the property
   restrictOutboundNetworkAccess bool
   // Allowed FQDNs for egress when restrictOutboundNetworkAccess is true
   allowedFqdnList []string

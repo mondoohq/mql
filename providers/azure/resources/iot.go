@@ -167,13 +167,8 @@ func (a *mqlAzureSubscriptionIotService) iotHubs() ([]any, error) {
 				if props.MinTLSVersion != nil {
 					minTlsVersion = *props.MinTLSVersion
 				}
-				if props.PublicNetworkAccess != nil {
-					publicNetworkAccess = enumStringPtr(props.PublicNetworkAccess)
-				}
+				publicNetworkAccess, disableDeviceSAS, disableModuleSAS, restrictOutbound = iotHubNetworkDefaults(props)
 				disableLocalAuth = props.DisableLocalAuth
-				disableDeviceSAS = props.DisableDeviceSAS
-				disableModuleSAS = props.DisableModuleSAS
-				restrictOutbound = props.RestrictOutboundNetworkAccess
 				enableDataResidency = props.EnableDataResidency
 				for _, fqdn := range props.AllowedFqdnList {
 					if fqdn != nil {
@@ -273,6 +268,26 @@ func (a *mqlAzureSubscriptionIotServiceIotHub) ipFilterRules() ([]any, error) {
 // iotHubIPFilterRuleID keys an IP filter rule by its name, which Azure keeps
 // unique within a hub, so the ID stays stable when rules are reordered. A rule
 // without a name falls back to its position.
+// iotHubNetworkDefaults reads the hub's public network access and SAS and
+// egress switches. Azure omits each of them from a hub created with default
+// settings rather than returning its default, so an absent value is reported
+// as the documented default: public network access "Enabled", the three
+// switches false. Passing the absence through as null left the most common,
+// internet-reachable hub unidentifiable as such.
+func iotHubNetworkDefaults(props *armiothub.Properties) (publicNetworkAccess *string, disableDeviceSAS, disableModuleSAS, restrictOutbound *bool) {
+	publicNetworkAccess = new(string(armiothub.PublicNetworkAccessEnabled))
+	if props.PublicNetworkAccess != nil {
+		publicNetworkAccess = enumStringPtr(props.PublicNetworkAccess)
+	}
+	orFalse := func(b *bool) *bool {
+		if b == nil {
+			return new(false)
+		}
+		return b
+	}
+	return publicNetworkAccess, orFalse(props.DisableDeviceSAS), orFalse(props.DisableModuleSAS), orFalse(props.RestrictOutboundNetworkAccess)
+}
+
 func iotHubIPFilterRuleID(hubID string, index int, name *string) string {
 	if name != nil && *name != "" {
 		return hubID + "/ipFilterRules/" + *name
