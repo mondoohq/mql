@@ -9,10 +9,13 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	artifactregistry "cloud.google.com/go/artifactregistry/apiv1"
 	"cloud.google.com/go/artifactregistry/apiv1/artifactregistrypb"
+	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
@@ -26,6 +29,13 @@ import (
 
 type mqlGcpProjectArtifactRegistryServiceRepositoryInternal struct {
 	cacheKmsKeyName string
+
+	// The repository as repositories.get returns it, fetched once for the
+	// fields repositories.list omits (registryUri, cleanupPolicies).
+	detailLoaded atomic.Bool
+	detailLock   sync.Mutex
+	detail       *artifactregistrypb.Repository
+	detailErr    error
 }
 
 func (g *mqlGcpProject) artifactRegistry() (*mqlGcpProjectArtifactRegistryService, error) {
@@ -137,11 +147,6 @@ func newArtifactRegistryRepository(runtime *plugin.Runtime, projectId string, r 
 		return nil, err
 	}
 
-	cleanupPolicyRes, err := newCleanupPolicies(runtime, repoPath, r.CleanupPolicies)
-	if err != nil {
-		return nil, err
-	}
-
 	formatConfigRes, err := newFormatConfig(runtime, repoPath, r)
 	if err != nil {
 		return nil, err
@@ -164,12 +169,10 @@ func newArtifactRegistryRepository(runtime *plugin.Runtime, projectId string, r 
 		"createTime":                  llx.TimeDataPtr(timestampAsTimePtr(r.CreateTime)),
 		"updateTime":                  llx.TimeDataPtr(timestampAsTimePtr(r.UpdateTime)),
 		"sizeBytes":                   llx.IntData(r.SizeBytes),
-		"registryUri":                 llx.StringData(r.RegistryUri),
 		"satisfiesPzs":                llx.BoolData(r.SatisfiesPzs),
 		"satisfiesPzi":                llx.BoolData(r.SatisfiesPzi),
 		"cleanupPolicyDryRun":         llx.BoolData(r.CleanupPolicyDryRun),
 		"vulnerabilityScanningConfig": llx.ResourceData(vulnScanRes, "gcp.project.artifactRegistryService.repository.vulnScanConfig"),
-		"cleanupPolicies":             llx.ArrayData(cleanupPolicyRes, types.Resource("gcp.project.artifactRegistryService.repository.cleanupPolicy")),
 		"formatConfig":                llx.ResourceData(formatConfigRes, "gcp.project.artifactRegistryService.repository.formatConfig"),
 		"modeConfig":                  llx.ResourceData(modeConfigRes, "gcp.project.artifactRegistryService.repository.modeConfig"),
 	})
@@ -179,6 +182,87 @@ func newArtifactRegistryRepository(runtime *plugin.Runtime, projectId string, r 
 	mqlRef := res.(*mqlGcpProjectArtifactRegistryServiceRepository)
 	mqlRef.cacheKmsKeyName = r.KmsKeyName
 	return res.(*mqlGcpProjectArtifactRegistryServiceRepository), nil
+}
+
+// loadDetail reads the repository with repositories.get, once.
+// repositories.list omits registryUri and cleanupPolicies.
+func (g *mqlGcpProjectArtifactRegistryServiceRepository) loadDetail() (*artifactregistrypb.Repository, error) {
+	if g.detailLoaded.Load() {
+		return g.detail, g.detailErr
+	}
+	g.detailLock.Lock()
+	defer g.detailLock.Unlock()
+	if g.detailLoaded.Load() {
+		return g.detail, g.detailErr
+	}
+	defer g.detailLoaded.Store(true)
+
+	g.detail, g.detailErr = g.fetchDetail()
+	return g.detail, g.detailErr
+}
+
+func (g *mqlGcpProjectArtifactRegistryServiceRepository) fetchDetail() (*artifactregistrypb.Repository, error) {
+	if g.ResourcePath.Error != nil {
+		return nil, g.ResourcePath.Error
+	}
+	conn, ok := g.MqlRuntime.Connection.(*connection.GcpConnection)
+	if !ok {
+		return nil, errors.New("invalid connection provided, it is not a GCP connection")
+	}
+	creds, err := conn.Credentials(artifactregistry.DefaultAuthScopes()...)
+	if err != nil {
+		return nil, err
+	}
+
+	ctx := context.Background()
+	client, err := artifactregistry.NewClient(ctx, option.WithCredentials(creds), connection.GRPCClientTraceOption())
+	if err != nil {
+		return nil, err
+	}
+	defer client.Close()
+
+	return client.GetRepository(ctx, &artifactregistrypb.GetRepositoryRequest{Name: g.ResourcePath.Data})
+}
+
+// detailRefusal is the return path of a field read from loadDetail when the
+// get failed. A refusal is logged and read as null unless structured errors
+// are on, in which case it is returned classified (null is reported by
+// returning nil). Anything else is returned as is.
+func (g *mqlGcpProjectArtifactRegistryServiceRepository) detailRefusal(err error) error {
+	rerr := classifyRefusal(err, "artifactregistry.repositories.get")
+	if rerr == nil {
+		return err
+	}
+	if !plugin.StructuredErrors() {
+		log.Warn().Err(err).Str("repository", g.ResourcePath.Data).
+			Msg("cannot get Artifact Registry repository; reporting its details as null")
+		return nil
+	}
+	return rerr
+}
+
+func (g *mqlGcpProjectArtifactRegistryServiceRepository) registryUri() (string, error) {
+	d, err := g.loadDetail()
+	if err != nil {
+		if err := g.detailRefusal(err); err != nil {
+			return "", err
+		}
+		g.RegistryUri.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return d.GetRegistryUri(), nil
+}
+
+func (g *mqlGcpProjectArtifactRegistryServiceRepository) cleanupPolicies() ([]any, error) {
+	d, err := g.loadDetail()
+	if err != nil {
+		if err := g.detailRefusal(err); err != nil {
+			return nil, err
+		}
+		g.CleanupPolicies.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return newCleanupPolicies(g.MqlRuntime, g.ResourcePath.Data, d.GetCleanupPolicies())
 }
 
 func (g *mqlGcpProjectArtifactRegistryServiceRepository) id() (string, error) {

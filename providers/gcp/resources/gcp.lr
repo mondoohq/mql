@@ -16373,7 +16373,7 @@ private gcp.project.artifactRegistryService.repository @defaults("name format lo
   // Total storage size in bytes
   sizeBytes int
   // Registry endpoint URI (e.g., us-docker.pkg.dev/project/repo)
-  registryUri string
+  registryUri() string
   // Whether the repository satisfies Physical Zone Separation
   satisfiesPzs bool
   // Whether the repository satisfies Physical Zone Isolation
@@ -16383,7 +16383,7 @@ private gcp.project.artifactRegistryService.repository @defaults("name format lo
   // Vulnerability scanning configuration
   vulnerabilityScanningConfig gcp.project.artifactRegistryService.repository.vulnScanConfig
   // Cleanup policies for artifact retention
-  cleanupPolicies []gcp.project.artifactRegistryService.repository.cleanupPolicy
+  cleanupPolicies() []gcp.project.artifactRegistryService.repository.cleanupPolicy
   // Format-specific configuration (Docker immutable tags, Maven version policy)
   formatConfig gcp.project.artifactRegistryService.repository.formatConfig
   // Mode-specific configuration (virtual upstream policies, remote repo config)
