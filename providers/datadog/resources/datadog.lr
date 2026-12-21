@@ -169,6 +169,9 @@ datadog @root {
 // workflows allowed to run actions governed by execution policies, which is
 // where remote actions on Agent hosts are permitted. published separates
 // workflows whose automatic triggers fire from drafts that only run by hand.
+// triggers lists what starts the workflow without a person at the console,
+// with hasScheduleTrigger and hasAgentTrigger separating the workflows that run
+// on a schedule from those an AI agent can start.
 // The `id` selects a workflow, for example
 // datadog.workflows.where(id == "c9b7f1f0-0000-0000-0000-000000000000").
 datadog.workflow @defaults("name published runAsUserMode") {
@@ -221,6 +224,56 @@ datadog.workflow @defaults("name published runAsUserMode") {
   // can act on. A connection the workflow names but that no longer exists is
   // left out.
   connections() []datadog.actionConnection
+  // Triggers that can start the workflow
+  //
+  // A triggered run acts with the identity runAsUserMode names. For owner and
+  // service_account that is not the identity of whoever fired the trigger.
+  // Empty when the workflow defines no trigger, in which case it runs only when
+  // started by hand.
+  triggers() []datadog.workflow.trigger
+  // Whether the workflow has a schedule trigger
+  //
+  // The schedule fires only while the workflow is published, so a draft with a
+  // schedule reports true here and false in published.
+  hasScheduleTrigger() bool
+  // Whether the workflow has a trigger that lets an AI agent start it
+  //
+  // Such a workflow can be started from Bits AI and from any coding agent
+  // connected to the Datadog MCP server. When runAsUserMode is owner or
+  // service_account, the agent borrows the permissions of runAsUser.
+  hasAgentTrigger() bool
+}
+
+// Datadog Workflow Automation trigger
+//
+// Way a workflow is started other than by hand. type names the kind of event,
+// and a schedule carries the rule it repeats on. Connection secrets, webhook
+// secrets and the input a trigger passes to the workflow are never exposed.
+private datadog.workflow.trigger @defaults("type recurrenceRule") {
+  // Kind of event that starts the workflow
+  //
+  // One of agent, api, app, case, changeEvent, dashboard, databaseMonitoring,
+  // datastore, form, githubWebhook, incident, incidentCreated,
+  // incidentImpactCreated, incidentImpactUpdated, incidentPostmortemUpdated,
+  // incidentResponderCreated, incidentSaved, incidentSchedule, monitor,
+  // notebook, onCall, onCallShiftChange, schedule, security, selfService,
+  // slack, softwareCatalog, or workflow (started by another workflow). A kind
+  // Datadog adds later is reported under Datadog's name for it, or as unknown
+  // when that name cannot be read.
+  type string
+  // Recurrence rule the schedule repeats on
+  //
+  // An iCalendar RRULE expression. Null unless type is schedule.
+  recurrenceRule string
+  // Whether a scheduled run may start while an earlier one is still going
+  //
+  // One of EXCLUSIVE_RUN or OVERLAP_ALLOWED. Null unless type is schedule, and
+  // on a schedule that does not state it.
+  overlapBehavior string
+  // Names of the workflow steps the trigger starts with
+  //
+  // Null when the trigger does not name any.
+  startStepNames []string
 }
 
 // Datadog action connection
@@ -766,8 +819,8 @@ datadog.permission @defaults("name groupName") {
 // human members and service accounts. Use it to audit who has access,
 // spot dormant or unverified accounts, and confirm disabled users have
 // been deactivated. The status field reports Active, Pending, or
-// Disabled, and serviceAccount distinguishes machine identities from
-// people.
+// Disabled, serviceAccount distinguishes machine identities from people,
+// and twoFactorEnabled and lastLoginAt show how each account signs in.
 datadog.user @defaults("id email status") {
   // User ID
   id string
@@ -789,6 +842,15 @@ datadog.user @defaults("id email status") {
   disabled bool
   // Created at
   createdAt time
+  // Whether the user has multi-factor authentication enabled
+  //
+  // An account that signs in through a single sign-on provider may have its
+  // second factor there instead. Null when Datadog does not report it.
+  twoFactorEnabled bool
+  // When the user last logged in
+  //
+  // Null when the user has never logged in, or when Datadog does not report it.
+  lastLoginAt time
   // Icon URL
   icon string
   // Roles assigned to the user

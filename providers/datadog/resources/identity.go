@@ -282,6 +282,10 @@ func userArgs(u datadogV2.User) map[string]*llx.RawData {
 		"disabled":       llx.BoolData(attrs.GetDisabled()),
 		"createdAt":      llx.TimeDataPtr(timePtr(attrs.GetCreatedAt())),
 		"icon":           llx.StringData(attrs.GetIcon()),
+		// Both stay null when Datadog leaves them out, so an account whose
+		// second factor is unknown is not reported as having none.
+		"twoFactorEnabled": llx.BoolDataPtr(attrs.MfaEnabled),
+		"lastLoginAt":      llx.TimeDataPtr(attrs.LastLoginTime.Get()),
 	}
 }
 

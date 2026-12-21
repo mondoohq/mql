@@ -6,11 +6,16 @@ package resources
 import (
 	"context"
 	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/DataDog/datadog-api-client-go/v2/api/datadogV2"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/datadog/connection"
 	"go.mondoo.com/mql/types"
 )
@@ -195,6 +200,7 @@ type mqlDatadogWorkflowInternal struct {
 	cacheCreatorId string
 	cacheRunAsId   string
 	cacheSpec      *datadogV2.Spec
+	specLock       sync.Mutex
 }
 
 func (r *mqlDatadogWorkflow) id() (string, error) {
@@ -211,6 +217,238 @@ func (r *mqlDatadogWorkflow) createdBy() (*mqlDatadogUser, error) {
 
 func (r *mqlDatadogWorkflow) runAsUser() (*mqlDatadogUser, error) {
 	return resolveUserRef(r.MqlRuntime, r.cacheRunAsId, &r.RunAsUser)
+}
+
+// --- Workflow triggers ---
+
+const (
+	workflowTriggerAgent    = "agent"
+	workflowTriggerSchedule = "schedule"
+	workflowTriggerUnknown  = "unknown"
+)
+
+// workflowTrigger is the part of a trigger that is reported. The rest of it can
+// hold webhook secrets and values passed to the workflow, so nothing else is
+// carried over.
+type workflowTrigger struct {
+	kind            string
+	recurrenceRule  *string
+	overlapBehavior *string
+	startStepNames  []string
+}
+
+// workflowTriggerKind names a member of the SDK's trigger union by the key
+// Datadog holds it under, without the Trigger suffix.
+func workflowTriggerKind(instance any) string {
+	switch instance.(type) {
+	case *datadogV2.AgentTriggerWrapper:
+		return workflowTriggerAgent
+	case *datadogV2.APITriggerWrapper:
+		return "api"
+	case *datadogV2.AppTriggerWrapper:
+		return "app"
+	case *datadogV2.CaseTriggerWrapper:
+		return "case"
+	case *datadogV2.ChangeEventTriggerWrapper:
+		return "changeEvent"
+	case *datadogV2.DashboardTriggerWrapper:
+		return "dashboard"
+	case *datadogV2.DatabaseMonitoringTriggerWrapper:
+		return "databaseMonitoring"
+	case *datadogV2.DatastoreTriggerWrapper:
+		return "datastore"
+	case *datadogV2.FormTriggerWrapper:
+		return "form"
+	case *datadogV2.GithubWebhookTriggerWrapper:
+		return "githubWebhook"
+	case *datadogV2.IncidentCreatedTriggerWrapper:
+		return "incidentCreated"
+	case *datadogV2.IncidentImpactCreatedTriggerWrapper:
+		return "incidentImpactCreated"
+	case *datadogV2.IncidentImpactUpdatedTriggerWrapper:
+		return "incidentImpactUpdated"
+	case *datadogV2.IncidentPostmortemUpdatedTriggerWrapper:
+		return "incidentPostmortemUpdated"
+	case *datadogV2.IncidentResponderCreatedTriggerWrapper:
+		return "incidentResponderCreated"
+	case *datadogV2.IncidentSavedTriggerWrapper:
+		return "incidentSaved"
+	case *datadogV2.IncidentScheduleTriggerWrapper:
+		return "incidentSchedule"
+	case *datadogV2.IncidentTriggerWrapper:
+		return "incident"
+	case *datadogV2.MonitorTriggerWrapper:
+		return "monitor"
+	case *datadogV2.NotebookTriggerWrapper:
+		return "notebook"
+	case *datadogV2.OnCallShiftChangeTriggerWrapper:
+		return "onCallShiftChange"
+	case *datadogV2.OnCallTriggerWrapper:
+		return "onCall"
+	case *datadogV2.ScheduleTriggerWrapper:
+		return workflowTriggerSchedule
+	case *datadogV2.SecurityTriggerWrapper:
+		return "security"
+	case *datadogV2.SelfServiceTriggerWrapper:
+		return "selfService"
+	case *datadogV2.SlackTriggerWrapper:
+		return "slack"
+	case *datadogV2.SoftwareCatalogTriggerWrapper:
+		return "softwareCatalog"
+	case *datadogV2.WorkflowTriggerWrapper:
+		return "workflow"
+	}
+	return workflowTriggerUnknown
+}
+
+func readWorkflowTrigger(t datadogV2.Trigger) workflowTrigger {
+	instance := t.GetActualInstance()
+	if instance == nil {
+		return readRawWorkflowTrigger(t.UnparsedObject)
+	}
+
+	out := workflowTrigger{kind: workflowTriggerKind(instance)}
+	if steps, ok := instance.(interface{ GetStartStepNames() []string }); ok {
+		out.startStepNames = steps.GetStartStepNames()
+	}
+	if w, ok := instance.(*datadogV2.ScheduleTriggerWrapper); ok {
+		rule := w.ScheduleTrigger.RruleExpression
+		out.recurrenceRule = &rule
+		if w.ScheduleTrigger.OverlapBehavior != nil {
+			overlap := string(*w.ScheduleTrigger.OverlapBehavior)
+			out.overlapBehavior = &overlap
+		}
+	}
+	return out
+}
+
+// readRawWorkflowTrigger reads a trigger the SDK could not decode. That covers
+// kinds newer than the SDK, and also known kinds holding a value the SDK does
+// not know, such as a new overlap behavior. The second case matters: dropping
+// it would report a scheduled workflow as one with no schedule.
+func readRawWorkflowTrigger(raw any) workflowTrigger {
+	out := workflowTrigger{kind: workflowTriggerUnknown}
+	fields, ok := raw.(map[string]any)
+	if !ok {
+		return out
+	}
+
+	var kinds []string
+	for key := range fields {
+		if kind, ok := strings.CutSuffix(key, "Trigger"); ok && kind != "" {
+			kinds = append(kinds, kind)
+		}
+	}
+	// An object naming two kinds cannot be told apart, so it stays unknown.
+	if len(kinds) == 1 {
+		out.kind = kinds[0]
+	}
+
+	if steps, ok := fields["startStepNames"].([]any); ok {
+		for _, step := range steps {
+			if name, ok := step.(string); ok {
+				out.startStepNames = append(out.startStepNames, name)
+			}
+		}
+	}
+	if out.kind == workflowTriggerSchedule {
+		if schedule, ok := fields["scheduleTrigger"].(map[string]any); ok {
+			if rule, ok := schedule["rruleExpression"].(string); ok {
+				out.recurrenceRule = &rule
+			}
+			if overlap, ok := schedule["overlapBehavior"].(string); ok {
+				out.overlapBehavior = &overlap
+			}
+		}
+	}
+	return out
+}
+
+// workflowTriggers reads every trigger of a spec, in the order Datadog lists
+// them. A spec the SDK could not decode at all has its triggers read from the
+// raw object.
+func workflowTriggers(spec *datadogV2.Spec) []workflowTrigger {
+	if spec == nil {
+		return nil
+	}
+	if spec.Triggers == nil {
+		raw, _ := spec.UnparsedObject["triggers"].([]any)
+		out := make([]workflowTrigger, 0, len(raw))
+		for _, t := range raw {
+			out = append(out, readRawWorkflowTrigger(t))
+		}
+		return out
+	}
+	out := make([]workflowTrigger, 0, len(spec.Triggers))
+	for _, t := range spec.Triggers {
+		out = append(out, readWorkflowTrigger(t))
+	}
+	return out
+}
+
+func hasWorkflowTrigger(spec *datadogV2.Spec, kind string) bool {
+	return slices.ContainsFunc(workflowTriggers(spec), func(t workflowTrigger) bool {
+		return t.kind == kind
+	})
+}
+
+func workflowTriggerArgs(workflowId string, index int, t workflowTrigger) map[string]*llx.RawData {
+	steps := llx.NilData
+	if t.startStepNames != nil {
+		steps = llx.ArrayData(toAnyStrings(t.startStepNames), types.String)
+	}
+	return map[string]*llx.RawData{
+		// The position is part of the ID because nothing else tells two
+		// triggers of an unknown kind apart.
+		"__id":            llx.StringData("datadog.workflow/" + workflowId + "/trigger/" + strconv.Itoa(index)),
+		"type":            llx.StringData(t.kind),
+		"recurrenceRule":  llx.StringDataPtr(t.recurrenceRule),
+		"overlapBehavior": llx.StringDataPtr(t.overlapBehavior),
+		"startStepNames":  steps,
+	}
+}
+
+func (r *mqlDatadogWorkflow) triggers() ([]any, error) {
+	spec, err := r.workflowSpec()
+	if err != nil {
+		return nil, err
+	}
+	if spec == nil {
+		r.Triggers.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	triggers := workflowTriggers(spec)
+	out := make([]any, 0, len(triggers))
+	for i, t := range triggers {
+		res, err := CreateResource(r.MqlRuntime, "datadog.workflow.trigger", workflowTriggerArgs(r.Id.Data, i, t))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
+}
+
+func (r *mqlDatadogWorkflow) hasScheduleTrigger() (bool, error) {
+	return r.hasTrigger(workflowTriggerSchedule, &r.HasScheduleTrigger)
+}
+
+func (r *mqlDatadogWorkflow) hasAgentTrigger() (bool, error) {
+	return r.hasTrigger(workflowTriggerAgent, &r.HasAgentTrigger)
+}
+
+// hasTrigger marks the field null when Datadog returned no spec to read, which
+// says nothing about how the workflow is started.
+func (r *mqlDatadogWorkflow) hasTrigger(kind string, field *plugin.TValue[bool]) (bool, error) {
+	spec, err := r.workflowSpec()
+	if err != nil {
+		return false, err
+	}
+	if spec == nil {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return hasWorkflowTrigger(spec, kind), nil
 }
 
 // --- Security Inbox rules ---
