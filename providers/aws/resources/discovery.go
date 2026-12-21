@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"context"
 	"slices"
 	"strconv"
 	"strings"
@@ -346,8 +347,21 @@ func discover(runtime *plugin.Runtime, awsAccount *mqlAwsAccount, target string,
 			return assetList, nil
 		}
 
+		ecrImages := make([]*mqlAwsEcrImage, 0, len(images.Data))
 		for i := range images.Data {
-			a := images.Data[i].(*mqlAwsEcrImage)
+			ecrImages = append(ecrImages, images.Data[i].(*mqlAwsEcrImage))
+		}
+		// The platform and attestation manifests of an image index are listed
+		// as separate untagged images. Scan the index once instead.
+		indexChildren := ecrIndexChildArns(context.Background(), func(region string) ecrBatchGetImager {
+			return conn.Ecr(region)
+		}, ecrImages)
+
+		for _, a := range ecrImages {
+			if indexChildren[a.Arn.Data] || a.ArtifactMediaType.Data == ecrAttestationArtifactMediaType {
+				log.Debug().Str("image", a.Arn.Data).Msg("skipping ecr image that is part of an image index")
+				continue
+			}
 			ecrAsset := addConnectionInfoToEcrAsset(a, conn)
 			if len(ecrAsset.Connections) > 0 {
 				assetList = append(assetList, ecrAsset)
