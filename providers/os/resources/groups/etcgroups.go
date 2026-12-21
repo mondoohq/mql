@@ -93,16 +93,18 @@ func (s *UnixGroupManager) Group(id string) (*Group, error) {
 	return findGroup(groups, id)
 }
 
+// List reads the groups from `getent group`, which sees every NSS source
+// (files, nss-systemd dynamic users, LDAP, SSSD), the same source the users
+// manager reads with `getent passwd`. A user whose group exists only through
+// NSS then still finds it. When the command cannot run or lists nothing, it
+// falls back to /etc/group.
 func (s *UnixGroupManager) List() ([]*Group, error) {
-	f, err := s.conn.FileSystem().Open("/etc/group")
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-
-	groups, err := ParseEtcGroup(f)
-	if err != nil {
-		return nil, multierr.Wrap(err, "could not parse /etc/group")
+	groups, err := s.listGetentGroup()
+	if err != nil || len(groups) == 0 {
+		groups, err = s.listEtcGroup()
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	um, err := users.ResolveManager(s.conn)
@@ -134,4 +136,30 @@ func (s *UnixGroupManager) List() ([]*Group, error) {
 	}
 
 	return groups, nil
+}
+
+func (s *UnixGroupManager) listEtcGroup() ([]*Group, error) {
+	f, err := s.conn.FileSystem().Open("/etc/group")
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+
+	groups, err := ParseEtcGroup(f)
+	if err != nil {
+		return nil, multierr.Wrap(err, "could not parse /etc/group")
+	}
+	return groups, nil
+}
+
+// https://man7.org/linux/man-pages/man1/getent.1.html
+func (s *UnixGroupManager) listGetentGroup() ([]*Group, error) {
+	cmd, err := s.conn.RunCommand("getent group")
+	if err != nil {
+		return nil, err
+	}
+	if cmd.ExitStatus != 0 {
+		return nil, fmt.Errorf("getent group exited with status %d", cmd.ExitStatus)
+	}
+	return ParseEtcGroup(cmd.Stdout)
 }
