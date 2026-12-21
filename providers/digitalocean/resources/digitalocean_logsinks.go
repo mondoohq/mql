@@ -20,7 +20,7 @@ func (r *mqlDigitaloceanDatabase) logsinks() ([]any, error) {
 		return client.Databases.ListLogsinks(ctx, databaseID, opt)
 	})
 	if err != nil {
-		return nil, err
+		return nil, classifyDoError(err)
 	}
 
 	all := make([]any, 0, len(sinks))

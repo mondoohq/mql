@@ -18,7 +18,39 @@ import (
 
 // --- Database sub-resources ---
 
+// Engine support for the per-cluster list endpoints, as DigitalOcean
+// documents it. A cluster of an engine that cannot hold the thing has none,
+// so its list reads empty without a call, the way pools and topics do.
+
+// databaseEngineHasUsers reports whether an engine supports user management.
+// The API reference: "User management is not supported for Caching
+// clusters." (engine redis).
+func databaseEngineHasUsers(engine string) bool {
+	return engine != "redis"
+}
+
+// databaseEngineHasReplicas reports whether an engine supports read-only
+// replicas. The API reference: "Read-only replicas are not supported for
+// Caching or Valkey clusters."
+func databaseEngineHasReplicas(engine string) bool {
+	return engine != "redis" && engine != "valkey"
+}
+
+// databaseEngineHasBackups reports whether an engine keeps backups. The API
+// reference: "Backups are not supported for Caching or Valkey clusters." The
+// Kafka limits page: "DigitalOcean Kafka does not currently support backups."
+func databaseEngineHasBackups(engine string) bool {
+	switch engine {
+	case "redis", "valkey", "kafka":
+		return false
+	}
+	return true
+}
+
 func (r *mqlDigitaloceanDatabase) users() ([]any, error) {
+	if !databaseEngineHasUsers(r.Engine.Data) {
+		return []any{}, nil
+	}
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
 
@@ -26,7 +58,7 @@ func (r *mqlDigitaloceanDatabase) users() ([]any, error) {
 		return client.Databases.ListUsers(c, r.Id.Data, o)
 	})
 	if err != nil {
-		return nil, err
+		return nil, classifyDoError(err)
 	}
 
 	all := make([]any, 0, len(users))
@@ -60,6 +92,9 @@ func (r *mqlDigitaloceanDatabaseUser) id() (string, error) {
 }
 
 func (r *mqlDigitaloceanDatabase) replicas() ([]any, error) {
+	if !databaseEngineHasReplicas(r.Engine.Data) {
+		return []any{}, nil
+	}
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
 
@@ -67,7 +102,7 @@ func (r *mqlDigitaloceanDatabase) replicas() ([]any, error) {
 		return client.Databases.ListReplicas(c, r.Id.Data, o)
 	})
 	if err != nil {
-		return nil, err
+		return nil, classifyDoError(err)
 	}
 
 	all := make([]any, 0, len(replicas))

@@ -5,13 +5,43 @@ package resources
 
 import (
 	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/digitalocean/godo"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 )
+
+// Synthetic: the API reference documents no backups for Caching or Valkey clusters and the Kafka limits page none for Kafka; backups, backupCount, and latestBackupAt answer for them without a request (the runtime answers 404 to any request), while MySQL still asks.
+func TestDatabaseBackupsGatedByEngine(t *testing.T) {
+	rt := statusRuntime(t, map[string]route{})
+	for _, engine := range []string{"redis", "valkey", "kafka"} {
+		db := dbWithEngine(rt, engine)
+		got, err := db.backups()
+		require.NoError(t, err, engine)
+		assert.Equal(t, []any{}, got, engine)
+		n, err := db.backupCount()
+		require.NoError(t, err, engine)
+		assert.Equal(t, int64(0), n, engine)
+		latest, err := db.latestBackupAt()
+		require.NoError(t, err, engine)
+		assert.Nil(t, latest, engine)
+	}
+	_, err := dbWithEngine(rt, "mysql").backups()
+	assert.Error(t, err)
+}
+
+// Synthetic: a refused backup listing carries the forbidden kind.
+func TestDatabaseBackupsRefusalIsClassified(t *testing.T) {
+	rt := statusRuntime(t, map[string]route{
+		"/v2/databases/db1/backups": {403, `{"id":"forbidden","message":"You are not authorized to perform this operation"}`},
+	})
+	_, err := dbWithEngine(rt, "pg").backups()
+	assert.True(t, errors.Is(err, llx.ErrForbidden), "%v", err)
+}
 
 func TestDatabaseFirewallRuleArgs(t *testing.T) {
 	// Synthetic: a rule admitting one Kubernetes cluster, shaped like the

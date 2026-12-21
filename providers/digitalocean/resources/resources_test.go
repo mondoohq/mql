@@ -5,12 +5,14 @@ package resources
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"testing"
 
 	"github.com/digitalocean/godo"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 )
 
 // Synthetic: a replica in the shape of godo's DatabaseReplica JSON, decoded through its struct tags; no live account was checked.
@@ -47,4 +49,40 @@ func TestDatabaseReplicaArgsAbsentIsNull(t *testing.T) {
 		assert.Nil(t, args[k].Value, k)
 	}
 	assert.Equal(t, "h", args["host"].Value)
+}
+
+// Synthetic: the API reference documents no user management for Caching clusters; users() reads empty without a request (the runtime answers 404 to any request), while Valkey, which does manage users, still asks.
+func TestDatabaseUsersGatedByEngine(t *testing.T) {
+	rt := statusRuntime(t, map[string]route{})
+	got, err := dbWithEngine(rt, "redis").users()
+	require.NoError(t, err)
+	assert.Equal(t, []any{}, got)
+
+	_, err = dbWithEngine(rt, "valkey").users()
+	assert.Error(t, err)
+}
+
+// Synthetic: the API reference documents no read-only replicas for Caching or Valkey clusters; replicas() reads empty for them without a request, while PostgreSQL still asks.
+func TestDatabaseReplicasGatedByEngine(t *testing.T) {
+	rt := statusRuntime(t, map[string]route{})
+	for _, engine := range []string{"redis", "valkey"} {
+		got, err := dbWithEngine(rt, engine).replicas()
+		require.NoError(t, err, engine)
+		assert.Equal(t, []any{}, got, engine)
+	}
+	_, err := dbWithEngine(rt, "pg").replicas()
+	assert.Error(t, err)
+}
+
+// Synthetic: a refused user or replica listing carries the forbidden kind instead of an unclassified error.
+func TestDatabaseUsersAndReplicasRefusalIsClassified(t *testing.T) {
+	denied := route{403, `{"id":"forbidden","message":"You are not authorized to perform this operation"}`}
+	rt := statusRuntime(t, map[string]route{
+		"/v2/databases/db1/users":    denied,
+		"/v2/databases/db1/replicas": denied,
+	})
+	_, err := dbWithEngine(rt, "pg").users()
+	assert.True(t, errors.Is(err, llx.ErrForbidden), "users: %v", err)
+	_, err = dbWithEngine(rt, "pg").replicas()
+	assert.True(t, errors.Is(err, llx.ErrForbidden), "replicas: %v", err)
 }
