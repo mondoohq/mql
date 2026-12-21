@@ -265,9 +265,6 @@ func (a *mqlAzureSubscriptionIotServiceIotHub) ipFilterRules() ([]any, error) {
 	return res, nil
 }
 
-// iotHubIPFilterRuleID keys an IP filter rule by its name, which Azure keeps
-// unique within a hub, so the ID stays stable when rules are reordered. A rule
-// without a name falls back to its position.
 // iotHubNetworkDefaults reads the hub's public network access and SAS and
 // egress switches. Azure omits each of them from a hub created with default
 // settings rather than returning its default, so an absent value is reported
@@ -288,6 +285,9 @@ func iotHubNetworkDefaults(props *armiothub.Properties) (publicNetworkAccess *st
 	return publicNetworkAccess, orFalse(props.DisableDeviceSAS), orFalse(props.DisableModuleSAS), orFalse(props.RestrictOutboundNetworkAccess)
 }
 
+// iotHubIPFilterRuleID keys an IP filter rule by its name, which Azure keeps
+// unique within a hub, so the ID stays stable when rules are reordered. A rule
+// without a name falls back to its position.
 func iotHubIPFilterRuleID(hubID string, index int, name *string) string {
 	if name != nil && *name != "" {
 		return hubID + "/ipFilterRules/" + *name
