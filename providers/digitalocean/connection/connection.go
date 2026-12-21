@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 
 	awsv2 "github.com/aws/aws-sdk-go-v2/aws"
@@ -19,6 +20,10 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
 	"golang.org/x/oauth2"
 )
+
+// FunctionsAccessKeysEnv holds the Functions namespace access keys, as
+// <key-id>:<secret>, comma-separated.
+const FunctionsAccessKeysEnv = "DIGITALOCEAN_FUNCTIONS_ACCESS_KEYS"
 
 type DigitaloceanConnection struct {
 	plugin.Connection
@@ -33,6 +38,10 @@ type DigitaloceanConnection struct {
 	spacesRegion    string // optional — when set, restricts bucket listing to one region
 	spacesClients   map[string]*s3.Client
 	spacesClientsMu sync.Mutex
+
+	// functionsAccessKeys maps a Functions namespace access key ID to its
+	// secret, from DIGITALOCEAN_FUNCTIONS_ACCESS_KEYS.
+	functionsAccessKeys map[string]string
 
 	accountUUID     string
 	accountName     string
@@ -125,6 +134,7 @@ func NewDigitaloceanConnection(id uint32, asset *inventory.Asset, conf *inventor
 	conn.spacesSecret = os.Getenv("DIGITALOCEAN_SPACES_SECRET")
 	conn.spacesRegion = os.Getenv("DIGITALOCEAN_SPACES_REGION")
 	conn.spacesClients = map[string]*s3.Client{}
+	conn.functionsAccessKeys = ParseFunctionsAccessKeys(os.Getenv(FunctionsAccessKeysEnv))
 
 	return conn, nil
 }
@@ -138,6 +148,34 @@ func (c *DigitaloceanConnection) SpacesCredentials() (key, secret string, ok boo
 		return "", "", false
 	}
 	return c.spacesKey, c.spacesSecret, true
+}
+
+// ParseFunctionsAccessKeys reads a comma-separated list of Functions
+// namespace access keys, each written as `<key-id>:<secret>` the way
+// `doctl serverless connect --access-key` takes them. The secret is split
+// off at the first colon. Malformed entries are skipped. With no usable
+// entry it returns nil: no keys are configured.
+func ParseFunctionsAccessKeys(v string) map[string]string {
+	keys := map[string]string{}
+	for _, entry := range strings.Split(v, ",") {
+		id, secret, ok := strings.Cut(strings.TrimSpace(entry), ":")
+		id, secret = strings.TrimSpace(id), strings.TrimSpace(secret)
+		if !ok || id == "" || secret == "" {
+			continue
+		}
+		keys[id] = secret
+	}
+	if len(keys) == 0 {
+		return nil
+	}
+	return keys
+}
+
+// FunctionsAccessKeys returns the configured Functions namespace access
+// keys, by key ID. DigitalOcean shows a key's secret only when the key is
+// created, so the provider cannot read it from the API.
+func (c *DigitaloceanConnection) FunctionsAccessKeys() map[string]string {
+	return c.functionsAccessKeys
 }
 
 // SpacesRegion returns the region the user pinned auditing to via

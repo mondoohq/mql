@@ -4,9 +4,13 @@
 package resources
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers/digitalocean/connection"
 )
 
 func TestOwTruthy(t *testing.T) {
@@ -61,4 +65,49 @@ func TestOwString(t *testing.T) {
 	assert.Equal(t, "", owString(42))
 	assert.Equal(t, "", owString(nil))
 	assert.Equal(t, "", owString(true))
+}
+
+// Synthetic: key matching by ID; no target showed these cases.
+func TestSelectFunctionsAccessKey(t *testing.T) {
+	configured := map[string]string{"dof_v1_a": "secret-a", "dof_v1_b": "secret-b"}
+
+	t.Run("no keys configured explains what is needed", func(t *testing.T) {
+		_, _, err := selectFunctionsAccessKey("fn-1", nil, []string{"dof_v1_a"})
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "fn-1")
+		assert.Contains(t, err.Error(), connection.FunctionsAccessKeysEnv)
+		assert.True(t, errors.Is(err, llx.ErrUnauthenticated))
+	})
+
+	t.Run("picks the key that belongs to the namespace", func(t *testing.T) {
+		id, secret, err := selectFunctionsAccessKey("fn-1", configured, []string{"dof_v1_other", "dof_v1_b"})
+		require.NoError(t, err)
+		assert.Equal(t, "dof_v1_b", id)
+		assert.Equal(t, "secret-b", secret)
+	})
+
+	t.Run("no configured key belongs to the namespace", func(t *testing.T) {
+		_, _, err := selectFunctionsAccessKey("fn-1", configured, []string{"dof_v1_other"})
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "none of the keys")
+		assert.True(t, errors.Is(err, llx.ErrUnauthenticated))
+	})
+
+	t.Run("namespace without keys", func(t *testing.T) {
+		_, _, err := selectFunctionsAccessKey("fn-1", configured, []string{})
+		require.Error(t, err)
+	})
+
+	t.Run("unlisted namespace keys fall back to a single configured key", func(t *testing.T) {
+		id, secret, err := selectFunctionsAccessKey("fn-1", map[string]string{"dof_v1_a": "secret-a"}, nil)
+		require.NoError(t, err)
+		assert.Equal(t, "dof_v1_a", id)
+		assert.Equal(t, "secret-a", secret)
+	})
+
+	t.Run("unlisted namespace keys with several configured is ambiguous", func(t *testing.T) {
+		_, _, err := selectFunctionsAccessKey("fn-1", configured, nil)
+		require.Error(t, err)
+		assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, llx.KindOf(err), "unsure is unclassified")
+	})
 }

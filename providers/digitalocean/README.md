@@ -24,6 +24,10 @@ export DIGITALOCEAN_SPACES_SECRET="<spaces-secret>"
 # Optional — restrict Spaces bucket listing to a single region; otherwise
 # the provider iterates the known Spaces regions:
 export DIGITALOCEAN_SPACES_REGION="nyc3"
+# Optional — only needed to list the functions in a Functions namespace.
+# Namespace access keys as <key-id>:<secret>, comma-separated for several
+# namespaces:
+export DIGITALOCEAN_FUNCTIONS_ACCESS_KEYS="<key-id>:<secret>"
 ```
 
 ### CLI flag
@@ -238,5 +242,5 @@ cnspec scan digitalocean
 ## Notes
 
 - **Spaces** resources return an empty list unless `DIGITALOCEAN_SPACES_KEY` and `DIGITALOCEAN_SPACES_SECRET` are set.
-- **Functions** are backed by Apache OpenWhisk. Listing the functions (actions) deployed in a namespace reaches the namespace's Functions API host using credentials retrieved from the DigitalOcean API.
+- **Functions** are backed by Apache OpenWhisk. Listing the functions (actions) deployed in a namespace calls the namespace's Functions API host, which accepts only a namespace access key. DigitalOcean shows a key's secret only when the key is created, so `functions()` (and `isPublic`) returns an error unless `DIGITALOCEAN_FUNCTIONS_ACCESS_KEYS` holds a key for that namespace. The provider matches a configured key to its namespace by key ID. Namespaces, triggers and access key metadata need only the API token.
 - Resources the token cannot read (for example, a scoped token) are handled gracefully where possible.
