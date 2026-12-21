@@ -4,10 +4,13 @@
 package resources
 
 import (
+	"errors"
+	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -88,5 +91,83 @@ func TestInitManagedZone(t *testing.T) {
 		_, res, err := initGcpProjectDnsServiceManagedzone(runtime, map[string]*llx.RawData{})
 		require.Error(t, err)
 		assert.Nil(t, res)
+	})
+}
+
+func TestManagedZoneCloudLoggingEnabledFromList(t *testing.T) {
+	// A zone the list returned no logging config for (a private zone) is
+	// reported as not logging without another API call.
+	t.Run("no listed config", func(t *testing.T) {
+		zone := &mqlGcpProjectDnsServiceManagedzone{}
+		got, err := zone.cloudLoggingEnabled()
+		require.NoError(t, err)
+		assert.False(t, got)
+	})
+
+	t.Run("listed config with logging on", func(t *testing.T) {
+		zone := &mqlGcpProjectDnsServiceManagedzone{}
+		zone.cacheCloudLoggingConfig = &dns.ManagedZoneCloudLoggingConfig{EnableLogging: true}
+		got, err := zone.cloudLoggingEnabled()
+		require.NoError(t, err)
+		assert.True(t, got)
+	})
+}
+
+// zoneListedWithLoggingConfig is a zone as managedZones.list returns it: the
+// cloudLoggingConfig block is there, enableLogging is not. managedZones.get
+// for it is served with the given status and body.
+func zoneListedWithLoggingConfig(t *testing.T, status int, body string) *mqlGcpProjectDnsServiceManagedzone {
+	t.Helper()
+	env := setupTestEnv(t, []string{dns.CloudPlatformReadOnlyScope})
+	env.Mux.HandleFunc("/dns/v1/projects/test-project/managedZones/testzone", func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "cloudLoggingConfig", r.URL.Query().Get("fields"))
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	})
+	res, err := CreateResource(env.Runtime, "gcp.project.dnsService.managedzone", map[string]*llx.RawData{
+		"id":        llx.StringData("1111"),
+		"name":      llx.StringData("testzone"),
+		"projectId": llx.StringData(testProjectId),
+	})
+	require.NoError(t, err)
+	zone := res.(*mqlGcpProjectDnsServiceManagedzone)
+	zone.cacheCloudLoggingConfig = &dns.ManagedZoneCloudLoggingConfig{Kind: "dns#managedZoneCloudLoggingConfig"}
+	return zone
+}
+
+func TestManagedZoneCloudLoggingEnabledFromGet(t *testing.T) {
+	t.Cleanup(func() { plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)})) })
+
+	// Measured: managedZones.get for a public zone created with
+	// --log-dns-queries, 2026-12-21.
+	t.Run("logging on", func(t *testing.T) {
+		zone := zoneListedWithLoggingConfig(t, http.StatusOK, `{"cloudLoggingConfig":{"enableLogging":true,"kind":"dns#managedZoneCloudLoggingConfig"}}`)
+		got := zone.GetCloudLoggingEnabled()
+		require.NoError(t, got.Error)
+		assert.True(t, got.Data)
+	})
+
+	t.Run("logging off", func(t *testing.T) {
+		zone := zoneListedWithLoggingConfig(t, http.StatusOK, `{"cloudLoggingConfig":{"kind":"dns#managedZoneCloudLoggingConfig"}}`)
+		got := zone.GetCloudLoggingEnabled()
+		require.NoError(t, got.Error)
+		assert.False(t, got.Data)
+	})
+
+	// Synthetic: no target refused managedZones.get.
+	denied := `{"error":{"code":403,"message":"Forbidden","status":"PERMISSION_DENIED"}}`
+	t.Run("refused without structured errors", func(t *testing.T) {
+		plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)}))
+		got := zoneListedWithLoggingConfig(t, http.StatusForbidden, denied).GetCloudLoggingEnabled()
+		require.NoError(t, got.Error)
+		assert.True(t, got.IsNull())
+	})
+
+	t.Run("refused with structured errors", func(t *testing.T) {
+		plugin.ReadFeatures([]byte(mql.Features{byte(mql.StructuredErrors)}))
+		got := zoneListedWithLoggingConfig(t, http.StatusForbidden, denied).GetCloudLoggingEnabled()
+		require.Error(t, got.Error)
+		assert.True(t, errors.Is(got.Error, llx.ErrForbidden))
 	})
 }

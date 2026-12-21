@@ -201,6 +201,7 @@ func initGcpProjectDnsService(runtime *plugin.Runtime, args map[string]*llx.RawD
 type mqlGcpProjectDnsServiceManagedzoneInternal struct {
 	cacheAuthorizedNetworkUrls []string
 	cachePeeringNetwork        string
+	cacheCloudLoggingConfig    *dns.ManagedZoneCloudLoggingConfig
 
 	// The zone's live signing keys, fetched once and shared by dnsKeys() and
 	// dnsSecAlgorithmWeak(). See dns_dnskeys.go.
@@ -364,7 +365,6 @@ func (g *mqlGcpProjectDnsService) managedZones() ([]any, error) {
 				"visibility":                   llx.StringData(managedZone.Visibility),
 				"created":                      llx.TimeDataPtr(parseTime(managedZone.CreationTime)),
 				"labels":                       llx.MapData(convert.MapToInterfaceMap(managedZone.Labels), types.String),
-				"cloudLoggingEnabled":          llx.BoolData(managedZone.CloudLoggingConfig != nil && managedZone.CloudLoggingConfig.EnableLogging),
 				"serviceDirectoryNamespaceUrl": llx.StringData(serviceDirectoryNamespaceUrl),
 				// The API signals reverse lookup by the presence of the config
 				// block rather than by a flag inside it.
@@ -380,6 +380,7 @@ func (g *mqlGcpProjectDnsService) managedZones() ([]any, error) {
 			}
 			mqlRef := mqlManagedZone.(*mqlGcpProjectDnsServiceManagedzone)
 			mqlRef.cachePeeringNetwork = peeringNetwork
+			mqlRef.cacheCloudLoggingConfig = managedZone.CloudLoggingConfig
 			mqlManagedZone.(*mqlGcpProjectDnsServiceManagedzone).cacheAuthorizedNetworkUrls = authorizedNetworkUrls
 			res = append(res, mqlManagedZone)
 		}
@@ -649,6 +650,62 @@ func (g *mqlGcpProjectDnsServiceRecordset) id() (string, error) {
 	// the type must be part of the key. The authoritative cache key set at
 	// creation also includes the managed zone for cross-zone uniqueness.
 	return "gcp.project.dnsService.recordset/" + projectId + "/" + g.Name.Data + "/" + g.Type.Data, nil
+}
+
+// cloudLoggingEnabled reads the zone's Cloud Logging setting.
+// ManagedZones.List returns cloudLoggingConfig without enableLogging, so a
+// zone listed without logging on is read again with ManagedZones.Get, which
+// returns it. Zones the list returned no config for (private zones, where
+// logging is set by a DNS server policy instead) need no extra call. A refused
+// get is null without structured errors and a classified error with them.
+func (g *mqlGcpProjectDnsServiceManagedzone) cloudLoggingEnabled() (bool, error) {
+	listed := g.cacheCloudLoggingConfig
+	if listed == nil {
+		return false, nil
+	}
+	if listed.EnableLogging {
+		return true, nil
+	}
+
+	if g.ProjectId.Error != nil {
+		return false, g.ProjectId.Error
+	}
+	if g.Name.Error != nil {
+		return false, g.Name.Error
+	}
+	projectId := g.ProjectId.Data
+	zoneName := g.Name.Data
+
+	conn, ok := g.MqlRuntime.Connection.(*connection.GcpConnection)
+	if !ok {
+		return false, errors.New("invalid connection provided, it is not a GCP connection")
+	}
+	client, err := conn.Client(dns.CloudPlatformReadOnlyScope)
+	if err != nil {
+		return false, err
+	}
+
+	ctx := context.Background()
+	dnsSvc, err := dns.NewService(ctx, option.WithHTTPClient(client))
+	if err != nil {
+		return false, err
+	}
+
+	zone, err := dnsSvc.ManagedZones.Get(projectId, zoneName).Fields("cloudLoggingConfig").Context(ctx).Do()
+	if err != nil {
+		rerr := classifyRefusal(err, "dns.managedZones.get")
+		if rerr == nil {
+			return false, err
+		}
+		if !plugin.StructuredErrors() {
+			log.Warn().Err(err).Str("project", projectId).Str("zone", zoneName).
+				Msg("cannot read Cloud Logging config for managed zone; reporting it as null")
+			g.CloudLoggingEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+			return false, nil
+		}
+		return false, rerr
+	}
+	return zone.CloudLoggingConfig != nil && zone.CloudLoggingConfig.EnableLogging, nil
 }
 
 func (g *mqlGcpProjectDnsServiceManagedzone) iamPolicy() ([]any, error) {

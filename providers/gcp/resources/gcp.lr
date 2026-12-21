@@ -5828,7 +5828,7 @@ private gcp.project.dnsService.managedzone @defaults("name") {
   // User-defined labels
   labels map[string]string
   // Whether Cloud Logging is enabled for queries in this zone
-  cloudLoggingEnabled bool
+  cloudLoggingEnabled() bool
   // Whether DNSSEC is enabled
   dnssecEnabled bool
   // DNSSEC proof-of-nonexistence mode ("nsec" or "nsec3"); empty when DNSSEC is not configured

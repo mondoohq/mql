@@ -1,7 +1,7 @@
 {
   "provider": "gcp",
   "version": "14.21.1",
-  "generated_at": "2026-12-21T07:49:35-08:00",
+  "generated_at": "2026-12-21T07:49:34-08:00",
   "permissions": [
     "accessapproval.settings.get",
     "agentidentity.authProviders.getIamPolicy",
@@ -287,6 +287,7 @@
     "dlp.storedInfoTypes.list",
     "dlp.tableDataProfiles.list",
     "dns.dnsKeys.list",
+    "dns.managedZones.get",
     "dns.managedZones.getIamPolicy",
     "dns.managedZones.list",
     "dns.policies.list",
@@ -2257,6 +2258,12 @@
       "service": "dns",
       "action": "DnsKeys.List",
       "source_file": "dns_dnskeys.go"
+    },
+    {
+      "permission": "dns.managedZones.get",
+      "service": "dns",
+      "action": "ManagedZones.Get",
+      "source_file": "dns.go"
     },
     {
       "permission": "dns.managedZones.getIamPolicy",

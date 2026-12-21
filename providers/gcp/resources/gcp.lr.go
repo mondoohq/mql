@@ -75546,7 +75546,9 @@ func (c *mqlGcpProjectDnsServiceManagedzone) GetLabels() *plugin.TValue[map[stri
 }
 
 func (c *mqlGcpProjectDnsServiceManagedzone) GetCloudLoggingEnabled() *plugin.TValue[bool] {
-	return &c.CloudLoggingEnabled
+	return plugin.GetOrCompute[bool](&c.CloudLoggingEnabled, func() (bool, error) {
+		return c.cloudLoggingEnabled()
+	})
 }
 
 func (c *mqlGcpProjectDnsServiceManagedzone) GetDnssecEnabled() *plugin.TValue[bool] {
