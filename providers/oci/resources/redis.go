@@ -51,10 +51,6 @@ func (o *mqlOciRedis) clusters() ([]any, error) {
 			for i := range clusters {
 				c := clusters[i]
 
-				if conn.Filters.IsFilteredOutByTags(c.FreeformTags, c.DefinedTags) {
-					continue
-				}
-
 				var created, updated *time.Time
 				if c.TimeCreated != nil {
 					created = &c.TimeCreated.Time
@@ -337,9 +333,6 @@ func (o *mqlOciRedis) users() ([]any, error) {
 			res := make([]any, 0, len(users))
 			for i := range users {
 				u := users[i]
-				if conn.Filters.IsFilteredOutByTags(u.FreeformTags, u.DefinedTags) {
-					continue
-				}
 				mqlUser, err := createOciResourceInCompartment(o.MqlRuntime, "oci.redis.user", stringValue(u.CompartmentId), map[string]*llx.RawData{
 					"id":                 llx.StringDataPtr(u.Id),
 					"name":               llx.StringDataPtr(u.Name),

@@ -51,10 +51,6 @@ func (o *mqlOciAnalytics) instances() ([]any, error) {
 			for i := range items {
 				inst := items[i]
 
-				if conn.Filters.IsFilteredOutByTags(inst.FreeformTags, inst.DefinedTags) {
-					continue
-				}
-
 				endpoint := analyticsEndpointOf(inst.NetworkEndpointDetails)
 
 				var created, updated *time.Time

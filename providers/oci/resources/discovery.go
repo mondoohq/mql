@@ -461,6 +461,9 @@ func discover(runtime *plugin.Runtime, conn *connection.OciConnection, target st
 				Msgf("oci discovery: unexpected item type %T in the collection; skipping", items[i])
 			continue
 		}
+		if ociDiscoveryFilteredOutByTags(conn.Filters, items[i]) {
+			continue
+		}
 		if ociDiscoveryGone(obj.state) {
 			log.Debug().Str("target", target).Str("id", obj.id).Str("state", obj.state).
 				Msg("oci discovery: skipping a deleted resource")
@@ -476,6 +479,35 @@ func discover(runtime *plugin.Runtime, conn *connection.OciConnection, target st
 		}, t.Platform, obj.name, obj.labels, conn))
 	}
 	return assetList, nil
+}
+
+// ociTagged is a resource that carries OCI freeform and defined tags.
+type ociTagged interface {
+	GetFreeformTags() *plugin.TValue[map[string]any]
+	GetDefinedTags() *plugin.TValue[map[string]any]
+}
+
+// ociDiscoveryFilteredOutByTags applies the tag filters to one discovered
+// resource. They are applied here, and not in the listers, so that they decide
+// which resources become assets without hiding resources from a query: a
+// reference resolved by OCID (createdByUser, the security lists behind
+// exposure) and the tenancy's own collections see every resource.
+func ociDiscoveryFilteredOutByTags(filters connection.DiscoveryFilters, item any) bool {
+	if !filters.HasTags() {
+		return false
+	}
+	tagged, ok := item.(ociTagged)
+	if !ok {
+		return false
+	}
+	freeform := tagsToLabels(tagged.GetFreeformTags().Data)
+	defined := map[string]map[string]any{}
+	for ns, raw := range tagged.GetDefinedTags().Data {
+		if kv, ok := raw.(map[string]any); ok {
+			defined[ns] = kv
+		}
+	}
+	return filters.IsFilteredOutByTags(freeform, defined)
 }
 
 // TenancyAsset is the tenancy as a discovered asset, the way the AWS provider

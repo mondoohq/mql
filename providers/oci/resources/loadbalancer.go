@@ -56,10 +56,6 @@ func (o *mqlOciLoadBalancer) loadBalancers() ([]any, error) {
 			for i := range lbs {
 				lb := lbs[i]
 
-				if conn.Filters.IsFilteredOutByTags(lb.FreeformTags, lb.DefinedTags) {
-					continue
-				}
-
 				var created *time.Time
 				if lb.TimeCreated != nil {
 					created = &lb.TimeCreated.Time

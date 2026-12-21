@@ -10,6 +10,7 @@ import (
 
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/oci/connection"
 )
 
 // TestDiscoveryPlatformIDFormat pins the platform id every discovery target
@@ -420,5 +421,60 @@ func TestTenancyAsset(t *testing.T) {
 	}
 	if len(conf.GetDiscover().GetTargets()) != 1 {
 		t.Errorf("building the asset changed the root config: %v", conf.GetDiscover().GetTargets())
+	}
+}
+
+// TestDiscoveryFilteredOutByTags checks the tag filters discovery applies: a
+// freeform tag, a defined tag by "namespace.key", and an exclude.
+func TestDiscoveryFilteredOutByTags(t *testing.T) {
+	cluster := &mqlOciRedisCluster{
+		FreeformTags: plugin.TValue[map[string]any]{Data: map[string]any{"env": "prod"}, State: plugin.StateIsSet},
+		DefinedTags: plugin.TValue[map[string]any]{Data: map[string]any{
+			"Operations": map[string]any{"CostCenter": "42"},
+		}, State: plugin.StateIsSet},
+	}
+	cases := []struct {
+		name    string
+		filters connection.DiscoveryFilters
+		want    bool
+	}{
+		{"no tag filter", connection.DiscoveryFilters{}, false},
+		{"matching freeform tag", connection.DiscoveryFilters{Tags: map[string]string{"env": "prod"}}, false},
+		{"other freeform value", connection.DiscoveryFilters{Tags: map[string]string{"env": "dev"}}, true},
+		{"matching defined tag", connection.DiscoveryFilters{Tags: map[string]string{"Operations.CostCenter": "42"}}, false},
+		{"excluded freeform tag", connection.DiscoveryFilters{ExcludeTags: map[string]string{"env": "prod"}}, true},
+	}
+	for _, c := range cases {
+		if got := ociDiscoveryFilteredOutByTags(c.filters, cluster); got != c.want {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// TestDiscoveryTargetsCarryTags checks that every target's resource carries
+// the tags ociDiscoveryFilteredOutByTags reads. The tag filters are applied in
+// discovery only, so a target whose resource did not would ignore them.
+func TestDiscoveryTargetsCarryTags(t *testing.T) {
+	resources := map[string]any{
+		DiscoverySecurityLists:         &mqlOciNetworkSecurityList{},
+		DiscoveryUsers:                 &mqlOciIdentityUser{},
+		DiscoveryPolicies:              &mqlOciIdentityPolicy{},
+		DiscoveryBuckets:               &mqlOciObjectStorageBucket{},
+		DiscoveryAPIGatewayDeployments: &mqlOciApigatewayDeployment{},
+		DiscoveryLoadBalancers:         &mqlOciLoadBalancerLoadBalancer{},
+		DiscoveryRedisClusters:         &mqlOciRedisCluster{},
+		DiscoveryVaultSecrets:          &mqlOciVaultSecret{},
+		DiscoveryOkeClusters:           &mqlOciOkeCluster{},
+		DiscoveryGenerativeAiEndpoints: &mqlOciAiGenerativeAiEndpoint{},
+	}
+	for _, target := range ociDiscoveryTargets {
+		res, ok := resources[target.Target]
+		if !ok {
+			t.Errorf("target %s: add its resource to this test", target.Target)
+			continue
+		}
+		if _, ok := res.(ociTagged); !ok {
+			t.Errorf("target %s: %T carries no freeform and defined tags", target.Target, res)
+		}
 	}
 }

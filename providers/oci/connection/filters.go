@@ -26,9 +26,11 @@ import (
 //
 // Tag filters cannot work that way. A tag is a property of the resource, so it
 // is not known until the request that the filter would have avoided has already
-// been made. They are applied per-lister instead, which is also what keeps them
-// consistent between discovery and a direct query: discovery reaches assets
-// through the same accessor an MQL query uses.
+// been made. They choose which resources discovery turns into assets, and are
+// applied there only (ociDiscoveryFilteredOutByTags). Applied to the
+// collections, they also hid every untagged resource a reference points at
+// (createdByUser, the security lists behind exposure) and narrowed the
+// tenancy's own collections to the tagged subset.
 type DiscoveryFilters struct {
 	// Regions and Compartments accept the values a user can see in the console:
 	// a region key for regions, and either an OCID or a compartment name for
@@ -88,7 +90,7 @@ func (f DiscoveryFilters) HasCompartments() bool {
 	return len(f.Compartments) > 0 || len(f.ExcludeCompartments) > 0
 }
 
-// HasTags reports whether any tag filter is set. Listers gate their tag lookup
+// HasTags reports whether any tag filter is set. Discovery gates its tag lookup
 // on this so an unfiltered scan does not pay for tags it will not read.
 func (f DiscoveryFilters) HasTags() bool {
 	return len(f.Tags) > 0 || len(f.ExcludeTags) > 0

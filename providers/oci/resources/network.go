@@ -165,10 +165,6 @@ func (o *mqlOciNetwork) securityLists() ([]any, error) {
 			for i := range securityLists {
 				securityList := securityLists[i]
 
-				if conn.Filters.IsFilteredOutByTags(securityList.FreeformTags, securityList.DefinedTags) {
-					continue
-				}
-
 				var created *time.Time
 				if securityList.TimeCreated != nil {
 					created = &securityList.TimeCreated.Time
