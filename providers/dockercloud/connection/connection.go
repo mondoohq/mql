@@ -6,7 +6,6 @@ package connection
 import (
 	"errors"
 	"net/http"
-	"os"
 	"sync"
 	"time"
 
@@ -60,15 +59,13 @@ func NewDockercloudConnection(id uint32, asset *inventory.Asset, conf *inventory
 		conn.organization = conf.Options[OptionOrganization]
 	}
 
-	conn.username, conn.secret = credentials(conf)
-	if conn.username == "" {
-		conn.username = os.Getenv("DOCKERHUB_USERNAME")
-	}
-	if conn.secret == "" {
-		conn.secret = os.Getenv("DOCKERHUB_TOKEN")
-	}
+	// The `docker login` sign-in is read in ParseCLI, on the machine that
+	// runs the CLI. An inventory without credentials falls back to the
+	// environment only.
+	creds := EnvCredentials(credentials(conf))
+	conn.username, conn.secret = creds.Username, creds.Secret
 	if conn.username == "" || conn.secret == "" {
-		return nil, errors.New("a Docker username and access token are required (use --user and --token, or set DOCKERHUB_USERNAME and DOCKERHUB_TOKEN)")
+		return nil, errors.New("a Docker username and access token are required (use --user and --token, set DOCKERHUB_USERNAME and DOCKERHUB_TOKEN, or sign in with `docker login`)")
 	}
 	return conn, nil
 }

@@ -21,7 +21,18 @@ The provider signs in with a username and an access token, and exchanges them fo
 mql shell dockercloud --user USER --token ACCESS_TOKEN --organization ORG
 ```
 
-The `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN` and `DOCKERHUB_ORGANIZATION` environment variables can replace the flags.
+The `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN` and `DOCKERHUB_ORGANIZATION` environment variables can replace the flags. `DOCKER_USERNAME` and `DOCKER_PASSWORD`, the variables Docker's Terraform provider reads, work too.
+
+Without a token from a flag or variable, the provider uses the Docker Hub sign-in saved by `docker login` or Docker Desktop:
+
+```shell
+docker login
+mql shell dockercloud --organization ORG
+```
+
+It reads `config.json` in `$DOCKER_CONFIG` (default `~/.docker`) the way docker does: through the credential helper configured for Docker Hub (`credHelpers` or `credsStore`, such as `desktop` or `osxkeychain`), else the `auths` entry. Only the Docker Hub entry (`https://index.docker.io/v1/`) is read, and its credentials are only sent to Docker Hub. The provider never writes to docker's config. If `--user` or a username variable names a different account than the sign-in, the provider stops with an error. The organization is never taken from the sign-in; pass `--organization` to scan one.
+
+The order is: `--token`, `DOCKERHUB_TOKEN`, `DOCKER_PASSWORD`, then the `docker login` sign-in.
 
 > An organization owner sees every setting. AI Governance policies need the AI Governance plan, and the organization owner role, a custom role with Governance permissions, or an organization access token with the `scope-governance-policy-read` scope. Cloud sandboxes and personal policies come from the Docker Sandboxes API, which is experimental: they need a personal access token with Cloud Sandboxes access (`sandbox:use`) on an account with Cloud access enabled. Invites are readable by owners only. An organization access token without the repository list scope sees only public repositories. Personal access tokens can only be listed with a personal access token.
 
