@@ -2663,7 +2663,30 @@ func (g *mqlGcpProjectComputeServiceSubnetwork) region() (*mqlGcpProjectComputeS
 		}
 	}
 
-	return nil, errors.New(fmt.Sprintf("region %s not found", regionName))
+	if regionName == "" {
+		g.Region.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+
+	// Subnets of an auto-mode network exist in every region, including regions
+	// that neither regions.list nor regions.get returns for this project. The
+	// subnet's region URL still names the region, so return a region carrying
+	// only that name rather than failing the field.
+	res, err := CreateResource(g.MqlRuntime, "gcp.project.computeService.region", map[string]*llx.RawData{
+		"__id":        llx.StringData("gcp.project.computeService.region/" + projectId + "/" + regionName),
+		"id":          llx.NilData,
+		"name":        llx.StringData(regionName),
+		"description": llx.NilData,
+		"status":      llx.NilData,
+		"created":     llx.NilData,
+		"quotas":      llx.NilData,
+		"deprecated":  llx.NilData,
+		"supportsPzs": llx.NilData,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlGcpProjectComputeServiceRegion), nil
 }
 
 func (g *mqlGcpProjectComputeServiceSubnetwork) network() (*mqlGcpProjectComputeServiceNetwork, error) {
