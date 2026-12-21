@@ -68,8 +68,6 @@ func TestUserIndexLookup(t *testing.T) {
 	}
 }
 
-// A nil index must report a miss rather than panic: resolveUserRef reaches it
-// through a fetch that returns nil when the users API is forbidden.
 // Synthetic: the documented shape of a user, with and without the sign-in
 // attributes; no target showed these.
 func TestUserArgsSignIn(t *testing.T) {
@@ -98,6 +96,8 @@ func TestUserArgsSignIn(t *testing.T) {
 	}
 }
 
+// A nil index must report a miss rather than panic: resolveUserRef reaches it
+// through a fetch that returns nil when the users API is forbidden.
 func TestUserIndexLookupNil(t *testing.T) {
 	var idx *userIndex
 	if _, ok := idx.lookup("id-1"); ok {
