@@ -9,10 +9,12 @@ import (
 	"fmt"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/digitalocean/godo"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 func decodeChannel(t *testing.T, raw string) map[string]any {
@@ -114,4 +116,145 @@ func TestAlertRuleChannelsResolve(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, out, 1)
 	assert.Equal(t, "pager", out[0].(*mqlDigitaloceanInsightsNotificationChannel).Name.Data)
+}
+
+func decodeInsightsResource(t *testing.T, raw string) map[string]any {
+	t.Helper()
+	var res godo.InsightsResource
+	require.NoError(t, json.Unmarshal([]byte(raw), &res))
+	args, err := insightsResourceArgs(&res)
+	require.NoError(t, err)
+	out := map[string]any{}
+	for k, v := range args {
+		out[k] = v.Value
+	}
+	return out
+}
+
+// Synthetic: an enablement in the shape of the OpenAPI spec's enablement_resource example, with logs turned off and traces never recorded; no live account was checked.
+func TestInsightsResourceArgs(t *testing.T) {
+	got := decodeInsightsResource(t, `{
+		"resource_urn":"do:droplet:12345","product_type":"droplet","region":"nyc3",
+		"metrics":{"enabled":true,"effective_at":"2026-10-01T12:00:00Z"},
+		"logs":{"enabled":false,"effective_at":"2026-10-02T08:30:00Z"}
+	}`)
+	assert.Equal(t, "do:droplet:12345", got["resourceUrn"])
+	assert.Equal(t, "droplet", got["productType"])
+	assert.Equal(t, "nyc3", got["region"])
+	assert.Equal(t, true, got["metricsEnabled"])
+	assert.Equal(t, time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC), *got["metricsChangedAt"].(*time.Time))
+	assert.Equal(t, false, got["logsEnabled"], "an explicit disable is false, not null")
+	assert.Equal(t, time.Date(2026, 10, 2, 8, 30, 0, 0, time.UTC), *got["logsChangedAt"].(*time.Time))
+	assert.Nil(t, got["tracesEnabled"], "a signal never recorded is null")
+	assert.Nil(t, got["tracesChangedAt"])
+}
+
+// Synthetic: the resources endpoint reports its total in the body and sets no links, so the walk must request page 2 itself; no live account was checked.
+func TestListInsightsResourcesFollowsBodyTotal(t *testing.T) {
+	var pages []string
+	client := newTestGodoClient(t, func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/v2/insights/resources", r.URL.Path)
+		page := r.URL.Query().Get("pagination.page")
+		pages = append(pages, page)
+		w.Header().Set("Content-Type", "application/json")
+		if page == "1" {
+			fmt.Fprint(w, `{"resources":[{"resource_urn":"do:droplet:1","product_type":"droplet"}],"pagination":{"page":1,"pages":2,"per_page":1,"total":2}}`)
+			return
+		}
+		fmt.Fprint(w, `{"resources":[{"resource_urn":"do:kubernetes:k1","product_type":"kubernetes"}],"pagination":{"page":2,"pages":2,"per_page":1,"total":2}}`)
+	})
+	got, err := listInsightsResources(context.Background(), client.Insights)
+	require.NoError(t, err)
+	require.Len(t, got, 2)
+	assert.Equal(t, "do:kubernetes:k1", got[1].ResourceURN)
+	assert.Equal(t, []string{"1", "2"}, pages)
+}
+
+// Synthetic: an instance fired between two page reads shifts onto page 2 as well, as the spec warns; it is reported once; no live account was checked.
+func TestListInsightsAlertInstancesDropsShiftedRepeats(t *testing.T) {
+	client := newTestGodoClient(t, func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/v2/insights/alert-instances", r.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
+		if p := r.URL.Query().Get("page"); p == "" || p == "1" {
+			fmt.Fprint(w, `{"alert_instances":[{"id":"a1"},{"id":"a2"}],"links":{"pages":{"next":"https://api.digitalocean.com/v2/insights/alert-instances?page=2","last":"https://api.digitalocean.com/v2/insights/alert-instances?page=2"}},"meta":{"total":3}}`)
+			return
+		}
+		fmt.Fprint(w, `{"alert_instances":[{"id":"a2"},{"id":"a3"}],"links":{"pages":{"prev":"https://api.digitalocean.com/v2/insights/alert-instances?page=1"}},"meta":{"total":3}}`)
+	})
+	got, err := listInsightsAlertInstances(context.Background(), client.Insights)
+	require.NoError(t, err)
+	ids := []string{}
+	for _, a := range got {
+		ids = append(ids, a.ID)
+	}
+	assert.Equal(t, []string{"a1", "a2", "a3"}, ids)
+}
+
+// Synthetic: an active and a resolved instance in the shape of the OpenAPI spec's alert_instance schema; no live account was checked.
+func TestAlertInstanceArgs(t *testing.T) {
+	decode := func(raw string) map[string]any {
+		var a godo.AlertInstance
+		require.NoError(t, json.Unmarshal([]byte(raw), &a))
+		args, err := alertInstanceArgs(&a)
+		require.NoError(t, err)
+		out := map[string]any{}
+		for k, v := range args {
+			out[k] = v.Value
+		}
+		return out
+	}
+	active := decode(`{"id":"a1","rule_id":"r1","severity":"critical","status":"active","resource_urn":"do:droplet:12345","value":87.5,
+		"triggered_at":"2026-09-03T10:15:00Z","last_triggered_at":"2026-09-03T10:20:00Z"}`)
+	assert.Equal(t, "critical", active["severity"])
+	assert.Equal(t, "active", active["status"])
+	assert.Equal(t, 87.5, active["value"])
+	assert.Equal(t, time.Date(2026, 9, 3, 10, 20, 0, 0, time.UTC), *active["lastTriggeredAt"].(*time.Time))
+	assert.Nil(t, active["resolvedAt"], "an active instance has no resolution time")
+	assert.Nil(t, active["lastNotifiedAt"])
+
+	resolved := decode(`{"id":"a2","rule_id":"r1","severity":"warning","status":"resolved","value":1,
+		"triggered_at":"2026-09-01T00:00:00Z","last_triggered_at":"2026-09-01T00:00:00Z",
+		"resolved_at":"2026-09-01T01:00:00Z","last_notified_at":"2026-09-01T00:05:00Z"}`)
+	assert.Equal(t, time.Date(2026, 9, 1, 1, 0, 0, 0, time.UTC), *resolved["resolvedAt"].(*time.Time))
+	assert.Equal(t, time.Date(2026, 9, 1, 0, 5, 0, 0, time.UTC), *resolved["lastNotifiedAt"].(*time.Time))
+	assert.Equal(t, "", resolved["resourceUrn"])
+}
+
+// Synthetic: an alert instance resolves its rule from the rule listing, and a deleted rule reads null; no live account was checked.
+func TestAlertInstanceRuleResolves(t *testing.T) {
+	rt := statusRuntime(t, map[string]route{
+		"/v2/insights/alert-rules": {200, `{"alert_rules":[{"id":"r1","spec":{"name":"cpu"}}],"links":{},"meta":{"total":1}}`},
+	})
+	r := &mqlDigitaloceanInsightsAlertInstance{MqlRuntime: rt}
+	r.cacheRuleID = "r1"
+	rule, err := r.rule()
+	require.NoError(t, err)
+	require.NotNil(t, rule)
+	assert.Equal(t, "cpu", rule.Name.Data)
+
+	gone := &mqlDigitaloceanInsightsAlertInstance{MqlRuntime: rt}
+	gone.cacheRuleID = "r-deleted"
+	rule, err = gone.rule()
+	require.NoError(t, err)
+	assert.Nil(t, rule)
+	assert.True(t, gone.Rule.IsNull())
+}
+
+// Synthetic: a URN of another product type reads null on every typed accessor without listing anything; no live account was checked.
+func TestInsightsResourceURNOfOtherKindIsNull(t *testing.T) {
+	rt := statusRuntime(t, map[string]route{})
+	r := &mqlDigitaloceanInsightsResource{MqlRuntime: rt}
+	r.ResourceUrn = plugin.TValue[string]{Data: "do:app:abc", State: plugin.StateIsSet}
+	d, err := r.droplet()
+	require.NoError(t, err)
+	assert.Nil(t, d)
+	assert.True(t, r.Droplet.IsNull())
+	db, err := r.database()
+	require.NoError(t, err)
+	assert.Nil(t, db)
+	assert.True(t, r.Database.IsNull())
+	k, err := r.kubernetesCluster()
+	require.NoError(t, err)
+	assert.Nil(t, k)
+	assert.True(t, r.KubernetesCluster.IsNull())
 }

@@ -38,6 +38,10 @@ const (
 	ResourceDigitaloceanInsightsLogExportDestination                    string = "digitalocean.insights.logExportDestination"
 	ResourceDigitaloceanInsightsLogExportDestinationRegionStatus        string = "digitalocean.insights.logExportDestination.regionStatus"
 	ResourceDigitaloceanInsightsNotificationChannel                     string = "digitalocean.insights.notificationChannel"
+	ResourceDigitaloceanInsightsResource                                string = "digitalocean.insights.resource"
+	ResourceDigitaloceanInsightsAlertInstance                           string = "digitalocean.insights.alertInstance"
+	ResourceDigitaloceanSignalsExport                                   string = "digitalocean.signals.export"
+	ResourceDigitaloceanSignalsDeletion                                 string = "digitalocean.signals.deletion"
 	ResourceDigitaloceanAgentDataWorkspace                              string = "digitalocean.agentData.workspace"
 	ResourceDigitaloceanAgentDataToken                                  string = "digitalocean.agentData.token"
 	ResourceDigitaloceanFirewall                                        string = "digitalocean.firewall"
@@ -252,6 +256,22 @@ func init() {
 		"digitalocean.insights.notificationChannel": {
 			// to override args, implement: initDigitaloceanInsightsNotificationChannel(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createDigitaloceanInsightsNotificationChannel,
+		},
+		"digitalocean.insights.resource": {
+			// to override args, implement: initDigitaloceanInsightsResource(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDigitaloceanInsightsResource,
+		},
+		"digitalocean.insights.alertInstance": {
+			// to override args, implement: initDigitaloceanInsightsAlertInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDigitaloceanInsightsAlertInstance,
+		},
+		"digitalocean.signals.export": {
+			// to override args, implement: initDigitaloceanSignalsExport(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDigitaloceanSignalsExport,
+		},
+		"digitalocean.signals.deletion": {
+			// to override args, implement: initDigitaloceanSignalsDeletion(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDigitaloceanSignalsDeletion,
 		},
 		"digitalocean.agentData.workspace": {
 			// to override args, implement: initDigitaloceanAgentDataWorkspace(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -850,6 +870,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"digitalocean.insightsLogExportDestinations": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitalocean).GetInsightsLogExportDestinations()).ToDataRes(types.Array(types.Resource("digitalocean.insights.logExportDestination")))
 	},
+	"digitalocean.insightsResources": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitalocean).GetInsightsResources()).ToDataRes(types.Array(types.Resource("digitalocean.insights.resource")))
+	},
+	"digitalocean.insightsAlertInstances": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitalocean).GetInsightsAlertInstances()).ToDataRes(types.Array(types.Resource("digitalocean.insights.alertInstance")))
+	},
 	"digitalocean.agentDataWorkspaces": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitalocean).GetAgentDataWorkspaces()).ToDataRes(types.Array(types.Resource("digitalocean.agentData.workspace")))
 	},
@@ -858,6 +884,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"digitalocean.inferenceSignalsConsentEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitalocean).GetInferenceSignalsConsentEnabled()).ToDataRes(types.Bool)
+	},
+	"digitalocean.signalsExports": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitalocean).GetSignalsExports()).ToDataRes(types.Array(types.Resource("digitalocean.signals.export")))
+	},
+	"digitalocean.signalsDeletions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitalocean).GetSignalsDeletions()).ToDataRes(types.Array(types.Resource("digitalocean.signals.deletion")))
 	},
 	"digitalocean.firewalls": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitalocean).GetFirewalls()).ToDataRes(types.Array(types.Resource("digitalocean.firewall")))
@@ -1725,6 +1757,147 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"digitalocean.insights.notificationChannel.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanInsightsNotificationChannel).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.insights.resource.resourceUrn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsResource).GetResourceUrn()).ToDataRes(types.String)
+	},
+	"digitalocean.insights.resource.productType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsResource).GetProductType()).ToDataRes(types.String)
+	},
+	"digitalocean.insights.resource.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsResource).GetRegion()).ToDataRes(types.String)
+	},
+	"digitalocean.insights.resource.metricsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsResource).GetMetricsEnabled()).ToDataRes(types.Bool)
+	},
+	"digitalocean.insights.resource.metricsChangedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsResource).GetMetricsChangedAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.insights.resource.logsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsResource).GetLogsEnabled()).ToDataRes(types.Bool)
+	},
+	"digitalocean.insights.resource.logsChangedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsResource).GetLogsChangedAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.insights.resource.tracesEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsResource).GetTracesEnabled()).ToDataRes(types.Bool)
+	},
+	"digitalocean.insights.resource.tracesChangedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsResource).GetTracesChangedAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.insights.resource.droplet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsResource).GetDroplet()).ToDataRes(types.Resource("digitalocean.droplet"))
+	},
+	"digitalocean.insights.resource.database": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsResource).GetDatabase()).ToDataRes(types.Resource("digitalocean.database"))
+	},
+	"digitalocean.insights.resource.kubernetesCluster": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsResource).GetKubernetesCluster()).ToDataRes(types.Resource("digitalocean.kubernetes.cluster"))
+	},
+	"digitalocean.insights.alertInstance.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsAlertInstance).GetId()).ToDataRes(types.String)
+	},
+	"digitalocean.insights.alertInstance.severity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsAlertInstance).GetSeverity()).ToDataRes(types.String)
+	},
+	"digitalocean.insights.alertInstance.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsAlertInstance).GetStatus()).ToDataRes(types.String)
+	},
+	"digitalocean.insights.alertInstance.resourceUrn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsAlertInstance).GetResourceUrn()).ToDataRes(types.String)
+	},
+	"digitalocean.insights.alertInstance.value": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsAlertInstance).GetValue()).ToDataRes(types.Float)
+	},
+	"digitalocean.insights.alertInstance.triggeredAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsAlertInstance).GetTriggeredAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.insights.alertInstance.lastTriggeredAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsAlertInstance).GetLastTriggeredAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.insights.alertInstance.resolvedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsAlertInstance).GetResolvedAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.insights.alertInstance.lastNotifiedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsAlertInstance).GetLastNotifiedAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.insights.alertInstance.rule": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsAlertInstance).GetRule()).ToDataRes(types.Resource("digitalocean.insights.alertRule"))
+	},
+	"digitalocean.insights.alertInstance.droplet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsAlertInstance).GetDroplet()).ToDataRes(types.Resource("digitalocean.droplet"))
+	},
+	"digitalocean.insights.alertInstance.database": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsAlertInstance).GetDatabase()).ToDataRes(types.Resource("digitalocean.database"))
+	},
+	"digitalocean.insights.alertInstance.kubernetesCluster": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsAlertInstance).GetKubernetesCluster()).ToDataRes(types.Resource("digitalocean.kubernetes.cluster"))
+	},
+	"digitalocean.signals.export.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanSignalsExport).GetId()).ToDataRes(types.String)
+	},
+	"digitalocean.signals.export.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanSignalsExport).GetStatus()).ToDataRes(types.String)
+	},
+	"digitalocean.signals.export.environmentId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanSignalsExport).GetEnvironmentId()).ToDataRes(types.String)
+	},
+	"digitalocean.signals.export.hostedAgentConfig": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanSignalsExport).GetHostedAgentConfig()).ToDataRes(types.Resource("digitalocean.hostedAgentConfig"))
+	},
+	"digitalocean.signals.export.filterSessionIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanSignalsExport).GetFilterSessionIds()).ToDataRes(types.Array(types.String))
+	},
+	"digitalocean.signals.export.filterSignalTypes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanSignalsExport).GetFilterSignalTypes()).ToDataRes(types.Array(types.String))
+	},
+	"digitalocean.signals.export.filterSignalCategory": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanSignalsExport).GetFilterSignalCategory()).ToDataRes(types.String)
+	},
+	"digitalocean.signals.export.filterSignalLayer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanSignalsExport).GetFilterSignalLayer()).ToDataRes(types.String)
+	},
+	"digitalocean.signals.export.filterConcerning": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanSignalsExport).GetFilterConcerning()).ToDataRes(types.Bool)
+	},
+	"digitalocean.signals.export.filterStartAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanSignalsExport).GetFilterStartAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.signals.export.filterEndAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanSignalsExport).GetFilterEndAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.signals.export.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanSignalsExport).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.signals.export.completedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanSignalsExport).GetCompletedAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.signals.export.expiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanSignalsExport).GetExpiresAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.signals.deletion.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanSignalsDeletion).GetId()).ToDataRes(types.String)
+	},
+	"digitalocean.signals.deletion.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanSignalsDeletion).GetType()).ToDataRes(types.String)
+	},
+	"digitalocean.signals.deletion.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanSignalsDeletion).GetStatus()).ToDataRes(types.String)
+	},
+	"digitalocean.signals.deletion.environmentId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanSignalsDeletion).GetEnvironmentId()).ToDataRes(types.String)
+	},
+	"digitalocean.signals.deletion.hostedAgentConfig": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanSignalsDeletion).GetHostedAgentConfig()).ToDataRes(types.Resource("digitalocean.hostedAgentConfig"))
+	},
+	"digitalocean.signals.deletion.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanSignalsDeletion).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.signals.deletion.startedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanSignalsDeletion).GetStartedAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.signals.deletion.completedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanSignalsDeletion).GetCompletedAt()).ToDataRes(types.Time)
 	},
 	"digitalocean.agentData.workspace.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanAgentDataWorkspace).GetId()).ToDataRes(types.String)
@@ -5674,6 +5847,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDigitalocean).InsightsLogExportDestinations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"digitalocean.insightsResources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitalocean).InsightsResources, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insightsAlertInstances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitalocean).InsightsAlertInstances, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"digitalocean.agentDataWorkspaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitalocean).AgentDataWorkspaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -5684,6 +5865,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"digitalocean.inferenceSignalsConsentEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitalocean).InferenceSignalsConsentEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"digitalocean.signalsExports": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitalocean).SignalsExports, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.signalsDeletions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitalocean).SignalsDeletions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"digitalocean.firewalls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -6924,6 +7113,210 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"digitalocean.insights.notificationChannel.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitaloceanInsightsNotificationChannel).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.resource.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsResource).__id, ok = v.Value.(string)
+		return
+	},
+	"digitalocean.insights.resource.resourceUrn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsResource).ResourceUrn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.resource.productType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsResource).ProductType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.resource.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsResource).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.resource.metricsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsResource).MetricsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.resource.metricsChangedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsResource).MetricsChangedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.resource.logsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsResource).LogsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.resource.logsChangedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsResource).LogsChangedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.resource.tracesEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsResource).TracesEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.resource.tracesChangedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsResource).TracesChangedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.resource.droplet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsResource).Droplet, ok = plugin.RawToTValue[*mqlDigitaloceanDroplet](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.resource.database": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsResource).Database, ok = plugin.RawToTValue[*mqlDigitaloceanDatabase](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.resource.kubernetesCluster": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsResource).KubernetesCluster, ok = plugin.RawToTValue[*mqlDigitaloceanKubernetesCluster](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.alertInstance.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsAlertInstance).__id, ok = v.Value.(string)
+		return
+	},
+	"digitalocean.insights.alertInstance.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsAlertInstance).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.alertInstance.severity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsAlertInstance).Severity, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.alertInstance.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsAlertInstance).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.alertInstance.resourceUrn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsAlertInstance).ResourceUrn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.alertInstance.value": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsAlertInstance).Value, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.alertInstance.triggeredAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsAlertInstance).TriggeredAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.alertInstance.lastTriggeredAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsAlertInstance).LastTriggeredAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.alertInstance.resolvedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsAlertInstance).ResolvedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.alertInstance.lastNotifiedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsAlertInstance).LastNotifiedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.alertInstance.rule": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsAlertInstance).Rule, ok = plugin.RawToTValue[*mqlDigitaloceanInsightsAlertRule](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.alertInstance.droplet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsAlertInstance).Droplet, ok = plugin.RawToTValue[*mqlDigitaloceanDroplet](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.alertInstance.database": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsAlertInstance).Database, ok = plugin.RawToTValue[*mqlDigitaloceanDatabase](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.alertInstance.kubernetesCluster": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsAlertInstance).KubernetesCluster, ok = plugin.RawToTValue[*mqlDigitaloceanKubernetesCluster](v.Value, v.Error)
+		return
+	},
+	"digitalocean.signals.export.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanSignalsExport).__id, ok = v.Value.(string)
+		return
+	},
+	"digitalocean.signals.export.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanSignalsExport).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.signals.export.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanSignalsExport).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.signals.export.environmentId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanSignalsExport).EnvironmentId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.signals.export.hostedAgentConfig": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanSignalsExport).HostedAgentConfig, ok = plugin.RawToTValue[*mqlDigitaloceanHostedAgentConfig](v.Value, v.Error)
+		return
+	},
+	"digitalocean.signals.export.filterSessionIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanSignalsExport).FilterSessionIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.signals.export.filterSignalTypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanSignalsExport).FilterSignalTypes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.signals.export.filterSignalCategory": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanSignalsExport).FilterSignalCategory, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.signals.export.filterSignalLayer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanSignalsExport).FilterSignalLayer, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.signals.export.filterConcerning": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanSignalsExport).FilterConcerning, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"digitalocean.signals.export.filterStartAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanSignalsExport).FilterStartAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.signals.export.filterEndAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanSignalsExport).FilterEndAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.signals.export.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanSignalsExport).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.signals.export.completedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanSignalsExport).CompletedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.signals.export.expiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanSignalsExport).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.signals.deletion.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanSignalsDeletion).__id, ok = v.Value.(string)
+		return
+	},
+	"digitalocean.signals.deletion.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanSignalsDeletion).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.signals.deletion.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanSignalsDeletion).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.signals.deletion.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanSignalsDeletion).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.signals.deletion.environmentId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanSignalsDeletion).EnvironmentId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.signals.deletion.hostedAgentConfig": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanSignalsDeletion).HostedAgentConfig, ok = plugin.RawToTValue[*mqlDigitaloceanHostedAgentConfig](v.Value, v.Error)
+		return
+	},
+	"digitalocean.signals.deletion.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanSignalsDeletion).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.signals.deletion.startedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanSignalsDeletion).StartedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.signals.deletion.completedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanSignalsDeletion).CompletedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"digitalocean.agentData.workspace.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -12621,9 +13014,13 @@ type mqlDigitalocean struct {
 	InsightsNotificationChannels     plugin.TValue[[]any]
 	InsightsLogExportPolicies        plugin.TValue[[]any]
 	InsightsLogExportDestinations    plugin.TValue[[]any]
+	InsightsResources                plugin.TValue[[]any]
+	InsightsAlertInstances           plugin.TValue[[]any]
 	AgentDataWorkspaces              plugin.TValue[[]any]
 	AgentDataTokens                  plugin.TValue[[]any]
 	InferenceSignalsConsentEnabled   plugin.TValue[bool]
+	SignalsExports                   plugin.TValue[[]any]
+	SignalsDeletions                 plugin.TValue[[]any]
 	Firewalls                        plugin.TValue[[]any]
 	Databases                        plugin.TValue[[]any]
 	VectorDatabases                  plugin.TValue[[]any]
@@ -12927,6 +13324,38 @@ func (c *mqlDigitalocean) GetInsightsLogExportDestinations() *plugin.TValue[[]an
 	})
 }
 
+func (c *mqlDigitalocean) GetInsightsResources() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.InsightsResources, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean", c.__id, "insightsResources")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.insightsResources()
+	})
+}
+
+func (c *mqlDigitalocean) GetInsightsAlertInstances() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.InsightsAlertInstances, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean", c.__id, "insightsAlertInstances")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.insightsAlertInstances()
+	})
+}
+
 func (c *mqlDigitalocean) GetAgentDataWorkspaces() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.AgentDataWorkspaces, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -12962,6 +13391,38 @@ func (c *mqlDigitalocean) GetAgentDataTokens() *plugin.TValue[[]any] {
 func (c *mqlDigitalocean) GetInferenceSignalsConsentEnabled() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.InferenceSignalsConsentEnabled, func() (bool, error) {
 		return c.inferenceSignalsConsentEnabled()
+	})
+}
+
+func (c *mqlDigitalocean) GetSignalsExports() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SignalsExports, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean", c.__id, "signalsExports")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.signalsExports()
+	})
+}
+
+func (c *mqlDigitalocean) GetSignalsDeletions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SignalsDeletions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean", c.__id, "signalsDeletions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.signalsDeletions()
 	})
 }
 
@@ -16074,6 +16535,525 @@ func (c *mqlDigitaloceanInsightsNotificationChannel) GetCreatedAt() *plugin.TVal
 
 func (c *mqlDigitaloceanInsightsNotificationChannel) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
+}
+
+// mqlDigitaloceanInsightsResource for the digitalocean.insights.resource resource
+type mqlDigitaloceanInsightsResource struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDigitaloceanInsightsResourceInternal it will be used here
+	ResourceUrn       plugin.TValue[string]
+	ProductType       plugin.TValue[string]
+	Region            plugin.TValue[string]
+	MetricsEnabled    plugin.TValue[bool]
+	MetricsChangedAt  plugin.TValue[*time.Time]
+	LogsEnabled       plugin.TValue[bool]
+	LogsChangedAt     plugin.TValue[*time.Time]
+	TracesEnabled     plugin.TValue[bool]
+	TracesChangedAt   plugin.TValue[*time.Time]
+	Droplet           plugin.TValue[*mqlDigitaloceanDroplet]
+	Database          plugin.TValue[*mqlDigitaloceanDatabase]
+	KubernetesCluster plugin.TValue[*mqlDigitaloceanKubernetesCluster]
+}
+
+// createDigitaloceanInsightsResource creates a new instance of this resource
+func createDigitaloceanInsightsResource(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDigitaloceanInsightsResource{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("digitalocean.insights.resource", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDigitaloceanInsightsResource) MqlName() string {
+	return "digitalocean.insights.resource"
+}
+
+func (c *mqlDigitaloceanInsightsResource) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDigitaloceanInsightsResource) GetResourceUrn() *plugin.TValue[string] {
+	return &c.ResourceUrn
+}
+
+func (c *mqlDigitaloceanInsightsResource) GetProductType() *plugin.TValue[string] {
+	return &c.ProductType
+}
+
+func (c *mqlDigitaloceanInsightsResource) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlDigitaloceanInsightsResource) GetMetricsEnabled() *plugin.TValue[bool] {
+	return &c.MetricsEnabled
+}
+
+func (c *mqlDigitaloceanInsightsResource) GetMetricsChangedAt() *plugin.TValue[*time.Time] {
+	return &c.MetricsChangedAt
+}
+
+func (c *mqlDigitaloceanInsightsResource) GetLogsEnabled() *plugin.TValue[bool] {
+	return &c.LogsEnabled
+}
+
+func (c *mqlDigitaloceanInsightsResource) GetLogsChangedAt() *plugin.TValue[*time.Time] {
+	return &c.LogsChangedAt
+}
+
+func (c *mqlDigitaloceanInsightsResource) GetTracesEnabled() *plugin.TValue[bool] {
+	return &c.TracesEnabled
+}
+
+func (c *mqlDigitaloceanInsightsResource) GetTracesChangedAt() *plugin.TValue[*time.Time] {
+	return &c.TracesChangedAt
+}
+
+func (c *mqlDigitaloceanInsightsResource) GetDroplet() *plugin.TValue[*mqlDigitaloceanDroplet] {
+	return plugin.GetOrCompute[*mqlDigitaloceanDroplet](&c.Droplet, func() (*mqlDigitaloceanDroplet, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.insights.resource", c.__id, "droplet")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanDroplet), nil
+			}
+		}
+
+		return c.droplet()
+	})
+}
+
+func (c *mqlDigitaloceanInsightsResource) GetDatabase() *plugin.TValue[*mqlDigitaloceanDatabase] {
+	return plugin.GetOrCompute[*mqlDigitaloceanDatabase](&c.Database, func() (*mqlDigitaloceanDatabase, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.insights.resource", c.__id, "database")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanDatabase), nil
+			}
+		}
+
+		return c.database()
+	})
+}
+
+func (c *mqlDigitaloceanInsightsResource) GetKubernetesCluster() *plugin.TValue[*mqlDigitaloceanKubernetesCluster] {
+	return plugin.GetOrCompute[*mqlDigitaloceanKubernetesCluster](&c.KubernetesCluster, func() (*mqlDigitaloceanKubernetesCluster, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.insights.resource", c.__id, "kubernetesCluster")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanKubernetesCluster), nil
+			}
+		}
+
+		return c.kubernetesCluster()
+	})
+}
+
+// mqlDigitaloceanInsightsAlertInstance for the digitalocean.insights.alertInstance resource
+type mqlDigitaloceanInsightsAlertInstance struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlDigitaloceanInsightsAlertInstanceInternal
+	Id                plugin.TValue[string]
+	Severity          plugin.TValue[string]
+	Status            plugin.TValue[string]
+	ResourceUrn       plugin.TValue[string]
+	Value             plugin.TValue[float64]
+	TriggeredAt       plugin.TValue[*time.Time]
+	LastTriggeredAt   plugin.TValue[*time.Time]
+	ResolvedAt        plugin.TValue[*time.Time]
+	LastNotifiedAt    plugin.TValue[*time.Time]
+	Rule              plugin.TValue[*mqlDigitaloceanInsightsAlertRule]
+	Droplet           plugin.TValue[*mqlDigitaloceanDroplet]
+	Database          plugin.TValue[*mqlDigitaloceanDatabase]
+	KubernetesCluster plugin.TValue[*mqlDigitaloceanKubernetesCluster]
+}
+
+// createDigitaloceanInsightsAlertInstance creates a new instance of this resource
+func createDigitaloceanInsightsAlertInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDigitaloceanInsightsAlertInstance{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("digitalocean.insights.alertInstance", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDigitaloceanInsightsAlertInstance) MqlName() string {
+	return "digitalocean.insights.alertInstance"
+}
+
+func (c *mqlDigitaloceanInsightsAlertInstance) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDigitaloceanInsightsAlertInstance) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlDigitaloceanInsightsAlertInstance) GetSeverity() *plugin.TValue[string] {
+	return &c.Severity
+}
+
+func (c *mqlDigitaloceanInsightsAlertInstance) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlDigitaloceanInsightsAlertInstance) GetResourceUrn() *plugin.TValue[string] {
+	return &c.ResourceUrn
+}
+
+func (c *mqlDigitaloceanInsightsAlertInstance) GetValue() *plugin.TValue[float64] {
+	return &c.Value
+}
+
+func (c *mqlDigitaloceanInsightsAlertInstance) GetTriggeredAt() *plugin.TValue[*time.Time] {
+	return &c.TriggeredAt
+}
+
+func (c *mqlDigitaloceanInsightsAlertInstance) GetLastTriggeredAt() *plugin.TValue[*time.Time] {
+	return &c.LastTriggeredAt
+}
+
+func (c *mqlDigitaloceanInsightsAlertInstance) GetResolvedAt() *plugin.TValue[*time.Time] {
+	return &c.ResolvedAt
+}
+
+func (c *mqlDigitaloceanInsightsAlertInstance) GetLastNotifiedAt() *plugin.TValue[*time.Time] {
+	return &c.LastNotifiedAt
+}
+
+func (c *mqlDigitaloceanInsightsAlertInstance) GetRule() *plugin.TValue[*mqlDigitaloceanInsightsAlertRule] {
+	return plugin.GetOrCompute[*mqlDigitaloceanInsightsAlertRule](&c.Rule, func() (*mqlDigitaloceanInsightsAlertRule, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.insights.alertInstance", c.__id, "rule")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanInsightsAlertRule), nil
+			}
+		}
+
+		return c.rule()
+	})
+}
+
+func (c *mqlDigitaloceanInsightsAlertInstance) GetDroplet() *plugin.TValue[*mqlDigitaloceanDroplet] {
+	return plugin.GetOrCompute[*mqlDigitaloceanDroplet](&c.Droplet, func() (*mqlDigitaloceanDroplet, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.insights.alertInstance", c.__id, "droplet")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanDroplet), nil
+			}
+		}
+
+		return c.droplet()
+	})
+}
+
+func (c *mqlDigitaloceanInsightsAlertInstance) GetDatabase() *plugin.TValue[*mqlDigitaloceanDatabase] {
+	return plugin.GetOrCompute[*mqlDigitaloceanDatabase](&c.Database, func() (*mqlDigitaloceanDatabase, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.insights.alertInstance", c.__id, "database")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanDatabase), nil
+			}
+		}
+
+		return c.database()
+	})
+}
+
+func (c *mqlDigitaloceanInsightsAlertInstance) GetKubernetesCluster() *plugin.TValue[*mqlDigitaloceanKubernetesCluster] {
+	return plugin.GetOrCompute[*mqlDigitaloceanKubernetesCluster](&c.KubernetesCluster, func() (*mqlDigitaloceanKubernetesCluster, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.insights.alertInstance", c.__id, "kubernetesCluster")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanKubernetesCluster), nil
+			}
+		}
+
+		return c.kubernetesCluster()
+	})
+}
+
+// mqlDigitaloceanSignalsExport for the digitalocean.signals.export resource
+type mqlDigitaloceanSignalsExport struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDigitaloceanSignalsExportInternal it will be used here
+	Id                   plugin.TValue[string]
+	Status               plugin.TValue[string]
+	EnvironmentId        plugin.TValue[string]
+	HostedAgentConfig    plugin.TValue[*mqlDigitaloceanHostedAgentConfig]
+	FilterSessionIds     plugin.TValue[[]any]
+	FilterSignalTypes    plugin.TValue[[]any]
+	FilterSignalCategory plugin.TValue[string]
+	FilterSignalLayer    plugin.TValue[string]
+	FilterConcerning     plugin.TValue[bool]
+	FilterStartAt        plugin.TValue[*time.Time]
+	FilterEndAt          plugin.TValue[*time.Time]
+	CreatedAt            plugin.TValue[*time.Time]
+	CompletedAt          plugin.TValue[*time.Time]
+	ExpiresAt            plugin.TValue[*time.Time]
+}
+
+// createDigitaloceanSignalsExport creates a new instance of this resource
+func createDigitaloceanSignalsExport(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDigitaloceanSignalsExport{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("digitalocean.signals.export", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDigitaloceanSignalsExport) MqlName() string {
+	return "digitalocean.signals.export"
+}
+
+func (c *mqlDigitaloceanSignalsExport) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDigitaloceanSignalsExport) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlDigitaloceanSignalsExport) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlDigitaloceanSignalsExport) GetEnvironmentId() *plugin.TValue[string] {
+	return &c.EnvironmentId
+}
+
+func (c *mqlDigitaloceanSignalsExport) GetHostedAgentConfig() *plugin.TValue[*mqlDigitaloceanHostedAgentConfig] {
+	return plugin.GetOrCompute[*mqlDigitaloceanHostedAgentConfig](&c.HostedAgentConfig, func() (*mqlDigitaloceanHostedAgentConfig, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.signals.export", c.__id, "hostedAgentConfig")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanHostedAgentConfig), nil
+			}
+		}
+
+		return c.hostedAgentConfig()
+	})
+}
+
+func (c *mqlDigitaloceanSignalsExport) GetFilterSessionIds() *plugin.TValue[[]any] {
+	return &c.FilterSessionIds
+}
+
+func (c *mqlDigitaloceanSignalsExport) GetFilterSignalTypes() *plugin.TValue[[]any] {
+	return &c.FilterSignalTypes
+}
+
+func (c *mqlDigitaloceanSignalsExport) GetFilterSignalCategory() *plugin.TValue[string] {
+	return &c.FilterSignalCategory
+}
+
+func (c *mqlDigitaloceanSignalsExport) GetFilterSignalLayer() *plugin.TValue[string] {
+	return &c.FilterSignalLayer
+}
+
+func (c *mqlDigitaloceanSignalsExport) GetFilterConcerning() *plugin.TValue[bool] {
+	return &c.FilterConcerning
+}
+
+func (c *mqlDigitaloceanSignalsExport) GetFilterStartAt() *plugin.TValue[*time.Time] {
+	return &c.FilterStartAt
+}
+
+func (c *mqlDigitaloceanSignalsExport) GetFilterEndAt() *plugin.TValue[*time.Time] {
+	return &c.FilterEndAt
+}
+
+func (c *mqlDigitaloceanSignalsExport) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlDigitaloceanSignalsExport) GetCompletedAt() *plugin.TValue[*time.Time] {
+	return &c.CompletedAt
+}
+
+func (c *mqlDigitaloceanSignalsExport) GetExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.ExpiresAt
+}
+
+// mqlDigitaloceanSignalsDeletion for the digitalocean.signals.deletion resource
+type mqlDigitaloceanSignalsDeletion struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDigitaloceanSignalsDeletionInternal it will be used here
+	Id                plugin.TValue[string]
+	Type              plugin.TValue[string]
+	Status            plugin.TValue[string]
+	EnvironmentId     plugin.TValue[string]
+	HostedAgentConfig plugin.TValue[*mqlDigitaloceanHostedAgentConfig]
+	CreatedAt         plugin.TValue[*time.Time]
+	StartedAt         plugin.TValue[*time.Time]
+	CompletedAt       plugin.TValue[*time.Time]
+}
+
+// createDigitaloceanSignalsDeletion creates a new instance of this resource
+func createDigitaloceanSignalsDeletion(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDigitaloceanSignalsDeletion{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("digitalocean.signals.deletion", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDigitaloceanSignalsDeletion) MqlName() string {
+	return "digitalocean.signals.deletion"
+}
+
+func (c *mqlDigitaloceanSignalsDeletion) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDigitaloceanSignalsDeletion) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlDigitaloceanSignalsDeletion) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlDigitaloceanSignalsDeletion) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlDigitaloceanSignalsDeletion) GetEnvironmentId() *plugin.TValue[string] {
+	return &c.EnvironmentId
+}
+
+func (c *mqlDigitaloceanSignalsDeletion) GetHostedAgentConfig() *plugin.TValue[*mqlDigitaloceanHostedAgentConfig] {
+	return plugin.GetOrCompute[*mqlDigitaloceanHostedAgentConfig](&c.HostedAgentConfig, func() (*mqlDigitaloceanHostedAgentConfig, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.signals.deletion", c.__id, "hostedAgentConfig")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanHostedAgentConfig), nil
+			}
+		}
+
+		return c.hostedAgentConfig()
+	})
+}
+
+func (c *mqlDigitaloceanSignalsDeletion) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlDigitaloceanSignalsDeletion) GetStartedAt() *plugin.TValue[*time.Time] {
+	return &c.StartedAt
+}
+
+func (c *mqlDigitaloceanSignalsDeletion) GetCompletedAt() *plugin.TValue[*time.Time] {
+	return &c.CompletedAt
 }
 
 // mqlDigitaloceanAgentDataWorkspace for the digitalocean.agentData.workspace resource
