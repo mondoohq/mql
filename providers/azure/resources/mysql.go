@@ -720,7 +720,7 @@ func (a *mqlAzureSubscriptionMySqlServiceFlexibleServer) getServer() (*flexible.
 		}
 		resp, err := client.Get(context.Background(), resourceID.ResourceGroup, name, nil)
 		if err != nil {
-			a.getErr = err
+			a.getErr = classifyAzureRefusal(err, "Microsoft.DBforMySQL/flexibleServers/read")
 			return
 		}
 		a.getResp = &resp.Server
