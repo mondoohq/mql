@@ -106311,7 +106311,9 @@ func (c *mqlGcpProjectArtifactRegistryServiceRepository) GetSizeBytes() *plugin.
 }
 
 func (c *mqlGcpProjectArtifactRegistryServiceRepository) GetRegistryUri() *plugin.TValue[string] {
-	return &c.RegistryUri
+	return plugin.GetOrCompute[string](&c.RegistryUri, func() (string, error) {
+		return c.registryUri()
+	})
 }
 
 func (c *mqlGcpProjectArtifactRegistryServiceRepository) GetSatisfiesPzs() *plugin.TValue[bool] {
@@ -106331,7 +106333,19 @@ func (c *mqlGcpProjectArtifactRegistryServiceRepository) GetVulnerabilityScannin
 }
 
 func (c *mqlGcpProjectArtifactRegistryServiceRepository) GetCleanupPolicies() *plugin.TValue[[]any] {
-	return &c.CleanupPolicies
+	return plugin.GetOrCompute[[]any](&c.CleanupPolicies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.artifactRegistryService.repository", c.__id, "cleanupPolicies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.cleanupPolicies()
+	})
 }
 
 func (c *mqlGcpProjectArtifactRegistryServiceRepository) GetFormatConfig() *plugin.TValue[*mqlGcpProjectArtifactRegistryServiceRepositoryFormatConfig] {

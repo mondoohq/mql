@@ -1,7 +1,7 @@
 {
   "provider": "gcp",
   "version": "14.21.1",
-  "generated_at": "2026-12-21T07:49:34-08:00",
+  "generated_at": "2026-12-21T16:26:34+01:00",
   "permissions": [
     "accessapproval.settings.get",
     "agentidentity.authProviders.getIamPolicy",
@@ -67,6 +67,7 @@
     "alloydb.users.list",
     "apikeys.keys.list",
     "artifactregistry.packages.list",
+    "artifactregistry.repositories.get",
     "artifactregistry.repositories.getIamPolicy",
     "artifactregistry.repositories.list",
     "artifactregistry.versions.list",
@@ -823,6 +824,12 @@
       "permission": "artifactregistry.packages.list",
       "service": "artifactregistry",
       "action": "ListPackages",
+      "source_file": "artifactregistry.go"
+    },
+    {
+      "permission": "artifactregistry.repositories.get",
+      "service": "artifactregistry",
+      "action": "GetRepository",
       "source_file": "artifactregistry.go"
     },
     {

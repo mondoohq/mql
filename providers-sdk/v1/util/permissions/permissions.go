@@ -1382,7 +1382,8 @@ var gcpPermissionOverrides = map[string]map[string]string{
 		"GetIamPolicy":       "secretmanager.secrets.getIamPolicy",
 	},
 	"artifactregistry": {
-		"GetIamPolicy": "artifactregistry.repositories.getIamPolicy",
+		"GetIamPolicy":  "artifactregistry.repositories.getIamPolicy",
+		"GetRepository": "artifactregistry.repositories.get",
 	},
 	"privateca": {
 		// CA pool IAM policy reads use the caPools.getIamPolicy permission; the

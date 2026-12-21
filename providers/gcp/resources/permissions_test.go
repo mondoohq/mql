@@ -105,6 +105,7 @@ var validatedGCPPermissions = []string{
 	"alloydb.users.list",
 	"apikeys.keys.list",
 	"artifactregistry.packages.list",
+	"artifactregistry.repositories.get",
 	"artifactregistry.repositories.getIamPolicy",
 	"artifactregistry.repositories.list",
 	"artifactregistry.versions.list",

@@ -4,11 +4,19 @@
 package resources
 
 import (
+	"errors"
 	"testing"
 	"time"
 
 	"cloud.google.com/go/artifactregistry/apiv1/artifactregistrypb"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/utils/syncx"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -141,5 +149,84 @@ func TestTimestampAsTimePtrFromVulnScanConfig(t *testing.T) {
 		result := timestampAsTimePtrFromVulnScanConfig(cfg)
 		assert.NotNil(t, result)
 		assert.Equal(t, time.Date(2025, 1, 15, 12, 0, 0, 0, time.UTC), *result)
+	})
+}
+
+// repositoryWithDetail is a listed repository whose repositories.get answer
+// (or error) is already loaded.
+func repositoryWithDetail(t *testing.T, detail *artifactregistrypb.Repository, detailErr error) *mqlGcpProjectArtifactRegistryServiceRepository {
+	t.Helper()
+	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}, Callback: &testCallbacks{}}
+	// Measured: repositories.list for a Docker repository with a cleanup
+	// policy, 2026-12-21. It carried neither registryUri nor cleanupPolicies.
+	repo, err := newArtifactRegistryRepository(runtime, testProjectId, &artifactregistrypb.Repository{
+		Name:   "projects/test-project/locations/us-central1/repositories/repo-1",
+		Format: artifactregistrypb.Repository_DOCKER,
+	})
+	require.NoError(t, err)
+	repo.detail, repo.detailErr = detail, detailErr
+	repo.detailLoaded.Store(true)
+	return repo
+}
+
+func TestArtifactRegistryRepositoryDetailFields(t *testing.T) {
+	t.Cleanup(func() { plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)})) })
+
+	// Measured: repositories.get for the same repository.
+	t.Run("from repositories.get", func(t *testing.T) {
+		repo := repositoryWithDetail(t, &artifactregistrypb.Repository{
+			Name:        "projects/test-project/locations/us-central1/repositories/repo-1",
+			RegistryUri: "us-central1-docker.pkg.dev/test-project/repo-1",
+			CleanupPolicies: map[string]*artifactregistrypb.CleanupPolicy{
+				"delete-old": {
+					Id:     "delete-old",
+					Action: artifactregistrypb.CleanupPolicy_DELETE,
+					ConditionType: &artifactregistrypb.CleanupPolicy_Condition{
+						Condition: &artifactregistrypb.CleanupPolicyCondition{},
+					},
+				},
+			},
+		}, nil)
+
+		uri := repo.GetRegistryUri()
+		require.NoError(t, uri.Error)
+		assert.Equal(t, "us-central1-docker.pkg.dev/test-project/repo-1", uri.Data)
+
+		policies := repo.GetCleanupPolicies()
+		require.NoError(t, policies.Error)
+		require.Len(t, policies.Data, 1)
+		assert.Equal(t, "DELETE", policies.Data[0].(*mqlGcpProjectArtifactRegistryServiceRepositoryCleanupPolicy).Action.Data)
+	})
+
+	// Synthetic: no target refused repositories.get.
+	denied := status.Error(codes.PermissionDenied, "Permission 'artifactregistry.repositories.get' denied")
+	t.Run("refused without structured errors", func(t *testing.T) {
+		plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)}))
+		repo := repositoryWithDetail(t, nil, denied)
+		uri := repo.GetRegistryUri()
+		require.NoError(t, uri.Error)
+		assert.True(t, uri.IsNull())
+		policies := repo.GetCleanupPolicies()
+		require.NoError(t, policies.Error)
+		assert.True(t, policies.IsNull())
+	})
+
+	t.Run("refused with structured errors", func(t *testing.T) {
+		plugin.ReadFeatures([]byte(mql.Features{byte(mql.StructuredErrors)}))
+		repo := repositoryWithDetail(t, nil, denied)
+		uri := repo.GetRegistryUri()
+		require.Error(t, uri.Error)
+		assert.True(t, errors.Is(uri.Error, llx.ErrForbidden))
+		policies := repo.GetCleanupPolicies()
+		require.Error(t, policies.Error)
+		assert.True(t, errors.Is(policies.Error, llx.ErrForbidden))
+	})
+
+	t.Run("other errors are returned", func(t *testing.T) {
+		plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)}))
+		boom := errors.New("boom")
+		repo := repositoryWithDetail(t, nil, boom)
+		uri := repo.GetRegistryUri()
+		assert.ErrorIs(t, uri.Error, boom)
 	})
 }
