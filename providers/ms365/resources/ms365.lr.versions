@@ -2511,6 +2511,7 @@ ms365.teams.clientConfig.allowResourceAccountSendMessage 13.2.2
 ms365.teams.clientConfig.allowScopedPeopleSearchandAccess 13.2.2
 ms365.teams.clientConfig.allowShareFile 13.2.2
 ms365.teams.clientConfig.allowSkypeBusinessInterop 13.2.2
+ms365.teams.clientConfig.allowedChannelEmailSenderDomains 14.9.3
 ms365.teams.clientConfig.contentPin 13.2.2
 ms365.teams.clientConfiguration 13.2.2
 ms365.teams.csTeamsClientConfiguration 9.0.0

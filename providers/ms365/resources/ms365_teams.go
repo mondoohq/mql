@@ -11,6 +11,7 @@ import (
 	"io"
 	"strings"
 	"sync"
+	"unicode"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
 	"go.mondoo.com/mql/llx"
@@ -164,6 +165,40 @@ type CsTeamsClientConfig struct {
 	ContentPin                       string `json:"ContentPin"`
 	AllowResourceAccountSendMessage  bool   `json:"AllowResourceAccountSendMessage"`
 	AllowScopedPeopleSearchandAccess bool   `json:"AllowScopedPeopleSearchandAccess"`
+	// RestrictedSenderList is a semicolon-separated string of the domains
+	// allowed to send email into channels. It is kept raw so a null, a
+	// string and an array all decode.
+	RestrictedSenderList json.RawMessage `json:"RestrictedSenderList"`
+}
+
+// parseRestrictedSenderList turns the RestrictedSenderList value into a list
+// of domains. It returns nil when the property is absent, and an empty list
+// when it is null or empty, which means any domain may send email into a
+// channel. Domains are separated by semicolons; commas and whitespace are
+// accepted as well, and an array of such strings is flattened.
+func parseRestrictedSenderList(raw json.RawMessage) ([]string, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	var values []*string
+	var single *string
+	if err := json.Unmarshal(raw, &single); err == nil {
+		values = []*string{single}
+	} else if err := json.Unmarshal(raw, &values); err != nil {
+		return nil, fmt.Errorf("cannot decode RestrictedSenderList: %w", err)
+	}
+
+	domains := []string{}
+	for _, v := range values {
+		if v == nil {
+			continue
+		}
+		parts := strings.FieldsFunc(*v, func(r rune) bool {
+			return r == ';' || r == ',' || unicode.IsSpace(r)
+		})
+		domains = append(domains, parts...)
+	}
+	return domains, nil
 }
 
 type CsTeamsMessagingPolicy struct {
@@ -173,6 +208,15 @@ type CsTeamsMessagingPolicy struct {
 	AllowOwnerDeleteMessage       bool   `json:"AllowOwnerDeleteMessage"`
 	AllowUserDeleteChat           bool   `json:"AllowUserDeleteChat"`
 	ReadReceiptsEnabledType       string `json:"ReadReceiptsEnabledType"`
+}
+
+// restrictedSenderDomainsData reports an absent RestrictedSenderList as null
+// rather than as an empty list.
+func restrictedSenderDomainsData(domains []string) *llx.RawData {
+	if domains == nil {
+		return llx.NilData
+	}
+	return llx.ArrayData(llx.TArr2Raw(domains), types.String)
 }
 
 type mqlMs365TeamsInternal struct {
@@ -265,6 +309,10 @@ func (r *mqlMs365Teams) gatherTeamsReport() error {
 		if err == nil {
 			err = json.Unmarshal(raw, clientConfig)
 		}
+		var restrictedSenders []string
+		if err == nil {
+			restrictedSenders, err = parseRestrictedSenderList(clientConfig.RestrictedSenderList)
+		}
 		if err != nil {
 			// a decode failure must surface as an error rather than reporting a
 			// zero-value config (all false/"") as if it were the real client state
@@ -285,6 +333,7 @@ func (r *mqlMs365Teams) gatherTeamsReport() error {
 					"contentPin":                       llx.StringData(clientConfig.ContentPin),
 					"allowResourceAccountSendMessage":  llx.BoolData(clientConfig.AllowResourceAccountSendMessage),
 					"allowScopedPeopleSearchandAccess": llx.BoolData(clientConfig.AllowScopedPeopleSearchandAccess),
+					"allowedChannelEmailSenderDomains": restrictedSenderDomainsData(restrictedSenders),
 				})
 			if mqlClientConfigErr != nil {
 				r.ClientConfiguration = plugin.TValue[*mqlMs365TeamsClientConfig]{State: plugin.StateIsSet, Error: mqlClientConfigErr}

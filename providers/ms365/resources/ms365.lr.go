@@ -7670,6 +7670,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ms365.teams.clientConfig.allowScopedPeopleSearchandAccess": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMs365TeamsClientConfig).GetAllowScopedPeopleSearchandAccess()).ToDataRes(types.Bool)
 	},
+	"ms365.teams.clientConfig.allowedChannelEmailSenderDomains": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365TeamsClientConfig).GetAllowedChannelEmailSenderDomains()).ToDataRes(types.Array(types.String))
+	},
 	"ms365.teams.tenantFederationConfig.identity": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMs365TeamsTenantFederationConfig).GetIdentity()).ToDataRes(types.String)
 	},
@@ -17837,6 +17840,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ms365.teams.clientConfig.allowScopedPeopleSearchandAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMs365TeamsClientConfig).AllowScopedPeopleSearchandAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ms365.teams.clientConfig.allowedChannelEmailSenderDomains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365TeamsClientConfig).AllowedChannelEmailSenderDomains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"ms365.teams.tenantFederationConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -43385,6 +43392,7 @@ type mqlMs365TeamsClientConfig struct {
 	ContentPin                       plugin.TValue[string]
 	AllowResourceAccountSendMessage  plugin.TValue[bool]
 	AllowScopedPeopleSearchandAccess plugin.TValue[bool]
+	AllowedChannelEmailSenderDomains plugin.TValue[[]any]
 }
 
 // createMs365TeamsClientConfig creates a new instance of this resource
@@ -43465,6 +43473,10 @@ func (c *mqlMs365TeamsClientConfig) GetAllowResourceAccountSendMessage() *plugin
 
 func (c *mqlMs365TeamsClientConfig) GetAllowScopedPeopleSearchandAccess() *plugin.TValue[bool] {
 	return &c.AllowScopedPeopleSearchandAccess
+}
+
+func (c *mqlMs365TeamsClientConfig) GetAllowedChannelEmailSenderDomains() *plugin.TValue[[]any] {
+	return &c.AllowedChannelEmailSenderDomains
 }
 
 // mqlMs365TeamsTenantFederationConfig for the ms365.teams.tenantFederationConfig resource
