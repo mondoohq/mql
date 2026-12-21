@@ -67,6 +67,16 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 		}
 	}
 
+	profile := ""
+	if v, ok := flags[connection.OPTION_PROFILE]; ok && len(v.Value) != 0 {
+		profile = string(v.Value)
+	}
+	// Read the Scaleway CLI config here, on the machine that runs the CLI,
+	// so the API key and its endpoints travel with the inventory.
+	if err := connection.ApplyCLIProfile(conf, profile); err != nil {
+		return nil, err
+	}
+
 	asset := &inventory.Asset{
 		Name:        "Scaleway",
 		Connections: []*inventory.Config{conf},

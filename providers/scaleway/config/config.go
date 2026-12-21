@@ -38,7 +38,10 @@ Authenticate with a Scaleway API key (access key and secret key):
 
   cnspec shell scaleway --access-key SCW... --secret-key <secret>
 
-You can also set the %s and %s environment variables. The
+You can also set the %s and %s environment variables, or
+log in with the Scaleway CLI (scw init): without a key, the provider reads the
+active profile of the CLI's config file (~/.config/scw/config.yaml, or
+SCW_CONFIG_PATH). Select another profile with --profile or SCW_PROFILE. The
 organization is read from --organization-id or %s, and
 otherwise from the bearer of the API key. Restrict the zones and regions
 queried with --zones fr-par-1,nl-ams-1 and --regions fr-par,nl-ams.
@@ -70,6 +73,12 @@ queried with --zones fr-par-1,nl-ams-1 and --regions fr-par,nl-ams.
 					Type:    plugin.FlagType_String,
 					Default: "",
 					Desc:    "Default Scaleway project ID (env: SCW_DEFAULT_PROJECT_ID)",
+				},
+				{
+					Long:    connection.OPTION_PROFILE,
+					Type:    plugin.FlagType_String,
+					Default: "",
+					Desc:    "Scaleway CLI profile to read the API key and defaults from (env: SCW_PROFILE)",
 				},
 				{
 					Long: connection.OPTION_ZONES,
