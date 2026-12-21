@@ -391,6 +391,7 @@ digitalocean.database.createdAt 13.0.1
 digitalocean.database.dashboardConnectionHost 14.0.3
 digitalocean.database.dashboardConnectionPort 14.0.3
 digitalocean.database.dashboardConnectionSslEnabled 14.0.3
+digitalocean.database.databaseNames 14.15.2
 digitalocean.database.dbNames 13.1.7
 digitalocean.database.destructiveActionsRequireName 14.0.3
 digitalocean.database.engine 13.0.1
@@ -413,6 +414,14 @@ digitalocean.database.firewallRule.uuid 14.11.2
 digitalocean.database.firewallRule.value 14.11.2
 digitalocean.database.firewallRules 13.0.1
 digitalocean.database.id 13.0.1
+digitalocean.database.index 14.15.2
+digitalocean.database.index.health 14.15.2
+digitalocean.database.index.name 14.15.2
+digitalocean.database.index.replicaCount 14.15.2
+digitalocean.database.index.shardCount 14.15.2
+digitalocean.database.index.sizeBytes 14.15.2
+digitalocean.database.index.status 14.15.2
+digitalocean.database.indexes 14.15.2
 digitalocean.database.internetReachable 13.7.1
 digitalocean.database.latestBackupAt 13.2.1
 digitalocean.database.logsink 13.15.2
@@ -567,6 +576,7 @@ digitalocean.droplet.baseImage 13.1.7
 digitalocean.droplet.createdAt 13.0.1
 digitalocean.droplet.disk 13.0.1
 digitalocean.droplet.dropletSize 13.13.2
+digitalocean.droplet.estimatedReclaimAt 14.15.2
 digitalocean.droplet.exposure 13.7.1
 digitalocean.droplet.features 13.0.1
 digitalocean.droplet.firewalls 13.0.2
@@ -1382,6 +1392,8 @@ digitalocean.nfs.accessPoints 13.8.2
 digitalocean.nfs.createdAt 13.4.2
 digitalocean.nfs.host 13.4.2
 digitalocean.nfs.id 13.4.2
+digitalocean.nfs.kubernetesCluster 14.15.2
+digitalocean.nfs.managerUrn 14.15.2
 digitalocean.nfs.mountPath 13.4.2
 digitalocean.nfs.name 13.4.2
 digitalocean.nfs.performanceTier 13.4.2

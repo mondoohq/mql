@@ -555,3 +555,84 @@ func (r *mqlDigitaloceanDatabaseTopic) cleanupPolicy() (string, error) {
 	}
 	return cfg.CleanupPolicy, nil
 }
+
+// databaseEngineHasLogicalDatabases reports whether a cluster of the engine
+// holds logical databases. The API documents that Caching (Redis) and Valkey
+// clusters have no database management; Kafka holds topics and OpenSearch
+// indexes, which are listed separately.
+func databaseEngineHasLogicalDatabases(engine string) bool {
+	switch engine {
+	case "redis", "valkey", "kafka", "opensearch":
+		return false
+	}
+	return true
+}
+
+func (r *mqlDigitaloceanDatabase) databaseNames() ([]any, error) {
+	if !databaseEngineHasLogicalDatabases(r.Engine.Data) {
+		return []any{}, nil
+	}
+	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
+	client := conn.Client()
+	dbID := r.Id.Data
+	dbs, err := paginate(context.Background(), func(ctx context.Context, opt *godo.ListOptions) ([]godo.DatabaseDB, *godo.Response, error) {
+		return client.Databases.ListDBs(ctx, dbID, opt)
+	})
+	if err != nil {
+		return nil, classifyDoError(err)
+	}
+	out := make([]any, 0, len(dbs))
+	for _, d := range dbs {
+		if d.Name != "" {
+			out = append(out, d.Name)
+		}
+	}
+	return out, nil
+}
+
+// databaseIndexArgs maps an OpenSearch index to its MQL fields. The
+// cross-cluster replication leader and the creation time are left out: the
+// API documents the creation time under a key the SDK does not decode.
+func databaseIndexArgs(dbID string, ix *godo.DatabaseIndex) (map[string]*llx.RawData, error) {
+	id, err := resourceID("digitalocean.database.index", dbID, ix.IndexName)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]*llx.RawData{
+		"__id":         llx.StringData(id),
+		"name":         llx.StringData(ix.IndexName),
+		"health":       llx.StringData(ix.Health),
+		"status":       llx.StringData(ix.Status),
+		"shardCount":   llx.IntData(int64(ix.NumberofShards)),
+		"replicaCount": llx.IntData(int64(ix.NumberofReplicas)),
+		"sizeBytes":    llx.IntData(ix.Size),
+	}, nil
+}
+
+func (r *mqlDigitaloceanDatabase) indexes() ([]any, error) {
+	if r.Engine.Data != "opensearch" {
+		return []any{}, nil
+	}
+	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
+	client := conn.Client()
+	dbID := r.Id.Data
+	indexes, err := paginate(context.Background(), func(ctx context.Context, opt *godo.ListOptions) ([]godo.DatabaseIndex, *godo.Response, error) {
+		return client.Databases.ListIndexes(ctx, dbID, opt)
+	})
+	if err != nil {
+		return nil, classifyDoError(err)
+	}
+	out := make([]any, 0, len(indexes))
+	for i := range indexes {
+		args, err := databaseIndexArgs(dbID, &indexes[i])
+		if err != nil {
+			return nil, err
+		}
+		res, err := CreateResource(r.MqlRuntime, "digitalocean.database.index", args)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
+}

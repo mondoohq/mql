@@ -60,6 +60,7 @@ func (r *mqlDigitalocean) nfsShares() ([]any, error) {
 					"host":            llx.StringData(s.Host),
 					"mountPath":       llx.StringData(s.MountPath),
 					"vpcIds":          llx.ArrayData(vpcIDs, types.String),
+					"managerUrn":      llx.StringData(s.ManagerURN),
 					"createdAt":       llx.TimeDataPtr(createdAt),
 				})
 				if err != nil {
@@ -82,6 +83,29 @@ func (r *mqlDigitalocean) nfsShares() ([]any, error) {
 
 func (r *mqlDigitaloceanNfs) id() (string, error) {
 	return "digitalocean.nfs/" + r.Id.Data, nil
+}
+
+// kubernetesCluster resolves the cluster named by the share's manager URN.
+// A share managed by anything else, or by nothing, reads null.
+func (r *mqlDigitaloceanNfs) kubernetesCluster() (*mqlDigitaloceanKubernetesCluster, error) {
+	kind, id := urnTarget(r.ManagerUrn.Data)
+	if kind != "kubernetes" || id == "" {
+		r.KubernetesCluster.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	parent, err := parentDigitalocean(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	c, err := parent.kubernetesClusterByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if c == nil {
+		r.KubernetesCluster.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return c, nil
 }
 
 func (r *mqlDigitaloceanNfs) vpcs() ([]any, error) {

@@ -338,6 +338,8 @@ digitalocean.droplet @defaults("id name status") {
   backups() []digitalocean.image
   // Snapshots taken of this droplet
   snapshots() []digitalocean.snapshot
+  // Time a spot droplet is estimated to be reclaimed; null when no reclaim is scheduled
+  estimatedReclaimAt() time
 }
 
 // DigitalOcean MicroDroplet
@@ -1650,6 +1652,15 @@ digitalocean.database @defaults("id name engine") {
   //
   // Empty for other engines.
   topics() []digitalocean.database.topic
+  // Names of the logical databases on the cluster
+  //
+  // Empty for Caching (Redis), Valkey, Kafka, and OpenSearch clusters, which
+  // hold no logical databases.
+  databaseNames() []string
+  // Indexes on the cluster (OpenSearch only)
+  //
+  // Empty for other engines.
+  indexes() []digitalocean.database.index
 }
 
 // Trusted source of a DigitalOcean managed database cluster
@@ -1711,6 +1722,27 @@ private digitalocean.database.event @defaults("eventType createdAt") {
   eventType string
   // Time the event was recorded; null when the API reports no parseable time
   createdAt time
+}
+
+// OpenSearch index on a managed database cluster
+private digitalocean.database.index @defaults("name health status") {
+  // Index name
+  name string
+  // Index health
+  //
+  // One of green, yellow, red, red*, or unknown. red means a primary shard
+  // is unassigned and some data is unavailable.
+  health string
+  // Index status, one of open, close, none, or unknown
+  status string
+  // Number of primary shards
+  shardCount int
+  // Number of replicas of each primary shard
+  //
+  // 0 means the index keeps a single copy of its data.
+  replicaCount int
+  // Size of the index, in bytes
+  sizeBytes int
 }
 
 // Topic on a DigitalOcean managed Kafka cluster
@@ -4394,6 +4426,10 @@ digitalocean.nfs @defaults("id name region status") {
   mountPath string
   // UUIDs of the VPCs the share is reachable from
   vpcIds []string
+  // URN of the resource that manages the share, for example do:kubernetes:<uuid>; empty when nothing manages it
+  managerUrn string
+  // Kubernetes cluster that manages the share; null when the share is not managed by a cluster or the cluster is no longer listed
+  kubernetesCluster() digitalocean.kubernetes.cluster
   // VPCs the share is reachable from
   vpcs() []digitalocean.vpc
   // Access points that export the share to clients
