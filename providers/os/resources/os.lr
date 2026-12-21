@@ -14672,7 +14672,8 @@ processes {
 // Without administrative rights only the scanning user's own processes are
 // visible. On Linux, a Java application server that a JVM runs (Tomcat,
 // TomEE, WildFly, Jetty, Payara, GlassFish, Open Liberty) is listed as an
-// entry of its own, by its launcher archive, besides the `java` entry of the
+// entry of its own, by the archive of the installation that identifies its
+// release (for Tomcat `lib/catalina.jar`), besides the `java` entry of the
 // JVM.
 runningBinaries {
   []binary
@@ -14690,8 +14691,9 @@ runningBinaries {
 private binary @defaults("path name version") {
   // Path to the executable
   //
-  // For a Java application server that a JVM runs, the launcher archive the
-  // JVM was started with, such as `bootstrap.jar` of Tomcat.
+  // For a Java application server that a JVM runs, the archive of the
+  // installation that identifies its release, such as `lib/catalina.jar` of
+  // Tomcat.
   path string
   // Name of the software the binary belongs to
   //

@@ -24,9 +24,10 @@ import (
 // the JVM, which says nothing about the server it hosts. The server is
 // installed from an archive that no package owns, and its command line names
 // it. For every running java process the command line is read, and a known
-// server it starts becomes an entry of its own, by the launcher archive the
-// JVM was started with. That archive is a file of the running process in the
-// same sense as the JVM: it is what the process was started from.
+// server it starts becomes an entry of its own, by the archive of the
+// installation that identifies its release (for Tomcat lib/catalina.jar), so
+// that its digest can be looked up. A launcher such as jboss-modules.jar is
+// shared by several releases and identifies the launcher, not the server.
 //
 // Only the arguments on the command line are read: --class-path=<path>,
 // @argfiles and the options of the JDK_JAVA_OPTIONS environment variable are
@@ -181,7 +182,7 @@ func javaServerBinaries(conn shared.Connection, bins []Binary) []Binary {
 	return hostedJavaServers(fs, parseJavaProcs(bytes.NewReader(out), pids))
 }
 
-// hostedJavaServers groups the servers the processes run by launcher archive:
+// hostedJavaServers groups the servers the processes run by that archive:
 // the JVMs of one installation are one entry.
 func hostedJavaServers(afs afero.Fs, procs []javaProc) []Binary {
 	// one reader for the scan: 40 JVMs of one Tomcat read its files once
@@ -222,8 +223,8 @@ const (
 )
 
 // matchJavaServer decides whether the process runs a known Java application
-// server. It returns the launcher archive of the installation, which the
-// entry is reported at, and what the installation identifies as. Order
+// server. It returns the archive of the installation that identifies its
+// release, which the entry is reported at, and what the installation identifies as. Order
 // matters: TomEE is a Tomcat with an agent.
 func matchJavaServer(fs *javaFS, p javaProc) (entry string, id Identity, ok bool) {
 	if len(p.Args) < 2 {
@@ -326,7 +327,10 @@ func matchTomEE(fs *javaFS, p javaProc, args []string) (string, Identity, bool) 
 	// (10.3.0), but very old TomEE 1.x shipped an openejb-core numbered
 	// differently. So it only counts when a tomee-catalina jar of the same
 	// version sits beside it (tomee-catalina-10.3.0.jar is there in 10.3.0);
-	// otherwise the entry is tomee with no version.
+	// otherwise the entry is tomee with no version. The entry is that
+	// tomee-catalina jar, which identifies the release; without it there is
+	// nothing release-specific to report, and the entry falls back to
+	// bin/bootstrap.jar so that it still exists.
 	lib := path.Join(home, "lib")
 	core := ""
 	for _, n := range fs.readDir(lib) {
@@ -343,6 +347,7 @@ func matchTomEE(fs *javaFS, p javaProc, args []string) (string, Identity, bool) 
 	}
 	if version != "" && fs.regular(path.Join(lib, "tomee-catalina-"+version+".jar")) {
 		id.setVersion(version)
+		return path.Join(lib, "tomee-catalina-"+version+".jar"), id, true
 	}
 	return path.Join(home, "bin/bootstrap.jar"), id, true
 }
@@ -366,7 +371,7 @@ func matchTomcat(fs *javaFS, p javaProc, args []string) (string, Identity, bool)
 		}
 		id.setVersion(strings.Join(parts, "."))
 	}
-	return path.Join(home, "bin/bootstrap.jar"), id, true
+	return catalina, id, true
 }
 
 func matchWildFly(fs *javaFS, p javaProc, args []string) (string, Identity, bool) {
@@ -393,21 +398,24 @@ func matchWildFly(fs *javaFS, p javaProc, args []string) (string, Identity, bool
 	id := Identity{Name: "wildfly", Vendor: "Red Hat"}
 	// Not the jars under org/jboss/as/version or org/jboss/as/server: they
 	// carry the version of WildFly Core, 34.0.1 inside WildFly 42.0.1.
-	mf := wildflyProductManifest(fs, path.Join(home, jbossProduct))
+	mf, entry := wildflyProductManifest(fs, path.Join(home, jbossProduct))
 	// Without a product module that says WildFly it is a bare WildFly Core or
 	// a rebrand, and not named wildfly.
 	if name, ok := mf["jboss-product-release-name"]; !ok || !strings.HasPrefix(name, "WildFly") {
 		return "", Identity{}, false
 	}
 	id.setVersion(mf["jboss-product-release-version"])
-	return path.Join(home, jbossModules), id, true
+	return entry, id, true
 }
 
-// wildflyProductManifest is the manifest of the product module: a plain file
-// in WildFly 26, the manifest of the single jar in the module since 42.
-func wildflyProductManifest(fs *javaFS, dir string) map[string]string {
-	if b, ok := fs.readFile(path.Join(dir, "dir/META-INF/MANIFEST.MF")); ok {
-		return parseManifest(b)
+// wildflyProductManifest is the manifest of the product module and the file
+// it came from, which is the entry: a plain file in WildFly 26, which has no
+// archive of its own for the product version, and the manifest of the single
+// jar in the module since 42 (wildfly-feature-pack-product-conf-42.0.1.Final.jar).
+func wildflyProductManifest(fs *javaFS, dir string) (map[string]string, string) {
+	plain := path.Join(dir, "dir/META-INF/MANIFEST.MF")
+	if b, ok := fs.readFile(plain); ok {
+		return parseManifest(b), plain
 	}
 	var jars []string
 	for _, n := range fs.readDir(dir) {
@@ -416,9 +424,10 @@ func wildflyProductManifest(fs *javaFS, dir string) map[string]string {
 		}
 	}
 	if len(jars) != 1 {
-		return nil
+		return nil, ""
 	}
-	return fs.jarManifest(path.Join(dir, jars[0]))
+	jar := path.Join(dir, jars[0])
+	return fs.jarManifest(jar), jar
 }
 
 func matchJetty(fs *javaFS, p javaProc, args []string) (string, Identity, bool) {
@@ -473,7 +482,7 @@ func matchGlassFish(fs *javaFS, p javaProc, args []string) (string, Identity, bo
 		return "", Identity{}, false
 	}
 	kv := parseProperties(props)
-	entry := path.Join(root, "modules/glassfish.jar")
+	entry := path.Join(root, "modules/glassfish.jar") // Payara
 
 	switch {
 	// Payara: product_name=Payara Server, with the release in three keys
@@ -489,7 +498,13 @@ func matchGlassFish(fs *javaFS, p javaProc, args []string) (string, Identity, bo
 	case strings.Contains(kv["product.name"], "GlassFish"):
 		id := Identity{Name: "glassfish", Vendor: vendorEclipse}
 		id.setVersion(kv["product.version"])
-		return entry, id, true
+		// GlassFish 7.1.1 has no modules/glassfish.jar: the JVM runs from
+		// lib/bootstrap (--module-path), which holds glassfish.jar. The
+		// modules/ location is the older layout and was not observed.
+		if boot := path.Join(root, "lib/bootstrap/glassfish.jar"); fs.regular(boot) {
+			return boot, id, true
+		}
+		return path.Join(root, "modules/glassfish.jar"), id, true
 	}
 	return "", Identity{}, false
 }
@@ -512,6 +527,8 @@ func matchOpenLiberty(fs *javaFS, p javaProc, args []string) (string, Identity, 
 	if kv["com.ibm.websphere.productId"] != "io.openliberty" {
 		return "", Identity{}, false
 	}
+	// The entry is the launcher: no archive that identifies the release was
+	// verified for Open Liberty.
 	// WebSphere Liberty, the commercial edition, may carry the same properties
 	// file and would then be reported as open-liberty. Not observed.
 	id := Identity{Name: "open-liberty", Vendor: "IBM"}

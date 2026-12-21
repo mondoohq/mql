@@ -361,7 +361,8 @@ func TestMatchJavaServer(t *testing.T) {
 		"/opt/payara6/glassfish/config/branding/glassfish-version.properties":    payaraBranding,
 		"/opt/payara6/glassfish/modules/glassfish.jar":                           manifestJar(t, payaraManifest),
 		"/opt/glassfish7/glassfish/config/branding/glassfish-version.properties": glassfishBranding,
-		"/opt/glassfish7/glassfish/modules/glassfish.jar":                        jarBytes(t, map[string]string{"x": "y"}),
+		// GlassFish 7.1.1 has no modules/glassfish.jar
+		"/opt/glassfish7/glassfish/lib/bootstrap/glassfish.jar": jarBytes(t, map[string]string{"x": "y"}),
 		// Open Liberty
 		"/opt/wlp/lib/versions/openliberty.properties": libertyProps,
 		"/opt/wlp/bin/tools/ws-server.jar":             "x",
@@ -377,20 +378,20 @@ func TestMatchJavaServer(t *testing.T) {
 		vendor  string
 		entry   string
 	}{
-		{"tomcat 9", "/opt/apache-tomcat-9.0.125", tomcat9Args, "tomcat", "9.0.125", "Apache Software Foundation", "/opt/apache-tomcat-9.0.125/bin/bootstrap.jar"},
-		{"tomcat with a separate base: home is catalina.home", "/srv/tomcat-inst1", tomcatBaseArgs, "tomcat", "10.1.63", "Apache Software Foundation", "/opt/apache-tomcat-10.1.63/bin/bootstrap.jar"},
-		{"hand-written tomcat: home from the working directory", "/opt/tomcat-hw", tomcatHandwrittenArgs, "tomcat", "9.0.125", "Apache Software Foundation", "/opt/tomcat-hw/bin/bootstrap.jar"},
+		{"tomcat 9", "/opt/apache-tomcat-9.0.125", tomcat9Args, "tomcat", "9.0.125", "Apache Software Foundation", "/opt/apache-tomcat-9.0.125/lib/catalina.jar"},
+		{"tomcat with a separate base: home is catalina.home", "/srv/tomcat-inst1", tomcatBaseArgs, "tomcat", "10.1.63", "Apache Software Foundation", "/opt/apache-tomcat-10.1.63/lib/catalina.jar"},
+		{"hand-written tomcat: home from the working directory", "/opt/tomcat-hw", tomcatHandwrittenArgs, "tomcat", "9.0.125", "Apache Software Foundation", "/opt/tomcat-hw/lib/catalina.jar"},
 		{"hand-written tomcat without a working directory", "", tomcatHandwrittenArgs, "", "", "", ""},
-		{"tomcat of a distribution package", "/var/lib/tomcat10", tomcatDebianArgs, "tomcat", "10.1.52", "Apache Software Foundation", "/usr/share/tomcat10/bin/bootstrap.jar"},
-		{"tomee is checked before tomcat", "/opt/apache-tomee-plus-10.3.0", tomeeArgs, "tomee", "10.3.0", "Apache Software Foundation", "/opt/apache-tomee-plus-10.3.0/bin/bootstrap.jar"},
-		{"wildfly standalone", "/opt/wildfly-26.1.3.Final", wildfly26Args, "wildfly", "26.1.3.Final", "Red Hat", "/opt/wildfly-26.1.3.Final/jboss-modules.jar"},
-		{"wildfly process controller (-jboss-home)", "/opt/wildfly-42.0.1.Final", wildfly42ProcessController, "wildfly", "42.0.1.Final", "Red Hat", "/opt/wildfly-42.0.1.Final/jboss-modules.jar"},
-		{"wildfly host controller", "/opt/wildfly-42.0.1.Final", wildfly42HostController, "wildfly", "42.0.1.Final", "Red Hat", "/opt/wildfly-42.0.1.Final/jboss-modules.jar"},
-		{"wildfly domain server", "/opt/wildfly-42.0.1.Final", wildfly42ServerOne, "wildfly", "42.0.1.Final", "Red Hat", "/opt/wildfly-42.0.1.Final/jboss-modules.jar"},
+		{"tomcat of a distribution package", "/var/lib/tomcat10", tomcatDebianArgs, "tomcat", "10.1.52", "Apache Software Foundation", "/usr/share/tomcat10/lib/catalina.jar"},
+		{"tomee is checked before tomcat", "/opt/apache-tomee-plus-10.3.0", tomeeArgs, "tomee", "10.3.0", "Apache Software Foundation", "/opt/apache-tomee-plus-10.3.0/lib/tomee-catalina-10.3.0.jar"},
+		{"wildfly standalone", "/opt/wildfly-26.1.3.Final", wildfly26Args, "wildfly", "26.1.3.Final", "Red Hat", "/opt/wildfly-26.1.3.Final/modules/system/layers/base/org/jboss/as/product/main/dir/META-INF/MANIFEST.MF"},
+		{"wildfly process controller (-jboss-home)", "/opt/wildfly-42.0.1.Final", wildfly42ProcessController, "wildfly", "42.0.1.Final", "Red Hat", "/opt/wildfly-42.0.1.Final/modules/system/layers/base/org/jboss/as/product/main/wildfly-feature-pack-product-conf-42.0.1.Final.jar"},
+		{"wildfly host controller", "/opt/wildfly-42.0.1.Final", wildfly42HostController, "wildfly", "42.0.1.Final", "Red Hat", "/opt/wildfly-42.0.1.Final/modules/system/layers/base/org/jboss/as/product/main/wildfly-feature-pack-product-conf-42.0.1.Final.jar"},
+		{"wildfly domain server", "/opt/wildfly-42.0.1.Final", wildfly42ServerOne, "wildfly", "42.0.1.Final", "Red Hat", "/opt/wildfly-42.0.1.Final/modules/system/layers/base/org/jboss/as/product/main/wildfly-feature-pack-product-conf-42.0.1.Final.jar"},
 		{"jetty with a separate base", "/srv/jetty-base1", jettyArgs, "jetty", "12.1.16", "Eclipse Foundation", "/opt/jetty-home-12.1.16/start.jar"},
 		{"solr is not jetty", "/opt/solr-10.1.0/server", solrArgs, "", "", "", ""},
 		{"payara", "/opt/payara6/glassfish/domains/domain1/config", payaraArgs, "payara", "6.2025.11", "Payara Foundation", "/opt/payara6/glassfish/modules/glassfish.jar"},
-		{"glassfish", "/opt/glassfish7/glassfish/domains/domain1/config", glassfishArgs, "glassfish", "7.1.1", "Eclipse Foundation", "/opt/glassfish7/glassfish/modules/glassfish.jar"},
+		{"glassfish", "/opt/glassfish7/glassfish/domains/domain1/config", glassfishArgs, "glassfish", "7.1.1", "Eclipse Foundation", "/opt/glassfish7/glassfish/lib/bootstrap/glassfish.jar"},
 		{"open liberty", "/opt/wlp/usr/servers/defaultServer", libertyArgs, "open-liberty", "26.0.0.11", "IBM", "/opt/wlp/bin/tools/ws-server.jar"},
 		{"a plain java -jar", "/home/app", []string{"/usr/bin/java", "-Xmx1g", "-jar", "app.jar"}, "", "", "", ""},
 		{"java -version", "/home/app", []string{"java", "-version"}, "", "", "", ""},
@@ -472,7 +473,7 @@ func TestServerWithoutVersionFileKeepsItsEntry(t *testing.T) {
 			fs := installation(t, map[string]any{
 				"/opt/apache-tomee-plus-10.3.0/lib/openejb-javaagent.jar": "x",
 				"/opt/apache-tomee-plus-10.3.0/bin/bootstrap.jar":         "x",
-				"/opt/apache-tomcat-9.0.125/bin/bootstrap.jar":            "x",
+				"/opt/apache-tomcat-9.0.125/lib/catalina.jar":             jarBytes(t, map[string]string{"x": "y"}),
 				"/opt/wildfly-26.1.3.Final/jboss-modules.jar":             "x",
 				// the product is WildFly, the version key is missing
 				"/opt/wildfly-26.1.3.Final/modules/system/layers/base/org/jboss/as/product/main/dir/META-INF/MANIFEST.MF": "JBoss-Product-Release-Name: WildFly Full\n",
@@ -801,7 +802,6 @@ func TestHostedJavaServersGroupByInstallation(t *testing.T) {
 	product := "/opt/wildfly-42.0.1.Final/modules/system/layers/base/org/jboss/as/product/main/x.jar"
 	fs := installation(t, map[string]any{
 		product: manifestJar(t, wildfly42Manifest),
-		"/opt/wildfly-42.0.1.Final/jboss-modules.jar": "x",
 	})
 	cwd := "/opt/wildfly-42.0.1.Final"
 	got := hostedJavaServers(fs, []javaProc{
@@ -812,7 +812,7 @@ func TestHostedJavaServersGroupByInstallation(t *testing.T) {
 		{Pid: 99, Cwd: "/", Args: []string{"/usr/bin/java", "-jar", "app.jar"}},
 	})
 	require.Len(t, got, 1)
-	assert.Equal(t, "/opt/wildfly-42.0.1.Final/jboss-modules.jar", got[0].Path)
+	assert.Equal(t, product, got[0].Path)
 	assert.Equal(t, []int64{6753, 6786, 6911, 7041}, got[0].Pids)
 	require.NotNil(t, got[0].Hosted)
 	assert.Equal(t, "wildfly", got[0].Hosted.Name)
@@ -872,7 +872,7 @@ func TestJavaServerBinaries(t *testing.T) {
 		assert.Contains(t, conn.commands[0], "for p in 4519 4600 5000; do")
 		require.Len(t, got, 1)
 		// the entry is the launcher archive, owned like any other path
-		assert.Equal(t, "/opt/apache-tomcat-9.0.125/bin/bootstrap.jar", got[0].Path)
+		assert.Equal(t, "/opt/apache-tomcat-9.0.125/lib/catalina.jar", got[0].Path)
 		assert.Equal(t, []int64{4519}, got[0].Pids)
 		assert.Equal(t, "tomcat", Identify(fs, got[0]).Name)
 	})
@@ -889,29 +889,35 @@ func TestRegularFilesOnly(t *testing.T) {
 	proc := javaProc{Cwd: "/opt/apache-tomcat-9.0.125", Args: tomcat9Args}
 	home := "/opt/apache-tomcat-9.0.125"
 
-	t.Run("launcher missing", func(t *testing.T) {
-		fs := installation(t, map[string]any{home + "/lib/catalina.jar": manifestJar(t, tomcatCatalinaManifest)})
+	t.Run("entry archive missing", func(t *testing.T) {
+		fs := installation(t, map[string]any{home + "/bin/bootstrap.jar": "x"})
 		_, _, ok := matchJavaServer(newJavaFS(fs), proc)
 		assert.False(t, ok)
 	})
 
-	t.Run("launcher is a directory", func(t *testing.T) {
-		files := tomcatFiles(t, home)
-		delete(files, home+"/bin/bootstrap.jar")
-		fs := installation(t, files)
-		require.NoError(t, fs.MkdirAll(home+"/bin/bootstrap.jar", 0o755))
-		_, _, ok := matchJavaServer(newJavaFS(fs), proc)
-		assert.False(t, ok)
-	})
-
-	t.Run("version archive is a directory: entry without version", func(t *testing.T) {
+	t.Run("entry archive is a directory", func(t *testing.T) {
 		files := tomcatFiles(t, home)
 		delete(files, home+"/lib/catalina.jar")
 		fs := installation(t, files)
 		require.NoError(t, fs.MkdirAll(home+"/lib/catalina.jar", 0o755))
-		_, id, ok := matchJavaServer(newJavaFS(fs), proc)
+		_, _, ok := matchJavaServer(newJavaFS(fs), proc)
+		assert.False(t, ok)
+	})
+
+	t.Run("tomee without a tomee-catalina jar falls back to bootstrap.jar", func(t *testing.T) {
+		tomee := javaProc{Cwd: "/", Args: tomeeArgs}
+		th := "/opt/apache-tomee-plus-10.3.0"
+		fs := installation(t, map[string]any{th + "/lib/openejb-javaagent.jar": "x", th + "/bin/bootstrap.jar": "x"})
+		entry, id, ok := matchJavaServer(newJavaFS(fs), tomee)
 		require.True(t, ok)
+		assert.Equal(t, th+"/bin/bootstrap.jar", entry)
 		assert.Empty(t, id.Version)
+
+		// a directory there is no file to hash
+		fs = installation(t, map[string]any{th + "/lib/openejb-javaagent.jar": "x"})
+		require.NoError(t, fs.MkdirAll(th+"/bin/bootstrap.jar", 0o755))
+		_, _, ok = matchJavaServer(newJavaFS(fs), tomee)
+		assert.False(t, ok)
 	})
 
 	t.Run("a directory is no version file, a file is no directory", func(t *testing.T) {
@@ -1021,4 +1027,29 @@ func TestJavaProcScriptRoundTrip(t *testing.T) {
 	require.Len(t, procs, 1)
 	assert.Equal(t, dir, procs[0].Cwd)
 	assert.Equal(t, []string{"/bin/sh", "-c", "while :; do sleep 1; done", "x", "a b", "", "\x01end"}, procs[0].Args)
+}
+
+func TestGlassFishOlderLayout(t *testing.T) {
+	// not observed: modules/glassfish.jar, when lib/bootstrap has none
+	fs := installation(t, map[string]any{
+		"/opt/glassfish7/glassfish/config/branding/glassfish-version.properties": glassfishBranding,
+		"/opt/glassfish7/glassfish/modules/glassfish.jar":                        "x",
+	})
+	entry, id, ok := matchJavaServer(newJavaFS(fs), javaProc{Cwd: "/", Args: glassfishArgs})
+	require.True(t, ok)
+	assert.Equal(t, "/opt/glassfish7/glassfish/modules/glassfish.jar", entry)
+	assert.Equal(t, "7.1.1", id.Version)
+}
+
+func TestTomcatBasesOfOneHomeAreOneEntry(t *testing.T) {
+	fs := installation(t, tomcatFiles(t, "/opt/apache-tomcat-10.1.63"))
+	other := slicesWithout(tomcatBaseArgs, "-Dcatalina.base=/srv/tomcat-inst1")
+	other = append([]string{other[0], "-Dcatalina.base=/srv/tomcat-inst2"}, other[1:]...)
+	got := hostedJavaServers(fs, []javaProc{
+		{Pid: 1, Cwd: "/srv/tomcat-inst1", Args: tomcatBaseArgs},
+		{Pid: 2, Cwd: "/srv/tomcat-inst2", Args: other},
+	})
+	require.Len(t, got, 1)
+	assert.Equal(t, "/opt/apache-tomcat-10.1.63/lib/catalina.jar", got[0].Path)
+	assert.Equal(t, []int64{1, 2}, got[0].Pids)
 }
