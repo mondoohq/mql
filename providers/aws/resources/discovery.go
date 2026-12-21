@@ -352,13 +352,15 @@ func discover(runtime *plugin.Runtime, awsAccount *mqlAwsAccount, target string,
 			ecrImages = append(ecrImages, images.Data[i].(*mqlAwsEcrImage))
 		}
 		// The platform and attestation manifests of an image index are listed
-		// as separate untagged images. Scan the index once instead.
+		// as separate untagged images. Scan the index once instead. Only
+		// indexes in ecrImages count, so a child is skipped only when the
+		// index that scans it is discovered too.
 		indexChildren := ecrIndexChildArns(context.Background(), func(region string) ecrBatchGetImager {
 			return conn.Ecr(region)
 		}, ecrImages)
 
 		for _, a := range ecrImages {
-			if indexChildren[a.Arn.Data] || a.ArtifactMediaType.Data == ecrAttestationArtifactMediaType {
+			if ecrSkipAsIndexChild(a, indexChildren) {
 				log.Debug().Str("image", a.Arn.Data).Msg("skipping ecr image that is part of an image index")
 				continue
 			}

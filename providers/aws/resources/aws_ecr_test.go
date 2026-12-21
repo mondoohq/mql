@@ -491,3 +491,18 @@ func TestEcrIndexChildArns(t *testing.T) {
 		assert.Empty(t, children)
 	})
 }
+
+// Only an untagged image referenced by a discovered index is skipped. A media
+// type is set by whoever pushes the image, so it alone never hides one.
+func TestEcrSkipAsIndexChild(t *testing.T) {
+	child := fakeEcrImage("sha256:child", "application/vnd.oci.image.manifest.v1+json")
+	attestationOnly := fakeEcrImage("sha256:attestation", "application/vnd.oci.image.manifest.v1+json")
+	attestationOnly.ArtifactMediaType = plugin.TValue[string]{Data: "application/vnd.docker.attestation.manifest.v1+json", State: plugin.StateIsSet}
+	taggedChild := fakeEcrImage("sha256:tagged", "application/vnd.oci.image.manifest.v1+json")
+	taggedChild.Tags = plugin.TValue[[]any]{Data: []any{"v1"}, State: plugin.StateIsSet}
+	children := map[string]bool{child.Arn.Data: true, taggedChild.Arn.Data: true}
+
+	assert.True(t, ecrSkipAsIndexChild(child, children))
+	assert.False(t, ecrSkipAsIndexChild(attestationOnly, children), "attestation media type but not referenced by an index")
+	assert.False(t, ecrSkipAsIndexChild(taggedChild, children), "tagged images are always discovered")
+}

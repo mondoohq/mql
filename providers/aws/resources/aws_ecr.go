@@ -1339,10 +1339,6 @@ var ecrImageIndexMediaTypes = []string{
 	"application/vnd.docker.distribution.manifest.list.v2+json",
 }
 
-// ecrAttestationArtifactMediaType is the artifact media type ECR reports for
-// the attestation manifests docker buildx stores next to an image.
-const ecrAttestationArtifactMediaType = "application/vnd.docker.attestation.manifest.v1+json"
-
 // ecrBatchGetImager is the part of the ECR client ecrIndexChildArns needs.
 type ecrBatchGetImager interface {
 	BatchGetImage(ctx context.Context, params *ecr.BatchGetImageInput, optFns ...func(*ecr.Options)) (*ecr.BatchGetImageOutput, error)
@@ -1412,4 +1408,12 @@ func ecrIndexChildArns(ctx context.Context, client func(region string) ecrBatchG
 		}
 	}
 	return children
+}
+
+// ecrSkipAsIndexChild reports whether discovery skips img because it is an
+// untagged child of a discovered image index, which scans it. Only the index
+// reference counts: media types are set by whoever pushes the image, so they
+// never decide on their own. A tagged image is always discovered.
+func ecrSkipAsIndexChild(img *mqlAwsEcrImage, indexChildren map[string]bool) bool {
+	return indexChildren[img.Arn.Data] && len(img.Tags.Data) == 0
 }
