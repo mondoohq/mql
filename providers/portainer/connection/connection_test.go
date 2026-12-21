@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -220,5 +221,81 @@ func TestSettingsJSON(t *testing.T) {
 		_, err := conn.SettingsJSON()
 		require.Error(t, err)
 		assert.True(t, IsForbidden(err), "got %v", err)
+	})
+}
+
+func TestDecodeEndpoints(t *testing.T) {
+	// Measured: Portainer CE 2.45.6, 2026-12-21, GET /api/endpoints of the
+	// local Docker environment, read with curl (snapshots removed). The
+	// default instance never changed the override; the hardened one set it
+	// with PUT /api/endpoints/1/settings.
+	for _, tc := range []struct {
+		fixture string
+		want    bool
+	}{
+		{"testdata/endpoints-ce-2.45.6.json", false},
+		{"testdata/endpoints-ce-2.45.6-hardened.json", true},
+	} {
+		t.Run(tc.fixture, func(t *testing.T) {
+			body, err := os.ReadFile(tc.fixture)
+			require.NoError(t, err)
+			list, securityOpt, err := decodeEndpoints(body)
+			require.NoError(t, err)
+			require.Len(t, list, 1)
+			assert.Equal(t, int64(1), list[0].ID)
+			assert.Equal(t, "primary", list[0].Name)
+			require.NotNil(t, list[0].SecuritySettings)
+			assert.True(t, list[0].SecuritySettings.AllowStackManagementForRegularUsers)
+			require.Contains(t, securityOpt, int64(1))
+			assert.Equal(t, tc.want, *securityOpt[1])
+		})
+	}
+
+	// Synthetic: a version that does not report the override; no target
+	// showed this. It must have no entry rather than read as false.
+	t.Run("override not reported", func(t *testing.T) {
+		_, securityOpt, err := decodeEndpoints([]byte(`[{"Id": 3, "SecuritySettings": {"allowBindMountsForRegularUsers": true}}, {"Id": 4}]`))
+		require.NoError(t, err)
+		assert.Empty(t, securityOpt)
+	})
+
+	// Synthetic: a body that is not a JSON list; no target showed this.
+	t.Run("malformed", func(t *testing.T) {
+		_, _, err := decodeEndpoints([]byte(`{"message": "oops"}`))
+		assert.Error(t, err)
+	})
+}
+
+func TestEndpoints(t *testing.T) {
+	// Synthetic: the list goes to GET /api/endpoints and the override is
+	// served from the same response; no target showed this exact body.
+	t.Run("one request feeds the list and the overrides", func(t *testing.T) {
+		calls := 0
+		conn := testSettingsConn(t, func(w http.ResponseWriter, r *http.Request) {
+			calls++
+			assert.Equal(t, "/api/endpoints", r.URL.Path)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`[{"Id": 7, "Name": "e", "SecuritySettings": {"allowSecurityOptForRegularUsers": true}}]`))
+		})
+		list, err := conn.Endpoints()
+		require.NoError(t, err)
+		require.Len(t, list, 1)
+		got := conn.EndpointAllowsSecurityOpt(7)
+		require.NotNil(t, got)
+		assert.True(t, *got)
+		assert.Nil(t, conn.EndpointAllowsSecurityOpt(8))
+		assert.Equal(t, 1, calls)
+	})
+
+	// Synthetic: a standard-user token is refused; the status must survive so
+	// IsForbidden can classify it.
+	t.Run("a refusal keeps its status", func(t *testing.T) {
+		conn := testSettingsConn(t, func(w http.ResponseWriter, _ *http.Request) {
+			http.Error(w, `{"message":"Access denied"}`, http.StatusForbidden)
+		})
+		_, err := conn.Endpoints()
+		require.Error(t, err)
+		assert.True(t, IsForbidden(err), "got %v", err)
+		assert.Nil(t, conn.EndpointAllowsSecurityOpt(1))
 	})
 }

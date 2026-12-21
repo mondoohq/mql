@@ -113,6 +113,72 @@ func TestDecodeSettings(t *testing.T) {
 		assert.Equal(t, llx.NilData, got["allowPrivilegedModeForRegularUsers"])
 	})
 
+	// Measured: Portainer CE 2.45.6, 2026-12-21, default configuration (no
+	// AGENT_SECRET, internal authentication, LDAP never configured). Same
+	// fixture as above; the LDAP block holds the server's defaults.
+	t.Run("CE 2.45.6 default transport settings", func(t *testing.T) {
+		body, err := os.ReadFile("testdata/settings-ce-2.45.6.json")
+		require.NoError(t, err)
+		got, err := decodeSettings(body)
+		require.NoError(t, err)
+
+		assert.Equal(t, llx.BoolData(false), got["forceSecureCookies"])
+		assert.Equal(t, llx.BoolData(false), got["agentSecretSet"])
+		assert.Equal(t, llx.StringData(""), got["ldapServer"])
+		assert.Equal(t, llx.BoolData(false), got["ldapStartTlsEnabled"])
+		assert.Equal(t, llx.BoolData(false), got["ldapTlsEnabled"])
+		assert.Equal(t, llx.BoolData(false), got["ldapTlsSkipVerify"])
+		assert.Equal(t, llx.BoolData(true), got["ldapAnonymousBindEnabled"])
+	})
+
+	// Measured: Portainer CE 2.45.6, 2026-12-21, started with AGENT_SECRET,
+	// then ForceSecureCookies, LDAP with StartTLS and a reader account, and
+	// LDAP authentication set through PUT /api/settings. GET /api/settings
+	// returns the agent secret in clear text; the fixture replaces it with a
+	// placeholder of its own.
+	t.Run("CE 2.45.6 hardened", func(t *testing.T) {
+		body, err := os.ReadFile("testdata/settings-ce-2.45.6-hardened.json")
+		require.NoError(t, err)
+		got, err := decodeSettings(body)
+		require.NoError(t, err)
+
+		assert.Equal(t, llx.StringData("ldap"), got["authenticationMethod"])
+		assert.Equal(t, llx.BoolData(true), got["forceSecureCookies"])
+		assert.Equal(t, llx.BoolData(true), got["agentSecretSet"])
+		assert.Equal(t, llx.StringData("ldap.example.com:389"), got["ldapServer"])
+		assert.Equal(t, llx.BoolData(true), got["ldapStartTlsEnabled"])
+		assert.Equal(t, llx.BoolData(false), got["ldapTlsEnabled"])
+		assert.Equal(t, llx.BoolData(false), got["ldapTlsSkipVerify"])
+		assert.Equal(t, llx.BoolData(false), got["ldapAnonymousBindEnabled"])
+
+		// the secret itself must not reach any field
+		for field, v := range got {
+			assert.NotEqual(t, "redacted-non-empty", v.Value, field)
+		}
+	})
+
+	// Synthetic: a version that reports none of these settings; no target
+	// showed this. Not reported must stay null.
+	t.Run("transport settings not reported", func(t *testing.T) {
+		got, err := decodeSettings([]byte(`{"AuthenticationMethod": 1}`))
+		require.NoError(t, err)
+		for _, field := range []string{
+			"forceSecureCookies", "agentSecretSet", "ldapServer", "ldapStartTlsEnabled",
+			"ldapTlsEnabled", "ldapTlsSkipVerify", "ldapAnonymousBindEnabled",
+		} {
+			assert.Equal(t, llx.NilData, got[field], field)
+		}
+	})
+
+	// Synthetic: LDAP over LDAPS with verification off; no target showed this.
+	t.Run("ldaps without verification", func(t *testing.T) {
+		got, err := decodeSettings([]byte(`{"LDAPSettings": {"URL": "ldap.example.com:636", "TLSConfig": {"TLS": true, "TLSSkipVerify": true}}}`))
+		require.NoError(t, err)
+		assert.Equal(t, llx.BoolData(true), got["ldapTlsEnabled"])
+		assert.Equal(t, llx.BoolData(true), got["ldapTlsSkipVerify"])
+		assert.Equal(t, llx.NilData, got["ldapStartTlsEnabled"])
+	})
+
 	// Synthetic: a body that is not JSON; no target showed this.
 	t.Run("malformed", func(t *testing.T) {
 		_, err := decodeSettings([]byte(`<html>`))

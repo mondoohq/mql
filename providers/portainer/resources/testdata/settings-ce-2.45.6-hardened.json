@@ -1,0 +1,71 @@
+{
+  "LogoURL": "",
+  "BlackListedLabels": [],
+  "AuthenticationMethod": 2,
+  "InternalAuthSettings": {
+    "RequiredPasswordLength": 12
+  },
+  "LDAPSettings": {
+    "AnonymousMode": false,
+    "ReaderDN": "cn=reader,dc=example,dc=com",
+    "URL": "ldap.example.com:389",
+    "TLSConfig": {
+      "TLS": false,
+      "TLSSkipVerify": false,
+      "TLSCACert": "/data/tls/ldap/ca.pem"
+    },
+    "StartTLS": true,
+    "SearchSettings": [
+      {
+        "BaseDN": "dc=example,dc=com",
+        "Filter": "",
+        "UserNameAttribute": "uid"
+      }
+    ],
+    "GroupSearchSettings": [
+      {
+        "GroupBaseDN": "",
+        "GroupFilter": "",
+        "GroupAttribute": ""
+      }
+    ],
+    "AutoCreateUsers": true
+  },
+  "OAuthSettings": {
+    "ClientID": "",
+    "AccessTokenURI": "",
+    "AuthorizationURI": "",
+    "ResourceURI": "",
+    "RedirectURI": "",
+    "UserIdentifier": "",
+    "Scopes": "",
+    "OAuthAutoCreateUsers": false,
+    "DefaultTeamID": 0,
+    "SSO": true,
+    "LogoutURI": "",
+    "KubeSecretKey": null,
+    "AuthStyle": 0
+  },
+  "FeatureFlagSettings": null,
+  "SnapshotInterval": "5m",
+  "TemplatesURL": "",
+  "GlobalDeploymentOptions": {
+    "hideStacksFunctionality": false
+  },
+  "EdgeAgentCheckinInterval": 5,
+  "EnableEdgeComputeFeatures": false,
+  "UserSessionTimeout": "8h",
+  "KubeconfigExpiry": "0",
+  "HelmRepositoryURL": "https://charts.bitnami.com/bitnami",
+  "KubectlShellImage": "portainer/kubectl-shell:2.45.6",
+  "TrustOnFirstConnect": false,
+  "EnforceEdgeID": true,
+  "AgentSecret": "redacted-non-empty",
+  "EdgePortainerUrl": "",
+  "Edge": {
+    "CommandInterval": 0,
+    "PingInterval": 0,
+    "SnapshotInterval": 0
+  },
+  "ForceSecureCookies": true
+}
