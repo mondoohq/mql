@@ -190,3 +190,25 @@ func TestServersListAppliesFilters(t *testing.T) {
 	assert.ElementsMatch(t, []string{"web-1", "dev-1"}, names)
 	assert.Equal(t, map[string]string{"/servers": ""}, selectors, "a location filter needs no selector")
 }
+
+// Discovery and hetzner.firewalls share one unfiltered firewall list.
+func TestFirewallsListedOnce(t *testing.T) {
+	selectors := map[string]string{}
+	calls := 0
+	serve := serveDiscoveryAPI(t, selectors)
+	runtime, _ := discoveryRuntime(t, []string{connection.DiscoveryFirewalls}, nil, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		serve(w, r)
+	})
+
+	inv, err := Discover(runtime)
+	require.NoError(t, err)
+	require.Len(t, inv.Spec.Assets, 2)
+
+	h, err := hetznerNamespace(runtime)
+	require.NoError(t, err)
+	list, err := h.firewalls()
+	require.NoError(t, err)
+	assert.Len(t, list, 2)
+	assert.Equal(t, 1, calls)
+}

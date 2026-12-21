@@ -53,6 +53,12 @@ type mqlHetznerInternal struct {
 	volumesList []*hcloud.Volume
 	volumesErr  error
 
+	// firewallsOnce backs hetzner.firewalls and firewall discovery, so a scan
+	// that does both lists the firewalls once.
+	firewallsOnce sync.Once
+	firewallsList []*hcloud.Firewall
+	firewallsErr  error
+
 	storageBoxesOnce sync.Once
 	storageBoxesList []*hcloud.StorageBox
 	storageBoxesErr  error

@@ -74,16 +74,27 @@ func (h *mqlHetzner) selectedServers() ([]*hcloud.Server, error) {
 	)
 }
 
+func listFirewalls(c *connection.HetznerConnection) func(opts hcloud.ListOpts) ([]*hcloud.Firewall, *hcloud.Response, error) {
+	return func(opts hcloud.ListOpts) ([]*hcloud.Firewall, *hcloud.Response, error) {
+		return c.Client().Firewall.List(ctx(), hcloud.FirewallListOpts{ListOpts: opts})
+	}
+}
+
+// allFirewalls lists every project firewall once and caches the result on the
+// hetzner namespace resource, like allServers.
+func (h *mqlHetzner) allFirewalls() ([]*hcloud.Firewall, error) {
+	h.firewallsOnce.Do(func() {
+		h.firewallsList, h.firewallsErr = paginate(listFirewalls(conn(h.MqlRuntime)))
+	})
+	return h.firewallsList, h.firewallsErr
+}
+
 // selectedFirewalls filters on labels only: firewalls are project-wide and
 // carry no location, so location filters leave them alone.
 func (h *mqlHetzner) selectedFirewalls() ([]*hcloud.Firewall, error) {
 	c := conn(h.MqlRuntime)
-	list := func(opts hcloud.ListOpts) ([]*hcloud.Firewall, *hcloud.Response, error) {
-		return c.Client().Firewall.List(ctx(), hcloud.FirewallListOpts{ListOpts: opts})
-	}
-	return filterList(c.Filters,
-		func() ([]*hcloud.Firewall, error) { return paginate(list) },
-		list,
+	return filterList(c.Filters, h.allFirewalls,
+		listFirewalls(c),
 		func(*hcloud.Firewall) string { return "" },
 		func(fw *hcloud.Firewall) map[string]string { return fw.Labels },
 	)
