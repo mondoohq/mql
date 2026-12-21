@@ -120,3 +120,18 @@ func TestClassifySnowflakeUsageError(t *testing.T) {
 		t.Error("nil must stay nil")
 	}
 }
+
+func TestClassifySnowflakeError(t *testing.T) {
+	// Synthetic: a refusal and a transport failure, shaped as the driver
+	// reports them.
+	if err := classifySnowflakeError(&gosnowflake.SnowflakeError{Number: 3001, SQLState: "42501"}); !errors.Is(err, llx.ErrForbidden) {
+		t.Errorf("denied: got %v, want Forbidden", err)
+	}
+	transport := &net.OpError{Op: "dial", Err: errors.New("connection refused")}
+	if got := classifySnowflakeError(transport); got != error(transport) {
+		t.Errorf("transport error must stay unclassified, got %v", got)
+	}
+	if classifySnowflakeError(nil) != nil {
+		t.Error("nil must stay nil")
+	}
+}

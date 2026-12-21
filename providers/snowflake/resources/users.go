@@ -267,3 +267,27 @@ func (r *mqlSnowflakeUser) networkPolicy() (*mqlSnowflakeNetworkPolicy, error) {
 	}
 	return policy, nil
 }
+
+// resolveUserRef resolves a user name to its user through the account's user
+// index, reporting the reference as null when the name is empty or the user is
+// not one the caller can list.
+func resolveUserRef(runtime *plugin.Runtime, name string, field *plugin.TValue[*mqlSnowflakeUser]) (*mqlSnowflakeUser, error) {
+	if name == "" {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	account, err := snowflakeAccount(runtime)
+	if err != nil {
+		return nil, err
+	}
+	index, err := account.userIndex()
+	if err != nil {
+		return nil, classifySnowflakeError(err)
+	}
+	user, ok := index[sdk.NewAccountObjectIdentifier(name).Name()]
+	if !ok {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return newMqlSnowflakeUser(runtime, user)
+}
