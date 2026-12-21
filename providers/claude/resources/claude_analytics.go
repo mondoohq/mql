@@ -27,6 +27,16 @@ var (
 		anthropic.BetaAnalyticsUsageGroupByWorkspaceID,
 		anthropic.BetaAnalyticsUsageGroupByAgentID,
 	}
+	// analyticsActorUsageGroupBy breaks usage out by who and what it is
+	// attributed to. It is a report of its own: adding these dimensions to
+	// analyticsUsageGroupBy would split the rows that report returns.
+	analyticsActorUsageGroupBy = []anthropic.BetaAnalyticsUsageGroupBy{
+		anthropic.BetaAnalyticsUsageGroupByActor,
+		anthropic.BetaAnalyticsUsageGroupByAPIKeyID,
+		anthropic.BetaAnalyticsUsageGroupByDeploymentID,
+		anthropic.BetaAnalyticsUsageGroupByProduct,
+		anthropic.BetaAnalyticsUsageGroupByClaudeTagCategory,
+	}
 	analyticsCostGroupBy = []anthropic.BetaAnalyticsCostGroupBy{
 		anthropic.BetaAnalyticsCostGroupByProduct,
 		anthropic.BetaAnalyticsCostGroupByModel,
@@ -215,6 +225,167 @@ func (r *mqlClaudeOrganizationAnalyticsUsageEntry) rbacGroup() (*mqlClaudeOrgani
 		return nil, nil
 	}
 	return group, nil
+}
+
+// claude.organization.analyticsActorUsageEntry
+
+// analyticsActorWindowDays is how far back the per-identity report reads, long
+// enough to see a deployment that runs once a month in most cases. The API
+// takes at most 31 days, and the window also holds today so far.
+const analyticsActorWindowDays = 30
+
+type mqlClaudeOrganizationAnalyticsActorUsageEntryInternal struct {
+	cacheAPIKeyID string
+}
+
+// analyticsActorID returns the tagged id of the identity a row is attributed
+// to. A federated identity has none.
+func analyticsActorID(a anthropic.BetaAnalyticsActorUnion) string {
+	switch {
+	case a.UserID != "":
+		return a.UserID
+	case a.ServiceAccountID != "":
+		return a.ServiceAccountID
+	}
+	return a.APIKeyID
+}
+
+// analyticsActorUsageKey keys a row by its window start and every grouped
+// dimension. Values are quoted, since a federated subject can hold the
+// separator, and a federated identity is told apart by its provider as well.
+func analyticsActorUsageKey(item anthropic.BetaAnalyticsUsageItem) string {
+	g, a := item.Group, item.Group.Actor
+	return fmt.Sprintf("actorUsage/%s/%q/%q/%q/%q/%q/%q/%q/%q/%q/%q/%q", item.StartingAt.UTC().Format(time.RFC3339),
+		a.Type, analyticsActorID(a), a.Provider.Type, a.Provider.AccountID, a.Provider.SubscriptionID,
+		a.Provider.ProjectNumber+a.Provider.Issuer, a.Subject,
+		g.APIKeyID, g.DeploymentID, g.Product, g.ClaudeTagCategory)
+}
+
+// analyticsActorUsageIDs returns one unique id per row. The API reports each
+// identity it cannot render as a row of its own with a null actor, so rows can
+// agree on every dimension; those are numbered in report order.
+func analyticsActorUsageIDs(items []anthropic.BetaAnalyticsUsageItem) []string {
+	ids := make([]string, 0, len(items))
+	seen := map[string]int{}
+	for _, item := range items {
+		key := analyticsActorUsageKey(item)
+		seen[key]++
+		ids = append(ids, fmt.Sprintf("%s/%d", key, seen[key]))
+	}
+	return ids
+}
+
+func analyticsActorUsageArgs(id string, item anthropic.BetaAnalyticsUsageItem) map[string]*llx.RawData {
+	g, a, u := item.Group, item.Group.Actor, item.Usage
+	userDeleted := llx.NilData
+	if a.JSON.Deleted.Valid() {
+		userDeleted = llx.BoolData(a.Deleted)
+	}
+	return map[string]*llx.RawData{
+		"__id":                       llx.StringData(id),
+		"startingAt":                 llx.TimeDataPtr(nullableTime(item.StartingAt)),
+		"endingAt":                   llx.TimeDataPtr(nullableTime(item.EndingAt)),
+		"actorType":                  llx.StringDataPtr(nullableString(a.Type)),
+		"actorId":                    llx.StringDataPtr(nullableString(analyticsActorID(a))),
+		"userEmailAddress":           llx.StringDataPtr(nullableString(a.EmailAddress)),
+		"userDeleted":                userDeleted,
+		"federatedSubject":           llx.StringDataPtr(nullableString(a.Subject)),
+		"federatedProviderType":      llx.StringDataPtr(nullableString(a.Provider.Type)),
+		"deploymentId":               llx.StringDataPtr(nullableString(g.DeploymentID)),
+		"product":                    llx.StringDataPtr(nullableString(g.Product)),
+		"claudeTagCategory":          llx.StringDataPtr(nullableString(string(g.ClaudeTagCategory))),
+		"uncachedInputTokens":        llx.IntData(u.UncachedInputTokens),
+		"cacheReadInputTokens":       llx.IntData(u.CacheReadInputTokens),
+		"cacheCreation5mInputTokens": llx.IntData(u.CacheCreation.Ephemeral5mInputTokens),
+		"cacheCreation1hInputTokens": llx.IntData(u.CacheCreation.Ephemeral1hInputTokens),
+		"outputTokens":               llx.IntData(u.OutputTokens),
+		"totalTokens":                llx.IntData(u.TotalTokens),
+		"requests":                   nullableRequests(u.JSON.Requests.Valid(), u.Requests),
+	}
+}
+
+func (r *mqlClaudeOrganization) analyticsActorUsage() ([]any, error) {
+	client, err := adminSDKClient(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	start, _ := analyticsDayWindow(time.Now(), analyticsActorWindowDays)
+	items, err := collectReportPages(client.Beta.Organization.Analytics.Usage.List(context.Background(),
+		anthropic.BetaOrganizationAnalyticsUsageListParams{
+			StartingAt: start,
+			GroupBy:    analyticsActorUsageGroupBy,
+			Limit:      anthropic.Int(1000),
+		}))
+	if err != nil {
+		return nil, classifyAnalyticsError(fmt.Errorf("listing usage analytics by actor: %w", err))
+	}
+
+	ids := analyticsActorUsageIDs(items)
+	res := make([]any, 0, len(items))
+	for i, item := range items {
+		mqlEntry, err := CreateResource(r.MqlRuntime, "claude.organization.analyticsActorUsageEntry", analyticsActorUsageArgs(ids[i], item))
+		if err != nil {
+			return nil, err
+		}
+		mqlEntry.(*mqlClaudeOrganizationAnalyticsActorUsageEntry).cacheAPIKeyID = item.Group.APIKeyID
+		res = append(res, mqlEntry)
+	}
+	return res, nil
+}
+
+// filterActorUsage returns the entries keep accepts.
+func filterActorUsage(entries []any, keep func(*mqlClaudeOrganizationAnalyticsActorUsageEntry) bool) []any {
+	res := []any{}
+	for _, item := range entries {
+		if entry, ok := item.(*mqlClaudeOrganizationAnalyticsActorUsageEntry); ok && keep(entry) {
+			res = append(res, entry)
+		}
+	}
+	return res
+}
+
+func (r *mqlClaudeDeployment) analyticsActorUsage() ([]any, error) {
+	entries, err := organizationList(r.MqlRuntime, (*mqlClaudeOrganization).GetAnalyticsActorUsage)
+	if err != nil {
+		return nil, err
+	}
+	return filterActorUsage(entries, func(e *mqlClaudeOrganizationAnalyticsActorUsageEntry) bool {
+		return e.DeploymentId.Data == r.Id.Data
+	}), nil
+}
+
+func (r *mqlClaudeOrganizationServiceAccount) analyticsActorUsage() ([]any, error) {
+	entries, err := organizationList(r.MqlRuntime, (*mqlClaudeOrganization).GetAnalyticsActorUsage)
+	if err != nil {
+		return nil, err
+	}
+	return filterActorUsage(entries, func(e *mqlClaudeOrganizationAnalyticsActorUsageEntry) bool {
+		return e.ActorId.Data == r.Id.Data
+	}), nil
+}
+
+func (r *mqlClaudeOrganizationAnalyticsActorUsageEntry) member() (*mqlClaudeOrganizationMember, error) {
+	return actorMember(r.MqlRuntime, r.ActorId.Data, &r.Member)
+}
+
+func (r *mqlClaudeOrganizationAnalyticsActorUsageEntry) serviceAccount() (*mqlClaudeOrganizationServiceAccount, error) {
+	return actorServiceAccount(r.MqlRuntime, r.ActorId.Data, &r.ServiceAccount)
+}
+
+func (r *mqlClaudeOrganizationAnalyticsActorUsageEntry) apiKey() (*mqlClaudeOrganizationApiKey, error) {
+	return actorAPIKey(r.MqlRuntime, r.cacheAPIKeyID, &r.ApiKey)
+}
+
+func (r *mqlClaudeOrganizationAnalyticsActorUsageEntry) deployment() (*mqlClaudeDeployment, error) {
+	d, ok, err := lookupClaudeChild[*mqlClaudeDeployment](r.MqlRuntime, r.DeploymentId.Data, (*mqlClaude).GetDeployments)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		r.Deployment.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	return d, nil
 }
 
 // claude.organization.analyticsCostEntry
