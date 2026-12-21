@@ -14,7 +14,7 @@ import (
 var Config = plugin.Provider{
 	Name:    "jenkins",
 	ID:      "go.mondoo.com/mql/providers/jenkins",
-	Version: "14.0.0",
+	Version: "14.1.0",
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root: "jenkins",
 	// Every root carries `asset`, which core owns (ADR 042).
