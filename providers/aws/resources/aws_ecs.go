@@ -87,8 +87,22 @@ func (a *mqlAwsEcs) containerInstances() ([]any, error) {
 	return containerInstances, nil
 }
 
+// ec2Instance resolves the EC2 instance backing the container instance. External
+// (ECS Anywhere) instances register with an mi- id and have no EC2 instance.
 func (a *mqlAwsEcsInstance) ec2Instance() (*mqlAwsEc2Instance, error) {
-	return a.Ec2Instance.Data, nil
+	if !strings.HasPrefix(a.Id.Data, "i-") {
+		a.Ec2Instance.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	res, err := NewResource(a.MqlRuntime, ResourceAwsEc2Instance,
+		map[string]*llx.RawData{
+			"arn": llx.StringData(fmt.Sprintf(ec2InstanceArnPattern, a.Region.Data, conn.AccountId(), a.Id.Data)),
+		})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsEc2Instance), nil
 }
 
 func (a *mqlAwsEcs) clusters() ([]any, error) {
@@ -491,7 +505,7 @@ func (a *mqlAwsEcsCluster) containerInstances() ([]any, error) {
 		containerInstancesDetail, err := svc.DescribeContainerInstances(ctx, &ecsservice.DescribeContainerInstancesInput{Cluster: &clustera, ContainerInstances: batch, Include: []ecstypes.ContainerInstanceField{ecstypes.ContainerInstanceFieldTags}})
 		if err == nil {
 			for _, ci := range containerInstancesDetail.ContainerInstances {
-				args, err := ecsContainerInstanceArgs(a.MqlRuntime, ci, region, conn.AccountId())
+				args, err := ecsContainerInstanceArgs(ci, region)
 				if err != nil {
 					return nil, err
 				}
@@ -512,7 +526,7 @@ func (a *mqlAwsEcsCluster) containerInstances() ([]any, error) {
 // returned by DescribeContainerInstances (called with Include: TAGS). Every
 // field of aws.ecs.instance that is not computed is set here, so the cluster
 // listing and initAwsEcsInstance create the same resource.
-func ecsContainerInstanceArgs(runtime *plugin.Runtime, ci ecstypes.ContainerInstance, region, accountId string) (map[string]*llx.RawData, error) {
+func ecsContainerInstanceArgs(ci ecstypes.ContainerInstance, region string) (map[string]*llx.RawData, error) {
 	versionInfo, err := convert.JsonToDict(ci.VersionInfo)
 	if err != nil {
 		return nil, err
@@ -542,17 +556,6 @@ func ecsContainerInstanceArgs(runtime *plugin.Runtime, ci ecstypes.ContainerInst
 		"tags":              llx.MapData(ecsTagsToMap(ci.Tags), types.String),
 		"version":           llx.IntData(ci.Version),
 		"gpuDevices":        llx.ArrayData(ecsGpuDevices(ci.GpuDevices), types.Dict),
-		"ec2Instance":       llx.NilData,
-	}
-	if strings.HasPrefix(convert.ToValue(ci.Ec2InstanceId), "i-") {
-		mqlInstanceResource, err := CreateResource(runtime, "aws.ec2.instance",
-			map[string]*llx.RawData{
-				"arn": llx.StringData(fmt.Sprintf(ec2InstanceArnPattern, region, accountId, convert.ToValue(ci.Ec2InstanceId))),
-			})
-		if err == nil && mqlInstanceResource != nil {
-			mqlInstance := mqlInstanceResource.(*mqlAwsEc2Instance)
-			args["ec2Instance"] = llx.ResourceData(mqlInstance, mqlInstance.MqlName())
-		}
 	}
 	return args, nil
 }
@@ -622,7 +625,7 @@ func initAwsEcsInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (
 	if err != nil {
 		return nil, nil, err
 	}
-	instArgs, err := ecsContainerInstanceArgs(runtime, *ci, region, parsedARN.AccountID)
+	instArgs, err := ecsContainerInstanceArgs(*ci, region)
 	if err != nil {
 		return nil, nil, err
 	}
