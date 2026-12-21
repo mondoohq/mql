@@ -71,6 +71,28 @@ opensearch.cluster.security: {
 }
 ```
 
+**Security plugin, brute-force protection, and trusted proxies**
+
+`securityPluginEnabled` answers on any cluster, so a policy can tell a cluster without the security plugin from one the scanner cannot read.
+
+```shell
+mql> opensearch.cluster { securityPluginEnabled security { xffEnabled xffInternalProxies authFailureListeners { name type allowedTries } } }
+opensearch.cluster: {
+  securityPluginEnabled: true
+  security: {
+    xffEnabled: true
+    xffInternalProxies: "10\\.0\\.0\\.\\d+"
+    authFailureListeners: [
+      0: {
+        name: "ip_rate_limiting"
+        type: "ip"
+        allowedTries: 5
+      }
+    ]
+  }
+}
+```
+
 **Roles granting full cluster access**
 
 Find roles that grant the `*` cluster permission, for reviewing over-broad access.

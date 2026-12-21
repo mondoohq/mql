@@ -5,6 +5,7 @@ package connection
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -54,5 +55,31 @@ func TestPermissionError(t *testing.T) {
 	}
 	if IsPermissionError(nil) {
 		t.Error("nil is not a permission error")
+	}
+}
+
+func TestIsNoHandler(t *testing.T) {
+	// Measured: opensearchproject/opensearch 3.10.1 with
+	// plugins.security.disabled=true, GET /_plugins/_security/health, 2026-12-21.
+	noHandler := &StatusError{Path: "/_plugins/_security/health", StatusCode: 400,
+		Body: `{"error":"no handler found for uri [/_plugins/_security/health] and method [GET]"}`}
+	if !IsNoHandler(noHandler) {
+		t.Error("a 400 no-handler answer should be classified as no handler")
+	}
+	if !IsNoHandler(fmt.Errorf("wrapped: %w", noHandler)) {
+		t.Error("a wrapped no-handler answer should be classified as no handler")
+	}
+
+	// Synthetic: other answers that must not read as a missing plugin.
+	for _, err := range []error{
+		&StatusError{Path: "/x", StatusCode: 400, Body: `{"error":"illegal_argument_exception"}`},
+		&StatusError{Path: "/x", StatusCode: 503, Body: `{"error":"no handler found for uri [/x] and method [GET]"}`},
+		&PermissionError{Path: "/x", StatusCode: 403},
+		errors.New("no handler found for uri"),
+		nil,
+	} {
+		if IsNoHandler(err) {
+			t.Errorf("IsNoHandler(%v) = true, want false", err)
+		}
 	}
 }

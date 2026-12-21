@@ -104,10 +104,13 @@ type osSecurityConfig struct {
 	Config struct {
 		Dynamic struct {
 			HTTP struct {
-				AnonymousAuthEnabled bool `json:"anonymous_auth_enabled"`
+				AnonymousAuthEnabled bool  `json:"anonymous_auth_enabled"`
+				XFF                  osXFF `json:"xff"`
 			} `json:"http"`
-			DoNotFailOnForbidden bool                       `json:"do_not_fail_on_forbidden"`
-			Authc                map[string]osAuthcRealmCfg `json:"authc"`
+			DoNotFailOnForbidden bool                             `json:"do_not_fail_on_forbidden"`
+			Authc                map[string]osAuthcRealmCfg       `json:"authc"`
+			AuthFailureListeners map[string]osAuthFailureListener `json:"auth_failure_listeners"`
+			APITokens            *osAPITokens                     `json:"api_tokens"`
 		} `json:"dynamic"`
 	} `json:"config"`
 }
@@ -166,13 +169,27 @@ func (r *mqlOpensearchCluster) security() (*mqlOpensearchSecurity, error) {
 		}
 	}
 
-	res, err := CreateResource(r.MqlRuntime, "opensearch.security", map[string]*llx.RawData{
-		"__id":                   llx.StringData(r.__id + "/security"),
+	securityID := r.__id + "/security"
+	listeners, err := r.authFailureListeners(securityID, dyn.AuthFailureListeners)
+	if err != nil {
+		return nil, err
+	}
+
+	args := map[string]*llx.RawData{
+		"__id":                   llx.StringData(securityID),
 		"anonymousAccessEnabled": llx.BoolData(dyn.HTTP.AnonymousAuthEnabled),
 		"auditLoggingEnabled":    llx.BoolData(auditEnabled),
 		"doNotFailOnForbidden":   llx.BoolData(dyn.DoNotFailOnForbidden),
 		"enabledAuthRealms":      llx.ArrayData(realms, types.String),
-	})
+		"authFailureListeners":   llx.ArrayData(listeners, types.Resource("opensearch.security.authFailureListener")),
+		"xffEnabled":             llx.BoolData(dyn.HTTP.XFF.Enabled),
+		"xffInternalProxies":     llx.StringDataPtr(dyn.HTTP.XFF.InternalProxies),
+		"xffRemoteIpHeader":      llx.StringDataPtr(dyn.HTTP.XFF.RemoteIPHeader),
+	}
+	for k, v := range apiTokenArgs(dyn.APITokens) {
+		args[k] = v
+	}
+	res, err := CreateResource(r.MqlRuntime, "opensearch.security", args)
 	if err != nil {
 		return nil, err
 	}

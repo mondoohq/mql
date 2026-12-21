@@ -16,15 +16,16 @@ import (
 
 // The MQL type names exposed as public consts for ease of reference.
 const (
-	ResourceOpensearch                    string = "opensearch"
-	ResourceOpensearchCluster             string = "opensearch.cluster"
-	ResourceOpensearchNode                string = "opensearch.node"
-	ResourceOpensearchNodeCertificate     string = "opensearch.nodeCertificate"
-	ResourceOpensearchSecurity            string = "opensearch.security"
-	ResourceOpensearchUser                string = "opensearch.user"
-	ResourceOpensearchRole                string = "opensearch.role"
-	ResourceOpensearchRoleIndexPermission string = "opensearch.role.indexPermission"
-	ResourceOpensearchRoleMapping         string = "opensearch.roleMapping"
+	ResourceOpensearch                            string = "opensearch"
+	ResourceOpensearchCluster                     string = "opensearch.cluster"
+	ResourceOpensearchNode                        string = "opensearch.node"
+	ResourceOpensearchNodeCertificate             string = "opensearch.nodeCertificate"
+	ResourceOpensearchSecurity                    string = "opensearch.security"
+	ResourceOpensearchSecurityAuthFailureListener string = "opensearch.security.authFailureListener"
+	ResourceOpensearchUser                        string = "opensearch.user"
+	ResourceOpensearchRole                        string = "opensearch.role"
+	ResourceOpensearchRoleIndexPermission         string = "opensearch.role.indexPermission"
+	ResourceOpensearchRoleMapping                 string = "opensearch.roleMapping"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -50,6 +51,10 @@ func init() {
 		"opensearch.security": {
 			// to override args, implement: initOpensearchSecurity(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createOpensearchSecurity,
+		},
+		"opensearch.security.authFailureListener": {
+			// to override args, implement: initOpensearchSecurityAuthFailureListener(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOpensearchSecurityAuthFailureListener,
 		},
 		"opensearch.user": {
 			// to override args, implement: initOpensearchUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -174,6 +179,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"opensearch.cluster.negotiatedKeyExchangeGroup": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpensearchCluster).GetNegotiatedKeyExchangeGroup()).ToDataRes(types.String)
 	},
+	"opensearch.cluster.securityPluginEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchCluster).GetSecurityPluginEnabled()).ToDataRes(types.Bool)
+	},
 	"opensearch.cluster.security": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpensearchCluster).GetSecurity()).ToDataRes(types.Resource("opensearch.security"))
 	},
@@ -272,6 +280,54 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"opensearch.security.enabledAuthRealms": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpensearchSecurity).GetEnabledAuthRealms()).ToDataRes(types.Array(types.String))
+	},
+	"opensearch.security.authFailureListeners": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchSecurity).GetAuthFailureListeners()).ToDataRes(types.Array(types.Resource("opensearch.security.authFailureListener")))
+	},
+	"opensearch.security.xffEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchSecurity).GetXffEnabled()).ToDataRes(types.Bool)
+	},
+	"opensearch.security.xffInternalProxies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchSecurity).GetXffInternalProxies()).ToDataRes(types.String)
+	},
+	"opensearch.security.xffRemoteIpHeader": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchSecurity).GetXffRemoteIpHeader()).ToDataRes(types.String)
+	},
+	"opensearch.security.apiTokensEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchSecurity).GetApiTokensEnabled()).ToDataRes(types.Bool)
+	},
+	"opensearch.security.apiTokensMaxDurationSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchSecurity).GetApiTokensMaxDurationSeconds()).ToDataRes(types.Int)
+	},
+	"opensearch.security.apiTokensMaxCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchSecurity).GetApiTokensMaxCount()).ToDataRes(types.Int)
+	},
+	"opensearch.security.passwordValidationRegex": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchSecurity).GetPasswordValidationRegex()).ToDataRes(types.String)
+	},
+	"opensearch.security.authFailureListener.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchSecurityAuthFailureListener).GetName()).ToDataRes(types.String)
+	},
+	"opensearch.security.authFailureListener.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchSecurityAuthFailureListener).GetType()).ToDataRes(types.String)
+	},
+	"opensearch.security.authFailureListener.authenticationBackend": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchSecurityAuthFailureListener).GetAuthenticationBackend()).ToDataRes(types.String)
+	},
+	"opensearch.security.authFailureListener.allowedTries": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchSecurityAuthFailureListener).GetAllowedTries()).ToDataRes(types.Int)
+	},
+	"opensearch.security.authFailureListener.timeWindowSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchSecurityAuthFailureListener).GetTimeWindowSeconds()).ToDataRes(types.Int)
+	},
+	"opensearch.security.authFailureListener.blockExpirySeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchSecurityAuthFailureListener).GetBlockExpirySeconds()).ToDataRes(types.Int)
+	},
+	"opensearch.security.authFailureListener.maxBlockedClients": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchSecurityAuthFailureListener).GetMaxBlockedClients()).ToDataRes(types.Int)
+	},
+	"opensearch.security.authFailureListener.maxTrackedClients": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchSecurityAuthFailureListener).GetMaxTrackedClients()).ToDataRes(types.Int)
 	},
 	"opensearch.user.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpensearchUser).GetName()).ToDataRes(types.String)
@@ -416,6 +472,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpensearchCluster).NegotiatedKeyExchangeGroup, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"opensearch.cluster.securityPluginEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchCluster).SecurityPluginEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"opensearch.cluster.security": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpensearchCluster).Security, ok = plugin.RawToTValue[*mqlOpensearchSecurity](v.Value, v.Error)
 		return
@@ -558,6 +618,74 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"opensearch.security.enabledAuthRealms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpensearchSecurity).EnabledAuthRealms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"opensearch.security.authFailureListeners": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchSecurity).AuthFailureListeners, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"opensearch.security.xffEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchSecurity).XffEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"opensearch.security.xffInternalProxies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchSecurity).XffInternalProxies, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"opensearch.security.xffRemoteIpHeader": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchSecurity).XffRemoteIpHeader, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"opensearch.security.apiTokensEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchSecurity).ApiTokensEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"opensearch.security.apiTokensMaxDurationSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchSecurity).ApiTokensMaxDurationSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"opensearch.security.apiTokensMaxCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchSecurity).ApiTokensMaxCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"opensearch.security.passwordValidationRegex": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchSecurity).PasswordValidationRegex, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"opensearch.security.authFailureListener.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchSecurityAuthFailureListener).__id, ok = v.Value.(string)
+		return
+	},
+	"opensearch.security.authFailureListener.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchSecurityAuthFailureListener).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"opensearch.security.authFailureListener.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchSecurityAuthFailureListener).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"opensearch.security.authFailureListener.authenticationBackend": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchSecurityAuthFailureListener).AuthenticationBackend, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"opensearch.security.authFailureListener.allowedTries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchSecurityAuthFailureListener).AllowedTries, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"opensearch.security.authFailureListener.timeWindowSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchSecurityAuthFailureListener).TimeWindowSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"opensearch.security.authFailureListener.blockExpirySeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchSecurityAuthFailureListener).BlockExpirySeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"opensearch.security.authFailureListener.maxBlockedClients": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchSecurityAuthFailureListener).MaxBlockedClients, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"opensearch.security.authFailureListener.maxTrackedClients": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchSecurityAuthFailureListener).MaxTrackedClients, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"opensearch.user.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -761,6 +889,7 @@ type mqlOpensearchCluster struct {
 	NegotiatedTlsVersion       plugin.TValue[string]
 	NegotiatedCipherSuite      plugin.TValue[string]
 	NegotiatedKeyExchangeGroup plugin.TValue[string]
+	SecurityPluginEnabled      plugin.TValue[bool]
 	Security                   plugin.TValue[*mqlOpensearchSecurity]
 	Users                      plugin.TValue[[]any]
 	Roles                      plugin.TValue[[]any]
@@ -864,6 +993,12 @@ func (c *mqlOpensearchCluster) GetNegotiatedCipherSuite() *plugin.TValue[string]
 func (c *mqlOpensearchCluster) GetNegotiatedKeyExchangeGroup() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.NegotiatedKeyExchangeGroup, func() (string, error) {
 		return c.negotiatedKeyExchangeGroup()
+	})
+}
+
+func (c *mqlOpensearchCluster) GetSecurityPluginEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.SecurityPluginEnabled, func() (bool, error) {
+		return c.securityPluginEnabled()
 	})
 }
 
@@ -1177,10 +1312,18 @@ type mqlOpensearchSecurity struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlOpensearchSecurityInternal it will be used here
-	AnonymousAccessEnabled plugin.TValue[bool]
-	AuditLoggingEnabled    plugin.TValue[bool]
-	DoNotFailOnForbidden   plugin.TValue[bool]
-	EnabledAuthRealms      plugin.TValue[[]any]
+	AnonymousAccessEnabled      plugin.TValue[bool]
+	AuditLoggingEnabled         plugin.TValue[bool]
+	DoNotFailOnForbidden        plugin.TValue[bool]
+	EnabledAuthRealms           plugin.TValue[[]any]
+	AuthFailureListeners        plugin.TValue[[]any]
+	XffEnabled                  plugin.TValue[bool]
+	XffInternalProxies          plugin.TValue[string]
+	XffRemoteIpHeader           plugin.TValue[string]
+	ApiTokensEnabled            plugin.TValue[bool]
+	ApiTokensMaxDurationSeconds plugin.TValue[int64]
+	ApiTokensMaxCount           plugin.TValue[int64]
+	PasswordValidationRegex     plugin.TValue[string]
 }
 
 // createOpensearchSecurity creates a new instance of this resource
@@ -1229,6 +1372,119 @@ func (c *mqlOpensearchSecurity) GetDoNotFailOnForbidden() *plugin.TValue[bool] {
 
 func (c *mqlOpensearchSecurity) GetEnabledAuthRealms() *plugin.TValue[[]any] {
 	return &c.EnabledAuthRealms
+}
+
+func (c *mqlOpensearchSecurity) GetAuthFailureListeners() *plugin.TValue[[]any] {
+	return &c.AuthFailureListeners
+}
+
+func (c *mqlOpensearchSecurity) GetXffEnabled() *plugin.TValue[bool] {
+	return &c.XffEnabled
+}
+
+func (c *mqlOpensearchSecurity) GetXffInternalProxies() *plugin.TValue[string] {
+	return &c.XffInternalProxies
+}
+
+func (c *mqlOpensearchSecurity) GetXffRemoteIpHeader() *plugin.TValue[string] {
+	return &c.XffRemoteIpHeader
+}
+
+func (c *mqlOpensearchSecurity) GetApiTokensEnabled() *plugin.TValue[bool] {
+	return &c.ApiTokensEnabled
+}
+
+func (c *mqlOpensearchSecurity) GetApiTokensMaxDurationSeconds() *plugin.TValue[int64] {
+	return &c.ApiTokensMaxDurationSeconds
+}
+
+func (c *mqlOpensearchSecurity) GetApiTokensMaxCount() *plugin.TValue[int64] {
+	return &c.ApiTokensMaxCount
+}
+
+func (c *mqlOpensearchSecurity) GetPasswordValidationRegex() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.PasswordValidationRegex, func() (string, error) {
+		return c.passwordValidationRegex()
+	})
+}
+
+// mqlOpensearchSecurityAuthFailureListener for the opensearch.security.authFailureListener resource
+type mqlOpensearchSecurityAuthFailureListener struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOpensearchSecurityAuthFailureListenerInternal it will be used here
+	Name                  plugin.TValue[string]
+	Type                  plugin.TValue[string]
+	AuthenticationBackend plugin.TValue[string]
+	AllowedTries          plugin.TValue[int64]
+	TimeWindowSeconds     plugin.TValue[int64]
+	BlockExpirySeconds    plugin.TValue[int64]
+	MaxBlockedClients     plugin.TValue[int64]
+	MaxTrackedClients     plugin.TValue[int64]
+}
+
+// createOpensearchSecurityAuthFailureListener creates a new instance of this resource
+func createOpensearchSecurityAuthFailureListener(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOpensearchSecurityAuthFailureListener{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("opensearch.security.authFailureListener", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOpensearchSecurityAuthFailureListener) MqlName() string {
+	return "opensearch.security.authFailureListener"
+}
+
+func (c *mqlOpensearchSecurityAuthFailureListener) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOpensearchSecurityAuthFailureListener) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOpensearchSecurityAuthFailureListener) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlOpensearchSecurityAuthFailureListener) GetAuthenticationBackend() *plugin.TValue[string] {
+	return &c.AuthenticationBackend
+}
+
+func (c *mqlOpensearchSecurityAuthFailureListener) GetAllowedTries() *plugin.TValue[int64] {
+	return &c.AllowedTries
+}
+
+func (c *mqlOpensearchSecurityAuthFailureListener) GetTimeWindowSeconds() *plugin.TValue[int64] {
+	return &c.TimeWindowSeconds
+}
+
+func (c *mqlOpensearchSecurityAuthFailureListener) GetBlockExpirySeconds() *plugin.TValue[int64] {
+	return &c.BlockExpirySeconds
+}
+
+func (c *mqlOpensearchSecurityAuthFailureListener) GetMaxBlockedClients() *plugin.TValue[int64] {
+	return &c.MaxBlockedClients
+}
+
+func (c *mqlOpensearchSecurityAuthFailureListener) GetMaxTrackedClients() *plugin.TValue[int64] {
+	return &c.MaxTrackedClients
 }
 
 // mqlOpensearchUser for the opensearch.user resource
