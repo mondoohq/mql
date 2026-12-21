@@ -116,7 +116,7 @@ func TokenFromCLILogin() (string, error) {
 func (s cliLoginSources) token() (string, string, error) {
 	current, legacy, err := s.configPaths()
 	if err != nil {
-		return "", "", nil
+		return "", "", fmt.Errorf("cannot locate the Netlify CLI config: %w", err)
 	}
 	merged := map[string]json.RawMessage{}
 	found := ""

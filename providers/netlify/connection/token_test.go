@@ -129,3 +129,15 @@ func TestCLILoginToken(t *testing.T) {
 		})
 	}
 }
+
+func TestCLILoginTokenWithoutHome(t *testing.T) {
+	// Synthetic: no home directory, e.g. a container user without a passwd entry.
+	s := cliLoginSources{
+		goos:    "linux",
+		getenv:  func(string) string { return "" },
+		homeDir: func() (string, error) { return "", os.ErrNotExist },
+	}
+	if _, _, err := s.token(); err == nil || !strings.Contains(err.Error(), "cannot locate the Netlify CLI config") {
+		t.Fatalf("error = %v, want one naming the missing config location", err)
+	}
+}
