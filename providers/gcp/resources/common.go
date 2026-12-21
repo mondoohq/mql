@@ -213,8 +213,9 @@ func resolveArtifactRegistryRepoRef(runtime *plugin.Runtime, project, location, 
 
 // parentFolderFromId resolves the typed folder for a Cloud Resource Manager
 // parent reference. It returns nil when the parent is not a folder (for example
-// an organization or an empty reference), leaving the caller to mark the field
-// null.
+// an organization or an empty reference), or when the folder cannot be read
+// (the identity may read a project but not its folder), leaving the caller to
+// mark the field null.
 func parentFolderFromId(parentId string, runtime *plugin.Runtime) (*mqlGcpFolder, error) {
 	const prefix = "folders/"
 	if !strings.HasPrefix(parentId, prefix) {
@@ -224,6 +225,10 @@ func parentFolderFromId(parentId string, runtime *plugin.Runtime) (*mqlGcpFolder
 		"id": llx.StringData(strings.TrimPrefix(parentId, prefix)),
 	})
 	if err != nil {
+		if isSkippable(err) {
+			log.Warn().Err(err).Str("folder", parentId).Msg("cannot read parent folder; reporting it as null")
+			return nil, nil
+		}
 		return nil, err
 	}
 	return res.(*mqlGcpFolder), nil
