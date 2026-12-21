@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"os/exec"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -41,8 +42,21 @@ func TestNativeEventLogChannelMatchesPowerShell(t *testing.T) {
 
 			// Events arrive between the reads, so only the count may differ,
 			// and a log that is not full or cleared only grows.
+			//
+			// The count the native call returns can trail the one PowerShell
+			// just read. Seen on Microsoft-Windows-PowerShell/Operational,
+			// the channel PowerShell itself writes to while this test runs
+			// it: PowerShell counted 1010 and the native read after it 1008.
+			// So the read after PowerShell is repeated until it has caught
+			// up, for at most five seconds.
 			after, err := NativeEventLogChannel(name)
 			require.NoError(t, err)
+			for deadline := time.Now().Add(5 * time.Second); before.RecordCount <= after.RecordCount &&
+				after.RecordCount < want.RecordCount && time.Now().Before(deadline); {
+				time.Sleep(100 * time.Millisecond)
+				after, err = NativeEventLogChannel(name)
+				require.NoError(t, err)
+			}
 			if before.RecordCount <= after.RecordCount {
 				assert.GreaterOrEqual(t, want.RecordCount, before.RecordCount)
 				assert.LessOrEqual(t, want.RecordCount, after.RecordCount)
