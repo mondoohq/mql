@@ -4,14 +4,20 @@
 package resources
 
 import (
+	"errors"
 	"fmt"
+	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/types"
+	"google.golang.org/api/cloudresourcemanager/v3"
 	"google.golang.org/api/compute/v1"
+	"google.golang.org/api/iam/v1"
 )
 
 // TestComputeAddressIsExternal drives the derived internet-facing predicate.
@@ -364,5 +370,46 @@ func TestComputeServiceProjectSshKeys(t *testing.T) {
 		require.NoError(t, err)
 		assert.Empty(t, got)
 		assert.NotNil(t, got)
+	})
+}
+
+// A peer network in a project the identity cannot read, such as the
+// Google-managed producer network behind private services access.
+// Synthetic: the 403 status and permission match the live answer for a
+// servicenetworking tenant project; the project id and message are invented.
+func TestNetworkPeeringUnreadablePeerNetwork(t *testing.T) {
+	t.Cleanup(func() { plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)})) })
+	peering := func(t *testing.T) *mqlGcpProjectComputeServiceNetworkPeering {
+		env := setupTestEnv(t, []string{cloudresourcemanager.CloudPlatformReadOnlyScope, iam.CloudPlatformScope, compute.CloudPlatformScope})
+		env.Mux.HandleFunc("/v3/projects/tenant-tp", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"error":{"code":403,"message":"Permission 'resourcemanager.projects.get' denied","status":"PERMISSION_DENIED"}}`))
+		})
+		res, err := CreateResource(env.Runtime, "gcp.project.computeService.network.peering", map[string]*llx.RawData{
+			"id":   llx.StringData("gcloud.compute.network/1/peering/servicenetworking-googleapis-com"),
+			"name": llx.StringData("servicenetworking-googleapis-com"),
+		})
+		require.NoError(t, err)
+		p := res.(*mqlGcpProjectComputeServiceNetworkPeering)
+		p.cacheNetworkUrl = "https://www.googleapis.com/compute/v1/projects/tenant-tp/global/networks/servicenetworking"
+		return p
+	}
+
+	// Without structured errors the peer is null, so the other peerings in
+	// the list survive.
+	t.Run("null without structured errors", func(t *testing.T) {
+		plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)}))
+		net := peering(t).GetNetwork()
+		require.NoError(t, net.Error)
+		assert.Nil(t, net.Data)
+		assert.True(t, net.IsNull())
+	})
+
+	t.Run("classified with structured errors", func(t *testing.T) {
+		plugin.ReadFeatures([]byte(mql.Features{byte(mql.StructuredErrors)}))
+		net := peering(t).GetNetwork()
+		require.Error(t, net.Error)
+		assert.True(t, errors.Is(net.Error, llx.ErrForbidden))
 	})
 }

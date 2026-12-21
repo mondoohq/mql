@@ -2326,12 +2326,16 @@ func (g *mqlGcpProjectComputeServiceNetworkPeering) network() (*mqlGcpProjectCom
 	if err != nil {
 		// A peer can be a network the scanning identity cannot read, such as
 		// a Google-managed producer network in a tenant project.
-		if isSkippable(err) {
+		rerr := classifyRefusal(err)
+		if rerr == nil {
+			return nil, err
+		}
+		if !plugin.StructuredErrors() {
 			log.Warn().Err(err).Str("network", url).Msg("cannot read peer network; reporting it as null")
 			g.Network.State = plugin.StateIsNull | plugin.StateIsSet
 			return nil, nil
 		}
-		return nil, err
+		return nil, rerr
 	}
 	if net == nil {
 		g.Network.State = plugin.StateIsNull | plugin.StateIsSet
