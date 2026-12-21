@@ -43,6 +43,7 @@ const (
 	DiscoveryAksClusters               = "aks-clusters"
 	DiscoveryAppServiceApps            = "app-service-webapps"
 	DiscoveryCacheRedis                = "cache-redis-instances"
+	DiscoveryRedisEnterprise           = "cache-redis-enterprise-clusters"
 	DiscoveryBatchAccounts             = "batch-accounts"
 	DiscoveryStorageAccounts           = "storage-accounts"
 	DiscoveryStorageContainers         = "storage-containers"
@@ -110,6 +111,7 @@ var AllAPIResources = []string{
 	DiscoveryAksClusters,
 	DiscoveryAppServiceApps,
 	DiscoveryCacheRedis,
+	DiscoveryRedisEnterprise,
 	DiscoveryBatchAccounts,
 	DiscoveryStorageAccounts,
 	DiscoveryStorageContainers,
@@ -183,6 +185,8 @@ var genericDiscoverySpecs = []genericDiscoverySpec{
 	{armType: "Microsoft.Web/sites", discoveryTarget: DiscoveryAppServiceApps, service: "app-service", objectType: "app", matchKind: isWebAppKind},
 	{armType: "Microsoft.Web/sites", discoveryTarget: DiscoveryFunctionApps, service: "functions", objectType: "app", matchKind: isFunctionAppKind},
 	{armType: "Microsoft.Cache/Redis", discoveryTarget: DiscoveryCacheRedis, service: "cache", objectType: "redis"},
+	// Azure Managed Redis, the replacement for Azure Cache for Redis.
+	{armType: "Microsoft.Cache/redisEnterprise", discoveryTarget: DiscoveryRedisEnterprise, service: "cache", objectType: "redis-enterprise"},
 	{armType: "Microsoft.Batch/batchAccounts", discoveryTarget: DiscoveryBatchAccounts, service: "batch", objectType: "account"},
 	{armType: "Microsoft.Storage/storageAccounts", discoveryTarget: DiscoveryStorageAccounts, service: "storage", objectType: "account", includeObjectTypeInUrl: true},
 	{armType: "Microsoft.Network/networkSecurityGroups", discoveryTarget: DiscoverySecurityGroups, service: "network", objectType: "security-group", includeObjectTypeInUrl: true},
@@ -1147,6 +1151,9 @@ func getTitleFamily(azureObject azureObject) (azureObjectPlatformInfo, error) {
 	case "cache":
 		if azureObject.objectType == "redis" {
 			return azureObjectPlatformInfo{title: "Azure Cache for Redis Instance", platform: "azure-cache-redis-instance"}, nil
+		}
+		if azureObject.objectType == "redis-enterprise" {
+			return azureObjectPlatformInfo{title: "Azure Managed Redis Cluster", platform: "azure-cache-redis-enterprise-cluster"}, nil
 		}
 	case "batch":
 		if azureObject.objectType == "account" {
