@@ -6,6 +6,8 @@ package resources
 import (
 	"testing"
 
+	waftypes "github.com/aws/aws-sdk-go-v2/service/wafv2/types"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
@@ -114,4 +116,14 @@ func TestParseWafv2WebAclArn(t *testing.T) {
 		_, _, _, _, err := parseWafv2WebAclArn(bad)
 		assert.Error(t, err, bad)
 	}
+}
+
+// AMPLIFY_GEN_3 can only be associated with CLOUDFRONT-scope ACLs; asking for
+// it on a REGIONAL ACL fails with WAFInvalidParameterException.
+func TestWafRegionalResourceTypes(t *testing.T) {
+	types := wafRegionalResourceTypes()
+	assert.NotContains(t, types, waftypes.ResourceTypeAmplifyGen3)
+	assert.Contains(t, types, waftypes.ResourceTypeApplicationLoadBalancer)
+	assert.Contains(t, types, waftypes.ResourceTypeAmplify)
+	assert.Len(t, types, len(waftypes.ResourceType("").Values())-1)
 }
