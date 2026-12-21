@@ -36,36 +36,58 @@ type analyticsResponse struct {
 // production, a stub in tests.
 type analyticsGetter func(ctx context.Context, path string, out any) error
 
+// topAnalyticsLimit is how many rows the top-N breakdowns (domains, client
+// IPs) read: one page at the API's largest page size. A busy profile queries
+// far more distinct domains than any check needs, so these lists stop at the
+// most queried ones rather than walking every page.
+const topAnalyticsLimit = 1000
+
+// analyticsPath builds the request path of one analytics page for the last 30
+// days. params carries breakdown-specific filters such as status or type.
+func analyticsPath(profileID, breakdown string, params url.Values, limit int, cursor string) string {
+	q := url.Values{}
+	for k, v := range params {
+		q[k] = v
+	}
+	q.Set("from", analyticsWindow)
+	q.Set("limit", strconv.Itoa(limit))
+	if cursor != "" {
+		q.Set("cursor", cursor)
+	}
+	return "/profiles/" + url.PathEscape(profileID) + "/analytics/" + breakdown + "?" + q.Encode()
+}
+
+// analyticsPage fetches and decodes one analytics page, returning its rows
+// and the cursor of the next page ("" on the last one).
+func analyticsPage[T any](get analyticsGetter, path, breakdown string) ([]T, string, error) {
+	var resp analyticsResponse
+	if err := get(context.Background(), path, &resp); err != nil {
+		return nil, "", err
+	}
+	var page []T
+	if len(resp.Data) > 0 {
+		if err := json.Unmarshal(resp.Data, &page); err != nil {
+			return nil, "", fmt.Errorf("nextdns analytics %s: %w", breakdown, err)
+		}
+	}
+	return page, resp.Meta.Pagination.Cursor, nil
+}
+
 // analyticsRows walks every page of one analytics breakdown for the last 30
 // days and decodes the rows into T.
-func analyticsRows[T any](get analyticsGetter, profileID, breakdown string) ([]T, error) {
+func analyticsRows[T any](get analyticsGetter, profileID, breakdown string, params url.Values) ([]T, error) {
 	var (
 		rows   []T
 		cursor string
 		seen   = map[string]struct{}{}
 	)
 	for range maxAnalyticsPages {
-		q := url.Values{}
-		q.Set("from", analyticsWindow)
-		q.Set("limit", "1000")
-		if cursor != "" {
-			q.Set("cursor", cursor)
-		}
-		path := "/profiles/" + url.PathEscape(profileID) + "/analytics/" + breakdown + "?" + q.Encode()
-
-		var resp analyticsResponse
-		if err := get(context.Background(), path, &resp); err != nil {
+		page, next, err := analyticsPage[T](get, analyticsPath(profileID, breakdown, params, 1000, cursor), breakdown)
+		if err != nil {
 			return nil, err
-		}
-		var page []T
-		if len(resp.Data) > 0 {
-			if err := json.Unmarshal(resp.Data, &page); err != nil {
-				return nil, fmt.Errorf("nextdns analytics %s: %w", breakdown, err)
-			}
 		}
 		rows = append(rows, page...)
 
-		next := resp.Meta.Pagination.Cursor
 		if next == "" {
 			return rows, nil
 		}
@@ -76,6 +98,13 @@ func analyticsRows[T any](get analyticsGetter, profileID, breakdown string) ([]T
 		cursor = next
 	}
 	return nil, fmt.Errorf("nextdns analytics %s did not finish within %d pages; the breakdown is incomplete", breakdown, maxAnalyticsPages)
+}
+
+// analyticsTopRows reads the first page of one analytics breakdown, which the
+// API orders by query count, so it holds the limit most queried rows.
+func analyticsTopRows[T any](get analyticsGetter, profileID, breakdown string, params url.Values, limit int) ([]T, error) {
+	rows, _, err := analyticsPage[T](get, analyticsPath(profileID, breakdown, params, limit, ""), breakdown)
+	return rows, err
 }
 
 type statusRow struct {
@@ -163,6 +192,103 @@ func reasonArgs(profileID string, r reasonRow) map[string]*llx.RawData {
 	}
 }
 
+type domainRow struct {
+	Domain  string `json:"domain"`
+	Root    string `json:"root"`
+	Tracker string `json:"tracker"`
+	Queries int64  `json:"queries"`
+}
+
+type clientIPRow struct {
+	IP      string `json:"ip"`
+	Queries int64  `json:"queries"`
+	Network *struct {
+		Cellular *bool   `json:"cellular"`
+		VPN      *bool   `json:"vpn"`
+		ISP      *string `json:"isp"`
+		ASN      *int64  `json:"asn"`
+	} `json:"network"`
+	Geo *struct {
+		Country     string `json:"country"`
+		CountryCode string `json:"countryCode"`
+	} `json:"geo"`
+}
+
+type destinationCountryRow struct {
+	Code    string   `json:"code"`
+	Name    string   `json:"name"`
+	Domains []string `json:"domains"`
+	Queries int64    `json:"queries"`
+}
+
+type destinationCompanyRow struct {
+	Company string `json:"company"`
+	Queries int64  `json:"queries"`
+}
+
+type queryTypeRow struct {
+	Type    int    `json:"type"`
+	Name    string `json:"name"`
+	Queries int64  `json:"queries"`
+}
+
+// queryTypeKey names a record type the way NextDNS does, falling back to its
+// number when the API sends no name.
+func queryTypeKey(r queryTypeRow) string {
+	if r.Name != "" {
+		return r.Name
+	}
+	return strconv.Itoa(r.Type)
+}
+
+// domainArgs builds a domain row. variant separates the lists a domain can
+// appear in with different counts (all queries, blocked queries).
+func domainArgs(profileID, variant string, d domainRow) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":       llx.StringData(profileID + "/" + variant + "/" + d.Domain),
+		"name":       llx.StringData(d.Domain),
+		"rootDomain": llx.StringData(d.Root),
+		"tracker":    llx.StringData(d.Tracker),
+		"queries":    llx.IntData(d.Queries),
+	}
+}
+
+func clientIPArgs(profileID string, r clientIPRow) map[string]*llx.RawData {
+	var (
+		cellular, vpn *bool
+		isp           *string
+		asn           *int64
+		country, code string
+	)
+	if n := r.Network; n != nil {
+		cellular, vpn, isp, asn = n.Cellular, n.VPN, n.ISP, n.ASN
+	}
+	if g := r.Geo; g != nil {
+		country, code = g.Country, g.CountryCode
+	}
+	return map[string]*llx.RawData{
+		"__id":        llx.StringData(profileID + "/clientIp/" + r.IP),
+		"ip":          llx.StringData(r.IP),
+		"queries":     llx.IntData(r.Queries),
+		"cellular":    llx.BoolDataPtr(cellular),
+		"vpn":         llx.BoolDataPtr(vpn),
+		"isp":         llx.StringDataPtr(isp),
+		"asn":         llx.IntDataPtr(asn),
+		"country":     llx.StringData(country),
+		"countryCode": llx.StringData(code),
+	}
+}
+
+func destinationCountryArgs(profileID string, r destinationCountryRow) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":    llx.StringData(profileID + "/destinationCountry/" + r.Code),
+		"code":    llx.StringData(r.Code),
+		"name":    llx.StringData(r.Name),
+		"domains": strArray(r.Domains),
+		"queries": llx.IntData(r.Queries),
+	}
+}
+
 type mqlNextdnsProfileAnalyticsInternal struct {
 	cacheProfileID string
 
@@ -194,7 +320,7 @@ func (a *mqlNextdnsProfileAnalytics) get() analyticsGetter {
 }
 
 func (a *mqlNextdnsProfileAnalytics) queriesByStatus() (map[string]any, error) {
-	rows, err := analyticsRows[statusRow](a.get(), a.cacheProfileID, "status")
+	rows, err := analyticsRows[statusRow](a.get(), a.cacheProfileID, "status", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -203,7 +329,7 @@ func (a *mqlNextdnsProfileAnalytics) queriesByStatus() (map[string]any, error) {
 
 func (a *mqlNextdnsProfileAnalytics) loadEncryption() error {
 	a.encryptionOnce.Do(func() {
-		rows, err := analyticsRows[encryptionRow](a.get(), a.cacheProfileID, "encryption")
+		rows, err := analyticsRows[encryptionRow](a.get(), a.cacheProfileID, "encryption", nil)
 		if err != nil {
 			a.encryptionErr = err
 			return
@@ -228,7 +354,7 @@ func (a *mqlNextdnsProfileAnalytics) unencryptedQueries() (int64, error) {
 }
 
 func (a *mqlNextdnsProfileAnalytics) queriesByProtocol() (map[string]any, error) {
-	rows, err := analyticsRows[protocolRow](a.get(), a.cacheProfileID, "protocols")
+	rows, err := analyticsRows[protocolRow](a.get(), a.cacheProfileID, "protocols", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -237,7 +363,7 @@ func (a *mqlNextdnsProfileAnalytics) queriesByProtocol() (map[string]any, error)
 
 func (a *mqlNextdnsProfileAnalytics) loadDNSSEC() error {
 	a.dnssecOnce.Do(func() {
-		rows, err := analyticsRows[dnssecRow](a.get(), a.cacheProfileID, "dnssec")
+		rows, err := analyticsRows[dnssecRow](a.get(), a.cacheProfileID, "dnssec", nil)
 		if err != nil {
 			a.dnssecErr = err
 			return
@@ -262,7 +388,7 @@ func (a *mqlNextdnsProfileAnalytics) dnssecUnvalidatedQueries() (int64, error) {
 }
 
 func (a *mqlNextdnsProfileAnalytics) queriesByIpVersion() (map[string]any, error) {
-	rows, err := analyticsRows[ipVersionRow](a.get(), a.cacheProfileID, "ipVersions")
+	rows, err := analyticsRows[ipVersionRow](a.get(), a.cacheProfileID, "ipVersions", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -270,7 +396,7 @@ func (a *mqlNextdnsProfileAnalytics) queriesByIpVersion() (map[string]any, error
 }
 
 func (a *mqlNextdnsProfileAnalytics) devices() ([]any, error) {
-	rows, err := analyticsRows[deviceRow](a.get(), a.cacheProfileID, "devices")
+	rows, err := analyticsRows[deviceRow](a.get(), a.cacheProfileID, "devices", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -286,7 +412,7 @@ func (a *mqlNextdnsProfileAnalytics) devices() ([]any, error) {
 }
 
 func (a *mqlNextdnsProfileAnalytics) blockReasons() ([]any, error) {
-	rows, err := analyticsRows[reasonRow](a.get(), a.cacheProfileID, "reasons")
+	rows, err := analyticsRows[reasonRow](a.get(), a.cacheProfileID, "reasons", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -299,4 +425,71 @@ func (a *mqlNextdnsProfileAnalytics) blockReasons() ([]any, error) {
 		out = append(out, res)
 	}
 	return out, nil
+}
+
+// createRows turns decoded rows into resources of one type.
+func createRows[T any](a *mqlNextdnsProfileAnalytics, resource string, rows []T, args func(T) map[string]*llx.RawData) ([]any, error) {
+	out := make([]any, 0, len(rows))
+	for _, r := range rows {
+		res, err := CreateResource(a.MqlRuntime, resource, args(r))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
+}
+
+func (a *mqlNextdnsProfileAnalytics) domains(variant string, params url.Values) ([]any, error) {
+	rows, err := analyticsTopRows[domainRow](a.get(), a.cacheProfileID, "domains", params, topAnalyticsLimit)
+	if err != nil {
+		return nil, err
+	}
+	return createRows(a, "nextdns.profileDomain", rows, func(d domainRow) map[string]*llx.RawData {
+		return domainArgs(a.cacheProfileID, variant, d)
+	})
+}
+
+func (a *mqlNextdnsProfileAnalytics) topDomains() ([]any, error) {
+	return a.domains("domain", nil)
+}
+
+func (a *mqlNextdnsProfileAnalytics) topBlockedDomains() ([]any, error) {
+	return a.domains("blockedDomain", url.Values{"status": {"blocked"}})
+}
+
+func (a *mqlNextdnsProfileAnalytics) clientIps() ([]any, error) {
+	rows, err := analyticsTopRows[clientIPRow](a.get(), a.cacheProfileID, "ips", nil, topAnalyticsLimit)
+	if err != nil {
+		return nil, err
+	}
+	return createRows(a, "nextdns.profileClientIp", rows, func(r clientIPRow) map[string]*llx.RawData {
+		return clientIPArgs(a.cacheProfileID, r)
+	})
+}
+
+func (a *mqlNextdnsProfileAnalytics) destinationCountries() ([]any, error) {
+	rows, err := analyticsRows[destinationCountryRow](a.get(), a.cacheProfileID, "destinations", url.Values{"type": {"countries"}})
+	if err != nil {
+		return nil, err
+	}
+	return createRows(a, "nextdns.profileDestinationCountry", rows, func(r destinationCountryRow) map[string]*llx.RawData {
+		return destinationCountryArgs(a.cacheProfileID, r)
+	})
+}
+
+func (a *mqlNextdnsProfileAnalytics) queriesByDestinationCompany() (map[string]any, error) {
+	rows, err := analyticsRows[destinationCompanyRow](a.get(), a.cacheProfileID, "destinations", url.Values{"type": {"gafam"}})
+	if err != nil {
+		return nil, err
+	}
+	return countsByKey(rows, func(r destinationCompanyRow) (string, int64) { return r.Company, r.Queries }), nil
+}
+
+func (a *mqlNextdnsProfileAnalytics) queriesByQueryType() (map[string]any, error) {
+	rows, err := analyticsRows[queryTypeRow](a.get(), a.cacheProfileID, "queryTypes", nil)
+	if err != nil {
+		return nil, err
+	}
+	return countsByKey(rows, func(r queryTypeRow) (string, int64) { return queryTypeKey(r), r.Queries }), nil
 }

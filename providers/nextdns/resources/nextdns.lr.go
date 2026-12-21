@@ -34,6 +34,9 @@ const (
 	ResourceNextdnsProfileAnalytics               string = "nextdns.profileAnalytics"
 	ResourceNextdnsProfileDevice                  string = "nextdns.profileDevice"
 	ResourceNextdnsProfileBlockReason             string = "nextdns.profileBlockReason"
+	ResourceNextdnsProfileDomain                  string = "nextdns.profileDomain"
+	ResourceNextdnsProfileClientIp                string = "nextdns.profileClientIp"
+	ResourceNextdnsProfileDestinationCountry      string = "nextdns.profileDestinationCountry"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -111,6 +114,18 @@ func init() {
 		"nextdns.profileBlockReason": {
 			// to override args, implement: initNextdnsProfileBlockReason(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createNextdnsProfileBlockReason,
+		},
+		"nextdns.profileDomain": {
+			// to override args, implement: initNextdnsProfileDomain(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createNextdnsProfileDomain,
+		},
+		"nextdns.profileClientIp": {
+			// to override args, implement: initNextdnsProfileClientIp(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createNextdnsProfileClientIp,
+		},
+		"nextdns.profileDestinationCountry": {
+			// to override args, implement: initNextdnsProfileDestinationCountry(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createNextdnsProfileDestinationCountry,
 		},
 	}
 }
@@ -483,6 +498,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"nextdns.profileAnalytics.blockReasons": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNextdnsProfileAnalytics).GetBlockReasons()).ToDataRes(types.Array(types.Resource("nextdns.profileBlockReason")))
 	},
+	"nextdns.profileAnalytics.topDomains": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileAnalytics).GetTopDomains()).ToDataRes(types.Array(types.Resource("nextdns.profileDomain")))
+	},
+	"nextdns.profileAnalytics.topBlockedDomains": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileAnalytics).GetTopBlockedDomains()).ToDataRes(types.Array(types.Resource("nextdns.profileDomain")))
+	},
+	"nextdns.profileAnalytics.clientIps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileAnalytics).GetClientIps()).ToDataRes(types.Array(types.Resource("nextdns.profileClientIp")))
+	},
+	"nextdns.profileAnalytics.destinationCountries": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileAnalytics).GetDestinationCountries()).ToDataRes(types.Array(types.Resource("nextdns.profileDestinationCountry")))
+	},
+	"nextdns.profileAnalytics.queriesByDestinationCompany": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileAnalytics).GetQueriesByDestinationCompany()).ToDataRes(types.Map(types.String, types.Int))
+	},
+	"nextdns.profileAnalytics.queriesByQueryType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileAnalytics).GetQueriesByQueryType()).ToDataRes(types.Map(types.String, types.Int))
+	},
 	"nextdns.profileDevice.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNextdnsProfileDevice).GetId()).ToDataRes(types.String)
 	},
@@ -506,6 +539,54 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"nextdns.profileBlockReason.queries": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNextdnsProfileBlockReason).GetQueries()).ToDataRes(types.Int)
+	},
+	"nextdns.profileDomain.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileDomain).GetName()).ToDataRes(types.String)
+	},
+	"nextdns.profileDomain.rootDomain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileDomain).GetRootDomain()).ToDataRes(types.String)
+	},
+	"nextdns.profileDomain.tracker": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileDomain).GetTracker()).ToDataRes(types.String)
+	},
+	"nextdns.profileDomain.queries": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileDomain).GetQueries()).ToDataRes(types.Int)
+	},
+	"nextdns.profileClientIp.ip": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileClientIp).GetIp()).ToDataRes(types.String)
+	},
+	"nextdns.profileClientIp.queries": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileClientIp).GetQueries()).ToDataRes(types.Int)
+	},
+	"nextdns.profileClientIp.cellular": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileClientIp).GetCellular()).ToDataRes(types.Bool)
+	},
+	"nextdns.profileClientIp.vpn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileClientIp).GetVpn()).ToDataRes(types.Bool)
+	},
+	"nextdns.profileClientIp.isp": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileClientIp).GetIsp()).ToDataRes(types.String)
+	},
+	"nextdns.profileClientIp.asn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileClientIp).GetAsn()).ToDataRes(types.Int)
+	},
+	"nextdns.profileClientIp.country": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileClientIp).GetCountry()).ToDataRes(types.String)
+	},
+	"nextdns.profileClientIp.countryCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileClientIp).GetCountryCode()).ToDataRes(types.String)
+	},
+	"nextdns.profileDestinationCountry.code": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileDestinationCountry).GetCode()).ToDataRes(types.String)
+	},
+	"nextdns.profileDestinationCountry.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileDestinationCountry).GetName()).ToDataRes(types.String)
+	},
+	"nextdns.profileDestinationCountry.domains": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileDestinationCountry).GetDomains()).ToDataRes(types.Array(types.String))
+	},
+	"nextdns.profileDestinationCountry.queries": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNextdnsProfileDestinationCountry).GetQueries()).ToDataRes(types.Int)
 	},
 }
 
@@ -983,6 +1064,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlNextdnsProfileAnalytics).BlockReasons, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"nextdns.profileAnalytics.topDomains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileAnalytics).TopDomains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileAnalytics.topBlockedDomains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileAnalytics).TopBlockedDomains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileAnalytics.clientIps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileAnalytics).ClientIps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileAnalytics.destinationCountries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileAnalytics).DestinationCountries, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileAnalytics.queriesByDestinationCompany": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileAnalytics).QueriesByDestinationCompany, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileAnalytics.queriesByQueryType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileAnalytics).QueriesByQueryType, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
 	"nextdns.profileDevice.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlNextdnsProfileDevice).__id, ok = v.Value.(string)
 		return
@@ -1021,6 +1126,82 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"nextdns.profileBlockReason.queries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlNextdnsProfileBlockReason).Queries, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileDomain.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileDomain).__id, ok = v.Value.(string)
+		return
+	},
+	"nextdns.profileDomain.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileDomain).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileDomain.rootDomain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileDomain).RootDomain, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileDomain.tracker": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileDomain).Tracker, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileDomain.queries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileDomain).Queries, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileClientIp.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileClientIp).__id, ok = v.Value.(string)
+		return
+	},
+	"nextdns.profileClientIp.ip": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileClientIp).Ip, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileClientIp.queries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileClientIp).Queries, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileClientIp.cellular": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileClientIp).Cellular, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileClientIp.vpn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileClientIp).Vpn, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileClientIp.isp": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileClientIp).Isp, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileClientIp.asn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileClientIp).Asn, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileClientIp.country": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileClientIp).Country, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileClientIp.countryCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileClientIp).CountryCode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileDestinationCountry.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileDestinationCountry).__id, ok = v.Value.(string)
+		return
+	},
+	"nextdns.profileDestinationCountry.code": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileDestinationCountry).Code, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileDestinationCountry.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileDestinationCountry).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileDestinationCountry.domains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileDestinationCountry).Domains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"nextdns.profileDestinationCountry.queries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNextdnsProfileDestinationCountry).Queries, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 }
@@ -2277,15 +2458,21 @@ type mqlNextdnsProfileAnalytics struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlNextdnsProfileAnalyticsInternal
-	QueriesByStatus          plugin.TValue[map[string]any]
-	EncryptedQueries         plugin.TValue[int64]
-	UnencryptedQueries       plugin.TValue[int64]
-	QueriesByProtocol        plugin.TValue[map[string]any]
-	DnssecValidatedQueries   plugin.TValue[int64]
-	DnssecUnvalidatedQueries plugin.TValue[int64]
-	QueriesByIpVersion       plugin.TValue[map[string]any]
-	Devices                  plugin.TValue[[]any]
-	BlockReasons             plugin.TValue[[]any]
+	QueriesByStatus             plugin.TValue[map[string]any]
+	EncryptedQueries            plugin.TValue[int64]
+	UnencryptedQueries          plugin.TValue[int64]
+	QueriesByProtocol           plugin.TValue[map[string]any]
+	DnssecValidatedQueries      plugin.TValue[int64]
+	DnssecUnvalidatedQueries    plugin.TValue[int64]
+	QueriesByIpVersion          plugin.TValue[map[string]any]
+	Devices                     plugin.TValue[[]any]
+	BlockReasons                plugin.TValue[[]any]
+	TopDomains                  plugin.TValue[[]any]
+	TopBlockedDomains           plugin.TValue[[]any]
+	ClientIps                   plugin.TValue[[]any]
+	DestinationCountries        plugin.TValue[[]any]
+	QueriesByDestinationCompany plugin.TValue[map[string]any]
+	QueriesByQueryType          plugin.TValue[map[string]any]
 }
 
 // createNextdnsProfileAnalytics creates a new instance of this resource
@@ -2391,6 +2578,82 @@ func (c *mqlNextdnsProfileAnalytics) GetBlockReasons() *plugin.TValue[[]any] {
 		}
 
 		return c.blockReasons()
+	})
+}
+
+func (c *mqlNextdnsProfileAnalytics) GetTopDomains() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TopDomains, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("nextdns.profileAnalytics", c.__id, "topDomains")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.topDomains()
+	})
+}
+
+func (c *mqlNextdnsProfileAnalytics) GetTopBlockedDomains() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TopBlockedDomains, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("nextdns.profileAnalytics", c.__id, "topBlockedDomains")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.topBlockedDomains()
+	})
+}
+
+func (c *mqlNextdnsProfileAnalytics) GetClientIps() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ClientIps, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("nextdns.profileAnalytics", c.__id, "clientIps")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.clientIps()
+	})
+}
+
+func (c *mqlNextdnsProfileAnalytics) GetDestinationCountries() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DestinationCountries, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("nextdns.profileAnalytics", c.__id, "destinationCountries")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.destinationCountries()
+	})
+}
+
+func (c *mqlNextdnsProfileAnalytics) GetQueriesByDestinationCompany() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.QueriesByDestinationCompany, func() (map[string]any, error) {
+		return c.queriesByDestinationCompany()
+	})
+}
+
+func (c *mqlNextdnsProfileAnalytics) GetQueriesByQueryType() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.QueriesByQueryType, func() (map[string]any, error) {
+		return c.queriesByQueryType()
 	})
 }
 
@@ -2509,5 +2772,202 @@ func (c *mqlNextdnsProfileBlockReason) GetName() *plugin.TValue[string] {
 }
 
 func (c *mqlNextdnsProfileBlockReason) GetQueries() *plugin.TValue[int64] {
+	return &c.Queries
+}
+
+// mqlNextdnsProfileDomain for the nextdns.profileDomain resource
+type mqlNextdnsProfileDomain struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlNextdnsProfileDomainInternal it will be used here
+	Name       plugin.TValue[string]
+	RootDomain plugin.TValue[string]
+	Tracker    plugin.TValue[string]
+	Queries    plugin.TValue[int64]
+}
+
+// createNextdnsProfileDomain creates a new instance of this resource
+func createNextdnsProfileDomain(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlNextdnsProfileDomain{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("nextdns.profileDomain", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlNextdnsProfileDomain) MqlName() string {
+	return "nextdns.profileDomain"
+}
+
+func (c *mqlNextdnsProfileDomain) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlNextdnsProfileDomain) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlNextdnsProfileDomain) GetRootDomain() *plugin.TValue[string] {
+	return &c.RootDomain
+}
+
+func (c *mqlNextdnsProfileDomain) GetTracker() *plugin.TValue[string] {
+	return &c.Tracker
+}
+
+func (c *mqlNextdnsProfileDomain) GetQueries() *plugin.TValue[int64] {
+	return &c.Queries
+}
+
+// mqlNextdnsProfileClientIp for the nextdns.profileClientIp resource
+type mqlNextdnsProfileClientIp struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlNextdnsProfileClientIpInternal it will be used here
+	Ip          plugin.TValue[string]
+	Queries     plugin.TValue[int64]
+	Cellular    plugin.TValue[bool]
+	Vpn         plugin.TValue[bool]
+	Isp         plugin.TValue[string]
+	Asn         plugin.TValue[int64]
+	Country     plugin.TValue[string]
+	CountryCode plugin.TValue[string]
+}
+
+// createNextdnsProfileClientIp creates a new instance of this resource
+func createNextdnsProfileClientIp(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlNextdnsProfileClientIp{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("nextdns.profileClientIp", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlNextdnsProfileClientIp) MqlName() string {
+	return "nextdns.profileClientIp"
+}
+
+func (c *mqlNextdnsProfileClientIp) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlNextdnsProfileClientIp) GetIp() *plugin.TValue[string] {
+	return &c.Ip
+}
+
+func (c *mqlNextdnsProfileClientIp) GetQueries() *plugin.TValue[int64] {
+	return &c.Queries
+}
+
+func (c *mqlNextdnsProfileClientIp) GetCellular() *plugin.TValue[bool] {
+	return &c.Cellular
+}
+
+func (c *mqlNextdnsProfileClientIp) GetVpn() *plugin.TValue[bool] {
+	return &c.Vpn
+}
+
+func (c *mqlNextdnsProfileClientIp) GetIsp() *plugin.TValue[string] {
+	return &c.Isp
+}
+
+func (c *mqlNextdnsProfileClientIp) GetAsn() *plugin.TValue[int64] {
+	return &c.Asn
+}
+
+func (c *mqlNextdnsProfileClientIp) GetCountry() *plugin.TValue[string] {
+	return &c.Country
+}
+
+func (c *mqlNextdnsProfileClientIp) GetCountryCode() *plugin.TValue[string] {
+	return &c.CountryCode
+}
+
+// mqlNextdnsProfileDestinationCountry for the nextdns.profileDestinationCountry resource
+type mqlNextdnsProfileDestinationCountry struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlNextdnsProfileDestinationCountryInternal it will be used here
+	Code    plugin.TValue[string]
+	Name    plugin.TValue[string]
+	Domains plugin.TValue[[]any]
+	Queries plugin.TValue[int64]
+}
+
+// createNextdnsProfileDestinationCountry creates a new instance of this resource
+func createNextdnsProfileDestinationCountry(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlNextdnsProfileDestinationCountry{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("nextdns.profileDestinationCountry", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlNextdnsProfileDestinationCountry) MqlName() string {
+	return "nextdns.profileDestinationCountry"
+}
+
+func (c *mqlNextdnsProfileDestinationCountry) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlNextdnsProfileDestinationCountry) GetCode() *plugin.TValue[string] {
+	return &c.Code
+}
+
+func (c *mqlNextdnsProfileDestinationCountry) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlNextdnsProfileDestinationCountry) GetDomains() *plugin.TValue[[]any] {
+	return &c.Domains
+}
+
+func (c *mqlNextdnsProfileDestinationCountry) GetQueries() *plugin.TValue[int64] {
 	return &c.Queries
 }
