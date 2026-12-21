@@ -801,6 +801,12 @@ func (a *mqlAwsDynamodb) getTables(conn *connection.AwsConnection) []*jobpool.Jo
 				}
 				exclusiveStartTableName = listTablesResp.LastEvaluatedTableName
 			}
+			// ListTables returns names only; the tag filter needs a
+			// ListTagsOfResource per table, which GetTags caches for later reads.
+			res = filterByTags(ctx, conn.Filters.General, res, func(item any) (map[string]any, error) {
+				tags := item.(*mqlAwsDynamodbTable).GetTags()
+				return tags.Data, tags.Error
+			})
 			return jobpool.JobResult(res), nil
 		}
 		tasks = append(tasks, jobpool.NewJob(f))
