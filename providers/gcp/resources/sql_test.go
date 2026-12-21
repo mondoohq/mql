@@ -203,3 +203,16 @@ func TestSslCertPems(t *testing.T) {
 	assert.Equal(t, []string{"A", "B"}, got)
 	assert.Empty(t, sslCertPems(nil))
 }
+
+func TestSqlPointInTimeRecoveryEnabled(t *testing.T) {
+	assert.False(t, sqlPointInTimeRecoveryEnabled("MYSQL_8_0", nil))
+	// MySQL reports point-in-time recovery through binary logging; the API
+	// leaves pointInTimeRecoveryEnabled unset.
+	assert.True(t, sqlPointInTimeRecoveryEnabled("MYSQL_8_0", &sqladmin.BackupConfiguration{Enabled: true, BinaryLogEnabled: true}))
+	assert.False(t, sqlPointInTimeRecoveryEnabled("MYSQL_8_0", &sqladmin.BackupConfiguration{Enabled: true}))
+	assert.False(t, sqlPointInTimeRecoveryEnabled("MYSQL_8_0", &sqladmin.BackupConfiguration{BinaryLogEnabled: true}))
+	assert.True(t, sqlPointInTimeRecoveryEnabled("POSTGRES_16", &sqladmin.BackupConfiguration{Enabled: true, PointInTimeRecoveryEnabled: true}))
+	assert.False(t, sqlPointInTimeRecoveryEnabled("POSTGRES_16", &sqladmin.BackupConfiguration{Enabled: true}))
+	// binaryLogEnabled is MySQL only.
+	assert.False(t, sqlPointInTimeRecoveryEnabled("SQLSERVER_2022_STANDARD", &sqladmin.BackupConfiguration{Enabled: true, BinaryLogEnabled: true}))
+}
