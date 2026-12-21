@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // Exchange domain collections (e.g. AllowedSenderDomains on hosted content
@@ -218,4 +219,180 @@ func TestDkimSigningConfigArgs(t *testing.T) {
 		assert.Nil(t, args["rotateOnDate"].Value)
 		assert.Nil(t, args["lastChecked"].Value)
 	})
+}
+
+// --- Safe Links and Safe Attachments rules ---
+
+// Synthetic: a Get-SafeLinksRule row in the documented PascalCase shape, with
+// a single-valued condition serialized as a bare string, an empty and a null
+// multi-valued property, and the policy reference as a plain name. The test
+// tenant has no custom Safe Links policy, so no live row was available.
+const safeLinksRuleRowJSON = `{
+  "Identity": "Finance Safe Links",
+  "Name": "Finance Safe Links",
+  "State": "Disabled",
+  "Priority": 2,
+  "SafeLinksPolicy": "Finance Safe Links",
+  "SentTo": null,
+  "SentToMemberOf": ["finance@contoso.com"],
+  "RecipientDomainIs": "contoso.com",
+  "ExceptIfSentTo": [],
+  "ExceptIfSentToMemberOf": null,
+  "ExceptIfRecipientDomainIs": ["fabrikam.com", "tailspin.com"],
+  "Comments": "finance only",
+  "WhenChanged": "2026-12-01T08:09:10Z"
+}`
+
+func TestExchangeRuleFields(t *testing.T) {
+	var row map[string]any
+	require.NoError(t, json.Unmarshal([]byte(safeLinksRuleRowJSON), &row))
+
+	fields, policyName := exchangeRuleFields(row, "safeLinksRule", "SafeLinksPolicy")
+
+	assert.Equal(t, "Finance Safe Links", policyName)
+	assert.Equal(t, "safeLinksRule-Finance Safe Links", fields["__id"].Value)
+	assert.Equal(t, "Finance Safe Links", fields["identity"].Value)
+	assert.Equal(t, "Finance Safe Links", fields["name"].Value)
+	assert.Equal(t, "Disabled", fields["state"].Value)
+	assert.Equal(t, int64(2), fields["priority"].Value)
+	assert.Equal(t, []any{}, fields["sentTo"].Value, "a null list reads empty")
+	assert.Equal(t, []any{"finance@contoso.com"}, fields["sentToMemberOf"].Value)
+	assert.Equal(t, []any{"contoso.com"}, fields["recipientDomainIs"].Value, "a bare string is a one-element list")
+	assert.Equal(t, []any{}, fields["exceptIfSentTo"].Value)
+	assert.Equal(t, []any{}, fields["exceptIfSentToMemberOf"].Value)
+	assert.Equal(t, []any{"fabrikam.com", "tailspin.com"}, fields["exceptIfRecipientDomainIs"].Value)
+	assert.Equal(t, "finance only", fields["comment"].Value)
+	assert.Equal(t, time.Date(2026, 12, 1, 8, 9, 10, 0, time.UTC), fields["whenChanged"].Value.(*time.Time).UTC())
+
+	// Synthetic: the two rule kinds may carry the same name, and each kind is
+	// its own resource, so the ids must still differ.
+	attachment, _ := exchangeRuleFields(row, "safeAttachmentRule", "SafeAttachmentPolicy")
+	assert.NotEqual(t, fields["__id"].Value, attachment["__id"].Value)
+}
+
+func TestExchangeRuleFieldsAbsentValues(t *testing.T) {
+	// Synthetic: a row without identity, timestamp, or policy reference.
+	row := map[string]any{"Name": "Only a name"}
+	fields, policyName := exchangeRuleFields(row, "safeLinksRule", "SafeLinksPolicy")
+
+	assert.Equal(t, "safeLinksRule-Only a name", fields["__id"].Value, "the name keys a row without identity")
+	assert.Equal(t, "", fields["identity"].Value)
+	assert.Equal(t, "", policyName)
+	assert.Nil(t, fields["whenChanged"].Value, "an absent timestamp is null, not year 1")
+}
+
+func TestExchangeRuleState(t *testing.T) {
+	tests := []struct {
+		name string
+		in   any
+		want string
+	}{
+		{"enabled by name", "Enabled", "Enabled"},
+		{"disabled by name", "Disabled", "Disabled"},
+		{"enabled as enum value", float64(0), "Enabled"},
+		{"disabled as enum value", float64(1), "Disabled"},
+		{"unknown enum value", float64(7), ""},
+		{"absent", nil, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			m := map[string]any{}
+			if tc.in != nil {
+				m["State"] = tc.in
+			}
+			assert.Equal(t, tc.want, exchangeRuleState(m))
+		})
+	}
+}
+
+func TestExchangeRefName(t *testing.T) {
+	assert.Equal(t, "p1", exchangeRefName(map[string]any{"P": "p1"}, "P"))
+	assert.Equal(t, "p1", exchangeRefName(map[string]any{"P": map[string]any{"Name": "p1", "Identity": "id1"}}, "P"))
+	assert.Equal(t, "id1", exchangeRefName(map[string]any{"P": map[string]any{"Identity": "id1"}}, "P"))
+	assert.Equal(t, "", exchangeRefName(map[string]any{}, "P"))
+}
+
+func TestExchangeNameMatches(t *testing.T) {
+	assert.True(t, exchangeNameMatches("finance safe links", "Finance Safe Links", ""))
+	assert.True(t, exchangeNameMatches("id-1", "other", "ID-1"))
+	assert.False(t, exchangeNameMatches("Finance", "Finance Safe Links", "Finance Safe Links"))
+	assert.False(t, exchangeNameMatches("", "", ""), "an empty reference names no policy")
+}
+
+// Synthetic: two custom Safe Links policies, one applied by a rule and one
+// with no rule, resolved in both directions.
+func TestSafeLinksRulePolicyReferences(t *testing.T) {
+	runtime := plugin.NewRuntime(nil, nil, false, CreateResource, NewResource, GetData, SetData, nil)
+	exchange := &mqlMs365Exchangeonline{MqlRuntime: runtime}
+	exchange.fetched = true
+
+	policies, err := convertSafeLinksPolicies(exchange, []any{
+		map[string]any{"Identity": "Finance Safe Links", "Name": "Finance Safe Links"},
+		map[string]any{"Identity": "Unused Safe Links", "Name": "Unused Safe Links"},
+	})
+	require.NoError(t, err)
+	exchange.SafeLinksPolicies = plugin.TValue[[]any]{Data: policies, State: plugin.StateIsSet}
+
+	var row map[string]any
+	require.NoError(t, json.Unmarshal([]byte(safeLinksRuleRowJSON), &row))
+	rules, err := convertSafeLinksRules(exchange, []any{row})
+	require.NoError(t, err)
+	require.Len(t, rules, 1)
+	exchange.SafeLinksRules = plugin.TValue[[]any]{Data: rules, State: plugin.StateIsSet}
+
+	rule := rules[0].(*mqlMs365ExchangeonlineSafeLinksRule)
+	policy, err := rule.safeLinksPolicy()
+	require.NoError(t, err)
+	require.NotNil(t, policy)
+	assert.Equal(t, "Finance Safe Links", policy.Name.Data)
+
+	applied := policies[0].(*mqlMs365ExchangeonlineSafeLinksPolicyEntry)
+	got, err := applied.rule()
+	require.NoError(t, err)
+	assert.Same(t, rule, got)
+
+	unused := policies[1].(*mqlMs365ExchangeonlineSafeLinksPolicyEntry)
+	got, err = unused.rule()
+	require.NoError(t, err)
+	assert.Nil(t, got)
+	assert.True(t, unused.Rule.State&plugin.StateIsNull != 0, "a policy no rule applies reads null")
+}
+
+// Synthetic: a Safe Attachments rule whose policy is not in the policy list
+// (for example a policy deleted after the rule was read) reads null.
+func TestSafeAttachmentRuleMissingPolicy(t *testing.T) {
+	runtime := plugin.NewRuntime(nil, nil, false, CreateResource, NewResource, GetData, SetData, nil)
+	exchange := &mqlMs365Exchangeonline{MqlRuntime: runtime}
+	exchange.fetched = true
+
+	policies, err := convertSafeAttachmentPolicies(exchange, []any{
+		map[string]any{"Identity": "Built-In Protection Policy", "Name": "Built-In Protection Policy"},
+	})
+	require.NoError(t, err)
+	exchange.SafeAttachmentPolicies = plugin.TValue[[]any]{Data: policies, State: plugin.StateIsSet}
+
+	rules, err := convertSafeAttachmentRules(exchange, []any{
+		map[string]any{"Name": "Gone", "State": "Enabled", "SafeAttachmentPolicy": "Deleted policy"},
+		map[string]any{"Name": "Applies built-in", "State": "Enabled", "SafeAttachmentPolicy": "built-in protection policy"},
+	})
+	require.NoError(t, err)
+	require.Len(t, rules, 2)
+	exchange.SafeAttachmentRules = plugin.TValue[[]any]{Data: rules, State: plugin.StateIsSet}
+
+	gone := rules[0].(*mqlMs365ExchangeonlineSafeAttachmentRule)
+	policy, err := gone.safeAttachmentPolicy()
+	require.NoError(t, err)
+	assert.Nil(t, policy)
+	assert.True(t, gone.SafeAttachmentPolicy.State&plugin.StateIsNull != 0)
+
+	applies := rules[1].(*mqlMs365ExchangeonlineSafeAttachmentRule)
+	policy, err = applies.safeAttachmentPolicy()
+	require.NoError(t, err)
+	require.NotNil(t, policy)
+	assert.Equal(t, "Built-In Protection Policy", policy.Name.Data)
+
+	builtIn := policies[0].(*mqlMs365ExchangeonlineSafeAttachmentPolicyEntry)
+	got, err := builtIn.rule()
+	require.NoError(t, err)
+	assert.Same(t, applies, got)
 }

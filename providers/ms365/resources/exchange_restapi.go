@@ -525,6 +525,22 @@ func exchangeReportSections() []exchangeSection {
 			},
 		},
 		{
+			name: "SafeLinksRule", cmdlet: "Get-SafeLinksRule",
+			assign: func(rows []json.RawMessage, r *ExchangeOnlineReport) error {
+				out, err := decodeRows[any](rows)
+				r.SafeLinksRule = out
+				return err
+			},
+		},
+		{
+			name: "SafeAttachmentRule", cmdlet: "Get-SafeAttachmentRule",
+			assign: func(rows []json.RawMessage, r *ExchangeOnlineReport) error {
+				out, err := decodeRows[any](rows)
+				r.SafeAttachmentRule = out
+				return err
+			},
+		},
+		{
 			name: "TransportConfig", cmdlet: "Get-TransportConfig",
 			assign: func(rows []json.RawMessage, r *ExchangeOnlineReport) error {
 				if len(rows) == 0 {
