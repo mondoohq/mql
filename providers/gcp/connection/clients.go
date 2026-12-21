@@ -126,8 +126,9 @@ func (c *GcpConnection) buildClient(scope ...string) (*http.Client, error) {
 		return nil, err
 	}
 
-	// wrap the transport so every Google API call is traced at Debug level
-	client.Transport = newApiTraceTransport(client.Transport)
+	// wrap the transport so every Google API call is traced at Debug level,
+	// and calls rejected for quota (HTTP 429) are retried with backoff
+	client.Transport = newQuotaRetryTransport(newApiTraceTransport(client.Transport))
 	return client, nil
 }
 
@@ -188,7 +189,8 @@ func loggingUnaryInterceptor(ctx context.Context, method string, req, reply any,
 }
 
 // GRPCClientTraceOption returns a client option that installs the Debug-level
-// gRPC tracing interceptor. Pass it alongside option.WithCredentials when
+// gRPC tracing interceptor, behind one that retries calls rejected for quota
+// (ResourceExhausted) with backoff. Pass it alongside option.WithCredentials when
 // constructing a cloud.google.com/go (gRPC) client so its API calls are traced
 // the same way HTTP calls are by apiTraceTransport. Example:
 //
@@ -197,7 +199,7 @@ func loggingUnaryInterceptor(ctx context.Context, method string, req, reply any,
 //		connection.GRPCClientTraceOption(),
 //	)
 func GRPCClientTraceOption() option.ClientOption {
-	return option.WithGRPCDialOption(grpc.WithChainUnaryInterceptor(loggingUnaryInterceptor))
+	return option.WithGRPCDialOption(grpc.WithChainUnaryInterceptor(quotaRetryUnaryInterceptor, loggingUnaryInterceptor))
 }
 
 // defaultAuth builds an HTTP client from Application Default Credentials.
