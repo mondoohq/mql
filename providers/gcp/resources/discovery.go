@@ -2088,10 +2088,6 @@ func newGcpObjectAsset(conn *connection.GcpConnection, projectId, service, locat
 	}
 }
 
-// newDiscoveryEngineAsset builds the asset for a discovered Discovery Engine
-// data store, app or data connector, or nil (logged) when its name has no
-// collection to encode (see discoveryEngineAssetName). Discovery Engine
-// resources carry no labels.
 // regionalAssetName names an asset "{location}/{displayName}". Resources whose
 // id is a server-assigned number (Vertex AI endpoints, jobs, Agent Engines)
 // carry the name the user gave them in displayName; the id is the fallback
@@ -2103,6 +2099,10 @@ func regionalAssetName(location, displayName, id string) string {
 	return fmt.Sprintf("%s/%s", location, displayName)
 }
 
+// newDiscoveryEngineAsset builds the asset for a discovered Discovery Engine
+// data store, app or data connector, or nil (logged) when its name has no
+// collection to encode (see discoveryEngineAssetName). Discovery Engine
+// resources carry no labels.
 func newDiscoveryEngineAsset(conn *connection.GcpConnection, projectId, resourceName, objectType, platformName string) *inventory.Asset {
 	id := discoveryEngineAssetName(resourceName)
 	if id == "" {
