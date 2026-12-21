@@ -8,6 +8,8 @@ import (
 	"errors"
 	"os"
 
+	"github.com/rs/zerolog/log"
+
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -51,22 +53,21 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 
 	org := flagValue(flags, "organization")
 	if org == "" {
-		org = os.Getenv("DOCKERHUB_ORGANIZATION")
+		org = os.Getenv(connection.EnvOrganization)
 	}
 	if org != "" {
 		conf.Options[connection.OptionOrganization] = org
 	}
 
-	user := flagValue(flags, "user")
-	if user == "" {
-		user = os.Getenv("DOCKERHUB_USERNAME")
+	// Resolve here, on the machine that runs the CLI and holds the
+	// `docker login` sign-in, so the credentials travel with the inventory.
+	creds, err := connection.ResolveCredentials(flagValue(flags, "user"), flagValue(flags, "token"))
+	if err != nil {
+		return nil, err
 	}
-	token := flagValue(flags, "token")
-	if token == "" {
-		token = os.Getenv("DOCKERHUB_TOKEN")
-	}
-	if token != "" {
-		conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential(user, token))
+	if creds.Secret != "" {
+		log.Debug().Str("source", creds.Source).Msg("dockercloud> using Docker Hub credentials")
+		conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential(creds.Username, creds.Secret))
 	}
 
 	asset := inventory.Asset{
