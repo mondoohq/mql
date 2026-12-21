@@ -96,6 +96,8 @@ const (
 	ResourceMicrosoftConditionalAccessPolicyConditionsPlatforms                                          string = "microsoft.conditionalAccess.policy.conditions.platforms"
 	ResourceMicrosoftConditionalAccessPolicyConditionsApplications                                       string = "microsoft.conditionalAccess.policy.conditions.applications"
 	ResourceMicrosoftConditionalAccessPolicyConditionsUsers                                              string = "microsoft.conditionalAccess.policy.conditions.users"
+	ResourceMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers                              string = "microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers"
+	ResourceMicrosoftConditionalAccessPolicyConditionsDevices                                            string = "microsoft.conditionalAccess.policy.conditions.devices"
 	ResourceMicrosoftConditionalAccessPolicyConditionsLocations                                          string = "microsoft.conditionalAccess.policy.conditions.locations"
 	ResourceMicrosoftConditionalAccessPolicyGrantControls                                                string = "microsoft.conditionalAccess.policy.grantControls"
 	ResourceMicrosoftConditionalAccessPolicySessionControls                                              string = "microsoft.conditionalAccess.policy.sessionControls"
@@ -602,6 +604,14 @@ func init() {
 		"microsoft.conditionalAccess.policy.conditions.users": {
 			// to override args, implement: initMicrosoftConditionalAccessPolicyConditionsUsers(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createMicrosoftConditionalAccessPolicyConditionsUsers,
+		},
+		"microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers": {
+			// to override args, implement: initMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers,
+		},
+		"microsoft.conditionalAccess.policy.conditions.devices": {
+			// to override args, implement: initMicrosoftConditionalAccessPolicyConditionsDevices(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createMicrosoftConditionalAccessPolicyConditionsDevices,
 		},
 		"microsoft.conditionalAccess.policy.conditions.locations": {
 			// to override args, implement: initMicrosoftConditionalAccessPolicyConditionsLocations(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -3096,6 +3106,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"microsoft.conditionalAccess.policy.conditions.users": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftConditionalAccessPolicyConditions).GetUsers()).ToDataRes(types.Resource("microsoft.conditionalAccess.policy.conditions.users"))
 	},
+	"microsoft.conditionalAccess.policy.conditions.devices": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftConditionalAccessPolicyConditions).GetDevices()).ToDataRes(types.Resource("microsoft.conditionalAccess.policy.conditions.devices"))
+	},
 	"microsoft.conditionalAccess.policy.conditions.insiderRiskLevels": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftConditionalAccessPolicyConditions).GetInsiderRiskLevels()).ToDataRes(types.String)
 	},
@@ -3209,6 +3222,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"microsoft.conditionalAccess.policy.conditions.users.excludeRolesRefs": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftConditionalAccessPolicyConditionsUsers).GetExcludeRolesRefs()).ToDataRes(types.Array(types.Resource("microsoft.rolemanagement.roledefinition")))
+	},
+	"microsoft.conditionalAccess.policy.conditions.users.includeGuestsOrExternalUsers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftConditionalAccessPolicyConditionsUsers).GetIncludeGuestsOrExternalUsers()).ToDataRes(types.Resource("microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers"))
+	},
+	"microsoft.conditionalAccess.policy.conditions.users.excludeGuestsOrExternalUsers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftConditionalAccessPolicyConditionsUsers).GetExcludeGuestsOrExternalUsers()).ToDataRes(types.Resource("microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers"))
+	},
+	"microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers.guestOrExternalUserTypes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers).GetGuestOrExternalUserTypes()).ToDataRes(types.Array(types.String))
+	},
+	"microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers.externalTenantsMembershipKind": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers).GetExternalTenantsMembershipKind()).ToDataRes(types.String)
+	},
+	"microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers.externalTenantIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers).GetExternalTenantIds()).ToDataRes(types.Array(types.String))
+	},
+	"microsoft.conditionalAccess.policy.conditions.devices.deviceFilterMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftConditionalAccessPolicyConditionsDevices).GetDeviceFilterMode()).ToDataRes(types.String)
+	},
+	"microsoft.conditionalAccess.policy.conditions.devices.deviceFilterRule": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftConditionalAccessPolicyConditionsDevices).GetDeviceFilterRule()).ToDataRes(types.String)
 	},
 	"microsoft.conditionalAccess.policy.conditions.locations.includeLocations": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftConditionalAccessPolicyConditionsLocations).GetIncludeLocations()).ToDataRes(types.Array(types.String))
@@ -11163,6 +11197,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlMicrosoftConditionalAccessPolicyConditions).Users, ok = plugin.RawToTValue[*mqlMicrosoftConditionalAccessPolicyConditionsUsers](v.Value, v.Error)
 		return
 	},
+	"microsoft.conditionalAccess.policy.conditions.devices": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftConditionalAccessPolicyConditions).Devices, ok = plugin.RawToTValue[*mqlMicrosoftConditionalAccessPolicyConditionsDevices](v.Value, v.Error)
+		return
+	},
 	"microsoft.conditionalAccess.policy.conditions.insiderRiskLevels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMicrosoftConditionalAccessPolicyConditions).InsiderRiskLevels, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -11353,6 +11391,42 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"microsoft.conditionalAccess.policy.conditions.users.excludeRolesRefs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMicrosoftConditionalAccessPolicyConditionsUsers).ExcludeRolesRefs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"microsoft.conditionalAccess.policy.conditions.users.includeGuestsOrExternalUsers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftConditionalAccessPolicyConditionsUsers).IncludeGuestsOrExternalUsers, ok = plugin.RawToTValue[*mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers](v.Value, v.Error)
+		return
+	},
+	"microsoft.conditionalAccess.policy.conditions.users.excludeGuestsOrExternalUsers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftConditionalAccessPolicyConditionsUsers).ExcludeGuestsOrExternalUsers, ok = plugin.RawToTValue[*mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers](v.Value, v.Error)
+		return
+	},
+	"microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers).__id, ok = v.Value.(string)
+		return
+	},
+	"microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers.guestOrExternalUserTypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers).GuestOrExternalUserTypes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers.externalTenantsMembershipKind": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers).ExternalTenantsMembershipKind, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers.externalTenantIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers).ExternalTenantIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"microsoft.conditionalAccess.policy.conditions.devices.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftConditionalAccessPolicyConditionsDevices).__id, ok = v.Value.(string)
+		return
+	},
+	"microsoft.conditionalAccess.policy.conditions.devices.deviceFilterMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftConditionalAccessPolicyConditionsDevices).DeviceFilterMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.conditionalAccess.policy.conditions.devices.deviceFilterRule": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftConditionalAccessPolicyConditionsDevices).DeviceFilterRule, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"microsoft.conditionalAccess.policy.conditions.locations.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -26221,6 +26295,7 @@ type mqlMicrosoftConditionalAccessPolicyConditions struct {
 	SignInRiskLevels           plugin.TValue[[]any]
 	UserRiskLevels             plugin.TValue[[]any]
 	Users                      plugin.TValue[*mqlMicrosoftConditionalAccessPolicyConditionsUsers]
+	Devices                    plugin.TValue[*mqlMicrosoftConditionalAccessPolicyConditionsDevices]
 	InsiderRiskLevels          plugin.TValue[string]
 }
 
@@ -26303,6 +26378,10 @@ func (c *mqlMicrosoftConditionalAccessPolicyConditions) GetUserRiskLevels() *plu
 
 func (c *mqlMicrosoftConditionalAccessPolicyConditions) GetUsers() *plugin.TValue[*mqlMicrosoftConditionalAccessPolicyConditionsUsers] {
 	return &c.Users
+}
+
+func (c *mqlMicrosoftConditionalAccessPolicyConditions) GetDevices() *plugin.TValue[*mqlMicrosoftConditionalAccessPolicyConditionsDevices] {
+	return &c.Devices
 }
 
 func (c *mqlMicrosoftConditionalAccessPolicyConditions) GetInsiderRiskLevels() *plugin.TValue[string] {
@@ -26846,14 +26925,16 @@ type mqlMicrosoftConditionalAccessPolicyConditionsUsers struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlMicrosoftConditionalAccessPolicyConditionsUsersInternal
-	IncludeUsers      plugin.TValue[[]any]
-	ExcludeUsers      plugin.TValue[[]any]
-	IncludeUsersRefs  plugin.TValue[[]any]
-	ExcludeUsersRefs  plugin.TValue[[]any]
-	IncludeGroupsRefs plugin.TValue[[]any]
-	ExcludeGroupsRefs plugin.TValue[[]any]
-	IncludeRolesRefs  plugin.TValue[[]any]
-	ExcludeRolesRefs  plugin.TValue[[]any]
+	IncludeUsers                 plugin.TValue[[]any]
+	ExcludeUsers                 plugin.TValue[[]any]
+	IncludeUsersRefs             plugin.TValue[[]any]
+	ExcludeUsersRefs             plugin.TValue[[]any]
+	IncludeGroupsRefs            plugin.TValue[[]any]
+	ExcludeGroupsRefs            plugin.TValue[[]any]
+	IncludeRolesRefs             plugin.TValue[[]any]
+	ExcludeRolesRefs             plugin.TValue[[]any]
+	IncludeGuestsOrExternalUsers plugin.TValue[*mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers]
+	ExcludeGuestsOrExternalUsers plugin.TValue[*mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers]
 }
 
 // createMicrosoftConditionalAccessPolicyConditionsUsers creates a new instance of this resource
@@ -26990,6 +27071,117 @@ func (c *mqlMicrosoftConditionalAccessPolicyConditionsUsers) GetExcludeRolesRefs
 
 		return c.excludeRolesRefs()
 	})
+}
+
+func (c *mqlMicrosoftConditionalAccessPolicyConditionsUsers) GetIncludeGuestsOrExternalUsers() *plugin.TValue[*mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers] {
+	return &c.IncludeGuestsOrExternalUsers
+}
+
+func (c *mqlMicrosoftConditionalAccessPolicyConditionsUsers) GetExcludeGuestsOrExternalUsers() *plugin.TValue[*mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers] {
+	return &c.ExcludeGuestsOrExternalUsers
+}
+
+// mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers for the microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers resource
+type mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsersInternal it will be used here
+	GuestOrExternalUserTypes      plugin.TValue[[]any]
+	ExternalTenantsMembershipKind plugin.TValue[string]
+	ExternalTenantIds             plugin.TValue[[]any]
+}
+
+// createMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers creates a new instance of this resource
+func createMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers) MqlName() string {
+	return "microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers"
+}
+
+func (c *mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers) GetGuestOrExternalUserTypes() *plugin.TValue[[]any] {
+	return &c.GuestOrExternalUserTypes
+}
+
+func (c *mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers) GetExternalTenantsMembershipKind() *plugin.TValue[string] {
+	return &c.ExternalTenantsMembershipKind
+}
+
+func (c *mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers) GetExternalTenantIds() *plugin.TValue[[]any] {
+	return &c.ExternalTenantIds
+}
+
+// mqlMicrosoftConditionalAccessPolicyConditionsDevices for the microsoft.conditionalAccess.policy.conditions.devices resource
+type mqlMicrosoftConditionalAccessPolicyConditionsDevices struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlMicrosoftConditionalAccessPolicyConditionsDevicesInternal it will be used here
+	DeviceFilterMode plugin.TValue[string]
+	DeviceFilterRule plugin.TValue[string]
+}
+
+// createMicrosoftConditionalAccessPolicyConditionsDevices creates a new instance of this resource
+func createMicrosoftConditionalAccessPolicyConditionsDevices(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlMicrosoftConditionalAccessPolicyConditionsDevices{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("microsoft.conditionalAccess.policy.conditions.devices", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlMicrosoftConditionalAccessPolicyConditionsDevices) MqlName() string {
+	return "microsoft.conditionalAccess.policy.conditions.devices"
+}
+
+func (c *mqlMicrosoftConditionalAccessPolicyConditionsDevices) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlMicrosoftConditionalAccessPolicyConditionsDevices) GetDeviceFilterMode() *plugin.TValue[string] {
+	return &c.DeviceFilterMode
+}
+
+func (c *mqlMicrosoftConditionalAccessPolicyConditionsDevices) GetDeviceFilterRule() *plugin.TValue[string] {
+	return &c.DeviceFilterRule
 }
 
 // mqlMicrosoftConditionalAccessPolicyConditionsLocations for the microsoft.conditionalAccess.policy.conditions.locations resource
