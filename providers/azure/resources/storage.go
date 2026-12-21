@@ -531,12 +531,11 @@ func (a *mqlAzureSubscriptionStorageServiceAccount) blobProperties() (*mqlAzureS
 }
 
 func (a *mqlAzureSubscriptionStorageServiceAccount) dataProtection() (*mqlAzureSubscriptionStorageServiceAccountDataProtection, error) {
-	// Data Lake Storage Gen2 (HNS-enabled) accounts don't support the Blob services API.
-	if a.GetIsHnsEnabled().Data {
-		a.DataProtection.State = plugin.StateIsNull | plugin.StateIsSet
-		return nil, nil
-	}
-
+	// No hierarchical-namespace guard: this reads the ARM control-plane
+	// blobServices/default resource, which Azure serves for Data Lake Storage
+	// Gen2 accounts too, and blob and container soft delete are both supported
+	// there. Skipping HNS accounts made dataProtection null for every ADLS Gen2
+	// account.
 	properties, err := a.fetchBlobServiceProps()
 	if err != nil {
 		if isFeatureNotSupportedForAccountError(err) {
