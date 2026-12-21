@@ -360,6 +360,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"hetzner.zones": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHetzner).GetZones()).ToDataRes(types.Array(types.Resource("hetzner.zone")))
 	},
+	"hetzner.actions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetzner).GetActions()).ToDataRes(types.Array(types.Resource("hetzner.action")))
+	},
 	"hetzner.server.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHetznerServer).GetId()).ToDataRes(types.Int)
 	},
@@ -1743,6 +1746,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"hetzner.zones": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHetzner).Zones, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"hetzner.actions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetzner).Actions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"hetzner.server.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3681,6 +3688,7 @@ type mqlHetzner struct {
 	StorageBoxes      plugin.TValue[[]any]
 	StorageBoxTypes   plugin.TValue[[]any]
 	Zones             plugin.TValue[[]any]
+	Actions           plugin.TValue[[]any]
 }
 
 // createHetzner creates a new instance of this resource
@@ -4021,6 +4029,22 @@ func (c *mqlHetzner) GetZones() *plugin.TValue[[]any] {
 		}
 
 		return c.zones()
+	})
+}
+
+func (c *mqlHetzner) GetActions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Actions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("hetzner", c.__id, "actions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.actions()
 	})
 }
 

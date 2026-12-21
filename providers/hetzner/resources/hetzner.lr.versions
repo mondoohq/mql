@@ -12,6 +12,7 @@ hetzner.action.progress 13.7.8
 hetzner.action.resources 13.7.8
 hetzner.action.started 13.7.8
 hetzner.action.status 13.7.8
+hetzner.actions 14.5.2
 hetzner.certificate 13.0.1
 hetzner.certificate.actions 13.7.8
 hetzner.certificate.certificate 13.1.2
