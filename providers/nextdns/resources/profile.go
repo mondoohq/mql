@@ -6,6 +6,7 @@ package resources
 import (
 	"context"
 	"errors"
+	"net/url"
 	"slices"
 	"sort"
 	"sync"
@@ -110,6 +111,9 @@ type securityData struct {
 	UntrustedCertificates           bool `json:"untrustedCertificates"`
 	DecentralizedWebGateways        bool `json:"decentralizedWebGateways"`
 	HighRiskTlds                    bool `json:"highRiskTlds"`
+	DataDropServices                bool `json:"dataDropServices"`
+	ResidentialHosting              bool `json:"residentialHosting"`
+	DNSPayloadDelivery              bool `json:"dnsPayloadDelivery"`
 }
 
 type privacyData struct {
@@ -269,6 +273,9 @@ func (r *mqlNextdnsProfile) security() (*mqlNextdnsProfileSecurity, error) {
 		"untrustedCertificates":           llx.BoolData(s.UntrustedCertificates),
 		"decentralizedWebGateways":        llx.BoolData(s.DecentralizedWebGateways),
 		"highRiskTlds":                    llx.BoolData(s.HighRiskTlds),
+		"dataDropServices":                llx.BoolData(s.DataDropServices),
+		"residentialHosting":              llx.BoolData(s.ResidentialHosting),
+		"dnsPayloadDelivery":              llx.BoolData(s.DNSPayloadDelivery),
 	})
 	if err != nil {
 		return nil, err
@@ -561,4 +568,52 @@ func (r *mqlNextdnsProfile) rewrites() ([]any, error) {
 		res = append(res, mqlRewrite)
 	}
 	return res, nil
+}
+
+// memberData is one entry of the GET /profiles/:id/access response.
+type memberData struct {
+	Email   string `json:"email"`
+	Role    string `json:"role"`
+	Pending bool   `json:"pending"`
+}
+
+type membersResponse struct {
+	Data []memberData `json:"data"`
+}
+
+// fetchMembers reads the people a profile is shared with. Only the profile's
+// owner may read the list; anyone else gets 403 insufficientRole, which comes
+// back classified as a permission error.
+func fetchMembers(conn *connection.NextdnsConnection, profileID string) ([]memberData, error) {
+	var resp membersResponse
+	if err := conn.Get(context.Background(), "/profiles/"+url.PathEscape(profileID)+"/access", &resp); err != nil {
+		return nil, connection.Classify(err)
+	}
+	return resp.Data, nil
+}
+
+func memberArgs(profileID string, m memberData) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":    llx.StringData(profileID + "/member/" + m.Email),
+		"email":   llx.StringData(m.Email),
+		"role":    llx.StringData(m.Role),
+		"pending": llx.BoolData(m.Pending),
+	}
+}
+
+func (r *mqlNextdnsProfile) members() ([]any, error) {
+	conn := r.MqlRuntime.Connection.(*connection.NextdnsConnection)
+	members, err := fetchMembers(conn, r.Id.Data)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]any, 0, len(members))
+	for _, m := range members {
+		res, err := CreateResource(r.MqlRuntime, "nextdns.profileMember", memberArgs(r.Id.Data, m))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
 }

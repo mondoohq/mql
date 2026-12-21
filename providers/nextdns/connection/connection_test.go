@@ -6,10 +6,15 @@ package connection
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
 )
@@ -88,4 +93,48 @@ func TestNextdnsConnection_ProfileID(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, "abc123", conn.ProfileID())
 	})
+}
+
+func TestGetReturnsAPIError(t *testing.T) {
+	// Synthetic: the error body documented at docs.nextdns.io (responses).
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"errors":[{"code":"insufficientRole"}]}`))
+	}))
+	defer srv.Close()
+
+	t.Setenv("NEXTDNS_API_KEY", "test-key")
+	conn, err := NewNextdnsConnection(1, &inventory.Asset{}, &inventory.Config{Options: map[string]string{"base-url": srv.URL}})
+	require.NoError(t, err)
+
+	err = conn.Get(t.Context(), "/profiles/abc123/access", nil)
+	var apiErr *APIError
+	require.True(t, errors.As(err, &apiErr), "got %v", err)
+	assert.Equal(t, http.StatusForbidden, apiErr.StatusCode)
+	assert.Equal(t, "insufficientRole", apiErr.Code)
+	assert.Equal(t, "/profiles/abc123/access", apiErr.Path)
+}
+
+func TestClassify(t *testing.T) {
+	// Synthetic: the statuses and codes documented at docs.nextdns.io (responses).
+	cases := []struct {
+		name string
+		err  error
+		want error
+	}{
+		{"insufficient role", newAPIError("/p", 403, []byte(`{"errors":[{"code":"insufficientRole"}]}`)), llx.ErrForbidden},
+		{"missing key", newAPIError("/p", 403, []byte(`{"errors":[{"code":"authRequired"}]}`)), llx.ErrUnauthenticated},
+		{"rate limit", newAPIError("/p", 429, []byte(`{"errors":[{"code":"rateLimit"}]}`)), llx.ErrTooManyRequests},
+		{"wrapped", fmt.Errorf("outer: %w", newAPIError("/p", 403, nil)), llx.ErrForbidden},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			assert.True(t, errors.Is(Classify(c.err), c.want), "got kind %v", llx.KindOf(Classify(c.err)))
+		})
+	}
+
+	// Synthetic: a 404 and a transport error stay unclassified.
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, llx.KindOf(Classify(newAPIError("/p", 404, nil))))
+	transport := errors.New("connection refused")
+	assert.Equal(t, transport, Classify(transport))
 }

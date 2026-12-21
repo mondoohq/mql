@@ -15,6 +15,7 @@ import (
 	"os"
 	"time"
 
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
@@ -122,11 +123,61 @@ func (c *NextdnsConnection) Get(ctx context.Context, path string, out any) error
 		return err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("nextdns API request to %s failed with status %d: %s", path, resp.StatusCode, string(body))
+		return newAPIError(path, resp.StatusCode, body)
 	}
 
 	if out == nil {
 		return nil
 	}
 	return json.Unmarshal(body, out)
+}
+
+// APIError is a NextDNS API response with a non-2xx status.
+type APIError struct {
+	Path       string
+	StatusCode int
+	// Code is the first error code in the response body (for example
+	// "insufficientRole"), or "" when the body carries none.
+	Code string
+	Body string
+}
+
+func (e *APIError) Error() string {
+	return fmt.Sprintf("nextdns API request to %s failed with status %d: %s", e.Path, e.StatusCode, e.Body)
+}
+
+func newAPIError(path string, status int, body []byte) *APIError {
+	e := &APIError{Path: path, StatusCode: status, Body: string(body)}
+	var parsed struct {
+		Errors []struct {
+			Code string `json:"code"`
+		} `json:"errors"`
+	}
+	if json.Unmarshal(body, &parsed) == nil && len(parsed.Errors) > 0 {
+		e.Code = parsed.Errors[0].Code
+	}
+	return e
+}
+
+// Classify wraps a refused API call in the matching error kind and returns any
+// other error unchanged. NextDNS answers a missing or invalid API key with 403
+// authRequired and a role that does not permit the read with 403
+// insufficientRole; 429 is its rate limit.
+func Classify(err error) error {
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) {
+		return err
+	}
+	switch apiErr.StatusCode {
+	case http.StatusUnauthorized:
+		return llx.Unauthenticated(err)
+	case http.StatusForbidden:
+		if apiErr.Code == "authRequired" {
+			return llx.Unauthenticated(err)
+		}
+		return llx.Forbidden(err)
+	case http.StatusTooManyRequests:
+		return llx.TooManyRequests(err)
+	}
+	return err
 }

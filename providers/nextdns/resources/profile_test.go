@@ -5,10 +5,14 @@ package resources
 
 import (
 	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 )
 
 // Measured: security, privacy and settings of a NextDNS profile, NextDNS API,
@@ -77,4 +81,62 @@ func TestRoleOf(t *testing.T) {
 
 	_, ok = roleOf(resp.Data, "ccc333")
 	assert.False(t, ok)
+}
+
+func TestSecurityPreviewProtectionsDecode(t *testing.T) {
+	// Synthetic: follows the security settings documented at docs.nextdns.io
+	// (profiles/settings), with each preview protection on and the retired
+	// googleSafeBrowsing switch reading false as the API reports it.
+	var resp profileDetailResponse
+	require.NoError(t, json.Unmarshal([]byte(`{"data":{"id":"abc123","security":{
+	  "dataDropServices":true,"residentialHosting":true,"dnsPayloadDelivery":true,"googleSafeBrowsing":false}}}`), &resp))
+	s := resp.Data.Security
+	assert.True(t, s.DataDropServices)
+	assert.True(t, s.ResidentialHosting)
+	assert.True(t, s.DNSPayloadDelivery)
+	assert.False(t, s.GoogleSafeBrowsing)
+
+	// Synthetic: a response from before the preview protections existed.
+	var old profileDetailResponse
+	require.NoError(t, json.Unmarshal([]byte(`{"data":{"id":"abc123","security":{"threatIntelligenceFeeds":true}}}`), &old))
+	assert.False(t, old.Data.Security.DataDropServices)
+}
+
+func TestFetchMembers(t *testing.T) {
+	// Synthetic: follows the GET /profiles/:id/access response documented at
+	// docs.nextdns.io (profiles/sharing): an accepted editor and a pending viewer.
+	t.Run("owner reads the list", func(t *testing.T) {
+		var path string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			path = r.URL.Path
+			_, _ = w.Write([]byte(`{"data":[{"email":"sam@example.com","role":"editor","pending":false},
+			  {"email":"alex@example.com","role":"viewer","pending":true}]}`))
+		}))
+		defer srv.Close()
+
+		members, err := fetchMembers(testConn(t, srv.URL, nil), "abc123")
+		require.NoError(t, err)
+		assert.Equal(t, "/profiles/abc123/access", path)
+		require.Len(t, members, 2)
+		assert.Equal(t, memberData{Email: "sam@example.com", Role: "editor", Pending: false}, members[0])
+		assert.Equal(t, memberData{Email: "alex@example.com", Role: "viewer", Pending: true}, members[1])
+
+		a, b := memberArgs("abc123", members[0]), memberArgs("abc123", members[1])
+		assert.Equal(t, "abc123/member/sam@example.com", a["__id"].Value)
+		assert.NotEqual(t, a["__id"].Value, b["__id"].Value)
+		assert.Equal(t, true, b["pending"].Value)
+	})
+
+	// Synthetic: the documented 403 insufficientRole a non-owner gets.
+	t.Run("non-owner is refused", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"errors":[{"code":"insufficientRole"}]}`))
+		}))
+		defer srv.Close()
+
+		members, err := fetchMembers(testConn(t, srv.URL, nil), "abc123")
+		assert.Nil(t, members)
+		assert.True(t, errors.Is(err, llx.ErrForbidden), "got %v", err)
+	})
 }

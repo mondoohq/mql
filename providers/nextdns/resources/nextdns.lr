@@ -71,6 +71,13 @@ nextdns.profile @defaults("id name") {
   allowlist() []nextdns.profileAllowlistEntry
   // Custom DNS rewrites
   rewrites() []nextdns.profileRewrite
+  // People the profile is shared with, and pending invitations
+  //
+  // Editors and viewers the owner shared the profile with, plus invitations
+  // not yet accepted. The owner is not listed. Only the owner can read the
+  // list: for a profile shared with the API key's account, the field fails
+  // with a permission error.
+  members() []nextdns.profileMember
   // Query analytics for the last 30 days
   //
   // Breakdowns of the profile's DNS queries over the last 30 days: by
@@ -84,17 +91,20 @@ nextdns.profile @defaults("id name") {
 // NextDNS profile security settings
 //
 // Threat-protection features enabled on a profile: threat
-// intelligence feeds, AI-driven threat detection, Google Safe Browsing,
-// cryptojacking and DNS-rebinding protection, typosquatting and homograph
-// defenses, newly-registered-domain blocking, and the list of blocked
-// top-level domains.
-private nextdns.profileSecurity @defaults("aiThreatDetection googleSafeBrowsing nrd") {
+// intelligence feeds, AI-driven threat detection, cryptojacking and
+// DNS-rebinding protection, newly-registered-domain blocking, and the
+// blocking of domain categories that carry malware, such as dynamic DNS,
+// parking, free hosting, data-drop services, and residential hosting.
+private nextdns.profileSecurity @defaults("threatIntelligenceFeeds aiThreatDetection nrd") {
   // Whether NextDNS threat intelligence feeds are enabled
   threatIntelligenceFeeds bool
   // Whether AI-driven threat detection is enabled
   aiThreatDetection bool
   // Whether Google Safe Browsing is enabled
-  googleSafeBrowsing bool
+  //
+  // Deprecated, please use the profile's other threat protections. NextDNS
+  // retired this setting, and the API reports false for every profile.
+  googleSafeBrowsing @maturity("deprecated") bool
   // Whether cryptojacking protection is enabled
   cryptojacking bool
   // Whether DNS rebinding protection is enabled
@@ -134,6 +144,12 @@ private nextdns.profileSecurity @defaults("aiThreatDetection googleSafeBrowsing 
   decentralizedWebGateways bool
   // Whether domains under automatically selected high-risk top-level domains are blocked
   highRiskTlds bool
+  // Whether domains of file-sharing and paste services used to exfiltrate data are blocked
+  dataDropServices @maturity("preview") bool
+  // Whether domains hosted on residential IP addresses are blocked
+  residentialHosting @maturity("preview") bool
+  // Whether domains that deliver payloads through DNS records are blocked
+  dnsPayloadDelivery @maturity("preview") bool
   // Whether child sexual abuse material (CSAM) blocking is enabled
   //
   // Deprecated in favor of the csam setting on the profile settings, where
@@ -329,6 +345,16 @@ private nextdns.profileAllowlistEntry @defaults("id active") {
   id string
   // Whether the allow rule is currently active
   active bool
+}
+
+// Person a NextDNS profile is shared with
+private nextdns.profileMember @defaults("email role pending") {
+  // Email address the profile is shared with
+  email string
+  // Access the person has to the profile (editor or viewer)
+  role string
+  // Whether the invitation has not been accepted yet
+  pending bool
 }
 
 // NextDNS custom DNS rewrite
