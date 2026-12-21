@@ -73,6 +73,10 @@ func skipFunctionNamespace(f connection.GeneralDiscoveryFilters, ns *godo.Functi
 	return f.IsFilteredOut(ns.Region, nil)
 }
 
+func skipMicroDroplet(f connection.GeneralDiscoveryFilters, md *godo.MicroVM) bool {
+	return f.IsFilteredOut(md.Region, md.Tags)
+}
+
 // skipSpacesBucket filters on region only. DigitalOcean Spaces does not support
 // bucket tagging, so a bucket carries no tags and an include-tag filter drops
 // every bucket.
@@ -137,6 +141,12 @@ func (f objectFilter) skipApp(app *godo.App) bool {
 // include-project filter drops them.
 func (f objectFilter) skipFunctionNamespace(ns *godo.FunctionsNamespace) bool {
 	return skipFunctionNamespace(f.general, ns) || !f.projects.Admits("", "")
+}
+
+// skipMicroDroplet: MicroDroplets cannot be assigned to a project, so an
+// include-project filter drops them.
+func (f objectFilter) skipMicroDroplet(md *godo.MicroVM) bool {
+	return skipMicroDroplet(f.general, md) || !f.projects.Admits("", "")
 }
 
 // skipSpacesBucketRegion decides a whole region before its buckets are listed.

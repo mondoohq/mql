@@ -72,6 +72,13 @@ var Platforms = []*plugin.PlatformInfo{
 		Kind:    []string{"api"},
 		Runtime: []string{"digitalocean"},
 	},
+	{
+		Name:    "digitalocean-micro-droplet",
+		Title:   "DigitalOcean MicroDroplet",
+		Family:  []string{"digitalocean"},
+		Kind:    []string{"api"},
+		Runtime: []string{"digitalocean"},
+	},
 }
 
 var platformsByName = plugin.PlatformsByName(Platforms)

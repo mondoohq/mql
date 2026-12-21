@@ -15,6 +15,7 @@ func TestResolveDiscoveryTargets(t *testing.T) {
 		got := resolveDiscoveryTargets([]string{alias})
 		assert.Contains(t, got, connection.DiscoveryApps, alias)
 		assert.Contains(t, got, connection.DiscoveryFunctions, alias)
+		assert.Contains(t, got, connection.DiscoveryMicroDroplets, alias)
 	}
 	assert.Equal(t, []string{connection.DiscoveryApps}, resolveDiscoveryTargets([]string{connection.DiscoveryApps}))
 }

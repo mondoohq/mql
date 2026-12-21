@@ -274,6 +274,29 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 		}
 	}
 
+	if stringx.Contains(targets, connection.DiscoveryMicroDroplets) {
+		instances, err := paginate(ctx, client.MicroVMs.List)
+		if err != nil {
+			return nil, err
+		}
+		for i := range instances {
+			md := &instances[i]
+			if filter.skipMicroDroplet(md) {
+				continue
+			}
+			name := md.Name
+			if name == "" {
+				name = md.ID
+			}
+			assets = append(assets, childAsset(
+				connection.MicroDropletPlatform(),
+				connection.NewMicroDropletIdentifier(accountUUID, md.ID),
+				name,
+				map[string]string{connection.OptionMicroDroplet: md.ID},
+			))
+		}
+	}
+
 	return &inventory.Inventory{Spec: &inventory.InventorySpec{Assets: assets}}, nil
 }
 
@@ -290,6 +313,7 @@ func resolveDiscoveryTargets(targets []string) []string {
 			connection.DiscoveryGradientaiAgents,
 			connection.DiscoveryApps,
 			connection.DiscoveryFunctions,
+			connection.DiscoveryMicroDroplets,
 		}
 	}
 	return targets

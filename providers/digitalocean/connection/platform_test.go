@@ -34,6 +34,13 @@ func TestSubAssetPlatform(t *testing.T) {
 			platformID: "//platformid.api.mondoo.app/runtime/digitalocean/account/acct-1/function-namespace/fn-1",
 			assetName:  "fn-1",
 		},
+		{
+			name:       "micro droplet",
+			opts:       map[string]string{OptionAccount: "acct-1", OptionMicroDroplet: "md-1"},
+			platform:   "digitalocean-micro-droplet",
+			platformID: "//platformid.api.mondoo.app/runtime/digitalocean/account/acct-1/micro-droplet/md-1",
+			assetName:  "md-1",
+		},
 	}
 
 	for _, test := range tests {

@@ -20,6 +20,7 @@ const (
 	DiscoveryGradientaiAgents = "gradientai-agents"
 	DiscoveryApps             = "apps"
 	DiscoveryFunctions        = "functions"
+	DiscoveryMicroDroplets    = "micro-droplets"
 )
 
 // Connection options that scope a connection to a single discovered
@@ -45,6 +46,7 @@ const (
 	// OptionFunctionNamespace holds the namespace id used in API paths
 	// (fn-...), which is what Functions.GetNamespace takes.
 	OptionFunctionNamespace = "function-namespace"
+	OptionMicroDroplet      = "micro-droplet"
 )
 
 const platformIDBase = "//platformid.api.mondoo.app/runtime/digitalocean"
@@ -102,6 +104,11 @@ func FunctionNamespacePlatform() *inventory.Platform {
 	return basePlatform("digitalocean-function-namespace")
 }
 
+// MicroDropletPlatform is a single MicroDroplet.
+func MicroDropletPlatform() *inventory.Platform {
+	return basePlatform("digitalocean-micro-droplet")
+}
+
 // NewAccountIdentifier builds the platform id for the account root. The
 // UUID may be empty when the token isn't permitted to read the account.
 func NewAccountIdentifier(accountUUID string) string {
@@ -147,6 +154,10 @@ func NewFunctionNamespaceIdentifier(accountUUID, namespace string) string {
 	return childIdentifier(accountUUID, "function-namespace", namespace)
 }
 
+func NewMicroDropletIdentifier(accountUUID, id string) string {
+	return childIdentifier(accountUUID, "micro-droplet", id)
+}
+
 // SubAssetPlatform reports the specific platform, platform id, and asset
 // name when this connection is scoped to a single discovered sub-asset.
 // Discovery names the asset after the resource; here only its id is known,
@@ -182,6 +193,9 @@ func (c *DigitaloceanConnection) SubAssetPlatform() (*inventory.Platform, string
 	}
 	if ns := opts[OptionFunctionNamespace]; ns != "" {
 		return FunctionNamespacePlatform(), NewFunctionNamespaceIdentifier(accountUUID, ns), ns
+	}
+	if id := opts[OptionMicroDroplet]; id != "" {
+		return MicroDropletPlatform(), NewMicroDropletIdentifier(accountUUID, id), id
 	}
 	return nil, "", ""
 }

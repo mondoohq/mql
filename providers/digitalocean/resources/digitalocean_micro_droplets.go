@@ -19,6 +19,10 @@ import (
 func (r *mqlDigitalocean) microDroplets() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
+	filter, err := newObjectFilter(conn)
+	if err != nil {
+		return nil, err
+	}
 
 	instances, err := paginate(context.Background(), client.MicroVMs.List)
 	if err != nil {
@@ -27,6 +31,9 @@ func (r *mqlDigitalocean) microDroplets() ([]any, error) {
 
 	all := make([]any, 0, len(instances))
 	for i := range instances {
+		if filter.skipMicroDroplet(&instances[i]) {
+			continue
+		}
 		res, err := newMicroDroplet(r.MqlRuntime, &instances[i])
 		if err != nil {
 			return nil, err
@@ -179,11 +186,14 @@ func initDigitaloceanMicroDroplet(runtime *plugin.Runtime, args map[string]*llx.
 	if len(args) > 1 {
 		return args, nil, nil
 	}
+	conn := runtime.Connection.(*connection.DigitaloceanConnection)
 	id := stringArg(args, "id")
 	if id == "" {
-		return nil, nil, errors.New("digitalocean.microDroplet requires an id")
+		id = conn.Conf.Options[connection.OptionMicroDroplet]
 	}
-	conn := runtime.Connection.(*connection.DigitaloceanConnection)
+	if id == "" {
+		return nil, nil, errors.New("digitalocean.microDroplet requires an id or a connected digitalocean-micro-droplet asset")
+	}
 	md, _, err := conn.Client().MicroVMs.Get(context.Background(), id)
 	if err != nil {
 		return nil, nil, err
