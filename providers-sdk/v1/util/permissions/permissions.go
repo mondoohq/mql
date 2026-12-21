@@ -1440,6 +1440,10 @@ var gcpPermissionOverrides = map[string]map[string]string{
 		// The generic derivation lowercases the method name into
 		// "compute.instances.geteffectivefirewalls".
 		"Instances.GetEffectiveFirewalls": "compute.instances.getEffectiveFirewalls",
+		// Regional instance templates are governed by the
+		// compute.instanceTemplates namespace; no
+		// compute.regionInstanceTemplates.* permission exists.
+		"RegionInstanceTemplates.Get": "compute.instanceTemplates.get",
 	},
 	"recommender": {
 		// recommender.recommendations.list is not a real permission; the Recommender
