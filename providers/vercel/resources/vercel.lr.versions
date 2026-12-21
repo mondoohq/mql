@@ -57,7 +57,9 @@ vercel.deployment 13.0.0
 vercel.deployment.checksConclusion 13.2.2
 vercel.deployment.checksState 13.2.2
 vercel.deployment.createdAt 13.0.0
+vercel.deployment.createdBy 14.2.1
 vercel.deployment.creatorEmail 13.0.0
+vercel.deployment.creatorType 14.2.1
 vercel.deployment.creatorUid 13.0.0
 vercel.deployment.creatorUsername 13.0.0
 vercel.deployment.deploymentType 13.0.0
@@ -213,6 +215,10 @@ vercel.project.connectConfiguration.passive 13.1.5
 vercel.project.connectConfigurations 13.1.5
 vercel.project.createdAt 13.0.0
 vercel.project.cronJobs 13.0.0
+vercel.project.cronJobsDeployment 14.2.1
+vercel.project.cronJobsDisabledAt 14.2.1
+vercel.project.cronJobsEnabledAt 14.2.1
+vercel.project.cronJobsUpdatedAt 14.2.1
 vercel.project.customerSupportCodeVisibility 13.1.5
 vercel.project.deploymentPolicy 13.1.5
 vercel.project.deployments 13.0.0

@@ -308,6 +308,43 @@ func initVercelTeam(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[
 	return args, team, nil
 }
 
+// resolveTeam returns the team with the given ID out of the root resource's
+// team list, so that resolving it from many deployments costs one call. The list
+// is narrowed by the --team option, so a miss is looked up directly.
+func resolveTeam(runtime *plugin.Runtime, teamID string) (*mqlVercelTeam, error) {
+	root, err := CreateResource(runtime, "vercel", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	// An unreadable list is a miss too: the direct lookup gives the error.
+	for _, it := range root.(*mqlVercel).GetTeams().Data {
+		if team, ok := it.(*mqlVercelTeam); ok && team.Id.Data == teamID {
+			return team, nil
+		}
+	}
+
+	res, err := NewResource(runtime, "vercel.team", map[string]*llx.RawData{
+		"id": llx.StringData(teamID),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlVercelTeam), nil
+}
+
+// findTeamMember returns the member with the given user ID.
+func findTeamMember(members []any, uid string) *mqlVercelTeamMember {
+	if uid == "" {
+		return nil
+	}
+	for _, it := range members {
+		if member, ok := it.(*mqlVercelTeamMember); ok && member.Uid.Data == uid {
+			return member
+		}
+	}
+	return nil
+}
+
 func (c *mqlVercelTeam) id() (string, error) {
 	return c.Id.Data, c.Id.Error
 }

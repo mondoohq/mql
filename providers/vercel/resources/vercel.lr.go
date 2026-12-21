@@ -807,6 +807,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"vercel.project.cronJobs": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVercelProject).GetCronJobs()).ToDataRes(types.Array(types.Dict))
 	},
+	"vercel.project.cronJobsDeployment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVercelProject).GetCronJobsDeployment()).ToDataRes(types.Resource("vercel.deployment"))
+	},
+	"vercel.project.cronJobsEnabledAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVercelProject).GetCronJobsEnabledAt()).ToDataRes(types.Time)
+	},
+	"vercel.project.cronJobsDisabledAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVercelProject).GetCronJobsDisabledAt()).ToDataRes(types.Time)
+	},
+	"vercel.project.cronJobsUpdatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVercelProject).GetCronJobsUpdatedAt()).ToDataRes(types.Time)
+	},
 	"vercel.project.connectConfigurations": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVercelProject).GetConnectConfigurations()).ToDataRes(types.Array(types.Resource("vercel.project.connectConfiguration")))
 	},
@@ -980,6 +992,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"vercel.deployment.creatorEmail": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVercelDeployment).GetCreatorEmail()).ToDataRes(types.String)
+	},
+	"vercel.deployment.creatorType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVercelDeployment).GetCreatorType()).ToDataRes(types.String)
+	},
+	"vercel.deployment.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVercelDeployment).GetCreatedBy()).ToDataRes(types.Resource("vercel.team.member"))
 	},
 	"vercel.deployment.inspectorUrl": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVercelDeployment).GetInspectorUrl()).ToDataRes(types.String)
@@ -2276,6 +2294,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlVercelProject).CronJobs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"vercel.project.cronJobsDeployment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVercelProject).CronJobsDeployment, ok = plugin.RawToTValue[*mqlVercelDeployment](v.Value, v.Error)
+		return
+	},
+	"vercel.project.cronJobsEnabledAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVercelProject).CronJobsEnabledAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"vercel.project.cronJobsDisabledAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVercelProject).CronJobsDisabledAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"vercel.project.cronJobsUpdatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVercelProject).CronJobsUpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 	"vercel.project.connectConfigurations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVercelProject).ConnectConfigurations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -2526,6 +2560,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"vercel.deployment.creatorEmail": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVercelDeployment).CreatorEmail, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vercel.deployment.creatorType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVercelDeployment).CreatorType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vercel.deployment.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVercelDeployment).CreatedBy, ok = plugin.RawToTValue[*mqlVercelTeamMember](v.Value, v.Error)
 		return
 	},
 	"vercel.deployment.inspectorUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -4499,6 +4541,10 @@ type mqlVercelProject struct {
 	TransferToAccountId                  plugin.TValue[string]
 	TransferredFromAccountId             plugin.TValue[string]
 	CronJobs                             plugin.TValue[[]any]
+	CronJobsDeployment                   plugin.TValue[*mqlVercelDeployment]
+	CronJobsEnabledAt                    plugin.TValue[*time.Time]
+	CronJobsDisabledAt                   plugin.TValue[*time.Time]
+	CronJobsUpdatedAt                    plugin.TValue[*time.Time]
 	ConnectConfigurations                plugin.TValue[[]any]
 	EnvironmentVariables                 plugin.TValue[[]any]
 	Deployments                          plugin.TValue[[]any]
@@ -4821,6 +4867,34 @@ func (c *mqlVercelProject) GetTransferredFromAccountId() *plugin.TValue[string] 
 
 func (c *mqlVercelProject) GetCronJobs() *plugin.TValue[[]any] {
 	return &c.CronJobs
+}
+
+func (c *mqlVercelProject) GetCronJobsDeployment() *plugin.TValue[*mqlVercelDeployment] {
+	return plugin.GetOrCompute[*mqlVercelDeployment](&c.CronJobsDeployment, func() (*mqlVercelDeployment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vercel.project", c.__id, "cronJobsDeployment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlVercelDeployment), nil
+			}
+		}
+
+		return c.cronJobsDeployment()
+	})
+}
+
+func (c *mqlVercelProject) GetCronJobsEnabledAt() *plugin.TValue[*time.Time] {
+	return &c.CronJobsEnabledAt
+}
+
+func (c *mqlVercelProject) GetCronJobsDisabledAt() *plugin.TValue[*time.Time] {
+	return &c.CronJobsDisabledAt
+}
+
+func (c *mqlVercelProject) GetCronJobsUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.CronJobsUpdatedAt
 }
 
 func (c *mqlVercelProject) GetConnectConfigurations() *plugin.TValue[[]any] {
@@ -5350,6 +5424,8 @@ type mqlVercelDeployment struct {
 	CreatorUid       plugin.TValue[string]
 	CreatorUsername  plugin.TValue[string]
 	CreatorEmail     plugin.TValue[string]
+	CreatorType      plugin.TValue[string]
+	CreatedBy        plugin.TValue[*mqlVercelTeamMember]
 	InspectorUrl     plugin.TValue[string]
 	ChecksState      plugin.TValue[string]
 	ChecksConclusion plugin.TValue[string]
@@ -5432,6 +5508,26 @@ func (c *mqlVercelDeployment) GetCreatorUsername() *plugin.TValue[string] {
 
 func (c *mqlVercelDeployment) GetCreatorEmail() *plugin.TValue[string] {
 	return &c.CreatorEmail
+}
+
+func (c *mqlVercelDeployment) GetCreatorType() *plugin.TValue[string] {
+	return &c.CreatorType
+}
+
+func (c *mqlVercelDeployment) GetCreatedBy() *plugin.TValue[*mqlVercelTeamMember] {
+	return plugin.GetOrCompute[*mqlVercelTeamMember](&c.CreatedBy, func() (*mqlVercelTeamMember, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vercel.deployment", c.__id, "createdBy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlVercelTeamMember), nil
+			}
+		}
+
+		return c.createdBy()
+	})
 }
 
 func (c *mqlVercelDeployment) GetInspectorUrl() *plugin.TValue[string] {
