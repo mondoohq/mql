@@ -90,3 +90,22 @@ func TestInitManagedZone(t *testing.T) {
 		assert.Nil(t, res)
 	})
 }
+
+func TestManagedZoneCloudLoggingEnabledFromList(t *testing.T) {
+	// A zone the list returned no logging config for (a private zone) is
+	// reported as not logging without another API call.
+	t.Run("no listed config", func(t *testing.T) {
+		zone := &mqlGcpProjectDnsServiceManagedzone{}
+		got, err := zone.cloudLoggingEnabled()
+		require.NoError(t, err)
+		assert.False(t, got)
+	})
+
+	t.Run("listed config with logging on", func(t *testing.T) {
+		zone := &mqlGcpProjectDnsServiceManagedzone{}
+		zone.cacheCloudLoggingConfig = &dns.ManagedZoneCloudLoggingConfig{EnableLogging: true}
+		got, err := zone.cloudLoggingEnabled()
+		require.NoError(t, err)
+		assert.True(t, got)
+	})
+}
