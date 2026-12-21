@@ -225,6 +225,7 @@
     "dataplex.lakes.list",
     "dataplex.zones.list",
     "dataproc.autoscalingPolicies.list",
+    "dataproc.clusters.get",
     "dataproc.clusters.getIamPolicy",
     "dataproc.clusters.list",
     "dataproc.jobs.list",
@@ -1859,6 +1860,12 @@
       "permission": "dataproc.autoscalingPolicies.list",
       "service": "dataproc",
       "action": "AutoscalingPolicies.List",
+      "source_file": "dataproc.go"
+    },
+    {
+      "permission": "dataproc.clusters.get",
+      "service": "dataproc",
+      "action": "Clusters.Get",
       "source_file": "dataproc.go"
     },
     {

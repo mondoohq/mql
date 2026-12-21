@@ -267,6 +267,7 @@ var validatedGCPPermissions = []string{
 	"dataplex.lakes.list",
 	"dataplex.zones.list",
 	"dataproc.autoscalingPolicies.list",
+	"dataproc.clusters.get",
 	"dataproc.clusters.getIamPolicy",
 	"dataproc.clusters.list",
 	"dataproc.jobs.list",
