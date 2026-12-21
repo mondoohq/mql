@@ -14,7 +14,7 @@ var Config = plugin.Provider{
 	// The provider serves one kind of asset, the WorkOS environment (ADR 031).
 	Root:    "workos",
 	ID:      "go.mondoo.com/mql/providers/workos",
-	Version: "14.0.0",
+	Version: "14.0.1",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
