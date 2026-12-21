@@ -2366,6 +2366,10 @@ func (a *mqlAwsVpcEndpoint) routeTables() ([]any, error) {
 		page, err := paginator.NextPage(ctx)
 		if err != nil {
 			if Is400AccessDeniedError(err) {
+				if !plugin.StructuredErrors() {
+					log.Warn().Str("endpoint", a.cacheEndpointId).Msg("no permission for ec2:DescribeRouteTables; cannot read the endpoint's route tables")
+					return []any{}, nil
+				}
 				return nil, llx.Forbidden(err, llx.WithPermissions("ec2:DescribeRouteTables"))
 			}
 			return nil, err
