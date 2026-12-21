@@ -152,3 +152,94 @@ func TestParseEtcGroupLineOverCapFails(t *testing.T) {
 	_, err := ParseEtcGroup(strings.NewReader(group))
 	require.Error(t, err)
 }
+
+// The group manager reads the same source as the users manager. A systemd
+// DynamicUser= service has a user and a group that only nss-systemd knows:
+// `getent` lists them, /etc/passwd and /etc/group do not.
+func TestUnixGroupManagerReadsGetentGroup(t *testing.T) {
+	// Measured: the dyn-repro lines are `getent passwd` and `getent group`
+	// output on Rocky Linux 9 (aarch64) while `systemd-run -p DynamicUser=yes`
+	// ran, as reported in #11050. The root lines are synthetic.
+	getentPasswd := "root:x:0:0:root:/root:/bin/bash\n" +
+		"dyn-repro:x:62800:62800:Dynamic User:/:/usr/sbin/nologin\n"
+	etcGroup := "root:x:0:\nfilesonly:x:1500:alice\n"
+
+	tests := []struct {
+		name        string
+		getentGroup *mock.Command
+		want        []string
+	}{
+		{
+			name:        "getent group lists the NSS-only group",
+			getentGroup: &mock.Command{Stdout: "root:x:0:\ndyn-repro:x:62800:\n"},
+			want:        []string{"root", "dyn-repro"},
+		},
+		{
+			// Synthetic: no getent on the target (the mock answers a missing
+			// command with exit status 1 and no output).
+			name: "getent group cannot run, /etc/group is read",
+			want: []string{"root", "filesonly"},
+		},
+		{
+			// Synthetic: getent ran and listed nothing.
+			name:        "getent group lists nothing, /etc/group is read",
+			getentGroup: &mock.Command{Stdout: ""},
+			want:        []string{"root", "filesonly"},
+		},
+		{
+			// Synthetic: a failed getent is not trusted even when it printed
+			// something.
+			name:        "getent group fails, its output is ignored",
+			getentGroup: &mock.Command{Stdout: "partial:x:42:\n", ExitStatus: 2},
+			want:        []string{"root", "filesonly"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			data := &mock.TomlData{
+				Commands: map[string]*mock.Command{
+					"getent passwd": {Stdout: getentPasswd},
+				},
+				Files: map[string]*mock.MockFileData{
+					"/etc/group": {Path: "/etc/group", Content: etcGroup},
+				},
+			}
+			if tt.getentGroup != nil {
+				data.Commands["getent group"] = tt.getentGroup
+			}
+			conn, err := mock.New(0, &inventory.Asset{
+				Platform: &inventory.Platform{Family: []string{"unix"}},
+			}, mock.WithData(data))
+			require.NoError(t, err)
+
+			groups, err := (&UnixGroupManager{conn: conn}).List()
+			require.NoError(t, err)
+
+			names := make([]string, 0, len(groups))
+			for _, g := range groups {
+				names = append(names, g.Name)
+			}
+			assert.Equal(t, tt.want, names)
+		})
+	}
+
+	// The user's primary group now resolves, and the user is its member.
+	conn, err := mock.New(0, &inventory.Asset{
+		Platform: &inventory.Platform{Family: []string{"unix"}},
+	}, mock.WithData(&mock.TomlData{
+		Commands: map[string]*mock.Command{
+			"getent passwd": {Stdout: getentPasswd},
+			"getent group":  {Stdout: "root:x:0:\ndyn-repro:x:62800:\n"},
+		},
+		Files: map[string]*mock.MockFileData{
+			"/etc/group": {Path: "/etc/group", Content: etcGroup},
+		},
+	}))
+	require.NoError(t, err)
+	g, err := (&UnixGroupManager{conn: conn}).Group("62800")
+	require.NoError(t, err)
+	assert.Equal(t, "dyn-repro", g.Name)
+	assert.Equal(t, int64(62800), g.Gid)
+	assert.Equal(t, []string{"dyn-repro"}, g.Members)
+}
