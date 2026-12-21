@@ -1088,22 +1088,34 @@ func (a *mqlAwsVpc) routeTables() ([]any, error) {
 		}
 
 		for _, routeTable := range routeTables.RouteTables {
-			mqlRouteTable, err := CreateResource(a.MqlRuntime, ResourceAwsVpcRoutetable,
-				map[string]*llx.RawData{
-					"arn":    llx.StringData(fmt.Sprintf(routeTableArnPattern, a.Region.Data, conn.AccountId(), convert.ToValue(routeTable.RouteTableId))),
-					"id":     llx.StringDataPtr(routeTable.RouteTableId),
-					"region": llx.StringData(a.Region.Data),
-					"tags":   llx.MapData(toInterfaceMap(ec2TagsToMap(routeTable.Tags)), types.String),
-				})
+			mqlRouteTable, err := newMqlAwsVpcRoutetable(a.MqlRuntime, a.Region.Data, conn.AccountId(), routeTable)
 			if err != nil {
 				return nil, err
 			}
 			res = append(res, mqlRouteTable)
-			mqlRouteTable.(*mqlAwsVpcRoutetable).cacheAssociations = routeTable.Associations
-			mqlRouteTable.(*mqlAwsVpcRoutetable).cacheRoutes = routeTable.Routes
 		}
 	}
 	return res, nil
+}
+
+// newMqlAwsVpcRoutetable builds aws.vpc.routetable from a DescribeRouteTables
+// result. The resource has no init function, so every caller must set all of
+// its fields here.
+func newMqlAwsVpcRoutetable(runtime *plugin.Runtime, region, accountID string, routeTable vpctypes.RouteTable) (*mqlAwsVpcRoutetable, error) {
+	res, err := CreateResource(runtime, ResourceAwsVpcRoutetable,
+		map[string]*llx.RawData{
+			"arn":    llx.StringData(fmt.Sprintf(routeTableArnPattern, region, accountID, convert.ToValue(routeTable.RouteTableId))),
+			"id":     llx.StringDataPtr(routeTable.RouteTableId),
+			"region": llx.StringData(region),
+			"tags":   llx.MapData(toInterfaceMap(ec2TagsToMap(routeTable.Tags)), types.String),
+		})
+	if err != nil {
+		return nil, err
+	}
+	mqlRouteTable := res.(*mqlAwsVpcRoutetable)
+	mqlRouteTable.cacheAssociations = routeTable.Associations
+	mqlRouteTable.cacheRoutes = routeTable.Routes
+	return mqlRouteTable, nil
 }
 
 type mqlAwsVpcRoutetableInternal struct {
@@ -2338,18 +2350,33 @@ func (a *mqlAwsVpcEndpoint) securityGroups() ([]any, error) {
 	return a.securityGroupIdHandler.newSecurityGroupResources(a.MqlRuntime)
 }
 
+// routeTables describes the endpoint's route tables. aws.vpc.routetable has no
+// init function, so a resource created from the ARN alone had id, region and
+// tags unset.
 func (a *mqlAwsVpcEndpoint) routeTables() ([]any, error) {
-	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
 	rts := []any{}
-	for _, rtId := range a.cacheRouteTableIds {
-		mqlRt, err := NewResource(a.MqlRuntime, ResourceAwsVpcRoutetable,
-			map[string]*llx.RawData{
-				"arn": llx.StringData(fmt.Sprintf(routeTableArnPattern, a.region, conn.AccountId(), rtId)),
-			})
+	if len(a.cacheRouteTableIds) == 0 {
+		return rts, nil
+	}
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	svc := conn.Ec2(a.region)
+	ctx := context.Background()
+	paginator := ec2.NewDescribeRouteTablesPaginator(svc, &ec2.DescribeRouteTablesInput{RouteTableIds: a.cacheRouteTableIds})
+	for paginator.HasMorePages() {
+		page, err := paginator.NextPage(ctx)
 		if err != nil {
+			if Is400AccessDeniedError(err) {
+				return nil, llx.Forbidden(err, llx.WithPermissions("ec2:DescribeRouteTables"))
+			}
 			return nil, err
 		}
-		rts = append(rts, mqlRt)
+		for _, routeTable := range page.RouteTables {
+			mqlRt, err := newMqlAwsVpcRoutetable(a.MqlRuntime, a.region, conn.AccountId(), routeTable)
+			if err != nil {
+				return nil, err
+			}
+			rts = append(rts, mqlRt)
+		}
 	}
 	return rts, nil
 }
