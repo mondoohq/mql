@@ -7,6 +7,7 @@ import (
 	"context"
 	"testing"
 
+	"cloud.google.com/go/scheduler/apiv1/schedulerpb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
@@ -50,4 +51,21 @@ func TestListSchedulerJobsPerLocation(t *testing.T) {
 		require.Error(t, err)
 		assert.Nil(t, res)
 	})
+}
+
+func TestSchedulerTargetUrl(t *testing.T) {
+	// Synthetic: an HTTP target with credentials in the URL; only the host and
+	// scheme are reported.
+	host, scheme := schedulerTargetUrl(&schedulerpb.Job{Target: &schedulerpb.Job_HttpTarget{
+		HttpTarget: &schedulerpb.HttpTarget{Uri: "https://user:token@hooks.example.com/run?key=secret"},
+	}})
+	assert.Equal(t, new("hooks.example.com"), host)
+	assert.Equal(t, new("https"), scheme)
+
+	// Synthetic: a Pub/Sub target calls no URL.
+	host, scheme = schedulerTargetUrl(&schedulerpb.Job{Target: &schedulerpb.Job_PubsubTarget{
+		PubsubTarget: &schedulerpb.PubsubTarget{TopicName: "projects/p/topics/t"},
+	}})
+	assert.Nil(t, host)
+	assert.Nil(t, scheme)
 }

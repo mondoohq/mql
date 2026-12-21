@@ -2210,6 +2210,8 @@ gcp.project.cloudSchedulerService.job.schedule 11.6.6
 gcp.project.cloudSchedulerService.job.scheduleTime 11.6.6
 gcp.project.cloudSchedulerService.job.state 11.6.6
 gcp.project.cloudSchedulerService.job.targetType 11.6.6
+gcp.project.cloudSchedulerService.job.targetUrlHost 14.21.3
+gcp.project.cloudSchedulerService.job.targetUrlScheme 14.21.3
 gcp.project.cloudSchedulerService.job.timeZone 11.6.6
 gcp.project.cloudSchedulerService.job.userUpdateTime 11.6.6
 gcp.project.cloudSchedulerService.jobs 11.6.6
@@ -4176,6 +4178,8 @@ gcp.project.discoveryEngineService.dataConnector.errors 14.16.3
 gcp.project.discoveryEngineService.dataConnector.hybridIngestionDisabled 14.16.3
 gcp.project.discoveryEngineService.dataConnector.iamPolicy 14.16.3
 gcp.project.discoveryEngineService.dataConnector.identityRefreshInterval 14.16.3
+gcp.project.discoveryEngineService.dataConnector.identitySyncTimeOfDay 14.21.3
+gcp.project.discoveryEngineService.dataConnector.identitySyncTimeZone 14.21.3
 gcp.project.discoveryEngineService.dataConnector.incrementalRefreshInterval 14.16.3
 gcp.project.discoveryEngineService.dataConnector.incrementalSyncDisabled 14.16.3
 gcp.project.discoveryEngineService.dataConnector.instanceUri 14.16.3
@@ -4197,6 +4201,8 @@ gcp.project.discoveryEngineService.dataConnector.state 14.16.3
 gcp.project.discoveryEngineService.dataConnector.staticIpAddresses 14.16.3
 gcp.project.discoveryEngineService.dataConnector.staticIpEnabled 14.16.3
 gcp.project.discoveryEngineService.dataConnector.syncMode 14.16.3
+gcp.project.discoveryEngineService.dataConnector.syncTimeOfDay 14.21.3
+gcp.project.discoveryEngineService.dataConnector.syncTimeZone 14.21.3
 gcp.project.discoveryEngineService.dataConnector.title 14.16.3
 gcp.project.discoveryEngineService.dataConnector.updatedAt 14.16.3
 gcp.project.discoveryEngineService.dataConnector.vpcscEnabled 14.16.3
@@ -7433,6 +7439,7 @@ gcp.project.vertexaiService.model.versionAliases 13.1.2
 gcp.project.vertexaiService.model.versionDescription 13.1.2
 gcp.project.vertexaiService.model.versionId 13.1.2
 gcp.project.vertexaiService.modelDeploymentMonitoringJob 13.20.2
+gcp.project.vertexaiService.modelDeploymentMonitoringJob.alertEmails 14.21.3
 gcp.project.vertexaiService.modelDeploymentMonitoringJob.createdAt 13.20.2
 gcp.project.vertexaiService.modelDeploymentMonitoringJob.displayName 13.20.2
 gcp.project.vertexaiService.modelDeploymentMonitoringJob.enableMonitoringPipelineLogs 13.20.2
@@ -7440,7 +7447,9 @@ gcp.project.vertexaiService.modelDeploymentMonitoringJob.encryptionSpec 13.20.2
 gcp.project.vertexaiService.modelDeploymentMonitoringJob.endpoint 13.20.2
 gcp.project.vertexaiService.modelDeploymentMonitoringJob.kmsKey 13.20.2
 gcp.project.vertexaiService.modelDeploymentMonitoringJob.labels 13.20.2
+gcp.project.vertexaiService.modelDeploymentMonitoringJob.lastRunAt 14.21.3
 gcp.project.vertexaiService.modelDeploymentMonitoringJob.managedBy 13.27.2
+gcp.project.vertexaiService.modelDeploymentMonitoringJob.monitorIntervalSeconds 14.21.3
 gcp.project.vertexaiService.modelDeploymentMonitoringJob.name 13.20.2
 gcp.project.vertexaiService.modelDeploymentMonitoringJob.nextScheduleTime 13.20.2
 gcp.project.vertexaiService.modelDeploymentMonitoringJob.scheduleState 13.20.2
@@ -7540,6 +7549,7 @@ gcp.project.vertexaiService.persistentResource.network 13.20.2
 gcp.project.vertexaiService.persistentResource.reservedIpRanges 13.20.2
 gcp.project.vertexaiService.persistentResource.resourcePools 13.20.2
 gcp.project.vertexaiService.persistentResource.resourceRuntimeSpec 13.20.2
+gcp.project.vertexaiService.persistentResource.serviceAccount 14.21.3
 gcp.project.vertexaiService.persistentResource.startedAt 13.20.2
 gcp.project.vertexaiService.persistentResource.state 13.20.2
 gcp.project.vertexaiService.persistentResource.updatedAt 13.20.2
@@ -7654,10 +7664,21 @@ gcp.project.vertexaiService.schedule.createdAt 13.20.2
 gcp.project.vertexaiService.schedule.cron 13.20.2
 gcp.project.vertexaiService.schedule.displayName 13.20.2
 gcp.project.vertexaiService.schedule.endedAt 13.20.2
+gcp.project.vertexaiService.schedule.executionUser 14.21.3
+gcp.project.vertexaiService.schedule.lastPausedAt 14.21.3
+gcp.project.vertexaiService.schedule.lastResumedAt 14.21.3
+gcp.project.vertexaiService.schedule.lastRunAt 14.21.3
+gcp.project.vertexaiService.schedule.lastRunResponse 14.21.3
 gcp.project.vertexaiService.schedule.maxConcurrentRunCount 13.20.2
 gcp.project.vertexaiService.schedule.maxRunCount 13.20.2
 gcp.project.vertexaiService.schedule.name 13.20.2
+gcp.project.vertexaiService.schedule.network 14.21.3
 gcp.project.vertexaiService.schedule.nextRunTime 13.20.2
+gcp.project.vertexaiService.schedule.notebookExecutionJobs 14.21.3
+gcp.project.vertexaiService.schedule.notebookRuntimeTemplate 14.21.3
+gcp.project.vertexaiService.schedule.pipelineJobs 14.21.3
+gcp.project.vertexaiService.schedule.requestType 14.21.3
+gcp.project.vertexaiService.schedule.serviceAccount 14.21.3
 gcp.project.vertexaiService.schedule.startedAt 13.20.2
 gcp.project.vertexaiService.schedule.startedRunCount 13.20.2
 gcp.project.vertexaiService.schedule.state 13.20.2

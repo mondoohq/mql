@@ -14596,6 +14596,10 @@ private gcp.project.cloudSchedulerService.job @defaults("name state schedule") {
   retryConfig gcp.retryConfig
   // Target type: "httpTarget", "pubsubTarget", or "appEngineHttpTarget"
   targetType string
+  // Host name an HTTP target calls, null for other target types
+  targetUrlHost string
+  // URL scheme (http or https) an HTTP target is called with, null for other target types
+  targetUrlScheme string
   // Service account identity used to mint the OIDC token (resolved from oidcServiceAccountEmail)
   oidcServiceAccount() gcp.project.iamService.serviceAccount
   // Service account identity used to mint the OAuth token (resolved from oauthServiceAccountEmail)
@@ -18124,6 +18128,11 @@ private gcp.project.vertexaiService.persistentResource @defaults("displayName st
   resourcePools []dict
   // Resource runtime spec (Ray and service-account configuration)
   resourceRuntimeSpec dict
+  // Service account the runtime containers of the resource run as
+  //
+  // Null when none is configured. Jobs submitted to the resource may still name
+  // a service account of their own.
+  serviceAccount() gcp.project.iamService.serviceAccount
   // User-defined key/value labels for organizing the resource
   labels map[string]string
   // Encryption spec dict
@@ -18147,8 +18156,11 @@ private gcp.project.vertexaiService.persistentResource @defaults("displayName st
 // notebook execution jobs on a cron cadence. `cron` is the schedule
 // expression, `state` reports whether it is active or paused, the run-count
 // and concurrency fields bound how often and how many runs may overlap, and
-// `nextRunTime` is when the next run is due. Audit these to review recurring
-// ML automation.
+// `nextRunTime` is when the next run is due. `requestType` says which kind of
+// job it starts, `serviceAccount` or `executionUser` the identity those jobs
+// run as, and `pipelineJobs` and `notebookExecutionJobs` the jobs it started.
+// The API does not report who created a schedule. Audit these to review
+// recurring ML automation and the identities it runs under.
 private gcp.project.vertexaiService.schedule @defaults("displayName state") {
   // Full resource name
   name string
@@ -18178,6 +18190,43 @@ private gcp.project.vertexaiService.schedule @defaults("displayName state") {
   updatedAt time
   // Time the next run is scheduled
   nextRunTime time
+  // Kind of job the schedule starts
+  //
+  // PIPELINE_JOB or NOTEBOOK_EXECUTION_JOB. Null when the API reports neither.
+  requestType string
+  // Service account the scheduled jobs run as
+  //
+  // Null when the schedule names none. A pipeline schedule without a service
+  // account runs its jobs as the project's Compute Engine default service
+  // account; a notebook schedule without one runs as `executionUser`.
+  serviceAccount() gcp.project.iamService.serviceAccount
+  // Email address of the user the scheduled notebook runs execute as
+  //
+  // Null for a pipeline schedule and for a notebook schedule that runs as a
+  // service account.
+  executionUser string
+  // VPC network the scheduled jobs attach to, null when the schedule names none
+  network() gcp.project.computeService.network
+  // Runtime template the scheduled notebook runs use
+  //
+  // Null for a pipeline schedule, when the schedule defines its own
+  // environment instead, and when the template no longer exists.
+  notebookRuntimeTemplate() gcp.project.vertexaiService.notebookRuntimeTemplate
+  // Time of the most recent scheduled run, null when no run has been scheduled yet
+  lastRunAt time
+  // Response to starting the most recent scheduled run
+  //
+  // Reports whether the job could be started, not whether the job itself
+  // succeeded. Null when no run has been scheduled yet.
+  lastRunResponse string
+  // Time the schedule was last paused, null when never paused
+  lastPausedAt time
+  // Time the schedule was last resumed, null when never resumed from a pause
+  lastResumedAt time
+  // Pipeline jobs this schedule started, empty for a notebook schedule
+  pipelineJobs() []gcp.project.vertexaiService.pipelineJob
+  // Notebook execution jobs this schedule started, empty for a pipeline schedule
+  notebookExecutionJobs() []gcp.project.vertexaiService.notebookExecutionJob
 }
 
 // Google Cloud (GCP) Vertex AI deployment resource pool
@@ -18486,6 +18535,12 @@ private gcp.project.vertexaiService.modelDeploymentMonitoringJob @defaults("disp
   updatedAt time
   // Time the next monitoring analysis run is scheduled
   nextScheduleTime time
+  // Interval between monitoring runs, in seconds
+  monitorIntervalSeconds int
+  // Email addresses that receive anomaly alerts
+  alertEmails []string
+  // Time of the most recent monitoring run, null when none has run yet
+  lastRunAt time
   // Infrastructure-management system that provisioned the resource
   //
   // Value derived from the provenance labels and annotations Google and IaC
@@ -20678,6 +20733,18 @@ private gcp.project.discoveryEngineService.dataConnector @defaults("dataSource s
   hybridIngestionDisabled bool
   // Interval between identity syncs in seconds; null when not set
   identityRefreshInterval int
+  // Time of day the next sync is scheduled for, as HH:MM in `syncTimeZone`; null when not set
+  syncTimeOfDay string
+  // Time zone of `syncTimeOfDay`; null when not set
+  //
+  // An IANA name such as `America/New_York`, or an offset such as `UTC+02:00`.
+  syncTimeZone string
+  // Time of day the next identity sync is scheduled for, as HH:MM in `identitySyncTimeZone`; null when not set
+  identitySyncTimeOfDay string
+  // Time zone of `identitySyncTimeOfDay`; null when no identity sync time is set
+  //
+  // UTC unless the schedule names another zone.
+  identitySyncTimeZone string
   // Whether source access control is enforced on the synced content
   aclEnabled bool
   // Whether the connector runs within VPC Service Controls
