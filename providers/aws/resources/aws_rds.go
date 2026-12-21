@@ -1477,11 +1477,8 @@ type mqlAwsRdsDbclusterInternal struct {
 	cacheDbClusterResourceId    string
 	cacheMonitoringRoleArn      string
 	cacheParameterGroupName     string
-	cacheAccountID              string
 	cacheAssociatedRoles        []rds_types.DBClusterRole
 }
-
-const rdsClusterParameterGroupArnPattern = "arn:aws:rds:%s:%s:cluster-pg:%s"
 
 func (a *mqlAwsRdsDbcluster) id() (string, error) {
 	return a.Arn.Data, nil
@@ -1593,7 +1590,6 @@ func newMqlAwsRdsCluster(runtime *plugin.Runtime, region string, accountID strin
 	mqlDbCluster.cacheDbClusterResourceId = convert.ToValue(cluster.DbClusterResourceId)
 	mqlDbCluster.cacheMonitoringRoleArn = convert.ToValue(cluster.MonitoringRoleArn)
 	mqlDbCluster.cacheParameterGroupName = convert.ToValue(cluster.DBClusterParameterGroup)
-	mqlDbCluster.cacheAccountID = accountID
 	mqlDbCluster.cacheAssociatedRoles = cluster.AssociatedRoles
 	mqlDbCluster.setSecurityGroupArns(sgsArns)
 	return mqlDbCluster, nil
@@ -1617,20 +1613,30 @@ func (a *mqlAwsRdsDbcluster) dbClusterParameterGroup() (*mqlAwsRdsClusterParamet
 		a.DbClusterParameterGroup.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
+	// Describe the one group by name. Creating the resource from its name and
+	// ARN alone left family and description unset: initAwsRdsClusterParameterGroup
+	// skips the lookup when it gets more than two args.
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
 	region := a.Region.Data
-	arn := fmt.Sprintf(rdsClusterParameterGroupArnPattern, region, a.cacheAccountID, a.cacheParameterGroupName)
-	pgID := arn + "/" + a.cacheParameterGroupName
-	mqlPg, err := NewResource(a.MqlRuntime, ResourceAwsRdsClusterParameterGroup,
-		map[string]*llx.RawData{
-			"__id":   llx.StringData(pgID),
-			"arn":    llx.StringData(arn),
-			"name":   llx.StringData(a.cacheParameterGroupName),
-			"region": llx.StringData(region),
-		})
+	resp, err := conn.Rds(region).DescribeDBClusterParameterGroups(context.Background(), &rds.DescribeDBClusterParameterGroupsInput{
+		DBClusterParameterGroupName: &a.cacheParameterGroupName,
+	})
 	if err != nil {
+		if Is400AccessDeniedError(err) {
+			if !plugin.StructuredErrors() {
+				log.Warn().Str("cluster", a.Arn.Data).Msg("no permission for rds:DescribeDBClusterParameterGroups; cannot read the cluster parameter group")
+				a.DbClusterParameterGroup.State = plugin.StateIsSet | plugin.StateIsNull
+				return nil, nil
+			}
+			return nil, llx.Forbidden(err, llx.WithPermissions("rds:DescribeDBClusterParameterGroups"))
+		}
 		return nil, err
 	}
-	return mqlPg.(*mqlAwsRdsClusterParameterGroup), nil
+	if len(resp.DBClusterParameterGroups) == 0 {
+		a.DbClusterParameterGroup.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return newMqlAwsRdsClusterParameterGroup(a.MqlRuntime, region, resp.DBClusterParameterGroups[0])
 }
 
 func (a *mqlAwsRdsDbcluster) securityGroups() ([]any, error) {
