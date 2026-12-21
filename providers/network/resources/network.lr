@@ -228,7 +228,9 @@ tls @defaults("socket domainName") @global {
   // One of `smtp`, `imap`, `pop3`, or `ldap`. Every handshake on the
   // connection is preceded by that protocol's exchange, such as SMTP's EHLO
   // and STARTTLS or LDAP's StartTLS extended operation. Empty for an endpoint
-  // that speaks TLS from the first byte. Set at init, or by `smtp.tls`.
+  // that speaks TLS from the first byte. Set at init, or by `smtp.tls`. A
+  // protocol the port does not speak leaves the TLS fields null, after a
+  // wait of up to 30 seconds when the server does not answer.
   startTls string
   // Raw TLS/SSL handshake findings for this connection
   //

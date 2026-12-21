@@ -80,6 +80,14 @@ var (
 	OpenLDAPWithoutTLS = Script{
 		{LDAPStartTLSRequest, "\x30\x2a\x02\x01\x01\x78\x25\x0a\x01\x02\x04\x00\x04\x1eunsupported extended operation"},
 	}
+
+	// Measured: Samba 4.22.11 Active Directory domain controller from Debian
+	// trixie packages, port 389, 2026-12-21, read with a plain socket. Unlike
+	// OpenLDAP, the ExtendedResponse with resultCode 0 also carries the
+	// responseName [10] with the StartTLS OID (38 bytes).
+	SambaAD = Script{
+		{LDAPStartTLSRequest, "\x30\x24\x02\x01\x01\x78\x1f\x0a\x01\x00\x04\x00\x04\x00\x8a\x161.3.6.1.4.1.1466.20037"},
+	}
 )
 
 // LDAPStartTLSRequest is the 31-byte StartTLS extended request with message

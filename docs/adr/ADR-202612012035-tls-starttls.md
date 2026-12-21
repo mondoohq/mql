@@ -47,6 +47,7 @@ client Go 1.27 `crypto/tls` with its default configuration:
 | Dovecot POP3, 110 | `+OK Dovecot ready.`; `CAPA` lists `STLS`; `STLS` answered with `+OK Begin TLS negotiation now.` | TLS 1.3, `X25519MLKEM768` |
 | OpenLDAP, 389 | extended request `1.3.6.1.4.1.1466.20037` (31 bytes) answered with an extended response of 14 bytes, `resultCode` 0 | TLS 1.3, `X25519MLKEM768` |
 | OpenLDAP without a certificate | the same request answered with `resultCode` 2, `unsupported extended operation` | none |
+| Samba 4.22.11 Active Directory domain controller (Debian trixie, measured 2026-12-21), 389 | the same request answered with an extended response of 38 bytes: `resultCode` 0 followed by the `responseName` `1.3.6.1.4.1.1466.20037` | TLS 1.3, `secp384r1` |
 
 Three facts from this measurement shape the decision:
 
@@ -236,6 +237,13 @@ that:
   versions or ciphers. This is read from the Postfix documentation, not
   measured. If verification shows refused probes, the probes for a `starttls`
   target run sequentially.
+- A `startTls` that names a protocol the port does not speak is slow when the
+  server stays silent: each probe waits for a reply until `StartTLSTimeout`
+  (30 seconds) and the fields are then null. Measured: `startTls: "imap"`
+  against the LDAP port of OpenLDAP 2.6.10 returned after 30.6 seconds, and
+  the same against Samba's LDAP and SMB ports timed out the same way. The
+  timeout stays at 30 seconds because mail servers delay their greeting; the
+  field description says what to expect.
 - A `tls` without `startTls` is unaffected: no extra round trip, no extra
   connection, because there is no fallback.
 

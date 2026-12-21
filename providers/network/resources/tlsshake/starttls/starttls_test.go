@@ -52,6 +52,9 @@ func TestNegotiate_UpgradesAndHandsOverToTLS(t *testing.T) {
 		{"dovecot pop3", starttls.POP3, starttlstest.DovecotPOP3, nil, tls.X25519MLKEM768},
 		// Measured: OpenLDAP 2.6.10 negotiated X25519MLKEM768 on 389.
 		{"openldap", starttls.LDAP, starttlstest.OpenLDAP, nil, tls.X25519MLKEM768},
+		// Measured: Samba 4.22.11 AD DC negotiated secp384r1 on 389. Its response
+		// has a responseName after the result, which the reader must skip.
+		{"samba ad dc", starttls.LDAP, starttlstest.SambaAD, []tls.CurveID{tls.CurveP384}, tls.CurveP384},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
