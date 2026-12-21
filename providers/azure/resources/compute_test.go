@@ -27,3 +27,33 @@ func TestVmFlexPreferredSize(t *testing.T) {
 		}
 	})
 }
+
+// principalId is a static field, so vmToMql has to set it, also to null for a
+// VM without a system-assigned identity. Left unset, systemAssignedIdentity()
+// has no principal to look up and both fields come back null.
+func TestVmToMqlSetsPrincipalId(t *testing.T) {
+	id := "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/my-rg/providers/Microsoft.Compute/virtualMachines/my-vm"
+
+	t.Run("system-assigned identity", func(t *testing.T) {
+		principal := "11111111-1111-1111-1111-111111111111"
+		systemAssigned := compute.ResourceIdentityTypeSystemAssigned
+		vm, err := vmToMql(azureTestRuntime(), compute.VirtualMachine{
+			ID:   &id,
+			Name: ptr("my-vm"),
+			Identity: &compute.VirtualMachineIdentity{
+				Type:        &systemAssigned,
+				PrincipalID: &principal,
+			},
+		})
+		assert.NoError(t, err)
+		assert.True(t, vm.PrincipalId.IsSet())
+		assert.Equal(t, principal, vm.PrincipalId.Data)
+	})
+
+	t.Run("no identity", func(t *testing.T) {
+		vm, err := vmToMql(azureTestRuntime(), compute.VirtualMachine{ID: &id, Name: ptr("my-vm")})
+		assert.NoError(t, err)
+		assert.True(t, vm.PrincipalId.IsSet())
+		assert.True(t, vm.PrincipalId.IsNull())
+	})
+}
