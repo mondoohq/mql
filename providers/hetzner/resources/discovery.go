@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"slices"
 	"strconv"
 
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -122,16 +123,22 @@ func childConfig(conf *inventory.Config, parentID uint32, optKey, optVal string)
 	return cfg
 }
 
-// resolveDiscoveryTargets expands the "auto"/"all" aliases into the full
-// set of child-asset types the provider can split a project into.
+// resolveDiscoveryTargets expands the "auto" and "all" aliases.
+//
+// "auto" is what a plain scan discovers: firewalls, load balancers and
+// Storage Boxes. Servers are left out of it and come only with "all" or an
+// explicit "servers" target. "all" is every target.
 func resolveDiscoveryTargets(targets []string) []string {
-	if stringx.Contains(targets, connection.DiscoveryAll) || stringx.Contains(targets, connection.DiscoveryAuto) {
-		return []string{
-			connection.DiscoveryServers,
-			connection.DiscoveryFirewalls,
-			connection.DiscoveryLoadBalancers,
-			connection.DiscoveryStorageBoxes,
-		}
+	if stringx.Contains(targets, connection.DiscoveryAll) {
+		return slices.Clone(connection.DiscoveryAllTargets)
 	}
-	return targets
+	res := []string{}
+	for _, t := range targets {
+		if t == connection.DiscoveryAuto {
+			res = append(res, connection.DiscoveryAutoTargets...)
+			continue
+		}
+		res = append(res, t)
+	}
+	return stringx.DedupStringArray(res)
 }

@@ -46,8 +46,9 @@ token, mql reads the active context from ~/.config/hcloud/cli.toml
 
 or set the %s environment variable.
 
-Discovery splits the project into servers, firewalls, load balancers, and
-Storage Boxes. Narrow it with labels or locations:
+Discovery splits the project into firewalls, load balancers, and Storage
+Boxes by default. Servers are discovered with --discover servers or
+--discover all. Narrow discovery with labels or locations:
 
   cnspec scan hetzner --discover servers --filters label:env=production
   cnspec scan hetzner --filters label:team=web,api --filters exclude:label:lifecycle=temporary

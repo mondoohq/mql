@@ -45,17 +45,23 @@ func TestChildConfig(t *testing.T) {
 
 // Synthetic: the target lists a user can pass to --discover.
 func TestResolveDiscoveryTargets(t *testing.T) {
-	every := []string{
-		connection.DiscoveryServers,
+	auto := []string{
 		connection.DiscoveryFirewalls,
 		connection.DiscoveryLoadBalancers,
 		connection.DiscoveryStorageBoxes,
 	}
-	assert.ElementsMatch(t, every, resolveDiscoveryTargets([]string{connection.DiscoveryAuto}))
-	assert.ElementsMatch(t, every, resolveDiscoveryTargets([]string{connection.DiscoveryAll}))
+	assert.ElementsMatch(t, auto, resolveDiscoveryTargets([]string{connection.DiscoveryAuto}))
+	assert.NotContains(t, resolveDiscoveryTargets([]string{connection.DiscoveryAuto}), connection.DiscoveryServers)
+	assert.ElementsMatch(t, append([]string{connection.DiscoveryServers}, auto...),
+		resolveDiscoveryTargets([]string{connection.DiscoveryAll}))
+	assert.ElementsMatch(t, append([]string{connection.DiscoveryServers}, auto...),
+		resolveDiscoveryTargets([]string{connection.DiscoveryAuto, connection.DiscoveryServers}))
 	assert.Equal(t,
 		[]string{connection.DiscoveryStorageBoxes},
 		resolveDiscoveryTargets([]string{connection.DiscoveryStorageBoxes}))
+	assert.Equal(t,
+		[]string{connection.DiscoveryFirewalls},
+		resolveDiscoveryTargets([]string{connection.DiscoveryFirewalls, connection.DiscoveryFirewalls}))
 }
 
 // discoveryRuntime connects to a test server as a project asset that asks for
@@ -189,6 +195,30 @@ func TestServersListAppliesFilters(t *testing.T) {
 	}
 	assert.ElementsMatch(t, []string{"web-1", "dev-1"}, names)
 	assert.Equal(t, map[string]string{"/servers": ""}, selectors, "a location filter needs no selector")
+}
+
+// A plain scan discovers no servers. Storage Boxes are part of auto but are
+// served from another API host than the endpoint option overrides, so the
+// run here covers the rest of what auto resolves to.
+func TestDiscoverAutoSkipsServers(t *testing.T) {
+	targets := []string{}
+	for _, tgt := range resolveDiscoveryTargets([]string{connection.DiscoveryAuto}) {
+		if tgt != connection.DiscoveryStorageBoxes {
+			targets = append(targets, tgt)
+		}
+	}
+	selectors := map[string]string{}
+	runtime, _ := discoveryRuntime(t, targets, nil, serveDiscoveryAPI(t, selectors))
+
+	inv, err := Discover(runtime)
+	require.NoError(t, err)
+	require.NotEmpty(t, inv.Spec.Assets)
+	for _, a := range inv.Spec.Assets {
+		assert.NotEqual(t, "hetzner-server", a.Platform.Name, a.Name)
+	}
+	assert.NotContains(t, selectors, "/servers", "auto must not list servers")
+	assert.Contains(t, selectors, "/firewalls")
+	assert.Contains(t, selectors, "/load_balancers")
 }
 
 // Discovery and hetzner.firewalls share one unfiltered firewall list.
