@@ -240,9 +240,9 @@ func listHostedAgentTriggers(ctx context.Context, svc godo.HostedAgentTriggersSe
 }
 
 // hostedAgentTriggerArgs maps a trigger to its MQL fields. The prompt and
-// session templates, the bound session, and the webhook URL are left out:
-// they carry workload content or delivery endpoints, not configuration an
-// audit reads.
+// session templates and the webhook URL are left out: they carry workload
+// content or delivery endpoints, not configuration an audit reads. The bound
+// session is resolved by boundSession().
 func hostedAgentTriggerArgs(t *godo.HostedAgentTrigger) (map[string]*llx.RawData, error) {
 	id, err := resourceID("digitalocean.hostedAgentTrigger", t.TriggerID)
 	if err != nil {
@@ -289,6 +289,7 @@ func hostedAgentTriggerArgs(t *godo.HostedAgentTrigger) (map[string]*llx.RawData
 		"outputMode":            llx.StringData(outputMode),
 		"outputEmailConfigured": llx.BoolData(emailConfigured),
 		"outputSlackConfigured": llx.BoolData(slackConfigured),
+		"keepSessionAwake":      llx.BoolData(t.KeepSessionAwake),
 		"createdAt":             llx.TimeDataPtr(hostedAgentTime(t.CreatedAt)),
 		"updatedAt":             llx.TimeDataPtr(hostedAgentTime(t.UpdatedAt)),
 	}, nil
@@ -310,9 +311,16 @@ func (r *mqlDigitalocean) hostedAgentTriggers() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		res.(*mqlDigitaloceanHostedAgentTrigger).cacheBoundSessionID = triggers[i].BoundSessionID
 		out = append(out, res)
 	}
 	return out, nil
+}
+
+// mqlDigitaloceanHostedAgentTriggerInternal keeps the id of the session a
+// reuse trigger runs in, which boundSession() resolves from the listing.
+type mqlDigitaloceanHostedAgentTriggerInternal struct {
+	cacheBoundSessionID string
 }
 
 func (r *mqlDigitaloceanHostedAgentTrigger) id() (string, error) {

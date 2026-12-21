@@ -27,6 +27,9 @@ const (
 	ResourceDigitaloceanMicroDropletCheckpoint                          string = "digitalocean.microDroplet.checkpoint"
 	ResourceDigitaloceanHostedAgentConfig                               string = "digitalocean.hostedAgentConfig"
 	ResourceDigitaloceanHostedAgentTrigger                              string = "digitalocean.hostedAgentTrigger"
+	ResourceDigitaloceanHostedAgentSession                              string = "digitalocean.hostedAgentSession"
+	ResourceDigitaloceanHostedAgentTemplate                             string = "digitalocean.hostedAgentTemplate"
+	ResourceDigitaloceanHostedAgentWorkspace                            string = "digitalocean.hostedAgentWorkspace"
 	ResourceDigitaloceanHostedAgentConnection                           string = "digitalocean.hostedAgentConnection"
 	ResourceDigitaloceanActionGatewayConnection                         string = "digitalocean.actionGatewayConnection"
 	ResourceDigitaloceanActionGatewayProviderCredential                 string = "digitalocean.actionGatewayProviderCredential"
@@ -213,6 +216,18 @@ func init() {
 		"digitalocean.hostedAgentTrigger": {
 			// to override args, implement: initDigitaloceanHostedAgentTrigger(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createDigitaloceanHostedAgentTrigger,
+		},
+		"digitalocean.hostedAgentSession": {
+			// to override args, implement: initDigitaloceanHostedAgentSession(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDigitaloceanHostedAgentSession,
+		},
+		"digitalocean.hostedAgentTemplate": {
+			// to override args, implement: initDigitaloceanHostedAgentTemplate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDigitaloceanHostedAgentTemplate,
+		},
+		"digitalocean.hostedAgentWorkspace": {
+			// to override args, implement: initDigitaloceanHostedAgentWorkspace(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDigitaloceanHostedAgentWorkspace,
 		},
 		"digitalocean.hostedAgentConnection": {
 			// to override args, implement: initDigitaloceanHostedAgentConnection(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -848,6 +863,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"digitalocean.hostedAgentTriggers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitalocean).GetHostedAgentTriggers()).ToDataRes(types.Array(types.Resource("digitalocean.hostedAgentTrigger")))
 	},
+	"digitalocean.hostedAgentSessions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitalocean).GetHostedAgentSessions()).ToDataRes(types.Array(types.Resource("digitalocean.hostedAgentSession")))
+	},
+	"digitalocean.hostedAgentTemplates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitalocean).GetHostedAgentTemplates()).ToDataRes(types.Array(types.Resource("digitalocean.hostedAgentTemplate")))
+	},
+	"digitalocean.hostedAgentWorkspaces": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitalocean).GetHostedAgentWorkspaces()).ToDataRes(types.Array(types.Resource("digitalocean.hostedAgentWorkspace")))
+	},
 	"digitalocean.hostedAgentConnections": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitalocean).GetHostedAgentConnections()).ToDataRes(types.Array(types.Resource("digitalocean.hostedAgentConnection")))
 	},
@@ -1370,6 +1394,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"digitalocean.hostedAgentConfig.signalsConsentEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanHostedAgentConfig).GetSignalsConsentEnabled()).ToDataRes(types.Bool)
 	},
+	"digitalocean.hostedAgentConfig.sessions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentConfig).GetSessions()).ToDataRes(types.Array(types.Resource("digitalocean.hostedAgentSession")))
+	},
 	"digitalocean.hostedAgentTrigger.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanHostedAgentTrigger).GetId()).ToDataRes(types.String)
 	},
@@ -1409,11 +1436,146 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"digitalocean.hostedAgentTrigger.outputSlackConfigured": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanHostedAgentTrigger).GetOutputSlackConfigured()).ToDataRes(types.Bool)
 	},
+	"digitalocean.hostedAgentTrigger.keepSessionAwake": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentTrigger).GetKeepSessionAwake()).ToDataRes(types.Bool)
+	},
+	"digitalocean.hostedAgentTrigger.boundSession": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentTrigger).GetBoundSession()).ToDataRes(types.Resource("digitalocean.hostedAgentSession"))
+	},
 	"digitalocean.hostedAgentTrigger.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanHostedAgentTrigger).GetCreatedAt()).ToDataRes(types.Time)
 	},
 	"digitalocean.hostedAgentTrigger.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanHostedAgentTrigger).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.hostedAgentSession.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentSession).GetId()).ToDataRes(types.String)
+	},
+	"digitalocean.hostedAgentSession.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentSession).GetName()).ToDataRes(types.String)
+	},
+	"digitalocean.hostedAgentSession.agentKind": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentSession).GetAgentKind()).ToDataRes(types.String)
+	},
+	"digitalocean.hostedAgentSession.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentSession).GetStatus()).ToDataRes(types.String)
+	},
+	"digitalocean.hostedAgentSession.pauseReason": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentSession).GetPauseReason()).ToDataRes(types.String)
+	},
+	"digitalocean.hostedAgentSession.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentSession).GetRegion()).ToDataRes(types.String)
+	},
+	"digitalocean.hostedAgentSession.keepWarm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentSession).GetKeepWarm()).ToDataRes(types.Bool)
+	},
+	"digitalocean.hostedAgentSession.resumeOnTopoffEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentSession).GetResumeOnTopoffEnabled()).ToDataRes(types.Bool)
+	},
+	"digitalocean.hostedAgentSession.configDrifted": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentSession).GetConfigDrifted()).ToDataRes(types.Bool)
+	},
+	"digitalocean.hostedAgentSession.modelMutable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentSession).GetModelMutable()).ToDataRes(types.Bool)
+	},
+	"digitalocean.hostedAgentSession.envMutable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentSession).GetEnvMutable()).ToDataRes(types.Bool)
+	},
+	"digitalocean.hostedAgentSession.secretsMutable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentSession).GetSecretsMutable()).ToDataRes(types.Bool)
+	},
+	"digitalocean.hostedAgentSession.toolsMutable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentSession).GetToolsMutable()).ToDataRes(types.Bool)
+	},
+	"digitalocean.hostedAgentSession.permissionsMutable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentSession).GetPermissionsMutable()).ToDataRes(types.Bool)
+	},
+	"digitalocean.hostedAgentSession.egressMutable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentSession).GetEgressMutable()).ToDataRes(types.Bool)
+	},
+	"digitalocean.hostedAgentSession.originProduct": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentSession).GetOriginProduct()).ToDataRes(types.String)
+	},
+	"digitalocean.hostedAgentSession.originVerified": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentSession).GetOriginVerified()).ToDataRes(types.Bool)
+	},
+	"digitalocean.hostedAgentSession.config": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentSession).GetConfig()).ToDataRes(types.Resource("digitalocean.hostedAgentConfig"))
+	},
+	"digitalocean.hostedAgentSession.workspace": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentSession).GetWorkspace()).ToDataRes(types.Resource("digitalocean.hostedAgentWorkspace"))
+	},
+	"digitalocean.hostedAgentSession.parentSession": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentSession).GetParentSession()).ToDataRes(types.Resource("digitalocean.hostedAgentSession"))
+	},
+	"digitalocean.hostedAgentSession.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentSession).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.hostedAgentSession.lastEventAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentSession).GetLastEventAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.hostedAgentTemplate.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentTemplate).GetId()).ToDataRes(types.String)
+	},
+	"digitalocean.hostedAgentTemplate.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentTemplate).GetName()).ToDataRes(types.String)
+	},
+	"digitalocean.hostedAgentTemplate.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentTemplate).GetStatus()).ToDataRes(types.String)
+	},
+	"digitalocean.hostedAgentTemplate.baseTemplate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentTemplate).GetBaseTemplate()).ToDataRes(types.String)
+	},
+	"digitalocean.hostedAgentTemplate.imageRegistry": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentTemplate).GetImageRegistry()).ToDataRes(types.String)
+	},
+	"digitalocean.hostedAgentTemplate.imageRepository": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentTemplate).GetImageRepository()).ToDataRes(types.String)
+	},
+	"digitalocean.hostedAgentTemplate.imageTag": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentTemplate).GetImageTag()).ToDataRes(types.String)
+	},
+	"digitalocean.hostedAgentTemplate.imageDigest": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentTemplate).GetImageDigest()).ToDataRes(types.String)
+	},
+	"digitalocean.hostedAgentTemplate.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentTemplate).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.hostedAgentTemplate.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentTemplate).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.hostedAgentWorkspace.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentWorkspace).GetId()).ToDataRes(types.String)
+	},
+	"digitalocean.hostedAgentWorkspace.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentWorkspace).GetName()).ToDataRes(types.String)
+	},
+	"digitalocean.hostedAgentWorkspace.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentWorkspace).GetState()).ToDataRes(types.String)
+	},
+	"digitalocean.hostedAgentWorkspace.sizeLimitGib": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentWorkspace).GetSizeLimitGib()).ToDataRes(types.Int)
+	},
+	"digitalocean.hostedAgentWorkspace.bytesUsed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentWorkspace).GetBytesUsed()).ToDataRes(types.Int)
+	},
+	"digitalocean.hostedAgentWorkspace.lastSavedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentWorkspace).GetLastSavedAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.hostedAgentWorkspace.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentWorkspace).GetCreatedBy()).ToDataRes(types.String)
+	},
+	"digitalocean.hostedAgentWorkspace.updatedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentWorkspace).GetUpdatedBy()).ToDataRes(types.String)
+	},
+	"digitalocean.hostedAgentWorkspace.attachedSession": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentWorkspace).GetAttachedSession()).ToDataRes(types.Resource("digitalocean.hostedAgentSession"))
+	},
+	"digitalocean.hostedAgentWorkspace.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentWorkspace).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.hostedAgentWorkspace.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanHostedAgentWorkspace).GetUpdatedAt()).ToDataRes(types.Time)
 	},
 	"digitalocean.hostedAgentConnection.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanHostedAgentConnection).GetId()).ToDataRes(types.String)
@@ -5846,6 +6008,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDigitalocean).HostedAgentTriggers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"digitalocean.hostedAgentSessions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitalocean).HostedAgentSessions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentTemplates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitalocean).HostedAgentTemplates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentWorkspaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitalocean).HostedAgentWorkspaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"digitalocean.hostedAgentConnections": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitalocean).HostedAgentConnections, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -6578,6 +6752,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDigitaloceanHostedAgentConfig).SignalsConsentEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"digitalocean.hostedAgentConfig.sessions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentConfig).Sessions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"digitalocean.hostedAgentTrigger.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitaloceanHostedAgentTrigger).__id, ok = v.Value.(string)
 		return
@@ -6634,12 +6812,204 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDigitaloceanHostedAgentTrigger).OutputSlackConfigured, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"digitalocean.hostedAgentTrigger.keepSessionAwake": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentTrigger).KeepSessionAwake, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentTrigger.boundSession": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentTrigger).BoundSession, ok = plugin.RawToTValue[*mqlDigitaloceanHostedAgentSession](v.Value, v.Error)
+		return
+	},
 	"digitalocean.hostedAgentTrigger.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitaloceanHostedAgentTrigger).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"digitalocean.hostedAgentTrigger.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitaloceanHostedAgentTrigger).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentSession.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentSession).__id, ok = v.Value.(string)
+		return
+	},
+	"digitalocean.hostedAgentSession.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentSession).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentSession.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentSession).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentSession.agentKind": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentSession).AgentKind, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentSession.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentSession).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentSession.pauseReason": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentSession).PauseReason, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentSession.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentSession).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentSession.keepWarm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentSession).KeepWarm, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentSession.resumeOnTopoffEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentSession).ResumeOnTopoffEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentSession.configDrifted": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentSession).ConfigDrifted, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentSession.modelMutable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentSession).ModelMutable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentSession.envMutable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentSession).EnvMutable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentSession.secretsMutable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentSession).SecretsMutable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentSession.toolsMutable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentSession).ToolsMutable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentSession.permissionsMutable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentSession).PermissionsMutable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentSession.egressMutable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentSession).EgressMutable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentSession.originProduct": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentSession).OriginProduct, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentSession.originVerified": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentSession).OriginVerified, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentSession.config": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentSession).Config, ok = plugin.RawToTValue[*mqlDigitaloceanHostedAgentConfig](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentSession.workspace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentSession).Workspace, ok = plugin.RawToTValue[*mqlDigitaloceanHostedAgentWorkspace](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentSession.parentSession": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentSession).ParentSession, ok = plugin.RawToTValue[*mqlDigitaloceanHostedAgentSession](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentSession.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentSession).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentSession.lastEventAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentSession).LastEventAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentTemplate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentTemplate).__id, ok = v.Value.(string)
+		return
+	},
+	"digitalocean.hostedAgentTemplate.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentTemplate).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentTemplate.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentTemplate).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentTemplate.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentTemplate).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentTemplate.baseTemplate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentTemplate).BaseTemplate, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentTemplate.imageRegistry": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentTemplate).ImageRegistry, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentTemplate.imageRepository": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentTemplate).ImageRepository, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentTemplate.imageTag": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentTemplate).ImageTag, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentTemplate.imageDigest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentTemplate).ImageDigest, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentTemplate.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentTemplate).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentTemplate.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentTemplate).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentWorkspace.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentWorkspace).__id, ok = v.Value.(string)
+		return
+	},
+	"digitalocean.hostedAgentWorkspace.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentWorkspace).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentWorkspace.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentWorkspace).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentWorkspace.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentWorkspace).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentWorkspace.sizeLimitGib": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentWorkspace).SizeLimitGib, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentWorkspace.bytesUsed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentWorkspace).BytesUsed, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentWorkspace.lastSavedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentWorkspace).LastSavedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentWorkspace.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentWorkspace).CreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentWorkspace.updatedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentWorkspace).UpdatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentWorkspace.attachedSession": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentWorkspace).AttachedSession, ok = plugin.RawToTValue[*mqlDigitaloceanHostedAgentSession](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentWorkspace.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentWorkspace).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.hostedAgentWorkspace.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanHostedAgentWorkspace).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"digitalocean.hostedAgentConnection.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -13084,6 +13454,9 @@ type mqlDigitalocean struct {
 	MicroDropletCheckpoints          plugin.TValue[[]any]
 	HostedAgentConfigs               plugin.TValue[[]any]
 	HostedAgentTriggers              plugin.TValue[[]any]
+	HostedAgentSessions              plugin.TValue[[]any]
+	HostedAgentTemplates             plugin.TValue[[]any]
+	HostedAgentWorkspaces            plugin.TValue[[]any]
 	HostedAgentConnections           plugin.TValue[[]any]
 	ActionGatewayConnections         plugin.TValue[[]any]
 	ActionGatewayProviderCredentials plugin.TValue[[]any]
@@ -13256,6 +13629,54 @@ func (c *mqlDigitalocean) GetHostedAgentTriggers() *plugin.TValue[[]any] {
 		}
 
 		return c.hostedAgentTriggers()
+	})
+}
+
+func (c *mqlDigitalocean) GetHostedAgentSessions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.HostedAgentSessions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean", c.__id, "hostedAgentSessions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.hostedAgentSessions()
+	})
+}
+
+func (c *mqlDigitalocean) GetHostedAgentTemplates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.HostedAgentTemplates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean", c.__id, "hostedAgentTemplates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.hostedAgentTemplates()
+	})
+}
+
+func (c *mqlDigitalocean) GetHostedAgentWorkspaces() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.HostedAgentWorkspaces, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean", c.__id, "hostedAgentWorkspaces")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.hostedAgentWorkspaces()
 	})
 }
 
@@ -15247,6 +15668,7 @@ type mqlDigitaloceanHostedAgentConfig struct {
 	UpdatedAt              plugin.TValue[*time.Time]
 	Credentials            plugin.TValue[[]any]
 	SignalsConsentEnabled  plugin.TValue[bool]
+	Sessions               plugin.TValue[[]any]
 }
 
 // createDigitaloceanHostedAgentConfig creates a new instance of this resource
@@ -15330,11 +15752,27 @@ func (c *mqlDigitaloceanHostedAgentConfig) GetSignalsConsentEnabled() *plugin.TV
 	})
 }
 
+func (c *mqlDigitaloceanHostedAgentConfig) GetSessions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Sessions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.hostedAgentConfig", c.__id, "sessions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.sessions()
+	})
+}
+
 // mqlDigitaloceanHostedAgentTrigger for the digitalocean.hostedAgentTrigger resource
 type mqlDigitaloceanHostedAgentTrigger struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlDigitaloceanHostedAgentTriggerInternal it will be used here
+	mqlDigitaloceanHostedAgentTriggerInternal
 	Id                    plugin.TValue[string]
 	Name                  plugin.TValue[string]
 	Kind                  plugin.TValue[string]
@@ -15348,6 +15786,8 @@ type mqlDigitaloceanHostedAgentTrigger struct {
 	OutputMode            plugin.TValue[string]
 	OutputEmailConfigured plugin.TValue[bool]
 	OutputSlackConfigured plugin.TValue[bool]
+	KeepSessionAwake      plugin.TValue[bool]
+	BoundSession          plugin.TValue[*mqlDigitaloceanHostedAgentSession]
 	CreatedAt             plugin.TValue[*time.Time]
 	UpdatedAt             plugin.TValue[*time.Time]
 }
@@ -15441,11 +15881,426 @@ func (c *mqlDigitaloceanHostedAgentTrigger) GetOutputSlackConfigured() *plugin.T
 	return &c.OutputSlackConfigured
 }
 
+func (c *mqlDigitaloceanHostedAgentTrigger) GetKeepSessionAwake() *plugin.TValue[bool] {
+	return &c.KeepSessionAwake
+}
+
+func (c *mqlDigitaloceanHostedAgentTrigger) GetBoundSession() *plugin.TValue[*mqlDigitaloceanHostedAgentSession] {
+	return plugin.GetOrCompute[*mqlDigitaloceanHostedAgentSession](&c.BoundSession, func() (*mqlDigitaloceanHostedAgentSession, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.hostedAgentTrigger", c.__id, "boundSession")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanHostedAgentSession), nil
+			}
+		}
+
+		return c.boundSession()
+	})
+}
+
 func (c *mqlDigitaloceanHostedAgentTrigger) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
 }
 
 func (c *mqlDigitaloceanHostedAgentTrigger) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlDigitaloceanHostedAgentSession for the digitalocean.hostedAgentSession resource
+type mqlDigitaloceanHostedAgentSession struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlDigitaloceanHostedAgentSessionInternal
+	Id                    plugin.TValue[string]
+	Name                  plugin.TValue[string]
+	AgentKind             plugin.TValue[string]
+	Status                plugin.TValue[string]
+	PauseReason           plugin.TValue[string]
+	Region                plugin.TValue[string]
+	KeepWarm              plugin.TValue[bool]
+	ResumeOnTopoffEnabled plugin.TValue[bool]
+	ConfigDrifted         plugin.TValue[bool]
+	ModelMutable          plugin.TValue[bool]
+	EnvMutable            plugin.TValue[bool]
+	SecretsMutable        plugin.TValue[bool]
+	ToolsMutable          plugin.TValue[bool]
+	PermissionsMutable    plugin.TValue[bool]
+	EgressMutable         plugin.TValue[bool]
+	OriginProduct         plugin.TValue[string]
+	OriginVerified        plugin.TValue[bool]
+	Config                plugin.TValue[*mqlDigitaloceanHostedAgentConfig]
+	Workspace             plugin.TValue[*mqlDigitaloceanHostedAgentWorkspace]
+	ParentSession         plugin.TValue[*mqlDigitaloceanHostedAgentSession]
+	CreatedAt             plugin.TValue[*time.Time]
+	LastEventAt           plugin.TValue[*time.Time]
+}
+
+// createDigitaloceanHostedAgentSession creates a new instance of this resource
+func createDigitaloceanHostedAgentSession(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDigitaloceanHostedAgentSession{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("digitalocean.hostedAgentSession", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDigitaloceanHostedAgentSession) MqlName() string {
+	return "digitalocean.hostedAgentSession"
+}
+
+func (c *mqlDigitaloceanHostedAgentSession) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDigitaloceanHostedAgentSession) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlDigitaloceanHostedAgentSession) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlDigitaloceanHostedAgentSession) GetAgentKind() *plugin.TValue[string] {
+	return &c.AgentKind
+}
+
+func (c *mqlDigitaloceanHostedAgentSession) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlDigitaloceanHostedAgentSession) GetPauseReason() *plugin.TValue[string] {
+	return &c.PauseReason
+}
+
+func (c *mqlDigitaloceanHostedAgentSession) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlDigitaloceanHostedAgentSession) GetKeepWarm() *plugin.TValue[bool] {
+	return &c.KeepWarm
+}
+
+func (c *mqlDigitaloceanHostedAgentSession) GetResumeOnTopoffEnabled() *plugin.TValue[bool] {
+	return &c.ResumeOnTopoffEnabled
+}
+
+func (c *mqlDigitaloceanHostedAgentSession) GetConfigDrifted() *plugin.TValue[bool] {
+	return &c.ConfigDrifted
+}
+
+func (c *mqlDigitaloceanHostedAgentSession) GetModelMutable() *plugin.TValue[bool] {
+	return &c.ModelMutable
+}
+
+func (c *mqlDigitaloceanHostedAgentSession) GetEnvMutable() *plugin.TValue[bool] {
+	return &c.EnvMutable
+}
+
+func (c *mqlDigitaloceanHostedAgentSession) GetSecretsMutable() *plugin.TValue[bool] {
+	return &c.SecretsMutable
+}
+
+func (c *mqlDigitaloceanHostedAgentSession) GetToolsMutable() *plugin.TValue[bool] {
+	return &c.ToolsMutable
+}
+
+func (c *mqlDigitaloceanHostedAgentSession) GetPermissionsMutable() *plugin.TValue[bool] {
+	return &c.PermissionsMutable
+}
+
+func (c *mqlDigitaloceanHostedAgentSession) GetEgressMutable() *plugin.TValue[bool] {
+	return &c.EgressMutable
+}
+
+func (c *mqlDigitaloceanHostedAgentSession) GetOriginProduct() *plugin.TValue[string] {
+	return &c.OriginProduct
+}
+
+func (c *mqlDigitaloceanHostedAgentSession) GetOriginVerified() *plugin.TValue[bool] {
+	return &c.OriginVerified
+}
+
+func (c *mqlDigitaloceanHostedAgentSession) GetConfig() *plugin.TValue[*mqlDigitaloceanHostedAgentConfig] {
+	return plugin.GetOrCompute[*mqlDigitaloceanHostedAgentConfig](&c.Config, func() (*mqlDigitaloceanHostedAgentConfig, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.hostedAgentSession", c.__id, "config")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanHostedAgentConfig), nil
+			}
+		}
+
+		return c.config()
+	})
+}
+
+func (c *mqlDigitaloceanHostedAgentSession) GetWorkspace() *plugin.TValue[*mqlDigitaloceanHostedAgentWorkspace] {
+	return plugin.GetOrCompute[*mqlDigitaloceanHostedAgentWorkspace](&c.Workspace, func() (*mqlDigitaloceanHostedAgentWorkspace, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.hostedAgentSession", c.__id, "workspace")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanHostedAgentWorkspace), nil
+			}
+		}
+
+		return c.workspace()
+	})
+}
+
+func (c *mqlDigitaloceanHostedAgentSession) GetParentSession() *plugin.TValue[*mqlDigitaloceanHostedAgentSession] {
+	return plugin.GetOrCompute[*mqlDigitaloceanHostedAgentSession](&c.ParentSession, func() (*mqlDigitaloceanHostedAgentSession, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.hostedAgentSession", c.__id, "parentSession")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanHostedAgentSession), nil
+			}
+		}
+
+		return c.parentSession()
+	})
+}
+
+func (c *mqlDigitaloceanHostedAgentSession) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlDigitaloceanHostedAgentSession) GetLastEventAt() *plugin.TValue[*time.Time] {
+	return &c.LastEventAt
+}
+
+// mqlDigitaloceanHostedAgentTemplate for the digitalocean.hostedAgentTemplate resource
+type mqlDigitaloceanHostedAgentTemplate struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDigitaloceanHostedAgentTemplateInternal it will be used here
+	Id              plugin.TValue[string]
+	Name            plugin.TValue[string]
+	Status          plugin.TValue[string]
+	BaseTemplate    plugin.TValue[string]
+	ImageRegistry   plugin.TValue[string]
+	ImageRepository plugin.TValue[string]
+	ImageTag        plugin.TValue[string]
+	ImageDigest     plugin.TValue[string]
+	CreatedAt       plugin.TValue[*time.Time]
+	UpdatedAt       plugin.TValue[*time.Time]
+}
+
+// createDigitaloceanHostedAgentTemplate creates a new instance of this resource
+func createDigitaloceanHostedAgentTemplate(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDigitaloceanHostedAgentTemplate{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("digitalocean.hostedAgentTemplate", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDigitaloceanHostedAgentTemplate) MqlName() string {
+	return "digitalocean.hostedAgentTemplate"
+}
+
+func (c *mqlDigitaloceanHostedAgentTemplate) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDigitaloceanHostedAgentTemplate) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlDigitaloceanHostedAgentTemplate) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlDigitaloceanHostedAgentTemplate) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlDigitaloceanHostedAgentTemplate) GetBaseTemplate() *plugin.TValue[string] {
+	return &c.BaseTemplate
+}
+
+func (c *mqlDigitaloceanHostedAgentTemplate) GetImageRegistry() *plugin.TValue[string] {
+	return &c.ImageRegistry
+}
+
+func (c *mqlDigitaloceanHostedAgentTemplate) GetImageRepository() *plugin.TValue[string] {
+	return &c.ImageRepository
+}
+
+func (c *mqlDigitaloceanHostedAgentTemplate) GetImageTag() *plugin.TValue[string] {
+	return &c.ImageTag
+}
+
+func (c *mqlDigitaloceanHostedAgentTemplate) GetImageDigest() *plugin.TValue[string] {
+	return &c.ImageDigest
+}
+
+func (c *mqlDigitaloceanHostedAgentTemplate) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlDigitaloceanHostedAgentTemplate) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlDigitaloceanHostedAgentWorkspace for the digitalocean.hostedAgentWorkspace resource
+type mqlDigitaloceanHostedAgentWorkspace struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlDigitaloceanHostedAgentWorkspaceInternal
+	Id              plugin.TValue[string]
+	Name            plugin.TValue[string]
+	State           plugin.TValue[string]
+	SizeLimitGib    plugin.TValue[int64]
+	BytesUsed       plugin.TValue[int64]
+	LastSavedAt     plugin.TValue[*time.Time]
+	CreatedBy       plugin.TValue[string]
+	UpdatedBy       plugin.TValue[string]
+	AttachedSession plugin.TValue[*mqlDigitaloceanHostedAgentSession]
+	CreatedAt       plugin.TValue[*time.Time]
+	UpdatedAt       plugin.TValue[*time.Time]
+}
+
+// createDigitaloceanHostedAgentWorkspace creates a new instance of this resource
+func createDigitaloceanHostedAgentWorkspace(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDigitaloceanHostedAgentWorkspace{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("digitalocean.hostedAgentWorkspace", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDigitaloceanHostedAgentWorkspace) MqlName() string {
+	return "digitalocean.hostedAgentWorkspace"
+}
+
+func (c *mqlDigitaloceanHostedAgentWorkspace) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDigitaloceanHostedAgentWorkspace) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlDigitaloceanHostedAgentWorkspace) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlDigitaloceanHostedAgentWorkspace) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlDigitaloceanHostedAgentWorkspace) GetSizeLimitGib() *plugin.TValue[int64] {
+	return &c.SizeLimitGib
+}
+
+func (c *mqlDigitaloceanHostedAgentWorkspace) GetBytesUsed() *plugin.TValue[int64] {
+	return &c.BytesUsed
+}
+
+func (c *mqlDigitaloceanHostedAgentWorkspace) GetLastSavedAt() *plugin.TValue[*time.Time] {
+	return &c.LastSavedAt
+}
+
+func (c *mqlDigitaloceanHostedAgentWorkspace) GetCreatedBy() *plugin.TValue[string] {
+	return &c.CreatedBy
+}
+
+func (c *mqlDigitaloceanHostedAgentWorkspace) GetUpdatedBy() *plugin.TValue[string] {
+	return &c.UpdatedBy
+}
+
+func (c *mqlDigitaloceanHostedAgentWorkspace) GetAttachedSession() *plugin.TValue[*mqlDigitaloceanHostedAgentSession] {
+	return plugin.GetOrCompute[*mqlDigitaloceanHostedAgentSession](&c.AttachedSession, func() (*mqlDigitaloceanHostedAgentSession, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.hostedAgentWorkspace", c.__id, "attachedSession")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanHostedAgentSession), nil
+			}
+		}
+
+		return c.attachedSession()
+	})
+}
+
+func (c *mqlDigitaloceanHostedAgentWorkspace) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlDigitaloceanHostedAgentWorkspace) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
 }
 

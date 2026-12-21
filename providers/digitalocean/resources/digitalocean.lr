@@ -31,6 +31,14 @@ digitalocean @root {
   hostedAgentConfigs() []digitalocean.hostedAgentConfig
   // Hosted agent triggers (webhook and cron automations) held by the team
   hostedAgentTriggers() []digitalocean.hostedAgentTrigger
+  // Hosted agent sessions (provisioned agent sandboxes) held by the team
+  //
+  // Simulation and evaluation sessions are not listed.
+  hostedAgentSessions() []digitalocean.hostedAgentSession
+  // Hosted agent custom templates (team-built sandbox images) held by the team
+  hostedAgentTemplates() []digitalocean.hostedAgentTemplate
+  // Hosted agent persistent workspaces (file sets that outlive sessions) held by the team
+  hostedAgentWorkspaces() []digitalocean.hostedAgentWorkspace
   // Hosted agent connections (authorized external-provider accounts) held by the team
   //
   // Covers the providers the platform registers for webhook triggers
@@ -605,6 +613,8 @@ private digitalocean.hostedAgentConfig @defaults("id name createdBy") {
   //
   // Null when the team has no consent record for the config.
   signalsConsentEnabled() bool
+  // Sessions started from this config
+  sessions() []digitalocean.hostedAgentSession
 }
 
 // Hosted agent trigger
@@ -647,9 +657,155 @@ private digitalocean.hostedAgentTrigger @defaults("id name kind status") {
   outputEmailConfigured bool
   // Whether a Slack destination is configured for run output
   outputSlackConfigured bool
+  // Whether the trigger runs while its bound session is awake and leaves the session awake afterwards
+  //
+  // Applies only when sessionMode is reuse.
+  keepSessionAwake bool
+  // Session a reuse trigger runs in; null for fresh triggers or a session no longer listed
+  boundSession() digitalocean.hostedAgentSession
   // Time the trigger was created
   createdAt time
   // Time the trigger was last updated
+  updatedAt time
+}
+
+// Hosted agent session
+//
+// Provisioned sandbox running a hosted agent. `status` reports where the
+// session is in its lifecycle and `pauseReason` why a paused one stopped,
+// `keepWarm` whether it is exempt from idle auto-pause, and `configDrifted`
+// whether its running configuration differs from the manifest it was
+// created from. The mutability fields (`secretsMutable`, `egressMutable`, and
+// the rest) report which manifest sections a live
+// configuration update may still change: a session whose secrets or egress
+// allowlist can be swapped while it runs is
+// `digitalocean.hostedAgentSessions.where(secretsMutable || egressMutable)`.
+// `config` resolves the config the session was started from, `workspace`
+// the persistent workspace it attaches, and `parentSession` the session it
+// was forked from.
+private digitalocean.hostedAgentSession @defaults("id name status agentKind region") {
+  // Session ID
+  id string
+  // Session name
+  name string
+  // Agent runtime the session runs, such as AGENT_KIND_CLAUDE_CODE or AGENT_KIND_CUSTOM
+  agentKind string
+  // Session status
+  //
+  // Values include SESSION_STATUS_PROVISIONING, SESSION_STATUS_READY,
+  // SESSION_STATUS_DETACHED, SESSION_STATUS_PAUSED, SESSION_STATUS_UPDATING,
+  // SESSION_STATUS_DESTROYING, SESSION_STATUS_DESTROYED, and
+  // SESSION_STATUS_FAILED.
+  status string
+  // Why a paused session stopped; null unless status is SESSION_STATUS_PAUSED
+  //
+  // Values include manual, idle, zero_balance, low_balance, and trigger.
+  pauseReason string
+  // Region slug the session runs in, for example ric1
+  //
+  // Null when the API does not report a region, which it omits for teams
+  // without regional placement and for sessions created before it; those
+  // sessions run in ric1.
+  region string
+  // Whether the session is exempt from idle auto-pause
+  keepWarm bool
+  // Whether the session resumes on its own once a prepayment balance is restored
+  resumeOnTopoffEnabled bool
+  // Whether the running configuration differs from the manifest the session was created from
+  configDrifted bool
+  // Whether a live configuration update can change the model; null when the API does not report mutability
+  modelMutable bool
+  // Whether a live configuration update can change environment variables other than the model; null when the API does not report mutability
+  envMutable bool
+  // Whether a live configuration update can change secrets; null when the API does not report mutability
+  secretsMutable bool
+  // Whether a live configuration update can change Action Gateway tools; null when the API does not report mutability
+  toolsMutable bool
+  // Whether a live configuration update can change permission rules; null when the API does not report mutability
+  permissionsMutable bool
+  // Whether a live configuration update can change the egress allowlist; null when the API does not report mutability
+  egressMutable bool
+  // Product workflow that created the session, such as direct; empty when the API does not report an origin
+  originProduct string
+  // Whether the session's origin was verified by the platform; null when the API does not report an origin
+  originVerified bool
+  // Config the session was started from; null when the API does not report one or the config is no longer listed
+  config() digitalocean.hostedAgentConfig
+  // Persistent workspace the session attaches; null when it has none or the workspace is no longer listed
+  workspace() digitalocean.hostedAgentWorkspace
+  // Session this session was forked from; null for a root session or a parent no longer listed
+  parentSession() digitalocean.hostedAgentSession
+  // Time the session was created
+  createdAt time
+  // Time of the session's last event
+  lastEventAt time
+}
+
+// Hosted agent custom template
+//
+// Team-owned sandbox template built from a customer OCI image on top of a
+// platform `baseTemplate`. `imageRegistry`, `imageRepository`, `imageTag`,
+// and `imageDigest` name the source image, so a template built from a
+// mutable tag rather than a pinned digest is
+// `digitalocean.hostedAgentTemplates.where(imageDigest == "")`. `status`
+// reports whether the latest build is ready.
+private digitalocean.hostedAgentTemplate @defaults("id name status baseTemplate") {
+  // Template ID
+  id string
+  // Template name
+  name string
+  // Template status
+  //
+  // One of TEMPLATE_STATUS_PENDING, TEMPLATE_STATUS_BUILDING,
+  // TEMPLATE_STATUS_READY, or TEMPLATE_STATUS_FAILED.
+  status string
+  // Platform base template the image is layered on, such as coding-base, coding-codex, or coding-opencode
+  baseTemplate string
+  // Registry host of the source image; empty when the API reports no image
+  imageRegistry string
+  // Repository of the source image; empty when the API reports no image
+  imageRepository string
+  // Tag of the source image; empty when the image is referenced by digest only
+  imageTag string
+  // Digest of the source image; empty when the image is referenced by tag only
+  imageDigest string
+  // Time the template was created
+  createdAt time
+  // Time the template was last updated
+  updatedAt time
+}
+
+// Hosted agent persistent workspace
+//
+// Set of files that outlives sessions and is attached to one session at a
+// time. `state` reports whether a session holds it, `sizeLimitGib` and
+// `bytesUsed` its capacity and use, `lastSavedAt` when its contents were
+// last saved, and `attachedSession` the session that holds it. Workspace
+// contents are never read.
+private digitalocean.hostedAgentWorkspace @defaults("id name state bytesUsed") {
+  // Workspace ID
+  id string
+  // Workspace name; not unique
+  name string
+  // Workspace state
+  //
+  // One of AVAILABLE, ATTACHING, ATTACHED, RELEASING, FAILED, or DELETING.
+  state string
+  // Size limit of the workspace in GiB
+  sizeLimitGib int
+  // Bytes stored in the workspace
+  bytesUsed int
+  // Time the workspace contents were last saved; null until the first save
+  lastSavedAt time
+  // UUID of the DigitalOcean user that created the workspace
+  createdBy string
+  // UUID of the DigitalOcean user whose request last changed the workspace
+  updatedBy string
+  // Session that holds the workspace; null when none does or the session is no longer listed
+  attachedSession() digitalocean.hostedAgentSession
+  // Time the workspace was created
+  createdAt time
+  // Time a user request last changed the workspace
   updatedAt time
 }
 
