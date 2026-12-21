@@ -196,6 +196,8 @@ var validatedGCPPermissions = []string{
 	"compute.firewallPolicies.list",
 	"compute.firewalls.list",
 	"compute.healthChecks.list",
+	"compute.images.get",
+	"compute.images.getFromFamily",
 	"compute.images.getIamPolicy",
 	"compute.images.list",
 	"compute.instanceGroupManagers.list",

@@ -1322,28 +1322,15 @@ func (g *mqlGcpProjectComputeServiceDisk) sourceDisk() (*mqlGcpProjectComputeSer
 }
 
 func (g *mqlGcpProjectComputeServiceDisk) sourceImage() (*mqlGcpProjectComputeServiceImage, error) {
-	url := g.cacheSourceImageUrl
-	if url == "" {
-		g.SourceImage.State = plugin.StateIsNull | plugin.StateIsSet
-		return nil, nil
-	}
-	// URL format: https://www.googleapis.com/compute/v1/projects/{project}/global/images/{image}
-	const computePrefix = "https://www.googleapis.com/compute/v1/"
-	if !strings.HasPrefix(url, computePrefix) {
-		return nil, errors.New("invalid source image URL: " + url)
-	}
-	parts := strings.Split(strings.TrimPrefix(url, computePrefix), "/")
-	if len(parts) < 5 {
-		return nil, errors.New("invalid source image URL: " + url)
-	}
-	res, err := NewResource(g.MqlRuntime, "gcp.project.computeService.image", map[string]*llx.RawData{
-		"name":      llx.StringData(parts[len(parts)-1]),
-		"projectId": llx.StringData(parts[1]),
-	})
+	img, err := getComputeImageByUrl(g.MqlRuntime, g.cacheSourceImageUrl)
 	if err != nil {
 		return nil, err
 	}
-	return res.(*mqlGcpProjectComputeServiceImage), nil
+	if img == nil {
+		g.SourceImage.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	return img, nil
 }
 
 func (g *mqlGcpProjectComputeServiceDisk) sourceSnapshot() (*mqlGcpProjectComputeServiceSnapshot, error) {
@@ -2075,28 +2062,15 @@ func (g *mqlGcpProjectComputeServiceImage) sourceDisk() (*mqlGcpProjectComputeSe
 }
 
 func (g *mqlGcpProjectComputeServiceImage) sourceImage() (*mqlGcpProjectComputeServiceImage, error) {
-	url := g.cacheSourceImageUrl
-	if url == "" {
-		g.SourceImage.State = plugin.StateIsNull | plugin.StateIsSet
-		return nil, nil
-	}
-	// URL format: https://www.googleapis.com/compute/v1/projects/{project}/global/images/{image}
-	const computePrefix = "https://www.googleapis.com/compute/v1/"
-	if !strings.HasPrefix(url, computePrefix) {
-		return nil, errors.New("invalid source image URL: " + url)
-	}
-	parts := strings.Split(strings.TrimPrefix(url, computePrefix), "/")
-	if len(parts) < 5 {
-		return nil, errors.New("invalid source image URL: " + url)
-	}
-	res, err := NewResource(g.MqlRuntime, "gcp.project.computeService.image", map[string]*llx.RawData{
-		"name":      llx.StringData(parts[len(parts)-1]),
-		"projectId": llx.StringData(parts[1]),
-	})
+	img, err := getComputeImageByUrl(g.MqlRuntime, g.cacheSourceImageUrl)
 	if err != nil {
 		return nil, err
 	}
-	return res.(*mqlGcpProjectComputeServiceImage), nil
+	if img == nil {
+		g.SourceImage.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	return img, nil
 }
 
 func (g *mqlGcpProjectComputeServiceImage) sourceSnapshot() (*mqlGcpProjectComputeServiceSnapshot, error) {
@@ -2157,56 +2131,9 @@ func (g *mqlGcpProjectComputeService) images() ([]any, error) {
 	req := computeSvc.Images.List(projectId)
 	if err := req.Pages(ctx, func(page *compute.ImageList) error {
 		for _, image := range page.Items {
-			var shieldedInitialState map[string]any
-			if image.ShieldedInstanceInitialState != nil {
-				d, err := convert.JsonToDict(image.ShieldedInstanceInitialState)
-				if err != nil {
-					return err
-				}
-				shieldedInitialState = d
-			}
-			imageEncryption, err := newMqlCustomerEncryptionKey(g.MqlRuntime, "gcp.project.computeService.image/"+strconv.FormatUint(image.Id, 10), "imageEncryption", image.ImageEncryptionKey)
+			mqlImage, err := newMqlComputeImage(g.MqlRuntime, projectId, image)
 			if err != nil {
 				return err
-			}
-			dep := imageDeprecation(image.Deprecated)
-			mqlImage, err := CreateResource(g.MqlRuntime, "gcp.project.computeService.image", map[string]*llx.RawData{
-				"id":                           llx.StringData(strconv.FormatUint(image.Id, 10)),
-				"projectId":                    llx.StringData(projectId),
-				"name":                         llx.StringData(image.Name),
-				"description":                  llx.StringData(image.Description),
-				"architecture":                 llx.StringData(image.Architecture),
-				"archiveSizeBytes":             llx.IntData(image.ArchiveSizeBytes),
-				"diskSizeGb":                   llx.IntData(image.DiskSizeGb),
-				"family":                       llx.StringData(image.Family),
-				"licenses":                     llx.ArrayData(convert.SliceAnyToInterface(image.Licenses), types.String),
-				"labels":                       llx.MapData(convert.MapToInterfaceMap(image.Labels), types.String),
-				"status":                       llx.StringData(image.Status),
-				"created":                      llx.TimeDataPtr(parseTime(image.CreationTimestamp)),
-				"enableConfidentialCompute":    llx.BoolData(image.EnableConfidentialCompute),
-				"satisfiesPzi":                 llx.BoolData(image.SatisfiesPzi),
-				"satisfiesPzs":                 llx.BoolData(image.SatisfiesPzs),
-				"storageLocations":             llx.ArrayData(convert.SliceAnyToInterface(image.StorageLocations), types.String),
-				"imageEncryptionKey":           llx.DictData(customerEncryptionKeyToDict(image.ImageEncryptionKey)),
-				"imageEncryption":              imageEncryption,
-				"shieldedInstanceInitialState": llx.DictData(shieldedInitialState),
-				"deprecationState":             llx.StringData(dep.state),
-				"deprecatedAt":                 llx.TimeDataPtr(parseTime(dep.deprecated)),
-				"obsoleteAt":                   llx.TimeDataPtr(parseTime(dep.obsolete)),
-				"deletedAt":                    llx.TimeDataPtr(parseTime(dep.deleted)),
-				"guestOsFeatures":              llx.ArrayData(guestOsFeatureTypes(image.GuestOsFeatures), types.String),
-				"licenseCodes":                 llx.ArrayData(int64sToInterface(image.LicenseCodes), types.Int),
-			})
-			if err != nil {
-				return err
-			}
-			mqlI := mqlImage.(*mqlGcpProjectComputeServiceImage)
-			mqlI.cacheReplacementUrl = dep.replacement
-			mqlI.cacheSourceDiskUrl = image.SourceDisk
-			mqlI.cacheSourceImageUrl = image.SourceImage
-			mqlI.cacheSourceSnapshotUrl = image.SourceSnapshot
-			if image.ImageEncryptionKey != nil {
-				mqlI.cacheKmsKeyName = image.ImageEncryptionKey.KmsKeyName
 			}
 			res = append(res, mqlImage)
 		}
@@ -2216,6 +2143,126 @@ func (g *mqlGcpProjectComputeService) images() ([]any, error) {
 	}
 
 	return res, nil
+}
+
+// newMqlComputeImage builds a gcp.project.computeService.image from the API
+// object, for the images list and for direct lookups by URL.
+func newMqlComputeImage(runtime *plugin.Runtime, projectId string, image *compute.Image) (*mqlGcpProjectComputeServiceImage, error) {
+	var shieldedInitialState map[string]any
+	if image.ShieldedInstanceInitialState != nil {
+		d, err := convert.JsonToDict(image.ShieldedInstanceInitialState)
+		if err != nil {
+			return nil, err
+		}
+		shieldedInitialState = d
+	}
+	imageEncryption, err := newMqlCustomerEncryptionKey(runtime, "gcp.project.computeService.image/"+strconv.FormatUint(image.Id, 10), "imageEncryption", image.ImageEncryptionKey)
+	if err != nil {
+		return nil, err
+	}
+	dep := imageDeprecation(image.Deprecated)
+	mqlImage, err := CreateResource(runtime, "gcp.project.computeService.image", map[string]*llx.RawData{
+		"id":                           llx.StringData(strconv.FormatUint(image.Id, 10)),
+		"projectId":                    llx.StringData(projectId),
+		"name":                         llx.StringData(image.Name),
+		"description":                  llx.StringData(image.Description),
+		"architecture":                 llx.StringData(image.Architecture),
+		"archiveSizeBytes":             llx.IntData(image.ArchiveSizeBytes),
+		"diskSizeGb":                   llx.IntData(image.DiskSizeGb),
+		"family":                       llx.StringData(image.Family),
+		"licenses":                     llx.ArrayData(convert.SliceAnyToInterface(image.Licenses), types.String),
+		"labels":                       llx.MapData(convert.MapToInterfaceMap(image.Labels), types.String),
+		"status":                       llx.StringData(image.Status),
+		"created":                      llx.TimeDataPtr(parseTime(image.CreationTimestamp)),
+		"enableConfidentialCompute":    llx.BoolData(image.EnableConfidentialCompute),
+		"satisfiesPzi":                 llx.BoolData(image.SatisfiesPzi),
+		"satisfiesPzs":                 llx.BoolData(image.SatisfiesPzs),
+		"storageLocations":             llx.ArrayData(convert.SliceAnyToInterface(image.StorageLocations), types.String),
+		"imageEncryptionKey":           llx.DictData(customerEncryptionKeyToDict(image.ImageEncryptionKey)),
+		"imageEncryption":              imageEncryption,
+		"shieldedInstanceInitialState": llx.DictData(shieldedInitialState),
+		"deprecationState":             llx.StringData(dep.state),
+		"deprecatedAt":                 llx.TimeDataPtr(parseTime(dep.deprecated)),
+		"obsoleteAt":                   llx.TimeDataPtr(parseTime(dep.obsolete)),
+		"deletedAt":                    llx.TimeDataPtr(parseTime(dep.deleted)),
+		"guestOsFeatures":              llx.ArrayData(guestOsFeatureTypes(image.GuestOsFeatures), types.String),
+		"licenseCodes":                 llx.ArrayData(int64sToInterface(image.LicenseCodes), types.Int),
+	})
+	if err != nil {
+		return nil, err
+	}
+	mqlI := mqlImage.(*mqlGcpProjectComputeServiceImage)
+	mqlI.cacheReplacementUrl = dep.replacement
+	mqlI.cacheSourceDiskUrl = image.SourceDisk
+	mqlI.cacheSourceImageUrl = image.SourceImage
+	mqlI.cacheSourceSnapshotUrl = image.SourceSnapshot
+	if image.ImageEncryptionKey != nil {
+		mqlI.cacheKmsKeyName = image.ImageEncryptionKey.KmsKeyName
+	}
+	return mqlI, nil
+}
+
+// getComputeImageByUrl resolves an image self-link with images.get, or an
+// image family URL (.../global/images/family/{family}) with
+// images.getFromFamily, which returns the family's latest image that is not
+// deprecated.
+//
+// Disks and images usually point at a public image project such as
+// debian-cloud. Its images are readable by anyone, but the project is not the
+// caller's: listing it through gcp.project.computeService first checks the
+// enabled services there, which the caller has no permission to do. A direct
+// get needs only read access to the image. Returns nil when the URL is not an
+// image URL or the image cannot be read (deleted, or in a private project).
+func getComputeImageByUrl(runtime *plugin.Runtime, url string) (*mqlGcpProjectComputeServiceImage, error) {
+	project, name := globalComputeResourceRef(url, "images")
+	family := ""
+	if project == "" {
+		project, family = computeImageFamilyRef(url)
+		if project == "" {
+			return nil, nil
+		}
+	}
+
+	conn := runtime.Connection.(*connection.GcpConnection)
+	client, err := conn.Client(cloudresourcemanager.CloudPlatformReadOnlyScope, iam.CloudPlatformScope, compute.CloudPlatformScope)
+	if err != nil {
+		return nil, err
+	}
+	ctx := context.Background()
+	computeSvc, err := compute.NewService(ctx, option.WithHTTPClient(client))
+	if err != nil {
+		return nil, err
+	}
+
+	var image *compute.Image
+	if family != "" {
+		image, err = computeSvc.Images.GetFromFamily(project, family).Context(ctx).Do()
+	} else {
+		image, err = computeSvc.Images.Get(project, name).Context(ctx).Do()
+	}
+	if err != nil {
+		if isSkippable(err) {
+			log.Debug().Err(err).Str("image", url).Msg("gcp> cannot read image")
+			return nil, nil
+		}
+		return nil, err
+	}
+	return newMqlComputeImage(runtime, project, image)
+}
+
+// computeImageFamilyRef parses an image family URL,
+// https://www.googleapis.com/compute/v1/projects/{project}/global/images/family/{family}.
+func computeImageFamilyRef(ref string) (project, family string) {
+	ref = strings.TrimPrefix(ref, "https://www.googleapis.com/compute/v1/")
+	ref = strings.TrimPrefix(ref, "https://compute.googleapis.com/compute/v1/")
+	parts := strings.Split(ref, "/")
+	if len(parts) != 6 || parts[0] != "projects" || parts[2] != "global" || parts[3] != "images" || parts[4] != "family" {
+		return "", ""
+	}
+	if parts[1] == "" || parts[5] == "" {
+		return "", ""
+	}
+	return parts[1], parts[5]
 }
 
 type mqlGcpProjectComputeServiceNetworkInternal struct {

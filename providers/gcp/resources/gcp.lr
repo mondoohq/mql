@@ -3163,8 +3163,9 @@ private gcp.project.computeService.image @defaults("id name") {
   deletedAt time
   // Image suggested as the replacement for this deprecated image
   //
-  // Null when the image is not deprecated, names no replacement, or the
-  // replacement no longer exists.
+  // When the replacement is an image family, this is the family's latest
+  // image that is not deprecated. Null when the image is not deprecated, names
+  // no replacement, or the replacement cannot be read.
   replacement() gcp.project.computeService.image
   // Guest OS features the image declares
   //

@@ -1412,6 +1412,8 @@ var gcpPermissionOverrides = map[string]map[string]string{
 		"ListDataSources": "backupdr.bvdataSources.list",
 	},
 	"compute": {
+		// The generic derivation lowercases the whole verb.
+		"Images.GetFromFamily":         "compute.images.getFromFamily",
 		"NetworkFirewallPolicies.Get":  "compute.firewallPolicies.get",
 		"NetworkFirewallPolicies.List": "compute.firewallPolicies.list",
 		// Regional network firewall policies are governed by the
