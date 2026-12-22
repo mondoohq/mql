@@ -289,6 +289,51 @@ func (a *mqlAwsBedrockImportedModel) kmsKey() (*mqlAwsKmsKey, error) {
 	return res.(*mqlAwsKmsKey), nil
 }
 
+// importedModelS3Uri returns the S3 URI an imported model came from, empty when
+// GetImportedModel reports no S3 source.
+func importedModelS3Uri(detail *bedrock.GetImportedModelOutput) string {
+	if detail == nil {
+		return ""
+	}
+	src, ok := detail.ModelDataSource.(*bedrocktypes.ModelDataSourceMemberS3DataSource)
+	if !ok || src == nil {
+		return ""
+	}
+	return convert.ToValue(src.Value.S3Uri)
+}
+
+func (a *mqlAwsBedrockImportedModel) modelDataSourceUri() (string, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return readError(err, "bedrock:GetImportedModel", &a.ModelDataSourceUri)
+	}
+	return nullOnEmpty(&a.ModelDataSourceUri, importedModelS3Uri(detail))
+}
+
+func (a *mqlAwsBedrockImportedModel) modelDataBucket() (*mqlAwsS3Bucket, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return readError(err, "bedrock:GetImportedModel", &a.ModelDataBucket)
+	}
+	return s3BucketRefFromUri(a.MqlRuntime, importedModelS3Uri(detail), &a.ModelDataBucket)
+}
+
+func (a *mqlAwsBedrockImportedModel) importJobName() (string, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return readError(err, "bedrock:GetImportedModel", &a.ImportJobName)
+	}
+	return nullOnEmpty(&a.ImportJobName, convert.ToValue(detail.JobName))
+}
+
+func (a *mqlAwsBedrockImportedModel) importJobArn() (string, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return readError(err, "bedrock:GetImportedModel", &a.ImportJobArn)
+	}
+	return nullOnEmpty(&a.ImportJobArn, convert.ToValue(detail.JobArn))
+}
+
 // --- Prompts ---
 
 func (a *mqlAwsBedrock) prompts() ([]any, error) {

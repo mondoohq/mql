@@ -356,6 +356,8 @@ func sagemakerBuildEndpointConfigProductionVariants(runtime *plugin.Runtime, par
 				"volumeSizeInGB":                    llx.IntData(volumeSize),
 				"modelDataDownloadTimeoutInSeconds": llx.IntData(downloadTimeout),
 				"acceleratorType":                   llx.StringData(string(v.AcceleratorType)),
+				// SageMaker documents SSM access as disabled by default.
+				"ssmAccessEnabled": llx.BoolData(convert.ToValue(v.EnableSSMAccess)),
 			})
 		if err != nil {
 			return nil, err

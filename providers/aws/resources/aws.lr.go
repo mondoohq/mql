@@ -159,6 +159,7 @@ const (
 	ResourceAwsSagemakerTrainingjobStatusTransition                             string = "aws.sagemaker.trainingjob.statusTransition"
 	ResourceAwsSagemakerTrainingjobMetricData                                   string = "aws.sagemaker.trainingjob.metricData"
 	ResourceAwsSagemakerProcessingjob                                           string = "aws.sagemaker.processingjob"
+	ResourceAwsSagemakerProcessingjobOutput                                     string = "aws.sagemaker.processingjob.output"
 	ResourceAwsSagemakerPipeline                                                string = "aws.sagemaker.pipeline"
 	ResourceAwsSagemakerPipelineExecution                                       string = "aws.sagemaker.pipeline.execution"
 	ResourceAwsSagemakerUserIdentity                                            string = "aws.sagemaker.userIdentity"
@@ -1884,6 +1885,10 @@ func init() {
 		"aws.sagemaker.processingjob": {
 			Init:   initAwsSagemakerProcessingjob,
 			Create: createAwsSagemakerProcessingjob,
+		},
+		"aws.sagemaker.processingjob.output": {
+			// to override args, implement: initAwsSagemakerProcessingjobOutput(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsSagemakerProcessingjobOutput,
 		},
 		"aws.sagemaker.pipeline": {
 			// to override args, implement: initAwsSagemakerPipeline(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -10691,11 +10696,20 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.sagemaker.trainingjob.iamRole": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerTrainingjob).GetIamRole()).ToDataRes(types.Resource("aws.iam.role"))
 	},
+	"aws.sagemaker.trainingjob.roleArn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSagemakerTrainingjob).GetRoleArn()).ToDataRes(types.String)
+	},
 	"aws.sagemaker.trainingjob.algorithmSpecification": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerTrainingjob).GetAlgorithmSpecification()).ToDataRes(types.Dict)
 	},
 	"aws.sagemaker.trainingjob.hyperParameters": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerTrainingjob).GetHyperParameters()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.sagemaker.trainingjob.environmentVariableNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSagemakerTrainingjob).GetEnvironmentVariableNames()).ToDataRes(types.Array(types.String))
+	},
+	"aws.sagemaker.trainingjob.remoteDebugEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSagemakerTrainingjob).GetRemoteDebugEnabled()).ToDataRes(types.Bool)
 	},
 	"aws.sagemaker.trainingjob.enableNetworkIsolation": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerTrainingjob).GetEnableNetworkIsolation()).ToDataRes(types.Bool)
@@ -10865,6 +10879,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.sagemaker.processingjob.iamRole": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerProcessingjob).GetIamRole()).ToDataRes(types.Resource("aws.iam.role"))
 	},
+	"aws.sagemaker.processingjob.roleArn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSagemakerProcessingjob).GetRoleArn()).ToDataRes(types.String)
+	},
 	"aws.sagemaker.processingjob.enableNetworkIsolation": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerProcessingjob).GetEnableNetworkIsolation()).ToDataRes(types.Bool)
 	},
@@ -10889,6 +10906,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.sagemaker.processingjob.processingInputs": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerProcessingjob).GetProcessingInputs()).ToDataRes(types.Array(types.Dict))
 	},
+	"aws.sagemaker.processingjob.processingOutputs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSagemakerProcessingjob).GetProcessingOutputs()).ToDataRes(types.Array(types.Resource("aws.sagemaker.processingjob.output")))
+	},
+	"aws.sagemaker.processingjob.outputKmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSagemakerProcessingjob).GetOutputKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.sagemaker.processingjob.outputKmsKeyId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSagemakerProcessingjob).GetOutputKmsKeyId()).ToDataRes(types.String)
+	},
 	"aws.sagemaker.processingjob.imageUri": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerProcessingjob).GetImageUri()).ToDataRes(types.String)
 	},
@@ -10903,6 +10929,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.sagemaker.processingjob.processingStartTime": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerProcessingjob).GetProcessingStartTime()).ToDataRes(types.Time)
+	},
+	"aws.sagemaker.processingjob.output.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSagemakerProcessingjobOutput).GetName()).ToDataRes(types.String)
+	},
+	"aws.sagemaker.processingjob.output.localPath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSagemakerProcessingjobOutput).GetLocalPath()).ToDataRes(types.String)
+	},
+	"aws.sagemaker.processingjob.output.s3Uri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSagemakerProcessingjobOutput).GetS3Uri()).ToDataRes(types.String)
+	},
+	"aws.sagemaker.processingjob.output.bucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSagemakerProcessingjobOutput).GetBucket()).ToDataRes(types.Resource("aws.s3.bucket"))
 	},
 	"aws.sagemaker.pipeline.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerPipeline).GetArn()).ToDataRes(types.String)
@@ -11047,6 +11085,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.sagemaker.domain.kmsKey": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerDomain).GetKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.sagemaker.domain.kmsKeyId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSagemakerDomain).GetKmsKeyId()).ToDataRes(types.String)
 	},
 	"aws.sagemaker.domain.homeEfsFileSystemId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerDomain).GetHomeEfsFileSystemId()).ToDataRes(types.String)
@@ -11695,6 +11736,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.sagemaker.endpointConfig.productionVariant.acceleratorType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerEndpointConfigProductionVariant).GetAcceleratorType()).ToDataRes(types.String)
+	},
+	"aws.sagemaker.endpointConfig.productionVariant.ssmAccessEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSagemakerEndpointConfigProductionVariant).GetSsmAccessEnabled()).ToDataRes(types.Bool)
 	},
 	"aws.sagemaker.endpointConfig.productionVariant.serverlessConfig": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerEndpointConfigProductionVariant).GetServerlessConfig()).ToDataRes(types.Resource("aws.sagemaker.endpointConfig.serverlessConfig"))
@@ -13955,6 +13999,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.opensearch.domain.endpoint": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsOpensearchDomain).GetEndpoint()).ToDataRes(types.String)
 	},
+	"aws.opensearch.domain.endpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchDomain).GetEndpoints()).ToDataRes(types.Map(types.String, types.String))
+	},
 	"aws.opensearch.domain.encryptionAtRestEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsOpensearchDomain).GetEncryptionAtRestEnabled()).ToDataRes(types.Bool)
 	},
@@ -15502,6 +15549,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.codebuild.project.webhook": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCodebuildProject).GetWebhook()).ToDataRes(types.Dict)
+	},
+	"aws.codebuild.project.webhookPullRequestCommentApproval": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCodebuildProject).GetWebhookPullRequestCommentApproval()).ToDataRes(types.String)
+	},
+	"aws.codebuild.project.webhookPullRequestApproverRoles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCodebuildProject).GetWebhookPullRequestApproverRoles()).ToDataRes(types.Array(types.String))
 	},
 	"aws.codebuild.project.buildBatchConfig": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCodebuildProject).GetBuildBatchConfig()).ToDataRes(types.Dict)
@@ -22952,6 +23005,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.rds.dbcluster.members": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRdsDbcluster).GetMembers()).ToDataRes(types.Array(types.Resource("aws.rds.dbinstance")))
 	},
+	"aws.rds.dbcluster.enabledCloudwatchLogsExports": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRdsDbcluster).GetEnabledCloudwatchLogsExports()).ToDataRes(types.Array(types.String))
+	},
 	"aws.rds.dbcluster.snapshots": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRdsDbcluster).GetSnapshots()).ToDataRes(types.Array(types.Resource("aws.rds.snapshot")))
 	},
@@ -23461,6 +23517,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.rds.dbinstance.dbCluster": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRdsDbinstance).GetDbCluster()).ToDataRes(types.Resource("aws.rds.dbcluster"))
+	},
+	"aws.rds.dbinstance.isClusterWriter": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRdsDbinstance).GetIsClusterWriter()).ToDataRes(types.Bool)
 	},
 	"aws.rds.dbinstance.readReplicaSourceInstanceId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRdsDbinstance).GetReadReplicaSourceInstanceId()).ToDataRes(types.String)
@@ -25798,6 +25857,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.ecr.image.scanStatus": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEcrImage).GetScanStatus()).ToDataRes(types.String)
+	},
+	"aws.ecr.image.scanCompletedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEcrImage).GetScanCompletedAt()).ToDataRes(types.Time)
+	},
+	"aws.ecr.image.vulnerabilitySourceUpdatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEcrImage).GetVulnerabilitySourceUpdatedAt()).ToDataRes(types.Time)
 	},
 	"aws.ecr.image.scanFindings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEcrImage).GetScanFindings()).ToDataRes(types.Array(types.Resource("aws.ecr.image.scanFinding")))
@@ -31898,6 +31963,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.cognito.userPool.mfaConfiguration": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCognitoUserPool).GetMfaConfiguration()).ToDataRes(types.String)
 	},
+	"aws.cognito.userPool.mfaMethods": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCognitoUserPool).GetMfaMethods()).ToDataRes(types.Array(types.String))
+	},
+	"aws.cognito.userPool.webAuthnRelyingPartyId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCognitoUserPool).GetWebAuthnRelyingPartyId()).ToDataRes(types.String)
+	},
+	"aws.cognito.userPool.webAuthnUserVerification": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCognitoUserPool).GetWebAuthnUserVerification()).ToDataRes(types.String)
+	},
+	"aws.cognito.userPool.webAuthnFactorConfiguration": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCognitoUserPool).GetWebAuthnFactorConfiguration()).ToDataRes(types.String)
+	},
+	"aws.cognito.userPool.adminCreateUserOnly": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCognitoUserPool).GetAdminCreateUserOnly()).ToDataRes(types.Bool)
+	},
 	"aws.cognito.userPool.passwordPolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCognitoUserPool).GetPasswordPolicy()).ToDataRes(types.Dict)
 	},
@@ -32272,6 +32352,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.documentdb.cluster.masterUsername": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsDocumentdbCluster).GetMasterUsername()).ToDataRes(types.String)
+	},
+	"aws.documentdb.cluster.masterUserSecret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDocumentdbCluster).GetMasterUserSecret()).ToDataRes(types.Dict)
+	},
+	"aws.documentdb.cluster.masterCredentialsSecret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDocumentdbCluster).GetMasterCredentialsSecret()).ToDataRes(types.Resource("aws.secretsmanager.secret"))
 	},
 	"aws.documentdb.cluster.multiAZ": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsDocumentdbCluster).GetMultiAZ()).ToDataRes(types.Bool)
@@ -34030,6 +34116,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.athena.workgroup.managedQueryResultsKmsKey": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsAthenaWorkgroup).GetManagedQueryResultsKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.athena.workgroup.identityCenterEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAthenaWorkgroup).GetIdentityCenterEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.athena.workgroup.identityCenterInstanceArn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAthenaWorkgroup).GetIdentityCenterInstanceArn()).ToDataRes(types.String)
+	},
+	"aws.athena.workgroup.identityCenterApplicationArn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAthenaWorkgroup).GetIdentityCenterApplicationArn()).ToDataRes(types.String)
+	},
+	"aws.athena.workgroup.resultS3AccessGrantsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAthenaWorkgroup).GetResultS3AccessGrantsEnabled()).ToDataRes(types.Bool)
 	},
 	"aws.athena.workgroup.additionalConfiguration": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsAthenaWorkgroup).GetAdditionalConfiguration()).ToDataRes(types.String)
@@ -38701,6 +38799,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.batch.jobDefinition.containerProperties.fargatePlatformVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBatchJobDefinitionContainerProperties).GetFargatePlatformVersion()).ToDataRes(types.String)
+	},
+	"aws.batch.jobDefinition.containerProperties.user": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBatchJobDefinitionContainerProperties).GetUser()).ToDataRes(types.String)
+	},
+	"aws.batch.jobDefinition.containerProperties.publicIpEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBatchJobDefinitionContainerProperties).GetPublicIpEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.batch.jobDefinition.containerProperties.executeCommandEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBatchJobDefinitionContainerProperties).GetExecuteCommandEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.batch.jobDefinition.containerProperties.cpuArchitecture": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBatchJobDefinitionContainerProperties).GetCpuArchitecture()).ToDataRes(types.String)
+	},
+	"aws.batch.jobDefinition.containerProperties.operatingSystemFamily": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBatchJobDefinitionContainerProperties).GetOperatingSystemFamily()).ToDataRes(types.String)
 	},
 	"aws.batch.jobDefinition.containerProperties.secrets": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBatchJobDefinitionContainerProperties).GetSecrets()).ToDataRes(types.Array(types.Resource("aws.batch.jobDefinition.containerProperties.secret")))
@@ -46096,6 +46209,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.bedrock.importedModel.kmsKey": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockImportedModel).GetKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.bedrock.importedModel.modelDataSourceUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockImportedModel).GetModelDataSourceUri()).ToDataRes(types.String)
+	},
+	"aws.bedrock.importedModel.modelDataBucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockImportedModel).GetModelDataBucket()).ToDataRes(types.Resource("aws.s3.bucket"))
+	},
+	"aws.bedrock.importedModel.importJobName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockImportedModel).GetImportJobName()).ToDataRes(types.String)
+	},
+	"aws.bedrock.importedModel.importJobArn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockImportedModel).GetImportJobArn()).ToDataRes(types.String)
 	},
 	"aws.bedrock.importedModel.resourcePolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockImportedModel).GetResourcePolicy()).ToDataRes(types.String)
@@ -56875,12 +57000,24 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsSagemakerTrainingjob).IamRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
 		return
 	},
+	"aws.sagemaker.trainingjob.roleArn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSagemakerTrainingjob).RoleArn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"aws.sagemaker.trainingjob.algorithmSpecification": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsSagemakerTrainingjob).AlgorithmSpecification, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
 	"aws.sagemaker.trainingjob.hyperParameters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsSagemakerTrainingjob).HyperParameters, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.sagemaker.trainingjob.environmentVariableNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSagemakerTrainingjob).EnvironmentVariableNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.sagemaker.trainingjob.remoteDebugEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSagemakerTrainingjob).RemoteDebugEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"aws.sagemaker.trainingjob.enableNetworkIsolation": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -57123,6 +57260,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsSagemakerProcessingjob).IamRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
 		return
 	},
+	"aws.sagemaker.processingjob.roleArn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSagemakerProcessingjob).RoleArn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"aws.sagemaker.processingjob.enableNetworkIsolation": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsSagemakerProcessingjob).EnableNetworkIsolation, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -57155,6 +57296,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsSagemakerProcessingjob).ProcessingInputs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"aws.sagemaker.processingjob.processingOutputs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSagemakerProcessingjob).ProcessingOutputs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.sagemaker.processingjob.outputKmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSagemakerProcessingjob).OutputKmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.sagemaker.processingjob.outputKmsKeyId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSagemakerProcessingjob).OutputKmsKeyId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"aws.sagemaker.processingjob.imageUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsSagemakerProcessingjob).ImageUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -57173,6 +57326,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.sagemaker.processingjob.processingStartTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsSagemakerProcessingjob).ProcessingStartTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.sagemaker.processingjob.output.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSagemakerProcessingjobOutput).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.sagemaker.processingjob.output.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSagemakerProcessingjobOutput).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.sagemaker.processingjob.output.localPath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSagemakerProcessingjobOutput).LocalPath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.sagemaker.processingjob.output.s3Uri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSagemakerProcessingjobOutput).S3Uri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.sagemaker.processingjob.output.bucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSagemakerProcessingjobOutput).Bucket, ok = plugin.RawToTValue[*mqlAwsS3Bucket](v.Value, v.Error)
 		return
 	},
 	"aws.sagemaker.pipeline.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -57381,6 +57554,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.sagemaker.domain.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsSagemakerDomain).KmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.sagemaker.domain.kmsKeyId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSagemakerDomain).KmsKeyId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"aws.sagemaker.domain.homeEfsFileSystemId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -58305,6 +58482,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.sagemaker.endpointConfig.productionVariant.acceleratorType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsSagemakerEndpointConfigProductionVariant).AcceleratorType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.sagemaker.endpointConfig.productionVariant.ssmAccessEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSagemakerEndpointConfigProductionVariant).SsmAccessEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"aws.sagemaker.endpointConfig.productionVariant.serverlessConfig": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -61627,6 +61808,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsOpensearchDomain).Endpoint, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"aws.opensearch.domain.endpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchDomain).Endpoints, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
 	"aws.opensearch.domain.encryptionAtRestEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsOpensearchDomain).EncryptionAtRestEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -63817,6 +64002,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.codebuild.project.webhook": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsCodebuildProject).Webhook, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"aws.codebuild.project.webhookPullRequestCommentApproval": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCodebuildProject).WebhookPullRequestCommentApproval, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.codebuild.project.webhookPullRequestApproverRoles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCodebuildProject).WebhookPullRequestApproverRoles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"aws.codebuild.project.buildBatchConfig": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -74811,6 +75004,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsRdsDbcluster).Members, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"aws.rds.dbcluster.enabledCloudwatchLogsExports": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRdsDbcluster).EnabledCloudwatchLogsExports, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.rds.dbcluster.snapshots": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsRdsDbcluster).Snapshots, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -75497,6 +75694,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.rds.dbinstance.dbCluster": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsRdsDbinstance).DbCluster, ok = plugin.RawToTValue[*mqlAwsRdsDbcluster](v.Value, v.Error)
+		return
+	},
+	"aws.rds.dbinstance.isClusterWriter": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRdsDbinstance).IsClusterWriter, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"aws.rds.dbinstance.readReplicaSourceInstanceId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -78841,6 +79042,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.ecr.image.scanStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEcrImage).ScanStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ecr.image.scanCompletedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEcrImage).ScanCompletedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.ecr.image.vulnerabilitySourceUpdatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEcrImage).VulnerabilitySourceUpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"aws.ecr.image.scanFindings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -87671,6 +87880,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsCognitoUserPool).MfaConfiguration, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"aws.cognito.userPool.mfaMethods": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCognitoUserPool).MfaMethods, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.cognito.userPool.webAuthnRelyingPartyId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCognitoUserPool).WebAuthnRelyingPartyId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.cognito.userPool.webAuthnUserVerification": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCognitoUserPool).WebAuthnUserVerification, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.cognito.userPool.webAuthnFactorConfiguration": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCognitoUserPool).WebAuthnFactorConfiguration, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.cognito.userPool.adminCreateUserOnly": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCognitoUserPool).AdminCreateUserOnly, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"aws.cognito.userPool.passwordPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsCognitoUserPool).PasswordPolicy, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
@@ -88197,6 +88426,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.documentdb.cluster.masterUsername": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsDocumentdbCluster).MasterUsername, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.documentdb.cluster.masterUserSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDocumentdbCluster).MasterUserSecret, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"aws.documentdb.cluster.masterCredentialsSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDocumentdbCluster).MasterCredentialsSecret, ok = plugin.RawToTValue[*mqlAwsSecretsmanagerSecret](v.Value, v.Error)
 		return
 	},
 	"aws.documentdb.cluster.multiAZ": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -90721,6 +90958,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.athena.workgroup.managedQueryResultsKmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsAthenaWorkgroup).ManagedQueryResultsKmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.athena.workgroup.identityCenterEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAthenaWorkgroup).IdentityCenterEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.athena.workgroup.identityCenterInstanceArn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAthenaWorkgroup).IdentityCenterInstanceArn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.athena.workgroup.identityCenterApplicationArn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAthenaWorkgroup).IdentityCenterApplicationArn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.athena.workgroup.resultS3AccessGrantsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAthenaWorkgroup).ResultS3AccessGrantsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"aws.athena.workgroup.additionalConfiguration": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -97509,6 +97762,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.batch.jobDefinition.containerProperties.fargatePlatformVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBatchJobDefinitionContainerProperties).FargatePlatformVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.batch.jobDefinition.containerProperties.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBatchJobDefinitionContainerProperties).User, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.batch.jobDefinition.containerProperties.publicIpEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBatchJobDefinitionContainerProperties).PublicIpEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.batch.jobDefinition.containerProperties.executeCommandEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBatchJobDefinitionContainerProperties).ExecuteCommandEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.batch.jobDefinition.containerProperties.cpuArchitecture": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBatchJobDefinitionContainerProperties).CpuArchitecture, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.batch.jobDefinition.containerProperties.operatingSystemFamily": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBatchJobDefinitionContainerProperties).OperatingSystemFamily, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"aws.batch.jobDefinition.containerProperties.secrets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -108157,6 +108430,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.bedrock.importedModel.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrockImportedModel).KmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.importedModel.modelDataSourceUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockImportedModel).ModelDataSourceUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.importedModel.modelDataBucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockImportedModel).ModelDataBucket, ok = plugin.RawToTValue[*mqlAwsS3Bucket](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.importedModel.importJobName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockImportedModel).ImportJobName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.importedModel.importJobArn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockImportedModel).ImportJobArn, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"aws.bedrock.importedModel.resourcePolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -131866,8 +132155,11 @@ type mqlAwsSagemakerTrainingjob struct {
 	CloudformationStack                   plugin.TValue[*mqlAwsCloudformationStack]
 	ManagedBy                             plugin.TValue[string]
 	IamRole                               plugin.TValue[*mqlAwsIamRole]
+	RoleArn                               plugin.TValue[string]
 	AlgorithmSpecification                plugin.TValue[any]
 	HyperParameters                       plugin.TValue[map[string]any]
+	EnvironmentVariableNames              plugin.TValue[[]any]
+	RemoteDebugEnabled                    plugin.TValue[bool]
 	EnableNetworkIsolation                plugin.TValue[bool]
 	EnableInterContainerTrafficEncryption plugin.TValue[bool]
 	FailureReason                         plugin.TValue[string]
@@ -132005,6 +132297,12 @@ func (c *mqlAwsSagemakerTrainingjob) GetIamRole() *plugin.TValue[*mqlAwsIamRole]
 	})
 }
 
+func (c *mqlAwsSagemakerTrainingjob) GetRoleArn() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.RoleArn, func() (string, error) {
+		return c.roleArn()
+	})
+}
+
 func (c *mqlAwsSagemakerTrainingjob) GetAlgorithmSpecification() *plugin.TValue[any] {
 	return plugin.GetOrCompute[any](&c.AlgorithmSpecification, func() (any, error) {
 		return c.algorithmSpecification()
@@ -132014,6 +132312,18 @@ func (c *mqlAwsSagemakerTrainingjob) GetAlgorithmSpecification() *plugin.TValue[
 func (c *mqlAwsSagemakerTrainingjob) GetHyperParameters() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.HyperParameters, func() (map[string]any, error) {
 		return c.hyperParameters()
+	})
+}
+
+func (c *mqlAwsSagemakerTrainingjob) GetEnvironmentVariableNames() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.EnvironmentVariableNames, func() ([]any, error) {
+		return c.environmentVariableNames()
+	})
+}
+
+func (c *mqlAwsSagemakerTrainingjob) GetRemoteDebugEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.RemoteDebugEnabled, func() (bool, error) {
+		return c.remoteDebugEnabled()
 	})
 }
 
@@ -132495,6 +132805,7 @@ type mqlAwsSagemakerProcessingjob struct {
 	CloudformationStack                   plugin.TValue[*mqlAwsCloudformationStack]
 	ManagedBy                             plugin.TValue[string]
 	IamRole                               plugin.TValue[*mqlAwsIamRole]
+	RoleArn                               plugin.TValue[string]
 	EnableNetworkIsolation                plugin.TValue[bool]
 	EnableInterContainerTrafficEncryption plugin.TValue[bool]
 	Vpc                                   plugin.TValue[*mqlAwsVpc]
@@ -132503,6 +132814,9 @@ type mqlAwsSagemakerProcessingjob struct {
 	ProcessingResources                   plugin.TValue[any]
 	Environment                           plugin.TValue[map[string]any]
 	ProcessingInputs                      plugin.TValue[[]any]
+	ProcessingOutputs                     plugin.TValue[[]any]
+	OutputKmsKey                          plugin.TValue[*mqlAwsKmsKey]
+	OutputKmsKeyId                        plugin.TValue[string]
 	ImageUri                              plugin.TValue[string]
 	TrainingJob                           plugin.TValue[*mqlAwsSagemakerTrainingjob]
 	AutoMLJobArn                          plugin.TValue[string]
@@ -132627,6 +132941,12 @@ func (c *mqlAwsSagemakerProcessingjob) GetIamRole() *plugin.TValue[*mqlAwsIamRol
 	})
 }
 
+func (c *mqlAwsSagemakerProcessingjob) GetRoleArn() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.RoleArn, func() (string, error) {
+		return c.roleArn()
+	})
+}
+
 func (c *mqlAwsSagemakerProcessingjob) GetEnableNetworkIsolation() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.EnableNetworkIsolation, func() (bool, error) {
 		return c.enableNetworkIsolation()
@@ -132705,6 +133025,44 @@ func (c *mqlAwsSagemakerProcessingjob) GetProcessingInputs() *plugin.TValue[[]an
 	})
 }
 
+func (c *mqlAwsSagemakerProcessingjob) GetProcessingOutputs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ProcessingOutputs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.sagemaker.processingjob", c.__id, "processingOutputs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.processingOutputs()
+	})
+}
+
+func (c *mqlAwsSagemakerProcessingjob) GetOutputKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.OutputKmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.sagemaker.processingjob", c.__id, "outputKmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.outputKmsKey()
+	})
+}
+
+func (c *mqlAwsSagemakerProcessingjob) GetOutputKmsKeyId() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.OutputKmsKeyId, func() (string, error) {
+		return c.outputKmsKeyId()
+	})
+}
+
 func (c *mqlAwsSagemakerProcessingjob) GetImageUri() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.ImageUri, func() (string, error) {
 		return c.imageUri()
@@ -132742,6 +133100,77 @@ func (c *mqlAwsSagemakerProcessingjob) GetMonitoringScheduleArn() *plugin.TValue
 func (c *mqlAwsSagemakerProcessingjob) GetProcessingStartTime() *plugin.TValue[*time.Time] {
 	return plugin.GetOrCompute[*time.Time](&c.ProcessingStartTime, func() (*time.Time, error) {
 		return c.processingStartTime()
+	})
+}
+
+// mqlAwsSagemakerProcessingjobOutput for the aws.sagemaker.processingjob.output resource
+type mqlAwsSagemakerProcessingjobOutput struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsSagemakerProcessingjobOutputInternal it will be used here
+	Name      plugin.TValue[string]
+	LocalPath plugin.TValue[string]
+	S3Uri     plugin.TValue[string]
+	Bucket    plugin.TValue[*mqlAwsS3Bucket]
+}
+
+// createAwsSagemakerProcessingjobOutput creates a new instance of this resource
+func createAwsSagemakerProcessingjobOutput(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsSagemakerProcessingjobOutput{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.sagemaker.processingjob.output", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsSagemakerProcessingjobOutput) MqlName() string {
+	return "aws.sagemaker.processingjob.output"
+}
+
+func (c *mqlAwsSagemakerProcessingjobOutput) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsSagemakerProcessingjobOutput) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsSagemakerProcessingjobOutput) GetLocalPath() *plugin.TValue[string] {
+	return &c.LocalPath
+}
+
+func (c *mqlAwsSagemakerProcessingjobOutput) GetS3Uri() *plugin.TValue[string] {
+	return &c.S3Uri
+}
+
+func (c *mqlAwsSagemakerProcessingjobOutput) GetBucket() *plugin.TValue[*mqlAwsS3Bucket] {
+	return plugin.GetOrCompute[*mqlAwsS3Bucket](&c.Bucket, func() (*mqlAwsS3Bucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.sagemaker.processingjob.output", c.__id, "bucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsS3Bucket), nil
+			}
+		}
+
+		return c.bucket()
 	})
 }
 
@@ -133204,6 +133633,7 @@ type mqlAwsSagemakerDomain struct {
 	AppNetworkAccessType            plugin.TValue[string]
 	Vpc                             plugin.TValue[*mqlAwsVpc]
 	KmsKey                          plugin.TValue[*mqlAwsKmsKey]
+	KmsKeyId                        plugin.TValue[string]
 	HomeEfsFileSystemId             plugin.TValue[string]
 	HomeEfsFileSystem               plugin.TValue[*mqlAwsEfsFilesystem]
 	DefaultUserSettings             plugin.TValue[any]
@@ -133367,6 +133797,12 @@ func (c *mqlAwsSagemakerDomain) GetKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
 		}
 
 		return c.kmsKey()
+	})
+}
+
+func (c *mqlAwsSagemakerDomain) GetKmsKeyId() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.KmsKeyId, func() (string, error) {
+		return c.kmsKeyId()
 	})
 }
 
@@ -135652,6 +136088,7 @@ type mqlAwsSagemakerEndpointConfigProductionVariant struct {
 	VolumeSizeInGB                    plugin.TValue[int64]
 	ModelDataDownloadTimeoutInSeconds plugin.TValue[int64]
 	AcceleratorType                   plugin.TValue[string]
+	SsmAccessEnabled                  plugin.TValue[bool]
 	ServerlessConfig                  plugin.TValue[*mqlAwsSagemakerEndpointConfigServerlessConfig]
 	ManagedInstanceScaling            plugin.TValue[any]
 	RoutingConfig                     plugin.TValue[any]
@@ -135724,6 +136161,10 @@ func (c *mqlAwsSagemakerEndpointConfigProductionVariant) GetModelDataDownloadTim
 
 func (c *mqlAwsSagemakerEndpointConfigProductionVariant) GetAcceleratorType() *plugin.TValue[string] {
 	return &c.AcceleratorType
+}
+
+func (c *mqlAwsSagemakerEndpointConfigProductionVariant) GetSsmAccessEnabled() *plugin.TValue[bool] {
+	return &c.SsmAccessEnabled
 }
 
 func (c *mqlAwsSagemakerEndpointConfigProductionVariant) GetServerlessConfig() *plugin.TValue[*mqlAwsSagemakerEndpointConfigServerlessConfig] {
@@ -144859,6 +145300,7 @@ type mqlAwsOpensearchDomain struct {
 	Region                                     plugin.TValue[string]
 	EngineVersion                              plugin.TValue[string]
 	Endpoint                                   plugin.TValue[string]
+	Endpoints                                  plugin.TValue[map[string]any]
 	EncryptionAtRestEnabled                    plugin.TValue[bool]
 	EncryptionAtRestMode                       plugin.TValue[string]
 	EncryptionAtRestKmsKey                     plugin.TValue[*mqlAwsKmsKey]
@@ -145005,6 +145447,10 @@ func (c *mqlAwsOpensearchDomain) GetEngineVersion() *plugin.TValue[string] {
 
 func (c *mqlAwsOpensearchDomain) GetEndpoint() *plugin.TValue[string] {
 	return &c.Endpoint
+}
+
+func (c *mqlAwsOpensearchDomain) GetEndpoints() *plugin.TValue[map[string]any] {
+	return &c.Endpoints
 }
 
 func (c *mqlAwsOpensearchDomain) GetEncryptionAtRestEnabled() *plugin.TValue[bool] {
@@ -149635,6 +150081,8 @@ type mqlAwsCodebuildProject struct {
 	SourceAuthSecret                    plugin.TValue[*mqlAwsSecretsmanagerSecret]
 	SecondarySources                    plugin.TValue[[]any]
 	Webhook                             plugin.TValue[any]
+	WebhookPullRequestCommentApproval   plugin.TValue[string]
+	WebhookPullRequestApproverRoles     plugin.TValue[[]any]
 	BuildBatchConfig                    plugin.TValue[any]
 	ConcurrentBuildLimit                plugin.TValue[int64]
 	SourceVersion                       plugin.TValue[string]
@@ -150040,6 +150488,14 @@ func (c *mqlAwsCodebuildProject) GetSecondarySources() *plugin.TValue[[]any] {
 
 func (c *mqlAwsCodebuildProject) GetWebhook() *plugin.TValue[any] {
 	return &c.Webhook
+}
+
+func (c *mqlAwsCodebuildProject) GetWebhookPullRequestCommentApproval() *plugin.TValue[string] {
+	return &c.WebhookPullRequestCommentApproval
+}
+
+func (c *mqlAwsCodebuildProject) GetWebhookPullRequestApproverRoles() *plugin.TValue[[]any] {
+	return &c.WebhookPullRequestApproverRoles
 }
 
 func (c *mqlAwsCodebuildProject) GetBuildBatchConfig() *plugin.TValue[any] {
@@ -179891,6 +180347,7 @@ type mqlAwsRdsDbcluster struct {
 	Region                             plugin.TValue[string]
 	Id                                 plugin.TValue[string]
 	Members                            plugin.TValue[[]any]
+	EnabledCloudwatchLogsExports       plugin.TValue[[]any]
 	Snapshots                          plugin.TValue[[]any]
 	Tags                               plugin.TValue[map[string]any]
 	CloudformationStack                plugin.TValue[*mqlAwsCloudformationStack]
@@ -180017,6 +180474,10 @@ func (c *mqlAwsRdsDbcluster) GetId() *plugin.TValue[string] {
 
 func (c *mqlAwsRdsDbcluster) GetMembers() *plugin.TValue[[]any] {
 	return &c.Members
+}
+
+func (c *mqlAwsRdsDbcluster) GetEnabledCloudwatchLogsExports() *plugin.TValue[[]any] {
+	return &c.EnabledCloudwatchLogsExports
 }
 
 func (c *mqlAwsRdsDbcluster) GetSnapshots() *plugin.TValue[[]any] {
@@ -180827,6 +181288,7 @@ type mqlAwsRdsDbinstance struct {
 	DbiResourceId                      plugin.TValue[string]
 	DbClusterIdentifier                plugin.TValue[string]
 	DbCluster                          plugin.TValue[*mqlAwsRdsDbcluster]
+	IsClusterWriter                    plugin.TValue[bool]
 	ReadReplicaSourceInstanceId        plugin.TValue[string]
 	ReadReplicaSourceClusterId         plugin.TValue[string]
 	ReadReplicaSourceInstance          plugin.TValue[*mqlAwsRdsDbinstance]
@@ -181348,6 +181810,12 @@ func (c *mqlAwsRdsDbinstance) GetDbCluster() *plugin.TValue[*mqlAwsRdsDbcluster]
 		}
 
 		return c.dbCluster()
+	})
+}
+
+func (c *mqlAwsRdsDbinstance) GetIsClusterWriter() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.IsClusterWriter, func() (bool, error) {
+		return c.isClusterWriter()
 	})
 }
 
@@ -189219,22 +189687,24 @@ type mqlAwsEcrImage struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAwsEcrImageInternal
-	Digest                    plugin.TValue[string]
-	MediaType                 plugin.TValue[string]
-	ArtifactMediaType         plugin.TValue[string]
-	Tags                      plugin.TValue[[]any]
-	RegistryId                plugin.TValue[string]
-	RepoName                  plugin.TValue[string]
-	Repository                plugin.TValue[*mqlAwsEcrRepository]
-	Region                    plugin.TValue[string]
-	Arn                       plugin.TValue[string]
-	Uri                       plugin.TValue[string]
-	PushedAt                  plugin.TValue[*time.Time]
-	SizeInBytes               plugin.TValue[int64]
-	LastRecordedPullTime      plugin.TValue[*time.Time]
-	ScanStatus                plugin.TValue[string]
-	ScanFindings              plugin.TValue[[]any]
-	ScanFindingSeverityCounts plugin.TValue[any]
+	Digest                       plugin.TValue[string]
+	MediaType                    plugin.TValue[string]
+	ArtifactMediaType            plugin.TValue[string]
+	Tags                         plugin.TValue[[]any]
+	RegistryId                   plugin.TValue[string]
+	RepoName                     plugin.TValue[string]
+	Repository                   plugin.TValue[*mqlAwsEcrRepository]
+	Region                       plugin.TValue[string]
+	Arn                          plugin.TValue[string]
+	Uri                          plugin.TValue[string]
+	PushedAt                     plugin.TValue[*time.Time]
+	SizeInBytes                  plugin.TValue[int64]
+	LastRecordedPullTime         plugin.TValue[*time.Time]
+	ScanStatus                   plugin.TValue[string]
+	ScanCompletedAt              plugin.TValue[*time.Time]
+	VulnerabilitySourceUpdatedAt plugin.TValue[*time.Time]
+	ScanFindings                 plugin.TValue[[]any]
+	ScanFindingSeverityCounts    plugin.TValue[any]
 }
 
 // createAwsEcrImage creates a new instance of this resource
@@ -189341,6 +189811,18 @@ func (c *mqlAwsEcrImage) GetLastRecordedPullTime() *plugin.TValue[*time.Time] {
 func (c *mqlAwsEcrImage) GetScanStatus() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.ScanStatus, func() (string, error) {
 		return c.scanStatus()
+	})
+}
+
+func (c *mqlAwsEcrImage) GetScanCompletedAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.ScanCompletedAt, func() (*time.Time, error) {
+		return c.scanCompletedAt()
+	})
+}
+
+func (c *mqlAwsEcrImage) GetVulnerabilitySourceUpdatedAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.VulnerabilitySourceUpdatedAt, func() (*time.Time, error) {
+		return c.vulnerabilitySourceUpdatedAt()
 	})
 }
 
@@ -211072,6 +211554,11 @@ type mqlAwsCognitoUserPool struct {
 	Status                      plugin.TValue[string]
 	DeletionProtection          plugin.TValue[bool]
 	MfaConfiguration            plugin.TValue[string]
+	MfaMethods                  plugin.TValue[[]any]
+	WebAuthnRelyingPartyId      plugin.TValue[string]
+	WebAuthnUserVerification    plugin.TValue[string]
+	WebAuthnFactorConfiguration plugin.TValue[string]
+	AdminCreateUserOnly         plugin.TValue[bool]
 	PasswordPolicy              plugin.TValue[any]
 	PasswordRequirements        plugin.TValue[*mqlAwsCognitoUserPoolPasswordRequirements]
 	AdvancedSecurityMode        plugin.TValue[string]
@@ -211160,6 +211647,36 @@ func (c *mqlAwsCognitoUserPool) GetDeletionProtection() *plugin.TValue[bool] {
 func (c *mqlAwsCognitoUserPool) GetMfaConfiguration() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.MfaConfiguration, func() (string, error) {
 		return c.mfaConfiguration()
+	})
+}
+
+func (c *mqlAwsCognitoUserPool) GetMfaMethods() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.MfaMethods, func() ([]any, error) {
+		return c.mfaMethods()
+	})
+}
+
+func (c *mqlAwsCognitoUserPool) GetWebAuthnRelyingPartyId() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.WebAuthnRelyingPartyId, func() (string, error) {
+		return c.webAuthnRelyingPartyId()
+	})
+}
+
+func (c *mqlAwsCognitoUserPool) GetWebAuthnUserVerification() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.WebAuthnUserVerification, func() (string, error) {
+		return c.webAuthnUserVerification()
+	})
+}
+
+func (c *mqlAwsCognitoUserPool) GetWebAuthnFactorConfiguration() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.WebAuthnFactorConfiguration, func() (string, error) {
+		return c.webAuthnFactorConfiguration()
+	})
+}
+
+func (c *mqlAwsCognitoUserPool) GetAdminCreateUserOnly() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AdminCreateUserOnly, func() (bool, error) {
+		return c.adminCreateUserOnly()
 	})
 }
 
@@ -212192,6 +212709,8 @@ type mqlAwsDocumentdbCluster struct {
 	ReaderEndpoint               plugin.TValue[string]
 	HostedZoneId                 plugin.TValue[string]
 	MasterUsername               plugin.TValue[string]
+	MasterUserSecret             plugin.TValue[any]
+	MasterCredentialsSecret      plugin.TValue[*mqlAwsSecretsmanagerSecret]
 	MultiAZ                      plugin.TValue[bool]
 	Port                         plugin.TValue[int64]
 	PreferredBackupWindow        plugin.TValue[string]
@@ -212407,6 +212926,26 @@ func (c *mqlAwsDocumentdbCluster) GetHostedZoneId() *plugin.TValue[string] {
 
 func (c *mqlAwsDocumentdbCluster) GetMasterUsername() *plugin.TValue[string] {
 	return &c.MasterUsername
+}
+
+func (c *mqlAwsDocumentdbCluster) GetMasterUserSecret() *plugin.TValue[any] {
+	return &c.MasterUserSecret
+}
+
+func (c *mqlAwsDocumentdbCluster) GetMasterCredentialsSecret() *plugin.TValue[*mqlAwsSecretsmanagerSecret] {
+	return plugin.GetOrCompute[*mqlAwsSecretsmanagerSecret](&c.MasterCredentialsSecret, func() (*mqlAwsSecretsmanagerSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.documentdb.cluster", c.__id, "masterCredentialsSecret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsSecretsmanagerSecret), nil
+			}
+		}
+
+		return c.masterCredentialsSecret()
+	})
 }
 
 func (c *mqlAwsDocumentdbCluster) GetMultiAZ() *plugin.TValue[bool] {
@@ -218493,6 +219032,10 @@ type mqlAwsAthenaWorkgroup struct {
 	CustomerContentKmsKey           plugin.TValue[*mqlAwsKmsKey]
 	ManagedQueryResultsEnabled      plugin.TValue[bool]
 	ManagedQueryResultsKmsKey       plugin.TValue[*mqlAwsKmsKey]
+	IdentityCenterEnabled           plugin.TValue[bool]
+	IdentityCenterInstanceArn       plugin.TValue[string]
+	IdentityCenterApplicationArn    plugin.TValue[string]
+	ResultS3AccessGrantsEnabled     plugin.TValue[bool]
 	AdditionalConfiguration         plugin.TValue[string]
 	Region                          plugin.TValue[string]
 	Tags                            plugin.TValue[map[string]any]
@@ -218701,6 +219244,30 @@ func (c *mqlAwsAthenaWorkgroup) GetManagedQueryResultsKmsKey() *plugin.TValue[*m
 		}
 
 		return c.managedQueryResultsKmsKey()
+	})
+}
+
+func (c *mqlAwsAthenaWorkgroup) GetIdentityCenterEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.IdentityCenterEnabled, func() (bool, error) {
+		return c.identityCenterEnabled()
+	})
+}
+
+func (c *mqlAwsAthenaWorkgroup) GetIdentityCenterInstanceArn() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.IdentityCenterInstanceArn, func() (string, error) {
+		return c.identityCenterInstanceArn()
+	})
+}
+
+func (c *mqlAwsAthenaWorkgroup) GetIdentityCenterApplicationArn() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.IdentityCenterApplicationArn, func() (string, error) {
+		return c.identityCenterApplicationArn()
+	})
+}
+
+func (c *mqlAwsAthenaWorkgroup) GetResultS3AccessGrantsEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ResultS3AccessGrantsEnabled, func() (bool, error) {
+		return c.resultS3AccessGrantsEnabled()
 	})
 }
 
@@ -236091,6 +236658,11 @@ type mqlAwsBatchJobDefinitionContainerProperties struct {
 	LinuxDevices            plugin.TValue[[]any]
 	LinuxTmpfs              plugin.TValue[[]any]
 	FargatePlatformVersion  plugin.TValue[string]
+	User                    plugin.TValue[string]
+	PublicIpEnabled         plugin.TValue[bool]
+	ExecuteCommandEnabled   plugin.TValue[bool]
+	CpuArchitecture         plugin.TValue[string]
+	OperatingSystemFamily   plugin.TValue[string]
 	Secrets                 plugin.TValue[[]any]
 }
 
@@ -236266,6 +236838,36 @@ func (c *mqlAwsBatchJobDefinitionContainerProperties) GetLinuxTmpfs() *plugin.TV
 func (c *mqlAwsBatchJobDefinitionContainerProperties) GetFargatePlatformVersion() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.FargatePlatformVersion, func() (string, error) {
 		return c.fargatePlatformVersion()
+	})
+}
+
+func (c *mqlAwsBatchJobDefinitionContainerProperties) GetUser() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.User, func() (string, error) {
+		return c.user()
+	})
+}
+
+func (c *mqlAwsBatchJobDefinitionContainerProperties) GetPublicIpEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.PublicIpEnabled, func() (bool, error) {
+		return c.publicIpEnabled()
+	})
+}
+
+func (c *mqlAwsBatchJobDefinitionContainerProperties) GetExecuteCommandEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ExecuteCommandEnabled, func() (bool, error) {
+		return c.executeCommandEnabled()
+	})
+}
+
+func (c *mqlAwsBatchJobDefinitionContainerProperties) GetCpuArchitecture() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CpuArchitecture, func() (string, error) {
+		return c.cpuArchitecture()
+	})
+}
+
+func (c *mqlAwsBatchJobDefinitionContainerProperties) GetOperatingSystemFamily() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.OperatingSystemFamily, func() (string, error) {
+		return c.operatingSystemFamily()
 	})
 }
 
@@ -263012,6 +263614,10 @@ type mqlAwsBedrockImportedModel struct {
 	InstructSupported   plugin.TValue[bool]
 	CreatedAt           plugin.TValue[*time.Time]
 	KmsKey              plugin.TValue[*mqlAwsKmsKey]
+	ModelDataSourceUri  plugin.TValue[string]
+	ModelDataBucket     plugin.TValue[*mqlAwsS3Bucket]
+	ImportJobName       plugin.TValue[string]
+	ImportJobArn        plugin.TValue[string]
 	ResourcePolicy      plugin.TValue[string]
 	PolicyStatements    plugin.TValue[[]any]
 	IsPublic            plugin.TValue[bool]
@@ -263095,6 +263701,40 @@ func (c *mqlAwsBedrockImportedModel) GetKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
 		}
 
 		return c.kmsKey()
+	})
+}
+
+func (c *mqlAwsBedrockImportedModel) GetModelDataSourceUri() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ModelDataSourceUri, func() (string, error) {
+		return c.modelDataSourceUri()
+	})
+}
+
+func (c *mqlAwsBedrockImportedModel) GetModelDataBucket() *plugin.TValue[*mqlAwsS3Bucket] {
+	return plugin.GetOrCompute[*mqlAwsS3Bucket](&c.ModelDataBucket, func() (*mqlAwsS3Bucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.bedrock.importedModel", c.__id, "modelDataBucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsS3Bucket), nil
+			}
+		}
+
+		return c.modelDataBucket()
+	})
+}
+
+func (c *mqlAwsBedrockImportedModel) GetImportJobName() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ImportJobName, func() (string, error) {
+		return c.importJobName()
+	})
+}
+
+func (c *mqlAwsBedrockImportedModel) GetImportJobArn() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ImportJobArn, func() (string, error) {
+		return c.importJobArn()
 	})
 }
 

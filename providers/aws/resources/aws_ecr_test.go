@@ -506,3 +506,46 @@ func TestEcrSkipAsIndexChild(t *testing.T) {
 	assert.False(t, ecrSkipAsIndexChild(attestationOnly, children), "attestation media type but not referenced by an index")
 	assert.False(t, ecrSkipAsIndexChild(taggedChild, children), "tagged images are always discovered")
 }
+
+func TestEcrImageScanTimes(t *testing.T) {
+	completed := time.Date(2026, 5, 4, 3, 2, 1, 0, time.UTC)
+	updated := time.Date(2026, 5, 3, 0, 0, 0, 0, time.UTC)
+	image := func(rt *plugin.Runtime) *mqlAwsEcrImage {
+		return &mqlAwsEcrImage{MqlRuntime: rt, Region: setString("us-east-1"), RepoName: setString("app"), Digest: setString("sha256:abc")}
+	}
+	read := func(answer func(params any) (any, error)) *mqlAwsEcrImage {
+		rt := testRuntime()
+		rt.Connection = stubAwsConn(t, answer)
+		return image(rt)
+	}
+
+	// Synthetic: findings on two pages, the times only on the first.
+	img := read(func(params any) (any, error) {
+		if params.(*ecr.DescribeImageScanFindingsInput).NextToken != nil {
+			return &ecr.DescribeImageScanFindingsOutput{ImageScanFindings: &ecrtypes.ImageScanFindings{}}, nil
+		}
+		return &ecr.DescribeImageScanFindingsOutput{
+			NextToken: aws.String("2"),
+			ImageScanFindings: &ecrtypes.ImageScanFindings{
+				ImageScanCompletedAt: &completed, VulnerabilitySourceUpdatedAt: &updated,
+			},
+		}, nil
+	})
+	require.NoError(t, img.GetScanCompletedAt().Error)
+	assert.Equal(t, &completed, img.GetScanCompletedAt().Data)
+	assert.Equal(t, &updated, img.GetVulnerabilitySourceUpdatedAt().Data)
+
+	// Synthetic: the image was never scanned.
+	img = read(func(any) (any, error) { return nil, &ecrtypes.ScanNotFoundException{} })
+	require.NoError(t, img.GetScanCompletedAt().Error)
+	assert.Nil(t, img.GetScanCompletedAt().Data)
+	assert.Nil(t, img.GetVulnerabilitySourceUpdatedAt().Data)
+
+	// Synthetic: the scan findings are refused.
+	testRefusedRead(t, "ecr:DescribeImageScanFindings", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[*time.Time] {
+		return image(rt).GetScanCompletedAt()
+	})
+	testRefusedRead(t, "ecr:DescribeImageScanFindings", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[*time.Time] {
+		return image(rt).GetVulnerabilitySourceUpdatedAt()
+	})
+}

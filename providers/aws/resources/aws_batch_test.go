@@ -258,3 +258,61 @@ func TestBuildBatchEksContainersCapabilities(t *testing.T) {
 	assert.Empty(t, sidecar.SecurityContextCapabilitiesDrop.Data)
 	assert.True(t, sidecar.SecurityContextSeccompProfileType.IsNull(), "no container profile defers to the pod's")
 }
+
+func TestBatchContainerFargateSettings(t *testing.T) {
+	type want struct {
+		user, arch, family string // "" is null
+		publicIP, exec     *bool  // nil is null
+	}
+	// Synthetic: container properties of Fargate and EC2 job definitions.
+	for _, tc := range []struct {
+		name    string
+		fargate bool
+		cp      batch_types.ContainerProperties
+		want    want
+	}{
+		{"Fargate defaults", true, batch_types.ContainerProperties{}, want{arch: "X86_64", family: "LINUX", publicIP: aws.Bool(false)}},
+		{"EC2 sets nothing", false, batch_types.ContainerProperties{}, want{}},
+		{
+			"Fargate sets everything", true,
+			batch_types.ContainerProperties{
+				User:                 aws.String("1000:1000"),
+				EnableExecuteCommand: aws.Bool(true),
+				NetworkConfiguration: &batch_types.NetworkConfiguration{AssignPublicIp: batch_types.AssignPublicIpEnabled},
+				RuntimePlatform:      &batch_types.RuntimePlatform{CpuArchitecture: aws.String("ARM64"), OperatingSystemFamily: aws.String("LINUX")},
+			},
+			want{user: "1000:1000", arch: "ARM64", family: "LINUX", publicIP: aws.Bool(true), exec: aws.Bool(true)},
+		},
+		{
+			"explicitly off", true,
+			batch_types.ContainerProperties{
+				EnableExecuteCommand: aws.Bool(false),
+				NetworkConfiguration: &batch_types.NetworkConfiguration{AssignPublicIp: batch_types.AssignPublicIpDisabled},
+				RuntimePlatform:      &batch_types.RuntimePlatform{OperatingSystemFamily: aws.String("WINDOWS_SERVER_2022_CORE")},
+			},
+			want{arch: "X86_64", family: "WINDOWS_SERVER_2022_CORE", publicIP: aws.Bool(false), exec: aws.Bool(false)},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			jd := &mqlAwsBatchJobDefinition{MqlRuntime: testRuntime(), Arn: setString("arn:aws:batch:us-east-1:123456789012:job-definition/nightly:1")}
+			jd.cacheContainerProperties = &tc.cp
+			jd.cachePlatformCapabilities = []batch_types.PlatformCapability{batch_types.PlatformCapabilityEc2}
+			if tc.fargate {
+				jd.cachePlatformCapabilities = []batch_types.PlatformCapability{batch_types.PlatformCapabilityFargate}
+			}
+			c := jd.GetContainer()
+			require.NoError(t, c.Error)
+
+			assert.Equal(t, tc.want.user == "", c.Data.GetUser().IsNull())
+			assert.Equal(t, tc.want.user, c.Data.GetUser().Data)
+			assert.Equal(t, tc.want.arch == "", c.Data.GetCpuArchitecture().IsNull())
+			assert.Equal(t, tc.want.arch, c.Data.GetCpuArchitecture().Data)
+			assert.Equal(t, tc.want.family == "", c.Data.GetOperatingSystemFamily().IsNull())
+			assert.Equal(t, tc.want.family, c.Data.GetOperatingSystemFamily().Data)
+			assert.Equal(t, tc.want.publicIP == nil, c.Data.GetPublicIpEnabled().IsNull())
+			assert.Equal(t, aws.ToBool(tc.want.publicIP), c.Data.GetPublicIpEnabled().Data)
+			assert.Equal(t, tc.want.exec == nil, c.Data.GetExecuteCommandEnabled().IsNull())
+			assert.Equal(t, aws.ToBool(tc.want.exec), c.Data.GetExecuteCommandEnabled().Data)
+		})
+	}
+}

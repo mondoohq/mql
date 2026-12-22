@@ -1254,6 +1254,8 @@ type mqlAwsSagemakerTrainingjobInternal struct {
 	cacheLabelingJobArn              string
 	cacheTrainingStartTime           *time.Time
 	cacheObservability               *sagemakerTypes.DetailedObservabilityConfig
+	cacheEnvironmentNames            []any
+	cacheRemoteDebug                 *bool
 }
 
 func (a *mqlAwsSagemakerTrainingjob) id() (string, error) {
@@ -1324,6 +1326,10 @@ func (a *mqlAwsSagemakerTrainingjob) fetchDetails() error {
 	a.cacheLabelingJobArn = convert.ToValue(resp.LabelingJobArn)
 	a.cacheTrainingStartTime = resp.TrainingStartTime
 	a.cacheObservability = resp.DetailedObservabilityConfig
+	a.cacheEnvironmentNames = agentRuntimeEnvironmentVariableNames(resp.Environment)
+	if resp.RemoteDebugConfig != nil {
+		a.cacheRemoteDebug = resp.RemoteDebugConfig.EnableRemoteDebug
+	}
 	a.detailsFetched = true
 	return nil
 }
@@ -1564,6 +1570,27 @@ func (a *mqlAwsSagemakerTrainingjob) iamRole() (*mqlAwsIamRole, error) {
 	return sagemakerIamRole(a.MqlRuntime, &a.IamRole, a.cacheRoleArn)
 }
 
+func (a *mqlAwsSagemakerTrainingjob) roleArn() (string, error) {
+	if err := a.fetchDetails(); err != nil {
+		return readError(err, "sagemaker:DescribeTrainingJob", &a.RoleArn)
+	}
+	return sagemakerOptString(a.cacheRoleArn, &a.RoleArn)
+}
+
+func (a *mqlAwsSagemakerTrainingjob) environmentVariableNames() ([]any, error) {
+	if err := a.fetchDetails(); err != nil {
+		return readError(err, "sagemaker:DescribeTrainingJob", &a.EnvironmentVariableNames)
+	}
+	return a.cacheEnvironmentNames, nil
+}
+
+func (a *mqlAwsSagemakerTrainingjob) remoteDebugEnabled() (bool, error) {
+	if err := a.fetchDetails(); err != nil {
+		return readError(err, "sagemaker:DescribeTrainingJob", &a.RemoteDebugEnabled)
+	}
+	return sagemakerOptBool(a.cacheRemoteDebug, &a.RemoteDebugEnabled)
+}
+
 func (a *mqlAwsSagemakerTrainingjob) algorithmSpecification() (map[string]any, error) {
 	if err := a.fetchDetails(); err != nil {
 		return nil, err
@@ -1785,6 +1812,8 @@ type mqlAwsSagemakerProcessingjobInternal struct {
 	cacheProcessingResources         any
 	cacheEnvironment                 map[string]string
 	cacheProcessingInputs            []any
+	cacheProcessingOutputs           []sagemakerTypes.ProcessingOutput
+	cacheOutputKmsKeyId              *string
 	cacheImageUri                    string
 	cacheTrainingJobArn              string
 	cacheAutoMLJobArn                string
@@ -1837,6 +1866,10 @@ func (a *mqlAwsSagemakerProcessingjob) fetchDetails() error {
 	a.cacheProcessingResources, _ = convert.JsonToDict(resp.ProcessingResources)
 	a.cacheEnvironment = resp.Environment
 	a.cacheProcessingInputs, _ = convert.JsonToDictSlice(resp.ProcessingInputs)
+	if resp.ProcessingOutputConfig != nil {
+		a.cacheProcessingOutputs = resp.ProcessingOutputConfig.Outputs
+		a.cacheOutputKmsKeyId = resp.ProcessingOutputConfig.KmsKeyId
+	}
 	if resp.AppSpecification != nil {
 		a.cacheImageUri = convert.ToValue(resp.AppSpecification.ImageUri)
 	}
@@ -1853,6 +1886,50 @@ func (a *mqlAwsSagemakerProcessingjob) processingInputs() ([]any, error) {
 		return nil, err
 	}
 	return a.cacheProcessingInputs, nil
+}
+
+func (a *mqlAwsSagemakerProcessingjob) processingOutputs() ([]any, error) {
+	if err := a.fetchDetails(); err != nil {
+		return readError(err, "sagemaker:DescribeProcessingJob", &a.ProcessingOutputs)
+	}
+	res := make([]any, 0, len(a.cacheProcessingOutputs))
+	for i, out := range a.cacheProcessingOutputs {
+		var localPath, s3Uri *string
+		if out.S3Output != nil {
+			localPath = out.S3Output.LocalPath
+			s3Uri = out.S3Output.S3Uri
+		}
+		mqlOut, err := CreateResource(a.MqlRuntime, ResourceAwsSagemakerProcessingjobOutput,
+			map[string]*llx.RawData{
+				"__id":      llx.StringData(fmt.Sprintf("%s/output/%d", a.Arn.Data, i)),
+				"name":      llx.StringDataPtr(out.OutputName),
+				"localPath": llx.StringDataPtr(localPath),
+				"s3Uri":     llx.StringDataPtr(s3Uri),
+			})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, mqlOut)
+	}
+	return res, nil
+}
+
+func (a *mqlAwsSagemakerProcessingjobOutput) bucket() (*mqlAwsS3Bucket, error) {
+	return s3BucketRefFromUri(a.MqlRuntime, a.S3Uri.Data, &a.Bucket)
+}
+
+func (a *mqlAwsSagemakerProcessingjob) outputKmsKey() (*mqlAwsKmsKey, error) {
+	if err := a.fetchDetails(); err != nil {
+		return readError(err, "sagemaker:DescribeProcessingJob", &a.OutputKmsKey)
+	}
+	return sagemakerKmsKey(a.MqlRuntime, &a.OutputKmsKey, a.cacheOutputKmsKeyId)
+}
+
+func (a *mqlAwsSagemakerProcessingjob) outputKmsKeyId() (string, error) {
+	if err := a.fetchDetails(); err != nil {
+		return readError(err, "sagemaker:DescribeProcessingJob", &a.OutputKmsKeyId)
+	}
+	return sagemakerOptString(a.cacheOutputKmsKeyId, &a.OutputKmsKeyId)
 }
 
 func (a *mqlAwsSagemakerProcessingjob) imageUri() (string, error) {
@@ -1914,6 +1991,13 @@ func (a *mqlAwsSagemakerProcessingjob) iamRole() (*mqlAwsIamRole, error) {
 		return nil, err
 	}
 	return sagemakerIamRole(a.MqlRuntime, &a.IamRole, a.cacheRoleArn)
+}
+
+func (a *mqlAwsSagemakerProcessingjob) roleArn() (string, error) {
+	if err := a.fetchDetails(); err != nil {
+		return readError(err, "sagemaker:DescribeProcessingJob", &a.RoleArn)
+	}
+	return sagemakerOptString(a.cacheRoleArn, &a.RoleArn)
 }
 
 func (a *mqlAwsSagemakerProcessingjob) enableNetworkIsolation() (bool, error) {
@@ -2424,6 +2508,13 @@ func (a *mqlAwsSagemakerDomain) kmsKey() (*mqlAwsKmsKey, error) {
 		return nil, err
 	}
 	return sagemakerKmsKey(a.MqlRuntime, &a.KmsKey, a.cacheKmsKeyId)
+}
+
+func (a *mqlAwsSagemakerDomain) kmsKeyId() (string, error) {
+	if err := a.fetchDetails(); err != nil {
+		return readError(err, "sagemaker:DescribeDomain", &a.KmsKeyId)
+	}
+	return sagemakerOptString(a.cacheKmsKeyId, &a.KmsKeyId)
 }
 
 func (a *mqlAwsSagemakerDomain) homeEfsFileSystemId() (string, error) {

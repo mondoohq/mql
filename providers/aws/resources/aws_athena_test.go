@@ -169,3 +169,56 @@ func TestAthenaWorkgroupManagedQueryResults(t *testing.T) {
 		})
 	}
 }
+
+func TestAthenaWorkgroupIdentityCenterAndAccessGrants(t *testing.T) {
+	const (
+		instanceArn = "arn:aws:sso:::instance/ssoins-1234567890abcdef"
+		appArn      = "arn:aws:sso::123456789012:application/ssoins-1234567890abcdef/apl-abcdef1234567890"
+	)
+	read := func(answer func(params any) (any, error)) *mqlAwsAthenaWorkgroup {
+		rt := testRuntime()
+		rt.Connection = stubAwsConn(t, answer)
+		return &mqlAwsAthenaWorkgroup{MqlRuntime: rt, Name: setString("analytics"), Region: setString("us-east-1")}
+	}
+	describe := func(wg *athena_types.WorkGroup) func(params any) (any, error) {
+		return func(any) (any, error) { return &athena.GetWorkGroupOutput{WorkGroup: wg}, nil }
+	}
+
+	// Synthetic: a workgroup with both features on.
+	wg := read(describe(&athena_types.WorkGroup{
+		IdentityCenterApplicationArn: aws.String(appArn),
+		Configuration: &athena_types.WorkGroupConfiguration{
+			IdentityCenterConfiguration: &athena_types.IdentityCenterConfiguration{
+				EnableIdentityCenter: aws.Bool(true), IdentityCenterInstanceArn: aws.String(instanceArn),
+			},
+			QueryResultsS3AccessGrantsConfiguration: &athena_types.QueryResultsS3AccessGrantsConfiguration{EnableS3AccessGrants: aws.Bool(true)},
+		},
+	}))
+	assert.True(t, wg.GetIdentityCenterEnabled().Data)
+	assert.Equal(t, instanceArn, wg.GetIdentityCenterInstanceArn().Data)
+	assert.Equal(t, appArn, wg.GetIdentityCenterApplicationArn().Data)
+	assert.True(t, wg.GetResultS3AccessGrantsEnabled().Data)
+
+	// Synthetic: both features explicitly off.
+	wg = read(describe(&athena_types.WorkGroup{Configuration: &athena_types.WorkGroupConfiguration{
+		IdentityCenterConfiguration:             &athena_types.IdentityCenterConfiguration{EnableIdentityCenter: aws.Bool(false)},
+		QueryResultsS3AccessGrantsConfiguration: &athena_types.QueryResultsS3AccessGrantsConfiguration{EnableS3AccessGrants: aws.Bool(false)},
+	}}))
+	assert.False(t, wg.GetIdentityCenterEnabled().IsNull())
+	assert.False(t, wg.GetIdentityCenterEnabled().Data)
+	assert.False(t, wg.GetResultS3AccessGrantsEnabled().IsNull())
+	assert.False(t, wg.GetResultS3AccessGrantsEnabled().Data)
+
+	// Synthetic: a workgroup that reports neither.
+	wg = read(describe(&athena_types.WorkGroup{Configuration: &athena_types.WorkGroupConfiguration{}}))
+	assert.True(t, wg.GetIdentityCenterEnabled().IsNull())
+	assert.True(t, wg.GetIdentityCenterInstanceArn().IsNull())
+	assert.True(t, wg.GetIdentityCenterApplicationArn().IsNull())
+	assert.True(t, wg.GetResultS3AccessGrantsEnabled().IsNull())
+
+	// Synthetic: GetWorkGroup is refused.
+	testRefusedRead(t, "athena:GetWorkGroup", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[bool] {
+		wg := &mqlAwsAthenaWorkgroup{MqlRuntime: rt, Name: setString("analytics"), Region: setString("us-east-1")}
+		return wg.GetIdentityCenterEnabled()
+	})
+}

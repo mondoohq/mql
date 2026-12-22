@@ -446,3 +446,12 @@ func testRefusedRead[T any](t *testing.T, permission string, answer func(params 
 func refuseAll(any) (any, error) {
 	return nil, awsAPIErr(403, "AccessDeniedException", "User is not authorized to perform this action")
 }
+
+// Synthetic: only a refusal becomes a null; any other failure stays an error.
+func TestReadErrorKeepsOtherFailures(t *testing.T) {
+	throttled := awsAPIErr(400, "ThrottlingException", "Rate exceeded")
+	var field plugin.TValue[string]
+	_, err := readError(throttled, "athena:GetWorkGroup", &field)
+	assert.ErrorIs(t, err, throttled)
+	assert.False(t, field.IsNull())
+}
