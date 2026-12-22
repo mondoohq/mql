@@ -317,6 +317,7 @@ const (
 	ResourceDockerImage                                    string = "docker.image"
 	ResourceDockerImageHistoryStep                         string = "docker.image.historyStep"
 	ResourceDockerContainer                                string = "docker.container"
+	ResourceDockerContainerChange                          string = "docker.container.change"
 	ResourceDockerContainerUlimit                          string = "docker.container.ulimit"
 	ResourceDockerContainerPort                            string = "docker.container.port"
 	ResourceDockerContainerDevice                          string = "docker.container.device"
@@ -2164,6 +2165,10 @@ func init() {
 		"docker.container": {
 			Init:   initDockerContainer,
 			Create: createDockerContainer,
+		},
+		"docker.container.change": {
+			// to override args, implement: initDockerContainerChange(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDockerContainerChange,
 		},
 		"docker.container.ulimit": {
 			// to override args, implement: initDockerContainerUlimit(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -12794,6 +12799,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"docker.container.networks": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDockerContainer).GetNetworks()).ToDataRes(types.Array(types.Resource("docker.network")))
+	},
+	"docker.container.processes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerContainer).GetProcesses()).ToDataRes(types.Array(types.Resource("process")))
+	},
+	"docker.container.changes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerContainer).GetChanges()).ToDataRes(types.Array(types.Resource("docker.container.change")))
+	},
+	"docker.container.change.path": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerContainerChange).GetPath()).ToDataRes(types.String)
+	},
+	"docker.container.change.kind": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerContainerChange).GetKind()).ToDataRes(types.String)
 	},
 	"docker.container.ulimit.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDockerContainerUlimit).GetName()).ToDataRes(types.String)
@@ -40231,6 +40248,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"docker.container.networks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDockerContainer).Networks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"docker.container.processes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerContainer).Processes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"docker.container.changes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerContainer).Changes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"docker.container.change.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerContainerChange).__id, ok = v.Value.(string)
+		return
+	},
+	"docker.container.change.path": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerContainerChange).Path, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"docker.container.change.kind": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerContainerChange).Kind, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"docker.container.ulimit.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -97031,6 +97068,8 @@ type mqlDockerContainer struct {
 	Devices             plugin.TValue[[]any]
 	Mounts              plugin.TValue[[]any]
 	Networks            plugin.TValue[[]any]
+	Processes           plugin.TValue[[]any]
+	Changes             plugin.TValue[[]any]
 }
 
 // createDockerContainer creates a new instance of this resource
@@ -97364,6 +97403,87 @@ func (c *mqlDockerContainer) GetNetworks() *plugin.TValue[[]any] {
 
 		return c.networks()
 	})
+}
+
+func (c *mqlDockerContainer) GetProcesses() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Processes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("docker.container", c.__id, "processes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.processes()
+	})
+}
+
+func (c *mqlDockerContainer) GetChanges() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Changes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("docker.container", c.__id, "changes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.changes()
+	})
+}
+
+// mqlDockerContainerChange for the docker.container.change resource
+type mqlDockerContainerChange struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDockerContainerChangeInternal it will be used here
+	Path plugin.TValue[string]
+	Kind plugin.TValue[string]
+}
+
+// createDockerContainerChange creates a new instance of this resource
+func createDockerContainerChange(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDockerContainerChange{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("docker.container.change", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDockerContainerChange) MqlName() string {
+	return "docker.container.change"
+}
+
+func (c *mqlDockerContainerChange) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDockerContainerChange) GetPath() *plugin.TValue[string] {
+	return &c.Path
+}
+
+func (c *mqlDockerContainerChange) GetKind() *plugin.TValue[string] {
+	return &c.Kind
 }
 
 // mqlDockerContainerUlimit for the docker.container.ulimit resource

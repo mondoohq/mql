@@ -11322,6 +11322,36 @@ docker.container @defaults("names.first status"){
   mounts() []docker.container.mount
   // Networks the container is connected to
   networks() []docker.network
+  // Processes running in the container
+  //
+  // Each is a `process` of the scanned host, with its host process ID, so
+  // `user`, `command` and `selinuxContext` read what the host sees: a process
+  // in a user namespace shows its host user. Listed from the Docker daemon's
+  // process list for the container (`docker top`), without running a command
+  // in the container. Empty when the container is not running. Read only on a
+  // scan of the host that runs the daemon, over SSH or on a local Linux host:
+  // Docker Desktop runs containers in a virtual machine whose processes are
+  // not the host's. For example
+  // `docker.containers.all(processes.none(user.uid == 0))` fails for a
+  // container with a process that runs as root on the host.
+  processes() []process
+  // Files and directories changed in the container
+  //
+  // The paths added, changed, or deleted in the container's writable layer
+  // compared with its image, as `docker diff` reports them, read without
+  // running a command in the container. A path in a volume, bind mount, or
+  // tmpfs mount is not part of the writable layer and is not listed. For
+  // example `changes.where(kind == "added" && path == /^\/tmp\//)` lists the
+  // files written to `/tmp` since the container started.
+  changes() []docker.container.change
+}
+
+// File or directory changed in a Docker container
+private docker.container.change @defaults("kind path") {
+  // Path of the file or directory in the container
+  path string
+  // How the path changed: `added`, `changed`, or `deleted`
+  kind string
 }
 
 // Resource limit set for a Docker container
