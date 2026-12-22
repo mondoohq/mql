@@ -8215,7 +8215,8 @@ private oci.oke.cluster @defaults("name") {
   // User that created the cluster
   //
   // Null when the cluster was created by a principal that is not an IAM user,
-  // for example an instance principal or a federated identity.
+  // for example an instance principal or a federated identity, and when the
+  // user is no longer in the tenancy.
   createdByUser() oci.identity.user
   // Last time the cluster was updated
   timeUpdated time
@@ -8223,7 +8224,8 @@ private oci.oke.cluster @defaults("name") {
   //
   // Null when the cluster was never updated after creation, or when the
   // updating principal is not an IAM user, for example an instance principal
-  // or a federated identity.
+  // or a federated identity. Null also when the user is no longer in the
+  // tenancy.
   updatedByUser() oci.identity.user
   // Expiry of the cluster's own credentials
   //

@@ -37,16 +37,35 @@ func TestOkeSupportedVersionsEntry(t *testing.T) {
 	assert.NotSame(t, first, okeSupportedVersionsEntry("2/us-ashburn-1"))
 }
 
-func TestOciIdentityUserByOCIDNonUser(t *testing.T) {
-	// Synthetic: principals OKE records that are not IAM users. Each must leave
-	// the field null without resolving anything.
-	for _, ocid := range []string{"", "ocid1.instance.oc1.iad.example", "ocid1.dynamicgroup.oc1..example"} {
-		var field plugin.TValue[*mqlOciIdentityUser]
-		got, err := ociIdentityUserByOCID(nil, ocid, &field)
-		assert.NoError(t, err)
-		assert.Nil(t, got)
-		assert.True(t, field.IsNull(), ocid)
+// Synthetic: a cluster whose creator and updater are not users of the tenancy.
+// An unknown creator must not be an error: an error on one field of a block is
+// an error on the whole block, which takes the cluster's dates with it.
+func TestOkeClusterUsersNotInTenancy(t *testing.T) {
+	runtime := testRuntime()
+	obj, err := CreateResource(runtime, "oci.identity", nil)
+	require.NoError(t, err)
+	ada := &mqlOciIdentityUser{MqlRuntime: runtime}
+	ada.Id.Data = "ocid1.user.oc1..ada"
+	obj.(*mqlOciIdentity).Users = plugin.TValue[[]any]{Data: []any{ada}, State: plugin.StateIsSet}
+
+	for _, ocid := range []string{"", "ocid1.instance.oc1.iad.example", "ocid1.dynamicgroup.oc1..example", "ocid1.user.oc1..gone"} {
+		cluster := &mqlOciOkeCluster{MqlRuntime: runtime}
+		cluster.cacheCreatedByUserID = ocid
+		cluster.cacheUpdatedByUserID = ocid
+
+		created := cluster.GetCreatedByUser()
+		require.NoError(t, created.Error, ocid)
+		assert.True(t, created.IsNull(), ocid)
+		updated := cluster.GetUpdatedByUser()
+		require.NoError(t, updated.Error, ocid)
+		assert.True(t, updated.IsNull(), ocid)
 	}
+
+	cluster := &mqlOciOkeCluster{MqlRuntime: runtime}
+	cluster.cacheCreatedByUserID = "ocid1.user.oc1..ada"
+	created := cluster.GetCreatedByUser()
+	require.NoError(t, created.Error)
+	assert.Same(t, ada, created.Data)
 }
 
 // Synthetic: a cluster configured with visibility subnet sets; no live target showed this.
