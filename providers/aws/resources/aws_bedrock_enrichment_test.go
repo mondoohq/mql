@@ -4,13 +4,18 @@
 package resources
 
 import (
+	"errors"
 	"fmt"
+	"net/http"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	awshttp "github.com/aws/aws-sdk-go-v2/aws/transport/http"
 	"github.com/aws/aws-sdk-go-v2/service/bedrock"
 	bedrocktypes "github.com/aws/aws-sdk-go-v2/service/bedrock/types"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/smithy-go"
+	smithyhttp "github.com/aws/smithy-go/transport/http"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -131,4 +136,36 @@ func TestImportedModelSource(t *testing.T) {
 	testRefusedRead(t, "bedrock:GetImportedModel", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[string] {
 		return model(rt).GetModelDataSourceUri()
 	})
+}
+
+func TestIsBedrockModelImportNotOfferedError(t *testing.T) {
+	refusal := func(code, message string) error {
+		return fmt.Errorf("operation error Bedrock: ListImportedModels, %w", &awshttp.ResponseError{
+			ResponseError: &smithyhttp.ResponseError{
+				Response: &smithyhttp.Response{Response: &http.Response{StatusCode: 403}},
+				Err:      &smithy.GenericAPIError{Code: code, Message: message},
+			},
+		})
+	}
+
+	// Measured: ListImportedModels in eu-west-2 and 12 other regions without
+	// Custom Model Import, called by an IAM user that can list imported models
+	// in us-east-1, 2026-12-21.
+	notOffered := refusal("AccessDeniedException", "Your account is not authorized to invoke this API operation.")
+	assert.True(t, isBedrockModelImportNotOfferedError(notOffered))
+	// The generic classifier takes it for a denial, so it has to be asked second.
+	assert.True(t, Is400AccessDeniedError(notOffered))
+
+	// Synthetic: denials by an identity policy and by a service control policy.
+	for _, message := range []string{
+		"User: arn:aws:iam::123456789012:user/scanner is not authorized to perform: bedrock:ListImportedModels because no identity-based policy allows the bedrock:ListImportedModels action",
+		"User: arn:aws:iam::123456789012:user/scanner is not authorized to perform: bedrock:ListImportedModels with an explicit deny in a service control policy",
+	} {
+		assert.False(t, isBedrockModelImportNotOfferedError(refusal("AccessDeniedException", message)), message)
+	}
+
+	// Synthetic: the same text under another code, a transport error, and nil.
+	assert.False(t, isBedrockModelImportNotOfferedError(refusal("ThrottlingException", "Your account is not authorized to invoke this API operation.")))
+	assert.False(t, isBedrockModelImportNotOfferedError(errors.New("dial tcp: i/o timeout")))
+	assert.False(t, isBedrockModelImportNotOfferedError(nil))
 }
