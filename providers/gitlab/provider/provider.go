@@ -32,6 +32,7 @@ const (
 
 const (
 	DiscoveryAuto    = "auto"
+	DiscoveryAll     = "all"
 	DiscoveryGroup   = "groups"
 	DiscoveryProject = "projects"
 	// DiscoveryInstance emits one asset for the instance itself. It needs an

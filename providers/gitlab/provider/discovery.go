@@ -35,6 +35,22 @@ var iacTargets = []string{
 	DiscoveryKustomize,
 }
 
+// expandTargets replaces "all", which the CLI offers for every provider, with
+// the targets it stands for. The instance asset is left to "auto", so that a
+// scan scoped to a group or a project does not get one.
+func expandTargets(targets []string) []string {
+	if !slices.Contains(targets, DiscoveryAll) {
+		return targets
+	}
+	expanded := append([]string{DiscoveryAuto, DiscoveryGroup, DiscoveryProject}, iacTargets...)
+	for _, t := range targets {
+		if t != DiscoveryAll && !slices.Contains(expanded, t) {
+			expanded = append(expanded, t)
+		}
+	}
+	return expanded
+}
+
 func (s *Service) discover(root *inventory.Asset, conn *connection.GitLabConnection) (*inventory.Inventory, error) {
 	// Targets, not just the pointer. inventory.WithoutDiscovery() clones a
 	// config with Discover set to an empty &Discovery{} rather than nil, and
@@ -57,7 +73,7 @@ func (s *Service) discover(root *inventory.Asset, conn *connection.GitLabConnect
 
 	assets := []*inventory.Asset{}
 
-	targets := conn.Conf.Discover.Targets
+	targets := expandTargets(conn.Conf.Discover.Targets)
 
 	// The following calls to discover Groups and Projects will always return
 	// gitlab.Group and gitlab.Project objects, no matter if we connect to only
