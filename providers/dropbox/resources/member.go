@@ -13,6 +13,11 @@ import (
 	"go.mondoo.com/mql/types"
 )
 
+// mqlDropboxMemberInternal keeps the IDs of the groups the member belongs to.
+type mqlDropboxMemberInternal struct {
+	cacheGroupIDs []string
+}
+
 // conn returns the Dropbox connection backing this runtime.
 func (m *mqlDropboxMember) conn() *connection.DropboxConnection {
 	return m.MqlRuntime.Connection.(*connection.DropboxConnection)
@@ -24,9 +29,14 @@ func (m *mqlDropboxMember) id() (string, error) {
 	return "dropbox.member/" + m.TeamMemberId.Data, nil
 }
 
-// members lists every member enrolled in the team, fully paginating
-// team/members/list_v2.
+// members lists every member enrolled in the team.
 func (d *mqlDropbox) members() ([]any, error) {
+	return d.memberList.get(d.loadMembers)
+}
+
+// loadMembers reads the team's members, fully paginating
+// team/members/list_v2.
+func (d *mqlDropbox) loadMembers() ([]any, error) {
 	conn := d.conn()
 	client := conn.Client()
 
@@ -47,7 +57,7 @@ func (d *mqlDropbox) members() ([]any, error) {
 		},
 	)
 	if err != nil {
-		return nil, err
+		return nil, classifyDropboxError(err, "members.read")
 	}
 
 	var all []any
@@ -94,22 +104,73 @@ func newMqlDropboxMember(runtime *plugin.Runtime, m *team.TeamMemberInfoV2) (plu
 		}
 	}
 
+	roles, err := newMqlDropboxRoles(runtime, m.Roles)
+	if err != nil {
+		return nil, err
+	}
+
 	res, err := CreateResource(runtime, "dropbox.member", map[string]*llx.RawData{
-		"__id":            llx.StringData("dropbox.member/" + profile.TeamMemberId),
-		"teamMemberId":    llx.StringData(profile.TeamMemberId),
-		"email":           llx.StringData(profile.Email),
-		"emailVerified":   llx.BoolData(profile.EmailVerified),
-		"displayName":     llx.StringData(displayName),
-		"status":          llx.StringData(status),
-		"membershipType":  llx.StringData(membershipType),
-		"role":            llx.StringData(strings.Join(roleNames, ", ")),
-		"secondaryEmails": llx.ArrayData(secondaryEmails, types.String),
-		"joinedAt":        llx.TimeDataPtr(dbxTimePtr(profile.JoinedOn)),
+		"__id":                llx.StringData("dropbox.member/" + profile.TeamMemberId),
+		"teamMemberId":        llx.StringData(profile.TeamMemberId),
+		"email":               llx.StringData(profile.Email),
+		"emailVerified":       llx.BoolData(profile.EmailVerified),
+		"displayName":         llx.StringData(displayName),
+		"status":              llx.StringData(status),
+		"membershipType":      llx.StringData(membershipType),
+		"role":                llx.StringData(strings.Join(roleNames, ", ")),
+		"roles":               llx.ArrayData(roles, types.Resource("dropbox.role")),
+		"externalId":          optionalString(profile.ExternalId),
+		"persistentId":        optionalString(profile.PersistentId),
+		"directoryRestricted": llx.BoolData(profile.IsDirectoryRestricted),
+		"secondaryEmails":     llx.ArrayData(secondaryEmails, types.String),
+		"invitedAt":           llx.TimeDataPtr(dbxTimePtr(profile.InvitedOn)),
+		"suspendedAt":         llx.TimeDataPtr(dbxTimePtr(profile.SuspendedOn)),
+		"joinedAt":            llx.TimeDataPtr(dbxTimePtr(profile.JoinedOn)),
 	})
 	if err != nil {
 		return nil, err
 	}
+	res.(*mqlDropboxMember).cacheGroupIDs = profile.Groups
 	return res, nil
+}
+
+// newMqlDropboxRoles maps a member's roles to MQL resources. A role is the
+// same resource for every member who holds it.
+func newMqlDropboxRoles(runtime *plugin.Runtime, roles []*team.TeamMemberRole) ([]any, error) {
+	out := make([]any, 0, len(roles))
+	for _, role := range roles {
+		if role == nil {
+			continue
+		}
+		r, err := CreateResource(runtime, "dropbox.role", map[string]*llx.RawData{
+			"__id":        llx.StringData("dropbox.role/" + role.RoleId),
+			"id":          llx.StringData(role.RoleId),
+			"name":        llx.StringData(role.Name),
+			"description": llx.StringData(role.Description),
+		})
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, nil
+}
+
+// groups resolves the member's group IDs, which the member list carries,
+// against the team's groups.
+func (m *mqlDropboxMember) groups() ([]any, error) {
+	if len(m.cacheGroupIDs) == 0 {
+		return []any{}, nil
+	}
+	root, err := dropboxRoot(m.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	known, err := root.groupList.get(root.loadGroups)
+	if err != nil {
+		return nil, err
+	}
+	return resolveGroups(m.MqlRuntime, known, m.cacheGroupIDs)
 }
 
 // devices resolves the devices linked to this member's account from the

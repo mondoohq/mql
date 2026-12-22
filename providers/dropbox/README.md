@@ -21,8 +21,8 @@ DROPBOX_TEAM_TOKEN=TOKEN mql shell dropbox
 | Scope | Used by |
 |---|---|
 | `team_info.read` | `dropbox.team`, including `sharingAllowlistDomains` and `sharingAllowlistEmails` |
-| `members.read` | `dropbox.members` |
-| `groups.read` | `dropbox.groups` |
+| `members.read` | `dropbox.members`, and the `member` field of a group's members |
+| `groups.read` | `dropbox.groups`, including their `members`, and the member `groups` field |
 | `sessions.list` | `dropbox.devices`, `dropbox.linkedApps`, and the member `devices` and `linkedApps` fields |
 
 `team_info.read` is required: the provider verifies the token with
@@ -50,4 +50,16 @@ Admins on the team:
 
 ```shell
 mql> dropbox.members.where(role == /team_admin/) { email status }
+```
+
+Groups, their owners, and the status of each owner's account:
+
+```shell
+mql> dropbox.groups { name members.where(accessType == "owner") { email member { status } } }
+```
+
+Suspended members who still belong to a group:
+
+```shell
+mql> dropbox.members.where(status == "suspended" && groups != empty) { email suspendedAt groups { name } }
 ```

@@ -72,7 +72,8 @@ private dropbox.team @defaults("name") @maturity("experimental") {
 // returned by `team/members/list_v2`. Carries the member's login
 // email, role, and account status, the signals most relevant to
 // auditing account exposure across a team. The `secondaryEmails` field
-// lists additional verified addresses tied to the same account.
+// lists additional verified addresses tied to the same account, and `roles`
+// and `groups` list the access the member holds.
 dropbox.member @defaults("email status") @maturity("experimental") {
   // Team member ID
   teamMemberId string
@@ -100,6 +101,37 @@ dropbox.member @defaults("email status") @maturity("experimental") {
   role string
   // Additional verified email addresses linked to the account
   secondaryEmails []string
+  // Roles assigned to the member
+  //
+  // Each role carries its ID and a description of the permissions that come
+  // with it.
+  roles []dropbox.role
+  // Groups the member belongs to
+  //
+  // A group the team's group list does not return still appears, with only its
+  // groupId set.
+  groups() []dropbox.group
+  // Identifier an admin or identity provider attached to the member
+  //
+  // Commonly used to match the account to its record in an external identity
+  // provider. Null when not set.
+  externalId string
+  // Identifier used to match the member in SAML single sign-on
+  //
+  // Null when not set.
+  persistentId string
+  // Whether the member is restricted in the team directory
+  //
+  // False when Dropbox does not report a restriction.
+  directoryRestricted bool
+  // Timestamp the member was invited to the team
+  //
+  // Set only while the member's status is invited.
+  invitedAt time
+  // Timestamp the member was suspended from the team
+  //
+  // Set only while the member's status is suspended.
+  suspendedAt time
   // Timestamp the member joined the team
   joinedAt time
   // Devices linked to this member's account
@@ -115,7 +147,8 @@ dropbox.member @defaults("email status") @maturity("experimental") {
 // `team/groups/list`. Groups created and managed within the admin
 // console (`user_managed` or `company_managed`) are distinguished from
 // groups synced in from an external identity provider
-// (`system_managed`).
+// (`system_managed`). The `members` field lists who belongs to the group and
+// who owns it.
 dropbox.group @defaults("name memberCount") @maturity("experimental") {
   // Group ID
   groupId string
@@ -133,6 +166,39 @@ dropbox.group @defaults("name memberCount") @maturity("experimental") {
   //
   // One of user_managed, company_managed, or system_managed.
   managementType string
+  // Members of the group, each with their access type in it
+  members() []dropbox.group.member
+}
+
+// Dropbox Business group member
+//
+// One team member's place in a group, with whether they own the group or only
+// belong to it. An owner can manage the group, including its members.
+dropbox.group.member @defaults("email accessType") @maturity("experimental") {
+  // Primary login email address of the member
+  email string
+  // Access the member has to the group
+  //
+  // One of owner or member.
+  accessType string
+  // Team member account
+  //
+  // Null when the team's member list does not return the account.
+  member() dropbox.member
+}
+
+// Dropbox Business team role
+//
+// An admin or member role that can be assigned to team members, for example
+// team admin or user management admin. The `id` field selects the role. Roles
+// defined by Dropbox have the same ID in every team.
+dropbox.role @defaults("name") @maturity("experimental") {
+  // Role ID
+  id string
+  // Role display name
+  name string
+  // Description of the permissions that come with the role
+  description string
 }
 
 // Device linked to a Dropbox Business member account

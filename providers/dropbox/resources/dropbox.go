@@ -4,6 +4,8 @@
 package resources
 
 import (
+	"sync"
+
 	"github.com/dropbox/dropbox-sdk-go-unofficial/v6/dropbox/team"
 	"github.com/dropbox/dropbox-sdk-go-unofficial/v6/dropbox/team_policies"
 	"github.com/rs/zerolog/log"
@@ -14,6 +16,35 @@ import (
 
 func (r *mqlDropbox) id() (string, error) {
 	return "dropbox", nil
+}
+
+// mqlDropboxInternal keeps the member and group lists that members and groups
+// resolve each other from, so each is read once.
+type mqlDropboxInternal struct {
+	memberList cachedList
+	groupList  cachedList
+}
+
+// cachedList runs its loader once and keeps the result, including a refusal.
+type cachedList struct {
+	once  sync.Once
+	items []any
+	err   error
+}
+
+func (c *cachedList) get(load func() ([]any, error)) ([]any, error) {
+	c.once.Do(func() { c.items, c.err = load() })
+	return c.items, c.err
+}
+
+// dropboxRoot returns the connection's dropbox resource, which holds the
+// cached member and group lists.
+func dropboxRoot(runtime *plugin.Runtime) (*mqlDropbox, error) {
+	res, err := CreateResource(runtime, "dropbox", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlDropbox), nil
 }
 
 // id returns the team ID as the resource's cache key. There is exactly one

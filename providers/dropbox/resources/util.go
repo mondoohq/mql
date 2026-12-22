@@ -7,6 +7,7 @@ import (
 	"time"
 
 	dropboxsdk "github.com/dropbox/dropbox-sdk-go-unofficial/v6/dropbox"
+	"go.mondoo.com/mql/llx"
 )
 
 // dbxTimePtr converts a *dropboxsdk.DBXTime (as returned throughout the SDK)
@@ -17,4 +18,12 @@ func dbxTimePtr(t *dropboxsdk.DBXTime) *time.Time {
 	}
 	tt := time.Time(*t)
 	return &tt
+}
+
+// optionalString is null for an empty string.
+func optionalString(s string) *llx.RawData {
+	if s == "" {
+		return llx.NilData
+	}
+	return llx.StringData(s)
 }
