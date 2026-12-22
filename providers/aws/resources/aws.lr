@@ -29289,6 +29289,12 @@ private aws.athena.workgroup @defaults("name state region") {
   managedQueryResultsKmsKey() aws.kms.key
   // Additional settings applied to Spark-enabled workgroups
   additionalConfiguration() string
+  // System tables configuration of the workgroup's region
+  //
+  // One configuration covers every workgroup of the account in a region. Its
+  // `enabled` is false when the region has none. Null when Athena system tables
+  // are not available in the region, or the configuration could not be read.
+  systemTableConfiguration() aws.athena.systemTableConfiguration
   // Region where the workgroup exists
   region string
   // Tags for the workgroup

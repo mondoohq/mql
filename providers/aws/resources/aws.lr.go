@@ -34093,6 +34093,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.athena.workgroup.additionalConfiguration": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsAthenaWorkgroup).GetAdditionalConfiguration()).ToDataRes(types.String)
 	},
+	"aws.athena.workgroup.systemTableConfiguration": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAthenaWorkgroup).GetSystemTableConfiguration()).ToDataRes(types.Resource("aws.athena.systemTableConfiguration"))
+	},
 	"aws.athena.workgroup.region": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsAthenaWorkgroup).GetRegion()).ToDataRes(types.String)
 	},
@@ -90975,6 +90978,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.athena.workgroup.additionalConfiguration": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsAthenaWorkgroup).AdditionalConfiguration, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.athena.workgroup.systemTableConfiguration": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAthenaWorkgroup).SystemTableConfiguration, ok = plugin.RawToTValue[*mqlAwsAthenaSystemTableConfiguration](v.Value, v.Error)
 		return
 	},
 	"aws.athena.workgroup.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -218854,7 +218861,7 @@ func (c *mqlAwsApprunnerVpcIngressConnection) GetTags() *plugin.TValue[map[strin
 type mqlAwsAthena struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlAwsAthenaInternal it will be used here
+	mqlAwsAthenaInternal
 	Workgroups                plugin.TValue[[]any]
 	DataCatalogs              plugin.TValue[[]any]
 	NamedQueries              plugin.TValue[[]any]
@@ -219090,6 +219097,7 @@ type mqlAwsAthenaWorkgroup struct {
 	ManagedQueryResultsEnabled      plugin.TValue[bool]
 	ManagedQueryResultsKmsKey       plugin.TValue[*mqlAwsKmsKey]
 	AdditionalConfiguration         plugin.TValue[string]
+	SystemTableConfiguration        plugin.TValue[*mqlAwsAthenaSystemTableConfiguration]
 	Region                          plugin.TValue[string]
 	Tags                            plugin.TValue[map[string]any]
 	CloudformationStack             plugin.TValue[*mqlAwsCloudformationStack]
@@ -219303,6 +219311,22 @@ func (c *mqlAwsAthenaWorkgroup) GetManagedQueryResultsKmsKey() *plugin.TValue[*m
 func (c *mqlAwsAthenaWorkgroup) GetAdditionalConfiguration() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.AdditionalConfiguration, func() (string, error) {
 		return c.additionalConfiguration()
+	})
+}
+
+func (c *mqlAwsAthenaWorkgroup) GetSystemTableConfiguration() *plugin.TValue[*mqlAwsAthenaSystemTableConfiguration] {
+	return plugin.GetOrCompute[*mqlAwsAthenaSystemTableConfiguration](&c.SystemTableConfiguration, func() (*mqlAwsAthenaSystemTableConfiguration, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.athena.workgroup", c.__id, "systemTableConfiguration")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsAthenaSystemTableConfiguration), nil
+			}
+		}
+
+		return c.systemTableConfiguration()
 	})
 }
 
