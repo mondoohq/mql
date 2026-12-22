@@ -47,6 +47,7 @@ const (
 	ResourceScalewayLbCertificate             string = "scaleway.lb.certificate"
 	ResourceScalewayRdbInstance               string = "scaleway.rdb.instance"
 	ResourceScalewayRedisCluster              string = "scaleway.redis.cluster"
+	ResourceScalewayAuditTrailEvent           string = "scaleway.auditTrail.event"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -176,6 +177,10 @@ func init() {
 		"scaleway.redis.cluster": {
 			// to override args, implement: initScalewayRedisCluster(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createScalewayRedisCluster,
+		},
+		"scaleway.auditTrail.event": {
+			// to override args, implement: initScalewayAuditTrailEvent(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createScalewayAuditTrailEvent,
 		},
 	}
 }
@@ -422,6 +427,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"scaleway.iam.user.policies": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayIamUser).GetPolicies()).ToDataRes(types.Array(types.Resource("scaleway.iam.policy")))
 	},
+	"scaleway.iam.user.lastActivity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayIamUser).GetLastActivity()).ToDataRes(types.Resource("scaleway.auditTrail.event"))
+	},
 	"scaleway.iam.apiKey.accessKey": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayIamApiKey).GetAccessKey()).ToDataRes(types.String)
 	},
@@ -499,6 +507,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"scaleway.iam.application.policies": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayIamApplication).GetPolicies()).ToDataRes(types.Array(types.Resource("scaleway.iam.policy")))
+	},
+	"scaleway.iam.application.lastActivity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayIamApplication).GetLastActivity()).ToDataRes(types.Resource("scaleway.auditTrail.event"))
 	},
 	"scaleway.iam.group.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayIamGroup).GetId()).ToDataRes(types.String)
@@ -1634,6 +1645,42 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"scaleway.redis.cluster.privateNetworks": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayRedisCluster).GetPrivateNetworks()).ToDataRes(types.Array(types.Resource("scaleway.vpc.privateNetwork")))
 	},
+	"scaleway.auditTrail.event.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailEvent).GetId()).ToDataRes(types.String)
+	},
+	"scaleway.auditTrail.event.recordedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailEvent).GetRecordedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.auditTrail.event.locality": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailEvent).GetLocality()).ToDataRes(types.String)
+	},
+	"scaleway.auditTrail.event.productName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailEvent).GetProductName()).ToDataRes(types.String)
+	},
+	"scaleway.auditTrail.event.serviceName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailEvent).GetServiceName()).ToDataRes(types.String)
+	},
+	"scaleway.auditTrail.event.methodName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailEvent).GetMethodName()).ToDataRes(types.String)
+	},
+	"scaleway.auditTrail.event.statusCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailEvent).GetStatusCode()).ToDataRes(types.Int)
+	},
+	"scaleway.auditTrail.event.sourceIp": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailEvent).GetSourceIp()).ToDataRes(types.String)
+	},
+	"scaleway.auditTrail.event.userAgent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailEvent).GetUserAgent()).ToDataRes(types.String)
+	},
+	"scaleway.auditTrail.event.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailEvent).GetProject()).ToDataRes(types.Resource("scaleway.project"))
+	},
+	"scaleway.auditTrail.event.user": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailEvent).GetUser()).ToDataRes(types.Resource("scaleway.iam.user"))
+	},
+	"scaleway.auditTrail.event.application": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailEvent).GetApplication()).ToDataRes(types.Resource("scaleway.iam.application"))
+	},
 }
 
 func GetData(resource plugin.Resource, field string, args map[string]*llx.RawData) *plugin.DataRes {
@@ -1894,6 +1941,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlScalewayIamUser).Policies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"scaleway.iam.user.lastActivity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayIamUser).LastActivity, ok = plugin.RawToTValue[*mqlScalewayAuditTrailEvent](v.Value, v.Error)
+		return
+	},
 	"scaleway.iam.apiKey.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlScalewayIamApiKey).__id, ok = v.Value.(string)
 		return
@@ -2004,6 +2055,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"scaleway.iam.application.policies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlScalewayIamApplication).Policies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.iam.application.lastActivity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayIamApplication).LastActivity, ok = plugin.RawToTValue[*mqlScalewayAuditTrailEvent](v.Value, v.Error)
 		return
 	},
 	"scaleway.iam.group.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3618,6 +3673,58 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlScalewayRedisCluster).PrivateNetworks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"scaleway.auditTrail.event.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailEvent).__id, ok = v.Value.(string)
+		return
+	},
+	"scaleway.auditTrail.event.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailEvent).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.event.recordedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailEvent).RecordedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.event.locality": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailEvent).Locality, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.event.productName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailEvent).ProductName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.event.serviceName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailEvent).ServiceName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.event.methodName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailEvent).MethodName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.event.statusCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailEvent).StatusCode, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.event.sourceIp": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailEvent).SourceIp, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.event.userAgent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailEvent).UserAgent, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.event.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailEvent).Project, ok = plugin.RawToTValue[*mqlScalewayProject](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.event.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailEvent).User, ok = plugin.RawToTValue[*mqlScalewayIamUser](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.event.application": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailEvent).Application, ok = plugin.RawToTValue[*mqlScalewayIamApplication](v.Value, v.Error)
+		return
+	},
 }
 
 func SetData(resource plugin.Resource, field string, val *llx.RawData) error {
@@ -4270,6 +4377,7 @@ type mqlScalewayIamUser struct {
 	ApiKeys      plugin.TValue[[]any]
 	Groups       plugin.TValue[[]any]
 	Policies     plugin.TValue[[]any]
+	LastActivity plugin.TValue[*mqlScalewayAuditTrailEvent]
 }
 
 // createScalewayIamUser creates a new instance of this resource
@@ -4421,6 +4529,22 @@ func (c *mqlScalewayIamUser) GetPolicies() *plugin.TValue[[]any] {
 		}
 
 		return c.policies()
+	})
+}
+
+func (c *mqlScalewayIamUser) GetLastActivity() *plugin.TValue[*mqlScalewayAuditTrailEvent] {
+	return plugin.GetOrCompute[*mqlScalewayAuditTrailEvent](&c.LastActivity, func() (*mqlScalewayAuditTrailEvent, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.iam.user", c.__id, "lastActivity")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayAuditTrailEvent), nil
+			}
+		}
+
+		return c.lastActivity()
 	})
 }
 
@@ -4587,6 +4711,7 @@ type mqlScalewayIamApplication struct {
 	ApiKeys      plugin.TValue[[]any]
 	Groups       plugin.TValue[[]any]
 	Policies     plugin.TValue[[]any]
+	LastActivity plugin.TValue[*mqlScalewayAuditTrailEvent]
 }
 
 // createScalewayIamApplication creates a new instance of this resource
@@ -4718,6 +4843,22 @@ func (c *mqlScalewayIamApplication) GetPolicies() *plugin.TValue[[]any] {
 		}
 
 		return c.policies()
+	})
+}
+
+func (c *mqlScalewayIamApplication) GetLastActivity() *plugin.TValue[*mqlScalewayAuditTrailEvent] {
+	return plugin.GetOrCompute[*mqlScalewayAuditTrailEvent](&c.LastActivity, func() (*mqlScalewayAuditTrailEvent, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.iam.application", c.__id, "lastActivity")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayAuditTrailEvent), nil
+			}
+		}
+
+		return c.lastActivity()
 	})
 }
 
@@ -8389,5 +8530,140 @@ func (c *mqlScalewayRedisCluster) GetPrivateNetworks() *plugin.TValue[[]any] {
 		}
 
 		return c.privateNetworks()
+	})
+}
+
+// mqlScalewayAuditTrailEvent for the scaleway.auditTrail.event resource
+type mqlScalewayAuditTrailEvent struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlScalewayAuditTrailEventInternal
+	Id          plugin.TValue[string]
+	RecordedAt  plugin.TValue[*time.Time]
+	Locality    plugin.TValue[string]
+	ProductName plugin.TValue[string]
+	ServiceName plugin.TValue[string]
+	MethodName  plugin.TValue[string]
+	StatusCode  plugin.TValue[int64]
+	SourceIp    plugin.TValue[string]
+	UserAgent   plugin.TValue[string]
+	Project     plugin.TValue[*mqlScalewayProject]
+	User        plugin.TValue[*mqlScalewayIamUser]
+	Application plugin.TValue[*mqlScalewayIamApplication]
+}
+
+// createScalewayAuditTrailEvent creates a new instance of this resource
+func createScalewayAuditTrailEvent(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlScalewayAuditTrailEvent{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("scaleway.auditTrail.event", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlScalewayAuditTrailEvent) MqlName() string {
+	return "scaleway.auditTrail.event"
+}
+
+func (c *mqlScalewayAuditTrailEvent) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlScalewayAuditTrailEvent) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlScalewayAuditTrailEvent) GetRecordedAt() *plugin.TValue[*time.Time] {
+	return &c.RecordedAt
+}
+
+func (c *mqlScalewayAuditTrailEvent) GetLocality() *plugin.TValue[string] {
+	return &c.Locality
+}
+
+func (c *mqlScalewayAuditTrailEvent) GetProductName() *plugin.TValue[string] {
+	return &c.ProductName
+}
+
+func (c *mqlScalewayAuditTrailEvent) GetServiceName() *plugin.TValue[string] {
+	return &c.ServiceName
+}
+
+func (c *mqlScalewayAuditTrailEvent) GetMethodName() *plugin.TValue[string] {
+	return &c.MethodName
+}
+
+func (c *mqlScalewayAuditTrailEvent) GetStatusCode() *plugin.TValue[int64] {
+	return &c.StatusCode
+}
+
+func (c *mqlScalewayAuditTrailEvent) GetSourceIp() *plugin.TValue[string] {
+	return &c.SourceIp
+}
+
+func (c *mqlScalewayAuditTrailEvent) GetUserAgent() *plugin.TValue[string] {
+	return &c.UserAgent
+}
+
+func (c *mqlScalewayAuditTrailEvent) GetProject() *plugin.TValue[*mqlScalewayProject] {
+	return plugin.GetOrCompute[*mqlScalewayProject](&c.Project, func() (*mqlScalewayProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.auditTrail.event", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
+func (c *mqlScalewayAuditTrailEvent) GetUser() *plugin.TValue[*mqlScalewayIamUser] {
+	return plugin.GetOrCompute[*mqlScalewayIamUser](&c.User, func() (*mqlScalewayIamUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.auditTrail.event", c.__id, "user")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayIamUser), nil
+			}
+		}
+
+		return c.user()
+	})
+}
+
+func (c *mqlScalewayAuditTrailEvent) GetApplication() *plugin.TValue[*mqlScalewayIamApplication] {
+	return plugin.GetOrCompute[*mqlScalewayIamApplication](&c.Application, func() (*mqlScalewayIamApplication, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.auditTrail.event", c.__id, "application")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayIamApplication), nil
+			}
+		}
+
+		return c.application()
 	})
 }

@@ -2,6 +2,19 @@
 # SPDX-License-Identifier: BUSL-1.1
 
 scaleway 14.0.0
+scaleway.auditTrail.event 14.1.1
+scaleway.auditTrail.event.application 14.1.1
+scaleway.auditTrail.event.id 14.1.1
+scaleway.auditTrail.event.locality 14.1.1
+scaleway.auditTrail.event.methodName 14.1.1
+scaleway.auditTrail.event.productName 14.1.1
+scaleway.auditTrail.event.project 14.1.1
+scaleway.auditTrail.event.recordedAt 14.1.1
+scaleway.auditTrail.event.serviceName 14.1.1
+scaleway.auditTrail.event.sourceIp 14.1.1
+scaleway.auditTrail.event.statusCode 14.1.1
+scaleway.auditTrail.event.user 14.1.1
+scaleway.auditTrail.event.userAgent 14.1.1
 scaleway.iam.apiKey 14.0.0
 scaleway.iam.apiKey.accessKey 14.0.0
 scaleway.iam.apiKey.application 14.0.0
@@ -24,6 +37,7 @@ scaleway.iam.application.description 14.0.0
 scaleway.iam.application.editable 14.0.0
 scaleway.iam.application.groups 14.0.0
 scaleway.iam.application.id 14.0.0
+scaleway.iam.application.lastActivity 14.1.1
 scaleway.iam.application.managed 14.0.0
 scaleway.iam.application.name 14.0.0
 scaleway.iam.application.organization 14.0.0
@@ -76,6 +90,7 @@ scaleway.iam.user.email 14.0.0
 scaleway.iam.user.firstName 14.0.0
 scaleway.iam.user.groups 14.0.0
 scaleway.iam.user.id 14.0.0
+scaleway.iam.user.lastActivity 14.1.1
 scaleway.iam.user.lastLoginAt 14.0.0
 scaleway.iam.user.lastName 14.0.0
 scaleway.iam.user.locale 14.0.0
