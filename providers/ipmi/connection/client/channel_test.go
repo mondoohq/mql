@@ -66,14 +66,15 @@ func TestDecodeChannelAuthCapabilities(t *testing.T) {
 		},
 		{
 			// Without the extended-data flag the fourth byte is reserved,
-			// so neither connection-support bit may be reported even though
-			// the byte carries 0x03.
+			// so v2.0 may not be reported even though the byte carries 0x03.
+			// A controller that predates v2.0 speaks v1.5.
 			name: "v1.5 only channel ignores the extended byte",
 			data: []byte{0x01, 0x15, 0x00, 0x03},
 			want: ChannelAuthCapabilities{
 				AuthTypes:                       []string{"none", "md5", "password"},
 				PerMessageAuthenticationEnabled: true,
 				UserLevelAuthenticationEnabled:  true,
+				SupportsIpmi15:                  true,
 			},
 		},
 	}

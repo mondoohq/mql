@@ -45,12 +45,15 @@ func (c *IpmiClient) SOLConfig(channel uint8) (*SOLConfig, error) {
 
 	cfg := &SOLConfig{ChannelID: info.ID}
 	answered := false
+	var refusal error
 
 	if data, err := c.solConfigParam(channel, solParamEnable); err == nil {
 		if enabled, err := decodeSOLEnable(data); err == nil {
 			cfg.Enabled = enabled
 			answered = true
 		}
+	} else {
+		refusal = err
 	}
 
 	if data, err := c.solConfigParam(channel, solParamAuthentication); err == nil {
@@ -58,6 +61,8 @@ func (c *IpmiClient) SOLConfig(channel uint8) (*SOLConfig, error) {
 			cfg.Authentication = auth
 			answered = true
 		}
+	} else {
+		refusal = err
 	}
 
 	if data, err := c.solConfigParam(channel, solParamPayloadPort); err == nil {
@@ -65,10 +70,12 @@ func (c *IpmiClient) SOLConfig(channel uint8) (*SOLConfig, error) {
 			cfg.PayloadPort = port
 			answered = true
 		}
+	} else {
+		refusal = err
 	}
 
 	if !answered {
-		return nil, fmt.Errorf("ipmi: controller answered none of the Serial-over-LAN configuration parameters for channel %d", info.ID)
+		return nil, fmt.Errorf("ipmi: controller answered none of the Serial-over-LAN configuration parameters for channel %d: %w", info.ID, refusal)
 	}
 	return cfg, nil
 }

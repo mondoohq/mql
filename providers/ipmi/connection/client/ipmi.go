@@ -13,6 +13,9 @@ package client
 import (
 	"errors"
 	"fmt"
+	"net"
+	"strings"
+	"sync"
 
 	ipmiTransport "github.com/vmware/goipmi"
 )
@@ -30,6 +33,15 @@ type Connection struct {
 type IpmiClient struct {
 	*Connection
 	*ipmiTransport.Client
+
+	// sendLock serializes the requests of a session. The transport reads the
+	// next packet that arrives as the answer to the request it just sent, so
+	// two requests in flight would swap their answers.
+	sendLock sync.Mutex
+	// stale is set when a request timed out. Its answer may still arrive, and
+	// the transport would take it for the answer to the next request, so the
+	// session is replaced before anything else is sent.
+	stale bool
 }
 
 // NewIpmiClient is a high-level api to access the data of a Ipmi instance
@@ -38,16 +50,7 @@ func NewIpmiClient(c *Connection) (*IpmiClient, error) {
 		return nil, errors.New("no connection details provided")
 	}
 
-	pCfg := &ipmiTransport.Connection{
-		Hostname:  c.Hostname,
-		Path:      c.Path,
-		Port:      int(c.Port),
-		Username:  c.Username,
-		Password:  c.Password,
-		Interface: c.Interface,
-	}
-
-	p, err := ipmiTransport.NewClient(pCfg)
+	p, err := newTransport(c)
 	if err != nil {
 		return nil, err
 	}
@@ -58,24 +61,86 @@ func NewIpmiClient(c *Connection) (*IpmiClient, error) {
 	}, nil
 }
 
-type deviceIDReq struct{}
+func newTransport(c *Connection) (*ipmiTransport.Client, error) {
+	return ipmiTransport.NewClient(&ipmiTransport.Connection{
+		Hostname:  c.Hostname,
+		Path:      c.Path,
+		Port:      int(c.Port),
+		Username:  c.Username,
+		Password:  c.Password,
+		Interface: c.Interface,
+	})
+}
+
+// Send sends a request and decodes the answer into res. IPMI runs over UDP, so
+// a request or its answer can get lost: a request that times out is repeated
+// once, in a new session.
+func (c *IpmiClient) Send(req *ipmiTransport.Request, res ipmiTransport.Response) error {
+	c.sendLock.Lock()
+	defer c.sendLock.Unlock()
+
+	var err error
+	for range 2 {
+		if c.stale {
+			if reopenErr := c.reopen(); reopenErr != nil {
+				return fmt.Errorf("ipmi: could not reopen the session after a timeout: %w", reopenErr)
+			}
+		}
+		err = c.Client.Send(req, res)
+		if !isTimeout(err) {
+			return err
+		}
+		c.stale = true
+	}
+	return err
+}
+
+// reopen replaces the session with a new one on a new socket, which the late
+// answers to the old one cannot reach. It must be called with sendLock held.
+func (c *IpmiClient) reopen() error {
+	next, err := newTransport(c.Connection)
+	if err != nil {
+		return err
+	}
+	if err := next.Open(); err != nil {
+		_ = next.Close()
+		return err
+	}
+
+	// Closing waits for an answer from a controller that just failed to give
+	// one, so it must not hold up the retry.
+	old := c.Client
+	go func() { _ = old.Close() }()
+
+	c.Client = next
+	c.stale = false
+	return nil
+}
+
+// Close ends the session. A controller only holds a few sessions at a time, so
+// one that is left open can lock out the next login until it expires.
+func (c *IpmiClient) Close() error {
+	c.sendLock.Lock()
+	defer c.sendLock.Unlock()
+	return c.Client.Close()
+}
+
+func isTimeout(err error) bool {
+	var netErr net.Error
+	return errors.As(err, &netErr) && netErr.Timeout()
+}
 
 // 20.1 - Get Device IDCommand
 type deviceIDResp struct {
-	ipmiTransport.CompletionCode
-	DeviceID                      uint8
-	DeviceRevision                uint8
-	FirmwareRevision1             uint8 // Major Firmware Revision, binary encoded
-	FirmwareRevision2             uint8 // Minor Firmware Revision. BCD encoded.
-	IPMIVersion                   uint8
-	AdditionalDeviceSupport       uint8
-	ManufacturerID1               uint16 // the number is 20 bit
-	ManufacturerID2               uint8
-	ProductID                     uint16
-	AuxiliaryFirmwareInformation1 uint8 // optional Auxiliary Firmware Revision Information
-	AuxiliaryFirmwareInformation2 uint8
-	AuxiliaryFirmwareInformation3 uint8
-	AuxiliaryFirmwareInformation4 uint8
+	DeviceID                uint8
+	DeviceRevision          uint8
+	FirmwareRevision1       uint8 // Major Firmware Revision, binary encoded
+	FirmwareRevision2       uint8 // Minor Firmware Revision. BCD encoded.
+	IPMIVersion             uint8
+	AdditionalDeviceSupport uint8
+	ManufacturerID1         uint16 // the number is 20 bit
+	ManufacturerID2         uint8
+	ProductID               uint16
 }
 
 type DeviceID struct {
@@ -116,13 +181,11 @@ const (
 
 // DeviceID get the Device ID of the BMC
 func (c *IpmiClient) DeviceID() (*DeviceID, error) {
-	req := &ipmiTransport.Request{
-		ipmiTransport.NetworkFunctionApp,
-		ipmiTransport.CommandGetDeviceID,
-		&deviceIDReq{},
+	data, err := c.sendRaw(ipmiTransport.NetworkFunctionApp, ipmiTransport.CommandGetDeviceID, []byte{})
+	if err != nil {
+		return nil, err
 	}
-	res := &deviceIDResp{}
-	err := c.Client.Send(req, res)
+	res, err := decodeDeviceID(data)
 	if err != nil {
 		return nil, err
 	}
@@ -197,7 +260,7 @@ func (c *IpmiClient) ChassisStatus() (*ChassisStatus, error) {
 	}
 
 	res := &chassisStatusResponse{}
-	err := c.Client.Send(req, res)
+	err := c.Send(req, res)
 	if err != nil {
 		return nil, err
 	}
@@ -253,7 +316,7 @@ func (c *IpmiClient) ChassisSystemBootOptions() (*ChassisSystemBootOptions, erro
 	}
 
 	res := &ipmiTransport.SystemBootOptionsResponse{}
-	err := c.Client.Send(req, res)
+	err := c.Send(req, res)
 	if err != nil {
 		return nil, err
 	}
@@ -290,55 +353,29 @@ func (c *IpmiClient) ChassisSystemBootOptions() (*ChassisSystemBootOptions, erro
 
 const CommandGetUUID = ipmiTransport.Command(0x37)
 
-type DeviceGuidRequest struct{}
-
-type DeviceGuidResponse struct {
-	ipmiTransport.CompletionCode
-	Guid1        uint8
-	Guid2        uint8
-	Guid3        uint8
-	Guid4        uint8
-	Guid5        uint8
-	Guid6        uint8
-	ClockSeqLow  uint8
-	ClockSeqHigh uint8
-	TimeHigh     uint8
-	TimeMid      uint8
-	TimeLow      uint16
-}
-
 type DeviceGUID struct {
 	GUID string
 }
 
-// Device GUID - 20.8 Get Device GUID Command
-func (c *IpmiClient) DeviceGUID() (*DeviceGUID, error) {
-	req := &ipmiTransport.Request{
-		// NOTE we use the FunctionApp here
-		ipmiTransport.NetworkFunctionApp,
-		CommandGetUUID,
-		&DeviceGuidRequest{},
-	}
+// guidLength is the size of the system GUID (section 20.8).
+const guidLength = 16
 
-	res := &DeviceGuidResponse{}
-	err := c.Client.Send(req, res)
+// DeviceGUID returns the GUID of the controller, as the hex digits of its 16
+// bytes in the order the controller sends them. Vendors disagree on the byte
+// order, so it is not rendered as a UUID.
+func (c *IpmiClient) DeviceGUID() (*DeviceGUID, error) {
+	data, err := c.sendRaw(ipmiTransport.NetworkFunctionApp, CommandGetUUID, []byte{})
 	if err != nil {
 		return nil, err
 	}
+	if len(data) < guidLength {
+		return nil, fmt.Errorf("ipmi: short system GUID response, expected at least %d bytes, got %d", guidLength, len(data))
+	}
+	return &DeviceGUID{GUID: fmt.Sprintf("%X", data[:guidLength])}, nil
+}
 
-	// guid dump mode
-	// TODO: handle RFC4122 GUID, SMBIOS UUID
-	// TODO: try to extract timestamp too
-	guid := ""
-	guid += fmt.Sprintf("%02X", res.Guid1)
-	guid += fmt.Sprintf("%02X", res.Guid2)
-	guid += fmt.Sprintf("%02X", res.Guid3)
-	guid += fmt.Sprintf("%02X", res.Guid4)
-	guid += fmt.Sprintf("%02X", res.Guid5)
-	guid += fmt.Sprintf("%02X", res.Guid6)
-
-	// use dump mode
-	return &DeviceGUID{
-		GUID: guid,
-	}, nil
+// IsSet reports whether the GUID identifies the controller. One that was never
+// programmed reads as all zeros or all ones, on every server of its kind.
+func (g *DeviceGUID) IsSet() bool {
+	return strings.Trim(g.GUID, "0") != "" && strings.Trim(g.GUID, "F") != ""
 }

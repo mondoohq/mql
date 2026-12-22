@@ -5,12 +5,21 @@ package connection
 
 import (
 	"errors"
+	"net"
+	"strconv"
 	"sync"
 
+	"github.com/rs/zerolog/log"
+	ipmiTransport "github.com/vmware/goipmi"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
 	impi_client "go.mondoo.com/mql/providers/ipmi/connection/client"
+)
+
+const (
+	defaultPort      = 623
+	platformIDPrefix = "//platformid.api.mondoo.app/runtime/ipmi/"
 )
 
 type IpmiConnection struct {
@@ -20,7 +29,7 @@ type IpmiConnection struct {
 	//  custom connection fields
 	client   *impi_client.IpmiClient
 	guidLock sync.Mutex
-	guid     string
+	guid     *impi_client.DeviceGUID
 }
 
 func NewIpmiConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*IpmiConnection, error) {
@@ -37,7 +46,7 @@ func NewIpmiConnection(id uint32, asset *inventory.Asset, conf *inventory.Config
 
 	port := conf.Port
 	if port == 0 {
-		port = 623
+		port = defaultPort
 	}
 
 	// search for password secret
@@ -59,6 +68,7 @@ func NewIpmiConnection(id uint32, asset *inventory.Asset, conf *inventory.Config
 
 	err = client.Open()
 	if err != nil {
+		_ = client.Close()
 		return nil, err
 	}
 
@@ -78,27 +88,54 @@ func (c *IpmiConnection) Client() *impi_client.IpmiClient {
 	return c.client
 }
 
+// Close ends the session with the controller.
+func (c *IpmiConnection) Close() {
+	if err := c.client.Close(); err != nil {
+		log.Debug().Err(err).Msg("ipmi: could not close the session")
+	}
+}
+
+// Identifier returns the platform ID of the controller. It is built from the
+// GUID, or from the address for a controller that has none.
 func (c *IpmiConnection) Identifier() (string, error) {
-	guid, err := c.Guid()
+	guid, err := c.deviceGUID()
+	if err != nil {
+		// Get System GUID is optional. Any other failure says nothing about
+		// the controller, and another ID would turn it into a second asset.
+		var code ipmiTransport.CompletionCode
+		if !errors.As(err, &code) {
+			return "", err
+		}
+	} else if guid.IsSet() {
+		return platformIDPrefix + "deviceid/" + guid.GUID, nil
+	}
+
+	host := c.Conf.Host
+	if c.Conf.Port != 0 && c.Conf.Port != defaultPort {
+		host = net.JoinHostPort(host, strconv.Itoa(int(c.Conf.Port)))
+	}
+	return platformIDPrefix + "host/" + host, nil
+}
+
+// Guid returns the GUID of the controller.
+func (c *IpmiConnection) Guid() (string, error) {
+	guid, err := c.deviceGUID()
 	if err != nil {
 		return "", err
 	}
-	return "//platformid.api.mondoo.app/runtime/ipmi/deviceid/" + guid, nil
+	return guid.GUID, nil
 }
 
-func (c *IpmiConnection) Guid() (string, error) {
+func (c *IpmiConnection) deviceGUID() (*impi_client.DeviceGUID, error) {
 	c.guidLock.Lock()
 	defer c.guidLock.Unlock()
 
-	if c.guid != "" {
-		return c.guid, nil
+	if c.guid == nil {
+		guid, err := c.client.DeviceGUID()
+		if err != nil {
+			return nil, err
+		}
+		c.guid = guid
 	}
-
-	resp, err := c.client.DeviceGUID()
-	if err != nil {
-		return "", err
-	}
-
-	c.guid = resp.GUID
 	return c.guid, nil
 }
