@@ -487,8 +487,14 @@ postgresdb.hbaRule @defaults("type authMethod") {
   // Roles the rule applies to
   userNames []string
   // Client address the rule matches
+  //
+  // An IP address without its prefix length, which netmask holds, a host name,
+  // or all, samehost, or samenet. Empty for local rules.
   address string
   // Netmask for the client address
+  //
+  // For example 255.0.0.0 for a rule on 10.0.0.0/8. Empty when address is not
+  // an IP address.
   netmask string
   // Authentication method, for example scram-sha-256, md5, peer, ldap, or trust
   authMethod string
