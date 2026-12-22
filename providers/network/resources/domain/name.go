@@ -4,6 +4,7 @@
 package domain
 
 import (
+	"net"
 	"net/url"
 	"strconv"
 	"strings"
@@ -27,7 +28,16 @@ type Name struct {
 
 // Parse mirrors net/url.Parse except instead it returns
 // a tld.URL, which contains extra fields.
+//
+// An IP address has no domain: Parse returns it as the Host, with the port when
+// one is given, and leaves the domain fields empty.
 func Parse(fqdn string) (Name, error) {
+	// A bare IPv6 address is not a valid URL host: its last group would be
+	// read as a port.
+	if ip := net.ParseIP(strings.TrimSuffix(strings.TrimPrefix(fqdn, "["), "]")); ip != nil {
+		return Name{Host: ip.String()}, nil
+	}
+
 	// check if fqdn has a scheme otherwise go does not parse the host properly
 	if !strings.Contains(fqdn, "//") {
 		fqdn = "//" + fqdn
@@ -41,6 +51,9 @@ func Parse(fqdn string) (Name, error) {
 		return Name{}, nil
 	}
 	host, port := SplitHostPort(url.Host)
+	if ip := net.ParseIP(host); ip != nil {
+		return Name{Host: ip.String(), Port: port}, nil
+	}
 
 	// effective top-level domain + one label
 	etldplusone, err := publicsuffix.EffectiveTLDPlusOne(host)
