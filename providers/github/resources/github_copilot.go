@@ -7,6 +7,7 @@ import (
 	"context"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/cockroachdb/errors"
@@ -265,6 +266,90 @@ func newMqlCopilotSeat(runtime *plugin.Runtime, orgLogin string, seat *github.Co
 		args["user"] = llx.NilData
 	}
 	return CreateResource(runtime, "github.organization.copilot.seat", args)
+}
+
+// copilotSpace is one entry of GET /orgs/{org}/copilot-spaces. go-github's
+// CopilotSpace also decodes general_instructions and the text of attached
+// resources, which must never reach a scan.
+type copilotSpace struct {
+	ID          int64             `json:"id"`
+	Number      int64             `json:"number"`
+	Name        string            `json:"name"`
+	Description *string           `json:"description"`
+	BaseRole    *string           `json:"base_role"`
+	Creator     *github.User      `json:"creator"`
+	CreatedAt   *github.Timestamp `json:"created_at"`
+	UpdatedAt   *github.Timestamp `json:"updated_at"`
+}
+
+func getCopilotSpaces(ctx context.Context, client *github.Client, orgLogin string) ([]*copilotSpace, error) {
+	return collectCursorPages(func(after string) ([]*copilotSpace, *github.Response, error) {
+		query := url.Values{"per_page": {strconv.Itoa(paginationPerPage)}}
+		if after != "" {
+			query.Set("after", after)
+		}
+		var page struct {
+			Spaces []*copilotSpace `json:"spaces"`
+		}
+		resp, err := doRawJSON(ctx, client, "orgs/"+url.PathEscape(orgLogin)+"/copilot-spaces?"+query.Encode(), &page)
+		return page.Spaces, resp, err
+	})
+}
+
+type mqlGithubOrganizationCopilotSpaceInternal struct {
+	cacheCreator *github.User
+}
+
+func copilotSpaceArgs(orgLogin string, space *copilotSpace) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":        llx.StringData("github.organization.copilotSpace/" + orgLogin + "/" + strconv.FormatInt(space.Number, 10)),
+		"id":          llx.IntData(space.ID),
+		"number":      llx.IntData(space.Number),
+		"name":        llx.StringData(space.Name),
+		"description": llx.StringDataPtr(space.Description),
+		"baseRole":    llx.StringDataPtr(space.BaseRole),
+		"createdAt":   llx.TimeDataPtr(githubTimestamp(space.CreatedAt)),
+		"updatedAt":   llx.TimeDataPtr(githubTimestamp(space.UpdatedAt)),
+	}
+}
+
+func (g *mqlGithubOrganization) copilotSpaces() ([]any, error) {
+	conn := g.MqlRuntime.Connection.(*connection.GithubConnection)
+	if g.Login.Error != nil {
+		return nil, g.Login.Error
+	}
+	orgLogin := g.Login.Data
+
+	spaces, err := getCopilotSpaces(conn.Context(), conn.Client(), orgLogin)
+	if err != nil {
+		if githubForbidden(err) {
+			return nil, llx.Forbidden(err)
+		}
+		if githubNotAvailable(err) {
+			log.Debug().Err(err).Str("org", orgLogin).Msg("Copilot Spaces are not available")
+			g.CopilotSpaces.State = plugin.StateIsSet | plugin.StateIsNull
+			return nil, nil
+		}
+		return nil, err
+	}
+
+	res := make([]any, 0, len(spaces))
+	for _, space := range spaces {
+		if space == nil {
+			continue
+		}
+		r, err := CreateResource(g.MqlRuntime, "github.organization.copilotSpace", copilotSpaceArgs(orgLogin, space))
+		if err != nil {
+			return nil, err
+		}
+		r.(*mqlGithubOrganizationCopilotSpace).cacheCreator = space.Creator
+		res = append(res, r)
+	}
+	return res, nil
+}
+
+func (g *mqlGithubOrganizationCopilotSpace) createdBy() (*mqlGithubUser, error) {
+	return embeddedUser(g.MqlRuntime, g.cacheCreator, &g.CreatedBy)
 }
 
 func (g *mqlGithubRepositoryCopilotCloudAgent) id() (string, error) {

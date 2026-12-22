@@ -4,12 +4,15 @@
 package resources
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 
 	"github.com/google/go-github/v93/github"
 	"github.com/rs/zerolog/log"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers/github/connection"
@@ -111,4 +114,83 @@ func (g *mqlGithubWorkflow) file() (*mqlGithubFile, error) {
 		return nil, err
 	}
 	return newMqlGithubFile(g.MqlRuntime, ownerLogin, repoName, fileContent)
+}
+
+// github.workflow.run
+
+type mqlGithubWorkflowRunInternal struct {
+	cacheActor           *github.User
+	cacheTriggeringActor *github.User
+}
+
+// getLastScheduledRun returns the newest run of the workflow that a schedule
+// started, or nil when there is none. GitHub lists runs newest first.
+func getLastScheduledRun(ctx context.Context, client *github.Client, owner, repo string, workflowID int64) (*github.WorkflowRun, error) {
+	runs, _, err := client.Actions.ListWorkflowRunsByID(ctx, owner, repo, workflowID, &github.ListWorkflowRunsOptions{
+		Event:       "schedule",
+		ListOptions: github.ListOptions{PerPage: 1},
+	})
+	if err != nil {
+		err = fmt.Errorf("cannot read the scheduled runs of workflow %d in %s/%s: %w", workflowID, owner, repo, err)
+		switch {
+		case githubForbidden(err):
+			return nil, llx.Forbidden(err)
+		case githubNotAvailable(err):
+			// The workflow was listed, so a 404 is not "it never ran".
+			return nil, llx.NotFound(err)
+		}
+		return nil, err
+	}
+	if runs == nil || len(runs.WorkflowRuns) == 0 {
+		return nil, nil
+	}
+	return runs.WorkflowRuns[0], nil
+}
+
+func workflowRunArgs(run *github.WorkflowRun) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":       llx.StringData("github.workflow.run/" + strconv.FormatInt(run.GetID(), 10)),
+		"id":         llx.IntData(run.GetID()),
+		"event":      llx.StringDataPtr(run.Event),
+		"attempt":    llx.IntDataPtr(run.RunAttempt),
+		"status":     llx.StringDataPtr(run.Status),
+		"conclusion": llx.StringDataPtr(run.Conclusion),
+		"createdAt":  llx.TimeDataPtr(githubTimestamp(run.CreatedAt)),
+		"startedAt":  llx.TimeDataPtr(githubTimestamp(run.RunStartedAt)),
+	}
+}
+
+func (g *mqlGithubWorkflow) lastScheduledRun() (*mqlGithubWorkflowRun, error) {
+	if g.Id.Error != nil {
+		return nil, g.Id.Error
+	}
+	owner, repo, ok := strings.Cut(g.repositoryFullName, "/")
+	if !ok {
+		return nil, errors.New("repositoryFullName is not set")
+	}
+	conn := g.MqlRuntime.Connection.(*connection.GithubConnection)
+	run, err := getLastScheduledRun(conn.Context(), conn.Client(), owner, repo, g.Id.Data)
+	if err != nil {
+		return nil, err
+	}
+	if run == nil {
+		g.LastScheduledRun.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	r, err := CreateResource(g.MqlRuntime, "github.workflow.run", workflowRunArgs(run))
+	if err != nil {
+		return nil, err
+	}
+	mqlRun := r.(*mqlGithubWorkflowRun)
+	mqlRun.cacheActor = run.Actor
+	mqlRun.cacheTriggeringActor = run.TriggeringActor
+	return mqlRun, nil
+}
+
+func (g *mqlGithubWorkflowRun) actor() (*mqlGithubUser, error) {
+	return embeddedUser(g.MqlRuntime, g.cacheActor, &g.Actor)
+}
+
+func (g *mqlGithubWorkflowRun) triggeringActor() (*mqlGithubUser, error) {
+	return embeddedUser(g.MqlRuntime, g.cacheTriggeringActor, &g.TriggeringActor)
 }
