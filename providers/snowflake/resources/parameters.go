@@ -53,6 +53,8 @@ type mqlSnowflakeAccountInternal struct {
 	cachedNetworkRuleIndex   memoIndex[*mqlSnowflakeNetworkRule]
 	cachedSecretIndex        memoIndex[*mqlSnowflakeSecret]
 
+	cachedNotificationIntegrationIndex memoIndex[*mqlSnowflakeNotificationIntegration]
+
 	policyAttachmentsOnce      sync.Once
 	cachedPolicyAttachments    *policyAttachments
 	cachedPolicyAttachmentsErr error

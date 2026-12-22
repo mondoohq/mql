@@ -36,6 +36,15 @@ func isAccessDenied(err error) bool {
 	return sfErr.SQLState == sqlStateInsufficientPrivilege
 }
 
+// classifySnowflakeError marks a privilege refusal as Forbidden and returns any
+// other error unchanged.
+func classifySnowflakeError(err error) error {
+	if isAccessDenied(err) {
+		return llx.Forbidden(err)
+	}
+	return err
+}
+
 // snowflakeErrNoWarehouse is Snowflake error 000606, "No active warehouse
 // selected in the current session", taken from Snowflake's error reference and
 // not measured here. Account usage views run on a warehouse, so a connection
