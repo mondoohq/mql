@@ -23033,6 +23033,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.rds.dbcluster.engineVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRdsDbcluster).GetEngineVersion()).ToDataRes(types.String)
 	},
+	"aws.rds.dbcluster.engineStandardSupportEndsAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRdsDbcluster).GetEngineStandardSupportEndsAt()).ToDataRes(types.Time)
+	},
 	"aws.rds.dbcluster.publiclyAccessible": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRdsDbcluster).GetPubliclyAccessible()).ToDataRes(types.Bool)
 	},
@@ -23368,6 +23371,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.rds.dbinstance.engineVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRdsDbinstance).GetEngineVersion()).ToDataRes(types.String)
+	},
+	"aws.rds.dbinstance.engineStandardSupportEndsAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRdsDbinstance).GetEngineStandardSupportEndsAt()).ToDataRes(types.Time)
 	},
 	"aws.rds.dbinstance.securityGroups": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRdsDbinstance).GetSecurityGroups()).ToDataRes(types.Array(types.Resource("aws.ec2.securitygroup")))
@@ -75044,6 +75050,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsRdsDbcluster).EngineVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"aws.rds.dbcluster.engineStandardSupportEndsAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRdsDbcluster).EngineStandardSupportEndsAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 	"aws.rds.dbcluster.publiclyAccessible": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsRdsDbcluster).PubliclyAccessible, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -75498,6 +75508,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.rds.dbinstance.engineVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsRdsDbinstance).EngineVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rds.dbinstance.engineStandardSupportEndsAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRdsDbinstance).EngineStandardSupportEndsAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"aws.rds.dbinstance.securityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -179590,7 +179604,7 @@ func (c *mqlAwsSqsQueue) GetRedriveAllowPolicy() *plugin.TValue[any] {
 type mqlAwsRds struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlAwsRdsInternal it will be used here
+	mqlAwsRdsInternal
 	Instances                    plugin.TValue[[]any]
 	Clusters                     plugin.TValue[[]any]
 	Snapshots                    plugin.TValue[[]any]
@@ -180277,6 +180291,7 @@ type mqlAwsRdsDbcluster struct {
 	ClusterDbInstanceClass             plugin.TValue[string]
 	Engine                             plugin.TValue[string]
 	EngineVersion                      plugin.TValue[string]
+	EngineStandardSupportEndsAt        plugin.TValue[*time.Time]
 	PubliclyAccessible                 plugin.TValue[bool]
 	MultiAZ                            plugin.TValue[bool]
 	DeletionProtection                 plugin.TValue[bool]
@@ -180482,6 +180497,12 @@ func (c *mqlAwsRdsDbcluster) GetEngine() *plugin.TValue[string] {
 
 func (c *mqlAwsRdsDbcluster) GetEngineVersion() *plugin.TValue[string] {
 	return &c.EngineVersion
+}
+
+func (c *mqlAwsRdsDbcluster) GetEngineStandardSupportEndsAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.EngineStandardSupportEndsAt, func() (*time.Time, error) {
+		return c.engineStandardSupportEndsAt()
+	})
 }
 
 func (c *mqlAwsRdsDbcluster) GetPubliclyAccessible() *plugin.TValue[bool] {
@@ -181155,6 +181176,7 @@ type mqlAwsRdsDbinstance struct {
 	DbInstanceIdentifier               plugin.TValue[string]
 	Engine                             plugin.TValue[string]
 	EngineVersion                      plugin.TValue[string]
+	EngineStandardSupportEndsAt        plugin.TValue[*time.Time]
 	SecurityGroups                     plugin.TValue[[]any]
 	Status                             plugin.TValue[string]
 	AutoMinorVersionUpgrade            plugin.TValue[bool]
@@ -181396,6 +181418,12 @@ func (c *mqlAwsRdsDbinstance) GetEngine() *plugin.TValue[string] {
 
 func (c *mqlAwsRdsDbinstance) GetEngineVersion() *plugin.TValue[string] {
 	return &c.EngineVersion
+}
+
+func (c *mqlAwsRdsDbinstance) GetEngineStandardSupportEndsAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.EngineStandardSupportEndsAt, func() (*time.Time, error) {
+		return c.engineStandardSupportEndsAt()
+	})
 }
 
 func (c *mqlAwsRdsDbinstance) GetSecurityGroups() *plugin.TValue[[]any] {

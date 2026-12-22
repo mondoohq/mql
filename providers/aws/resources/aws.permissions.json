@@ -1,7 +1,7 @@
 {
   "provider": "aws",
   "version": "14.30.0",
-  "generated_at": "2026-12-21T20:54:20-08:00",
+  "generated_at": "2026-12-21T21:01:48-08:00",
   "permissions": [
     "access-analyzer:GetFinding",
     "access-analyzer:ListAnalyzers",
@@ -1048,6 +1048,7 @@
     "rds:DescribeDBClusters",
     "rds:DescribeDBInstanceAutomatedBackups",
     "rds:DescribeDBInstances",
+    "rds:DescribeDBMajorEngineVersions",
     "rds:DescribeDBParameterGroups",
     "rds:DescribeDBParameters",
     "rds:DescribeDBProxies",
@@ -7999,6 +8000,12 @@
       "service": "rds",
       "action": "DescribeDBInstances",
       "source_file": "aws_rds.go"
+    },
+    {
+      "permission": "rds:DescribeDBMajorEngineVersions",
+      "service": "rds",
+      "action": "DescribeDBMajorEngineVersions",
+      "source_file": "aws_rds_engine_support.go"
     },
     {
       "permission": "rds:DescribeDBParameterGroups",

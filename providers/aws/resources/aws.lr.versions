@@ -11752,6 +11752,7 @@ aws.rds.dbcluster.endpoint 11.15.2
 aws.rds.dbcluster.engine 11.15.2
 aws.rds.dbcluster.engineLifecycleSupport 11.15.2
 aws.rds.dbcluster.engineMode 11.15.2
+aws.rds.dbcluster.engineStandardSupportEndsAt 14.30.1
 aws.rds.dbcluster.engineVersion 11.15.2
 aws.rds.dbcluster.exposure 13.40.2
 aws.rds.dbcluster.globalCluster 13.21.4
@@ -11834,6 +11835,7 @@ aws.rds.dbinstance.enabledCloudwatchLogsExports 11.15.2
 aws.rds.dbinstance.endpoint 11.15.2
 aws.rds.dbinstance.engine 11.15.2
 aws.rds.dbinstance.engineLifecycleSupport 11.15.2
+aws.rds.dbinstance.engineStandardSupportEndsAt 14.30.1
 aws.rds.dbinstance.engineVersion 11.15.2
 aws.rds.dbinstance.enhancedMonitoringResourceArn 11.15.2
 aws.rds.dbinstance.exposure 13.37.1

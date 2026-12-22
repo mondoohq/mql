@@ -17753,6 +17753,12 @@ aws.rds.dbcluster @defaults("id region engine engineVersion") {
   engine string
   // Version of the database engine for this DB cluster
   engineVersion string
+  // Date standard support for the engine's major version ends
+  //
+  // Set for RDS for MySQL, MariaDB and PostgreSQL, and for Aurora MySQL and
+  // Aurora PostgreSQL. After this date, MySQL and PostgreSQL versions move to
+  // paid Extended Support. Null when AWS publishes no date for the version.
+  engineStandardSupportEndsAt() time
   // Whether the cluster is publicly accessible. Note: This will only return a value for non-Aurora Multi-AZ DB clusters
   publiclyAccessible bool
   // Whether the cluster is a Multi-AZ deployment
@@ -18049,6 +18055,12 @@ aws.rds.dbinstance @defaults("id region engine engineVersion") {
   engine string
   // Version of the database engine for this database instance
   engineVersion string
+  // Date standard support for the engine's major version ends
+  //
+  // Set for RDS for MySQL, MariaDB and PostgreSQL, and for Aurora MySQL and
+  // Aurora PostgreSQL. After this date, MySQL and PostgreSQL versions move to
+  // paid Extended Support. Null when AWS publishes no date for the version.
+  engineStandardSupportEndsAt() time
   // List of VPC security group elements that the database instance belongs to
   securityGroups() []aws.ec2.securitygroup
   // Current state of this database
