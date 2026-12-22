@@ -59,15 +59,28 @@ func TestSanitizeConnURIUnencodedPassword(t *testing.T) {
 		// Measured: accepted by CREATE SUBSCRIPTION on PostgreSQL 18, 2026-12-21.
 		"postgresql://rep:not?real@h.example.com/x": "postgresql://rep:REDACTED@h.example.com/x",
 
-		// Synthetic: passwords libpq would read differently, and strings
-		// without a password that must stay as they are.
-		"postgresql://rep:not/real@h.example.com/x":         "postgresql://rep:REDACTED@h.example.com/x",
-		"postgresql://rep:not/re?al@h.example.com/x":        "postgresql://rep:REDACTED@h.example.com/x",
+		// Synthetic: passwords that were not encoded.
+		"postgresql://rep:not/real@h.example.com/x":         "postgresql://rep:REDACTED",
+		"postgresql://rep:123/real@h.example.com/x":         "postgresql://rep:REDACTED",
+		"postgresql://rep:not/re?al@h.example.com/x":        "postgresql://rep:REDACTED",
 		"postgresql://rep:not@real@h.example.com/x?a=b@c":   "postgresql://rep:REDACTED@h.example.com/x?a=b@c",
+		"postgresql://rep:not@re?al@h.example.com/x":        "postgresql://rep:REDACTED@re?REDACTED",
 		"postgresql://rep:not?real@h/x?sslpassword=notreal": "postgresql://rep:REDACTED@h/x?sslpassword=REDACTED",
-		"postgresql://h.example.com/x?user=a@b":             "postgresql://h.example.com/x?user=a@b",
-		"postgresql://h.example.com:5432/x":                 "postgresql://h.example.com:5432/x",
-		"postgresql://rep@h.example.com:5432/x?":            "postgresql://rep@h.example.com:5432/x?",
+
+		// Synthetic: an '@' in the query does not start a host, and the secret
+		// behind it is still found.
+		"postgresql://h:5432/x?user=a@b&password=s":      "postgresql://h:5432/x?user=a@b&password=REDACTED",
+		"postgresql://h:5432/x?password=a@b":             "postgresql://h:5432/x?password=REDACTED",
+		"postgresql://h:1,i:2/x?user=a@b&password=s":     "postgresql://h:1,i:2/x?user=a@b&password=REDACTED",
+		"postgresql://[2001:db8::1]:5432/x?password=a@b": "postgresql://[2001:db8::1]:5432/x?password=REDACTED",
+		"postgresql://[2001:db8::1]/x?password=a@b":      "postgresql://[2001:db8::1]/x?password=REDACTED",
+		"postgresql://u:not?real@[2001:db8::1]:5432/x":   "postgresql://u:REDACTED@[2001:db8::1]:5432/x",
+
+		// Synthetic: nothing to hide.
+		"postgresql://h.example.com/x?user=a@b":  "postgresql://h.example.com/x?user=a@b",
+		"postgresql://h.example.com:5432/x":      "postgresql://h.example.com:5432/x",
+		"postgresql://h.example.com:5432":        "postgresql://h.example.com:5432",
+		"postgresql://rep@h.example.com:5432/x?": "postgresql://rep@h.example.com:5432/x?",
 	} {
 		assert.Equal(t, want, sanitizeConnInfo(in))
 	}

@@ -405,29 +405,40 @@ func sanitizeConnKeywords(s string) string {
 // in a connection URI without its scheme, or -1 for at when there is none.
 //
 // libpq ends the userinfo at the first '@' unless a '/' comes first, so a
-// password can contain a raw '?'. Two spellings libpq reads differently are
-// redacted as well, since they come from a password that was not encoded:
-// further '@' in the host, and a '/' between the ':' and the '@'.
-func connURIPassword(rest string) (colon, at int) {
-	at = -1
-	switch end := strings.IndexAny(rest, "@/"); {
-	case end < 0:
-		return -1, -1
-	case rest[end] == '@':
+// password can contain a raw '?'. Further '@' before the end of the host come
+// from a password that was not encoded, and count as part of it.
+//
+// ok is false when a '/' comes first but the text before it is not a host with
+// an optional port, or the database name has an '@': that is a password with a
+// raw '/', and nothing after the ':' can be told apart from it.
+func connURIPassword(rest string) (colon, at int, ok bool) {
+	end := strings.IndexAny(rest, "@/")
+	if end < 0 {
+		end = len(rest)
+	}
+	colon = strings.IndexByte(rest[:end], ':')
+	if colon < 0 {
+		return -1, -1, true
+	}
+	if end < len(rest) && rest[end] == '@' {
 		host := len(rest)
 		if i := strings.IndexAny(rest[end:], "/?"); i >= 0 {
 			host = end + i
 		}
-		at = strings.LastIndexByte(rest[:host], '@')
-		colon = strings.IndexByte(rest[:at], ':')
-	default:
-		at = strings.LastIndexByte(rest, '@')
-		colon = strings.IndexByte(rest[:end], ':')
+		return colon, strings.LastIndexByte(rest[:host], '@'), true
 	}
-	if colon < 0 {
-		return -1, -1
+	hosts, _, _ := strings.Cut(rest[:end], "?")
+	database, _, _ := strings.Cut(rest[end:], "?")
+	for _, host := range strings.Split(hosts, ",") {
+		// an IPv6 address is in brackets
+		if i := strings.LastIndexByte(host, ']'); i >= 0 {
+			host = host[i+1:]
+		}
+		if _, port, found := strings.Cut(host, ":"); found && strings.Trim(port, "0123456789") != "" {
+			return colon, -1, false
+		}
 	}
-	return colon, at
+	return colon, -1, !strings.Contains(database, "@")
 }
 
 // sanitizeConnURI redacts the userinfo password and secret query parameters
@@ -435,7 +446,11 @@ func connURIPassword(rest string) (colon, at int) {
 func sanitizeConnURI(s string) string {
 	schemeEnd := strings.Index(s, "://") + len("://")
 	rest := s[schemeEnd:]
-	if colon, at := connURIPassword(rest); at >= 0 {
+	colon, at, ok := connURIPassword(rest)
+	if !ok {
+		return s[:schemeEnd] + rest[:colon+1] + redactedValue
+	}
+	if at >= 0 {
 		rest = rest[:colon+1] + redactedValue + rest[at:]
 	}
 	query, hasQuery := "", false
@@ -452,8 +467,13 @@ func sanitizeConnURI(s string) string {
 		if err != nil {
 			key = rawKey
 		}
-		if isSecretKey(key) || (err != nil && hasValue) {
+		switch {
+		case isSecretKey(key) || (err != nil && hasValue):
 			params[i] = rawKey + "=" + redactedValue
+		case !hasValue && param != "":
+			// libpq rejects this; it can be part of a password that was
+			// not encoded
+			params[i] = redactedValue
 		}
 	}
 	return out + "?" + strings.Join(params, "&")
