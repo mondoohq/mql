@@ -942,7 +942,7 @@ const aixNginxBuild = "nginx version: nginx/1.29.7\nbuilt by gcc 10.3.0 (GCC) \n
 // Fails if installedNginxBuildOutput only runs nginx by bare name, or runs a
 // binary runnable refuses.
 func TestInstalledNginxBuildOutputAix(t *testing.T) {
-	rt := aixRuntime(t, nil, nil, map[string]string{"/opt/freeware/sbin/nginx -V 2>&1": aixNginxBuild})
+	rt := aixRuntime(t, map[string]string{"/opt/freeware/sbin/nginx": "\x01\xf7"}, nil, map[string]string{"/opt/freeware/sbin/nginx -V 2>&1": aixNginxBuild})
 	conn := rt.Connection.(shared.Connection)
 	assert.Equal(t, aixNginxBuild, installedNginxBuildOutput(conn, func(string) bool { return true }))
 	assert.Empty(t, installedNginxBuildOutput(conn, func(string) bool { return false }), "a binary the scan may not run")

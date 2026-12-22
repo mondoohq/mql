@@ -227,6 +227,7 @@ func TestMariadbConf_ReadsServerDefaultsWhereverTheBinaryIs(t *testing.T) {
 // to their settings. /etc/my.cnf links to /opt/freeware/etc/my.cnf.
 // Measured: AIX 7.3 TL4 SP2 (7300-04-02-2633), 2026-12-05.
 var aixMariadbFiles = map[string]string{
+	"/opt/freeware/libexec/mysqld":          "\x01\xf7", // the XCOFF64 magic number
 	"/opt/freeware/etc/my.cnf":              "[client-server]\n!includedir /opt/freeware/etc/my.cnf.d\n[server]\n[client]\n",
 	"/etc/my.cnf":                           "[client-server]\n!includedir /opt/freeware/etc/my.cnf.d\n[server]\n[client]\n",
 	"/opt/freeware/etc/my.cnf.d/client.cnf": "[client]\nsocket=/opt/freeware/var/lib/mysql/mysql.sock\n[client-mariadb]\n",

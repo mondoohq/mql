@@ -706,6 +706,7 @@ func versionRuntime(t *testing.T, binary, command, banner string) *plugin.Runtim
 			Family: []string{"debian", "linux", "unix"},
 		},
 	}
+	ls, lsOut := rootOwnedLs(binary)
 	conn, err := mock.New(0, asset, mock.WithData(&mock.TomlData{
 		Files: map[string]*mock.MockFileData{
 			binary: {
@@ -716,6 +717,7 @@ func versionRuntime(t *testing.T, binary, command, banner string) *plugin.Runtim
 		Commands: map[string]*mock.Command{
 			command: {Command: command, Stdout: banner + "\n"},
 			"id -u": {Command: "id -u", Stdout: "0\n"},
+			ls:      {Command: ls, Stdout: lsOut},
 		},
 	}))
 	require.NoError(t, err)
@@ -809,6 +811,8 @@ func solarisSideBySideRuntime(t *testing.T, ps string, stat map[string]mock.File
 		files[bin] = &mock.MockFileData{Path: bin, Content: binaryStrings(banner), StatData: stat[bin]}
 		cmd := bin + " --version"
 		commands[cmd] = &mock.Command{Command: cmd, Stdout: banner + "\n"}
+		ls, lsOut := rootOwnedLs(bin)
+		commands[ls] = &mock.Command{Command: ls, Stdout: lsOut}
 	}
 	asset := &inventory.Asset{
 		Platform: &inventory.Platform{Name: "solaris", Family: []string{"solaris", "unix"}},
