@@ -33,6 +33,12 @@ type Binary struct {
 	// read from its installation when the command lines were read, instead of
 	// from the file at Path.
 	Hosted *Identity
+	// Digest is the lower-case hex SHA-256 of the file at Path of a hosted
+	// entry, taken from the bytes the entry was proven from, through the handle
+	// that read them. A hosted entry is never hashed again by its path: the file
+	// there may have been swapped for a link, a FIFO or a file the scan could
+	// not have read as the server's own.
+	Digest string
 	// VersionInfo is the Windows version resource of the file. Nil on Linux.
 	VersionInfo *PEVersionInfo
 }

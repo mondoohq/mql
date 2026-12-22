@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/cockroachdb/errors"
@@ -31,6 +32,8 @@ type File struct {
 	content           *bytes.Reader
 	path              string
 	useBase64encoding bool
+	// limit is the most bytes read, 0 for all of the file
+	limit int64
 }
 
 // load reads the file content on first use.
@@ -49,6 +52,11 @@ func (f *File) load() (*bytes.Reader, error) {
 func (f *File) readContent() ([]byte, error) {
 	// we need shellquote to escape filenames with spaces
 	catCmd := shellquote.Join("cat", argPath(f.path))
+	if f.limit > 0 {
+		// a regular file only, and no more than the limit of it
+		p := shellquote.Join(argPath(f.path))
+		catCmd = "test -f " + p + " && " + shellquote.Join("head", "-c", strconv.FormatInt(f.limit, 10)) + " " + p
+	}
 	if f.useBase64encoding {
 		catCmd = catCmd + " | base64"
 	}
@@ -88,7 +96,7 @@ func (f *File) readContent() ([]byte, error) {
 // catFailed reports whether cat printed an error of its own.
 func catFailed(stderr []byte) bool {
 	for _, line := range strings.Split(string(stderr), "\n") {
-		if strings.HasPrefix(line, "cat: ") {
+		if strings.HasPrefix(line, "cat: ") || strings.HasPrefix(line, "head: ") {
 			return true
 		}
 	}

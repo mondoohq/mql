@@ -84,6 +84,29 @@ func (cat *Fs) Open(name string) (afero.File, error) {
 	return NewFile(cat, name, cat.useBase64encoding()), nil
 }
 
+// OpenLimited opens a regular file that is read through "head -c", so that at
+// most limit+1 bytes are read whatever the path is swapped for after the stat
+// (a device such as /dev/zero, a file that grows): a caller that gets more than
+// limit bytes knows the file is over its limit. The whole file is not read by
+// cat, and a path that is not a regular file by the time of the read yields an
+// error instead of content. head -c is in GNU coreutils, busybox and the BSDs;
+// where it is missing the read fails.
+func (cat *Fs) OpenLimited(name string, limit int64) (afero.File, error) {
+	if limit < 0 {
+		return nil, os.ErrInvalid
+	}
+	fi, err := cat.statter.Stat(name)
+	if err != nil {
+		return nil, err
+	}
+	if !fi.Mode().IsRegular() {
+		return nil, &os.PathError{Op: "open", Path: name, Err: errors.New("not a regular file")}
+	}
+	f := NewFile(cat, name, cat.useBase64encoding())
+	f.limit = limit + 1
+	return f, nil
+}
+
 var NotImplemented = errors.New("not implemented")
 
 // Stat follows symlinks the way os.Stat does: a dangling symlink does not

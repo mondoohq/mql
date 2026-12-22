@@ -617,6 +617,13 @@ func openContent(fs afero.Fs, b Binary) (afero.File, error) {
 
 // SHA256 returns the lower-case hex SHA-256 digest of the running file.
 func SHA256(fs afero.Fs, b Binary) (string, error) {
+	// the digest of the bytes the entry was proven from; the path is not opened
+	if b.Hosted != nil {
+		if b.Digest == "" {
+			return "", errors.New("the digest of a hosted entry is taken when it is read")
+		}
+		return b.Digest, nil
+	}
 	f, err := openContent(fs, b)
 	if err != nil {
 		return "", err

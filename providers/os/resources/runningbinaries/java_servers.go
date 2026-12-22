@@ -7,7 +7,8 @@ import (
 	"archive/zip"
 	"bufio"
 	"bytes"
-	"errors"
+	"crypto/sha256"
+	"encoding/hex"
 	"io"
 	iofs "io/fs"
 	"path"
@@ -18,6 +19,8 @@ import (
 
 	"github.com/spf13/afero"
 	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/connection/ssh/cat"
+	"go.mondoo.com/mql/providers/os/connection/ssh/sftp"
 )
 
 // A Java application server runs as `java`: the executable of its process is
@@ -34,14 +37,34 @@ import (
 // not. The vendors' start scripts do not use them for the properties read
 // here.
 //
-// A user controls the command line, and the scan may run as root. Every path
-// taken from it is checked to be a regular file (or a directory, for a
-// listing) before it is opened: a FIFO would block the open forever, a device
-// can have side effects, and /dev/zero reports size 0 and never ends. The
-// check and the open are not atomic, so the file may change in between. That
-// is accepted: the size limits below still bound what is read, and a
-// replacement can at most make a wrong version appear for a path the user
-// already controlled.
+// A user controls the command line, and the scan may run as root. So nothing
+// is reported that was not read from the file the entry names, and no path is
+// read that is not what the process runs:
+//
+//   - A path is opened once, and what is checked is the open handle: on the
+//     local file system with O_NONBLOCK (a FIFO does not block the open, a
+//     device is not read), and the mode and size come from fstat of the handle.
+//     Only a regular file is read, and at most the size the handle reported and
+//     the limits below. SFTP offers a stat and an open and no flags: the path
+//     is stat'ed right before it is opened and the opened handle is stat'ed
+//     again, but a FIFO swapped in between still blocks the server's open (the
+//     window is the round trip). The sudo (cat) file system reads with
+//     "head -c", which cannot read more than the limit whatever the path is
+//     swapped for. Every other file system (the container API, scp, WinRM)
+//     reads a path in full, so no path from a command line is read there.
+//   - /proc is refused: the SFTP file system routes many of its paths to cat,
+//     which reads the whole file, so a home of /proc/<pid>/task/<pid>/cwd would
+//     defeat what is said above.
+//   - The digest of a reported archive is that of the bytes the proof was
+//     parsed from, taken from the same open handle (Binary.Digest). The entry is
+//     not hashed again by path.
+//   - What a scan may do is bounded as a whole: at most maxJavaOps file system
+//     operations, maxJavaBytes read and maxHostedInstallations entries. When
+//     one is spent the remaining JVMs get no hosted entry, and their java
+//     entries stay.
+//
+// What a process runs can still be replaced between the read and the report,
+// which at most makes a wrong release appear for files the user controls.
 
 // javaProcScriptPrefix and javaProcScriptSuffix surround the pids of the java
 // processes in the script that prints their working directory and arguments.
@@ -69,10 +92,24 @@ done; exit 0`
 
 // Limits for what is read from a server installation.
 var (
-	// maxJarSize is the largest archive opened.
-	maxJarSize int64 = 64 << 20
+	// maxJarSize is the largest archive opened. The archives that identify a
+	// product are under 2 MB (see ordinaryZip), so 16 MiB leaves eight times
+	// that.
+	maxJarSize int64 = 16 << 20
 	// maxJarEntry is the largest entry or plain file read.
 	maxJarEntry int64 = 1 << 20
+)
+
+// Limits for one scan. A host runs dozens of JVMs of a few installations (a
+// Tomcat with 40 JVMs is one installation, and one entry); an installation
+// needs 10 to 30 operations and reads under 5 MB.
+var (
+	// maxHostedInstallations is the most hosted entries of a scan.
+	maxHostedInstallations = 32
+	// maxJavaOps is the most file system operations (stat, listing, open).
+	maxJavaOps = 2048
+	// maxJavaBytes is the most bytes read from archives and files.
+	maxJavaBytes int64 = 128 << 20
 )
 
 const (
@@ -179,24 +216,30 @@ func javaServerBinaries(conn shared.Connection, bins []Binary) []Binary {
 	if fs == nil {
 		return nil
 	}
-	return hostedJavaServers(fs, parseJavaProcs(bytes.NewReader(out), pids))
+	// one reader for the scan: 40 JVMs of one Tomcat read its files once
+	return hostedJavaServers(newJavaFS(fs), parseJavaProcs(bytes.NewReader(out), pids))
 }
 
 // hostedJavaServers groups the servers the processes run by that archive:
-// the JVMs of one installation are one entry.
-func hostedJavaServers(afs afero.Fs, procs []javaProc) []Binary {
-	// one reader for the scan: 40 JVMs of one Tomcat read its files once
-	fs := newJavaFS(afs)
+// the JVMs of one installation are one entry. An entry without the digest of
+// the archive it names is not reported.
+func hostedJavaServers(fs *javaFS, procs []javaProc) []Binary {
 	byEntry := map[string]*Binary{}
 	var order []string
 	for _, p := range procs {
+		if fs.spent() {
+			break
+		}
 		entry, id, ok := matchJavaServer(fs, p)
 		if !ok {
 			continue
 		}
 		b, ok := byEntry[entry]
 		if !ok {
-			b = &Binary{Path: entry, Hosted: &id}
+			if len(byEntry) >= maxHostedInstallations {
+				continue
+			}
+			b = &Binary{Path: entry, Hosted: &id, Digest: fs.digests[entry]}
 			byEntry[entry] = b
 			order = append(order, entry)
 		}
@@ -224,19 +267,24 @@ const (
 
 // matchJavaServer decides whether the process runs a known Java application
 // server. It returns the archive of the installation that identifies its
-// release, which the entry is reported at, and what the installation identifies as. Order
-// matters: TomEE is a Tomcat with an agent.
+// release, which the entry is reported at, and what the installation identifies
+// as. Order matters: TomEE is a Tomcat with an agent.
 func matchJavaServer(fs *javaFS, p javaProc) (entry string, id Identity, ok bool) {
 	if len(p.Args) < 2 {
 		return "", Identity{}, false
 	}
-	args := p.Args[1:]
-	for _, match := range []func(*javaFS, javaProc, []string) (string, Identity, bool){
+	l := parseLaunch(p.Args[1:])
+	// an @argfile may hold the main class or the archive: not read
+	if l.argfile {
+		return "", Identity{}, false
+	}
+	for _, match := range []func(*javaFS, javaProc, launch) (string, Identity, bool){
 		matchTomEE, matchTomcat, matchWildFly, matchJetty, matchGlassFish, matchOpenLiberty,
 	} {
-		if entry, id, ok := match(fs, p, args); ok {
-			// a later sha256 runs on this path: it must be a file to read
-			if !fs.regular(entry) {
+		if entry, id, ok := match(fs, p, l); ok {
+			// The entry is reported with the digest of the archive that proved
+			// it, taken when it was read: one that was not read has none.
+			if fs.digests[entry] == "" {
 				return "", Identity{}, false
 			}
 			return entry, id, true
@@ -285,14 +333,14 @@ func optionValue(args []string, options ...string) (string, bool) {
 // catalina.home property, or the directory above bin/bootstrap.jar of the
 // class path. Not catalina.base, which holds only the instance's own
 // configuration.
-func tomcatHome(p javaProc, args []string) (string, bool) {
-	if !slices.Contains(args, tomcatMain) {
+func tomcatHome(p javaProc, l launch) (string, bool) {
+	if l.class != tomcatMain {
 		return "", false
 	}
-	if v, ok := lastProperty(args, "catalina.home"); ok && v != "" {
+	if v, ok := lastProperty(l.opts, "catalina.home"); ok && v != "" {
 		return resolvePath(p.Cwd, v)
 	}
-	cp, _ := optionValue(args, "-classpath", "-cp", "--class-path")
+	cp, _ := optionValue(l.opts, "-classpath", "-cp", "--class-path")
 	for _, elem := range strings.Split(cp, ":") {
 		if !strings.HasSuffix(elem, "bin/bootstrap.jar") {
 			continue
@@ -304,13 +352,13 @@ func tomcatHome(p javaProc, args []string) (string, bool) {
 	return "", false
 }
 
-func matchTomEE(fs *javaFS, p javaProc, args []string) (string, Identity, bool) {
-	home, ok := tomcatHome(p, args)
+func matchTomEE(fs *javaFS, p javaProc, l launch) (string, Identity, bool) {
+	home, ok := tomcatHome(p, l)
 	if !ok {
 		return "", Identity{}, false
 	}
 	agent := path.Join(home, "lib/openejb-javaagent.jar")
-	if !slices.ContainsFunc(args, func(a string) bool {
+	if !slices.ContainsFunc(l.opts, func(a string) bool {
 		v, ok := strings.CutPrefix(a, "-javaagent:")
 		if !ok {
 			return false
@@ -345,27 +393,45 @@ func matchTomEE(fs *javaFS, p javaProc, args []string) (string, Identity, bool) 
 	} else if core != "" {
 		version = fs.jarManifest(path.Join(lib, core))["implementation-version"]
 	}
-	if version != "" && fs.regular(path.Join(lib, "tomee-catalina-"+version+".jar")) {
-		id.setVersion(version)
-		return path.Join(lib, "tomee-catalina-"+version+".jar"), id, true
+	// The entry is hashed, so it must have been opened as an archive and be
+	// what it is named: tomee-catalina has a TomEE title, and the bootstrap.jar
+	// of the fallback starts Tomcat's Bootstrap.
+	if version != "" {
+		tc := path.Join(lib, "tomee-catalina-"+version+".jar")
+		if strings.HasPrefix(fs.jarManifest(tc)["implementation-title"], "TomEE") {
+			id.setVersion(version)
+			return tc, id, true
+		}
 	}
-	return path.Join(home, "bin/bootstrap.jar"), id, true
+	boot := path.Join(home, "bin/bootstrap.jar")
+	if fs.jarManifest(boot)["main-class"] != tomcatMain {
+		return "", Identity{}, false
+	}
+	return boot, id, true
 }
 
 var openejbCoreVersion = regexp.MustCompile(`^openejb-core-(\d.*)\.jar$`)
 
-func matchTomcat(fs *javaFS, p javaProc, args []string) (string, Identity, bool) {
-	home, ok := tomcatHome(p, args)
+func matchTomcat(fs *javaFS, p javaProc, l launch) (string, Identity, bool) {
+	home, ok := tomcatHome(p, l)
 	if !ok {
 		return "", Identity{}, false
 	}
 	id := Identity{Name: "tomcat", Vendor: vendorApache}
 	catalina := path.Join(home, "lib/catalina.jar")
-	if mf := fs.jarManifest(catalina); mf != nil && mf["implementation-version"] != "" {
+	const serverInfo = "org/apache/catalina/util/ServerInfo.properties"
+	ents := fs.jarEntries(catalina, "META-INF/MANIFEST.MF", serverInfo)
+	mf := parseManifest(ents["META-INF/MANIFEST.MF"])
+	info, hasInfo := ents[serverInfo]
+	// the archive is hashed: it must be Tomcat's catalina.jar
+	if mf["implementation-title"] != "Apache Tomcat" && !hasInfo {
+		return "", Identity{}, false
+	}
+	if mf["implementation-version"] != "" {
 		id.setVersion(mf["implementation-version"])
-	} else if b, ok := fs.jarEntry(catalina, "org/apache/catalina/util/ServerInfo.properties"); ok {
+	} else if hasInfo {
 		// 9.0.125.0: the fourth component is not part of the release
-		parts := strings.Split(parseProperties(b)["server.number"], ".")
+		parts := strings.Split(parseProperties(info)["server.number"], ".")
 		if len(parts) > 3 {
 			parts = parts[:3]
 		}
@@ -374,22 +440,22 @@ func matchTomcat(fs *javaFS, p javaProc, args []string) (string, Identity, bool)
 	return catalina, id, true
 }
 
-func matchWildFly(fs *javaFS, p javaProc, args []string) (string, Identity, bool) {
-	jar, ok := optionValue(args, "-jar")
-	if !ok || path.Base(jar) != jbossModules {
+func matchWildFly(fs *javaFS, p javaProc, l launch) (string, Identity, bool) {
+	jar := l.jar
+	if jar == "" || path.Base(jar) != jbossModules {
 		return "", Identity{}, false
 	}
-	jar, ok = resolvePath(p.Cwd, jar)
+	jar, ok := resolvePath(p.Cwd, jar)
 	if !ok {
 		return "", Identity{}, false
 	}
 	home := path.Dir(jar)
-	if v, ok := lastProperty(args, "jboss.home.dir"); ok && v != "" {
+	if v, ok := lastProperty(l.opts, "jboss.home.dir"); ok && v != "" {
 		home, ok = resolvePath(p.Cwd, v)
 		if !ok {
 			return "", Identity{}, false
 		}
-	} else if v, ok := optionValue(args, "-jboss-home"); ok {
+	} else if v, ok := optionValue(l.app, "-jboss-home"); ok {
 		if home, ok = resolvePath(p.Cwd, v); !ok {
 			return "", Identity{}, false
 		}
@@ -430,16 +496,16 @@ func wildflyProductManifest(fs *javaFS, dir string) (map[string]string, string) 
 	return fs.jarManifest(jar), jar
 }
 
-func matchJetty(fs *javaFS, p javaProc, args []string) (string, Identity, bool) {
-	jar, ok := optionValue(args, "-jar")
-	if !ok || path.Base(jar) != "start.jar" {
+func matchJetty(fs *javaFS, p javaProc, l launch) (string, Identity, bool) {
+	jar := l.jar
+	if jar == "" || path.Base(jar) != "start.jar" {
 		return "", Identity{}, false
 	}
 	// Solr starts its own copy of Jetty this way
-	if _, solr := lastProperty(args, "solr.install.dir"); solr {
+	if _, solr := lastProperty(l.opts, "solr.install.dir"); solr {
 		return "", Identity{}, false
 	}
-	jar, ok = resolvePath(p.Cwd, jar)
+	jar, ok := resolvePath(p.Cwd, jar)
 	if !ok {
 		return "", Identity{}, false
 	}
@@ -454,8 +520,13 @@ func matchJetty(fs *javaFS, p javaProc, args []string) (string, Identity, bool) 
 		return "", Identity{}, false
 	}
 
+	// the launcher is hashed: it must be Jetty's
+	mf := fs.jarManifest(jar)
+	if mf["main-class"] != "org.eclipse.jetty.start.Main" {
+		return "", Identity{}, false
+	}
 	id := Identity{Name: "jetty", Vendor: vendorEclipse}
-	if mf := fs.jarManifest(jar); mf != nil && mf["implementation-version"] != "" {
+	if mf["implementation-version"] != "" {
 		id.setVersion(mf["implementation-version"])
 	} else if first, _, _ := strings.Cut(string(versionTxt), "\n"); first != "" {
 		// "12.1.16 - 27 November 2026". Older release files start with
@@ -468,8 +539,8 @@ func matchJetty(fs *javaFS, p javaProc, args []string) (string, Identity, bool) 
 	return jar, id, true
 }
 
-func matchGlassFish(fs *javaFS, p javaProc, args []string) (string, Identity, bool) {
-	root, ok := lastProperty(args, "com.sun.aas.installRoot")
+func matchGlassFish(fs *javaFS, p javaProc, l launch) (string, Identity, bool) {
+	root, ok := lastProperty(l.opts, "com.sun.aas.installRoot")
 	if !ok {
 		return "", Identity{}, false
 	}
@@ -488,33 +559,81 @@ func matchGlassFish(fs *javaFS, p javaProc, args []string) (string, Identity, bo
 	// Payara: product_name=Payara Server, with the release in three keys
 	case strings.HasPrefix(kv["product_name"], "Payara"):
 		id := Identity{Name: "payara", Vendor: "Payara Foundation"}
-		if mf := fs.jarManifest(entry); mf != nil && mf["bundle-version"] != "" {
-			id.setVersion(mf["bundle-version"])
-		} else if kv["major_version"] != "" && kv["minor_version"] != "" && kv["update_version"] != "" {
-			id.setVersion(kv["major_version"] + "." + kv["minor_version"] + "." + kv["update_version"])
+		mf := fs.jarManifest(entry)
+		if !glassfishBootstrap(mf) {
+			return "", Identity{}, false
 		}
+		id.setVersion(payaraVersion(kv, mf))
 		return entry, id, true
-	// Eclipse GlassFish: product.name=Eclipse GlassFish
+	// Eclipse GlassFish 6 and earlier: product_name=Eclipse GlassFish, or
+	// "GlassFish Server Open Source Edition" in 5, with the release in three
+	// keys as Payara has them
+	case strings.Contains(kv["product_name"], "GlassFish"):
+		return glassfishEntry(fs, root, Identity{Name: "glassfish", Vendor: vendorEclipse}, brandingVersion(kv))
+	// Eclipse GlassFish 7: product.name=Eclipse GlassFish
 	case strings.Contains(kv["product.name"], "GlassFish"):
-		id := Identity{Name: "glassfish", Vendor: vendorEclipse}
-		id.setVersion(kv["product.version"])
-		// GlassFish 7.1.1 has no modules/glassfish.jar: the JVM runs from
-		// lib/bootstrap (--module-path), which holds glassfish.jar. The
-		// modules/ location is the older layout and was not observed.
-		if boot := path.Join(root, "lib/bootstrap/glassfish.jar"); fs.regular(boot) {
-			return boot, id, true
-		}
-		return path.Join(root, "modules/glassfish.jar"), id, true
+		return glassfishEntry(fs, root, Identity{Name: "glassfish", Vendor: vendorEclipse}, kv["product.version"])
 	}
 	return "", Identity{}, false
 }
 
-func matchOpenLiberty(fs *javaFS, p javaProc, args []string) (string, Identity, bool) {
-	jar, ok := optionValue(args, "-jar")
-	if !ok {
+// glassfishEntry is the entry of a GlassFish installation: the glassfish.jar
+// that starts it, proven by its main class. GlassFish 7.1.1 has no
+// modules/glassfish.jar: the JVM runs from lib/bootstrap (--module-path),
+// which holds glassfish.jar. The modules/ location is the older layout.
+func glassfishEntry(fs *javaFS, root string, id Identity, version string) (string, Identity, bool) {
+	boot := path.Join(root, "lib/bootstrap/glassfish.jar")
+	if !fs.regular(boot) {
+		boot = path.Join(root, "modules/glassfish.jar")
+	}
+	if !glassfishBootstrap(fs.jarManifest(boot)) {
 		return "", Identity{}, false
 	}
-	jar, ok = resolvePath(p.Cwd, jar)
+	id.setVersion(version)
+	return boot, id, true
+}
+
+// brandingVersion is the release the branding file of GlassFish 5 and 6 and
+// of Payara gives in three keys: 5.1.0, 6.2.5, and for Payara the release
+// number 6.2024.12.
+func brandingVersion(kv map[string]string) string {
+	if kv["major_version"] == "" || kv["minor_version"] == "" || kv["update_version"] == "" {
+		return ""
+	}
+	return kv["major_version"] + "." + kv["minor_version"] + "." + kv["update_version"]
+}
+
+// osgiRelease is the form of the Bundle-Version of Payara 6's glassfish.jar for
+// a release of 2023 and after: 6.10.0 for 6.2023.12, 6.21.0 for 6.2024.11,
+// 6.22.0 for 6.2024.12, 6.23.0 for 6.2025.1. It is the number of Payara's
+// internal module, not the release, so a vulnerability matched against it
+// would be matched against the wrong release.
+var osgiRelease = regexp.MustCompile(`^\d+\.\d{1,3}\.0$`)
+
+// payaraVersion is the release of a Payara installation. The branding file
+// says it in the form Payara publishes (6.2024.12). The Bundle-Version of the
+// jar is the same only for some releases (5.2022.5, 6.2025.11), so it is used
+// only when the branding file has no release and it is not of the form of the
+// module's own number; otherwise there is no version.
+func payaraVersion(kv, mf map[string]string) string {
+	if v := brandingVersion(kv); v != "" {
+		return v
+	}
+	if v := mf["bundle-version"]; v != "" && !osgiRelease.MatchString(v) {
+		return v
+	}
+	return ""
+}
+
+// glassfishBootstrap says whether a manifest is that of the glassfish.jar that
+// starts GlassFish and Payara (com.sun.enterprise.glassfish.bootstrap.ASMain or
+// GlassFishMain).
+func glassfishBootstrap(mf map[string]string) bool {
+	return strings.HasPrefix(mf["main-class"], "com.sun.enterprise.glassfish.bootstrap.")
+}
+
+func matchOpenLiberty(fs *javaFS, p javaProc, l launch) (string, Identity, bool) {
+	jar, ok := resolvePath(p.Cwd, l.jar)
 	if !ok || !strings.HasSuffix(jar, "/"+libertyLauncher) {
 		return "", Identity{}, false
 	}
@@ -531,9 +650,86 @@ func matchOpenLiberty(fs *javaFS, p javaProc, args []string) (string, Identity, 
 	// verified for Open Liberty.
 	// WebSphere Liberty, the commercial edition, may carry the same properties
 	// file and would then be reported as open-liberty. Not observed.
+	// the launcher is hashed: it must be the kernel boot jar
+	if !strings.HasPrefix(fs.jarManifest(jar)["bundle-symbolicname"], "com.ibm.ws.kernel.boot") {
+		return "", Identity{}, false
+	}
 	id := Identity{Name: "open-liberty", Vendor: "IBM"}
 	id.setVersion(kv["com.ibm.websphere.productVersion"])
 	return jar, id, true
+}
+
+// javaValueOptions are the options of the java launcher whose value may be the
+// next argument (the launcher's own list of options that accept a space: the
+// class path, the module options and --source). Options with a value joined by
+// "=" or ":" need no entry.
+var javaValueOptions = []string{
+	"-cp", "-classpath", "--class-path", "-p", "--module-path", "--upgrade-module-path",
+	"--add-modules", "--limit-modules", "--add-opens", "--add-exports", "--add-reads", "--patch-module",
+	"--enable-native-access", "-d", "--describe-module", "--source",
+}
+
+// launch is what the arguments of a java command line start: the options of
+// the launcher, then one archive (-jar) or one main class, then the arguments
+// of the application. Only the options are the JVM's: a -D or -jar after the
+// main class belongs to the application.
+type launch struct {
+	// opts are the arguments before the archive or the main class
+	opts []string
+	// jar is the archive -jar starts, empty when it starts a class
+	jar string
+	// class is the main class, or module/class for a module, empty when the
+	// archive is started or the target is not known
+	class string
+	// app are the arguments after the archive or the main class
+	app []string
+	// argfile is set when an @argfile precedes the target: its content may hold
+	// the main class or the archive, and it is not read.
+	argfile bool
+}
+
+// parseLaunch reads a command line the way the java launcher does. The
+// launcher takes the first argument that is not an option (nor the value of
+// one that has a separate value) for the main class, or, after -jar, for the
+// archive: the packages' start scripts put options after -jar
+// (java -jar -Dgraylog2.installation_source=deb graylog.jar server), and
+// java com.example.Launcher -jar x.jar starts Launcher.
+func parseLaunch(args []string) launch {
+	var l launch
+	jarMode := false
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "-jar":
+			jarMode = true
+		case a == "-m" || a == "--module":
+			if i+1 < len(args) {
+				l.class, l.opts, l.app = args[i+1], args[:i], args[i+2:]
+			} else {
+				l.opts = args
+			}
+			return l
+		case strings.HasPrefix(a, "--module="):
+			l.class, l.opts, l.app = strings.TrimPrefix(a, "--module="), args[:i], args[i+1:]
+			return l
+		case strings.HasPrefix(a, "@"):
+			l.argfile, l.opts = true, args[:i]
+			return l
+		case slices.Contains(javaValueOptions, a):
+			i++
+		case strings.HasPrefix(a, "-") || a == "":
+		default:
+			l.opts, l.app = args[:i], args[i+1:]
+			if jarMode {
+				l.jar = a
+			} else {
+				l.class = a
+			}
+			return l
+		}
+	}
+	l.opts = args
+	return l
 }
 
 // setVersion records a version read from the installation. An empty one
@@ -545,18 +741,63 @@ func (id *Identity) setVersion(v string) {
 	}
 }
 
+// fsKind is how a file system reads a path, which decides whether a path from
+// a command line may be read and how.
+type fsKind int
+
+const (
+	// fsOther reads a path in full with no bound (the container API, scp,
+	// WinRM) or is unknown: a command-line path is not read.
+	fsOther fsKind = iota
+	// fsLocal is the scanner's own disk
+	fsLocal
+	// fsSFTP reads at an offset through SFTP
+	fsSFTP
+	// fsCat reads through a command; a read is bounded by head -c
+	fsCat
+	// fsMemory is an in-memory file system, which the tests use
+	fsMemory
+)
+
+func kindOf(fs afero.Fs) fsKind {
+	switch fs.(type) {
+	case *afero.OsFs:
+		return fsLocal
+	case *sftp.Fs:
+		return fsSFTP
+	case *cat.Fs:
+		return fsCat
+	case *afero.MemMapFs:
+		return fsMemory
+	}
+	return fsOther
+}
+
+// limitedOpener is a file system that can open a file for at most a number of
+// bytes, whatever the path is swapped for.
+type limitedOpener interface {
+	OpenLimited(name string, limit int64) (afero.File, error)
+}
+
 // javaFS reads an installation through the connection's file system for one
 // scan. Every answer is kept, so the files of an installation are read once
-// however many JVMs run it. Paths come from a command line, so each is
-// checked with Stat (following symlinks) to be a regular file or a directory
-// before it is opened.
+// however many JVMs run it. A path comes from a command line: it is checked
+// with Stat (following symlinks) to be a regular file or a directory before it
+// is opened, and the handle that was opened is checked again (see the comment
+// at the top of the file).
 type javaFS struct {
-	fs      afero.Fs
-	modes   map[string]iofs.FileMode
-	sizes   map[string]int64
-	files   map[string]fileResult
-	entries map[string]fileResult
-	dirs    map[string][]string
+	fs       afero.Fs
+	kind     fsKind
+	modes    map[string]iofs.FileMode
+	sizes    map[string]int64
+	files    map[string]fileResult
+	archives map[string]*javaArchive
+	dirs     map[string][]string
+	// digests are the sha256 of the files that were read whole, by path, taken
+	// from the bytes that were parsed
+	digests map[string]string
+	ops     int
+	left    int64
 }
 
 type fileResult struct {
@@ -564,20 +805,56 @@ type fileResult struct {
 	ok   bool
 }
 
+// javaArchive is an archive that was read once. zr is nil when it was not
+// readable as one.
+type javaArchive struct {
+	zr      *zip.Reader
+	entries map[string]fileResult
+}
+
 func newJavaFS(fs afero.Fs) *javaFS {
 	return &javaFS{
-		fs:      fs,
-		modes:   map[string]iofs.FileMode{},
-		sizes:   map[string]int64{},
-		files:   map[string]fileResult{},
-		entries: map[string]fileResult{},
-		dirs:    map[string][]string{},
+		fs:       fs,
+		kind:     kindOf(fs),
+		modes:    map[string]iofs.FileMode{},
+		sizes:    map[string]int64{},
+		files:    map[string]fileResult{},
+		archives: map[string]*javaArchive{},
+		dirs:     map[string][]string{},
+		digests:  map[string]string{},
+		left:     maxJavaBytes,
 	}
+}
+
+// spent says whether the scan's budget for operations or bytes is used up.
+func (j *javaFS) spent() bool {
+	return j.ops >= maxJavaOps || j.left <= 0
+}
+
+// op counts one operation on the file system. It is false when the budget is
+// spent, and the operation is not made.
+func (j *javaFS) op() bool {
+	if j.spent() {
+		return false
+	}
+	j.ops++
+	return true
+}
+
+// procPath says whether p is /proc or below it. The SFTP file system sends
+// many of those to cat, which reads a file whole, and none of them is part of
+// an installation.
+func procPath(p string) bool {
+	c := path.Clean(p)
+	return c == "/proc" || strings.HasPrefix(c, "/proc/")
 }
 
 func (j *javaFS) stat(p string) (iofs.FileMode, int64, bool) {
 	if m, ok := j.modes[p]; ok {
 		return m, j.sizes[p], m != iofs.ModeIrregular
+	}
+	if j.kind == fsOther || procPath(p) || !j.op() {
+		return 0, 0, false
 	}
 	st, err := j.fs.Stat(p)
 	if err != nil {
@@ -600,15 +877,108 @@ func (j *javaFS) readDir(dir string) []string {
 		return names
 	}
 	var names []string
-	if m, _, ok := j.stat(dir); ok && m.IsDir() {
-		if entries, err := afero.ReadDir(j.fs, dir); err == nil {
-			for _, e := range entries {
-				names = append(names, e.Name())
-			}
-		}
+	if m, _, ok := j.stat(dir); ok && m.IsDir() && j.op() {
+		names = j.listDir(dir)
 	}
 	j.dirs[dir] = names
 	return names
+}
+
+func (j *javaFS) listDir(dir string) []string {
+	if j.kind == fsLocal {
+		return listLocalDir(dir)
+	}
+	entries, err := afero.ReadDir(j.fs, dir)
+	if err != nil {
+		return nil
+	}
+	names := make([]string, 0, len(entries))
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	return names
+}
+
+// openFile opens a regular file of at most limit bytes and returns the handle
+// and the number of bytes it may be read for. The decision is made on the open
+// handle where the file system offers one: on the local disk with O_NONBLOCK,
+// so that a FIFO is not waited for, and with the mode and the size of fstat on
+// the handle; on SFTP with the stat of the handle after a stat of the path.
+// The cat file system reads at most limit+1 bytes by itself.
+func (j *javaFS) openFile(p string, limit int64) (afero.File, int64, bool) {
+	if j.kind == fsOther || procPath(p) || !j.op() {
+		return nil, 0, false
+	}
+	var f afero.File
+	var err error
+	switch j.kind {
+	case fsLocal:
+		f, err = openLocal(p)
+	case fsSFTP, fsMemory:
+		// SFTP has a stat and an open and no flags to open with
+		if m, _, ok := j.statFresh(p); !ok || !m.IsRegular() {
+			return nil, 0, false
+		}
+		f, err = j.fs.Open(p)
+	case fsCat:
+		o, ok := j.fs.(limitedOpener)
+		if !ok {
+			return nil, 0, false
+		}
+		f, err = o.OpenLimited(p, limit)
+	}
+	if err != nil || f == nil {
+		return nil, 0, false
+	}
+	st, err := f.Stat()
+	if err != nil || !st.Mode().IsRegular() || st.Size() > limit {
+		f.Close()
+		return nil, 0, false
+	}
+	if j.kind == fsCat {
+		// the size of a stat of the path says nothing about what head reads,
+		// which is bounded by the limit
+		return f, limit, true
+	}
+	return f, st.Size(), true
+}
+
+// statFresh stats a path again, so that the check is as close to the open as it
+// can be.
+func (j *javaFS) statFresh(p string) (iofs.FileMode, int64, bool) {
+	st, err := j.fs.Stat(p)
+	if err != nil {
+		return 0, 0, false
+	}
+	return st.Mode(), st.Size(), true
+}
+
+// readOpen reads a regular file of at most limit bytes whole, from one open
+// handle, counted against the scan's budget, and records its digest. The bytes
+// that are returned are the bytes that are hashed.
+func (j *javaFS) readOpen(p string, limit int64) ([]byte, bool) {
+	f, size, ok := j.openFile(p, limit)
+	if !ok {
+		return nil, false
+	}
+	defer f.Close()
+	if size > j.left {
+		return nil, false
+	}
+	// never more than the handle reported (the limit for a file that cannot
+	// say), and one more byte to tell a file that grew
+	b, err := io.ReadAll(io.LimitReader(f, size+1))
+	if err != nil || int64(len(b)) > limit {
+		return nil, false
+	}
+	if j.kind != fsCat && int64(len(b)) != size {
+		// it changed while it was read
+		return nil, false
+	}
+	j.left -= int64(len(b))
+	sum := sha256.Sum256(b)
+	j.digests[p] = hex.EncodeToString(sum[:])
+	return b, true
 }
 
 // readFile reads a regular file of at most maxJarEntry bytes.
@@ -616,91 +986,89 @@ func (j *javaFS) readFile(p string) ([]byte, bool) {
 	if r, ok := j.files[p]; ok {
 		return r.data, r.ok
 	}
-	b, ok := j.readFileUncached(p)
+	b, ok := j.readOpen(p, maxJarEntry)
 	j.files[p] = fileResult{b, ok}
 	return b, ok
-}
-
-func (j *javaFS) readFileUncached(p string) ([]byte, bool) {
-	if _, size, ok := j.stat(p); !ok || !j.regular(p) || size > maxJarEntry {
-		return nil, false
-	}
-	f, err := j.fs.Open(p)
-	if err != nil {
-		return nil, false
-	}
-	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, maxJarEntry+1))
-	if err != nil || int64(len(b)) > maxJarEntry {
-		return nil, false
-	}
-	return b, true
 }
 
 // jarEntry reads one entry of a JAR through the connection's file system,
 // never extracting it to disk. An archive over maxJarSize and an entry over
 // maxJarEntry are skipped.
 func (j *javaFS) jarEntry(jar, name string) ([]byte, bool) {
-	key := jar + "\x00" + name
-	if r, ok := j.entries[key]; ok {
-		return r.data, r.ok
-	}
-	b, ok := j.jarEntryUncached(jar, name)
-	j.entries[key] = fileResult{b, ok}
+	b, ok := j.jarEntries(jar, name)[name]
 	return b, ok
 }
 
-func (j *javaFS) jarEntryUncached(jar, name string) ([]byte, bool) {
-	if _, size, ok := j.stat(jar); !ok || !j.regular(jar) || size > maxJarSize {
-		return nil, false
-	}
-	f, err := j.fs.Open(jar)
-	if err != nil {
-		return nil, false
-	}
-	defer f.Close()
-	// the size was taken before the open: take it again from the open file
-	st, err := f.Stat()
-	if err != nil || !st.Mode().IsRegular() || st.Size() > maxJarSize {
-		return nil, false
-	}
-	var zr *zip.Reader
-	var ra io.ReaderAt = f
-	zr, err = zip.NewReader(ra, st.Size())
-	if err != nil && !errors.Is(err, zip.ErrFormat) {
-		// A read error, not a bad archive: a file system that cannot read at
-		// an offset. Read the archive, which is bounded.
-		if _, serr := f.Seek(0, io.SeekStart); serr != nil {
-			return nil, false
+// jarEntries reads the first entry of each name. The archive is read whole once
+// per scan, checked before archive/zip sees it (see boundedZip), and hashed
+// from the same bytes; a name is tried once per archive.
+func (j *javaFS) jarEntries(jar string, names ...string) map[string][]byte {
+	ar, ok := j.archives[jar]
+	if !ok {
+		ar = &javaArchive{entries: map[string]fileResult{}}
+		j.archives[jar] = ar
+		if b, ok := j.readOpen(jar, maxJarSize); ok {
+			ar.zr = boundedZip(bytes.NewReader(b), int64(len(b)), ordinaryZip)
 		}
-		all, rerr := io.ReadAll(io.LimitReader(f, maxJarSize+1))
-		if rerr != nil || int64(len(all)) > maxJarSize {
-			return nil, false
+		if ar.zr == nil {
+			// not an archive: not a file to report either
+			delete(j.digests, jar)
 		}
-		zr, err = zip.NewReader(bytes.NewReader(all), int64(len(all)))
 	}
-	if err != nil {
-		return nil, false
+	res := map[string][]byte{}
+	if ar.zr == nil {
+		return res
 	}
-	for _, e := range zr.File {
-		if e.Name != name {
+	var missing []string
+	for _, name := range names {
+		if r, ok := ar.entries[name]; ok {
+			if r.ok {
+				res[name] = r.data
+			}
 			continue
 		}
-		if e.UncompressedSize64 > uint64(maxJarEntry) {
-			return nil, false
-		}
-		rc, err := e.Open()
-		if err != nil {
-			return nil, false
-		}
-		defer rc.Close()
-		b, err := io.ReadAll(io.LimitReader(rc, maxJarEntry+1))
-		if err != nil || int64(len(b)) > maxJarEntry {
-			return nil, false
-		}
-		return b, true
+		missing = append(missing, name)
 	}
-	return nil, false
+	if len(missing) > 0 {
+		got := readZipEntries(ar.zr, missing)
+		for _, name := range missing {
+			b, ok := got[name]
+			ar.entries[name] = fileResult{b, ok}
+			if ok {
+				res[name] = b
+			}
+		}
+	}
+	return res
+}
+
+// readZipEntries reads the first entry of each name. A name is tried once,
+// whether it succeeds or fails: an archive with 200 entries of one name that
+// share one bad local header must not be opened 200 times. An entry whose
+// compressed or uncompressed size is over maxJarEntry is skipped, and what an
+// entry inflates to is cut at maxJarEntry.
+func readZipEntries(zr *zip.Reader, names []string) map[string][]byte {
+	res := map[string][]byte{}
+	tried := map[string]bool{}
+	for _, e := range zr.File {
+		if tried[e.Name] || !slices.Contains(names, e.Name) {
+			continue
+		}
+		tried[e.Name] = true
+		if e.UncompressedSize64 <= uint64(maxJarEntry) && e.CompressedSize64 <= uint64(maxJarEntry) {
+			if rc, err := e.Open(); err == nil {
+				b, err := io.ReadAll(io.LimitReader(rc, maxJarEntry+1))
+				rc.Close()
+				if err == nil && int64(len(b)) <= maxJarEntry {
+					res[e.Name] = b
+				}
+			}
+		}
+		if len(tried) == len(names) {
+			break
+		}
+	}
+	return res
 }
 
 // jarManifest is the main section of a JAR's manifest, nil when it has none.

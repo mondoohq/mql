@@ -37,6 +37,9 @@ func SHA256s(conn shared.Connection, bins []Binary) (map[string]string, error) {
 		}
 		res := map[string]string{}
 		for _, bin := range bins {
+			if bin.Hosted != nil {
+				continue
+			}
 			if digest, ok := byKey[WindowsPathKey(bin.Path)]; ok {
 				res[bin.Path] = digest
 			}
@@ -54,12 +57,19 @@ func unixSHA256s(conn shared.Connection, bins []Binary) (map[string]string, erro
 	var b strings.Builder
 	b.WriteString("if command -v sha256sum >/dev/null 2>&1; then h=sha256sum; elif command -v shasum >/dev/null 2>&1; then h='shasum -a 256'; else echo 'sha256sum not found' >&2; exit 127; fi\n$h")
 	for _, bin := range bins {
+		// a hosted entry carries the digest of the bytes it was proven from
+		if bin.Hosted != nil {
+			continue
+		}
 		file := bin.Path
 		if bin.ContentPath != "" {
 			file = bin.ContentPath
 		}
 		back[file] = bin.Path
 		b.WriteString(" " + shellQuote(file))
+	}
+	if len(back) == 0 {
+		return map[string]string{}, nil
 	}
 	b.WriteString(" 2>/dev/null; exit 0")
 
