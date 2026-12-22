@@ -6,7 +6,9 @@ package connection
 import (
 	"encoding/json"
 	"fmt"
+	"net"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/hashicorp/nomad/api"
@@ -46,6 +48,10 @@ type AgentInfo struct {
 	GossipEncrypted *bool
 	AuditEnabled    bool
 
+	// HTTPAddresses are the addresses the HTTP API listens on. Nil when the
+	// agent does not report them.
+	HTTPAddresses []string
+
 	// MemberName is the serf name of the agent when it runs as server.
 	MemberName string
 }
@@ -59,7 +65,15 @@ type agentConfig struct {
 	NodeName    string
 	DevMode     bool
 	EnableDebug bool
-	ACL         *struct {
+	BindAddr    string
+	Addresses   *struct {
+		// HTTP is a list of bind addresses separated by spaces.
+		HTTP string
+	}
+	Ports *struct {
+		HTTP int
+	}
+	ACL *struct {
 		Enabled               bool
 		TokenTTL              time.Duration
 		TokenMinExpirationTTL time.Duration
@@ -91,6 +105,30 @@ type agentConfig struct {
 	}
 }
 
+// httpAddresses joins the addresses the HTTP API binds to with its port. An
+// agent without an address of its own for HTTP uses the general bind address.
+func httpAddresses(cfg *agentConfig) []string {
+	var hosts []string
+	if cfg.Addresses != nil {
+		hosts = strings.Fields(cfg.Addresses.HTTP)
+	}
+	if len(hosts) == 0 && cfg.BindAddr != "" {
+		hosts = []string{cfg.BindAddr}
+	}
+	if cfg.Ports == nil || cfg.Ports.HTTP == 0 {
+		return hosts
+	}
+	addrs := make([]string, 0, len(hosts))
+	for _, host := range hosts {
+		host = strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")
+		addrs = append(addrs, net.JoinHostPort(host, strconv.Itoa(cfg.Ports.HTTP)))
+	}
+	if len(addrs) == 0 {
+		return nil
+	}
+	return addrs
+}
+
 // DecodeAgentSelf turns the answer of /v1/agent/self into AgentInfo.
 func DecodeAgentSelf(self *api.AgentSelf) (*AgentInfo, error) {
 	if self == nil {
@@ -116,6 +154,7 @@ func DecodeAgentSelf(self *api.AgentSelf) (*AgentInfo, error) {
 	if self.Member.Name != "" && info.Name == "" {
 		info.Name = self.Member.Name
 	}
+	info.HTTPAddresses = httpAddresses(&cfg)
 	if v := cfg.Version; v != nil {
 		info.Version = v.Version
 		if v.VersionPrerelease != "" {

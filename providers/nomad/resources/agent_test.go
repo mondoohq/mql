@@ -25,6 +25,7 @@ func TestAgent(t *testing.T) {
 	assert.True(t, agent.ServerEnabled.Data)
 	assert.True(t, agent.AclEnabled.Data)
 	assert.Equal(t, int64(60), agent.AclTokenMinExpirationTtlSeconds.Data)
+	assert.Equal(t, []any{"127.0.0.1:4646", "10.0.0.11:4646"}, agent.HttpAddresses.Data)
 	assert.True(t, agent.TlsHttpEnabled.Data)
 	assert.True(t, agent.TlsRpcEnabled.Data)
 	assert.True(t, agent.TlsVerifyServerHostname.Data)
