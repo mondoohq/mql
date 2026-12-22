@@ -2006,7 +2006,9 @@ func (c *mqlGrafanaRole) GetVersion() *plugin.TValue[int64] {
 }
 
 func (c *mqlGrafanaRole) GetPermissions() *plugin.TValue[map[string]any] {
-	return &c.Permissions
+	return plugin.GetOrCompute[map[string]any](&c.Permissions, func() (map[string]any, error) {
+		return c.permissions()
+	})
 }
 
 func (c *mqlGrafanaRole) GetCreated() *plugin.TValue[*time.Time] {

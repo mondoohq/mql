@@ -326,7 +326,7 @@ grafana.role @defaults("name displayName") {
   // Role version
   version int
   // Permissions granted by this role (action -> scope list)
-  permissions map[string][]string
+  permissions() map[string][]string
   // Timestamp when the role was created
   created time
   // Timestamp when the role was last updated
