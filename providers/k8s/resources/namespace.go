@@ -10,6 +10,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
+	"go.mondoo.com/mql/providers/k8s/connection/shared"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 )
@@ -45,11 +46,12 @@ func (k *mqlK8s) namespaces() ([]any, error) {
 		}
 
 		r, err := CreateResource(k.MqlRuntime, "k8s.namespace", map[string]*llx.RawData{
-			"id":      llx.StringData(objIdFromK8sObj(&ns.ObjectMeta, objT)),
-			"uid":     llx.StringData(string(ns.UID)),
-			"name":    llx.StringData(ns.Name),
-			"created": creationTimestampData(ts),
-			"kind":    llx.StringData(ns.Kind),
+			"id":       llx.StringData(objIdFromK8sObj(k.MqlRuntime, &ns.ObjectMeta, objT)),
+			"uid":      llx.StringData(string(ns.UID)),
+			"name":     llx.StringData(ns.Name),
+			"created":  creationTimestampData(ts),
+			"kind":     llx.StringData(ns.Kind),
+			"inferred": llx.BoolData(namespaceInferred(kp, ns.Name)),
 		})
 		if err != nil {
 			return nil, err
@@ -59,6 +61,14 @@ func (k *mqlK8s) namespaces() ([]any, error) {
 		resp = append(resp, r)
 	}
 	return resp, nil
+}
+
+// namespaceInferred reports whether the namespace is only named by objects of
+// the manifest or admission review being scanned. A cluster lists only
+// namespaces that exist.
+func namespaceInferred(conn shared.Connection, name string) bool {
+	m, ok := conn.(interface{ NamespaceInferred(name string) bool })
+	return ok && m.NamespaceInferred(name)
 }
 
 func (k *mqlK8sNamespace) manifest() (map[string]any, error) {

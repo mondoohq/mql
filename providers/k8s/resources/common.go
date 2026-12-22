@@ -190,16 +190,35 @@ type K8sObject interface {
 	GetName() *plugin.TValue[string]
 }
 
-func objId(o runtime.Object, meta metav1.Object) (string, error) {
+// objectIDSuffixer is implemented by connections that read objects from
+// manifest files, where several objects can share a kind, namespace and name.
+type objectIDSuffixer interface {
+	ObjectIDSuffix(obj any) string
+}
+
+// manifestIDSuffix returns what tells obj apart from another object of the
+// manifest with the same kind, namespace and name. It is "" for an object
+// declared once and for every object of a cluster.
+func manifestIDSuffix(rt *plugin.Runtime, obj any) string {
+	if rt == nil {
+		return ""
+	}
+	if c, ok := rt.Connection.(objectIDSuffixer); ok {
+		return c.ObjectIDSuffix(obj)
+	}
+	return ""
+}
+
+func objId(rt *plugin.Runtime, o runtime.Object, meta metav1.Object) (string, error) {
 	kind := o.GetObjectKind().GroupVersionKind().Kind
 	name := meta.GetName()
 	namespace := meta.GetNamespace()
 
-	return objIdFromFields(kind, namespace, name), nil
+	return objIdFromFields(kind, namespace, name) + manifestIDSuffix(rt, o), nil
 }
 
-func objIdFromK8sObj(o metav1.Object, objT metav1.Type) string {
-	return objIdFromFields(objT.GetKind(), o.GetNamespace(), o.GetName())
+func objIdFromK8sObj(rt *plugin.Runtime, o metav1.Object, objT metav1.Type) string {
+	return objIdFromFields(objT.GetKind(), o.GetNamespace(), o.GetName()) + manifestIDSuffix(rt, o)
 }
 
 func objIdFromFields(kind, namespace, name string) string {
@@ -461,7 +480,7 @@ func k8sOwnerReferences(runtime *plugin.Runtime, obj any) ([]any, error) {
 		if t, err := meta.TypeAccessor(obj); err == nil {
 			kind = strings.ToLower(t.GetKind())
 		}
-		parentKey = kind + ":" + m.GetNamespace() + "/" + m.GetName()
+		parentKey = kind + ":" + m.GetNamespace() + "/" + m.GetName() + manifestIDSuffix(runtime, obj)
 	}
 	refs := m.GetOwnerReferences()
 	out := make([]any, 0, len(refs))

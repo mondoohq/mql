@@ -128,7 +128,7 @@ func getContainers(
 		return nil, fmt.Errorf("unknown container type %s", containerType)
 	}
 
-	id, err := objId(obj, meta)
+	id, err := objId(pluginRuntime, obj, meta)
 	if err != nil {
 		return nil, err
 	}

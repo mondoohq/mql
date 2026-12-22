@@ -169,8 +169,8 @@ func TestEffectiveNamespace(t *testing.T) {
 	// The source position of a namespace-less object is indexed under the
 	// namespace it was defaulted to, and a cluster-scoped one under none.
 	index := BuildManifestPositionIndex([]byte(defaultNamespaceManifest), "app.yaml", p.EffectiveNamespace)
-	assert.Contains(t, index, ObjectID("Deployment", "default", "web"))
-	assert.NotContains(t, index, ObjectID("Deployment", "", "web"))
-	assert.Contains(t, index, ObjectID("ClusterRole", "", "reader"))
-	assert.Contains(t, index, ObjectID("Pod", "jobs", "worker"))
+	assert.Contains(t, index, PositionKey{ObjectID: ObjectID("Deployment", "default", "web"), Occurrence: 1})
+	assert.NotContains(t, index, PositionKey{ObjectID: ObjectID("Deployment", "", "web"), Occurrence: 1})
+	assert.Contains(t, index, PositionKey{ObjectID: ObjectID("ClusterRole", "", "reader"), Occurrence: 1})
+	assert.Contains(t, index, PositionKey{ObjectID: ObjectID("Pod", "jobs", "worker"), Occurrence: 1})
 }

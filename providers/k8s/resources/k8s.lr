@@ -295,6 +295,13 @@ private k8s.namespace @defaults("name created") @root {
   name string
   // Kubernetes object creation timestamp
   created time
+  // Whether the namespace is only referenced, not declared
+  //
+  // True for a scan of a manifest or an admission review that places objects in
+  // the namespace without holding a Namespace object for it. Its labels, and
+  // the Pod Security fields read from them, are then empty because nothing was
+  // read. Always false for a cluster.
+  inferred bool
   // Full resource manifest
   manifest() dict
   // Kubernetes object type

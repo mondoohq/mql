@@ -4,9 +4,9 @@
 package manifest
 
 import (
-	"maps"
 	"sync"
 
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/k8s/connection/shared"
 )
 
@@ -21,21 +21,24 @@ type loaded struct {
 	// parser holds the parsed objects and is scoped to no namespace. Each
 	// connection takes a copy scoped to its own.
 	parser shared.ManifestParser
+	// checkout is the git checkout the manifest lies in, nil when it lies in
+	// none or was passed in directly.
+	checkout *plugin.GitCheckout
 
 	posOnce   sync.Once
 	contents  map[string]string
-	positions map[string]shared.SourcePosition
+	positions map[string]map[shared.PositionKey]shared.SourcePosition
 }
 
-// source returns the text of each manifest file keyed by its path, and the
-// per-resource source-position index. Both are built on first use.
-func (l *loaded) source() (map[string]string, map[string]shared.SourcePosition) {
+// source returns the text of each manifest file and the positions of the
+// objects in it, both keyed by the file's path. They are built on first use.
+func (l *loaded) source() (map[string]string, map[string]map[shared.PositionKey]shared.SourcePosition) {
 	l.posOnce.Do(func() {
 		l.contents = make(map[string]string, len(l.sources))
-		l.positions = map[string]shared.SourcePosition{}
+		l.positions = make(map[string]map[shared.PositionKey]shared.SourcePosition, len(l.sources))
 		for _, src := range l.sources {
 			l.contents[src.Path] = string(src.Content)
-			maps.Copy(l.positions, shared.BuildManifestPositionIndex(src.Content, src.Path, l.parser.EffectiveNamespace))
+			l.positions[src.Path] = shared.BuildManifestPositionIndex(src.Content, src.Path, l.parser.EffectiveNamespace)
 		}
 	})
 	return l.contents, l.positions

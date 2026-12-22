@@ -114,7 +114,7 @@ func NewConnection(id uint32, asset *inventory.Asset, opts ...Option) (shared.Co
 		key = cacheKey{digest: hex.EncodeToString(digest[:])}
 		content := c.manifestContent
 		load = func() (*loaded, error) {
-			return parseManifest(content, []shared.ManifestFile{{Content: content}})
+			return parseManifest([]shared.ManifestFile{{Content: content}})
 		}
 	} else if c.manifestFile != "" {
 		// Prefer the git repo (org/repo) for a stable, human-friendly name,
@@ -150,10 +150,17 @@ func NewConnection(id uint32, asset *inventory.Asset, opts ...Option) (shared.Co
 					sources[i].Path = shared.RepositoryPath(manifestFile, src.Path)
 				}
 			}
-			return parseManifest(shared.MergeManifests(sources), sources)
+			l, err := parseManifest(sources)
+			if err != nil {
+				return nil, err
+			}
+			if gc, found := plugin.ReadGitCheckout(manifestFile); found {
+				l.checkout = &gc
+			}
+			return l, nil
 		}
 	} else {
-		load = func() (*loaded, error) { return parseManifest([]byte{}, nil) }
+		load = func() (*loaded, error) { return parseManifest(nil) }
 	}
 
 	c.manifest, c.release, err = c.cache.acquire(key, load)
@@ -175,6 +182,11 @@ func NewConnection(id uint32, asset *inventory.Asset, opts ...Option) (shared.Co
 		}
 		asset.Labels[plugin.GitUrlOptionKey] = trimGitPath(gitPath)
 	}
+	// A manifest inside a git checkout carries the repository, branch and
+	// commit as labels. Its identity stays the path, so assets keep their ids.
+	if c.manifest.checkout != nil {
+		c.manifest.checkout.SetLabels(asset)
+	}
 
 	// Zero objects means nothing Kubernetes was here, and connecting anyway
 	// would pass every policy on a folder nothing was ever read from. For a
@@ -191,29 +203,34 @@ func NewConnection(id uint32, asset *inventory.Asset, opts ...Option) (shared.Co
 	return c, nil
 }
 
-// parseManifest parses manifest, the files in sources as one stream, and
-// gives every namespaced object without a namespace the one it is created in.
-func parseManifest(manifest []byte, sources []shared.ManifestFile) (*loaded, error) {
-	parser, err := shared.NewManifestParser(manifest, "", "")
+// parseManifest parses the files in sources, as `kubectl apply` reads several
+// files.
+func parseManifest(sources []shared.ManifestFile) (*loaded, error) {
+	parser, err := shared.NewManifestFilesParser(sources)
 	if err != nil {
-		return nil, err
-	}
-	// A namespaced object that names no namespace is created in "default".
-	if err := parser.SetDefaultNamespaces(); err != nil {
 		return nil, err
 	}
 	return &loaded{sources: sources, parser: parser}, nil
 }
 
-// ManifestSource returns the text of each manifest file keyed by its path, and
-// a per-resource source-position index keyed by object id (kind:namespace:name).
-// Each position names the file the object was declared in, with lines counted
-// from the start of that file. The index is built lazily on first use.
-// Resources not present in the manifest (e.g. synthesized CRDs) simply have no
-// entry. An object declared in more than one file takes the position of the
-// last one read, as it did when the files were indexed as one stream.
-func (c *Connection) ManifestSource() (map[string]string, map[string]shared.SourcePosition) {
-	return c.manifest.source()
+// ManifestContents returns the text of each manifest file keyed by its path.
+func (c *Connection) ManifestContents() map[string]string {
+	contents, _ := c.manifest.source()
+	return contents
+}
+
+// ObjectPosition returns where the manifest declares an object returned by
+// Resources, with lines counted from the start of the file. It reports false
+// for an object no file declares, such as a synthesized CRD, and for manifest
+// content passed in directly, which has no file to point at.
+func (c *Connection) ObjectPosition(obj any, objectID string) (shared.SourcePosition, bool) {
+	path, key, ok := c.ObjectPositionKey(obj, objectID)
+	if !ok || path == "" {
+		return shared.SourcePosition{}, false
+	}
+	_, positions := c.manifest.source()
+	pos, ok := positions[path][key]
+	return pos, ok
 }
 
 func trimGitPath(gitPath string) string {
