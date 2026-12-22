@@ -107,7 +107,8 @@ const redactedValue = "[REDACTED]"
 var contactPointURLKeys = []string{"url", "endpointUrl", "apiUrl", "api_url", "kafkaRestProxy", "webhook", "webhookUrl"}
 
 // contactPointURL returns the URL configured on the contact point, or an empty
-// string if there is none. redacted is true when Grafana withheld it.
+// string if there is none. redacted is true when Grafana withheld it. A nil
+// settings map reads as one without a URL.
 func contactPointURL(settings map[string]any) (url string, redacted bool) {
 	for _, k := range contactPointURLKeys {
 		s, _ := settings[k].(string)
@@ -185,7 +186,7 @@ var contactPointAuthKeys = []string{"username", "basicAuthUser", "user", "author
 
 // contactPointHasHTTPAuth reports whether basic-auth or bearer-token auth is
 // configured on the contact point, indicating the alert receiver requires
-// authentication.
+// authentication. A nil settings map reads as one without authentication.
 func contactPointHasHTTPAuth(cpType string, settings map[string]any) bool {
 	for _, k := range contactPointAuthKeys {
 		if cpType == "slack" && k == "username" {

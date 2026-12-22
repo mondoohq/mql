@@ -95,21 +95,23 @@ func TestContactPointFields(t *testing.T) {
 func TestContactPointURL(t *testing.T) {
 	// Synthetic: shapes no target showed.
 	tests := []struct {
-		name     string
-		settings map[string]any
-		want     string
+		name         string
+		settings     map[string]any
+		want         string
+		wantRedacted bool
 	}{
-		{"nil settings", nil, ""},
-		{"url wins", map[string]any{"url": "https://a", "webhookUrl": "https://b"}, "https://a"},
-		{"webex and jira", map[string]any{"api_url": "https://a"}, "https://a"},
-		{"non-string url", map[string]any{"url": 42}, ""},
-		{"empty url falls through", map[string]any{"url": "", "endpointUrl": "https://a"}, "https://a"},
+		{"nil settings", nil, "", false},
+		{"url wins", map[string]any{"url": "https://a", "webhookUrl": "https://b"}, "https://a", false},
+		{"webex and jira", map[string]any{"api_url": "https://a"}, "https://a", false},
+		{"non-string url", map[string]any{"url": 42}, "", false},
+		{"empty url falls through", map[string]any{"url": "", "endpointUrl": "https://a"}, "https://a", false},
+		{"redacted under another key", map[string]any{"url": "", "webhookUrl": "[REDACTED]"}, "", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got, redacted := contactPointURL(tt.settings)
 			assert.Equal(t, tt.want, got)
-			assert.False(t, redacted)
+			assert.Equal(t, tt.wantRedacted, redacted)
 		})
 	}
 }

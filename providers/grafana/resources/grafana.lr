@@ -292,7 +292,9 @@ grafana.contactPoint @defaults("uid name type") {
   settings dict
   // URL configured on the contact point
   //
-  // Empty for types without a URL, such as email. Null when Grafana treats the URL as a secret and redacts it, as it does for Slack and Discord webhooks.
+  // Empty for types without a URL, such as email. Null when Grafana treats
+  // the URL as a secret and redacts it, as it does for Slack and Discord
+  // webhooks.
   url() string
   // Whether the configured URL uses HTTPS
   //
