@@ -12,11 +12,16 @@ import (
 	"fmt"
 	"io"
 	iofs "io/fs"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
+	"runtime/metrics"
+	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -1743,4 +1748,1055 @@ func TestAPathOverTheLimitIsNotLookedAt(t *testing.T) {
 	assert.Empty(t, j.files)
 	assert.Empty(t, j.archives)
 	assert.Empty(t, j.dirs)
+}
+
+var (
+	// OpenSearch 2.19.9 from the tar.gz, started by bin/opensearch; excerpt
+	opensearchArgs = []string{
+		"/opt/opensearch-2.19.9/jdk/bin/java",
+		"-Xshare:auto",
+		"-Dopensearch.networkaddress.cache.ttl=60",
+		"-Djava.io.tmpdir=/tmp/opensearch-18378238479705544991",
+		"-XX:HeapDumpPath=data",
+		"-Xms512m",
+		"-Xmx512m",
+		"-Dopensearch.path.home=/opt/opensearch-2.19.9",
+		"-Dopensearch.path.conf=/opt/opensearch-2.19.9/config",
+		"-Dopensearch.distribution.type=tar",
+		"-Dopensearch.bundled_jdk=true",
+		"-cp",
+		"/opt/opensearch-2.19.9/lib/*",
+		"org.opensearch.bootstrap.OpenSearch",
+		"-Ediscovery.type=single-node",
+		"-Eplugins.security.disabled=true",
+	}
+	// OpenSearch 3.7.0, started by the Graylog data node from the copy that
+	// the data node carries under dist/; the whole command line
+	datanodeOpensearchArgs = []string{
+		"/opt/graylog-datanode-7.2.3-linux-aarch64/dist/opensearch-3.7.0-linux-aarch64/jdk/bin/java",
+		"-Dopensearch.path.home=/opt/graylog-datanode-7.2.3-linux-aarch64/dist/opensearch-3.7.0-linux-aarch64",
+		"--add-modules=jdk.incubator.vector",
+		"-javaagent:agent/opensearch-agent.jar",
+		"--add-opens=java.base/java.nio=org.apache.arrow.memory.core,ALL-UNNAMED",
+		"-cp",
+		"/opt/graylog-datanode-7.2.3-linux-aarch64/dist/opensearch-3.7.0-linux-aarch64/lib/*",
+		"org.opensearch.bootstrap.OpenSearch",
+	}
+	// Elasticsearch 7.17.29: class path form; excerpt
+	elasticsearch7Args = []string{
+		"/opt/elasticsearch-7.17.29/jdk/bin/java",
+		"-Xshare:auto",
+		"-Des.networkaddress.cache.ttl=60",
+		"-Djava.io.tmpdir=/tmp/elasticsearch-6299918770429889102",
+		"-Xms256m",
+		"-Xmx512m",
+		"-Des.path.home=/opt/elasticsearch-7.17.29",
+		"-Des.path.conf=/opt/elasticsearch-7.17.29/config",
+		"-Des.distribution.flavor=default",
+		"-Des.distribution.type=tar",
+		"-Des.bundled_jdk=true",
+		"-cp",
+		"/opt/elasticsearch-7.17.29/lib/*",
+		"org.elasticsearch.bootstrap.Elasticsearch",
+		"-Ediscovery.type=single-node",
+	}
+	// Elasticsearch 8.17.10 (artifacts.elastic.co, sha512 verified): the whole command
+	// line of the server JVM as /proc/<pid>/cmdline shows it. The module form has
+	// no -Des.path.home (only the launcher process has it).
+	elasticsearch817Args = []string{
+		"/opt/elasticsearch-8.17.10/jdk/bin/java",
+		"-Des.networkaddress.cache.ttl=60",
+		"-Des.networkaddress.cache.negative.ttl=10",
+		"-XX:+AlwaysPreTouch",
+		"-Xss1m",
+		"-Djava.awt.headless=true",
+		"-Dfile.encoding=UTF-8",
+		"-Djna.nosys=true",
+		"-XX:-OmitStackTraceInFastThrow",
+		"-Dio.netty.noUnsafe=true",
+		"-Dio.netty.noKeySetOptimization=true",
+		"-Dio.netty.recycler.maxCapacityPerThread=0",
+		"-Dlog4j.shutdownHookEnabled=false",
+		"-Dlog4j2.disable.jmx=true",
+		"-Dlog4j2.formatMsgNoLookups=true",
+		"-Djava.locale.providers=CLDR",
+		"-Des.distribution.type=tar",
+		"--enable-native-access=org.elasticsearch.nativeaccess,org.apache.lucene.core",
+		"-XX:ReplayDataFile=logs/replay_pid%p.log",
+		"-Djava.security.manager=allow",
+		"-XX:+UseG1GC",
+		"-Djava.io.tmpdir=/tmp/elasticsearch-5591033504232682718",
+		"--add-modules=jdk.incubator.vector",
+		"-XX:CompileCommand=dontinline,java/lang/invoke/MethodHandle.setAsTypeCache",
+		"-XX:CompileCommand=dontinline,java/lang/invoke/MethodHandle.asTypeUncached",
+		"-XX:+HeapDumpOnOutOfMemoryError",
+		"-XX:+ExitOnOutOfMemoryError",
+		"-XX:HeapDumpPath=data",
+		"-XX:ErrorFile=logs/hs_err_pid%p.log",
+		"-Xlog:gc*,gc+age=trace,safepoint:file=logs/gc.log:utctime,level,pid,tags:filecount=32,filesize=64m",
+		"-Xms256m",
+		"-Xmx512m",
+		"-XX:MaxDirectMemorySize=268435456",
+		"-XX:G1HeapRegionSize=4m",
+		"-XX:InitiatingHeapOccupancyPercent=30",
+		"-XX:G1ReservePercent=15",
+		"--module-path",
+		"/opt/elasticsearch-8.17.10/lib",
+		"--add-modules=jdk.net",
+		"--add-modules=ALL-MODULE-PATH",
+		"-m",
+		"org.elasticsearch.server/org.elasticsearch.bootstrap.Elasticsearch",
+	}
+
+	// Confluent Platform 7.9.0 (confluent-kafka_7.9.0-1_all.deb, sha256 of the apt
+	// index verified, extracted to /opt/confluent-7.9.0): the whole command line of the
+	// broker as /proc/<pid>/cmdline shows it, started by usr/bin/kafka-server-start in KRaft mode.
+	kafkaConfluentArgs = []string{
+		"/opt/java/jdk-17.0.21.1+2-jre/bin/java",
+		"-Xms128m",
+		"-Xmx256m",
+		"-server",
+		"-XX:+UseG1GC",
+		"-XX:MaxGCPauseMillis=20",
+		"-XX:InitiatingHeapOccupancyPercent=35",
+		"-XX:+ExplicitGCInvokesConcurrent",
+		"-XX:MaxInlineLevel=15",
+		"-Djava.awt.headless=true",
+		"-Xlog:gc*:file=/tmp/jvh-ck-logs/kafkaServer-gc.log:time,tags:filecount=10,filesize=100M",
+		"-Dcom.sun.management.jmxremote=true",
+		"-Dcom.sun.management.jmxremote.authenticate=false",
+		"-Dcom.sun.management.jmxremote.ssl=false",
+		"-Dkafka.logs.dir=/tmp/jvh-ck-logs",
+		"-Dlog4j.configuration=file:/opt/confluent-7.9.0/usr/bin/../config/log4j.properties",
+		"-cp",
+		"/opt/confluent-7.9.0/usr/bin/../share/java/kafka/*:/opt/confluent-7.9.0/usr/bin/../share/java/confluent-telemetry/*",
+		"kafka.Kafka",
+		"/tmp/jvh-ck.properties",
+	}
+
+	// Elasticsearch 9.5.8: module form, started in logs/ by the launcher; excerpt
+	elasticsearch9Args = []string{
+		"/opt/elasticsearch-9.5.8/jdk/bin/java",
+		"-Des.networkaddress.cache.ttl=60",
+		"-Djava.io.tmpdir=/tmp/elasticsearch-4756135296959584042",
+		"-Des.path.home=/opt/elasticsearch-9.5.8",
+		"-Des.distribution.type=tar",
+		"--enable-native-access=org.elasticsearch.nativeaccess,org.elasticsearch.foreign,org.apache.lucene.core",
+		"--patch-module=java.base=/opt/elasticsearch-9.5.8/lib/entitlement-bridge/elasticsearch-entitlement-bridge-9.5.8.jar",
+		"-Xms256m",
+		"-Xmx512m",
+		"--module-path",
+		"/opt/elasticsearch-9.5.8/lib",
+		"--add-modules=jdk.net",
+		"--add-modules=ALL-MODULE-PATH",
+		"-m",
+		"org.elasticsearch.server/org.elasticsearch.bootstrap.Elasticsearch",
+	}
+	// Graylog server 7.2.3 and 5.2.12, java -jar graylog.jar server
+	graylogArgs = []string{
+		"/opt/java/jdk-21.0.13.1+2-jre/bin/java",
+		"-Xms256m",
+		"-Xmx512m",
+		"-Dlog4j.configurationFile=file:///opt/graylog-7.2.3/log4j2.xml",
+		"-jar",
+		"/opt/graylog-7.2.3/graylog.jar",
+		"server",
+		"-f",
+		"/etc/graylog/server/server.conf",
+		"-np",
+	}
+	// started by bin/graylogctl, which changes to the installation directory
+	graylogRelativeArgs = []string{
+		"/opt/java/jdk-21.0.13.1+2-jre/bin/java",
+		"-Xms1g",
+		"-jar",
+		"graylog.jar",
+		"server",
+		"-f",
+		"/etc/graylog/server/server.conf",
+		"-p",
+		"/tmp/graylog.pid",
+	}
+	// Graylog server 7.2.3 as the deb package starts it (bin/graylog-server of the
+	// package, run from the extracted package on the VM; the path of the extraction
+	// is replaced by the package's own /usr/share/graylog-server): the options
+	// follow -jar and the archive comes after them
+	graylogPackageArgs = []string{
+		"/usr/share/graylog-server/jvm/bin/java",
+		"-Xms1g",
+		"-Xmx1g",
+		"-server",
+		"-XX:+UseG1GC",
+		"-XX:-OmitStackTraceInFastThrow",
+		"-Djdk.tls.acknowledgeCloseNotify=true",
+		"-Dlog4j2.formatMsgNoLookups=true",
+		"-jar",
+		"-Dlog4j.configurationFile=file:///etc/graylog/server/log4j2.xml",
+		"-Dgraylog2.installation_source=deb",
+		"/usr/share/graylog-server/graylog.jar",
+		"server",
+		"-f",
+		"/etc/graylog/server/server.conf",
+		"-np",
+	}
+	// the Graylog data node, a JVM of its own that starts OpenSearch
+	graylogDatanodeArgs = []string{
+		"/opt/graylog-datanode-7.2.3-linux-aarch64/jvm/bin/java",
+		"-Dlog4j.configurationFile=file:///opt/graylog-datanode-7.2.3-linux-aarch64/config/log4j2.xml",
+		"-jar",
+		"/opt/graylog-datanode-7.2.3-linux-aarch64/graylog-datanode.jar",
+		"datanode",
+		"-f",
+		"/tmp/jvh-gldn.conf",
+	}
+	// Kafka 3.9.2 with ZooKeeper (bin/kafka-server-start.sh); the class path
+	// lists every file of libs/ in the original, shortened to a few entries
+	kafkaZkArgs = []string{
+		"java",
+		"-Xmx512m",
+		"-server",
+		"-Dkafka.logs.dir=/opt/kafka_2.13-3.9.2/bin/../logs",
+		"-Dlog4j.configuration=file:/opt/kafka_2.13-3.9.2/bin/../config/log4j.properties",
+		"-cp",
+		"/opt/kafka_2.13-3.9.2/bin/../libs/activation-1.1.1.jar:/opt/kafka_2.13-3.9.2/bin/../libs/kafka-clients-3.9.2.jar:/opt/kafka_2.13-3.9.2/bin/../libs/kafka-server-3.9.2.jar:/opt/kafka_2.13-3.9.2/bin/../libs/kafka_2.13-3.9.2.jar:/opt/kafka_2.13-3.9.2/bin/../libs/zookeeper-3.8.4.jar",
+		"kafka.Kafka",
+		"/tmp/jvh-k3.properties",
+	}
+	// Kafka 4.4.0 in KRaft mode; shortened the same way
+	kafkaKraftArgs = []string{
+		"java",
+		"-Xmx512m",
+		"-server",
+		"-Dkafka.logs.dir=/opt/kafka_2.13-4.4.0/bin/../logs",
+		"-Dlog4j2.configurationFile=/opt/kafka_2.13-4.4.0/bin/../config/log4j2.yaml",
+		"-cp",
+		"/opt/kafka_2.13-4.4.0/bin/../libs/HdrHistogram-2.2.2.jar:/opt/kafka_2.13-4.4.0/bin/../libs/kafka-clients-4.4.0.jar:/opt/kafka_2.13-4.4.0/bin/../libs/kafka-server-4.4.0.jar:/opt/kafka_2.13-4.4.0/bin/../libs/kafka_2.13-4.4.0.jar:/opt/kafka_2.13-4.4.0/bin/../libs/zstd-jni-1.5.7-17.jar",
+		"kafka.Kafka",
+		"/opt/kafka_2.13-4.4.0/config/server.properties",
+	}
+	// ZooKeeper from the same distribution: the same libs/, another main class
+	zookeeperKafkaArgs = []string{
+		"java",
+		"-Xmx256m",
+		"-Dkafka.logs.dir=/opt/kafka_2.13-3.9.2/bin/../logs",
+		"-cp",
+		"/opt/kafka_2.13-3.9.2/bin/../libs/kafka-clients-3.9.2.jar:/opt/kafka_2.13-3.9.2/bin/../libs/kafka_2.13-3.9.2.jar:/opt/kafka_2.13-3.9.2/bin/../libs/zookeeper-3.8.4.jar",
+		"org.apache.zookeeper.server.quorum.QuorumPeerMain",
+		"/tmp/jvh-zk.properties",
+	}
+	// a tool of the distribution that uses the client: the whole libs/
+	// directory on the class path and another main class
+	kafkaClientAppArgs = []string{
+		"/usr/lib/jvm/java-21-openjdk-arm64/bin/java",
+		"-Xmx128m",
+		"-cp",
+		"/opt/kafka_2.13-4.4.0/libs/*",
+		"org.apache.kafka.tools.VerifiableConsumer",
+		"--bootstrap-server",
+		"127.0.0.1:1",
+		"--topic",
+		"nothing",
+		"--group-id",
+		"client",
+	}
+	// Keycloak 26.8.4 (kc.sh start-dev) and 24.0.5; excerpts
+	keycloak26Args = []string{
+		"java",
+		"-Dkc.config.built=true",
+		"-Dkc.script.pid=10243",
+		"-Xms64m",
+		"-Xmx512m",
+		"--add-opens=java.base/java.util=ALL-UNNAMED",
+		"-Dkc.home.dir=/opt/keycloak-26.8.4/bin/..",
+		"-Djboss.server.config.dir=/opt/keycloak-26.8.4/bin/../conf",
+		"-Djava.util.logging.manager=org.jboss.logmanager.LogManager",
+		"-cp",
+		"/opt/keycloak-26.8.4/bin/../lib/quarkus-run.jar",
+		"io.quarkus.bootstrap.runner.QuarkusEntryPoint",
+		"start-dev",
+		"--http-port=8102",
+	}
+	keycloak24Args = []string{
+		"java",
+		"-Dkc.config.built=true",
+		"-Xms64m",
+		"-Xmx512m",
+		"-Dkc.home.dir=/opt/keycloak-24.0.5/bin/..",
+		"-Djboss.server.config.dir=/opt/keycloak-24.0.5/bin/../conf",
+		"-cp",
+		"/opt/keycloak-24.0.5/bin/../lib/quarkus-run.jar",
+		"io.quarkus.bootstrap.runner.QuarkusEntryPoint",
+		"--profile=dev",
+		"start-dev",
+		"--http-port=8124",
+	}
+)
+
+func searchEngineJar(t *testing.T, key, version string) []byte {
+	return manifestJar(t, "Manifest-Version: 1.0\nX-Compile-"+key+"-Version: "+version+"\nImplementation-Title: org."+strings.ToLower(key)+"#server;"+version+"\nImplementation-Version: "+version+"\n")
+}
+
+// keycloakJar is the server module of a Keycloak distribution: the manifest of
+// 26.8.4 names nothing, the Maven descriptor does.
+func keycloakJar(t *testing.T, version string) []byte {
+	return jarBytes(t, map[string]string{
+		"META-INF/MANIFEST.MF": "Manifest-Version: 1.0\nJava-Version: 17\n",
+		"META-INF/maven/org.keycloak/keycloak-quarkus-server/pom.properties": "artifactId=keycloak-quarkus-server\ngroupId=org.keycloak\nversion=" + version + "\n",
+	})
+}
+
+func graylogJar(t *testing.T, version string) []byte {
+	return jarBytes(t, map[string]string{
+		"META-INF/MANIFEST.MF": "Manifest-Version: 1.0\nMain-Class: org.graylog2.bootstrap.Main\nMulti-Release: true\n",
+		"version.properties":   "project.version=" + version + "\n",
+		"git.properties":       "git.commit.id=2fea9d0\n",
+	})
+}
+
+// kafkaBrokerJar is what kafka_2.13-<version>.jar holds of identity: the manifest
+// with the Version header alone (as in 3.9.2 and 4.4.0) and kafka/Kafka.class.
+func kafkaBrokerJar(t *testing.T, version string) []byte {
+	return jarBytes(t, map[string]string{
+		"META-INF/MANIFEST.MF": "Manifest-Version: 1.0\nVersion: " + version + "\n",
+		"kafka/Kafka.class":    "\xca\xfe\xba\xbe\x00\x00\x00\x37",
+	})
+}
+
+// hostedFiles is every product installed as the upstream archives lay it out.
+func hostedFiles(t *testing.T) map[string]any {
+	kafka := func(v string) map[string]any {
+		h := "/opt/kafka_" + "2.13-" + v
+		return map[string]any{
+			h + "/libs/kafka_2.13-" + v + ".jar":    kafkaBrokerJar(t, v),
+			h + "/libs/kafka-clients-" + v + ".jar": manifestJar(t, "Manifest-Version: 1.0\n"),
+			h + "/libs/kafka-server-" + v + ".jar":  manifestJar(t, "Manifest-Version: 1.0\n"),
+		}
+	}
+	files := map[string]any{
+		"/opt/opensearch-2.19.9/lib/opensearch-2.19.9.jar":                                                           searchEngineJar(t, "OpenSearch", "2.19.9"),
+		"/opt/opensearch-2.19.9/lib/opensearch-cli-2.19.9.jar":                                                       manifestJar(t, "Manifest-Version: 1.0\n"),
+		"/opt/opensearch-2.19.9/lib/opensearch-core-2.19.9.jar":                                                      manifestJar(t, "Manifest-Version: 1.0\n"),
+		"/opt/graylog-datanode-7.2.3-linux-aarch64/dist/opensearch-3.7.0-linux-aarch64/lib/opensearch-3.7.0.jar":     searchEngineJar(t, "OpenSearch", "3.7.0"),
+		"/opt/graylog-datanode-7.2.3-linux-aarch64/dist/opensearch-3.7.0-linux-aarch64/lib/opensearch-cli-3.7.0.jar": "x",
+		"/opt/elasticsearch-7.17.29/lib/elasticsearch-7.17.29.jar":                                                   searchEngineJar(t, "Elasticsearch", "7.17.29"),
+		"/opt/elasticsearch-7.17.29/lib/elasticsearch-core-7.17.29.jar":                                              manifestJar(t, "Manifest-Version: 1.0\n"),
+		"/opt/elasticsearch-9.5.8/lib/elasticsearch-9.5.8.jar":                                                       searchEngineJar(t, "Elasticsearch", "9.5.8"),
+		"/opt/elasticsearch-9.5.8/lib/elasticsearch-cli-9.5.8.jar":                                                   manifestJar(t, "Manifest-Version: 1.0\n"),
+		"/opt/graylog-7.2.3/graylog.jar":                                                                             graylogJar(t, "7.2.3"),
+		"/opt/graylog-7.2.3/plugin/graylog-storage-opensearch2-7.2.3.jar":                                            "x",
+		"/usr/share/graylog-server/graylog.jar":                                                                      graylogJar(t, "7.2.3"),
+		"/opt/graylog-datanode-7.2.3-linux-aarch64/graylog-datanode.jar":                                             manifestJar(t, "Manifest-Version: 1.0\nMain-Class: org.graylog.datanode.Main\n"),
+		"/opt/keycloak-26.8.4/version.txt":                                                                           "Keycloak - Version 26.8.4\n",
+		"/opt/keycloak-26.8.4/lib/lib/main/org.keycloak.keycloak-quarkus-server-26.8.4.jar":                          keycloakJar(t, "26.8.4"),
+		"/opt/keycloak-26.8.4/lib/lib/main/org.keycloak.keycloak-core-26.8.4.jar":                                    "x",
+		"/opt/keycloak-24.0.5/version.txt":                                                                           "Keycloak - Version 24.0.5\n",
+		"/opt/keycloak-24.0.5/lib/lib/main/org.keycloak.keycloak-quarkus-server-24.0.5.jar":                          keycloakJar(t, "24.0.5"),
+	}
+	for _, v := range []string{"3.9.2", "4.4.0"} {
+		for p, c := range kafka(v) {
+			files[p] = c
+		}
+	}
+	return files
+}
+
+func TestMatchJavaHostedProducts(t *testing.T) {
+	fs := installation(t, hostedFiles(t))
+	jar := func(p string) string { return p }
+	tests := []struct {
+		name, cwd string
+		args      []string
+		want      string
+		version   string
+		vendor    string
+		entry     string
+	}{
+		{"opensearch 2", "/opt/opensearch-2.19.9", opensearchArgs, "opensearch", "2.19.9", "OpenSearch", jar("/opt/opensearch-2.19.9/lib/opensearch-2.19.9.jar")},
+		{"opensearch of the graylog data node", "/opt/graylog-datanode-7.2.3-linux-aarch64/dist/opensearch-3.7.0-linux-aarch64", datanodeOpensearchArgs, "opensearch", "3.7.0", "OpenSearch", "/opt/graylog-datanode-7.2.3-linux-aarch64/dist/opensearch-3.7.0-linux-aarch64/lib/opensearch-3.7.0.jar"},
+		{"elasticsearch 7, class path", "/opt/elasticsearch-7.17.29", elasticsearch7Args, "elasticsearch", "7.17.29", "Elastic", "/opt/elasticsearch-7.17.29/lib/elasticsearch-7.17.29.jar"},
+		{"elasticsearch 9, module path", "/opt/elasticsearch-9.5.8/logs", elasticsearch9Args, "elasticsearch", "9.5.8", "Elastic", "/opt/elasticsearch-9.5.8/lib/elasticsearch-9.5.8.jar"},
+		{"graylog server started by the deb package: options after -jar", "/", graylogPackageArgs, "graylog", "7.2.3", "Graylog", "/usr/share/graylog-server/graylog.jar"},
+		{"graylog server", "/opt/graylog-7.2.3", graylogArgs, "graylog", "7.2.3", "Graylog", "/opt/graylog-7.2.3/graylog.jar"},
+		{"graylog server started by graylogctl: relative jar", "/opt/graylog-7.2.3", graylogRelativeArgs, "graylog", "7.2.3", "Graylog", "/opt/graylog-7.2.3/graylog.jar"},
+		{"kafka with zookeeper", "/opt/kafka_2.13-3.9.2", kafkaZkArgs, "kafka", "3.9.2", "Apache Software Foundation", "/opt/kafka_2.13-3.9.2/libs/kafka_2.13-3.9.2.jar"},
+		{"kafka in kraft mode", "/opt/kafka_2.13-4.4.0", kafkaKraftArgs, "kafka", "4.4.0", "Apache Software Foundation", "/opt/kafka_2.13-4.4.0/libs/kafka_2.13-4.4.0.jar"},
+		{"keycloak 26", "/opt/keycloak-26.8.4", keycloak26Args, "keycloak", "26.8.4", "Red Hat", "/opt/keycloak-26.8.4/lib/lib/main/org.keycloak.keycloak-quarkus-server-26.8.4.jar"},
+		{"keycloak 24", "/opt/keycloak-24.0.5", keycloak24Args, "keycloak", "24.0.5", "Red Hat", "/opt/keycloak-24.0.5/lib/lib/main/org.keycloak.keycloak-quarkus-server-24.0.5.jar"},
+		// the same installation, whichever directory the process runs in
+		{"kafka started in another directory", "/", kafkaKraftArgs, "kafka", "4.4.0", "Apache Software Foundation", "/opt/kafka_2.13-4.4.0/libs/kafka_2.13-4.4.0.jar"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			entry, id, ok := matchJavaServer(jfs(fs), javaProc{Pid: 1, Cwd: tt.cwd, Args: tt.args})
+			require.True(t, ok)
+			assert.Equal(t, tt.entry, entry)
+			assert.Equal(t, Identity{Name: tt.want, Version: tt.version, VersionSource: SourceInstallMetadata, Vendor: tt.vendor}, id)
+		})
+	}
+}
+
+func TestJavaHostedProductsNeedTheirOwnFiles(t *testing.T) {
+	fs := installation(t, hostedFiles(t))
+	// every installation exists, so a process is judged by what it runs
+	tests := []struct {
+		name, cwd string
+		args      []string
+	}{
+		// the Kafka client is a library of many applications; a tool of the
+		// distribution that runs on the whole libs/ directory is not a broker
+		{"kafka client application on libs/*", "/", kafkaClientAppArgs},
+		{"zookeeper of the kafka distribution", "/opt/kafka_2.13-3.9.2", zookeeperKafkaArgs},
+		{"kafka client jar only", "/", []string{"java", "-cp", "/opt/kafka_2.13-4.4.0/libs/kafka-clients-4.4.0.jar:/srv/app/app.jar", "com.example.Producer"}},
+		{"kafka main class as a program argument", "/", []string{"java", "-jar", "/srv/app/tool.jar", "kafka.Kafka", "/opt/kafka_2.13-4.4.0/config/server.properties"}},
+		{"kafka relative class path without a working directory", "", []string{"java", "-cp", "libs/*", "kafka.Kafka"}},
+		// elasticsearch is not opensearch, and the other way round
+		{"elasticsearch started on an opensearch home", "/", slicesReplace(elasticsearch7Args, "/opt/elasticsearch-7.17.29", "/opt/opensearch-2.19.9")},
+		{"opensearch started on an elasticsearch home", "/", slicesReplace(opensearchArgs, "/opt/opensearch-2.19.9", "/opt/elasticsearch-7.17.29")},
+		{"opensearch class with the elasticsearch property", "/", slicesReplace(opensearchArgs, "-Dopensearch.path.home", "-Des.path.home")},
+		{"elasticsearch class with the opensearch property", "/", slicesReplace(elasticsearch7Args, "-Des.path.home", "-Dopensearch.path.home")},
+		// a home that the command line alone names
+		{"opensearch with a forged home", "/", slicesReplace(opensearchArgs, "/opt/opensearch-2.19.9", "/srv/forged")},
+		{"elasticsearch with a forged home", "/", slicesReplace(elasticsearch9Args, "/opt/elasticsearch-9.5.8", "/srv/forged")},
+		{"kafka with a forged class path", "/", slicesReplace(kafkaKraftArgs, "/opt/kafka_2.13-4.4.0", "/srv/forged")},
+		{"keycloak with a forged home", "/", slicesReplace(keycloak26Args, "/opt/keycloak-26.8.4", "/srv/forged")},
+		{"opensearch home is relative and there is no working directory", "", slicesReplace(opensearchArgs, "/opt/opensearch-2.19.9", "opensearch")},
+		// graylog: the data node and a client are not the server
+		{"graylog data node", "/opt/graylog-datanode-7.2.3-linux-aarch64", graylogDatanodeArgs},
+		{"graylog.jar with another command", "/opt/graylog-7.2.3", slicesReplace(graylogArgs, "server", "migrate")},
+		{"jar named graylog.jar elsewhere", "/srv/other", []string{"java", "-jar", "/srv/other/graylog.jar", "server"}},
+		{"application with an elasticsearch client", "/srv/app", []string{"java", "-cp", "/srv/app/lib/elasticsearch-rest-client-8.15.0.jar:/srv/app/app.jar", "com.example.Indexer"}},
+		// a Quarkus application is not Keycloak
+		{"other quarkus application", "/srv/quarkus", []string{"java", "-cp", "/srv/quarkus/lib/quarkus-run.jar", "io.quarkus.bootstrap.runner.QuarkusEntryPoint"}},
+		{"keycloak main class in the arguments of another program", "/", []string{"java", "-jar", "/srv/app/tool.jar", "io.quarkus.bootstrap.runner.QuarkusEntryPoint", "-Dkc.home.dir=/opt/keycloak-26.8.4"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			entry, id, ok := matchJavaServer(jfs(fs), javaProc{Pid: 1, Cwd: tt.cwd, Args: tt.args})
+			assert.False(t, ok, "got %s at %s", id.Name, entry)
+		})
+	}
+}
+
+func TestJavaHostedProductFilesDecide(t *testing.T) {
+	run := func(files map[string]any, args []string, cwd string) (string, Identity, bool) {
+		return matchJavaServer(jfs(installation(t, files)), javaProc{Cwd: cwd, Args: args})
+	}
+
+	t.Run("a search engine jar without the product's manifest key", func(t *testing.T) {
+		// elasticsearch-7.17.29.jar built as OpenSearch is not Elasticsearch
+		_, _, ok := run(map[string]any{"/opt/elasticsearch-7.17.29/lib/elasticsearch-7.17.29.jar": searchEngineJar(t, "OpenSearch", "7.17.29")}, elasticsearch7Args, "/")
+		assert.False(t, ok)
+		_, _, ok = run(map[string]any{"/opt/elasticsearch-7.17.29/lib/elasticsearch-7.17.29.jar": "not an archive"}, elasticsearch7Args, "/")
+		assert.False(t, ok)
+	})
+	t.Run("two server jars are no installation", func(t *testing.T) {
+		_, _, ok := run(map[string]any{
+			"/opt/opensearch-2.19.9/lib/opensearch-2.19.9.jar": searchEngineJar(t, "OpenSearch", "2.19.9"),
+			"/opt/opensearch-2.19.9/lib/opensearch-2.19.8.jar": searchEngineJar(t, "OpenSearch", "2.19.8"),
+		}, opensearchArgs, "/")
+		assert.False(t, ok)
+		_, _, ok = run(map[string]any{
+			"/opt/kafka_2.13-4.4.0/libs/kafka_2.13-4.4.0.jar": kafkaBrokerJar(t, "4.4.0"),
+			"/opt/kafka_2.13-4.4.0/libs/kafka_2.12-4.3.0.jar": kafkaBrokerJar(t, "4.3.0"),
+		}, kafkaKraftArgs, "/")
+		assert.False(t, ok)
+	})
+	t.Run("the manifest and the name of the search engine jar disagree: no version", func(t *testing.T) {
+		entry, id, ok := run(map[string]any{"/opt/opensearch-2.19.9/lib/opensearch-2.19.9.jar": searchEngineJar(t, "OpenSearch", "2.19.0")}, opensearchArgs, "/")
+		require.True(t, ok)
+		assert.Equal(t, "/opt/opensearch-2.19.9/lib/opensearch-2.19.9.jar", entry)
+		assert.Equal(t, Identity{Name: "opensearch", Vendor: "OpenSearch"}, id)
+	})
+	t.Run("no Implementation-Version: the name and the product's key", func(t *testing.T) {
+		_, id, ok := run(map[string]any{"/opt/opensearch-2.19.9/lib/opensearch-2.19.9.jar": manifestJar(t, "X-Compile-OpenSearch-Version: 2.19.9\n")}, opensearchArgs, "/")
+		require.True(t, ok)
+		assert.Equal(t, "2.19.9", id.Version)
+		_, id, ok = run(map[string]any{"/opt/opensearch-2.19.9/lib/opensearch-2.19.9.jar": manifestJar(t, "X-Compile-OpenSearch-Version: 2.19.1\n")}, opensearchArgs, "/")
+		require.True(t, ok)
+		assert.Empty(t, id.Version, "the key says 2.19.1, the name 2.19.9")
+	})
+
+	t.Run("kafka: the broker jar's manifest has the version; the name only confirms it", func(t *testing.T) {
+		kj := "/opt/kafka_2.13-4.4.0/libs/kafka_2.13-4.4.0.jar"
+		// no Version header, or not an archive: the file is not proven, no entry and no hash
+		_, _, ok := run(map[string]any{kj: manifestJar(t, "Manifest-Version: 1.0\n")}, kafkaKraftArgs, "/")
+		assert.False(t, ok)
+		_, _, ok = run(map[string]any{kj: "not an archive"}, kafkaKraftArgs, "/")
+		assert.False(t, ok)
+		// the two disagree: the entry, with no version
+		_, id, ok := run(map[string]any{kj: kafkaBrokerJar(t, "4.3.0")}, kafkaKraftArgs, "/")
+		require.True(t, ok)
+		assert.Empty(t, id.Version)
+		assert.Empty(t, id.VersionSource)
+		// the distribution's other jars of the same family are no second broker
+		_, id, ok = run(map[string]any{
+			kj: kafkaBrokerJar(t, "4.4.0"),
+			"/opt/kafka_2.13-4.4.0/libs/kafka_2.13-4.4.0-test.jar":    "x",
+			"/opt/kafka_2.13-4.4.0/libs/kafka_2.13-4.4.0-sources.jar": "x",
+			"/opt/kafka_2.13-4.4.0/libs/kafka_2.13-4.4.0-javadoc.jar": "x",
+		}, kafkaKraftArgs, "/")
+		require.True(t, ok)
+		assert.Equal(t, "4.4.0", id.Version)
+	})
+	t.Run("kafka: a wildcard class path and a relative one", func(t *testing.T) {
+		files := map[string]any{"/opt/kafka_2.13-4.4.0/libs/kafka_2.13-4.4.0.jar": kafkaBrokerJar(t, "4.4.0")}
+		args := []string{"java", "-cp", "libs/*", "kafka.Kafka", "config/server.properties"}
+		entry, _, ok := run(files, args, "/opt/kafka_2.13-4.4.0")
+		require.True(t, ok)
+		assert.Equal(t, "/opt/kafka_2.13-4.4.0/libs/kafka_2.13-4.4.0.jar", entry)
+	})
+
+	t.Run("keycloak: the module's descriptor, version.txt and the name", func(t *testing.T) {
+		mod := "/opt/keycloak-26.8.4/lib/lib/main/org.keycloak.keycloak-quarkus-server-26.8.4.jar"
+		txt := "/opt/keycloak-26.8.4/version.txt"
+		// the module is not an archive, or not Keycloak's: no entry
+		_, _, ok := run(map[string]any{mod: "x", txt: "Keycloak - Version 26.8.4\n"}, keycloak26Args, "/")
+		assert.False(t, ok)
+		_, _, ok = run(map[string]any{mod: manifestJar(t, "Manifest-Version: 1.0\n"), txt: "Keycloak - Version 26.8.4\n"}, keycloak26Args, "/")
+		assert.False(t, ok)
+		other := jarBytes(t, map[string]string{"META-INF/maven/org.keycloak/keycloak-quarkus-server/pom.properties": "artifactId=other\ngroupId=org.example\nversion=26.8.4\n"})
+		_, _, ok = run(map[string]any{mod: other, txt: "Keycloak - Version 26.8.4\n"}, keycloak26Args, "/")
+		assert.False(t, ok)
+		// no version.txt, or one that does not say Keycloak
+		_, _, ok = run(map[string]any{mod: keycloakJar(t, "26.8.4")}, keycloak26Args, "/")
+		assert.False(t, ok)
+		_, _, ok = run(map[string]any{mod: keycloakJar(t, "26.8.4"), txt: "Quarkus - Version 3.0\n"}, keycloak26Args, "/")
+		assert.False(t, ok)
+		// the three disagree
+		_, id, ok := run(map[string]any{mod: keycloakJar(t, "26.8.4"), txt: "Keycloak - Version 26.8.0\n"}, keycloak26Args, "/")
+		require.True(t, ok)
+		assert.Empty(t, id.Version)
+		_, id, ok = run(map[string]any{mod: keycloakJar(t, "26.8.1"), txt: "Keycloak - Version 26.8.4\n"}, keycloak26Args, "/")
+		require.True(t, ok)
+		assert.Empty(t, id.Version)
+		// no kc.home.dir: the directory above lib/quarkus-run.jar
+		args := slicesWithout(keycloak26Args, "-Dkc.home.dir=/opt/keycloak-26.8.4/bin/..")
+		_, id, ok = run(map[string]any{mod: keycloakJar(t, "26.8.4"), txt: "Keycloak - Version 26.8.4\n"}, args, "/")
+		require.True(t, ok)
+		assert.Equal(t, "26.8.4", id.Version)
+	})
+
+	t.Run("graylog: the archive says it is the server", func(t *testing.T) {
+		// not the server's main class, or not an archive
+		_, _, ok := run(map[string]any{"/opt/graylog-7.2.3/graylog.jar": jarBytes(t, map[string]string{
+			"META-INF/MANIFEST.MF": "Main-Class: com.example.Main\n", "version.properties": "project.version=7.2.3\n"})}, graylogArgs, "/")
+		assert.False(t, ok)
+		_, _, ok = run(map[string]any{"/opt/graylog-7.2.3/graylog.jar": "not an archive"}, graylogArgs, "/")
+		assert.False(t, ok)
+		// no version.properties: the server with no version, whatever plugins lie beside it
+		noVersion := jarBytes(t, map[string]string{"META-INF/MANIFEST.MF": "Main-Class: org.graylog2.bootstrap.Main\n"})
+		_, id, ok := run(map[string]any{
+			"/opt/graylog-7.2.3/graylog.jar":                                  noVersion,
+			"/opt/graylog-7.2.3/plugin/graylog-storage-opensearch2-7.2.3.jar": "x",
+		}, graylogArgs, "/")
+		require.True(t, ok)
+		assert.Empty(t, id.Version)
+		assert.Empty(t, id.VersionSource)
+	})
+}
+
+// Every archive that is reported is hashed, and a scan that runs as root must
+// not hash a file it did not read as the product's own: a link to a root-only
+// file, or any file with other content, makes no entry.
+func TestAnEntryNeedsAnArchiveThatProvesIt(t *testing.T) {
+	junk := "not an archive: the content of some other file"
+	tests := []struct {
+		name, cwd string
+		args      []string
+		files     map[string]any
+	}{
+		{"tomcat", "/", tomcat9Args, map[string]any{"/opt/apache-tomcat-9.0.125/lib/catalina.jar": junk}},
+		{"tomee", "/", tomeeArgs, map[string]any{
+			"/opt/apache-tomee-plus-10.3.0/lib/openejb-javaagent.jar":     "x",
+			"/opt/apache-tomee-plus-10.3.0/lib/openejb-core-10.3.0.jar":   manifestJar(t, openejbCoreManifest),
+			"/opt/apache-tomee-plus-10.3.0/lib/tomee-catalina-10.3.0.jar": junk,
+			"/opt/apache-tomee-plus-10.3.0/bin/bootstrap.jar":             junk,
+		}},
+		{"wildfly with a product jar", "/", wildfly42ServerOne, map[string]any{
+			"/opt/wildfly-42.0.1.Final/modules/system/layers/base/org/jboss/as/product/main/wildfly-feature-pack-product-conf-42.0.1.Final.jar": junk,
+		}},
+		{"jetty", "/srv/jetty-base1", jettyArgs, map[string]any{
+			"/opt/jetty-home-12.1.16/start.jar":                    junk,
+			"/opt/jetty-home-12.1.16/VERSION.txt":                  jettyVersionTxt,
+			"/opt/jetty-home-12.1.16/lib/jetty-server-12.1.16.jar": "x",
+		}},
+		{"payara", "/", payaraArgs, map[string]any{
+			"/opt/payara6/glassfish/config/branding/glassfish-version.properties": payaraBranding,
+			"/opt/payara6/glassfish/modules/glassfish.jar":                        junk,
+		}},
+		{"glassfish", "/", glassfishArgs, map[string]any{
+			"/opt/glassfish7/glassfish/config/branding/glassfish-version.properties": glassfishBranding,
+			"/opt/glassfish7/glassfish/lib/bootstrap/glassfish.jar":                  junk,
+		}},
+		{"open liberty", "/", libertyArgs, map[string]any{
+			"/opt/wlp/lib/versions/openliberty.properties": libertyProps,
+			"/opt/wlp/bin/tools/ws-server.jar":             junk,
+		}},
+		{"opensearch", "/", opensearchArgs, map[string]any{"/opt/opensearch-2.19.9/lib/opensearch-2.19.9.jar": junk}},
+		{"elasticsearch", "/", elasticsearch7Args, map[string]any{"/opt/elasticsearch-7.17.29/lib/elasticsearch-7.17.29.jar": junk}},
+		{"graylog", "/", graylogArgs, map[string]any{"/opt/graylog-7.2.3/graylog.jar": junk}},
+		{"graylog started by the package", "/", graylogPackageArgs, map[string]any{"/usr/share/graylog-server/graylog.jar": junk}},
+		{"kafka", "/", kafkaKraftArgs, map[string]any{"/opt/kafka_2.13-4.4.0/libs/kafka_2.13-4.4.0.jar": junk}},
+		{"keycloak", "/", keycloak26Args, map[string]any{
+			"/opt/keycloak-26.8.4/lib/lib/main/org.keycloak.keycloak-quarkus-server-26.8.4.jar": junk,
+			"/opt/keycloak-26.8.4/version.txt":                                                  "Keycloak - Version 26.8.4\n",
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			entry, id, ok := matchJavaServer(jfs(installation(t, tt.files)), javaProc{Cwd: tt.cwd, Args: tt.args})
+			assert.False(t, ok, "got %s at %s", id.Name, entry)
+		})
+	}
+}
+
+func TestElasticsearchInModuleFormWithoutItsHomeProperty(t *testing.T) {
+	jar := searchEngineJar(t, "Elasticsearch", "8.17.10")
+	files := map[string]any{"/opt/elasticsearch-8.17.10/lib/elasticsearch-8.17.10.jar": jar}
+	entry, id, ok := matchJavaServer(jfs(installation(t, files)), javaProc{Cwd: "/opt/elasticsearch-8.17.10", Args: elasticsearch817Args})
+	require.True(t, ok)
+	assert.Equal(t, "/opt/elasticsearch-8.17.10/lib/elasticsearch-8.17.10.jar", entry)
+	assert.Equal(t, "elasticsearch", id.Name)
+	assert.Equal(t, "8.17.10", id.Version)
+
+	t.Run("a relative module path is resolved against the working directory", func(t *testing.T) {
+		args := slicesReplace(elasticsearch817Args, "/opt/elasticsearch-8.17.10/lib", "lib")
+		_, id, ok := matchJavaServer(jfs(installation(t, files)), javaProc{Cwd: "/opt/elasticsearch-8.17.10", Args: args})
+		require.True(t, ok)
+		assert.Equal(t, "8.17.10", id.Version)
+	})
+	t.Run("the module path is no lib directory of a home", func(t *testing.T) {
+		args := slicesReplace(elasticsearch817Args, "/opt/elasticsearch-8.17.10/lib", "/opt/elasticsearch-8.17.10/plugins")
+		_, _, ok := matchJavaServer(jfs(installation(t, files)), javaProc{Cwd: "/", Args: args})
+		assert.False(t, ok)
+	})
+	t.Run("several module path elements", func(t *testing.T) {
+		args := slicesReplace(elasticsearch817Args, "/opt/elasticsearch-8.17.10/lib", "/opt/elasticsearch-8.17.10/lib:/opt/x/lib")
+		_, _, ok := matchJavaServer(jfs(installation(t, files)), javaProc{Cwd: "/", Args: args})
+		assert.False(t, ok)
+	})
+	t.Run("the jar is not the server jar of Elasticsearch", func(t *testing.T) {
+		other := map[string]any{"/opt/elasticsearch-8.17.10/lib/elasticsearch-8.17.10.jar": searchEngineJar(t, "OpenSearch", "8.17.10")}
+		_, _, ok := matchJavaServer(jfs(installation(t, other)), javaProc{Cwd: "/", Args: elasticsearch817Args})
+		assert.False(t, ok)
+	})
+	t.Run("the class path form needs its home property", func(t *testing.T) {
+		args := slicesReplace(elasticsearch7Args, "-Des.path.home=/opt/elasticsearch-7.17.29", "-Dx=1")
+		_, _, ok := matchJavaServer(jfs(installation(t, map[string]any{"/opt/elasticsearch-7.17.29/lib/elasticsearch-7.17.29.jar": searchEngineJar(t, "Elasticsearch", "7.17.29")})), javaProc{Cwd: "/opt/elasticsearch-7.17.29", Args: args})
+		assert.False(t, ok)
+	})
+}
+
+func TestAgreedVersion(t *testing.T) {
+	assert.Equal(t, "1.0", agreedVersion("1.0", "1.0"))
+	assert.Equal(t, "1.0", agreedVersion("1.0", ""))
+	assert.Equal(t, "1.0", agreedVersion("", "1.0"))
+	assert.Equal(t, "1.0", agreedVersion(" 1.0\n", "1.0"))
+	assert.Empty(t, agreedVersion("1.0", "1.1"))
+	assert.Empty(t, agreedVersion("", ""))
+}
+
+func TestKafkaJVMsOfOneInstallationAreOneEntry(t *testing.T) {
+	fs := installation(t, hostedFiles(t))
+	got := hostedJavaServers(jfs(fs), []javaProc{
+		{Pid: 10, Cwd: "/opt/kafka_2.13-4.4.0", Args: kafkaKraftArgs},
+		{Pid: 11, Cwd: "/", Args: kafkaClientAppArgs},
+		{Pid: 12, Cwd: "/opt/kafka_2.13-3.9.2", Args: kafkaZkArgs},
+		{Pid: 13, Cwd: "/opt/kafka_2.13-3.9.2", Args: zookeeperKafkaArgs},
+		{Pid: 14, Cwd: "/", Args: kafkaKraftArgs},
+	})
+	require.Len(t, got, 2)
+	assert.Equal(t, []int64{10, 14}, got[0].Pids)
+	assert.Equal(t, "4.4.0", got[0].Hosted.Version)
+	assert.Equal(t, []int64{12}, got[1].Pids)
+	assert.Equal(t, "3.9.2", got[1].Hosted.Version)
+}
+
+func TestOneOpenForSeveralEntries(t *testing.T) {
+	cfs := &countingFs{Fs: installation(t, map[string]any{"/opt/graylog-7.2.3/graylog.jar": graylogJar(t, "7.2.3")}), opens: map[string]int{}}
+	j := jfs(cfs)
+	got := j.jarEntries("/opt/graylog-7.2.3/graylog.jar", "META-INF/MANIFEST.MF", "version.properties")
+	assert.Len(t, got, 2)
+	// a second lookup, of one of them and of one that is not there, is cached
+	_, ok := j.jarEntry("/opt/graylog-7.2.3/graylog.jar", "version.properties")
+	assert.True(t, ok)
+	assert.Equal(t, 1, cfs.opens["/opt/graylog-7.2.3/graylog.jar"])
+}
+
+func TestVersionedJarOpensFewCandidates(t *testing.T) {
+	cfs := &countingFs{Fs: afero.NewMemMapFs(), opens: map[string]int{}}
+	for i := range 50 {
+		require.NoError(t, afero.WriteFile(cfs.Fs, "/opt/opensearch-2.19.9/lib/opensearch-2."+strconv.Itoa(i)+".jar", manifestJar(t, "Manifest-Version: 1.0\n"), 0o644))
+	}
+	_, _, ok := matchJavaServer(jfs(cfs), javaProc{Cwd: "/", Args: opensearchArgs})
+	assert.False(t, ok)
+	total := 0
+	for name, n := range cfs.opens {
+		if strings.HasSuffix(name, ".jar") {
+			total += n
+		}
+	}
+	assert.LessOrEqual(t, total, 3, "a directory the command line names is not opened file by file")
+}
+
+func TestKafkaOfAConfluentPlatformPackage(t *testing.T) {
+	// the real command line of confluent-kafka 7.9.0 (see kafkaConfluentArgs): the
+	// class path is <prefix>/usr/bin/../share/java/kafka/*, and the manifest of
+	// kafka_2.13-7.9.0-ccs.jar says "Version: 7.9.0-ccs"
+	jar := jarBytes(t, map[string]string{
+		"META-INF/MANIFEST.MF": "Manifest-Version: 1.0\r\nVersion: 7.9.0-ccs\r\n\r\n",
+		"kafka/Kafka.class":    "\xca\xfe\xba\xbe\x00\x00\x00\x37 and the rest of the class",
+	})
+	const dir = "/opt/confluent-7.9.0/usr/share/java/kafka/"
+	fs := installation(t, map[string]any{
+		dir + "kafka_2.13-7.9.0-ccs.jar":       jar,
+		dir + "kafka-clients-7.9.0-ccs.jar":    manifestJar(t, "Manifest-Version: 1.0\n"),
+		"/opt/confluent-7.9.0/usr/bin/x":       "",
+		"/opt/other/share/java/kafka/notkafka": "",
+	})
+	got := hostedJavaServers(jfs(fs), []javaProc{{Pid: 1, Cwd: "/", Args: kafkaConfluentArgs}})
+	require.Len(t, got, 1)
+	assert.Equal(t, "confluent-kafka", got[0].Hosted.Name, "Confluent's build, not Apache Kafka 7.9.0")
+	assert.Equal(t, "Confluent", got[0].Hosted.Vendor)
+	assert.Equal(t, "7.9.0-ccs", got[0].Hosted.Version, "the version as the package writes it")
+	assert.Equal(t, dir+"kafka_2.13-7.9.0-ccs.jar", got[0].Path)
+	assert.Equal(t, sha(jar), got[0].Digest)
+
+	t.Run("an Apache jar in that directory stays kafka", func(t *testing.T) {
+		apache := jarBytes(t, map[string]string{
+			"META-INF/MANIFEST.MF": "Manifest-Version: 1.0\r\nVersion: 3.9.2\r\n\r\n",
+			"kafka/Kafka.class":    "\xca\xfe\xba\xbe\x00\x00\x00\x37",
+		})
+		fs := installation(t, map[string]any{dir + "kafka_2.13-3.9.2.jar": apache})
+		got := hostedJavaServers(jfs(fs), []javaProc{{Pid: 1, Cwd: "/", Args: kafkaConfluentArgs}})
+		require.Len(t, got, 1)
+		assert.Equal(t, "kafka", got[0].Hosted.Name)
+		assert.Equal(t, "3.9.2", got[0].Hosted.Version)
+	})
+	t.Run("the Confluent suffix decides, not the directory: libs/ too", func(t *testing.T) {
+		args := slicesReplace(slicesReplace(kafkaKraftArgs, "kafka_2.13-4.4.0.jar", "kafka_2.13-7.9.0-ccs.jar"), "/opt/kafka_2.13-4.4.0", "/opt/k")
+		fs := installation(t, map[string]any{"/opt/k/libs/kafka_2.13-7.9.0-ccs.jar": jar})
+		got := hostedJavaServers(jfs(fs), []javaProc{{Pid: 1, Cwd: "/opt/k", Args: args}})
+		require.Len(t, got, 1)
+		assert.Equal(t, "confluent-kafka", got[0].Hosted.Name)
+		assert.Equal(t, "7.9.0-ccs", got[0].Hosted.Version)
+	})
+	t.Run("another vendor suffix is not Apache Kafka: not reported", func(t *testing.T) {
+		for _, v := range []string{"7.9.0-ce", "7.9.0-ccs-SNAPSHOT", "3.9.2-SNAPSHOT", "3.9.2-confluent", "3.9"} {
+			ce := jarBytes(t, map[string]string{
+				"META-INF/MANIFEST.MF": "Manifest-Version: 1.0\r\nVersion: " + v + "\r\n\r\n",
+				"kafka/Kafka.class":    "\xca\xfe\xba\xbe\x00\x00\x00\x37",
+			})
+			fs := installation(t, map[string]any{dir + "kafka_2.13-" + v + ".jar": ce})
+			assert.Empty(t, hostedJavaServers(jfs(fs), []javaProc{{Pid: 1, Cwd: "/", Args: kafkaConfluentArgs}}), v)
+			fs = installation(t, map[string]any{"/opt/kafka_2.13-4.4.0/libs/kafka_2.13-" + v + ".jar": ce})
+			assert.Empty(t, hostedJavaServers(jfs(fs), []javaProc{{Pid: 1, Cwd: "/opt/kafka_2.13-4.4.0", Args: slicesReplace(kafkaKraftArgs, "kafka_2.13-4.4.0.jar", "kafka_2.13-"+v+".jar")}}), v)
+		}
+	})
+	t.Run("the versions of Apache releases are kafka", func(t *testing.T) {
+		for _, v := range []string{"3.9.2", "4.4.0", "0.10.2.1", "4.0.0-rc1"} {
+			assert.True(t, apacheKafkaVersion.MatchString(v), v)
+			assert.False(t, confluentKafkaVersion.MatchString(v), v)
+		}
+		assert.True(t, confluentKafkaVersion.MatchString("7.9.0-ccs"))
+	})
+	t.Run("a directory of another name is no Kafka home", func(t *testing.T) {
+		moved := slicesReplace(kafkaConfluentArgs, "/share/java/kafka/", "/share/java/other/")
+		assert.Empty(t, hostedJavaServers(jfs(fs), []javaProc{{Pid: 1, Cwd: "/", Args: moved}}))
+	})
+}
+
+func TestKafkaNeedsTheVersionOfItsManifest(t *testing.T) {
+	// the class is there, the manifest has no Version: an archive of that name
+	// that is not the broker's
+	jar := jarBytes(t, map[string]string{
+		"META-INF/MANIFEST.MF": "Manifest-Version: 1.0\nMain-Class: x\n",
+		"kafka/Kafka.class":    "\xca\xfe\xba\xbe",
+	})
+	fs := installation(t, map[string]any{"/opt/kafka_2.13-4.4.0/libs/kafka_2.13-4.4.0.jar": jar})
+	assert.Empty(t, hostedJavaServers(jfs(fs), []javaProc{{Pid: 1, Cwd: "/opt/kafka_2.13-4.4.0", Args: kafkaKraftArgs}}))
+}
+
+func TestOnlyTheMagicOfTheKafkaClassIsKept(t *testing.T) {
+	jar := jarBytes(t, map[string]string{
+		"META-INF/MANIFEST.MF": "Manifest-Version: 1.0\nVersion: 4.4.0\n",
+		"kafka/Kafka.class":    "\xca\xfe\xba\xbe" + strings.Repeat("x", 100<<10),
+	})
+	fs := installation(t, map[string]any{"/opt/kafka_2.13-4.4.0/libs/kafka_2.13-4.4.0.jar": jar})
+	j := jfs(fs)
+	got := j.jarEntries("/opt/kafka_2.13-4.4.0/libs/kafka_2.13-4.4.0.jar", "META-INF/MANIFEST.MF", kafkaMainClassEntry)
+	assert.Equal(t, "\xca\xfe\xba\xbe", string(got[kafkaMainClassEntry]))
+	assert.Contains(t, string(got["META-INF/MANIFEST.MF"]), "Version: 4.4.0")
+	_, _, ok := matchJavaServer(j, javaProc{Cwd: "/opt/kafka_2.13-4.4.0", Args: kafkaKraftArgs})
+	assert.True(t, ok)
+}
+
+func TestKafkaNeedsItsMainClassInTheJar(t *testing.T) {
+	// a manifest with "Version:" alone is no proof: any jar of the name has it
+	for name, jar := range map[string][]byte{
+		"manifest only": manifestJar(t, "Manifest-Version: 1.0\nVersion: 4.4.0\n"),
+		"class is no class file": jarBytes(t, map[string]string{
+			"META-INF/MANIFEST.MF": "Manifest-Version: 1.0\nVersion: 4.4.0\n",
+			"kafka/Kafka.class":    "not a class",
+		}),
+		"another class": jarBytes(t, map[string]string{
+			"META-INF/MANIFEST.MF": "Manifest-Version: 1.0\nVersion: 4.4.0\n",
+			"kafka/Other.class":    "\xca\xfe\xba\xbe",
+		}),
+	} {
+		t.Run(name, func(t *testing.T) {
+			fs := installation(t, map[string]any{"/opt/kafka_2.13-4.4.0/libs/kafka_2.13-4.4.0.jar": jar})
+			assert.Empty(t, hostedJavaServers(jfs(fs), []javaProc{{Pid: 1, Cwd: "/opt/kafka_2.13-4.4.0", Args: kafkaKraftArgs}}))
+		})
+	}
+}
+
+func TestTheSequentialReadOfALargeArchiveStopsAtTheDeadline(t *testing.T) {
+	r := &timedReader{r: bytes.NewReader([]byte("data")), deadline: time.Now().Add(-time.Second)}
+	_, err := io.ReadAll(r)
+	assert.Error(t, err)
+	r = &timedReader{r: bytes.NewReader([]byte("data")), deadline: time.Now().Add(time.Minute)}
+	b, err := io.ReadAll(r)
+	require.NoError(t, err)
+	assert.Equal(t, "data", string(b))
+}
+
+// liarFile says it holds 10 bytes and gives 1 KiB.
+type liarFile struct {
+	afero.File
+	data *bytes.Reader
+}
+
+func (l *liarFile) Read(p []byte) (int, error) { return l.data.Read(p) }
+func (l *liarFile) Stat() (iofs.FileInfo, error) {
+	st, err := l.File.Stat()
+	return &liarInfo{st}, err
+}
+
+type liarInfo struct{ iofs.FileInfo }
+
+func (l *liarInfo) Size() int64 { return 10 }
+
+type liarFs struct{ afero.Fs }
+
+func (l liarFs) Open(name string) (afero.File, error) {
+	f, err := l.Fs.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	return &liarFile{File: f, data: bytes.NewReader(bytes.Repeat([]byte{'a'}, 1024))}, nil
+}
+
+func TestAFileThatChangedWhileItWasReadIsCharged(t *testing.T) {
+	mem := afero.NewMemMapFs()
+	require.NoError(t, afero.WriteFile(mem, "/a", []byte("0123456789"), 0o644))
+	j := newJavaFS(liarFs{mem})
+	j.kind = fsMemory
+	_, ok := j.readFile("/a")
+	assert.False(t, ok)
+	assert.Equal(t, maxJavaBytes-11, j.left, "size+1 bytes were read")
+	assert.True(t, j.charged["/a"])
+}
+
+func (l liarFs) OpenLimited(name string, limit int64) (afero.File, error) { return l.Open(name) }
+
+func TestWhatWasReadOfAFileOverTheLimitIsCharged(t *testing.T) {
+	// under sudo head reads limit+1 bytes of a file that was swapped for a big
+	// one after its stat: twelve such paths must not be twelve free reads
+	mem := afero.NewMemMapFs()
+	old := maxPlainFile
+	maxPlainFile = 100
+	defer func() { maxPlainFile = old }()
+	j := newJavaFS(liarFs{mem})
+	j.kind = fsCat
+	for i := range 12 {
+		p := "/swapped" + strconv.Itoa(i)
+		require.NoError(t, afero.WriteFile(mem, p, []byte("0123456789"), 0o644))
+		_, ok := j.readFile(p)
+		assert.False(t, ok)
+	}
+	assert.Equal(t, maxJavaBytes-12*(100+1), j.left, "limit+1 bytes were read of each, and are charged")
+}
+
+func TestKafkaClassPathsThatAreNoBrokerRetainNothing(t *testing.T) {
+	// the Kafka matcher looks into eight directories of the class path of every
+	// process: 1000 JVMs of an ordinary user, each naming eight directories with a
+	// jar of the right name whose manifest inflates to 100 KiB and that is no
+	// broker (no kafka/Kafka.class), must leave nothing on the heap
+	pad := strings.Repeat("a", 100<<10)
+	jar := jarBytes(t, map[string]string{"META-INF/MANIFEST.MF": "Manifest-Version: 1.0\nVersion: 4.4.0\nX-Pad: " + pad + "\n"})
+	require.Less(t, len(jar), 4<<10)
+	files := map[string]any{}
+	var procs []javaProc
+	for i := range 1000 {
+		var cp []string
+		for d := range 8 {
+			dir := fmt.Sprintf("/home/u%d/k%d/libs", i, d)
+			files[dir+"/kafka_2.13-4.4.0.jar"] = jar
+			cp = append(cp, dir+"/*")
+		}
+		args := slices.Clone(kafkaKraftArgs)
+		for k, a := range args {
+			if a == "-cp" {
+				args[k+1] = strings.Join(cp, ":")
+			}
+		}
+		procs = append(procs, javaProc{Pid: int64(i + 1), Uid: 1000, Cwd: "/", Args: args})
+	}
+	fs := installation(t, files)
+	j := jfs(fs)
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	got := hostedJavaServers(j, procs)
+	runtime.GC()
+	runtime.ReadMemStats(&after)
+	runtime.KeepAlive(j)
+	runtime.KeepAlive(fs)
+	assert.Empty(t, got)
+	retained := int64(after.HeapAlloc) - int64(before.HeapAlloc)
+	t.Logf("retained %d KiB, charged %d KiB", retained>>10, (maxJavaBytes-j.left)>>10)
+	assert.Less(t, retained, int64(16<<20))
+	assert.NotEmpty(t, j.limit, "a limit of the scan ended it (operations, before the byte budget)")
+}
+
+func TestModulePathSkipsTheValuesOfOtherOptions(t *testing.T) {
+	v, ok := modulePath([]string{"--add-modules", "-p", "--module-path", "/x/lib", "-cp", "--module-path=/other"})
+	require.True(t, ok, "the values of --add-modules and -cp are no options")
+	assert.Equal(t, "/x/lib", v)
+	v, ok = modulePath([]string{"-p", "/x/lib"})
+	assert.True(t, ok)
+	assert.Equal(t, "/x/lib", v)
+	v, ok = modulePath([]string{"--module-path=/x/lib"})
+	assert.True(t, ok)
+	assert.Equal(t, "/x/lib", v)
+	_, ok = modulePath([]string{"--module-path", "/a/lib", "-p", "/b/lib"})
+	assert.False(t, ok, "two module paths")
+	_, ok = modulePath([]string{"--module-path"})
+	assert.False(t, ok)
+}
+
+func TestAProcessThatNamesEightArchivesHoldsOneOfThemAtATime(t *testing.T) {
+	// java -cp d0/libs/*:...:d7/libs/* kafka.Kafka with a valid archive in each
+	// directory that is no broker (no kafka/Kafka.class): the bytes of an archive
+	// are dropped as soon as its names are read
+	const size = 12 << 20
+	jar := archiveOf(t, map[string]string{"META-INF/MANIFEST.MF": "Manifest-Version: 1.0\nVersion: 3.9.1\n"}, 10, size)
+	files := map[string]any{}
+	var cp []string
+	for d := range 8 {
+		dir := fmt.Sprintf("/home/u/k%d/libs", d)
+		files[dir+"/kafka_2.13-3.9.1.jar"] = jar
+		cp = append(cp, dir+"/*")
+	}
+	fs := installation(t, files)
+	args := slices.Clone(kafkaKraftArgs)
+	for k, a := range args {
+		if a == "-cp" {
+			args[k+1] = strings.Join(cp, ":")
+		}
+	}
+	j := jfs(fs)
+	// garbage is collected early, so that what is sampled is what is held; the
+	// live heap is read from runtime/metrics (no stop-the-world) every few
+	// milliseconds
+	defer debug.SetGCPercent(debug.SetGCPercent(5))
+	sample := []metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}}
+	heap := func() uint64 {
+		metrics.Read(sample)
+		return sample[0].Value.Uint64()
+	}
+	runtime.GC()
+	base := heap()
+	var peak atomic.Uint64
+	stop, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-stop:
+				return
+			case <-time.After(2 * time.Millisecond):
+				h := heap()
+				for p := peak.Load(); h > p && !peak.CompareAndSwap(p, h); p = peak.Load() {
+				}
+			}
+		}
+	}()
+	got := hostedJavaServers(j, []javaProc{{Pid: 1, Uid: 1000, Cwd: "/", Args: args}})
+	close(stop)
+	<-done
+	assert.Empty(t, got)
+	above := int64(peak.Load()) - int64(base)
+	t.Logf("peak %d MiB above the base for 8 archives of %d MiB", above>>20, size>>20)
+	// without the drop the peak is about 109 MiB: eight archives held
+	assert.Less(t, above, int64(5*size), "one archive at a time (and its read buffer), not eight")
+}
+
+func TestAnArchiveIsNotReadForANameAskedAfterItsFirstCall(t *testing.T) {
+	jar := jarBytes(t, map[string]string{"a": "1", "b": "2"})
+	j := jfs(installation(t, map[string]any{"/x.jar": jar}))
+	assert.Equal(t, "1", string(j.jarEntries("/x.jar", "a")["a"]))
+	assert.Empty(t, j.jarEntries("/x.jar", "b"), "the bytes of the archive are gone: it fails closed")
+	assert.Equal(t, "1", string(j.jarEntries("/x.jar", "a")["a"]), "what was read is kept")
+}
+
+// slowFile gives a read that timed out, as the cat file system does.
+type slowFile struct{ afero.File }
+
+func (slowFile) Bytes() ([]byte, error) {
+	return nil, &os.PathError{Op: "read", Path: "/slow", Err: os.ErrDeadlineExceeded}
+}
+
+type slowFs struct{ afero.Fs }
+
+func (s slowFs) OpenLimited(name string, limit int64) (afero.File, error) {
+	f, err := s.Fs.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	return slowFile{f}, nil
+}
+
+func TestASudoReadThatTimedOutIsChargedInFull(t *testing.T) {
+	mem := afero.NewMemMapFs()
+	require.NoError(t, afero.WriteFile(mem, "/slow", []byte("x"), 0o644))
+	j := newJavaFS(slowFs{mem})
+	j.kind = fsCat
+	_, ok := j.readFile("/slow")
+	assert.False(t, ok)
+	assert.Equal(t, maxJavaBytes-maxPlainFile, j.left, "the command goes on reading up to the limit")
+	// a path is charged once
+	_, _ = j.readFile("/slow")
+	assert.Equal(t, maxJavaBytes-maxPlainFile, j.left)
+}
+
+// archiveOf is an archive with the given text entries and n small class files
+// (stored), padded with one stored entry to size bytes: the shape of a server
+// jar (opensearch-3.10.1.jar: 9,228 entries, 1,022,656 bytes of directory,
+// 18,234,907 bytes), without its content.
+func archiveOf(t *testing.T, texts map[string]string, n, size int) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for name, text := range texts {
+		w, err := zw.Create(name)
+		require.NoError(t, err)
+		_, err = io.WriteString(w, text)
+		require.NoError(t, err)
+	}
+	for i := range n {
+		w, err := zw.Create("org/example/internal/package" + strconv.Itoa(i%97) + "/ClassNumber" + strconv.Itoa(i) + ".class")
+		require.NoError(t, err)
+		_, err = w.Write([]byte{0xca, 0xfe, 0xba, 0xbe})
+		require.NoError(t, err)
+	}
+	if pad := size - buf.Len() - 4096; pad > 0 {
+		w, err := zw.CreateHeader(&zip.FileHeader{Name: "pad.bin", Method: zip.Store})
+		require.NoError(t, err)
+		_, err = w.Write(make([]byte, pad))
+		require.NoError(t, err)
+	}
+	require.NoError(t, zw.Close())
+	return buf.Bytes()
 }

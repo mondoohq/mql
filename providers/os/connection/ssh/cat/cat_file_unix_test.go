@@ -45,6 +45,6 @@ func TestOpenLimitedReadGivesUpAfterItsTimeout(t *testing.T) {
 	require.NoError(t, err)
 	start := time.Now()
 	_, err = io.ReadAll(f)
-	assert.Error(t, err)
+	assert.ErrorIs(t, err, os.ErrDeadlineExceeded, "the caller can tell a timeout from a file that cannot be read")
 	assert.Less(t, time.Since(start), 5*time.Second, "the read did not wait for the command")
 }

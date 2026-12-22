@@ -6,8 +6,12 @@ package runningbinaries
 import (
 	"archive/zip"
 	"bytes"
+	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"io"
+	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -411,4 +415,133 @@ func TestMappedReaderAtServesStraddlingReadsPiecewise(t *testing.T) {
 	assert.ErrorIs(t, err, errReadBudget)
 	_, err = (&mappedReaderAt{budget: &budgetReaderAt{ra: bytes.NewReader(file), left: 1000}}).ReadAt(make([]byte, 10), 95)
 	assert.Error(t, err)
+}
+
+// searchEngineJar is an archive shaped like the server jar of a search engine:
+// n entries with names of the length of the real ones (a directory entry of
+// about 110 bytes each), stored, and the manifest first.
+func serverJarShape(t *testing.T, manifest string, n int) []byte {
+	return paddedServerJar(t, manifest, n, 0)
+}
+
+// paddedServerJar is serverJarShape with a stored entry of pad bytes after the others.
+func paddedServerJar(t *testing.T, manifest string, n, pad int) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	w, err := zw.Create("META-INF/MANIFEST.MF")
+	require.NoError(t, err)
+	_, err = io.WriteString(w, manifest)
+	require.NoError(t, err)
+	for i := range n {
+		name := "org/opensearch/internal/package" + strconv.Itoa(i%97) + "/SomeLongerClassNameOfAnInternalPackage" + strconv.Itoa(i) + ".class"
+		_, err := zw.Create(name)
+		require.NoError(t, err)
+	}
+	if pad > 0 {
+		w, err := zw.CreateHeader(&zip.FileHeader{Name: "pad.bin", Method: zip.Store})
+		require.NoError(t, err)
+		_, err = w.Write(make([]byte, pad))
+		require.NoError(t, err)
+	}
+	require.NoError(t, zw.Close())
+	return buf.Bytes()
+}
+
+func TestTheServerJarsOfTheSearchEnginesAreOrdinaryArchives(t *testing.T) {
+	// measured: opensearch-2.19.9.jar 8,207 entries (904,724 bytes of directory),
+	// opensearch-3.10.1.jar 9,228 (1,022,656), elasticsearch-8.19.26.jar 9,385
+	// (1,063,512), elasticsearch-9.6.0.jar 12,068 (1,382,853)
+	for _, tt := range []struct {
+		name    string
+		entries int
+	}{
+		{"opensearch-2.19.9", 8207},
+		{"opensearch-3.10.1", 9228},
+		{"elasticsearch-8.19.26", 9385},
+		{"elasticsearch-9.6.0", 12068},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			jar := serverJarShape(t, "Manifest-Version: 1.0\nImplementation-Version: 1\n", tt.entries)
+			zr, regions := boundedZipRecorded(bytes.NewReader(jar), int64(len(jar)), ordinaryZip)
+			require.NotNil(t, zr)
+			assert.Len(t, zr.File, tt.entries+1)
+			// a bit more than the real ones, so that the headroom is shown
+			assert.Less(t, regions.dirBytes()*5, ordinaryZip.dir*2+int64(zipTailWindow)*5, "the directory is under half of the limit")
+		})
+	}
+}
+
+func TestAnOrdinaryArchiveAtTheLimitsCostsABoundedHeap(t *testing.T) {
+	// the worst case of an ordinary archive: the largest size (maxJarSize), the
+	// most entries and a directory at the limit, read whole as bytes
+	n := 25000 // with these long names the directory is 3.5 MB, near the 4 MiB limit
+	jar := paddedServerJar(t, "Manifest-Version: 1.0\n", n, int(maxJarSize)-(10<<20))
+	require.Greater(t, int64(len(jar)), maxJarSize-(8<<20)+(2<<20))
+	require.LessOrEqual(t, int64(len(jar)), maxJarSize)
+
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	zr := boundedZip(bytes.NewReader(jar), int64(len(jar)), ordinaryZip)
+	require.NotNil(t, zr)
+	got, _ := readZipEntries(zr, []string{"META-INF/MANIFEST.MF"})
+	runtime.ReadMemStats(&after)
+	runtime.KeepAlive(zr)
+	require.Contains(t, got, "META-INF/MANIFEST.MF")
+	alloc := after.TotalAlloc - before.TotalAlloc
+	// the bytes of the archive itself are the file (48 MiB, which the caller
+	// holds); what the parsing adds is the directory and the file headers
+	t.Logf("a %d MiB archive of %d entries: parsing and one entry allocate %d KiB on top of the bytes", len(jar)>>20, n+1, alloc>>10)
+	assert.Less(t, alloc, uint64(24<<20))
+}
+
+func TestHashCheckedComparesTheRegionsThatWereParsed(t *testing.T) {
+	data := bytes.Repeat([]byte("0123456789abcdef"), 200000) // 3.2 MB: several chunks
+	region := func(off int64, n int) mappedPart { return mappedPart{off, slices.Clone(data[off : off+int64(n)])} }
+	sum := sha256.Sum256(data)
+
+	got, ok := hashChecked(bytes.NewReader(data), int64(len(data)), []mappedPart{region(0, 100), region(1<<20+5, 50), region(int64(len(data))-22, 22)})
+	require.True(t, ok)
+	assert.Equal(t, hex.EncodeToString(sum[:]), got)
+
+	t.Run("a region that differs", func(t *testing.T) {
+		bad := region(1<<20+5, 50)
+		bad.data[10] ^= 1
+		_, ok := hashChecked(bytes.NewReader(data), int64(len(data)), []mappedPart{region(0, 100), bad})
+		assert.False(t, ok)
+	})
+	t.Run("a region across two chunks", func(t *testing.T) {
+		bad := region(1<<20-10, 20)
+		bad.data[15] ^= 1
+		_, ok := hashChecked(bytes.NewReader(data), int64(len(data)), []mappedPart{bad})
+		assert.False(t, ok)
+		_, ok = hashChecked(bytes.NewReader(data), int64(len(data)), []mappedPart{region(1<<20-10, 20)})
+		assert.True(t, ok)
+	})
+	t.Run("a file that is shorter than it was", func(t *testing.T) {
+		_, ok := hashChecked(bytes.NewReader(data[:len(data)-1]), int64(len(data)), nil)
+		assert.False(t, ok)
+	})
+	t.Run("a file that is longer is read to the size it had", func(t *testing.T) {
+		got, ok := hashChecked(bytes.NewReader(append(slices.Clone(data), 'x')), int64(len(data)), nil)
+		assert.True(t, ok)
+		assert.Equal(t, hex.EncodeToString(sum[:]), got)
+	})
+}
+
+func TestTheRegionsOfAnArchiveAreWhatWasValidatedAndWhatWasRead(t *testing.T) {
+	// the manifest is first, far from the end of the file: it is read from the file
+	jar := paddedServerJar(t, "Manifest-Version: 1.0\nImplementation-Version: 7\n", 50, 1<<20)
+	zr, regions := boundedZipRecorded(bytes.NewReader(jar), int64(len(jar)), ordinaryZip)
+	require.NotNil(t, zr)
+	validated := len(regions.all())
+	assert.GreaterOrEqual(t, validated, 2, "the end of the file and the directory")
+	got, _ := readZipEntries(zr, []string{"META-INF/MANIFEST.MF"})
+	require.Contains(t, got, "META-INF/MANIFEST.MF")
+	all := regions.all()
+	assert.Greater(t, len(all), validated, "the entry that was read is recorded")
+	for _, rg := range all {
+		assert.Equal(t, jar[rg.off:rg.off+int64(len(rg.data))], rg.data)
+	}
 }

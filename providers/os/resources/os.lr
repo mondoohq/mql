@@ -14753,11 +14753,15 @@ processes {
 // macOS and Windows from the process list. Processes inside containers are
 // left out, since the container's own package database owns their files.
 // Without administrative rights only the scanning user's own processes are
-// visible. On Linux, a Java application server that a JVM runs (Tomcat,
-// TomEE, WildFly, Jetty, Payara, GlassFish, Open Liberty) is listed as an
-// entry of its own, by the archive of the installation that identifies its
-// release (for Tomcat `lib/catalina.jar`), besides the `java` entry of the
-// JVM.
+// visible. On Linux, a Java application server or Java-hosted product that a
+// JVM runs (Tomcat, TomEE, WildFly, Jetty, Payara, GlassFish, Open Liberty,
+// OpenSearch, Elasticsearch, Graylog, Kafka, Confluent Kafka, Keycloak) is listed as an entry
+// of its own, by the archive of the installation that identifies its release
+// (for Tomcat `lib/catalina.jar`), besides the `java` entry of the JVM. An
+// archive of up to 32 MiB is read whole. An archive over that (Graylog's
+// `graylog.jar`, 130 to 290 MB) is read only on the local disk or over SFTP, at
+// offsets, only one per scan and only up to 1 GiB; under sudo, in a container
+// or over scp it is not read, and the product is not listed.
 runningBinaries {
   []binary
 }
@@ -14783,8 +14787,10 @@ private binary @defaults("path name version") {
   // The main module path for a Go binary; node, php, python, or openjdk for
   // those runtimes; on Windows the product name from the version resource;
   // on macOS the name of the application bundle; for a Java application
-  // server tomcat, tomee, wildfly, jetty, payara, glassfish, or open-liberty;
-  // otherwise the file name.
+  // server or Java-hosted product tomcat, tomee, wildfly, jetty, payara,
+  // glassfish, open-liberty, opensearch, elasticsearch, graylog, kafka,
+  // confluent-kafka (the Confluent Platform's own build of Kafka, numbered
+  // like 7.9.0-ccs) or keycloak; otherwise the file name.
   name() string
   // Version of the software, empty when none was found
   version() string
